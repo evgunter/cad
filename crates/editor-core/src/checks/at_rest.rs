@@ -859,6 +859,7 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// | `PlaneLadder`, `CarrierLadder` | `SameOpposite` (glue), `SameOriented` (flush) | `Gap` over the two faces |
 /// | `CensusAtRest` | `SameOpposite`, `SameOriented`, `OnCarrier` | `Gap` over the two cells |
 /// | `VertexFusion` | `OnCarrier`, `Meet` of two cells | `Gap` over the two cells |
+/// | `MintedEdgesMeet` | `Meet` of two cells | `Gap` over the two cells: the record's two faces, which meet where the edges minted on them meet |
 /// | `TangentWitness` | `SurfaceTangent` | `Gap` over the two faces: an opposed tangency is a contact, an aligned one a continuation |
 /// | `RimJunction` | `RimJunction` | `Gap` over the two faces: they meet on the rim both end on, and nowhere near it |
 /// | `CoaxialSphere`, `SphereOnTorusAxis` | `OnCarrier` | `Distance` between the poses read off the two cells |
@@ -880,6 +881,7 @@ fn saying(row: &crate::coincide::NamedCoincidence) -> Option<Saying> {
         (Site::PlaneLadder | Site::CarrierLadder, R::SameOpposite | R::SameOriented)
         | (Site::CensusAtRest, R::SameOpposite | R::SameOriented | R::OnCarrier)
         | (Site::VertexFusion, R::OnCarrier | R::Meet)
+        | (Site::MintedEdgesMeet, R::Meet)
         | (Site::TangentWitness, _)
         | (Site::RimJunction, R::RimJunction) => (&[M::Gap], false, false),
         (Site::SplitOn, _) => (&[M::Gap, M::Distance], false, false),

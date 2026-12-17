@@ -1617,3 +1617,325 @@ what is left of the price is the refusals.
 The tour walk spends 346 gate-seconds of a 2,386 s walk (14%). On 6 Dec
 it was 632 of 1,636 s (39%), on a shorter walk and before the carry.
 `demos/wild` spends 1.6 s.
+
+## Landing census: the main merge's slow-set reds (PR 9444, 2026-12-16)
+
+CI's slow-set job on PR 9444 at `f53c5905d7` found 78 reds. Ten of them are red in main's nightly `065417abc3`, so they are main's base reds. The other 68 are listed here, each marked against the gate at `1d77c0819f`. The marks were measured in CI's closure config, with `--ignore-default-filter`, the gate's tree checked out in place. Every one of the 68 is a landing blocker until its own row clears it.
+
+- **gate-before**: red on the gate too, so not caused by the merge.
+- **merge-new**: green on the gate, red on the merge.
+- **main-new**: a test main added, which does not exist on the gate. It is red on the merge and green on main, so the gate refuses it.
+- **unfinished**: not decided on the gate. Each ran past 40 minutes on the gate in one run and 21 in another, and was stopped.
+
+**Gate-before (36).**
+
+- `editor-core::all revalue_corpus::revalue_plate_param`
+- `editor-core::all union_fold_face_face_touch::a_slab_across_the_line_leaves_the_touch_on_its_pieces`
+- `editor-core::all union_fold_face_face_touch::a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side`
+- `mesh chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks`
+- `mesh trimmed::collapsed_rows::a_collapsed_side_is_walked_as_its_unpinned_twins_strut_is_chorded`
+- `mesh trimmed::collapsed_rows::a_lune_walks_both_its_collapsed_sides`
+- `mesh trimmed::collapsed_rows::a_vertex_in_a_sides_band_is_on_it_and_meshes_as_the_vertex_on_its_point`
+- `mesh trimmed::collapsed_rows::every_collapsed_side_the_loft_builds_meshes_at_a_fine_chordal`
+- `mesh trimmed::collapsed_rows::the_class_meshes_to_one_digest_at_every_eps`
+- `mesh trimmed::collapsed_rows::the_wall_pinned_through_three_sections_meshes_only_with_its_side_walked`
+- `mesh::all d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest`
+- `mesh::all d9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads`
+- `mesh::all lift_probes::the_spline_section_bodies_read_lifts_that_close`
+- `mesh::all reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta`
+- `step-import::all tier_gate::every_corpus_import_passes_the_shared_gate`
+- `sweep blend::reach::tests::the_sections_are_the_junctions_on_two_support_pairs`
+- `sweep::all a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size::a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size`
+- `sweep::all a_reflex_corner_on_a_cells_side::the_notched_half_donut_is_embedded_at_f64`
+- `sweep::all a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section`
+- `sweep::all a_vertex_on_a_grazing_plane::the_split_reads_a_grazing_vertex_against_its_section`
+- `sweep::all degree1_loft_slabs::the_output_stage_merge_keeps_every_slab_wall`
+- `sweep::all germ_plane_torus_frame::a_general_pose_builds_to_its_volume`
+- `sweep::all germ_plane_torus_frame::the_donuts_corner_bar_builds_at_its_end_squares`
+- `sweep::all germ_plane_torus_frame::two_one_site_loops_on_one_face_pair_pass_the_dispatch`
+- `sweep::all near_tangent_pierce_poses::near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed`
+- `sweep::all near_tangent_pierce_poses::the_pierce_germs_witnesses_build_every_run`
+- `sweep::all pinned_corners_at_the_loft_door::a_circle_elbows_pinched_wall_never_reads_crossing_itself`
+- `sweep::all pinned_corners_at_the_loft_door::a_full_turns_pinned_vertex_builds`
+- `sweep::all reach_split_gate_azimuth::every_cut_clear_of_a_partial_turn_sphere_face_splits`
+- `sweep::all review_4781_r1_probes::review_4781_kiss_with_overlap`
+- `sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds`
+- `sweep::all self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds`
+- `sweep::all self_intersection_proves_injectivity::a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`
+- `sweep::all self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone`
+- `sweep::all self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame`
+- `sweep::all shell_cavity_embedded::a_cavity_the_engine_cannot_certify_refuses_uncertified`
+
+**Gate-before (from the same day's topo sweep of the gate with the slow set) (3).**
+
+- `topo live::tests::production_reads_an_edges_curve_only_through_the_view`
+- `topo live::tests::the_public_surface_door_is_read_only_outside_the_crate`
+- `topo::all a_keel_on_the_floor_subtracts_as_a_slit::a_fate_corner_inside_an_edge_of_its_faces_division_builds`
+
+**Merge-new (1).**
+
+- `sweep::all self_intersection_proves_injectivity::the_crossing_lofts_refuse_at_their_door_naming_their_faces`
+
+**Unfinished on the gate (3).**
+
+- `mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes`
+- `sweep::all germ_plane_torus_frame::a_band_pose_under_the_tubes_top_reaches_the_donuts_door`
+- `sweep::all section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds`
+
+**Main-new (25).**
+
+- `editor-core::all a_bridges_minted_edges_meeting_is_quiet::a_bridges_minted_edges_meeting_is_quiet_under_its_gap`
+- `editor-core::all m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged`
+- `mesh division::tests::a_raised_faces_run_is_divided_one_step_finer_on_every_face_and_rim`
+- `mesh division::tests::a_rims_chord_points_stand_more_than_the_merge_apart`
+- `mesh division::tests::the_division_reads_no_order`
+- `mesh division::tests::the_means_declines_only_where_a_first_attempt_folds_beside_a_rims_end`
+- `mesh trimmed::tests::a_run_faces_clearance_box_reads_the_divisions_step`
+- `mesh::all one_division::a_rims_end_between_two_lattice_lines_is_a_line_of_its_run`
+- `mesh::all one_division::a_rims_end_inside_another_rims_chord_span_takes_a_chord_point_there`
+- `mesh::all one_division::a_run_whose_charts_start_or_wind_differently_reads_one_division`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_seam_in_a_running_walls_strip_refuses_typed_and_one_past_the_foot_builds`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_rod_in_a_deep_bore_fillets_over_its_length`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_rod_on_a_long_plate_fillets_over_its_length`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_tube_in_the_middle_of_a_long_one_fillets_over_its_length`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_trim_across_a_running_wall_builds_past_a_quarter_turn`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_offset_along_the_line_fillets_over_the_overlap`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_shorter_than_its_partner_fillets_over_its_own_length`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_stopping_a_hair_short_refuses_typed_and_a_thousand_eps_short_builds`
+- `sweep::all a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged`
+- `sweep::all a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged`
+- `sweep::all a_vertex_on_a_grazing_plane::a_far_stated_planes_section_reading_is_the_stored_planes`
+- `sweep::all near_tangent_pierce_poses::the_door_refuses_the_bodies_whose_faces_meet_off_the_shared_edge`
+- `sweep::all pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`
+- `sweep::all self_intersection_proves_injectivity::a_flat_cone_on_its_base_is_never_told_it_crosses`
+- `sweep::all the_walk_cuts_where_its_cells_read::a_bore_just_over_a_band_wide_refuses_on_pairs`
+
+Merge-new: `self_intersection_proves_injectivity::the_crossing_lofts_refuse_at_their_door_naming_their_faces`. Its carvetail loft is now refused by main's dihedral checks before the loft door's self-intersection. It is fixed on 9444 by a fold-free swung notch, as the carried-pair row was.
+
+Main-new: `mesh division::tests::an_end_line_is_its_polygon_corner_bitwise_on_its_own_face` (`Uncertified`, Departure) is among them, as `work/embedgate/log.md` records. The eight `a_line_contact_between_pieces_of_unequal_length_builds` rows and `near_tangent_pierce_poses::the_door_refuses_the_bodies_whose_faces_meet_off_the_shared_edge` are main's tests the gate refuses. Their owners are not read here.
+
+## Landing census: the main merge's nightly reds, unsorted against the gate (PR 9444, 2026-12-17)
+
+The nightly ran on 9444's merge (run 49857756573, at `a5e6247f6d`). Every shard stopped at the nightly's 105-minute cap after about half its tests, because the gate makes the suite that slow. This section covers the half that ran.
+
+**How the list was drawn.** These are the reds in the 9 full-suite jobs' logs, at every ε row. Removed from them:
+- every test red in main's nightly 49725999592 (137);
+- every test whose name appears anywhere in `work/embedgate/`, which covers this file's earlier censuses and the rows.
+
+That leaves 190.
+
+**The 13 with no refusal text in their panic are sorted, together with `…part_2`, which a row already names but whose red here has no refusal text either: all 14 are gate-before.** Each was run on the gate alone, at `1d77c0819f`, at the default ε, and the 6 marked 1e-12 below at 1e-12 too. Each is red there with the same panic text as in the nightly.
+- `profile::all chain_shape_random::a_chains_shape_walks_what_its_replay_walks`: a fuzz finding. Under the nightly's seed (`CAD_FUZZ_SEED=0x27b98d99b5178d69`, effort 1) it is red on main `8bb750d9d5` too, so it is not the gate's.
+- `editor-core::all a_check_carries_the_assertion_that_quiets_it::every_offered_assertion_across_the_corpus_quiets_its_row_part_2`: "placement node … is poisoned by the failure at node …".
+- `editor-core::all a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip`: "a parted leaf costs one replay and no split".
+- `editor-core::all witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named`: "no node turned both a check and a choice".
+- `editor-core::all union_member_orders_decide_alike::a_pierce_held_in_a_face_is_one_statement_in_every_member_order` (1e-12 too): "[2, 1, 0] builds".
+- `sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded`: "…less the ring: builds".
+- `sweep::all a_curved_keel_on_the_floor_builds_its_slit_form::a_curved_keel_on_the_floor_builds_its_slit_form`: "the V turned 60°: the slab less the V builds".
+- `sweep::all reach_wall_chord_rows::a_vertex_on_a_curved_face_is_confirmed_by_its_trim`: "δ 0: drum ∖ inner builds". The nightly had it red at 1e-12 only; the gate has it red at the default ε too.
+- `sweep::all a_line_contact_carves_alike_whatever_its_seams::a_rod_in_a_corner_keeps_its_wall_contact` (1e-12 too): `fails.is_empty()`.
+- `sweep::all a_line_contact_carves_alike_whatever_its_seams::three_mutual_touches_each_consume_their_own_records` (1e-12 too): `fails.is_empty()`.
+- `sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::two_rods_in_one_bore_build_their_bore_contacts_in_either_order` (1e-12 too): `fails.is_empty()`.
+- `sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::a_rod_in_a_channel_builds_its_contacts_in_every_order` (1e-12 too): `fails.is_empty()`.
+- `sweep::all a_profile_swept_along_a_chain_is_one_body::a_chain_whose_legs_meet_refuses_at_its_finish` (1e-12 too): "pinned to stop … and it passed".
+- `sweep::all bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order` (1e-12 too): one operand order `Refused(ResultInvalid)`.
+
+**The other 177: red on the gate after the main merge, unsorted against the gate.** The gate never ran these to completion: before this merge, the sliver's SIGKILL cut every gate kernel run short (`the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver`).
+- They are landing blockers.
+- They are re-sorted once the point walk's per-piece speed (`a-carriers-point-walk-levers-every-piece-at-the-whole-carriers-top-speed`) and the decision wall make a whole-suite gate run fit in its time.
+- That whole-suite run is itself a landing step.
+
+They are grouped below by the first refusal their panic text names. The ε rows each was red at are in brackets.
+
+
+**`EmbeddingUncertified`: 80**
+
+- `editor-core::all coincidence_door::a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency` (1E-06, 1E-12, default)
+- `editor-core::all intent_e_operation_frame_of_reads::every_corpus_document_reads_alike_in_a_second_computing_frame` (1E-06, 1E-12, default)
+- `mesh::all quadric_pair_sections::two_rods_crossing_build_and_mesh` (1E-12, default)
+- `mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes` (1E-12, default)
+- `mesh::all spline_section_trims::a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta` (1E-12, default)
+- `mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes` (1E-12, default)
+- `step-import::all a_spline_walls_pole_is_read_where_its_half_bands_meet::a_moved_spline_dome_parts_at_its_pole` (1E-12, default)
+- `step-import::all a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_dome_turned_off_its_quadrants_parts_at_its_pole` (default)
+- `step-import::all a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_domes_quarters_part_at_their_pole` (1E-12, default)
+- `step-import::all chart_singularity_vertex::every_chart_singularity_a_file_puts_in_a_face_imports_as_a_vertex_of_it` (default)
+- `step-import::all poles_inside_a_seam_region::a_flipped_sphere_face_is_named_by_its_regions_side` (default)
+- `step-import::all poles_inside_a_seam_region::a_side_cut_ball_holding_its_poles_inside_its_faces_imports_and_measures` (1E-12, default)
+- `step-import::all poles_inside_a_seam_region::the_cover_census_reads_a_seam_region_holding_a_wrap_tip` (1E-12, default)
+- `step-import::all poles_inside_a_seam_region::the_side_cut_ball_flipped_whole_names_each_face_by_its_side_and_its_pole` (1E-12, default)
+- `sweep::all a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep` (1E-12, default)
+- `sweep::all a_box_along_a_fillets_line_arc_junction::a_box_along_a_tangent_wall_beside_a_falling_side` (1E-12, default)
+- `sweep::all a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling` (default)
+- `sweep::all a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip` (1E-12, default)
+- `sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose` (1E-12, default)
+- `sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_tangent_to_it_turned` (1E-12, default)
+- `sweep::all a_closed_conic_in_the_partners_face::a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair` (1E-12, default)
+- `sweep::all a_closed_conic_in_the_partners_face::a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends` (1E-12, default)
+- `sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_inside_build_every_op` (1E-12, default)
+- `sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_outside_build_every_op` (1E-12, default)
+- `sweep::all a_closed_conic_in_the_partners_face::review3_a_meeting_off_the_carrier_says_so` (default)
+- `sweep::all a_coaxial_kiss_along_a_circle::a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form` (1E-12, default)
+- `sweep::all a_cone_apex_meets_a_vertex::a_box_cornered_at_the_apex_off_the_axis_holds_the_cone_in_its_wedge` (1E-12, default)
+- `sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings` (default)
+- `sweep::all a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices` (1E-12, default)
+- `sweep::all a_cone_apex_on_an_edge::an_edge_across_the_apex_holds_half_the_cones_top` (1E-12)
+- `sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_loops_cut_beside_a_first_pass_section_builds` (default)
+- `sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_trimmed_ball_crossing_the_cut_face_is_read_by_its_radical_plane` (1E-12, default)
+- `sweep::all a_cylinder_split_just_off_its_rim_vertex::at_1e_12_the_sliver_builds_and_its_wall_stops_at_its_floor` (1E-12)
+- `sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_holes` (1E-12, default)
+- `sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose` (1E-12, default)
+- `sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_turned` (1E-12, default)
+- `sweep::all a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta::a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta` (1E-12)
+- `sweep::all a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed` (1E-12, default)
+- `sweep::all a_long_bound_beside_a_short_arm::a_boss_beside_a_holes_long_edge_at_every_angle` (1E-12, default)
+- `sweep::all a_long_bound_beside_a_short_arm::a_boss_poking_out_of_a_hole` (1E-12, default)
+- `sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses` (1E-12, default)
+- `sweep::all a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume` (1E-06, default)
+- `sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs` (1E-12)
+- `sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_slab_round_the_prism_closes_a_ring_on_each_of_its_big_faces` (1E-12)
+- `sweep::all a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling::a_plane_grazing_a_convex_cones_short_ruling_reads_the_ruling` (1E-12)
+- `sweep::all a_plane_holding_a_conic_tangent_at_a_vertex::a_tilted_plane_through_a_cap_vertex_cuts_by_the_arcs_bend` (1E-12, default)
+- `sweep::all a_reflex_corner_on_a_cells_side::the_coaxial_seam_at_interval` (1E-12)
+- `sweep::all a_reflex_corner_on_a_cells_side::the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex` (1E-12)
+- `sweep::all a_rim_in_a_face_beside_a_resting_ridge::a_rim_in_a_face_beside_a_resting_ridge_answers_every_op_as_before` (1E-12, default)
+- `sweep::all a_ruling_lying_on_a_wall::a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face` (1E-12, default)
+- `sweep::all a_spiric_cut_far_off_and_turned_reads_as_at_home::a_carried_region_at_the_certified_scalar_holds_its_volume` (1E-12)
+- `sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_holes_rim_at_a_vertex_builds_sound` (1E-12, default)
+- `sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound` (1E-12)
+- `sweep::all a_split_through_a_wrap_edges_vertex::a_plane_tangent_to_a_holes_rim_at_a_vertex_splits_sound` (1E-12, default)
+- `sweep::all a_split_through_a_wrap_edges_vertex::a_plane_tangent_to_a_two_arc_holes_rim_splits_sound` (1E-12)
+- `sweep::all a_split_through_a_wrap_edges_vertex::a_split_through_a_hole_walls_strut_vertex_keeps_one_face_where_the_piece_goes_round` (1E-12, default)
+- `sweep::all a_split_through_a_wrap_edges_vertex::the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor` (1E-12)
+- `sweep::all a_tangent_joint_on_near_concentric_carriers::a_cusp_whose_walls_part_definitely_builds_legal` (1E-12)
+- `sweep::all a_tied_vertex_is_kept_as_a_fact::a_bore_rims_cap_and_wall_asked_alone_are_embedded_at_their_touch` (1E-12)
+- `sweep::all a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties` (1E-12)
+- `sweep::all a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order` (1E-12)
+- `sweep::all a_torus_wall_corner_against_its_cutting_plane::the_pierced_ring_holds_against_its_caps_plane` (1E-12)
+- `sweep::all an_arc_tangent_at_a_boolean_vertex::a_round_tilted_to_bend_its_arc_out_of_the_slab_answers` (1E-12)
+- `sweep::all an_arc_tangent_at_a_boolean_vertex::a_tilted_dipping_round_meets_the_slab_in_its_closed_form` (1E-12)
+- `sweep::all band_ruled_cap_ring::a_tilted_bore_inside_at_both_caps_through_the_ball_mid_length_refuses` (1E-12)
+- `sweep::all band_subdivided_side_walls::lofted_continuation_walls_carry_one_key_per_segment` (1E-12)
+- `sweep::all bisector_nodes::a_pierce_with_no_recorded_branch_lies_flat_in_the_tangent_plane` (1E-12)
+- `sweep::all bisector_nodes::a_rim_through_the_nodes_builds_at_an_oblique_angle` (1E-12)
+- `sweep::all bisector_nodes::the_pipe_cross_builds_with_its_seams_through_the_nodes` (1E-12)
+- `sweep::all conic_edge_curved_face::a_rim_crossing_builds_in_every_op` (1E-12)
+- `sweep::all curved_notch_pinch::a_curved_notch_at_a_corner_pinch_builds_bodies_the_census_cannot_read_yet` (1E-12)
+- `sweep::all curved_notch_pinch::the_curved_notch_less_a_corner_pinch_meshes` (1E-12)
+- `sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops` (1E-06, 1E-12, default)
+- `sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops_turned` (1E-06, 1E-12, default)
+- `sweep::all germ_plane_torus_spiric::every_point_of_the_spiric_box_on_the_one_face_torus_reads_its_side` (1E-12)
+- `sweep::all germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds` (1E-06, 1E-12, default)
+- `sweep::all germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint` (1E-06, 1E-12, default)
+- `sweep::all join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound` (1E-12)
+- `sweep::all reach_continuation::a_rod_continuing_a_fillet_is_covered_by_the_glued_line_touch` (1E-12)
+- `sweep::all review_blend_k_rk_probes::a_tilted_sketch_plane_moves_nothing` (1E-12)
+
+**`SelfContactUnread`: 16**
+
+- `sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid` (1E-12, default)
+- `sweep::all a_blend_names_a_line_contact_as_its_site::bridged_tubes_lose_their_self_contact` (1E-12, default)
+- `sweep::all a_closed_conic_in_the_partners_face::a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit` (default)
+- `sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_plane_face_divides_it` (default)
+- `sweep::all a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face` (1E-12, default)
+- `sweep::all a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_divides_its_face` (1E-12, default)
+- `sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_in_a_plane_face_divides_it` (1E-12, default)
+- `sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_on_a_sphere_divides_its_face` (1E-12, default)
+- `sweep::all a_curved_keel_in_the_plane::a_curved_keel_closed_at_both_ends_records_its_ring` (1E-12, default)
+- `sweep::all a_curved_keel_in_the_plane::a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur` (1E-12, default)
+- `sweep::all a_curved_keel_in_the_plane::a_curved_keels_lips_are_a_coincidence_the_split_records_and_its_gate_reads` (1E-12)
+- `sweep::all a_line_contact_band_is_minted_whatever_its_seams::both_feet_of_a_crescent_past_seams_build` (1E-12, default)
+- `sweep::all a_pierce_held_in_a_curved_face::a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order` (1E-12, default)
+- `sweep::all a_pierce_held_in_a_curved_face::a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_last` (default)
+- `sweep::all a_pierce_held_in_a_curved_face::a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order` (1E-12)
+- `sweep::all an_edge_on_a_ruling_lying_in_its_own_face::a_ridge_on_a_cylinders_ruling_resting_on_its_floor_passes_tier_3_prime` (1E-12)
+
+**"whether the boundary meets itself is undecided", or `Budget`: 35**
+
+- `editor-core names::emit_sweep::tests::a_loft_with_pinned_corners_is_named_whole` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_c_trace::the_union_records_the_constructed_tangency_proven_by_its_heading` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_d_tangency::a_boss_on_a_revolved_band_is_unproven` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_d_tangency::a_boss_traced_off_the_walls_axis_is_tangent_by_construction` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_d_tangency::a_boss_traced_on_one_cylinder_is_unproven_against_its_image` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_d_tangency::a_boss_traced_on_the_walls_other_half_proves` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_d_tangency::a_frame_read_off_a_rim_proves_by_its_heading` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_d_tangency::a_frame_slid_spun_or_flipped_along_the_axis_still_proves` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_d_tangency::a_frame_spun_by_a_variable_keeps_its_heading_only_about_its_z` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_d_tangency::a_heading_typed_along_the_tangent_is_unproven` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_d_tangency::a_tangent_arc_leaving_the_trace_proves` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_e_traced_on_a_face::a_boss_on_a_box_mated_flat_onto_the_cap_is_tangent_for_every_tilt` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_e_traced_on_a_face::a_boss_on_the_bottom_cap_stands_outward_and_its_pocket_runs_up_the_wall` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_e_traced_on_a_face::a_boss_on_the_top_cap_stands_on_the_top` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_e_traced_on_a_face::a_boss_traced_across_two_cylinders_coaxial_only_at_zero_tilt_is_not_proved` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_e_traced_on_a_face::a_boss_traced_on_a_hole_drilled_through_the_same_chart_proves` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_e_traced_on_a_face::a_cylinder_tilted_on_a_frame_read_off_a_corner_is_tangent_for_every_tilt` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_e_traced_on_a_face::a_frame_turned_in_radians_asks_for_the_axis_read_off_the_face` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_e_traced_on_a_face::a_hole_parallel_to_the_face_by_value_only_asks_for_the_axis` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_e_traced_on_a_face::a_tilted_cylinders_boss_is_tangent_for_every_tilt` (1E-06, 1E-12, default)
+- `editor-core::all intent_s6_e_traced_on_a_face::an_offset_cylinder_keeps_its_boss_through_a_centre_edit` (1E-06, 1E-12, default)
+- `mesh trimmed::collapsed_rows::a_collapsed_sides_vertex_is_decided_at_the_band` (1E-12, default)
+- `sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone` (1E-12, default)
+- `sweep::all a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_refuses_at_a_collapsed_side_at_f64` (1E-12)
+- `sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_f64` (1E-12)
+- `sweep::all an_edge_running_past_a_face_reads_its_crossings::a_crossing_at_a_shallow_angle_builds_or_refuses_typed` (1E-12)
+- `sweep::all band_concave_bar::a_tilted_bar_inside_at_both_end_walls_through_the_band_surface_refuses` (1E-12)
+- `sweep::all band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face` (1E-12)
+- `sweep::all band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face` (1E-12)
+- `sweep::all band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval` (1E-12)
+- `sweep::all band_planar_consume::a_tilted_bore_leaving_the_chamfers_prism_refuses` (1E-12)
+- `sweep::all band_turn_overrun_fillet_model::the_model_reads_the_box_corner_by_hand_and_every_witness` (1E-12)
+- `sweep::all blend_junction_verdict::a_band_crossing_a_period_cut_carries_on_as_one_face` (1E-12)
+- `sweep::all contact_edge_must_carry::the_contact_recourse_is_followable_at_each_site_kind` (1E-12)
+- `sweep::all pinned_corners_at_the_loft_door::a_sweep_turning_about_a_profile_edge_builds_its_wedge` (1E-12)
+
+**`BoundaryMeetsItself` or `BoundaryCrossesItself`: 6**
+
+- `sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest` (1E-12, default)
+- `sweep::all a_minted_vertex_on_a_curved_face::a_difference_leaving_a_cusp_beside_a_tangent_box_builds` (1E-12, default)
+- `sweep::all bisector_nodes::a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread` (1E-12)
+- `sweep::all bool6_per_slab_stacking::a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself` (1E-12)
+- `sweep::all bool6_r2_probes::r2_a_spine_past_a_full_turn_builds_a_self_overlapping_body` (1E-12)
+- `sweep::all review_blend_k_rk_probes::the_tilt_along_the_short_chord_leaves_every_rim_transverse` (1E-12)
+
+**a timeout (the nightly's per-test limit) or the shard's 105-minute stop: 40**
+
+- `editor-core::all a_cut_through_a_conventional_vertex_reads_its_edge::a_cut_through_the_circles_vertex_names_as_one_a_hair_beside_it` (1E-12, default)
+- `editor-core::all a_failure_is_one_value::a_bound_holds_on_single_edges_of_a_plate_and_a_parallelogram` (1E-12, default)
+- `editor-core::all a_failure_is_one_value::a_bound_holds_on_two_edge_requests` (1E-06, 1E-12, default)
+- `editor-core::all a_range_stated_is_a_range_that_builds::a_range_builds_down_to_a_quarter_on_the_delta_2_bodies` (1E-06, 1E-12, default)
+- `editor-core::all a_stated_bound_is_a_size_that_builds::a_stated_bound_is_near_the_largest_size_that_builds` (1E-06, 1E-12, default)
+- `editor-core::all a_stated_bound_is_a_size_that_builds::on_a_parallelogram` (1E-12, default)
+- `editor-core::all a_stated_bound_is_a_size_that_builds::on_two_edge_requests` (1E-06, 1E-12, default)
+- `editor-core::all e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers` (1E-06, 1E-12, default)
+- `editor-core::all r1_dual_probes::r1_is_dl3s_measured_problem_reproducible` (1E-06)
+- `editor-core::all r2_m10_di_probes::deep_value_channel_identity_f64_vs_dual64_including_carrier_arenas` (1E-06)
+- `editor-core::all r2_m10_di_probes::direct_validation_door_behavior_at_dual64` (1E-06)
+- `mesh::all quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin` (1E-12, default)
+- `mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders` (1E-12, default)
+- `mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops` (1E-12, default)
+- `mesh::all quadric_pair_sections::a_loop_with_no_site_takes_one_from_a_cut_in` (1E-12, default)
+- `mesh::all reach_probes::crossing_rods_mesh_manifold` (1E-12, default)
+- `mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes` (1E-12, default)
+- `mesh::all spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes` (1E-12, default)
+- `mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes` (1E-12, default)
+- `mesh::all spline_section_trims::a_thin_rod_round_a_balls_pole_meshes` (1E-12, default)
+- `mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis` (1E-12, default)
+- `step-export::all periodic_loop_edge::a_lens_between_a_cylinder_and_a_ball_writes_its_loop_as_one_clamped_spline` (1E-12, default)
+- `sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order` (1E-12, default)
+- `sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order` (1E-12, default)
+- `sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_loop_and_a_circle_cut_in_on_one_face_refuse_at_the_guard` (default)
+- `sweep::all a_ringed_wall_divided_by_a_carried_chord::a_wall_holding_one_balls_ring_is_divided_by_the_others_chord` (1E-06, 1E-12, default)
+- `sweep::all a_tangent_joint_on_near_concentric_carriers::a_joint_at_a_crossing_builds_a_corner` (1E-12)
+- `sweep::all an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed::a_circle_parallel_to_the_seams_plane_beside_a_crossing_one` (1E-12)
+- `sweep::all an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed::a_zone_against_planes_whose_circles_miss_its_seam` (1E-12)
+- `sweep::all bisector_nodes::a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it` (1E-12)
+- `sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_inside` (1E-12)
+- `sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_turned_chart` (1E-06, 1E-12, default)
+- `sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall` (1E-06, 1E-12, default)
+- `sweep::all cylinder_sphere_frame::a_rod_through_a_ball_pairs_both_loops_alike` (1E-12)
+- `sweep::all ellipse_torus::a_torus_crossing_the_rim_builds_every_op` (1E-12)
+- `sweep::all germ_plane_torus_chord::a_comb_across_a_torus_of_one_face_pair_builds_its_true_body` (1E-12)
+- `sweep::all germ_sphere_no_crossings::a_ball_against_a_cone_face_is_the_section_passs` (1E-12)
+- `sweep::all review_6020_seam_probes::review_6020_seam_poses` (1E-12)
+- `sweep::all review_blend_k_rk_probes::the_crossover_sits_where_the_algebra_says` (1E-12)
+- `sweep::all review_cleave_wrongarc::steep_tube_neighbours_of_the_check_5_pose_answer_and_are_right` (1E-12)

@@ -89,7 +89,7 @@ fn a_merges_killed_seam_vertex_is_substituted_with_its_edge() {
     ] {
         assert_eq!(
             lineage.fate(cell),
-            topo::Fate::Substituted(kept),
+            topo::Fate::Held(topo::Holders::one(kept)),
             "{what} is the kept face now"
         );
     }
@@ -117,7 +117,7 @@ fn a_merges_killed_seam_vertex_is_substituted_with_its_edge() {
 /// The plane x = y passes through the kiss and halves both cubes, so
 /// both sides hold the two cubes meeting at (1, 1, 1): one side under
 /// the operand's keys, the other under the copies the cut minted
-/// (`SplitNaming::vertex_pairs`), which share the kiss's point. The
+/// (`SplitNaming::vertex_copies`), which share the kiss's point. The
 /// record lands on both, each citing the operand's, and both pass at
 /// rest. Red if the carry ignores the cut's copies: the second side
 /// refuses the kiss undeclared.

@@ -213,8 +213,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("sector_apex_tilt_straddle", &BOOLEAN),
     ("sector_apex_window", &BOOLEAN),
     ("sector_apex_window_straddle", &BOOLEAN),
-    ("session_box_point", &BOOLEAN),
-    ("session_box_reach", &BOOLEAN),
     ("spline_pair_shared_corner", &BOOLEAN),
     // Whether a crossing or meeting a spline edge or face found lies on
     // the face (`boolean::reduce`, SCALAR's `113470b685`), the boolean's
@@ -231,9 +229,9 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("spline_trim_weight", &BOOLEAN),
     ("stands_across_meeting", &BOOLEAN),
     ("tangent_lump_senses", &BOOLEAN),
-    ("vertex_section_clear", &BOOLEAN),
     ("vertex_section_side", &BOOLEAN),
-    ("vertex_section_resolution", &BOOLEAN),
+    ("vertex_section_sine", &BOOLEAN),
+    ("vertex_section_sine_straddle", &BOOLEAN),
     // The sector side the boolean's sectors and the split's rules both
     // read; the boolean's is the first door to raise it.
     ("enters_material", &BOOLEAN),
@@ -303,7 +301,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("side_as"),
     NameCarrier::Call("left_as"),
     NameCarrier::Call("slots_as"),
-    NameCarrier::Const("VERTEX_SECTION_RESOLUTION"),
     NameCarrier::Const("SECTION_PIN_RESOLUTION"),
     NameCarrier::Const("CROSS_TURN"),
     NameCarrier::Const("ARM_INF"),
@@ -441,8 +438,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SECTOR_APEX_TILT_STRADDLE"),
     NameCarrier::Const("SECTOR_APEX_WINDOW"),
     NameCarrier::Const("SECTOR_APEX_WINDOW_STRADDLE"),
-    NameCarrier::Const("SESSION_BOX_POINT"),
-    NameCarrier::Const("SESSION_BOX_REACH"),
     NameCarrier::Const("CELL_REGION_SINGULAR"),
     NameCarrier::Const("SELF_INTERSECTION_SPAN"),
     NameCarrier::Const("SPAN_ORDER_CHARGED"),
@@ -460,8 +455,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("TRACE_PLANE_LEAD"),
     NameCarrier::Const("TRACE_PLANE_MISSES"),
     NameCarrier::Const("CELL_REGION_VERTEX"),
-    NameCarrier::Const("VERTEX_SECTION_CLEAR"),
     NameCarrier::Const("VERTEX_SECTION_SIDE"),
+    NameCarrier::Const("VERTEX_SECTION_SINE"),
+    NameCarrier::Const("VERTEX_SECTION_SINE_STRADDLE"),
     // The star's germ line and order (`star/cut.rs`, `star/order.rs`).
     NameCarrier::Const("GERM_LINE"),
     NameCarrier::Const("GERM_ORDER"),
@@ -532,7 +528,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("ahead_of"),
     NameCarrier::Call("on_the_sheet"),
     NameCarrier::Call("enclosure_sign_as"),
-    NameCarrier::Call("past_as"),
     NameCarrier::Const("PLANE_END_TANGENCY"),
     NameCarrier::Const("RIDER_CLOSED_DISC"),
     NameCarrier::Const("SELF_INTERSECTION_PENCIL"),
@@ -1099,6 +1094,10 @@ const INDIRECT: &[(&str, &str)] = &[
         "validate.rs: wedge_holds_tied: names.before_arriving()",
         CARRIER_CALL,
     ),
+    (
+        "vertex_section.rs: posed: (VERTEX_SECTION_SINE, VERTEX_SECTION_SINE_STRADDLE)",
+        ROW_AND_STRADDLE,
+    ),
     ("vertex_section.rs: decide_vertex_on_plane: name", FORWARDS),
     ("vertex_section.rs: side_as: name", FORWARDS),
     (
@@ -1151,7 +1150,6 @@ const INDIRECT: &[(&str, &str)] = &[
         "revolved_notch_bodies/rows.rs: the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses: ",
         SAME_NAMED_SINE,
     ),
-    ("session_box.rs: past_as: name", FORWARDS),
     ("solid_contain.rs: ahead_of: site", FORWARDS),
     ("torus_region.rs: on_the_sheet: row", FORWARDS),
     ("validate.rs: decide: (a, b)", NOT_FIRST),

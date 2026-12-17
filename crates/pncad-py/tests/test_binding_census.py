@@ -780,6 +780,8 @@ BOUND_AS = {
     "ClearanceRefusal": "Verdict.refusal",
     "Witness": "Verdict.pair",
     "GeometryWitness": "ClearancePair",
+    # A crossing told by a change of side reads on `Verdict.side_change`.
+    "SideChangeWitness": "Verdict.side_change",
     "DocumentId": "Doc.id",
     "IN": "inch",
     # THE SECOND SAME-SPELLED PAIR was here, and this roster is where
@@ -812,11 +814,9 @@ BOUND_AS = {
     # effect is real. Before, a new arm on the kernel type showed up
     # here as an unaccounted member; now it does not. What pins the
     # arms instead is `crate::tags::expr_dimension_error_tag`'s own
-    # exhaustive match — a new arm stops the BUILD — and
-    # `TAG_INVENTORY`'s row for it, held by
-    # `tests::the_whole_tag_table_matches_its_committed_inventory`. The
-    # census sees LESS than it did; those two are why that is
-    # survivable, not why it did not happen.
+    # exhaustive match — a new arm stops the BUILD. The census sees
+    # LESS than it did; that match is why that is survivable, not why
+    # it did not happen.
     "DimensionError": "ParseError.kind",
     "NodeErrorKind": "EvaluationError.kind",
     # `NodeErrorKind`'s class, which is exactly what that tag is: the
@@ -1221,6 +1221,13 @@ BOUND_AS = {
     # bindings compiling.
     "SolidNameError": "StlError.character",
     "BinaryHeaderError": "StlError.len",
+    # THE STL DOOR'S READ of whether each solid's mesh bounds a region:
+    # both writers run it first and raise its refusal as `StlError`,
+    # its δ on `chordal` and what failed on `variant` (an exhaustive
+    # match, so an arm added stops the bindings compiling) with that
+    # arm's fields beside it.
+    "Unbounded": "StlError.chordal",
+    "BoundaryFailure": "StlError.variant",
     # THE TWO-TOLERANCE ESCALATION PAYLOAD, curated at the prelude
     # because THIRTEEN prelude refusals carry it and a Rust caller
     # holding an `Escalated` arm could not name what it held.
@@ -1630,6 +1637,8 @@ BOUND_AS = {
     # body's records would spell exactly the mis-pairing tier 3′
     # exists to refuse.
     "validate_pseudomanifold": "Body.validate_pseudomanifold",
+    # The writers' door runs behind both writers' doors.
+    "read_bounds": "Mesh.to_stl_binary",
     "write_ascii": "Mesh.to_stl_ascii",
     "write_binary": "Mesh.to_stl_binary",
     # --- the analysis lane's free mass doors, which cross as METHODS
@@ -2491,6 +2500,10 @@ NOT_BOUND = {
     # reshape `DocEdit.set_bound_shape` runs behind its door, whose
     # outcome Python reads back as the claim's bounds.
     "ReshapedEnd": INTERIOR,
+    # The proof a mesh passed the STL writers' door: the read runs behind
+    # `Mesh.to_stl_ascii` and `Mesh.to_stl_binary`, so Python never holds
+    # one.
+    "Bounds": INTERIOR,
     # A selection's definition and its two refusals' faults: Python
     # authors a selection through the node that reads it (`Node.fillet`
     # takes the names) and repairs one through `DocEdit.rebind` with
@@ -4112,6 +4125,9 @@ MEMBERS_BOUND_AS = {
     "ValidationError::CoincidentWedgesOverlapUndecided": "ValidationFinding.variant",
     "ValidationError::BoundaryCrossesItself": "ValidationFinding.variant",
     "ValidationError::BoundaryCrossesItselfUndecided": "ValidationFinding.variant",
+    "ValidationError::BoundaryMeetsItself": "ValidationFinding.variant",
+    "ValidationError::EmbeddingUncertified": "ValidationFinding.variant",
+    "ValidationError::SelfContactUnread": "ValidationFinding.variant",
     "ValidationError::ArcEndOffCorner": "ValidationFinding.variant",
     "ValidationError::InstanceInterference": "ValidationFinding.variant",
     "ValidationError::SameSideInterference": "ValidationFinding.variant",

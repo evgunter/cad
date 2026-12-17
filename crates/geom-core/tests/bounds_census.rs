@@ -588,7 +588,7 @@ const ROSTER: &[Site] = &[
         subject: "past_misses",
         why: Selection(
             "`ArcReads::arc_misses`' bracket read on the angle already taken, the selection \
-             whose DL5(b) disposition is beside `bounds-allowlist.sh`'s surgery.rs pin \
+             whose DL5(b) disposition is at that impl's `// bounds:` marker in surgery.rs \
              (`impl ArcReads for geom::Circle`, which gained `Decide`)",
         ),
     },

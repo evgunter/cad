@@ -985,9 +985,11 @@ fn line_backing(
 /// # Errors
 ///
 /// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
-/// record the carry refuses, a stale one among them;
-/// [`BooleanError::JoinDesync`] where a landing pairs two of the
-/// parting's own cells, which no record here names.
+/// record the carry refuses, a stale one among them, and, as
+/// [`super::CarryRefusal::MintedMeeting`], for a landing on two cells
+/// partings minted that meet at a point (each rode face's kept edge and
+/// its twin, or an end): the re-read decides no meeting, and no one cut
+/// made both.
 fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     parted: &[Parted],
@@ -1042,12 +1044,17 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
     landed
         .into_iter()
         .map(|l| {
+            let index = rows[l.row].1;
             if l.minted {
-                return Err(BooleanError::JoinDesync {
-                    what: "a record read on a parted face landed on two of the parting's cells",
+                return Err(BooleanError::CarryRefused {
+                    row: super::RefusedRow::PartingReread,
+                    refusal: super::CarryRefusal::MintedMeeting {
+                        record: super::reduce::index(index),
+                        cells: l.pair.cells(),
+                    },
                 });
             }
-            Ok((l.pair, rows[l.row].1))
+            Ok((l.pair, index))
         })
         .collect()
 }
@@ -2947,7 +2954,7 @@ fn spline_floor<T: Decide>(
         return Ok(None);
     }
     let uv = match crate::spline_region::spline_face_placement(body, f, p, band) {
-        Ok((_, Some(uv))) => uv,
+        Ok((_, Some(foot))) => foot.uv,
         Ok((_, None)) => return Ok(None),
         Err(ContainError::Escalated {
             decision,
@@ -3433,10 +3440,9 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
         _ => return Err(desync("a closed edge's ring is no one half-edge")),
     };
     let half = proven(&body.half_edges, he, EntityId::HalfEdge);
-    let edge = proven(&body.edges, half.edge, EntityId::Edge);
-    let curve = body
-        .get_curve_geom(edge.curve)
-        .and_then(|c| c.certified())
+    let edge = body.proven_edge(half.edge);
+    let curve = edge
+        .certified()
         .ok_or_else(|| desync("a closed edge's ring has no carrier"))?;
     let conic = match curve.carrier() {
         c @ (geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)) => c.conic(),
@@ -3451,7 +3457,7 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
     let (t0, t1) = curve.params();
     let mid = geom::mid_param(t0, t1);
     let p = curve.carrier().eval(mid);
-    let heading = if he == edge.he_plus {
+    let heading = if he == edge.record().he_plus {
         curve.carrier().deriv(mid)
     } else {
         -curve.carrier().deriv(mid)

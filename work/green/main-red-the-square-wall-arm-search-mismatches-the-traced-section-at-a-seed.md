@@ -41,6 +41,10 @@ Another seed red on main (2026-12-06, HELDRECORDS PR 8490's slow-set probe): `CA
 
 And `CAD_FUZZ_SEED=0x088376cc453692c7` (2026-12-06, PR 8490's second slow-set probe): two mismatches, replayed red on main `4840536970`.
 
+And `CAD_FUZZ_SEED=0x3706f97ca86e0629` at ε 1e-12 (2026-12-08, HELDRECORDS PR 8724's probe, run 47958497622): one mismatch, a strip crossing at a tube circle's top (R 13.90, r 1.50, tilt 0), `Tangent("section_torus_square_wall_fold_half")` at `top` 1.41e-12; replayed red on the merge base `68635fc5a` and on the PR's head alike.
+
+And `CAD_FUZZ_SEED=0x8fa59832a8dc709e` at ε 1e-12 (2026-12-08, the same PR's third probe, run 47981918879): one mismatch, a strip crossing at a tube circle's top (R 2.09, r 1.42, tilt 0); replayed red on the merge base `68635fc5a` and on the PR's head alike.
+
 Two more seeds red on main `9007f10902` (2026-12-10, EMBEDCONE PR 8930's off-ε probes, hosted `probe.yml` on main's tree), each "a strip crossing at a tube circle's top":
 - `CAD_FUZZ_SEED=0xaa756c8b4e20b212` at the default ε, one mismatch (run 48719476136);
 - `CAD_FUZZ_SEED=0xb9a4b26bb70552d4` at ε 1e-6, two mismatches (run 48719327298).
@@ -63,3 +67,31 @@ nothing in `section_cert`), at `CAD_FUZZ_EFFORT=1`: seeds
 PR's merge base `68635fc5a` in a hosted `probe.yml` run (topo, default
 ε, slow set on), and the review replayed `0xd941cd11ef9eae20` red on
 that base.
+
+## Another seed (2026-12-15, PR 9303's slow set)
+
+`CAD_FUZZ_SEED=0xbfbd2dbdc446311c CAD_FUZZ_EFFORT=1` gives one mismatch,
+"a strip crossing at a tube circle's top", read `R-tan` at
+`Tangent("section_torus_square_wall_fold_half")` (R 0.3124, r 0.0811,
+tilt 0). PR 9303's head reports it, and main `b88f36e7e5` built the same
+way reports it identically. PR 9303 touches `section_cert.rs` only to add
+a match arm for `CarryRefusal::SideRow`, which is why the slow set ran
+the row at all. Same shape as
+`the-square-wall-fuzzer-finds-a-strip-crossing-at-a-tubes-top-read-tangent`.
+
+Seed `0x3109468b72109f20` (PR 9303 at `eebe108b19`) fails the same way:
+one mismatch, "a strip crossing at a tube circle's top", read `R-tan`
+`section_torus_square_wall_fold_half`, R 0.1018, r 0.0942. Main
+`b88f36e7e5` built locally reports it identically.
+
+Seed `0x0b9be76382298aa0` (PR 9303's hosted slow set at `48f3705268`) gives three mismatches. Main `b88f36e7e5` reports them line-identically, with the same tally from the search (PR 9303's delta re-review).
+
+And `CAD_FUZZ_SEED=0x4941bd15b5bb3ba2` (2026-12-14, `heldrecords/one-foot-parity`'s hosted probe of topo at 1e-12, slow set on), red at the head only. The branch does not touch `section_cert`.
+
+Another seed, 2026-12-15 (ONEROUND, from PR 9008's slow set, run 49480719744): `CAD_FUZZ_SEED=0x0cc5819b3cfd2479` at `EFFORT=1` gives 3 mismatches on PR 9008's head `3e7b5fa5d1` and the same 3 on main `91c0e25b8c` (the apex-gap lane's clean worktree).
+
+Two more seeds from PR 9303's hosted slow set (2026-12-15), one mismatch each: `CAD_FUZZ_SEED=0x2f6ade185e2dee62` (PR 9303 at `cb784519a3`) and `CAD_FUZZ_SEED=0x5b399a4c672c6527` (PR 9303 at `9800b0810b`). Neither has been re-run on main.
+
+## 2026-12-15 — another seed on main `b19fa7ac8b`
+
+HELDRECORDS' `heldrecords/bridge-touch-end` ran its merge base locally (default profile, dev build) and hit one mismatch at `CAD_FUZZ_SEED=0xf91815bd54db9adc CAD_FUZZ_EFFORT=1`: "a strip crossing at a tube circle's top", R 0.2543131041088019, r 0.07918989965409631, tilt 0, R-tan at `Degeneracy`. The branch's own run used another seed and passed.

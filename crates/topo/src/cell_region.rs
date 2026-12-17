@@ -107,6 +107,8 @@ pub enum CellRegion {
 /// the chart [`Surface::eval`] reads. A face that does not resolve, a
 /// loop that does not walk, and a carrier with no point door are all
 /// [`CellRegion::Undecided`].
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting through Interval::from_certified
 pub fn cell_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -146,6 +148,8 @@ pub(crate) fn centre(u: (f64, f64), v: (f64, f64)) -> (f64, f64) {
 /// of the boundary: the clear tests read its lift, which at `T` is the
 /// lift of the station evaluated at `T`, bound for bound, so a cell that
 /// stops there never builds a value of `T`.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting through Interval::from_certified
 pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -190,6 +194,8 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// `None` instead (the cell kept): its station has no premise check (not
 /// [`geom_brep::is_analytic`]), and the spline region's search is the only
 /// reading of it, which the door could not settle.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting through Interval::from_certified
 pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -355,6 +361,8 @@ pub(crate) enum BoundaryStop {
 /// cell; the lift reads no bracket and decides nothing. A face that does
 /// not resolve is unreadable; past it every hop is a link
 /// ([`crate::live::FaceView::boundary`]).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting through Interval::from_certified
 pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,

@@ -2,13 +2,13 @@
 id: the-hull-bound-stops-on-its-own-stall-and-its-story-names-the-stop
 kind: unit
 title: the edge certificate's hull bound stops on its own stall and its story names the stop
-status: dispatched
+status: review
 opened: 2026-12-12
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/hull-stop
-refs: [9022]
+refs: [9022, 9029]
 ---
 
 

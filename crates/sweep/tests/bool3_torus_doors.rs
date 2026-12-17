@@ -783,15 +783,22 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // chart is off its axis by the ring's decision and read at its own
         // coordinates (`TorusFaceRegion::contains_at_chart`).
         //
-        // Tier 3 reads one: `on_surface_circle_frame`, the seam length of a
+        // Tier 3 reads `on_surface_circle_frame`, the seam length of a
         // parallel leg on the inner equator, a circle of radius `R − r`,
         // minted by the leg's frame (its point door's walk, `root_held`).
+        // Where the brick cuts the tube it also reads the inner equator's
+        // belly past a section plane through its centre, which is its
+        // radius, read as the circle's own (`curve_face_pose_belly_graze`,
+        // a plane–circle pose), once per side of the cut.
         let count = |hits: &[margin_watch::Hit], predicate: &str| {
             hits.iter().filter(|h| h.predicate == predicate).count()
         };
         let tier3_others: Vec<_> = tier3_values
             .iter()
-            .filter(|h| h.predicate != "on_surface_circle_frame")
+            .filter(|h| {
+                h.predicate != "on_surface_circle_frame"
+                    && !(crossing && h.predicate == "curve_face_pose_belly_graze")
+            })
             .collect();
         assert!(
             tier3_others.is_empty(),
@@ -851,7 +858,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
 /// `on_surface_circle_frame`, `curve_face_pose_belly_graze`,
 /// `curve_face_pose_plane_parallel`: what the boolean reads beyond tier 3
 /// is its at-rest walk's.
-const READINGS: [[(usize, usize); 3]; 2] = [[(0, 0); 3], [(127, 2), (113, 0), (15, 0)]];
+const READINGS: [[(usize, usize); 3]; 2] = [[(0, 0); 3], [(53, 0), (41, 1), (4, 0)]];
 
 /// **The refusal that stays.** The torus arm retires `KindUnsupported`
 /// for `Torus` and for nothing else; a spindle sheet's kind keeps the

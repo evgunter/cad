@@ -2520,6 +2520,7 @@ Our messages crossed on F1, so I re-sent the 15:16 ruling. G finishes F1 and the
 - **demo-tour:** klein 5/5 and gallery 3/3; the 4 teapot walls are unverified, left to the nightly as before.
 I read the sectors diff: `ReadBy` provenance, `BoundsOverlap::{Overlap,Touch,Tied}`, and `crescent` fed only the tied pairs.
 
+2026-12-07 17:37Z — Lane G's demo-tour on 8706's merged head 3e3e6b98d: 12/12 green. That covers klein 5/5, gallery 3/3 and all 4 teapot walls; each teapot wall ran 47–59 min. Nothing about 8706 is left unverified. Lane G is archived.
 - 2026-12-10 (GREEN) — PR 8579's `departure_code` decides
   `bool_departure_sense` on the cosine of two unit normals against the
   length band, which `topo`'s `rim_dim_boolean_twins` reads as 1.0 at
@@ -2531,3 +2532,81 @@ I read the sectors diff: `ReadBy` provenance, `BoundsOverlap::{Overlap,Touch,Tie
 
 (ONEROUND orchestrator) A ONEROUND unit is building in `curve_face/circle_torus.rs` and `curve_face/ellipse_torus.rs`: `work/oneround/a-conics-walk-against-a-torus-a-sphere-or-a-wall-reads-its-distance-from-the-surface.md` (`oneround/conic-distance-walk`). The walks there read the conic's distance from the surface in metres; `torus_walk_metered`'s meter and the root slack lose their rounding share to a tangent pose decided first. Design and status: `[ev]` PR 9001; nothing merges before Ev answers it.
 - 2026-12-13 — SCALAR's PR 9147 deletes `every_candidates`' run fallback, half of `a-joined-ends-run-is-certified-from-the-proposed-root-on-a-torus`; the end rule's own `Joined` read for every candidate at `Interval` remains, and the row stays open (dated section).
+
+2026-12-14 18:15Z — Ev asked on 8684 (2026-12-09 04:07): "can you remind me what the judgment step is for?" This session was not woken until 12-14, so the answer is about five days late. Answered from REFERENCES.md "Contact is judged pairwise…": each pair's decisions depend only on that pair, the fold decides no carrier pair, refusals are order-free, and rows are kept in member space. Also covered the order effects that remain, the n(n−1)/2 cost with its escalate-to-Ev clause, and why step 1 is the one step that is a judgement. 8684 waits on Ev.
+
+2026-12-14 18:17Z — **Ev ruled on 8684:**
+- Decision 1 (first step = list-order judgement): "yes but only if it doesn't require weird information flow or weird special cases".
+- Decision 2 (a handed verdict builds what deciding builds): "sounds good".
+
+**What I did:**
+- Rewrote the DM4 paragraph principle-first per CLAUDE.md's new rule (PR 9181), as "A decision has one form, and is made once", with today's means marked.
+- Reopened the reuse row with the ruling and Ev's condition. If the build needs a new channel or a further special case, the lane stops and raises an `[ev]` PR. Decision 2 goes first.
+- Took `[ev]` off the title and put the answer at the top of the body. Merging once the gate is green, then dispatching an implementer.
+
+2026-12-14 18:24Z — **PR 8684 MERGED** (9d7ab2580b) with a green gate; DM4 now carries "A decision has one form, and is made once". Unsubscribed from 8684. **Dispatched lane H** (session_01BJC3B5j5CUeAmR3wfwizGc) on the reopened reuse row, in two PRs:
+- `splice/handed-verdict-one-form` first (decision 2);
+- then `splice/fold-step-one-is-its-judgement` (decision 1), with Ev's condition binding: a new channel or special case means stop and report.
+Gates include demo-tour and topo's slow gates. H opens its PRs but does not merge them; I review and merge.
+
+2026-12-14 18:40Z — **Lane H stopped before building.**
+- **Decision 1 fails Ev's condition.** `one_description_per_class` wears members after the judgements and before step 1 (nary.rs:827-833), so judgement (0, 1) is not step 1 wherever the two members share a carrier. Reuse would need an "unworn only" special case. Opened **[ev] PR 9292**: drop the step-1 sentence from DM4. Options A drop (recommended), B the special case, C judge worn members (information flow). The reuse row is parked on 9292, and I'm subscribed to it.
+- **Decision 2 can only be partly one form.** The one-carrier use needs ONEDOOR's P1 (re-keying `SameCarrier` through lineage, a new channel). The tool-material record path has no deciding reading. Ruled for H: PR 1 builds (a) kept member, (b) junction, (c) rows restated for every class and (e) one rim guard. (d) section door: try it; drop to a P2 row if it hits `restated_rows`' unreachable. The one-carrier use stays restated. H may re-word DM4's "today …" means-clause to match.
+
+2026-12-14 19:30Z — **Lane H on decision 2:** built (a), (b) (margin only; a rim with no touch would change the build) and (c) and (e). (d) is filed as P2 `a-handed-fold-step-records-no-section-rows`. Gates so far: topo ci 5174/5174, editor-core ci 3372/3372, sweep n-ary rows 85/85. The two `live::tests` reds are main's (GREEN rows).
+
+**Conflict:** with (c), `review_subtract_bodies_a::every_order_of_the_tools_decides_and_records_alike` goes red. In "holes sharing faces", a cut step now restates a tool–tool one-carrier row, and publishes it only in tool orders where the walls meet.
+
+**Ruled option (1):** a subtract publishes every tool–tool judged row whole, as a union does. Grounds:
+- DM4 (REFERENCES.md:211) says the subtract fold is order-free in the tools;
+- the held-back rule is only `publishes_judged`'s code doc, not ratified text;
+- (2) and (3) would be special cases.
+To tell Ev: subtract nodes now publish their tools' contact rows.
+
+2026-12-14 19:26Z — **Ev on 9292: "sounds good"** (option A, drop the step-1 reuse). The row is set to dispatched for decision 2 alone, `[ev]` is off the title, and the answer is in the body. Merging at 4caf65af0d once its gate is green.
+
+2026-12-14 19:30Z — **PR 9292 MERGED** (e71b100601) with a green gate. DM4 now reads "A decision has one form", without the step-1 reuse.
+
+2026-12-14 22:03Z — **PR 9310** (lane H, decision 2) is up at 1f648d671c.
+- **Scope:** built (a), (b) margin-only, (c), (e) and option (1). `publishes_judged` is gone. The one review pin that moved is renamed `…_publish_their_contact_in_every_order`.
+- **Gates:** hosted green except the `gate ok` slow set, red on one row, `offer_rows::every_withdrawn_tolerance_stays_withdrawn`. It is red on main and held by an open GREEN row. demo-tour 28/28.
+- **Filed by H:** the 5e-9 slab volume move reproduces on main 9d7ab2580, so H filed it as GREEN P1 `main-red-two-slab-rows-pin-a-volume-the-union-no-longer-reads` (GREEN's to assign). Also filed SPLICE P2 `a-handed-fold-step-records-no-section-rows`.
+- **Review:** dispatched a FULL dual review, both reviewers Opus. R1 is session_01BJC3B5DaueQZSoFr2Hn8jg and R2 is session_01BJC3B1oz1cxN8qyRmTC4uu, both briefed on the PR's seven claims and Ev's condition.
+
+2026-12-14 23:22Z — **9310 R2 (Opus): APPROVE-WITH-FIXES.**
+- **MAJOR M-a:** the handed kept side is inert. Only `used_on_every_moved_face`'s `unreachable!` reads it; the kept record comes from GluedClasses' Link. Mutant M1 survives every gate. So the re-worded DM4 means-clause states something that builds nothing, which R2 calls the "weird information flow" Ev excludes.
+- **Minors:**
+  - m-b: restated one-carrier rows carry the relation opposite to the judged row they cite (step SameOriented ↔ judged SameOpposite), and nothing states or pins that.
+  - m-c: a subtract publishes contact between tools that lies wholly outside its result (Ev to be told).
+  - m-d: mutants M3 (handed guard parting) and M4 (handed junction row) survive too.
+  - m-e: the junction rim and touch stay two-form, with no row filed.
+- **Style:** S1 the Tangent arms are duplicated; S2 parallel side tables; S3 "a margin-bearing decision has a row" held by convention; S4 the nary.rs:9 doc is stale.
+- **Main-reds:** `revalue_boss_union_apart_to_its_parting`'s GREEN row has a stale count, and `a_holed_cylinder_wall_drops…` overflows its stack with no open row holding it.
+Waiting for R1.
+
+2026-12-14 23:40Z — **9310 R1 (Opus): APPROVE-WITH-FIXES, no MAJOR.**
+- Mutants M1/M2 survive (the kept side dropped or inverted), and so does M5 (the tangent row only on its touch). M6 (the guard's parting) is killed in sweep by the coaxial kiss rows. M7 (the old wire.rs rule) is killed by the order row.
+- m2: the order-freedom pin runs only in the slow set. m3: the junction rim is unscheduled. m4: the first verdict's kept side wins.
+- Style: s1 two arms per class; s2 an invariant held by convention; s4 `Junction.rim` is never Some.
+
+**Adjudication** (union with R2), sent to lane H:
+- F1: delete the inert handed kept side (R2 M-a, R1 m1), since it has no reader, and re-word the DM4 means-clause.
+- F2: settle the restated-relation flip (R2 m-b): state it and pin it, or fix it.
+- F3: witness M5, witness M4/M3 if reachable, and cite M6.
+- F4: drop `Junction.rim` and file a P2 for the handed junction's two forms.
+- F5: the nary.rs:9 doc and claim 4's wording.
+- F6: fold the tangent arms if a single overlap-source helper does it.
+- F7: rows for the convention invariant (P3), a GREEN row for the stack overflow, and the stale revalue count.
+Not taken: R1 m2 (noted in the body), m4 (moot), s3; R2 S2.
+
+2026-12-15 02:20Z — **9310's fix pass, accepted at 4c4f67d47e.**
+- F1: the kept side is removed (no reader was found). DM4's means-clause now names the margin and a coaxial circle's parting.
+- F2: not a bug. A cut step reads the tool's face turned, and it is now stated and pinned. The pin's mutant goes red through a LoopWinding refusal rather than the relation assertion.
+- F3: M5 is witnessed by the box-top grazing cylinder. The junction is reachable and is witnessed by rod + half ball. M6 is cited.
+- F4: `Junction.rim` deleted, plus a P2 row. F5 and F6 done: the tangent arms are folded into `record_tangency`. F7: rows filed.
+- Gates: hosted green except `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, which is red on main and held by GREEN. demo-tour 28/28.
+No re-review, since F2 is not a bug fix. My merge was refused: the PR conflicts with main. Sent it back to H to merge main in.
+
+2026-12-15 02:52Z — **PR 9310 MERGED** at a4a78c0514 (merge 7c84680738), on judgement past the one red slow-set row `offer_rows::every_withdrawn_tolerance_stays_withdrawn`. That row is red on main and held by GREEN. The resolved conflict was a tracker row only. I closed the reuse row with pr 9310: decision 2 landed, decision 1 was dropped by Ev, and its cost stands, with the per-step gate row as the next lever. Lane H is archived.
+
+2026-12-15 — **Coupling note from ONEROUND (PR 9006, the squaring mints' cross form): `end_window_rows`' refused-stop row re-stated.** `a_refused_stop_loses_no_root_of_the_span` read one stop of a span stopped short of a shallow crossing (cylinder `r = 0.25`, sine `1e-5`, band `2e-13`) and required it to refuse, the root held by a window or by a bracket containing it. PR 9006's cross form moves the cylinder's frame bits, and that stop now answers by the end's own meeting, the walk's documented answer where the end reads ON with the crossing within the band's zero of it along the carrier (`walk.rs` module docs). The old assertion did not accept that answer. Over 41 stops `stop + k·2e-10` (each 8e-17 to 2e-11 m of arc past the crossing): main answers with 11 refusals, 10 crossing brackets and 20 end meetings; PR 9006 with 10 brackets and 31 end meetings. No root is lost on either. Re-stated as two rows: `a_span_stopped_short_of_a_shallow_crossing_answers_its_root`, the sweep over the 41 stops on the walk's contract, which goes red on main with the end-meeting allowance removed; and `a_span_stopped_past_the_band_refuses_its_root_over_a_window_that_holds_it`, the refusal mode at a stop `3e-8` m of arc past the crossing, refusing alike on both trees. The ONEROUND lane briefly filed a SPLICE row claiming those end meetings were lost roots (`a-span-stopped-short-of-a-shallow-crossing-loses-its-root-at-half-the-stops`); it was wrong, and is deleted on PR 9006's branch, never on main.

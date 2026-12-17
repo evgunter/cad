@@ -1342,6 +1342,7 @@ fn partial_ball<T: geom_brep::ScalarLanes>(
     anchor: Point3<T>,
     band: Band,
 ) -> Result<geom_brep::ExtentBall<T>, PointInSolidError> {
+    // cover-reader: refuses — a face's ball about the ray anchor is the region the skip question refuses inside: a bigger cover widens it and refuses more
     crate::cover::face_ball_about(body, face, anchor, band)
         .map_err(|_| PointInSolidError::CorruptFace { face })
 }
@@ -2637,6 +2638,7 @@ pub(crate) fn selection_ball<T: geom_brep::ScalarLanes>(
 ) -> Result<SelectionBall<T>, PointInSolidError> {
     let mut ball: Option<(T, Lever<T>)> = None;
     for &face in faces {
+        // cover-reader: two-sided — each face's ball about the query point is the ray's window and levers the parallel-ray gate: a smaller cover ends the window short of a crossing or skips a ray that crosses; a bigger one only lengthens the window, but reads a crossing for a ray the true reach holds along the carrier
         let b = crate::cover::face_ball_about(body, face, q, band)
             .map_err(|_| PointInSolidError::CorruptFace { face })?;
         let (r, l) = (b.radius(), b.lever());
@@ -3877,6 +3879,7 @@ fn carrier_roots<T: geom_brep::ScalarLanes>(
                     match torus_crossings(face, found)? {
                         Some(found) => {
                             for &t in found.roots() {
+                                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                                 push(t, geom_core::rounding_charge(t.abs()), RootSide::Torus);
                             }
                         }
@@ -4110,6 +4113,7 @@ fn reach_margin<T: Decide>(
     let n = chart_normal(body, face, at)?;
     let tilt = geom_brep::implicit_residual(surface, at).abs()
         / geom_brep::min_radius_of_curvature(surface, at);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let incidence = d.get().dot(n).abs() / n.norm() + tilt + geom_core::rounding_charge(T::one());
     let rise = Margin::metered_sup(off, geom_core::SupSpeed::new(incidence)).value();
     let clearance = geom_brep::implicit_residual(surface, passage).abs();
@@ -4120,6 +4124,7 @@ fn reach_margin<T: Decide>(
         + (at - origin).norm()
         + geom_brep::curvature_lever_arm(surface, passage).length();
     // Lengths all.
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     Ok(rise - clearance + geom_core::rounding_charge(terms))
 }
 
@@ -4363,6 +4368,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
             face,
             normal,
             t,
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             slack: geom_core::rounding_charge((origin - q).norm() + t.abs() * d.get().norm())
                 / denom.abs(),
             p: q + d.get() * t,
@@ -4823,6 +4829,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                     let root = RootCross {
                         face,
                         t: lower(t),
+                        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                         slack: lower(geom_core::rounding_charge(t.abs())),
                         solved: Some((t, q + d.get() * t)),
                         side: RootSide::Torus,
@@ -5057,7 +5064,6 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
         band,
         tol,
         lane,
-        T::quad_lane(),
         crate::props::SignNames {
             walk: AT_INFINITY,
             certified: AT_INFINITY_ENCLOSURE,

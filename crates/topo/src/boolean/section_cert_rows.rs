@@ -3490,3 +3490,31 @@ fn every_torus_touch_holds_against_a_sampling_oracle() {
         fuzz::replay()
     );
 }
+
+/// **Two cones through one apex whose axes the pose leaves in band, and
+/// the pairings then read coaxial or undecided at the reach, are R-tan by
+/// the axes' name** (`section_cert::cone_cone`, `section_cone_pair_axes`):
+/// the unit cone against its copy turned `0.3ε` and `1.2ε` about `x`
+/// through the apex. The axes' pose (`axis_pose`, levered across the
+/// ball) leaves the tilt undecided, and the pairings' own pose at the
+/// apex's reach reads it coaxial (`0.3ε`) or in band (`1.2ε`): no pairing
+/// divides by the axes' sine, and the section is the axes' tangency.
+#[test]
+fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
+    let e = band().zero();
+    for t in [0.3 * e, 1.2 * e] {
+        let turned = Surface::Cone {
+            frame: geom::Frame::new(
+                p(0.0, 0.0, 0.0),
+                Vec3::new(0.0, -t.sin(), t.cos()),
+                Vec3::unit_x(),
+            ),
+            half_angle: geom::HalfAngle::fixture(PI / 4.0),
+        };
+        let got = classify(&unit_cone(), &turned);
+        assert!(
+            matches!(got, Section::Tangent("section_cone_pair_axes")),
+            "tilt {t:e}: {got:?}"
+        );
+    }
+}
