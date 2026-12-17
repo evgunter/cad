@@ -9,7 +9,7 @@
 
 use crate::EdgeKey;
 use crate::FaceKey;
-use crate::clearance::{Budgets, CertificateArm, Crossing, Embedding, EngineRefusal, SharedCell};
+use crate::clearance::{Budgets, Crossing, Embedding, EngineRefusal};
 use crate::polyhedron_by_euler_ops::P;
 use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
 use geom_core::{Band, Point3, Real as _, Tol};
