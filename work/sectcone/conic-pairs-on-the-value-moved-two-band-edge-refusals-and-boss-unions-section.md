@@ -119,9 +119,25 @@ dumped at `5ea1ac0a70` and `4a94f7109b` (runs 49995586393, 49995589819).
     off the stood-in circle. Its type was wrong. `site_refusal` handed it
     on as `Coincidence(Section, Moot)`, which dropped the square-to-axis
     reading and its lever. Fixed in the reader: `join::carried_site_refusal`
-    types an escalated site on a stood-in rim as `SectionEndEscalated {
-    SquareToAxis }`, the type `chord_join::section_pin_refusal` gives the
-    same reading at the join.
+    types a site's gap off a stood-in rim (`curve_carrier_gap`) read in
+    band as `SectionEndEscalated { SquareToAxis }`, named on the plane's
+    face, the type `chord_join::section_pin_refusal` gives the same
+    reading at the join. It is gated by the same test
+    (`chord_join::input_miss`): a point margin or a terminal sliver, on
+    a circle whose resolution is within the band's `ε/K` share. A
+    straddling or poisoned reading, and every other site predicate
+    (`curve_carrier_straddle`, `section_site_foot_bend`,
+    `section_site_foot_along`, `section_site_at_node`), stay the
+    section's coincidence. Only `germ_branch` reads sites through it: a
+    segment's seat (`carried_seats`) and a germ's foot (`carried_foot`)
+    re-read sites a branch read at the germ's mint, and the review's
+    traces and mutants showed neither reached (removing either wiring
+    left every row green), so they keep `site_refusal`. The unit rows
+    `join_stood_in_circle_rows` pin the plane's face in both orders, a
+    tilted plane passing through, and each excluded kind passing
+    through. No row poses a rim at `Interval`, where a straddling gap
+    could arise, so the rows pin the excluded kinds with stated
+    escalations rather than a reached pose.
   - `pc_axis_plane_parallel` (margin ≈ 2.03·t; the 1e-9 wall tilts, and
     the `ba` order of the 1e-6 ones). It is raised at
     `join::section_unbuilt`, on the wall face × cylinder pair, not the
@@ -148,11 +164,16 @@ dumped at `5ea1ac0a70` and `4a94f7109b` (runs 49995586393, 49995589819).
   faces cross square, and the arm the angle is metered across is the
   chord's half-span `δ`, read in band. That is a band-edge reading like
   the rim's placement, not a tangency. The certification refusal is the
-  established shape for it, so the row accepts it beside `Containment`.
-  (The second question was whether it should reach the Boolean as a
-  typed escalation. It reaches it as the join's certification refusal,
-  the shape about fifty sweep rows accept. Typing every arm refusal as a
-  Boolean decision is a wider change than this row.) The row stays held,
+  established shape for it, so the row accepts it beside `Containment`
+  (`chord_arm_refused`). That arm is not reached while the row is
+  pinned: its cell, direct (B, A), comes after the pinned stop at
+  direct (A, B). (The second question was whether it should reach the
+  Boolean as a typed escalation. It reaches it as the join's
+  certification refusal, the shape about fifty sweep rows accept.
+  Typing every arm refusal as a Boolean decision is a wider change than
+  this row, filed as HONEJOIN's
+  `an-arm-refusal-at-a-chords-mint-reaches-the-boolean-as-the-joins-certification-not-a-decision`.)
+  The row stays held,
   on a later stop that is not 7354's: `TiedVertexUnread … Narrow(Zero)`
   at direct (A, B), ∪, item 3 of
   `work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`.
@@ -161,11 +182,22 @@ dumped at `5ea1ac0a70` and `4a94f7109b` (runs 49995586393, 49995589819).
 - **boss_union's section: right.** The dumps differ in the rim's three
   arcs on the top plane (the 7 × 11 surface pair) and nowhere else.
   Every vertex, face, edge and description reads as before. One arc,
-  `[2π/3, 4π/3]`, is re-seated a whole turn lower to `[-4π/3, -2π/3]`,
-  the same points, so the three arcs now run on one unbroken span. At
-  `Interval` each arc's parameter enclosure sits inside the one it had
-  (the seam end from ±2.0e-14 to ±1.3e-15). Residuals stay at a few
-  ulps. The `seat7` digest pin and the `m10_p_fence` `Interval` pin no
+  `18v5`, `[2π/3, 4π/3]`, is re-seated a whole turn lower to
+  `[-4π/3, -2π/3]`, the same points, so the three arcs now run on one
+  unbroken span. Its neighbour `20v5`, whose start at `−2π/3` it now
+  shares, moved one ulp at `f64` in its start and its extent, and the
+  two arcs' largest residual rose from 1.39e-16 to 4.44e-16. At
+  `Interval` every moved enclosure sits inside the one it had (the seam
+  end from ±2.0e-14 to ±1.3e-15) but two, both at that junction:
+  `20v5`'s start widened an ulp each side, from
+  `[-2.0943951023932037, -2.0943951023931877]` to
+  `[-2.0943951023932046, -2.094395102393187]`, which is now `18v5`'s
+  end enclosure exactly; and `18v5`'s start, shifted by `−2π`, widened
+  from 1.865e-14 to 1.954e-14, one ulp at its new magnitude (8.9e-16 at
+  4.19 against 4.4e-16 at 2.09). Those are the re-seating's own
+  rounding, not a looser reading, so the move stays judged right; the
+  first pass's "each enclosure inside the one it had" was wrong for
+  these two. The `seat7` digest pin and the `m10_p_fence` `Interval` pin no
   longer cite this row. Each still holds other rows' moves (onecopy,
   germ 8072, boxfinish 9108; GREEN's `main-red-the-interval-corpus-moved-after-6fac834e-with-f64-unmoved`),
   so their values stay. The revalue row's part is below.
@@ -183,7 +215,12 @@ dumped at `5ea1ac0a70` and `4a94f7109b` (runs 49995586393, 49995589819).
   `sym::revalue::note`, run 50004471692). It is a raw `sign_within`
   under `NO-DECISION` that drops a loop only where the loop reads
   definitely outside the region, which `raw-sign-within.sh` counts. It
-  is still on main: the head reads 2 unnamed of 2626. The pin's later
+  is still on main: the head reads 2 unnamed of 2626. Two counts
+  moved that the tallies do not break down, and they are unexplained:
+  `moved` (decisions whose margin moved and re-valued) rose from 1463
+  to 1474, and the checks paired fell from 3857 to 3856. The per-predicate
+  tallies count decisions seen, not which moved or paired, so they
+  cannot say which decisions account for either. The pin's later
   re-cuts carry their own reasons in the row's doc.
 
 ## Closed
@@ -193,4 +230,15 @@ cite this row any longer. Residue lives elsewhere:
 - the near-node row's later stops, at δ = 1e-8 and 1e-6, are item 3 of
   `work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`;
 - the `MEET` lever on `pc_axis_plane_parallel` is
-  `work/honejoin/the-germ-frames-in-band-angle-rungs-offer-a-proximity-lever`.
+  `work/honejoin/the-germ-frames-in-band-angle-rungs-offer-a-proximity-lever`;
+- typing an arm refusal as a Boolean decision is
+  `work/honejoin/an-arm-refusal-at-a-chords-mint-reaches-the-boolean-as-the-joins-certification-not-a-decision`;
+- the cone's axis-normal circle, a stood-in circle the reader does not
+  list, is
+  `work/sectcone/a-site-in-band-of-a-cones-axis-normal-circle-is-not-read-as-square-to-the-axis`
+  (plane × torus's is `sectcone/plane-torus-on-the-value`'s);
+- the off-row stops the review's probe met on these poses are evidence
+  on `work/splice/a-near-square-rod-minus-a-box-refuses-its-departure-in-band-since-8579`
+  (the square box at `20ε`, `curve_face_departure`) and
+  `work/pcert/a-ruling-read-in-band-meets-consumers-that-read-no-projected-image`
+  (the slab at `1e-12`, `props_meridian_axial`).

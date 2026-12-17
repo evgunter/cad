@@ -3399,7 +3399,7 @@ impl<T: Decide> SectionLoops<T> {
 /// # Errors
 ///
 /// The table's refusals of the pair, carried ([`section_unbuilt`]), and
-/// the site's reading ([`site_refusal`]), with
+/// the site's reading ([`carried_site_refusal`]), with
 /// [`BooleanError::NodeUnbuilt`] for a site at a node of the carried
 /// section, which names no arc: an operand's edge through the node. The
 /// section's own refusals ([`frame_refusal`]), the split's escalation
@@ -3453,7 +3453,12 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
     if let Some(carried) = sections.carried((body_a, face_a), (body_b, face_b)) {
         let section = carried
             .map_err(|why| faces_section_unbuilt(why, (body_a, face_a), (body_b, face_b)))?;
-        let refused = carried_site_refusal(sections, (body_a, face_a), (body_b, face_b));
+        let refused = carried_site_refusal(
+            (sections, section),
+            (body_a, face_a),
+            (body_b, face_b),
+            band,
+        );
         return match section.site(site, band).map_err(refused)? {
             geom_brep::SiteReading::OnArc(foot) => Ok(SectionPick::Component(foot.component)),
             // A germ the sweep mints at a node (an operand's edge through
@@ -3731,11 +3736,6 @@ fn carried_seats<T: crate::props::AtRestPolicy>(
             continue;
         };
         let section = germ_section(red, &seg.germ)?.ok_or_else(unheld_section)?;
-        let refused = carried_site_refusal(
-            &red.sections,
-            (&red.a, seg.germ.a_face),
-            (&red.b, seg.germ.b_face),
-        );
         for (r, slot) in seg.ends {
             // The germ at this end: the segment's own germ is its entry
             // end's, and an end at a node is read by the ray its own germ
@@ -3745,7 +3745,7 @@ fn carried_seats<T: crate::props::AtRestPolicy>(
                 .a
                 .half_edge_start_point(here.he)
                 .ok_or(desync("germ site has no point"))?;
-            let t = match section.site(site, band).map_err(&refused)? {
+            let t = match section.site(site, band).map_err(site_refusal)? {
                 geom_brep::SiteReading::OnArc(foot) if foot.component == k => foot.t,
                 geom_brep::SiteReading::OnArc(_) => {
                     return Err(desync(
@@ -3760,7 +3760,7 @@ fn carried_seats<T: crate::props::AtRestPolicy>(
                         Ok(geom_brep::ArcPlace::At(_)) => {
                             return Err(desync("a site at a node read off its arc's end"));
                         }
-                        Err(e) => return Err(refused(e)),
+                        Err(e) => return Err(site_refusal(e)),
                     }
                 }
             };
@@ -3978,9 +3978,11 @@ fn faces_section_unbuilt<T: geom_core::Real>(
 /// undecided, a site on no component a desync, a spline component's walk
 /// that could not run as the join's ([`JoinError::SectionUnwalked`]).
 /// The Boolean's own sort, not the join's (`From<(FaceKey, SiteRefusal)>`
-/// for [`JoinError`]): a
-/// site the Boolean reads in band is its section's coincidence decision,
-/// with that decision's recourse, where the join's is the division's.
+/// for [`JoinError`]): a site the Boolean reads in band is its section's
+/// coincidence decision, with that decision's recourse, where the join's
+/// is the division's. A germ's branch reads one escalation as the join's
+/// instead, a site in band of a stood-in circle
+/// ([`carried_site_refusal`]).
 pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
     match e {
         geom_brep::SiteRefusal::Escalated(diag) => section_undecided(diag),
@@ -3989,46 +3991,87 @@ pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
     }
 }
 
-/// **[`site_refusal`] on the carried section of `a`'s face and `b`'s**,
-/// but where the pair's door read the plane square to the cylinder's axis
-/// and stood the axis-normal circle in for the section
-/// ([`geom_brep::PlaneCylinderSection::Rim`]): a site the circle reads in
-/// band misses it by the plane's tilt off square, which the door read in
-/// its zero band, added to the site's own offset from the plane. That is
-/// the join's reading of a section end on a stood-in circle
-/// ([`JoinError::SectionEndEscalated`],
-/// [`crate::chord_join::SectionEndReading::SquareToAxis`], with its
-/// lever), named on the plane's face.
-fn carried_site_refusal<T: crate::props::AtRestPolicy>(
+/// The gap of a site off its component's carrier, read in band: on a
+/// stood-in circle, the circle's miss off the section
+/// ([`carried_site_refusal`]).
+const SITE_GAP: &str = "curve_carrier_gap";
+
+/// **The plane's face of a pair whose door stood a circle in for its
+/// section**: the plane read square to the cylinder's axis, its section
+/// the axis-normal circle ([`geom_brep::PlaneCylinderSection::Rim`]).
+/// `None` for every other pair. The one list of the stood-in circles a
+/// site is read against.
+fn stood_in_circle_plane<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (body_a, face_a): (&Body<T>, FaceKey),
     (body_b, face_b): (&Body<T>, FaceKey),
-) -> impl Fn(geom_brep::SiteRefusal) -> BooleanError + use<T> {
-    let square = match sections.held((body_a, face_a), (body_b, face_b)) {
-        Some(Ok(section)) => match section.pose() {
-            geom_brep::PairPose::PlaneCylinder(pose)
-                if matches!(pose.section(), geom_brep::PlaneCylinderSection::Rim(_)) =>
-            {
-                Some(
-                    if keyed_surface(body_a, face_a).1.kind() == geom::SurfaceKind::Plane {
-                        face_a
-                    } else {
-                        face_b
-                    },
-                )
-            }
-            _ => None,
-        },
-        _ => None,
+) -> Option<FaceKey> {
+    let Some(Ok(section)) = sections.held((body_a, face_a), (body_b, face_b)) else {
+        return None;
     };
-    move |e| match (e, square) {
-        (geom_brep::SiteRefusal::Escalated(diag), Some(face)) => JoinError::SectionEndEscalated {
-            face,
-            reading: crate::chord_join::SectionEndReading::SquareToAxis,
-            diag,
+    match section.pose() {
+        geom_brep::PairPose::PlaneCylinder(pose)
+            if matches!(pose.section(), geom_brep::PlaneCylinderSection::Rim(_)) =>
+        {
+            Some(
+                if keyed_surface(body_a, face_a).1.kind() == geom::SurfaceKind::Plane {
+                    face_a
+                } else {
+                    face_b
+                },
+            )
         }
-        .into(),
-        (e, _) => site_refusal(e),
+        _ => None,
+    }
+}
+
+/// **[`site_refusal`] on `section`, the carried section of `a`'s face and
+/// `b`'s**, but for a site whose gap off a stood-in circle
+/// ([`stood_in_circle_plane`]) reads in band ([`SITE_GAP`]): the circle
+/// misses the section by the plane's tilt off square, which the door read
+/// in its zero band, added to the site's own offset from the plane. Where
+/// that miss is the input's by the test a section's pin is read by
+/// ([`crate::chord_join::input_miss`], at the circle's resolution over
+/// its span), it is the join's reading of a section end on a stood-in
+/// circle ([`JoinError::SectionEndEscalated`],
+/// [`crate::chord_join::SectionEndReading::SquareToAxis`], with its
+/// lever), named on the plane's face. The pair's pose is read only on
+/// that refusal.
+///
+/// Only a germ's branch ([`germ_branch`]) reads sites through this: a
+/// carried segment's seat and a germ's foot re-read the site its branch
+/// read when the germ was minted, at the same band, so a site in band of
+/// a stood-in circle has refused there first, and they keep
+/// [`site_refusal`].
+fn carried_site_refusal<'s, T: crate::props::AtRestPolicy>(
+    (sections, section): (
+        &'s super::section_table::SectionTable<T>,
+        &'s geom_brep::CarriedSection<T>,
+    ),
+    (body_a, face_a): (&'s Body<T>, FaceKey),
+    (body_b, face_b): (&'s Body<T>, FaceKey),
+    band: Band,
+) -> impl Fn(geom_brep::SiteRefusal) -> BooleanError + 's {
+    move |e| match e {
+        geom_brep::SiteRefusal::Escalated(diag) if diag.predicate == Some(SITE_GAP) => {
+            let resolution = section.components().iter().try_fold(T::zero(), |rho, c| {
+                geom_brep::carrier_resolution::resolution(&c.carrier, c.span.0, c.span.1)
+                    .map(|r| rho.max(r))
+            });
+            match (
+                stood_in_circle_plane(sections, (body_a, face_a), (body_b, face_b)),
+                resolution.and_then(|rho| crate::chord_join::input_miss(&diag, rho, band)),
+            ) {
+                (Some(face), Some(Ok(()))) => JoinError::SectionEndEscalated {
+                    face,
+                    reading: crate::chord_join::SectionEndReading::SquareToAxis,
+                    diag,
+                }
+                .into(),
+                _ => site_refusal(geom_brep::SiteRefusal::Escalated(diag)),
+            }
+        }
+        e => site_refusal(e),
     }
 }
 
@@ -4496,9 +4539,7 @@ fn carried_foot<T: crate::props::AtRestPolicy>(
             )
             .map(|g| (g.foot, g.up))
             .map_err(|e| match e {
-                FootRefusal::Site(e) => {
-                    carried_site_refusal(table, (a, germ.a_face), (b, germ.b_face))(e)
-                }
+                FootRefusal::Site(e) => site_refusal(e),
                 FootRefusal::Heading(diag) => join_escalate(diag),
                 FootRefusal::Desync(what) => desync(what),
             })
@@ -8304,6 +8345,10 @@ mod join_carrier_site_rows;
 #[cfg(test)]
 #[path = "join_walk_order_rows.rs"]
 mod join_walk_order_rows;
+
+#[cfg(test)]
+#[path = "join_stood_in_circle_rows.rs"]
+mod join_stood_in_circle_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]

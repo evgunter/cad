@@ -1202,7 +1202,10 @@ fn arc_tangent(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> Option<top
 
 /// Whether `r` is the join's refusal to mint a chord whose faces' angle
 /// is metered across an arm read in band: its certification's arm gate,
-/// quoted at the wedge it meters (`dihedral_arm_wedge`).
+/// quoted at the wedge it meters (`dihedral_arm_wedge`). Its cell, `A's
+/// cap δ = 1e-8, direct (B, A), ∪`, comes after the cell the row's pin
+/// stops at (`… direct (A, B), ∪`), so while the pin holds no run reaches
+/// this reading.
 fn chord_arm_refused(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
     let Err(topo::BooleanError::Join(join)) = r else {
         return false;
