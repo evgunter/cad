@@ -6,6 +6,7 @@ status: review
 opened: 2026-09-25
 priority: P1
 cost: M
+pr: 9509
 branch: restfront/check-9-ring-inside-ring
 ---
 
