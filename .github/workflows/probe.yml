@@ -19,4 +19,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup show
       - name: dump
-        run: cargo test -p editor-core --test all probe7354 -- --nocapture --test-threads=1
+        run: cargo test -p editor-core --test all revalue_boss_union_apart_to_its_parting -- --nocapture --test-threads=1
