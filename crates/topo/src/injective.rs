@@ -20643,9 +20643,18 @@ fn plane_side(
         n: plane.1,
         q: plane.0,
     };
-    departing(psi.rate(q.whole(), q.leaving(*s)))
-        .map(|d| d.side())
-        .ok_or(Unsided::Undecided)
+    let m = std::env::var("MUT").unwrap_or_default();
+    let got = departing(psi.rate(q.whole(), q.leaving(*s))).map(|d| d.side());
+    if m == "sign" {
+        return Ok(got.unwrap_or(Sign::Positive));
+    }
+    if m == "signneg" {
+        return Ok(got.unwrap_or(Sign::Negative));
+    }
+    if m == "shape" {
+        return got.ok_or(Unsided::Shape);
+    }
+    got.ok_or(Unsided::Undecided)
 }
 
 /// Why [`plane_side`] read no side.
@@ -20779,7 +20788,12 @@ fn pencil<'p>(
             None
         }
     };
-    for (sep, other, edges, poses) in [(y, x, ex, poses.0), (x, y, ey, poses.1)] {
+    let mm = std::env::var("MUT").unwrap_or_default();
+    let mut orders = [(y, x, ex, poses.0), (x, y, ey, poses.1)];
+    if mm == "order" {
+        orders.reverse();
+    }
+    for (sep, other, edges, poses) in orders {
         let (
             Some(Implicit::Cylinder { o, axis, r }),
             Some(Implicit::Cylinder {
@@ -20844,7 +20858,15 @@ fn pencil<'p>(
             // A side the cell's enclosure leaves undecided: a smaller
             // cell holding the node narrows it, while the cell reaches
             // past the ball. The other order is still read first.
-            narrower |= wide && [sides.0, sides.1].contains(&Err(Unsided::Undecided));
+            let w = wide || mm == "nowide";
+            if mm == "anyerr" {
+                narrower |= w;
+            } else if mm != "never" {
+                narrower |= w && [sides.0, sides.1].contains(&Err(Unsided::Undecided));
+            }
+            if mm == "count" {
+                eprintln!("NARROWER-UNDECIDED wide={wide} sides={sides:?}");
+            }
             continue;
         };
         // `t` lies in the face's corner: each plane's sign along it is the
@@ -20881,6 +20903,9 @@ fn pencil<'p>(
             Err(Held::Contradicted(edge)) => Pencil::Contradicted(edge),
             Err(Held::Unread) => Pencil::Unread,
         };
+    }
+    if mm == "count" && narrower {
+        eprintln!("NARROWER-SMALLER");
     }
     if narrower { Pencil::Smaller } else { unread }
 }
