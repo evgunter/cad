@@ -203,3 +203,47 @@ and 49665968745), two tests still refuse `Budget(Pairs)` on `1v1`/`6v1`:
 edge. The body's only pair that shares nothing is `1v1`/`2v1`. So it is
 a cap and a thin face along one edge: this row's shape.
 
+
+## Traced: the refusing face is the slab's end, read by no presentation (2026-12-17, `embedcorner/thin-face-cap`, PR 9513)
+
+Traced on `embedcorner/thin-face-cap-measure` (`embedgate/main-merge-1216`
+with main `8bb750d9d5` merged; measurement only), with each
+`present_plane` exit tallied and each pair's outcome printed, on the
+tight rim's slab built by `extrude` (`rect(2, f·Kε)` by `(ε, 0, h·Kε)`).
+
+| K | f | h | verdict before | refusing pair | `6v1`'s (or `4v1`'s) exit |
+|---|---|---|---|---|---|
+| 10 | 1.002, 1.1, 1.5 | 1 | `Budget(Pairs)` | `1v1`/`6v1` | four-edge arm, `Local(None)` |
+| 3 | 1.5 | 1 | `Budget(Pairs)` | `1v1`/`6v1` | same |
+| 1.1 | 1.002 | 1 | `Budget(Pairs)` | `4v1`/`5v1` | same |
+| 10 | 1.002 | 1.01 | `Budget(Pairs)` | `4v1`/`5v1` | same |
+| 10 | 1.002 | 1.1 | `Budget(Pairs)` | `5v1`/`6v1` | same |
+| 10 | 1.5 / 1.002 | 1.1 / 2 | Embedded | | |
+
+- `1v1` is the top cap, `4v1`/`6v1` the end faces (`f·Kε × h·Kε`
+  parallelograms), `3v1`/`5v1` the long walls. Every split is
+  `first_order`'s `Departure` across edge `12v1` (or the end's edge),
+  down to depth 40.
+- The cap `1v1` presents (its strip arm); the end face does not. Every
+  cell about it holds all four of its edges and two to four vertices:
+  `Local::of` clears no edge whose distance less the ball's reach is not
+  decided past the band, so an end `Kε` across keeps every edge at every
+  depth. `present_plane`'s four-edge arm then reads `Local(None)`.
+- So the face that refuses is wider than the band in no direction and is
+  unread at any depth, on the edge and off it (`h = 1.01`, `1.1`): the
+  brief's first branch. It is the slab-specks row's class
+  (`a-slab-whose-cap-and-thickness-are-both-near-k-eps-spends-the-pair-budget-at-its-end-specks`)
+  and the whole-face row's
+  (`a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation`).
+- The design fork's third decision (move the witnesses off `Kε` or pin a
+  typed refusal) is not needed for these bodies: with the end read whole,
+  the caps exactly `Kε` apart are decided at f64 and every case above is
+  Embedded. No witness moved.
+
+**Fix** (PR 9513): `present_plane` reads a convex face held whole. Where
+the cell holds every edge of a one-loop face of three or more line
+edges, and every vertex stands on the face side of every edge's line
+(each read by its sign, `SELF_INTERSECTION_CORNER`), the face is read in
+the frame of a corner on what the pair shares, out to the vertices'
+farthest coordinates. Measured after: both sweep witnesses pass on the
+gate merge (probe run 50000395391).

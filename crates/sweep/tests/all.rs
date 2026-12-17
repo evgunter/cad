@@ -1334,6 +1334,8 @@ mod n3r1_prune;
 #[path = "n3r2_d31_bitid.rs"]
 mod n3r2_d31_bitid;
 
+#[path = "a_thin_slabs_end_face_is_read_whole.rs"]
+mod a_thin_slabs_end_face_is_read_whole;
 #[path = "review_blend_e2_r1_probes.rs"]
 mod review_blend_e2_r1_probes;
 #[path = "review_fillet_h6_r1_probes.rs"]
