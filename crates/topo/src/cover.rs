@@ -1933,6 +1933,18 @@ pub(crate) fn chart_boundary<T: Decide>(
         .collect();
     let mut read = Vec::with_capacity(loops.len());
     let mut winds = false;
+    // Both read the loops' edge members in one order, so each loop's
+    // steps and edges are one list: a mismatch is a defect, not a step to
+    // drop.
+    assert!(
+        loops.len() == edges.len()
+            && loops
+                .iter()
+                .zip(&edges)
+                .all(|(lp, e)| lp.steps.len() == e.len()),
+        "{}'s window steps and its edges are read off one list of members",
+        EntityId::Face(face)
+    );
     for (lp, edges) in loops.iter().zip(&edges) {
         let mut steps = Vec::with_capacity(lp.steps.len());
         for (step, &edge) in lp.steps.iter().zip(edges) {

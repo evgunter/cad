@@ -312,7 +312,8 @@ impl<T: Decide> FaceRun<T> {
         // A step along the locus a point at an end of the boundary's hull
         // along it: at an end of the locus. A skip, read on the box, an
         // outer bound: a box within the allowance of the hull's end holds a
-        // curve there, off every run the allowance shrinks the domain by.
+        // curve there, off every run the allowance shrinks the domain by,
+        // since the runs lie inside the face and so inside the hull.
         let at_an_end = |s: &ChartStep<T>| {
             (tol - (s.along.1 - s.along.0)).structure_positive()
                 && ((a_lo + tol - s.along.1).structure_positive()
@@ -764,6 +765,9 @@ fn seam_sides<T: Decide>(
         );
         let straddles_zero = a0 - b1 <= 0.0 && a1 - b0 >= 0.0;
         let apart_lo = if straddles_zero { 0.0 } else { apart_lo };
+        // Certainly a turn or more apart: a seam. Certainly at one place:
+        // a strut or a slit, the face on both sides of one edge, which
+        // bounds it there and is read as any boundary. Neither: unmatched.
         if apart_lo > 0.5 * turn_hi {
             seams.matched.extend([*a, *b]);
         } else if apart_hi >= 0.5 * turn_lo {

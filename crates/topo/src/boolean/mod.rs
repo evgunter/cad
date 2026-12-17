@@ -11804,6 +11804,51 @@ mod tests {
         }
     }
 
+    /// **A seam's two uses are named as one edge** (`cover::chart_boundary`,
+    /// `geom_brep::ChartStep::edge`): a seamed drum's wall, its seam one
+    /// edge both of whose uses bound it, reads a chart boundary holding
+    /// exactly one edge named by two steps, standing a turn apart across
+    /// the seam. Red where the boundary names no step's edge, and the seam
+    /// is matched only on its ends' places.
+    #[test]
+    fn a_seams_two_uses_are_named_as_one_edge() {
+        use core::f64::consts::TAU;
+        let band = Band::linear(Tol::witness()).unwrap();
+        let body = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 2.0, Tol::witness());
+        let wall = body
+            .faces
+            .keys()
+            .find(|&f| {
+                body.proven_face(f)
+                    .surface()
+                    .is_ok_and(|s| s.kind() == geom::SurfaceKind::Cylinder)
+            })
+            .expect("the wall");
+        let boundary = crate::cover::chart_boundary(&body, wall, true, (band.zero(), Vec::new()))
+            .expect("the wall's chart boundary");
+        let steps: Vec<_> = boundary.loops.iter().flatten().collect();
+        let named_twice: Vec<_> = steps
+            .iter()
+            .filter_map(|s| s.edge)
+            .filter(|&e| steps.iter().filter(|t| t.edge == Some(e)).count() == 2)
+            .collect();
+        assert!(
+            steps.iter().all(|s| s.edge.is_some()) && named_twice.len() == 2,
+            "one edge, its two uses, named alike: {named_twice:?} of {} steps",
+            steps.len()
+        );
+        let place = |s: &&geom_brep::ChartStep<f64>| 0.5 * (s.across.0 + s.across.1);
+        let uses: Vec<f64> = steps
+            .iter()
+            .filter(|s| s.edge == Some(named_twice[0]))
+            .map(place)
+            .collect();
+        assert!(
+            ((uses[0] - uses[1]).abs() - TAU).abs() < 1e-9,
+            "its two uses stand a turn apart: {uses:?}"
+        );
+    }
+
     /// **The table answers only where both ends of the run agree**
     /// ([`contact_verify`]'s `same_answer`; `[ev]` PR 9384 read as an
     /// enclosure): the near-equal bore at δ a hundred bands, the second
