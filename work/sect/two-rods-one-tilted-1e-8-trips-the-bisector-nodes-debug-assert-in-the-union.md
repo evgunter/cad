@@ -7,6 +7,7 @@ opened: 2026-12-14
 closed: 2026-12-17
 priority: P1
 cost: M
+pr: 9531
 branch: sect/two-rods-tilted
 ---
 
