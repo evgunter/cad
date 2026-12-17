@@ -1058,11 +1058,7 @@ fn meeting_lines_hold<T: geom_brep::ScalarLanes>(
         else {
             continue;
         };
-        let out = if body.proven_face(face).record().sense.same_sense() {
-            T::one()
-        } else {
-            -T::one()
-        };
+        let out = body.proven_face(face).record().sense.signed(T::one());
         caps.push((face, c, (m0, c0), (m, cn), moves, out));
     }
     // Each plane's support, read where a pair's cut first asks for it,
