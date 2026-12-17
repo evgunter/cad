@@ -2544,3 +2544,32 @@ fn probe_crit() {
     }
     panic!("\nPROBE eps={:e}\n{}\n", band().zero(), rows.join("\n"));
 }
+
+/// Small spheres through the apex: lobes that fit the certificate's
+/// cube and not the march's.
+#[test]
+fn probe_small() {
+    let mut rows = Vec::new();
+    let eps = band().zero();
+    rows.push(format!(
+        "PROBE-ROW | band zero={eps:e} escalate={:e}",
+        band().escalate()
+    ));
+    for (an, axis) in [
+        ("z", Vec3::new(0.0, 0.0, 1.0)),
+        ("111", Vec3::new(1.0, 1.0, 1.0)),
+    ] {
+        let axis = axis.normalize();
+        let side = axis.orthonormal_basis().0;
+        let cone = cone_about(Point3::origin(), axis, FRAC_PI_4);
+        for m in [0.5, 1.5, 3.0, 6.0, 12.0, 30.0, 100.0, 1000.0] {
+            let r = 256.0 * eps * m;
+            rows.push(probe_outcome(
+                &format!("small {an} R=256eps*{m} ball"),
+                &cone,
+                &sphere(Point3::origin() + side * r, r),
+            ));
+        }
+    }
+    panic!("\nPROBE eps={eps:e}\n{}\n", rows.join("\n"));
+}
