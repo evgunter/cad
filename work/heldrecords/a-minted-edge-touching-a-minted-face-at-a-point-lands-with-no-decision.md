@@ -2,10 +2,11 @@
 id: a-minted-edge-touching-a-minted-face-at-a-point-lands-with-no-decision
 kind: issue
 title: A minted edge touching a minted face at one point lands neither minted nor refused: the carry has no edge-face point arm, so the record cites nothing that decides the meeting
-status: open
+status: closed
 priority: P1
 cost: M
 opened: 2026-12-17
+closed: 2026-12-17
 ---
 
 
@@ -24,3 +25,11 @@ So an edge and a face, both minted by the op, that touch at one point inside the
 - It marks the landing `minted` when both cells are minted.
 - `minted_meeting` gains an edge–face arm that the door confirms. It cites a DecisionSite the gate can read.
 - A pin: a minted edge touching a minted face inside it is decided and cited, at both ε.
+
+**Closed 2026-12-17: not a defect; the premise does not hold.** Lane `heldrecords/ef-point-meeting` found this, and I checked it on main.
+- No op mints a face. `Division::minted` holds only the vertices and chords between pieces (`lineage.rs` `Division`), and the boolean refuses a division that mints a face (`ops.rs:5400`, JoinDesync "a division mints a face that is none of its pieces").
+- So an (Edge, Face) landing always has a piece on the face side. It is never both-minted, and a minted edge–face arm could never fire.
+- The op that first makes an edge–face point record decides it. In plate ∪ rod, Edge–Face cites Decided(1), a VertexFusion Meet. Later ops cite it `Carried`: the piece keeps the old interior where the touch lies, which is D1.
+- What EMBEDGATE met is its own gate's spec: it requires `Decided` from the current op for an edge–face tie. I told EMBEDGATE to accept `Carried` there, chased back to the operand's decision.
+- The alternative was widening D1 so the carry re-decides every carried touch. That would be a design change for Ev, and nothing here asks for it.
+- The lane's unlanded WIP is on `heldrecords/ef-point-meeting` @ c9e37b3e09 (a Touch margin through the four Tangent arms, and a shared `census::edge_face_meeting`), offered to EMBEDGATE if its gate needs to read the touch.
