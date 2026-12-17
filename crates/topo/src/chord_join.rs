@@ -2740,8 +2740,8 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                             JoinError::TangentChordBendEscalated { face, diag }
                         }
                         geom_brep::MustCarryRung::Arm
-                | geom_brep::MustCarryRung::Wedge
-                | geom_brep::MustCarryRung::Span => {
+                        | geom_brep::MustCarryRung::Wedge
+                        | geom_brep::MustCarryRung::Span => {
                             JoinError::TangentChordEscalated { face, diag }
                         }
                     }

@@ -802,7 +802,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
         let arms = stations_arms(stations, reach);
         let image = |k: usize| self.images[k].as_ref().and_then(SideImage::on_carrier);
         let read = crate::contact::contact_over(
-            [(self.plus.surface, image(0)), (self.minus.surface, image(1))],
+            [
+                (self.plus.surface, image(0)),
+                (self.minus.surface, image(1)),
+            ],
             self.carrier,
             self.span,
             arms,
@@ -810,7 +813,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
         );
         match read {
             None if tangency => Err(span(crate::dihedral_side::unread("wedge_chart_span", band))),
-            None => self.covers(stations, reach, band).map(|()| None).map_err(WedgeRefusal::InBand),
+            None => self
+                .covers(stations, reach, band)
+                .map(|()| None)
+                .map_err(WedgeRefusal::InBand),
             Some(Err(cause)) => Err(span(cause)),
             Some(Ok(Contact::Mixed { from, to, sign, .. })) => {
                 Err(WedgeRefusal::Mixed(MixedStations::Turn { from, to, sign }))
@@ -913,8 +919,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         let (ta, tb) = (a.param(), b.param());
         let length = geom::carrier_speed::length_hi(self.carrier, ta, tb);
         let carrier_turn =
-            geom::carrier_speed::curvature_hi_over(self.carrier, (ta.min(tb), ta.max(tb)))
-                * length;
+            geom::carrier_speed::curvature_hi_over(self.carrier, (ta.min(tb), ta.max(tb))) * length;
         let (held, arm) = match reads {
             [Some(r), None] | [None, Some(r)] => ([r, r], r.arm),
             [Some(r), Some(s)] => ([r, s], r.arm.least(s.arm)),
@@ -980,8 +985,22 @@ impl<T: Decide> WedgeWalk<'_, T> {
             band,
         )
         .map_err(|cause| WedgeEscalation::at(WedgeRung::Span, cause))?;
-        self.carry([a, middle], [reads[0], Some(read)], depth + 1, budget, reach, band)?;
-        self.carry([middle, b], [Some(read), reads[1]], depth + 1, budget, reach, band)
+        self.carry(
+            [a, middle],
+            [reads[0], Some(read)],
+            depth + 1,
+            budget,
+            reach,
+            band,
+        )?;
+        self.carry(
+            [middle, b],
+            [Some(read), reads[1]],
+            depth + 1,
+            budget,
+            reach,
+            band,
+        )
     }
 }
 
@@ -1045,7 +1064,10 @@ fn stations_arms<T: Decide>(
         .map(|&(_, station, faces)| sine_reading(&station, faces, reach).arm)
         .reduce(crate::ReachBounds::least)
         .map_or_else(|| reach.below(), crate::ReachBounds::below);
-    let most = arms.into_iter().reduce(geom_core::Lever::max).unwrap_or(least);
+    let most = arms
+        .into_iter()
+        .reduce(geom_core::Lever::max)
+        .unwrap_or(least);
     crate::contact::ContactArms {
         crossing: least,
         touching: most,

@@ -157,8 +157,16 @@ impl<T: Real> Bern<T> {
             let up = T::integer(m);
             let next = (0..=m)
                 .map(|i| {
-                    let a = if i == 0 { T::zero() } else { c[i - 1] * T::integer(i) };
-                    let b = if i == m { T::zero() } else { c[i] * T::integer(m - i) };
+                    let a = if i == 0 {
+                        T::zero()
+                    } else {
+                        c[i - 1] * T::integer(i)
+                    };
+                    let b = if i == m {
+                        T::zero()
+                    } else {
+                        c[i] * T::integer(m - i)
+                    };
                     (a + b) / up
                 })
                 .collect();
@@ -288,7 +296,9 @@ pub(crate) fn bvec_cross<T: Real>(a: &BVec<T>, b: &BVec<T>) -> BVec<T> {
 
 /// `a·u` for a constant vector `u`.
 fn bvec_dot_const<T: Real>(a: &BVec<T>, u: Vec3<T>) -> Bern<T> {
-    a[0].scaled(u.x).plus(&a[1].scaled(u.y)).plus(&a[2].scaled(u.z))
+    a[0].scaled(u.x)
+        .plus(&a[1].scaled(u.y))
+        .plus(&a[2].scaled(u.z))
 }
 
 // ---------------------------------------------------------------------
@@ -354,9 +364,8 @@ impl<T: Real> Piece<T> {
 
     fn halves(&self) -> [Self; 2] {
         let (s0, s1) = self.sine.halves();
-        let split = |f: &[Bern<T>]| -> (Vec<Bern<T>>, Vec<Bern<T>>) {
-            f.iter().map(Bern::halves).unzip()
-        };
+        let split =
+            |f: &[Bern<T>]| -> (Vec<Bern<T>>, Vec<Bern<T>>) { f.iter().map(Bern::halves).unzip() };
         let (u0, u1) = split(&self.up);
         let (d0, d1) = split(&self.down);
         let half = |num, sine, up, down| Self {
@@ -398,7 +407,10 @@ impl<T: Real> Piece<T> {
 
     /// Its place in the edge's order.
     fn key(&self) -> (u32, u64) {
-        (self.origin, u64::from(self.num) << (u32::from(DEPTH) - u32::from(self.depth)))
+        (
+            self.origin,
+            u64::from(self.num) << (u32::from(DEPTH) - u32::from(self.depth)),
+        )
     }
 }
 
@@ -415,8 +427,14 @@ impl PieceRead {
         matches!(
             (self, other),
             (Self::Touching, Self::Touching)
-                | (Self::Crossing(NonzeroSign::Positive), Self::Crossing(NonzeroSign::Positive))
-                | (Self::Crossing(NonzeroSign::Negative), Self::Crossing(NonzeroSign::Negative))
+                | (
+                    Self::Crossing(NonzeroSign::Positive),
+                    Self::Crossing(NonzeroSign::Positive)
+                )
+                | (
+                    Self::Crossing(NonzeroSign::Negative),
+                    Self::Crossing(NonzeroSign::Negative)
+                )
         )
     }
 }
@@ -459,9 +477,9 @@ fn classify<T: Decide>(p: &Piece<T>, arms: ContactArms<T>, band: Band) -> PieceR
         band,
     ) {
         Ok(geom_core::k_stats::Magnitude::Zero) => PieceRead::Touching,
-        Ok(geom_core::k_stats::Magnitude::Positive) => PieceRead::Undecided(
-            crate::dihedral_side::unread(CONTACT_CROSSING, band),
-        ),
+        Ok(geom_core::k_stats::Magnitude::Positive) => {
+            PieceRead::Undecided(crate::dihedral_side::unread(CONTACT_CROSSING, band))
+        }
         Err(cause) => PieceRead::Undecided(cause),
     }
 }
@@ -625,7 +643,10 @@ fn line_piece<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Homogeneous<T
 /// derivatives at `c`, `P(θ) = P + P′·sin φ + P″·(1 − cos φ)`, so
 /// `x = P·(1 + s²) + 2P′·s + 2P″·s²`, `q = 1 + s²` and
 /// `d = 2P″·s + P′·(1 − s²)`.
-fn conic_piece<T: Decide>(conic: &dyn geom::Conic<T>, (a, b): (T, T)) -> (Homogeneous<T>, ParamMap<T>) {
+fn conic_piece<T: Decide>(
+    conic: &dyn geom::Conic<T>,
+    (a, b): (T, T),
+) -> (Homogeneous<T>, ParamMap<T>) {
     let two = T::integer(2_u32);
     let c = (a + b) / two;
     let tau = ((b - a) / T::integer(4_u32)).tan();
@@ -643,7 +664,10 @@ fn conic_piece<T: Decide>(conic: &dyn geom::Conic<T>, (a, b): (T, T)) -> (Homoge
         &bvec_plus(&bvec_along(origin, &q), &bvec_along(p1, &s.scaled(two))),
         &bvec_along(p2, &s2.scaled(two)),
     );
-    let d = bvec_plus(&bvec_along(p2, &s.scaled(two)), &bvec_along(p1, &one.minus(&s2)));
+    let d = bvec_plus(
+        &bvec_along(p2, &s.scaled(two)),
+        &bvec_along(p1, &one.minus(&s2)),
+    );
     (Homogeneous { x, q, d }, ParamMap::HalfAngle(c, tau))
 }
 
@@ -723,7 +747,12 @@ pub(crate) fn conic_cover<T: Decide>(
 ) -> Option<Vec<Piece<T>>> {
     if let Curve3::Line(_) = carrier {
         let h = line_piece(carrier, (t0, t1));
-        return Some(vec![gradient_piece(0, ParamMap::Affine(t0, t1), faces, &h)?]);
+        return Some(vec![gradient_piece(
+            0,
+            ParamMap::Affine(t0, t1),
+            faces,
+            &h,
+        )?]);
     }
     let conic = carrier.conic()?;
     let n = T::integer(CONIC_PIECES);
@@ -892,7 +921,12 @@ pub(crate) fn net_cover<T: Decide>(
             return None;
         }
     }
-    Some(net_pieces([&posed_plus, &posed_minus], (at0, rate), (t0, t1), band))
+    Some(net_pieces(
+        [&posed_plus, &posed_minus],
+        (at0, rate),
+        (t0, t1),
+        band,
+    ))
 }
 
 fn net_pieces<T: Decide>(
