@@ -175,16 +175,17 @@ fn can(r: f64, z0: f64, z1: f64) -> Body<f64> {
 }
 
 /// **A CURVED void wall thinner than `2t`, with every planar wall
-/// thicker, refuses at the cavity's question.** A centred box with a
-/// coaxial cylindrical void, grafted through the same door the shell
-/// verb uses. `wall_clearance` walks PLANAR faces only, so the 0.2
-/// radial wall between the void's cylinder and the box's sides is never
-/// read there: the dilated void cylinder (r = 0.95) would stand OUTSIDE
-/// the eroded box wall (x = 0.85), and the two thin solids cross. The
+/// thicker, refuses at the cavity's question.** A can of radius 1 and
+/// height 3 holding a coaxial cylindrical void of radius 0.8 from
+/// 1 to 2 along the axis, grafted through the same door the shell verb uses.
+/// `wall_clearance` walks PLANAR faces only, so the 0.2 radial wall
+/// between the void's cylinder and the can's is never read there: at
+/// `t = 0.15` the dilated void cylinder (r = 0.95) would stand OUTSIDE
+/// the eroded outer wall (r = 0.85), and the two thin solids cross. The
 /// shell asks its cavity the verdict door's question at every scalar
-/// that shells, so at `f64` too it refuses `CavityCrosses`, the witness
-/// a coincidence of a cylinder wall and a planar cap of the operand: the
-/// void's dilated cap runs through the eroded wall.
+/// that shells, so at `f64` too it refuses `CavityCrosses`. The witness
+/// is a cylinder wall and a planar cap, one on the outer shell and one
+/// on the void: the void's dilated cap runs through the eroded wall.
 ///
 /// This row pinned the silent wrong shell until the cavity was asked at
 /// `f64` (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`),
@@ -238,6 +239,17 @@ fn r2_a_thin_curved_wall_refuses_its_crossing_walls_at_the_cavity() {
                 kinds,
                 ["cylinder", "plane"],
                 "the witness is on a cylinder wall and a planar cap: {face:?} {other:?}"
+            );
+            let voids = void_shells(&body);
+            let on_void = |f| {
+                voids
+                    .iter()
+                    .any(|&v| body.get_shell(v).expect("a void shell").faces.contains(&f))
+            };
+            assert_ne!(
+                on_void(face),
+                on_void(other),
+                "one witness face is on the outer shell and one on the void: {face:?} {other:?}"
             );
             println!("thin-curved-wall witness {stations:?} at {distance:e}");
             assert!(distance <= 1e-6, "the witness pair coincides: {distance}");

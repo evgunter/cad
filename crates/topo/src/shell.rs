@@ -150,7 +150,7 @@
 //! curved wall (below) and the corner solves' own refusals, which are
 //! the offset doors'.
 //!
-//! **The curved residue: closed where the gate asks, open at `f64`.**
+//! **The curved residue, closed by the cavity's question.**
 //! A curved thin neck — two facing cylinder or spline walls closer than
 //! `2t`, or a void dilated through a curved wall — moves to a
 //! self-intersecting cavity that no per-face margin and no planar read

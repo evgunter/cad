@@ -139,6 +139,27 @@ fn is_cylinder<T: Decide>(body: &Body<T>, face: FaceKey) -> bool {
     matches!(surface(body, face), geom::Surface::Cylinder { .. })
 }
 
+/// The shell of `body` holding `face`.
+fn shell_of<T: Decide>(body: &Body<T>, face: FaceKey) -> topo::ShellKey {
+    body.shells()
+        .find(|(_, s)| s.faces.contains(&face))
+        .expect("a face lies on one shell")
+        .0
+}
+
+/// The dumbbell's two neck walls, its only curved faces: the operand's
+/// cylinder faces, which must be exactly two.
+fn neck_walls<T: Decide>(body: &Body<T>) -> [FaceKey; 2] {
+    let walls: Vec<FaceKey> = body
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| is_cylinder(body, f))
+        .collect();
+    walls
+        .try_into()
+        .unwrap_or_else(|w: Vec<FaceKey>| panic!("the dumbbell has two arc walls, got {w:?}"))
+}
+
 /// The witness of a `CavityCrosses` refusal, or a panic naming what
 /// `what` returned instead.
 fn crossing<T: topo::AtRestPolicy + Decide>(
@@ -190,6 +211,11 @@ fn coaxial_crossing<T: topo::AtRestPolicy + Decide>(
         (is_cylinder(operand, face) && plane(other))
             || (is_cylinder(operand, other) && plane(face)),
         "{what}: the witness is on a wall and a cap: {face:?} {other:?}"
+    );
+    assert_ne!(
+        shell_of(operand, face),
+        shell_of(operand, other),
+        "{what}: one witness face is on the vessel and one on the void: {face:?} {other:?}"
     );
     assert!(
         distance <= 1e-6,
@@ -299,8 +325,12 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
                 },
         }) if at_1e6 => {
             // The neck: its two arc walls, eroded toward each other, meet.
-            assert!(
-                is_cylinder(&operand, face) && is_cylinder(&operand, other) && face != other,
+            let mut witness = [face, other];
+            let mut walls = neck_walls(&operand);
+            witness.sort_unstable();
+            walls.sort_unstable();
+            assert_eq!(
+                witness, walls,
                 "the witness is the neck's two arc walls: {face:?} {other:?}"
             );
             println!("[dumbbell 1e-6] stations {stations:?} distance {distance:e}");
@@ -329,8 +359,12 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
 fn the_curved_dumbbell_refuses_its_neck_at_f64() {
     let operand: Body<f64> = dumbbell(-0.2);
     let (face, other, stations, distance) = crossing("at f64", shell(operand.clone(), 0.15));
-    assert!(
-        is_cylinder(&operand, face) && is_cylinder(&operand, other) && face != other,
+    let mut witness = [face, other];
+    let mut walls = neck_walls(&operand);
+    witness.sort_unstable();
+    walls.sort_unstable();
+    assert_eq!(
+        witness, walls,
         "the witness is the neck's two arc walls: {face:?} {other:?}"
     );
     println!("[dumbbell f64] stations {stations:?} distance {distance:e}");

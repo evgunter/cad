@@ -2370,8 +2370,11 @@ solids keep their two), and the invariant is closure, not genus (one
 opening is a cup, genus 0). Refusals: a wall past a curved face's reach
 at O1's floor, inverted cavity walls at edge re-attachment, two facing
 planar walls closer than `2t` (`WallClearance`), and two planar walls at
-an angle whose moved regions cross (`OffsetsCross`); curved walls
-have no clearance gate yet (Open, below). A fitted
+an angle whose moved regions cross (`OffsetsCross`); and a moved
+clone whose walls cross, curved walls included (`CavityCrosses`,
+the verdict door's self-intersection question asked of the cavity
+at every scalar that shells), or that the engine cannot certify
+(`CavityUncertified`). A fitted
 face's edge with a plane is their section over the fit through the old
 edge's middle (`ImplicitSection::branch_at`, C5): the branch there, the
 fit's boundary row where a `Side` region holds the middle (the plane
@@ -2595,14 +2598,6 @@ intensional description largely *is* the provenance.
 
 ## Open
 
-- Shell's curved wall clearance: two facing curved walls closer than
-  `2t` shell to a self-intersecting cavity that tier 3 does not catch
-  (`wall_clearance` gates planar operands only). Ev ruled B on #1737:
-  the clearance engine's body-level half moves into `topo` behind the
-  interval scalar, and the curved gate at the shell door reads it.
-  The engine has not moved yet (`editor_core::clearance`); the work is
-  CLEAR's (`shell-curved-wall-clearance-window`, parked on
-  `shell-curved-clearance-consumer`).
 - Corner taxonomy: a built end's kind (patch, cut-off, mitre, overrun)
   is the blend's private verdict with no public tag; the finer run-out
   taxonomy (per-end assignment,

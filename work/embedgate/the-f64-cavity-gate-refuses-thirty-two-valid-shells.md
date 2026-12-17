@@ -408,8 +408,15 @@ above:
   other `shell_cavity_embedded` and `shell5_r2_probes` row keeps its
   verdict.
 - `a_move_through_a_neighbour_inverts_the_body::the_shell_verb_refuses_the_crossing_at_its_closing_gate`
-  did not move. Its crossing walls are refused `NotValid` before the
-  cavity is asked, so it passes unchanged with the switch.
+  did not move: it passes unchanged with the switch. It pins a
+  `NotValid` refusal (rings outside), and that pin cannot tell a
+  `NotValid` raised at the finish (`finish::fed`) from one raised
+  through the cavity's question, so it does not say where the crossing
+  refused.
+
+The coaxial f64 half and the f64 dumbbell are slow-set rows, so per PR
+the mutant dies only on the shell5 row; the other two kill it at
+night and on a PR that edits their file.
 
 Asking at f64 costs the curved shell rows 10–60 % more time, run alone
 at `--test-threads 1` (for example `shell9_r1_probes::r1_hunt_the_pcurve_arm`
