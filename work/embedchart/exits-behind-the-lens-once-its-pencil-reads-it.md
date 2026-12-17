@@ -58,3 +58,113 @@ column has no count of `Crosses` to compare them with. None of this was
 traced to a pair or a cell. What moved it was not bisected. The other
 `bisector_nodes` and `verbs_germarms2` tests behind the row's 288 were
 not re-run.
+
+## Traced 2026-12-17 (`embedchart/lens-exits`)
+
+Main `e35386170d`, the seven tests through the same census door
+(`TMP_GATE`, clearance.rs and validate.rs of `a9195069a8`), dev
+opt-level 1, `f64`. The tally matches the table above: 26 refusals and
+5 `Crosses`. Each first refusal was traced to its cell pair and its
+site by measurement-only probes on `embedchart/lens-exits-measure`.
+The 26 and the 5 fall into five causes.
+
+| cause | asks | where | which reading refuses |
+|---|---|---|---|
+| A. Routed pairs beside a crowded lens node | 12 `Departure` (vertex) | `a_seam_builds_from_twice_root_band_off_a_node` 8 (`26v1`, `23v1`, `22v1`), `an_oblique_seam_near_a_node_builds` 4 (`25v1`, `22v1`) | the walk's depth floor (79–80) on a pair the first-order separators leave unparted |
+| B. A cap and a wall that meet at a vertex alone, each read on through it | 1 `Departure` (vertex `26v1`) | `an_arc_beside_a_far_node_refuses_as_itself` | `stuck_together`, refused at once at depth 12 |
+| C. The pencil refuses a cell it could split | 2 `SecondOrder` (`17v1`, `20v1`) | `every_pose_of_the_family_builds_at_its_closed_form` | `pencil`, `Unread` at depth 10 |
+| D. A shell touching itself at a node, read by distance | 11 `Budget(Depth 40)` | rod 6, `slanted_bores_…` 5 | the distance walk's floor |
+| E. The same touch, read as met | 5 `Crosses(Coincidence)` | rod 4, `slanted_bores_…` 1 | the verifier, at the node itself |
+
+**A.** These are two cylinder walls of one lens (`6v3` × `7v3`, `3v1` ×
+`10v9`, …). They share the node's two crease arcs, and the far rod's
+seam lies near the node, 2·√escalate off it (3e-4 rad on the oblique
+test). The cells holding the node reach the seam, so the pencil reads
+them as `crowded` and answers `Smaller` on every cell from depth 0 down
+to about 56. Only there does it part them (`Parted` at depths 56 and 58).
+Its ball, `√(2·band/κ)`, is 5.48e-5. Meanwhile the halvings leave
+sibling pairs about 2.4e-4 from the node, about 4.4 balls out. Each of
+those cells is near the shared arcs but holds neither arc nor the node.
+So `Near::of` is empty and the pair is routed on the faces' shared edges
+(`clearance.rs:2827`). The pencil is never asked, since `lens` reads
+`near.vertices`, which is empty. `first_order` presents both faces
+(`Ok`), and no separator parts them. Every split ends the same way
+(`presented-unparted`, the last `Split` of `first_order`), down to the
+floor at depth 79–80. The refusal names `Vertex(node)` because
+`near.cell` of the routed near set is the arcs' common end. Not traced:
+which separator should part a pair 4.4 balls off the node, where the
+second-order gap is about 19 times the band's zero, and why none does.
+The cells hold the far rod's seam (`u = 2π`).
+
+**B.** `3v1` is B's wall, a rod about `y`, and `15v3` is A's cap at
+`z = 0`. They share the vertex `26v1` alone, where the cap's rim
+touches B's ruling `x = 1`. Both are stuck at `26v1`. No lens is read,
+because they share no edges. So `first_order` refuses `Departure` at
+once (`stuck-together`, no lens). This is the first bullet of
+`a-vertex-alone-pair-both-read-on-through-the-vertex-refuses` (P3), two
+faces each read on through a vertex they share alone, as a measured
+instance. It needs a reading of the two runs apart off the vertex.
+
+**C.** Two cylinders (`5v3` × `6v3`, `7v9` × `11v3`) form a lens at a
+node. The cells are about 0.64 and 0.75 of the radius in reach, the
+ball is 5.48e-5, and neither cell is crowded. Each order's
+`plane_side` reads its plane's rate across the arc over the whole
+rectangle, and the rate straddles zero (`[−0.14, 1.26]`,
+`[−0.21, 1.32]`). So no side is read. With `crowded` false the pencil
+answered `Unread`, a refusal at once. But `Unread` means that no
+smaller cell holding the node changes the answer, and a smaller cell
+narrows that rate. **Fixed in this branch** (`injective.rs`):
+`plane_side` now tells an undecided rate (`Unsided::Undecided`) from
+a presentation it cannot read, and the pencil answers `Smaller` for an
+undecided rate while a cell reaches past the ball. A split certifies
+nothing, so this cannot make a false `Embedded`.
+
+**D and E.** These are the rod's and the slanted bores' self-touching
+shell. At each node `(±1, 0, 0)` it holds two distinct valence-2
+vertices, for example `41v1` and `23v1`, or `50v1` and `34v1`
+(`69v1`/`68v1` on the slanted test). The two faces asked share no
+vertex. Each holds one of the two coincident vertices. The `Crosses`
+stations are at the node itself: `(-1, 0, -2.3e-13)` against
+`(-1, -4.6e-14, 0)`, and on the slanted test 8.5e-11 apart. That is the
+touch, a true meeting of the faces. The `Budget` asks are the same
+configuration where the distance walk reaches its floor at the node
+before the verifier finds two stations within ε. **None is the class of
+`two-walls-tangent-at-a-vertex-alone-read-crosses-by-distance-beside-the-vertex`**,
+where the two faces do share a vertex and the stations are 3e-5 off
+it. The door asks `embedded` over every face of the solid, and that
+reads no contact record. The census proper backs a self-touch with the
+op's record (`[topology.records]`). Whether the op records these
+touches was not read here. Nothing in `injective.rs` reads these pairs.
+They share nothing, so they never reach the certificate.
+
+**Measured after the fix**, through the same door on
+`embedchart/lens-exits-measure`. The tree is the branch plus the door
+(`eb9db7e29e`). `verbs_germarms2::every_pose_of_the_family…` reads
+360 E and 0 refused (it read 358 E and 2 `SecondOrder`), asked through
+a marked copy of the test that names each pose. Every other count
+matches the table above to the ask: rod 55 E, 6 `Budget`, 4 `Crosses`;
+oblique 52 E, 4 `Departure`; seam 48 E, 8 `Departure`; arc 29 E, 1
+`Departure`; slanted 88 E, 5 `Budget`, 1 `Crosses`; seams off the pinch
+18 E. In all, 26 refusals and 5 `Crosses` became 24 and 5. The two that
+moved are `B∖A` of the pose `h = 2`, 45°, re-posed, its two solids.
+They are now pinned by
+`verbs_germarms2::a_lens_cell_whose_plane_side_is_undecided_is_split_not_refused`,
+a slow-set row.
+
+Mutants, run on that row:
+
+- The pencil never splits for an undecided side: red (`B∖A`,
+  `SolidKey(1v1)`: `SecondOrder` at `17v1`).
+- `plane_side` reports an undecided rate as `Shape`: red, the same
+  refusal.
+- The `wide` guard is dropped, so a cell inside the ball splits too:
+  green. The guard bounds the walk's cost and never touches a
+  verdict, since `Smaller` certifies nothing. No row reaches an
+  undecided side on a cell inside the ball.
+
+Left open, by cause: **A** (12) needs the separators traced on a pair
+4.4 balls off the node. That is a reading question in `first_order`,
+or a routing one in `clearance.rs:2803–2848`, and it was not decided
+here. **B** (1) is the vertex-alone row's first bullet. **D and E**
+(16) are a self-touch read by a door that ignores records. They are
+not this program's reading.
