@@ -9820,11 +9820,11 @@ fn through_of(
     };
     if e.ends[0] == e.ends[1] {
         // A closed edge has no end to read through but its own join
-        // ([`join_of`], [`closed_beside`]), or a lens closed at its vertex
-        // ([`closed_lens`]): read over the whole curve as a conic corner
-        // is, from its start. Its own continuation is the conic; a lens's
-        // other edge is read at both ends by [`lens_graph`].
-        let join = matches!(c.on, OnShared::Alone | OnShared::Read) && !c.lens && c.read == c.other;
+        // ([`join_of`]), or a lens closed at its vertex ([`closed_lens`]):
+        // read over the whole curve as a conic corner is, from its start.
+        // Its own continuation is the conic; a lens's other edge is read
+        // at both ends by [`lens_graph`].
+        let join = c.on == OnShared::Alone && !c.lens && c.read == c.other;
         let lens = c.lens && c.on == OnShared::Read && c.read != c.other;
         if !((join || lens) && !stops && whole_turn(t0, t1)) {
             return Err(Unpresented::Local(None));
@@ -12127,13 +12127,12 @@ fn closed_lens(
 
 /// **A closed edge with an open one ending at its vertex**
 /// ([`corner_of`]): the closed edge `c`, from its vertex `V` back to it,
-/// and the open edge `l` with `V` for an end, `V` among `at`. Where `c`
-/// is the one on the shared cell it is read through `V` as its own
-/// continuation ([`Reading::Conic`]: `read` and `other` both `c`), and
-/// every wall ending at `V` is beside it, told by how it leaves
-/// ([`beside_wall`]); where `l` is, it is read from `l` with `c` the
-/// other edge, whose end at `V` is the tie's ([`LensVertex::tied`]).
-/// `None` where both or neither is shared.
+/// and the open edge `l` with `V` for an end, `V` among `at`, `l` on the
+/// shared cell and `c` not: read from `l` with `c` the other edge, whose
+/// end at `V` is the tie's ([`LensVertex::tied`]). `None` otherwise: a
+/// shared `c` makes none, its own join read only where `V` is the shared
+/// cell alone ([`through_of`]), and both or neither shared is no corner
+/// of one read wall.
 fn closed_beside(
     b: &Boundary,
     [c, l]: [usize; 2],
@@ -12145,15 +12144,13 @@ fn closed_beside(
     if !rl.ends.contains(&vertex) || !at.contains(&vertex) {
         return None;
     }
-    let (read, other) = match (near_edges.contains(&c), near_edges.contains(&l)) {
-        (true, false) => (c, c),
-        (false, true) => (l, c),
-        _ => return None,
-    };
+    if near_edges.contains(&c) || !near_edges.contains(&l) {
+        return None;
+    }
     Some(Corner {
         vertex,
-        read,
-        other,
+        read: l,
+        other: c,
         on: OnShared::Read,
         lens: false,
     })
@@ -12573,13 +12570,6 @@ fn reading_in(
         return lens_reading(s, e, o, whole, band);
     }
     let curved = |r: &Rim| is_curved(s, r);
-    // A shared closed curve at a vertex where an open edge ends
-    // ([`closed_beside`]) is read through the vertex as its own
-    // continuation, the conic whole.
-    if c.read == c.other {
-        return (closed(e) && curved(e) && reads_curve(s, e, band) && c.on == OnShared::Read)
-            .then_some(Reading::Conic);
-    }
     // A plane's line beside a curve is read from the line whether the
     // pair shares the line, the vertex alone or nothing; the share names
     // only the zero ([`present_plane_corner`]). Two shared walls are
@@ -13393,39 +13383,26 @@ fn leaving_edge(
 /// the graph is zero at the vertex and its derivative along it is of
 /// one strict sign wherever it is in those columns, so it stands
 /// strictly on the face's side everywhere in `R` but the vertex, as the
-/// corner's other edge does ([`leaving`]). Where `jet` is handed, the
-/// curve's [`Jet`] turned to rise with the columns as `tau` is, a wall
-/// leaving along the curve's tangent is read one order up as the
-/// corner's other edge is: its height over the graph is the graph's bend
-/// alone, whichever way along the columns it leaves.
+/// corner's other edge does ([`leaving`]).
 #[allow(clippy::too_many_arguments)]
 fn beside_leave(
     piece: &Piece<'_>,
     w: usize,
     th: &Through,
     column: Axis,
-    (tau, jet): ((Interval, Interval), Option<Jet>),
+    tau: (Interval, Interval),
     onward: Option<bool>,
     above: bool,
     vertex: [Interval; 2],
     r: ((f64, f64), (f64, f64)),
     band: Band,
 ) -> bool {
-    let order_two = jet.and_then(|jet| {
-        let (d, _) = straight(
-            piece.surface,
-            piece.boundary.edges.get(w)?,
-            th.corner.vertex,
-        )?;
-        let way = enclosure_sign_as(column.of((d[0], d[1])), SELF_INTERSECTION_CORNER_STRAIGHT)?;
-        Some(((jet, way), th.corner.on))
-    });
     leaving_edge(
         piece,
         (w, th.corner.vertex),
         column,
         tau,
-        order_two,
+        None,
         true,
         above,
         vertex,
@@ -16585,29 +16562,12 @@ fn graph_read(
         // columns: a wall beside that ends at the vertex is read against
         // it wherever it is in `R` ([`beside_leave`]).
         let read_slope = (tau.0 * rise, tau.1 * rise);
-        // A closed curve read through its own vertex ([`closed_beside`]):
-        // every wall ending there leaves the curve, read to order two.
-        let turned = (th.corner.read == th.corner.other).then_some(Jet {
-            at_vertex: (jet.at_vertex.0 * rise, jet.at_vertex.1 * rise),
-            ..jet
-        });
-        let ending_leave = |r, slope, side: Option<bool>, jet: Option<Jet>| {
-            ending.iter().all(|&w| {
-                beside_leave(
-                    piece,
-                    w,
-                    th,
-                    column,
-                    (slope, jet),
-                    side,
-                    above,
-                    vertex,
-                    r,
-                    band,
-                )
-            })
+        let ending_leave = |r, slope, side: Option<bool>| {
+            ending
+                .iter()
+                .all(|&w| beside_leave(piece, w, th, column, slope, side, above, vertex, r, band))
         };
-        if th.conic && !ending_leave((x, y), read_slope, None, turned) {
+        if th.conic && !ending_leave((x, y), read_slope, None) {
             return None;
         }
         // An arc of the curve's own conic is on the run read: nothing
@@ -16771,7 +16731,7 @@ fn graph_read(
                     }
                 }
             };
-            if run.is_none() && !ending_leave((x, y), read_slope, None, None) {
+            if run.is_none() && !ending_leave((x, y), read_slope, None) {
                 return None;
             }
             // Read from both ends ([`far_through`]): `O` is read alone, and
@@ -16856,7 +16816,7 @@ fn graph_read(
                         w,
                         th,
                         column,
-                        (curve_slope, None),
+                        curve_slope,
                         Some(!onward),
                         above,
                         vertex,
@@ -16867,7 +16827,7 @@ fn graph_read(
                         w,
                         th,
                         column,
-                        (on.slope, None),
+                        on.slope,
                         Some(onward),
                         above,
                         vertex,
@@ -64168,11 +64128,11 @@ mod lens_reading_rows {
     /// **A closed edge makes a corner at its vertex with a shared wall
     /// alone** ([`corner_of`]): two loops closed at one vertex in the
     /// cell, one shared, are a lens read from the shared one
-    /// ([`closed_lens`]); a shared loop with a line ending at its vertex
-    /// is read through the vertex as its own continuation, and a shared
-    /// line with the loop is read from the line ([`closed_beside`]). None
-    /// where the two loops close at two vertices, the vertex is not in
-    /// the cell, or both or neither wall is shared. Red if a closed edge
+    /// ([`closed_lens`]); a shared line ending at a loop's vertex is read
+    /// from the line with the loop the other edge ([`closed_beside`]).
+    /// None where the two loops close at two vertices, the vertex is not
+    /// in the cell, the loop is the shared one, or both or neither wall
+    /// is shared. Red if a closed edge
     /// makes no corner, or one away from its vertex or off the shared
     /// cell.
     #[test]
@@ -64200,11 +64160,7 @@ mod lens_reading_rows {
         assert_eq!(corner([0, 1], &[1], &[12]), None, "not in the cell");
         assert_eq!(corner([0, 1], &[0, 1], &[11]), None, "both shared");
         assert_eq!(corner([0, 1], &[], &[11]), None, "neither shared");
-        assert_eq!(
-            corner([2, 0], &[0], &[11]),
-            Some((0, 0, false)),
-            "the loop shared"
-        );
+        assert_eq!(corner([2, 0], &[0], &[11]), None, "the loop shared");
         assert_eq!(
             corner([0, 2], &[2], &[11]),
             Some((2, 0, false)),
