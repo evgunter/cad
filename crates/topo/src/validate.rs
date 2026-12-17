@@ -16615,10 +16615,7 @@ mod tests {
     /// Asserts that `rings`, planted in that order and in the reverse,
     /// hand the face's one pair to the arms (`ring_pairs`), and returns
     /// check 9's words on each, with the rings in planting order.
-    fn both_orders(
-        rings: [Planted<'_>; 2],
-        tol: Tol,
-    ) -> [Read; 2] {
+    fn both_orders(rings: [Planted<'_>; 2], tol: Tol) -> [Read; 2] {
         let band = Band::linear(tol).unwrap();
         [rings, [rings[1], rings[0]]].map(|order| {
             let (body, face, held) = lamina_with_rings(&order, tol);
