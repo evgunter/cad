@@ -896,6 +896,8 @@ pub(crate) fn carrier_span<T: CertifiedBounds>(
 /// scalar, in either order of its ends. The one spelling of that rule:
 /// [`carrier_span`]'s closed-form span, the fitted row's coverage gate
 /// and the analytic rung-3 tube's piece all read it here.
+// sole-bounds: payload — an edge interval's outer bracket ends, returned as the f64 pair every span
+// and coverage gate of the certificate reads; nothing branches on them here
 pub(crate) fn outer_ends<T: Bounds>((t0, t1): (T, T)) -> (f64, f64) {
     (t0.lo().min(t1.lo()), t0.hi().max(t1.hi()))
 }

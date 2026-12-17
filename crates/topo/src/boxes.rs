@@ -333,6 +333,9 @@ pub(crate) fn face_box<T: geom_brep::ScalarLanes + Bounds>(
 /// poisoning, and then refuses the box by its own test, so it reads
 /// [`Cover::aabb`], the one home of a cover's box, directly rather than
 /// through this door.
+// sole-bounds: payload — a held cover's padded box, the one home `face_box`, `edge_box`,
+// `circle_box` and the callers holding a face's cover read: its bracketed world box
+// (`Cover::aabb`), or the poison box where there is no cover, and stop
 pub(crate) fn cover_box<T: Bounds, E>(cover: &Result<Cover<T>, E>, pad: f64) -> Aabb {
     cover
         .as_ref()
@@ -343,6 +346,8 @@ pub(crate) fn cover_box<T: Bounds, E>(cover: &Result<Cover<T>, E>, pad: f64) -> 
 /// compares two axes by ([`crate::separating::AxisKey`]). Two equal keys
 /// are one direction to the bracket, and a candidate dropped as one
 /// only costs the reading along it.
+// sole-bounds: payload — the narrow phase's axis key: a vector's three brackets, compared for
+// equality to drop a repeated or opposed candidate axis, and stop
 pub(crate) fn axis_key<T: Bounds>(v: Vec3<T>) -> [(f64, f64); 3] {
     [v.x, v.y, v.z].map(|c| (c.lo(), c.hi()))
 }
@@ -352,12 +357,16 @@ pub(crate) fn axis_key<T: Bounds>(v: Vec3<T>) -> [(f64, f64); 3] {
 /// reaches `radius·√(u_i² + v_i²)` from the centre, the circle's own
 /// extent, which turns with it. The poison box where a datum is not a
 /// finite number.
+// sole-bounds: payload — the extent scan's section-circle box: its cover's box (`cover_box`), and
+// stop
 pub(crate) fn circle_box<T: Bounds>(circle: &crate::separating::Circle<T>, pad: f64) -> Aabb {
     cover_box(&circle.cover().ok_or(()), pad)
 }
 
 /// The box of the ball about `c` of radius `r`, from their enclosures,
 /// padded by `pad`.
+// sole-bounds: payload — a ball's box, for the extent scan and the crossing layer's touch reading:
+// a centre's and a radius's brackets into an f64 `bvh::Aabb`, padded, and stop
 pub(crate) fn centred_box<T: Bounds>(c: Point3<T>, r: T, pad: f64) -> Aabb {
     let r = r.hi();
     Aabb {

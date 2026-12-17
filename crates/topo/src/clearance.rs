@@ -7985,6 +7985,10 @@ pub fn embedded<
 /// reading compares ([`crate::injective`]'s `one_stated_conic` and
 /// `stated_parallel`), and where a size's bracket straddles zero
 /// ([`geom_core::lift::LowerEnd`]).
+// sole-bounds: payload — a line or conic carrier as the body stores it, each scalar its bracket's
+// lower end, for `injective`'s stated-conic equality and stated parallel lines: an `f64` payload
+// compared bit for bit, and `None` where a size's bracket straddles zero
+// (`geom_core::lift::LowerEnd`)
 fn stated_carrier<T: Bounds>(carrier: &geom::Curve3<T>) -> Option<geom::Curve3<f64>> {
     use geom::Curve3;
     let lo = |x: T| Bounds::lo(x);
