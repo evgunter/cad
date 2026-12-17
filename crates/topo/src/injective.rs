@@ -15837,78 +15837,6 @@ fn lens_graph(
     .ok()
 }
 
-/// **A plane's horn read from its curve** ([`graph_read`], through a
-/// corner whose read edge `E` is the curve and whose other edge `O` is a
-/// line that runs back across the columns along `E`'s own ray, which
-/// [`leaving`] decides at no order): `E` is decided onto `O`'s face side
-/// from the one tied end at second order by tier 3's tie
-/// ([`lens_leaves`]), as [`present_plane_corner`] reads a horn from its
-/// line and [`lens_graph`] a lens from its curve. The side is the tie's,
-/// never read off the edges' directions.
-///
-/// **Why `O` then stands on `E`'s face side wherever it is in `R`.** `O`
-/// advances back across the columns the curve came by, so every column of
-/// `R` it meets holds `E`'s own run from the vertex (step 1), which
-/// [`lens_leaves`] puts strictly past `O`'s line toward `O`'s face
-/// wherever it is in `R`, within its conceded first-order terms, every
-/// other piece of `E` missing `R`. In such a column the two points differ
-/// along the other axis alone, so `E`'s lies past `O`'s toward `O`'s face
-/// and `O`'s past `E`'s the other way. That way is `E`'s face side: the
-/// loop turns at the vertex back along the ray, so it holds the face on
-/// one side of `O` and on the other of `E`, and with `E` on `O`'s face
-/// side the face lies between them. So `O` is admitted as an edge
-/// [`leaving`] decides onto the face is, its far end with it.
-#[allow(clippy::too_many_arguments)]
-fn horn_graph(
-    piece: &Piece<'_>,
-    th: &Through,
-    h: &ChartCurve,
-    column: Axis,
-    onward: bool,
-    l: &Leaving,
-    vertex: [Interval; 2],
-    r: ((f64, f64), (f64, f64)),
-    band: Band,
-) -> bool {
-    let &Surface::Plane { frame } = piece.surface else {
-        return false;
-    };
-    let b = piece.boundary;
-    let (Some(e), Some(o)) = (b.edges.get(th.corner.read), b.edges.get(th.corner.other)) else {
-        return false;
-    };
-    let ([uo], Some((line, (t0, t1)))) =
-        (o.uses.as_slice(), o.arc.as_ref().filter(|_| line_edge(o)))
-    else {
-        return false;
-    };
-    if !line_advances(l, column, toward(!onward)) {
-        return false;
-    }
-    // The direction across `O` toward its face, in space, from its chart
-    // traversal ([`present_plane_corner`]'s `n`).
-    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-    let chart = |w: Vec3<Interval>| [w.dot(u_ref), w.dot(v_ref)];
-    let (p, q) = (
-        chart(line.eval(*t0) - origin),
-        chart(line.eval(*t1) - origin),
-    );
-    let (from, to) = if uo.plus { (p, q) } else { (q, p) };
-    let bv = toward_face([to[0] - from[0], to[1] - from[1]], b.orientation());
-    let n = u_ref * bv[0] + v_ref * bv[1];
-    let reach = Presented {
-        surface: piece.surface,
-        map: Map::Chart,
-        x: r.0,
-        y: r.1,
-        zero: Zero::None,
-        corner: true,
-        cache: Cache::default(),
-    };
-    LensVertex::tied(b, th.corner.vertex, vertex, o.key, e.key)
-        .is_some_and(|end| lens_leaves(e, &reach, h, (n, 1.0), &[end], band).is_ok())
-}
-
 /// **The pieces of a tied curve leaving each of its tied vertices in
 /// reach inside `r`** ([`lens_leaves`]; a lens's two, a horn's one): over [`PIECES`] pieces of `span`,
 /// on each copy by whole turns of `h` that can meet `r`, the run of
@@ -16277,10 +16205,7 @@ fn graph(
 /// corner whose other edge is decided onto the curve's face side
 /// ([`leaving`]) the curve is read alone, continued past the vertex;
 /// read from both ends ([`far_through`]), past its other end too, the
-/// edge there read from it the same way, and in no other arm. A plane's
-/// horn, whose line runs back along the curve's ray and which no order
-/// of contact decides, is read alone the same way where tier 3's tie
-/// puts the curve on the line's face side ([`horn_graph`]).
+/// edge there read from it the same way, and in no other arm.
 /// Where it is not decided so (reflex, or no rate decided) and the
 /// other edge is straight in the chart, or where the other edge is
 /// curved, the two are read as one run ([`line_onward`],
@@ -16643,15 +16568,7 @@ fn graph_read(
                         GraphRun::Alone,
                     );
                 }
-                // A plane's horn: the line runs back along the curve's own
-                // ray, so no order of contact decides it, and tier 3's tie
-                // puts it on the curve's face side ([`horn_graph`]).
-                let horn = l.leaves == Leaves::Undecided
-                    && th.corner.on != OnShared::Run
-                    && !th.stops
-                    && horn_graph(piece, th, p.chart, column, onward, &l, vertex, (x, y), band);
-                if th.corner.on == OnShared::Run || th.stops || !(l.leaves == Leaves::Face || horn)
-                {
+                if th.corner.on == OnShared::Run || th.stops || l.leaves != Leaves::Face {
                     // The other edge is not decided onto the face's side
                     // of the curve continued, or the curve has no form
                     // past the vertex: the two are one run. One
@@ -64463,109 +64380,6 @@ mod lens_reading_rows {
                 );
             }
         }
-    }
-
-    /// [`horn_piece`]'s horn shared along its curve `O`, read by
-    /// [`present_plane`] in the cell `u × v`, which holds `V` (shared too)
-    /// where `at_vertex`: its zero, or why it is not presented.
-    fn horn_on_its_curve(
-        parting: f64,
-        cell: ((f64, f64), (f64, f64)),
-        at_vertex: bool,
-    ) -> Result<Zero, Option<Unpresented>> {
-        use super::margin_rows::key;
-        let vertices = if at_vertex { vec![key(11)] } else { Vec::new() };
-        let local: &'static Local = Box::leak(Box::new(Local {
-            edges: vec![0, 1],
-            vertices: vertices.clone(),
-        }));
-        let piece = Piece {
-            local,
-            u: cell.0,
-            v: cell.1,
-            ..horn_piece([1, 2], 1.0, parting)
-        };
-        match present_plane(&piece, &[1], &vertices, band()) {
-            Ok(Presentation::Of(q)) => Ok(q.zero),
-            Ok(_) => Err(None),
-            Err(e) => Err(Some(e)),
-        }
-    }
-
-    /// **A plane horn shared along its curve is read from its curve, the
-    /// line's side from tier 3's tie** ([`horn_graph`]), in a cell holding
-    /// `V` and in one beside it holding both edges with `V` out of reach:
-    /// the curve alone is the zero. Tied away from the face, or with no
-    /// tie kept, neither cell is read. Red if the line's side is read off
-    /// anything but the tie, or a horn shared along its curve is not read.
-    #[test]
-    fn a_plane_horn_shared_along_its_curve_is_read_from_its_tie() {
-        use super::margin_rows::key;
-        let cells = [
-            ("holding V", ((-0.01, 0.05), (-0.01, 0.01)), true),
-            ("beside V", ((0.02, 0.03), (-0.001, 0.002)), false),
-        ];
-        for (what, cell, at_vertex) in cells {
-            let read = horn_on_its_curve(1.0, cell, at_vertex);
-            assert!(
-                matches!(&read, Ok(Zero::Curve(_, c))
-                    if c.along.edges == [key(2)] && c.run.is_none()),
-                "{what}, tied toward the face: the curve alone is the zero: {read:?}"
-            );
-            for (parting, why) in [(-1.0, "tied away"), (0.0, "no tie kept")] {
-                let read = horn_on_its_curve(parting, cell, at_vertex);
-                assert!(
-                    matches!(read, Err(Some(Unpresented::Local(_)))),
-                    "{what}, {why}: not read: {read:?}"
-                );
-            }
-        }
-    }
-
-    /// **A line continuing its curve at a straight angle is no horn**: on
-    /// `z = 0`, the line `E` from `(−1, 0)` into `V` at the origin and the
-    /// circle `O` leaving `V` along `+x`, bending toward the face above
-    /// them, tier 3's tie kept at `V` and parting `O` toward the face,
-    /// `O` shared, the cell holding `V`. The tie says `O` leaves onto its
-    /// face side, but `E` runs on across the columns past `V`, below the
-    /// circle's continuation, so the curve alone is not the zero
-    /// ([`horn_graph`]'s `line_advances`). Red if a line that runs on past
-    /// the vertex is admitted by the tie.
-    #[test]
-    fn a_line_continuing_its_curve_is_not_admitted_by_the_tie() {
-        use super::margin_rows::key;
-        let arc = (
-            circle_from((0.0, 0.5), (0.0, 0.0), 0.5, 1.0),
-            (iv0(0.0), iv0(1.0)),
-        );
-        let edges = vec![
-            rim(1, [13, 11], segment((-1.0, 0.0), (0.0, 0.0)), true),
-            rim(2, [11, 12], arc, true),
-        ];
-        let far = (0.5 * 1.0_f64.sin(), 0.5 * (1.0 - 1.0_f64.cos()));
-        let local: &'static Local = Box::leak(Box::new(Local {
-            edges: vec![0, 1],
-            vertices: vec![key(11)],
-        }));
-        let piece = Piece {
-            local,
-            ..plane_piece(
-                edges,
-                &[(11, (0.0, 0.0)), (12, far), (13, (-1.0, 0.0))],
-                vec![(11, tie([1, 2], 1.0, 1.0, 0.5))],
-                ((-0.05, 0.05), (-0.01, 0.01)),
-            )
-        };
-        let read = match present_plane(&piece, &[1], &[key(11)], band()) {
-            Ok(Presentation::Of(q)) => Ok(q.zero),
-            Ok(_) => Err(None),
-            Err(e) => Err(Some(e)),
-        };
-        assert!(
-            !matches!(&read, Ok(Zero::Curve(_, c))
-                if c.along.edges == [key(2)] && c.run.is_none()),
-            "the curve alone is not the zero: {read:?}"
-        );
     }
 
     /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`
