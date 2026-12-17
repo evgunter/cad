@@ -4192,26 +4192,23 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
 
 /// **The table a read of member `at` of the family `node` evaluated to
 /// holds at its port `port`** ([`reads::member_projected`], `xs[i]`):
-/// for the test support only.
-///
-/// # Panics
-///
-/// Where `node` evaluated to no family.
+/// for the test support only. `None` where `node` evaluated to no
+/// family.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn projected_table<T: topo::AtRestPolicy + Decide>(
     ev: &super::Evaluation<T>,
     node: RecipeNodeId,
     port: u8,
     at: &[i64],
-) -> Result<Arc<NameTable>, NodeErrorKind> {
-    let family = ev
-        .result(node)
-        .and_then(super::NodeResult::family)
-        .expect("the node evaluated to a family");
-    let (_, _, value) = reads::member_projected(family, port, at)?;
-    Ok(value
-        .output(0)
-        .map_or_else(Arc::default, |names| Arc::new(names.table().clone())))
+) -> Option<Result<Arc<NameTable>, NodeErrorKind>> {
+    let family = ev.result(node).and_then(super::NodeResult::family)?;
+    Some(
+        reads::member_projected(family, port, at).map(|(_, _, value)| {
+            value
+                .output(0)
+                .map_or_else(Arc::default, |names| Arc::new(names.table().clone()))
+        }),
+    )
 }
 
 /// **One piece of a copy, read by its pick** ([`crate::VarDef::Pick`]):
