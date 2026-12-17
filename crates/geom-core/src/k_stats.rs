@@ -2086,7 +2086,7 @@ mod tests {
         let b = band();
         let outer = Bracket::open();
         let mid = (b.zero() + b.escalate()) / 2.0;
-        let most = unlogged("test", || {
+        let most = unlogged("F41", || {
             let mut most = (0, 0, 0);
             for i in 0..100_000_u32 {
                 let _ = decide(
@@ -2131,7 +2131,7 @@ mod tests {
         let b = band();
         let outer = Bracket::open();
         assert_eq!(decisions(), 0);
-        let inside = unlogged("test", || {
+        let inside = unlogged("F41", || {
             for _ in 0..10 {
                 let _ = decide("counted", Margin::of(1.0f64), b);
             }
@@ -2188,7 +2188,7 @@ mod tests {
     #[test]
     fn a_bracket_inside_an_unlogged_scope_still_records() {
         let b = band();
-        let got = unlogged("test", || {
+        let got = unlogged("F41", || {
             let inner = Bracket::open();
             decide("inner_own", Margin::of(1.0f64), b).unwrap();
             splice(detached(|| decide("inner_detached", Margin::of(1.0f64), b)).1);
@@ -2205,7 +2205,7 @@ mod tests {
         let mid = (b.zero() + b.escalate()) / 2.0;
         let outer = Bracket::open();
         unlogged_but_escalations(
-            "test",
+            "F41",
             || {
                 for _ in 0..1_000 {
                     decide("esc_scope_ok", Margin::of(1.0f64), b).unwrap();

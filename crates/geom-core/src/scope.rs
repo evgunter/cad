@@ -449,7 +449,9 @@ impl Frame {
 
 /// Pushes one definite decision onto the innermost open frame — the
 /// only write to the verdict channel. With no frame open the verdict is
-/// recorded nowhere, which is what a decision outside every bracket is.
+/// recorded nowhere, which is what a decision outside every bracket is;
+/// under a frame that keeps less than everything ([`Keep`]: an
+/// [`unlogged`] scope's) it is recorded nowhere too.
 pub(crate) fn record_verdict(verdict: Verdict) {
     FRAMES.with(|f| {
         if let Some(top) = f
@@ -498,8 +500,9 @@ pub(crate) fn record_escalation(source: Indeterminate) -> Indeterminate {
 /// recorded** — the door for readings that decide nothing a census must
 /// see. Every decision `work` takes classifies through the one body, so
 /// its K samples reach the installed sink under their own predicate
-/// names; its verdicts and escalations land in the scope's frame, which
-/// is dropped on the way out, so the caller's frame receives neither.
+/// names; its verdicts and escalations reach no frame: the scope's frame
+/// keeps nothing ([`Keep::Nothing`]), so they are dropped as they are
+/// taken, and the caller's frame receives neither.
 ///
 /// The log is the verdict-diff engine's (the witness's certification
 /// verdicts against the leaf's, row for row) and the subdivision
