@@ -450,6 +450,9 @@ impl<T: geom_core::Real> KfmrhPlan<T> {
 impl<T: Decide> Body<T> {
     /// The door [`Construct::kemr`](crate::construction::Construct::kemr) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — Euler operator: each side's closing joint takes the sum of the two
+    // elements it bridges; where it kills a null edge and the loop it releases would miss a row, it
+    // refuses `KeysOnly` before mutating
     pub(crate) fn kemr(
         &mut self,
         he1: HalfEdgeKey,
@@ -465,6 +468,8 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kemr_minting`](crate::construction::Construct::kemr_minting) forwards to;
     /// documented there.
+    // pcurve-posture: Maintains — `kemr` with a band: where `kemr` refuses `KeysOnly`, the two
+    // sides it leaves are walked and what they miss is minted (`Body::plan_released_rows`)
     pub(crate) fn kemr_minting(
         &mut self,
         he1: HalfEdgeKey,
@@ -709,6 +714,8 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mekr`](crate::construction::Construct::mekr) forwards to;
     /// documented there.
+    // pcurve-posture: Maintains — Euler operator: `mev`'s site mint over the one face whose ring it
+    // merges
     pub(crate) fn mekr(
         &mut self,
         site: MekrSite,
@@ -754,6 +761,7 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mekr_chord`](crate::construction::Construct::mekr_chord) forwards to;
     /// documented there.
+    // pcurve-posture: Maintains — Euler operator (sugar over `mekr`)
     pub(crate) fn mekr_chord(
         &mut self,
         site: MekrSite,
@@ -772,6 +780,11 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kfmrh`](crate::construction::Construct::kfmrh) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — Euler operator, and a loop re-parenting: `f2`'s demoted outer
+    // loop keeps its rows where `f1` is on the same chart (`Body::same_chart`) and the same side of
+    // it (`Body::sides_agree`) and loses them where it is not (`Body::drop_rows_on_chart_change`);
+    // where they do not stand and `f1`'s rows were complete on an analytic chart it refuses
+    // `KeysOnly` before mutating, and a spline chart keeps the drop
     pub(crate) fn kfmrh(&mut self, f1: FaceKey, f2: FaceKey) -> Result<KfmrhResult, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -788,6 +801,8 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kfmrh_minting`](crate::construction::Construct::kfmrh_minting) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `kfmrh` with a band: where `kfmrh` refuses `KeysOnly`, `f1` is
+    // re-minted with the demoted loop walked in its chart (`Body::plan_moved_rows`)
     pub(crate) fn kfmrh_minting(
         &mut self,
         f1: FaceKey,
@@ -807,6 +822,9 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kfmrh_describing`](crate::construction::Construct::kfmrh_describing) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `kfmrh_minting` with the demoted loop's re-descriptions: a
+    // re-description keeps its edge's carrier and interval, so the rows `kfmrh_minting` leaves
+    // stand
     pub(crate) fn kfmrh_describing(
         &mut self,
         f1: FaceKey,
@@ -1101,6 +1119,9 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::ring_move`](crate::construction::Construct::ring_move) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — ring surgery: re-parents a ring, mints no half-edge, carries or
+    // drops the ring's rows by whether the two faces are on one chart, and refuses `KeysOnly` where
+    // they do not stand on a complete target — see `kfmrh`
     pub(crate) fn ring_move(
         &mut self,
         ring: LoopKey,
@@ -1116,6 +1137,8 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::ring_move_minting`](crate::construction::Construct::ring_move_minting) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `ring_move` with a band: where `ring_move` refuses `KeysOnly`,
+    // the target is re-minted with the ring walked in its chart — see `kfmrh_minting`
     pub(crate) fn ring_move_minting(
         &mut self,
         ring: LoopKey,
@@ -1592,6 +1615,9 @@ impl<T: Decide> Body<T> {
         }
         let face_key = self.claimed_cycle(target, target_loop).face;
         let ring_data = lookup(&self.loops, ring, EntityId::Loop, Arg("ring"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: w } = ring_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: ring });
         };
@@ -1678,6 +1704,9 @@ impl<T: Decide> Body<T> {
     {
         // ---- Preconditions. ----
         let target_data = lookup(&self.loops, target, EntityId::Loop, Arg("target"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: u } = target_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: target });
         };
@@ -1778,6 +1807,9 @@ impl<T: Decide> Body<T> {
     {
         // ---- Preconditions. ----
         let target_data = lookup(&self.loops, target, EntityId::Loop, Arg("target"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: u } = target_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: target });
         };
@@ -1786,6 +1818,9 @@ impl<T: Decide> Body<T> {
             return Err(EulerOpError::SameLoop { r#loop: target });
         }
         let ring_data = lookup(&self.loops, ring, EntityId::Loop, Arg("ring"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: w } = ring_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: ring });
         };

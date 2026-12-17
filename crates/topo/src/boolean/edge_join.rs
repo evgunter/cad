@@ -308,6 +308,7 @@ impl JoinUndecided {
     /// [`geom_core::ladder::Aborts`] where the image's ending is a defect.
     pub fn at_rest_refusal(&self) -> geom_brep::recourse::Standing {
         match self.escalation() {
+            // reads-at: build — the image's escalation is the join's, built at the Boolean
             JoinEscalation::Image(e) => e.standing(geom_brep::recourse::Reading::Build),
             JoinEscalation::Margin(_) | JoinEscalation::Unwalked(_) => self.refusal(),
         }
@@ -1329,6 +1330,10 @@ geom_brep::ended_by_write!(JoinRefusal);
 impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// The door [`Construct::join_edges`](crate::construction::Construct::join_edges) forwards to;
     /// documented there.
+    // pcurve-posture: Completes — kills through `kev_describing`, on that entry's terms, drops the
+    // dead cells' rows, and derives the faces the joined edge bounds whole again
+    // (`complete_kept_faces`): the description's site rows can stand over the interval the kept
+    // edge had
     pub(crate) fn join_edges(
         &mut self,
         band: Band,
@@ -1354,6 +1359,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
 
     /// The door [`Construct::join_edges_within`](crate::construction::Construct::join_edges_within) forwards to;
     /// documented there.
+    // pcurve-posture: Completes — `join_edges` over the vertices it is handed, on the same terms
     pub(crate) fn join_edges_within(
         &mut self,
         band: Band,

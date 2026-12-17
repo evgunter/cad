@@ -6,6 +6,7 @@ status: open
 opened: 2026-10-07
 priority: P3
 cost: E
+rides_with: a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12
 ---
 
 ## What

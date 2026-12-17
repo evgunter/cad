@@ -224,6 +224,8 @@ fn rotate_loop_firsts(
             .boundary
         {
             topo::LoopBoundary::Cycle { first } => first,
+            // loop-discard: unaudited — no arm that asks the same question of the same pair is
+            // named
             topo::LoopBoundary::Empty { .. } => {
                 return Err(StepImportError::Topology {
                     id: solid.id,

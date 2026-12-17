@@ -183,12 +183,11 @@
 //!
 //! # Pcurve rows
 //!
-//! The void door's posture is `Transfers`
-//! (`crate::pcurves::staleness_posture::DECLARED`, the `insert_voids`
-//! row): `Body::revert` carries the cavity's rows key for key (the
-//! plane faces' rows re-stated with their frames, the curved faces'
-//! untouched), the graft copies them verbatim onto fresh keys, and
-//! the finish completes what the void door leaves rowless.
+//! The void door's posture is `Transfers` (the `// pcurve-posture:`
+//! marker on `insert_voids`): `Body::revert` carries the cavity's rows
+//! key for key (the plane faces' rows re-stated with their frames, the
+//! curved faces' untouched), the graft copies them verbatim onto fresh
+//! keys, and the finish completes what the void door leaves rowless.
 //!
 //! # The record
 //!
@@ -2674,6 +2673,7 @@ fn ring_rows<T: Real>(body: &Body<T>, ring: LoopKey, source: &RingSource<'_, T>)
             RingSource::Operand(operand) => operand.get_vertex(vertex).map(|_| vertex),
         }
     };
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = proven(&body.loops, ring, EntityId::Loop).boundary else {
         return (Vec::new(), Vec::new());
     };
@@ -4014,6 +4014,8 @@ fn duplicate_in_loop<T: Real>(
     for (r#loop, members, _) in view.boundary_by_loop() {
         let mut cycle = Vec::new();
         for member in members {
+            // loop-discard: unaudited — no arm that asks the same question of the same pair is
+            // named
             let BoundaryMember::Edge { edge, he, .. } = member else {
                 continue;
             };
@@ -4106,6 +4108,7 @@ fn loop_points<T: Decide>(
     body: &Body<T>,
     r#loop: crate::entity::LoopKey,
 ) -> Vec<geom_core::Point3<T>> {
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = proven(&body.loops, r#loop, EntityId::Loop).boundary else {
         return Vec::new();
     };
@@ -4433,6 +4436,7 @@ fn loop_rekeyed<T: Decide>(
     dead: crate::geometry::SurfaceKey,
     live: crate::geometry::SurfaceKey,
 ) -> Vec<(crate::entity::EdgeKey, geom_brep::EdgeDescriptionSpec<T>)> {
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = proven(&body.loops, r#loop, EntityId::Loop).boundary else {
         return Vec::new();
     };

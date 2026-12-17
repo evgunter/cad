@@ -5202,6 +5202,8 @@ mod limb2_quick {
     /// is `τ/2ᵈ` halved exactly, so `2j·τ/2ᵈ⁺¹` and `j·τ/2ᵈ` round the
     /// same real.
     fn dyadic(d: u32, k: i64) -> (f64, f64) {
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let h = core::f64::consts::TAU / f64::from(1u32 << d);
         #[allow(clippy::cast_precision_loss)]
         ((k as f64) * h, ((k + 1) as f64) * h)
@@ -5216,6 +5218,8 @@ mod limb2_quick {
 
     /// The level-`d` spans meeting `[lo, hi]`; `None` past [`WORK`].
     fn cover(d: u32, (lo, hi): (f64, f64)) -> Option<Vec<(u32, i64)>> {
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let h = core::f64::consts::TAU / f64::from(1u32 << d);
         let (first, last) = ((lo / h).floor(), (hi / h).ceil());
         #[allow(clippy::cast_precision_loss)]
@@ -5419,6 +5423,8 @@ fn closed_form_grid<T: Real>(carrier: &Curve3<T>, lo: f64, hi: f64) -> Vec<f64> 
         return Vec::new();
     }
     #[allow(clippy::cast_precision_loss)]
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let turn = core::f64::consts::TAU / crate::ssi::SSI_CERT_SPANS as f64;
     let reach = ((hi - lo) / turn).ceil();
     if !reach.is_finite() || reach < 2.0 {
@@ -11503,6 +11509,8 @@ fn side_of<T: Decide>(
 ) -> Result<Option<(bool, T)>, PcurveCertifyError> {
     if let Sign::Zero = decide(
         "pcurve_iso_boundary",
+        // span-end-gap: chart-domain — the chart coordinate against its domain's low end, metered
+        // at the chart's sup arm; no carrier span
         Margin::metered_sup(w - lo, arm),
         band,
     )
@@ -11512,6 +11520,8 @@ fn side_of<T: Decide>(
     }
     if let Sign::Zero = decide(
         "pcurve_iso_boundary",
+        // span-end-gap: chart-domain — the chart coordinate against its domain's high end, metered
+        // at the chart's sup arm; no carrier span
         Margin::metered_sup(w - hi, arm),
         band,
     )
@@ -16642,6 +16652,8 @@ mod tests {
         let cyl = cylinder(r);
         let carrier = Curve3::line(Point3::new(r, 0.0, 0.0), geom_core::UnitVec3::exact_z());
         let base = chart_pcurve(&carrier, &cyl, band()).unwrap();
+        // chart-branch: mover — a certification row moving an image a period, to show the
+        // certificate follows
         let wrapped = base.shift_branch(1, Period::new(TAU));
         let wrapped_for_shift = wrapped.clone();
         let Some((a, _, _, _)) = base.harmonic_form() else {

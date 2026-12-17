@@ -2677,6 +2677,8 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
             // comparison; a zero span is a degenerate chord site.
             let (carrier, s1, s2) = match decide(
                 "split_tangent_chord_forward",
+                // span-end-gap: exact-rate — the rate is the ruling's exact length, so inf and sup
+                // are one reading
                 Margin::metered(t2 - t1, InfSpeed::new(len)),
                 band,
             )
@@ -6271,6 +6273,9 @@ fn is_pierce_ring<T: Decide>(body: &Body<T>, ring: LoopKey) -> Result<bool, Join
     {
         LoopBoundary::Cycle { first } => first,
         // A lone vertex: no edge yet, so nothing it is joined by.
+        // loop-discard: audited — the discarded variant is answered — a lone vertex has no null
+        // edge, so it is not deferred and ring_side's own Empty arm reads that vertex and refuses
+        // on the run
         LoopBoundary::Empty { .. } => return Ok(false),
     };
     for he in body.loop_cycle(first).ok_or_else(|| corrupt_he(first))? {

@@ -2077,6 +2077,7 @@ impl DoorCheck for CertCheck {
     fn recourse(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
         let at = at.into();
         match (self.ending(), at) {
+            // reads-at: import — the residual's ending at the import door names the file
             (Ending::Residual(residual), ReadAt::File(file)) => {
                 residual.residual_in_file(arm, file)
             }

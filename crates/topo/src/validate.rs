@@ -950,6 +950,7 @@ impl CensusUnsupportedCause {
             Self::Containment(e) => write!(
                 f,
                 "{}",
+                // reads-at: build — the containment census's refusal, at the build that ran it
                 geom_brep::recourse::read_at(e, geom_brep::recourse::at_build(at))
             ),
             Self::FaceUnboundable => write!(
@@ -3580,6 +3581,7 @@ fn own_close(
 /// of the at-rest door a finding's `write` reads its own decisions at,
 /// outside the `write` that renders it.
 fn at_rest(end: geom_brep::recourse::End<'_>) -> String {
+    // reads-at: at_rest — the one spelling of the at-rest door a finding reads its decisions at
     end.render(Reading::AtRest)
 }
 
@@ -3951,6 +3953,7 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
     // Its standing is that ending's class: the door's where a decision
     // owns it (`CertifyError::standing`), stated beside each ending here
     // otherwise.
+    // reads-at: at_rest — validation is the at-rest door
     let (recourse, standing) = match (e.ending(Reading::AtRest), e.standing(Reading::AtRest)) {
         (Some(ending), Some(standing)) => (Cow::Owned(ending), standing),
         _ => match e {
@@ -4148,6 +4151,7 @@ fn classify_offset_fit(
             };
             return (
                 why,
+                // reads-at: at_rest — validation is the at-rest door
                 m.ending(Reading::AtRest).into(),
                 m.end().standing(Reading::AtRest),
             );
@@ -4251,6 +4255,7 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
                             "a face's area could not be certified positive at this tolerance"
                         }
                     },
+                    // reads-at: at_rest — validation is the at-rest door
                     end.clone().render(Reading::AtRest).into(),
                     end.standing(Reading::AtRest),
                 )
@@ -4361,6 +4366,7 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
                 );
                 reading(
                     "a face's area could not be certified positive at this tolerance",
+                    // reads-at: at_rest — validation is the at-rest door
                     end.clone().render(Reading::AtRest).into(),
                     end.standing(Reading::AtRest),
                 )
@@ -4449,6 +4455,7 @@ fn incidence_reason(read: geom_brep::IncidenceRead) -> &'static str {
 fn incidence_ending(read: geom_brep::IncidenceRead) -> (&'static str, Cow<'static, str>, Standing) {
     (
         incidence_reason(read),
+        // reads-at: at_rest — validation is the at-rest door
         Cow::Owned(read.ending(Reading::AtRest)),
         read.standing(Reading::AtRest),
     )
@@ -4457,6 +4464,7 @@ fn incidence_ending(read: geom_brep::IncidenceRead) -> (&'static str, Cow<'stati
 /// Whether `at` is the at-rest door, whose ending a pcurve finding takes
 /// from the table ([`classify_pcurve`]).
 fn read_at_rest(at: geom_brep::recourse::ReadAt) -> bool {
+    // reads-at: at_rest — the test for the at-rest door itself
     at == geom_brep::recourse::ReadAt::Run(Reading::AtRest)
 }
 
@@ -4485,6 +4493,7 @@ fn classify_pcurve(
         M::Escalated { cause, .. } | M::NetStretchUndecided { cause, .. } => {
             return (
                 CLOSE,
+                // reads-at: at_rest — validation is the at-rest door
                 geom_brep::recourse::not_yet(RefusedArm::Undecided(cause), Reading::AtRest).into(),
                 geom_brep::recourse::not_yet_standing(),
             );
@@ -4569,6 +4578,7 @@ fn classify_pcurve(
             };
             return (
                 why,
+                // reads-at: at_rest — validation is the at-rest door
                 error.ending(Reading::AtRest).into(),
                 error.standing(Reading::AtRest),
             );
@@ -4657,6 +4667,7 @@ fn close_to_boundary(
             crate::contain::placement_subject(decision)
         )
         .into(),
+        // reads-at: at_rest — validation is the at-rest door
         end.clone().render(Reading::AtRest).into(),
         end.standing(Reading::AtRest),
     )
@@ -4844,6 +4855,7 @@ fn classify_chart_region(e: &ChartRegionError) -> (Cow<'static, str>, Cow<'stati
                     crate::chart_region::OVERLAP_SUBJECT
                 )
                 .into(),
+                // reads-at: at_rest — validation is the at-rest door
                 end.clone().render(Reading::AtRest).into(),
                 end.standing(Reading::AtRest),
             );
@@ -4891,6 +4903,7 @@ fn classify_chart_region(e: &ChartRegionError) -> (Cow<'static, str>, Cow<'stati
         ChartRegionError::TrimOffFace { read, .. } => {
             return (
                 incidence_reason(*read).into(),
+                // reads-at: at_rest — validation is the at-rest door
                 read.ending(Reading::AtRest).into(),
                 read.standing(Reading::AtRest),
             );
@@ -5313,6 +5326,8 @@ impl ValidationError {
                     "{}",
                     read_at(
                         &crate::boolean::JoinRefusal::Undecided(undecided.clone()),
+                        // reads-at: build — a join refusal nested in a finding is the Boolean's, at
+                        // a build
                         geom_brep::recourse::at_build(at)
                     )
                 ),
@@ -5673,6 +5688,7 @@ impl ValidationError {
                     Some((at, None)) => write!(
                         f,
                         "{}",
+                        // reads-at: build — a nested refusal of the shell door, at a build
                         read_at(error, geom_brep::recourse::at_build(Some(at)))
                     ),
                     None => write!(f, "{}", error.payload()),
@@ -5716,6 +5732,7 @@ impl ValidationError {
                     f,
                     "which side of a solid's faces its material lies on cannot be read: {}",
                     // The containment door's reading, at a build.
+                    // reads-at: build — the containment door's reading, at a build
                     read_at(source, geom_brep::recourse::at_build(at))
                 ),
             },
@@ -6053,6 +6070,7 @@ impl ValidationError {
     #[allow(clippy::too_many_lines)] // one arm per finding
     pub fn refusal(&self) -> Standing {
         use crate::merge_faces::MergeCoplanarError as Merge;
+        // reads-at: at_rest — a finding's standing is read at the at-rest door
         let rest = Reading::AtRest;
         match self {
             // A payload's own standing, beside its ending.
@@ -6292,6 +6310,7 @@ fn shell_role_standing(error: &crate::props::ShellClassifyError) -> Standing {
         | S::Straddles { .. }
         | S::SignUnresolved { .. } => error
             .end()
+            // reads-at: at_rest — a shell-role finding's standing is read at the at-rest door
             .map_or(Err(Aborts), |end| end.standing(Reading::AtRest)),
     }
 }
@@ -12852,6 +12871,7 @@ fn tier1<T: Real>(body: &Body<T>) -> Tier1Report {
     let mut loop_closed: SecondaryMap<LoopKey, ()> = SecondaryMap::new();
     let mut reached_by_parent: SecondaryMap<HalfEdgeKey, ()> = SecondaryMap::new();
     for (loop_key, loop_) in body.loops.iter() {
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let LoopBoundary::Cycle { first } = loop_.boundary else {
             continue;
         };

@@ -475,6 +475,10 @@ impl<T: Decide> Surface<T> {
                 let w = p - apex;
                 about(apex, frame.axis_unit()).1.map(|r| {
                     let (sin, cos) = half_angle.sin_cos();
+                    // copysign-mint: asked — Surface::foot on a cone, the nappe of p's side of the
+                    // apex plane by the sign bit of axis·(p − apex); undecided within the apex
+                    // plane's band, where QueryFoot takes the chart's foot instead, and no measured
+                    // document reaches it
                     let g = axis * cos.copysign(axis.dot(w)) + r * sin;
                     apex + g * w.dot(g)
                 })

@@ -466,6 +466,7 @@ fn some_single_op_reaches(
     }
     // mef Chords: all same-loop pairs incl. he1==he2.
     for (_, loop_data) in body.loops() {
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let LoopBoundary::Cycle { first } = loop_data.boundary else {
             continue;
         };

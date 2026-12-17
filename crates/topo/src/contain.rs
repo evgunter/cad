@@ -179,6 +179,7 @@ impl ContainDecision {
         LeverOnly {
             lever: placement_lever(Some(self)),
         }
+        // reads-at: build — the placement lever's ending, read at the build
         .recourse(escalation.arm(diag), Reading::Build)
     }
 }

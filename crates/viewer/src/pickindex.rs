@@ -480,6 +480,9 @@ impl Say for IdMapError {
 /// is words, its tag never shown.
 impl core::fmt::Display for IdMapError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -509,6 +512,9 @@ impl Say for PickIndexError {
 /// is words, its tag never shown.
 impl core::fmt::Display for PickIndexError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -559,6 +565,9 @@ impl Say for UndrawnBody {
 /// is words, its tag never shown.
 impl core::fmt::Display for UndrawnBody {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -694,6 +703,9 @@ impl DrawnKind for Patches {
         part: &NodePick,
         eval: &Evaluation<f64>,
     ) -> Result<Vec<Result<StableName, UnnamedEntity>>, NameLookupError> {
+        // standing-read: admitted — a `PickIndexError::Names` refuses the whole index, and
+        // `frame::index_badge` says it Actionable in its own words: louder than the tree, never
+        // quieter
         part.patch_names(eval)
     }
 
@@ -719,6 +731,9 @@ impl DrawnKind for Edges {
         part: &NodePick,
         eval: &Evaluation<f64>,
     ) -> Result<Vec<Result<StableName, UnnamedEntity>>, NameLookupError> {
+        // standing-read: admitted — a `PickIndexError::Names` refuses the whole index, and
+        // `frame::index_badge` says it Actionable in its own words: louder than the tree, never
+        // quieter
         part.boundary_names(eval)
     }
 
@@ -1384,6 +1399,8 @@ impl PickIndex {
     ) -> Result<Self, PickIndexError> {
         let delta = key.delta().get();
         Self::assemble(doc, eval, key, |node, bodies| match bodies {
+            // standing-read: admitted — held as an `UndrawnBody`; `frame::index_badge` says only a
+            // copy `tree::cause_row` names no row for, whose standing the tree draws unchanged
             None => NodePick::build_all(eval, node, delta, tol),
             Some(bodies) => bodies
                 .iter()
@@ -1418,6 +1435,7 @@ impl PickIndex {
     ) -> Result<Self, PickIndexError> {
         let delta = key.delta().get();
         let index = Self::assemble(doc, eval, key, |node, bodies| match bodies {
+            // standing-read: admitted — the memoised build; the same route as the one above
             None => NodePick::build_all_with(eval, node, delta, tol, memo),
             Some(bodies) => bodies
                 .iter()
@@ -1883,6 +1901,8 @@ impl PickIndex {
         ray: &Ray,
         display: &DisplayView,
     ) -> Result<Option<PickHit>, HitTestError> {
+        // standing-read: admitted — `HitTestError::Standing` cannot arise: the parts are built from
+        // the evaluation the ray is asked of
         pick_face(eval, &self.drawn_targets(display), ray)
     }
 
@@ -2327,6 +2347,7 @@ impl PickIndex {
         ray: &Ray,
         display: &DisplayView,
     ) -> Result<Vec<PickHit>, HitTestError> {
+        // standing-read: admitted — the front set's read; the same argument as `pick_face`'s above
         pick_front(eval, &self.drawn_targets(display), ray)
     }
 
@@ -2707,6 +2728,8 @@ impl PickIndex {
                 Line::Edge(rank) => chord_mark(bodies[rank], &candidate, s, display),
                 Line::Outline(_) => Mark { on: None, point },
             };
+            // standing-read: admitted — the occlusion probe's read; the same argument as
+            // `pick_face`'s above
             let shown = mark_in_front(eval, &self.drawn_targets(display), &ray, &mark)
                 .map_err(PickError::HitTest)?;
             if !shown {
@@ -2898,6 +2921,7 @@ impl PickIndex {
         let hovered = self.hovered_for(eval, camera, viewport, cursor, display, kinds)?;
         Ok(match action {
             PickAction::Hover(_) => SessionOp::Hover(hovered),
+            // select-pick: admitted — the viewport pick itself
             PickAction::Select(_) => SessionOp::Select(match hovered {
                 Some(hovered) => hovered.selection(),
                 None => Selection::None,
@@ -3386,6 +3410,9 @@ impl pncad::document::Say for VertexNameFault {
 /// Its sentence, each node said by tag.
 impl core::fmt::Display for VertexNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -3434,6 +3461,9 @@ impl Say for PatchNameFault {
 /// is words, its tag never shown.
 impl core::fmt::Display for PatchNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -3505,6 +3535,9 @@ impl Say for EdgeNameFault {
 /// is words, its tag never shown.
 impl core::fmt::Display for EdgeNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -3572,6 +3605,9 @@ impl Say for EdgeNamesRefused {
 /// is words, its tag never shown.
 impl core::fmt::Display for EdgeNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -3624,6 +3660,9 @@ impl Say for VertexNamesRefused {
 /// is words, its tag never shown.
 impl core::fmt::Display for VertexNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -3666,6 +3705,9 @@ impl Say for PickError {
 /// is words, its tag never shown.
 impl core::fmt::Display for PickError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }

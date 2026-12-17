@@ -2674,6 +2674,7 @@ fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
 ) -> bool {
     let view = body.proven_face(face);
     for member in view.boundary() {
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let BoundaryMember::Edge { edge, .. } = member else {
             continue;
         };
@@ -9486,6 +9487,7 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
                     face,
                     by: fe.kept,
                     kind: e.kind(),
+                    // reads-at: build — an uncut face's cause is the Boolean's, read at its build
                     what: e.render(geom_brep::recourse::Reading::Build),
                 }));
             }
