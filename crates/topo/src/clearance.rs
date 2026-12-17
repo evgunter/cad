@@ -2800,15 +2800,18 @@ where
                     s
                 }
             };
-            // **Distance only clears beside a shared edge.** Two faces
-            // that share an edge part within the band of each other out
-            // to about K·ε over the sine of their opening, far past the
-            // cells that touch the edge. A pair of them that distance
-            // has not cleared is the certificate's, near every shared
-            // edge, asked first on the strip to the edge
-            // ([`injective::strip`]); it never reaches distance, which
-            // could neither clear it nor tell a parting in the band from
-            // a coincidence.
+            // **Distance only clears beside what two faces share.** Two
+            // faces that share an edge part within the band of each other
+            // out to about K·ε over the sine of their opening, far past
+            // the cells that touch the edge; two that share a vertex alone
+            // do so beside the vertex, out to K·ε over the sine of their
+            // angle, and to about √(K·ε·r) where they are tangent there. A
+            // pair of them that distance has not cleared is the
+            // certificate's, near every shared edge, asked first on the
+            // strip to the edge ([`injective::strip`]), or, where the
+            // faces share no edge, near every shared vertex; it never
+            // reaches distance, which could neither clear it nor tell a
+            // parting in the band from a coincidence.
             // The pair the certificate reads, with its two locals and
             // whether it is routed: its cells touch through a shared
             // cell, or it is routed as above. A pair is routed only where
@@ -2824,7 +2827,6 @@ where
                 if !near.is_empty() {
                     Some((near, la, lb, false))
                 } else if !same
-                    && sh.shares_edge()
                     && !{
                         let region = &mut self.region;
                         let mut off = |side_b: bool, p: (f64, f64)| {
@@ -2875,7 +2877,8 @@ where
                         // two pieces grown to a shared edge, which holds
                         // the edge their faces part along; where that does
                         // not certify, on its own cells. Its `near` is the
-                        // faces' shared edges.
+                        // faces' shared edges, or where they share none
+                        // their shared vertices, which no strip is grown to.
                         injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
                             injective::certify_pair_in(&px, &py, near, band, faces)
                         })
@@ -14801,5 +14804,262 @@ mod self_join_rows {
             (stations[0].0 - stations[1].0).abs() > 0.2,
             "the stations are far apart along the face: {c:?}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod vertex_alone_rows {
+    use geom_core::{Band, Point3, Tol};
+
+    use super::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    use crate::FaceKey;
+    use crate::test_support_meeting::{Pose, posed_pyramid};
+
+    fn tol() -> Tol {
+        Tol::witness()
+    }
+
+    /// The slotted base: the rectangle `[−1, 3] × [−1, 1]` in `z = 0`, a
+    /// slot of half-width `s` cut into it from `x = 3` to `x = ½`,
+    /// counterclockwise from above.
+    fn base(s: f64) -> [[f64; 3]; 8] {
+        [
+            [-1.0, -1.0, 0.0],
+            [3.0, -1.0, 0.0],
+            [3.0, -s, 0.0],
+            [0.5, -s, 0.0],
+            [0.5, s, 0.0],
+            [3.0, s, 0.0],
+            [3.0, 1.0, 0.0],
+            [-1.0, 1.0, 0.0],
+        ]
+    }
+
+    /// **A pyramid over a slotted base**: the apex `(0, 0, h)` over the
+    /// rectangle `[−1, 3] × [−1, 1]` in `z = 0`, a slot of half-width `s`
+    /// cut into it from `x = 3` to `x = ½`. The two lateral faces over the
+    /// slot's walls, `y = −s` and `y = s`, share the apex alone; their
+    /// planes meet along the line through the apex parallel to `x`, at an
+    /// angle of about `2s / h`, and beside the apex every point of either
+    /// is within the band of the other out to about `K·ε·h / 2s`. Returns
+    /// the body and the two wall faces.
+    fn slotted(s: f64, h: f64) -> (crate::AtRestBody<f64>, FaceKey, FaceKey) {
+        let body = posed_pyramid(&base(s), [0.0, 0.0, h], &Pose::rest(), tol());
+        let wall = |y: f64| {
+            let of = |p: Point3<f64>| {
+                let (v, _) = body
+                    .vertex_points()
+                    .find(|&(_, q)| (q - p).norm() < 1e-12)
+                    .unwrap();
+                body.faces_of_vertex(v).unwrap()
+            };
+            let (near, far, apex) = (
+                of(Point3::new(0.5, y, 0.0)),
+                of(Point3::new(3.0, y, 0.0)),
+                of(Point3::new(0.0, 0.0, h)),
+            );
+            let common: Vec<FaceKey> = near
+                .into_iter()
+                .filter(|f| far.contains(f) && apex.contains(f))
+                .collect();
+            assert_eq!(
+                common.len(),
+                1,
+                "one face over the wall y = {y}: {common:?}"
+            );
+            common[0]
+        };
+        let (a, b) = (wall(-s), wall(s));
+        (body, a, b)
+    }
+
+    fn ask(body: &crate::AtRestBody<f64>, faces: Vec<FaceKey>) -> Embedding {
+        embedded(
+            &body.geometric(),
+            faces,
+            Band::linear(tol()).unwrap(),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1 << 16,
+            },
+        )
+        .verdict
+    }
+
+    /// **A pair of cells beside a vertex two faces share alone is the
+    /// certificate's, never the verifier's.** The slotted pyramid at a
+    /// half-width of `1e-7`: its two walls part from the apex at about
+    /// `2e-7`, so a point of each `1e-2` from the apex, off it by a
+    /// million bands, is about `2e-9` from the other, inside the band of
+    /// `1e-8`. The pair of cells about those two points, each cell's
+    /// enclosure set to its point so the interval pass would class the
+    /// pair at once, is asked through the question's own `pair` with a
+    /// verifier that confirms whatever it is offered. Red where the
+    /// touching rule leaves the pair to distance: the verifier is offered
+    /// it, and the walk ends on a violation of a valid body.
+    #[test]
+    fn a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier() {
+        use super::{
+            AtRefusal, Bound, Candidate, Cell, CellPair, CellReceipt, ClearanceBound,
+            DischargeWidths, LocalMemo, Open, Question as _, RegionMemo, Shared, Side, Sweep, Task,
+            Walk, Which, WindowFaces,
+        };
+        use geom::Surface;
+        use geom_core::{Bounds as _, Interval, Real as _};
+        let mid = |c: Interval| 0.5 * (c.lo() + c.hi());
+        use std::collections::BTreeMap;
+
+        let (s, r) = (1e-7, 1e-2);
+        let body = crate::test_support_meeting::posed_pyramid_at::<Interval>(
+            &base(s),
+            [0.0, 0.0, 1.0],
+            &Pose::rest(),
+            tol(),
+        );
+        let w = Side {
+            body: &body,
+            faces: body.faces().map(|(k, _)| k).collect(),
+        }
+        .windows(Which::First)
+        .unwrap();
+        let normal = |i: usize| {
+            let Surface::Plane { frame } = &w.of[i].surface else {
+                panic!("a pyramid's faces are planes");
+            };
+            frame.axis().map(mid)
+        };
+        // The walls: the one pair that shares a vertex alone whose planes
+        // are within a millionth of parallel and face across the slot
+        // (the two faces over the rectangle's side `x = 3` lie in one
+        // plane, facing `+x`).
+        let walls: Vec<(usize, usize)> = (0..w.of.len())
+            .flat_map(|i| (i + 1..w.of.len()).map(move |j| (i, j)))
+            .filter(|&(i, j)| {
+                let sh = Shared::of(&w.of[i].boundary, &w.of[j].boundary, false);
+                let (ni, nj) = (normal(i), normal(j));
+                !sh.is_empty()
+                    && sh.as_near().side(false).is_empty()
+                    && ni.cross(nj).norm() < 1e-6 * ni.norm() * nj.norm()
+                    && ni.y.abs() > 0.9 * ni.norm()
+            })
+            .collect();
+        let [(i, j)] = walls[..] else {
+            panic!("one pair of walls: {walls:?}");
+        };
+        let (x, y) = (&w.of[i], &w.of[j]);
+        // A cell of `side` about the point `r` from the apex towards the
+        // middle of its wall's foot, its enclosure that point.
+        let cell = |side: &super::Window<'_, Interval>| {
+            let Surface::Plane { frame } = &side.surface else {
+                unreachable!()
+            };
+            let y_wall = if frame.axis().map(mid).y < 0.0 { -s } else { s };
+            let foot = Point3::new(1.75, y_wall, 0.0);
+            let apex = Point3::new(0.0, 0.0, 1.0);
+            let p = apex + (foot - apex) * (r / (foot - apex).norm());
+            let p = p.map(Interval::from_f64);
+            let d = p - frame.origin();
+            let (u, v) = (mid(d.dot(frame.u_ref())), mid(d.dot(frame.v_ref())));
+            let mut c = Cell::on(side, (u - 1e-4, u + 1e-4), (v - 1e-4, v + 1e-4));
+            c.enc = p;
+            c
+        };
+        let sweep = Sweep {
+            bound: ClearanceBound::StrictlyPositive,
+            band: Band::linear(tol()).unwrap(),
+            budgets: Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1 << 16,
+            },
+        };
+        let shared = [Shared::of(&x.boundary, &y.boundary, false)];
+        let offered = core::cell::Cell::new(0_usize);
+        let mut q = Bound {
+            sweep: &sweep,
+            injective: true,
+            shared: &shared,
+            at_refusal: AtRefusal::End,
+            faces: WindowFaces::of(&w.of, &w.of),
+            region: RegionMemo::at(sweep.band),
+            locals: LocalMemo::default(),
+            across: BTreeMap::new(),
+            cornered: 0,
+            widths: DischargeWidths::empty(),
+            lower_refusal: None,
+            upper_refusal: None,
+            violation: None,
+            side_change: None,
+            within: None,
+            box_dependent: core::cell::Cell::new(None),
+            verify: |_: Candidate<'_, '_, Interval>| {
+                offered.set(offered.get() + 1);
+                Ok::<(), String>(())
+            },
+        };
+        let mut walk = Walk {
+            budgets: sweep.budgets,
+            receipt: CellReceipt {
+                candidates: 1,
+                ..CellReceipt::default()
+            },
+            left: 0,
+            next: Vec::new(),
+        };
+        let task = Task {
+            k: 0,
+            i,
+            j,
+            pair: CellPair {
+                a: cell(x),
+                b: cell(y),
+                depth: 1,
+                fresh: true,
+            },
+            open: Open {
+                below: true,
+                above: false,
+            },
+        };
+        let flow = q.pair(&mut walk, task, x, y);
+        println!(
+            "the walls beside the apex: {flow:?}, offered {}, {:?}, {:?}",
+            offered.get(),
+            q.lower_refusal,
+            walk.receipt
+        );
+        assert_eq!(
+            walk.receipt.abandoned, 0,
+            "the pair is read: {:?}",
+            walk.receipt
+        );
+        assert_eq!(offered.get(), 0, "the verifier is never offered the pair");
+        assert_eq!(walk.receipt.violated, 0, "{:?}", walk.receipt);
+    }
+
+    /// **Two faces parting at a shallow angle from a vertex they share
+    /// alone are certified, the pair and the body.** The slotted pyramid
+    /// at half-widths down to `1e-7`, where its walls part at about
+    /// `2e-7` and beside the apex are within the band of each other out
+    /// to about `0.05`: the cells that hold the apex are certified by
+    /// the departure, and a pair beside it that distance does not clear
+    /// is the certificate's too. Red where routing a pair of faces that
+    /// share a vertex alone to the certificate loses a certificate the
+    /// walk reached before.
+    #[test]
+    fn two_faces_parting_shallowly_from_a_vertex_they_share_alone_are_certified() {
+        for s in [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
+            let (body, a, b) = slotted(s, 1.0);
+            let pair = ask(&body, vec![a, b]);
+            let whole = ask(&body, body.faces().map(|(k, _)| k).collect());
+            assert!(
+                matches!(pair, Embedding::Embedded),
+                "the walls at s = {s}: {pair:?}"
+            );
+            assert!(
+                matches!(whole, Embedding::Embedded),
+                "the pyramid at s = {s}: {whole:?}"
+            );
+        }
     }
 }

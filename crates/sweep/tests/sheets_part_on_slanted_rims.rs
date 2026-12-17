@@ -200,6 +200,69 @@ fn rims_crossing_on_tangent_walls_build_every_op() {
     }
 }
 
+/// **No body at the crossing rims is told it crosses.** Every op of
+/// [`rims_crossing_on_tangent_walls_build_every_op`], each solid asked
+/// the embedding question at the census door's budgets. In `B ∖ A` and
+/// `A ∪ B` a face of each rod shares the crossing `(2, 0, 0)` alone with
+/// a face of the other, and beside it the two are within the band of
+/// each other out to about `√(4·K·ε)`, where they are apart. Beside what
+/// two faces share distance does not decide, so a pair of cells there is
+/// the certificate's: today each such body is refused at that vertex
+/// (`Uncertified`, `Departure`), and `A ∖ B` and `A ∩ B` are `Embedded`.
+/// Red where distance reads a pair of cells beside the vertex: the
+/// verifier finds two stations within the band about `3e-5` from it and
+/// answers `Crosses(Coincidence)` on `B ∖ A`, a valid body, at every
+/// tilt.
+#[test]
+fn no_body_at_the_crossing_rims_is_told_it_crosses() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let band = geom_core::Band::linear(tol()).unwrap();
+    for (t_a, t_b) in [
+        (0.0, 0.3),
+        (0.0, 1.0),
+        (0.2, 0.5),
+        (-0.3, 0.6),
+        (0.45, 0.5),
+        (0.0, -0.5),
+        (0.3, -0.4),
+        (0.5, 0.2),
+        (0.5, 0.45),
+    ] {
+        let (a, b) = rims(t_a, t_b);
+        for (o, name, x, y) in [
+            (BooleanOp::Subtract, "A−B", &a, &b),
+            (BooleanOp::Intersect, "A∩B", &a, &b),
+            (BooleanOp::Union, "A∪B", &a, &b),
+            (BooleanOp::Subtract, "B−A", &b, &a),
+        ] {
+            let what = format!("tilts ({t_a}, {t_b}) {name}");
+            let res = match op(o, x, y) {
+                Ok(BooleanResult::Body(res)) => res,
+                other => panic!("{what}: {other:?}"),
+            };
+            let of = res.body.geometric();
+            for (solid, _) in of.body().solids() {
+                let faces = of.body().faces_of_solid(solid).unwrap_or_default();
+                let verdict = embedded(
+                    &of,
+                    faces,
+                    band,
+                    Budgets {
+                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: 1 << 16,
+                    },
+                )
+                .verdict;
+                println!("{what}: {verdict:?}");
+                assert!(
+                    !matches!(verdict, Embedding::Crosses(_)),
+                    "{what} is valid, never told it crosses: {verdict:?}"
+                );
+            }
+        }
+    }
+}
+
 /// **Two slanted rims tangent on the ruling build at their touch.** The
 /// inner rod below `z = y·tan t`, the outer above it: both rims are
 /// ellipses in one plane, tangent at `(2, 0, 0)` (circles, cut flat).

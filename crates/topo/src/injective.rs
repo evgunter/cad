@@ -1155,18 +1155,19 @@ impl Shared {
         self.edges.is_empty() && self.vertices.is_empty()
     }
 
-    /// Whether the two faces share an edge.
-    pub(crate) fn shares_edge(&self) -> bool {
-        !self.edges.is_empty()
-    }
-
-    /// The shared edges, and no shared vertex, as the [`Near`] of a pair
-    /// whose cells may hold none of them in common: the edges the pair
-    /// may part along.
+    /// What the two faces share as the [`Near`] of a pair whose cells
+    /// may hold none of it in common: the shared edges, and no shared
+    /// vertex, where they share an edge, the edges the pair may part
+    /// along; else the shared vertices, the cells a pair of faces that
+    /// share a vertex alone may part from.
     pub(crate) fn as_near(&self) -> Near {
         Near {
             edges: self.edges.clone(),
-            vertices: Vec::new(),
+            vertices: if self.edges.is_empty() {
+                self.vertices.clone()
+            } else {
+                Vec::new()
+            },
         }
     }
 
@@ -1262,9 +1263,10 @@ impl Local {
 /// images may meet, each separator vanishing on them. Two readings make
 /// one: [`Near::of`], the features neither cell's ball is clear of (a
 /// pair that touches; empty means the two cells hold no common point of
-/// M), and [`Shared::as_near`], every edge the faces share, for a pair
-/// of two faces that share an edge that distance did not clear, whose
-/// cells may hold none of them in common.
+/// M), and [`Shared::as_near`], every edge the faces share, or every
+/// vertex where they share no edge, for a pair of two faces that share
+/// a cell that distance did not clear, whose cells may hold none of
+/// them in common.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Near {
     /// `(index in the first face's boundary, index in the second's)`.
