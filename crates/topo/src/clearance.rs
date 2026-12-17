@@ -5641,6 +5641,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 if role.is_outer() {
                     let (periodic, meet) = chart?;
                     let hull = extent_of(periodic, meet, lifted());
+                    if hull.is_none() && std::env::var_os("TMP_SEAM").is_some() {
+                        let rs: Vec<_> = lifted().collect();
+                        eprintln!("TMPSEAMEXT face={face:?} periodic={periodic:?} meet={meet:?} rows={rs:?}");
+                    }
                     out.extent = hull.as_ref().map(|h| h.met);
                     out.unmet = hull.as_ref().map(|h| h.unmet);
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
@@ -6005,8 +6009,14 @@ fn extent_of(
     let wide = unmet
         .iter()
         .any(|r| r.held.is_none() || r.axes.iter().any(|a| matches!(a, AxisRead::Box(_))));
+    // MEASUREMENT ONLY (TMP_EXT): a wide row may wind only where its own read spans a turn.
+    let winds = unmet.iter().any(|r| {
+        (r.held.is_none() || r.axes.iter().any(|a| matches!(a, AxisRead::Box(_))))
+            && injective::wraps(periodic, hull(&[*r]).unwrap_or([(0.0, injective::TURN); 2]))
+    });
     let (met, unmet) = (hull(&rows)?, hull(&unmet)?);
-    if wide && injective::wraps(periodic, unmet) {
+    let guard = if std::env::var_os("TMP_EXT").is_some() { winds } else { wide };
+    if guard && injective::wraps(periodic, unmet) {
         return None;
     }
     Some(ChartHull {

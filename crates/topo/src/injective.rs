@@ -4769,8 +4769,12 @@ fn unplaced_line(piece: &Piece<'_>, band: Band) -> bool {
 
 /// The failure for an edge no presentation reads: structural when the
 /// edge is a shared one, along that edge.
+#[track_caller]
 fn unread(edge: usize, near_edges: &[usize]) -> Unpresented {
     if near_edges.contains(&edge) {
+        {
+            tmp_seam_push(format!("unread e{edge}@{}", std::panic::Location::caller().line()));
+        }
         Unpresented::Structural(Stuck::Edge(edge))
     } else {
         tmp_lo(line!(), Unpresented::Local(None))
@@ -4887,6 +4891,7 @@ fn face_extent(
     band: Band,
 ) -> Result<Extent, Unpresented> {
     let Some(extent) = b.chart_extent(surface, band) else {
+        tmp_seam_push(format!("noext ext={:?} unmet={:?} corners={} closes={}", b.extent, b.unmet, b.corners.len(), b.closes));
         return Ok(Extent::Unknown);
     };
     let periodic = periodic_axes(surface);
@@ -6158,6 +6163,7 @@ fn present_chart_in<'a>(
                     // A line on a periodic axis whose sheet is unknown has
                     // no place, at any depth.
                     Err(Unplaced::NoSheet) => {
+                        tmp_seam_push(format!("st@{}", line!()));
                         return Err(Unpresented::Structural(Stuck::Edge(ei)));
                     }
                     // Every read below, and the merge's folds, see only a
@@ -10096,6 +10102,7 @@ fn present_curved_as<'a>(
     };
     let (t0, t1) = (span.0.lo(), span.1.hi());
     if !(t1 - t0).is_finite() || t1 <= t0 {
+        tmp_seam_push(format!("st@{}", line!()));
         return Err(Unpresented::Structural(Stuck::Edge(ei)));
     }
     // The curve continues through the join where the edge is closed and a
@@ -11189,6 +11196,7 @@ fn present_wall<'a>(
     };
     let (t0, t1) = (span.0.lo(), span.1.hi());
     if !(t1 - t0).is_finite() || t1 <= t0 {
+        tmp_seam_push(format!("st@{}", line!()));
         return Err(Unpresented::Structural(Stuck::Edge(ei)));
     }
     let shared = sharing(ei, near_edges, near_vertices)?;
@@ -11411,6 +11419,7 @@ fn present_walls<'a>(
     let ((e0, e1), (o0, o1)) = (span(se), span(so));
     for (i, (t0, t1)) in [(c.read, (e0, e1)), (c.other, (o0, o1))] {
         if !(t1 - t0).is_finite() || t1 <= t0 {
+            tmp_seam_push(format!("st@{}", line!()));
             return Err(Unpresented::Structural(Stuck::Edge(i)));
         }
     }
@@ -19467,8 +19476,11 @@ fn first_order(
         });
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
+    tmp_seam_take();
     let px = present(x, &ex, &near.vertices, band, &sx);
+    let lx = tmp_seam_take();
     let py = present(y, &ey, &near.vertices, band, &sy);
+    let ly = tmp_seam_take();
     if std::env::var_os("TMP_TRACE").is_some() {
         eprintln!(
             "TMPDEP {:?}/{:?} x={} {} | y={} {} | ex={ex:?} ey={ey:?} verts={:?}",
@@ -19483,7 +19495,7 @@ fn first_order(
     }
     if std::env::var_os("TMP_GATE").is_some() {
         tmp_note(format!(
-            "x={} {} | y={} {} | ex={ex:?} ey={ey:?} verts={:?}",
+            "x={} {} | y={} {} | ex={ex:?} ey={ey:?} verts={:?} lx=[{lx}] ly=[{ly}]",
             tmp_word(&format!("{:?}", x.surface)),
             tmp_pk(&px),
             tmp_word(&format!("{:?}", y.surface)),
@@ -66790,4 +66802,14 @@ fn tmp_lo(line: u32, u: Unpresented) -> Unpresented {
 }
 fn tmp_lo_take() -> u32 {
     TMP_LO.with(|c| c.replace(0))
+}
+
+thread_local! { static TMP_SEAM: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
+/// MEASUREMENT ONLY.
+fn tmp_seam_push(s: String) {
+    TMP_SEAM.with(|n| { let mut n = n.borrow_mut(); n.push_str(&s); n.push(' '); });
+}
+/// MEASUREMENT ONLY.
+fn tmp_seam_take() -> String {
+    TMP_SEAM.with(|n| std::mem::take(&mut *n.borrow_mut()))
 }
