@@ -1256,8 +1256,8 @@ struct SectionArc<T: Real> {
 
 /// **Which of two loops of one plane section a point lies on**: the sign
 /// of a margin in metres, definite at every point of a served section.
-/// The boolean join reads it at a germ site (`boolean::join`'s
-/// `SectionLoops`), and the ring lane at a crossing of a torus loop
+/// The split lane's chord reads it at its sites (`chord_join`'s
+/// `section_loop`), and the ring lane at a crossing of a torus loop
 /// arc's plane ([`ArcLoop`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum LoopSplit<T: Real> {
@@ -1288,11 +1288,10 @@ impl<T: Real> LoopSplit<T> {
         }
     }
 
-    /// **The split of a plane×torus section's two loops**, the one
-    /// reading the boolean join's frame (`boolean::join`'s
-    /// `pt_germ_frame`) and the chord (`chord_join::section_case`) both
-    /// take, so that they name one loop. The torus is `(centre, axis,
-    /// R)` and `n` the plane's normal.
+    /// **The split of a plane×torus section's two loops**, the one the
+    /// split lane's chord (`chord_join::section_case`) takes to name the
+    /// loop its sites lie on. The torus is `(centre, axis, R)` and `n`
+    /// the plane's normal.
     ///
     /// - The meridian circles and the spiric ovals: the side of the
     ///   plane through the axis square to the cut, the first loop on the

@@ -478,9 +478,8 @@ fn a_seated_loop_has_no_start() {
 
 /// **Every pair the value does not build names its door**, by variant,
 /// with the side each operand stands on in both orders: two planes
-/// (`PlanePlane`), a plane against an axis-normal torus
-/// (`PlaneTorusClosed`, served by kind, read elsewhere in this pose), a
-/// plane against a cone (`PlaneCone`), a sphere on a cone's axis
+/// (`PlanePlane`), a plane against a cone (`PlaneCone`), a sphere on a
+/// cone's axis
 /// (`ConeSphereCoaxial`), a torus on it (`ConeTorusCoaxial`) and two
 /// cones through one apex (`Unclassified`). `serves` answers the kind
 /// level. A value that names another door, or a side that does not follow
@@ -496,10 +495,6 @@ fn every_other_pair_is_read_elsewhere() {
     let z = Vec3::new(0.0, 0.0, 1.0);
     let plane = Surface::Plane {
         frame: frame(Point3::new(0.0, 0.0, 0.0), z),
-    };
-    let torus = Surface::Torus {
-        frame: frame(Point3::new(0.0, 0.0, 0.0), z),
-        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let cone = |apex: Point3<f64>, axis: Vec3<f64>, half: f64| Surface::Cone {
         frame: frame(apex, axis),
@@ -522,16 +517,10 @@ fn every_other_pair_is_read_elsewhere() {
         Point3::new(0.0, 0.0, 0.0),
         8.0,
     ));
-    type Named = fn(&ClosedDoor<f64>) -> bool;
-    let rows: [(&str, &Surface<f64>, &Surface<f64>, Named); 11] = [
+    type Named = fn(&ClosedDoor) -> bool;
+    let rows: [(&str, &Surface<f64>, &Surface<f64>, Named); 9] = [
         ("two planes", &plane, &plane, |d| {
             matches!(d, ClosedDoor::PlanePlane)
-        }),
-        ("plane, torus", &plane, &torus, |d| {
-            matches!(d, ClosedDoor::PlaneTorusClosed(_))
-        }),
-        ("torus, plane", &torus, &plane, |d| {
-            matches!(d, ClosedDoor::PlaneTorusClosed(_))
         }),
         ("plane, cone", &lifted_plane, &k, |d| {
             matches!(d, ClosedDoor::PlaneCone { plane: First })

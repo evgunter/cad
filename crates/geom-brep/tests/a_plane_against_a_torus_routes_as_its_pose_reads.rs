@@ -8,7 +8,7 @@
 
 use crate::shared::tol::band;
 use geom::Surface;
-use geom_brep::{PlaneTorusPose, PtStance, Reach, SectionRead, route_pose};
+use geom_brep::{ClassCarrier, PlaneTorusPose, PtStance, Reach, SectionRead, route_pose};
 use geom_core::{Point3, Vec3};
 
 /// The ring `R = 0.75`, `r = 0.3` about `z` through the origin.
@@ -35,8 +35,9 @@ fn tilted(tilt: f64) -> Surface<f64> {
 /// straddling the value's band against a consumer reach a tenth and a
 /// hundred times a metre: the pose reads closed below `k = 0.5` and
 /// tilted from it, so the run holds both. At each tilt the section value
-/// reads a closed pose elsewhere and builds a tilted one, its closed form
-/// serves the closed one alone, and `route_pose` answers the arm
+/// builds the pose, a closed one its closed form's two circles whole
+/// (`ClassCarrier::Closed`) and a tilted one counted on the general rung,
+/// its closed form serves the closed one alone, and `route_pose` answers the arm
 /// implemented at both reaches. Asked at the reach (at the run's
 /// `zero = 1e-9`), the closed form read `k = 0.26` closed to the value
 /// and tilted at a hundred metres, and `k = 4.1` tilted to the value and
@@ -65,12 +66,19 @@ fn every_door_reads_the_pose_the_value_reads() {
             pose.closed_form()
         );
         let read = geom_brep::pair_section(&plane, &torus, None, None::<geom_core::NoLane>, b);
-        assert!(
-            matches!(
-                (&read, closed),
-                (Ok(SectionRead::Elsewhere(_)), true) | (Ok(SectionRead::Built(_)), false)
-            ),
-            "tilt {tilt:e}, closed {closed}: the value read {read:?}"
+        let Ok(SectionRead::Built(section)) = &read else {
+            panic!("tilt {tilt:e}, closed {closed}: the value builds, got {read:?}");
+        };
+        let whole = section.counted().is_some_and(|components| {
+            components.len() == 2
+                && components
+                    .iter()
+                    .all(|c| matches!(c.carrier, ClassCarrier::Closed(_)))
+        });
+        assert_eq!(
+            whole, closed,
+            "tilt {tilt:e}: the closed pose alone lists its circles whole, got {:?}",
+            section.components()
         );
         for length in [0.1, 100.0] {
             let reach = Reach::fixture(Point3::origin(), length);

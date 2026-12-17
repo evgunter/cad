@@ -7,7 +7,8 @@
 //! anomaly through `sort_along_runs`). Each row feeds one set of sites on
 //! one conic to both, walking it either way, and asks for one cyclic
 //! order. The conics are the section value's own: a circle on a sphere
-//! (plane × sphere) and tilted ellipses on a cylinder (plane × cylinder),
+//! (plane × sphere), tilted ellipses on a cylinder (plane × cylinder),
+//! and a torus's meridian and concentric circles (plane × torus),
 //! carried ([`geom_brep::pair_section`]).
 //!
 //! The sites, listed counter-clockwise from the germ: one mid-arc; a
@@ -275,6 +276,18 @@ fn carried(
     b: &Surface<f64>,
     region: geom_brep::ExtentBall<f64>,
 ) -> (geom_brep::CarriedSection<f64>, Curve3<f64>) {
+    carried_of(a, b, region, 1, 0)
+}
+
+/// **The pair's section, carried, and its `k`-th of `count` loops**: as
+/// [`carried`], for a section of several components.
+fn carried_of(
+    a: &Surface<f64>,
+    b: &Surface<f64>,
+    region: geom_brep::ExtentBall<f64>,
+    count: usize,
+    k: usize,
+) -> (geom_brep::CarriedSection<f64>, Curve3<f64>) {
     let section =
         match geom_brep::pair_section(a, b, Some(region), None::<geom_core::NoLane>, band())
             .unwrap()
@@ -282,10 +295,8 @@ fn carried(
             geom_brep::SectionRead::Built(s) => s.carry(None::<geom_core::NoLane>, band()).unwrap(),
             geom_brep::SectionRead::Elsewhere(route) => panic!("{route:?}"),
         };
-    let [component] = section.components() else {
-        panic!("one loop: {:?}", section.components().len())
-    };
-    let conic = component.carrier.clone();
+    assert_eq!(section.components().len(), count, "the section's loops");
+    let conic = section.components()[k].carrier.clone();
     (section, conic)
 }
 
@@ -296,7 +307,17 @@ fn sites_about_the_seam(
     conic: &Curve3<f64>,
     t0: f64,
 ) -> Vec<f64> {
-    let seam = section.components()[0].carrier.eval(0.0);
+    sites_about_the_seam_of(section, 0, conic, t0)
+}
+
+/// [`sites_about_the_seam`], on the section's `k`-th component.
+fn sites_about_the_seam_of(
+    section: &geom_brep::CarriedSection<f64>,
+    k: usize,
+    conic: &Curve3<f64>,
+    t0: f64,
+) -> Vec<f64> {
+    let seam = section.components()[k].carrier.eval(0.0);
     let split_conic = crate::chord_join::section_conic(conic.clone()).unwrap();
     sites(conic, t0, &[split_conic.param(seam)])
 }
@@ -352,6 +373,55 @@ fn a_circle_on_a_sphere_walks_one_order_in_both_lanes() {
     assert!(matches!(conic, Curve3::Circle(_)), "{conic:?}");
     let ts = sites_about_the_seam(&section, &conic, 0.4);
     hold("circle", (&sphere, &section), &conic, &ts);
+}
+
+/// The ring `R = 2`, `r = 0.5` about a turned axis through a point off
+/// the origin, the plane `cut(centre, axis, side)` builds against it, and
+/// the region about them.
+fn torus_cut(
+    cut: impl Fn(Point3<f64>, Vec3<f64>, Vec3<f64>) -> (Point3<f64>, Vec3<f64>),
+) -> (Surface<f64>, Surface<f64>, geom_brep::ExtentBall<f64>) {
+    let centre = Point3::new(0.4, -0.3, 0.2);
+    let axis = Vec3::new(1.0, 2.0, 2.0).normalize();
+    let side = axis.orthonormal_basis().0;
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(centre, axis, side),
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
+    };
+    let (origin, normal) = cut(centre, axis, side);
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(origin, normal, normal.orthonormal_basis().0),
+    };
+    (plane, torus, geom_brep::ExtentBall::fixture(centre, 4.0))
+}
+
+/// **A meridian circle on a torus (plane × torus, the plane holding the
+/// axis) walks one order in both lanes**, on each of the section's two
+/// circles: the closed pose carried on the section value, read by its
+/// foot like any carried loop.
+#[test]
+fn a_meridian_circle_on_a_torus_walks_one_order_in_both_lanes() {
+    let (plane, torus, region) = torus_cut(|centre, axis, side| (centre, axis.cross(side)));
+    for k in 0..2 {
+        let (section, conic) = carried_of(&plane, &torus, region, 2, k);
+        assert!(matches!(conic, Curve3::Circle(_)), "{conic:?}");
+        let ts = sites_about_the_seam_of(&section, k, &conic, 0.4);
+        hold(&format!("meridian circle {k}"), (&torus, &section), &conic, &ts);
+    }
+}
+
+/// **A concentric circle on a torus (plane × torus, the plane square to
+/// the axis off the centre) walks one order in both lanes**, on the inner
+/// circle and the outer.
+#[test]
+fn a_concentric_circle_on_a_torus_walks_one_order_in_both_lanes() {
+    let (plane, torus, region) = torus_cut(|centre, axis, _| (centre + axis * 0.2, axis));
+    for k in 0..2 {
+        let (section, conic) = carried_of(&plane, &torus, region, 2, k);
+        assert!(matches!(conic, Curve3::Circle(_)), "{conic:?}");
+        let ts = sites_about_the_seam_of(&section, k, &conic, 0.4);
+        hold(&format!("concentric circle {k}"), (&torus, &section), &conic, &ts);
+    }
 }
 
 /// An ellipse of aspect 30 on a cylinder (plane × cylinder), carried,

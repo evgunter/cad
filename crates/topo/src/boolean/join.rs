@@ -11,11 +11,10 @@
 //!
 //! The section frame a curved germ turns about is read here too, keyed
 //! by the germ's two surface kinds ([`germ_section_loops`],
-//! [`pair_section_frame_at`]): a straight pair has none, each conic pair
-//! names its centre and axis, and the plane×torus pair names two loops
-//! with a frame each ([`SectionLoops`]), of which a germ takes the one
-//! its branch names ([`germ_section_frame`]; the branch is decided where
-//! the germ is minted, [`germ_branch`]). Two cylinders are read on their
+//! [`pair_section_frame_at`]): a straight pair has none, and each conic
+//! pair names its centre and axis ([`SectionLoop`], which a germ takes
+//! where its branch names it, [`germ_section_frame`]; the branch is
+//! decided where the germ is minted, [`germ_branch`]). Two cylinders are read on their
 //! section value instead ([`cylinder_read`]): every pose's carried
 //! components, the parallel pose's rulings and the bisector pose's arcs
 //! between its nodes among them.
@@ -178,7 +177,6 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, Vertex
 use crate::face_normal::{NoNormalAt, NormalAtError, face_outward_normal};
 use crate::loop_winding::{RunClosing, RunMissesEnd, Unwound};
 use crate::null::NullFacePair;
-use crate::ring_path::LoopSplit;
 use crate::validate::decide;
 use geom_core::Tol;
 use geom_core::ladder::{Climb, FreeOf, Rung, Undecided, argmin_decided, climb_agreeing};
@@ -540,24 +538,21 @@ impl SolidJoin {
     }
 
     /// The wall-side curve against the germ plane through `origin` with
-    /// chart normal `normal`, on the loop `branch` names, through
+    /// chart normal `normal`, through
     /// [`JoinLane::Split`], its aux plane read from and minted into
     /// [`Self::aux`] under `datum`.
-    #[allow(clippy::too_many_arguments)] // one internal lane, each argument a named duty
     fn split_curve<T: geom_brep::ScalarLanes>(
         &mut self,
         body: &mut Body<T>,
         plan: &JoinPlan,
         (origin, normal): (Point3<T>, UnitVec3<T>),
         datum: AuxDatum,
-        branch: SectionPick,
         leave: Leave<T>,
     ) -> Result<SegmentCurve<T>, BooleanError> {
         let mut ctx = crate::chord_join::SectionCtx {
             origin,
             normal,
             plane_key: self.aux.get(&datum).copied(),
-            branch: Some(branch),
         };
         let curve = self.curve(body, plan, JoinLane::Split(&mut ctx), leave)?;
         if let Some(k) = ctx.plane_key {
@@ -566,18 +561,16 @@ impl SolidJoin {
         Ok(curve)
     }
 
-    /// The planar-side curve against the partner `wall`, on the loop
-    /// `branch` names, through [`JoinLane::BoolPlanar`], the wall copy
+    /// The planar-side curve against the partner `wall`, through
+    /// [`JoinLane::BoolPlanar`], the wall copy
     /// keyed by `partner_face`; `window` is that face's along a cone's
     /// axis.
-    #[allow(clippy::too_many_arguments)] // one internal lane, each argument a named duty
     fn bool_planar_curve<T: geom_brep::ScalarLanes>(
         &mut self,
         body: &mut Body<T>,
         plan: &JoinPlan,
         (wall, window): (geom::Surface<T>, Option<geom::cover::Cover<T>>),
         partner_face: FaceKey,
-        branch: SectionPick,
         leave: Leave<T>,
     ) -> Result<SegmentCurve<T>, BooleanError> {
         let datum = AuxDatum::Partner(partner_face);
@@ -586,7 +579,6 @@ impl SolidJoin {
             wall,
             window,
             partner_key: &mut partner,
-            branch,
         };
         let curve = self.curve(body, plan, lane, leave)?;
         if let Some(k) = partner {
@@ -949,10 +941,8 @@ fn germ_site<T: crate::props::AtRestPolicy>(
 ///
 /// Where a record is taken, these are kernel bugs, refused as
 /// [`BooleanError::JoinDesync`]: another record naming its locus pair
-/// on the same loop of its section ([`SectionLoops`]; each loop is one
-/// closed curve, which the record's two germs then cover alone, while a
-/// section of two loops, the plane×torus pair's, carries the other
-/// loop's records); B germs whose loci are not the A germs'; and two
+/// on the same loop of its section ([`SectionLoop`]; each loop is one
+/// closed curve, which the record's two germs then cover alone); B germs whose loci are not the A germs'; and two
 /// germs that agree in sense or turn one way round the loop, read about
 /// the frame's axis or along the carried component (insertion mints a
 /// null edge's two germs facing apart), or stand on two components; and
@@ -1395,16 +1385,15 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         // A one-site loop's two sites are one, and its chord runs round
         // the whole loop: the ball holds, in the other's place, the
         // site's antipode through a conic's centre, a point of the conic
-        // too, or a loop's own ball where its centre is no centre of
-        // symmetry.
+        // too.
         let antipode = if let Some(lp) = site_loop {
             let p = red
                 .a
                 .half_edge_start_point(ea)
                 .ok_or(desync("germ site has no point"))?;
-            Some(lp.ball.unwrap_or_else(|| {
-                geom_brep::ExtentBall::point(lp.axis.origin + (lp.axis.origin - p))
-            }))
+            Some(geom_brep::ExtentBall::point(
+                lp.axis.origin + (lp.axis.origin - p),
+            ))
         } else {
             None
         };
@@ -1646,7 +1635,6 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                         &plan_a,
                         (gb.clone(), cone_window(&red.b, germ.b_face, &gb, band)),
                         germ.b_face,
-                        germ.branch,
                         leave_a,
                     )?
                 },
@@ -1655,7 +1643,6 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     &plan_b,
                     plane,
                     AuxDatum::Partner(germ.a_face),
-                    germ.branch,
                     leave_b,
                 )?,
             ),
@@ -1665,7 +1652,6 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     &plan_a,
                     plane,
                     AuxDatum::Partner(germ.b_face),
-                    germ.branch,
                     leave_a,
                 )?;
                 let curve_b = if along_line(Operand::A) {
@@ -1677,7 +1663,6 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                         &plan_b,
                         (ga.clone(), window),
                         germ.a_face,
-                        germ.branch,
                         leave_b,
                     )?
                 };
@@ -1697,7 +1682,6 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                         &plan_a,
                         radical,
                         datum(ka, kb),
-                        germ.branch,
                         leave_a,
                     )?,
                     sb.split_curve(
@@ -1705,7 +1689,6 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                         &plan_b,
                         radical,
                         datum(kb, ka),
-                        germ.branch,
                         leave_b,
                     )?,
                 );
@@ -1720,10 +1703,10 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 match on {
                     Operand::A => (
                         sa.curve(&mut red.a, &plan_a, JoinLane::AlongEdge, leave_a)?,
-                        sb.split_curve(&mut red.b, &plan_b, plane, datum, germ.branch, leave_b)?,
+                        sb.split_curve(&mut red.b, &plan_b, plane, datum, leave_b)?,
                     ),
                     Operand::B => (
-                        sa.split_curve(&mut red.a, &plan_a, plane, datum, germ.branch, leave_a)?,
+                        sa.split_curve(&mut red.a, &plan_a, plane, datum, leave_a)?,
                         sb.curve(&mut red.b, &plan_b, JoinLane::AlongEdge, leave_b)?,
                     ),
                 }
@@ -2759,7 +2742,7 @@ fn germ_loops<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     germ: &HalfGerm<T>,
     band: Band,
-) -> Result<Option<SectionLoops<T>>, BooleanError> {
+) -> Result<Option<SectionLoop<T>>, BooleanError> {
     let (a, b) = ((&red.a, germ.a_face), (&red.b, germ.b_face));
     let held = (germ.a_locus.edge().is_none() && germ.b_locus.edge().is_none())
         .then(|| red.sections.plane_cone(a, b))
@@ -2771,7 +2754,7 @@ fn germ_loops<T: crate::props::AtRestPolicy>(
     let refused = |e| frame_refusal(e, (a.1, sa), (b.1, sb));
     match held.clone().map_err(refused)? {
         PkSection::Lines(_) => Ok(None),
-        PkSection::Loop(axis) => Ok(Some(SectionLoops::conic(axis))),
+        PkSection::Loop(axis) => Ok(Some(SectionLoop::conic(axis))),
         PkSection::Unframed(e) => Err(refused(e)),
     }
 }
@@ -2807,7 +2790,7 @@ fn germ_section_loops<T: crate::props::AtRestPolicy>(
     (a, b): (&Body<T>, &Body<T>),
     germ: &HalfGerm<T>,
     band: Band,
-) -> Result<Option<SectionLoops<T>>, BooleanError> {
+) -> Result<Option<SectionLoop<T>>, BooleanError> {
     // A germ along an edge lies on that edge, whatever the two faces it
     // was recorded against, which may share one carrier, or meet in no
     // conic. A spiric or spline edge has no frame here: reading the face
@@ -2818,7 +2801,7 @@ fn germ_section_loops<T: crate::props::AtRestPolicy>(
             geom::Curve3::Line(_) => Ok(None),
             ref conic @ (geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)) => Ok(conic
                 .conic()
-                .map(|conic| SectionLoops::conic(conic.centre().axis_line()))),
+                .map(|conic| SectionLoop::conic(conic.centre().axis_line()))),
             geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
                 Err(BooleanError::EdgeCarrierUnsupported {
                     operand: along.on,
@@ -2845,7 +2828,7 @@ pub(super) fn face_pair_section_loops<T: crate::props::AtRestPolicy>(
     (body_a, face_a): (&Body<T>, FaceKey),
     (body_b, face_b): (&Body<T>, FaceKey),
     band: Band,
-) -> Result<Option<SectionLoops<T>>, BooleanError> {
+) -> Result<Option<SectionLoop<T>>, BooleanError> {
     if cylinder_read(sections, (body_a, face_a), (body_b, face_b))? {
         return Err(BooleanError::JoinDesync {
             what: "a cylinder pair read by its carried components was asked for its loops",
@@ -2853,22 +2836,6 @@ pub(super) fn face_pair_section_loops<T: crate::props::AtRestPolicy>(
     }
     let ((_, sa), (_, sb)) = (keyed_surface(body_a, face_a), keyed_surface(body_b, face_b));
     let refused = |e| frame_refusal(e, (face_a, sa), (face_b, sb));
-    if matches!(
-        (sa.kind(), sb.kind()),
-        (geom::SurfaceKind::Plane, geom::SurfaceKind::Torus)
-            | (geom::SurfaceKind::Torus, geom::SurfaceKind::Plane)
-    ) {
-        // The table holds the pose the value read closed. It holds none
-        // of a pose the value read tilted, whose germs ride its carried
-        // components, nor any where no glue door read it; the pose is
-        // then decided as the value decides it, so the frame reads one
-        // answer either way: served where closed, a desync where tilted.
-        return match sections.plane_torus((body_a, face_a), (body_b, face_b)) {
-            Some(pose) => pt_germ_frame(pose),
-            None => plane_torus_frame(sa, sb, band),
-        }
-        .map_err(refused);
-    }
     let extent = frame_lever((sa, body_a, face_a), (sb, body_b, face_b), band)?;
     pair_section_frame_at(sa, sb, extent, band).map_err(refused)
 }
@@ -3283,98 +3250,43 @@ pub(super) fn pair_section_frame<T: Decide>(
     one_loop(pair_section_frame_at(sa, sb, FrameExtent::Radii, band))
 }
 
-/// A one-loop section's frame, its axis line, for the rows of
-/// the pairs whose sections are one loop.
+/// A section's frame, its axis line, for the rows of the pairs whose
+/// sections are one loop.
 #[cfg(test)]
-#[allow(clippy::type_complexity, clippy::panic)] // (conic center, conic axis) — one frame tuple
 pub(super) fn one_loop<T: geom_core::Real>(
-    frame: Result<Option<SectionLoops<T>>, FrameError>,
+    frame: Result<Option<SectionLoop<T>>, FrameError>,
 ) -> Result<Option<geom::Line<T>>, FrameError> {
-    frame.map(|f| {
-        f.map(|loops| match loops {
-            SectionLoops::One(lp) => lp.axis,
-            SectionLoops::Two { .. } => panic!("a two-loop section read as one loop"),
-        })
-    })
+    frame.map(|f| f.map(|lp| lp.axis))
 }
 
-/// **One loop of a germ pair's section**: the centre and axis it turns
-/// about strictly monotonically, which is all the rotational-sense facing
-/// test and the turn ranking read of a frame, and where it reaches.
+/// **The loop of a germ pair's section**: the centre and axis it turns
+/// about strictly monotonically,
+/// which is all the rotational-sense facing test and the turn ranking
+/// read of a frame. Its centre is a centre of symmetry of the loop, so a
+/// point's antipode through it lies on the loop too.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct SectionLoop<T: geom_core::Real> {
     /// The axis it turns about, through the centre it turns about.
     pub(super) axis: geom::Line<T>,
-    /// `None` where `center` is a centre of symmetry of the loop, so that
-    /// a point's antipode through it lies on the loop too; the loop's
-    /// ball otherwise.
-    pub(super) ball: Option<geom_brep::ExtentBall<T>>,
 }
 
-/// **The loops of a germ pair's section**: one, or two that a margin at
-/// a site of the section tells apart ([`LoopSplit`]).
-#[derive(Clone, Copy, Debug)]
-pub(super) enum SectionLoops<T: geom_core::Real> {
-    /// A section of one loop, or of loops that share one frame.
-    One(SectionLoop<T>),
-    /// Two loops with frames of their own.
-    Two {
-        /// The loop on the split's positive side, then its negative one.
-        loops: [SectionLoop<T>; 2],
-        /// The margin that tells them apart.
-        split: LoopSplit<T>,
-    },
-}
-
-impl<T: Decide> SectionLoops<T> {
-    /// A conic's one loop, its centre a centre of symmetry.
+impl<T: Decide> SectionLoop<T> {
+    /// A conic's loop.
     fn conic(axis: geom::Line<T>) -> Self {
-        Self::One(SectionLoop { axis, ball: None })
+        Self { axis }
     }
 
-    /// **The branch the site `p` lies on** ([`SectionPick`]), the
-    /// one reading of the split, taken where a germ is minted
-    /// ([`germ_branch`]). The split's margin is definite at every point
-    /// of a served section, the plane×torus pair's loops
-    /// (`bool_join_section_loop`), so a site whose margin is `Zero` is on
-    /// neither loop, a desync. An undecided margin escalates.
-    pub(super) fn branch_at(
-        &self,
-        p: geom_core::Point3<T>,
-        band: Band,
-    ) -> Result<SectionPick, BooleanError> {
-        let split = match self {
-            Self::One(_) => return Ok(SectionPick::Only),
-            Self::Two { split, .. } => split,
-        };
-        match decide("bool_join_section_loop", Margin::of(split.margin(p)), band) {
-            Ok(Sign::Positive) => Ok(SectionPick::Positive),
-            Ok(Sign::Negative) => Ok(SectionPick::Negative),
-            Ok(Sign::Zero) => Err(BooleanError::JoinDesync {
-                what: "a germ site lies on neither loop of its section (its loop margin is in the \
-                       band)",
-            }),
-            Err(diag) => Err(join_escalate(diag)),
-        }
-    }
-
-    /// **The loop a germ's branch names**: the one loop of a one-loop
-    /// section, the split's positive or negative loop of a two-loop
-    /// one. A branch of the other shape is a desync: the germ was
-    /// minted against this face pair's section.
-    pub(super) fn pick(&self, branch: SectionPick) -> Result<SectionLoop<T>, BooleanError> {
-        match (self, branch) {
-            (Self::One(lp), SectionPick::Only) => Ok(*lp),
-            (Self::Two { loops, .. }, SectionPick::Positive) => Ok(loops[0]),
-            (Self::Two { loops, .. }, SectionPick::Negative) => Ok(loops[1]),
-            (_, SectionPick::Component(_) | SectionPick::Line(_)) => {
-                Err(BooleanError::JoinDesync {
-                    what: "a germ riding a carried section's component or a straight section's \
-                           line was read against a frame's loops",
-                })
-            }
-            _ => Err(BooleanError::JoinDesync {
-                what: "a germ's branch does not name a loop of its face pair's section",
+    /// **The loop a germ's branch names**: this one, for a germ whose
+    /// branch is the section's only one. A germ riding a carried
+    /// section's component or a straight section's line is a desync: the
+    /// germ was minted against another reading of its face pair's
+    /// section.
+    pub(super) fn pick(self, branch: SectionPick) -> Result<Self, BooleanError> {
+        match branch {
+            SectionPick::Only => Ok(self),
+            SectionPick::Component(_) | SectionPick::Line(_) => Err(BooleanError::JoinDesync {
+                what: "a germ riding a carried section's component or a straight section's \
+                       line was read against a frame's loop",
             }),
         }
     }
@@ -3390,11 +3302,8 @@ impl<T: Decide> SectionLoops<T> {
 /// the pair carried here if no germ carried it before. A germ of a
 /// plane×cone pair whose section is the two lines through the apex
 /// rides one of them ([`apex_line`], `site` and the germ's direction
-/// `dir`). Of the rest, every kind pair but plane×torus, whose section
-/// is two loops, rides its section's one loop or one straight line, read
-/// at the join; plane×torus reads the face pair's section
-/// ([`face_pair_section_loops`]) and decides its split at the site
-/// ([`SectionLoops::branch_at`]).
+/// `dir`). Every other pair rides its section's one loop or one straight
+/// line, read at the join.
 ///
 /// # Errors
 ///
@@ -3412,7 +3321,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
     (site, dir): (Point3<T>, Vec3<T::Value>),
     band: Band,
 ) -> Result<SectionPick, BooleanError> {
-    use geom::SurfaceKind::{Cone, Plane, Torus};
+    use geom::SurfaceKind::{Cone, Plane};
     let kind = |body: &Body<T>, f: FaceKey| keyed_surface(body, f).1.kind();
     match (locus_a.edge(), locus_b.edge()) {
         (Some(_), Some(_)) => return Ok(SectionPick::Only),
@@ -3465,23 +3374,15 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
         };
     }
     match (kind(body_a, face_a), kind(body_b, face_b)) {
-        (Plane, Torus) | (Torus, Plane) => {}
-        (Plane, Cone) | (Cone, Plane) => {
-            return apex_line(
-                sections,
-                (body_a, face_a),
-                (body_b, face_b),
-                (site, dir),
-                band,
-            );
-        }
-        _ => return Ok(SectionPick::Only),
+        (Plane, Cone) | (Cone, Plane) => apex_line(
+            sections,
+            (body_a, face_a),
+            (body_b, face_b),
+            (site, dir),
+            band,
+        ),
+        _ => Ok(SectionPick::Only),
     }
-    let Some(loops) = face_pair_section_loops(sections, (body_a, face_a), (body_b, face_b), band)?
-    else {
-        return Ok(SectionPick::Only);
-    };
-    loops.branch_at(site, band)
 }
 
 /// **Whether a pair the table carries is tangent along a ruling a plane
@@ -4004,20 +3905,16 @@ fn section_undecided(diag: geom_core::Indeterminate) -> BooleanError {
 /// reads `None` as "run the straight-chord facing test" and would mint
 /// a wrong chord from it.
 ///
-/// The answer is the section's loops, each with its frame
-/// ([`SectionLoops`]); a germ takes the loop its branch names, decided
-/// where it was minted ([`germ_branch`]). The plane×torus pair
-/// ([`pt_germ_frame`]) names two loops with frames of their own; every
-/// other pair's section is one loop, or loops that share one frame
-/// ([`conic_section_frame_at`]). Every pair the section value builds is
-/// read by its section's components, and reaches this dispatch only as
-/// a desync.
+/// The answer is the section's loop ([`SectionLoop`],
+/// [`conic_section_frame_at`]). Every pair the section
+/// value builds is read by its section's components, and reaches this
+/// dispatch only as a desync.
 pub(super) fn pair_section_frame_at<T: Decide>(
     sa: &geom::Surface<T>,
     sb: &geom::Surface<T>,
     extent: FrameExtent<T>,
     band: Band,
-) -> Result<Option<SectionLoops<T>>, FrameError> {
+) -> Result<Option<SectionLoop<T>>, FrameError> {
     use geom::Surface as Sf;
     match (sa, sb) {
         // Two cones through one apex: both forms are homogeneous about it,
@@ -4029,11 +3926,8 @@ pub(super) fn pair_section_frame_at<T: Decide>(
         {
             Ok(None)
         }
-        (Sf::Plane { .. }, Sf::Torus { .. }) | (Sf::Torus { .. }, Sf::Plane { .. }) => Err(
-            FrameError::Desync("a plane×torus frame is read on its pose, not on its kinds"),
-        ),
         _ => {
-            conic_section_frame_at(sa, sb, extent, band).map(|frame| frame.map(SectionLoops::conic))
+            conic_section_frame_at(sa, sb, extent, band).map(|frame| frame.map(SectionLoop::conic))
         }
     }
 }
@@ -4212,140 +4106,9 @@ pub(super) fn pk_section<T: Decide>(
     }
 }
 
-/// **The plane×torus germ frame**, read off the section value's pose
-/// ([`geom_brep::PlaneTorusPose::closed_form`]), so the frame takes the
-/// closed form exactly where the value does. Each served section is two loops,
-/// each with a frame it turns about strictly monotonically:
-///
-/// - **meridian circles** (the plane holds the axis): each circle's own
-///   centre and axis, the loop told by the side of the axis's trace;
-/// - **spiric ovals** (parallel to the axis, short of the inner
-///   equator): the point `k` where the core circle crosses the plane
-///   inside the oval, and the plane's normal, the loop told by the side
-///   of the axis's trace. In the plane, with `t` running away from the
-///   trace along the oval's side and `y` along the axis, `ρ² = d² + t²`
-///   (`d` the plane's stand-off) and `k = (t₀, 0)`, `t₀ = √(R² − d²)`.
-///   The oval's upper half `y = f(t)` has `f f′ = −(ρ − R)·t/ρ`, so its
-///   turn about `k`, times `f`, is `−(t − t₀)(ρ − R)·t/ρ − f²`. `ρ − R`
-///   has the sign of `t − t₀`, so both terms are `≤ 0`, and the first is
-///   strictly negative at the ends where `f` vanishes: one strict sign
-///   along the oval, the lower half by `y ↦ −y`. `k` is no centre of
-///   symmetry of the oval, so the loop carries its closed-form ball:
-///   `t` between `√((R − r)² − d²)` and `√((R + r)² − d²)`, `|y| ≤ r`;
-/// - **concentric circles** (square to the axis): their common centre
-///   and axis, the loop told by the distance from the axis against `R`.
-///
-/// Each loop margin is at least `√((R − r)² − d²)` or `√(r² − h²)` at
-/// every point of the section, which the table decided positive.
-///
-/// A tilted plane cuts a spiric quartic, the section value's, which the
-/// operation's section table holds, so a germ on it is read by its
-/// components and a tilted pose reaching this frame is a desync.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a mint of a new entity's datum: a section loop's turning axis is its conic's centre's axis line"
-)]
-fn pt_germ_frame<T: Decide>(
-    pose: &geom_brep::PlaneTorusPose<T>,
-) -> Result<Option<SectionLoops<T>>, FrameError> {
-    let (
-        &geom::Surface::Plane {
-            frame: plane_frame, ..
-        },
-        &geom::Surface::Torus {
-            frame: torus_frame,
-            ring,
-            ..
-        },
-    ) = (pose.plane(), pose.torus())
-    else {
-        return Err(FrameError::Desync(
-            "the plane×torus pose holds another kind pair",
-        ));
-    };
-    let n = plane_frame.axis_unit();
-    let (c, a) = (torus_frame.origin(), torus_frame.axis_unit());
-    let carried = || FrameError::Desync("plane×torus classification carried another carrier");
-    let circle = |curve: geom::Curve3<T>| match curve {
-        geom::Curve3::Circle(the_circle @ geom::Circle { .. }) => Ok(SectionLoop {
-            axis: the_circle.centre().axis_line(),
-            ball: None,
-        }),
-        _ => Err(carried()),
-    };
-    let section = pose.closed_form().cloned();
-    let split = section
-        .as_ref()
-        .ok()
-        .and_then(|s| LoopSplit::plane_torus(s, (c, a.get(), ring.major_radius()), n.get()));
-    let two = |loops| match split {
-        Some(split) => Ok(Some(SectionLoops::Two { loops, split })),
-        None => Err(carried()),
-    };
-    match section {
-        Ok(geom_brep::PlaneTorusSection::MeridianCircles { c1, c2 }) => {
-            two([circle(c1)?, circle(c2)?])
-        }
-        Ok(geom_brep::PlaneTorusSection::SpiricOvals { s1, s2 }) => {
-            let oval = |curve: geom::Curve3<T>| {
-                let ball = geom_brep::ExtentBall::of_covered(curve.cover().as_ref().ok());
-                match curve {
-                    geom::Curve3::Spiric {
-                        frame,
-                        ring,
-                        offset,
-                        ..
-                    } => {
-                        let major_radius = ring.major_radius();
-                        let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                        let side = axis.cross(u_ref);
-                        let foot = center + u_ref * offset;
-                        let along =
-                            |radius: T| ((radius - offset.abs()) * (radius + offset.abs())).sqrt();
-                        Ok(SectionLoop {
-                            axis: geom::Line {
-                                origin: foot + side * along(major_radius),
-                                dir: n,
-                            },
-                            ball: Some(ball),
-                        })
-                    }
-                    _ => Err(carried()),
-                }
-            };
-            two([oval(s1)?, oval(s2)?])
-        }
-        Ok(geom_brep::PlaneTorusSection::ConcentricCircles { c1, c2 }) => {
-            two([circle(c1)?, circle(c2)?])
-        }
-        Ok(
-            geom_brep::PlaneTorusSection::TangentCircle(_) | geom_brep::PlaneTorusSection::Empty,
-        ) => Err(FrameError::Desync(
-            "germ pair's plane×torus section is not a locus",
-        )),
-        Err(geom_brep::SectionError::RoutesToGeneralRung { .. }) => Err(FrameError::Desync(
-            "a tilted plane×torus pose, the section value's, reached the closed form's frame",
-        )),
-        Err(e) => Err(section_refusal(e)),
-    }
-}
-
-/// [`pt_germ_frame`] on the pose of `sa` against `sb`, decided as the
-/// section value decides it ([`face_pair_section_loops`]).
-pub(super) fn plane_torus_frame<T: Decide>(
-    sa: &geom::Surface<T>,
-    sb: &geom::Surface<T>,
-    band: Band,
-) -> Result<Option<SectionLoops<T>>, FrameError> {
-    match geom_brep::PlaneTorusPose::decide(sa, sb, band) {
-        Some(pose) => pt_germ_frame(&pose.map_err(|r| section_refusal(r.into()))?),
-        None => Err(FrameError::Desync("not a plane and a torus")),
-    }
-}
-
 #[cfg(test)]
 pub(super) fn germs_face_each_other<T: Decide>(
-    loops: Option<&SectionLoops<T>>,
+    loops: Option<&SectionLoop<T>>,
     g1: &HalfGerm<T>,
     g2: &HalfGerm<T>,
     p1: geom_core::Point3<T>,
@@ -4530,7 +4293,7 @@ fn along_facing<T: crate::props::AtRestPolicy>(
 /// never a silent non-match. Two germs on different loops of the
 /// section never face: each loop is its own traversal.
 fn facing<T: Decide>(
-    loops: Option<&SectionLoops<T>>,
+    loops: Option<&SectionLoop<T>>,
     g1: &HalfGerm<T>,
     g2: &HalfGerm<T>,
     p1: geom_core::Point3<T>,
@@ -6827,7 +6590,7 @@ mod self_check_rows {
         };
         let (o, z) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
         let err = super::germs_face_each_other(
-            Some(&super::SectionLoops::conic(geom::Line {
+            Some(&super::SectionLoop::conic(geom::Line {
                 origin: o,
                 dir: geom::stated_direction(z),
             })),

@@ -1191,8 +1191,8 @@ march's states and through samples inside the box settled onto the
 section, its span ending at the node's point with the named ray as its
 end tangent, and C2's tube certifies it to the node.
 The boolean reads the rung-3 arms cylinder×sphere and the three torus
-pairs, and the closed-form conic pairs plane×sphere, sphere×sphere and
-plane×cylinder, through the section value (`pair_section`), classified, then
+pairs, the closed-form conic pairs plane×sphere, sphere×sphere and
+plane×cylinder, and plane×torus in every pose, through the section value (`pair_section`), classified, then
 carried: the classification decides the pair's pose once and, where a
 closed form counts them, its components (`Components::Counted`); it
 costs no march and needs no lane. Carrying marches and fits the loops
@@ -1381,8 +1381,12 @@ against a plane is rung 2's, and against a spline side it has no arm.
 A plane against a torus (`PlaneTorusPose`) is read first by the C5
 table's own axis rows (`plane_torus_section`), levered over the torus's
 ball: a plane holding the axis, square to it, or parallel to it short of
-the inner equator is the closed form's, which the value reads
-elsewhere. Every other pose has a closed-form gap: the plane touches
+the inner equator is the closed form's, and the value lists its curves,
+each one loop whose carrier is the whole closed curve (two meridian
+circles, two concentric circles or two spiric ovals), each winding
+about the torus; a plane on the tube's top or bottom is tangent along
+its circle, the tangency's locus with `pt_cap_gap` its verdict, and
+none is marched. Every other pose has a closed-form gap: the plane touches
 the torus only on the tube circles about the two core points of extreme
 height over it, so the rows `r − |h ∓ s·R|` (`s` the normal's part
 square to the axis, `h` the plane's height over the centre) decide its
