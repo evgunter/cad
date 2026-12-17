@@ -1488,6 +1488,8 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     let vertex = VertexKey::default();
     let he = HalfEdgeKey::default();
     let loop_ = LoopKey::default();
+    // A second loop, for the findings that name two.
+    let other_loop = LoopKey::from(slotmap::KeyData::from_ffi(1));
     let shell = ShellKey::default();
     let solid = SolidKey::default();
     let point = PointKey::default();
@@ -1712,7 +1714,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ValidationError::RingInsideRing {
             face,
             ring: loop_,
-            other: loop_,
+            other: other_loop,
             ring_vertex: vertex,
         },
         ValidationError::CycleOffFaceSide {
@@ -1978,7 +1980,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             ValidationError::RingPairNestingUndecided {
                 face,
                 ring: loop_,
-                other: loop_,
+                other: other_loop,
                 source,
             },
         ));
