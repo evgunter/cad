@@ -56,13 +56,14 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   Edges tied pairwise are named by one class, and every pair of a
 ///   class must be a record of its own: a pair no record states is no
 ///   tie ([`UnreadTie::EdgeUnrecordedPair`]).
-/// - **A vertex** a record ties to a point inside a line edge is one
-///   shared vertex with that point: the question cuts the edge's rim
-///   there on each of its faces (`clearance::PointTies::cuts`). The
+/// - **A vertex** a record ties to a point inside an edge the question
+///   can cut ([`cuttable`]: a line or a circle, read in pieces on each of
+///   its faces, a plane or a cylinder on which it is a coordinate line)
+///   is one shared vertex with that point: the question cuts the edge's
+///   rim there on each of its faces (`clearance::PointTies::cuts`). The
 ///   census reads the solid's whole link at the point, the edge's wedge
 ///   with the vertex's cone, for one material, as at two tied vertices.
-///   An edge that is no line between two planar faces refuses
-///   ([`UnreadTie::VertexEdgeOffPlanes`]), and so does one tied end to end
+///   An edge it cannot cut refuses ([`UnreadTie::VertexEdgeOffPlanes`]), and so does one tied end to end
 ///   to another ([`UnreadTie::VertexTiedEdge`]).
 /// - **A vertex** a record ties to a point inside a planar face is one
 ///   shared vertex with that point: the question reads the face punctured
@@ -83,7 +84,7 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   reading finds more than once or cannot settle
 ///   ([`UnreadTie::EdgeMeetingNotOne`]), one it does not read at one
 ///   point inside both ([`UnreadTie::EdgeMeetingUnread`]), edges that are
-///   no lines between planar faces ([`UnreadTie::EdgePointOffPlanes`]),
+///   the question cannot cut ([`UnreadTie::EdgePointOffPlanes`]),
 ///   and an edge another tie already reads as pieces
 ///   ([`UnreadTie::EdgeMeetingOnTiedEdge`]).
 /// - Every other kind refuses, named ([`UnreadTie`]).
@@ -351,7 +352,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
 ///   along a run, or does not decide: the decision the record cites is
 ///   not the edges' meeting now;
 /// - [`UnreadTie::EdgePointOffPlanes`] where the meeting reads at one
-///   point and either edge is no line between planar faces.
+///   point and the question cannot cut either edge there ([`cuttable`]).
 fn meeting_of<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &super::Geo<T>,
@@ -494,9 +495,9 @@ pub(crate) fn cut_on_its_face<T: geom_core::Decide>(
             })
 }
 
-/// **Whether `e` is a line between planar faces**: the edge the question
-/// cuts at a vertex resting inside it, where each piece is read off its
-/// carrier and span alone (`clearance::boundary_of`).
+/// **Whether `e` is a line between planar faces**: the edge a span or a
+/// slit is read on, where each piece is read off its carrier and span
+/// alone (`clearance::boundary_of`).
 fn line_between_planes<T: crate::props::AtRestPolicy>(body: &Body<T>, e: EdgeKey) -> bool {
     edge_is_line(body, e)
         && body.edges.get(e).is_some_and(|edge| {

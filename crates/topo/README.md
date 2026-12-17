@@ -936,8 +936,10 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    each tie (each face's run from a tied vertex), and the question reads
    each tie as shared and examines everything else of both faces: two
    vertices on one point key or tied by a record are one shared vertex,
-   a vertex a record ties inside a line edge between planar faces is one
-   shared vertex with the point it rests on, the edge's rim cut there on
+   a vertex a record ties inside an edge the question can cut (a line or
+   a circle whose faces are planes, or cylinders on which it is a
+   coordinate line, each piece then read by the rim's own row over its
+   span) is one shared vertex with the point it rests on, the edge's rim cut there on
    each of its faces for the question alone (the body keeps the edge
    whole, and each face keeps its run from the point), a vertex a record
    ties inside a planar face is one shared vertex with the point it rests
@@ -959,7 +961,7 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    cell (leaving it and entering it again) refuses typed. The gate reads
    the edge's wedge against the face's sheets at the slit's cell, as the
    census reads an edge lying in a face of its own solid.
-   Two line edges between planar faces that a record ties at one point
+   Two such edges that a record ties at one point
    inside both are one shared vertex there, though no vertex is, where
    the record cites a decision of its own operation (the carry cites
    one beside a minted meeting's record, the door's decision of it): the

@@ -3016,8 +3016,9 @@ pub enum UnreadTie {
     /// The census has no lane that reads the record: held on its
     /// citation, it states no tie.
     Held,
-    /// A vertex on the interior of an edge that is no line between two
-    /// planar faces: the question cuts only such an edge's rim.
+    /// A vertex on the interior of an edge the question cannot cut: one
+    /// that is neither a line nor a circle, or bounds a face that is
+    /// neither a plane nor a cylinder on which it is a coordinate line.
     VertexEdgeOffPlanes,
     /// A vertex on a curved face's interior: the question punctures only
     /// a planar face.
@@ -3031,9 +3032,8 @@ pub enum UnreadTie {
     /// operation that carries it, only records carried in: nothing names
     /// the point.
     EdgeMeetingUndecided,
-    /// A decided point meeting of two edge interiors where either edge is
-    /// no line between two planar faces: the question cuts only such an
-    /// edge's rim at the point.
+    /// A decided point meeting of two edge interiors where the question
+    /// cannot cut either edge (as for [`Self::VertexEdgeOffPlanes`]).
     EdgePointOffPlanes,
     /// A decided point meeting of two edge interiors the census's reading
     /// finds more than once, or cannot show is its only meeting (a curved
@@ -3102,7 +3102,7 @@ impl UnreadTie {
     pub const fn words(self) -> &'static str {
         match self {
             Self::Held => "a contact no census lane reads, held on its citation",
-            Self::VertexEdgeOffPlanes => "a vertex on an edge that is no line between planar faces",
+            Self::VertexEdgeOffPlanes => "a vertex on an edge the question cannot cut",
             Self::VertexCurvedFace => "a vertex on a curved face",
             Self::VertexTiedEdge => "a vertex on an edge tied end to end to another",
             Self::EdgeMeetingUndecided => {
@@ -3110,7 +3110,7 @@ impl UnreadTie {
                  operation that carries it"
             }
             Self::EdgePointOffPlanes => {
-                "a decided point meeting of two edges where an edge is no line between planar faces"
+                "a decided point meeting of two edges where an edge is one the question cannot cut"
             }
             Self::EdgeMeetingNotOne => {
                 "a decided point meeting of two edges the census does not read at exactly one point"
