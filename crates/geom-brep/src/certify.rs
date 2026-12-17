@@ -11349,6 +11349,10 @@ mod tests {
             undecided,
             OneArcRefusal::AlongSide { chart: 0 },
             OneArcRefusal::EndOnSides { sides: 2 },
+            OneArcRefusal::NodeUnclaimed {
+                end: 1,
+                half: 5.06e-5,
+            },
         ] {
             let analytic = CertifyError::AnalyticRung3(AnalyticRung3Refusal::TubeNotOneArc {
                 rungs: 3,

@@ -5660,6 +5660,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::FootPointInconclusive { .. }
         | E::TubeLadderEmpty { .. }
         | E::TubeProbeSilent { .. }
+        | E::NodeGradesExhausted { .. }
         | E::ChartSpeed(_)
         | E::TubeDegenerate(_)
         | E::TubeNotOneArc { .. }
@@ -5676,6 +5677,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::StepUnusable { .. }
         | E::SeedRefinementFailed { .. }
         | E::SeedOffDomain { .. }
+        | E::SeedInNode { .. }
         | E::StepRefinementFailed { .. }
         | E::SelfCrossingLocus { .. }
         | E::Fit(_)

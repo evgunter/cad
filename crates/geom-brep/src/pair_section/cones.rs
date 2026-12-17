@@ -67,9 +67,12 @@
 //! marched from its witness by [`PairSection::carry`]
 //! (`ssi::march_cone_ruled`), save the points a tangency or a touch
 //! lists and a coaxial cylinder's circles. A crossing tangency is a node
-//! (C5), its arcs ending at it, one node-joined set; the apex on the partner is another. The ℝ³ march
-//! ends no branch at a node, so a section that lists a node is
-//! classified and its carry refuses ([`super::NoCarrier::ConeNode`]).
+//! (C5), its arcs ending at it, one node-joined set; the apex on the
+//! partner is another. The ℝ³ march ends an arc at the apex's node, the
+//! apex's closed form its box (C2's node end, `ssi::march::NodeExit`),
+//! and the carry names each end's ray; it ends none at a crossing
+//! tangency, so a section that lists one is classified and its carry
+//! refuses ([`super::NoCarrier::ConeNode`]).
 
 use geom::Surface;
 use geom_core::k_stats::{decide_across_reported, decide_reported};
