@@ -1309,6 +1309,9 @@ failure-output = "immediate-final"
 # The needle's fillet at 10°, 3° and 1°, built and asked whole at the gate's
 # budgets (local dev, alone):
 #   18.8 s  sweep::all band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds
+# A filleted block united with its horn in five poses at f64 and Interval,
+# each union asked whole at the gate (hosted, alone, PR 9515):
+#    6.82 s sweep::all rest_nested_strut::a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose
 default-filter = """
 not (
   (binary_id(sweep::all) & test(=near_tangent_pierce_poses::the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face)) |
@@ -1876,7 +1879,8 @@ not (
   (binary_id(sweep::all) & (test(=spline_subtract_intersect_census::a_lofted_cylinder_flush_on_a_brick_builds_every_op) | test(=spline_subtract_intersect_census::a_spline_cap_pierced_inside_a_partners_face_refuses_on_the_fallback) | test(=spline_subtract_intersect_census::a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions) | test(=spline_subtract_intersect_census::a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed) | test(=spline_subtract_intersect_census::a_brick_turned_within_eps_of_a_rims_seam_corners_refuses_at_the_edges_end))) |
   (binary_id(sweep::all) & test(=m5_s11_concave_sense::a_curved_path_swept_body_faces_out_along_the_whole_turn)) |
   (binary_id(sweep::all) & test(=a_pyramid_apex_touching_a_spline_wall::every_op_builds_with_the_apex_record_citing_its_foot)) |
-  (binary_id(sweep::all) & test(=band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds))
+  (binary_id(sweep::all) & test(=band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds)) |
+  (binary_id(sweep::all) & test(=rest_nested_strut::a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose))
 )
 """
 
