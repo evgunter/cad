@@ -13134,6 +13134,10 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
     use crate::clearance::{CellBudget, EngineRefusal as R};
     match refusal {
         R::Sliver { .. } => "a separation sits wholly inside the band".into(),
+        R::BandGap { .. } => "two faces that share nothing stand at the band".into(),
+        R::BracketBudget { .. } => {
+            "two faces' least distance was undecided at its bracket's budget".into()
+        }
         R::Budget {
             stop: CellBudget::Depth { max_cell_depth },
             ..

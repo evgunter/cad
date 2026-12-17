@@ -144,6 +144,7 @@ mod lane_seal {
 }
 
 pub mod attach;
+pub mod trace_measure;
 pub mod body;
 pub mod boolean;
 pub(crate) mod bound_side;
