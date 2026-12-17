@@ -2179,60 +2179,97 @@ least-squares solvers with fixed elimination order
 ### A face's measure, read at the face `[geom-brep.face-anchored]`
 
 A face's measure reads its surface over the face alone
-(DESIGN `[tolerance.epsilon]`): no datum its record's kind forgets
-enters a face's term at a lever beyond the face.
+(DESIGN `[tolerance.epsilon]`): no datum enters a face's term at a
+lever beyond the face. A datum its record's kind forgets is never
+read; an intrinsic one (a sphere's or a torus's centre, a cone's apex)
+enters only as the surface's shape at the face. The face's records are
+its geometry: its surface record, each edge's carrier over its span,
+and each vertex's one stored point. Every term is read from them, at
+the face, and a quantity that stands far off (a datum, a point of the
+record) enters only through a difference evaluated without rounding it
+at that distance.
 
 - **`[geom-brep.face-anchored.anchor]` One anchor.**
-  `props::face_anchor` reads, from a face's vertices alone, where its
-  measure is read from: `at`, the mean of the vertices, and `lever`,
-  the least corner of their box (each coordinate one of theirs). No loop order, traversal start or carrier
+  `props::face_anchor` reads, from a face's stored vertex points alone
+  (one per vertex), where its measure is read from: `at`, the mean of
+  the points, and `lever`, the least corner of their box (each
+  coordinate one of theirs). No loop order, traversal start or carrier
   direction moves either, so a face reads the same however an
-  operation wrote its loops, and both lie within the vertices' box,
-  so every term's lever is the face's own extent. The mean is a convex
-  combination of boundary points, so it lies on the face's plane to
-  within their stand-off; the corner is read with no arithmetic, so a
-  face of grid points reads its vector area exactly and a face far from
-  the origin rounds no coordinate taking it. `at` is kept as the
-  corner plus an offset, so a reading levered from another point takes
-  `(lever − from) + offset`, never a rounded absolute coordinate. Every planar reader takes it:
-  `props::planar_face`, `topo`'s `props::closed_form_of` and
-  `props::rounding_bound` (each sliding through `props::loops_anchor` and
-  `surface_anchored_at` under its own `#[expect]`),
-  `props::quad_lane::planar_face_about`, `plane_cap`,
-  `polygon_face_about` and the carried faces' vector area.
-- **`[geom-brep.face-anchored.datum]` One re-anchoring.**
-  `extent::anchored_at` slides a datum along the orbit its kind's
-  symmetry forgets (`Forgets`) to the point of it nearest a given
-  point: a plane's origin to that point's foot on the plane, a
+  operation wrote its loops, and both lie within the points' box, so
+  every term's lever is the face's own extent. The corner is read with
+  no arithmetic, so a face of grid points reads its vector area exactly
+  and a face far from the origin rounds no coordinate taking it. `at`
+  is kept as the corner plus an offset, so a reading levered from
+  another point takes `(lever − from) + offset`, never a rounded
+  absolute coordinate. Every reader of a face's measure takes it,
+  planar and curved, at every scalar (current means: `props::planar_face`,
+  the arms of `props::curved`, `topo`'s `props::closed_form_of` and
+  `props::rounding_bound`, `props::quad_lane::planar_face_about`,
+  `plane_cap`, `polygon_face_about` and the carried faces' vector
+  area).
+- **`[geom-brep.face-anchored.closed]` A loop is read closed through
+  its vertices.** Each edge, line or curved, contributes its carrier
+  over its own span, and each end of the span is joined to its
+  vertex's stored point by a straight segment. A vertex's segments are
+  shared by the faces that meet at it and read in opposite senses by
+  them, so over a closed shell the faces' vector areas sum to zero in
+  ℝ and the shell's sum depends on no face's anchor and on no
+  reference point. Inserting a vertex on an edge's carrier, as a
+  section does when it cuts an edge, changes no reading: the carrier's
+  pieces join back into the whole and the new segments have no length.
+  A walk of line edges is not a second rule: there the carriers and
+  segments are the polyhedron of the vertex points to rounding. A
+  vertex's point is stated once (current means: keyed by the loop's
+  vertex tag), so two edges cannot state one vertex two ways.
+- **`[geom-brep.face-anchored.shape]` A face's flux is its position
+  term plus its shape term.** About a reference `c`, a face's flux
+  `∫ (x − c)·n dA` is read as `(a − c)·A⃗ + S(a)`: `a` the anchor's
+  `at`, `A⃗ = ∫ n dA` the vector area over the closed loops
+  (`.closed`, summed about `lever`), and `S(a) = ∫ (x − a)·n dA` the
+  shape term, posed in the face's own frame. `S(a)` is two terms: the
+  anchor's signed offset from the surface record times the face's
+  area projected along the record's normal there, with a minus sign;
+  and a curvature term, zero for a plane and of one sign over the
+  face, measured to the same closed curve the position term reads. The
+  offset is the one quantity read at the datum's distance, and it is
+  evaluated from the stored record and points without rounding at that
+  distance (current means: compensated arithmetic, `geom_core::exact`'s
+  error-free sums and products carried in double-double); the
+  curvature term reads only directions from the datum. A kind whose
+  offset is not yet read that way is a defect with a row, never a pad,
+  and the offset's rounding is never called irreducible (DESIGN
+  `[verdicts]`: a formula amplified by a vanishing quantity is
+  re-posed, never covered by K). A face's area follows the same rule:
+  it is read over the face, never divided by a quantity that vanishes
+  as the face flattens. Each kind's curvature term and area are
+  current means, kept with its arm.
+- **`[geom-brep.face-anchored.plane]` A plane's term is its boundary's
+  flux, read through its record.** A plane's curvature term is zero,
+  so its shape term is minus its anchor's offset from the record times
+  its projected area. Over loops on the record the offset is zero and the
+  term is the fan the face's own boundary spans from a point of the
+  face. A face whose loops stand off its record, as a face a union's
+  glue moved onto a record in band of its own, reads its record
+  through the offset, which the error-free evaluation takes at the
+  face's extent wherever the record's origin stands. Over a closed
+  shell the fans meet at their shared segments (`.closed`), so the sum
+  is the volume they bound about any reference. The interval lane
+  encloses the same flux about the same anchor (`topo`'s
+  `props::quad_lane::planar_face_about`: its part along the normal and
+  a slack for the part across it), so the two scalars read one flux.
+- **`[geom-brep.face-anchored.datum]` One re-anchoring, for
+  coincidence.** `extent::anchored_at` slides a datum along the orbit
+  its kind's symmetry forgets (`Forgets`) to the point of it nearest a
+  given point: a plane's origin to that point's foot on the plane, a
   cylinder's axis origin to its foot on the axis. `surface_anchored_at`
   applies it to a surface. The carrier is unmoved; only where a reading
-  takes the datum from moves. Intrinsic data stay: a sphere's or a
-  torus's centre and a cone's apex. The coincidence verdict re-anchors
-  a cylinder pair at the foot of its extent's centre
-  (`carrier_eq::at_consumed_extent`), and a face's measure at its
-  anchor's `at` (`topo`'s `props::closed_form_of` and
-  `props::rounding_bound`, each through `props::loops_anchor` and
-  `surface_anchored_at` under its own `#[expect]`), at every scalar. A
-  cylinder face's closed form takes its axis origin as the point its
-  vector area is summed about and its flux levered from, so an origin
-  standing far along the axis rounds the term at that distance
-  squared.
-- **`[geom-brep.face-anchored.plane]` A plane's term is its boundary's
-  flux about a point of the face.** `props::planar_face` sums the
-  vector area `A⃗` about the anchor's `lever` and takes `at·A⃗`: the fan
-  the face's own boundary spans from a point of the face. The
-  surface's origin is never read. Over a closed shell the fans meet at
-  their shared points, so the sum is the volume they bound about any
-  reference. The interval lane encloses the same flux about the same
-  anchor (`topo`'s `props::quad_lane::planar_face_about`: its part
-  along the normal and a slack for the part across it), so the two
-  scalars read one flux. A face whose loops stand off its record — a
-  face moved onto a record in band of its own — reads the fan of its
-  own boundary, whatever the record's origin, so a union whose glue
-  moves a face onto a record anchored far off measures its operands'
-  sum to within the band times the face's area.
+  takes the datum from moves. The coincidence verdict re-anchors a
+  cylinder pair at the foot of its extent's centre
+  (`carrier_eq::at_consumed_extent`). A face's measure reads no datum
+  at a lever (`.shape`), so it needs no re-anchoring.
 - **`[geom-brep.face-anchored.bound]`** `topo`'s `props::rounding_bound`
-  levers each face's terms from the same re-anchored datum.
+  levers each face's terms from the face's own extent: no term reads a
+  datum beyond it.
 
 The guards are `topo`'s
 `sliding_every_record_along_its_symmetry_moves_no_reading` (every plane
