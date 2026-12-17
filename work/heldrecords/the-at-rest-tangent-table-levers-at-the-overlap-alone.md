@@ -243,3 +243,56 @@ and one too narrow glues:
 
 Round 13 (`9403b2bb3f` against `8267db46c2`, slow set, default ε and
 1e-12): no built→refused.
+
+## 2026-12-17: the fifth delta review's fix pass
+
+Delta review 5 (NOT MERGEABLE at `930d888762`) found the same root for the
+third time: a step not standing wholly on one side was still entered as
+standing on both. Fix pass 5 (`briefs/at-rest-shared-run-fix5.md`) fixes it
+once, at the root:
+- A stretch of the locus is covered on a side only where a box lying
+  wholly on that side stands over it. A step reaching the locus, or one on
+  it whose travel is undecided, covers neither side; its pieces lying
+  wholly on a side cover their own stretches.
+- Every box, step or piece alike, is placed through one reader at every
+  copy within the quarter turn. `copies_within` derives its turns from
+  the box and fails loud past 64.
+- `hi.max(lo)` is gone: the quarter turn is the one way an uncovered
+  stretch reads.
+
+Round 14 (`280418bf52` against `8267db46c2`, slow set, default ε and
+1e-12): no built→refused. The two pass→fail at 1e-12 are seed draws, each
+red at the merge base on its seed.
+
+## 2026-12-17: the sixth delta review's fix pass
+
+Delta review 6 (NOT MERGEABLE at `280418bf52`) found the same root on the
+other axis: a box's extent along the locus, an outer bound, granted
+cover where the curve turns back. Fix pass 6
+(`briefs/at-rest-shared-run-fix6.md`) states the rule once: cover is
+granted only by inner bounds, and `lo` reads only outer ones.
+- A stretch is covered only between a curve's two ends along the locus
+  (`ChartStep::ends`, `ChartPiece`), read from the image's end points.
+- A pair that may be a seam's sides but is not matched covers nothing.
+- A step wholly off the runs along the locus is not read, so a far-off
+  helix no longer refuses past `MOST_COPIES`.
+
+Round 15 (`506a37eebc` against `8267db46c2`, slow set, both ε): no
+built→refused, and none at shared vertices.
+
+## 2026-12-17: the seventh delta review's fix pass
+
+Delta review 7 (NOT MERGEABLE at `506a37eebc`) found a seam matched on the
+boxes' extent along the locus, dropping a real boundary from `lo`. Fix
+pass 7 (`briefs/at-rest-shared-run-fix7.md`) closes the class: every test
+that grants cover, or skips or removes a boundary, reads the bound that
+proves its claim about the curve, the box for "only within" and the ends
+for "over". The PR body audits every site.
+- A seam is matched whole: by its edge (`ChartStep::edge`, named in
+  `cover::chart_boundary`), or by two steps each the whole of the other's
+  stretch. A pair sharing part is not matched.
+- Ends are assembled by one function, `loop_ends`.
+- The one exception is `crossing`'s tip rule, the ratified reading of `lo`
+  from above beside a tip.
+
+Delta review 8 found the code mergeable.

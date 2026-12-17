@@ -667,3 +667,8 @@
   - Each piece is read at its own copy, and every copy within the quarter turn bounds its side.
   - Delta review 4's probes D4-P1..P4 are pins.
   - Round 13 (`9403b2bb3f` against `8267db46c2`, slow set, both ε): no built→refused.
+- 2026-12-17 — **PR 9314** fix passes 5 to 7 (delta reviews 5, 6 and 7, NOT MERGEABLE at `930d888762`, `280418bf52` and `506a37eebc`; `briefs/at-rest-shared-run-fix5.md` to `-fix7.md`).
+  - Every test that grants cover, or skips or removes a boundary, reads the bound that proves its claim: the box for "only within", the curve's ends (`ChartStep::ends`) for "over".
+  - A seam is matched whole, by its edge (`ChartStep::edge`) or by its very stretch; one placement round the turn, one end-assembly (`loop_ends`).
+  - The PR body audits every site; the one exception is the ratified tip rule.
+  - Rounds 14, 15 and 16 (`280418bf52`, `506a37eebc`, `5328ee2158` against `8267db46c2`, slow set, both ε): no built→refused. Delta review 8 found the code mergeable.
