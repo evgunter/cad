@@ -87,7 +87,11 @@
 //!   margin is `h − ‖x − x₀‖` in meters, so closure means *the next
 //!   step would step over the seed*. Armed only after the trace has
 //!   left a three-step neighborhood of its seed (a structural latch,
-//!   not a decision).
+//!   not a decision). `Zero` is a return, and so is a margin in the
+//!   escalation band: where a sample falls is the stepper's choice, not
+//!   the geometry's, so the band has nothing to escalate, and the
+//!   closure tangent still reads every return. Only a poisoned margin
+//!   escalates.
 //! - **`ssi_closure_tangent`** — "this branch closed, it did not merely
 //!   arrive somewhere": the margin is `cos φ · arc`, `φ` the angle
 //!   between the returning tangent and the seed tangent, `arc` the
@@ -1528,57 +1532,53 @@ where
         if !left_start && back > 3.0 * h_meters {
             left_start = true;
         }
-        if left_start {
-            match decide("ssi_closure_return", Margin::of(h_meters - back), band) {
-                Ok(Sign::Positive) | Ok(Sign::Zero) => {
-                    // Returned. Is it a closure or a crossing?
-                    let t0 = seed_tangent.unwrap_or(d1);
-                    let cos_phi = dot(&d1, &t0).clamp(-1.0, 1.0);
-                    let arc = arc_length(sys, &states);
-                    // Unsourced lever: the marched polyline's length, a measure of the march's
-                    // own output rather than a reach of consumed geometry from a pivot.
-                    match decide(
-                        "ssi_closure_tangent",
-                        Margin::levered(cos_phi, geom_core::Lever::unsourced(arc)),
-                        band,
-                    ) {
-                        Ok(Sign::Positive) => {
-                            // Close exactly onto the seed. If the last
-                            // marched state is already essentially the
-                            // seed, replace it rather than append: a
-                            // zero-length chord is what the fitting
-                            // stack refuses, and a loop that closed
-                            // well is not an error.
-                            if let Some(last) = states.last().copied() {
-                                let mut d = 0.0f64;
-                                for (i, v) in last.iter().enumerate() {
-                                    let g = v - seed_state[i];
-                                    d += g * g;
-                                }
-                                if d.sqrt() <= 1.0e-12 * h_meters.max(1.0) {
-                                    states.pop();
-                                }
-                            }
-                            states.push(seed_state);
-                            return Ok(Trace {
-                                states,
-                                end: E::CLOSED,
-                                steps,
-                                longest_step,
-                                held,
-                            });
+        // question-mark: not-a-search — the return is read once per step, on the sample it just
+        // placed, and only a poisoned margin refuses it.
+        if left_start && returned(h_meters - back, band)? {
+            // Returned. Is it a closure or a crossing?
+            let t0 = seed_tangent.unwrap_or(d1);
+            let cos_phi = dot(&d1, &t0).clamp(-1.0, 1.0);
+            let arc = arc_length(sys, &states);
+            // Unsourced lever: the marched polyline's length, a measure of the march's
+            // own output rather than a reach of consumed geometry from a pivot.
+            match decide(
+                "ssi_closure_tangent",
+                Margin::levered(cos_phi, geom_core::Lever::unsourced(arc)),
+                band,
+            ) {
+                Ok(Sign::Positive) => {
+                    // Close exactly onto the seed. If the last
+                    // marched state is already essentially the
+                    // seed, replace it rather than append: a
+                    // zero-length chord is what the fitting
+                    // stack refuses, and a loop that closed
+                    // well is not an error.
+                    if let Some(last) = states.last().copied() {
+                        let mut d = 0.0f64;
+                        for (i, v) in last.iter().enumerate() {
+                            let g = v - seed_state[i];
+                            d += g * g;
                         }
-                        Ok(Sign::Zero | Sign::Negative) => {
-                            return Err(SsiError::SelfCrossingLocus {
-                                cos_phi,
-                                arc_length: arc,
-                            });
+                        if d.sqrt() <= 1.0e-12 * h_meters.max(1.0) {
+                            states.pop();
                         }
-                        Err(diag) => return Err(TraceDecision::ClosureTangent.escalated(diag)),
                     }
+                    states.push(seed_state);
+                    return Ok(Trace {
+                        states,
+                        end: E::CLOSED,
+                        steps,
+                        longest_step,
+                        held,
+                    });
                 }
-                Ok(Sign::Negative) => {}
-                Err(diag) => return Err(TraceDecision::ClosureReturn.escalated(diag)),
+                Ok(Sign::Zero | Sign::Negative) => {
+                    return Err(SsiError::SelfCrossingLocus {
+                        cos_phi,
+                        arc_length: arc,
+                    });
+                }
+                Err(diag) => return Err(TraceDecision::ClosureTangent.escalated(diag)),
             }
         }
 
@@ -1592,6 +1592,26 @@ where
         budget: ctx.max_steps + spent,
         bound: StepBound::of(held.curvature, held.caps, held.steps()),
     })
+}
+
+/// **`ssi_closure_return`** (module docs) on its margin `h − ‖x − x₀‖`:
+/// whether the trace is back at its seed. `Zero` is a return, and so is
+/// a margin the band cannot sign: it is the march's own sampling, not the
+/// geometry's, and the seed lies within a step and the band of the
+/// sample, where the closure tangent then tells a closure from a
+/// crossing. [`geom_core::k_stats::choose`] reads a choice on that
+/// argument too, but cannot report a poisoned margin, which this must.
+///
+/// # Errors
+///
+/// [`SsiError::Escalated`] on a poisoned margin.
+fn returned(margin: f64, band: Band) -> Result<bool, SsiError> {
+    match decide("ssi_closure_return", Margin::of(margin), band) {
+        Ok(Sign::Positive | Sign::Zero) => Ok(true),
+        Ok(Sign::Negative) => Ok(false),
+        Err(diag) if !diag.margin.is_invalid() => Ok(true),
+        Err(diag) => Err(TraceDecision::ClosureReturn.escalated(diag)),
+    }
 }
 
 /// Minimum-norm Newton onto `F = 0`, fixed cap, early exit at
@@ -2807,6 +2827,36 @@ pub(crate) mod tests {
             (1080..1140).contains(&trace.steps),
             "the loop takes {} steps",
             trace.steps
+        );
+    }
+
+    /// The return reads `Zero` and a margin in the band alike as a return,
+    /// a step still away as none, and escalates a poisoned margin alone.
+    #[test]
+    fn a_return_in_the_band_is_a_return() {
+        let band = Band::new(1.0e-6, 1.0e-5).unwrap();
+        for (margin, back) in [
+            (1.0e-3, true),
+            (0.0, true),
+            (5.0e-6, true),
+            (-4.5e-6, true),
+            (-1.0e-3, false),
+        ] {
+            assert_eq!(
+                super::returned(margin, band).unwrap(),
+                back,
+                "the return on a margin of {margin:e}"
+            );
+        }
+        assert!(
+            matches!(
+                super::returned(f64::NAN, band),
+                Err(SsiError::Escalated {
+                    decision: TraceDecision::ClosureReturn,
+                    ..
+                })
+            ),
+            "a poisoned margin escalates"
         );
     }
 }
