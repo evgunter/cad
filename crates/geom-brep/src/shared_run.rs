@@ -1344,17 +1344,17 @@ mod tests {
         wall
     }
 
-    /// **Each step is read at its own copy nearest the locus** (delta
-    /// review 3's P2, P3 and its seam off the ruling): a whole-turn wall,
-    /// its bottom rim rising in a bump beside the ruling at `u = 0`. Over
-    /// `(0, 2π)`, seamed on the ruling, a bump over `(2π − 0.3, 2π − 0.1)`
-    /// stands 0.1 off it toward decreasing `u`, and one over `(0.1, 0.3)`
-    /// 0.1 off it toward increasing `u`. Over `(−1, 2π − 1)`, seamed 1 rad
+    /// **Each step is placed round the turn on its own, not with its
+    /// loop** (delta review 3's P2, P3 and its seam off the ruling): a
+    /// whole-turn wall, its bottom rim rising in a bump beside the ruling
+    /// at `u = 0`. Over `(0, 2π)`, seamed on the ruling, a bump over
+    /// `(2π − 0.3, 2π − 0.1)` stands 0.1 off it toward decreasing `u`, and
+    /// one over `(0.1, 0.3)` 0.1 off it toward increasing `u`. Over `(−1, 2π − 1)`, seamed 1 rad
     /// off the ruling, a bump over `(2π − 1.3, 2π − 1.1)` stands 1.1 off it
     /// past the seam. Each side reads from its bump: a loop lifted as one
     /// block reads it a turn away.
     #[test]
-    fn each_step_is_read_at_its_own_copy_nearest_the_locus() {
+    fn each_step_is_placed_round_the_turn_on_its_own() {
         use core::f64::consts::TAU;
         let band = band();
         let read = |b: &ChartBoundary<f64>| {

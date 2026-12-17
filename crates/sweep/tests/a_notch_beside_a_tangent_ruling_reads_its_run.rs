@@ -22,7 +22,7 @@
 //!   (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 //!   This row reads what the boolean does with such a rim; it is not the
 //!   guard of a notch read on its own side of the seam, which the
-//!   geom-brep pins on `FaceRun::of_chart` hold (`each_step_is_read_at_its_own_copy_nearest_the_locus`).
+//!   geom-brep pins on `FaceRun::of_chart` hold (`each_step_is_placed_round_the_turn_on_its_own`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
