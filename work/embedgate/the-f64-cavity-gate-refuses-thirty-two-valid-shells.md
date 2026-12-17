@@ -374,7 +374,8 @@ Their pair has not been traced.
 
 **No valid shell refuses at the cavity ask.** Of 609 asks, 601 are `Embedded` and 8 are `Crosses`. None refuses: no `Budget`, no `Decisions`, no `Uncertified`, no refused window.
 - The 8 crossings are the crossing rows: `shell_cavity_embedded`'s two crossing fixtures (7 asks), and `shell5_r2_probes::r2_a_thin_curved_wall_shells_silently_into_crossing_walls`. That one goes red as this row predicts: `CavityCrosses { 1v3, 3v1 }`, distance 5e-16. Its pin moves with the switch.
-- Of the 32 rows this row lists, the 11 that still exist and ask a cavity are all `Embedded`. `r1_drum_reverted_cavity_alone` passes and asks no cavity.
+- This row names 16 of its 32 rows in full. The 11 of those that still exist and ask a cavity are all `Embedded`, and `r1_drum_reverted_cavity_alone` passes asking none.
+- The rest it names by module: `shell10_r2_probes`' two e2e rows, `shell8_r2_probes`' two, six `shell_curved_mouth` rows, the three `torax_axial` sphere-lune rows, and `verbs_shell`'s three. All of those modules were run, and no ask in them refuses.
 - Four no longer exist on the gate: `a_two_arc_sphere_shells_to_its_closed_form`, `sphere_grafted_body_is_tier_3_valid_…`, `r2_e2e_two_arc_sphere_hollows_and_tessellates` and `a_collinear_cap_vertex_drum_shells_to_its_closed_form`.
 - The two cone rows (`sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges`, `shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows`) also ask `Embedded`. They fail later, at the at-rest gate on the assembled thin solid, `Budget { Pairs }`.
 
