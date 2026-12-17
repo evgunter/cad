@@ -11,9 +11,9 @@
 
 use crate::fixture::{insert, len, len2, slid, table};
 use editor_core::{
-    CancelToken, DocEdit, names::EntityKey, EntityKind, names::EntityRef, EvalOptions, Evaluation, LoopProgram,
-    Node, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SlotId,
-    StableName, apply, evaluate,
+    CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc,
+    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SlotId, StableName, apply,
+    evaluate, names::EntityKey, names::EntityRef,
 };
 use geom_core::Tol;
 use std::f64::consts::PI;

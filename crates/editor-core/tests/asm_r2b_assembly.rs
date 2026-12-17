@@ -16,10 +16,10 @@ use test_utils::refusal::tagged;
 
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
-    CapEnd, Coord, DocEdit, DocumentId, names::EntityKey, EntityKind, names::EntityRef, names::Entry, EvalOptions,
-    FaceName, InterfaceCrossing, Mate, MateFault, MateRef, MateSide, Node, NodeErrorClass,
-    NodeErrorKind, Operand, ProfileDoc, RecipeNodeId, RoleSeg, StableName, TargetAxis, content_pin,
-    inline, product_recorded,
+    CapEnd, Coord, DocEdit, DocumentId, EntityKind, EvalOptions, FaceName, InterfaceCrossing, Mate,
+    MateFault, MateRef, MateSide, Node, NodeErrorClass, NodeErrorKind, Operand, ProfileDoc,
+    RecipeNodeId, RoleSeg, StableName, TargetAxis, content_pin, inline, names::EntityKey,
+    names::EntityRef, names::Entry, product_recorded,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{insert, len, on_frame, run, solve, split_world as split, step};

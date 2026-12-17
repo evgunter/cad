@@ -248,7 +248,10 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
 /// The walk reads the name alone, so a head of any entity kind — a
 /// face, an edge or a vertex read at its node ([`Headed`]) — takes the
 /// one vocabulary.
-pub fn member_of<P: crate::program::ProfilePayload>(doc: &Doc<P>, head: &impl Headed) -> Option<Member> {
+pub fn member_of<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    head: &impl Headed,
+) -> Option<Member> {
     walked(doc, head).map(|w| w.member)
 }
 

@@ -11,9 +11,10 @@ use test_utils::refusal::tagged;
 
 use editor_core::NodeStanding;
 use editor_core::{
-    BooleanValue, CancelToken, CapEnd, DocumentId, names::EntityKey, EntityKind, names::EntityRef, EvalOptions,
-    Evaluation, HitTestError, Node, PickHit, ProfileDoc, RecipeNodeId, Resolution, RoleSeg, RunCtx,
-    SplitSide, StableName, UnnamedEntity, ValuePayload, resolve::body_name, resolve::entity_name, evaluate,
+    BooleanValue, CancelToken, CapEnd, DocumentId, EntityKind, EvalOptions, Evaluation,
+    HitTestError, Node, PickHit, ProfileDoc, RecipeNodeId, Resolution, RoleSeg, RunCtx, SplitSide,
+    StableName, UnnamedEntity, ValuePayload, evaluate, names::EntityKey, names::EntityRef,
+    resolve::body_name, resolve::entity_name,
 };
 use fixture::{ang, die, insert, len, on_frame};
 use geom_core::Tol;

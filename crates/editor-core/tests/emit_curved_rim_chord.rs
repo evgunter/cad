@@ -17,8 +17,8 @@ use crate::fixture::{edge_of, insert, len, len2, out, table};
 
 use editor_core::{
     EntityKind, Formula, LoopProgram, NameRef, NameTable, Node, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, names::Qualifier, RecipeNodeId, RoleSeg, StableName,
-    VarId,
+    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, StableName, VarId,
+    names::Qualifier,
 };
 use geom_core::Tol;
 use topo::EdgeKey;
@@ -429,7 +429,9 @@ fn the_edge_check_refuses_a_name_for_the_other_piece() {
             }
             match entry {
                 editor_core::names::Entry::Unique(e) => doctored.insert(name, *e).unwrap(),
-                editor_core::names::Entry::Tied(es) => doctored.insert_tied(name, es.clone()).unwrap(),
+                editor_core::names::Entry::Tied(es) => {
+                    doctored.insert_tied(name, es.clone()).unwrap()
+                }
             }
         }
         assert!(

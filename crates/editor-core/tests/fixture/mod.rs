@@ -56,10 +56,10 @@ pub mod value_channel;
 
 use editor_core::AuthoredNode;
 use editor_core::{
-    CancelToken, CapEnd, Dimension, DocEdit, names::EntityKey, EntityKind, names::Entry, EvalOptions, Evaluation,
-    Formula, FreeVar, LoopProgram, NameTable, Node, ProfileDoc, ProfileEdgeRef, ProfilePieces,
-    ProfileProgram, ProfileVertexRef, RecipeNodeId, RoleSeg, SitedRef, SolvedPoses, StableName,
-    VarId, VarName, evaluate, solve_document,
+    CancelToken, CapEnd, Dimension, DocEdit, EntityKind, EvalOptions, Evaluation, Formula, FreeVar,
+    LoopProgram, NameTable, Node, ProfileDoc, ProfileEdgeRef, ProfilePieces, ProfileProgram,
+    ProfileVertexRef, RecipeNodeId, RoleSeg, SitedRef, SolvedPoses, StableName, VarId, VarName,
+    evaluate, names::EntityKey, names::Entry, solve_document,
 };
 use geom_core::{Point3, Tol};
 use std::collections::HashSet;
@@ -4020,7 +4020,7 @@ fn merged_sets(name: &StableName) -> Vec<&[StableName]> {
 /// vocabulary must be classified here before the suite compiles, so a
 /// new name-carrying segment cannot hide a merged face from the walk.
 fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
-    use editor_core::{names::Qualifier, Sense};
+    use editor_core::{Sense, names::Qualifier};
     fn sensed(sense: &Sense) -> Vec<&StableName> {
         match sense {
             Sense::Through { entering } => entering.iter().map(AsRef::as_ref).collect(),

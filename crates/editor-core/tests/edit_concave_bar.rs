@@ -11,8 +11,8 @@
 use crate::corpus;
 use crate::fixture;
 use editor_core::{
-    names::EntityKey, EntityKind, EvalOptions, LoopProgram, NameRef, Node, ProfileDoc, ProfileProgram,
-    RecipeNodeId, RoleSeg, StableName,
+    EntityKind, EvalOptions, LoopProgram, NameRef, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
+    RoleSeg, StableName, names::EntityKey,
 };
 use fixture::{len, minted, on_frame, table, tol};
 use topo::Body;

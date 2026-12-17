@@ -23,9 +23,9 @@ use crate::fixture;
 use editor_core::Dimension;
 
 use editor_core::{
-    CapEnd, Coord, DocumentId, EntityKind, names::Entry, EvalOptions, Evaluation, Formula, MateFault,
-    MateRef, MateSide, Node, NodeErrorKind, NodeStanding, PartFault, ProductError, ProfileDoc,
-    RecipeNodeId, RoleSeg, SitedFace, StableName, TargetAxis,
+    CapEnd, Coord, DocumentId, EntityKind, EvalOptions, Evaluation, Formula, MateFault, MateRef,
+    MateSide, Node, NodeErrorKind, NodeStanding, PartFault, ProductError, ProfileDoc, RecipeNodeId,
+    RoleSeg, SitedFace, StableName, TargetAxis, names::Entry,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{insert, len, on_frame, run};

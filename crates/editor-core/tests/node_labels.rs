@@ -692,7 +692,8 @@ fn the_analysis_doors_and_reports_speak_the_labelled_node() {
     use editor_core::range::{RangeField, RangeSeed, derive};
     use editor_core::{
         LeafHistogram, LiftRefusal, MassBasis, McMeasure, McRefusal, McReport, ParamBox,
-        Sensitivity, SensitivityOutcome, SlotId, StackupRefusal, render_sensitivity, stackup::sensitivities,
+        Sensitivity, SensitivityOutcome, SlotId, StackupRefusal, render_sensitivity,
+        stackup::sensitivities,
     };
 
     let doc = ProfileDoc::empty_derived("node-labels-analysis", Tol::witness());
@@ -1009,9 +1010,9 @@ fn a_checks_report_spoken_from_another_document_fails_loud() {
 #[test]
 fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
     use editor_core::{
-        ChecksError, Cmp, resolve::Diagnosis, EntityKind, HitTestError, InterrogateError, NamePat, NodePick,
+        ChecksError, Cmp, EntityKind, HitTestError, InterrogateError, NamePat, NodePick,
         NodePickError, NodeStanding, Resolution, ResolveError, RoleSeg, RunCtx, SelectRefusal,
-        Selector, SlotId, select, select_where,
+        Selector, SlotId, resolve::Diagnosis, select, select_where,
     };
 
     let tol = Tol::witness();

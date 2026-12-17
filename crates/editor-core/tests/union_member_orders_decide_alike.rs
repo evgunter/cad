@@ -272,7 +272,7 @@ pub(crate) struct Held {
 /// geometry lets that be read ([`shared_point`]), so a row spelled from
 /// the wrong member cells reds here though every name is held.
 pub(crate) fn cells_are_held(ev: &Evaluation<f64>, union: RecipeNodeId, order: &[usize]) -> Held {
-    use editor_core::{names::EntityKey, names::Entry, NamedCell};
+    use editor_core::{NamedCell, names::EntityKey, names::Entry};
     let value = ev.value(union).expect("the union evaluated");
     let own = ev.output_var(union, 0).expect("a union defines its output");
     let mut held = Held {
@@ -339,14 +339,17 @@ fn carrier(ev: &Evaluation<f64>, cell: &editor_core::NamedCell) -> Option<Carrie
     let editor_core::NamedCell::Entity { input, name } = cell else {
         return None;
     };
-    let Some(editor_core::names::Entry::Unique(e)) = ev.table(*input).and_then(|t| t.lookup(name)) else {
+    let Some(editor_core::names::Entry::Unique(e)) = ev.table(*input).and_then(|t| t.lookup(name))
+    else {
         return None;
     };
     // Where the cell stands in its space: the rows across cells read
     // through two reads compare there.
     let body = &crate::fixture::in_space(ev.read_body(*input, e.body).ok()?.ok()?);
     match e.key {
-        editor_core::names::EntityKey::Vertex(v) => Some(Carrier::Point(crate::fixture::point(body, v))),
+        editor_core::names::EntityKey::Vertex(v) => {
+            Some(Carrier::Point(crate::fixture::point(body, v)))
+        }
         editor_core::names::EntityKey::Edge(k) => {
             let edge = body.get_edge(k)?;
             let straight = body

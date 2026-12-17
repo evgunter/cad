@@ -26,8 +26,8 @@ use bvh::Ray;
 use editor_core::resolve::{Mark, mark_in_front, ray_triangle};
 use editor_core::test_support::down_from;
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, HitTestError, resolve::MeshPick, Node, PickHit, PickTarget,
-    ProfileDoc, RecipeNodeId, ValuePayload, pick_face,
+    CancelToken, EvalOptions, Evaluation, HitTestError, Node, PickHit, PickTarget, ProfileDoc,
+    RecipeNodeId, ValuePayload, pick_face, resolve::MeshPick,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::{Affine3, Point3, Tol, Tolerance, Vec3};

@@ -12,8 +12,8 @@
 use crate::blocks::block;
 use crate::fixture::{fname, insert, len, wall};
 use editor_core::{
-    Applied, appearance::Attr, AttrKind, DocEdit, EditError, Maintenance, Node, ProfileDoc, ProfileProgram,
-    RecipeNodeId, Recorded, Recording, appearance::Rgba8, StableName, apply,
+    Applied, AttrKind, DocEdit, EditError, Maintenance, Node, ProfileDoc, ProfileProgram,
+    RecipeNodeId, Recorded, Recording, StableName, appearance::Attr, appearance::Rgba8, apply,
 };
 use geom_core::Tol;
 

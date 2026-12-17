@@ -12,8 +12,8 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, CapEnd, EntityKind, names::Entry, EvalOptions, Evaluation, Node, ProfileDoc, names::Qualifier,
-    RecipeNodeId, RoleSeg, StableName, evaluate,
+    CancelToken, CapEnd, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId,
+    RoleSeg, StableName, evaluate, names::Entry, names::Qualifier,
 };
 use fixture::{insert, len, minted, on_frame, out, table};
 use geom_core::Tol;

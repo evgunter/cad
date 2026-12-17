@@ -12,7 +12,7 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, names::Entry, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, SplitHalf,
+    CancelToken, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, SplitHalf, names::Entry,
 };
 use fixture::{insert, len, on_frame, plane_on, slid, wall};
 use geom_core::Interval;

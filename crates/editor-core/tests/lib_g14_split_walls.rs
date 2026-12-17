@@ -25,9 +25,9 @@ use crate::fixture;
 use test_utils::refusal::tagged;
 
 use editor_core::{
-    CancelToken, Cmp, CurveKind, CurveKindSet, EntityKind, names::Entry, EvalOptions, Evaluation,
-    GeomPred, NamePat, NameTable, NamingError, Node, NodeErrorKind, ProfileDoc, RecipeNodeId,
-    RoleSeg, SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, evaluate, select,
+    CancelToken, Cmp, CurveKind, CurveKindSet, EntityKind, EvalOptions, Evaluation, GeomPred,
+    NamePat, NameTable, NamingError, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, RoleSeg,
+    SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, evaluate, names::Entry, select,
     select_where,
 };
 

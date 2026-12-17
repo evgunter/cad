@@ -22,9 +22,9 @@ use crate::fixture;
 use std::collections::BTreeMap;
 
 use editor_core::{
-    CancelToken, resolve::Diagnosis, DocEdit, EntityKind, names::Entry, EvalOptions, Evaluation, Node, ProfileDoc,
-    names::Qualifier, RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, StableName, resolve::diff_verdicts,
-    evaluate,
+    CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId,
+    Resolution, ResolveError, RoleSeg, RunCtx, StableName, evaluate, names::Entry,
+    names::Qualifier, resolve::Diagnosis, resolve::diff_verdicts,
 };
 use fixture::{insert, len, on_frame, step};
 use geom_core::Tol;

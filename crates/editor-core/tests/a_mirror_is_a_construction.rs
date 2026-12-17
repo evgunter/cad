@@ -10,9 +10,9 @@
 use crate::fixture::{self, len};
 use editor_core::names::EntityKey;
 use editor_core::{
-    Bodies, CancelToken, CapEnd, EditError, EntityKind, names::Entry, EvalOptions, Evaluation, NamedCell,
+    Bodies, CancelToken, CapEnd, EditError, EntityKind, EvalOptions, Evaluation, NamedCell,
     NamedCoincidence, Node, NodeErrorKind, Operand, OperandSlot, ProfileDoc, Proof, RecipeNodeId,
-    RoleSeg, Rung, SlotKind, StableName, VarKind, coincide, evaluate,
+    RoleSeg, Rung, SlotKind, StableName, VarKind, coincide, evaluate, names::Entry,
 };
 use geom_core::Tol;
 use topo::Body;

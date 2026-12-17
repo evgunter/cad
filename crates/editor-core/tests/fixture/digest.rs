@@ -75,7 +75,7 @@
 
 use std::collections::BTreeMap;
 
-use editor_core::{BooleanValue, names::EntityKey, Evaluation, SplitSide, Stand, ValuePayload};
+use editor_core::{BooleanValue, Evaluation, SplitSide, Stand, ValuePayload, names::EntityKey};
 use topo::{Body, EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, VertexKey};
 
 /// FNV-1a 64, the one mixer every digest in these suites uses.
@@ -409,7 +409,10 @@ pub fn id_free(ev: &Evaluation<f64>, text: &str) -> String {
 
 /// Each name of one node's tables, id-free ([`id_free`]), with its
 /// entry, sorted by name.
-fn named(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<(String, editor_core::names::Entry)> {
+fn named(
+    ev: &Evaluation<f64>,
+    id: editor_core::RecipeNodeId,
+) -> Vec<(String, editor_core::names::Entry)> {
     let mut rows: Vec<(String, editor_core::names::Entry)> = super::tables(ev, id)
         .into_iter()
         .flat_map(|t| t.iter())

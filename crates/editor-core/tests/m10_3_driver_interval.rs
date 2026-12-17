@@ -64,8 +64,8 @@ use editor_core::drive::{
 };
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeErrorKind, expr::ParamValue, ProfileDoc, ProfileProgram, resolve::RunStatus, VarName,
-    evaluate,
+    LoopProgram, Node, NodeErrorKind, ProfileDoc, ProfileProgram, VarName, evaluate,
+    expr::ParamValue, resolve::RunStatus,
 };
 use geom_core::{Bounds, Interval, Sym, Tol};
 

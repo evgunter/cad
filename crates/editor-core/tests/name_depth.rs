@@ -15,8 +15,8 @@
 use crate::fixture;
 
 use editor_core::{
-    CapEnd, DocEdit, EntityKind, EvalOptions, meta::MetaValue, Node, PersistError, ProfileDoc,
-    RecipeNodeId, RoleSeg, StableName, VarId, all_faces, canonical_bytes, content_pin, load,
+    CapEnd, DocEdit, EntityKind, EvalOptions, Node, PersistError, ProfileDoc, RecipeNodeId,
+    RoleSeg, StableName, VarId, all_faces, canonical_bytes, content_pin, load, meta::MetaValue,
     refactor::remap_name, save,
 };
 use fixture::{in_member, insert, len, on_frame, run, square};

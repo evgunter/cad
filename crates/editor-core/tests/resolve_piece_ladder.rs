@@ -16,9 +16,9 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, resolve::Diagnosis, EntityKind, names::Entry, EvalOptions, Evaluation, names::FragmentGroups,
-    resolve::GroupCutters, NameTable, Node, ProfileDoc, names::Qualifier, RecipeNodeId, Resolution, ResolveError,
-    RoleSeg, RunCtx, StableName, evaluate,
+    CancelToken, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc, RecipeNodeId,
+    Resolution, ResolveError, RoleSeg, RunCtx, StableName, evaluate, names::Entry,
+    names::FragmentGroups, names::Qualifier, resolve::Diagnosis, resolve::GroupCutters,
 };
 use fixture::{insert, len, minted};
 use geom_core::k_stats::{Mark, MarkItem, QuerySite, Role, Site, TestSite, Verdict};

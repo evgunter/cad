@@ -30,8 +30,9 @@ use editor_core::clearance::{ClearanceRefusal, ClearanceVerdict, Selection, Sele
 use editor_core::{
     CancelToken, ChecksConfig, ChecksError, DocEdit, EntityKind, EvalOptions, Evaluation,
     HitTestError, InterrogateError, NameLookupError, Node, NodePick, NodePickError, NodeStanding,
-    ProfileDoc, RecipeNodeId, Resolution, ResolveIndeterminate, RoleSeg, RunCtx, resolve::RunStatus, SlotId,
-    resolve::VerdictRow, resolve::VerdictVector, resolve::body_name, denotation, evaluate, run_checks,
+    ProfileDoc, RecipeNodeId, Resolution, ResolveIndeterminate, RoleSeg, RunCtx, SlotId,
+    denotation, evaluate, resolve::RunStatus, resolve::VerdictRow, resolve::VerdictVector,
+    resolve::body_name, run_checks,
 };
 use geom_core::Tol;
 

@@ -8,8 +8,8 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use editor_core::{
-    CancelToken, DocEdit, EntityKind, names::Entry, EvalOptions, LoopProgram, Node, NodeErrorKind,
-    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName, apply, evaluate,
+    CancelToken, DocEdit, EntityKind, EvalOptions, LoopProgram, Node, NodeErrorKind, ProfileDoc,
+    ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName, apply, evaluate, names::Entry,
 };
 use geom_core::Tol;
 use topo::ShellError;

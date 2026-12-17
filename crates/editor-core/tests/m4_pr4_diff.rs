@@ -15,8 +15,8 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, DocEdit, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, resolve::RunStatus,
-    SlotId, resolve::diff_verdicts, evaluate,
+    CancelToken, DocEdit, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, SlotId,
+    evaluate, resolve::RunStatus, resolve::diff_verdicts,
 };
 use fixture::{insert, len, on_frame, step};
 use geom_core::Tol;

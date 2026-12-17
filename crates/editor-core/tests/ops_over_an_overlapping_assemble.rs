@@ -17,8 +17,8 @@
 use crate::blocks::{block, block_on};
 use crate::fixture::{self, insert, len, plane_on};
 use editor_core::{
-    Bodies, BodyRead, names::EntityKey, names::Entry, Evaluation, Node, Operand, ProfileDoc, RecipeNodeId,
-    StableName,
+    Bodies, BodyRead, Evaluation, Node, Operand, ProfileDoc, RecipeNodeId, StableName,
+    names::EntityKey, names::Entry,
 };
 use geom_core::{Interval, Point3, Tol};
 use topo::{Backing, Cell};

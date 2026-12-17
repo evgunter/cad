@@ -9,8 +9,8 @@
 
 use crate::fixture::{against, axes_at, desc, insert, len, table};
 use editor_core::{
-    BooleanValue, CancelToken, names::EntityKey, names::Entry, EvalOptions, Node, ProfileDoc, ValuePayload,
-    evaluate,
+    BooleanValue, CancelToken, EvalOptions, Node, ProfileDoc, ValuePayload, evaluate,
+    names::EntityKey, names::Entry,
 };
 use geom_core::Tol;
 

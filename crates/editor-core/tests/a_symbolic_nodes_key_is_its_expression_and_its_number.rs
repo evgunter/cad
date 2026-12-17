@@ -15,9 +15,9 @@ use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::{
-    CancelToken, eval::ContentKey, Dimension, Distribution, DocEdit, EvalOptions, eval::EvalScalar, Evaluation,
-    Formula, FreeVar, LoopProgram, eval::NamingKey, Node, OwnRecord, ProfileDoc, ProfileProgram,
-    RecipeNodeId, SlotId, SlotValue, UnitSym, VarDecl, VarName, evaluate,
+    CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
+    LoopProgram, Node, OwnRecord, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SlotValue,
+    UnitSym, VarDecl, VarName, eval::ContentKey, eval::EvalScalar, eval::NamingKey, evaluate,
 };
 use geom_core::{Interval, Sym, SymBudget, Tol};
 

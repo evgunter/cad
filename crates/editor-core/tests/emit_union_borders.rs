@@ -30,9 +30,9 @@ use crate::fixture::{axes_at, slid, value_slot};
 use crate::fixture::{face_vertices, insert, len, on_frame, out, step, table};
 
 use editor_core::{
-    Coord, DocEdit, names::EntityKey, EntityKind, names::Entry, Evaluation, LoopProgram, NameTable, NamedCell,
-    NamingError, Node, NodeErrorKind, ProfileDoc, ProfileProgram, names::Qualifier, RecipeNodeId, RoleSeg,
-    StableName, TargetAxis,
+    Coord, DocEdit, EntityKind, Evaluation, LoopProgram, NameTable, NamedCell, NamingError, Node,
+    NodeErrorKind, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName, TargetAxis,
+    names::EntityKey, names::Entry, names::Qualifier,
 };
 use geom_core::Tol;
 

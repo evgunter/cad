@@ -3081,7 +3081,11 @@ fn resolve_in<P: crate::program::ProfilePayload>(
 /// cell or point to measure (`docs/DESIGN.md` `[topology.conventions]`),
 /// [`NodeErrorKind::MeasureRefUnreadable`] for a value holding no such
 /// body.
-pub(crate) fn reference_body<'r, P: crate::program::ProfilePayload, T: topo::AtRestPolicy + Decide>(
+pub(crate) fn reference_body<
+    'r,
+    P: crate::program::ProfilePayload,
+    T: topo::AtRestPolicy + Decide,
+>(
     doc: &crate::doc::Doc<P>,
     results: &'r View<'_, T>,
     slot: crate::OperandSlot,
@@ -3097,7 +3101,11 @@ pub(crate) fn reference_body<'r, P: crate::program::ProfilePayload, T: topo::AtR
 /// # Errors
 ///
 /// As [`reference_body`].
-pub(crate) fn reference_body_in<'e, P: crate::program::ProfilePayload, T: topo::AtRestPolicy + Decide>(
+pub(crate) fn reference_body_in<
+    'e,
+    P: crate::program::ProfilePayload,
+    T: topo::AtRestPolicy + Decide,
+>(
     doc: &crate::doc::Doc<P>,
     ev: &'e super::Evaluation<T>,
     slot: crate::OperandSlot,

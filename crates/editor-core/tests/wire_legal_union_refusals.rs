@@ -23,8 +23,8 @@ use crate::docm8_flat_merged::split_fixture;
 
 use crate::fixture::{insert, len, point, step, table, value_slot};
 use editor_core::{
-    Bodies, Coord, DocEdit, names::EntityKey, EntityKind, names::Entry, Node, ProfileDoc, names::Qualifier,
-    RecipeNodeId, RoleSeg, StableName, TargetAxis,
+    Bodies, Coord, DocEdit, EntityKind, Node, ProfileDoc, RecipeNodeId, RoleSeg, StableName,
+    TargetAxis, names::EntityKey, names::Entry, names::Qualifier,
 };
 use geom_core::{Point3, Tol};
 use std::collections::BTreeSet;

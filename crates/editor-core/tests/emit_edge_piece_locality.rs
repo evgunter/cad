@@ -13,8 +13,8 @@ use crate::blocks::{block, block_on, failure, run};
 use crate::corpus::body_of;
 use crate::fixture::{self, insert, len, point, step, table};
 use editor_core::{
-    Coord, DocEdit, names::EntityKey, names::Entry, Node, ProfileDoc, names::Qualifier, RoleSeg, SlotId, StableName,
-    TargetAxis,
+    Coord, DocEdit, Node, ProfileDoc, RoleSeg, SlotId, StableName, TargetAxis, names::EntityKey,
+    names::Entry, names::Qualifier,
 };
 use geom_core::Tol;
 

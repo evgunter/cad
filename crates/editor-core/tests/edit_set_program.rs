@@ -46,11 +46,11 @@ use crate::corpus;
 use crate::fixture;
 
 use editor_core::{
-    appearance::Attr, CapEnd, Dimension, DocEdit, EditError, EntityKind, EvalOptions, Formula, FreeVar,
-    LoopProgram, Maintenance, NameRef, Node, NodeErrorKind, PersistError, PieceRole, PieceRun,
-    ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-    ResolveError, appearance::Rgba8, RoleSeg, SlotId, StableName, StepArg, StepId, StepIdFault, VarName, apply,
-    load, save,
+    CapEnd, Dimension, DocEdit, EditError, EntityKind, EvalOptions, Formula, FreeVar, LoopProgram,
+    Maintenance, NameRef, Node, NodeErrorKind, PersistError, PieceRole, PieceRun, ProfileDoc,
+    ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, ResolveError,
+    RoleSeg, SlotId, StableName, StepArg, StepId, StepIdFault, VarName, appearance::Attr,
+    appearance::Rgba8, apply, load, save,
 };
 use fixture::{ang, edge_of, ends, fname, insert, len, len2, minted, point, scl, table, tol};
 use sweep::test_support::{ROD_FILLET, ROD_FLAT, ROD_L, rod_chord_at};

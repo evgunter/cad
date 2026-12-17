@@ -26,10 +26,10 @@ use crate::fixture;
 
 use editor_core::UnitSym;
 use editor_core::{
-    appearance::Attr, CancelToken, Dimension, Distribution, DocEdit, EntityKind, EvalOptions, Formula, FreeVar,
-    LoopProgram, meta::MetaValue, Node, NodeStanding, PersistError, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, appearance::Rgba8, RoleSeg, StableName, VarName, witness::WitnessDatum,
-    apply, evaluate, load, save,
+    CancelToken, Dimension, Distribution, DocEdit, EntityKind, EvalOptions, Formula, FreeVar,
+    LoopProgram, Node, NodeStanding, PersistError, ProfileDoc, ProfileProgram, ProgramArcData,
+    ProgramStep, ProgramTarget, RoleSeg, StableName, VarName, appearance::Attr, appearance::Rgba8,
+    apply, evaluate, load, meta::MetaValue, save, witness::WitnessDatum,
 };
 use fixture::{ang, desc, len, len2, scl};
 use geom_core::Tol;

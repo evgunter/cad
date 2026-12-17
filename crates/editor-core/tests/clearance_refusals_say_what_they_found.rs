@@ -18,7 +18,9 @@ use editor_core::clearance::{
     CellBudget, CertificateArm, ClearanceRefusal, ClearanceVerdict, EngineRefusal, FaceScope,
     MinSeparationRefusal, Selection, SelectionRefusal, SharedCell, Which,
 };
-use editor_core::{EntityKind, names::Entry, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName};
+use editor_core::{
+    EntityKind, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName, names::Entry,
+};
 use geom_core::{BandError, Tol};
 use topo::entity::FaceKey;
 

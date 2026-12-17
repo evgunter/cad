@@ -9,8 +9,8 @@
 use core::f64::consts::PI;
 
 use editor_core::{
-    names::EntityKey, names::Entry, EvalOptions, NameRef, NameTable, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    StableName,
+    EvalOptions, NameRef, NameTable, Node, ProfileDoc, RecipeNodeId, RoleSeg, StableName,
+    names::EntityKey, names::Entry,
 };
 
 use crate::corpus;

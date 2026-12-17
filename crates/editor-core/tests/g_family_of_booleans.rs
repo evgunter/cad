@@ -9,9 +9,9 @@
 use crate::blocks::{block, block_on};
 use crate::fixture::{self, insert, is_empty};
 use editor_core::{
-    Bodies, BodyRead, BooleanValue, names::EntityKey, names::Entry, Evaluation, Formula, InterrogateError,
-    MemberAt, Node, Operand, PinRefusal, ProfileDoc, RecipeNodeId, RoleSeg, StableName, TargetAxis,
-    ValuePayload,
+    Bodies, BodyRead, BooleanValue, Evaluation, Formula, InterrogateError, MemberAt, Node, Operand,
+    PinRefusal, ProfileDoc, RecipeNodeId, RoleSeg, StableName, TargetAxis, ValuePayload,
+    names::EntityKey, names::Entry,
 };
 use geom_core::Tol;
 

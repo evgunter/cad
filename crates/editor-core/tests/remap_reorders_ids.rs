@@ -22,8 +22,8 @@ use crate::fixture::{ends, face_vertices, in_world, insert, point, table};
 use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::{
-    names::EntityKey, names::Entry, Evaluation, Node, NodeMap, ProfileDoc, RecipeNodeId, RoleSeg, StableName,
-    StepMap, refactor::remap_name,
+    Evaluation, Node, NodeMap, ProfileDoc, RecipeNodeId, RoleSeg, StableName, StepMap,
+    names::EntityKey, names::Entry, refactor::remap_name,
 };
 use geom_core::Tol;
 

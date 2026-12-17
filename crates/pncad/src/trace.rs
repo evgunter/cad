@@ -42,7 +42,7 @@
 use editor_core::{
     AuthoredNode, DrawnOn, EditError, Evaluation, Formula, LoopProgram, Node, NodeErrorKind,
     Operand, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, SlotId,
-    program::SlotPayload, TracePassage, TraceSense, TraceStepFault,
+    TracePassage, TraceSense, TraceStepFault, program::SlotPayload,
 };
 use geom_core::{Point2, Tol};
 

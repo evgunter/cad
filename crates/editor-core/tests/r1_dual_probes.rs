@@ -72,8 +72,8 @@ use test_utils::fuzz;
 use corpus::{Recorder, documents, eval, failures};
 use editor_core::eval::{ContentBits, KeyHasher};
 use editor_core::{
-    AssertionVerdict, eval::ContentKey, DocEdit, LoopProgram, Node, ProfileDoc, ProfileProgram, SlotId,
-    ValuePayload, product_recorded,
+    AssertionVerdict, DocEdit, LoopProgram, Node, ProfileDoc, ProfileProgram, SlotId, ValuePayload,
+    eval::ContentKey, product_recorded,
 };
 use editor_core::{BooleanValue, Evaluation, NodeStanding, SplitSide, Stand};
 use fixture::len;

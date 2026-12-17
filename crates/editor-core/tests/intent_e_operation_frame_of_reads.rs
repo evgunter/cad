@@ -19,9 +19,9 @@ use std::sync::Arc;
 
 use crate::fixture;
 use editor_core::{
-    BooleanValue, CancelToken, ComputingTwist, DocumentId, names::EntityKey, names::Entry, EvalCounters,
-    EvalOptions, Evaluation, Framed, Node, NodeStanding, ProfileDoc, RecipeNodeId, SplitSide,
-    Stand, ValuePayload, evaluate,
+    BooleanValue, CancelToken, ComputingTwist, DocumentId, EvalCounters, EvalOptions, Evaluation,
+    Framed, Node, NodeStanding, ProfileDoc, RecipeNodeId, SplitSide, Stand, ValuePayload, evaluate,
+    names::EntityKey, names::Entry,
 };
 use fixture::{len, on_frame, square};
 use geom_core::Tol;

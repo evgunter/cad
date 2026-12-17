@@ -385,7 +385,10 @@ fn two_identity_placements_of_one_body_are_two_copies() {
     for placement in [p, q] {
         let copy = crate::fixture::product_name(&doc, &run, (placement, cap(a, CapEnd::End)));
         assert!(
-            matches!(names.lookup(&copy), Some(editor_core::names::Entry::Unique(_))),
+            matches!(
+                names.lookup(&copy),
+                Some(editor_core::names::Entry::Unique(_))
+            ),
             "the block's end cap is named once in copy {placement:?}"
         );
     }

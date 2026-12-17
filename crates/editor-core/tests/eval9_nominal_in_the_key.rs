@@ -155,7 +155,8 @@ mod over_a_box_of_no_width {
 
     use editor_core::analysis::ParamBox;
     use editor_core::{
-        CancelToken, eval::ContentKey, DocEdit, Evaluation, FreeValue, ProfileDoc, ValuePayload, evaluate,
+        CancelToken, DocEdit, Evaluation, FreeValue, ProfileDoc, ValuePayload, eval::ContentKey,
+        evaluate,
     };
     use geom_core::{Bounds, Interval, Tol};
 

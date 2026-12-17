@@ -10,8 +10,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use editor_core::{
-    names::EntityKey, names::Entry, EvalOptions, Evaluation, LoopProgram, NameTable, Node, ProfileDoc,
-    ProfileProgram, RecipeNodeId, RoleSeg, StableName,
+    EvalOptions, Evaluation, LoopProgram, NameTable, Node, ProfileDoc, ProfileProgram,
+    RecipeNodeId, RoleSeg, StableName, names::EntityKey, names::Entry,
 };
 
 use crate::corpus;

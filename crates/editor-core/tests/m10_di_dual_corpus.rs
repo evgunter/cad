@@ -65,7 +65,7 @@ use crate::fixture::value_channel::{body_digest, value_digest};
 
 use corpus::{CorpusDoc, cone, documents, eval, failures};
 use editor_core::eval::KeyHasher;
-use editor_core::{CancelToken, eval::ContentKey, EvalOptions, EvalOutcome, product_recorded};
+use editor_core::{CancelToken, EvalOptions, EvalOutcome, eval::ContentKey, product_recorded};
 use geom_core::{Dual64, Tol};
 
 /// The gather-door witnesses (module docs): they gather at `Dual64`

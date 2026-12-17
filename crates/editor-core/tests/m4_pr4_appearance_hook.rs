@@ -14,11 +14,11 @@ use crate::fixture;
 
 use editor_core::NodeStanding;
 use editor_core::{
-    appearance::AppearanceLossCause, appearance::Attr, AttrKind, CancelToken, CapEnd, resolve::Diagnosis, DocEdit, EditError,
-    EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, Resolution, ResolveError,
-    ResolveIndeterminate, appearance::Rgba8, RoleSeg, RunCtx, SlotId, StableName,
-    resolve::appearance_rebind_suggestions, resolve::enrich_appearance_loss, resolve::enrich_appearance_loss_with_prior,
-    evaluate,
+    AttrKind, CancelToken, CapEnd, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Node,
+    ProfileDoc, RecipeNodeId, Resolution, ResolveError, ResolveIndeterminate, RoleSeg, RunCtx,
+    SlotId, StableName, appearance::AppearanceLossCause, appearance::Attr, appearance::Rgba8,
+    evaluate, resolve::Diagnosis, resolve::appearance_rebind_suggestions,
+    resolve::enrich_appearance_loss, resolve::enrich_appearance_loss_with_prior,
 };
 use fixture::{insert, len, minted, on_frame, step};
 use geom_core::Tol;
@@ -680,7 +680,10 @@ fn suggestion_map_is_total_over_the_store() {
     assert_eq!(suggestions.len(), 1);
     let (key, offers) = suggestions.first_key_value().expect("one key");
     assert_eq!(key.name, cap);
-    assert_eq!(*offers, Vec::<editor_core::appearance::AppearanceKey>::new());
+    assert_eq!(
+        *offers,
+        Vec::<editor_core::appearance::AppearanceKey>::new()
+    );
 }
 
 /// **A count read through a named variable** is the index's count too:

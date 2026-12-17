@@ -1856,7 +1856,9 @@ fn a_split_reattaches_an_appearance_key_onto_the_instances_body() {
         DocEdit::SetAppearance {
             body: read,
             name: face,
-            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(1, 2, 3)),
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(
+                1, 2, 3,
+            )),
         },
     );
     assert!(run(&doc, &opts).appearance.is_lossless(), "premise");
@@ -1923,7 +1925,9 @@ fn an_inline_reattaches_an_appearance_key_onto_the_inlined_body() {
         DocEdit::SetAppearance {
             body: read,
             name: face,
-            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(1, 2, 3)),
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(
+                1, 2, 3,
+            )),
         },
     );
     assert!(run(&host, &opts).appearance.is_lossless(), "premise");
@@ -2042,9 +2046,14 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
         "the part's program holds each step's image"
     );
     let reds = std::collections::BTreeMap::new();
-    let crossed =
-        editor_core::refactor::remap_name(&was, &out.node_map, &out.step_map, &out.section_map, &reds)
-            .expect("the split's maps cover the run");
+    let crossed = editor_core::refactor::remap_name(
+        &was,
+        &out.node_map,
+        &out.step_map,
+        &out.section_map,
+        &reds,
+    )
+    .expect("the split's maps cover the run");
     let e2_part = out.node_map[&e2];
     assert_eq!(
         crossed,
@@ -2432,9 +2441,14 @@ fn a_split_and_an_inline_carry_a_loft_walls_name_onto_the_minted_sections() {
         old.iter().zip(&minted).all(|(a, b)| a != b),
         "the part mints its own ids, so the map is no identity: {old:?} → {minted:?}"
     );
-    let crossed =
-        editor_core::refactor::remap_name(&wall, &out.node_map, &out.step_map, &out.section_map, &reds)
-            .expect("the split's maps cover the wall");
+    let crossed = editor_core::refactor::remap_name(
+        &wall,
+        &out.node_map,
+        &out.step_map,
+        &out.section_map,
+        &reds,
+    )
+    .expect("the split's maps cover the wall");
     assert_eq!(opened(&out.part, out.node_map[&shell]), vec![crossed]);
 
     let mut store = PartStore::default();

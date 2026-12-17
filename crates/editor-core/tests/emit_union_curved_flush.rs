@@ -27,9 +27,9 @@ use crate::emit_union_rim_piece_ranks::signature;
 use crate::fixture::{insert, len, len2, member_of, slid, table, union_over};
 
 use editor_core::{
-    names::EntityKey, EntityKind, names::Entry, Evaluation, Formula, LoopProgram, Node, ProfileDoc,
-    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, names::Qualifier, RecipeNodeId, RoleSeg,
-    StableName,
+    EntityKind, Evaluation, Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData,
+    ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, StableName, names::EntityKey, names::Entry,
+    names::Qualifier,
 };
 use geom_core::{Point3, Tol};
 

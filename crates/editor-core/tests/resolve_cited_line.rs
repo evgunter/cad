@@ -13,8 +13,8 @@
 use crate::fixture::{desc, insert, len, slid};
 use crate::resolve_group_membership::{Placed, moved, placed};
 use editor_core::{
-    CancelToken, resolve::Diagnosis, EntityKind, names::Entry, EvalOptions, Evaluation, Node, ProfileDoc,
-    RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, StableName, evaluate,
+    CancelToken, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, Resolution,
+    ResolveError, RoleSeg, RunCtx, StableName, evaluate, names::Entry, resolve::Diagnosis,
 };
 use geom_core::Tol;
 

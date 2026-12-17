@@ -8,8 +8,8 @@ use crate::blocks::{block, block_on, failure, run};
 use crate::corpus::body_of;
 use crate::fixture::{self, flush_pairs, fname, insert, member_face, step, table};
 use editor_core::{
-    BooleanValue, DocEdit, EntityKind, names::Entry, Evaluation, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    StableName, ValuePayload, VarId,
+    BooleanValue, DocEdit, EntityKind, Evaluation, Node, ProfileDoc, RecipeNodeId, RoleSeg,
+    StableName, ValuePayload, VarId, names::Entry,
 };
 use geom_core::Tol;
 

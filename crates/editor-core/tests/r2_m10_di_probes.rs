@@ -42,9 +42,9 @@ use crate::fixture;
 use corpus::{documents, eval, failures};
 use editor_core::eval::KeyHasher;
 use editor_core::{
-    AssertionVerdict, BooleanValue, CancelToken, eval::ContentKey, Dimension, EvalOptions, Evaluation,
-    LoopProgram, Node, NodeStanding, ProductError, ProfileProgram, SplitSide, Stand, ValuePayload,
-    product_recorded,
+    AssertionVerdict, BooleanValue, CancelToken, Dimension, EvalOptions, Evaluation, LoopProgram,
+    Node, NodeStanding, ProductError, ProfileProgram, SplitSide, Stand, ValuePayload,
+    eval::ContentKey, product_recorded,
 };
 use geom::{Curve3, Surface};
 use geom_core::{Bounds, Decide, Dual64, Tol};

@@ -515,8 +515,9 @@ fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
 #[test]
 fn the_document_layers_own_payloads_render_their_own_stories() {
     use editor_core::{
-        witness::BifurcationKind, witness::BranchMarginEvidence, resolve::Diagnosis, EntityKind, EvalError, resolve::RecipeEditRef,
-        ResolveError, RoleSeg, StableName, witness::WitnessAge, witness::WitnessBifurcation,
+        EntityKind, EvalError, ResolveError, RoleSeg, StableName, resolve::Diagnosis,
+        resolve::RecipeEditRef, witness::BifurcationKind, witness::BranchMarginEvidence,
+        witness::WitnessAge, witness::WitnessBifurcation,
     };
 
     let name = |kind| StableName {

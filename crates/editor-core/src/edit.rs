@@ -1166,7 +1166,10 @@ impl Lowering {
     /// `new`: every fresh entry is read ([`EditError::FreshUnread`]),
     /// and no definition it minted outgrows the expansion bound. The
     /// answer is the variables the fresh table minted, entry by entry.
-    fn finish<P: crate::program::ProfilePayload>(self, new: &Doc<P>) -> Result<Vec<VarId>, EditError> {
+    fn finish<P: crate::program::ProfilePayload>(
+        self,
+        new: &Doc<P>,
+    ) -> Result<Vec<VarId>, EditError> {
         if !self.fresh.is_empty() {
             let readers = new.reader_counts();
             if let Some(index) = self
@@ -7610,7 +7613,10 @@ fn standing_var<P>(
 /// document holds, at its kind; it does not read itself back (VR3);
 /// and no variable's expansion outgrows [`DEFINITION_NODE_BOUND`].
 /// A free definition reads nothing and passes.
-fn check_definition<P: crate::program::ProfilePayload>(new: &Doc<P>, id: VarId) -> Result<(), EditError> {
+fn check_definition<P: crate::program::ProfilePayload>(
+    new: &Doc<P>,
+    id: VarId,
+) -> Result<(), EditError> {
     // A source joins the recipe graph: what reads it reads its body, so
     // a definition reading downstream of its own placements is a cycle
     // through nodes (`bracket = F`, `F = fillet(C)`, `C = place(bracket)`)
@@ -7877,7 +7883,9 @@ fn check_payload_refs<P: crate::program::ProfilePayload>(
 /// write; a station or degree a value makes degenerate is evaluation's
 /// (`LoftError::DegenerateStacking`, the count's range). `None` for any
 /// other node.
-pub(crate) fn loft_structure_fault<P: crate::program::ProfilePayload>(node: &Node<P>) -> Option<LoftFault> {
+pub(crate) fn loft_structure_fault<P: crate::program::ProfilePayload>(
+    node: &Node<P>,
+) -> Option<LoftFault> {
     let Node::Loft { then, .. } = node else {
         return None;
     };
@@ -11054,7 +11062,9 @@ fn selection_readers<P: crate::program::ProfilePayload>(
 /// **The selections of `doc` that go with the edit** (VR7): unnamed,
 /// with no reader left once the unread poses reading them go too. A
 /// name one holds is stranded by nothing.
-fn selections_going<P: crate::program::ProfilePayload>(doc: &Doc<P>) -> std::collections::BTreeSet<VarId> {
+fn selections_going<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+) -> std::collections::BTreeSet<VarId> {
     doc.unread_anonymous_vars()
         .into_iter()
         .filter(|id| doc.selection(*id).is_some())
@@ -11616,7 +11626,10 @@ fn yields_fault<P: crate::program::ProfilePayload>(
 /// ([`EditError::Yields`]) — a redefinition that leaves a yield reading
 /// none of its binder's indices, say. `doc` is the document the edit
 /// entered and `new` the one it would leave.
-fn yields_door<P: crate::program::ProfilePayload>(doc: &Doc<P>, new: &Doc<P>) -> Result<(), EditError> {
+fn yields_door<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    new: &Doc<P>,
+) -> Result<(), EditError> {
     let before = doc.yield_faults();
     match new
         .yield_faults()

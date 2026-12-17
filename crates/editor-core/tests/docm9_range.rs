@@ -377,7 +377,9 @@ fn a_boundary_past_undecided_ground_is_proven_different() {
         .evidence()
         .turns()
         .filter_map(|t| match t {
-            editor_core::drive::Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
+            editor_core::drive::Turn::Verdict { flip, .. } => {
+                Some((flip.predicate, flip.from, flip.to))
+            }
             editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();
@@ -447,7 +449,9 @@ fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
         .evidence()
         .turns()
         .filter_map(|t| match t {
-            editor_core::drive::Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
+            editor_core::drive::Turn::Verdict { flip, .. } => {
+                Some((flip.predicate, flip.from, flip.to))
+            }
             editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();

@@ -188,7 +188,10 @@ fn a_contacts_cells_are_named_in_each_copys_own_table() {
         entities += 1;
         let table = run.table(*input).expect("the copy's read has a table");
         assert!(
-            matches!(table.lookup(name), Some(editor_core::names::Entry::Unique(_))),
+            matches!(
+                table.lookup(name),
+                Some(editor_core::names::Entry::Unique(_))
+            ),
             "{name:?} is named in its copy's own table"
         );
     }

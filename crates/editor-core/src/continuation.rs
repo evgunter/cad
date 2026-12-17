@@ -74,7 +74,10 @@ fn sole_whole(reads: &[(VarId, bool)]) -> Option<VarId> {
 ///
 /// A cut continues its target only once its tool is deleted, which is
 /// the delete's to say ([`splice`]), not the cut's.
-pub fn continues<P: crate::program::ProfilePayload>(doc: &Doc<P>, node: RecipeNodeId) -> Option<VarId> {
+pub fn continues<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    node: RecipeNodeId,
+) -> Option<VarId> {
     // A member read is no variable a reader could read in its place,
     // except one at its binder's own indices by a node that binder
     // yields: `{k in xs: fillet(xs[k])}` continues the family `xs` whole

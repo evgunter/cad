@@ -7,9 +7,9 @@
 use crate::blocks::{block, block_on};
 use crate::fixture::{self, insert};
 use editor_core::{
-    Bodies, BodyRead, BooleanValue, DocEdit, names::EntityKey, names::Entry, Evaluation, Formula, LoopProgram,
-    Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, Resolution, RoleSeg, RunCtx,
-    StableName, TargetAxis, ValuePayload,
+    Bodies, BodyRead, BooleanValue, DocEdit, Evaluation, Formula, LoopProgram, Node, Operand,
+    ProfileDoc, ProfileProgram, RecipeNodeId, Resolution, RoleSeg, RunCtx, StableName, TargetAxis,
+    ValuePayload, names::EntityKey, names::Entry,
 };
 use geom_core::Tol;
 

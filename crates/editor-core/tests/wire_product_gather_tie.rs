@@ -11,7 +11,7 @@
 
 use crate::fixture;
 
-use editor_core::{names::Entry, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId};
+use editor_core::{EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, names::Entry};
 use fixture::{insert, len, on_frame, table};
 use geom_core::Tol;
 

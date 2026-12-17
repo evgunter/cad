@@ -9,8 +9,8 @@
 use crate::fixture;
 
 use editor_core::{
-    appearance::Attr, AttrKind, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation, Node,
-    ProfileDoc, appearance::Rgba8, RoleSeg, StableName,
+    AttrKind, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc,
+    RoleSeg, StableName, appearance::Attr, appearance::Rgba8,
 };
 use fixture::{insert, step};
 use geom_core::Interval;

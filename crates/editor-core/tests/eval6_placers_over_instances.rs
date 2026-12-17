@@ -22,8 +22,8 @@ use std::sync::Arc;
 use crate::fixture;
 
 use editor_core::{
-    BodyRead, DocumentId, names::EntityKey, names::Entry, EvalOptions, Formula, Node, NodeErrorKind, ProfileDoc,
-    RecipeNodeId, RoleSeg, ValuePayload, VarId,
+    BodyRead, DocumentId, EvalOptions, Formula, Node, NodeErrorKind, ProfileDoc, RecipeNodeId,
+    RoleSeg, ValuePayload, VarId, names::EntityKey, names::Entry,
 };
 use fixture::{in_member, insert, len, on_frame, run};
 use geom_core::Tol;

@@ -9,9 +9,10 @@ use crate::fixture;
 
 use editor_core::NodeStanding;
 use editor_core::{
-    appearance::AppearanceLossCause, appearance::Attr, AttrKind, CancelToken, CapEnd, Dimension, DocEdit, EditError,
-    names::EntityKey, EntityKind, EvalOptions, Evaluation, Formula, FreeVar, Node, ProfileDoc,
-    RecipeNodeId, appearance::Rgba8, RoleSeg, StableName, VarName, evaluate,
+    AttrKind, CancelToken, CapEnd, Dimension, DocEdit, EditError, EntityKind, EvalOptions,
+    Evaluation, Formula, FreeVar, Node, ProfileDoc, RecipeNodeId, RoleSeg, StableName, VarName,
+    appearance::AppearanceLossCause, appearance::Attr, appearance::Rgba8, evaluate,
+    names::EntityKey,
 };
 use fixture::{DEPTH, desc, die, insert, len, minted, on_frame, square, step};
 use geom_core::Tol;

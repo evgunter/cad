@@ -18,10 +18,10 @@ use editor_core::AuthoredNode;
 
 use editor_core::NodeStanding;
 use editor_core::{
-    CancelToken, CapEnd, resolve::Diagnosis, DocEdit, EntityKind, names::Entry, EvalOptions, Evaluation, NameTable,
-    Node, ProfileDoc, names::Qualifier, resolve::RecipeEditRef, RecipeNodeId, Resolution, ResolveError,
-    ResolveIndeterminate, RoleSeg, RunCtx, SlotId, StableName, resolve::apply_with_names, evaluate,
-    resolve::rebind_suggestions,
+    CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc,
+    RecipeNodeId, Resolution, ResolveError, ResolveIndeterminate, RoleSeg, RunCtx, SlotId,
+    StableName, evaluate, names::Entry, names::Qualifier, resolve::Diagnosis,
+    resolve::RecipeEditRef, resolve::apply_with_names, resolve::rebind_suggestions,
 };
 use fixture::{insert, len, minted, on_frame, step};
 use geom_core::Tol;
@@ -1371,7 +1371,11 @@ fn one_node_eval(
     let mut nodes = std::collections::BTreeMap::new();
     nodes.insert(
         node,
-        editor_core::NodeValue::hand_built(t, editor_core::names::FragmentGroups::default(), vec![]),
+        editor_core::NodeValue::hand_built(
+            t,
+            editor_core::names::FragmentGroups::default(),
+            vec![],
+        ),
     );
     Evaluation::<f64>::hand_built(document, vec![node], nodes, Tol::witness())
 }

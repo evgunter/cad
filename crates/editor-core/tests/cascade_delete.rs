@@ -43,7 +43,9 @@ impl editor_core::program::ProfilePayload for FakeProfile {
     ) -> Self {
         self.clone()
     }
-    fn partition(&self) -> Result<editor_core::program::ProfilePartition, editor_core::ProgramRefusal> {
+    fn partition(
+        &self,
+    ) -> Result<editor_core::program::ProfilePartition, editor_core::ProgramRefusal> {
         Ok(editor_core::program::ProfilePartition::default())
     }
 }

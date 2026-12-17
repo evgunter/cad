@@ -30,9 +30,9 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, resolve::Diagnosis, DocEdit, EntityKind, names::Entry, EvalOptions, Evaluation, resolve::GroupCutters,
-    Node, ProfileDoc, RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName,
-    evaluate,
+    CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId,
+    Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, evaluate, names::Entry,
+    resolve::Diagnosis, resolve::GroupCutters,
 };
 use fixture::{insert, len, prism, silent, step};
 use geom_core::Tol;
@@ -615,7 +615,9 @@ fn a_unions_group_resized_at_any_fold_step_reads_two_to_one() {
             let rows = vanished((&doc, &ev2), (&doc, &ev1), u, |n, e| {
                 matches!(e, Entry::Unique(_))
                     && match n.path.last() {
-                        Some(RoleSeg::Fragment(editor_core::names::Qualifier::Borders(_))) => !ranked,
+                        Some(RoleSeg::Fragment(editor_core::names::Qualifier::Borders(_))) => {
+                            !ranked
+                        }
                         Some(RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))) => {
                             ranked && from(n, plate)
                         }

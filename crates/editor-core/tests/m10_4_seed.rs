@@ -32,8 +32,8 @@ use crate::fixture;
 use editor_core::UnitSym;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar, LoopProgram,
-    MeasurePrimitive, Node, NodeErrorKind, expr::ParamValue, ProfileDoc, ProfileProgram, ProgramStep,
-    ProgramTarget, SeedError, SitedRef, VarName, analysis::seed_env,
+    MeasurePrimitive, Node, NodeErrorKind, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
+    SeedError, SitedRef, VarName, analysis::seed_env, expr::ParamValue,
 };
 use geom_core::{Dual64, Tol};
 

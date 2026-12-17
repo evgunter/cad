@@ -15,9 +15,9 @@ use crate::fixture;
 
 use crate::fixture::len;
 use editor_core::{
-    CancelToken, names::EntityKey, EntityKind, names::Entry, EvalOptions, InterrogateError, Node, ProfileDoc,
-    ProfileProgram, RecipeNodeId, StableName, ValuePayload, all_edges, all_faces,
-    edge_carrier_kind, edge_frame, evaluate, face_carrier_kind, face_frame,
+    CancelToken, EntityKind, EvalOptions, InterrogateError, Node, ProfileDoc, ProfileProgram,
+    RecipeNodeId, StableName, ValuePayload, all_edges, all_faces, edge_carrier_kind, edge_frame,
+    evaluate, face_carrier_kind, face_frame, names::EntityKey, names::Entry,
 };
 use geom::SurfaceKind;
 use geom_core::Tol;

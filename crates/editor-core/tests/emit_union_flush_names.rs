@@ -24,8 +24,8 @@ use crate::emit_union_rim_piece_ranks::{Case, cases, runs, signature};
 use crate::fixture::{face_vertices, insert, table};
 
 use editor_core::{
-    names::EntityKey, EntityKind, names::Entry, Evaluation, NameTable, Node, NodeErrorKind, RecipeNodeId,
-    RoleSeg, StableName, VarId,
+    EntityKind, Evaluation, NameTable, Node, NodeErrorKind, RecipeNodeId, RoleSeg, StableName,
+    VarId, names::EntityKey, names::Entry,
 };
 
 /// The member faces a published face name cites, each with the read it

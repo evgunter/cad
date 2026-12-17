@@ -15,10 +15,10 @@ use crate::fixture::tol;
 
 use corpus::plate_param::{HOLE_CENTRES, HOLE_R, HOLE_R_VALUE, PLATE_DEPTH};
 use corpus::{body_of, eval};
-use editor_core::resolve::VerdictVector;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, RefusalReason, certifying_vector};
 use editor_core::range::{RangeField, RangeSeed, derive};
+use editor_core::resolve::VerdictVector;
 use editor_core::{
     Dimension, DocEdit, EvalOutcome, Evaluation, FreeVar, ProfileDoc, VarName, apply,
 };
@@ -402,13 +402,17 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
                 // (`dihedral_sign` before `bool_point_in_solid_denom`), the
                 // choice is named first: the checks are read beside the
                 // branch, never ahead of it.
-                let nodes: std::collections::BTreeSet<_> =
-                    flipped.turns().map(editor_core::drive::Turn::node).collect();
+                let nodes: std::collections::BTreeSet<_> = flipped
+                    .turns()
+                    .map(editor_core::drive::Turn::node)
+                    .collect();
                 for node in nodes {
                     let roles: Vec<_> = flipped
                         .turns()
                         .filter_map(|t| match t {
-                            editor_core::drive::Turn::Verdict { node: n, role, .. } if *n == node => {
+                            editor_core::drive::Turn::Verdict { node: n, role, .. }
+                                if *n == node =>
+                            {
                                 Some(*role)
                             }
                             _ => None,

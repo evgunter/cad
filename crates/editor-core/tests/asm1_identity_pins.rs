@@ -12,9 +12,9 @@
 use crate::fixture;
 
 use editor_core::{
-    appearance::Attr, CapEnd, Dimension, DocEdit, DocRef, DocumentId, EntityKind, FreeVar, meta::MetaValue, Node,
-    PersistError, ProfileDoc, appearance::Rgba8, RoleSeg, StableName, VarName, witness::WitnessDatum, content_pin,
-    header_document_id, load, save,
+    CapEnd, Dimension, DocEdit, DocRef, DocumentId, EntityKind, FreeVar, Node, PersistError,
+    ProfileDoc, RoleSeg, StableName, VarName, appearance::Attr, appearance::Rgba8, content_pin,
+    header_document_id, load, meta::MetaValue, save, witness::WitnessDatum,
 };
 use fixture::{desc, insert, len, on_frame, step};
 use geom_core::Tol;

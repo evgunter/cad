@@ -201,14 +201,20 @@ impl Quieting {
     /// in order, related to zero. `None` where no assertion does, which
     /// is when authoring [`Self::edits`] adds one.
     #[must_use]
-    pub fn held_in<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> Option<crate::RecipeNodeId> {
+    pub fn held_in<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &Doc<P>,
+    ) -> Option<crate::RecipeNodeId> {
         super::at_rest::asserted(doc, self)
     }
 
     /// The measure over its references, each as an author writes it in
     /// `doc` ([`QuietingRef::operand`]).
     #[must_use]
-    pub fn primitive<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> MeasurePrimitive<Operand> {
+    pub fn primitive<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &Doc<P>,
+    ) -> MeasurePrimitive<Operand> {
         let [a, b] = &self.references;
         let (a, b) = (a.operand(doc), b.operand(doc));
         self.measure.over(a, b)

@@ -25,7 +25,9 @@
 
 use crate::corpus;
 
-use editor_core::{CancelToken, EvalOptions, Node, expr::ParamValue, Stand, ValuePayload, evaluate};
+use editor_core::{
+    CancelToken, EvalOptions, Node, Stand, ValuePayload, evaluate, expr::ParamValue,
+};
 use geom_core::Tol;
 use profile::ValidatedProfile;
 

@@ -1276,7 +1276,10 @@ impl ChecksError {
     /// it**: each node, a placement's or the gather's, as `doc` holds it now
     /// ([`crate::Doc::spoken`]).
     #[must_use]
-    pub fn spoken<P: crate::program::ProfilePayload>(&self, doc: &crate::Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::Doc<P>,
+    ) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }
@@ -1741,7 +1744,10 @@ pub(crate) struct DoorRow {
 /// ([`FindingSubject::through_a_part`]) is spelled in the part's document, where no
 /// assertion of this one reads its cells: nothing quiets it, and no
 /// assertion is offered.
-pub(crate) fn door_rows<P: crate::program::ProfilePayload, T: crate::mate::SolveScalar + AtRestPolicy>(
+pub(crate) fn door_rows<
+    P: crate::program::ProfilePayload,
+    T: crate::mate::SolveScalar + AtRestPolicy,
+>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
     subject: &Subject<'_, T>,
@@ -1970,7 +1976,10 @@ fn door_findings<P: crate::program::ProfilePayload>(
 /// unchanged so each resident is independently `Off`-able.
 // bounds: checks — 2026-08-29, the advisory-check registry: connectedness, the check the registry's
 // doors run
-fn connectedness<P: crate::program::ProfilePayload, T: Decide + CertifiedBounds + topo::CertifiedPolicy>(
+fn connectedness<
+    P: crate::program::ProfilePayload,
+    T: Decide + CertifiedBounds + topo::CertifiedPolicy,
+>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
     cfg: &ChecksConfig,

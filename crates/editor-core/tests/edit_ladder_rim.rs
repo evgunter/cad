@@ -86,8 +86,9 @@ use crate::corpus;
 use crate::fixture;
 
 use editor_core::{
-    CapEnd, names::EntityKey, EntityKind, names::Entry, EvalOptions, LoopProgram, NameRef, NameTable, Node,
-    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, StableName,
+    CapEnd, EntityKind, EvalOptions, LoopProgram, NameRef, NameTable, Node, ProfileDoc,
+    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, StableName,
+    names::EntityKey, names::Entry,
 };
 // The name-table and body readers, and the name-authoring shorthands,
 // live in `fixture` — one home for what this suite and

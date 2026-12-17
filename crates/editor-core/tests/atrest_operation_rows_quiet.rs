@@ -24,9 +24,10 @@ use crate::blocks::{block, failure, run};
 use crate::fixture::{against, axes_at, insert, len, union_over};
 
 use editor_core::{
-    AssertionRelation, AssertionVerdict, CheckEvidence, CheckFinding, CheckId, names::EntityKey, names::Entry,
-    Evaluation, FindingSubject, LoopProgram, MeasurePrimitive, NamedCell, NamedCoincidence, Node,
-    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, StableName, ValuePayload,
+    AssertionRelation, AssertionVerdict, CheckEvidence, CheckFinding, CheckId, Evaluation,
+    FindingSubject, LoopProgram, MeasurePrimitive, NamedCell, NamedCoincidence, Node, Operand,
+    ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, StableName, ValuePayload, names::EntityKey,
+    names::Entry,
 };
 use geom_core::Tol;
 use topo::{DecisionSite, Relation};

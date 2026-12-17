@@ -725,7 +725,8 @@ fn every_node_refusal_renders_within_the_budget() {
 }
 
 use editor_core::{
-    witness::BifurcationKind, resolve::Diagnosis, EvalError, ParamBoxError, PathSweepRefusal, ResolveError, SeedError,
+    EvalError, ParamBoxError, PathSweepRefusal, ResolveError, SeedError, resolve::Diagnosis,
+    witness::BifurcationKind,
 };
 
 test_utils::f6_variants! {
@@ -5358,8 +5359,9 @@ fn trace() -> Vec<(String, NodeErrorKind)> {
 /// analysis seeds, naming, the name ladder.
 fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
     use editor_core::{
-        resolve::Diagnosis, Dimension, EntityKind, EvalError, NamingError, ParamBoxError, resolve::RecipeEditRef,
-        ResolveError, RimShare, SeedError, SlotId, StableName, resolve::TieWitness, VarName,
+        Dimension, EntityKind, EvalError, NamingError, ParamBoxError, ResolveError, RimShare,
+        SeedError, SlotId, StableName, VarName, resolve::Diagnosis, resolve::RecipeEditRef,
+        resolve::TieWitness,
     };
     use geom_core::Sign;
     use payloads::*;
@@ -5936,8 +5938,9 @@ fn doc_ref() -> editor_core::DocRef {
 /// The contact, frame, witness, part and measure arms.
 fn document_arms() -> Vec<(String, NodeErrorKind)> {
     use editor_core::{
-        witness::BifurcationKind, witness::BranchMarginEvidence, EntityKind, FaceName, witness::Implicated, InterrogateError,
-        PartFault, witness::WitnessAge, witness::WitnessBifurcation,
+        EntityKind, FaceName, InterrogateError, PartFault, witness::BifurcationKind,
+        witness::BranchMarginEvidence, witness::Implicated, witness::WitnessAge,
+        witness::WitnessBifurcation,
     };
     use payloads::*;
     use topo::ReadbackError;

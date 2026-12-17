@@ -12,8 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::fixture::{self, against, ang, axes_at, desc, insert, len, on_frame};
 use editor_core::{
-    CancelToken, names::EntityKey, names::EntityRef, names::Entry, EvalOptions, Evaluation, Formula, Node, ProfileDoc,
-    names::Qualifier, RecipeNodeId, RoleSeg, SplitHalf, StableName, evaluate,
+    CancelToken, EvalOptions, Evaluation, Formula, Node, ProfileDoc, RecipeNodeId, RoleSeg,
+    SplitHalf, StableName, evaluate, names::EntityKey, names::EntityRef, names::Entry,
+    names::Qualifier,
 };
 use geom_core::{Point3, Tol};
 

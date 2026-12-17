@@ -9,8 +9,8 @@
 
 use crate::fixture;
 use editor_core::{
-    CancelToken, names::EntityKey, EntityKind, names::Entry, EvalOptions, Evaluation, Node, ProfileDoc,
-    RecipeNodeId, RoleSeg, StableName, ValuePayload, evaluate,
+    CancelToken, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, RoleSeg,
+    StableName, ValuePayload, evaluate, names::EntityKey, names::Entry,
 };
 use fixture::{insert, len, on_frame, table};
 use geom_core::{Point3, Tol};

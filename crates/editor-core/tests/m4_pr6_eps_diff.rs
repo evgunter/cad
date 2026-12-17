@@ -33,7 +33,8 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, EvalOptions, Node, ProfileDoc, resolve::RunStatus, evaluate, load, save, resolve::verdict_summary,
+    CancelToken, EvalOptions, Node, ProfileDoc, evaluate, load, resolve::RunStatus,
+    resolve::verdict_summary, save,
 };
 use fixture::{desc, insert, len2, scl};
 use geom_core::Sign;

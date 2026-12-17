@@ -16,12 +16,12 @@
 use editor_core::VarNameReason;
 use editor_core::mate::SurfaceKind;
 use editor_core::{
-    CapEnd, resolve::Diagnosis, Dimension, DimensionError, DocRef, DocumentId, EditError, EntityKind,
-    EvalError, FreeValue, HitTestError, InterrogateError, LeverRefusal, Maintenance, MateFault,
-    MateRef, MeshPickError, MetaVersionError, NamingError, NodeErrorKind, NodePickError,
-    ParseError, PartFault, ProgramRefusal, ReachRefusal, RecipeNodeId, RecordedProgramError,
-    ResolveFault, ResolveIndeterminate, RimShare, RoleSeg, SelectRefusal, SlotId, SnapshotError,
-    StableName, StepArg, StepId, StepIdFault, StepSegmentsError, UnnamedEntity, VarName,
+    CapEnd, Dimension, DimensionError, DocRef, DocumentId, EditError, EntityKind, EvalError,
+    FreeValue, HitTestError, InterrogateError, LeverRefusal, Maintenance, MateFault, MateRef,
+    MeshPickError, MetaVersionError, NamingError, NodeErrorKind, NodePickError, ParseError,
+    PartFault, ProgramRefusal, ReachRefusal, RecipeNodeId, RecordedProgramError, ResolveFault,
+    ResolveIndeterminate, RimShare, RoleSeg, SelectRefusal, SlotId, SnapshotError, StableName,
+    StepArg, StepId, StepIdFault, StepSegmentsError, UnnamedEntity, VarName, resolve::Diagnosis,
 };
 use editor_core::{ListFault, Mispaired, NameLookupError, NodeStanding, SpokenName, SpokenNode};
 use geom_core::BandError;
@@ -1875,8 +1875,8 @@ fn a_border_delta_names_the_walls_that_moved() {
 #[test]
 fn a_resized_group_states_the_group_fact_and_claims_no_flip() {
     use editor_core::{
-        CapEnd, EntityKind, resolve::GroupCutters, NameRef, ProfileEdgeRef, ProfileVertexRef, RoleSeg,
-        StableName,
+        CapEnd, EntityKind, NameRef, ProfileEdgeRef, ProfileVertexRef, RoleSeg, StableName,
+        resolve::GroupCutters,
     };
     let vertex = StableName {
         kind: EntityKind::Vertex,
@@ -2410,7 +2410,7 @@ fn keys() -> (topo::EdgeKey, topo::FaceKey, topo::VertexKey) {
 /// renders it as the kernel defect it is.
 #[test]
 fn a_second_name_on_one_entity_refuses_as_entity_named() {
-    use editor_core::{names::EntityKey, EntityNamed, names::EntityRef, NameTable, SeatingRefusal};
+    use editor_core::{EntityNamed, NameTable, SeatingRefusal, names::EntityKey, names::EntityRef};
     let (_, face, _) = keys();
     let cap = |end| StableName {
         kind: EntityKind::Face,

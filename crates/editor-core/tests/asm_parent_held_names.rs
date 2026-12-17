@@ -18,9 +18,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use editor_core::{
-    appearance::Attr, CancelToken, ContentPin, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation,
-    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, ResolveFailure, ResolveFault,
-    appearance::Rgba8, RoleSeg, StableName, apply, content_pin, evaluate,
+    CancelToken, ContentPin, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, LoopProgram,
+    Node, ProfileDoc, ProfileProgram, RecipeNodeId, ResolveFailure, ResolveFault, RoleSeg,
+    StableName, appearance::Attr, appearance::Rgba8, apply, content_pin, evaluate,
 };
 use fixture::{insert, len, point, table, tol};
 use geom_core::Tol;

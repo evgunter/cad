@@ -38,8 +38,8 @@ use crate::emit_shared_rim_several::{construction, own_name};
 use crate::fixture::{ends, fname, insert, len, member_face, on_frame, out, point, table};
 
 use editor_core::{
-    CapEnd, names::EntityKey, EntityKind, names::Entry, NameRef, Node, ProfileDoc, names::Qualifier, RecipeNodeId,
-    RoleSeg, StableName,
+    CapEnd, EntityKind, NameRef, Node, ProfileDoc, RecipeNodeId, RoleSeg, StableName,
+    names::EntityKey, names::Entry, names::Qualifier,
 };
 use geom_core::Tol;
 

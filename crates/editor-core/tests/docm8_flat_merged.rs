@@ -11,8 +11,8 @@ use crate::fixture;
 use crate::fixture::{Recorder, flush_segs, insert, len, member_face, table};
 
 use editor_core::{
-    EntityKind, names::Entry, NameTable, Node, ProfileDoc, RecipeNodeId, Resolution, RoleSeg, RunCtx,
-    StableName,
+    EntityKind, NameTable, Node, ProfileDoc, RecipeNodeId, Resolution, RoleSeg, RunCtx, StableName,
+    names::Entry,
 };
 use geom_core::Tol;
 

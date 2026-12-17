@@ -211,7 +211,10 @@ fn the_rim_inner_and_outer_names_resolve() {
     let table = ev.table_at(shell).expect("the cup evaluated");
     for name in cup_names(&d.doc, blank, shell) {
         assert!(
-            matches!(table.lookup(&name), Some(editor_core::names::Entry::Unique(_))),
+            matches!(
+                table.lookup(&name),
+                Some(editor_core::names::Entry::Unique(_))
+            ),
             "{name:?} must resolve to one face"
         );
     }
@@ -347,7 +350,10 @@ fn the_vessel_opens_its_mouth_into_one_rim() {
         RoleSeg::Rim(editor_core::band(pot, vessel::mouth(&d.doc, pot)).into()),
     );
     assert!(
-        matches!(table.lookup(&rim), Some(editor_core::names::Entry::Unique(_))),
+        matches!(
+            table.lookup(&rim),
+            Some(editor_core::names::Entry::Unique(_))
+        ),
         "the rim is named for the designated mouth"
     );
     let rims = table
@@ -438,7 +444,10 @@ fn a_planar_void_designation_opens_and_its_rim_is_named_for_it() {
     let table = ev.table_at(opened).expect("evaluated");
     let rim = shelled(opened, EntityKind::Face, RoleSeg::Rim(ceiling.into()));
     assert!(
-        matches!(table.lookup(&rim), Some(editor_core::names::Entry::Unique(_))),
+        matches!(
+            table.lookup(&rim),
+            Some(editor_core::names::Entry::Unique(_))
+        ),
         "the void's rim is named for the designated ceiling"
     );
 }
@@ -875,7 +884,10 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
     }
     for (name, _) in &pieces {
         assert!(
-            matches!(table.lookup(name), Some(editor_core::names::Entry::Unique(_))),
+            matches!(
+                table.lookup(name),
+                Some(editor_core::names::Entry::Unique(_))
+            ),
             "each piece resolves alone: {name:?}"
         );
     }

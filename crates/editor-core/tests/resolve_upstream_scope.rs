@@ -11,9 +11,10 @@ use crate::resolve_group_membership::Placed;
 use std::collections::BTreeSet;
 
 use editor_core::{
-    CancelToken, resolve::Diagnosis, DocEdit, EntityKind, names::Entry, EvalOptions, Evaluation, NameTable, Node,
-    ProfileDoc, names::Qualifier, resolve::RecipeEditRef, RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx,
-    SlotId, StableName, resolve::UpstreamCause, evaluate,
+    CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc,
+    RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, evaluate,
+    names::Entry, names::Qualifier, resolve::Diagnosis, resolve::RecipeEditRef,
+    resolve::UpstreamCause,
 };
 use fixture::{insert, len, step};
 use geom_core::Sign;
@@ -682,7 +683,11 @@ fn hand_eval(
     (named, table): (RecipeNodeId, NameTable),
 ) -> Evaluation<f64> {
     let value = |table: NameTable, log: Vec<Verdict>| {
-        editor_core::NodeValue::hand_built(table, editor_core::names::FragmentGroups::default(), log)
+        editor_core::NodeValue::hand_built(
+            table,
+            editor_core::names::FragmentGroups::default(),
+            log,
+        )
     };
     let mut nodes = std::collections::BTreeMap::new();
     let mut order = Vec::new();

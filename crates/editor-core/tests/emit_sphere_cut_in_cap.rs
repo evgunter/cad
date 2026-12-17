@@ -194,7 +194,7 @@ pub(crate) fn circle_vertex_cites(
     operands: [RecipeNodeId; 2],
     what: &str,
 ) {
-    use editor_core::{names::EntityKey, EntityKind, names::Entry, RoleSeg};
+    use editor_core::{EntityKind, RoleSeg, names::EntityKey, names::Entry};
     let t = crate::fixture::table(ev, out);
     let vertices: Vec<_> = t
         .iter()

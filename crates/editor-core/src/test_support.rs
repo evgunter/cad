@@ -164,7 +164,10 @@ pub fn projected_table<T: topo::AtRestPolicy + geom_core::Decide>(
 /// (`eval::replay_leaf` asked for its keys), in evaluation order: what a
 /// stack-up records of a leaf, and what the drive's certified leaf keys
 /// (`drive::LeafResults::node_keys`) are read alongside.
-pub fn leaf_keys(doc: &ProfileDoc, tol: geom_core::Tol) -> Vec<(RecipeNodeId, crate::eval::ContentKey)> {
+pub fn leaf_keys(
+    doc: &ProfileDoc,
+    tol: geom_core::Tol,
+) -> Vec<(RecipeNodeId, crate::eval::ContentKey)> {
     crate::eval::replay_leaf(
         doc,
         &crate::EvalOptions::default(),

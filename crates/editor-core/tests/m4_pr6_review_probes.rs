@@ -10,10 +10,10 @@
 use crate::fixture;
 
 use editor_core::{
-    appearance::Attr, AttrKind, witness::BranchCertification, CancelToken, Dimension, DocEdit, EntityKind, EvalOptions,
-    ExprPath, Formula, FreeVar, meta::MetaValue, Node, PersistError, ProfileDoc, ProfileProgram,
-    RecipeNodeId, appearance::Rgba8, RoleSeg, SlotId, StableName, VarName, witness::WitnessDatum, apply, evaluate, load,
-    save,
+    AttrKind, CancelToken, Dimension, DocEdit, EntityKind, EvalOptions, ExprPath, Formula, FreeVar,
+    Node, PersistError, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName,
+    VarName, appearance::Attr, appearance::Rgba8, apply, evaluate, load, meta::MetaValue, save,
+    witness::BranchCertification, witness::WitnessDatum,
 };
 use fixture::{desc, insert, len, on_frame};
 use geom_core::Tol;

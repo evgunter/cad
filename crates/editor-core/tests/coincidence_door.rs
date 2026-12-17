@@ -11,10 +11,10 @@ use crate::emit_shared_rim_several::{construction, own_name};
 use crate::fixture::{fname, insert, len, len2, on_frame, out, table};
 
 use editor_core::{
-    Advisory, CapEnd, CheckEvidence, CheckId, ChecksConfig, names::EntityKey, EntityKind, names::Entry,
-    EvalOptions, Evaluation, FindingSubject, Formula, LoopProgram, NamedCell, NamedCoincidence,
-    Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, Proof,
-    RecipeNodeId, RoleSeg, Rung, Severity, SplitHalf, StableName, ValuePayload, VarId, coincide,
+    Advisory, CapEnd, CheckEvidence, CheckId, ChecksConfig, EntityKind, EvalOptions, Evaluation,
+    FindingSubject, Formula, LoopProgram, NamedCell, NamedCoincidence, Node, ProfileDoc,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, Proof, RecipeNodeId, RoleSeg, Rung,
+    Severity, SplitHalf, StableName, ValuePayload, VarId, coincide, names::EntityKey, names::Entry,
 };
 use geom_core::{MarginDiag, Point3, Tol};
 use topo::{DecisionSite, Relation};
@@ -2170,8 +2170,8 @@ fn a_symbolic_run_over_a_box_refuses_every_node() {
 #[test]
 fn two_documents_variables_are_two_symbols() {
     use editor_core::ContentPin;
-    use editor_core::expr::ParamValue;
     use editor_core::analysis::{var_env_symbolic, var_env_symbolic_pinned};
+    use editor_core::expr::ParamValue;
     use geom_core::{Band, Decide, Sym, SymBudget};
     let built = |seed: &str| {
         let doc = ProfileDoc::empty_derived(seed, Tol::witness());

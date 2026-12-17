@@ -191,7 +191,9 @@ fn an_appearance_record_on_a_fillet_minted_face_resolves() {
         &DocEdit::SetAppearance {
             body: crate::fixture::painted_in(&doc, &blend),
             name: blend.clone(),
-            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(9, 8, 7)),
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(
+                9, 8, 7,
+            )),
         },
         Tol::witness(),
     )

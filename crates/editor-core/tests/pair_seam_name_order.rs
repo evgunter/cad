@@ -25,8 +25,8 @@ use crate::fixture::{
     xform,
 };
 use editor_core::{
-    Bodies, names::EntityKey, EntityKind, names::Entry, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg,
-    SplitHalf, StableName,
+    Bodies, EntityKind, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, SplitHalf, StableName,
+    names::EntityKey, names::Entry,
 };
 use geom_core::Tol;
 

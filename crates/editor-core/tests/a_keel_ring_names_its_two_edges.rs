@@ -11,8 +11,8 @@
 
 use crate::fixture::{against, axes_at, half, insert, len, plane_on};
 use editor_core::{
-    CancelToken, names::EntityKey, names::Entry, EvalOptions, Node, ProfileDoc, RoleSeg, SplitHalf, SplitSide,
-    ValuePayload, evaluate,
+    CancelToken, EvalOptions, Node, ProfileDoc, RoleSeg, SplitHalf, SplitSide, ValuePayload,
+    evaluate, names::EntityKey, names::Entry,
 };
 use geom_core::Tol;
 
