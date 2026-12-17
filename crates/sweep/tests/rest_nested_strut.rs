@@ -9,32 +9,53 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Point2, Tol};
+use geom_core::{Affine3, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{extruded, sketch_at};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
 use topo::{AtRestBody, Body, BooleanBody, BooleanResult};
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
+/// The scalars a body is built at.
+trait Scalar:
+    Decide
+    + Bounds
+    + CertifiedBounds
+    + topo::CertifiedPolicy
+    + topo::AtRestPolicy<Finished = topo::AtRestBody<Self>>
+{
+}
+impl<
+    T: Decide
+        + Bounds
+        + CertifiedBounds
+        + topo::CertifiedPolicy
+        + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+> Scalar for T
+{
+}
+
 /// tan(π/8): a quarter-circle's bulge.
 const Q: f64 = 0.414_213_562_373_095_03;
 
 /// The prism over `pts` (`(x, y, bulge)`) over z ∈ [z0, z0 + 1].
-fn prism(pts: &[(f64, f64, f64)], z0: f64) -> AtRestBody<f64> {
+fn prism<T: Scalar>(pts: &[(f64, f64, f64)], z0: f64) -> AtRestBody<T> {
+    let at = T::from_f64;
     let chain = pts
         .iter()
-        .map(|&(x, y, b)| (Point2::new(x, y), b))
+        .map(|&(x, y, b)| (Point2::new(at(x), at(y)), at(b)))
         .collect();
-    let body: Body<f64> = extruded(sketch_at(z0), vec![bulge_loop(chain)], 1.0, tol());
+    let body: Body<T> = extruded(sketch_at(at(z0)), vec![bulge_loop(chain)], at(1.0), tol());
     sweep::test_support::finished("an operand", body, tol())
 }
 
 /// The pinch: the block, notched from 60° to 120° up to y = 1.5 with
 /// its top corners filleted at radius 0.1, and the wedge from 75° to
 /// 105° in the notch, folded into one body holding its records.
-fn pinch() -> BooleanBody<f64> {
+fn pinch<T: Scalar>() -> BooleanBody<T> {
     let mx = 1.5 / 60f64.to_radians().tan();
     let block = prism(
         &[
@@ -65,7 +86,7 @@ fn pinch() -> BooleanBody<f64> {
 /// from there to the fillets' joints (1, 1.4) and (−1, 1.4), up the
 /// lines x = ±1 past the arcs, and across at the height where it meets
 /// each arc at 45°.
-fn resting() -> AtRestBody<f64> {
+fn resting<T: Scalar>() -> AtRestBody<T> {
     let y = 1.5 - 0.1 * (1.0 - core::f64::consts::FRAC_1_SQRT_2);
     prism(
         &[
@@ -85,9 +106,9 @@ fn resting() -> AtRestBody<f64> {
 /// pinch's top. It passes tiers 2, 3 and 3′.
 #[test]
 fn a_pinch_apex_meeting_one_vertex_builds_in_either_order() {
-    let pinch = pinch();
+    let pinch = pinch::<f64>();
     let pinch = pinch.body;
-    let top = resting();
+    let top = resting::<f64>();
     let vol = |b: &AtRestBody<f64>| {
         topo::test_support::pinned_volume("the measured body", b, tol()).volume
     };
@@ -133,4 +154,110 @@ fn a_pinch_apex_meeting_one_vertex_builds_in_either_order() {
             "pinch first: {pinch_first}: tier 3′"
         );
     }
+}
+
+/// The union of [`pinch`] and [`resting`], pinch first, at rest.
+fn union<T: Scalar>() -> AtRestBody<T> {
+    let Ok(BooleanResult::Body(bb)) = topo::boolean_op_with(
+        topo::BooleanOp::Union,
+        &pinch::<T>().body,
+        &resting::<T>(),
+        topo::SweepStrategy::Realized,
+        tol(),
+    ) else {
+        panic!("the union builds");
+    };
+    bb.body
+}
+
+/// `b` moved rigidly by `m`, stated at `f64`.
+fn moved<T: Scalar>(b: &AtRestBody<T>, m: &Affine3<f64>) -> AtRestBody<T> {
+    let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+    sweep::test_support::finished("moved", topo::transform_rigid(b, &rigid).unwrap(), tol())
+}
+
+/// `b` mirrored across a generic plane, its image's rows completed.
+fn mirrored<T: Scalar>(b: &AtRestBody<T>) -> Body<T> {
+    let across = topo::Reflection::across(
+        Point3::new(0.1, -0.2, 0.4).map(T::from_f64),
+        Vec3::new(1.0, 2.0, 3.0).map(T::from_f64),
+        tol(),
+    )
+    .unwrap();
+    topo::test_support::completed(topo::mirror_body(b, &across).unwrap(), tol())
+        .expect("the mirror image's rows complete")
+}
+
+/// `body` in the program's five poses.
+fn poses<T: Scalar>(body: &AtRestBody<T>) -> Vec<(&'static str, Body<T>)> {
+    let turn = Affine3::rotation_about_axis(
+        Point3::new(0.3, -0.2, 0.1),
+        Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+        0.7,
+    );
+    vec![
+        ("as built", body.clone().into_body()),
+        (
+            "turned about a generic axis",
+            moved(body, &turn).into_body(),
+        ),
+        (
+            "a hundred units out",
+            moved(body, &Affine3::translation(Vec3::new(60.0, -80.0, 0.0))).into_body(),
+        ),
+        (
+            "on non-dyadic coordinates",
+            moved(body, &Affine3::translation(Vec3::new(0.1, 0.2, 0.3))).into_body(),
+        ),
+        ("mirrored across a generic plane", mirrored(body)),
+    ]
+}
+
+/// The door's verdict on every face of `body`, at the document door's
+/// budgets.
+fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
+    let of = topo::geometric(body, tol())
+        .unwrap_or_else(|findings| panic!("{what}: tier 3 passes it: {findings:?}"));
+    topo::clearance::embedded(
+        &of,
+        body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol()).unwrap(),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 1 << 16,
+        },
+    )
+    .verdict
+}
+
+/// The door's verdict on [`union`] in each pose at `T`.
+fn verdicts<T: Scalar>(scalar: &str) -> Vec<String> {
+    poses(&union::<T>())
+        .iter()
+        .map(|(pose, body)| format!("{scalar}, {pose}: {:?}", verdict(pose, body)))
+        .collect()
+}
+
+/// **Two coplanar faces meeting at the pinch apex's fillet joint, a
+/// vertex alone, are parted** (EMBEDCORNER `sectors-at-a-vertex`): the
+/// prism's bottom between the line `x = −1` and the fillet's arc, a horn
+/// at the joint `(−1, 1.4, 1)`, and the block's top between that line
+/// and the prism's edge from the apex, a two-line sector below the joint,
+/// lie on one plane `z = 1` and share the joint and no edge. The horn
+/// leaves the joint forward along its line, so it is read as its quadrant
+/// at the joint, which the sector's pieces lie off, and the wedges' plane
+/// parts them. The union is embedded through the door in the program's
+/// five poses at both scalars. Red on `8bb750d9d5`, where the horn is
+/// read as its line's whole face side through the joint, which the
+/// sector overlaps, and the pair splits to the depth floor.
+#[test]
+fn a_horn_and_a_sector_at_the_pinch_joint_are_parted_in_every_pose() {
+    let got: Vec<String> = verdicts::<f64>("f64")
+        .into_iter()
+        .chain(verdicts::<Interval>("Interval"))
+        .collect();
+    assert!(
+        got.iter().all(|row| row.ends_with(": Embedded")),
+        "{got:#?}"
+    );
 }
