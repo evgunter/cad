@@ -477,13 +477,7 @@ fn rings_vector_area(
 /// extent. `None` where a point, origin or normal coordinate is not a
 /// point interval, or a sum overflows: the stored geometry then has no
 /// exact `f64` coordinates to sum.
-pub(super) fn exact_record_volume(
-    faces: &[(
-        Vec<Vec<Point3<Interval>>>,
-        Point3<Interval>,
-        geom_core::Vec3<Interval>,
-    )],
-) -> Option<Interval> {
+pub(super) fn exact_record_volume(faces: &[super::PlanePolygon]) -> Option<Interval> {
     use geom_core::Bounds;
     use geom_core::exact::{Expansion, triple_product};
     let exact = |c: [Interval; 3]| {

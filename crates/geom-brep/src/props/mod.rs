@@ -1229,7 +1229,7 @@ mod tests {
         let tagged = |e: LoopEdge<f64>, start: u32, end: u32| LoopEdge { start, end, ..e };
         let read = |edges: Vec<LoopEdge<f64>>| {
             let points = vec![corners[0], corners[1], corners[2], corners[3], mid];
-            let edges = state_vertex_points(edges, points).expect("every tag names a point");
+            let edges = state_vertex_points(edges, points).unwrap();
             planar_face(origin, normal, &[edges]).unwrap()
         };
         let whole = read(vec![
