@@ -1084,15 +1084,22 @@ fn align<T: Decide>(
 }
 
 /// **A one-vertex seam edge's sense**, which [`align`]'s vertex test
-/// cannot read: a whole section conic through one site starts and ends
+/// cannot read: a whole section conic through one site, or an arc of a
+/// section with both ends at one node (a cone's apex), starts and ends
 /// at that site, so a co-wound ring half there leaves the right vertex
 /// and arrives at the right one too. The paired halves must run against
-/// each other along their carriers there, read off their tangents at the
-/// site (`bool_zip_one_vertex_sense`): the cosine of the two directions,
-/// levered by the outer half's conic's extent, so the reading is a
-/// length at every scale of the conic. A half that runs with the outer
-/// one is [`BooleanError::SeamOrientation`]. A half between two vertices
-/// is [`align`]'s and passes.
+/// each other along their carriers, read off their tangents at the site
+/// (`bool_zip_one_vertex_sense`): a ring half running against the outer
+/// one leaves the site along `e`, the outer half's arrival reversed, and
+/// a co-wound one along `a`, the outer half's departure, so the reading
+/// is the ring half's departure on `e − a`, levered by the outer half's
+/// span's extent so it is a length at every scale of the span. On a
+/// smooth loop `e = −a`, the margin twice the cosine of the two
+/// departures reversed; at a node the two rays differ and `e − a` stands
+/// off zero, at a cusp (`e = a`) the reading is in band and escalates. A
+/// half that runs with the outer one is
+/// [`BooleanError::SeamOrientation`]. A half between two vertices is
+/// [`align`]'s and passes.
 ///
 /// A degenerate seam escalates as the kernel's own self-check
 /// ([`super::SelfCheck::SeamSense`]) rather than reading a sense: a zero
@@ -1130,7 +1137,8 @@ fn one_vertex_sense<T: Decide>(
         Ok((curve, data.record().he_plus == he))
     };
     // The unit direction a half leaves its start along: its carrier's
-    // tangent at the start parameter, reversed on the minus half.
+    // tangent at the start parameter, reversed on the minus half; and the
+    // one it leaves its end along backwards, its tangent there reversed.
     let leaving = |(curve, plus): (&geom_brep::EdgeCurve<T>, bool)| {
         let (t0, t1) = curve.params();
         let tangent = if plus {
@@ -1140,17 +1148,22 @@ fn one_vertex_sense<T: Decide>(
         };
         tangent.normalize()
     };
+    let backing = |(curve, plus): (&geom_brep::EdgeCurve<T>, bool)| {
+        let (t0, t1) = curve.params();
+        let tangent = if plus {
+            -curve.carrier().deriv(t1)
+        } else {
+            curve.carrier().deriv(t0)
+        };
+        tangent.normalize()
+    };
     let band = geom_core::Band::linear(tol).map_err(|_| corr("the zip's band does not read"))?;
     let (outer_curve, ring_curve) = (curve_of(outer)?, curve_of(ring)?);
     // The lever is the outer half's own span's extent, the span it consumes.
-    // At a real seam the two halves leave the vertex antiparallel, so the
-    // margin is `cos · arm` with `cos = −1`, and the span's extent is at
-    // most the carrier's: a narrower lever can only move a decided
-    // `Negative` toward `Zero` (a refusal), never flip a sense. Every
-    // one-vertex seam the suites build closes over a full period, where
-    // the span's extent is the carrier's; no row reaches a partial span,
-    // which needs a one-vertex seam whose carrier runs past its edge's
-    // ends, and no builder is known to mint one.
+    // At a real seam the ring half leaves along `e`, so the margin is
+    // `(1 − a·e) · arm`, `2 · arm` on a smooth loop, and the span's extent
+    // is at most the carrier's: a narrower lever can only move a decided
+    // `Positive` toward `Zero` (a refusal), never flip a sense.
     let (t0, t1) = outer_curve.0.params();
     let arm = geom_brep::ExtentBall::of_covered(
         outer_curve
@@ -1161,9 +1174,10 @@ fn one_vertex_sense<T: Decide>(
             .ok(),
     )
     .lever();
-    let margin = geom_core::Margin::levered(leaving(outer_curve).dot(leaving(ring_curve)), arm);
+    let against = backing(outer_curve) - leaving(outer_curve);
+    let margin = geom_core::Margin::levered(leaving(ring_curve).dot(against), arm);
     match crate::validate::decide("bool_zip_one_vertex_sense", margin, band) {
-        Ok(geom_core::Sign::Negative) => Ok(()),
+        Ok(geom_core::Sign::Positive) => Ok(()),
         Ok(_) => Err(BooleanError::SeamOrientation { a_face, b_face }),
         Err(diag) => Err(BooleanError::Escalated {
             decision: super::BooleanDecision::SelfCheck(super::SelfCheck::SeamSense),

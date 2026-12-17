@@ -3965,7 +3965,7 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
 }
 
 /// [`section_unbuilt`] on the faces `fa` of `a` and `fb` of `b`.
-fn faces_section_unbuilt<T: geom_core::Real>(
+pub(super) fn faces_section_unbuilt<T: geom_core::Real>(
     why: super::section_table::Uncarried<'_>,
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),
@@ -4043,7 +4043,7 @@ fn stood_in_circle_plane<T: crate::props::AtRestPolicy>(
 /// read when the germ was minted, at the same band, so a site in band of
 /// a stood-in circle has refused there first, and they keep
 /// [`site_refusal`].
-fn carried_site_refusal<'s, T: crate::props::AtRestPolicy>(
+pub(super) fn carried_site_refusal<'s, T: crate::props::AtRestPolicy>(
     (sections, section): (
         &'s super::section_table::SectionTable<T>,
         &'s geom_brep::CarriedSection<T>,

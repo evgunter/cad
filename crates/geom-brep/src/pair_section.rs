@@ -4457,8 +4457,28 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
+        self.place_leaving(nodes, p, |_, _| Ok(None), band)
+    }
+
+    /// [`Self::place`], where a site at a node is read as the end `ray`
+    /// names there ([`Self::end_at`]): `ray` is asked of the node and its
+    /// index, and names the ray the reader leaves or arrives along.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::place`]'s, and `ray`'s.
+    pub fn place_leaving(
+        &self,
+        nodes: &[SectionNode<T>],
+        p: Point3<T>,
+        ray: impl FnOnce(usize, &SectionNode<T>) -> Result<Option<(NodeLine, RaySense)>, SiteRefusal>,
+        band: Band,
+    ) -> Result<ArcPlace<T>, SiteRefusal>
+    where
+        T: geom::StoresFoot,
+    {
         if let (Some(n), _) = at_node(nodes, p, band)? {
-            return self.end_at(n, None);
+            return self.end_at(n, ray(n, &nodes[n])?);
         }
         self.reads(p, band)?
             .map(ArcPlace::At)

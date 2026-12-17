@@ -28,6 +28,11 @@
 //! `|A ∪ B| + |A ∩ B| = |A| + |B|` and `|A ∖ B| = |A| − |A ∩ B|`, within
 //! the measured pads. A desync or a broken invariant is red whatever the
 //! pin says.
+//!
+//! Two rows put the partner's surface through `K`'s apex, where the
+//! section is noded: in general pose the apex corner reads the node and
+//! the runs stop at the cone chart's image of the arc leaving it; with
+//! the node's rays on `K`'s seams the seam refuses first, at its touch.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -268,16 +273,18 @@ fn two_cones_in_general_pose_build_in_every_order() {
     );
 }
 
-/// **A ball whose sphere runs through the cone's apex** (the ball of
-/// radius `0.4` about `(0.4, 2, 0)`, its normal at the apex square to
-/// `K`'s axis): the section is noded at the apex, its arcs carried there
-/// (`geom_brep` C2's node end), but the join's node pass reads no cone
-/// face, and before it the cone's seam meridian runs from the apex, on
-/// the ball's face, into the ball, a pierce of a curved face the sweep
-/// does not read. Each run refuses that pierce, typed, never a desync or
-/// a misbuilt body; the pin goes red the day the pierce is read, and the
-/// node pass must then read the apex
-/// (`work/sectcone/the-r3-march-ends-no-branch-at-a-cone-node.md`).
+/// **A ball whose sphere runs through the cone's apex with both seam
+/// meridians tangent to it** (the ball of radius `0.4` about
+/// `(0.4, 2, 0)`, its normal at the apex square to `K`'s axis and to
+/// its seams on `±z`): the section is noded at the apex, its two
+/// rulings in the sphere's tangent plane `x = 0` the cone's two seam
+/// meridians. Each seam leaves the apex along a node ray, tangent to the
+/// ball's face, which the sweep reads as a touch at its span's end on a
+/// curved face and does not settle: each run refuses that pierce, typed,
+/// never a desync or a misbuilt body. The general pose reads the apex's
+/// node (`a_ball_or_a_rod_through_the_cones_apex_reads_its_node_in_every_order`);
+/// this pose waits on the seam's touch
+/// (`work/sectcone/a-cone-seam-along-a-node-ray-on-a-curved-face-is-an-unsettled-touch.md`).
 #[test]
 fn a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
     let tol = Tol::witness();
@@ -307,6 +314,115 @@ fn a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
                 other => {
                     let (_, shown) = outcome(&label, other, tol);
                     panic!("{label}: {shown}, not the cone's pierce of the ball's face");
+                }
+            }
+        }
+    }
+}
+
+/// The ball of radius `0.4` whose sphere runs through `K`'s apex, moved
+/// by `pose`, its outward normal there `n` (in `K`'s rest frame).
+fn ball_on_the_apex(pose: Affine3<f64>, n: Vec3<f64>, tol: Tol) -> AtRestBody<f64> {
+    let apex = pose.transform_point(Point3::new(0.0, 2.0, 0.0));
+    let centre = apex + pose.transform_vec(n).normalize() * 0.4;
+    finished(
+        "the ball",
+        ball_poled_z(0.4, centre - Point3::origin(), tol),
+        tol,
+    )
+}
+
+/// Whether `r` is the refusal the apex poses below reach: the result
+/// does not finish, every finding a half-edge with no image on the
+/// cone's chart, its first piece's azimuth unposed (the piece ends at
+/// the apex, where the chart's azimuth has no lever).
+fn the_cone_chart_has_no_image(r: &Result<topo::BooleanResult<f64>, topo::BooleanError>) -> bool {
+    let Err(topo::BooleanError::ResultInvalid { findings }) = r else {
+        return false;
+    };
+    !findings.as_slice().is_empty()
+        && findings.as_slice().iter().all(|f| {
+            matches!(
+                f,
+                topo::ValidationError::Pcurve {
+                    finding: topo::pcurves::PcurveMintError::Certify {
+                        error: geom_brep::PcurveCertifyError::NoGeneralLane {
+                            chart: geom::SurfaceKind::Cone,
+                            gap: geom_brep::LaneGap::Pose {
+                                channel: geom_brep::SectorChannel::Azimuth,
+                                ..
+                            },
+                            ..
+                        },
+                        ..
+                    },
+                }
+            )
+        })
+}
+
+/// **A ball or a rod whose surface runs through the cone's apex reads
+/// the apex's section node, in every op and order.** The ball of radius
+/// `0.4` on `K`'s apex, its normal there off the seams: within one face
+/// (`(1, 0.3, 0.5)`) and across a seam meridian (`(0.3, 0.2, 1)`), with
+/// `K` in place and moved off every axis (turned `0.9` about
+/// `(1, 0.4, −0.7)` through its apex, then moved by `(0.3, −0.2, 0.5)`);
+/// and the rod of radius `0.4` along `z` whose wall runs through the
+/// apex, its normal there `(cos 0.2, sin 0.2, 0)`. In each the sphere's
+/// (or the wall's) tangent plane at the apex cuts the cone in two
+/// rulings, the section's node (C5), and the cone's corner at the apex
+/// is pierced: each germ leaving the apex is minted from the node's arc
+/// end along its ray (`topo::boolean::node::apex_arc`), the join reads
+/// the arc by the end its chord leaves along, and the zip reads the
+/// apex's one-vertex seam as an arc's two ends at one node. The result
+/// then stops at the finish: the arc's fitted carrier, ending at the
+/// apex, has no image on the cone's chart, whose azimuth has no lever
+/// there (`work/sectcone/a-fitted-section-arc-ending-at-a-cones-apex-has-no-image-on-the-cone-chart.md`).
+/// The pin goes red the day that image is minted; a desync, a broken
+/// invariant or a misbuilt body is red whatever it says.
+#[test]
+fn a_ball_or_a_rod_through_the_cones_apex_reads_its_node_in_every_order() {
+    let tol = Tol::witness();
+    let apex = Point3::new(0.0, 2.0, 0.0);
+    let moved = Affine3::translation(Vec3::new(0.3, -0.2, 0.5))
+        * Affine3::rotation_about_axis(apex, Vec3::new(1.0, 0.4, -0.7).normalize(), 0.9);
+    let (one_face, across) = (Vec3::new(1.0, 0.3, 0.5), Vec3::new(0.3, 0.2, 1.0));
+    let (phi, rho) = (0.2_f64, 0.4);
+    let mut poses = Vec::new();
+    for (where_, pose) in [("in place", Affine3::identity()), ("moved", moved)] {
+        for (what, n) in [("within one face", one_face), ("across a seam", across)] {
+            poses.push((
+                format!("the ball {what}, {where_}"),
+                cone(pose, tol),
+                ball_on_the_apex(pose, n, tol),
+            ));
+        }
+    }
+    poses.push((
+        "the rod".to_owned(),
+        cone(Affine3::identity(), tol),
+        finished(
+            "the rod",
+            crate::common::cavity::rod(
+                Point2::new(rho * phi.cos(), 2.0 + rho * phi.sin()),
+                rho,
+                -1.5,
+                1.5,
+            ),
+            tol,
+        ),
+    ));
+    for (what, k, other) in &poses {
+        for (name, a, b) in [("the cone first", k, other), ("the other first", other, k)] {
+            for (op, r) in [
+                ("∪", topo::union(a, b, tol)),
+                ("∩", topo::intersect(a, b, tol)),
+                ("∖", topo::subtract(a, b, tol)),
+            ] {
+                let label = format!("{what}, {name}, {op}");
+                if !the_cone_chart_has_no_image(&r) {
+                    let (_, shown) = outcome(&label, r, tol);
+                    panic!("{label}: {shown}, not the cone chart's missing image");
                 }
             }
         }

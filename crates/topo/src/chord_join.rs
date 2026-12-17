@@ -3343,8 +3343,16 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     // The section's reading of a site, asked of this component: at a
     // node, its arc's end there, which fixes the way it leaves; off every
     // node, its foot.
-    let place = |p: Point3<T>| -> Result<geom_brep::ArcPlace<T>, JoinError> {
-        match component.place(&ctx.nodes, p, band) {
+    let place = |p: Point3<T>,
+                 ray: &dyn Fn(
+        usize,
+        &geom_brep::SectionNode<T>,
+    ) -> Result<
+        Option<(geom_brep::NodeLine, geom_brep::RaySense)>,
+        geom_brep::SiteRefusal,
+    >|
+     -> Result<geom_brep::ArcPlace<T>, JoinError> {
+        match component.place_leaving(&ctx.nodes, p, ray, band) {
             Ok(geom_brep::ArcPlace::At(t)) => Ok(geom_brep::ArcPlace::At(match turn {
                 Some(turn) => turn.at_or_above(t, lo),
                 None => t,
@@ -3366,7 +3374,15 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     let (from, at_end) = if seat1 {
         (lo, None)
     } else {
-        match place(p1)? {
+        // At a node the chord leaves from the arc's end it leaves along,
+        // which an arc with both ends there names by its ray.
+        let leaving = |n: usize, node: &geom_brep::SectionNode<T>| match component.shape {
+            geom_brep::ComponentShape::Open { ends } if ends.nodes.nodes() == [Some(n); 2] => {
+                leaving_ray(node, leave.dir, ctx.lever, band)
+            }
+            _ => Ok(None),
+        };
+        match place(p1, &leaving)? {
             geom_brep::ArcPlace::AtEnd { t, end } => (t, Some(end == geom_brep::SpanEnd::Start)),
             geom_brep::ArcPlace::At(t) => (t, None),
         }
@@ -3400,7 +3416,16 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     let t2 = if at_seat(p2)? {
         stop
     } else {
-        match place(p2)? {
+        // At a node the chord arrives at the arc's end it does not leave
+        // from, which an arc with both ends there names by its ray.
+        let arriving = |n: usize, _: &geom_brep::SectionNode<T>| {
+            let geom_brep::ComponentShape::Open { ends } = component.shape else {
+                return Ok(None);
+            };
+            let far = if up { ends.nodes.end } else { ends.nodes.start };
+            Ok(far.filter(|e| e.node == n).map(|e| (e.line, e.sense)))
+        };
+        match place(p2, &arriving)? {
             geom_brep::ArcPlace::AtEnd { t, .. } | geom_brep::ArcPlace::At(t) => t,
         }
     };
@@ -8675,6 +8700,50 @@ mod run_edge_carrier_rows {
             }
         }
     }
+}
+
+/// **The ray of `node` a chord leaving it along `dir` takes**: the one
+/// whose sine with `dir` is decided Zero at `lever` and whose dot is
+/// decided Positive (its line's other ray leaves the other way). `None`
+/// where no ray is named, which [`geom_brep::CarriedComponent::end_at`]
+/// reads as the arc's one end at the node.
+///
+/// # Errors
+///
+/// [`geom_brep::SiteRefusal::Escalated`] where a reading is in band;
+/// a desync where two rays run along `dir`.
+pub(crate) fn leaving_ray<T: Decide>(
+    node: &geom_brep::SectionNode<T>,
+    dir: Vec3<T::Value>,
+    lever: geom_core::Lever<T>,
+    band: Band,
+) -> Result<Option<(geom_brep::NodeLine, geom_brep::RaySense)>, geom_brep::SiteRefusal> {
+    let lever = lever.without_tangent();
+    let mut along = None;
+    for (j, ray) in node.rays().into_iter().enumerate() {
+        let ray = ray.map(Real::without_tangent);
+        let sine = decide(
+            "chord_node_ray",
+            Margin::levered(dir.cross(ray).norm(), lever),
+            band,
+        )
+        .map_err(geom_brep::SiteRefusal::Escalated)?;
+        if sine != Sign::Zero {
+            continue;
+        }
+        let sense = decide(
+            "chord_node_ray_sense",
+            Margin::levered(dir.dot(ray), lever),
+            band,
+        )
+        .map_err(geom_brep::SiteRefusal::Escalated)?;
+        if sense == Sign::Positive && along.replace(j).is_some() {
+            return Err(geom_brep::SiteRefusal::Desync(
+                "a chord leaves a node along two of its rays",
+            ));
+        }
+    }
+    Ok(along.map(|j| geom_brep::SectionNode::<T>::RAYS[j]))
 }
 
 #[cfg(test)]
