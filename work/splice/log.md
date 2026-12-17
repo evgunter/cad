@@ -2660,3 +2660,9 @@ Waiting for R1 before adjudicating.
 - (6) Rows that redden: near-edge only, the Stop side, conic_quadric and ellipse×torus Located, and the disagreement arm if it can be built.
 
 Reasons: Ev's standing "no weird information flow / special cases" and C5's fail-loud. Code with no row is removed rather than kept on speculation. The reviewers are archived once the fix pass is reviewed.
+
+2026-12-17 11:31Z — Lane I's 9508 fix pass is at 0b090d33d.
+- All six items are done. place_past is now the one home for reading a Located slack; the extend arm and admit_stored's Located arm are gone; each window carries Option<Located>.
+- The new rows redden under the named mutants. The residue row is P0 and re-scoped. A new P2 row covers closed-form slacks that are still dropped unread.
+- The battery holds at 169/13/160/45. Gates are green apart from the held lily main red. The 15/15 demo-tour on 99058cbac stands, since the fix pass touches geom-brep internals only.
+Sent R1 and R2 a delta review.
