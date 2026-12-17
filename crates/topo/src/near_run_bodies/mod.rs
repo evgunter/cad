@@ -57,7 +57,7 @@ mod cap_rows {
     /// **The most cells a clearing cap may read before its witness**, a
     /// guard against gridding the window (a count that grows with the
     /// window, not with the face), not against the order on the face,
-    /// which [`pole_cells_at_1_1`] guards:
+    /// which [`cells_at_1_1`] guards:
     /// the worst either delta-2 reviewer built (823, R1's fresh charts at
     /// ε `1e-9`; R2's read 146 to 305), with a margin, and 124 under a
     /// quarter of the search's budget (`WITNESS_CELLS / 4`, 1024), the
@@ -65,25 +65,41 @@ mod cap_rows {
     /// seventeen charts read at most 228 at `1e-9` and 305 at `1e-12`.
     const CELLS_BEFORE_A_WITNESS: u32 = 900;
 
-    /// **The cells the cap 1.1 bands deep on the pole chart reads before
-    /// its witness, by ε**, each the head's count plus a margin of 40:
-    /// 78, 118 and 158 at ε `1e-6`, `1e-9` and `1e-12`. Reading the cells
-    /// on the face by their stations' floors is what keeps the count
-    /// there; read unordered among themselves (each at its parent's key),
-    /// the cap reads 159, 199 and 239, 81 more at every ε, and the margin
-    /// is half that. The count is a function of the tree and ε alone: the
-    /// search reads its cells in an order fixed by their keys, widths and
-    /// list positions, all `f64`s computed the same way each time, on one
+    /// **The most cells the cap 1.1 bands deep on `chart` may read before
+    /// its witness at the run's ε**, or `None` where it is not barred.
+    /// What keeps the count there is reading the cells on the face by
+    /// their stations' floors; read unordered among themselves (each at its
+    /// parent's key), the search reads more. The head and the unordered
+    /// search read, at ε `1e-6`, `1e-9` and `1e-12`:
+    /// - `pole`: 78, 118, 158 against 159, 199, 239 (gaps 81, 81, 81);
+    /// - `tilt`: 80, 127, 155 against 88, 187, 174 (gaps 8, 60, 19);
+    /// - `tilted1`: 93, 154, 179 against 113, 189, 220 (gaps 20, 35, 41).
+    ///
+    /// The bar is the head's count plus half the gap, wherever the gap is
+    /// 10 or more; `tilt` at `1e-6` (a gap of 8) and any other ε are not
+    /// barred. The count is a function of the tree and ε alone: the search
+    /// reads its cells in an order fixed by their keys, widths and list
+    /// positions, all `f64`s computed the same way each time, on one
     /// thread, with no timing or randomness in it, so two runs read the
-    /// same count (as measured, every chart and depth). At another ε the
-    /// count is not barred. (`tilt` and `tilted1` are not barred: the
-    /// unordered search reads only 8 and 20 more cells there at `1e-6`.)
-    fn pole_cells_at_1_1() -> Option<u32> {
+    /// same count (as measured, every chart and depth, twice).
+    fn cells_at_1_1(chart: &str) -> Option<u32> {
         let eps = Tol::witness().eps();
-        [(1e-6, 78), (1e-9, 118), (1e-12, 158)]
-            .into_iter()
-            .find(|&(e, _)| e == eps)
-            .map(|(_, head)| head + 40)
+        let measured: &[(&str, f64, u32, u32)] = &[
+            ("pole", 1e-6, 78, 159),
+            ("pole", 1e-9, 118, 199),
+            ("pole", 1e-12, 158, 239),
+            ("tilt", 1e-6, 80, 88),
+            ("tilt", 1e-9, 127, 187),
+            ("tilt", 1e-12, 155, 174),
+            ("tilted1", 1e-6, 93, 113),
+            ("tilted1", 1e-9, 154, 189),
+            ("tilted1", 1e-12, 179, 220),
+        ];
+        measured
+            .iter()
+            .find(|&&(c, e, _, _)| c == chart && e == eps)
+            .filter(|&&(_, _, head, unordered)| unordered - head >= 10)
+            .map(|&(_, _, head, unordered)| head + (unordered - head) / 2)
     }
 
     /// The band the asks read at, the cap's depth unit.
@@ -178,8 +194,8 @@ mod cap_rows {
     /// `tilted1` that refused deepest before the search was ordered by its
     /// floor, at 0.5 to a thousand bands, disc first and cap first. Every
     /// cap 1.1 bands deep or more clears, reading no more than
-    /// [`CELLS_BEFORE_A_WITNESS`] cells before its witness, and the pole
-    /// chart's at 1.1 no more than [`pole_cells_at_1_1`]; at 0.9 or less
+    /// [`CELLS_BEFORE_A_WITNESS`] cells before its witness, and each at
+    /// 1.1 no more than its bar ([`cells_at_1_1`]); at 0.9 or less
     /// each order refuses as the search's budget spent with cells live
     /// ([`CellBudget::WitnessCells`]). Red where a count, or a chart,
     /// decides a cap with a point past the band.
@@ -207,13 +223,12 @@ mod cap_rows {
                         most <= CELLS_BEFORE_A_WITNESS,
                         "the cap {k} bands deep, chart {chart}: {most} cells before its witness"
                     );
-                    if chart == "pole"
-                        && k == 1.1
-                        && let Some(bar) = pole_cells_at_1_1()
+                    if k == 1.1
+                        && let Some(bar) = cells_at_1_1(&chart)
                     {
                         assert!(
                             most <= bar,
-                            "the cap 1.1 bands deep on the pole chart: {most} cells before its \
+                            "the cap 1.1 bands deep, chart {chart}: {most} cells before its \
                              witness, over {bar}"
                         );
                     }
