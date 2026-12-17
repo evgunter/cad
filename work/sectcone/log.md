@@ -159,3 +159,18 @@ Adaptations, logged once: lanes build and verify on hosted CI (the hand-back's p
 - `conic-germ-pairs-rank-by-the-frames-turn-not-the-foot-parameter` — cut its U2 as `the-plane-torus-conic-pairs-on-the-section-value`, lane `sectcone/plane-torus-on-the-value`. **Tier: single, FULL** (Fable 5.2), as U1. Letter M. U3 (plane × cone, the turn lane's deletion, the edge germs' foot ordering) waits on U2.
 
 Coupling: the lantern weld (cone × torus at the interior-loop guard) and the ℝ³ node exit (`cone_torus`'s noded sections) may meet in `pair_section/cone_torus.rs`; U2 and the node exit's join half both read `join.rs`. Each lane is told of the others. (SECTCONE orchestrator)
+
+## 2026-12-17 — PR 9526 (judge-7354-moves): review, fix pass, merge
+Single FULL review (Fable 5.2) on `ba0f63707`: APPROVE-WITH-FIXES, 1 MAJOR, 3 MINOR, 5 NOTE. Adjudication (unblinded, orchestrator): every finding TAKEN except two NOTED (the unreachable `chord_arm_refused` arm, recorded in the row; the pre-merge evidence runs, re-taken).
+- MAJOR, DEMONSTRATED from the author's dumps: "each enclosure inside the one it had" was false for two `param_start` enclosures at the −2π/3 junction (an ulp wider). Restated; the judgement "right" stands.
+- The retype is now gated like `chord_join::section_pin_refusal` through one shared test (`chord_join::input_miss`), its stood-in circles are listed in one place (`stood_in_circle_plane`), and new rows (`join_stood_in_circle_rows`) go red under each mutant the review ran. The `carried_seats`/`carried_foot` wirings were removed as unreachable (argued, not row-proven).
+- Filed: `a-site-in-band-of-a-cones-axis-normal-circle-is-not-read-as-square-to-the-axis` (SECTCONE); HONEJOIN `an-arm-refusal-at-a-chords-mint-reaches-the-boolean-as-the-joins-certification-not-a-decision`; evidence on SPLICE and PCERT rows.
+Fix pass (Opus 5.5): 12 files, +559/−94 against its main merge. `gate ok` green on `f921c0b3b` (50066970006). The 1e-12 torus square red in `section_end_poses` is main's (probe 50064190451). Merged by the orchestrator. (SECTCONE orchestrator)
+## 2026-12-17 — PR 9518 (lantern-weld): review, fix pass, merge
+Single FULL review (Fable 5.2) on `ec3aac4d6`: APPROVE-WITH-FIXES, no MAJOR. The central argument held under a 40,000-circle scan at ε 1e-6 and 1e-4 (all close in one lap; with in-band escalation restored, 26 and 782 refuse), and the tour walk exits 0 at ε 1e-6. Adjudication (unblinded): all TAKEN or NOTED.
+- The sweep paragraph now names `ssi_branch_open_end` (and `open_end::seed`) as the same class, on SSIEDGE's open row; not fixed here.
+- `TraceDecision::ClosureReturn` now ends `End::Defect`, and the test that pinned the retired last-resort ending is corrected.
+- Ratification checked: the edited "last resort" text is agent-written (`689d80a2f4`); the change reads within DESIGN.md's "margins within K·ε escalate" and the geom-brep README's "named trileans" (the predicate still escalates; reading it is the candidate generator's, gated by the closure tangent and limb 3). No Ev wait.
+- Filed: SSIARITH `no-row-turns-red-when-every-closure-return-closes` (P3). Annotated SSIARITH's cone-apex ball row as stale. The fix pass closed GREEN's duplicate tour-at-1e-6 row with `pr: 9518`; GREEN may reopen it if the nightly reads red.
+Seam: `ssi.rs`/`ssi/march.rs` are SSIARITH and SSIEDGE ground, `lily.rs` OVOID's; notes on their logs.
+Fix pass (Opus 5.5): 8 files, +110/−31. `gate ok` red only on `finding_13_tessellation_table_reproduces`, filed main-red `main-red-the-lily-lanterns-tessellation-table-reads-1166-and-2692-against-826-and-1860`. Merged by the orchestrator on that judgement. (SECTCONE orchestrator)

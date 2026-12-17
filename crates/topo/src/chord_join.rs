@@ -384,12 +384,14 @@ pub enum JoinError {
     /// An underlying Euler operation refused.
     Euler(EulerOpError),
     /// A section chord's end reads within the band of the vertex it
-    /// meets, and the miss is a reading of the input's
-    /// ([`SectionEndReading`]): its carrier resolves the pin to within
-    /// the share of the band rounding may take, so the miss is the
-    /// input's.
+    /// meets, or a site the Boolean reads on a stood-in circle within the
+    /// band of it (`boolean::join::carried_site_refusal`), and the miss
+    /// is a reading of the input's ([`SectionEndReading`]): its carrier
+    /// resolves the pin to within the share of the band rounding may
+    /// take, so the miss is the input's.
     SectionEndEscalated {
-        /// The face the chord divides.
+        /// The face the chord divides; for a site on a stood-in circle,
+        /// the plane's face.
         face: FaceKey,
         /// The reading that puts the pin in band.
         reading: SectionEndReading,
@@ -659,8 +661,10 @@ impl JoinError {
     /// A ladder reads a join refusal in two places, both over the
     /// Boolean's pierce germs ([`crate::BooleanError::refusal`]'s readers):
     /// through a pierce germ's branch (`boolean::join::germ_branch`, whose
-    /// one join refusal is [`Self::SectionUnwalked`]), and through the apex
-    /// section's table refusal ([`ApexSectionReading::Refused`]).
+    /// join refusals are [`Self::SectionUnwalked`] and, for a site read in
+    /// band of a stood-in circle, [`Self::SectionEndEscalated`]), and
+    /// through the apex section's table refusal
+    /// ([`ApexSectionReading::Refused`]).
     ///
     /// # Errors
     ///
@@ -2375,6 +2379,24 @@ fn section_end_reading<T: Real>(curve: &SectionCurve<T>) -> Option<SectionEndRea
     })
 }
 
+/// **Whether a pin's in-band escalation `cause` is the input's**, on a
+/// carrier that resolves the pin to `rho`: `None` where the escalation is
+/// no statement about the input (D9 row 1: an enclosure that straddles a
+/// boundary, which subdividing may still decide, or a poisoned reading);
+/// otherwise whether the carrier resolves the pin to within the `ε/K`
+/// share of the band ([`crate::validate::resolved_as`]), past which the
+/// miss may be the carrier's own rounding. The one test of a section's
+/// pin and of a site read on a stood-in circle
+/// (`boolean::join::carried_site_refusal`).
+pub(crate) fn input_miss<T: Decide>(
+    cause: &Indeterminate,
+    rho: T,
+    band: Band,
+) -> Option<Result<(), geom_core::MarginDiag>> {
+    (cause.margin.kind() == geom_core::MarginKind::Value || cause.terminal_sliver)
+        .then(|| crate::validate::resolved_as(SECTION_PIN_RESOLUTION, rho, band))
+}
+
 /// **The join's refusal of a section chord on `spec`, between vertices
 /// at `at`, dividing `face`, whose minting the gate refused**, read by
 /// how the table read the plane (`reading`) and against the carrier's
@@ -2444,9 +2466,7 @@ fn section_pin_refusal<T: Decide>(
         }
     };
     match *error {
-        geom_brep::CertifyError::Escalated { check, cause, .. }
-            if cause.margin.kind() == geom_core::MarginKind::Value || cause.terminal_sliver =>
-        {
+        geom_brep::CertifyError::Escalated { check, cause, .. } => {
             let typed = match check {
                 C::EndpointStart | C::EndpointEnd => Some(reading),
                 C::SurfaceResidual { .. } | C::WitnessSurfaceResidual { .. } => {
@@ -2455,11 +2475,9 @@ fn section_pin_refusal<T: Decide>(
                 C::WitnessMidpoint => None,
                 _ => return refusal.into(),
             };
-            match (
-                crate::validate::resolved_as(SECTION_PIN_RESOLUTION, read_at(check), band),
-                typed,
-            ) {
-                (Err(resolution), _) => JoinError::SectionUnresolved {
+            match (input_miss(&cause, read_at(check), band), typed) {
+                (None, _) | (Some(Ok(())), None) => refusal.into(),
+                (Some(Err(resolution)), _) => JoinError::SectionUnresolved {
                     face,
                     miss: SectionPinMiss::Undecided {
                         check,
@@ -2467,12 +2485,11 @@ fn section_pin_refusal<T: Decide>(
                         resolution,
                     },
                 },
-                (Ok(()), Some(reading)) => JoinError::SectionEndEscalated {
+                (Some(Ok(())), Some(reading)) => JoinError::SectionEndEscalated {
                     face,
                     reading,
                     diag: cause,
                 },
-                (Ok(()), None) => refusal.into(),
             }
         }
         geom_brep::CertifyError::ResidualExceeded {
