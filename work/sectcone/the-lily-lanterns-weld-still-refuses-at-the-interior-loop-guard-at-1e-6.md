@@ -2,11 +2,13 @@
 id: the-lily-lanterns-weld-still-refuses-at-the-interior-loop-guard-at-1e-6
 kind: issue
 title: Since PR 7395 retired lily wall 2, the tour's lantern weld builds at the default ε but still refuses CurvedPairUnsupported at the interior-loop guard at ε 1e-6
-status: dispatched
+status: closed
 opened: 2026-11-24
+closed: 2026-12-17
 priority: P1
 cost: M
 branch: sectcone/lantern-weld
+pr: 9518
 ---
 
 
@@ -70,3 +72,31 @@ It has stopped the sweep at 1e-6 and 1e-9 since at least nightly
 stop until the stem built. GREEN pinned `lily_walls` to stop on it at
 every row (`pinned_stop` in `probe.rs`, citing this row); the pin goes
 red the day the weld builds at `Probe`.
+
+## Measured, and closed (SECTCONE's lantern-weld lane, 2026-12-17, PR 9518)
+
+The two axes have two causes. Both were measured with a scratch example
+calling `lily::wall_probes` (`ci-tour` profile), with the guard's
+`PairVerdict` and the section table's carry printed. The pair is held in
+the section table, and its pose is `ConeTorus` `Apart(Transverse)`, which
+is the march's.
+
+- **ε 1e-6 at `f64`.** The guard's verdict is `Err(Unmarched)`. The carry
+  refused `March(Escalated { decision: ClosureReturn, margin -4.4857e-6,
+  band 1e-6 / 1e-5 })`: the ℝ³ march's `ssi_closure_return`
+  (`geom_brep::ssi::march`, "the closure pair") read one of its own
+  samples 4.5 µm short of the step-over point, in the escalation band. At
+  1e-9 and 1e-12 that margin decides, and the section carries 4
+  components. Fixed in PR 9518: the march reads a margin in the band as
+  a return, as it already reads `Zero`. The weld builds at 1e-6 with 4
+  components.
+- **`Probe`, every ε.** The verdict is `Err(NoLane("telemetry probe"))`.
+  The recording scalar holds no `SsiLane`, because the march is written
+  at `f64` alone. That is `sect/the-recording-scalar-has-no-ssi-lane`,
+  which now carries this evidence. `probe.rs`'s `pinned_stop` keeps its
+  text and cites that row.
+
+At 1e-6 the lily's walls now run past wall 2 to wall 8. Its 1e-6 stop
+(`ssiedge/the-chart-tube-never-narrows-a-window-below-its-pcurve-span`)
+was named in its prose but missing from its pin, which now has that arm.
+
