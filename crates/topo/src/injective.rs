@@ -8612,7 +8612,7 @@ fn present_plane<'a>(
                 .iter()
                 .any(|&l| positive(l * Interval::from_f64(0.5), SELF_INTERSECTION_SPAN));
         }
-        if !thin {
+        if false && !thin {
             return None;
         }
         let other_at = |e: usize, v: VertexKey| {
