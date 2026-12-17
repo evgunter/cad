@@ -75,6 +75,8 @@ const CARRIER_CALL: &str = "a declared carrier's call holding no literal name: t
                             its enclosing function's caller or a binding, named here by the call's \
                             first argument";
 const NOT_A_NAME: &str = "another `decide*` call, whose first argument is not a name";
+const TYPED: &str = "a `Decision` variant: the compiler reads it, and its key is derived from its \
+                     type (`geom_core::decision`)";
 
 const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its callers' names, read where \
                                 its callers call it (a declared carrier, or a `decide*` spelling); \
@@ -83,10 +85,29 @@ const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its caller
 
 /// The indirect sites, as `<file>: <expr>`, with what carries the name.
 const INDIRECT: &[(&str, &str)] = &[
+    (
+        "decision.rs: a_door_handed_a_decision_returns_its_escalation: Row::Order",
+        TYPED,
+    ),
+    (
+        "exact/ring.rs: a_cancellation_the_enclosure_holds_is_decided_exactly: &f::<DInterval>()",
+        NOT_A_NAME,
+    ),
+    (
+        "exact/ring.rs: a_cancellation_the_enclosure_holds_is_decided_exactly: &iv",
+        NOT_A_NAME,
+    ),
+    (
+        "exact/ring.rs: an_enclosure_decides_only_what_it_holds: &straddle",
+        NOT_A_NAME,
+    ),
+    (
+        "exact/ring.rs: the_instances_agree_on_the_determinant: &iv",
+        NOT_A_NAME,
+    ),
     ("k_stats.rs: decide_across: names", FORWARDS),
     ("k_stats.rs: decide_across_reported: floor", FORWARDS),
     ("k_stats.rs: decide_magnitude: name", FORWARDS),
-    ("k_stats.rs: decide_passing: name", FORWARDS),
     ("k_stats.rs: prove: name", PROVE_DOOR),
     (
         "ladder.rs: a_differing_ladder_answers_on_two_decided_answers_that_differ: name",
