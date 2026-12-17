@@ -41,7 +41,9 @@ failure-output = "immediate-final"
 # three readings that run to RUN_CUTS (an edge at the band's edge, which no
 # cut decides: Interval as built, both scalars turned) take 4.1 to 8.4 s
 # each, and the 2K·ε ring's asks before the walk certifies it 1.2 to 2.6 s
-# each. Main @@MAINSLIT@@. The slit's two faces alone,
+# each. Main cf50f8350f reads the same ring whole in 0.21 s, its bracket
+# refusing the slit at once with no asks before the walk (its row was then
+# a_slit_ring_reads_its_slit_by_one_bracket_per_pair). The slit's two faces alone,
 # share_nothing_rows::a_slit_ring_reads_its_slit_by_one_bracket_per_pair,
 # 0.15 s, stay in the fast set.
 #   29.8 s  topo share_nothing_rows::a_slit_ring_is_refused_by_the_caps_edge_across_its_slit
