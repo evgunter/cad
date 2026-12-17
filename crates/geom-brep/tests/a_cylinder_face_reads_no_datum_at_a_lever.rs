@@ -118,7 +118,15 @@ struct Case {
     shape: f64,
 }
 
-const fn case(width: Width, r: f64, placed: bool, lift: f64, flux: f64, area: f64, shape: f64) -> Case {
+const fn case(
+    width: Width,
+    r: f64,
+    placed: bool,
+    lift: f64,
+    flux: f64,
+    area: f64,
+    shape: f64,
+) -> Case {
     Case {
         width,
         r,
@@ -169,7 +177,11 @@ fn what(c: &Case) -> String {
         "{:?} at R {:e}, {}, its axis origin {:e} up the axis",
         c.width,
         c.r,
-        if c.placed { "turned and moved" } else { "at home" },
+        if c.placed {
+            "turned and moved"
+        } else {
+            "at home"
+        },
         c.lift
     )
 }
@@ -183,9 +195,23 @@ fn a_strip_at_home_reads_its_shape_term_to_its_last_digits() {
         let (shape, flux, area) = read(&surface, &edges);
         let s = c.shape;
         let ulps = |got: f64, want: f64| (got - want).abs() / (f64::EPSILON * want.abs());
-        assert!(ulps(shape, s) <= 4.0, "{}: shape {shape:e} against {s:e}", what(c));
-        assert!(ulps(flux, c.flux) <= 4.0, "{}: flux {flux:e} against {:e}", what(c), c.flux);
-        assert!(ulps(area, c.area) <= 4.0, "{}: area {area:e} against {:e}", what(c), c.area);
+        assert!(
+            ulps(shape, s) <= 4.0,
+            "{}: shape {shape:e} against {s:e}",
+            what(c)
+        );
+        assert!(
+            ulps(flux, c.flux) <= 4.0,
+            "{}: flux {flux:e} against {:e}",
+            what(c),
+            c.flux
+        );
+        assert!(
+            ulps(area, c.area) <= 4.0,
+            "{}: area {area:e} against {:e}",
+            what(c),
+            c.area
+        );
     }
 }
 

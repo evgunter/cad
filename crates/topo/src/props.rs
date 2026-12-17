@@ -968,16 +968,7 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
             let (body, band, tol) = (member.body, member.band, member.tol);
             moved |= refine_batch(&mut member.runs, &mut member.spend, |_, run, read| {
                 // Each face about what round 0 read it about.
-                face_flux_read(
-                    body,
-                    run.face,
-                    band,
-                    &hook,
-                    tol,
-                    read,
-                    run.about,
-                    None,
-                )
+                face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
             });
         }
         if !moved {
@@ -6259,8 +6250,7 @@ fn face_flux_about<T: Decide>(
             geom_brep::props::curved_face_loops(surface, &[], face.sense(), band).map_err(wrap)?
         }
         Some(loops) if !takes_quadrature(surface, loops.iter().flatten().map(|e| &e.carrier)) => {
-            closed_form_about(surface, &loops, &held, face.sense(), band, about)
-                .map_err(wrap)?
+            closed_form_about(surface, &loops, &held, face.sense(), band, about).map_err(wrap)?
         }
         _ => {
             // Which lanes read a ring: the cone's closed form (every

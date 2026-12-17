@@ -7,9 +7,11 @@
 //! The wall is read at the face (`[geom-brep.face-anchored.shape]`): its
 //! vector area about the face's anchor and its shape term in the face's
 //! own frame, so the axis origin levers no term. Summed about the axis
-//! origin instead, the wall's terms cancelled from the radius's size
-//! down to the wall's, and a turn moved their rounding off the
-//! direction the origin's dot product drops: MISSES
+//! origin, terms of the radius's size cancel down to the wall's and
+//! leave their rounding in the volume: it missed by up to 6.0e-11,
+//! 1.2e-7 and 7.0e-6 at the bulges below, with no pad. Read at the face,
+//! it misses by 2.1e-14, 3.0e-13 and 1.9e-12, within the rounding of the
+//! posed record
 //! (`work/nearpoint/a-cylinder-wall-reads-its-vector-area-at-the-axis-origins-radial-lever.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -34,13 +36,19 @@ const POSES: [([f64; 3], f64, [f64; 3]); 3] = [
     ([-0.3, 0.7, 0.2], 2.2, [0.0, -350.0, 120.0]),
 ];
 
-/// What a sum of the faces' readings may round by beyond the pad: the
-/// rounding of a unit body's faces read at their own extent.
-const ROUNDING: f64 = 1e-13;
+/// What the posed record itself may move the volume by: the motion
+/// stores the wall's circle centres a radius `R ≈ 1/(4b)` from the body,
+/// each coordinate rounded to its own ulp, which moves the wall against
+/// its rulings by about `ε·R` across its unit chord and height. The truth
+/// is the unposed prism's, so the bound grants four of those.
+fn record_rounding(b: f64) -> f64 {
+    4.0 * f64::EPSILON / (4.0 * b)
+}
 
 #[test]
 fn a_turned_prism_with_a_flat_bulge_reads_its_own_volume() {
     let tol = Tol::witness();
+    let mut wrong = Vec::new();
     for (b, truth) in VOLUME {
         let verts = vec![
             (Point2::new(0.0, 0.0), b),
@@ -65,13 +73,13 @@ fn a_turned_prism_with_a_flat_bulge_reads_its_own_volume() {
                 .unwrap()
                 .enclosure;
             let miss = (m.volume - truth).abs();
-            eprintln!("MEASURE {pose}: miss {miss:e} pad {:e}", m.volume_pad);
-            assert!(
-                miss <= m.volume_pad + ROUNDING,
-                "{pose}: the volume {:e} ± {:e} misses {truth:e} by {miss:e}",
-                m.volume,
-                m.volume_pad
-            );
+            if miss > m.volume_pad + record_rounding(b) {
+                wrong.push(format!(
+                    "{pose}: the volume {:e} ± {:e} misses {truth:e} by {miss:e}",
+                    m.volume, m.volume_pad
+                ));
+            }
         }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

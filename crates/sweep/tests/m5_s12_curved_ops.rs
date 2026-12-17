@@ -604,4 +604,3 @@ fn finding_row_flipped_containment_fallback_now_sees_the_curved_extent() {
         "slab ∪ poking ball is one shell"
     );
 }
-
