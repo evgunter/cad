@@ -12,7 +12,8 @@ test files only mechanically (the node-standing reads), so its slow-set
 job selects them. All five reds are on main without it.
 
 **Four slow-set rows, red on main's nightly** (run 49725999592,
-2026-12-16, every eps lane). They are red the same way on PR 9525's slow
+2026-12-16, every eps lane), and on probe run 50032980160 on main at
+`34b8e0033d` (0 passed, 4 failed). They are red the same way on PR 9525's slow
 set:
 
 - `editor-core::all coincidence_door::a_bushing_stacked_on_its_own_axis_glues_its_walls`
