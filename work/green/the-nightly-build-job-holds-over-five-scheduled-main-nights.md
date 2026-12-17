@@ -31,3 +31,10 @@ Five scheduled nightlies on main after PR 7365 merges each have
 `full suite, build once` green at the step level (jobs API). If one is
 killed instead (exit 143, or "lost communication"), reopen the shutdown
 row with that job's id and the sampler's last lines, if its log survives.
+
+## 2026-12-17
+
+`full suite, build once` lost its runner at 92 minutes on the 12-17
+scheduled nightly (49983283351, job 154069944819: "The hosted runner lost
+communication with the server"), so no full-suite eps leg ran. It had
+finished on each of the six nights before (12-11 to 12-16, after PR 8877).
