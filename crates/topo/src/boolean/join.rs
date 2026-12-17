@@ -1342,6 +1342,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         // Still-loose halves (choose_roles' separation constraint —
         // a role order must not wall a pending half off from its match
         // partner). The chosen halves themselves are being consumed.
+        // question-mark: not-a-search — bool_connect's partners, every segment's.
         let (mut a_loose, mut b_loose) =
             loose_partners(&open, &segments, red, &sa.sides, &sb.sides, band)?;
         a_loose.remove(ea);
@@ -2882,6 +2883,7 @@ fn frame_lever<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<FrameExtent<T>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
+    // cover-reader: two-sided — the curved face's cover's ball centre is where the germ frame reads its datum and measures its lever from (frame_extent): a looser cover moves that point and the reach read from it, and the frame's pose is read on either sign
     let at = frame_reading(
         sa,
         || crate::cover::face_cover(body_a, face_a, band),
@@ -2976,6 +2978,7 @@ pub(super) fn frame_extent<T: geom_brep::ScalarLanes>(
         }
         _ => {
             let ball = |body, face| {
+                // cover-reader: two-sided — the two faces' covers' ball is the region the value's two-cone pose is read over at a frame ask, read on either sign: a looser cover lengthens the lever, deciding the axes' tilt nonzero sooner, a tighter one reads a decided tilt in band
                 crate::cover::face_cover(body, face, band)
                     .ok()
                     .map(|cover| geom_brep::ExtentBall::of_cover(&cover))
@@ -3005,6 +3008,7 @@ fn cone_window<T: geom_brep::ScalarLanes>(
     if !matches!(wall, geom::Surface::Cone { .. }) {
         return None;
     }
+    // cover-reader: two-sided — a cone face's cover narrows the cone reach's window, and that reach levers the plane-cone pose read on either sign: a wider window lengthens the arm and decides nonzero sooner, a narrower one than the section's reads a decided tilt in band
     crate::cover::face_cover(body, face, band).ok()
 }
 
@@ -3019,6 +3023,7 @@ fn cone_reach<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<FrameExtent<T>, &'static str> {
     let within = cone_window(plane_body, plane_face, cone, band);
+    // cover-reader: two-sided — a cone face's reach from the germ levers the plane-cone section's pose, read on Zero and nonzero alike: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
     crate::cover::cone_face_reach(body, face, at, (cone, within.as_ref()), band)
         .map(FrameExtent::Cone)
         .map_err(|_| UNCOVERED_WALL)
@@ -3043,6 +3048,7 @@ pub(super) fn surface_pair_reach<T: geom_brep::ScalarLanes>(
     cone: &geom::Surface<T>,
     band: Band,
 ) -> Result<geom_brep::Reach<T>, &'static str> {
+    // cover-reader: two-sided — the cone faces' covers' hull's centre is the point the plane-cone reach is measured from, whose reach levers the pose read on either sign: a looser hull moves that point and lengthens the arm, deciding nonzero sooner
     let at = crate::cover::hull_of_covers(
         pairs
             .iter()
@@ -5642,6 +5648,7 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
         };
     let pairs = region_halves(body, face, l)?;
     let same = |a: &Result<SideCode, BooleanError>, b: &Result<SideCode, BooleanError>| matches!((a, b), (Ok(x), Ok(y)) if x == y);
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     match climb_agreeing(pairs, chord, same) {
         Ok(Climb::Answered { answer, .. }) => answer.map(Some),
         // No chord decided: the loop is left to `loop_roles`, whose
@@ -5855,18 +5862,18 @@ impl HoldingUnread {
     /// it: a placement in band of a plane by its margin, the door's as
     /// the door states it ([`super::ContainError::refusal`]), the normal's
     /// as its own ([`NormalAtError::refusal`]).
-    fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+    fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         use crate::contain::PlacementError;
         match self {
             Self::Placement {
                 why: PlacementError::OnPlane(diag),
                 ..
-            } => Ok(geom_brep::ladder::Refusal::Margin(*diag)),
+            } => Ok(geom_core::ladder::Refusal::Margin(*diag)),
             Self::Placement {
                 why: PlacementError::Door(e),
                 ..
             } => e.refusal(),
-            Self::Trim | Self::Spline => Ok(geom_brep::ladder::Refusal::Limit),
+            Self::Trim | Self::Spline => Ok(geom_core::ladder::Refusal::Limit),
             Self::Normal { why, .. } => why.refusal(),
         }
     }
@@ -5949,14 +5956,14 @@ fn loop_roles(
         }
         (Reading::Side(o), _) => Ok(in_first(o, outer, ring)),
         (Reading::Undecided(_), Reading::Side(r)) => Ok(in_first(r, ring, outer)),
-        // One ranking over both loops' witnesses ([`geom_brep::ladder::Evidence`]):
+        // One ranking over both loops' witnesses ([`geom_core::ladder::Evidence`]):
         // a limit is named, an in-band reading is not (it is about one
         // point), so both of those and an empty one read undecided.
         (Reading::Undecided(o), Reading::Undecided(r)) => Err(match o.kept.then(r.kept).ranked() {
-            geom_brep::ladder::Ranked::Blocked(e) => BooleanError::Containment(e),
-            geom_brep::ladder::Ranked::InBand(_)
-            | geom_brep::ladder::Ranked::Unsettled(_)
-            | geom_brep::ladder::Ranked::Neither => {
+            geom_core::ladder::Ranked::Blocked(e) => BooleanError::Containment(e),
+            geom_core::ladder::Ranked::InBand(_)
+            | geom_core::ladder::Ranked::Unsettled(_)
+            | geom_core::ladder::Ranked::Neither => {
                 BooleanError::from(JoinError::SectionLoopUndecided { face })
             }
         }),
@@ -6207,7 +6214,7 @@ mod holding_rows {
         if let Ok(Err(why)) = held {
             assert_eq!(
                 why.refusal(),
-                Ok(geom_brep::ladder::Refusal::InBand),
+                Ok(geom_core::ladder::Refusal::InBand),
                 "an apex stands in band"
             );
         }
@@ -6252,7 +6259,7 @@ mod holding_rows {
             ),
             "the door's finding: {why:?}"
         );
-        assert_eq!(why.refusal(), Err(geom_brep::ladder::Aborts));
+        assert_eq!(why.refusal(), Err(geom_core::ladder::Aborts));
         let aborted = why.aborted();
         assert!(
             matches!(
@@ -6281,7 +6288,7 @@ mod holding_rows {
         let held = holding_face_normal((&body, Operand::A), Point3::new(0.0, 0.5, half), band);
         assert!(
             matches!(&held, Ok(Err(why @ HoldingUnread::Trim))
-                if why.refusal() == Ok(geom_brep::ladder::Refusal::Limit)),
+                if why.refusal() == Ok(geom_core::ladder::Refusal::Limit)),
             "a face whose trim the door does not read, a limit: {held:?}"
         );
         let block = crate::test_support_fixtures::prism_z::<f64>(
@@ -6301,7 +6308,7 @@ mod holding_rows {
                 Ok(Err(why @ HoldingUnread::Placement {
                     why: PlacementError::OnPlane(_),
                     ..
-                })) if matches!(why.refusal(), Ok(geom_brep::ladder::Refusal::Margin(_)))
+                })) if matches!(why.refusal(), Ok(geom_core::ladder::Refusal::Margin(_)))
             ),
             "a point in band of a face's plane, by its margin: {held:?}"
         );

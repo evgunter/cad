@@ -149,6 +149,7 @@ pub mod boolean;
 pub(crate) mod bound_side;
 pub(crate) mod boxes;
 pub(crate) mod carve;
+mod cell;
 pub mod cell_region;
 pub(crate) mod census;
 pub(crate) mod chain_parity;
@@ -164,6 +165,7 @@ pub mod construction;
 pub mod contact;
 mod contain;
 mod contain_loop;
+pub mod containment;
 pub mod copy_out;
 pub mod cover;
 pub mod entity;
@@ -184,6 +186,8 @@ pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
 pub(crate) mod order_two;
+#[cfg(test)]
+mod polyhedron_by_euler_ops;
 pub(crate) mod region;
 mod rim_wedge;
 pub(crate) mod ruled_region;
@@ -191,6 +195,8 @@ pub mod solid_contain;
 #[cfg(test)]
 pub(crate) mod source_walk;
 pub(crate) mod tied_vertex;
+#[cfg(test)]
+mod tongue_rows;
 pub use tied_vertex::{TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]
@@ -238,6 +244,7 @@ pub(crate) mod one_record;
 pub use one_record::{ClassReading, ClassUnheld, ClassUnread, DihedralAcross, SmoothAcross};
 pub(crate) mod one_region;
 pub mod pcurves;
+pub(crate) mod pieced_arc;
 pub mod pieces;
 pub(crate) mod policy_lane;
 pub mod props;
@@ -287,7 +294,9 @@ pub(crate) mod session_box;
 pub mod shell;
 pub(crate) mod side_reader;
 pub(crate) mod sphere_region;
+pub(crate) mod spiric_arc;
 pub(crate) mod spiric_oval;
+pub(crate) mod spline_arc;
 pub(crate) mod spline_region;
 pub(crate) mod spline_trim;
 pub mod split;
@@ -373,6 +382,27 @@ pub mod test_support {
     use geom_core::Real;
 
     use crate::body::Body;
+
+    /// **Where two edges' interiors meet at one point, by the census's one
+    /// reading of the pair** ([`crate::census::RecordConfirm::edges_meet`]):
+    /// `None` where they meet nowhere, along a run, at more than one
+    /// point, or the reading does not settle.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn edges_meet_at_a_point(
+        body: &Body<f64>,
+        a: crate::EdgeKey,
+        b: crate::EdgeKey,
+        tol: geom_core::Tol,
+    ) -> Option<geom_core::Point3<f64>> {
+        use crate::props::AtRestPolicy;
+        let band = geom_core::Band::linear(tol).ok()?;
+        let confirm =
+            crate::census::RecordConfirm::of(body, band, <f64 as AtRestPolicy>::region_lane());
+        match confirm.edges_meet(a, b).ok()?.meeting {
+            crate::census::EdgesMeeting::Point(met) => Some(met.point),
+            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along(_) => None,
+        }
+    }
 
     /// **How many approximating slots' certificates the finish read, and
     /// how many it derived, since the last call** (O5,
@@ -888,30 +918,16 @@ pub mod test_support {
             .is_some()
     }
 
-    /// `host` holding `cavity` as [`crate::insert_void`] would graft it,
-    /// without the revert's refusal: `cavity`'s every face side reversed
-    /// and no sheet re-paired, so coincident edges on one line land each
-    /// bounding the complement of its own wedge.
-    ///
-    /// # Panics
-    ///
-    /// Where `solid` does not resolve in `host`, or `cavity` holds other
-    /// than one solid.
-    #[must_use]
-    #[allow(clippy::panic)]
-    pub fn grafted_reverted_unrefused<T: geom_brep::ScalarLanes>(
-        host: &Body<T>,
-        solid: crate::SolidKey,
-        cavity: &Body<T>,
-    ) -> Body<T> {
-        let mut out = host.clone();
-        if let Err(e) =
-            crate::boolean::combine::graft_solids_disjoint(&mut out, &[solid], &cavity.reverted())
-        {
-            panic!("the graft refused: {e:?}");
-        }
-        out
-    }
+    pub use crate::boolean::levers::{
+        GraftBridge, JoinedOperands, boolean_join_refusal, boolean_segment_sites,
+        boolean_through_the_join, face_describes, grafted_reverted_unrefused, maximal_faces_gate,
+        no_crossings_certificates, no_crossings_section_report, no_event_section_report,
+        ops_under_test, section_report, section_verdict, take_graft_bridges,
+        with_vertex_pairs_reversed,
+    };
+    pub use crate::splitting::levers::{
+        split_carrier_gate, split_reduce_unfinished, split_through_the_join,
+    };
 
     /// A test's hand-built contact records: each pair of `body`'s cells
     /// as a record citing row 0 of the producing op's coincidences.
@@ -1225,15 +1241,6 @@ pub mod test_support {
         x.0.total_cmp(&y.0).then(x.1.total_cmp(&y.1))
     }
 
-    /// Which bridge a graft ran ([`take_graft_bridges`]).
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum GraftBridge {
-        /// Re-certified every carrier against the destination.
-        Recertify,
-        /// Carried the source's certificates, handles rewritten.
-        RemapKeys,
-    }
-
     /// The cuts every sphere cut-in this thread ran since the last call
     /// made, A's then B's, one entry per cut-in in call order, draining
     /// the record. The output stage closes every cut, so a result holds
@@ -1242,17 +1249,6 @@ pub mod test_support {
         crate::CUT_INS.with(|c| core::mem::take(&mut *c.borrow_mut()))
     }
 
-    /// The bridge of every graft this thread ran since the last call,
-    /// in call order, draining the record.
-    pub fn take_graft_bridges() -> Vec<GraftBridge> {
-        crate::boolean::combine::take_bridges()
-            .into_iter()
-            .map(|b| match b {
-                crate::boolean::combine::BridgeKind::Recertify => GraftBridge::Recertify,
-                crate::boolean::combine::BridgeKind::RemapKeys => GraftBridge::RemapKeys,
-            })
-            .collect()
-    }
     pub use crate::test_support_samples::{arc_end_clear_of_corners, validation_error_samples};
 
     pub use crate::props::{CellReader, CellWalk, walk_cell_faces};
@@ -1264,21 +1260,6 @@ pub mod test_support {
     #[must_use]
     pub fn gate_sign<T: Real>() -> crate::Settle<T> {
         crate::Settle::Sign(crate::validate::PLUS_V_SIGN)
-    }
-
-    /// Runs `f` with every boolean on this thread taking its vertex
-    /// pairs, and each pair's crossing records, in reverse order, and
-    /// returns how many reductions inside [`ops_under_test`] held two
-    /// crossing pairs at one vertex: a row that asserts the same results
-    /// both ways round reads that count to know it was not vacuous.
-    pub fn with_vertex_pairs_reversed<R>(f: impl FnOnce() -> R) -> (R, usize) {
-        crate::boolean::insert::with_vertex_pairs_reversed(f)
-    }
-
-    /// Runs `f` as the ops a row tests, apart from the booleans that
-    /// built their operands ([`with_vertex_pairs_reversed`]).
-    pub fn ops_under_test<R>(f: impl FnOnce() -> R) -> R {
-        crate::boolean::insert::ops_under_test(f)
     }
 
     /// **The measurement door** ([`crate::props::measure_to`]) over every
@@ -1304,156 +1285,6 @@ pub mod test_support {
     }
 
     pub use crate::test_support_volume::{VolumeOracle, assert_volume_relations, volume_relations};
-
-    /// The two operand clones as the boolean's join leaves them, and
-    /// the interior-loop guard's verdict on them.
-    #[derive(Debug)]
-    pub struct JoinedOperands {
-        /// The A operand as the join leaves it.
-        pub a: Body<f64>,
-        /// The B operand as the join leaves it.
-        pub b: Body<f64>,
-        /// The interior-loop guard's verdict, which the pipeline raises
-        /// on the built body after tier validation, and this door does
-        /// not raise.
-        pub interior_loops: Result<(), crate::BooleanError>,
-    }
-
-    /// The boolean pipeline through its join: both operand clones with
-    /// every null edge killed, before the finish
-    /// (`boolean::through_the_join`). `None` where the pipeline answers
-    /// without a join to stop at.
-    ///
-    /// # Errors
-    ///
-    /// The pipeline's refusal on the way to its join.
-    pub fn boolean_through_the_join(
-        op: crate::BooleanOp,
-        a: &Body<f64>,
-        b: &Body<f64>,
-        tol: geom_core::Tol,
-    ) -> Result<Option<JoinedOperands>, crate::BooleanError> {
-        crate::boolean::through_the_join(op, a, b, tol)
-    }
-
-    /// The join's own refusal of `op` under `decls`
-    /// (`boolean::join_refusal`): `None` where the join connects.
-    ///
-    /// # Errors
-    ///
-    /// The reduction's refusal.
-    pub fn boolean_join_refusal(
-        op: crate::BooleanOp,
-        a: &Body<f64>,
-        b: &Body<f64>,
-        tol: geom_core::Tol,
-    ) -> Result<Option<crate::BooleanError>, crate::BooleanError> {
-        crate::boolean::join_refusal(op, a, b, tol)
-    }
-
-    /// The operand's maximal-faces gate (F7) alone, at `tol`'s band —
-    /// for a body below tier 3, which no boolean door takes, so the
-    /// gate's own reading of it stays measurable
-    /// (`boolean::maximal_faces_gate`).
-    ///
-    /// # Errors
-    ///
-    /// The gate's refusal.
-    pub fn maximal_faces_gate(
-        body: &Body<f64>,
-        operand: crate::Operand,
-        tol: geom_core::Tol,
-    ) -> Result<(), crate::BooleanError> {
-        crate::boolean::maximal_faces_gate(body, operand, tol)
-    }
-
-    /// Every segment the join of `op` builds, one-site loops included:
-    /// the pair-record count and each segment's two germ sites
-    /// (`boolean::section_segment_sites`).
-    /// `None` where the reduction registers no pair.
-    ///
-    /// # Errors
-    ///
-    /// The reduction's refusal, or the matcher's.
-    pub fn boolean_segment_sites(
-        op: crate::BooleanOp,
-        a: &crate::AtRestBody<f64>,
-        b: &crate::AtRestBody<f64>,
-        tol: geom_core::Tol,
-    ) -> Result<Option<crate::boolean::SegmentSites>, crate::BooleanError> {
-        crate::boolean::section_segment_sites(op, a, b, tol)
-    }
-
-    /// The direct split run through its join: the scratch body with
-    /// every null edge killed, before the finish
-    /// (`splitting::through_the_join`).
-    ///
-    /// # Errors
-    ///
-    /// The reduction's or the join's refusal.
-    pub fn split_through_the_join<T: geom_core::Decide + crate::props::AtRestPolicy>(
-        operand: &T::Finished,
-        plane: &crate::SplitPlane<T>,
-        tol: geom_core::Tol,
-    ) -> Result<Body<T>, crate::SplitError> {
-        crate::splitting::through_the_join(operand, plane, tol)
-    }
-
-    /// The split's reduction over a closed body tier 3 does not finish
-    /// (`splitting::reduce`, [`crate::split_reduce`] past its
-    /// finished-body gate). For the rows whose pose no finished body
-    /// realizes — a prism with a straight profile corner keeps the edge
-    /// between its coplanar walls a scaffold — and which pin that
-    /// refusal themselves. It reads tier 2 itself: the pipeline past the
-    /// gate holds a null edge unreachable, so a body tier 2 refuses
-    /// panics here, naming its findings.
-    ///
-    /// # Errors
-    ///
-    /// The reduction's refusal.
-    pub fn split_reduce_unfinished<T: geom_core::Decide + crate::props::AtRestPolicy>(
-        body: &Body<T>,
-        plane: &crate::SplitPlane<T>,
-        tol: geom_core::Tol,
-    ) -> Result<crate::SplitReduction<T>, crate::SplitReduceError> {
-        tier_two_clean("split_reduce_unfinished", body);
-        crate::splitting::reduce(body, plane, tol)
-    }
-
-    /// The premise of the doors past the split's finished-body gate:
-    /// `body` passes tier 2.
-    #[allow(clippy::panic)]
-    fn tier_two_clean<T: geom_core::Real>(door: &str, body: &Body<T>) {
-        if let Err(errors) = crate::validate_closed(body) {
-            panic!("{door}: tier 2 refuses the body, outside the door's premise: {errors:?}");
-        }
-    }
-
-    /// The split's carrier gate and vertex sweep over a closed body tier
-    /// 3 does not finish ([`crate::vertex_sides`] past its finished-body
-    /// gate), for the rows whose fixture relabels a face to a kind the
-    /// carrier gate reads, which strands the face's edges below tier 3.
-    /// It reads tier 2 itself, as [`split_reduce_unfinished`] does: a
-    /// body tier 2 refuses panics here, naming its findings.
-    ///
-    /// # Errors
-    ///
-    /// The carrier gate's or the sweep's refusal.
-    #[allow(clippy::type_complexity)]
-    pub fn split_carrier_gate<T: geom_brep::ScalarLanes>(
-        body: &Body<T>,
-        plane: &crate::SplitPlane<T>,
-        tol: geom_core::Tol,
-    ) -> Result<
-        (
-            slotmap::SecondaryMap<crate::VertexKey, crate::PlaneSide>,
-            Vec<crate::VertexKey>,
-        ),
-        crate::SplitReduceError,
-    > {
-        tier_two_clean("split_carrier_gate", body);
-        crate::splitting::carrier_gate_and_sides(body, plane, tol)
-    }
 
     /// **Which decision a Boolean refusal came from**, as the executed-
     /// offer harness keys it (`test_utils::offer`), and whether it is the
@@ -1620,144 +1451,6 @@ pub mod test_support {
         body.arena_counts()
     }
 
-    /// **The section certificate's per-pair report** on the crossings
-    /// path: every in-scope pair of `a` × `b` whose boxes overlap, read
-    /// as the interior-loop guard reads it over the glue door and the
-    /// reduction `op` would run (the glued pairs exempt), as
-    /// `(A face, B face, outcome)`. The outcome is `Ok` with each
-    /// component's witness (`Unbounded`, `Essential(F|G)`, `Out(F|G)`,
-    /// `LoneEvented`) or `Err` with the refusal (`Reach`, `Tangent(..)`,
-    /// `Loop`, `Undecided`, `LoneVertex`, `Unread`), spelled by `Debug`.
-    ///
-    /// # Errors
-    ///
-    /// The reduction's own refusals.
-    pub fn section_report(
-        op: crate::BooleanOp,
-        a: &Body<f64>,
-        b: &Body<f64>,
-        tol: geom_core::Tol,
-    ) -> Result<Vec<(crate::FaceKey, crate::FaceKey, String)>, crate::BooleanError> {
-        Ok(crate::boolean::section_report(op, a, b, tol)?
-            .into_iter()
-            .map(|p| (p.a_face, p.b_face, format!("{:?}", p.verdict)))
-            .collect())
-    }
-
-    /// The no-crossings path's certificates on `a` × `b` — the sphere
-    /// extent scan, then the section pass — as that path runs them over
-    /// `op`'s glue door and reduction, whatever the crossing layer
-    /// found. `Ok` with the number of sphere cut-ins the scan asked for
-    /// and the number of refusals held for the `On` verdict (pairs the
-    /// reduction settled one carrier), which this door does not run.
-    ///
-    /// # Errors
-    ///
-    /// The glue door's and the reduction's refusals, and either
-    /// certificate's.
-    pub fn no_crossings_certificates(
-        op: crate::BooleanOp,
-        a: &Body<f64>,
-        b: &Body<f64>,
-        tol: geom_core::Tol,
-    ) -> Result<(usize, usize), crate::BooleanError> {
-        crate::boolean::no_crossings_certificates(op, a, b, tol)
-    }
-
-    /// **The section pass's per-pair report on the no-crossings path**,
-    /// spelled as [`section_report`]'s: every pair the pass examines,
-    /// read as the pass reads it over `op`'s glue door and reduction,
-    /// as `(A face, B face, outcome)`.
-    ///
-    /// # Errors
-    ///
-    /// The glue door's and the reduction's refusals.
-    pub fn no_crossings_section_report(
-        op: crate::BooleanOp,
-        a: &Body<f64>,
-        b: &Body<f64>,
-        tol: geom_core::Tol,
-    ) -> Result<Vec<(crate::FaceKey, crate::FaceKey, String)>, crate::BooleanError> {
-        Ok(crate::boolean::no_crossings_section_report(op, a, b, tol)?
-            .into_iter()
-            .map(|p| (p.a_face, p.b_face, format!("{:?}", p.verdict)))
-            .collect())
-    }
-
-    /// **The section certificate as if the sweep had found nothing**,
-    /// spelled as [`section_report`]'s: every pair the no-crossings pass
-    /// would examine, no pair exempt and no event. No production path
-    /// reads it; a certificate arm's rows take it to reach the no-event
-    /// decision on a pose the crossing layer would see.
-    ///
-    /// # Errors
-    ///
-    /// The box builder's own errors.
-    pub fn no_event_section_report(
-        a: &Body<f64>,
-        b: &Body<f64>,
-        tol: geom_core::Tol,
-    ) -> Result<Vec<(crate::FaceKey, crate::FaceKey, String)>, crate::BooleanError> {
-        Ok(crate::boolean::no_event_section_report(a, b, tol)?
-            .into_iter()
-            .map(|p| (p.a_face, p.b_face, format!("{:?}", p.verdict)))
-            .collect())
-    }
-
-    /// **The interior-loop guard's reading of two carriers, with no
-    /// faces**: the section certificate's classification through the
-    /// march door, over the reach `ball`, which two cylinders
-    /// read as the operation's region, then its per-pair
-    /// rule with no event, no face describing one sheet and no witness
-    /// placed, spelled by `Debug` as [`section_report`]'s outcomes are.
-    /// A component the rule clears without a face clears here; any other
-    /// refuses undecided.
-    #[must_use]
-    pub fn section_verdict(
-        f: &geom::Surface<f64>,
-        g: &geom::Surface<f64>,
-        ball: geom_brep::ExtentBall<f64>,
-        band: geom_core::Band,
-    ) -> String {
-        use crate::boolean::section_cert::{Sheet, certify_section_pair, classify};
-        let section = classify(
-            f,
-            g,
-            &geom_brep::Reach::Ball(ball),
-            Some(ball),
-            Some(geom_brep::SsiLane::marched()),
-            band,
-        );
-        format!(
-            "{:?}",
-            certify_section_pair(&section, false, band, |_| Sheet::Not, |_, _| [None, None])
-        )
-    }
-
-    /// Does `face` lift to one sheet for the section certificate's W2
-    /// (`boolean::ops::ChartCache::describes` answers `Sheet::One`)?
-    /// The verdict the certificate reads per face; a torn face, or one
-    /// whose walk is unread, answers `false`.
-    pub fn face_describes<T: crate::props::AtRestPolicy>(
-        body: &Body<T>,
-        face: crate::FaceKey,
-        band: geom_core::Band,
-    ) -> bool {
-        let Some(Ok(surface)) = body.face(face).map(|f| f.surface()) else {
-            return false;
-        };
-        matches!(
-            crate::boolean::ChartCache::default().describes(
-                crate::Operand::A,
-                body,
-                face,
-                &surface.clone(),
-                band,
-            ),
-            Ok(crate::boolean::section_cert::Sheet::One)
-        )
-    }
-
     /// **Where `face` holds `p`, as the census confirms it**: the read
     /// that places a `(vertex, face)` record at rest, and that the
     /// boolean's carry asks of a divided face's pieces
@@ -1882,8 +1575,9 @@ pub use cover::{
 pub use geom_brep::rest_locus;
 pub use joint::{Deck, JointElement};
 pub use lineage::{
-    ConeCopies, Division, FaceDivisions, Fate, Lineage, LineageError, LineageKey, LineageRows,
-    Minted, RowDefect, RowRefusal, SourceGeometry, SplitEdgeDivisions, Substitutions,
+    ConeCopies, Division, EdgeCopies, FaceDivisions, Fate, Holders, Lineage, LineageError,
+    LineageKey, LineageRows, Minted, RowDefect, RowRefusal, SectionChords, SourceGeometry,
+    SplitEdgeDivisions, Substitutions, VertexCopies,
 };
 pub use side_reader::{SIDE as SIDE_AT_INFINITY, SetAside, SetAsideWhy};
 pub use solid_contain::{
@@ -2014,6 +1708,10 @@ pub use chord_join::{
     ApexSectionReading, ConicCrossingsCase, JoinError, OrderDecision, SectionEndReading,
     SectionPinMiss, TangentArc,
 };
+pub use containment::{
+    Escalation, LoopContainment, LoopDecision, OffPlane, OffPlaneCause, PointInLoopError,
+    Uncrossable, UncrossableCarrier, point_in_loop,
+};
 pub use face_boxes::{FaceBox, FaceBoxes};
 pub use finish::{
     AssembleError, Assembled, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
@@ -2048,13 +1746,11 @@ pub use shell::{
     ThicknessVerdict, shell, shell_open,
 };
 pub use splitting::{
-    BoundClass, Escalation, FinishDesync, HalfSpaceReading, KnifeEdge, KnifeEdgeSite,
-    LoopContainment, LoopDecision, NullEdgeRecord, OffPlane, OffPlaneCause, PlaneSide,
-    PointInLoopError, Section, SectionEdge, SectionError, SectionGermFault, SectionGermReading,
+    BoundClass, FinishDesync, HalfSpaceReading, KnifeEdge, KnifeEdgeSite, NullEdgeRecord,
+    PlaneSide, Section, SectionEdge, SectionError, SectionGermFault, SectionGermReading,
     SectionPolygon, SectionRegion, SectorReading, SplitError, SplitFinishError, SplitPart,
-    SplitPlane, SplitReduceError, SplitReduction, SplitResult, TangencyReadings, Uncrossable,
-    UncrossableCarrier, classify_neighborhood, plane_section, point_in_loop, split, split_reduce,
-    vertex_sides,
+    SplitPlane, SplitReduceError, SplitReduction, SplitResult, TangencyReadings,
+    classify_neighborhood, plane_section, split, split_reduce, vertex_sides,
 };
 pub use transform::{Isometry, TransformError, transform_rigid};
 pub use unresolved::Unresolved;
@@ -2075,3 +1771,5 @@ mod narrow_faces_rows;
 mod pending_face_rows;
 #[cfg(test)]
 mod revolved_notch_bodies;
+#[cfg(test)]
+mod share_nothing_rows;

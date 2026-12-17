@@ -277,11 +277,11 @@ fn contact_refusals() -> Vec<ContactRefusal> {
     v
 }
 
-pub(crate) fn uncrossable() -> crate::splitting::Uncrossable {
-    crate::splitting::Uncrossable {
+pub(crate) fn uncrossable() -> crate::Uncrossable {
+    crate::Uncrossable {
         r#loop: LoopKey::default(),
         edge: EdgeKey::default(),
-        carrier: crate::splitting::UncrossableCarrier::Spiric,
+        carrier: crate::UncrossableCarrier::Spiric,
     }
 }
 
@@ -290,7 +290,7 @@ pub(crate) fn uncrossable() -> crate::splitting::Uncrossable {
 /// `OffPlane` once per cause.
 fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
     use crate::solid_contain::PointInSolidError as S;
-    use crate::splitting::{OffPlane, OffPlaneCause, PointInLoopError as L};
+    use crate::{OffPlane, OffPlaneCause, PointInLoopError as L};
     let face = FaceKey::default();
     let r#loop = LoopKey::default();
     vec![
@@ -300,8 +300,8 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
         S::ZeroVolumeBody,
         S::Loop(L::Escalated {
             r#loop,
-            decision: crate::splitting::LoopDecision::Boundary,
-            escalation: crate::splitting::Escalation::Margin,
+            decision: crate::LoopDecision::Boundary,
+            escalation: crate::Escalation::Margin,
             diag: diag(),
         }),
         S::Loop(L::RayExhausted { r#loop }),
@@ -381,7 +381,7 @@ pub fn arc_end_clear_of_corners(off_corner: bool) -> ContainError {
 
 fn contain_errors() -> Vec<ContainError> {
     use crate::contain::ContainDecision;
-    use crate::splitting::{Escalation, LoopDecision};
+    use crate::{Escalation, LoopDecision};
     let [value, _, poisoned] = diags();
     let over_wound = Indeterminate {
         margin: MarginDiag::value(-5e-9),
@@ -669,6 +669,32 @@ fn certify_errors() -> Vec<CertifyError> {
             refusal: geom_brep::RowRefusal::Singular,
         },
         CertifyError::WrapOnNonPeriodic,
+        CertifyError::OutsideSessionBox {
+            margin: geom_core::MarginDiag::value(-2.5e3),
+        },
+        CertifyError::SessionBoxUnshown {
+            margin: geom_core::MarginDiag::value(-75.0),
+        },
+        // An edge with no cover, one per cause class: a limit (an
+        // unbounded locus), a stored-data fault, and an end that is not
+        // a finite point.
+        CertifyError::SessionBoxUncovered {
+            why: geom_brep::session_box::EdgeUncoveredCause::Carrier {
+                kind: "line",
+                what: geom::cover::Unknown::Unbounded,
+                unbounded_only: true,
+            },
+        },
+        CertifyError::SessionBoxUncovered {
+            why: geom_brep::session_box::EdgeUncoveredCause::Carrier {
+                kind: "nurbs",
+                what: geom::cover::Unknown::PoisonedNet,
+                unbounded_only: false,
+            },
+        },
+        CertifyError::SessionBoxUncovered {
+            why: geom_brep::session_box::EdgeUncoveredCause::Ends,
+        },
         // Both zero-span stories: a length a smaller tolerance decides,
         // and a span of no length, which none does.
         CertifyError::IntervalNotForward {
@@ -2253,8 +2279,8 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     }
     // Every `what` the backstop raises, on the pair kind its arm raises
     // it on (`Undecided` is their one source).
-    let carried = crate::splitting::LoopDecision::ALL
-        .map(|decision| Undecided::WitnessTooClose(Some(decision)));
+    let carried =
+        crate::LoopDecision::ALL.map(|decision| Undecided::WitnessTooClose(Some(decision)));
     // Every touch reason the backstop waits on, each edge-tangent reason
     // its own (`Undecided::iter` yields one touch, the default).
     let touches = touch_reasons()
@@ -2451,16 +2477,17 @@ pub(crate) fn nested_coverage_gaps() -> Vec<String> {
         "PointInSolidError",
         &carried,
     ));
-    let loops: Vec<crate::splitting::PointInLoopError> = carried
+    let loops: Vec<crate::PointInLoopError> = carried
         .into_iter()
         .filter_map(|e| match e {
             crate::solid_contain::PointInSolidError::Loop(e) => Some(e),
             _ => None,
         })
         .collect();
-    out.extend(
-        gaps::<_, crate::splitting::containment::PointInLoopErrorKind>("PointInLoopError", &loops),
-    );
+    out.extend(gaps::<_, crate::containment::PointInLoopErrorKind>(
+        "PointInLoopError",
+        &loops,
+    ));
     out.extend(gaps::<_, CertifyErrorKind>(
         "CertifyError",
         &certify_errors(),

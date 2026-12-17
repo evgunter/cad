@@ -451,6 +451,8 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
 
 /// The reader's third stage alone: limb 2's enclosure on the carrier
 /// locus, decided.
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader: the rows reading limb 2 alone
+// at the reader's bound
 fn enclosure<T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     c: &Curve3<T>,
     p: (T, T),

@@ -334,11 +334,18 @@ fn moved(p: Point3<f64>, d: Vec3<f64>) -> Point3<f64> {
 /// at each operand before anything is combined, so its controls round at
 /// their distance from the operand's origin: a plane × cylinder circle,
 /// ellipse and ruling certify at the gate's finest band at the origin
-/// and moved 1 km along every axis (where a net enclosed in world
-/// coordinates bounded about 1e-12 m and escalated).
+/// and moved 999 m along every axis, where each stands within the
+/// session box by half a metre (and where a net enclosed in world
+/// coordinates bounded about 1e-12 m and escalated). Moved 1 km, each
+/// reaches half a metre past the box, and certification refuses it
+/// there, by the box, before limb 2 reads anything.
 #[test]
-fn a_part_moved_a_kilometre_reads_as_at_the_origin() {
-    for d in [Vec3::new(0.0, 0.0, 0.0), Vec3::new(1000.0, -1000.0, 1000.0)] {
+fn a_part_moved_to_the_boxs_edge_reads_as_at_the_origin() {
+    for d in [
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(999.0, -999.0, 999.0),
+        Vec3::new(1000.0, -1000.0, 1000.0),
+    ] {
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(moved(Point3::origin(), d), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
@@ -387,7 +394,15 @@ fn a_part_moved_a_kilometre_reads_as_at_the_origin() {
         ];
         for (name, a, b, carrier, span) in rows {
             let got = certify(a, b, carrier, span, fine_band());
-            assert!(got.is_ok(), "{name} moved by {d:?}: {got:?}");
+            let past = d.x == 1000.0;
+            assert!(
+                if past {
+                    matches!(got, Err(CertifyError::OutsideSessionBox { .. }))
+                } else {
+                    got.is_ok()
+                },
+                "{name} moved by {d:?}: {got:?}"
+            );
         }
     }
 }

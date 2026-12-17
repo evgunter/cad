@@ -531,13 +531,11 @@ pub enum ShellError<T: Real> {
         /// The operand face whose moved wall holds the second; `face`
         /// itself when one wall folds through itself.
         other: FaceKey,
-        /// The two points, each as a `(u, v)` of its moved face's
-        /// stored chart.
-        stations: [(f64, f64); 2],
-        /// How far apart the two points are at most, in meters: the
-        /// upper end of the separation the verifier decided not strictly
-        /// positive at the self-intersection site.
-        distance: f64,
+        /// The witness, its charts the moved faces': two points of
+        /// pieces that do not meet decided coincident, or a path of one
+        /// wall shown to pass through the other
+        /// ([`crate::clearance::Crossing`]).
+        crossing: crate::clearance::Crossing,
     },
     /// **The cavity's self-intersection question refused**: the engine
     /// could not certify the moved clone embedded, so it is not
@@ -880,8 +878,18 @@ fn cavity_refusal_said(
     use crate::clearance::EngineRefusal as R;
     match refusal {
         R::Sliver { .. } => "a separation sits wholly inside the ambiguity band".into(),
+        R::BandGap { .. } => {
+            "two walls that share nothing may stand within the ambiguity band's width: \
+             the least their distance can be is inside it"
+                .into()
+        }
         R::Budget { .. } => {
             "the search spent its budget with pairs of walls still undecided".into()
+        }
+        R::BracketBudget { .. } => {
+            "two walls that share nothing may stand within the ambiguity band's width, \
+             undecided when the search for their distance spent its budget"
+                .into()
         }
         R::Unsupported { carrier, .. } => {
             format!("a wall is {carrier}, which the certificate does not read").into()
@@ -920,9 +928,11 @@ fn cavity_refusal_ending(
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
-        R::Sliver { .. } | R::Budget { .. } | R::WitnessUnverified { .. } => {
-            format!("Recourse: {WALL_OR_GEOMETRY}").into()
-        }
+        R::Sliver { .. }
+        | R::BandGap { .. }
+        | R::BracketBudget { .. }
+        | R::Budget { .. }
+        | R::WitnessUnverified { .. } => format!("Recourse: {WALL_OR_GEOMETRY}").into(),
         R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
             NOT_YET_ENDING.into()
         }
@@ -1563,6 +1573,8 @@ pub struct ShellRetired {
 /// rights cannot form the call — there is no arm and no refusal — and
 /// the recourse is not a weaker shell but the ordinary one, built at a
 /// certifying scalar.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: the bound of the door the shell
+// calls (shell_open_at); reads no bracket
 pub fn shell<F: crate::FinishedBody>(
     body: &F,
     thickness: F::Scalar,
@@ -1595,6 +1607,8 @@ where
 /// must resolve, be named once, leave a nonempty and connected
 /// remainder) and the rim surgery's own refusal.
 /// The certification bound is [`shell`]'s, for [`shell`]'s reason.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: the bound of the door the shell
+// calls (shell_open_at); reads no bracket
 pub fn shell_open<F: crate::FinishedBody>(
     body: &F,
     thickness: F::Scalar,
@@ -1609,6 +1623,8 @@ where
 
 /// [`shell_open`] at its scalar: the body of the door
 /// ([`crate::ShellDoor`] holds it).
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: the shell door at the certified
+// lanes' bound
 pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     operand: &T::Finished,
     thickness: T,
@@ -2893,6 +2909,7 @@ fn band_seam<T: Decide>(
     // Both sides wind once, an identity: any side not winding answers
     // `false`, whatever the other read ([`climb`], [`Answering::Any`]); a
     // side read in band is kept, refusing only where the other winds.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let unwound = climb(Answering::Any, sides, |side| {
         let mut points = oriented_points(body, side);
         let Some(&first) = points.first() else {
@@ -2949,6 +2966,7 @@ fn winds_once<T: Decide>(
     let mut winding = T::zero();
     for pair in points.windows(2) {
         let (sin, cos) = (chart.u_of(pair[1]) - chart.u_of(pair[0])).sin_cos();
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         winding = winding + sin.atan2(cos);
     }
     // Once round is `±τ` and a cycle that comes back is `0`: the
@@ -3018,6 +3036,7 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
     // Any cycle winding once wraps the period, whatever another read
     // ([`climb`], [`Answering::Any`]); a cycle read in band is kept,
     // refusing only where no cycle winds.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     climb(Answering::Any, &cycles, |points| {
         Rung::of_reading(winds_once(&chart, points, band).map(|winds| winds.then_some(())))
     })
@@ -4176,6 +4195,7 @@ fn chart_read<T: Decide>(
                 // The step from the previous point, brought into (−π, π].
                 Some(&prev) => {
                     let (sin, cos) = (raw - prev).sin_cos();
+                    // atan2: turn — the angle between two directions, atan2(cross, dot)
                     prev + sin.atan2(cos)
                 }
                 None => raw,
@@ -4601,6 +4621,8 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// tier 3's local battery is run over it here ([`crate::geometric`]). A
 /// cavity the battery refuses is [`ShellError::NotValid`] with its
 /// findings: the assembled body holds these faces and would not finish.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: asks the clearance verdict door of
+// the moved clone; the bound is the door's own and reads no bracket
 fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     cavity: &Body<T>,
     scope: &mut crate::offset_together::Scope,
@@ -4608,7 +4630,7 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    use crate::clearance::{Budgets, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
     match CavityGate::at::<T>() {
         CavityGate::Asks => {}
         CavityGate::WaitsOnTheEngineRows => return Ok(()),
@@ -4624,16 +4646,12 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
         scope.re_scope(cavity, &[solid]);
         match embedded(&geometric, scope.faces_in_scope(), band, budgets).verdict {
             Embedding::Embedded => {}
-            Embedding::Crosses(Crossing {
-                faces: (face, other),
-                stations,
-                distance,
-            }) => {
+            Embedding::Crosses(crossing) => {
+                let (face, other) = crossing.faces();
                 return Err(ShellError::CavityCrosses {
                     face,
                     other,
-                    stations,
-                    distance,
+                    crossing,
                 });
             }
             Embedding::Refused(refusal) => {
@@ -4812,6 +4830,7 @@ fn edge_box_in<T: Decide>(
     frame: &InPlane<T>,
 ) -> Vec<(T, T)> {
     use crate::cover::EdgeUncovered;
+    // cover-reader: refuses — each edge's cover box in the face's plane builds the wall-clearance footprint: a bigger footprint sends a clearing pair to the wall reading, which refuses
     match crate::cover::edge_cover_linked(body, edge) {
         Ok(cover) => cover_box_in(&cover, frame).to_vec(),
         Err(EdgeUncovered::Scaffold) => Vec::new(),
@@ -5069,6 +5088,7 @@ fn walls_cross<T: Decide>(
     // names it): Positive is a crossing; Zero, a touch away from every
     // joint, is a contact and refuses too. A piece read in band refuses
     // only where no other piece crosses.
+    // any-climb: pin — a_piece_crossing_answers_past_a_piece_in_band
     climb(Answering::Any, pieces, |(lo, hi)| {
         let overlap = hi - lo;
         Rung::decide(
@@ -5442,6 +5462,7 @@ fn moved_walls<T: Decide>(
                 // The edge's cover (`boolean::crate::cover::edge_cover_linked`):
                 // `None` for null scaffolding, a chord the wall's own
                 // vertices below hold.
+                // cover-reader: prunes — each wall's box from its edges' covers: walls whose boxes are apart are never read for a crossing; a bigger box costs that reading and lengthens its lever
                 let cover = match crate::cover::edge_cover_linked(cavity, edge) {
                     Err(crate::cover::EdgeUncovered::Scaffold) => None,
                     other => Some(other),
@@ -6800,7 +6821,7 @@ mod tests {
     #[test]
     fn a_torn_operand_is_refused_at_the_gate_naming_the_record() {
         let tol = Tol::witness();
-        let mut body = crate::splitting::reassembly::quad_prism(
+        let mut body = crate::test_support_fixtures::quad_prism(
             &crate::test_support_fixtures::UNIT_SQUARE,
             1.0,
             tol,
@@ -6833,7 +6854,7 @@ mod tests {
     #[test]
     fn face_neighbours_panics_on_a_loop_its_face_does_not_list() {
         let tol = Tol::witness();
-        let mut body = crate::splitting::reassembly::quad_prism(
+        let mut body = crate::test_support_fixtures::quad_prism(
             &crate::test_support_fixtures::UNIT_SQUARE,
             1.0,
             tol,

@@ -119,6 +119,7 @@ use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 use geom_brep::curve_pair::on_surface::{Charted, SurfaceCurve};
 
 use crate::body::Body;
+use crate::containment::ConicRows;
 use crate::entity::FaceKey;
 use crate::ray_walk::{self, RayFault, SegmentRows};
 use crate::region::{
@@ -126,7 +127,6 @@ use crate::region::{
     circle_edge_hit, in_band, spline_edge_hit, targets,
 };
 use crate::solid_contain::PointInSolidError;
-use crate::splitting::containment::ConicRows;
 use crate::validate::decide;
 
 /// A conic edge's boundary reading's rows (module docs).
@@ -378,6 +378,7 @@ pub(crate) fn ruled_face_region<T: Decide>(
     let Some(edges) = region::boundary(body, face, ruled)? else {
         return Ok(None);
     };
+    // cover-reader: two-sided — each boundary edge's cover bounds a ruled face's scale, the lever of its crossing sines: every Zero abandons the path, and a decided sine places a crossing, so a bigger cover places crossings the true scale reads in band, a smaller one abandons paths it decides
     let covers: Vec<_> = edges
         .iter()
         .map(|e| crate::cover::edge_cover(body, e.edge))
@@ -458,6 +459,8 @@ impl<T: Decide> RuledFaceRegion<T> {
             }
         };
         if at_apex {
+            // question-mark: premise — `apex_generator` builds the generator `read_leg` reads (a
+            // reader `ray_walk::walk` reads through its parameter).
             return ray_walk::walk(
                 targets(&self.edges),
                 |target| region::read_leg(self, &self.apex_generator(target, band)?, band),

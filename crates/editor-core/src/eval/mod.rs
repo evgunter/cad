@@ -3932,6 +3932,8 @@ impl CancelToken {
 /// owns it — so the modules below this one (`parts`) name the
 /// requirement rather than restate it, and the compound `Bounds` bound
 /// stays inside the seam the 2026-07-29 Bounds scope rule ratified.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam's
+// scalar, confined to eval/{mod,parts}.rs by its doc (evalscalar-allowlist.sh)
 pub trait EvalScalar:
     Decide
     + ContentBits
@@ -3947,6 +3949,8 @@ pub trait EvalScalar:
 {
 }
 
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: EvalScalar's blanket impl, the
+// declaration's bound set spelled once
 impl<T> EvalScalar for T where
     T: Decide
         + ContentBits
@@ -4108,6 +4112,7 @@ pub(crate) mod leaf {
     /// The reads themselves, at whatever scalar the lane ran — `project`
     /// takes the lane scalar down to the numeric channel, which is where
     /// every number a consumer sees is quoted from.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam
     fn read_leaf<T: EvalScalar + geom_core::CertifiedEnclosure>(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         ev: &Evaluation<T>,
@@ -4727,6 +4732,7 @@ where
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
+        // atan2: user — an angle the user states or reads
         let angle = geom_core::Real::atan2(y, x);
         Self {
             value: T::solve_atan2(y.value, x.value),
@@ -6288,6 +6294,7 @@ pub(crate) fn read_at<P>(
 }
 
 /// The all-nodes ToleranceConflict refusal (spec D4 door).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam
 fn refuse_tolerance_conflict<T>(
     doc: &Doc<ProfileProgram>,
     sched: schedule::Schedule,
@@ -6313,6 +6320,7 @@ where
 /// widened axis. Loud on every node rather than narrowed to the
 /// nominals — an `f64` run that silently ignored its box would report
 /// the nominal build's answer for a question about a box.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam
 fn refuse_param_box<T>(
     doc: &Doc<ProfileProgram>,
     sched: schedule::Schedule,
@@ -6336,6 +6344,7 @@ where
 /// carries no tangent channel. Loud on every node for the
 /// [`refuse_param_box`] reason — an evaluation that silently dropped
 /// its seed would report a build's answer for a sensitivity question.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam
 fn refuse_seed<T>(
     doc: &Doc<ProfileProgram>,
     sched: schedule::Schedule,
@@ -6357,6 +6366,7 @@ where
 /// A TOTAL evaluation in which every live node fails typed with the
 /// same document-level cause, and the appearance store resolves against
 /// all-failed states (typed losses, nothing silent).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam
 fn refuse_every_node<T>(
     doc: &Doc<ProfileProgram>,
     sched: schedule::Schedule,

@@ -162,6 +162,7 @@ enum SpanRead {
 /// the level's divides by the squared semi-axes, and read as the length
 /// it stands for fits the headroom within the rounding reach ([`Level`]).
 fn local_taylor<T: Decide>(jet: [T; 4], top: T, w: T) -> Taylor<T> {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     Taylor::over(jet.map(Rounded::exact), top, w)
 }
 
@@ -414,6 +415,7 @@ impl<T: Decide> Window<'_, T> {
     /// scale; the sums and products of these non-negative terms are read
     /// as they are.
     fn along_b(&self, m: T, w: T, foot: &geom::Foot<'_, T>) -> T {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let eps = T::from_f64(f64::EPSILON);
         let (_, va) = self.a.jet_at(m);
         let (_, vb) = self.span_b.carrier().ders1(foot.seed());

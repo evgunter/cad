@@ -1457,6 +1457,8 @@ impl<T: topo::AtRestPolicy + Decide> Subject<'_, T> {
 /// and disagreed is a FINDING, not an error. [`ChecksError::Canceled`]
 /// once `stop`'s token cancels the coincidence door, which `stop` holds
 /// to its member budget.
+// bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
+// doors reading at_rest::LocalizeLane
 pub fn run_checks<
     P: crate::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
@@ -1511,6 +1513,8 @@ pub fn run_checks<
 /// have answered, so their refusals still come first; and
 /// [`ChecksError::Canceled`] once `stop`'s token cancels the
 /// coincidence door.
+// bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
+// doors reading at_rest::LocalizeLane
 pub fn run_checks_on<
     P: crate::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
@@ -1542,6 +1546,8 @@ pub fn run_checks_on<
 /// # Errors
 ///
 /// As [`run_checks_on`].
+// bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
+// doors reading at_rest::LocalizeLane
 pub fn run_checks_at_rest_on<
     P: crate::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
@@ -1957,6 +1963,8 @@ fn door_findings<P: crate::ProfilePayload>(
 /// The connectedness resident's own pass (I1(0b)) — [`run_checks`]'s
 /// body before the registry grew a second resident, moved out
 /// unchanged so each resident is independently `Off`-able.
+// bounds: checks — 2026-08-29, the advisory-check registry: connectedness, the check the registry's
+// doors run
 fn connectedness<P: crate::ProfilePayload, T: Decide + CertifiedBounds + topo::CertifiedPolicy>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,

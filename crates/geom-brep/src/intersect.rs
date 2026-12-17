@@ -817,12 +817,12 @@ impl SectionError {
         // Read off the ladder's standing ([`Self::refusal`]), the one
         // place the escalation set is spelled: its margin.
         match self.refusal() {
-            Ok(crate::ladder::Refusal::Margin(diag)) => Some(diag),
+            Ok(geom_core::ladder::Refusal::Margin(diag)) => Some(diag),
             _ => None,
         }
     }
 
-    /// **What this refusal is to a ladder** ([`crate::ladder::Refusal`]),
+    /// **What this refusal is to a ladder** ([`geom_core::ladder::Refusal`]),
     /// per cause and exhaustive, so a cause added here states its
     /// standing before it compiles: an escalation by its margin, a
     /// reading the band may part in band, an arm not built (or not built
@@ -840,10 +840,10 @@ impl SectionError {
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a caller's defect, an invalid
+    /// [`geom_core::ladder::Aborts`] for a caller's defect, an invalid
     /// operand, a constructor's disagreement or a mixed cause.
-    pub const fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
-        use crate::ladder::{Aborts, Refusal};
+    pub const fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated(diag)
             | Self::ApexStandOff(diag)
@@ -2404,6 +2404,7 @@ impl<T: Real> ApexFan<T> {
     /// The azimuth of `n`'s part square to the axis: the ruling there
     /// reads `g·n` greatest round the fan.
     fn azimuth(&self, n: Vec3<T>) -> T {
+        // atan2: harmonic — a harmonic's phase, read once
         self.v.dot(n).atan2(self.u.dot(n))
     }
 
@@ -3155,6 +3156,7 @@ fn pair_bound<T: geom_core::spline::SpanLocate>(
     let lean = T::from_f64(2.0) * s * size / (sin_a * rho.max(floor));
     let offset = T::from_f64(2.0) * size / (sigma_sq.sqrt() + (sigma_sq - lean).max(zero).sqrt());
     // The seam's tilt `τ/u` (step 5): `6` where `width ≥ 16u`, else whole.
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let tau = (seam_width - T::from_f64(8.0 * f64::EPSILON))
         .select_le_zero(T::from_f64(2.0 / f64::EPSILON), T::from_f64(6.0));
     let turn = (T::from_f64(4.0) * cos_a + T::from_f64(5.0) * sin_a + T::from_f64(6.0) * s * sin_a)
@@ -3162,6 +3164,7 @@ fn pair_bound<T: geom_core::spline::SpanLocate>(
         + (T::from_f64(6.0) + tau) * sin_a / s
         + (T::from_f64(12.0) + tau) * sin_a
         + T::from_f64(4.0);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let azimuth = Margin::levered(T::from_f64(0.5 * f64::EPSILON) * turn, generator).value();
     Margin::of(far.min(start + offset) + azimuth)
 }
@@ -3905,6 +3908,7 @@ fn coaxial_cone_torus<T: Decide>(
                 Sign::Positive
             ))
         };
+        // question-mark: not-a-search — the reach on each nappe; the section needs both.
         match decide("kot_reach", Margin::of(reach), band).map_err(SectionError::Escalated)? {
             Sign::Positive => {
                 let root = (reach * (r + d)).sqrt();
@@ -4371,7 +4375,7 @@ mod apex_fan_rows {
 #[allow(clippy::expect_used)]
 mod section_error_standing_rows {
     use super::*;
-    use crate::ladder::{Aborts, Refusal};
+    use geom_core::ladder::{Aborts, Refusal};
 
     /// **Each section refusal stands by its cause**
     /// ([`SectionError::refusal`]): an escalation by its margin, a

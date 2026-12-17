@@ -167,7 +167,7 @@ const DOORS: &[&Door] = &[
 /// The names under no door's prefix, or under another door's, with the
 /// door that decides each.
 const EXCEPTIONS: &[(&str, &Door)] = &[
-    // A unit test's lever in `splitting::containment`'s own tests
+    // A unit test's lever in `containment`'s own tests
     // (`2f5ace802a`), named without the fixture prefix.
     ("containment_test_gap", &UNIT_TEST),
     // `order_two`'s own tests' site, handed to `depth_within`.
@@ -213,8 +213,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("sector_apex_tilt_straddle", &BOOLEAN),
     ("sector_apex_window", &BOOLEAN),
     ("sector_apex_window_straddle", &BOOLEAN),
-    ("session_box_point", &BOOLEAN),
-    ("session_box_reach", &BOOLEAN),
     ("spline_pair_shared_corner", &BOOLEAN),
     // Whether a crossing or meeting a spline edge or face found lies on
     // the face (`boolean::reduce`, SCALAR's `113470b685`), the boolean's
@@ -439,8 +437,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SECTOR_APEX_TILT_STRADDLE"),
     NameCarrier::Const("SECTOR_APEX_WINDOW"),
     NameCarrier::Const("SECTOR_APEX_WINDOW_STRADDLE"),
-    NameCarrier::Const("SESSION_BOX_POINT"),
-    NameCarrier::Const("SESSION_BOX_REACH"),
     NameCarrier::Const("CELL_REGION_SINGULAR"),
     NameCarrier::Const("SELF_INTERSECTION_SPAN"),
     NameCarrier::Const("SPAN_ORDER_CHARGED"),
@@ -531,7 +527,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("ahead_of"),
     NameCarrier::Call("on_the_sheet"),
     NameCarrier::Call("enclosure_sign_as"),
-    NameCarrier::Call("past_as"),
     NameCarrier::Const("PLANE_END_TANGENCY"),
     NameCarrier::Const("RIDER_CLOSED_DISC"),
     NameCarrier::Const("SELF_INTERSECTION_PENCIL"),
@@ -819,6 +814,7 @@ const INDIRECT: &[(&str, &str)] = &[
         "chord_join/torus_chord_rows.rs: a_chord_on_an_oval_is_an_arc_on_its_own_parameter: FaceKey::default()",
         CARRIER_CALL,
     ),
+    ("clearance.rs: read: self.predicate", CLOSED_TYPE),
     ("clearance.rs: pair: bound.predicate()", CLOSED_TYPE),
     (
         "clearance.rs: reading: self.as_bound().predicate()",
@@ -1019,18 +1015,18 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("side_reader.rs: aimed_ray: body", CARRIER_CALL),
     (
-        "splitting/containment.rs: old_span_rule: rows.rows().turn()",
+        "containment.rs: old_span_rule: rows.rows().turn()",
         ROW_FIELD,
     ),
     (
-        "splitting/containment.rs: read_identity#1(data.iter().map(|&(name, m, _)| (name, m)))",
+        "containment.rs: read_identity#1(data.iter().map(|&(name, m, _)| (name, m)))",
         IDENTITY,
     ),
     (
-        "splitting/containment.rs: the_span_rule_tags_an_over_wound_margin_and_a_straddle: ",
+        "containment.rs: the_span_rule_tags_an_over_wound_margin_and_a_straddle: ",
         ACCESSOR_LIKE_A_DOOR,
     ),
-    ("splitting/containment.rs: walk_schedule: arm_row", FORWARDS),
+    ("containment.rs: walk_schedule: arm_row", FORWARDS),
     ("splitting/order.rs: lex_cmp_as: name", FORWARDS),
     (
         "splitting/order.rs: one_ulp_apart_orders_strictly: &p",
@@ -1040,24 +1036,15 @@ const INDIRECT: &[(&str, &str)] = &[
         "splitting/order.rs: sort_indices_by_point: &points[b]",
         CARRIER_CALL,
     ),
-    ("splitting/pieced_arc.rs: contact: rows.end()", ROW_FIELD),
-    (
-        "splitting/pieced_arc.rs: pieces_contact: rows.clear()",
-        ROW_FIELD,
-    ),
-    (
-        "splitting/pieced_arc.rs: pieces_contact: rows.leaf()",
-        ROW_FIELD,
-    ),
-    (
-        "splitting/pieced_arc.rs: pieces_contact: rows.on()",
-        ROW_FIELD,
-    ),
+    ("pieced_arc.rs: contact: rows.end()", ROW_FIELD),
+    ("pieced_arc.rs: pieces_contact: rows.clear()", ROW_FIELD),
+    ("pieced_arc.rs: pieces_contact: rows.leaf()", ROW_FIELD),
+    ("pieced_arc.rs: pieces_contact: rows.on()", ROW_FIELD),
     (
         "splitting/section_loops.rs: outlines_disjoint: body",
         CARRIER_CALL,
     ),
-    ("splitting/spline_arc.rs: all_as: row", FORWARDS),
+    ("spline_arc.rs: all_as: row", FORWARDS),
     (
         "sector_shape.rs: apex_extrema_inside: (SECTOR_APEX_TILT, SECTOR_APEX_TILT_STRADDLE)",
         ROW_AND_STRADDLE,
@@ -1154,7 +1141,6 @@ const INDIRECT: &[(&str, &str)] = &[
         "revolved_notch_bodies/rows.rs: the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses: ",
         SAME_NAMED_SINE,
     ),
-    ("session_box.rs: past_as: name", FORWARDS),
     ("solid_contain.rs: ahead_of: site", FORWARDS),
     ("torus_region.rs: on_the_sheet: row", FORWARDS),
     ("validate.rs: decide: (a, b)", NOT_FIRST),

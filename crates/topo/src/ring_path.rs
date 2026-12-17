@@ -90,7 +90,7 @@
 //! another.
 
 use geom::Conic;
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Lever, Margin, Point3, Real, Sign, Vec3};
 use geom_core::{UnitVec3, UnitVec3Error};
 
@@ -274,6 +274,7 @@ impl<T: Decide> Quadric<T> {
                     return Ok(Vec::new());
                 }
                 let arc = CircleArc {
+                    // atan2: turn — the angle between two directions, atan2(cross, dot)
                     circle: geom::Circle::new(great_circle(centre, axis, a), size),
                     span: (T::zero(), sine.atan2(a.dot(b))),
                 };
@@ -593,6 +594,7 @@ fn parallel<T: Decide>(
         },
     })?;
     let w = to - centre;
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     let phi = w.dot(axis.cross(u)).atan2(w.dot(u));
     // The way round is a raw pick: either is a path between the same
     // ends, and the parity is the same on every path.
@@ -1660,6 +1662,9 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     let roots = match plane_roots(&p, &sec.plane, arrival, band) {
                         Ok(PlaneMeet::Meets(roots)) => roots,
                         Ok(PlaneMeet::Along) => {
+                            // question-mark: premise — `misses_in_plane` is read only where
+                            // `plane_roots` found the planes grazing (its apart arm answers past a
+                            // plane meeting in band, with no `?`).
                             if let LoopArc::Conic(conic) = arc
                                 && !arrival
                                 && misses_in_plane(&p, conic, slack, band)?
@@ -1848,6 +1853,8 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     // Either end decided on the plane lets the miss answer
                     // without the other end, so the miss is read before
                     // either end's refusal; past it, both ends are needed.
+                    // question-mark: premise — `segment_misses` is read on an end already decided
+                    // on the plane; an arm that reads a segment's two ends reads them together.
                     if [s0, s1].contains(&Ok(Sign::Zero))
                         && let LoopArc::Conic(conic) = arc
                         && segment_misses((from, to), conic, slack, band)?
@@ -1856,6 +1863,8 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     }
                     let (s0, s1) = (s0?, s1?);
                     if s0 == Sign::Zero && s1 == Sign::Zero {
+                        // question-mark: premise — the lead's length is read on an end already
+                        // decided on the plane.
                         let point =
                             decide_m("split_ring_path_lead_point", Margin::of((to - from).norm()))?
                                 == Sign::Zero;
@@ -1985,6 +1994,7 @@ fn pairs_parity<'a, P, A>(
         .enumerate()
         .flat_map(|piece| arcs.iter().enumerate().map(move |arc| (piece, arc)));
     let mut odd = false;
+    // any-climb: pin — a_pair_that_says_nothing_answers_past_a_pair_in_band
     let climbed = climb(Answering::Any, pairs, |((i, piece), (j, arc))| {
         match pair(piece, arc, i == last && arrives_on == Some(j)) {
             Ok(None) => Rung::Answers(()),
@@ -2120,6 +2130,7 @@ fn spline_crossings<T: geom::StoresFoot>(
         // tried reaches this reading against a circle piece with a lever
         // that decides apart (`crossing_reach_rows`' module doc).
         let (t0, t1) = params;
+        // cover-reader: two-sided — an arc piece's reach from a meeting, read from below, levers the crossing's sine, which counts a crossing only on Positive: a circle arc's cover is exact, so a looser cover could only lengthen the arm and read a crossing sooner
         let length = crate::cover::piece_reach_bounds(
             &curve,
             params,
@@ -2261,6 +2272,7 @@ fn resolution<T: Real>(points: &[Point3<T>]) -> T {
     let far = points
         .iter()
         .fold(T::zero(), |m, &x| m.max((x - at).norm()));
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     far * T::from_f64(4.0 * f64::EPSILON)
 }
 
@@ -2298,6 +2310,7 @@ fn path_resolution<T: Decide>(path: &Path<T>, arcs: &[LoopArc<T>]) -> T {
     }
     let carriers = arcs.iter().filter_map(|arc| match arc {
         LoopArc::Conic(c) => {
+            // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
             geom_brep::carrier_resolution::resolution(&c.carrier, c.span.0, c.span.1)
         }
         _ => None,

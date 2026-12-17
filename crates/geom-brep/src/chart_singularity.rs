@@ -76,9 +76,9 @@ use geom_core::predicate::Band;
 use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, SizedPass, Vec3};
 
 use crate::curve_pair::{GapMeter, Span, SpanEnd};
-use crate::ladder::{Answering, Climb, Refusal, Rung, climb};
 use crate::props::{LoopEdge, PoleLeft, sphere_pole_left};
 use crate::recourse::{ReadAt, RefusedArm, RefusedSide, SizedDecision};
+use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
 
 /// **Whether a chart singularity lies on a face's boundary**, a sized
 /// decision: the distance from the point to a vertex or an edge of the
@@ -992,6 +992,7 @@ impl<'a, T: Decide> Sides<'a, T> {
         let face_is_left = crate::PolygonOrientation::of_face(sense).interior_is_left();
         // A loop whose side does not read (a side or a walk: `left_holds`
         // reads nothing else) is ranked as its reading states.
+        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
         let outside = climb(Answering::Any, bounding, |l| {
             match self.left_holds(l, singularity, x) {
                 Ok(left) if left != face_is_left => Rung::Answers(()),
@@ -1557,6 +1558,7 @@ fn sum_walk<T: Decide>(
     // roundoff, `geom_core::UNIT_ROUNDOFF`).
     // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound (a rounding
     //   pad): a summation's rounding factor, from the count of its terms
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let rounding = T::from_f64(2.0 * (m as f64 + 8.0) * geom_core::UNIT_ROUNDOFF) * magnitude;
     let error = errors.iter().fold(rounding, |a, &e| a + e);
     Some(WalkSum {
@@ -1715,7 +1717,7 @@ mod refusal_rows {
     use geom_core::{Band, Indeterminate, MarginDiag};
 
     use super::{SideUnread, Unread};
-    use crate::ladder::{Answering, Climb, Refusal, climb};
+    use geom_core::ladder::{Answering, Climb, Refusal, climb};
 
     fn cause(margin: MarginDiag) -> Indeterminate {
         Indeterminate {

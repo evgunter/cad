@@ -1224,13 +1224,17 @@ fn chain_read<R>(r: &Mat3<f64>, coords: &[Coord<R>]) -> Option<[f64; 3]> {
 pub fn chain_turns(r: &Mat3<f64>) -> [f64; 3] {
     // Column k is `r·e_k`, so the entry at row i, column k is `r.ck[i]`.
     let cos_beta = libm::hypot(r.c0.x, r.c0.y);
+    // atan2: user — an angle the user states or reads
     let beta = geom_core::Real::atan2(-r.c0.z, cos_beta);
+    // bare-rounding: pose — a pose read at rounding's zero, owed a decision at the band.
     let (alpha, gamma) = if cos_beta > f64::EPSILON.sqrt() {
+        // atan2: user — an angle the user states or reads
         (
             geom_core::Real::atan2(r.c1.z, r.c2.z),
             geom_core::Real::atan2(r.c0.y, r.c0.x),
         )
     } else {
+        // atan2: user — an angle the user states or reads
         (geom_core::Real::atan2(-r.c2.y, r.c1.y), 0.0)
     };
     [alpha, beta, gamma]

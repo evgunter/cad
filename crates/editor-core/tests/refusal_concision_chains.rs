@@ -71,7 +71,7 @@ const KERNEL_KEYED: &[&str] = &[
     "Split/Finish/Desync(SectionLoops)",
     "Split/Finish/Desync(LoopNotACycle)",
     "Split/Finish/Desync(NoShell)",
-    "Split/Finish/Desync(CoincidentUnheld)",
+    "Split/Finish/Desync(CellUnstated)",
     "Split/Finish/Desync(CoincidentMerged)",
     "Split/Finish/Desync(CoincidentOneCell)",
     "Split/Finish/Carve",
@@ -1006,7 +1006,7 @@ mod kernel {
             WholeBodySideEscalated,
             EdgeOnFacesEscalated, SmoothJoinRefuted, SectionWindingUndecided, KnifeEdge,
             UnplacedHole, NestingContradiction, ArcNotReadInPlane, SlitUnplaced, SlitHoming,
-            CellOffItsSide, ResultInvalid, OnVertexUnplaced, KeelPartnerAmbiguous,
+            CellOffItsSide, ResultInvalid, OnVertexUnplaced,
             ResultNotAtRest, ResultEscalated, Carry, EdgeJoin, Merge,
         ];
     }
@@ -3009,21 +3009,22 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             F::Desync(D::SolidsUnmerged { solids: 2 }),
         ),
         (
-            "Desync(CoincidentUnheld)",
-            F::Desync(D::CoincidentUnheld {
-                edges: [topo::EdgeKey::default(); 2],
-            }),
-        ),
-        (
             "Desync(CoincidentMerged)",
             F::Desync(D::CoincidentMerged {
-                edges: [topo::EdgeKey::default(); 2],
+                edge: topo::EdgeKey::default(),
             }),
         ),
         (
             "Desync(CoincidentOneCell)",
             F::Desync(D::CoincidentOneCell {
                 edges: [topo::EdgeKey::default(); 2],
+            }),
+        ),
+        (
+            "Desync(CellUnstated)",
+            F::Desync(D::CellUnstated {
+                side: topo::PlaneSide::Above,
+                cell: topo::Cell::Edge(topo::EdgeKey::default()),
             }),
         ),
         (
@@ -3203,13 +3204,6 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 vertex,
                 face,
                 error: topo::ContainError::RayExhausted(LoopKey::default()),
-            },
-        ),
-        (
-            "KeelPartnerAmbiguous",
-            F::KeelPartnerAmbiguous {
-                keel: edge,
-                facing: vec![edge, edge],
             },
         ),
         (
@@ -6425,8 +6419,11 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                 S::CavityCrosses {
                     face,
                     other,
-                    stations: [(0.5, 0.25), (0.75, 0.5)],
-                    distance: 1e-16,
+                    crossing: topo::clearance::Crossing::Coincidence {
+                        faces: (face, other),
+                        stations: [(0.5, 0.25), (0.75, 0.5)],
+                        distance: 1e-16,
+                    },
                 },
             ),
             (

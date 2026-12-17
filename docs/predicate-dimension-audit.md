@@ -540,6 +540,7 @@ which is what actually moves the number.
 | ssi/section.rs (`decide_crossing`) | ssi_boundary_crossing | `|dφ/ds|` at a root (a sine: metres of plane distance per metre along the curve) × arm | m | OK |
 | ssi/boundary.rs (`Pass::run`) | ssi_boundary_corner | `|n·(P_corner − p₀)|`, the corner control point's plane distance; on a curved partner a floor in metres on its distance, `|f|` over the form's divisor's upper bound there | m | OK |
 | ssi/boundary.rs (`side_region`) | ssi_boundary_strip | inf of the wall's slope across a side (metres per chart unit) over the sup chart speed (a sine) × arm; on a curved partner the slope `∇f·S⊥` over the sup speed times `sup‖∇f‖` | m | OK |
+| ssi/boundary.rs (`side_region`) | ssi_boundary_side_coincidence | the strip's cover distance beside a side decided Zero, `sup·s⊥/inf|φ⊥|` read piecewise (`side_cover`), a zero set's distance from the side | m | OK |
 | ssi/refine.rs (`halve`) | ssi_refine_halving | half a sample gap's chord, the step a halving would leave; where it falls in the band before a polyline has the fit's samples (`fit_minimum`), the sized `ShortBranchUncertified` | m | OK |
 | ssi/ends.rs (`neither`) | ssi_short_branch | the distance between a branch's known ends over `SHORT_BRANCH_STEPS`, the step it would be marched at, where the march refused for want of step | m | OK |
 | ssi/march.rs (`march`; `SlabExit`, the ℝ³ lane, for the open end) | ssi_step_progress / branch_open_end / closure_return | state × (m/state); scaled domain margins | m | OK |
@@ -1614,6 +1615,23 @@ Flagged, NOT fixed here (dispositions):
   the driver an escalation no box answers, on every angle read half a
   turn from its reference.
 
+  **No reader forms an extent off a copy named about a reference.**
+  `curve_pair::Span::place_root`, the end rule, names a root on the turn
+  from its span's start (`Span::on_turn`, `at_or_above`), a window cut at
+  an end. Where that end's side is undecided, it reads the root on both
+  copies and answers only where they agree. Each run it certifies
+  (`curve_pair::EndRun`) is the arc from the root to an end that passes
+  no other end, the same arc on either copy. Its readers take a joined
+  root's extent from that run (`curve_face::cross::place`,
+  `topo`'s `face_reading`). `Span::witness_params` keeps the naming
+  about the span's middle (`Span::branch`): its witnesses are sample
+  points, not an extent an answer rests on, and that naming's one tie is
+  a foot at the middle's antipode, past the span on either copy, where
+  the two lanes can still read other witnesses
+  (`work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`).
+  A naming cut at the ends would move that tie onto the ends, where a
+  shared vertex's feet land.
+
   **Carried as `k_stats::unlogged("F31", ..)`**, and the window end as
   `k_stats::choose(.., "F31")`, all at `Band::least()`. Their K samples
   still reach the sink under the names above. A
@@ -2494,8 +2512,7 @@ Flagged, NOT fixed here (dispositions):
   **Carried as `k_stats::unlogged_but_escalations("F55", .., ..)`**.
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
   Rows: `geom` `curves::one_foot::rows::the_searchs_route_is_off_the_verdict_log`;
-  `editor-core` `witness_premises_rows` (held red on `cut_cylinder` by
-  `work/heldrecords/a-curve-face-cross-on-cut-cylinder-reads-its-ends-mirrored-between-the-lanes.md`).
+  `editor-core` `witness_premises_rows`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

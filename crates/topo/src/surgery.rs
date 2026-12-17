@@ -586,7 +586,7 @@ pub(crate) mod tests {
 
     /// A cube, built through the operators, tier-1 valid.
     fn cube() -> Body<f64> {
-        crate::splitting::reassembly::quad_prism(
+        crate::test_support_fixtures::quad_prism(
             &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
             1.0,
             Tol::witness(),

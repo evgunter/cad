@@ -365,9 +365,10 @@ jobs:
           # annotated or not, as a warning that `-D warnings` does not
           # raise. The censuses read the forced runs that follow. The second
           # invocation reports every use as JSON, and
-          # scripts/conic_centre_census.py holds the production reads of
-          # the crates this run checked at their pins
-          # (scripts/gates/conic-centre-reads.sh holds this wiring), and
+          # scripts/conic_centre_census.py holds the production uses of
+          # geom::Centre's two datum doors, a closed list of callers, at
+          # their pins (scripts/gates/conic-centre-reads.sh holds this
+          # wiring), and
           # scripts/system_libm_census.py holds the production calls
           # into the system libm at zero, read off two library-only passes
           # (scripts/gates/system-libm-calls.sh holds that wiring).
@@ -452,6 +453,8 @@ jobs:
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
             echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+            # Opt-0 frames need a larger test thread stack (the wrapper says why).
+            echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
       - name: install cargo-nextest (pinned, official prebuilt)
@@ -613,6 +616,8 @@ jobs:
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
             echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+            # Opt-0 frames need a larger test thread stack (the wrapper says why).
+            echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
       - name: install cargo-nextest (pinned, official prebuilt)

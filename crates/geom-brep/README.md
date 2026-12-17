@@ -288,7 +288,9 @@ simple solutions on its boundary, or a stretch of its boundary on a
 side of the wall's domain that the boundary pass reads within ε of the
 plane (the side's own section, where a side decided Zero is zero
 whatever its sign, C3), whose cover puts every solution in
-the box within ε of the side. That piece meets the slice through every knot
+the box within ε of the side, or beside which the box reads clear of
+the plane on the refined hull (`stretch_clear`), holding no solution to
+stand apart from it. That piece meets the slice through every knot
 two boxes share and the slices through both ends of the carrier: an
 arc's end counting also where a zero of the locus is certified within ε
 of the carrier's end, on a slice beside it, and a side's where the end,
@@ -503,7 +505,13 @@ decided over a strip beside it where the wall's slope across it is
 one-signed. A side whose own distance from the plane is decided Zero
 (D4: within ε it is zero, so its sign is never read) is a `Side` region
 where the locus is coincident with it (below), whichever side of the
-plane it stands on.
+plane it stands on, and where a strip whose rung spans the band (radius
+at least Kε) is clear of the plane, which holds no zero to stand apart
+from it; where the least cover distance, an upper bound on how far the
+strip's zero set lies from the side, is in band, the side and that
+zero set are read as one coincidence, refused as one
+(`SsiError::SideCoincidence`); where that bound is past the band,
+nothing is certified apart, and the side's own crossings decide it.
 Otherwise, nothing where the strip is clear of the plane (its plane
 distance one-signed and the wall moving further that way inward; a
 piece of the side whose Bernstein hull straddles zero is halved until
@@ -519,8 +527,10 @@ on no side decided over a strip is classified by the plane distance's
 two inward partials over a corner cell: a branch starts at it where
 they are of opposite inward sign; where they are of one sign the locus
 leaves the domain there, and the corner is a `Corner` region where the
-locus is coincident with it, nothing where the corner's distance has
-that sign too, and otherwise no region, its roots ordinary crossings.
+locus is coincident with it, nothing where the corner's distance, in
+band and not decided Zero, has that sign too (a corner decided Zero is
+never read by its sign, and its clear cell is a `Corner` region), and
+otherwise no region, its roots ordinary crossings.
 In the band the
 pass does not pick a side: a region asserts no topology. A `Corner`
 region certifies that its cell's solution set is at most one arc lying
@@ -1546,7 +1556,15 @@ once by the face's placement, at a point decided clear of every boundary
 curve. A root joined to a span end by a run everywhere decided on the
 other object is that end's meeting, whatever its chord to the end; a
 root near an end with no such run, its chord to the end in the band's
-gap, escalates. A window whose region on the
+gap, escalates. A root's run to an end is the arc of the carrier
+between them that passes no other end, the same arc however the root's
+parameter is named, so no answer rests on which copy names it: on an
+open carrier a root past an end has one run, to that end; on a closed
+one a root inside the span has the span's two parts, and a root in the
+gap the span leaves has the gap's two halves. A root inside the span
+joined to both ends is neither end's, the span being on the other
+object from end to end, and stands where its chords put it; a root in
+the gap joined to both is the meeting of each. A window whose region on the
 surface the face's own placement certifies wholly outside the face,
 with no boundary of the face reaching it, holds no point of the face;
 any other window, less the stretches of the boundary meetings at the
@@ -1558,7 +1576,13 @@ the pose reads a graze's place by, its run read on a plane, a sphere, a
 cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
 on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
 run with it, so a root `50ε` inside the span from an end `0.5ε` off the
-surface is that end's meeting and no inside one. Two spans' meetings
+surface is that end's meeting and no inside one. The root is read on the
+turn from the span's start (`Span::on_turn`), its sides deciding its
+region; where a side is undecided it is read in each region that side
+allows and answered where they agree, else it escalates on the side.
+Each joined end's run is a `curve_pair::EndRun`, the one door `cross`
+and `topo`'s `face_reading` take a joined root's extent from. A whole
+turn is read by the turn rule (`Period::whole_turn`). Two spans' meetings
 take the rule too (`curve_pair::meet`): a meeting inside one span that a
 run of it, from an end holding a meeting, joins to that end, the run
 certified on the other span's carrier (a line or a circle,

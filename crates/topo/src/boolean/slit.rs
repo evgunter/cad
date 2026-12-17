@@ -200,7 +200,7 @@ use geom_brep::variety::{Piece, Variety};
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol};
 
 use super::ops::{DoorInBand, PieceRead, ReadBack, piece_reading};
@@ -985,9 +985,11 @@ fn line_backing(
 /// # Errors
 ///
 /// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
-/// record the carry refuses, a stale one among them;
-/// [`BooleanError::JoinDesync`] where a landing pairs two of the
-/// parting's own cells, which no record here names.
+/// record the carry refuses, a stale one among them, and, as
+/// [`super::CarryRefusal::MintedMeeting`], for a landing on two cells
+/// partings minted that meet at a point (each rode face's kept edge and
+/// its twin, or an end): the re-read decides no meeting, and no one cut
+/// made both.
 fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     parted: &[Parted],
@@ -1042,12 +1044,17 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
     landed
         .into_iter()
         .map(|l| {
+            let index = rows[l.row].1;
             if l.minted {
-                return Err(BooleanError::JoinDesync {
-                    what: "a record read on a parted face landed on two of the parting's cells",
+                return Err(BooleanError::CarryRefused {
+                    row: super::RefusedRow::PartingReread,
+                    refusal: super::CarryRefusal::MintedMeeting {
+                        record: super::reduce::index(index),
+                        cells: l.pair.cells(),
+                    },
                 });
             }
-            Ok((l.pair, rows[l.row].1))
+            Ok((l.pair, index))
         })
         .collect()
 }
@@ -1518,6 +1525,8 @@ pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
             continue;
         }
         let face = one_face(first);
+        // question-mark: not-a-search — every piece of a cut is closed, so a refusal on one is the
+        // op's.
         part_cut(body, first, (section, pieces), band, tol)?;
         closed.push(ClosedStrut::Parted { face, edge: first });
     }
@@ -2065,6 +2074,7 @@ fn pieces_hold<P>(
     mut read: impl FnMut(P) -> Result<PieceRead, BooleanError>,
     unread: impl Fn(Option<ContainError>) -> BooleanError,
 ) -> Climb<Result<(), BooleanError>, BooleanError> {
+    // any-climb: pin — an_unread_piece_refuses_ahead_of_an_earlier_in_band_one
     climb(Answering::Any, pieces, |p| piece_rung(read(p), &unread))
 }
 
@@ -2084,7 +2094,7 @@ fn piece_rung(
         Ok(PieceRead::In) => Rung::Answers(Ok(())),
         Ok(PieceRead::NotIn) => Rung::Passes,
         Ok(PieceRead::Unread(Some(why))) => {
-            geom_brep::ladder::rung_or_abort(why.refusal(), unread(Some(why)), Err)
+            geom_core::ladder::rung_or_abort(why.refusal(), unread(Some(why)), Err)
         }
         Ok(PieceRead::Unread(None)) => Rung::Blocked(unread(None)),
         Err(read) => Rung::refused(read, BooleanError::refusal, Err),
@@ -2947,7 +2957,7 @@ fn spline_floor<T: Decide>(
         return Ok(None);
     }
     let uv = match crate::spline_region::spline_face_placement(body, f, p, band) {
-        Ok((_, Some(uv))) => uv,
+        Ok((_, Some(foot))) => foot.uv,
         Ok((_, None)) => return Ok(None),
         Err(ContainError::Escalated {
             decision,
@@ -2966,7 +2976,7 @@ fn spline_floor<T: Decide>(
         Err(why) => {
             return match why.refusal() {
                 Ok(_) => Ok(None),
-                Err(geom_brep::ladder::Aborts) => Err(BooleanError::ClassificationInvariant {
+                Err(geom_core::ladder::Aborts) => Err(BooleanError::ClassificationInvariant {
                     what: "a spline floor's placement of an edge's midpoint refuses the whole query",
                 }),
             };
@@ -2986,7 +2996,7 @@ fn spline_floor<T: Decide>(
         Err(SplineNormalError::NotSpline | SplineNormalError::PlaceholderChart) => Ok(None),
         Err(SplineNormalError::At(why)) => match why.refusal() {
             Ok(_) => Ok(None),
-            Err(geom_brep::ladder::Aborts) => Err(BooleanError::ClassificationInvariant {
+            Err(geom_core::ladder::Aborts) => Err(BooleanError::ClassificationInvariant {
                 what: "a spline floor reads an edge's midpoint off its chart at the foot its \
                        placement read",
             }),
@@ -3433,10 +3443,9 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
         _ => return Err(desync("a closed edge's ring is no one half-edge")),
     };
     let half = proven(&body.half_edges, he, EntityId::HalfEdge);
-    let edge = proven(&body.edges, half.edge, EntityId::Edge);
-    let curve = body
-        .get_curve_geom(edge.curve)
-        .and_then(|c| c.certified())
+    let edge = body.proven_edge(half.edge);
+    let curve = edge
+        .certified()
         .ok_or_else(|| desync("a closed edge's ring has no carrier"))?;
     let conic = match curve.carrier() {
         c @ (geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)) => c.conic(),
@@ -3451,7 +3460,7 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
     let (t0, t1) = curve.params();
     let mid = geom::mid_param(t0, t1);
     let p = curve.carrier().eval(mid);
-    let heading = if he == edge.he_plus {
+    let heading = if he == edge.record().he_plus {
         curve.carrier().deriv(mid)
     } else {
         -curve.carrier().deriv(mid)
@@ -3888,6 +3897,7 @@ fn slot_from_far_end<T: Decide>(
 ) -> Result<usize, BooleanError> {
     let mut count = 0;
     for (k, at) in placed.enumerate() {
+        // question-mark: which — slot_from_far_end names which slot.
         if parting_order(carrier, (t, at), band, &at_one_point)? {
             return Ok(k);
         }

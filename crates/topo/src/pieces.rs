@@ -202,11 +202,13 @@ pub(crate) fn sort_into_pieces<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
     quad: Option<T::QuadLane>,
+    // cover-reader: prunes — the screen's face boxes for each shell: a bigger box costs a point-in-solid probe, never an answer
     face_box: Option<FaceBox<'_, T>>,
 ) -> Result<(), PieceSortError> {
     let solids: Vec<SolidKey> = body.solids().map(|(k, _)| k).collect();
     let mut moves = Vec::new();
     for solid in solids {
+        // cover-reader: prunes — the screen's face boxes for each shell: a bigger box costs a point-in-solid probe, never an answer
         moves.extend(pieces_of(body, solid, band, tol, quad, face_box)?);
     }
     for piece in moves {
@@ -224,6 +226,7 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
     quad: Option<T::QuadLane>,
+    // cover-reader: prunes — the boolean's exit builds the face-box closure the screen reads: a bigger box costs a probe, never an answer
     face_box: Option<FaceBox<'_, T>>,
 ) -> Result<Vec<Vec<ShellKey>>, PieceSortError> {
     let Some(shells) = body.shells_of_solid(solid) else {
@@ -252,6 +255,7 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
     }
     let reads = read.into_iter().collect::<Result<Vec<_>, _>>()?;
 
+    // cover-reader: prunes — the boolean's exit builds the face-box closure the screen reads: a bigger box costs a probe, never an answer
     let screen = Screen::of(body, &reads, face_box);
     let mut enclosers: Vec<Option<Vec<usize>>> = vec![None; reads.len()];
     let mut owner: Vec<Option<usize>> = vec![None; reads.len()];
@@ -357,17 +361,20 @@ impl Screen {
     fn of<T: Decide>(
         body: &Body<T>,
         reads: &[ShellRead],
+        // cover-reader: prunes — the piece sort's screen over the result's face boxes: two shells whose boxes clear are never probed against each other; a bigger box costs a probe
         face_box: Option<FaceBox<'_, T>>,
     ) -> Self {
         Self(
             reads
                 .iter()
                 .map(|r| {
+                    // cover-reader: prunes — the piece sort's screen over the result's face boxes: two shells whose boxes clear are never probed against each other; a bigger box costs a probe
                     let face_box = face_box?;
                     r.sel
                         .faces()
                         .iter()
                         .try_fold(None, |hull: Option<bvh::Aabb>, &f| {
+                            // cover-reader: prunes — the piece sort's screen over the result's face boxes: two shells whose boxes clear are never probed against each other; a bigger box costs a probe
                             let b = face_box(body, f)?;
                             Some(Some(hull.map_or(b, |h| h.hull(&b))))
                         })?

@@ -34,8 +34,8 @@ use geom_brep::recourse::{
 };
 use geom_core::Indeterminate;
 
+use crate::Escalation;
 use crate::boolean::ContainDecision;
-use crate::splitting::Escalation;
 
 use crate::contact::GlueClass;
 
@@ -702,8 +702,7 @@ impl Coincide {
 /// **A same-direction parallelism reading** ([`super::sectors::parallel_same_as`]):
 /// the name its levered sine is decided under, and the coincidence an
 /// in-band reading refuses as. Each reading's one home: the sites that
-/// read it pass it, [`super::decision_words`] states its words, and the
-/// site census credits each site that passes it with its coincidence.
+/// read it pass it, and [`super::decision_words`] states its words.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Parallelism {
     pub predicate: &'static str,

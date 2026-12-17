@@ -52,7 +52,9 @@ from pncad import (
     NamePat,
     Node,
     PoseDef,
+    SideChange,
     VarName,
+    Verdict,
     Selector,
     SurfaceKind,
     circle,
@@ -444,6 +446,17 @@ class TestTheClearanceRequirement(unittest.TestCase):
                 self.assertIsNone(answer.measured)
                 self.assertIsNone(answer.bound)
                 self.assertIsNone(answer.pair)
+                self.assertIsNone(answer.side_change)
+
+    def test_a_crossing_reads_where_and_from_which_side(self):
+        """A crossing told by a change of side reads on
+        `Verdict.side_change`: the box in space where a path of one face
+        can meet the other's carrier, and how far its two ends stand
+        either side. Red if the class drops any of them."""
+        for name in ("low", "high", "distances"):
+            with self.subTest(name=name):
+                self.assertTrue(hasattr(SideChange, name))
+        self.assertTrue(hasattr(Verdict, "side_change"))
 
     def test_a_bound_that_is_not_a_length_refuses_at_the_door(self):
         """The bounds are length slots: an angle refuses at insert, at

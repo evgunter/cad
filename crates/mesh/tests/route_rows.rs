@@ -288,9 +288,12 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
 /// ball's poles and the cone's apex, read by the walk's choice and the
 /// lattice's polygon), and the planar lane's frame of each plane face
 /// (`tess_chart_frame`: its outer loop's width, then its in-plane axis);
-/// the domain read records nothing. So the donut, with no plane face and
-/// no singular point, records an empty stream, and a memo hit records
-/// none on any body. The pipe cut on a tilt's bytes are those of its
+/// the domain read records nothing. The chord pass reads the apex of a
+/// face of the walk's shape too, to know whether the face lays a lattice
+/// (`trimmed::lattice_row`, which the division of the turn reads its runs
+/// from): the cone's, on a run and on a memo hit alike. So the donut,
+/// with no plane face and no singular point, records an empty stream,
+/// and a memo hit records none on any body but the cone. The pipe cut on a tilt's bytes are those of its
 /// section held on its arc: the same locus at a new phase, its K stream
 /// unchanged, 22 vertices, 40 triangles, 4 faces, volume 9.135495621.
 #[test]
@@ -316,8 +319,8 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
         ),
         (
             "cone",
-            0x6e76_0cc1_78dd_4b77,
-            0xcbf2_9ce4_8422_2325,
+            0xfe3c_cb8e_a7fc_e7b9,
+            0x606d_0baf_f125_26f7,
             0x66cc_0536_ee55_6c4c,
         ),
         (
@@ -330,7 +333,7 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             "ball less a slab turned 0.3",
             0x6639_24ed_c104_8175,
             0xcbf2_9ce4_8422_2325,
-            0x5540_585a_9292_983a,
+            0x3dfa_edbe_9086_00fc,
         ),
         (
             "pipe cut on a tilt",

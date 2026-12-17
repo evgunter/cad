@@ -240,6 +240,7 @@ impl<T: Decide> ConeApex<T> {
     /// ([`ConeApex::sweep`]).
     pub(crate) fn azimuth_from(&self, from: Vec3<T>, d: Vec3<T>) -> T {
         let (e1, e2) = self.sweep_frame(from);
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         let a = d.dot(e2).atan2(d.dot(e1));
         a.select_le_zero(a + T::tau(), a)
     }

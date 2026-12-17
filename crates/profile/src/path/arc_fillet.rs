@@ -326,6 +326,7 @@ fn circle_circle<T: Decide>(
 /// The angular coordinate of `p` on the carrier about `centre`.
 fn about<T: Real>(p: Point2<T>, centre: Point2<T>) -> T {
     let v = p - centre;
+    // atan2: user — an angle the user states or reads
     v.y.atan2(v.x)
 }
 
@@ -734,6 +735,7 @@ fn anchor_span<T: Bounds>(
 /// anchor windows' when none did. An escalation ANYWHERE aborts
 /// immediately: a joint space one of whose members cannot be
 /// classified cannot be honestly ranked.
+// bounds: lb3 — LIB-G2's LB3 (ruled 2026-08-08), in this file's module docs
 pub(crate) fn resolve<T: Decide + Bounds>(
     guide: &mut Guide<T>,
     step: usize,
@@ -1188,6 +1190,9 @@ pub(crate) fn carrier_tangent<T: Decide>(
 /// bound CONFINED to this file, which is exactly what the confinement
 /// exists for ("so path.rs itself stays bracket-free"). The driver reads
 /// no bracket of its own: it propagates this obligation and nothing more.
+// bounds: lb3 — LIB-G2's LB3 (ruled 2026-08-08), in this file's module docs: the alias the profile
+// lanes name (rostered: KNOWN GAP 3)
 pub trait ArcCarrierScalar: Decide + Bounds {}
 
+// bounds: lb3 — LIB-G2's LB3 (ruled 2026-08-08), in this file's module docs
 impl<T: Decide + Bounds> ArcCarrierScalar for T {}

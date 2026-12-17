@@ -1191,8 +1191,10 @@ impl<T: Real> Leg<T> {
                 let radius = to_corner.norm_squared().sqrt();
                 // The tangent at the corner: τ·(C − O)⟂ / R.
                 let dir = left_normal(to_corner) * (turn / radius);
+                // atan2: user — an angle the user states or reads
                 let corner_angle = to_corner.y.atan2(to_corner.x);
                 let to_far = far - center;
+                // atan2: user — an angle the user states or reads
                 let far_angle = to_far.y.atan2(to_far.x);
                 let len = radius
                     * match side {
@@ -1322,6 +1324,7 @@ impl<T: Real> Leg<T> {
             },
             Some(arc) => {
                 let to_tangent = tangent - arc.center;
+                // atan2: user — an angle the user states or reads
                 let angle = to_tangent.y.atan2(to_tangent.x);
                 arc.radius
                     * match self.side {
@@ -1583,6 +1586,7 @@ impl<T: Real> ArcCarrier<T> {
         // (ci.yml's "interval-square powi(2) allowlist"). No sqrt — the
         // law is linear in 1/|ρ₂|, so scale² is wanted as it stands.
         let scale_squared = dist_squared + rho1.powi(2) + rho2.powi(2);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let least_lever = T::from_f64(LEVER_ULPS * f64::EPSILON) * other.radius * scale_squared
             / (dist * band.zero_width().at::<T>());
         // `other` is the OUTGOING leg at the one call site that reaches
