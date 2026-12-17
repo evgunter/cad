@@ -2594,6 +2594,11 @@ impl<W, F> Bound<'_, W, F> {
     /// site's: a split the walk refused has counted it, and every other
     /// site lands it in its [`Bucket`].
     fn refuse_below(&mut self, refusal: EngineRefusal) -> ControlFlow<()> {
+        if self.lower_refusal.is_none() {
+            let ctx = TMP_PAIR.with(|c| c.borrow().clone());
+            let site = crate::injective::TMP_SITE.with(|c| c.borrow().clone());
+            TMP_FIRST.with(|f| *f.borrow_mut() = format!("{ctx} site={site} refusal={refusal:?}"));
+        }
         self.keep_below(refusal);
         match self.at_refusal {
             AtRefusal::End => ControlFlow::Break(()),
@@ -2739,6 +2744,13 @@ where
         };
         let (bound, band) = (self.sweep.bound, self.sweep.band);
         let pair = task.pair;
+        TMP_PAIR.with(|c| {
+            *c.borrow_mut() = format!(
+                "pair={:?}x{:?} depth={} a=({:?},{:?}) b=({:?},{:?}) shV={:?} shE={:?}",
+                x.face, y.face, pair.depth, pair.a.u, pair.a.v, pair.b.u, pair.b.v, sh, ""
+            );
+        });
+        crate::injective::TMP_SITE.with(|c| c.borrow_mut().clear());
         // A pair at the depth floor is refused if it is not decided, so
         // only there is a better direction searched ([`apart_by_support`]).
         // The floor is the walk's, the one its split refuses at.
@@ -2850,6 +2862,9 @@ where
                     None
                 }
             };
+            if let Some((n, _, _, routed)) = &near {
+                TMP_PAIR.with(|c| c.borrow_mut().push_str(&format!(" near={n:?} routed={routed}")));
+            }
             if meet || near.is_some() {
                 let outcome = if meet {
                     let hull = (
@@ -2934,6 +2949,20 @@ where
                     },
                     other => other,
                 };
+                if let (Some(want), Some(path)) = (std::env::var_os("TMP_TRACE"), std::env::var_os("TMP_LOG")) {
+                    let ctx = TMP_PAIR.with(|c| c.borrow().clone());
+                    if ctx.contains(want.to_str().unwrap_or("?")) {
+                        use std::io::Write;
+                        let site = crate::injective::TMP_SITE.with(|c| c.borrow().clone());
+                        let kind = match &outcome {
+                            Outcome::Certified { .. } => "Certified".to_string(),
+                            Outcome::Split { arm, shared, .. } => format!("Split({arm:?},{shared:?})"),
+                            o => format!("{o:?}").chars().take(200).collect(),
+                        };
+                        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).expect("log");
+                        writeln!(f, "TMPTRACE {ctx} site={site} outcome={kind}").expect("write");
+                    }
+                }
                 match outcome {
                     Outcome::Certified { corner } => {
                         discharge(&mut walk.receipt, &mut self.widths);
@@ -14804,6 +14833,11 @@ mod self_join_rows {
     }
 }
 
+thread_local! {
+    pub(crate) static TMP_PAIR: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    pub(crate) static TMP_FIRST: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
 /// MEASUREMENT ONLY: the embedding question asked of every solid of a
 /// body at rest, printed, never acted on.
 pub(crate) fn tmp_gate<
@@ -14821,6 +14855,7 @@ pub(crate) fn tmp_gate<
         if faces.is_empty() {
             continue;
         }
+        TMP_FIRST.with(|f| f.borrow_mut().clear());
         let r = embedded(
             of,
             faces.clone(),
@@ -14840,6 +14875,44 @@ pub(crate) fn tmp_gate<
                 r.verdict,
             )
             .expect("write");
+            if !matches!(r.verdict, Embedding::Embedded { .. }) {
+                let first = TMP_FIRST.with(|f| f.borrow().clone());
+                writeln!(f, "TMPFIRST test={test} solid={solid:?} {first}").expect("write");
+                for fk in &faces {
+                    let named = match &r.verdict {
+                        Embedding::Crosses(c) => [c.faces().0, c.faces().1].contains(fk),
+                        _ => false,
+                    } || first.contains(&format!("{fk:?}x")) || first.contains(&format!("x{fk:?} "));
+                    if named {
+                        for (v, q) in body.vertex_points() {
+                            if body.faces_of_vertex(v).unwrap_or_default().contains(fk) {
+                                writeln!(f, "TMPVERT test={test} {fk:?} {v:?} {q:?} valence={:?}", body.faces_of_vertex(v).map(|x| x.len())).expect("write");
+                            }
+                        }
+                        let surf = body.face_surface(*fk).map(|s| format!("{s:?}").chars().take(160).collect::<String>());
+                        writeln!(f, "TMPFACE test={test} {fk:?} {surf:?}").expect("write");
+                    }
+                }
+            }
+            if let Embedding::Crosses(Crossing::Coincidence { faces: (fa, fb), stations, distance }) = &r.verdict {
+                let pa = body.face_surface(*fa).map(|s| s.eval(T::from_f64(stations[0].0), T::from_f64(stations[0].1)));
+                let pb = body.face_surface(*fb).map(|s| s.eval(T::from_f64(stations[1].0), T::from_f64(stations[1].1)));
+                writeln!(f, "TMPCOINC test={test} {fa:?} {pa:?} {fb:?} {pb:?} distance={distance:e}").expect("write");
+                for (v, q) in body.vertex_points() {
+                    let fs = body.faces_of_vertex(v).unwrap_or_default();
+                    if fs.contains(fa) && fs.contains(fb) {
+                        writeln!(f, "TMPCOINC   shared vertex {v:?} at {q:?}").expect("write");
+                    }
+                }
+                for (e, _) in body.edges() {
+                    let Some((s0, t0)) = body.edge_vertices(e) else { continue };
+                    let fs = body.faces_of_vertex(s0).unwrap_or_default();
+                    let ft = body.faces_of_vertex(t0).unwrap_or_default();
+                    if [fa, fb].iter().all(|f| fs.contains(f) && ft.contains(f)) {
+                        writeln!(f, "TMPCOINC   edge {e:?} both faces at both ends").expect("write");
+                    }
+                }
+            }
         }
     }
 }
