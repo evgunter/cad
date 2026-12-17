@@ -31,6 +31,37 @@ new_key_type! {
     pub struct SurfaceKey;
 }
 
+/// **A key as a sentence names it**: its slot and generation, `3v1`, the
+/// text its `Debug` shows inside the type's name. A renderer formats a
+/// key with this `Display`, never with `Debug`
+/// (`scripts/gates/prose-no-debug.sh`).
+///
+/// # Errors
+///
+/// The formatter's own.
+pub fn write_key(key: impl slotmap::Key, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    // `KeyData::as_ffi` packs the generation above the slot.
+    let packed = key.data().as_ffi();
+    write!(f, "{}v{}", packed & 0xffff_ffff, packed >> 32)
+}
+
+/// A prose `Display` per key type, each [`write_key`]: the slot and
+/// generation, with no type name (the sentence names the entity).
+#[macro_export]
+macro_rules! key_display {
+    ($($key:ty),* $(,)?) => {
+        $(
+            impl core::fmt::Display for $key {
+                fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                    $crate::keys::write_key(*self, f)
+                }
+            }
+        )*
+    };
+}
+
+key_display!(PointKey, CurveKey, SurfaceKey);
+
 /// The two surfaces an intrinsic edge description names (D2): the
 /// locus is a component of S₁∩S₂, and intersection is symmetric, so
 /// the pair is a SET. The one constructor stores the keys in key

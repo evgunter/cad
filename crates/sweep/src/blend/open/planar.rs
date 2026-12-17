@@ -2038,8 +2038,16 @@ mod tests {
         };
         let (conv_sense, cc, conv_feet, ax, p) = plan_with(false);
         let (conc_sense, kc, conc_feet, kx, _) = plan_with(true);
-        assert!(conv_sense, "a convex octant is outward");
-        assert!(!conc_sense, "a concave octant faces its ball centre");
+        assert_eq!(
+            conv_sense,
+            geom_brep::FaceSense::ALONG,
+            "a convex octant is outward"
+        );
+        assert_eq!(
+            conc_sense,
+            geom_brep::FaceSense::AGAINST,
+            "a concave octant faces its ball centre"
+        );
         assert!(
             (kc - (p + (p - cc))).norm() < 1e-14,
             "the concave rest is the convex one reflected through the vertex"

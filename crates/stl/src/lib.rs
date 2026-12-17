@@ -128,9 +128,10 @@ impl core::fmt::Display for StlError {
         match self {
             Self::DegenerateTriangle { triangle } => write!(
                 f,
-                "stl export: triangle {triangle:?} has a zero or non-finite winding \
+                "stl export: triangle [{}, {}, {}] has a zero or non-finite winding \
                  cross product, so no normal can be written (a tessellated mesh's \
-                 windings are resolved; this mesh is not one)"
+                 windings are resolved; this mesh is not one)",
+                triangle[0], triangle[1], triangle[2]
             ),
             Self::TooManyTriangles { count } => write!(
                 f,

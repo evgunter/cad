@@ -113,7 +113,7 @@ impl Pose {
     /// edge.
     #[getter]
     fn sense(&self) -> bool {
-        self.0.sense
+        self.0.sense.same_sense()
     }
 
     fn __repr__(&self) -> String {
@@ -131,7 +131,11 @@ impl Pose {
                 Some(u) => format!("({}, {}, {})", u.x, u.y, u.z),
                 None => "None".to_string(),
             },
-            if self.0.sense { "True" } else { "False" }
+            if self.0.sense.same_sense() {
+                "True"
+            } else {
+                "False"
+            }
         )
     }
 }

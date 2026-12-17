@@ -234,7 +234,7 @@ fn face_toward(doc: &ProfileDoc, body: RecipeNodeId, n: [f64; 3]) -> StableName 
         .into_iter()
         .find(|name| {
             let at = editor_core::face_frame(&ev, body, name).expect("a face's frame");
-            let s = if at.sense { 1.0 } else { -1.0 };
+            let s = at.sense.signed(1.0);
             let normal = at.axis * s;
             (normal - Vec3::new(n[0], n[1], n[2])).norm() < 1e-9
         })

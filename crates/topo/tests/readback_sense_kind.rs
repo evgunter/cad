@@ -45,13 +45,13 @@ use topo::{Body, CurveKind, EdgeKey, EntityId, FaceKey, Surface, query};
 fn seed_face(surface: Surface<f64>) -> (Body<f64>, FaceKey) {
     let mut body = Body::<f64>::new();
     let seed = body
-        .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
         .expect("mvfs has no preconditions");
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
             surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("a live face takes a surface");
@@ -81,10 +81,15 @@ fn face_pose_reports_the_stored_sense_beside_an_uncorrected_axis() {
         .expect("the seed face is live");
     for (label, b, stored) in [("minted", &body, true), ("flipped", &flipped, false)] {
         let stored_flag = b.get_face(face).expect("live").sense;
-        assert_eq!(stored_flag, stored, "{label}: the fixture's own sense");
+        assert_eq!(
+            stored_flag,
+            geom_brep::FaceSense::of_same_sense(stored),
+            "{label}: the fixture's own sense"
+        );
         let pose = face_pose(b, face).expect("a planar carrier");
         assert_eq!(
-            pose.sense, stored,
+            pose.sense,
+            geom_brep::FaceSense::of_same_sense(stored),
             "{label}: the pose copies the stored flag out"
         );
         assert_eq!(
@@ -161,7 +166,7 @@ fn face_carrier_kind_refuses_dangling_and_pending_and_nothing_else() {
     // and both doors refuse it alike.
     let mut bare = Body::<f64>::new();
     let seed = bare
-        .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
         .expect("mvfs has no preconditions");
     assert_eq!(
         face_pose(&bare, seed.face).err(),
@@ -182,7 +187,7 @@ fn face_carrier_kind_refuses_dangling_and_pending_and_nothing_else() {
 fn line_edge() -> (Body<f64>, EdgeKey) {
     let mut body = Body::<f64>::new();
     let seed = body
-        .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
         .expect("mvfs has no preconditions");
     let seg = body
         .mev_line(
@@ -225,7 +230,7 @@ fn conic_edge(carrier: Curve3<f64>) -> (Body<f64>, EdgeKey) {
     let half = core::f64::consts::PI;
     let mut body = Body::<f64>::new();
     let seed = body
-        .mvfs(carrier.eval(0.0), true)
+        .mvfs(carrier.eval(0.0), geom_brep::FaceSense::ALONG)
         .expect("mvfs has no preconditions");
     let plane = body
         .set_face_surface(
@@ -238,7 +243,7 @@ fn conic_edge(carrier: Curve3<f64>) -> (Body<f64>, EdgeKey) {
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a live face takes a surface");
@@ -364,7 +369,7 @@ fn edge_carrier_kind_refuses_dangling_and_no_carrier_and_nothing_else() {
 
     let mut scaffold = Body::<f64>::new();
     let seed = scaffold
-        .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
         .expect("mvfs has no preconditions");
     let null = scaffold
         .mev_null(

@@ -1243,15 +1243,15 @@ impl core::fmt::Display for FinishDesync {
             ),
             Self::NullEdgeUncopied { vertex } => write!(
                 f,
-                "a null edge's record names no copy of vertex {vertex:?}, where it stands"
+                "a null edge's record names no copy of vertex {vertex}, where it stands"
             ),
             Self::SectionLoops { face } => write!(
                 f,
-                "cut face {face:?} is bounded by neither of its section's loops"
+                "cut face {face} is bounded by neither of its section's loops"
             ),
             Self::LoopNotACycle { face } => write!(
                 f,
-                "the loop under cut face {face:?} holds a lone vertex where the cut's \
+                "the loop under cut face {face} holds a lone vertex where the cut's \
                  outline runs"
             ),
             Self::SideEmpty { side } => write!(
@@ -1259,7 +1259,7 @@ impl core::fmt::Display for FinishDesync {
                 "the cut leaves no shell on the {} side of the plane",
                 side.word()
             ),
-            Self::NoShell { solid } => write!(f, "solid {solid:?} holds no shell"),
+            Self::NoShell { solid } => write!(f, "solid {solid} holds no shell"),
             Self::SolidsUnmerged { solids } => write!(
                 f,
                 "the body being cut holds {solids} solids where its shells were filed \
@@ -1268,15 +1268,16 @@ impl core::fmt::Display for FinishDesync {
             Self::CoincidentMerged { edge } => write!(
                 f,
                 "a merge of coplanar faces took into a face one of the copies the cut made of \
-                 edge {edge:?}, which lies in its plane"
+                 edge {edge}, which lies in its plane"
             ),
             Self::CoincidentOneCell { edges } => write!(
                 f,
-                "the cut's coincident edges {edges:?} are one edge on their side"
+                "the cut's coincident edges {edges} are one edge on their side",
+                edges = geom_core::prose::List(edges)
             ),
             Self::CellUnstated { side, cell } => write!(
                 f,
-                "the piece on the {} side of the plane holds {cell:?}, which the cut's \
+                "the piece on the {} side of the plane holds {cell}, which the cut's \
                  statement of what it made of each cell does not name",
                 side.word()
             ),
@@ -1687,13 +1688,13 @@ impl SplitFinishError {
                 defect_ended(f, at)
             }
             Self::TornComponent { shell } => {
-                write!(f, "component {shell:?} carries section faces of both sides")?;
+                write!(f, "component {shell} carries section faces of both sides")?;
                 defect_ended(f, at)
             }
             Self::UnclassifiableComponent { shell } => {
                 write!(
                     f,
-                    "component {shell:?} lies wholly in the plane, so it bounds no volume \
+                    "component {shell} lies wholly in the plane, so it bounds no volume \
                      and has no side"
                 )?;
                 defect_ended(f, at)
@@ -1847,7 +1848,7 @@ impl SplitFinishError {
             Self::NestingContradiction { hole } => {
                 write!(
                     f,
-                    "two cut faces each read as enclosing the other around hole {hole:?}"
+                    "two cut faces each read as enclosing the other around hole {hole}"
                 )?;
                 defect_ended(f, at)
             }
@@ -1864,7 +1865,7 @@ impl SplitFinishError {
                 write!(
                     f,
                     "edges lying in the cut, wrapped round at every end by the material \
-                     across them, leave a slit {slit:?} that no cut face encloses"
+                     across them, leave a slit {slit} that no cut face encloses"
                 )?;
                 defect_ended(f, at)
             }
@@ -1875,7 +1876,7 @@ impl SplitFinishError {
                 write!(
                     f,
                     "edges lying in the cut, wrapped round at every end by the material \
-                     across them, leave a slit {slit:?} inside or against a hole of the \
+                     across them, leave a slit {slit} inside or against a hole of the \
                      cut face around it"
                 )?;
                 defect_ended(f, at)
@@ -1942,7 +1943,7 @@ impl SplitFinishError {
             } => {
                 write!(
                     f,
-                    "the piece on the {} side of the plane holds {cell:?}, which {}",
+                    "the piece on the {} side of the plane holds {cell}, which {}",
                     side.word(),
                     match reading {
                         HalfSpaceReading::Verdict(_) => {
@@ -2185,8 +2186,16 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         // `RechartUndescribed`.
         let promoted = body.mfkrh_minting(ring, FaceSurface::Inherit, tol)?;
         let charts = vec![
-            Rechart::new(plane_for(ring_side), promoted.face, ring_sense),
-            Rechart::new(plane_for(other_side), section.face, outer_sense),
+            Rechart::new(
+                plane_for(ring_side),
+                promoted.face,
+                geom_brep::FaceSense::of_same_sense(ring_sense),
+            ),
+            Rechart::new(
+                plane_for(other_side),
+                section.face,
+                geom_brep::FaceSense::of_same_sense(outer_sense),
+            ),
         ];
         let stranded = body.stranded_by(&charts)?;
         let mut restated = section_plane_restatements(&body, promoted.face, &stranded);
@@ -2333,7 +2342,7 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
             let data = body
                 .get_face(face)
                 .ok_or(unresolved(EntityId::Face(face)))?;
-            if data.sense {
+            if data.sense.same_sense() {
                 outlines.push((face, data.outer));
             } else {
                 holes.push(((face, data.outer), data.outer));
@@ -2423,7 +2432,7 @@ fn ring_into<T: Decide + crate::props::AtRestPolicy>(
         .get_face(parent)
         .ok_or(unresolved(EntityId::Face(parent)))?
         .surface;
-    let charts = vec![Rechart::shared(chart, face, false)];
+    let charts = vec![Rechart::shared(chart, face, geom_brep::FaceSense::AGAINST)];
     let stranded = body.stranded_by(&charts)?;
     let restated = section_plane_restatements(body, face, &stranded);
     rechart_section(body, charts, &restated, tol)?;
@@ -3339,8 +3348,8 @@ mod smooth_arm_rows {
             panic!("the section face is planar");
         };
         let normal = carrier_frame.axis();
-        let outward_up = (normal.z > 0.0) == sense_self;
-        body.get_face_mut(other).unwrap().sense = outward_up;
+        let outward_up = (normal.z > 0.0) == sense_self.same_sense();
+        body.get_face_mut(other).unwrap().sense = geom_brep::FaceSense::of_same_sense(outward_up);
         let curve = body.get_curve_geom(e.curve).unwrap().certified().unwrap();
         let (t0, t1) = curve.params();
         let (p0, p1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
@@ -3925,7 +3934,9 @@ mod whole_body_side_rows {
     fn a_shell_whose_one_vertex_is_lone_reads_that_vertexs_side() {
         let tol = Tol::witness();
         let mut body = Body::new();
-        let seed = body.mvfs(Point3::new(0.0, 1.0, 1.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 1.0, 1.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let mut sides = SecondaryMap::new();
         sides.insert(seed.vertex, PlaneSide::Above);
         match whole_body_side(body, &sides, &plane(Vec3::unit_z(), 0.0, tol), tol) {
@@ -4037,7 +4048,9 @@ mod desync_rows {
             "two solids"
         );
         let mut hollow = Body::<f64>::new();
-        let seed = hollow.mvfs(Point3::new(0.0, 0.0, 1.0), true).unwrap();
+        let seed = hollow
+            .mvfs(Point3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         hollow.solids[seed.solid].shells.clear();
         assert!(
             matches!(
@@ -4056,7 +4069,9 @@ mod desync_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.5), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.5), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let mut sides = SecondaryMap::new();
         sides.insert(seed.vertex, PlaneSide::On);
         let cut = classify_shell(
@@ -4090,7 +4105,9 @@ mod desync_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.5), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.5), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let stale = classify_shell(
             &body,
             ShellKey::default(),
