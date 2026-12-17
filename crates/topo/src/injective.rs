@@ -9319,6 +9319,17 @@ fn curved_walls<'a>(
                 Some(c) => at_corner(c).or_else(quadrant),
                 None => quadrant(),
             };
+            if std::env::var("LOV_TRACE_OFF").is_err()
+                && let Some(c) =
+                    corner_of(b, walls, near_edges, near_vertices, &piece.local.vertices)
+            {
+                eprintln!(
+                    "LOV read face={:?} walls={walls:?} {c:?} {:?}",
+                    piece.face,
+                    read.as_ref()
+                        .map(|r| r.as_ref().map(|_| ()).map_err(|e| format!("{e:?}")))
+                );
+            }
             read.unwrap_or_else(|| {
                 match beside_curve(piece, walls, first, near_edges, near_vertices, band) {
                     Unpresented::Local(_) => {
