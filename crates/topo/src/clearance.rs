@@ -2622,6 +2622,14 @@ impl Sweep {
                     // the walk's crossing where it proves one, else the held
                     // refusal, which no certification of the walk's lifts.
                     if let Some(r) = asked {
+                        if crate::injective::near_run::nr_mut("m25") && matches!(r, EngineRefusal::Budget { .. }) {
+                            receipt.refused += 1;
+                            if q.refuse_below(r).is_break() {
+                                ended_at = Some(k);
+                                break;
+                            }
+                            continue;
+                        }
                         held.get_or_insert(r);
                     }
                 }
@@ -2677,7 +2685,7 @@ impl Sweep {
                 ..
             } = q;
             widths.deepest = deepest;
-            let lower_refusal = held.or(lower_refusal);
+            let lower_refusal = if crate::injective::near_run::nr_mut("m26") { lower_refusal } else { held.or(lower_refusal) };
             // One count per window the sweep ran over, both sides: a query
             // against itself was handed two copies of one list and counts
             // each face twice, which is what "per window" means here.
@@ -3636,6 +3644,8 @@ where
                     },
                 ) {
                     Least::Parted => None,
+                    Least::AtBand(_) if crate::injective::near_run::nr_mut("bandgap_never") => None,
+                    Least::Undecided(_) if crate::injective::near_run::nr_mut("bracketbudget_never") => None,
                     Least::AtBand(separation) => Some(EngineRefusal::BandGap {
                         predicate: bound.predicate(),
                         a: x.face,

@@ -55,7 +55,7 @@ use super::{
     StrangerPart, Which, separation,
 };
 use crate::cell_region::centre;
-use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
+use crate::injective::near_run::{nr_mut, Keyed, PartAt, RUN_CUTS};
 
 /// **The carrier's signed distances at `p`, with their gradients**: the
 /// one a plane, a sphere, a cylinder or a ring torus has in closed form
@@ -1025,7 +1025,7 @@ fn a_point_clear_of(
         } else {
             region.station(mine_w, uv)
         };
-        let on = matches!(at_station, Some(FaceContainment::In));
+        let on = nr_mut("m13") || matches!(at_station, Some(FaceContainment::In));
         if at_station.is_none() {
             tally.met(Met::StationUnplaced);
         } else if !on {
@@ -1058,7 +1058,7 @@ fn a_point_clear_of(
             let floor = carrier_floor(other.surface, &station);
             farthest.0 = farthest.0.max(floor);
             tally.best(floor, uv, w);
-            floor
+            if nr_mut("m16") { 0.0 } else if nr_mut("m27") { key } else { floor }
         } else {
             key.min(toward_the_face(&cell))
         };
@@ -1309,6 +1309,7 @@ pub(super) fn ask(
                 .collect();
             let stop = match a_point_clear_of(own, &at, face, theirs, region, band) {
                 Whole::Found => continue,
+                Whole::WithinBand(_) if nr_mut("m12a") => continue,
                 Whole::WithinBand(length) => {
                     return Some(EngineRefusal::Sliver {
                         predicate: SELF_INTERSECTION_GAP,
@@ -1336,6 +1337,7 @@ pub(super) fn ask(
         for (stranger, at) in parts {
             match distance_to_face(&at, face, theirs, region, band) {
                 Read::Clear => {}
+                Read::InBand(_) if nr_mut("m12b") => {}
                 Read::InBand(length) => {
                     return Some(EngineRefusal::Sliver {
                         predicate: SELF_INTERSECTION_GAP,
