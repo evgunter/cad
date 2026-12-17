@@ -445,3 +445,5 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
 
   The refusal is not built until Ev answers question 2.
 - **Review tier: dual.** The reader replaces every reading of the contact class, so its impact is broad and hard to reverse.
+
+- 2026-12-17 — Ev on 9374 question 2: "if it breaks up to 2 demos, then fixing them can just be filed as a P0. if it breaks more than that then we should reconsider". The demo census decides it.
