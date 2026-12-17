@@ -50,7 +50,8 @@
 use geom::Surface;
 use geom_core::predicate::Band;
 
-use crate::interpret::{FileBand, Read, STEP_RING_CONTAINMENT};
+use crate::interpret::Reading;
+use crate::interpret::{FileBand, Read};
 use geom_core::{Point2, Point3};
 
 /// Why an outerness inference could not answer (module docs). Carries
@@ -94,10 +95,10 @@ impl OuternessRefusal {
     pub(crate) fn refused(self, id: u64, file: FileBand) -> crate::StepImportError {
         let what = match self {
             Self::RingsTouch(gap) => {
-                return file.refused(id, file.touching(STEP_RING_CONTAINMENT, gap));
+                return file.refused(id, file.touching(Reading::RingContainment, gap));
             }
             Self::UndecidableAtEps(gap) => {
-                return file.refused(id, file.apart_in_band(STEP_RING_CONTAINMENT, gap));
+                return file.refused(id, file.apart_in_band(Reading::RingContainment, gap));
             }
             Self::NotOnChart => {
                 "a face bound whose ring does not lie on the face's own surface chart \
@@ -253,7 +254,7 @@ pub(crate) fn infer_outer(
             // ring that reads Zero touches the other, and one in band
             // leaves containment undecided.
             let gap = boundary_distance(&candidate.poly, probe) * floor;
-            match file.read(STEP_RING_CONTAINMENT, gap) {
+            match file.read(Reading::RingContainment, gap) {
                 Read::Apart => {}
                 Read::Zero => return Err(OuternessRefusal::RingsTouch(gap)),
                 Read::InBand => return Err(OuternessRefusal::UndecidableAtEps(gap)),

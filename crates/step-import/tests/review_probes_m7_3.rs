@@ -11,6 +11,7 @@
 use crate::common;
 use geom_core::Point3;
 use profile::SketchPlane;
+use step_import::InterpretationReading;
 
 use common::{arena_census, fixture};
 use geom_core::Point2;
@@ -100,7 +101,8 @@ fn probe_refit_seam_refuses_typed() {
                 panic!("the plant must be caught at interpretation, not downstream: {msg}");
             };
             assert_eq!(
-                *reading, "step_edge_on_description",
+                *reading,
+                InterpretationReading::EdgeOnDescription,
                 "the seam's own reading"
             );
             assert!(

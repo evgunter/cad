@@ -263,7 +263,7 @@ impl<T: Decide> Rounded<T> {
     /// An undecided room is recorded in the verdict log and read as
     /// `None`: the caller still picks its answer, and nothing refuses.
     #[must_use]
-    pub fn divisor(self, name: &'static str) -> Option<Divisor<T>> {
+    pub fn divisor(self, name: impl crate::decision::Names) -> Option<Divisor<T>> {
         let room = self.room();
         let clear =
             crate::k_stats::decide(name, crate::Margin::sign_of(room), Band::enclosure_sign())
@@ -403,7 +403,7 @@ fn power_of_two(x: f64) -> bool {
 #[must_use]
 pub fn dehomogenized<const N: usize>(
     h: [Rounded<f64>; N],
-    name: &'static str,
+    name: impl crate::decision::Names,
 ) -> Option<[Rounded<f64>; N]> {
     let w = h.last()?.divisor(name)?;
     Some(core::array::from_fn(|c| {
@@ -526,7 +526,7 @@ impl<T: SpanLocate> Tracked<T> {
     /// Zero at an enclosure, where nothing is charged.
     pub fn net_drift<const N: usize>(
         net: impl IntoIterator<Item = [Self; N]>,
-        name: &'static str,
+        name: impl crate::decision::Names,
     ) -> Option<f64> {
         let mut drift = [0.0f64; N];
         for h in net {
@@ -551,7 +551,10 @@ impl<T: SpanLocate> Tracked<T> {
     /// and the weight's channel the exact `1`. `None` where the weight's
     /// bound reaches it; at an enclosure, where nothing is charged, never.
     #[must_use]
-    pub fn dehomogenized<const N: usize>(h: [Self; N], name: &'static str) -> Option<[Self; N]> {
+    pub fn dehomogenized<const N: usize>(
+        h: [Self; N],
+        name: impl crate::decision::Names,
+    ) -> Option<[Self; N]> {
         let w = h.last()?.value;
         let shadows = if Self::tracks() {
             Some(dehomogenized(h.map(|c| c.shadow), name)?)

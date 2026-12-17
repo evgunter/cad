@@ -88,7 +88,8 @@ use geom::Surface;
 
 use crate::entities::{EdgeSpec, EdgeUse, LoopSpec, SolidSpec};
 use crate::error::StepImportError;
-use crate::interpret::{FileBand, Read, STEP_BAND_RIM_COAXIAL, STEP_BAND_SEAM_VERTEX};
+use crate::interpret::Reading;
+use crate::interpret::{FileBand, Read};
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
 
 mod singularity;
@@ -321,7 +322,7 @@ fn mint_band(
                     // band and apart take the general lane, which is not
                     // written, so both refuse below with the closed
                     // form's pose as the lever and no tolerance offer.
-                    file.read(STEP_BAND_RIM_COAXIAL, tilt.max(off_axis)) == Read::Zero
+                    file.read(Reading::BandRimCoaxial, tilt.max(off_axis)) == Read::Zero
                 }
                 _ => false,
             };
@@ -535,10 +536,10 @@ fn seam_vertex_on_loop(
         let p = solid.vertices[&vid];
         if let Some(uv) = crate::chart::uv_of(surface, p, Some(file.band())) {
             let gap = (surface.eval(0.0, uv.y) - p).norm();
-            match file.read(STEP_BAND_SEAM_VERTEX, gap) {
+            match file.read(Reading::BandSeamVertex, gap) {
                 Read::Zero => return Ok(vid),
                 Read::InBand => {
-                    return Err(file.refused(vid, file.ambiguous(STEP_BAND_SEAM_VERTEX, gap)));
+                    return Err(file.refused(vid, file.ambiguous(Reading::BandSeamVertex, gap)));
                 }
                 Read::Apart => {}
             }

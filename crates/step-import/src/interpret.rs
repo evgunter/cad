@@ -32,84 +32,157 @@ pub(crate) fn file_band(eps_in: f64, tol: Tol) -> Option<Band> {
     band_at(eps_in, tol.eps(), tol.k())
 }
 
+geom_core::decisions! {
+    /// **What the import decides of the file's evidence**: each reading
+    /// of a distance, a sine or a sign at the file's band (or, where its
+    /// row says so, the run's or the least), and the one a refusal names
+    /// ([`Refusal`]'s `reading`). Its key, `step_import::Reading::<Variant>`,
+    /// is what a refusal prints.
+    pub enum Reading {
+        /// Whether a built spline carrier's end stands at one of its domain's
+        /// ends, read at the run's band.
+        AtDomainEnd,
+        /// Whether a seamless band's rim circle is coaxial with its surface (its
+        /// tilt at its radius, and its centre's distance off the axis): Zero
+        /// takes the band re-mint.
+        BandRimCoaxial,
+        /// Whether a rim vertex already sits at a band's seam azimuth: Zero uses
+        /// it, apart splits the rim there.
+        BandSeamVertex,
+        /// The cosine between a built carrier and the printed one at the printed
+        /// middle: its sign is the built carrier's sense.
+        BuiltSense,
+        /// A NURBS net side's spread, the farthest its control points lie from
+        /// the side's first: Zero makes the side that one point.
+        CollapsedSide,
+        /// Whether a printed carrier lies on the description built for it: how
+        /// far it stands off the built carrier over its trim (`build::description_gap`),
+        /// read at the file's band.
+        EdgeOnDescription,
+        /// Whether a wall's column lies on the arc of an edge's printed circle (a
+        /// promoted spline's, or a stated `CIRCLE`) that it covers: the column's
+        /// `recognize_curve::arc_residual` against that circle's frame,
+        /// in metres, read at the file's band.
+        IsoCircle,
+        /// Whether a straight iso's ends are an edge's printed vertices, read at
+        /// the file's band.
+        IsoEnds,
+        /// Whether a wall's boundary row or column lies in a cap plane: the
+        /// farthest of its controls from the plane, read at the file's band.
+        IsoInPlane,
+        /// Whether a wall's polynomial iso is straight: each control's distance
+        /// from its end-to-end segment, read at the file's band.
+        IsoStraight,
+        /// Whether two surface records state one locus: the farthest a face on
+        /// either lies from the other's surface, read at the file's band.
+        OneRecord,
+        /// Which way two unit vectors point relative to each other, read for
+        /// its sign alone: whether two faces on one locus face one way, and
+        /// whether a face's facing agrees with a record's normal.
+        OneRecordFacing,
+        /// The decision whether an assembly placement pair places anything: the
+        /// farthest a point of the session box moves under its motion, read at
+        /// the file's band (Zero takes the identity).
+        PlacementIdentity,
+        /// Whether two planes an edge lies on cross: the sine of their normals'
+        /// angle levered at the faces' run from below, read at the file's band.
+        PlanesCross,
+        /// A length a construction takes only positive: it reads as a length only
+        /// apart from zero.
+        PositiveLength,
+        /// Whether a carrier closes on itself (its end on its start): Zero is the
+        /// closed class.
+        RecognizedClosure,
+        /// A recognition estimator's conditioning (a span, a sagitta, a radius,
+        /// a chord): Zero determines no candidate; in band and apart go on to
+        /// the certificate, which does not rest on the answer.
+        RecognizedConditioning,
+        /// A recognized kind's certified residual against the file's statement
+        /// (a NURBS patch or carrier promoted to an analytic one): Zero promotes.
+        RecognizedResidual,
+        /// Whether one face bound lies clear of another's chart polygon, in
+        /// metres: only apart decides which bound contains which.
+        RingContainment,
+        /// A point the pass reads coincident with another (a singular point, a
+        /// boundary vertex, a carrier's foot): Zero at the pass's band.
+        SingularityPoint,
+        /// How far a catalogue construction moves a surface, in metres, read at
+        /// the file's band: only `Zero` is applied.
+        SnapMove,
+        /// Whether the two planes a cylinder is tangent to are parallel: the sine
+        /// between their normals levered at the cylinder's faces' reach, read at
+        /// the file's band.
+        SnapParallel,
+        /// A catalogue relation's gap between two surfaces, in metres: at the
+        /// file's band `Zero` is a relation; at the run's, an exact one.
+        SnapRelation,
+        /// Which side of a plane a cylinder's axis lies, signed along one of two
+        /// parallel planes' normals, read at the file's band: the axis lies
+        /// between the two where its sides differ.
+        SnapSide,
+        /// Whether a spline the kernel holds reads as the straight MAP its chord
+        /// parameterizes affinely (metres, its Greville hull): Zero reads it.
+        StraightMap,
+        /// How far an edge's trim runs past the range its promoted carrier
+        /// covers (metres along the carrier): Zero is inside.
+        TrimCovered,
+        /// Whether a printed vertex point lies where the build put its vertex,
+        /// read at the file's band.
+        VertexBuilt,
+        /// Whether a `VERTEX_LOOP`'s point lies on its face's sphere: the
+        /// point's distance from the sphere must read Zero.
+        VertexLoopOnSphere,
+    }
+}
+
+geom_core::decisions! {
+    /// **The frames the import mints**: the row each frame's directions
+    /// are decided under at the least band, where a placement, a recognized
+    /// kind or a snapped surface comes to have a frame.
+    pub enum Frame {
+        /// The K row a line's frame is built under where its direction triple is
+        /// read for unit length within its rounding.
+        LineDirectionUnit,
+        /// The K row a placement frame's two directions are decided under where
+        /// `build_axes` mints it ([`crate::NormalizationKind::PlacementReMinted`]).
+        PlacementAxes,
+        /// A recognized circle's frame: its plane's normal, a direction already,
+        /// and its seam radial's part square to it, each length read at the
+        /// least band, as a carrier of revolution's frame is. The certificate,
+        /// not this, decides the circle.
+        RecognizedCircle,
+        /// A promoted plane's frame: its estimated normal and its roll (the
+        /// patch's `∂u`), each length read at the least band — the certificate,
+        /// not this, decides the plane.
+        RecognizedPlane,
+        /// A promoted carrier of revolution's frame (a cylinder's, cone's,
+        /// sphere's or torus's): its estimated axis, already a direction, and
+        /// its seam radial's part square to it, that length read at the least
+        /// band, as the plane's frame is. The certificate, not this, decides
+        /// the carrier.
+        RecognizedRevolution,
+        /// A Nurbs-adjacent line rim's `PlacedSegment` frame: the line's
+        /// direction and its residual completion, each length read at the least
+        /// band.
+        RimLine,
+        /// A snapped carrier's frame: its new axis, a direction already, and
+        /// the seam it keeps squared to it, that length read at the least band.
+        Snap,
+    }
+}
+
+impl core::fmt::Display for Reading {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        use geom_core::decision::Decision;
+        f.write_str(self.key())
+    }
+}
+
 /// [`file_band`] for a run of ε `run_eps` and `k`.
 pub(crate) fn band_at(eps_in: f64, run_eps: f64, k: f64) -> Option<Band> {
     let e = eps_in.max(run_eps);
     Band::new(e, k * e).ok()
 }
-
-/// A recognized kind's certified residual against the file's statement
-/// (a NURBS patch or carrier promoted to an analytic one): Zero promotes.
-pub(crate) const STEP_RECOGNIZED_RESIDUAL: &str = "step_recognized_residual";
-
-/// A NURBS net side's spread, the farthest its control points lie from
-/// the side's first: Zero makes the side that one point.
-pub(crate) const STEP_COLLAPSED_SIDE: &str = "step_collapsed_side";
-
-/// A recognition estimator's conditioning (a span, a sagitta, a radius,
-/// a chord): Zero determines no candidate; in band and apart go on to
-/// the certificate, which does not rest on the answer.
-pub(crate) const STEP_RECOGNIZED_CONDITIONING: &str = "step_recognized_conditioning";
-
-/// A promoted plane's frame: its estimated normal and its roll (the
-/// patch's `∂u`), each length read at the least band — the certificate,
-/// not this, decides the plane.
-pub(crate) const STEP_RECOGNIZED_PLANE_FRAME: &str = "step_recognized_plane_frame";
-
-/// A promoted carrier of revolution's frame (a cylinder's, cone's,
-/// sphere's or torus's): its estimated axis, already a direction, and
-/// its seam radial's part square to it, that length read at the least
-/// band, as the plane's frame is. The certificate, not this, decides
-/// the carrier.
-pub(crate) const STEP_RECOGNIZED_REVOLUTION_FRAME: &str = "step_recognized_revolution_frame";
-
-/// A recognized circle's frame: its plane's normal, a direction already,
-/// and its seam radial's part square to it, each length read at the
-/// least band, as a carrier of revolution's frame is. The certificate,
-/// not this, decides the circle.
-pub(crate) const STEP_RECOGNIZED_CIRCLE_FRAME: &str = "step_recognized_circle_frame";
-
-/// A snapped carrier's frame: its new axis, a direction already, and
-/// the seam it keeps squared to it, that length read at the least band.
-pub(crate) const STEP_SNAP_FRAME: &str = "step_snap_frame";
-
-/// A Nurbs-adjacent line rim's `PlacedSegment` frame: the line's
-/// direction and its residual completion, each length read at the least
-/// band.
-pub(crate) const STEP_RIM_LINE_FRAME: &str = "step_rim_line_frame";
-
-/// Whether a carrier closes on itself (its end on its start): Zero is the
-/// closed class.
-pub(crate) const STEP_RECOGNIZED_CLOSURE: &str = "step_recognized_closure";
-
-/// Whether a spline the kernel holds reads as the straight MAP its chord
-/// parameterizes affinely (metres, its Greville hull): Zero reads it.
-pub(crate) const STEP_STRAIGHT_MAP: &str = "step_straight_map";
-
-/// How far an edge's trim runs past the range its promoted carrier
-/// covers (metres along the carrier): Zero is inside.
-pub(crate) const STEP_TRIM_COVERED: &str = "step_trim_covered";
-
-/// Whether one face bound lies clear of another's chart polygon, in
-/// metres: only apart decides which bound contains which.
-pub(crate) const STEP_RING_CONTAINMENT: &str = "step_ring_containment";
-
-/// Whether a `VERTEX_LOOP`'s point lies on its face's sphere: the
-/// point's distance from the sphere must read Zero.
-pub(crate) const STEP_VERTEX_LOOP_ON_SPHERE: &str = "step_vertex_loop_on_sphere";
-
-/// Whether a seamless band's rim circle is coaxial with its surface (its
-/// tilt at its radius, and its centre's distance off the axis): Zero
-/// takes the band re-mint.
-pub(crate) const STEP_BAND_RIM_COAXIAL: &str = "step_band_rim_coaxial";
-
-/// Whether a rim vertex already sits at a band's seam azimuth: Zero uses
-/// it, apart splits the rim there.
-pub(crate) const STEP_BAND_SEAM_VERTEX: &str = "step_band_seam_vertex";
-
-/// A length a construction takes only positive: it reads as a length only
-/// apart from zero.
-pub(crate) const STEP_POSITIVE_LENGTH: &str = "step_positive_length";
 
 /// The file's ε_in and the band it is read at. The band is always a
 /// band: a file whose ε_in makes none refuses where it is read
@@ -237,7 +310,7 @@ impl FileBand {
     /// **`gap` (metres, a distance) read at the file's band** under the
     /// decision `name`. A gap the band cannot read (a non-finite gap) is
     /// [`Read::InBand`]: nothing is decided from it.
-    pub(crate) fn read(self, name: &'static str, gap: f64) -> Read {
+    pub(crate) fn read(self, name: Reading, gap: f64) -> Read {
         match k_stats::decide(name, Margin::of(gap.abs()), self.band) {
             Ok(sign) if sign.is_zero() => Read::Zero,
             Ok(_) => Read::Apart,
@@ -247,7 +320,7 @@ impl FileBand {
 
     /// The refusal of `gap` read Zero under `reading`, where the act needs
     /// the two apart.
-    pub(crate) fn touching(self, reading: &'static str, gap: f64) -> Refusal {
+    pub(crate) fn touching(self, reading: Reading, gap: f64) -> Refusal {
         Refusal::Touching {
             reading,
             gap: gap.abs(),
@@ -260,7 +333,7 @@ impl FileBand {
     /// needs the two apart: reading them one would refuse too
     /// ([`Self::touching`]), so only the levers that read them apart are
     /// offered.
-    pub(crate) fn apart_in_band(self, reading: &'static str, gap: f64) -> Refusal {
+    pub(crate) fn apart_in_band(self, reading: Reading, gap: f64) -> Refusal {
         Refusal::ApartInBand {
             reading,
             gap: gap.abs(),
@@ -271,7 +344,7 @@ impl FileBand {
 
     /// The ambiguity of `gap` read in band under `reading`, a decision
     /// whose two answers are both the file's to mean.
-    pub(crate) fn ambiguous(self, reading: &'static str, gap: f64) -> Refusal {
+    pub(crate) fn ambiguous(self, reading: Reading, gap: f64) -> Refusal {
         Refusal::Ambiguous {
             reading,
             gap: gap.abs(),
@@ -306,7 +379,7 @@ impl FileBand {
                 },
             )
         })?;
-        match self.read(STEP_POSITIVE_LENGTH, length) {
+        match self.read(Reading::PositiveLength, length) {
             Read::Apart => Ok(size),
             Read::Zero | Read::InBand => Err(self.refused(id, self.length_unread(what, length))),
         }
@@ -442,7 +515,7 @@ impl FileBand {
     pub(crate) fn agree_at(
         self,
         id: u64,
-        name: &'static str,
+        name: Reading,
         gap: f64,
     ) -> Result<(), crate::StepImportError> {
         self.agree(name, gap)
@@ -463,7 +536,7 @@ impl FileBand {
     /// band", so its refused arms are misses, past the band
     /// ([`Refusal::EvidenceMiss`]) or in it ([`Refusal::MissInBand`]),
     /// and none offers a finer ε_in.
-    pub(crate) fn agree(self, name: &'static str, gap: f64) -> Result<(), Refusal> {
+    pub(crate) fn agree(self, name: Reading, gap: f64) -> Result<(), Refusal> {
         let miss = gap.abs();
         match self.read(name, gap) {
             Read::Zero => Ok(()),
@@ -506,6 +579,30 @@ fn finer(below: f64, eps_in: f64, run_eps: f64) -> String {
     levers.join(" and ")
 }
 
+/// The distance (metres, a magnitude) and the band's K of an escalation
+/// whose margin is a point value: what an in-band ambiguity quotes.
+pub(crate) fn in_band_gap(cause: &geom_core::Indeterminate) -> Option<(f64, f64)> {
+    let gap = cause.margin.diagnostic_f64_for_error_text().value()?;
+    Some((gap.abs(), cause.band.k()))
+}
+
+/// The ending of an in-band ambiguity of `gap` at a band of `k`
+/// ([`Refusal::Ambiguous`]), with the decision's own `lever`.
+pub(crate) fn ambiguous_ending(
+    lever: &str,
+    (gap, k): (f64, f64),
+    run_eps: f64,
+    eps_in: f64,
+) -> String {
+    use geom_core::Readable;
+    format!(
+        "Recourse: {lever}, or, if this distance is intended, {}, or, if it is not, import with \
+         ε_in ≥ {} m",
+        finer(gap / k, eps_in, run_eps),
+        Readable(gap)
+    )
+}
+
 /// **An interpretation refusal** (D7): the file's evidence read at its
 /// band says no description, or more than one. Each names the reading,
 /// the distance in metres, and (with the file's ε_in the error carries)
@@ -517,8 +614,8 @@ pub enum Refusal {
     /// damaged, or it is less exact than it declares; importing with an
     /// ε_in at least the miss reads them as one.
     EvidenceMiss {
-        /// The reading (its decision name).
-        reading: &'static str,
+        /// The reading (its decision).
+        reading: Reading,
         /// The miss, in metres.
         miss: f64,
     },
@@ -527,8 +624,8 @@ pub enum Refusal {
     /// whether they agree is undecided. Only agreement passes, so the one
     /// lever is an ε_in at least the miss.
     MissInBand {
-        /// The reading (its decision name).
-        reading: &'static str,
+        /// The reading (its decision).
+        reading: Reading,
         /// The miss, in metres.
         miss: f64,
     },
@@ -538,8 +635,8 @@ pub enum Refusal {
     /// `gap` reads them one; reading them apart takes a band whose zero
     /// is below `gap / K`, so both ε_in and the run's ε below it.
     Ambiguous {
-        /// The reading (its decision name).
-        reading: &'static str,
+        /// The reading (its decision).
+        reading: Reading,
         /// The distance, in metres.
         gap: f64,
         /// The band's K.
@@ -573,8 +670,8 @@ pub enum Refusal {
     /// whose escalation is below the distance, so both ε_in and the run's
     /// ε below `gap / K`; at a distance of zero, no band does.
     Touching {
-        /// The reading (its decision name).
-        reading: &'static str,
+        /// The reading (its decision).
+        reading: Reading,
         /// The distance, in metres.
         gap: f64,
         /// The band's K.
@@ -588,8 +685,8 @@ pub enum Refusal {
     /// an ε_in that read it Zero would end at [`Self::Touching`] instead.
     /// Reading it apart takes both ε_in and the run's ε below `gap / K`.
     ApartInBand {
-        /// The reading (its decision name).
-        reading: &'static str,
+        /// The reading (its decision).
+        reading: Reading,
         /// The distance, in metres.
         gap: f64,
         /// The band's K.
@@ -619,15 +716,15 @@ impl Refusal {
     /// (`cause`, its margin and band) under a run of ε `run_eps`, where
     /// the margin is a point value.
     pub(crate) fn in_band(
-        reading: &'static str,
+        reading: Reading,
         cause: &geom_core::Indeterminate,
         run_eps: f64,
     ) -> Option<Self> {
-        let gap = cause.margin.diagnostic_f64_for_error_text().value()?;
+        let (gap, k) = in_band_gap(cause)?;
         Some(Self::Ambiguous {
             reading,
-            gap: gap.abs(),
-            k: cause.band.k(),
+            gap,
+            k,
             run_eps,
         })
     }
@@ -729,12 +826,7 @@ impl Refusal {
             ),
             Self::Ambiguous {
                 gap, k, run_eps, ..
-            } => format!(
-                "Recourse: {lever}, or, if this distance is intended, {}, or, if it is not, \
-                 import with ε_in ≥ {} m",
-                finer(gap / k, eps_in, run_eps),
-                Readable(gap)
-            ),
+            } => ambiguous_ending(lever, (gap, k), run_eps, eps_in),
             Self::Touching {
                 gap, k, run_eps, ..
             } => {
@@ -776,7 +868,7 @@ mod tests {
     #[test]
     fn touching_names_what_parts_them_and_no_lever_at_zero() {
         let touching = |gap: f64| Refusal::Touching {
-            reading: "r",
+            reading: super::Reading::OneRecord,
             gap,
             k: 10.0,
             run_eps: 1e-9,
@@ -806,7 +898,7 @@ mod tests {
     fn an_ambiguity_names_each_lever_not_already_below_the_distance_over_k() {
         let ending = |eps_in: f64, run_eps: f64| {
             Refusal::Ambiguous {
-                reading: "r",
+                reading: super::Reading::OneRecord,
                 gap: 3e-6,
                 k: 10.0,
                 run_eps,

@@ -15,6 +15,7 @@ use geom::Curve3;
 use geom_core::Point3;
 
 use crate::error::StepImportError;
+use crate::interpret::Reading;
 
 /// **An edge's trim inside what its carrier covers**: `(t0, t1)`, the
 /// interval [`endpoint_params`] derived from the vertices, read against
@@ -50,7 +51,7 @@ pub(crate) fn trim_within(
             f64::INFINITY,
             |m, p| if p < m || p.is_nan() { p } else { m },
         );
-    if file.read(crate::interpret::STEP_TRIM_COVERED, past) != crate::interpret::Read::Zero {
+    if file.read(Reading::TrimCovered, past) != crate::interpret::Read::Zero {
         return Err(StepImportError::Topology {
             id,
             what: "an edge whose vertices trim its carrier outside the piece the file's \

@@ -7,6 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
+use step_import::InterpretationReading;
 use step_import::{
     ImportOptions, InterpretationRefusal, NormalizationKind, StepImport, StepImportError,
     import_step,
@@ -78,7 +79,8 @@ fn a_boxs_opposite_sides_are_never_asked() {
                 joins(&imported)
             ),
             Err(e) => assert!(
-                !e.render().contains("step_one_record"),
+                !e.render()
+                    .contains(&InterpretationReading::OneRecord.to_string()),
                 "ε_in {eps_in}: opposite sides are never asked: {}",
                 e.render()
             ),
@@ -156,7 +158,7 @@ fn a_record_in_the_files_band_of_its_sibling_refuses() {
             refusal: InterpretationRefusal::Ambiguous { reading, gap, .. },
             ..
         }) => {
-            assert_eq!(reading, "step_one_record");
+            assert_eq!(reading, InterpretationReading::OneRecord);
             assert!(
                 (gap - 3.0 * zero()).abs() <= 0.01 * zero(),
                 "the gap is the raise: {gap}"
@@ -187,7 +189,11 @@ fn the_locus_is_read_both_ways() {
             Err(StepImportError::Interpretation {
                 refusal: InterpretationRefusal::Ambiguous { reading, .. },
                 ..
-            }) => assert_eq!(reading, "step_one_record", "{direction} tilted"),
+            }) => assert_eq!(
+                reading,
+                InterpretationReading::OneRecord,
+                "{direction} tilted"
+            ),
             other => panic!("{direction} tilted: an in-band one-record ambiguity, got {other:?}"),
         }
     }

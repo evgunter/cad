@@ -210,10 +210,8 @@ use geom_core::interval::certification::Certification;
 use geom_core::spline::compose::{self, CurveCertData, ImplicitSurface};
 use geom_core::{Bounds, Interval, Point3, Vec2, Vec3};
 
-use crate::interpret::{
-    FileBand, Read, STEP_RECOGNIZED_CIRCLE_FRAME, STEP_RECOGNIZED_CLOSURE,
-    STEP_RECOGNIZED_CONDITIONING, STEP_RECOGNIZED_RESIDUAL, STEP_STRAIGHT_MAP,
-};
+use crate::interpret::{FileBand, Read};
+use crate::interpret::{Frame, Reading};
 use crate::signed_zero::{plus_zero, plus_zero_point};
 
 pub(crate) use crate::PromotedCurveKind;
@@ -425,7 +423,7 @@ fn chord_of(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<Chord> {
     let (dir, length) = chord
         .checked_direction()
         .ok()
-        .filter(|&(_, n)| file.read(STEP_RECOGNIZED_CONDITIONING, n) != Read::Zero)?;
+        .filter(|&(_, n)| file.read(Reading::RecognizedConditioning, n) != Read::Zero)?;
     Some(Chord {
         first,
         chord,
@@ -495,7 +493,7 @@ pub(crate) fn try_line(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<LineC
     let residual = (Interval::point(delta_line).sqr() + Interval::point(overshoot).sqr())
         .sqrt()
         .mag();
-    if file.read(STEP_RECOGNIZED_RESIDUAL, residual) != Read::Zero {
+    if file.read(Reading::RecognizedResidual, residual) != Read::Zero {
         return None;
     }
     let line = Curve3::line(
@@ -544,7 +542,7 @@ pub(crate) fn straight_map(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<(
         }
         hull = hull.max(dev);
     }
-    if file.read(STEP_STRAIGHT_MAP, hull) != Read::Zero {
+    if file.read(Reading::StraightMap, hull) != Read::Zero {
         return None;
     }
     Some((
@@ -584,7 +582,7 @@ pub(crate) fn try_circle(
     }
     // The closure gate: a carrier whose ends read Zero is the full
     // period, any other an arc between its end points.
-    let closed = file.read(STEP_RECOGNIZED_CLOSURE, (*last - *first).norm()) == Read::Zero;
+    let closed = file.read(Reading::RecognizedClosure, (*last - *first).norm()) == Read::Zero;
     let (a, b) = curve.domain();
     if !(a.is_finite() && b.is_finite() && b > a) {
         return Ok(None);
@@ -612,7 +610,7 @@ pub(crate) fn try_circle(
     if !sagitta.is_finite() {
         return Ok(None);
     }
-    if file.read(STEP_RECOGNIZED_CONDITIONING, sagitta) == Read::Zero {
+    if file.read(Reading::RecognizedConditioning, sagitta) == Read::Zero {
         return Err(sagitta);
     }
     // The plane through the three samples, oriented by the
@@ -632,17 +630,17 @@ pub(crate) fn try_circle(
     let Some((u_ref, radius)) = radial
         .checked_direction()
         .ok()
-        .filter(|&(_, r)| file.read(STEP_RECOGNIZED_CONDITIONING, r) != Read::Zero)
+        .filter(|&(_, r)| file.read(Reading::RecognizedConditioning, r) != Read::Zero)
     else {
         return Ok(None);
     };
     let Some((residual, total)) = arc_residual(curve, (center, axis, u_ref, radius), closed) else {
         return Ok(None);
     };
-    if file.read(STEP_RECOGNIZED_RESIDUAL, residual) != Read::Zero {
+    if file.read(Reading::RecognizedResidual, residual) != Read::Zero {
         return Ok(None);
     }
-    // The sagitta read apart from zero (`STEP_RECOGNIZED_CONDITIONING`)
+    // The sagitta read apart from zero (`Reading::RecognizedConditioning`)
     // is what makes the samples' plane, and so `axis`, a direction, and
     // the radius read apart from zero is what makes `u_ref` one. Both are
     // an estimator's choices, which the certificate above decides, so the
@@ -653,7 +651,7 @@ pub(crate) fn try_circle(
         plus_zero_point(center),
         plus_zero(axis),
         plus_zero(u_ref),
-        STEP_RECOGNIZED_CIRCLE_FRAME,
+        Frame::RecognizedCircle,
         geom_core::Band::least(),
     ) else {
         return Ok(None);
