@@ -8256,7 +8256,6 @@ No open items.
 | 25 | `an-overconstrained-mates-recourse-names-an-assertion-and-carries-none` | msolve | open | mate: the overconstrained recourse says 'an assertion says so' and carries nothing that says which |
 | 25 | `arc-to-gains-the-end-mode` | smooth | open | arc_to gains the End{p} mode at every Directed tip, on tangent_arc_to's kernel, with ProgramArcData::End and the Python End spec |
 | 25 | `blend-reconcile-says-the-commit-door-admits-only-single-body-targets` | chrome | open | BlendTool::reconcile's survival step does not flag a name surviving only on another member of a pattern target, and the commit door admits one |
-| 25 | `bound-list-readers-have-three-homes` | ciw | open | Three bracket-depth bound-list readers: bounds-allowlist.sh awk, bounds_census.rs, test_utils::source |
 | 25 | `carve-refusals-short-of-the-shape-guard` | lathe | open | carve: refusals the viewer draws that state no recourse, by the shape guard's census |
 | 25 | `census-pass-5-reads-two-lines-through-its-own-reader-beside-the-tables-line-line-arm` | onecopy | open | census pass 5 reads two line edges through its own reader beside the curve-pair table's LineLine arm |
 | 25 | `census-tuple-rows-assert-chi-not-genus` | green | open | sweep's counts() tuple rows assert χ on door-read counts rather than h() because the tuple carries no s |
