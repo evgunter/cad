@@ -1247,7 +1247,7 @@ pub(crate) mod tests {
     /// the log.
     #[test]
     fn a_cylinder_whose_radius_the_band_does_not_decide_boxes_by_its_boundary() {
-        use geom_core::k_stats::{Bracket, Escalation};
+        use geom_core::scope::{Bracket, Escalation};
         let (z0, z1) = (-0.25, 0.75);
         let pi = core::f64::consts::PI;
         for (u0, u1) in [

@@ -468,7 +468,7 @@ pub enum Diagnosis {
         node: RecipeNodeId,
         /// The query or test, at the one call that asked it: its name is
         /// routing, its words are what the sentence says.
-        site: geom_core::k_stats::Site,
+        site: geom_core::scope::Site,
         /// The step it parted at, along the choices and candidates
         /// both runs walked alike ([`vdiff::Parting`]).
         step: usize,
@@ -817,10 +817,10 @@ impl crate::spoken::Say for Diagnosis {
             Self::Parted { node, site, .. } => {
                 say!(f, "at ", by.node(*node), ", the two runs part where ")?;
                 match site.kind {
-                    geom_core::k_stats::SiteKind::Query => {
+                    geom_core::scope::SiteKind::Query => {
                         write!(f, "the search for {} found other candidates", site.words)?;
                     }
-                    geom_core::k_stats::SiteKind::Test => {
+                    geom_core::scope::SiteKind::Test => {
                         write!(f, "the test whether {} answered otherwise", site.words)?;
                     }
                 }

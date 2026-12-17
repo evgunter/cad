@@ -7,7 +7,7 @@ use editor_core::resolve::{
     Comparison, FirstDifference, FirstTurn, Parting, Path, RecordStep, VerdictFlip, compare,
 };
 use geom_core::Sign;
-use geom_core::k_stats::{Mark, MarkItem, QuerySite, Role, Verdict};
+use geom_core::scope::{Mark, MarkItem, QuerySite, Role, Verdict};
 
 const QUERY: QuerySite = QuerySite::new("hand_query", "the faces whose boxes meet a face's");
 

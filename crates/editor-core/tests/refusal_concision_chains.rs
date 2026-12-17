@@ -5822,7 +5822,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 "Vanished(Parted)",
                 vanished(Diagnosis::Parted {
                     node: at,
-                    site: geom_core::k_stats::QuerySite::new(
+                    site: geom_core::scope::QuerySite::new(
                         "refusal_rows_query",
                         "the faces whose boxes meet a face's",
                     )

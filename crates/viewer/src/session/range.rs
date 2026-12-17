@@ -707,7 +707,7 @@ mod tests {
         let flip = editor_core::drive::FlipEvidence::new(
             editor_core::Turn::Verdict {
                 node,
-                role: geom_core::k_stats::Role::Choice,
+                role: geom_core::scope::Role::Choice,
                 flip: editor_core::VerdictFlip {
                     predicate: "segment_gap",
                     from: geom_core::Sign::Negative,
@@ -823,7 +823,7 @@ mod tests {
             ),
             "a walk that runs out, not a record"
         );
-        let query = pncad::geom_core::k_stats::QuerySite::new(
+        let query = pncad::geom_core::scope::QuerySite::new(
             "hand_query",
             "the faces whose boxes meet a face's",
         );

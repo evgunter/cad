@@ -75,7 +75,7 @@ use topo::{Body, EdgeKey, FaceKey, LoopBoundary, VertexKey};
 /// op, so the evaluation records none outside its nodes. What it
 /// recorded there still reaches the caller's frame.
 pub fn run(doc: &editor_core::ProfileDoc, o: &EvalOptions) -> Evaluation<f64> {
-    let (ev, outside) = geom_core::k_stats::detached(|| {
+    let (ev, outside) = geom_core::scope::detached(|| {
         evaluate::<f64>(doc, None, &CancelToken::new(), o, Tol::witness())
     });
     if !constrained(doc).is_empty() {
@@ -86,7 +86,7 @@ pub fn run(doc: &editor_core::ProfileDoc, o: &EvalOptions) -> Evaluation<f64> {
             doc.id()
         );
     }
-    geom_core::k_stats::splice(outside);
+    geom_core::scope::splice(outside);
     ev
 }
 

@@ -1,0 +1,1193 @@
+//! **The scope a decision is taken in**: the frame stack every
+//! classification through the funnel ([`crate::k_stats`]) is recorded
+//! on, the role it is recorded in, and the count of decisions each
+//! frame has taken. The funnel and the probe recorder are
+//! [`crate::k_stats`]'s; what a decision is recorded on, and how a
+//! parallel walk's recordings come back, is this module's.
+//!
+//! **The verdict log is a bracket with a stack.** [`Bracket::open`]
+//! pushes an empty frame onto this thread's frame stack; every
+//! decision the funnel classifies while that frame is the innermost
+//! open one lands in it — a definite sign as a [`Verdict`], an
+//! indeterminate outcome as an [`Escalation`] carrying the
+//! [`Indeterminate`] the predicate produced — and [`Bracket::finish`]
+//! pops the frame and hands both channels back as a [`Recorded`]. The
+//! shape is what makes the two hard cases correct by construction
+//! rather than by comment:
+//!
+//! - **Nesting.** An evaluation that evaluates another document inside
+//!   one of its own ops (an instantiated part) opens an inner bracket
+//!   per inner node, on top of the outer node's frame. Each inner node
+//!   pops its own frame into its own value; the outer frame is never
+//!   overwritten and receives exactly the outer op's own decisions. The
+//!   same holds for a rayon worker that steals another task while
+//!   waiting on a join: the stolen task runs to completion inside the
+//!   join, so its frames sit strictly above the waiting task's and are
+//!   gone before it resumes. **That is now load-bearing rather than
+//!   hypothetical** — `topo::props` joins inside an open bracket — and
+//!   it carries an OBLIGATION on the stealer, not a guarantee from the
+//!   stack: a stolen task that decides WITHOUT opening a frame of its
+//!   own writes into whatever frame the waiting task left innermost,
+//!   which is the waiting task's. Every unit under a join through this
+//!   funnel therefore opens its own frame ([`detached`], or a
+//!   [`Bracket`] inside the mapped closure); the nesting argument above
+//!   is what makes that safe, and nothing enforces it. A frame is popped by the bracket that
+//!   pushed it, and only by it: every frame carries a per-thread unique
+//!   id the guard remembers, and a close pops the frame at the guard's
+//!   depth only when the ids agree. Brackets closed out of order are
+//!   therefore DEFINED, identically in every profile (this workspace
+//!   builds every profile with debug assertions on, so an assertion
+//!   would be a panic everywhere and untestable anywhere): an outer
+//!   bracket closed while an inner one is open takes its own frame and
+//!   discards the inner's with it; the inner's guard then finds another
+//!   frame — or none — at its depth and pops nothing, returning an
+//!   empty [`Recorded`]. What is lost is that guard's own recording;
+//!   nothing above or below moves, and a stale guard never returns a
+//!   later bracket's decisions.
+//! - **Thread confinement, and the two ways to live with it.** A
+//!   [`Bracket`] is `!Send` — it carries a `PhantomData<*const ()>` —
+//!   so the value that closes a frame cannot leave the thread whose
+//!   stack holds it; the compiler refuses the move. The stack itself is
+//!   thread-local, so work sent to a worker records on the worker or
+//!   nowhere, and idiom-1 parallelism has two shapes over that:
+//!   - **the unit opens its own bracket on the worker** and returns the
+//!     [`Recorded`] as part of its value, which covers the verdict and
+//!     escalation channels and nothing else, or
+//!   - **the unit records into a frame of its own and the caller's fold
+//!     splices it back** ([`map_detached`] / [`splice`]), which covers
+//!     the sample sink too: the shape a walk needs when the CALLER holds
+//!     the bracket or the sink — `topo::props`' face walk, whose bracket
+//!     is the op's and whose units are faces, and `editor_core`'s node
+//!     schedule, whose nodes each open a bracket of their own INSIDE
+//!     the detached frame (so the two nest) and whose samples reach the
+//!     caller's sink only through the splice.
+//!
+//!   A map that does neither loses what its workers decided, and the
+//!   funnel cannot tell: see
+//!   `work/perf/rayon-maps-outside-props-lose-the-funnels-recordings.md`.
+//! - **Every path closes the frame.** [`Bracket`] pops in `Drop`, so a
+//!   bracket that leaves scope without `finish` — an early `return`, a
+//!   `?`, a panic unwinding through the op — still pops its frame, and
+//!   the thread's stack is empty again once the guard is gone. An
+//!   unbracketed state is unrepresentable: there is no call that
+//!   installs a log without producing the guard that removes it.
+//!
+//! **Why a bracket and not a returned value.** The funnel is reached
+//! from every deciding crate — 530 call sites in 82 files across seven
+//! crates, in 261 distinct functions of which 104 are public — from
+//! ops that carry no collector parameter. Returning verdicts as a value
+//! means threading a sink through every one of those signatures and
+//! every signature between an op's door and its predicates, and the
+//! `Decide` trait itself; the measurement and the decline are recorded
+//! in the PR that ratified this shape. The stack and the `!Send` guard
+//! buy the same two guarantees a returned value would — a nested
+//! evaluation cannot clobber its parent, and a frame cannot be read
+//! from another thread — as types, at the cost of one thread-local.
+//!
+//! **The frame stack is not part of the `probe` lane and must not be
+//! gated on it.** The K-telemetry sink is `SINK`, which *is*
+//! feature-gated; the frame stack merely shares this funnel because
+//! this is where decisions pass. Its consumer is production editor-core
+//! code — `resolve::vdiff` reads `NodeValue::verdicts` to find the
+//! first choice two runs of a node take differently, and
+//! `drive::classify` reads a node's escalations
+//! to tell a terminal sliver from a refinable indeterminacy without
+//! matching on the op's error enum. Putting it behind `probe` would not
+//! reduce recording; it would hand both consumers empty logs in every
+//! default build and silently stop them attributing anything.
+//!
+//! Paths that never open a bracket (STL export, step-import, the demos)
+//! still pay the `RefCell` borrow and an empty-stack check per
+//! decision.
+//!
+//! **What the escalation channel carries is every escalation the
+//! CERTIFICATION doors produce** — [`decide`](crate::k_stats::decide), [`decide_flagged`](crate::k_stats::decide_flagged)
+//! and the gate doors below. [`unlogged`] and its
+//! one-margin case [`check_unlogged`](crate::k_stats::check_unlogged) are the deliberate exception: what
+//! they decide reaches neither channel of the caller's frame (their own
+//! docs say why), so "every escalation this funnel produces" would be
+//! one door too wide. A site whose escalation a definite outcome of the same
+//! op superseded splices that reading with [`splice_superseded`], which
+//! carries its verdicts and samples and leaves the escalation out. The
+//! tangency certificate (`geom_brep::certify`) does; `topo`'s contact
+//! ladder does not yet
+//! (`work/contacthold/contact-verify-logs-a-second-order-escalation-its-outcome-overruled.md`).
+//!
+//! A predicate's own indeterminacy is produced here too. A predicate
+//! whose question is only validly posed under a condition on the margin
+//! — a lever arm that must be definitely positive, a discriminant that
+//! must be definitely nonzero, an aggregate that must be a measurement
+//! at all — states that condition by choosing a GATE door
+//! ([`decide_positive`](crate::k_stats::decide_positive), [`decide_negative`](crate::k_stats::decide_negative), [`decide_nonzero`](crate::k_stats::decide_nonzero),
+//! [`gate_measured`](crate::k_stats::gate_measured)) instead
+//! of reading a sign out of [`decide`](crate::k_stats::decide) and rejecting it in private. The
+//! rejection is then minted and recorded by `record_escalation`, the
+//! one place this channel is minted, so the frame holds it for the same
+//! reason it holds the funnel's own. A gated decision the gate rejects
+//! records BOTH channels — the classifier's definite verdict, which it
+//! really did reach, and the gate's escalation beside it — so gating
+//! leaves verdict populations untouched. Two doors mint onto that
+//! channel from verdicts the funnel already recorded, and classify
+//! nothing themselves: [`gate_rejection`](crate::k_stats::gate_rejection), one rejection for a schedule
+//! of verdicts none of which a gate admits, and [`straddle`](crate::k_stats::straddle), two
+//! decided bounds on one quantity that straddle the band. Neither
+//! reopens the hole the gate doors closed — a site minting an
+//! escalation the log never sees. Each records what it returns in the
+//! same call, through `record_escalation`, so no caller can hold an
+//! escalation from either that the open frame does not; and each takes
+//! [`Decided`](crate::predicate::Decided) verdicts and refuses one its margin does not support, so
+//! what it records is a reading the funnel classified, not a margin a
+//! site made up.
+//!
+//! **BOTH channels are empty wherever no bracket is open, and that is
+//! load-bearing rather than incidental.** The frame stack is this
+//! thread's; with nothing on it a decision is recorded nowhere, and the
+//! recording is simply dropped — [`splice`] says the same for a
+//! detached run. Four shipped sites open a frame at all
+//! (`editor_core`'s per-node evaluator and its part-cache shield, and
+//! two in `topo::props`), plus the runs detached under a frame of their
+//! own, which are the callers of [`detached`] and [`map_detached`]. So a log
+//! is a per-bracket SIDE channel and never a second copy of an op's
+//! error: every other consumer of a deciding op — the exporters, the
+//! importers, `verbs`, `pncad`, the viewer, the demos, any library
+//! caller — sees an empty one, and reaches an escalation only through
+//! the typed error the op returned. Anything that proposes to read a
+//! fact off this log INSTEAD of off an op's error is proposing it for
+//! the handful of callers that bracket, and for nobody else.
+
+use core::cell::{Cell, RefCell};
+use core::marker::PhantomData;
+use core::mem::ManuallyDrop;
+
+#[cfg(feature = "test-support")]
+use crate::k_stats::margin_watch;
+#[cfg(feature = "probe")]
+use crate::k_stats::{MarginSample, SINK};
+use crate::predicate::{Indeterminate, Sign};
+
+thread_local! {
+    /// The frame stack: one [`Frame`] per open [`Bracket`] on this
+    /// thread, innermost last (module docs; NAMING-DESIGN N5:
+    /// evaluations record their verdict vectors so the verdict-diff
+    /// engine can attribute flips). Empty whenever no bracket is open.
+    static FRAMES: RefCell<Vec<Frame>> = const { RefCell::new(Vec::new()) };
+    /// The id the next opened frame takes: unique per thread for the
+    /// life of the thread, so a guard can tell its own frame from any
+    /// frame that later occupies its depth.
+    static NEXT_FRAME_ID: Cell<u64> = const { Cell::new(0) };
+    /// The role the verdicts decided now are recorded in ([`checking`]):
+    /// [`Role::Choice`] unless a caller that only checks has said so.
+    static ROLE: Cell<Role> = const { Cell::new(Role::Choice) };
+}
+
+/// **What one frame keeps of the decisions taken under it.** A
+/// [`Bracket`] keeps all of them: its reader reads them. An [`unlogged`]
+/// scope drops everything it records unread, so its frame keeps nothing,
+/// and [`unlogged_but_escalations`]'s keeps the escalations it may relog.
+/// The frame still exists, so a decision under it reaches no frame
+/// outside it either, and a [`detached`] run under it still keeps all of
+/// its own, since a caller may read its recording; spliced here, it is
+/// dropped here. Without this, an unlogged scope around a long walk held
+/// every verdict of the walk until the walk ended
+/// (`work/embedgate/the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Keep {
+    /// Verdicts, escalations and marks.
+    All,
+    /// Escalations alone.
+    Escalations,
+    /// Nothing.
+    Nothing,
+}
+
+/// **What a decision does where it is taken**: whether another sign
+/// can change what the node builds or names, or can only make it refuse.
+/// Every verdict carries one ([`Verdict::role`]), stamped where it is
+/// recorded from the scope the caller opened ([`checking`]), so the
+/// distinction is stated by the code that uses the outcome and is never
+/// read off a predicate's name, its module, or a list kept elsewhere.
+///
+/// The role is the caller's use of the outcome, not the predicate's:
+/// one predicate is a choice where a reader builds from its sign and a
+/// check where a validator reads it off a body already built
+/// (`geom_brep::DIHEDRAL_SIGN` is both).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Role {
+    /// Another sign can change what the node builds or names. The
+    /// default: a decision is a choice unless its caller says otherwise.
+    #[default]
+    Choice,
+    /// Another sign can only make the node refuse: a reading taken off a
+    /// body already built (the at-rest doors), or an instrument whose
+    /// answer is the same from wherever it reads (the side reader's rays).
+    Check,
+}
+
+/// **Runs `work` with every decision it takes recorded as a
+/// [`Role::Check`]**: for a caller whose use of every outcome inside it
+/// can only make the node refuse. A check scope is not reopened as a
+/// choice by anything inside it, since a decision taken inside a check
+/// only feeds that check: this sets the role to `Check` whatever it was,
+/// and nothing but a scope's own exit, or a parallel job taking its own
+/// spawner's role ([`par_map`]), sets it back. There is no public door
+/// that sets a role: a job's role is captured inside [`par_map`] from
+/// the thread that maps, never handed in.
+///
+/// The role is this thread's for the call, [`par_map`] hands it to
+/// its workers, and a panic inside `work` restores the outer role on
+/// unwind. Only the verdict channel, the marks and the symbolic recorder
+/// read it: an escalation is a refusal whatever the role of its reading,
+/// and a K sample is counted under its predicate's name alone.
+pub fn checking<R>(work: impl FnOnce() -> R) -> R {
+    with_role(Role::Check, work)
+}
+
+/// `work` with `role` this thread's role exactly, the outer one restored
+/// on exit and on unwind. Private: [`checking`] and [`par_map`]'s job
+/// wrapper are its only callers, so a choice is set only where a job's
+/// spawner was in one.
+fn with_role<R>(role: Role, work: impl FnOnce() -> R) -> R {
+    struct Restore(Role);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            ROLE.with(|r| r.set(self.0));
+        }
+    }
+    let _restore = Restore(ROLE.with(Cell::get));
+    ROLE.with(|r| r.set(role));
+    work()
+}
+
+/// **`work` recorded as `role`, for a reader that states its use of an
+/// outcome as a value**: a [`checking`] scope for [`Role::Check`], and
+/// the caller's own scope unchanged for [`Role::Choice`], so a check
+/// stays a check (`geom_brep::edge_wedge_over_as`'s side).
+pub fn recorded_as<R>(role: Role, work: impl FnOnce() -> R) -> R {
+    match role {
+        Role::Check => checking(work),
+        Role::Choice => work(),
+    }
+}
+
+/// **A parallel map over work that records decisions, the one home of
+/// a recorded parallel map**: `run` over each item on rayon's workers,
+/// the results in the items' order, each job recorded in the role of the
+/// thread that maps. A rayon worker blocked inside a check-scoped
+/// `collect` steals other work from the pool meanwhile, so the thread a
+/// job runs on can be in any role; the job's own decisions are its
+/// spawner's, so the job SETS that role, never combines it with the
+/// running thread's (`k_stats_roles::a_stolen_job_runs_in_its_spawners_role`).
+///
+/// Frames are the caller's to keep, as for any map: a job that records
+/// wraps its work in [`detached`] ([`map_detached`]) or opens its own
+/// bracket. `scripts/gates/parallel-maps-carry-the-role.sh` refuses a
+/// rayon map anywhere else in the workspace's sources.
+pub fn par_map<P, R>(items: P, run: impl Fn(P::Item) -> R + Send + Sync) -> Vec<R>
+where
+    P: rayon::iter::IntoParallelIterator,
+    P::Iter: rayon::iter::IndexedParallelIterator,
+    R: Send,
+{
+    use rayon::prelude::*;
+    let role = current_role();
+    #[cfg(feature = "test-support")]
+    let watch = margin_watch::current();
+    items
+        .into_par_iter()
+        .map(|item| {
+            #[cfg(feature = "test-support")]
+            let _carried = margin_watch::carried(watch.clone());
+            with_role(role, || run(item))
+        })
+        .collect()
+}
+
+/// **Records `sign` under `name` as a verdict of this thread's role**,
+/// for an answer its caller builds from that is a function of decisions
+/// the funnel recorded as checks, so that no verdict states it
+/// (`topo`'s side reader: its rays are checks, which side they read is
+/// not). Inside a check scope it is a check like the rest.
+///
+/// Nothing is classified here and no margin is read, so no escalation
+/// and no K sample is recorded: the decisions the answer was read off
+/// carry those. The caller owes the argument that the answer is not
+/// stated by any verdict it recorded otherwise; a second record of a
+/// decided sign would read as two choices.
+pub fn answered(name: &'static str, sign: Sign) {
+    record_verdict(Verdict {
+        predicate: name,
+        sign,
+        role: current_role(),
+    });
+}
+
+/// **Marks the candidates one pruning query handed on**, in the order
+/// it handed them, then the query's end ([`Mark`]): for an enumeration
+/// that steers which decisions are taken next and decides nothing
+/// itself (`bvh`'s box queries). Two runs whose decisions read alike
+/// after queries that handed on different candidates are not on one
+/// path, and the marks are what shows it (`editor_core::resolve`'s first
+/// turn reads them). Nothing where no frame is open.
+pub fn mark_candidates(site: QuerySite, items: impl IntoIterator<Item = usize>) {
+    FRAMES.with(|f| {
+        if let Some(top) = f
+            .borrow_mut()
+            .last_mut()
+            .filter(|top| top.keep == Keep::All)
+        {
+            let role = current_role();
+            let before = top.recorded.verdicts.len();
+            let mark = |item| Mark {
+                before,
+                site: site.0,
+                item,
+                role,
+            };
+            top.recorded.marks.extend(
+                items
+                    .into_iter()
+                    .map(|i| mark(MarkItem::Candidate(u32::try_from(i).unwrap_or(u32::MAX)))),
+            );
+            top.recorded.marks.push(mark(MarkItem::End));
+        }
+    });
+}
+
+/// **Marks the outcome of one unlogged test that steers what is decided
+/// next**, and hands it back: a box test written at its call site (a
+/// hull overlap that skips a pair) or an unlogged threshold (the blend
+/// reach's `sure`), which decides nothing a verdict states. One [`Mark`]
+/// per test, [`MarkItem::Outcome`] holding the test's own answer (what
+/// `true` means is the site's, as a predicate's sign is), so two runs
+/// whose tests answered differently part there ([`mark_candidates`] for
+/// a query that hands on a list). Nothing where no frame is open.
+pub fn mark_outcome(site: TestSite, outcome: bool) -> bool {
+    FRAMES.with(|f| {
+        if let Some(top) = f
+            .borrow_mut()
+            .last_mut()
+            .filter(|top| top.keep == Keep::All)
+        {
+            let before = top.recorded.verdicts.len();
+            top.recorded.marks.push(Mark {
+                before,
+                site: site.0,
+                item: MarkItem::Outcome(outcome),
+                role: current_role(),
+            });
+        }
+    });
+    outcome
+}
+
+/// The role a decision taken now is recorded in ([`checking`]); the
+/// symbolic recorder tags its decisions with it
+/// (`sym::revalue::Decision::role`).
+pub(crate) fn current_role() -> Role {
+    ROLE.with(Cell::get)
+}
+
+/// Counts one classification on the innermost open frame
+/// ([`Frame::decisions`]); nothing where no frame is open.
+pub(crate) fn count_decision() {
+    add_decisions(1);
+}
+
+/// Adds `n` decisions to the innermost open frame's count; nothing where
+/// no frame is open.
+fn add_decisions(n: u64) {
+    if n == 0 {
+        return;
+    }
+    FRAMES.with(|f| {
+        if let Some(top) = f.borrow_mut().last_mut() {
+            top.decisions = top.decisions.saturating_add(n);
+        }
+    });
+}
+
+/// **How many decisions the innermost open frame has counted so far**:
+/// every classification through the funnel taken under it, those of the
+/// frames nested in it that have closed, and those of the [`detached`]
+/// runs spliced into it. `0` where no frame is open. A walk reads it
+/// before and after its work to price that work in one unit, whatever
+/// the frame keeps (`topo`'s clearance walk, `Budgets::max_decisions`).
+#[must_use]
+pub fn decisions() -> u64 {
+    FRAMES.with(|f| f.borrow().last().map_or(0, |top| top.decisions))
+}
+
+/// One open bracket's frame: what it has recorded, how many decisions
+/// were taken under it, and the id its guard holds.
+struct Frame {
+    id: u64,
+    /// What it keeps ([`Keep`]).
+    keep: Keep,
+    recorded: Recorded,
+    /// **The decisions taken under this frame** ([`decisions`]): every
+    /// classification through the funnel while it is the innermost frame,
+    /// whatever it keeps, and every nested frame's count as that frame
+    /// closes or its [`detached`] recording is spliced here. A count of
+    /// work, not a record: it is never replayed ([`relog`]), and it is kept
+    /// by a frame that keeps nothing.
+    decisions: u64,
+}
+
+impl Frame {
+    /// Takes `other` onto this frame, as much of it as the frame keeps.
+    fn take(&mut self, other: &Recorded) {
+        match self.keep {
+            Keep::All => self.recorded.extend(other),
+            Keep::Escalations => self
+                .recorded
+                .escalations
+                .extend_from_slice(&other.escalations),
+            Keep::Nothing => {}
+        }
+    }
+}
+
+/// Pushes one definite decision onto the innermost open frame — the
+/// only write to the verdict channel. With no frame open the verdict is
+/// recorded nowhere, which is what a decision outside every bracket is.
+pub(crate) fn record_verdict(verdict: Verdict) {
+    FRAMES.with(|f| {
+        if let Some(top) = f
+            .borrow_mut()
+            .last_mut()
+            .filter(|top| top.keep == Keep::All)
+        {
+            top.recorded.verdicts.push(verdict);
+        }
+    });
+}
+
+/// Pushes one indeterminate outcome onto the innermost open frame and
+/// hands it back — **the only place this channel is MINTED**, so an
+/// escalation that reaches a caller from inside a bracket is on that
+/// bracket's log by construction rather than by each producer
+/// remembering to log it. The minters are `k_stats`'s `classify`, for the
+/// funnel's own escalation; `mint_rejection` / [`gate_measured`](crate::k_stats::gate_measured), for
+/// the requirement a predicate puts on an answer the funnel gave
+/// definitely; and [`straddle`](crate::k_stats::straddle), for two decided bounds on one quantity
+/// that straddle the band.
+///
+/// It is not the only place the channel is WRITTEN: [`splice`] extends
+/// it with a [`detached`] run's escalations, which this function minted
+/// on the same thread into that run's own frame. One mint, two writers.
+/// ([`splice_superseded`] is not a third: it is the splice that leaves
+/// this channel out.)
+///
+/// With no frame open the escalation is recorded nowhere and only
+/// returned — the same posture every other decision has outside a
+/// bracket (module docs).
+pub(crate) fn record_escalation(source: Indeterminate) -> Indeterminate {
+    FRAMES.with(|f| {
+        if let Some(top) = f
+            .borrow_mut()
+            .last_mut()
+            .filter(|top| top.keep != Keep::Nothing)
+        {
+            top.recorded.escalations.push(Escalation { source });
+        }
+    });
+    source
+}
+
+/// **Runs `work` under a frame of its own and discards what the frame
+/// recorded** — the door for readings that decide nothing a census must
+/// see. Every decision `work` takes classifies through the one body, so
+/// its K samples reach the installed sink under their own predicate
+/// names; its verdicts and escalations land in the scope's frame, which
+/// is dropped on the way out, so the caller's frame receives neither.
+///
+/// The log is the verdict-diff engine's (the witness's certification
+/// verdicts against the leaf's, row for row) and the subdivision
+/// driver's (an escalation is its cue to refine). A reading belongs
+/// here when logging it would mislead one of them: it would put rows in
+/// one lane's vector that the other lane cannot have, or hand the driver
+/// a cue that refining cannot answer. Whether an outcome can change what
+/// the caller certifies is not the test: F20's cross-check refuses a
+/// certificate on a bad sample, and is read here for the vectors'
+/// parity.
+///
+/// `ledger_row` is the obligation [`decide_flagged`](crate::k_stats::decide_flagged) carries: the audit
+/// row in `docs/predicate-dimension-audit.md` that argues why the
+/// readings are taken outside the log.
+pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
+    let _ = ledger_row;
+    let scope = Bracket::keeping(Keep::Nothing);
+    let out = work();
+    drop(scope.finish());
+    out
+}
+
+/// **Runs `work` with its verdicts and marks held off the log, and its
+/// escalations forwarded where its outcome is a refusal** — [`unlogged`]
+/// for a reading whose ROUTE is the scalar's but whose undecided outcome
+/// is the node's. The verdicts would part the two lanes' vectors (rows
+/// one lane has and the other cannot). An escalation is the subdivision
+/// driver's cue to refine, or wholly in the band a sliver it names:
+/// where `refused` says the outcome is a refusal, the outcome rests on
+/// the scope's escalations and they reach this thread's open frame, so
+/// the node does not read as one that decided; where it says the work
+/// decided, they were superseded by that decision, as
+/// [`splice_superseded`] argues, and go with the verdicts. K samples
+/// reach the installed sink as under [`unlogged`].
+///
+/// **The caller owes that argument at its own site**, as
+/// [`splice_superseded`]'s caller does: this door cannot tell a
+/// superseded escalation from a live one, so a reading that defaults on
+/// an escalation and still reports a decided outcome has it dropped
+/// here, and the node reads, to the driver, as one that decided.
+///
+/// `ledger_row` is the audit row in `docs/predicate-dimension-audit.md`
+/// that argues why the verdicts are taken outside the log.
+pub fn unlogged_but_escalations<R>(
+    ledger_row: &'static str,
+    work: impl FnOnce() -> R,
+    refused: impl FnOnce(&R) -> bool,
+) -> R {
+    let _ = ledger_row;
+    let scope = Bracket::keeping(Keep::Escalations);
+    let out = work();
+    let recorded = scope.finish();
+    if refused(&out) {
+        relog(&Recorded {
+            verdicts: Vec::new(),
+            escalations: recorded.escalations,
+            marks: Vec::new(),
+        });
+    }
+    out
+}
+
+/// One recorded predicate decision: the funnel's static name, the
+/// definite sign it classified to, and what the decision does where it
+/// was taken. Scalar-independent by construction (the N4 invariant's
+/// currency: same verdicts ⇒ same names at f64 AND Interval);
+/// float-free, so verdict vectors compare exactly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Verdict {
+    /// The predicate that decided (the funnel's static name).
+    pub predicate: &'static str,
+    /// The definite sign it returned.
+    pub sign: Sign,
+    /// Whether its sign could change what the node builds or only
+    /// whether it refuses ([`Role`], stamped from [`checking`]).
+    pub role: Role,
+}
+
+/// One recorded indeterminate outcome: the funnel's static name and
+/// the [`Indeterminate`] the predicate produced, in the frame beside
+/// the verdicts and in the same decision order. What a consumer reads
+/// to answer "did any predicate here escalate, and on what margin"
+/// without matching on whichever op error enum carried the escalation
+/// out of the op.
+///
+/// The predicate's name rides `source.predicate`: the funnel attaches
+/// the name it was called with before recording, so on a recorded
+/// escalation it is always present ([`Escalation::predicate`] reads
+/// it), and a second copy beside it would be a second thing to keep
+/// equal.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Escalation {
+    /// The indeterminate outcome, with the funnel's name attached.
+    pub source: Indeterminate,
+}
+
+impl Escalation {
+    /// The predicate that escalated (the funnel's static name, the same
+    /// key [`Verdict::predicate`] carries). `classify` attaches it
+    /// before recording, so the fallback is unreachable through the
+    /// funnel and exists only because the field is an `Option`.
+    #[must_use]
+    pub fn predicate(&self) -> &'static str {
+        self.source.predicate.unwrap_or(crate::UNNAMED_PREDICATE)
+    }
+}
+
+/// **One candidate an enumeration examined** ([`mark_candidates`]): a sign-less
+/// record of which item a pruning query handed on, so that a reader of
+/// the log can tell two runs that examined the same candidates from two
+/// whose pruning differed while their decisions read alike. It decides
+/// nothing, so it is no [`Verdict`]: it rides beside them, keyed to its
+/// place among them ([`Mark::before`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Mark {
+    /// How many verdicts its frame held when it was recorded: it stands
+    /// before the verdict at that index.
+    pub before: usize,
+    /// The query or test that wrote it ([`Site`]).
+    pub site: Site,
+    /// What it records ([`MarkItem`]).
+    pub item: MarkItem,
+    /// The role of the decisions the candidate feeds ([`checking`]).
+    pub role: Role,
+}
+
+/// **Where a mark is written**: one query or one test, at the one call
+/// that asks it, so two callers of one door are two sites. `name` is
+/// routing, as a predicate's static name is; `words` say what is asked,
+/// for a sentence. Built through [`QuerySite`] or [`TestSite`], which
+/// set `kind` and are what the two mark doors take, so no mark is
+/// written without words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Site {
+    /// The static name (routing).
+    pub name: &'static str,
+    /// What the site asks: for a query, a noun phrase naming what it
+    /// searches for ("the faces whose boxes overlap the edge's box");
+    /// for a test, the clause it answers ("a cell is surely clear of
+    /// the band").
+    pub words: &'static str,
+    /// Which door writes it.
+    pub kind: SiteKind,
+}
+
+/// The door a [`Site`] writes through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SiteKind {
+    /// A query that hands on a list ([`mark_candidates`]).
+    Query,
+    /// A test that answers yes or no ([`mark_outcome`]).
+    Test,
+}
+
+/// **A query's [`Site`]**, the argument [`mark_candidates`] takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QuerySite(Site);
+
+impl QuerySite {
+    /// The site `name`, searching for `words` (a noun phrase).
+    #[must_use]
+    pub const fn new(name: &'static str, words: &'static str) -> Self {
+        Self(Site {
+            name,
+            words,
+            kind: SiteKind::Query,
+        })
+    }
+
+    /// The site.
+    #[must_use]
+    pub const fn site(self) -> Site {
+        self.0
+    }
+}
+
+/// **A test's [`Site`]**, the argument [`mark_outcome`] takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TestSite(Site);
+
+impl TestSite {
+    /// The site `name`, answering whether `words` (a clause).
+    #[must_use]
+    pub const fn new(name: &'static str, words: &'static str) -> Self {
+        Self(Site {
+            name,
+            words,
+            kind: SiteKind::Test,
+        })
+    }
+
+    /// The site.
+    #[must_use]
+    pub const fn site(self) -> Site {
+        self.0
+    }
+}
+
+/// **What one [`Mark`] records**, by the kind of door that wrote it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarkItem {
+    /// A candidate a query handed on, by the query's own index
+    /// ([`mark_candidates`]).
+    Candidate(u32),
+    /// The end of one query's candidates ([`mark_candidates`]).
+    End,
+    /// One unlogged test's answer ([`mark_outcome`]).
+    Outcome(bool),
+}
+
+/// Everything one [`Bracket`] recorded: both channels of its frame, in
+/// decision order, and the candidates its enumerations examined among
+/// them. Empty by default, which is also what an empty frame is.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Recorded {
+    /// The definite decisions, in decision order.
+    pub verdicts: Vec<Verdict>,
+    /// The indeterminate outcomes, in decision order.
+    pub escalations: Vec<Escalation>,
+    /// The candidates examined, each placed among the verdicts
+    /// ([`Mark::before`]).
+    pub marks: Vec<Mark>,
+}
+
+impl Recorded {
+    /// Appends `other`'s channels after this record's, its marks placed
+    /// after this record's verdicts.
+    pub fn extend(&mut self, other: &Self) {
+        let offset = self.verdicts.len();
+        self.marks.extend(other.marks.iter().map(|m| Mark {
+            before: m.before + offset,
+            ..*m
+        }));
+        self.verdicts.extend_from_slice(&other.verdicts);
+        self.escalations.extend_from_slice(&other.escalations);
+    }
+}
+
+/// The verdict-log bracket: a guard whose lifetime IS one frame on
+/// this thread's stack (module docs). [`Bracket::open`] pushes the
+/// frame; [`Bracket::finish`] pops it and returns what it recorded;
+/// dropping the guard pops it too, by any path including a panic
+/// unwinding through the bracketed code. Frames nest — a bracket
+/// opened inside another records into its own frame and leaves the
+/// outer one untouched.
+///
+/// `!Send` by construction (the `*const ()` phantom): a bracket closes
+/// the frame on the thread that opened it, and the compiler refuses to
+/// move it anywhere else — E0277, `Bracket` cannot be sent between
+/// threads safely:
+///
+/// ```compile_fail,E0277
+/// let bracket = geom_core::scope::Bracket::open();
+/// std::thread::spawn(move || drop(bracket));
+/// ```
+///
+/// The legal twin, differing in one respect — the same value held on
+/// the spawning thread while another thread runs — compiles, which is
+/// what makes the block above a pin on the `Send` bound rather than on
+/// some other error (stable rustdoc does not verify the error code):
+///
+/// ```
+/// let bracket = geom_core::scope::Bracket::open();
+/// std::thread::scope(|s| {
+///     s.spawn(|| ());
+/// });
+/// drop(bracket.finish());
+/// ```
+#[must_use = "a bracket records only while it is held; bind it, then `finish` it"]
+#[derive(Debug)]
+pub struct Bracket {
+    /// The index of this bracket's frame on the stack.
+    depth: usize,
+    /// The frame's per-thread unique id — what the close compares, so
+    /// a bracket only ever pops its own frame.
+    id: u64,
+    _confined: PhantomData<*const ()>,
+}
+
+impl Bracket {
+    /// Opens a fresh, empty frame on this thread's stack. Every
+    /// decision classified through the funnel from now until the
+    /// bracket is finished or dropped (and outside any inner bracket)
+    /// lands in it.
+    pub fn open() -> Self {
+        Self::keeping(Keep::All)
+    }
+
+    /// [`Self::open`] with a frame that keeps `keep` ([`Keep`]).
+    fn keeping(keep: Keep) -> Self {
+        let id = NEXT_FRAME_ID.with(|n| {
+            let id = n.get();
+            n.set(id.wrapping_add(1));
+            id
+        });
+        let depth = FRAMES.with(|f| {
+            let mut frames = f.borrow_mut();
+            frames.push(Frame {
+                id,
+                keep,
+                recorded: Recorded::default(),
+                decisions: 0,
+            });
+            frames.len() - 1
+        });
+        Self {
+            depth,
+            id,
+            _confined: PhantomData,
+        }
+    }
+
+    /// Closes the frame and returns everything it recorded. Consumes
+    /// the bracket, so a frame is popped exactly once.
+    pub fn finish(self) -> Recorded {
+        let (recorded, decisions) = self.close();
+        add_decisions(decisions);
+        recorded
+    }
+
+    /// Closes the frame and hands back its record and its count, the
+    /// count added nowhere: [`detached`]'s close, whose count travels
+    /// with its recording to wherever it is spliced.
+    fn close(self) -> (Recorded, u64) {
+        // `Drop` would pop the frame a second time; skipping it is the
+        // whole reason for the wrapper.
+        let this = ManuallyDrop::new(self);
+        pop_frame(this.depth, this.id)
+    }
+}
+
+impl Drop for Bracket {
+    /// A dropped bracket's record goes, and its count goes to the frame
+    /// it was opened in, as [`Bracket::finish`]'s does.
+    fn drop(&mut self) {
+        let (_, decisions) = pop_frame(self.depth, self.id);
+        add_decisions(decisions);
+    }
+}
+
+/// Pops the frame a bracket opened at `depth` with id `id`.
+///
+/// In order — the frame is the innermost one — this is a plain pop.
+/// Out of order it is DEFINED, the same in every profile (module
+/// docs): the frame at `depth` is this bracket's exactly when its id
+/// is `id`, in which case it is returned and every frame above it (an
+/// inner bracket still open) is discarded with it; any other frame
+/// there, or none, means this bracket's frame is already gone, and
+/// nothing is popped — an empty record comes back and the stack is
+/// untouched. A stale guard therefore never returns another bracket's
+/// decisions, and never removes another bracket's frame.
+fn pop_frame(depth: usize, id: u64) -> (Recorded, u64) {
+    FRAMES.with(|f| {
+        let mut frames = f.borrow_mut();
+        if frames.get(depth).is_none_or(|frame| frame.id != id) {
+            return (Recorded::default(), 0);
+        }
+        // An inner frame left open is discarded with this one, its count
+        // folded in: the work was done under this frame.
+        let inner: u64 = frames[depth + 1..].iter().map(|f| f.decisions).sum();
+        frames.truncate(depth + 1);
+        frames.pop().map_or((Recorded::default(), 0), |frame| {
+            (frame.recorded, frame.decisions.saturating_add(inner))
+        })
+    })
+}
+
+/// **Everything one [`detached`] run recorded**, carried as a value so
+/// it can cross a thread — the composing half of the funnel.
+///
+/// A recording is made on the thread that decides. A walk that runs its
+/// units on rayon workers (D9 addendum idiom 1) therefore has its
+/// recordings scattered one per worker, in whatever order the schedule
+/// ran them; handing each unit's recording back as a value lets the
+/// walk's sequential fold [`splice`] them into the caller's frame and
+/// sink in ITS order, which is the order a serial walk would have
+/// recorded them in.
+///
+/// The two channels ride together for the reason `classify` writes
+/// them together: a consumer cannot take one and miss the other.
+///
+/// Neither `Clone` nor `Default`, deliberately, and `#[must_use]` on
+/// the door that mints one: a recording silently dropped, or spliced
+/// twice, is exactly the loss this type exists to close, so the type
+/// refuses to make either cheap. A caller that genuinely wants a
+/// recording read rather than spliced has [`Detached::recorded`].
+#[derive(Debug)]
+pub struct Detached {
+    recorded: Recorded,
+    /// The decisions the run took ([`decisions`]), added to the frame it
+    /// is spliced into.
+    decisions: u64,
+    #[cfg(feature = "probe")]
+    samples: Vec<MarginSample>,
+}
+
+impl Detached {
+    /// The verdict and escalation channels this run recorded, in
+    /// decision order.
+    #[must_use]
+    pub fn recorded(&self) -> &Recorded {
+        &self.recorded
+    }
+
+    /// The margin samples this run recorded, in decision order.
+    #[cfg(feature = "probe")]
+    #[must_use]
+    pub fn samples(&self) -> &[MarginSample] {
+        &self.samples
+    }
+}
+
+/// Installs a fresh sample sink for the [`detached`] run and restores
+/// the outer one when the guard goes — by any path, a panic unwinding
+/// through the run included, so a detached run can never leave another
+/// run's sink uninstalled.
+#[cfg(feature = "probe")]
+struct SinkSwap(Option<Vec<MarginSample>>);
+
+#[cfg(feature = "probe")]
+impl SinkSwap {
+    fn install() -> Self {
+        Self(SINK.with(|s| s.borrow_mut().replace(Vec::new())))
+    }
+
+    /// Takes what the run recorded; the outer sink goes back on drop.
+    fn finish(self) -> Vec<MarginSample> {
+        SINK.with(|s| s.borrow_mut().take()).unwrap_or_default()
+    }
+}
+
+#[cfg(feature = "probe")]
+impl Drop for SinkSwap {
+    fn drop(&mut self) {
+        SINK.with(|s| *s.borrow_mut() = self.0.take());
+    }
+}
+
+/// **Runs `work` on THIS thread under a frame and a sink of its own**,
+/// and hands back what it recorded beside its value.
+///
+/// The frame is a [`Bracket`], so everything the bracket contract says
+/// holds here: the frame is this thread's innermost while `work` runs,
+/// it is popped by every path including a panic, and an inner bracket
+/// `work` opens nests inside it. The sink is swapped the same way under
+/// `probe` — a run records into its own, and the outer one is back
+/// before this call returns.
+///
+/// Nothing about this call is parallel; it is the half that makes a
+/// parallel walk's recordings SURVIVE. The worker a face runs on has no
+/// open frame and no installed sink of the caller's, so its decisions
+/// would reach neither channel; under a detached frame they reach one
+/// this call owns, and [`splice`] puts them where the caller's own
+/// decisions went.
+#[must_use = "a detached run's recording reaches no channel unless it is spliced"]
+pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
+    let bracket = Bracket::open();
+    #[cfg(feature = "probe")]
+    let sink = SinkSwap::install();
+    let out = work();
+    #[cfg(feature = "probe")]
+    let samples = sink.finish();
+    let (recorded, decisions) = bracket.close();
+    (
+        out,
+        Detached {
+            recorded,
+            decisions,
+            #[cfg(feature = "probe")]
+            samples,
+        },
+    )
+}
+
+/// **A trial run whose every per-node record is dropped**: `work` framed
+/// by [`detached`] (verdicts, escalations, marks and samples) and by
+/// [`crate::sym::trial`] (the symbolic node state, its mints under a
+/// scope of their own named by `words`, and the per-decision logs), and
+/// all of it dropped on the way out. The one door for a run whose
+/// decisions are not the node's: one frame for every record a node
+/// carries, so a record added to the node later is framed here, or
+/// missed in one place only.
+pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
+    crate::sym::trial(words, || {
+        let (out, recorded) = detached(work);
+        // The record is dropped; the work it took is not: its count goes
+        // where this thread's decisions go.
+        add_decisions(recorded.decisions);
+        drop(recorded);
+        out
+    })
+}
+
+/// **Appends a detached run's recording to this thread's open frame and
+/// installed sink**, in the order the calls are made.
+///
+/// The composing half: a walk that decided its units on workers splices
+/// their recordings back in ITS order — arena order for a face walk —
+/// and the verdict log, the escalation log and the sample population
+/// are then what a walk that decided the same units one at a time on
+/// this thread would have produced, element for element.
+///
+/// No open frame, or no installed sink, and that channel is dropped —
+/// which is what the serial walk does too: a decision taken outside any
+/// bracket is recorded nowhere.
+pub fn splice(recording: Detached) {
+    splice_channels(recording, true);
+}
+
+/// **Splices a detached run's verdicts and samples, and not its
+/// escalations** — for a reading whose indeterminate outcome a DEFINITE
+/// outcome of the same op has superseded, so the escalation no longer
+/// decides anything the op returns.
+///
+/// The escalation channel has two readers. `editor_core::eval`'s memo-hit
+/// assert compares two runs of the same code, so it sees this door on
+/// both sides. The one that acts on it, the subdivision driver, takes an
+/// escalation on a node's log as the reason the node
+/// did not decide: its enclosure is the cue to refine or, wholly in the
+/// band, a terminal sliver NAMED by that predicate. That reading is
+/// wrong for an escalation the op went on to overrule — a refusal
+/// renamed by a definite reading, or a reading taken only to name a
+/// refusal already made — because refining the box cannot change an
+/// outcome the escalation never decided, and the sliver would name a
+/// cause the op did not refuse for. What stays is everything the run
+/// DECIDED: the verdicts, which the verdict-diff engine reads, and the
+/// samples, which are the K stream. Neither moves across this door; only the escalation log does, and
+/// it then carries the escalations the op's outcome rests on.
+///
+/// The caller owes the argument that the outcome is superseded, at its
+/// own site: this door cannot tell a superseded escalation from a live
+/// one, and an escalation dropped here that the outcome DID rest on
+/// would read, to the driver, as a node that decided.
+pub fn splice_superseded(recording: Detached) {
+    splice_channels(recording, false);
+}
+
+/// **Appends a recording's channels to this thread's open frame**, for
+/// a pass the caller does not run because it knows what that pass
+/// decides: the frame then holds what running it would have recorded,
+/// every verdict with the role it was recorded in.
+///
+/// The caller owes that knowledge at its own site, held by a row that
+/// runs the pass and compares the two logs. No margin is measured, so
+/// no sample reaches the sink.
+///
+/// **A certificate read by its support** is one such caller: it relogs,
+/// in place of the one derivation it stands for, that derivation's
+/// record as [`Replayable::here`] states it in this scope. That is not
+/// the double splice [`Detached`] guards against, which would move one
+/// recording onto a frame twice; a read relogs once, exactly where
+/// deriving would have recorded. The recording scalar (`Probe`) reads no
+/// certificate, so a read never stands for a derivation that would have
+/// sampled. Its row is geom-brep's `a_read_records_what_a_derivation_records`.
+pub fn relog(recorded: &Recorded) {
+    FRAMES.with(|f| {
+        if let Some(top) = f.borrow_mut().last_mut() {
+            top.take(recorded);
+        }
+    });
+}
+
+/// **A derivation's record, held with the role it was taken in**, for a
+/// certificate that stands for that derivation and replays it in its
+/// place ([`relog`]). A verdict's and a mark's role is the scope's it
+/// was taken in ([`checking`]), not the derivation's own, so a record is
+/// a derivation's in another scope only where the roles agree.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Replayable {
+    recorded: Recorded,
+    taken_as: Role,
+}
+
+/// `work`, run under its own frame, its record spliced where this
+/// thread's decisions go, and handed back with the role it was taken in
+/// for a certificate to keep and [`relog`] in place of deriving again.
+pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
+    let taken_as = current_role();
+    let (out, recording) = detached(work);
+    let record = Replayable {
+        recorded: recording.recorded().clone(),
+        taken_as,
+    };
+    splice(recording);
+    (out, record)
+}
+
+impl Replayable {
+    /// **This record as the derivation it stands for would record it
+    /// here, where that is exact**: verbatim in the role it was taken
+    /// in, and every verdict and mark a [`Role::Check`] inside a check
+    /// scope, which records every decision taken in it as a check.
+    /// `None` in a choice scope for a record taken in a check scope,
+    /// whose own checks a choice scope would not record as checks: a
+    /// reader there derives again.
+    #[must_use]
+    pub fn here(&self) -> Option<Recorded> {
+        match (current_role(), self.taken_as) {
+            (now, then) if now == then => Some(self.recorded.clone()),
+            (Role::Check, Role::Choice) => {
+                let mut checks = self.recorded.clone();
+                for v in &mut checks.verdicts {
+                    v.role = Role::Check;
+                }
+                for m in &mut checks.marks {
+                    m.role = Role::Check;
+                }
+                Some(checks)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The one body behind [`splice`] and [`splice_superseded`]: they differ
+/// only in whether the escalation channel travels.
+fn splice_channels(recording: Detached, escalations: bool) {
+    let Detached {
+        mut recorded,
+        decisions,
+        #[cfg(feature = "probe")]
+        samples,
+    } = recording;
+    add_decisions(decisions);
+    if !escalations {
+        recorded.escalations.clear();
+    }
+    FRAMES.with(|f| {
+        if let Some(top) = f.borrow_mut().last_mut() {
+            top.take(&recorded);
+        }
+    });
+    #[cfg(feature = "probe")]
+    SINK.with(|s| {
+        if let Some(sink) = s.borrow_mut().as_mut() {
+            sink.extend(samples);
+        }
+    });
+}
+
+/// **Idiom 1 over deciding units, one home**: one slot per item in the
+/// caller's order, each item run on a rayon worker under a frame and a
+/// sink of ITS OWN ([`detached`]), so the caller's sequential fold can
+/// [`splice`] what it recorded back in whatever order the serial walk
+/// would have recorded it. Results are written positionally and never
+/// combined arithmetically, so the schedule cannot reach the bits.
+///
+/// Only the map is shared. The fold is the caller's, because the order
+/// it splices in and what it does on a refusal are properties of the
+/// walk, not of the map.
+///
+/// **A caller owes [`crate::sym::decisions_are_thread_portable`]
+/// first**: a frame and a sink compose back, the symbolic session and
+/// the shape report do not, so while either is installed the walk has
+/// to be the serial one and this map must not be reached. The map
+/// asserts it (a `debug_assert!`, and this workspace builds every
+/// profile with debug assertions on), so a caller that skipped the test
+/// panics here rather than recording a schedule-shaped answer.
+pub fn map_detached<I: Sync, R: Send>(
+    items: &[I],
+    run: impl Fn(&I) -> R + Send + Sync,
+) -> Vec<(R, Detached)> {
+    debug_assert!(
+        crate::sym::decisions_are_thread_portable(),
+        "map_detached reached with a symbolic session or shape report installed: the caller \
+         owes the serial walk here (`sym::decisions_are_thread_portable`)"
+    );
+    par_map(items, |item| detached(|| run(item)))
+}
+
+/// How many brackets are open on this thread — the tests' witness that
+/// every path closes its frame.
+#[cfg(test)]
+pub(crate) fn open_frames() -> usize {
+    FRAMES.with(|f| f.borrow().len())
+}
+
+/// The innermost frame's verdict, escalation and mark counts — the
+/// tests' witness of what a frame keeps.
+#[cfg(test)]
+pub(crate) fn innermost_sizes() -> (usize, usize, usize) {
+    FRAMES.with(|f| {
+        f.borrow().last().map_or((0, 0, 0), |top| {
+            (
+                top.recorded.verdicts.len(),
+                top.recorded.escalations.len(),
+                top.recorded.marks.len(),
+            )
+        })
+    })
+}

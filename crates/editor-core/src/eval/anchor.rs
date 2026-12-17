@@ -574,7 +574,7 @@ pub(crate) struct ProfilePre {
     /// the replay's and validation's decisions less those guidance pins
     /// ([`profile::PINNED_UNDER_GUIDANCE`]). The `f64` lane that skips
     /// the pass logs this in its place ([`super::ProfileLane`]).
-    pub decided: geom_core::k_stats::Recorded,
+    pub decided: geom_core::scope::Recorded,
 }
 
 /// **The anchor validation applied**, read off its own record: the

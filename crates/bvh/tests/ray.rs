@@ -16,8 +16,8 @@ use geom_core::exact::Dyadic;
 use test_utils::fuzz;
 
 /// The query site every call in this file marks under.
-const SITE: geom_core::k_stats::QuerySite =
-    geom_core::k_stats::QuerySite::new("bvh_test", "the test's query");
+const SITE: geom_core::scope::QuerySite =
+    geom_core::scope::QuerySite::new("bvh_test", "the test's query");
 
 fn items(cands: &[RayCandidate]) -> Vec<usize> {
     cands.iter().map(|c| c.item).collect()

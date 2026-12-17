@@ -316,9 +316,10 @@ use std::collections::BTreeSet;
 use crate::live::NAMES_ONLY_LIVE;
 use bvh::{Aabb, Bvh};
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span as CarrierSpan};
-use geom_core::k_stats::{Magnitude, QuerySite, decide_reported, straddle};
+use geom_core::k_stats::{Magnitude, decide_reported, straddle};
 use geom_core::ladder::{Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_evidence};
 use geom_core::one_line::on_one_line;
+use geom_core::scope::QuerySite;
 use geom_core::{
     Band, Bounds, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Tol, Vec3,
 };
@@ -19189,7 +19190,7 @@ mod tests {
     /// Red when the walk's skip is dropped and every candidate is read.
     #[test]
     fn pass_two_prime_passes_a_clear_vertex_by_unread() {
-        use geom_core::k_stats::Bracket;
+        use geom_core::scope::Bracket;
         let tol = Tol::witness();
         let c = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),

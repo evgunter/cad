@@ -42,7 +42,7 @@ use geom::Curve3;
 use geom::Surface;
 use geom_brep::EdgeCurveSpec;
 use geom_core::UnitVec3;
-use geom_core::k_stats::TestSite;
+use geom_core::scope::TestSite;
 use geom_core::{Band, Bounds, Decide, InfSpeed, Margin, Point3, Real, Sign, Tol, Vec3};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite};

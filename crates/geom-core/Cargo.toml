@@ -113,7 +113,7 @@ num-traits = { workspace = true }
 # reads.
 interval-transcendentals = { workspace = true }
 # D9 addendum idiom 1 for a walk whose units decide through the funnel
-# (`k_stats::map_detached`): the map lives beside `detached` and
+# (`scope::map_detached`): the map lives beside `detached` and
 # `splice` because it is only sound with them, and every crate that
 # maps deciding units — `topo`'s face walks, `editor-core`'s node
 # schedule — sits above this one. The workspace pin.

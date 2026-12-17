@@ -859,7 +859,7 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
 /// (readable) and the order-sensitive hash (complete). What a
 /// thread-count golden compares, for any walk that composes a
 /// worker's K-funnel recording back into the caller's frame.
-pub fn channels(r: &geom_core::k_stats::Recorded) -> String {
+pub fn channels(r: &geom_core::scope::Recorded) -> String {
     let mut v = Vec::new();
     for verdict in &r.verdicts {
         v.extend_from_slice(verdict.predicate.as_bytes());

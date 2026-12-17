@@ -9,7 +9,7 @@ use core::f64::consts::TAU;
 
 use geom::Curve3;
 use geom_brep::curve_pair::{Pose, Span, pose};
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Band, Interval, Point3, Real, Vec3};
 
 /// A line crossing a unit circle twice, its normal's angle within the

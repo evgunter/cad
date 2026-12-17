@@ -217,7 +217,7 @@ impl Scene {
 }
 
 /// The verdict log a node's row carries.
-fn log(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<geom_core::k_stats::Verdict> {
+fn log(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<geom_core::scope::Verdict> {
     match ev.result(node) {
         Some(NodeResult::Ok(v)) => v.verdicts.to_vec(),
         other => panic!("node {} did not evaluate: {other:?}", node.0),

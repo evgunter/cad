@@ -1,5 +1,5 @@
 //! **Each query marks the candidates it hands on** in the open
-//! `k_stats` frame (`geom_core::k_stats::mark_candidates`), in the order
+//! `k_stats` frame (`geom_core::scope::mark_candidates`), in the order
 //! it hands them, then its end, under the site its caller names: the
 //! first-turn reading
 //! (`editor_core::resolve::vdiff`) reads these marks to tell two runs
@@ -11,7 +11,7 @@ test_utils::gated_to!["crates/bvh/src/", "crates/geom-core/src/k_stats.rs"];
 
 use bvh::Bvh;
 use bvh::test_support::boxed;
-use geom_core::k_stats::{Bracket, MarkItem, QuerySite};
+use geom_core::scope::{Bracket, MarkItem, QuerySite};
 
 const NEAR: QuerySite = QuerySite::new("bvh_test_near", "the boxes near the origin");
 const FAR: QuerySite = QuerySite::new("bvh_test_far", "the boxes far from the origin");

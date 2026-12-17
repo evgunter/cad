@@ -10153,10 +10153,8 @@ pub(crate) fn joinable_at_rest_errors<T: geom_brep::ScalarLanes>(
 }
 
 /// [`ring_pairs`]' query.
-const RING_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
-    "validate_ring_pairs",
-    "the rings whose boxes meet a ring's",
-);
+const RING_PAIRS: geom_core::scope::QuerySite =
+    geom_core::scope::QuerySite::new("validate_ring_pairs", "the rings whose boxes meet a ring's");
 
 /// The pairs `(i, j)`, `j < i`, of `rings` whose padded certified
 /// boxes meet, ascending in `i` and then `j`: the order a loop over
@@ -12234,7 +12232,7 @@ pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     sign: std::sync::Arc<crate::props::KeptSign<T>>,
     /// Tier 3's per-entity facts ([`crate::Tier3Facts`]).
     facts: std::sync::Arc<crate::Tier3Facts<T>>,
-    held: Option<std::sync::Arc<geom_core::k_stats::Recorded>>,
+    held: Option<std::sync::Arc<geom_core::scope::Recorded>>,
 }
 
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
@@ -12244,7 +12242,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
 {
     /// **[`validate_geometric`] over `body`, keeping the verdict** — the
     /// certifying scalars' [`crate::AtRestPolicy::finish`]. Every decision
-    /// it takes is a check ([`geom_core::k_stats::checking`]): it reads a
+    /// it takes is a check ([`geom_core::scope::checking`]): it reads a
     /// body already built, so another sign can only refuse it.
     ///
     /// # Errors
@@ -12261,7 +12259,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             records,
             operands,
         } = built;
-        let (sign, facts, handed) = geom_core::k_stats::checking(|| {
+        let (sign, facts, handed) = geom_core::scope::checking(|| {
             kept_via(
                 structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
                 || validate_geometric_certified(&body, tol),
@@ -12274,7 +12272,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // on is backed by a record, whose confirmation reads its sides,
         // or refuses. The confirm is a check like tier 3's.
         let band = linear_band(tol)?;
-        let mut read = geom_core::k_stats::checking(|| {
+        let mut read = geom_core::scope::checking(|| {
             crate::census::confirm_only(
                 &body,
                 &records,
@@ -12472,7 +12470,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             Some(verdict) => verdict,
             None => {
                 crate::finish::count_finish();
-                let (sign, facts, handed) = geom_core::k_stats::checking(|| {
+                let (sign, facts, handed) = geom_core::scope::checking(|| {
                     kept_via(
                         structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
                         || validate_geometric_certified(&body, tol),
@@ -12494,7 +12492,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // as a deciding door's gate confirms its own: a record that does
         // not confirm here is the graft's defect, and refuses. A check,
         // as there.
-        let read = geom_core::k_stats::checking(|| {
+        let read = geom_core::scope::checking(|| {
             crate::census::confirm_only(&body, &carried, band, Some(region))
         });
         if !read.refused.is_empty() {
@@ -12711,7 +12709,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     /// **This finished body holding its finish's record** for the taker
     /// that takes it ([`crate::take`]): the sweep leaf's switch at the
     /// point scalars (F34).
-    pub(crate) fn holding(self, record: geom_core::k_stats::Recorded) -> Self {
+    pub(crate) fn holding(self, record: geom_core::scope::Recorded) -> Self {
         Self {
             held: Some(std::sync::Arc::new(record)),
             ..self
@@ -12787,7 +12785,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     /// held.
     pub(crate) fn relog_held(&self) {
         if let Some(record) = &self.held {
-            geom_core::k_stats::relog(record);
+            geom_core::scope::relog(record);
         }
     }
 

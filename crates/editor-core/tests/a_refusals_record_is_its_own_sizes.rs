@@ -113,7 +113,7 @@ fn blend(
 }
 
 /// How often each predicate decided, by name.
-fn census(record: &[geom_core::k_stats::Verdict]) -> BTreeMap<&'static str, usize> {
+fn census(record: &[geom_core::scope::Verdict]) -> BTreeMap<&'static str, usize> {
     let mut out = BTreeMap::new();
     for v in record {
         *out.entry(v.predicate).or_insert(0) += 1;
@@ -179,7 +179,7 @@ fn a_point_stating_refusals_verdicts_are_the_ones_its_own_size_took() {
                     e.escalations.len(),
                     e.escalations
                         .iter()
-                        .map(geom_core::k_stats::Escalation::predicate)
+                        .map(geom_core::scope::Escalation::predicate)
                         .collect::<Vec<_>>()
                 ));
             }
@@ -196,7 +196,7 @@ fn a_point_stating_refusals_verdicts_are_the_ones_its_own_size_took() {
 }
 
 /// The symbolic session's record rides a failure too (`NodeError::sym`),
-/// and `k_stats::detached` does not frame it. At `Sym<Interval>` a
+/// and `scope::detached` does not frame it. At `Sym<Interval>` a
 /// refused fillet's session record is its own request's: what its
 /// decisions came to is no more than a build of the same edge's, as its
 /// verdict log is.

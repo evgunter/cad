@@ -1068,7 +1068,7 @@ fn meeting_lines_hold<T: geom_brep::ScalarLanes>(
     // Each plane's support, read where a pair's cut first asks for it,
     // with its decision's recording; and the planes the pair being read
     // asked of.
-    let mut support: Vec<Option<(bool, geom_core::k_stats::Detached)>> =
+    let mut support: Vec<Option<(bool, geom_core::scope::Detached)>> =
         caps.iter().map(|_| None).collect();
     let mut asked: Vec<usize> = Vec::new();
     let outcome = meeting_pairs(
@@ -1089,9 +1089,9 @@ fn meeting_lines_hold<T: geom_brep::ScalarLanes>(
     for (k, read) in support.into_iter().enumerate() {
         if let Some((_, log)) = read {
             if outcome.is_err() && asked.contains(&k) {
-                geom_core::k_stats::splice(log);
+                geom_core::scope::splice(log);
             } else {
-                geom_core::k_stats::splice_superseded(log);
+                geom_core::scope::splice_superseded(log);
             }
         }
     }
@@ -1125,7 +1125,7 @@ fn meeting_pairs<T: geom_brep::ScalarLanes>(
     frame: &Frame<T>,
     band: Band,
     (support, asked): (
-        &mut [Option<(bool, geom_core::k_stats::Detached)>],
+        &mut [Option<(bool, geom_core::scope::Detached)>],
         &mut Vec<usize>,
     ),
 ) -> Result<(), ReplaceFaceError<T>> {
@@ -1164,7 +1164,7 @@ fn meeting_pairs<T: geom_brep::ScalarLanes>(
                 }
                 asked.push(k);
                 let (supports, _) = support[k].get_or_insert_with(|| {
-                    geom_core::k_stats::detached(|| {
+                    geom_core::scope::detached(|| {
                         supports_scope(body, scope.faces_in_scope(), (m0 * out, c0 * out), band)
                     })
                 });

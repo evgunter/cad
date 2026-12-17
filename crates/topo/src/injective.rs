@@ -22346,7 +22346,7 @@ mod by_kind_rows {
                 ),
                 sheet: geom::SpindleSheet::fixture_at(major, 1.0, Tol::witness()),
             };
-            let log = geom_core::k_stats::Bracket::open();
+            let log = geom_core::scope::Bracket::open();
             let watch = geom_core::k_stats::margin_watch::watch(&[major + 1.0, major, major - 1.0]);
             assert_eq!(by_kind(face, &sheet), Ok(()), "R = {major}");
             assert_eq!(watch.finish(), [], "R = {major}: the sheet decided again");

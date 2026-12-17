@@ -341,8 +341,8 @@ impl<T: Decide> Foot<'_, T> {
         // cubic's runs on past its turn.
         let hold = c.as_periodic().is_none().then(|| c.domain());
         let (foot, record) =
-            geom_core::k_stats::detached(|| c.settle(self.q, c.foot_at(self.q, mid), hold, band));
-        let (gap, gap_record) = geom_core::k_stats::detached(|| foot.gap_reading(band));
+            geom_core::scope::detached(|| c.settle(self.q, c.foot_at(self.q, mid), hold, band));
+        let (gap, gap_record) = geom_core::scope::detached(|| foot.gap_reading(band));
         if let (
             Ok(Decided {
                 sign: Sign::Zero,
@@ -351,16 +351,16 @@ impl<T: Decide> Foot<'_, T> {
             Some(reach),
         ) = (gap, foot.held.reach())
         {
-            geom_core::k_stats::splice(record);
-            geom_core::k_stats::splice(gap_record);
+            geom_core::scope::splice(record);
+            geom_core::scope::splice(gap_record);
             return Some(OnCarrier::On {
                 t: foot.t,
                 margin,
                 reach,
             });
         }
-        geom_core::k_stats::splice_superseded(gap_record);
-        geom_core::k_stats::splice_superseded(record);
+        geom_core::scope::splice_superseded(gap_record);
+        geom_core::scope::splice_superseded(record);
         None
     }
 }

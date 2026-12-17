@@ -97,7 +97,7 @@ fn sphere_aims_reader_ties() {
         let checks: Vec<_> = decisions
             .iter()
             .enumerate()
-            .filter(|(_, d)| d.role == geom_core::k_stats::Role::Check)
+            .filter(|(_, d)| d.role == geom_core::scope::Role::Check)
             .collect();
         let ties: Vec<_> = checks
             .iter()

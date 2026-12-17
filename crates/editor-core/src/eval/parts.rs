@@ -743,7 +743,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             return hit.clone();
         }
         let value = {
-            let _shield = geom_core::k_stats::Bracket::open();
+            let _shield = geom_core::scope::Bracket::open();
             self.resolve_and_evaluate(doc_ref, tol, cancel, record)
         };
         self.rows.insert(key, value.clone());
@@ -804,7 +804,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         };
         // Resolving decides nothing of this run, as the build's own
         // resolution does not ([`Self::row`]).
-        let _shield = geom_core::k_stats::Bracket::open();
+        let _shield = geom_core::scope::Bracket::open();
         if cancel.is_canceled() {
             return Err(super::Canceled);
         }

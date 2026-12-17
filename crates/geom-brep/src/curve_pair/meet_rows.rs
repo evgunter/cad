@@ -2337,7 +2337,7 @@ fn a_spline_with_a_corner_meets_a_line_past_it() {
         .unwrap(),
     ));
     let b = line([-0.3, 0.0, 0.0], [1.0, 0.0, 0.0]);
-    let (got, rec) = geom_core::k_stats::detached(|| {
+    let (got, rec) = geom_core::scope::detached(|| {
         super::walk::meet(
             &Span::new(&a, (0.0, 1.0)),
             &Span::new(&b, (0.0, 0.6)),
@@ -2374,7 +2374,7 @@ fn a_spline_with_a_corner_meets_a_line_past_it() {
 }
 
 /// The verdicts `rec` holds on `predicate`, in order.
-fn verdicts_on(rec: &geom_core::k_stats::Detached, predicate: &str) -> Vec<geom_core::Sign> {
+fn verdicts_on(rec: &geom_core::scope::Detached, predicate: &str) -> Vec<geom_core::Sign> {
     rec.recorded()
         .verdicts
         .iter()
@@ -2414,7 +2414,7 @@ fn two_splines_joined_end_to_end_read_their_joint_one_sided() {
         ))
     };
     let (a, b) = (straight(-0.3, 0.0), straight(0.0, 0.3));
-    let (got, rec) = geom_core::k_stats::detached(|| {
+    let (got, rec) = geom_core::scope::detached(|| {
         super::walk::meet(
             &Span::new(&a, (0.0, 1.0)),
             &Span::new(&b, (0.0, 1.0)),
@@ -2616,7 +2616,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
 /// no window, so this is their read.
 #[test]
 fn a_candidate_with_no_window_reads_as_its_point_alone() {
-    use geom_core::k_stats::detached;
+    use geom_core::scope::detached;
     let pairs = [
         (
             line([0.0; 3], [1.0, 0.0, 0.0]),
