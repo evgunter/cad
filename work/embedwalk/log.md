@@ -381,3 +381,8 @@ evidence. (EMBEDCONE orchestrator)
   - **Class 1, the thin curved sliver:** traced to unpresented `Local` cells read off circumscribed balls, then a straddling carrier sine. Filed P2 `a-thin-curved-sliver-holding-both-shared-edges-…` (`design: true`, three candidate readings, none chosen); evidence added to EMBEDCONE's straddling-rate row.
   - **Class 2, a pair beside a lone shared vertex reaching the floor on the distance path:** routed to EMBEDCORNER's `valid-fillet-junction-boxes-…`, which is parked on EMBED's three-distances unit.
   - The P2 `the-box-test-and-curved-faces-read-a-cells-carrier-…` was reopened because its trigger fired. It has no measured witness now, and it is left open at P2.
+- 2026-12-16 — **PR 9479** (`lune-column`, H) is up. The chart placement is built and pinned, with six mutants red, but the five gate blockers stay red: their faces never reach the one-sphere reading, because `one_sphere_value` needs point brackets for the lifted sphere axis.
+  - **DUAL review:** draw **118 → FO** (record on `analysis/second-reviewer/embedwalk-lune-column`; frozen head `57d6bcaca0`; template sha `33d723274e6f`). R1 (Fable) and R2 (Opus) were dispatched together.
+  - **Design fork opened** on the lane's new P1 `the-one-chart-reading-is-never-asked-of-the-lune-witnesses-whose-sphere-axis-is-no-point`: how two faces are certified to lie on one carrier when the lift gives brackets.
+    - Draw **141 159** → two designers, A Fable and B Opus. Record on `analysis/design-fork/two-faces-of-one-stored-sphere-read-as-one`; brief sha `12b59229e890`.
+  - **Filed by the lane:** a CENSUSREAD row for the `link::cone_fuzz` seed `0x951e080a1758fb21`.
