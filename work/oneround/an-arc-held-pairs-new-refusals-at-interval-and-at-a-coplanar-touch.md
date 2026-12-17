@@ -56,3 +56,7 @@ Re-taken on PR 7543 at its delta2 pass (`Over` on the height's own extremes, roo
 - The wall ladder's one `a` = 1e3 reading lies on a section `analytic_edge_limbs` refuses at that pose (above).
 
 So no body through a public door reaches any of them.
+
+## The point walk's per-piece speed answers 48 listed poses (2026-12-16)
+
+`Curve3::point_walk` now levers each piece at its own speed, not the whole carrier's (`work/embedgate/a-carriers-point-walk-levers-every-piece-at-the-whole-carriers-top-speed.md`). After that change, 48 of `arc_held_rows`' `REFUSING` entries answer, and they are off the list. Each was on `curve_pair_pose_basin` (`TIP`). They are the thin ellipses at `a` = 1e6 and 1e9, 0.3 m and 5 m, at `f64` and `Interval`, under "circle across" and "piercing line", at each of 1e-6, 1e-9 and 1e-12. All eleven rows are green at all three ε.
