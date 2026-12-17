@@ -71,6 +71,8 @@ use crate::rest_facts::{TiedVertex, Tier3Facts};
 pub(crate) struct Leaving<T: geom_core::Real> {
     pub(crate) he: HalfEdgeKey,
     pub(crate) edge: EdgeKey,
+    /// `he` is the edge's positive half: it leaves the edge's start.
+    plus: bool,
     dir: Vec3<T>,
     bend: Vec3<T>,
     extent: Lever<T>,
@@ -90,6 +92,7 @@ pub(crate) fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Leav
     Some(Leaving {
         he,
         edge: h.edge,
+        plus,
         dir: deriv.normalize(),
         bend: geom_brep::curvature_vector(deriv, curve.walk_departure_deriv2(plus)),
         extent: geom_brep::edge_extent_inf(curve.carrier(), t0, t1),
@@ -369,6 +372,7 @@ pub(crate) fn read_tie<T: Decide>(
         return Ok(TiedVertex {
             sides: [x.he, y.he],
             edges: [x.edge, y.edge],
+            from_start: [x.plus, y.plus],
             ray: x.dir,
             kappa_rel: size,
             parting: square,
@@ -386,6 +390,7 @@ pub(crate) fn read_tie<T: Decide>(
     Ok(TiedVertex {
         sides: [x.he, y.he],
         edges: [x.edge, y.edge],
+        from_start: [x.plus, y.plus],
         ray: x.dir,
         kappa_rel: square.dot(across),
         parting: square,
@@ -658,6 +663,7 @@ mod rows {
         Leaving {
             he: KeyData::from_ffi(k | 1 << 32).into(),
             edge: KeyData::from_ffi(k | 1 << 32).into(),
+            plus: true,
             dir: dir.normalize(),
             bend,
             extent: lever(inf),
