@@ -150,6 +150,7 @@ fn next_fusion<T: Decide>(
                         vertex: group.vertices()[0],
                     });
                 }
+                // question-mark: which — next_fusion names which section fuses.
                 if let Some((i, j)) = fusion_at(body, face, &corners, band)? {
                     return Ok(Some(Fusion {
                         face,

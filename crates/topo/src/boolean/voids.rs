@@ -304,6 +304,10 @@ impl VoidInserted {
 /// # Errors
 ///
 /// [`VoidInsertError`] — [`insert_voids`]'s, before any mutation.
+// pcurve-posture: Transfers — the void-insertion door — see `insert_voids`, which it calls with the
+// one destination as a slice
+// tier1: survives — sugar over an asserting operator: calls `insert_voids` with the one destination
+// as a slice — same body, same assertion
 pub fn insert_void<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solid: SolidKey,
@@ -347,6 +351,12 @@ pub fn insert_void<T: geom_brep::ScalarLanes>(
 /// Where a record of the cavity does not resolve, naming it (D2 row 4):
 /// a body no public door leaves. The graft is staged, so `dst` is
 /// unwritten when it fires.
+// pcurve-posture: Transfers — the void-insertion door: reverts the cavity (`Body::revert` carries
+// every row key for key, the plane faces' rows mirrored with their frames — the module docs'
+// producer position) and grafts through `boolean::combine`, which remaps the transplanted rows onto
+// fresh keys
+// tier1: survives — sugar over an asserting operator: refuses a hollow cavity before any mutation,
+// then calls `insert_hollow_voids` — same body, same assertion
 pub fn insert_voids<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],

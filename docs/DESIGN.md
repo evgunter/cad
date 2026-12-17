@@ -1112,7 +1112,13 @@ tiers".
     separator is bounded as one distance and decided within ε. That
     crossing the proof concedes. It is held within ε on its own,
     beside the error of the shared edge or vertex itself; the two are
-    not summed.
+    not summed. Order zero is among the lower orders: a shared vertex
+    or edge lies on each of its faces' surfaces only to within its
+    residual ([tolerance.residuals]), so the proof reads it as on a
+    separator through it where its offset is decided within ε. Today's
+    means: the value of the separator's implicit at the point the corner
+    is presented from, over its gradient's length, decided zero at the
+    band.
 
   An order is not enough where its derivative's enclosure holds zero
   at a point of what is shared. No smaller cell holding that point
@@ -2516,8 +2522,7 @@ library spelling of.
   `work/perf/d1-per-op-tier1-sweep-price`, Ev, PR 2305); what is
   checked is unchanged. The claim is that property, not a count of
   doors;
-  `topo`'s `review_m1_pr5_internal::every_public_mutation_path_preserves_tier1`
-  checks it against the real surface, both spellings. **What holds a
+  `scripts/gates/mutation-doors.sh` checks it against the real surface, both spellings. **What holds a
   scope closed is the borrow, not that walk**: a scope opened through
   the RAII guard is released only by a close or a drop, and both
   decrement. The walk adds a lexical read on top — a `pub fn … &mut

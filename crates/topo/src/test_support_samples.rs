@@ -277,11 +277,11 @@ fn contact_refusals() -> Vec<ContactRefusal> {
     v
 }
 
-pub(crate) fn uncrossable() -> crate::splitting::Uncrossable {
-    crate::splitting::Uncrossable {
+pub(crate) fn uncrossable() -> crate::Uncrossable {
+    crate::Uncrossable {
         r#loop: LoopKey::default(),
         edge: EdgeKey::default(),
-        carrier: crate::splitting::UncrossableCarrier::Spiric,
+        carrier: crate::UncrossableCarrier::Spiric,
     }
 }
 
@@ -290,7 +290,7 @@ pub(crate) fn uncrossable() -> crate::splitting::Uncrossable {
 /// `OffPlane` once per cause.
 fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
     use crate::solid_contain::PointInSolidError as S;
-    use crate::splitting::{OffPlane, OffPlaneCause, PointInLoopError as L};
+    use crate::{OffPlane, OffPlaneCause, PointInLoopError as L};
     let face = FaceKey::default();
     let r#loop = LoopKey::default();
     vec![
@@ -300,8 +300,8 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
         S::ZeroVolumeBody,
         S::Loop(L::Escalated {
             r#loop,
-            decision: crate::splitting::LoopDecision::Boundary,
-            escalation: crate::splitting::Escalation::Margin,
+            decision: crate::LoopDecision::Boundary,
+            escalation: crate::Escalation::Margin,
             diag: diag(),
         }),
         S::Loop(L::RayExhausted { r#loop }),
@@ -381,7 +381,7 @@ pub fn arc_end_clear_of_corners(off_corner: bool) -> ContainError {
 
 fn contain_errors() -> Vec<ContainError> {
     use crate::contain::ContainDecision;
-    use crate::splitting::{Escalation, LoopDecision};
+    use crate::{Escalation, LoopDecision};
     let [value, _, poisoned] = diags();
     let over_wound = Indeterminate {
         margin: MarginDiag::value(-5e-9),
@@ -2279,8 +2279,8 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     }
     // Every `what` the backstop raises, on the pair kind its arm raises
     // it on (`Undecided` is their one source).
-    let carried = crate::splitting::LoopDecision::ALL
-        .map(|decision| Undecided::WitnessTooClose(Some(decision)));
+    let carried =
+        crate::LoopDecision::ALL.map(|decision| Undecided::WitnessTooClose(Some(decision)));
     // Every touch reason the backstop waits on, each edge-tangent reason
     // its own (`Undecided::iter` yields one touch, the default).
     let touches = touch_reasons()
@@ -2516,16 +2516,17 @@ pub(crate) fn nested_coverage_gaps() -> Vec<String> {
         "PointInSolidError",
         &carried,
     ));
-    let loops: Vec<crate::splitting::PointInLoopError> = carried
+    let loops: Vec<crate::PointInLoopError> = carried
         .into_iter()
         .filter_map(|e| match e {
             crate::solid_contain::PointInSolidError::Loop(e) => Some(e),
             _ => None,
         })
         .collect();
-    out.extend(
-        gaps::<_, crate::splitting::containment::PointInLoopErrorKind>("PointInLoopError", &loops),
-    );
+    out.extend(gaps::<_, crate::containment::PointInLoopErrorKind>(
+        "PointInLoopError",
+        &loops,
+    ));
     out.extend(gaps::<_, CertifyErrorKind>(
         "CertifyError",
         &certify_errors(),

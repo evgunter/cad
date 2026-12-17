@@ -342,6 +342,8 @@ impl MassPropsError {
             Self::Face { source, .. } => write!(
                 f,
                 "a face's share of the volume and surface area cannot be computed: {}",
+                // reads-at: at_rest — a face's share of mass properties is read at rest at every
+                // door
                 geom_brep::recourse::read_at(source, geom_brep::recourse::at_rest(at))
             ),
             Self::RingOnCurvedFace { .. } => write!(
@@ -3926,7 +3928,7 @@ mod measure_door_rows {
     use super::*;
 
     fn unit_cube() -> Body<f64> {
-        crate::splitting::reassembly::quad_prism(
+        crate::test_support_fixtures::quad_prism(
             &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
             1.0,
             Tol::witness(),
@@ -10127,7 +10129,7 @@ mod face_list_door_tests {
     /// arenas (the census's subject), all planar so the closed form
     /// answers at every scalar.
     fn corpus() -> Vec<(&'static str, Body<f64>)> {
-        use crate::splitting::reassembly::quad_prism;
+        use crate::test_support_fixtures::quad_prism;
         let tol = Tol::witness();
         let unit = quad_prism(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], 1.0, tol);
         let skew = quad_prism(&[(0.0, 0.0), (2.0, 0.3), (1.7, 1.9), (-0.4, 1.2)], 0.7, tol);

@@ -5693,7 +5693,7 @@ fn a_flap_through_a_pinched_cap_at_its_vertex_never_holds() {
 /// meet at that point alone; a cell of one past that corner, where the
 /// carriers cross, is placed off its face by `cell_region` once the
 /// ellipse arc beside it is read clear piece by piece
-/// (`splitting::containment::arc_distance_floor`). Red there if a wall's
+/// (`containment::arc_distance_floor`). Red there if a wall's
 /// extent reaches past its seam line by its rows' looser end enclosures
 /// (`clearance::extent_of`), or off the grid mirrored, where a rod's cap
 /// and its own wall meet across the rim, if the rim arc's end at the
@@ -8853,7 +8853,7 @@ fn door<T: Scalar + geom_core::Certifies>(
 /// crossing from every placement. Red where a placement holds or is
 /// refused. That a refusal ends the ask is guarded by
 /// [`a_budget_refusal_names_its_two_faces_and_ends_the_ask`] and
-/// [`two_bricks_a_band_apart_refuse_as_a_sliver_and_end_the_ask`].
+/// [`two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask`].
 #[test]
 fn a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds() {
     use geom_core::{Affine3, Vec3};
@@ -9110,14 +9110,15 @@ fn a_metric_bound_reads_a_violation_past_a_refusal() {
     assert_eq!(at::<Interval>(), at::<f64>());
 }
 
-/// **Two bricks of one body a distance inside the band apart refuse as
-/// a sliver, on the two facing faces, and the ask ends there.** Bricks
-/// 30ε across, grafted 3ε apart: the facing cells' separation comes to
-/// lie wholly inside the band, where no refinement decides it. Red
-/// where the sliver is kept and the walk reads on: more is refused, or
-/// nothing abandoned.
+/// **Two bricks of one body a distance inside the band apart refuse by
+/// the bracket of their facing faces, and the ask ends there.** Bricks
+/// 30ε across, grafted 3ε apart: the facing faces share nothing, and
+/// their least distance is one bracket (`topo::clearance`'s
+/// `least_distance`) whose lower end reads in the band, where no
+/// refinement decides it. Red where the refusal is kept and the walk
+/// reads on: more is refused, or nothing abandoned.
 #[test]
-fn two_bricks_a_band_apart_refuse_as_a_sliver_and_end_the_ask() {
+fn two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask() {
     use sweep::test_support::{brick, finished};
     use topo::clearance::{Embedding, SELF_INTERSECTION_GAP};
     let e = tol().eps();
@@ -9135,10 +9136,21 @@ fn two_bricks_a_band_apart_refuse_as_a_sliver_and_end_the_ask() {
     topo::instance::graft_disjoint(&mut body, &tiny(0.5 + s + 3.0 * e, 0.5 + 0.3 * s))
         .expect("the bricks are disjoint");
     let report = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
-    let Embedding::Refused(EngineRefusal::Sliver { predicate, a, b }) = report.verdict else {
-        panic!("the gap refuses as a sliver: {:?}", report.verdict)
+    let Embedding::Refused(EngineRefusal::BandGap {
+        predicate,
+        a,
+        b,
+        separation: (lo, _),
+    }) = report.verdict
+    else {
+        panic!("the gap refuses by its bracket: {:?}", report.verdict)
     };
     assert_eq!(predicate, SELF_INTERSECTION_GAP);
+    let band = geom_core::Band::linear(tol()).expect("the witness band");
+    assert!(
+        band.zero() < lo && lo <= band.escalate(),
+        "the bracket's lower end is in the band: {lo:e}"
+    );
     assert_ne!(
         first.contains(&a),
         first.contains(&b),
@@ -11947,7 +11959,7 @@ fn moved_legs(legs: &[(String, SplitCone, SplitPose, Fine)]) -> Vec<String> {
 /// corner as the rim's circle on through the vertex, and the wall's
 /// carrier signs it. Or the wall's cell at that vertex is clear of the
 /// section arc, which leaves the vertex beside it the long way round:
-/// read piece by piece (`splitting::containment::arc_distance_floor`),
+/// read piece by piece (`containment::arc_distance_floor`),
 /// not by the cover of its sector, which holds that cell. The wall is
 /// then presented by its chart's lines, and `departure`'s carrier arm
 /// signs it by the base's carrier, zero on the rim alone.

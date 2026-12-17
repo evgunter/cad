@@ -2691,6 +2691,7 @@ fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
 ) -> bool {
     let view = body.proven_face(face);
     for member in view.boundary() {
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let BoundaryMember::Edge { edge, .. } = member else {
             continue;
         };
@@ -8950,6 +8951,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         // below, so the turn about `w` from one to the other is in
         // `(0, π]`: the cross term's sign is known, and where both ends
         // are poles it is a rounded zero of either sign.
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         let span = w.dot(u_arc.cross(to_hi)).abs().atan2(u_arc.dot(to_hi));
         let carrier = geom::Curve3::Circle(geom::Circle::new(
             meridian_arc(cut.center, k_dir.reversed(), p_lo - cut.center, band).map_err(
@@ -9540,6 +9542,7 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
                     face,
                     by: fe.kept,
                     kind: e.kind(),
+                    // reads-at: build — an uncut face's cause is the Boolean's, read at its build
                     what: e.render(geom_brep::recourse::Reading::Build),
                 }));
             }
@@ -10105,8 +10108,8 @@ mod tests {
         );
     }
     use crate::boolean::{BooleanDecision, BooleanError, LeverArm};
-    use crate::splitting::reassembly::quad_prism;
     use crate::test_support::finished;
+    use crate::test_support_fixtures::quad_prism;
 
     /// The result gate refuses a scaffold at rest: a box whose chords
     /// were never described is a closed solid (tiers 1 and 2 pass), and

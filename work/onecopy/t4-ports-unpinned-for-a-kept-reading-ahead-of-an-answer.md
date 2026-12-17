@@ -96,4 +96,6 @@ Seven sites, each checked under `scripts/any-first-mutant.sh` (green plain, red 
 
 ## Done when
 
-- No entry of `scripts/gates/any-climb-pins.counts` names this row: each has a pin as described, red under a first-refusal loop, or the register names a stated reason it cannot be reached.
+- No `// any-climb: row` marker names this row (the register became site markers, 2026-12-16): each has a pin as described, red under a first-refusal loop, or the register names a stated reason it cannot be reached.
+
+- 2026-12-16 (CIW, branch `census/any-climb-markers`): `any-climb-pins.counts` is deleted. Each `Any` ladder now carries `// any-climb: pin|row|proof — REF` at its site. The 26 entries that named this row are now `// any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer` markers, so `grep -rn 'any-climb: row — t4-ports' crates` lists what this row still owes.

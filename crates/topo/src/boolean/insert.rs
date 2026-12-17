@@ -946,6 +946,7 @@ fn walk_order<T: Decide>(
     for i in 0..cuts.len() {
         let mut at = order.len();
         for (p, &j) in order.iter().enumerate() {
+            // question-mark: not-a-search — walk_order's comparison, a sort, needs every pair.
             let before = walks_before(sectors, cuts[i], cuts[j], band)?.ok_or(
                 BooleanError::ClassificationInvariant {
                     what: "two crossing germs of a vertex pair lie along one direction in one \
@@ -1486,6 +1487,7 @@ fn blocked<T: Decide>(
         }
         reads.extend(plans[i].runs.iter().map(|r| (r[slot], cuts.clone())));
     }
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     climb(Answering::Any, reads, |(run, cuts)| {
         Rung::answers(held_cut(secs, run, &cuts, band), BooleanError::refusal)
     })
@@ -1652,15 +1654,20 @@ fn held_cut<T: Decide>(
                 nested(secs, own, cut, band)
             }
         };
+        // question-mark: premise — held_cut's cut: `on_arc` is read past a `nested` in band (no
+        // `?`), then `tied_held` only on the end `on_arc` tied.
         let Some(walk) = unheld_walk(nests, || on_arc(before, [lo, hi], at))? else {
             return Ok(false);
         };
         Ok(match walk {
+            // question-mark: premise — `tied_held` is read only on the end `on_arc` tied.
             [None, _] => tied_held(secs, (lo, true), hi, cut, band)?,
+            // question-mark: premise — `tied_held` is read only on the end `on_arc` tied.
             [_, None] => tied_held(secs, (hi, false), lo, cut, band)?,
             _ => true,
         })
     };
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     climb(Answering::Any, cuts.iter().copied(), |cut| {
         Rung::holds(holds(cut), cut.owner, BooleanError::refusal)
     })
@@ -1688,6 +1695,7 @@ fn unheld_walk(
     }
     let (mut nests, mut walk) = (Some(nests), Some(walk));
     let mut walked = None;
+    // any-climb: pin — a_walk_off_the_run_answers_past_a_nesting_in_band_never_past_a_fault
     let climbed = climb(Answering::Any, [Reading::Nests, Reading::Walk], |reading| {
         let off = match reading {
             Reading::Nests => nests.take().map_or(Ok(false), |nests| nests()),

@@ -23,7 +23,7 @@ datum it has not read yet already decides the refusal and names its
 lever. Line numbers are as of the merge of main into PR 5089.
 
 **Identity-shaped (every gate required Zero; any definite gate
-refuses).** `geom_brep::ladder::read_identity` fits these as it is:
+refuses).** `geom_core::ladder::read_identity` fits these as it is:
 - `crates/geom-brep/src/pcurve_cache.rs:3745`: the winding lane's
   trigonometric coefficients (`affine_name`). `ChartWinding`'s
   escalation comes before `ChartWindingUnsupported`. (Since B2a the
@@ -102,7 +102,7 @@ the Villarceau incidence test does on most poses.
 
 ## 2026-11-02: the polarity-aware ladder exists (ONEHOME)
 
-`geom_brep::ladder::climb` is the first option above: each rung's reader
+`geom_core::ladder::climb` is the first option above: each rung's reader
 returns `Rung::Answers`, `Passes`, or a kept `InBand` / `Blocked`
 reading (`Rung::decide` reads a banded margin, `Rung::kept` sorts an
 `Indeterminate`), with the held recording and `Evidence`'s ranking. The

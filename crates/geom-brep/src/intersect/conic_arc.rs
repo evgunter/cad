@@ -311,6 +311,9 @@ impl<T: Real> OpenConicSection<T> {
                 ))
             },
             delta,
+            // copysign-mint: asked — the apex gap signed by c (δσ), which only names the near
+            // vertex: the two are mirror images about the apex's foot at c = ±0, so either sign of
+            // a zero c serves the same pair of branches
             delta_sigma: delta * tilt.c.unit_sign(),
             tilt,
         }
@@ -374,6 +377,8 @@ impl<T: Decide> OpenConicSection<T> {
         // through `Line::height`'s `/|û|`: one frame, one convention,
         // until the axis is a typed unit
         // (`an-axis-reads-its-direction-as-unit-by-convention-not-type`).
+        // copysign-mint: asked — the seed's side of the centre, signed by δσ and decided after the
+        // transfer: a δσ that straddles zero hulls the side and refuses rather than naming a branch
         let side = (self.frame.in_plane(seed).0 - centre) * self.delta_sigma.unit_sign();
         match decide("pn_conic_branch", Margin::of(side), band).map_err(ConicArcError::Escalated)? {
             Sign::Positive => Ok(self.near()),
@@ -413,6 +418,8 @@ impl<T: Real> ConicBranch<T> {
     pub fn slope_of(&self, p: Point3<T>) -> T {
         let eta = self.frame.in_plane(p).1;
         let root = (self.l.powi(2) - T::from_f64(4.0) * self.k * eta.powi(2) * self.cos2).sqrt();
+        // copysign-mint: asked — the slope quadratic's stable root, signed by the branch's L, whose
+        // own vertex and frame were placed by the same δσ
         T::from_f64(2.0) * eta * self.cos2 / (self.l + root.copysign(self.l))
     }
 }

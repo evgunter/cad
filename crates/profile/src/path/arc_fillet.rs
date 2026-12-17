@@ -326,6 +326,7 @@ fn circle_circle<T: Decide>(
 /// The angular coordinate of `p` on the carrier about `centre`.
 fn about<T: Real>(p: Point2<T>, centre: Point2<T>) -> T {
     let v = p - centre;
+    // atan2: user — an angle the user states or reads
     v.y.atan2(v.x)
 }
 
