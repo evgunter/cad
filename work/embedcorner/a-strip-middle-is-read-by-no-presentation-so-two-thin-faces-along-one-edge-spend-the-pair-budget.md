@@ -247,3 +247,13 @@ edges, and every vertex stands on the face side of every edge's line
 the frame of a corner on what the pair shares, out to the vertices'
 farthest coordinates. Measured after: both sweep witnesses pass on the
 gate merge (probe run 50000395391).
+
+Body rows (`crates/sweep/tests/a_thin_slabs_end_face_is_read_whole.rs`),
+five slabs in five placements at f64 and Interval: off the edge every
+f64 placement is Embedded. On the edge the caps exactly `Kε` apart are
+decided as built and at non-dyadic coordinates, and refuse typed
+(`BracketBudget`, `BandGap`) turned, mirrored or a hundred units out,
+except `f = 1.002` a hundred units out, which spends the pair budget on
+the caps (`1v1`/`2v1`; filed on EMBEDWALK's share-nothing bracket row).
+At Interval the extrude door refuses every slab (`extrusion_obliquity`,
+or `extrusion_normal_component` turned).
