@@ -27,3 +27,5 @@ exact distance from its polar factor, by series on the exact Gram
 defect, and the frame-rounding rows read it. The two oracles above
 still spell the factor itself in double-double. Folding them is what
 remains.
+
+2026-12-17, PR 9494: both truths (`ssi/residual.rs` `polar_truth::column`, `conic_oracle/exact.rs` `polar`) now compute on the shared `geom_core::exact::Dd` rather than on private double-double types, which makes folding them cheaper. They are not folded yet.
