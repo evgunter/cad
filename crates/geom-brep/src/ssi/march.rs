@@ -1225,7 +1225,11 @@ impl<E> NodeExit<'_, E> {
         let centre = node.point.to_array();
         let floor = super::ends::NODE_SETTLE_FLOOR * ctx.tol.meters();
         let mut prev = x;
-        for _ in 0..super::ends::NODE_SETTLES {
+        for _ in 0..(if crate::r1m() == 12 {
+            0
+        } else {
+            super::ends::NODE_SETTLES
+        }) {
             let d = distance_meters(sys, &prev, &centre);
             if d.partial_cmp(&floor) != Some(core::cmp::Ordering::Greater) {
                 break;
@@ -1296,7 +1300,8 @@ impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for No
     /// The march halves to a node's cube, so the entry is read off a
     /// short chord, and an arc through the node is not stepped over.
     fn passes(&self, a: &[f64; 3], b: &[f64; 3]) -> bool {
-        self.inner.passes(a, b) || (self.entry(a, b).is_some() && !self.in_node(b))
+        self.inner.passes(a, b)
+            || (crate::r1m() != 1 && self.entry(a, b).is_some() && !self.in_node(b))
     }
 
     fn unsettled(

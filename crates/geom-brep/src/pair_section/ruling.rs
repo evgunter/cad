@@ -3131,7 +3131,7 @@ pub(crate) fn coverage(
                     // that puts it past the ball.
                     let root = disc.sqrt().scale(sign);
                     let (wide, narrow) = (qb.neg().plus(root), qb.neg().plus(root.neg()));
-                    let t = if apart(big_a) && apart(narrow) {
+                    let t = if crate::r1m() != 3 && apart(big_a) && apart(narrow) {
                         let (one, other) = (hull(wide.quotient(big_a)), hull(qc.quotient(narrow)));
                         let (lo, hi) = (one.lo().max(other.lo()), one.hi().min(other.hi()));
                         if lo <= hi {

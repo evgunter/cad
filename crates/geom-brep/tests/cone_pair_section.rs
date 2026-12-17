@@ -2135,3 +2135,488 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
         }
     }
 }
+
+// ===================================================================
+// REVIEW PROBES (review-9527-r1): not part of the unit. Each test
+// panics with its summary so the hosted log shows it.
+// ===================================================================
+
+fn r1_trunc(s: String, n: usize) -> String {
+    if s.chars().count() <= n {
+        s
+    } else {
+        let mut t: String = s.chars().take(n).collect();
+        t.push('…');
+        t
+    }
+}
+
+fn r1_band(eps: Option<f64>) -> Band {
+    match eps {
+        None => band(),
+        Some(e) => Band::linear_at(Tol::witness(), e).unwrap(),
+    }
+}
+
+fn r1_panic_text(e: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(s) = e.downcast_ref::<String>() {
+        s.clone()
+    } else if let Some(s) = e.downcast_ref::<&str>() {
+        (*s).to_owned()
+    } else {
+        "a panic of another type".to_owned()
+    }
+}
+
+fn r1_carry(
+    a: &Surface<f64>,
+    b: &Surface<f64>,
+    region: ExtentBall<f64>,
+    bd: Band,
+) -> Result<(PairSection<f64>, CarriedSection<f64>), String> {
+    let section = match geom_brep::pair_section(a, b, Some(region), None::<geom_core::NoLane>, bd) {
+        Ok(SectionRead::Built(s)) => s,
+        other => return Err(format!("READ: {}", r1_trunc(format!("{other:?}"), 260))),
+    };
+    let listed = section.counted().map_or(usize::MAX, <[_]>::len);
+    let nodes = section.nodes().len();
+    match section.carry(Some(SsiLane::marched()), bd) {
+        Ok(c) => Ok((section, c)),
+        Err(e) => Err(format!(
+            "CARRY REFUSED (listed {listed}, nodes {nodes}): {}",
+            r1_trunc(format!("{e:?}"), 420)
+        )),
+    }
+}
+
+/// One pose's outcome, one line a component.
+fn r1_outcome(
+    what: &str,
+    a: &Surface<f64>,
+    b: &Surface<f64>,
+    region: ExtentBall<f64>,
+    eps: Option<f64>,
+) -> String {
+    let bd = r1_band(eps);
+    let t = std::time::Instant::now();
+    let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let (section, carried) = match r1_carry(a, b, region, bd) {
+            Ok(x) => x,
+            Err(e) => return e,
+        };
+        let listed = section.counted().map_or(usize::MAX, <[_]>::len);
+        let mut out = format!(
+            "CARRIED {} of {listed} listed, nodes {}",
+            carried.components().len(),
+            section.nodes().len()
+        );
+        for (i, c) in carried.components().iter().enumerate() {
+            let (t0, t1) = c.span;
+            let n = 2000;
+            let (mut res, mut miss, mut miss_run) = (0.0_f64, 0, 0);
+            for k in 0..=n {
+                let t = t0 + (t1 - t0) * f64::from(k) / f64::from(n);
+                let x = c.carrier.eval(t);
+                for s in [a, b] {
+                    res = res.max(geom_brep::implicit_residual(s, x).abs());
+                }
+                let q = x.to_array();
+                let inside =
+                    |lo: [f64; 3], hi: [f64; 3]| (0..3).all(|j| lo[j] <= q[j] && q[j] <= hi[j]);
+                if !c.runs.iter().any(|r| inside(r.lo, r.hi)) {
+                    miss += 1;
+                }
+                if !c
+                    .runs
+                    .iter()
+                    .any(|r| r.run.0 <= t && t <= r.run.1 && inside(r.lo, r.hi))
+                {
+                    miss_run += 1;
+                }
+            }
+            let node_ends = match c.shape {
+                ComponentShape::Open { ends } => {
+                    format!("{:?}", ends.nodes.both().map(|e| e.map(|e| e.node)))
+                }
+                other => format!("{other:?}"),
+            };
+            let d = |t: f64| {
+                section
+                    .nodes()
+                    .first()
+                    .map_or(f64::NAN, |nd| (c.carrier.eval(t) - nd.point).norm())
+            };
+            let tube = match &c.certificate {
+                Some(ssi::SsiCertificate {
+                    tube: ssi::SsiTube::Spatial { radius, nodes, .. },
+                    tube_boxes,
+                    hull_sup,
+                    ..
+                }) => format!(
+                    "rung {radius:.2e} boxes {tube_boxes} cubes {nodes:?} hull_sup {hull_sup:.2e}"
+                ),
+                _ => "no spatial tube".to_owned(),
+            };
+            out.push_str(&format!(
+                "\n      [{i}] ends {node_ends} |end-node| {:.1e},{:.1e} maxres {res:.1e} pad {:.2e} reach {:.2e} runs {} offtube {miss}/{miss_run} of {} ; {tube}",
+                d(t0),
+                d(t1),
+                c.pad,
+                c.reach,
+                c.runs.len(),
+                n + 1,
+            ));
+        }
+        out
+    }));
+    let got = match got {
+        Ok(s) => s,
+        Err(e) => format!("PANIC: {}", r1_trunc(r1_panic_text(e), 420)),
+    };
+    format!(
+        "\n  {what} [eps {eps:?} zero {:.1e} esc {:.1e}] ({:.1}s): {got}",
+        bd.zero(),
+        bd.escalate(),
+        t.elapsed().as_secs_f64()
+    )
+}
+
+fn r1_wall() -> Surface<f64> {
+    cylinder(p(0.5, 0.0, 0.0), Vec3::unit_y(), 0.5)
+}
+
+fn r1_ball() -> Surface<f64> {
+    sphere(p(0.5, 0.0, 0.0), 0.5)
+}
+
+fn r1_mutant(n: u32) {
+    geom_brep::R1_MUTANT.store(n, core::sync::atomic::Ordering::Relaxed);
+    let mut out = format!("MUTANT {n}");
+    for eps in [None, Some(1e-12), Some(1e-6)] {
+        out.push_str(&r1_outcome("wall", &unit_cone(), &r1_wall(), region(), eps));
+        out.push_str(&r1_outcome("ball", &unit_cone(), &r1_ball(), region(), eps));
+    }
+    // The unit's own witness, as written.
+    let w = std::panic::catch_unwind(a_nodes_arcs_are_carried_to_the_apex);
+    out.push_str(&match w {
+        Ok(()) => "\n  WITNESS ROW: GREEN".to_owned(),
+        Err(e) => format!("\n  WITNESS ROW: RED: {}", r1_trunc(r1_panic_text(e), 300)),
+    });
+    panic!("{out}");
+}
+
+#[test]
+fn r1_mutant_00() {
+    r1_mutant(0);
+}
+#[test]
+fn r1_mutant_01_passes_guard_off() {
+    r1_mutant(1);
+}
+#[test]
+fn r1_mutant_03_coverage_meet_off() {
+    r1_mutant(3);
+}
+#[test]
+fn r1_mutant_05_pad_share_one() {
+    r1_mutant(5);
+}
+#[test]
+fn r1_mutant_06_grades_512() {
+    r1_mutant(6);
+}
+#[test]
+fn r1_mutant_07_grade_share_one() {
+    r1_mutant(7);
+}
+#[test]
+fn r1_mutant_08_apex_alone_unread() {
+    r1_mutant(8);
+}
+#[test]
+fn r1_mutant_09_no_climb() {
+    r1_mutant(9);
+}
+#[test]
+fn r1_mutant_10_no_absorb() {
+    r1_mutant(10);
+}
+#[test]
+fn r1_mutant_11_march_cube_sixteenth() {
+    r1_mutant(11);
+}
+#[test]
+fn r1_mutant_12_no_settles() {
+    r1_mutant(12);
+}
+#[test]
+fn r1_mutant_13_march_cube_times_4() {
+    r1_mutant(13);
+}
+#[test]
+fn r1_mutant_14_cert_cube_quarter() {
+    r1_mutant(14);
+}
+#[test]
+fn r1_mutant_15_cert_cube_times_4() {
+    r1_mutant(15);
+}
+
+/// A sphere of radius `r` through `apex` whose outward normal there is `-n`
+/// (centre `apex + r n`).
+fn r1_ball_at(apex: Point3<f64>, n: Vec3<f64>, r: f64) -> Surface<f64> {
+    sphere(apex + n.normalize() * r, r)
+}
+
+#[test]
+fn r1_poses_order_and_skew() {
+    let k = unit_cone();
+    let o = Point3::origin();
+    let mut out = String::new();
+    out.push_str(&r1_outcome("wall first", &r1_wall(), &k, region(), None));
+    out.push_str(&r1_outcome("ball first", &r1_ball(), &k, region(), None));
+    // node iff |n.z| < sin(pi/4) = 0.7071
+    for beta in [0.3_f64, 0.6, 0.75, -0.6, 0.78] {
+        let n = Vec3::new(beta.cos(), 0.0, beta.sin());
+        out.push_str(&r1_outcome(
+            &format!("ball r 0.5, normal tilted {beta} (n.z {:.3})", beta.sin()),
+            &k,
+            &r1_ball_at(o, n, 0.5),
+            region(),
+            None,
+        ));
+    }
+    for beta in [0.3_f64, 0.6] {
+        let n = Vec3::new(beta.cos(), 0.0, beta.sin());
+        let axis = Vec3::unit_y();
+        out.push_str(&r1_outcome(
+            &format!("wall r 0.5 axis y, normal tilted {beta}"),
+            &k,
+            &cylinder(o + n * 0.5, axis, 0.5),
+            region(),
+            None,
+        ));
+    }
+    // A wall through the apex whose axis is oblique to the cone's.
+    let axis = Vec3::new(0.0, 1.0, 0.5);
+    out.push_str(&r1_outcome(
+        "wall r 0.5 axis (0,1,.5), normal x",
+        &k,
+        &cylinder(p(0.5, 0.0, 0.0), axis, 0.5),
+        region(),
+        None,
+    ));
+    panic!("{out}");
+}
+
+#[test]
+fn r1_poses_sizes() {
+    let k = unit_cone();
+    let o = Point3::origin();
+    let x = Vec3::unit_x();
+    let mut out = String::new();
+    for r in [0.01_f64, 0.05, 2.0, 4.9] {
+        out.push_str(&r1_outcome(
+            &format!("ball r {r}"),
+            &k,
+            &r1_ball_at(o, x, r),
+            region(),
+            None,
+        ));
+    }
+    for r in [0.01_f64, 0.05, 3.0, 100.0] {
+        out.push_str(&r1_outcome(
+            &format!("wall r {r}"),
+            &k,
+            &cylinder(o + x * r, Vec3::unit_y(), r),
+            region(),
+            None,
+        ));
+    }
+    for alpha in [0.1_f64, 1.3] {
+        out.push_str(&r1_outcome(
+            &format!("cone alpha {alpha}, ball r 0.5"),
+            &cone_about(o, Vec3::unit_z(), alpha),
+            &r1_ball(),
+            region(),
+            None,
+        ));
+        out.push_str(&r1_outcome(
+            &format!("cone alpha {alpha}, wall r 0.5"),
+            &cone_about(o, Vec3::unit_z(), alpha),
+            &r1_wall(),
+            region(),
+            None,
+        ));
+    }
+    panic!("{out}");
+}
+
+#[test]
+fn r1_poses_moved_and_cones() {
+    let mut out = String::new();
+    let apex = p(0.3, -0.2, 0.4);
+    let axis = Vec3::new(1.0, 2.0, 2.0).normalize();
+    let side = axis.orthonormal_basis().0;
+    let k = cone_about(apex, axis, 0.4);
+    let near = ExtentBall::fixture(apex, 5.0);
+    out.push_str(&r1_outcome(
+        "moved cone alpha 0.4, ball r 0.7 normal square to the axis, region about the apex",
+        &k,
+        &r1_ball_at(apex, side, 0.7),
+        near,
+        None,
+    ));
+    out.push_str(&r1_outcome(
+        "moved cone, same ball, region about the origin",
+        &k,
+        &r1_ball_at(apex, side, 0.7),
+        region(),
+        None,
+    ));
+    out.push_str(&r1_outcome(
+        "moved cone, wall r 0.6 axis = cone axis x side",
+        &k,
+        &cylinder(apex + side * 0.6, axis.cross(side), 0.6),
+        near,
+        None,
+    ));
+    // The unit's file's own cone x cone node fixture.
+    let facing = cone_about(p(1.0, 0.0, 1.0), Vec3::new(-1.0, 0.0, -1.0), 0.3);
+    out.push_str(&r1_outcome(
+        "facing cone first",
+        &facing,
+        &unit_cone(),
+        region(),
+        None,
+    ));
+    out.push_str(&r1_outcome(
+        "unit cone first",
+        &unit_cone(),
+        &facing,
+        region(),
+        None,
+    ));
+    // The close-rulings node fixture.
+    let ruling = |phi: f64| Vec3::new(phi.cos(), phi.sin(), 1.0).normalize();
+    let (r0, r1) = (
+        ruling(core::f64::consts::FRAC_PI_2 - 0.2),
+        ruling(core::f64::consts::FRAC_PI_2 + 0.2),
+    );
+    let normal = r0.cross(r1).normalize();
+    let close = cylinder(Point3::origin() + normal * 0.5, (r0 + r1).normalize(), 0.5);
+    out.push_str(&r1_outcome(
+        "close rulings wall, region 1.25",
+        &unit_cone(),
+        &close,
+        ExtentBall::fixture(Point3::origin(), 1.25),
+        None,
+    ));
+    out.push_str(&r1_outcome(
+        "close rulings wall, region 5",
+        &unit_cone(),
+        &close,
+        region(),
+        None,
+    ));
+    // The apex on the partner but outside the region.
+    out.push_str(&r1_outcome(
+        "wall through the apex, region a ball of 0.3 about (0.5,0,0.5)",
+        &unit_cone(),
+        &r1_wall(),
+        ExtentBall::fixture(p(0.5, 0.0, 0.5), 0.3),
+        None,
+    ));
+    panic!("{out}");
+}
+
+/// How a carried noded section reads sites near the node and off the section.
+#[test]
+fn r1_sites() {
+    let mut out = String::new();
+    for (what, partner) in [("wall", r1_wall()), ("ball", r1_ball())] {
+        let bd = band();
+        let (section, carried) = match r1_carry(&unit_cone(), &partner, region(), bd) {
+            Ok(x) => x,
+            Err(e) => {
+                out.push_str(&format!("\n{what}: {e}"));
+                continue;
+            }
+        };
+        let apex = section.nodes()[0].point;
+        let c = &carried.components()[0];
+        let half = match &c.certificate {
+            Some(ssi::SsiCertificate {
+                tube: ssi::SsiTube::Spatial { nodes, .. },
+                ..
+            }) => nodes[0].or(nodes[1]).unwrap_or(f64::NAN),
+            _ => f64::NAN,
+        };
+        out.push_str(&format!(
+            "\n{what}: zero {:.1e} esc {:.1e} cube half {half:.3e} pad {:.3e} reach {:.3e} runs {}",
+            bd.zero(),
+            bd.escalate(),
+            c.pad,
+            c.reach,
+            c.runs.len()
+        ));
+        let (t0, t1) = c.span;
+        let n = 400_000;
+        let at = |k: i32| c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / f64::from(n));
+        let read = |q: Point3<f64>| match carried.site(q, bd) {
+            Ok(geom_brep::SiteReading::AtNode(k)) => format!("AtNode({k})"),
+            Ok(geom_brep::SiteReading::OnArc(f)) => format!("OnArc(component {})", f.component),
+            Err(e) => r1_trunc(format!("Err({e:?})"), 90),
+        };
+        // Points of the carrier at set distances from the apex, from its start.
+        for mult in [0.01_f64, 0.5, 0.9, 1.5, 4.0, 30.0] {
+            let want = mult * half;
+            let k = (0..=n / 2)
+                .find(|&k| (at(k) - apex).norm() >= want)
+                .unwrap_or(n / 2);
+            let q = at(k);
+            out.push_str(&format!(
+                "\n   on the carrier {:.3e} from the apex ({mult} cube halves): {}",
+                (q - apex).norm(),
+                read(q)
+            ));
+        }
+        // A point of the carrier a quarter along, moved off it square to its tangent.
+        let k = n / 4;
+        let q = at(k);
+        let tangent = (at(k + 1) - at(k - 1)).normalize();
+        let off = tangent.orthonormal_basis().0;
+        for by in [
+            0.0,
+            10.0 * bd.escalate(),
+            0.02 * c.pad,
+            0.2 * c.pad,
+            0.8 * c.pad,
+            3.0 * c.pad,
+        ] {
+            let moved = q + off * by;
+            let res = [&unit_cone(), &partner].map(|s| geom_brep::implicit_residual(s, moved));
+            out.push_str(&format!(
+                "\n   a quarter along, {by:.3e} off the carrier (residuals {:.1e}, {:.1e}): {}",
+                res[0],
+                res[1],
+                read(moved)
+            ));
+        }
+    }
+    // The pad of a carried arc with no node end, for scale: the region across the rod's bite.
+    let bite = cylinder(p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
+    let cut = ExtentBall::fixture(p(0.0, 1.3, 1.0), 0.45);
+    match r1_carry(&unit_cone(), &bite, cut, band()) {
+        Ok((_, carried)) => {
+            for c in carried.components() {
+                out.push_str(&format!(
+                    "\nno-node arc for scale: shape {:?} pad {:.3e} reach {:.3e}",
+                    c.shape, c.pad, c.reach
+                ));
+            }
+        }
+        Err(e) => out.push_str(&format!("\nno-node arc for scale: {e}")),
+    }
+    panic!("{out}");
+}

@@ -1962,7 +1962,12 @@ impl NodeCubes {
                 } else {
                     NODE_PAD_SHARE
                 };
-                NODE_PAD_SHARE_R3 * share * length(g)
+                (if crate::r1m() == 5 {
+                    1.0
+                } else {
+                    NODE_PAD_SHARE_R3
+                }) * share
+                    * length(g)
             })
             .fold(radius, f64::min)
     }
@@ -1993,7 +1998,7 @@ impl NodeCubes {
             })
         };
         if let Some(mut start) = node(0, first.first()) {
-            while padded.len() > 1 && padded[0].contained_in(start.raw) {
+            while crate::r1m() != 10 && padded.len() > 1 && padded[0].contained_in(start.raw) {
                 start.span.1 = links[0].span.1;
                 links.remove(0);
                 padded.remove(0);
@@ -2003,7 +2008,10 @@ impl NodeCubes {
         }
         if let Some(mut end) = node(1, first.last()) {
             let ordinary = |links: &[Link<T>]| links.len() - usize::from(self.at[0].is_some());
-            while ordinary(&links) > 1 && padded.last().is_some_and(|b| b.contained_in(end.raw)) {
+            while crate::r1m() != 10
+                && ordinary(&links) > 1
+                && padded.last().is_some_and(|b| b.contained_in(end.raw))
+            {
                 end.span.0 = links.last().map_or(end.span.0, |l| l.span.0);
                 links.pop();
                 padded.pop();
@@ -3542,7 +3550,12 @@ fn node_ends<T: CertifiedBounds>(
 ///
 /// [`NODE_SETTLE_FLOOR`]: super::ends::NODE_SETTLE_FLOOR
 pub(crate) fn node_cube_half(band: Band, extent: f64) -> f64 {
-    NODE_BOX_REACH * (super::ends::NODE_SETTLE_FLOOR * band.escalate() * extent).sqrt()
+    (match crate::r1m() {
+        14 => 0.25,
+        15 => 4.0,
+        _ => 1.0,
+    }) * NODE_BOX_REACH
+        * (super::ends::NODE_SETTLE_FLOOR * band.escalate() * extent).sqrt()
 }
 
 /// **Which ends of an ℝ³ chain are nodes at a cone's apex** (C2's node
@@ -3604,7 +3617,8 @@ fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
             let near = [(apex.x, end.x), (apex.y, end.y), (apex.z, end.z)]
                 .into_iter()
                 .all(|(a, c)| far(a, c) <= seed);
-            near && apex.contained_in(cube) && super::enclose::apex_alone(cone, partner, cube)
+            near && apex.contained_in(cube)
+                && (crate::r1m() == 8 || super::enclose::apex_alone(cone, partner, cube))
         });
         noded.then_some(half)
     })

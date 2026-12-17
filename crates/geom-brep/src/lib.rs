@@ -343,3 +343,12 @@ pub use tangent::{
     tangent_span_bounds,
 };
 pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
+
+/// REVIEW PROBE (review-9527-r1): which mutant of the unit's code runs, 0 none.
+#[doc(hidden)]
+pub static R1_MUTANT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// REVIEW PROBE: the mutant running.
+pub(crate) fn r1m() -> u32 {
+    R1_MUTANT.load(core::sync::atomic::Ordering::Relaxed)
+}
