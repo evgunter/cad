@@ -3297,14 +3297,18 @@ mod tests {
         let b = band();
         let outer = Bracket::open();
         assert_eq!(decisions(), 0);
-        let inside = unlogged("test", || {
+        let inside = unlogged("F41", || {
             for _ in 0..10 {
                 let _ = decide("counted", Margin::of(1.0f64), b);
             }
             decisions()
         });
         assert_eq!(inside, 10, "an unlogged frame counts what it drops");
-        assert_eq!(decisions(), 10, "its count reaches the frame it was opened in");
+        assert_eq!(
+            decisions(),
+            10,
+            "its count reaches the frame it was opened in"
+        );
         {
             let _dropped = Bracket::open();
             let _ = decide("counted", Margin::of(1.0f64), b);
@@ -3314,17 +3318,29 @@ mod tests {
             let _ = decide("counted", Margin::of(1.0f64), b);
             let _ = decide("counted", Margin::of(1.0f64), b);
         });
-        assert_eq!(decisions(), 11, "a detached run's count waits for its splice");
+        assert_eq!(
+            decisions(),
+            11,
+            "a detached run's count waits for its splice"
+        );
         splice(run);
         assert_eq!(decisions(), 13, "and arrives with it, once");
         for (_, run) in map_detached(&[0_u32; 4], |_| decide("counted", Margin::of(1.0f64), b)) {
             splice(run);
         }
-        assert_eq!(decisions(), 17, "each worker's count arrives with its splice");
+        assert_eq!(
+            decisions(),
+            17,
+            "each worker's count arrives with its splice"
+        );
         trial(&[1], || {
             let _ = decide("counted", Margin::of(1.0f64), b);
         });
-        assert_eq!(decisions(), 18, "a trial's record is dropped, its work counted");
+        assert_eq!(
+            decisions(),
+            18,
+            "a trial's record is dropped, its work counted"
+        );
         let record = outer.finish();
         let again = Bracket::open();
         relog(&record);
