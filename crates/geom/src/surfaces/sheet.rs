@@ -367,8 +367,8 @@ impl<T: Real> SpindleSheet<T> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{NotASheet, SheetSide, SpindleEnd, SpindleMiss, SpindleSheet};
-    use geom_core::k_stats::Bracket;
     use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated};
+    use geom_core::scope::Bracket;
     use geom_core::{Band, Bounds, Dual64, Interval, Real, Sign, SizeRefusal, Tol};
 
     fn band() -> Band {

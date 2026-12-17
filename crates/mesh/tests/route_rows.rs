@@ -8,7 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Affine3, Point3, Tol, Vec3};
 use sweep::test_support::{ball_poled_z, brick, finished};
 use topo::Body;

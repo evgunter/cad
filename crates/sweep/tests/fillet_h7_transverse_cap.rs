@@ -27,7 +27,7 @@
 
 use geom::Curve3;
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, SurfacePair};
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Band, Point2, Point3, Sign, Tol, Vec3};
 use sweep::blend::EndSection;
 use sweep::blend::battery::{BlendRequest, cap_transverse, run_battery};

@@ -40,7 +40,7 @@ use editor_core::{
     VerdictVector, diff_verdicts, evaluate,
 };
 use fixture::on_frame;
-use geom_core::k_stats::{Role, Verdict};
+use geom_core::scope::{Role, Verdict};
 use geom_core::{Sign, Tol};
 
 /// A frame and a profile drawn on it (two nodes), evaluated at f64.
@@ -230,13 +230,13 @@ fn sign_exchange_within_one_node_names_its_first_turn() {
 
 /// One candidate mark, before the verdict at `before`: `None` for a
 /// query's end.
-fn mark(before: usize, item: Option<u32>) -> geom_core::k_stats::Mark {
-    geom_core::k_stats::Mark {
+fn mark(before: usize, item: Option<u32>) -> geom_core::scope::Mark {
+    geom_core::scope::Mark {
         before,
-        site: geom_core::k_stats::QuerySite::new("props_query", "the test's candidates").site(),
+        site: geom_core::scope::QuerySite::new("props_query", "the test's candidates").site(),
         item: item.map_or(
-            geom_core::k_stats::MarkItem::End,
-            geom_core::k_stats::MarkItem::Candidate,
+            geom_core::scope::MarkItem::End,
+            geom_core::scope::MarkItem::Candidate,
         ),
         role: Role::Choice,
     }
@@ -244,8 +244,8 @@ fn mark(before: usize, item: Option<u32>) -> geom_core::k_stats::Mark {
 
 /// `pair`, each run's node carrying `marks` beside its log.
 fn marked(
-    (a_log, a_marks): (Vec<Verdict>, Vec<geom_core::k_stats::Mark>),
-    (b_log, b_marks): (Vec<Verdict>, Vec<geom_core::k_stats::Mark>),
+    (a_log, a_marks): (Vec<Verdict>, Vec<geom_core::scope::Mark>),
+    (b_log, b_marks): (Vec<Verdict>, Vec<geom_core::scope::Mark>),
 ) -> (Evaluation<f64>, Evaluation<f64>) {
     let (mut a, mut b) = pair(a_log, b_log);
     for (ev, marks) in [(&mut a, a_marks), (&mut b, b_marks)] {
@@ -291,7 +291,7 @@ fn a_turn_after_other_candidates_is_no_flip() {
 #[test]
 fn a_check_scoped_query_parts_nothing() {
     let log = |sign| vec![v("plane_eq_parallel", sign)];
-    let check_mark = |item| geom_core::k_stats::Mark {
+    let check_mark = |item| geom_core::scope::Mark {
         role: Role::Check,
         ..mark(0, item)
     };

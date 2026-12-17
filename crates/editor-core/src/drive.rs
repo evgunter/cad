@@ -58,7 +58,7 @@
 //! it claims — the failure an expression that is identically zero on
 //! paper could otherwise hide.
 //!
-//! Clause 2 is an equality of [`geom_core::k_stats::Verdict`] rows,
+//! Clause 2 is an equality of [`geom_core::scope::Verdict`] rows,
 //! which are float-free and scalar-independent by construction: the
 //! same decisions at `f64` and at `Interval` produce the same rows.
 //! **It is never a width heuristic.** An enclosure being narrow is not
@@ -122,7 +122,7 @@ use crate::resolve::{
 };
 use crate::spoken::SpokenNode;
 use crate::var::VarId;
-use geom_core::k_stats::Role;
+use geom_core::scope::Role;
 // The two derived verdict forms live in one module (`resolve::vdiff`);
 // this driver is the strict form's certifying consumer, and names it at
 // `drive::` because that is where every consumer already reaches for it.
@@ -1717,7 +1717,7 @@ pub(crate) fn drive_scheduled(
                 // Every leaf is collected before a stop is chosen, so the one
                 // reported is the first in frontier order whatever the
                 // schedule, as the stackup's and the MC lane's maps do.
-                geom_core::k_stats::par_map(&frontier, leaf)
+                geom_core::scope::par_map(&frontier, leaf)
                     .into_iter()
                     .collect()
             } else {
@@ -2169,7 +2169,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     // order is a rule: (1) the node's escalation log decides among the
     // box-DEPENDENT outcomes: every indeterminate outcome the FUNNEL
     // logged while the op ran is on it (a reading taken through
-    // `k_stats::unlogged` or `check_unlogged` is not: its ledger row in
+    // `scope::unlogged` or `check_unlogged` is not: its ledger row in
     // `docs/predicate-dimension-audit.md` argues why no reader here
     // wants it; one taken through `unlogged_but_escalations` is where
     // its reading refused, its verdicts alone held off) — on the value
@@ -2409,7 +2409,7 @@ impl Undecided {
 /// Read (1) of [`classify_replay`]: what a node's escalation log makes
 /// of the node — its FIRST escalation speaks — or `None` for an empty
 /// log, which leaves the node to read (2).
-fn log_read(escalations: &[geom_core::k_stats::Escalation]) -> Option<Undecided> {
+fn log_read(escalations: &[geom_core::scope::Escalation]) -> Option<Undecided> {
     escalations
         .first()
         .map(|first| indeterminate(&first.source))
@@ -2786,7 +2786,7 @@ mod tests {
 
     use geom::{Curve3, Surface};
     use geom_brep::{EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec, SurfaceKey, SurfacePair};
-    use geom_core::k_stats::{Bracket, Escalation};
+    use geom_core::scope::{Bracket, Escalation};
     use geom_core::{Band, Point3, Real, Vec3};
 
     use super::*;
@@ -3120,7 +3120,7 @@ mod tests {
     /// names the walk that parted, how, and the step along that walk.
     #[test]
     fn a_parted_record_is_parted_at_its_node_and_step_and_never_a_flip() {
-        use geom_core::k_stats::Verdict;
+        use geom_core::scope::Verdict;
         let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
         let block = block_record(&mut leaf, slab.block);
         let checks = block
@@ -3221,7 +3221,7 @@ mod tests {
     /// steers nothing among.
     #[test]
     fn a_choice_turned_past_a_check_that_parts_is_named() {
-        use geom_core::k_stats::Verdict;
+        use geom_core::scope::Verdict;
         let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
         let block = block_record(&mut leaf, slab.block);
         let mut ours = block.verdicts.to_vec();
@@ -3247,7 +3247,7 @@ mod tests {
         let marks: Vec<_> = block
             .marks
             .iter()
-            .map(|m| geom_core::k_stats::Mark {
+            .map(|m| geom_core::scope::Mark {
                 before: m.before + 1,
                 ..*m
             })
@@ -3299,7 +3299,7 @@ mod tests {
             Some(NodeResult::Ok(v)) => Arc::clone(&v.marks),
             _ => panic!("the block builds"),
         };
-        let fail = |verdicts: Vec<geom_core::k_stats::Verdict>| {
+        let fail = |verdicts: Vec<geom_core::scope::Verdict>| {
             NodeResult::Failed(crate::eval::NodeError {
                 node: slab.block,
                 kind: NodeErrorKind::EmptyOperand {
@@ -3360,7 +3360,7 @@ mod tests {
     #[test]
     fn the_drive_and_the_resolver_name_a_turn_from_one_comparison() {
         use geom_core::Sign;
-        use geom_core::k_stats::Verdict;
+        use geom_core::scope::Verdict;
         let other = |s: Sign| {
             if s == Sign::Positive {
                 Sign::Negative
@@ -3511,7 +3511,7 @@ mod tests {
         let marks: Vec<_> = block
             .marks
             .iter()
-            .map(|m| geom_core::k_stats::Mark {
+            .map(|m| geom_core::scope::Mark {
                 before: if (c + 1..=d).contains(&m.before) {
                     m.before - 1
                 } else {
@@ -3615,7 +3615,7 @@ mod tests {
         let marks: Vec<_> = theirs
             .marks
             .iter()
-            .map(|m| geom_core::k_stats::Mark {
+            .map(|m| geom_core::scope::Mark {
                 before: if (c + 1..=d).contains(&m.before) {
                     m.before - 1
                 } else {
@@ -3692,7 +3692,7 @@ mod tests {
     /// holds the two walks apart.)
     #[test]
     fn a_parted_mark_names_its_query() {
-        use geom_core::k_stats::{Mark, MarkItem, QuerySite};
+        use geom_core::scope::{Mark, MarkItem, QuerySite};
         const QUERY: QuerySite = QuerySite::new("planted_query", "the planted candidates");
         let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
         let plant = |record: &mut NodeValue<f64>, item| {

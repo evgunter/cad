@@ -95,7 +95,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use geom::cover::{BoxAxes, Cover};
 use geom::{Curve3, Frame, Nearest, Surface};
-use geom_core::k_stats::TestSite;
+use geom_core::scope::TestSite;
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
 
@@ -139,7 +139,7 @@ pub(in crate::blend) const EDGE_SAMPLES: u32 = 9;
 /// A reading that is never reported is not classified, so the threshold
 /// is no logged decision. Every outcome steers what is decided next, so
 /// each is marked under its caller's `site`
-/// ([`geom_core::k_stats::mark_outcome`]): two runs whose
+/// ([`geom_core::scope::mark_outcome`]): two runs whose
 /// readings answered differently part there, and the first-turn reading
 /// names no flip read off other cells or other witnesses. Marking every
 /// call, the classifiers included, is the safe side of the trade: an
@@ -147,7 +147,7 @@ pub(in crate::blend) const EDGE_SAMPLES: u32 = 9;
 /// cannot see, and a marked one that turned out not to steer costs only
 /// a step on the path.
 pub(in crate::blend) fn sure<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
-    geom_core::k_stats::mark_outcome(site, x.lo() >= band.escalate())
+    geom_core::scope::mark_outcome(site, x.lo() >= band.escalate())
 }
 
 /// **Whether a reading is certainly below `-escalate`**: [`sure`]'s other
@@ -155,7 +155,7 @@ pub(in crate::blend) fn sure<T: Bounds>(site: TestSite, x: T, band: Band) -> boo
 /// boundary vertex inside a band's material, whose clearance is then
 /// read). Marked as [`sure`] is.
 fn sure_below<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
-    geom_core::k_stats::mark_outcome(site, x.hi() < -band.escalate())
+    geom_core::scope::mark_outcome(site, x.hi() < -band.escalate())
 }
 
 /// **Whether a cell, a sheet rectangle or an edge piece is too fine to
@@ -163,7 +163,7 @@ fn sure_below<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
 /// at most the band's threshold. It stops a subdivision, so which
 /// readings follow, and is marked as [`sure`] is.
 fn fine(site: TestSite, width: f64, band: Band) -> bool {
-    geom_core::k_stats::mark_outcome(site, width <= band.escalate())
+    geom_core::scope::mark_outcome(site, width <= band.escalate())
 }
 
 /// Where [`sure`], [`sure_below`] and [`fine`] are asked in the reach,
@@ -237,7 +237,7 @@ const METERED: TestSite = TestSite::new(
     "a metered face bound reads surely clear",
 );
 /// The reach's face-box query ([`topo::FaceBoxes::meeting`]).
-const STRIP_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const STRIP_FACES: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "blend_reach_strip_faces",
     "the faces whose boxes meet a strip's reach",
 );
@@ -2624,7 +2624,7 @@ fn curve_in_core<T: Bounds>(
         // of its size: either stops the refinement, so which readings
         // follow, and both are marked.
         if fine(EDGE_SETTLED_FINE, r, band)
-            || geom_core::k_stats::mark_outcome(SETTLED, 8.0 * r <= -Bounds::hi(inner))
+            || geom_core::scope::mark_outcome(SETTLED, 8.0 * r <= -Bounds::hi(inner))
         {
             break;
         }

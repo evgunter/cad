@@ -99,9 +99,9 @@ use crate::node::RecipeNodeId;
 use crate::product::node_sources;
 
 /// The pick's two ray queries: the patches, then each patch's triangles.
-const PICK_PATCHES: geom_core::k_stats::QuerySite =
-    geom_core::k_stats::QuerySite::new("pick_patches", "the mesh patches a pick ray may hit");
-const PICK_TRIANGLES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const PICK_PATCHES: geom_core::scope::QuerySite =
+    geom_core::scope::QuerySite::new("pick_patches", "the mesh patches a pick ray may hit");
+const PICK_TRIANGLES: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "pick_triangles",
     "the triangles of a patch a pick ray may hit",
 );

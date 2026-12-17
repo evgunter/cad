@@ -21,7 +21,7 @@
 use crate::common;
 
 use common::tol;
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Point2, Tol};
 use profile::{
     ArcSweep, Center, ConstructedLoop, ConstructedProfile, Open, PathError, ProfileError,

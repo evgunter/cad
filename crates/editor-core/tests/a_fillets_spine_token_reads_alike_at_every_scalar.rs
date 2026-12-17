@@ -116,7 +116,7 @@ fn standing<T: topo::AtRestPolicy + geom_core::Decide>(
             e.kind,
             e.escalations
                 .iter()
-                .map(geom_core::k_stats::Escalation::predicate)
+                .map(geom_core::scope::Escalation::predicate)
                 .collect::<Vec<_>>()
         )),
         other => Err(format!("no result of its own: {other:?}")),

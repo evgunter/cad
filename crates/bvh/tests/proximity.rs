@@ -34,8 +34,8 @@ use geom_core::Point3;
 use proptest::prelude::*;
 
 /// The query site every call in this file marks under.
-const SITE: geom_core::k_stats::QuerySite =
-    geom_core::k_stats::QuerySite::new("bvh_test", "the test's query");
+const SITE: geom_core::scope::QuerySite =
+    geom_core::scope::QuerySite::new("bvh_test", "the test's query");
 
 /// Boxes over a WIDE magnitude range: the generator used to stop at
 /// ±20, which is exactly the band where a squared gap cannot overflow —

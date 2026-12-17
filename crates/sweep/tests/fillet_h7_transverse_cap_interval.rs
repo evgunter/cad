@@ -24,7 +24,7 @@
 use crate::common::interval::{iv, v3};
 use geom::Curve3;
 use geom_brep::EdgeDescription;
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Band, Bounds, Interval, Sign, Tol};
 use sweep::blend::BlendError;
 use sweep::blend::EndSection;

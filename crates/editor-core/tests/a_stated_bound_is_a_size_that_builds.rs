@@ -514,7 +514,7 @@ fn a_refused_blends_verdicts_are_the_ones_its_own_size_took() {
     assert!(built, "the premise: a 49 mm fillet builds");
     let (built, refused) = verdicts(60.0);
     assert!(!built, "the premise: a 60 mm fillet is refused");
-    let sized = |record: &[geom_core::k_stats::Verdict]| {
+    let sized = |record: &[geom_core::scope::Verdict]| {
         record
             .iter()
             .filter(|v| v.predicate == "fillet3_size")

@@ -2014,7 +2014,7 @@ fn a_resized_group_states_the_group_fact_and_claims_no_flip() {
 /// does.
 #[test]
 fn a_parting_says_where_and_claims_no_cause() {
-    use geom_core::k_stats::{QuerySite, TestSite};
+    use geom_core::scope::{QuerySite, TestSite};
     let node = RecipeNodeId::new(0, tagged(8));
     let rows = [
         (

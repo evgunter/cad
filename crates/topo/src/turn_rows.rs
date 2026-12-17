@@ -165,7 +165,7 @@ fn the_chart_region_excess_forms_agree_with_the_old_excess() {
 fn the_wrap_band_agrees_with_the_old_excess_through_its_forward_door() {
     use crate::chart_region::wrap_band;
     use geom_core::Point2;
-    use geom_core::k_stats::Bracket;
+    use geom_core::scope::Bracket;
     fn old<T: Decide>(span: T, radius: T, band: Band) -> Result<bool, Option<f64>> {
         decide(
             "chart_region_cyl_wrap",

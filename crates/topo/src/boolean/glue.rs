@@ -518,7 +518,7 @@ fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
 // amendment's funnel shape
 pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes + Bounds>(
-    site: geom_core::k_stats::QuerySite,
+    site: geom_core::scope::QuerySite,
     a: &Body<T>,
     b: &Body<T>,
     keep: impl Fn(&geom::Surface<T>) -> bool,
@@ -536,17 +536,17 @@ pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes + Bounds>(
 }
 
 /// [`decided_glue`]'s face pairs.
-const GLUE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const GLUE_PAIRS: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "bool_glue_pairs",
     "the face pairs whose boxes meet, read for glue",
 );
 /// [`section_door`]'s face pairs the section reads.
-const SECTION_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const SECTION_PAIRS: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "bool_section_pairs",
     "the face pairs whose boxes meet, read for their sections",
 );
 /// [`section_door`]'s plane and cone pairs.
-const PLANE_CONE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const PLANE_CONE_PAIRS: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "bool_plane_cone_pairs",
     "the plane and cone face pairs whose boxes meet",
 );
@@ -559,7 +559,7 @@ const PLANE_CONE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::Quer
 /// [`BooleanError::ClassificationInvariant`] where the face tree returns
 /// an index past its input.
 fn pairs_among(
-    site: geom_core::k_stats::QuerySite,
+    site: geom_core::scope::QuerySite,
     a: &[(FaceKey, bvh::Aabb)],
     b: &[(FaceKey, bvh::Aabb)],
 ) -> Result<Vec<(FaceKey, FaceKey)>, BooleanError> {

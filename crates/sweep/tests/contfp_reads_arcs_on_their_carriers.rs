@@ -278,7 +278,7 @@ fn contfp_reads_each_edge_once() {
         (1.6, 0.0, FaceContainment::Out),
         (0.0, 0.7, FaceContainment::Out),
     ] {
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let got = ask(&slot, cap, Point3::new(x, y, 1.0));
         let recorded = bracket.finish();
         assert_eq!(got, want, "({x}, {y})");

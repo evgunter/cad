@@ -14,7 +14,7 @@ use topo::test_support::{CylFrame, cyl_wall_sheet, holed_block, seamless_drum, s
 /// among them.
 fn logged(body: &Body<f64>) -> BTreeSet<&'static str> {
     let tol = Tol::witness();
-    let (_, log) = geom_core::k_stats::detached(|| {
+    let (_, log) = geom_core::scope::detached(|| {
         topo::validate_pseudomanifold(body, &Default::default(), tol)
     });
     let names = log.recorded().verdicts.iter().map(|v| v.predicate);

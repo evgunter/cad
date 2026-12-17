@@ -670,7 +670,7 @@ fn a_refusal_names_the_reading_it_rests_on() {
 #[test]
 fn a_window_piece_at_the_balls_reach_or_astride_it_is_kept() {
     use geom_core::Interval;
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     assert!(!super::span::halves(0.5, 0.5), "an exact tie keeps");
     assert!(
         super::span::halves(0.75, 0.5),

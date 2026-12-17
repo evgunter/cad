@@ -633,7 +633,7 @@ fn trail(
         surface.map_scalar(geom_core::lift::Stated(&at)),
     );
     let image = projected::project(&c, None, &s, band).unwrap();
-    let (read, recorded) = geom_core::k_stats::detached(|| {
+    let (read, recorded) = geom_core::scope::detached(|| {
         projected::run_projected_checks(
             &Pcurve::Projected(Box::new(image)),
             at(0.0),
