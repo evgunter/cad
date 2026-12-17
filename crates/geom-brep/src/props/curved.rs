@@ -5690,6 +5690,8 @@ fn span_membership<T: Real>(ps: T, pc: T, dt: T) -> T {
     // interval scalar a sign enclosure straddling zero yields the
     // two-sided hull `±chord`, which is tight exactly where it happens
     // — the point at a span endpoint, chord ≈ 0.
+    // copysign-mint: asked — the arc span membership: the sphere-meridian pole margins and the
+    // sphere side reader's pole on an arc, one helper
     chord_a.min(chord_b).copysign(f)
 }
 
