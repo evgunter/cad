@@ -9694,6 +9694,18 @@ fn unread_corners(
                     .iter()
                     .all(|p| at_its_pole(p.boundary, &at_v) || !reads(p.surface, p.boundary, false))
         })
+        .inspect(|&v| {
+            if std::env::var("LOV_TRACE_OFF").is_err() {
+                let at: Vec<_> = walls
+                    .iter()
+                    .filter_map(|&w| b.edges.get(w))
+                    .filter(|e| e.ends.contains(&v))
+                    .map(|e| (e.key, e.ends, e.uses.iter().map(|u| (u.plus, u.iso.is_some(), u.curve.is_some())).collect::<Vec<_>>()))
+                    .collect();
+                let ties = b.facts.as_ref().and_then(|f| f.ties.get(&v)).map(|t| t.iter().map(|t| (t.edges, t.ray)).collect::<Vec<_>>());
+                eprintln!("LOV unread {v:?} surface={:?} whole={} walls={walls:?} near_e={near_edges:?} near_v={near_vertices:?} at={at:?} ties={ties:?}", piece.surface, piece.whole);
+            }
+        })
         .collect()
 }
 
