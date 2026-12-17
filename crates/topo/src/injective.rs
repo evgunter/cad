@@ -824,14 +824,14 @@ struct Tie {
 
 #[cfg(test)]
 impl Tie {
-    /// This tie with each edge's end at `v` read off `edges`, as tier 3
-    /// keeps it, where an edge there has one: a fixture names its tie's
-    /// edges alone.
+    /// This tie with each open edge's end at `v` read off `edges`, as
+    /// tier 3 keeps it: a fixture names its tie's edges alone. A closed
+    /// edge's end is the fixture's own, both its ends being `v`.
     fn at(mut self, edges: &[Rim], v: VertexKey) -> Self {
         for (end, key) in self.ends.iter_mut().zip(self.edges) {
             if let Some(e) = edges
                 .iter()
-                .find(|r| r.key == key)
+                .find(|r| r.key == key && !closed(r))
                 .and_then(|r| End::of(r, v))
             {
                 *end = e;
@@ -64042,6 +64042,180 @@ mod lens_reading_rows {
         assert_eq!(chord((1.0, 0.0)).map(|(_, w)| w), Some(2), "on the line");
         assert!(chord((1.0, 0.1)).is_none(), "off the line");
         assert!(chord((-0.5, 0.0)).is_none(), "back over E");
+    }
+
+    /// The plane lens of [`lens_at_share`] with `V` and `F` one vertex:
+    /// `E` the line in from `(−1, 0)` to `V`, `O` the circle of radius ½
+    /// about `(0, ½)` from `V` round to `V`, closed there, and `W` the
+    /// line on from `V` to `(1, 0)`. Tier 3 keeps two ties at `V`, `E`'s
+    /// and `W`'s with `O`, each at the end of `O` the tie names
+    /// (`ends[0]` with `E`, `ends[1]` with `W`). Presented by
+    /// [`present_plane_corner`] at `V` from `E`, the pair sharing it.
+    fn closed_plane_lens(ends: [End; 2]) -> Result<Zero, Unpresented> {
+        let edges = vec![
+            rim(1, [10, 11], segment((-1.0, 0.0), (0.0, 0.0)), true),
+            rim(
+                2,
+                [11, 11],
+                (circle(0.5), (iv0(-FRAC_PI_2), iv0(1.5 * TURN / 2.0))),
+                true,
+            ),
+            rim(3, [11, 13], segment((0.0, 0.0), (1.0, 0.0)), true),
+        ];
+        let tied = |edges, ray, parting, ends| Tie {
+            ends,
+            ..tie(edges, ray, parting, 0.5)
+        };
+        let piece = plane_piece(
+            edges,
+            &[(10, (-1.0, 0.0)), (11, (0.0, 0.0)), (13, (1.0, 0.0))],
+            vec![
+                (11, tied([1, 2], 1.0, 1.0, [End::Finish, ends[0]])),
+                (11, tied([2, 3], -1.0, -1.0, [ends[1], End::Start])),
+            ],
+            ((-0.1, 0.1), (-0.05, 0.1)),
+        );
+        let corner = Corner {
+            vertex: super::margin_rows::key(11),
+            read: 0,
+            other: 1,
+            on: OnShared::Read,
+            lens: false,
+        };
+        let h = plane_curve(piece.surface, &piece.boundary.edges[1], band())
+            .ok_or(Unpresented::Local(None))?;
+        match present_plane_corner(&piece, corner, h, band())? {
+            Presentation::Of(q) => Ok(q.zero),
+            _ => Err(Unpresented::Local(None)),
+        }
+    }
+
+    /// **A plane lens closed at one vertex is read from its two ties
+    /// there** ([`chord_on`], [`lens_leaves`]): with each tie at its own
+    /// end of the circle, the lens's side names `E` and `W` (the
+    /// control); with both naming one end, the run from it is read twice
+    /// and the other end's run is none, so it is not read. Red if the
+    /// curve's end at an end of the lens is chosen from the vertex, which
+    /// both its ends are, rather than read off the tie.
+    #[test]
+    fn a_plane_lens_closed_at_one_vertex_is_read_from_its_two_ties() {
+        use super::margin_rows::key;
+        let read = closed_plane_lens([End::Finish, End::Start]);
+        assert!(
+            matches!(&read, Ok(Zero::Side(Side::YLo, a)) if a.edges == [key(1), key(3)]),
+            "each tie at its own end: {read:?}"
+        );
+        for one in [End::Start, End::Finish] {
+            assert!(
+                closed_plane_lens([one; 2]).is_err(),
+                "both ties at the circle's {one:?}"
+            );
+        }
+    }
+
+    /// **Each end of a lens closed at one vertex is its own tie**
+    /// ([`LensVertex::tied`]): two ties at `V` between one straight edge
+    /// (key 1) and one curve (key 2), both closed there, one stored
+    /// straight edge first, its straight end the start, the other curve
+    /// first, its straight end the finish. Asked by the straight edge's
+    /// end, each answers its own tie: the curve's end and the parting's
+    /// turn are that tie's. Red if one tie answers for both ends.
+    #[test]
+    fn a_lens_closed_at_one_vertex_reads_each_end_from_its_own_tie() {
+        use super::margin_rows::key;
+        let loop_at = |k| {
+            rim(
+                k,
+                [11, 11],
+                (circle(0.5), (iv0(-FRAC_PI_2), iv0(1.5 * TURN / 2.0))),
+                true,
+            )
+        };
+        let tied = |edges, ends| Tie {
+            ends,
+            ..tie(edges, 1.0, 1.0, 0.5)
+        };
+        let piece = plane_piece(
+            vec![loop_at(1), loop_at(2)],
+            &[(11, (0.0, 0.0))],
+            vec![
+                (11, tied([1, 2], [End::Start, End::Finish])),
+                (11, tied([2, 1], [End::Start, End::Finish])),
+            ],
+            ((-0.1, 0.1), (-0.05, 0.1)),
+        );
+        let at = |line: Option<End>, curve: Option<End>| {
+            LensVertex::tied(
+                piece.boundary,
+                key(11),
+                [iv0(0.0); 2],
+                (key(1), key(2)),
+                [line, curve],
+            )
+            .map(|v| (v.end, v.past))
+        };
+        assert_eq!(at(Some(End::Start), None), Some((End::Finish, 1.0)));
+        assert_eq!(at(Some(End::Finish), None), Some((End::Start, -1.0)));
+        assert_eq!(at(None, Some(End::Start)), Some((End::Start, -1.0)));
+        assert_eq!(at(None, Some(End::Finish)), Some((End::Finish, 1.0)));
+        assert_eq!(
+            at(Some(End::Start), Some(End::Start)),
+            None,
+            "no tie pairs those ends"
+        );
+    }
+
+    /// **A closed edge makes a corner at its vertex with a shared wall
+    /// alone** ([`corner_of`]): two loops closed at one vertex in the
+    /// cell, one shared, are a lens read from the shared one
+    /// ([`closed_lens`]); a shared loop with a line ending at its vertex
+    /// is read through the vertex as its own continuation, and a shared
+    /// line with the loop is read from the line ([`closed_beside`]). None
+    /// where the two loops close at two vertices, the vertex is not in
+    /// the cell, or both or neither wall is shared. Red if a closed edge
+    /// makes no corner, or one away from its vertex or off the shared
+    /// cell.
+    #[test]
+    fn a_closed_edge_makes_a_corner_at_its_vertex_with_a_shared_wall() {
+        use super::margin_rows::key;
+        let arc = || (circle(0.5), (iv0(-FRAC_PI_2), iv0(1.5 * TURN / 2.0)));
+        let piece = plane_piece(
+            vec![
+                rim(1, [11, 11], arc(), true),
+                rim(2, [11, 11], arc(), true),
+                rim(3, [11, 13], segment((0.0, 0.0), (1.0, 0.0)), true),
+                rim(4, [12, 12], arc(), true),
+            ],
+            &[(11, (0.0, 0.0)), (12, (0.0, 0.0)), (13, (1.0, 0.0))],
+            Vec::new(),
+            ((-0.1, 0.1), (-0.05, 0.1)),
+        );
+        let b = piece.boundary;
+        let corner = |walls: [usize; 2], near: &[usize], at: &[u64]| {
+            let at: Vec<VertexKey> = at.iter().map(|&k| key(k)).collect();
+            corner_of(b, &walls, near, &[], &at).map(|c| (c.read, c.other, c.lens))
+        };
+        assert_eq!(corner([0, 1], &[1], &[11]), Some((1, 0, true)), "a lens");
+        assert_eq!(corner([0, 3], &[0], &[11, 12]), None, "two vertices");
+        assert_eq!(corner([0, 1], &[1], &[12]), None, "not in the cell");
+        assert_eq!(corner([0, 1], &[0, 1], &[11]), None, "both shared");
+        assert_eq!(corner([0, 1], &[], &[11]), None, "neither shared");
+        assert_eq!(
+            corner([2, 0], &[0], &[11]),
+            Some((0, 0, false)),
+            "the loop shared"
+        );
+        assert_eq!(
+            corner([0, 2], &[2], &[11]),
+            Some((2, 0, false)),
+            "the line shared"
+        );
+        assert_eq!(
+            corner([3, 2], &[3], &[11, 12]),
+            None,
+            "the line off the loop's vertex"
+        );
+        assert_eq!(corner([0, 2], &[0, 2], &[11]), None, "both shared");
     }
 
     /// A plane horn on `z = 0`: the line `E` from `V` at the origin to
