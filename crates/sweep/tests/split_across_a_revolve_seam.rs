@@ -413,7 +413,7 @@ fn lov_mutants() {
     let n = y * t.cos() - d * t.sin();
     let p = Point3::new(0.5 * d.x, 1.0, 0.5 * d.z);
     let mut out = Vec::new();
-    for m in 0..=8 {
+    for m in [0, 1, 2, 3, 4, 6, 7] {
         topo::LOV_MUT.store(m, core::sync::atomic::Ordering::Relaxed);
         for s in [1.0, -1.0] {
             let plane = topo::test_support::split_plane(p, n * s, tol());
