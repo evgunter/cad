@@ -41,23 +41,34 @@ impl<
 /// tan(π/8): a quarter-circle's bulge.
 const Q: f64 = 0.414_213_562_373_095_03;
 
-/// The prism over `pts` (`(x, y, bulge)`) over z ∈ [z0, z0 + 1].
+/// The prism over `pts` (`(x, y, bulge)`) over z ∈ [z0, z0 + 1], as
+/// built.
 fn prism<T: Scalar>(pts: &[(f64, f64, f64)], z0: f64) -> AtRestBody<T> {
+    posed_prism(pts, z0, Pose::AsBuilt)
+}
+
+/// [`prism`] in `pose`.
+fn posed_prism<T: Scalar>(pts: &[(f64, f64, f64)], z0: f64, pose: Pose) -> AtRestBody<T> {
     let at = T::from_f64;
     let chain = pts
         .iter()
         .map(|&(x, y, b)| (Point2::new(at(x), at(y)), at(b)))
         .collect();
     let body: Body<T> = extruded(sketch_at(at(z0)), vec![bulge_loop(chain)], at(1.0), tol());
-    sweep::test_support::finished("an operand", body, tol())
+    pose.of(&sweep::test_support::finished("an operand", body, tol()))
 }
 
 /// The pinch: the block, notched from 60° to 120° up to y = 1.5 with
 /// its top corners filleted at radius 0.1, and the wedge from 75° to
 /// 105° in the notch, folded into one body holding its records.
 fn pinch<T: Scalar>() -> BooleanBody<T> {
+    posed_pinch(Pose::AsBuilt)
+}
+
+/// [`pinch`], its operands built in `pose`.
+fn posed_pinch<T: Scalar>(pose: Pose) -> BooleanBody<T> {
     let mx = 1.5 / 60f64.to_radians().tan();
-    let block = prism(
+    let block = posed_prism(
         &[
             (-1.0, -1.0, 0.0),
             (1.0, -1.0, 0.0),
@@ -70,12 +81,13 @@ fn pinch<T: Scalar>() -> BooleanBody<T> {
             (-1.0, 1.4, 0.0),
         ],
         0.0,
+        pose,
     );
     let at = |deg: f64| {
         let r = deg.to_radians();
         (1.6 * r.cos(), 1.6 * r.sin(), 0.0)
     };
-    let wedge = prism(&[(0.0, 0.0, 0.0), at(75.0), at(105.0)], 0.0);
+    let wedge = posed_prism(&[(0.0, 0.0, 0.0), at(75.0), at(105.0)], 0.0, pose);
     let Ok(BooleanResult::Body(pinch)) = topo::union(&block, &wedge, tol()) else {
         panic!("the wedge folds into the notch");
     };
@@ -87,8 +99,13 @@ fn pinch<T: Scalar>() -> BooleanBody<T> {
 /// lines x = ±1 past the arcs, and across at the height where it meets
 /// each arc at 45°.
 fn resting<T: Scalar>() -> AtRestBody<T> {
+    posed_resting(Pose::AsBuilt)
+}
+
+/// [`resting`], built in `pose`.
+fn posed_resting<T: Scalar>(pose: Pose) -> AtRestBody<T> {
     let y = 1.5 - 0.1 * (1.0 - core::f64::consts::FRAC_1_SQRT_2);
-    prism(
+    posed_prism(
         &[
             (0.0, 0.0, 0.0),
             (1.0, 1.4, 0.0),
@@ -97,6 +114,7 @@ fn resting<T: Scalar>() -> AtRestBody<T> {
             (-1.0, 1.4, 0.0),
         ],
         1.0,
+        pose,
     )
 }
 
@@ -156,61 +174,72 @@ fn a_pinch_apex_meeting_one_vertex_builds_in_either_order() {
     }
 }
 
-/// The union of [`pinch`] and [`resting`], pinch first, at rest.
-fn union<T: Scalar>() -> AtRestBody<T> {
+/// The program's five poses.
+#[derive(Clone, Copy, Debug)]
+enum Pose {
+    AsBuilt,
+    /// Turned 0.7 rad about the axis `(2, 3, 6)/7` through a point off
+    /// every face.
+    Turned,
+    /// A hundred units out.
+    Out,
+    /// On non-dyadic coordinates.
+    NonDyadic,
+    /// Mirrored across the plane through `(0.1, −0.2, 0.4)` normal to
+    /// `(1, 2, 3)`.
+    Mirrored,
+}
+
+impl Pose {
+    const ALL: [Pose; 5] = [
+        Pose::AsBuilt,
+        Pose::Turned,
+        Pose::Out,
+        Pose::NonDyadic,
+        Pose::Mirrored,
+    ];
+
+    /// `b` in this pose, at rest: moved rigidly by the motion stated at
+    /// `f64`, or mirrored with its rows re-minted.
+    fn of<T: Scalar>(self, b: &AtRestBody<T>) -> AtRestBody<T> {
+        use sweep::test_support::finished;
+        let m = match self {
+            Pose::AsBuilt => return b.clone(),
+            Pose::Mirrored => {
+                let across = topo::Reflection::across(
+                    Point3::new(0.1, -0.2, 0.4).map(T::from_f64),
+                    Vec3::new(1.0, 2.0, 3.0).map(T::from_f64),
+                    tol(),
+                )
+                .unwrap();
+                return finished("mirrored", topo::mirror_body(b, &across).unwrap(), tol());
+            }
+            Pose::Turned => Affine3::rotation_about_axis(
+                Point3::new(0.3, -0.2, 0.1),
+                Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                0.7,
+            ),
+            Pose::Out => Affine3::translation(Vec3::new(60.0, -80.0, 0.0)),
+            Pose::NonDyadic => Affine3::translation(Vec3::new(0.1, 0.2, 0.3)),
+        };
+        let rigid = geom_core::test_support::rigid(&m, tol()).map_scalar(T::from_f64);
+        finished("moved", topo::transform_rigid(b, &rigid).unwrap(), tol())
+    }
+}
+
+/// The union of [`pinch`] and [`resting`], pinch first, each operand
+/// built in `pose`.
+fn union<T: Scalar>(pose: Pose) -> AtRestBody<T> {
     let Ok(BooleanResult::Body(bb)) = topo::boolean_op_with(
         topo::BooleanOp::Union,
-        &pinch::<T>().body,
-        &resting::<T>(),
+        &posed_pinch::<T>(pose).body,
+        &posed_resting::<T>(pose),
         topo::SweepStrategy::Realized,
         tol(),
     ) else {
-        panic!("the union builds");
+        panic!("{pose:?}: the union builds");
     };
     bb.body
-}
-
-/// `b` moved rigidly by `m`, stated at `f64`.
-fn moved<T: Scalar>(b: &AtRestBody<T>, m: &Affine3<f64>) -> AtRestBody<T> {
-    let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
-    sweep::test_support::finished("moved", topo::transform_rigid(b, &rigid).unwrap(), tol())
-}
-
-/// `b` mirrored across a generic plane, its image's rows completed.
-fn mirrored<T: Scalar>(b: &AtRestBody<T>) -> Body<T> {
-    let across = topo::Reflection::across(
-        Point3::new(0.1, -0.2, 0.4).map(T::from_f64),
-        Vec3::new(1.0, 2.0, 3.0).map(T::from_f64),
-        tol(),
-    )
-    .unwrap();
-    topo::test_support::completed(topo::mirror_body(b, &across).unwrap(), tol())
-        .expect("the mirror image's rows complete")
-}
-
-/// `body` in the program's five poses.
-fn poses<T: Scalar>(body: &AtRestBody<T>) -> Vec<(&'static str, Body<T>)> {
-    let turn = Affine3::rotation_about_axis(
-        Point3::new(0.3, -0.2, 0.1),
-        Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
-        0.7,
-    );
-    vec![
-        ("as built", body.clone().into_body()),
-        (
-            "turned about a generic axis",
-            moved(body, &turn).into_body(),
-        ),
-        (
-            "a hundred units out",
-            moved(body, &Affine3::translation(Vec3::new(60.0, -80.0, 0.0))).into_body(),
-        ),
-        (
-            "on non-dyadic coordinates",
-            moved(body, &Affine3::translation(Vec3::new(0.1, 0.2, 0.3))).into_body(),
-        ),
-        ("mirrored across a generic plane", mirrored(body)),
-    ]
 }
 
 /// The door's verdict on every face of `body`, at the document door's
@@ -230,11 +259,15 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
     .verdict
 }
 
-/// The door's verdict on [`union`] in each pose at `T`.
+/// The door's verdict on [`union`] built in each pose at `T`.
 fn verdicts<T: Scalar>(scalar: &str) -> Vec<String> {
-    poses(&union::<T>())
-        .iter()
-        .map(|(pose, body)| format!("{scalar}, {pose}: {:?}", verdict(pose, body)))
+    Pose::ALL
+        .into_iter()
+        .map(|pose| {
+            let what = format!("{scalar}, {pose:?}");
+            let got = verdict(&what, &union::<T>(pose).into_body());
+            format!("{what}: {got:?}")
+        })
         .collect()
 }
 
@@ -247,7 +280,7 @@ fn verdicts<T: Scalar>(scalar: &str) -> Vec<String> {
 /// leaves the joint forward along its line, so it is read as its quadrant
 /// at the joint, which the sector's pieces lie off, and the wedges' plane
 /// parts them. The union is embedded through the door in the program's
-/// five poses at both scalars. Red on `8bb750d9d5`, where the horn is
+/// five poses at both scalars, each operand built in the pose. Red on `8bb750d9d5`, where the horn is
 /// read as its line's whole face side through the joint, which the
 /// sector overlaps, and the pair splits to the depth floor.
 #[test]
