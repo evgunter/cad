@@ -227,3 +227,19 @@ End to end, the rod notched along part of the ruling against a half rod now
 refuses every op `TangencyUnsupported` where the previous head built it.
 Round 12 (`e3b0adcac7` against `8267db46c2`, slow set, default ε and
 1e-12) moved no test either way.
+
+## 2026-12-17: the fourth delta review's fix pass
+
+Delta review 4 (NOT MERGEABLE at `bf75719ba9`) found that fix 3's `hi`
+under-read: a step reaching the locus capped the far side at Zero, a
+silent LocusOnly. Fix pass 4 (`briefs/at-rest-shared-run-fix4.md`) settles
+on bounds true by construction, since an enclosure too wide only refuses
+and one too narrow glues:
+- `hi` is the greatest far reach on the side, capped, and the quarter turn
+  where the side's steps leave the locus uncovered.
+- Each piece of a step is read at its own copy.
+- Every copy of a step within the quarter turn bounds its side, so a step
+  reaching round the back of the turn bounds both.
+
+Round 13 (`9403b2bb3f` against `8267db46c2`, slow set, default ε and
+1e-12): no built→refused.

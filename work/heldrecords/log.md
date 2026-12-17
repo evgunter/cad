@@ -662,3 +662,8 @@
   - `hi` is the greatest nearest far reach along the locus.
   - End-to-end pins in `sweep/tests/a_notch_beside_a_tangent_ruling_reads_its_run.rs`: the notched rod against the half rod now refuses where the previous head built.
   - Round 12 (`e3b0adcac7` against `8267db46c2`, slow set, both ε): no built→refused and no refused→built.
+- 2026-12-17 — **PR 9314** fix pass 4 (delta review 4, NOT MERGEABLE at `bf75719ba9`; `briefs/at-rest-shared-run-fix4.md`).
+  - `hi` is the greatest far reach again, an upper bound by construction.
+  - Each piece is read at its own copy, and every copy within the quarter turn bounds its side.
+  - Delta review 4's probes D4-P1..P4 are pins.
+  - Round 13 (`9403b2bb3f` against `8267db46c2`, slow set, both ε): no built→refused.
