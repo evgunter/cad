@@ -2673,3 +2673,16 @@ Sent R1 and R2 a delta review.
 - MINOR 2: an end already holding a Joined meeting can be pulled into a refusal by a disagreeing located slack past the same end. That refusal is sound but not owed; the fix is to drop that window when joined[end] already holds the end.
 - Style: the "both ends" fallback can cover the whole span on a short arc; probably unreachable.
 Waiting for R1 so the fixes go in one push.
+
+2026-12-17 11:45Z — 9508 R1 delta: APPROVE.
+- Both batteries are identical to the first head.
+- One mutant is green: root Past with edges Joined being dropped.
+- MINOR: the Held::Located doc is contradicted by topo's face_reading store path. Desync is loud but misnames the case.
+With both delta reviews at APPROVE, I sent lane I one last small pass instead of filing everything as rows, because each item is cheap:
+- (1) a joined end's meeting is not pulled into a Located refusal;
+- (2) a row for root-Past with edges Joined;
+- (3) fix the doc, and a P3 row for face_reading's mistyped refusal;
+- (4) the residue row is renamed with the fat-torus instance;
+- (5) the fallback arithmetic and doc agree;
+- (6) one spelling of the push.
+I merge on the lane's report; there is no third review, since these are small and each is pinned or doc-only.
