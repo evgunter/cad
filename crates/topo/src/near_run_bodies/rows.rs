@@ -65,7 +65,7 @@ fn topology(
     let mut made: Vec<(EdgeKey, &'static str, &'static str)> = Vec::new();
     let mut body = Body::new();
     let f0 = faces[0].1;
-    let seed = body.mvfs(pt(pos[f0[0]]), true).unwrap();
+    let seed = body.mvfs(pt(pos[f0[0]]), geom_brep::FaceSense::ALONG).unwrap();
     let big = seed.face;
     let mut verts: BTreeMap<&'static str, VertexKey> = BTreeMap::new();
     verts.insert(f0[0], seed.vertex);
