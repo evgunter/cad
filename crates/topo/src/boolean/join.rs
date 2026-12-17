@@ -6343,6 +6343,7 @@ fn region_halves<T: Decide>(
     l: LoopKey,
 ) -> Result<Vec<(HalfEdgeKey, FaceKey)>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = body
         .get_loop(l)
         .ok_or(desync("completed section loop no longer resolves"))?

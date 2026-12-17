@@ -134,11 +134,13 @@ impl Say for ExportError {
             ExportError::Compose(e) => write!(
                 f,
                 "export: the body could not be composed into its space's coordinates: {}",
+                // reads-at: build — the composition is a map the export runs: a build
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             ExportError::Step(e) => write!(
                 f,
                 "export: the STEP writer refused: {}",
+                // reads-at: at_rest — the STEP writer reads the body at rest
                 e.render(geom_brep::recourse::Reading::AtRest)
             ),
             ExportError::Product(e) => say!(f, "export: ", Said(e, by)),

@@ -2408,6 +2408,7 @@ pub(super) fn loop_walk<T: Decide>(
     body: &Body<T>,
     lp: LoopKey,
 ) -> Option<Vec<(HalfEdgeKey, VertexKey, EdgeKey)>> {
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let topo::LoopBoundary::Cycle { first } = body.get_loop(lp)?.boundary else {
         return None;
     };

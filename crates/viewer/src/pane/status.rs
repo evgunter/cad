@@ -140,6 +140,7 @@ pub(crate) fn status_ui(
             AssertionVerdict::Unevaluated {
                 reason: reason @ UnevaluatedReason::Indeterminate { .. },
             } => {
+                // reads-at: at_rest — an assertion's measurement is read at rest
                 let reason = reason.render(pncad::geom_brep::recourse::Reading::AtRest);
                 pieces.add(ui, ("readout", String::new()), |ui| {
                     crate::widgets::message_toned(ui, reason, theme, frame::Tone::Advisory);

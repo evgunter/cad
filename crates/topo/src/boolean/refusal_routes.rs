@@ -1216,6 +1216,7 @@ pub(crate) const NEIGHBOUR_OFFSET: SizedDecision = SizedDecision {
 /// The maximal-faces gate's ending for an offset in band: the lever,
 /// and the tolerance its margin gives.
 pub(crate) fn neighbour_ending(offset: &Indeterminate) -> String {
+    // reads-at: build — the maximal-faces gate runs inside the Boolean's build
     NEIGHBOUR_OFFSET.recourse(RefusedArm::Undecided(offset), Reading::Build)
 }
 
@@ -1250,8 +1251,11 @@ impl Ending {
     fn recourse(self, diag: &Indeterminate) -> String {
         let arm = RefusedArm::Undecided(diag);
         match self {
+            // reads-at: build — the ending is read at the Boolean that built the geometry
             Self::Sized(decision) => decision.recourse(arm, Reading::Build),
+            // reads-at: build — the ending is read at the Boolean that built the geometry
             Self::Lever(lever) => LeverOnly { lever }.recourse(arm, Reading::Build),
+            // reads-at: build — the ending is read at the Boolean that built the geometry
             Self::Unsized(decision) => decision.recourse(arm, Reading::Build),
             Self::Placement(decision, escalation) => decision.lever_ending(escalation, diag),
             Self::Census(decision) => crate::CensusEscalation {
