@@ -17,7 +17,7 @@ An edge–face record of a curved edge that touches a face of its own solid at o
 - `Edge(19v1)–Face(5v1)` and `Edge(20v1)–Face(5v1)`: the rod's two cap circles, each touching the plate's face `y = 2` at one point;
 - `Face(5v1)–Face(10v1)`: the touch line.
 
-The bridge swallows the top cap's point. The bottom cap's point, (0, 2, 0.25), is the touch line's other end. The gate's unread kinds there are `[EdgeCrossing, EdgeFaceOffPlanes, FaceFace]`. It reports one finding per solid (`validate::tie_refusals`), `EdgeCrossing`, so the other two are hidden.
+The bridge swallows the top cap's point. The bottom cap's point, (0, 2, 0.25), is the touch line's other end. When this was dumped (before the crossing unit), the gate's unread kinds there were `[EdgeCrossing, EdgeFaceOffPlanes, FaceFace]`. With the crossing unit and HELDRECORDS' carry, the point meeting's kind is `EdgePointOffPlanes`. The gate reports one finding per solid (`validate::tie_refusals`), the point meeting's, so the other two are hidden.
 
 The shape is a circle on a cylinder, touching a plane at a point inside the circle, with no vertex there. It is the edge–face analogue of the crossing row's point meeting: named, if at all, by the record and a door's decision.
 

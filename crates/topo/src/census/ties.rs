@@ -71,18 +71,21 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   cone, for one material. A curved face refuses
 ///   ([`UnreadTie::VertexCurvedFace`]).
 /// - **Two line edges** a record ties at one point inside both, the
-///   record citing the door's decision of the meeting
-///   (`Backing::Decided`), are one shared vertex there, though no vertex
+///   record citing a decision of its own operation (`Backing::Decided`,
+///   [`cites_a_decision_of_its_operation`]), are one shared vertex there, though no vertex
 ///   is: the question cuts each edge's rim at the point on each of its
 ///   faces, both cuts under one name (`clearance::PointTies::cuts`). The
 ///   point and each edge's parameter there are the meeting the census
 ///   reads of the two edges ([`meeting_of`]), and the census reads the
 ///   solid's whole link at the point, the two edges' wedges, for one
 ///   material. A record citing no decision refuses
-///   ([`UnreadTie::EdgeMeetingUndecided`]), and so do edges that are no
-///   lines between planar faces ([`UnreadTie::EdgePointOffPlanes`]) and a
-///   meeting the census does not read at one point inside both
-///   ([`UnreadTie::EdgeMeetingUnread`]).
+///   ([`UnreadTie::EdgeMeetingUndecided`]), and so do a meeting the
+///   reading finds more than once or cannot settle
+///   ([`UnreadTie::EdgeMeetingNotOne`]), one it does not read at one
+///   point inside both ([`UnreadTie::EdgeMeetingUnread`]), edges that are
+///   no lines between planar faces ([`UnreadTie::EdgePointOffPlanes`]),
+///   and an edge another tie already reads as pieces
+///   ([`UnreadTie::EdgeMeetingOnTiedEdge`]).
 /// - Every other kind refuses, named ([`UnreadTie`]).
 pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -186,7 +189,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                     // A point meeting is named only by the record and the
                     // door's meeting decision it cites (`Backing::Decided`):
                     // a record citing none names no point the gate reads.
-                    Ok(Lie::AtAPoint) if !cites_a_decision(&row.cites) => {
+                    Ok(Lie::AtAPoint) if !cites_a_decision_of_its_operation(&row.cites) => {
                         unread(UnreadTie::EdgeMeetingUndecided)
                     }
                     Ok(Lie::AtAPoint) => match meeting_of(
@@ -581,12 +584,15 @@ fn slit_ends<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// **Whether a record cites a decision of the operation that carries it**
-/// (`Backing::Decided`), beside or in place of a record it carried in: a
-/// door's own decision of the meeting the record states. A record that
+/// **Whether a record cites any decision of the operation that carries
+/// it** (`Backing::Decided`), beside or in place of a record it carried
+/// in. Which decision it is, the gate cannot see (the coincidences go
+/// back beside the body); the carry cites one beside a minted meeting's
+/// record, the door's decision of that meeting, and the gate checks the
+/// meeting itself by reading it again ([`meeting_of`]). A record that
 /// cites only carried records states its meeting from an earlier body,
 /// where its cells were others.
-fn cites_a_decision(cites: &crate::coincidence::Cites) -> bool {
+fn cites_a_decision_of_its_operation(cites: &crate::coincidence::Cites) -> bool {
     cites
         .iter()
         .any(|b| matches!(b, crate::coincidence::Backing::Decided(_)))

@@ -257,17 +257,27 @@ impl TiePoint {
     /// of `body` shares it. `None` where that slot could be one `body`
     /// holds, or the place is too large to name so.
     pub(crate) fn key<T: geom_core::Real>(self, body: &Body<T>) -> Option<VertexKey> {
-        const FIRST: u64 = 1 << 31;
         match self {
             Self::Vertex(v) => Some(v),
             Self::Meeting(i) => {
-                let idx = FIRST.checked_add(u64::try_from(i).ok()?)?;
-                let held = u64::try_from(body.vertices.capacity()).ok()?;
-                (held < FIRST && idx < u64::from(u32::MAX))
-                    .then(|| slotmap::KeyData::from_ffi((1 << 32) | idx).into())
+                minted_past_the_arena(body.vertices.capacity(), u64::try_from(i).ok()?)
+                    .map(Into::into)
             }
         }
     }
+}
+
+/// **A key the question mints for a cell no arena holds**: slot `2³¹ +
+/// offset`, version 1, so no key of an arena of `capacity` slots shares
+/// it. `None` where the arena could hold that slot or the slot is too
+/// large to name. The one minting of the question's own names: a
+/// meeting's ([`TiePoint::key`]) and a cut rim's pieces'
+/// (`clearance::piece_key`).
+pub(crate) fn minted_past_the_arena(capacity: usize, offset: u64) -> Option<slotmap::KeyData> {
+    const FIRST: u64 = 1 << 31;
+    let idx = FIRST.checked_add(offset)?;
+    let held = u64::try_from(capacity).ok()?;
+    (held < FIRST && idx < u64::from(u32::MAX)).then(|| slotmap::KeyData::from_ffi((1 << 32) | idx))
 }
 
 /// **Two line edges a record ties at one point inside both**

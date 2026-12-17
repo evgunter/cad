@@ -2878,3 +2878,86 @@ fn the_gate_reads_a_decided_crossing_as_the_door_reads_it() {
         );
     }
 }
+
+/// **A decided crossing's sides are both edges' wedges, and an edge read
+/// as pieces is not cut** (`census::self_ties`):
+///
+/// - the part of [`crossing_parts`] turned into the cube, its wedge on
+///   the side `y + z > 0` of its edge: the meeting reads, and the sides
+///   at it, the cube's wedge with the part's, are two materials, a
+///   finding. Either wedge alone is one material;
+/// - the crossing beside a second part whose edge runs along the cube's
+///   edge, the two tied end to end by vertex–vertex records at both ends
+///   and an edge–edge record: the cube's edge is read as one with the
+///   other, so the crossing on it refuses `EdgeMeetingOnTiedEdge`.
+#[test]
+fn a_decided_crossings_sides_are_both_wedges_and_a_tied_edge_is_not_cut() {
+    let at = |body: &Body<f64>, p: [f64; 3], not: &[VertexKey]| {
+        body.vertex_points()
+            .find(|&(v, q)| q.equals_exactly(Point3::from_array(p)) && !not.contains(&v))
+            .map(|(v, _)| v)
+            .expect("a vertex there")
+    };
+    let edge_of = |body: &Body<f64>, a: VertexKey, b: VertexKey| {
+        body.edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (s, t) = crate::query::edge_ends(body, e);
+                (s, t) == (a, b) || (s, t) == (b, a)
+            })
+            .expect("an edge between the two")
+    };
+    let o = [0.5, -0.3, 0.3];
+    let (turned, corners, cube) =
+        cube_and_parts(&[(o, [0.0, 0.6, -0.6], [0.2, 0.2, 0.2], [-0.2, 0.2, 0.2])]);
+    let end = at(&turned, [0.5, 0.3, -0.3], &[]);
+    let part = edge_of(&turned, corners[0], end);
+    let read = crate::census::self_ties(
+        &turned,
+        &decided(&[(crate::Cell::Edge(cube), crate::Cell::Edge(part))]),
+        false,
+        band(),
+    );
+    assert!(
+        read.unread.is_empty() && read.ties.meetings.len() == 1 && !read.sides.is_empty(),
+        "the turned part's crossing reads, and its sides do not pass: {read:?}"
+    );
+    let (body, [cube, crossing]) = crossing_parts(
+        0.0,
+        &[(
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, -0.3, -0.1],
+            [0.0, -0.1, -0.3],
+        )],
+    );
+    let (c0, c1) = crate::query::edge_ends(&body, cube);
+    let p0 = body
+        .vertex_points()
+        .find(|&(v, _)| v == c0)
+        .map(|(_, p)| p.to_array())
+        .expect("the cube edge's start");
+    let p1 = body
+        .vertex_points()
+        .find(|&(v, _)| v == c1)
+        .map(|(_, p)| p.to_array())
+        .expect("the cube edge's end");
+    let (l0, l1) = (at(&body, p0, &[c0]), at(&body, p1, &[c1]));
+    let long = edge_of(&body, l0, l1);
+    let records = decided(&[
+        (crate::Cell::Vertex(c0), crate::Cell::Vertex(l0)),
+        (crate::Cell::Vertex(c1), crate::Cell::Vertex(l1)),
+        (crate::Cell::Edge(cube), crate::Cell::Edge(long)),
+        (crate::Cell::Edge(cube), crate::Cell::Edge(crossing)),
+    ]);
+    let read = crate::census::self_ties(&body, &records, false, band());
+    assert!(
+        read.ties.edges.len() == 1
+            && read.ties.meetings.is_empty()
+            && read
+                .unread
+                .iter()
+                .any(|&(_, _, kind)| kind == crate::UnreadTie::EdgeMeetingOnTiedEdge),
+        "the cube's edge tied end to end is not cut at the crossing: {read:?}"
+    );
+}

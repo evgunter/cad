@@ -5303,13 +5303,13 @@ impl Cut {
 /// where that slot could be one `body` holds, or `e`'s slot or `k` is too
 /// large to name so.
 fn piece_key<T: Real>(body: &Body<T>, e: EdgeKey, k: usize) -> Option<EdgeKey> {
-    const FIRST: u64 = 1 << 31;
     let slot = slotmap::Key::data(&e).as_ffi() & u64::from(u32::MAX);
     let k = u64::try_from(k).ok().filter(|&k| k < 64)?;
-    let idx = FIRST + slot.checked_mul(64)?.checked_add(k)?;
-    let held = u64::try_from(body.edges.capacity()).ok()?;
-    (held < FIRST && idx < u64::from(u32::MAX))
-        .then(|| slotmap::KeyData::from_ffi((1 << 32) | idx).into())
+    crate::rest_facts::minted_past_the_arena(
+        body.edges.capacity(),
+        slot.checked_mul(64)?.checked_add(k)?,
+    )
+    .map(Into::into)
 }
 
 /// Piece `k` of an edge.
