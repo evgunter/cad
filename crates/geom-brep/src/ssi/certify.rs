@@ -215,7 +215,7 @@ pub const SSI_CERT_SPANS: usize = 32;
 #[derive(Clone, Copy, Debug)]
 pub enum SsiTube<T> {
     /// The ℝ³ arm: limb 3's cover of the carrier at a rung
-    /// ([`tube_chain`]), each box padded by the rung, is the proved
+    /// ([`noded_chain`]), each box padded by the rung, is the proved
     /// region.
     Spatial {
         /// The tube's rung, in metres: the widest of the ladder whose
@@ -1792,7 +1792,7 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
     ///
     /// It is a function of the carrier, the pair and the rung alone, so
     /// a reader of a certificate's rung re-derives the cover limb 3
-    /// proved over ([`tube_chain`]).
+    /// proved over ([`noded_chain`]).
     fn at(&self, pair: (&Surface<T>, &Surface<T>), radius: f64, nodes: CubeHalves) -> Cover<T> {
         let cubes = self.cubes(nodes);
         let pad = |raw: Box3| cubes.pad(raw, radius);
@@ -2792,13 +2792,7 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
     Ok(form.with_frame([e0, e2.cross(e0), e2]))
 }
 
-/// **The chain limb 3 proves a rung over, re-derived**: the carrier's
-/// cover against `pair` at `radius` ([`CoverBase::at`]), each box padded
-/// by it, beside the axis limb 3 read it a graph over the slices square
-/// to and the carrier's parameter span it hulls. The cover is a
-/// function of the carrier, the pair and the rung, and limb 3's probe
-/// reads this one, so a reader holding a certificate's rung holds the
-/// region it proved.
+/// [`noded_chain`] with no node end.
 #[cfg(test)]
 pub(crate) fn tube_chain(
     carrier: &NurbsCurve3<f64>,
@@ -2808,9 +2802,15 @@ pub(crate) fn tube_chain(
     noded_chain(carrier, pair, (radius, [None, None]))
 }
 
-/// [`tube_chain`] between the node cubes of the half-widths `nodes`
-/// ([`SsiTube::Spatial`]): each node end's box its cube, every other
-/// box padded by its own pad, narrowing toward the node.
+/// **The chain limb 3 proves a rung over, re-derived**: the carrier's
+/// cover against `pair` at `radius` ([`CoverBase::at`]), each box padded
+/// by its pad, beside the axis limb 3 read it a graph over the slices
+/// square to and the carrier's parameter span it hulls; between the
+/// node cubes of the half-widths `nodes` ([`SsiTube::Spatial`]), each
+/// node end's box its cube, the boxes narrowing toward the node. The
+/// cover is a function of the carrier, the pair, the rung and the
+/// cubes, and limb 3's probe reads this one, so a reader holding a
+/// certificate's rung holds the region it proved.
 pub(crate) fn noded_chain(
     carrier: &NurbsCurve3<f64>,
     pair: (&Surface<f64>, &Surface<f64>),
@@ -2825,7 +2825,7 @@ pub(crate) fn noded_chain(
         .collect()
 }
 
-/// **A certificate's chain, or nothing**: [`tube_chain`] at `rung`
+/// **A certificate's chain, or nothing**: [`noded_chain`] at `rung`
 /// where it has the `boxes` the certificate counted there, `None` where
 /// it has another number. Every reader of a recorded rung takes its
 /// chain through here: the accounting banks no box of a chain that is
