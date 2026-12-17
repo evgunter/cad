@@ -3369,6 +3369,51 @@ impl Stuck {
     }
 }
 
+/// Measurement-only trace of the needle face's presentations.
+fn zero_kind(z: &Zero) -> &'static str {
+    match z {
+        Zero::None => "none",
+        Zero::Side(..) => "side",
+        Zero::Corner(..) => "corner",
+        Zero::Point(..) => "point",
+        Zero::Past(..) => "past",
+        Zero::Through(..) => "through",
+        _ => "other",
+    }
+}
+
+/// Measurement-only trace of the needle face's presentations.
+pub(crate) mod needle_trace {
+    use std::cell::RefCell;
+    thread_local! {
+        static LOG: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+    }
+    pub(crate) fn start() {
+        LOG.with(|l| *l.borrow_mut() = Some(Vec::new()));
+    }
+    pub(crate) fn take() -> Vec<String> {
+        LOG.with(|l| l.borrow_mut().take().unwrap_or_default())
+    }
+    pub(crate) fn on() -> bool {
+        LOG.with(|l| l.borrow().is_some())
+    }
+    pub(crate) fn note(s: impl FnOnce() -> String) {
+        LOG.with(|l| {
+            if let Some(v) = l.borrow_mut().as_mut() {
+                v.push(s());
+            }
+        });
+    }
+    pub(crate) fn exit(line: u32) {
+        note(|| format!("    exit at line {line}"));
+    }
+    pub(crate) fn lx(line: u32) -> super::Unpresented {
+        exit(line);
+        super::Unpresented::Local(None)
+    }
+}
+
+
 /// Why a face is not presented in a cell.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Unpresented {
@@ -7824,7 +7869,7 @@ fn present_plane<'a>(
         let zero = if near_vertices.is_empty() {
             Zero::None
         } else {
-            return Err(Unpresented::Local(None));
+            return Err(needle_trace::lx(line!()));
         };
         return Ok(Presentation::Of(Box::new(Presented {
             surface: piece.surface,
@@ -7849,7 +7894,7 @@ fn present_plane<'a>(
     // An edge's chart points in the loop's order, each with its parameter.
     type End = (Point2<Interval>, Interval);
     let segment = |ei: usize| -> Result<(End, End), Unpresented> {
-        let e = b.edges.get(ei).ok_or(Unpresented::Local(None))?;
+        let e = b.edges.get(ei).ok_or(needle_trace::lx(line!()))?;
         let Some((carrier, (t0, t1))) = e.arc.as_ref().filter(|(c, _)| !c.is_curved()) else {
             return Err(unread(ei, near_edges));
         };
@@ -7878,8 +7923,13 @@ fn present_plane<'a>(
     };
     // **A distance decided past the band** (`[topology.tiers]`' second
     // kind): a piece clear of a separator, in metres, at `site`.
-    let positive =
-        |x: Interval, site: &'static str| interval_sign_as(x, site, band) == Some(Sign::Positive);
+    let positive = |x: Interval, site: &'static str| {
+        let got = interval_sign_as(x, site, band) == Some(Sign::Positive);
+        if !got {
+            needle_trace::note(|| format!("    positive({site}) fails: [{:e}, {:e}]", x.lo(), x.hi()));
+        }
+        got
+    };
     // **A side, read by its sign alone** (the first kind,
     // [`enclosure_sign_as`]) at `SELF_INTERSECTION_CORNER`: an edge that
     // touches a line through the corner's vertex there alone, read at
@@ -7921,7 +7971,7 @@ fn present_plane<'a>(
         let nf = toward_face([qf.x - pf.x, qf.y - pf.y], orientation);
         let base = lean(nf, [o.x - pf.x, o.y - pf.y]) + x * lean(nf, a);
         if !positive(base, SELF_INTERSECTION_CORNER) {
-            return Err(Unpresented::Local(None));
+            return Err(needle_trace::lx(line!()));
         }
         let h = y0 + (y1 - y0) / (x1 - x0) * (x - x0);
         Ok(h.is_certified().then_some(h))
@@ -7939,7 +7989,7 @@ fn present_plane<'a>(
     // the cap's height.
     let along = |e: usize, cap: Option<usize>| -> Result<Presentation<'a>, Unpresented> {
         if !piece.local.vertices.is_empty() {
-            return Err(Unpresented::Local(None));
+            return Err(needle_trace::lx(line!()));
         }
         let ((p, ta), (q, tb)) = segment(e)?;
         let a = [q.x - p.x, q.y - p.y];
@@ -7958,13 +8008,13 @@ fn present_plane<'a>(
                 let xf = ((cell_u - pf.x) * af[0] + (cell_v - pf.y) * af[1]) / lf2;
                 let lf = lf2.sqrt();
                 if !positive((xf * lf).min((at(1.0) - xf) * lf), SELF_INTERSECTION_SPAN) {
-                    return Err(Unpresented::Local(None));
+                    return Err(needle_trace::lx(line!()));
                 }
                 let Some(h) = capped(f, (p, a, bv), x)? else {
-                    return Err(Unpresented::Local(None));
+                    return Err(needle_trace::lx(line!()));
                 };
                 if !positive(h * len, SELF_INTERSECTION_CORNER) {
-                    return Err(Unpresented::Local(None));
+                    return Err(needle_trace::lx(line!()));
                 }
                 h.hi().min(y.hi())
             }
@@ -7978,7 +8028,7 @@ fn present_plane<'a>(
         }
         let inside = (x * len).min((at(1.0) - x) * len);
         if !positive(inside, SELF_INTERSECTION_SPAN) {
-            return Err(Unpresented::Local(None));
+            return Err(needle_trace::lx(line!()));
         }
         let zero = if near_edges.contains(&e) {
             Zero::Side(
@@ -8018,7 +8068,7 @@ fn present_plane<'a>(
     }
     let two_edges = |e1: usize, e2: usize, vtx: VertexKey| -> Result<TwoEdges, Unpresented> {
         let (Some(r1), Some(r2)) = (b.edges.get(e1), b.edges.get(e2)) else {
-            return Err(Unpresented::Local(None));
+            return Err(needle_trace::lx(line!()));
         };
         let ((p1, s1), (q1, f1)) = segment(e1)?;
         let ((p2, s2), (q2, f2)) = segment(e2)?;
@@ -8063,7 +8113,7 @@ fn present_plane<'a>(
      -> Result<Presentation<'a>, Unpresented> {
         let at_a_corner = |w: VertexKey| w == vtx || w == cap.1;
         if !piece.local.vertices.iter().all(|&w| at_a_corner(w)) {
-            return Err(Unpresented::Local(None));
+            return Err(needle_trace::lx(line!()));
         }
         let TwoEdges {
             o,
@@ -8075,7 +8125,7 @@ fn present_plane<'a>(
             on2: (v2, w2),
         } = two_edges(e1, e2, vtx)?;
         if !(leans_in(lean(n1, bv)) && leans_in(lean(n2, a))) {
-            return Err(Unpresented::Local(None));
+            return Err(needle_trace::lx(line!()));
         }
         let det = a[0] * bv[1] - a[1] * bv[0];
         let d = [cell_u - o.x, cell_v - o.y];
@@ -8086,7 +8136,7 @@ fn present_plane<'a>(
         let (f, end) = cap;
         // A shared vertex at the far corner is on no zero side.
         if near_vertices.contains(&end) && !z2 {
-            return Err(Unpresented::Local(None));
+            return Err(needle_trace::lx(line!()));
         }
         // The cap's line, at height 1 at `x = 0` and kept off the base's
         // line over the reach by its lean, stands above the base there
@@ -8099,7 +8149,7 @@ fn present_plane<'a>(
         }
         let la = (a[0].powi(2) + a[1].powi(2)).sqrt();
         if !positive((at(1.0) - x) * la, SELF_INTERSECTION_SPAN) {
-            return Err(Unpresented::Local(None));
+            return Err(needle_trace::lx(line!()));
         }
         let top = capped_at.min(y.hi());
         // Each edge over its coordinate, 0 at the vertex and 1 at its
@@ -8143,7 +8193,7 @@ fn present_plane<'a>(
     // face into two convex pieces, whatever its angle.
     let pieces = |e1: usize, e2: usize, vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
         if piece.local.vertices.iter().any(|&w| w != vtx) {
-            return Err(Unpresented::Local(None));
+            return Err(needle_trace::lx(line!()));
         }
         let TwoEdges {
             o,
@@ -8260,14 +8310,14 @@ fn present_plane<'a>(
         };
         if acute && let Some((e, ev, nv, on)) = shared {
             if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
-                return Err(Unpresented::Local(None));
+                return Err(needle_trace::lx(line!()));
             }
             let len2 = ev[0].powi(2) + ev[1].powi(2);
             let d = [cell_u - o.x, cell_v - o.y];
             let x = (d[0] * ev[0] + d[1] * ev[1]) / len2;
             let y = (d[0] * nv[0] + d[1] * nv[1]) / len2;
             if !(x.is_certified() && y.is_certified()) {
-                return Err(Unpresented::Local(None));
+                return Err(needle_trace::lx(line!()));
             }
             if x.hi() <= 0.0 || y.hi() <= 0.0 {
                 return Ok(Presentation::Vacuous);
@@ -8317,14 +8367,14 @@ fn present_plane<'a>(
         let ray_inside = |n: [Interval; 2]| leans_in(lean(ray, unit(n)));
         if !(ray_inside(n1) && ray_inside(n2)) {
             return Err(if piece.holds(vtx) {
-                Unpresented::Structural(Stuck::at(vtx))
+                { needle_trace::exit(line!()); Unpresented::Structural(Stuck::at(vtx)) }
             } else {
-                Unpresented::Local(None)
+                needle_trace::lx(line!())
             });
         }
         let ray = unit(ray);
         if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
-            return Err(Unpresented::Local(None));
+            return Err(needle_trace::lx(line!()));
         }
         // One piece: the cone of an edge's vector `e` and the ray, as the
         // image of `[0, x] × [0, y]`; `None` where the cell lies wholly
@@ -8357,10 +8407,10 @@ fn present_plane<'a>(
                 coords(o, e, r, Point2::new(cell_u, cell_v))
             };
             if !(x.is_certified() && y.is_certified()) {
-                return Err(Unpresented::Local(None));
+                return Err(needle_trace::lx(line!()));
             }
             if !positive((at(1.0) - x) * l, SELF_INTERSECTION_SPAN) {
-                return Err(Unpresented::Local(None));
+                return Err(needle_trace::lx(line!()));
             }
             if x.hi() <= 0.0 || y.hi() <= 0.0 {
                 return Ok(None);
@@ -8498,7 +8548,7 @@ fn present_plane<'a>(
         }
         let read = || -> Result<Presentation<'a>, Unpresented> {
             if piece.local.vertices.iter().any(|&w| w != vtx) {
-                return Err(Unpresented::Local(None));
+                return Err(needle_trace::lx(line!()));
             }
             let len2 = a[0].powi(2) + a[1].powi(2);
             let (len, len1) = (len2.sqrt(), (to1[0].powi(2) + to1[1].powi(2)).sqrt());
@@ -8506,7 +8556,7 @@ fn present_plane<'a>(
             let x = (d[0] * a[0] + d[1] * a[1]) / len2;
             let y = (d[0] * bv[0] + d[1] * bv[1]) / len2;
             if !(x.is_certified() && y.is_certified()) {
-                return Err(Unpresented::Local(None));
+                return Err(needle_trace::lx(line!()));
             }
             if y.hi() <= 0.0 {
                 return Ok(Presentation::Vacuous);
@@ -8514,7 +8564,7 @@ fn present_plane<'a>(
             if !(positive((at(1.0) - x) * len, SELF_INTERSECTION_SPAN)
                 && positive(x * len + len1, SELF_INTERSECTION_SPAN))
             {
-                return Err(Unpresented::Local(None));
+                return Err(needle_trace::lx(line!()));
             }
             // The side's parameters on a shared edge's carrier: `x` on
             // `e2`'s coordinate, and on `e1`'s, which runs from `vtx` the
@@ -8572,7 +8622,7 @@ fn present_plane<'a>(
             near_edges.contains(&e2),
         ) {
             (Some(vtx), _, _) => straight(e1, e2, vtx).unwrap_or_else(|| pieces(e1, e2, vtx)),
-            (None, true, true) => Err(Unpresented::Local(None)),
+            (None, true, true) => Err(needle_trace::lx(line!())),
             (None, false, true) => along(e2, Some(e1)),
             (None, _, false) => along(e1, Some(e2)),
         },
@@ -8589,13 +8639,13 @@ fn present_plane<'a>(
             // Of a sliver triangle whose short side's ends are not both
             // in the cell, only the first such edge is read.
             let Some(&(m, (n1, v1), (n2, v2))) = ends.first() else {
-                return Err(Unpresented::Local(None));
+                return Err(needle_trace::lx(line!()));
             };
             // Each corner decides its own convexity, so where the first
             // refuses locally the other is read. A structural refusal is
             // the edges' (an edge neither corner reads), the same from
             // either corner, and stands.
-            let mut last = Err(Unpresented::Local(None));
+            let mut last = Err(needle_trace::lx(line!()));
             for ((n, v), cap) in [((n1, v1), (n2, v2)), ((n2, v2), (n1, v1))] {
                 if near_edges.contains(&cap.0) {
                     continue;
@@ -8623,7 +8673,7 @@ fn present_plane<'a>(
             match piece.local.vertices.iter().copied().find(|&v| at(v) >= 4) {
                 Some(v) if at(v) > 4 => Err(Unpresented::Structural(Stuck::at(v))),
                 Some(v) if edges.len() == 4 && piece.local.vertices == [v] => sectors(v),
-                _ => Err(Unpresented::Local(None)),
+                _ => Err(needle_trace::lx(line!())),
             }
         }
     }
@@ -19317,6 +19367,7 @@ fn departure(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     let got = first_order(x, y, near, band, two, faces);
+    needle_trace::note(|| format!("  OUT {got:?}"));
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }
@@ -19383,8 +19434,31 @@ fn first_order(
         });
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
+    needle_trace::note(|| {
+        format!(
+            "READ {:?} u{:?} v{:?} | {:?} u{:?} v{:?} | near e{:?} v{:?} | lx e{:?} v{:?} | ly e{:?} v{:?}",
+            x.face, x.u, x.v, y.face, y.u, y.v, near.edges, near.vertices,
+            x.local.edges, x.local.vertices, y.local.edges, y.local.vertices
+        )
+    });
+    needle_trace::note(|| "  present x".to_string());
     let px = present(x, &ex, &near.vertices, band, &sx);
+    needle_trace::note(|| "  present y".to_string());
     let py = present(y, &ey, &near.vertices, band, &sy);
+    if needle_trace::on() {
+        let sum = |p: &Result<Presentation<'_>, Unpresented>| match p {
+            Err(e) => format!("Err({e:?})"),
+            Ok(Presentation::Vacuous) => "Vacuous".to_string(),
+            Ok(pr) => pr
+                .pieces()
+                .iter()
+                .map(|q| format!("[x{:?} y{:?} {}]", q.x, q.y, zero_kind(&q.zero)))
+                .collect::<Vec<_>>()
+                .join(" + "),
+        };
+        let (a, c) = (sum(&px), sum(&py));
+        needle_trace::note(|| format!("  px {a}\n  py {c}"));
+    }
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -19462,6 +19536,19 @@ fn first_order(
                 })
             };
             let pieces = other.pieces();
+            if needle_trace::on() {
+                for q in &pieces {
+                    let raw = sign_on(&psi, None, q, None, band);
+                    let kept = signed(q).is_some();
+                    let txt = match &raw {
+                        None => "None".to_string(),
+                        Some(Departs::Clear(_)) => "Clear".to_string(),
+                        Some(Departs::At(_, rate)) => format!("At rate [{:e}, {:e}]", rate.lo(), rate.hi()),
+                    };
+                    let f = sep.face;
+                    needle_trace::note(|| format!("  carrier of {f:?}: piece x{:?} y{:?}: {txt} kept {kept} extent {extent:?}", q.x, q.y));
+                }
+            }
             let Some(reads) = each_piece(&pieces, signed) else {
                 continue;
             };

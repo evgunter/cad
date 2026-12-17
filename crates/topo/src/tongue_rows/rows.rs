@@ -720,3 +720,87 @@ fn a_face_through_its_neighbours_inside_is_told_it_crosses() {
         got.receipt
     );
 }
+
+/// MEASUREMENT ONLY: the control tongue's pairs, traced read by read.
+#[test]
+fn trace_the_control_tongue() {
+    use crate::injective::needle_trace;
+    let built = the_tongue(5.0 * band(), 1e-2, 0.2, 1.5);
+    let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the tongue");
+    let band = Band::linear(tol()).unwrap();
+    println!("band {:e}, faces {:?}", band.escalate(), built.faces);
+    let names: Vec<(String, String)> = built
+        .faces
+        .iter()
+        .map(|(n, k)| (format!("{k:?}"), n.to_string()))
+        .collect();
+    let rename = |mut s: String| {
+        for (k, n) in &names {
+            s = s.replace(k.as_str(), n.as_str());
+        }
+        s
+    };
+    let pairs: Vec<(&str, &str)> = match std::env::var("TONGUE_PAIRS") {
+        Ok(v) => v
+            .split(',')
+            .map(|p| {
+                let (a, b) = p.split_once('-').unwrap();
+                (&*Box::leak(a.to_string().into_boxed_str()), &*Box::leak(b.to_string().into_boxed_str()))
+            })
+            .collect(),
+        Err(_) => vec![("B", "G"), ("A", "G"), ("A", "F"), ("F", "G"), ("B", "F")],
+    };
+    let full = std::env::var("TONGUE_FULL").is_ok();
+    for (a, b) in pairs {
+        needle_trace::start();
+        let got = crate::clearance::embedded(
+            &geometric,
+            vec![built.faces[a], built.faces[b]],
+            band,
+            budgets(),
+        );
+        let log = needle_trace::take();
+        println!("==== {a}, {b} at {SCALAR}: {:?} {:?}", got.verdict, got.receipt);
+        let mut hist: BTreeMap<String, usize> = BTreeMap::new();
+        let reads = log.iter().filter(|l| l.starts_with("READ")).count();
+        let mut who = "";
+        for l in &log {
+            if l.starts_with("  present x") {
+                who = "x";
+            } else if l.starts_with("  present y") {
+                who = "y";
+            } else if l.starts_with("    ") {
+                *hist.entry(format!("{who} {}", l.trim())).or_default() += 1;
+            } else if l.starts_with("  OUT") {
+                let k: String = l.chars().take(70).collect();
+                *hist.entry(k).or_default() += 1;
+            } else if l.starts_with("  px") || l.starts_with("  py") {
+                for (i, part) in l.split('\n').enumerate() {
+                    let tag = if i == 0 { "px" } else { "py" };
+                    let body = part.trim_start_matches("  px ").trim_start_matches("  py ");
+                    let kind = if body.starts_with("Err") {
+                        body.to_string()
+                    } else if body == "Vacuous" {
+                        "Vacuous".into()
+                    } else {
+                        format!("{} piece(s)", body.matches('[').count())
+                    };
+                    *hist.entry(format!("{tag} {kind}")).or_default() += 1;
+                }
+            }
+        }
+        println!("reads {reads}");
+        for (k, n) in &hist {
+            let k = rename(k.clone());
+            println!("  {n:6}  {}", k.chars().take(160).collect::<String>());
+        }
+        let tail = if full { log.len() } else { 60.min(log.len()) };
+        println!("-- last {tail} lines");
+        for l in &log[log.len() - tail..] {
+            println!("{}", rename(l.clone()).chars().take(400).collect::<String>());
+        }
+    }
+    if std::env::var("TONGUE_NOPANIC").is_err() {
+        panic!("measurement only: print the trace");
+    }
+}
