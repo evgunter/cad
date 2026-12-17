@@ -935,13 +935,13 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     // convexity is.
     let minted_sense = |convexity: Convexity| match kind {
         BlendKind::Fillet => blend_sense(convexity),
-        BlendKind::Chamfer => true,
+        BlendKind::Chamfer => geom_brep::FaceSense::ALONG,
     };
     // A chamfer frustum has the cone's own chart normal, radially outward
     // whichever side the material is, so its bit is read off the side of
     // the generator the rim lies on, at the link's own middle on the
     // source body (`arms::frustum_rim_side`).
-    let link_sense = |link: &Link<T>| -> Result<bool, BlendError> {
+    let link_sense = |link: &Link<T>| -> Result<geom_brep::FaceSense, BlendError> {
         match kind {
             BlendKind::Chamfer if link.arm == BlendArm::CylinderPlaneCone => {
                 let (carrier, t0, t1) = super::battery::carrier_of(source, link.edge())?;
@@ -954,7 +954,8 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                             "a chamfer frustum's side of its rim is not certain",
                         )
                     })?;
-                Ok((side.lo() > 0.0) == blend_sense(link.convexity))
+                let minted = blend_sense(link.convexity);
+                Ok(if side.lo() > 0.0 { minted } else { !minted })
             }
             _ => Ok(minted_sense(link.convexity)),
         }
@@ -7177,7 +7178,7 @@ mod tests {
 
         let mut lone = topo::Body::<f64>::new();
         let seed = lone
-            .mvfs(geom_core::Point3::origin(), true)
+            .mvfs(geom_core::Point3::origin(), geom_brep::FaceSense::ALONG)
             .expect("mvfs seeds a lone vertex");
         let Err(e) = super::chord_site(&lone, seed.face, |_| true, 0, 1) else {
             panic!("a lone-vertex cycle has no chord site");
@@ -7258,7 +7259,7 @@ mod tests {
                 Point3::new(0.3, -0.2, -0.05),
                 0.09,
                 geom_core::Size::fixture(0.02),
-                false,
+                geom_brep::FaceSense::AGAINST,
                 Convexity::Convex,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             ),

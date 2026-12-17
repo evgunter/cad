@@ -2,7 +2,7 @@
 id: secttorus
 kind: program
 title: SECTTORUS — the torus pairs on the section-first join: the plane × torus general rung (lily wall 8), the torus doors' and gaps' charges, and the torus rows' cost
-status: ready
+status: active
 opened: 2026-11-03
 group: kernel/boolean/join
 prefix: secttorus/

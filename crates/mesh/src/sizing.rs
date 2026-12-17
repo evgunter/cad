@@ -63,14 +63,11 @@
 //! shape this rule forbids. No sweep has read the whole tree for that
 //! shape, so read it as no KNOWN violation, not a checked absence.
 //! Nothing mechanical enforces either half today — the
-//! guard this wants is a source-scraping row in the shape of this
-//! crate's own `tests/all.rs`, which `include_str!`s its own source to
-//! prove every test file is registered — and, since the ε ledger,
-//! walks `crates/mesh/src` through `test_utils::source::code_only`
-//! (`the_eps_inventory_is_pinned`). **The shape exists; nobody has
-//! written this rule's row in it.** Until someone does, the rule is
-//! held by review, which is a weaker thing than the sentence above
-//! sounds.
+//! guard this wants is a gate in `scripts/gates/` in the shape of
+//! `mesh-eps-reads.sh`, which walks `crates/mesh/src`'s production
+//! code for ε reads. **The shape exists; nobody has written this
+//! rule's gate in it.** Until someone does, the rule is held by
+//! review, which is a weaker thing than the sentence above sounds.
 //!
 //! The one deliberate second spelling is `tess_meter::divisions`, in
 //! the consumer half of the budget meter: a different cargo root, so
@@ -107,11 +104,11 @@ use geom_core::{Band, Tol};
 /// **The kernel ε, carried as a band with two named operations —
 /// this crate's whole ε vocabulary.**
 ///
-/// The band is a length in metres, in a private field, and the two
+/// The band is a length in metres, in a private field, and the three
 /// methods below are the only operations on it — so **a `mesh` read of
-/// ε through this type is one of the two or it does not compile**,
-/// and the crate's ε inventory IS those methods, which is what
-/// `mesh/tests/all.rs`'s `the_eps_inventory_is_pinned` counts.
+/// ε through this type is one of the three or it does not compile**,
+/// and each call carries `// eps-read: CLASS — WHY` where it stands
+/// (`scripts/gates/mesh-eps-reads.sh`).
 ///
 /// **The bound of that claim.** ε also reaches `mesh` as
 /// [`SizingTols::band`] — props' `Band`, ε AND K, minted from the same
@@ -120,9 +117,10 @@ use geom_core::{Band, Tol};
 /// (`trimmed::face_domain`), to
 /// `geom_brep::chart_singularity::vertex_at_singular_point`, and to
 /// `geom_core::RigidMotion::gram_schmidt` for the planar lane's frame
-/// (`planar::chart_frame`). The inventory pin counts `eps` identifier
-/// carriers and the method reads per file; it does not count `band`,
-/// `Band` or K. What sees the band's decisions is K: each door records
+/// (`planar::chart_frame`). The gate marks a read of the band's edges
+/// as raw numbers (`Band::zero`, `Band::escalate`) in this crate; it
+/// does not see the band handed to a door. What sees the band's
+/// decisions is K: each door records
 /// under its funnel name, and `tests/route_rows.rs` pins every corpus
 /// body's K stream, so a decision added, removed or moved changes a
 /// pinned digest. A decision spelled against the band in this crate
@@ -135,15 +133,17 @@ use geom_core::{Band, Tol};
 /// recovers the band; a `Debug` derive would do the same, which is
 /// why this type carries none. What actually holds is the second
 /// mechanism, not the first: **every such spelling has to NAME the
-/// band at its call site**, which moves that file's carrier count in
-/// the inventory pin. The type makes the bare read inconvenient and
-/// unnatural; the pin makes it visible. Neither alone is the claim.
+/// band at its call site**, where review reads it. The type makes the
+/// bare read inconvenient and unnatural; the gate's markers make the
+/// reads it can see visible. Neither alone is the claim.
 ///
 /// # The operation, and its band edge
 ///
 /// | operation | true when | edge |
 /// |---|---|---|
+/// | [`dominates`](Eps::dominates)`(x)` | `x < band` | band excluded |
 /// | [`pad`](Eps::pad)`(b)` | — | `b + band`, widening UP |
+/// | [`digest`](Eps::digest)`()` | — | the band's bits, no edge |
 ///
 /// # The seam
 ///
@@ -170,9 +170,10 @@ pub(crate) struct Eps(f64);
 
 impl Eps {
     /// The run's committed ε, as a band. The crate's ONE read of
-    /// `Tol::eps()`, so a second raw read shows up as a moved count in
-    /// `the_eps_inventory_is_pinned` rather than as nothing at all.
+    /// `Tol::eps()`: `scripts/gates/mesh-eps-reads.sh` holds exactly one
+    /// read marked `seam`, so a second raw read reds it.
     pub(crate) fn at(tol: Tol) -> Self {
+        // eps-read: seam — the band's one mint, off the run's `Tol`
         Self(tol.eps())
     }
 
@@ -213,6 +214,13 @@ impl Eps {
     pub(crate) fn pad(self, bound: f64) -> f64 {
         bound + self.0
     }
+
+    /// **The band's bits, for a key**: the patch memo (`crate::memo`)
+    /// folds them so a tolerance change misses every memoised face. Not
+    /// a decision: nothing compares them but a key's byte equality.
+    pub(crate) fn digest(self) -> u64 {
+        self.0.to_bits()
+    }
 }
 
 impl core::fmt::Display for Eps {
@@ -220,8 +228,8 @@ impl core::fmt::Display for Eps {
     /// what it exists for, and NOT a claim that the value cannot get
     /// out: `f64`'s `Display` round-trips, so this is a door and not a
     /// wall. It is an acceptable one because a caller walking back
-    /// through it has to name the band to do so, and the inventory pin
-    /// counts that name (see the type's header).
+    /// through it has to name the band to do so (see the type's
+    /// header).
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         self.0.fmt(f)
     }
@@ -241,10 +249,9 @@ impl core::fmt::Display for Eps {
 /// **No consumer SNAPS a value** (the loop-closure snap that did is
 /// gone, S22). What a read does instead — refuse a face, report into a
 /// `debug_assert`, classify a vertex, scale a measurement — **is
-/// stated at the read**. This doc holds neither a roster of the reads
-/// nor a partition of their kinds: the roster is computed (below), and
-/// a partition is a count by another name, which is the thing that
-/// went stale here.
+/// stated at the read**, in its `// eps-read:` marker. This doc holds
+/// neither a roster of the reads nor a partition of their kinds: a
+/// list here went stale, and the markers are where the reads are.
 ///
 /// A CLASSIFYING read through the band makes *"ε cannot move an
 /// emitted coordinate"* FALSE as stated: whether a vertex is a chart's
@@ -262,14 +269,14 @@ impl core::fmt::Display for Eps {
 /// publishes at **every** call, monotonically. No mesh coordinate
 /// moves; a reported number does.
 ///
-/// **Where the reads are is not written down here** — it is pinned by
-/// `mesh/tests/all.rs`'s `the_eps_inventory_is_pinned`, which counts
-/// the named operations per file and reds when one lands. A list here
-/// could not, and one here was short by a read for two milestones.
-/// One place holds ε's bits without reading them: the patch memo's
-/// key (`crate::memo`) folds the ambient ε and k as bytes, so a
-/// tolerance change misses every memoised face. That is not a
-/// decision and not an [`Eps`]; the inventory row names it as such.
+/// **Where the reads are is not written down here** — each carries
+/// `// eps-read: CLASS — WHY` at its site, and
+/// `scripts/gates/mesh-eps-reads.sh` reds on one that lands unmarked. A
+/// list here could not, and one here was short by a read for two
+/// milestones. One place holds ε's bits without deciding anything: the
+/// patch memo's key (`crate::memo`) folds them, through
+/// [`Eps::digest`], so a tolerance change misses every memoised face;
+/// its marker's class is `digest`.
 /// **What KIND each read is, the type now carries**: every ε read in
 /// this crate is one of [`Eps`]'s operations, so another read
 /// picks a name or adds a method rather than spelling its own band
@@ -279,7 +286,7 @@ pub(crate) struct SizingTols {
     pub delta: f64,
     /// The kernel ε, as a band. No sizing rule takes it; see above for
     /// what its reads may do, [`Eps`] for the one they are spelled
-    /// with, and `the_eps_inventory_is_pinned` for where they are.
+    /// with, and their `// eps-read:` markers for where they are.
     pub eps: Eps,
     /// The linear decision band props classifies with, minted from
     /// the same [`Tol`] as `eps` at operation entry (the calling
@@ -294,7 +301,7 @@ pub(crate) struct SizingTols {
     /// `geom_core::RigidMotion::gram_schmidt`) — and by no rule of this
     /// crate's own: each decision is the door's, recorded under its K
     /// funnel name (`tests/route_rows.rs` pins the streams). Not an ε
-    /// read of this crate, and the inventory pin does not count it as
+    /// read of this crate, and the ε-read gate does not mark it as
     /// one.
     pub band: Band,
 }

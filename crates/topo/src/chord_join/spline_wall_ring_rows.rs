@@ -32,7 +32,7 @@ fn on((u, v): (f64, f64)) -> Point3<f64> {
 #[derive(Clone, Copy)]
 struct Cfg {
     transposed: bool,
-    sense: bool,
+    sense: geom_brep::FaceSense,
 }
 
 impl Cfg {
@@ -74,7 +74,7 @@ fn sheet(cfg: Cfg) -> (Body<f64>, FaceKey) {
     .unwrap();
     let uv = [(0.05, 0.05), (0.95, 0.05), (0.95, 0.95), (0.05, 0.95)];
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(on(uv[0]), true).unwrap();
+    let seed = body.mvfs(on(uv[0]), geom_brep::FaceSense::ALONG).unwrap();
     let key = body
         .set_face_surface(
             seed.face,
@@ -325,7 +325,10 @@ fn a_spline_wall_island_winds_as_its_corners_turn_about_the_outward_normal() {
         (false, false, Sign::Negative),
         (true, false, Sign::Positive),
     ] {
-        let cfg = Cfg { transposed, sense };
+        let cfg = Cfg {
+            transposed,
+            sense: geom_brep::FaceSense::of_same_sense(sense),
+        };
         let (wound, _) = island(cfg, CORNERS, &[]);
         assert_eq!(
             wound,
@@ -361,7 +364,14 @@ fn a_spline_wall_island_places_its_bystanders() {
     ];
     let want = [true, true, true, false, false, false];
     for (transposed, sense) in [(false, true), (true, false)] {
-        let (_, moved) = island(Cfg { transposed, sense }, CORNERS, &points);
+        let (_, moved) = island(
+            Cfg {
+                transposed,
+                sense: geom_brep::FaceSense::of_same_sense(sense),
+            },
+            CORNERS,
+            &points,
+        );
         assert_eq!(moved, want, "transposed {transposed}, sense {sense}");
     }
 }
