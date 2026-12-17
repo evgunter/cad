@@ -2,10 +2,12 @@
 id: the-f64-cavity-gate-refuses-thirty-two-valid-shells
 kind: issue
 title: The shell's cavity gate asks the verdict door at f64, Probe and Sym<f64> — the switch waits on the engine rows, since asked today it refuses 32 valid shell rows (22 out of pairs, 8 uncertified on the departure arm, 2 on a refused carrier)
-status: open
+status: closed
 opened: 2026-11-12
 priority: P0
 cost: E
+pr: 9553
+closed: 2026-12-17
 refs: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
 ---
 
@@ -384,3 +386,34 @@ Their pair has not been traced.
 - `shell_cavity_embedded::a_cavity_the_engine_cannot_certify_refuses_uncertified`: its cut is refused `Uncertified { Departure }` at the finish, before any cavity is asked.
 
 None of these is the cavity gate's, so the switch now waits only on its own pins: the f64 halves, the mutant, and the crossing pin re-pinned.
+
+## Closed (2026-12-17, PR 9553)
+
+The switch landed as the unit this row describes, on the gate measured
+above:
+- `CavityGate` is gone, and `topo::shell`'s `cavity_embedded` asks the
+  verdict door at every scalar that shells (`crates/topo/src/shell.rs`).
+- `shell_cavity_embedded::a_void_dilated_through_the_curved_wall_refuses_with_a_witness`
+  gains its f64 half: the f64 build refuses `CavityCrosses`, its witness
+  on the Interval rebuild's faces.
+- `shell_cavity_embedded::the_curved_dumbbell_refuses_its_neck_at_f64` is
+  the dumbbell's f64 half: `CavityCrosses` at a coincidence on two
+  cylinder neck walls. It takes about 41 s at opt-level 1, almost all of
+  it the build (42 s with the cavity unasked), so it is in the slow set.
+- `shell5_r2_probes::r2_a_thin_curved_wall_shells_silently_into_crossing_walls`
+  is now `r2_a_thin_curved_wall_refuses_its_crossing_walls_at_the_cavity`:
+  `CavityCrosses`, the witness a cylinder wall and a planar cap.
+- **The mutant.** With the gate's `shell.rs` restored (the f64 skip), the
+  coaxial f64 half, the f64 dumbbell and the shell5 row go red, and every
+  other `shell_cavity_embedded` and `shell5_r2_probes` row keeps its
+  verdict.
+- `a_move_through_a_neighbour_inverts_the_body::the_shell_verb_refuses_the_crossing_at_its_closing_gate`
+  did not move. Its crossing walls are refused `NotValid` before the
+  cavity is asked, so it passes unchanged with the switch.
+
+Asking at f64 costs the curved shell rows 10–60 % more time, run alone
+at `--test-threads 1` (for example `shell9_r1_probes::r1_hunt_the_pcurve_arm`
+1.8 s to 2.8 s, `verbs_shell::the_klein_wall_pair_…` 3.1 s to 4.1 s).
+The three rows red with and without the switch are red on the gate
+itself: the conical wedge, the three-quarter frustum, and
+`a_cavity_the_engine_cannot_certify_refuses_uncertified`.
