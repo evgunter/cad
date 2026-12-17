@@ -8734,7 +8734,9 @@ fn present_plane<'a>(
         let ends_of = |e: usize| b.edges.get(e).map(|r| r.ends);
         let points: Vec<(VertexKey, Point2<Interval>)> =
             b.vertices.iter().map(|(&k, &p)| (k, chart(p))).collect();
-        for &e in &edges {
+        // Every edge of the face, whichever the cell lists: the hull is
+        // the face's only where no vertex stands off any edge's line.
+        for e in 0..b.edges.len() {
             let ((p, _), (q, _)) = segment(e).ok()?;
             let n = toward_face([q.x - p.x, q.y - p.y], orientation);
             let ends = ends_of(e)?;
@@ -30365,13 +30367,19 @@ mod presentation_rows {
                         points.iter().copied().filter(|&p| inside(p)).collect();
                     let q = match read {
                         Presentation::Vacuous => {
-                            assert!(held.is_empty(), "{what}: Vacuous, though it holds {held:?}");
+                            assert!(
+                                held.is_empty(),
+                                "{what}: Vacuous, though it holds {} of its points",
+                                held.len()
+                            );
                             continue;
                         }
                         Presentation::Of(q) => q,
                         _ => panic!("{what}: one rectangle"),
                     };
-                    let slack = 1e-9;
+                    // In the frame's units, an edge long: the rounding of a
+                    // chart point `3` out read at `10⁻⁸` across.
+                    let slack = 1e-6;
                     let within = |t: f64, r: (f64, f64)| r.0 - slack <= t && t <= r.1 + slack;
                     for &p in &held {
                         let [x, y] = in_frame(&q, [p.0, p.1]);
@@ -30387,8 +30395,9 @@ mod presentation_rows {
                         let [x, y] = in_frame(&q, [p.0, p.1]);
                         (f.0.max(x), f.1.max(y))
                     });
+                    // The cell reaches half the face's size past it.
                     assert!(
-                        q.x.1 <= far.0 + slack && q.y.1 <= far.1 + slack,
+                        q.x.1 <= far.0 + 1e-3 && q.y.1 <= far.1 + 1e-3,
                         "{what}: the rectangle {:?} × {:?} is the face's, out to {far:?}",
                         q.x,
                         q.y

@@ -16,7 +16,7 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Interval, Point3, Tol, Vec3};
+use geom_core::{Band, Interval, Point3, Real as _, Tol, Vec3};
 use topo::clearance::{
     Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
 };
@@ -63,41 +63,47 @@ fn poses() -> [Pose; 4] {
     ]
 }
 
-/// The slab `(f, h)` at `pose`, its points read into `T` by `point`.
-fn slab<T: geom_core::Decide + topo::AtRestPolicy>(
-    (f, h): (f64, f64),
-    pose: &Pose,
-    point: impl Fn(Point3<f64>) -> Point3<T>,
-    tol: Tol,
-) -> AtRestBody<T> {
-    let (eps, k) = (tol.eps(), tol.k());
-    let mut b = Body::<T>::new();
-    prism_ops(
-        &mut b,
-        &[
-            (0.0, 0.0),
-            (2.0, 0.0),
-            (2.0, f * k * eps),
-            (0.0, f * k * eps),
-        ],
-        (0.0, h * k * eps),
-        |x, y, z| point(pose.at([x + z / (h * k), y, z])),
-        FaceGeometry::Certified,
-        tol,
-    );
-    describe_as_intersections(&mut b, tol);
-    finished("the slab", b, tol)
+/// The slab `(f, h)` at `pose`, at `$t`, its points read by `$point`.
+macro_rules! slab {
+    ($t:ty, ($f:expr, $h:expr), $pose:expr, $point:expr, $tol:expr) => {{
+        let (f, h, tol): (f64, f64, Tol) = ($f, $h, $tol);
+        let (eps, k) = (tol.eps(), tol.k());
+        let mut b = Body::<$t>::new();
+        prism_ops(
+            &mut b,
+            &[
+                (0.0, 0.0),
+                (2.0, 0.0),
+                (2.0, f * k * eps),
+                (0.0, f * k * eps),
+            ],
+            (0.0, h * k * eps),
+            |x, y, z| $point($pose.at([x + z / (h * k), y, z])),
+            FaceGeometry::Certified,
+            tol,
+        );
+        describe_as_intersections(&mut b, tol);
+        finished("the slab", b, tol)
+    }};
 }
 
-/// The embedding question over `body`'s faces, its verdict as a word.
-fn asked<T: geom_core::Decide + topo::AtRestPolicy>(body: &AtRestBody<T>, tol: Tol) -> String {
-    let band = Band::linear(tol).expect("the witness band");
-    let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-        max_cell_pairs: MAX_CELL_PAIRS,
-    };
-    let faces = body.body().faces().map(|(k, _)| k).collect();
-    match embedded(&body.geometric(), faces, band, budgets).verdict {
+/// The embedding question over `$body`'s faces, its verdict as a word.
+macro_rules! asked {
+    ($body:expr, $tol:expr) => {{
+        let body = $body;
+        let band = Band::linear($tol).expect("the witness band");
+        let budgets = Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: MAX_CELL_PAIRS,
+        };
+        let faces = body.faces().map(|(k, _)| k).collect();
+        word(embedded(&body.geometric(), faces, band, budgets).verdict)
+    }};
+}
+
+/// A verdict as a word.
+fn word(verdict: Embedding) -> String {
+    match verdict {
         Embedding::Embedded => "Embedded".to_owned(),
         Embedding::Refused(EngineRefusal::Budget { stop, a, b }) => {
             let stop = match stop {
@@ -111,39 +117,37 @@ fn asked<T: geom_core::Decide + topo::AtRestPolicy>(body: &AtRestBody<T>, tol: T
     }
 }
 
-/// Each slab at each pose, then mirrored, its verdict, at `T`.
-fn verdicts<T: geom_core::Decide + topo::AtRestPolicy>(
-    scalar: &str,
-    point: impl Fn(Point3<f64>) -> Point3<T> + Copy,
-    tol: Tol,
-) -> Vec<String> {
-    let mut out = Vec::new();
-    for fh in SLABS {
-        for pose in poses() {
-            let body = slab(fh, &pose, point, tol);
+/// Each slab at each pose, then mirrored, its verdict, at `$t`.
+macro_rules! verdicts {
+    ($t:ty, $scalar:expr, $point:expr, $tol:expr) => {{
+        let tol: Tol = $tol;
+        let mut out = Vec::new();
+        for fh in SLABS {
+            for pose in poses() {
+                let body: AtRestBody<$t> = slab!($t, fh, &pose, $point, tol);
+                out.push(format!(
+                    "{fh:?} {}, at {}: {}",
+                    pose.label,
+                    $scalar,
+                    asked!(&body, tol)
+                ));
+            }
+            let built: AtRestBody<$t> = slab!($t, fh, &poses()[0], $point, tol);
+            let o = $point(Point3::new(0.1, -0.2, 0.3));
+            let n = $point(Point3::new(1.0, 2.0, 3.0));
+            let reflection =
+                Reflection::across(o, Vec3::new(n.x, n.y, n.z), tol).expect("a mirror");
+            let mirrored = built
+                .mirrored(&reflection, tol)
+                .expect("a mirror keeps it finished");
             out.push(format!(
-                "{fh:?} {}, at {scalar}: {}",
-                pose.label,
-                asked(&body, tol)
+                "{fh:?} mirrored across a generic plane, at {}: {}",
+                $scalar,
+                asked!(&mirrored, tol)
             ));
         }
-        let built = slab(fh, &poses()[0], point, tol);
-        let v = |x: f64, y: f64, z: f64| {
-            let p = point(Point3::new(x, y, z));
-            Vec3::new(p.x, p.y, p.z)
-        };
-        let reflection =
-            Reflection::across(point(Point3::new(0.1, -0.2, 0.3)), v(1.0, 2.0, 3.0), tol)
-                .expect("a mirror");
-        let mirrored = built
-            .mirrored(&reflection, tol)
-            .expect("a mirror keeps it finished");
-        out.push(format!(
-            "{fh:?} mirrored across a generic plane, at {scalar}: {}",
-            asked(&mirrored, tol)
-        ));
-    }
-    out
+        out
+    }};
 }
 
 /// **A thin slab whose end faces are no wider than the band is
@@ -155,17 +159,16 @@ fn verdicts<T: geom_core::Decide + topo::AtRestPolicy>(
 #[test]
 fn a_thin_slabs_end_faces_are_read_whole_in_every_pose() {
     let tol = Tol::witness();
-    let mut got = verdicts("f64", |p| p, tol);
-    got.extend(verdicts(
+    let mut got = verdicts!(f64, "f64", |p: Point3<f64>| p, tol);
+    got.extend(verdicts!(
+        Interval,
         "Interval",
-        |p| {
-            Point3::new(
-                Interval::from_f64(p.x),
-                Interval::from_f64(p.y),
-                Interval::from_f64(p.z),
-            )
-        },
-        tol,
+        |p: Point3<f64>| Point3::new(
+            Interval::from_f64(p.x),
+            Interval::from_f64(p.y),
+            Interval::from_f64(p.z),
+        ),
+        tol
     ));
     let moved: Vec<&String> = got.iter().filter(|v| !v.ends_with(": Embedded")).collect();
     assert!(moved.is_empty(), "every slab is embedded: {moved:#?}");
