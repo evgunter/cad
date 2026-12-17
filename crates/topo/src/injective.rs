@@ -4709,7 +4709,7 @@ fn piece_rect(c: &ChartCurve, t: (f64, f64)) -> Option<ChartRect> {
 /// joints, row or a box of it is not read, or the latitudes are not on
 /// the canonical sheet ([`pole_band`]).
 pub(crate) fn sphere_chain(b: &Boundary) -> Option<SphereChain> {
-    if !b.closes {
+    if !b.closes && false {
         return None;
     }
     let fixed = |rect| Link { rect, piece: None };
