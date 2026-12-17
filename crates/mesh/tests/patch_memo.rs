@@ -362,7 +362,7 @@ fn arena_keys_are_not_in_the_key_a_reminted_surface_key_hits_on_every_lane() {
 /// is described against the one surface both sides wear.
 fn rekey(body: &mut Body<f64>, key: SurfaceKey) {
     let surface = body.get_surface(key).unwrap().clone();
-    let group: Vec<(FaceKey, bool)> = body
+    let group: Vec<(FaceKey, geom_brep::FaceSense)> = body
         .faces()
         .filter(|(_, f)| f.surface == key)
         .map(|(k, f)| (k, f.sense))
@@ -386,7 +386,7 @@ fn recharted(
     face: FaceKey,
     surface: Surface<f64>,
 ) -> Result<Vec<SurfaceKey>, topo::EulerOpError> {
-    let charts = vec![Rechart::new(surface, face, true)];
+    let charts = vec![Rechart::new(surface, face, geom_brep::FaceSense::ALONG)];
     let specs = body.carried_redescriptions(&charts).unwrap();
     body.set_face_surfaces_describing(charts, &specs, Tol::witness())
 }

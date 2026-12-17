@@ -1589,7 +1589,12 @@ mod tests {
         let alpha = 30.0_f64.to_radians();
         let (mut body, face) = cone_wall(alpha, 0.0, 1.0, 0.5, 1.0);
         let band = Band::linear(Tol::witness()).unwrap();
-        crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, Tol::witness());
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            face,
+            geom_brep::FaceSense::ALONG,
+            Tol::witness(),
+        );
         let at = |u: f64, z: f64, off: f64| {
             let rho = z.abs() * alpha.tan() + off;
             Point3::new(rho * u.cos(), rho * u.sin(), z)

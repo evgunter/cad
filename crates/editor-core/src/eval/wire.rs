@@ -2601,6 +2601,8 @@ fn wire_hollow_tube<T: Decide + topo::AtRestPolicy>(
 ///
 /// Exhaustive over [`verbs::VerbError`] with no wildcard arm, so a new
 /// refusal shape breaks here.
+// sole-bounds: payload — lowers a verb's refusal into the scalar-free document vocabulary; its only
+// bracket reads are the shell fold's below
 fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeErrorKind {
     match refusal {
         // An operand record a door's carry refuses is the node's, whichever

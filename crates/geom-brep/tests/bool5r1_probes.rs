@@ -98,8 +98,13 @@ fn probe_the_arc_rule_is_invariant_under_loop_restatement() {
                 let du = if sense { theta } else { TAU - theta };
                 let kind =
                     format!("theta = {theta:.4}, {name}, forward = {fwd:?}, sense = {sense}");
-                let fc = curved_face(&sphere::<f64>(), edges, sense, band)
-                    .unwrap_or_else(|e| panic!("{kind}: refused: {e:?}"));
+                let fc = curved_face(
+                    &sphere::<f64>(),
+                    edges,
+                    geom_brep::FaceSense::of_same_sense(sense),
+                    band,
+                )
+                .unwrap_or_else(|e| panic!("{kind}: refused: {e:?}"));
                 expect_lune(&kind, fc, du, sense);
             }
         }
@@ -163,7 +168,7 @@ fn probe_tilted_off_origin_wedge_measures_by_the_closed_form() {
                     (start - du, start)
                 };
                 let kind = format!("theta = {theta:.4}, reversed = {reversed}, sense = {sense}");
-                let fc = curved_face(&s, &edges, sense, band)
+                let fc = curved_face(&s, &edges, geom_brep::FaceSense::of_same_sense(sense), band)
                     .unwrap_or_else(|e| panic!("{kind}: refused: {e:?}"));
                 let area = 2.0 * r * r * du;
                 assert!(
@@ -197,9 +202,14 @@ fn probe_a_split_meridian_wedge_measures_the_quarter_lune() {
     a1.carrier_id = Some(CarrierId::minted(7));
     a2.carrier_id = Some(CarrierId::minted(7));
     let b = great(FRAC_PI_2, -H, H, 2, 0);
-    let area = curved_face(&sphere::<f64>(), &[a1, a2, b], true, band)
-        .map(|fc| fc.area)
-        .expect("the quarter lune");
+    let area = curved_face(
+        &sphere::<f64>(),
+        &[a1, a2, b],
+        geom_brep::FaceSense::ALONG,
+        band,
+    )
+    .map(|fc| fc.area)
+    .expect("the quarter lune");
     let exact = 2.0 * RS * RS * FRAC_PI_2;
     assert!((area - exact).abs() / exact < 1e-12, "{area} vs {exact}");
 }
@@ -219,7 +229,7 @@ fn probe_two_full_circle_meridians_are_the_non_simple_residual() {
         great(0.0, -H, 3.0 * H, 0, 1),
         great(FRAC_PI_2, 3.0 * H, -H, 1, 0),
     ];
-    let area = curved_face(&sphere::<f64>(), &edges, true, band)
+    let area = curved_face(&sphere::<f64>(), &edges, geom_brep::FaceSense::ALONG, band)
         .map(|fc| fc.area)
         .expect("the non-simple loop is answered");
     let hemisphere = 2.0 * core::f64::consts::PI * RS * RS;
@@ -227,7 +237,13 @@ fn probe_two_full_circle_meridians_are_the_non_simple_residual() {
     let coplanar: Vec<LoopEdge<f64>> =
         vec![great(0.0, -H, 3.0 * H, 0, 1), great(0.0, 3.0 * H, -H, 1, 0)];
     assert_eq!(
-        curved_face(&sphere::<f64>(), &coplanar, true, band).map(|_| ()),
+        curved_face(
+            &sphere::<f64>(),
+            &coplanar,
+            geom_brep::FaceSense::ALONG,
+            band
+        )
+        .map(|_| ()),
         Err(PropsError::SphereLoop {
             what: "props_sphere_loop_cusp"
         })
@@ -246,7 +262,8 @@ fn ladder<T: Real + geom_core::Decide>(label: &str) -> Vec<(f64, Result<T, Props
     for k in [0.0, 0.5, 1.0, 2.0, 5.0, 9.99, 10.0, 10.01, 20.0] {
         let delta = k * zero_over_r;
         let edges: Vec<LoopEdge<T>> = vec![great(0.0, H, -H, 0, 1), great(delta, -H, H, 1, 0)];
-        let got = curved_face(&sphere::<T>(), &edges, true, band).map(|fc| fc.area);
+        let got = curved_face(&sphere::<T>(), &edges, geom_brep::FaceSense::ALONG, band)
+            .map(|fc| fc.area);
         println!(
             "[bool5r1 {label}] eps = {:e}, k = {k}: delta = {delta:e}, area = {got:?}",
             eps()

@@ -4080,7 +4080,13 @@ pub(crate) fn chart_island_winding<T: geom_brep::ScalarLanes>(
         Margin::over_lever(area * radius * T::from_f64(2.0), length),
         band,
     );
-    Ok(wound.map(|d| if sense { d.sign } else { d.sign.flip() }))
+    Ok(wound.map(|d| {
+        if sense.same_sense() {
+            d.sign
+        } else {
+            d.sign.flip()
+        }
+    }))
 }
 
 /// One edge of a ring-lane island's run, as [`chart_island_winding`]
@@ -4390,7 +4396,7 @@ pub(crate) struct IslandReading<T: Real> {
     carrier: Carrier<T>,
     arcs: Vec<LoopArc<T>>,
     q: Point3<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     travel: Vec3<T>,
 }
 
@@ -4660,7 +4666,7 @@ impl<T: Decide> IslandReading<T> {
     where
         T: geom_brep::ScalarLanes,
     {
-        let lean = path.lean(&self.surface, (self.sense, self.travel), band)?;
+        let lean = path.lean(&self.surface, (self.sense.same_sense(), self.travel), band)?;
         if lean == Sign::Zero {
             return Ok(None);
         }
@@ -6630,7 +6636,7 @@ mod tests {
         let p1 = at(0.0);
         let p2 = at(core::f64::consts::FRAC_PI_2);
         let mut body = crate::Body::<f64>::new();
-        let seed = body.mvfs(p1, true).unwrap();
+        let seed = body.mvfs(p1, geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             crate::construction::FaceSurface::New {
@@ -6638,7 +6644,7 @@ mod tests {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -6675,7 +6681,9 @@ mod tests {
         );
         // The seed solid first: `mvfs` asserts tier-1 validity, and a
         // surface nothing references yet is an orphan.
-        let seed = body.mvfs(carrier.eval(t0), true).unwrap();
+        let seed = body
+            .mvfs(carrier.eval(t0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let cyl = body.add_surface(geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -6722,7 +6730,7 @@ mod tests {
         let normal = UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "stored-origin row", band).unwrap();
         for along in [1000.0, -1000.0] {
             let mut body = crate::Body::<f64>::new();
-            let seed = body.mvfs(base, true).unwrap();
+            let seed = body.mvfs(base, geom_brep::FaceSense::ALONG).unwrap();
             body.set_face_surface(
                 seed.face,
                 crate::construction::FaceSurface::New {
@@ -6734,7 +6742,7 @@ mod tests {
                         ),
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -6782,7 +6790,7 @@ mod tests {
         let base = Point3::new(1.0, 0.0, 0.0);
         for h in [0.5, 0.2] {
             let mut body = crate::Body::<f64>::new();
-            let seed = body.mvfs(base, true).unwrap();
+            let seed = body.mvfs(base, geom_brep::FaceSense::ALONG).unwrap();
             body.set_face_surface(
                 seed.face,
                 crate::construction::FaceSurface::New {
@@ -6790,7 +6798,7 @@ mod tests {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -6848,7 +6856,7 @@ mod tests {
         let band = geom_core::Band::linear(Tol::witness()).expect("a linear band");
         let base = Point3::new(1.0, 0.0, 0.0);
         let mut body = crate::Body::<f64>::new();
-        let seed = body.mvfs(base, true).unwrap();
+        let seed = body.mvfs(base, geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             crate::construction::FaceSurface::New {
@@ -6856,7 +6864,7 @@ mod tests {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -6959,7 +6967,7 @@ mod tests {
         for r in [1000.0, 1.0] {
             let base = Point3::new(r, 0.0, 0.0);
             let mut body = crate::Body::<f64>::new();
-            let seed = body.mvfs(base, true).unwrap();
+            let seed = body.mvfs(base, geom_brep::FaceSense::ALONG).unwrap();
             body.set_face_surface(
                 seed.face,
                 crate::construction::FaceSurface::New {
@@ -6967,7 +6975,7 @@ mod tests {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                         radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -7166,7 +7174,7 @@ mod tests {
         );
         let base = carrier.eval(0.0);
         let mut body = crate::Body::<f64>::new();
-        let seed = body.mvfs(base, true).unwrap();
+        let seed = body.mvfs(base, geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             crate::construction::FaceSurface::New {
@@ -7174,7 +7182,7 @@ mod tests {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -7246,7 +7254,7 @@ mod tests {
         let r = e / (2.0 * c);
         let base = Point3::new(r, 0.0, 0.0);
         let mut body = crate::Body::<f64>::new();
-        let seed = body.mvfs(base, true).unwrap();
+        let seed = body.mvfs(base, geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             crate::construction::FaceSurface::New {
@@ -7254,7 +7262,7 @@ mod tests {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                     radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -7874,7 +7882,12 @@ mod pending_ring_tests {
             (0.0, 1.0),
             tol(),
         );
-        crate::test_support_fixtures::set_sheet_sense(&mut body, sheet, true, tol());
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            sheet,
+            geom_brep::FaceSense::ALONG,
+            tol(),
+        );
         // The rings are held by a second face, as a ring being re-homed is
         // held by the face being divided, not by the new face it is read in.
         let holder = crate::test_support_fixtures::cyl_wall_sheet(

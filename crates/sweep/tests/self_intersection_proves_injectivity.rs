@@ -3613,7 +3613,7 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
             tol(),
         );
         topo::mint_pcurves(&mut body, tol()).unwrap();
-        set_sheet_sense(&mut body, wall, true, tol());
+        set_sheet_sense(&mut body, wall, geom_brep::FaceSense::ALONG, tol());
 
         // The `α` strut, and its half-edge on the wall's twin across it.
         let at = |u: f64, v: f64| frame.at::<T>(u, v);
@@ -3682,7 +3682,7 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, q0, q1, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -4095,7 +4095,7 @@ fn flapped<T: Scalar>(
             EdgeCurveSpec::line_between(a0, a1),
             FaceSurface::New {
                 surface: plane(&[a0, v_at, a1], tol()),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol(),
         )
@@ -4768,7 +4768,7 @@ fn a_flap_through_the_mirrored_rings_wall_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, v_at, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -4943,7 +4943,7 @@ fn a_flap_through_a_wall_at_its_rulings_vertex_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, v_at, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -5542,7 +5542,7 @@ fn a_flap_through_a_pinched_cap_at_its_vertex_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, p, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -11026,7 +11026,7 @@ fn a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, p, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -12239,7 +12239,7 @@ fn a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, p, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )

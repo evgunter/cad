@@ -268,6 +268,10 @@ impl<T: Decide> Along<T> {
     }
 }
 
+// sole-bounds: payload — `metres` reads a searched crossing's reach along its carrier, `arc + zero
+// · lever`, each term at its bracket's upper end, into the f64 a reader moves a band by
+// (`solved::Reach`) and stops; nothing branches on it here. A poisoned term is a NaN, which the
+// storing door refuses (`Unadmitted::Unbounded`) and of which `Reach::bands` makes no band
 impl<T: geom_core::Bounds> Along<T> {
     /// **The reach in metres**, an upper bound read off the scalar's
     /// bracket for a reader that decides against a band moved by it
