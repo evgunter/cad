@@ -8405,6 +8405,10 @@ fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surfa
 /// the axis is. The reference is the coordinate axis least along the
 /// surface's, read on the axis's value channel (a selection of a basis,
 /// no decision), its part normal to the axis formed in the scalar.
+// sole-bounds: selection — limb 2's twin frame takes its reference direction as the coordinate axis
+// least along the surface's axis, compared on the axis's bracket midpoints: a selection of a basis,
+// no decision, and the frame it builds reads only the chart's canonical form, so which axis is
+// chosen moves the frame's rounding, never what the chart is
 pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<T> {
     let Some(stated) = surface.frame() else {
         unreachable!("limb2_twin: a spline chart has no frame")

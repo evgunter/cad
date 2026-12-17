@@ -1927,6 +1927,8 @@ impl<T: Real> Body<T> {
     /// The door [`Construct::attach_joint`](crate::construction::Construct::attach_joint) forwards to;
     /// documented there.
     // pcurve-posture: Neither — writes ONE joint element the caller chose; tier 3 re-decides it
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve joint element; coherence is
+    // tier 3's
     pub(crate) fn attach_joint(
         &mut self,
         half_edge: HalfEdgeKey,
@@ -1939,6 +1941,8 @@ impl<T: Real> Body<T> {
     /// documented there.
     // pcurve-posture: Neither — writes ONE row the caller chose; every other row is untouched, and
     // certifying this one is the caller's
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve cache; coherence is tier
+    // 3's
     pub(crate) fn attach_pcurve(
         &mut self,
         half_edge: HalfEdgeKey,
@@ -1950,6 +1954,8 @@ impl<T: Real> Body<T> {
     /// The door [`Construct::detach_pcurve`](crate::construction::Construct::detach_pcurve) forwards to;
     /// documented there.
     // pcurve-posture: Neither — drops ONE row the caller chose
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve cache; coherence is tier
+    // 3's
     pub(crate) fn detach_pcurve(&mut self, half_edge: HalfEdgeKey) -> Option<PcurveCache<T>> {
         self.pcurves.remove(half_edge)
     }
@@ -1957,6 +1963,8 @@ impl<T: Real> Body<T> {
     /// The door [`Construct::detach_joint`](crate::construction::Construct::detach_joint) forwards to;
     /// documented there.
     // pcurve-posture: Neither — drops ONE joint element the caller chose
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve joint element; coherence is
+    // tier 3's
     pub(crate) fn detach_joint(&mut self, half_edge: HalfEdgeKey) -> Option<JointElement> {
         self.joints.remove(half_edge)
     }

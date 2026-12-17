@@ -2,7 +2,7 @@
 id: two-torus-faces-across-a-seam-in-the-seamed-fat-torus-are-both-unpresented-at-the-seam
 kind: issue
 title: Two torus faces across a seam edge of the seamed fat torus are both Structural at the seam, so the fat corner bar's seamed spellings refuse once its plane corner is read
-status: open
+status: dispatched
 opened: 2026-12-15
 priority: P2
 cost: M

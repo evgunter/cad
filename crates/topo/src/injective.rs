@@ -252,10 +252,13 @@
 //! carrier (the edge's certified end tolerance, `EdgeCurve::certify`'s
 //! end check) is not read on the edge's own piece: the root is on the
 //! graph, and the corner the partner presents is read where it is. Where
-//! the graph runs on along a next edge, `γ` is not shown continuous at
-//! the vertex, and a corner past it on the run's side is held only to
-//! within the step there, about `|∇ψ|`'s spread times the two edges' end
-//! tolerances as a distance ([`Psi::corner_value`]). No separator reads a corner by membership.
+//! the graph runs on along a next edge, the two edges' carriers meet the
+//! vertex only within their end tolerances, so `γ` steps from one
+//! edge's graph to the other's somewhere between their points there
+//! ([`Junction`]). A corner is read off the root on its own side of both
+//! points, and where its side is not decided off both, by their hull,
+//! which holds `ψ` wherever the step lies ([`Psi::corner_value`]). No
+//! separator reads a corner by membership.
 //!
 //! A plane concedes the band on a shared edge it holds only to the band
 //! ([`Banded`]): a second shared line whose direction's enclosure may
@@ -345,7 +348,9 @@ pub(crate) const SELF_INTERSECTION_DEPARTURE_SIDE: &str = "self_intersection_dep
 /// The funnel site of the graph arm's monotone edges ([`graph_slope`]):
 /// the rate at which the graph's own edge, over its piece, and a run's
 /// other edge, over its reach from the vertex ([`graph_run`]), advance
-/// along the projection's first axis, read for its sign alone.
+/// along the projection's first axis, read for its sign alone; and a
+/// corner's place along that axis against a run's junction's two roots
+/// ([`Psi::corner_value`]), read for its sign alone.
 pub(crate) const SELF_INTERSECTION_GRAPH: &str = "self_intersection_graph";
 /// The funnel site of a planar presentation's reach along its edge:
 /// how far inside the edge's two ends the cell's extent stays, metres.
@@ -17591,8 +17596,9 @@ enum Psi {
     /// circle ([`planes_through`]).
     Carrier(Implicit),
     /// `h(p) − γ(s(p))`: `h = m·p`, `s = t·p`, `γ` the shared edge's
-    /// graph, extended past its piece with slopes in `slope`. Its
-    /// gradient is `m − γ′(s)·t`, `γ′ ∈ slope`, everywhere.
+    /// graph, extended past its piece with slopes in `slope`, and past a
+    /// run's junction the next edge's ([`Junction`]). Its gradient is
+    /// `m − γ′(s)·t`, `γ′ ∈ slope`, wherever `γ` is differentiable.
     Graph {
         m: Vec3<Interval>,
         t: Vec3<Interval>,
@@ -17605,7 +17611,25 @@ enum Psi {
         /// elsewhere ([`graphs_of`]). [`Psi::corner_value`] reads `ψ`
         /// off it.
         root: Point3<Interval>,
+        /// Where the graph runs on along a next edge ([`graph_run`]).
+        run: Option<Junction>,
     },
+}
+
+/// **Where a graph leaves its own edge's graph for the next edge's**
+/// ([`graph_pieces`]): the last root on the edge's piece toward the run
+/// (the carrier at the run's vertex parameter, held to the piece), the
+/// first on the next edge's (its carrier at its own parameter at that
+/// vertex, held to the parameters the running face reaches,
+/// [`graph_run`]), and the sign `s` advances by onto the run. The two
+/// carriers meet the vertex only within their end tolerances, so the
+/// two roots' `s` need not agree: the two graphs may leave a gap between
+/// them or overlap ([`Psi::corner_value`]).
+#[derive(Clone, Copy, Debug)]
+struct Junction {
+    from: Point3<Interval>,
+    onto: Point3<Interval>,
+    onward: f64,
 }
 
 impl Psi {
@@ -17655,8 +17679,10 @@ impl Psi {
     }
 
     /// **`ψ` at a corner box `p`**, where it is read: [`Self::value`]
-    /// under a separator with a closed form; under the graph, read off its
-    /// root `q` as `m·w − (t·w)·slope`, `w = p − q`. Its one reader is
+    /// under a separator with a closed form; under the graph, read off a
+    /// root `q` as `m·w − (t·w)·slope`, `w = p − q`: its root, and across
+    /// a run's junction the next edge's root, or both by their hull
+    /// (below). Its one reader is
     /// [`sign_on`]'s [`Zero::Point`] arm under a separator the engine
     /// built (`on` given), which asks the vertex listed and divides by
     /// `|∇ψ|`. The carrier arm (`on` `None`) reads [`Self::value`], which
@@ -17664,8 +17690,9 @@ impl Psi {
     /// corner with no listing and no gradient.
     ///
     /// **Why that holds `ψ` under the graph, and where.** `ψ` is zero at
-    /// the root. On the edge's own piece and its extension past the piece
-    /// `γ` is one continuous function whose slopes lie in `slope`, so
+    /// the root. On the edge's own piece and its extension past the piece,
+    /// up to a run's junction, `γ` is one continuous function whose slopes
+    /// lie in `slope`, so
     /// where `s` runs from `s(q)` to `s(p)` over them, `γ` moves by
     /// `γ′(ξ)·t·w` for some `γ′` in `slope` (the mean value theorem), and
     /// `ψ(p) = m·w − γ′(ξ)·(t·w)`, which this encloses for every point of
@@ -17673,24 +17700,45 @@ impl Psi {
     /// `|t·w|`: tight about a root near `p`, loose far from one, so the
     /// root is read at the vertex the corner is at ([`graphs_of`]).
     ///
-    /// **Where the graph runs on along a next edge** ([`graph_run`]), `γ`
-    /// past the vertex is that edge's graph, and the two edges' carriers
-    /// meet there only within their end tolerances, so `γ` is not shown
-    /// continuous at `s(V)`. The two graphs' points there differ by some
-    /// `Δ`, `|Δ| ≤ tol_e + tol_o`, so `ψ` may step there by
-    /// `(m − γ′(ξ)·t)·Δ`, at most `sup |∇ψ|·(tol_e + tol_o)`: after the
-    /// division by `|∇ψ|`, a distance slack of about
-    /// `(|∇ψ|_hi / |∇ψ|_lo)·(tol_e + tol_o)`. A corner whose `s` lies past
-    /// `s(V)`, on the run's side, is then held by this reading only to
-    /// within that step, as the membership reading it replaced held it
-    /// (`work/embedchart/the-graph-separators-corner-value-on-a-run-is-not-shown-across-the-junction.md`).
+    /// **Where the graph runs on along a next edge** ([`Junction`]), `γ`
+    /// is the edge's graph up to some `s*` and the next edge's past it,
+    /// `s*` anywhere between the two roots' `s`, `s(from)` and `s(onto)`:
+    /// over a gap between them each graph is extended with slopes in
+    /// `slope`, and over an overlap each is its own graph up to `s*`. On
+    /// its own side of `s*` each is one continuous function through its
+    /// root, so the reading off that root holds `ψ` there. A corner whose
+    /// `s` is decided on the edge's side of both roots is read off `root`
+    /// alone, one decided on the run's side of both off `onto` alone, and
+    /// any other by the hull of the two: whichever side of `s*` its points
+    /// lie on, and wherever `s*` is, one of the two readings holds `ψ`
+    /// there. The hull is wider than either by up to the step at `s*`, so
+    /// a corner it holds is decided zero only where both readings put it
+    /// within ε.
     fn corner_value(&self, p: Point3<Interval>) -> Option<Interval> {
         match *self {
             Self::Graph {
-                m, t, slope, root, ..
+                m,
+                t,
+                slope,
+                root,
+                run,
+                ..
             } => {
-                let w = p - root;
-                Some(m.dot(w) - t.dot(w) * slope)
+                let off = |q: Point3<Interval>| {
+                    let w = p - q;
+                    m.dot(w) - t.dot(w) * slope
+                };
+                let Some(j) = run else {
+                    return Some(off(root));
+                };
+                let onward = |q: Point3<Interval>| {
+                    enclosure_sign_as(t.dot(p - q) * at(j.onward), SELF_INTERSECTION_GRAPH)
+                };
+                Some(match (onward(j.from), onward(j.onto)) {
+                    (Some(Sign::Negative), Some(Sign::Negative)) => off(root),
+                    (Some(Sign::Positive), Some(Sign::Positive)) => off(j.onto),
+                    _ => hull(off(root), off(j.onto)),
+                })
             }
             Self::Linear { .. } | Self::Carrier(_) => self.value(p),
         }
@@ -18589,6 +18637,20 @@ struct RunEnd {
     end: End,
 }
 
+impl RunEnd {
+    /// The sign `s` advances by past the vertex, onto the next edge: `s`
+    /// grows with the graph's own edge's parameter ([`graph_slope`]), so
+    /// it goes on the way that parameter runs out through this end.
+    fn onward(self) -> f64 {
+        -self.end.away()
+    }
+}
+
+/// **`u` held to the parameters `(a, b)`**: the nearest of them.
+fn held_to(u: f64, (a, b): (f64, f64)) -> f64 {
+    u.max(a).min(b)
+}
+
 impl On {
     /// Whether the separator vanishes on every cell `a` lies on; with
     /// `whole`, on the side's whole chart line too.
@@ -18696,7 +18758,8 @@ impl On {
 /// by its value under every separator: zero where it lies at a vertex
 /// the separator lists, or holds to the band, and `ψ`'s value at the
 /// corner as presented, over `|∇ψ|`, is decided zero within ε
-/// ([`is_zero`]); the graph's value is read off its root at that vertex
+/// ([`is_zero`]); the graph's value is read off its root at that vertex,
+/// and across a run's junction off the next edge's root too
 /// ([`Psi::corner_value`]; the module docs, "A corner at a listed
 /// vertex"). A zero side or curve
 /// is zero where it lies on those cells: membership, no value read, and:
@@ -18880,7 +18943,7 @@ fn sign_on(
         Zero::Point(s, t, v) => {
             // The corner as presented, by `ψ`'s value over `|∇ψ|` decided
             // within ε, at a vertex the separator lists; the graph's read
-            // off its root at that vertex (the module docs, "A corner at a
+            // off its roots at that vertex (the module docs, "A corner at a
             // listed vertex").
             let zero = match on {
                 Some(on) => {
@@ -21596,6 +21659,8 @@ fn edge_piece(
 /// carrier's continuation, and `slope` holds its slopes too
 /// ([`graph_run`]); `ψ`'s gradient is `m − γ′(s)·t` with `γ′` in `slope`
 /// wherever `γ` is differentiable, which is all [`sign_on`] reads of it.
+/// A corner at the vertex is read off the edge's root and the next
+/// edge's ([`Junction`]).
 /// Two such sides are one graph only where both run on along one edge
 /// from one end of `e`; `slope` then holds that edge's slopes over both
 /// images. Two that do not answer nothing.
@@ -21735,7 +21800,7 @@ fn graph_pieces<'a>(
     // listed (the nearer of a closed edge's two), so that a corner at
     // `V` is read across no more than its own offset from it; the
     // piece's middle elsewhere. Any parameter in the piece is a root.
-    let held = |u: f64| u.max(piece.0).min(piece.1);
+    let held = |u: f64| held_to(u, piece);
     let root = vertices
         .first()
         .and_then(|&v| {
@@ -21750,6 +21815,22 @@ fn graph_pieces<'a>(
         })
         .map_or(middle, |(u, _)| at(u));
     let root = carrier.eval(root);
+    // Each running face's reach of the next edge: the graph runs on over
+    // both where both run on along it.
+    let runs = match end {
+        None => Vec::new(),
+        Some(end) => [(px, x.boundary), (py, y.boundary)]
+            .into_iter()
+            .filter(|(p, _)| running(p).is_some())
+            .map(|(p, b)| graph_run(piece, b, end, p.whole()))
+            .collect::<Option<Vec<_>>>()?,
+    };
+    // Any running face's root on the next edge is one: each lies on that
+    // edge's graph over the face's reach, whose slopes `slope` hulls with
+    // every other's, so the first is read.
+    let run = end
+        .zip(runs.first())
+        .map(|(end, r)| junction(carrier, piece, end, r));
     let d = arc_deriv(carrier, piece);
     // The graph over `t`: `t` is a choice, not a premise. Whichever it
     // is, the edge's advance along it over the piece is decided here, the
@@ -21759,23 +21840,16 @@ fn graph_pieces<'a>(
         let m = bisector(hx, hy, t)?;
         let (t, m) = (lift(t), lift(m));
         let slope = graph_slope(t.dot(d), m.dot(d))?;
-        let run_of = |p: &Presented<'_>, b: &'a Boundary| {
-            running(p)
-                .zip(end)
-                .map(|(_, end)| graph_run(piece, b, end, p.whole(), (t, m)))
-        };
-        // Each running face's reach of the next edge: the graph runs on
-        // over both where both run on along it.
-        let slope = [run_of(px, x.boundary), run_of(py, y.boundary)]
-            .into_iter()
-            .flatten()
-            .try_fold(slope, |slope, s| Some(hull(slope, s?)))?;
+        let slope = runs
+            .iter()
+            .try_fold(slope, |slope, r| Some(hull(slope, r.slope((t, m))?)))?;
         Some(Psi::Graph {
             m,
             t,
             slope,
             piece,
             root,
+            run,
         })
     };
     // At a run, first `t` square to both faces' leaving directions, so
@@ -21854,28 +21928,28 @@ fn square_to_both(px: &Presented<'_>, py: &Presented<'_>, along: Vec3<f64>) -> O
 /// a direction and certifies nothing, so no tolerance is read from it.
 const SQUARE_TO_BOTH_MIN: f64 = 1e-6;
 
-/// **The graph run on along a corner's other edge** ([`graphs_of`]): the
-/// slopes of `γ` over that edge. `piece` is what the graph holds of its
-/// own edge's carrier, and `end` where it leaves that edge for the
-/// other edge of `b`, a presentation's curved side running on
+/// **The graph run on along a corner's other edge** ([`graphs_of`]):
+/// what of that edge the graph is read over. `piece` is what the graph
+/// holds of its own edge's carrier, and `end` where it leaves that edge
+/// for the other edge of `b`, a presentation's curved side running on
 /// along it over the image `image` of its rectangle.
 ///
-/// - The other edge, over every parameter of it `image` may hold
-///   ([`edge_piece`]), advances along `t` away from the vertex the way
-///   `e` comes to it ([`graph_slope`]): it is a graph over `s` too,
-///   running on from the vertex.
+/// - The other edge is read over every parameter of it `image` may hold
+///   ([`edge_piece`]); its slopes there are [`RunReach::slope`]'s.
 /// - `piece` stops at the vertex's parameter: past it `γ` is the other
 ///   edge's graph, not the carrier's. A side or curve that ends at that
 ///   vertex by key is read to it ([`Along::ending`]) and does not widen
 ///   the piece; a piece any other zero has widened past the vertex
 ///   answers nothing, by however little.
+/// - Its root is the other edge's carrier at its own parameter at the
+///   vertex, held to those parameters: a point of `γ` over them, whose
+///   slopes there `slope` holds ([`Junction`]).
 fn graph_run(
     piece: (f64, f64),
     b: &Boundary,
     end: RunEnd,
     image: Point3<Interval>,
-    (t, m): (Vec3<Interval>, Vec3<Interval>),
-) -> Option<Interval> {
+) -> Option<RunReach> {
     let o = b.edges.iter().find(|r| r.key == end.edge)?;
     let (other, other_span) = o.arc.as_ref()?;
     // Asked as "at or before the vertex", so a parameter that is no
@@ -21895,19 +21969,53 @@ fn graph_run(
         return None;
     }
     let reached = edge_piece(other, *other_span, false, &[image])?;
-    let d = arc_deriv(other, reached);
-    let away = End::of(o, end.vertex)?.away();
-    // `s` grows toward the vertex where it is the graph's edge's end, and
-    // the other edge must carry it on: `γ` is one function of `s`. The
-    // chart reading has the run a graph over a chart axis, not over `t`,
-    // so this is the separator's own premise, as its edge's advance is.
+    let at_vertex = End::of(o, end.vertex)?;
+    let u = at_vertex.pick((other_span.0.lo(), other_span.1.hi()));
     // The direction is `away · onward`: which way the other edge's
     // parameter runs from the vertex, and which way `s` must go on past
     // it (`reached` is increasing, [`edge_piece`]).
-    let onward = -end.end.away();
-    let advance = t.dot(d);
-    let turn = at(away * onward);
-    graph_slope(advance * turn, m.dot(d) * turn)
+    Some(RunReach {
+        d: arc_deriv(other, reached),
+        turn: at(at_vertex.away() * end.onward()),
+        onto: other.eval(at(held_to(u, reached))),
+    })
+}
+
+/// **A run's [`Junction`]**: `from` the graph's own carrier at the run's
+/// vertex parameter held to `piece`, which may stop short of it
+/// ([`graph_run`]); `onto` the next edge's root `r` reads. Where the
+/// graph lists the run's vertex at an open edge's end, `from` is the
+/// graph's root there ([`graph_pieces`]), by the same hold of the same
+/// parameter.
+fn junction(carrier: &Curve3<Interval>, piece: (f64, f64), end: RunEnd, r: &RunReach) -> Junction {
+    Junction {
+        from: carrier.eval(at(held_to(end.at, piece))),
+        onto: r.onto,
+        onward: end.onward(),
+    }
+}
+
+/// **A run's other edge, as [`graph_run`] reads it**: its derivative
+/// over the parameters reached, the turn that orients it along `s`
+/// onward, and its root at the vertex, held to those parameters
+/// ([`Junction::onto`]).
+struct RunReach {
+    d: Vec3<Interval>,
+    turn: Interval,
+    onto: Point3<Interval>,
+}
+
+impl RunReach {
+    /// **`γ`'s slopes over the other edge**, where it advances along `t`
+    /// away from the vertex the way `e` comes to it ([`graph_slope`]): a
+    /// graph over `s` too, running on from the vertex. `s` grows toward
+    /// the vertex where it is the graph's edge's end, and the other edge
+    /// must carry it on: `γ` is one function of `s`. The chart reading
+    /// has the run a graph over a chart axis, not over `t`, so this is
+    /// the separator's own premise, as its edge's advance is.
+    fn slope(&self, (t, m): (Vec3<Interval>, Vec3<Interval>)) -> Option<Interval> {
+        graph_slope(t.dot(self.d) * self.turn, m.dot(self.d) * self.turn)
+    }
 }
 
 /// **A graph's edge's slope over the parameters it is read over, where
@@ -22398,6 +22506,7 @@ mod presentation_rows {
             slope: Interval::from_bounds(0.25, 0.5),
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         let p = origin();
         let along_t = graph.rate(p, Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)));
@@ -28605,6 +28714,7 @@ mod presentation_rows {
             slope: Interval::from_bounds(-0.1 * length, 0.1 * length),
             piece: (0.0, 1.0),
             root,
+            run: None,
         };
         let signed = |psi: &Psi, on: &On| sign_on(psi, Some(on), &quadrant, None, band()).is_some();
         for length in [1e-3, 1.0, 1e3] {
@@ -28643,6 +28753,133 @@ mod presentation_rows {
             sign_on(&graph(1e-3, root), None, &quadrant, None, band()).is_none(),
             "a corner under the graph in the carrier arm"
         );
+    }
+
+    /// **Across a run's junction a corner is read zero only where the
+    /// graph on its side of the junction passes it** ([`sign_on`]'s
+    /// [`Zero::Point`], [`Psi::corner_value`], [`Junction`]): the quadrant
+    /// of `a_corner_point_is_read_zero_by_its_value_off_the_graphs_root`,
+    /// its corner at `s = 0`, under that row's graph over `t = z`, `s`
+    /// growing onto the run, with the junction's two roots placed by
+    /// their offset off the corner along `m`'s unit and their height up
+    /// `t`, in ε (`from` is the root too, but on one leg, where the root
+    /// lies back along the edge's graph). Signed where the corner is on
+    /// the edge's side of both roots and on the edge's graph, or on the
+    /// run's side of both and on the next edge's graph; and between the
+    /// two over a gap where both graphs pass it. Not signed on the run's
+    /// side of both on the edge's graph continued, the next edge's graph
+    /// `2ε`, or a micrometre (at least 100ε), off it: red if the corner is
+    /// read off the edge's root alone, which signs it. Not signed between
+    /// the two,
+    /// over a gap or an overlap, where either graph is `2ε` off it: red
+    /// if a side is decided by one root alone. Red on the first two legs
+    /// if the hull is read wherever the side is decided, or if `s`'s way
+    /// onto the run is turned; on the first, if the edge's side is decided
+    /// against the root rather than `from`.
+    #[test]
+    fn across_a_runs_junction_a_corner_is_read_off_the_graph_on_its_side() {
+        let eps = Tol::witness().eps();
+        let surface = Surface::Plane {
+            frame: geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+        };
+        let quadrant = Presented {
+            surface: &surface,
+            map: Map::Affine {
+                o: [iv0(0.0), iv0(0.0)],
+                a: [iv0(1.0), iv0(0.0)],
+                b: [iv0(0.0), iv0(1.0)],
+            },
+            x: (0.0, 0.02),
+            y: (0.0, 0.02),
+            zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
+            corner: true,
+            cache: Cache::default(),
+        };
+        let on = On {
+            edges: vec![edge(10)],
+            vertices: vec![vertex(1)],
+            ..On::default()
+        };
+        // A root `off` along `m`'s unit and `up` along `t`, in ε.
+        let at_off = |(off, up): (f64, f64)| {
+            let c = off * eps / std::f64::consts::SQRT_2;
+            Point3::new(iv0(c), iv0(c), iv0(up * eps))
+        };
+        let graph =
+            |length: f64, (root, from, onto): ((f64, f64), (f64, f64), (f64, f64))| Psi::Graph {
+                m: Vec3::new(iv0(length), iv0(length), iv0(0.0)),
+                t: Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                slope: Interval::from_bounds(-0.1 * length, 0.1 * length),
+                piece: (0.0, 1.0),
+                root: at_off(root),
+                run: Some(Junction {
+                    from: at_off(from),
+                    onto: at_off(onto),
+                    onward: 1.0,
+                }),
+            };
+        // A micrometre, or 100ε where ε is wider.
+        let far = 1e-6_f64.max(100.0 * eps) / eps;
+        let legs = [
+            (
+                "on the edge's side of both, its root back along its graph",
+                ((0.0, -2.0), (0.0, 3.0), (2.0, 5.0)),
+                true,
+            ),
+            (
+                "on the edge's side of both, on its graph",
+                ((0.0, 3.0), (0.0, 3.0), (2.0, 5.0)),
+                true,
+            ),
+            (
+                "on the run's side of both, on the next graph",
+                ((2.0, -5.0), (2.0, -5.0), (0.0, -3.0)),
+                true,
+            ),
+            (
+                "on the run's side of both, on the edge's graph",
+                ((0.0, -5.0), (0.0, -5.0), (2.0, -3.0)),
+                false,
+            ),
+            (
+                "on the run's side, the next graph a micrometre off",
+                ((0.0, -5.0), (0.0, -5.0), (far, -3.0)),
+                false,
+            ),
+            (
+                "between, over a gap, on both graphs",
+                ((0.0, -3.0), (0.0, -3.0), (0.0, 3.0)),
+                true,
+            ),
+            (
+                "between, over a gap, on the edge's graph",
+                ((0.0, -3.0), (0.0, -3.0), (2.0, 3.0)),
+                false,
+            ),
+            (
+                "between, over an overlap, on the edge's graph",
+                ((0.0, 3.0), (0.0, 3.0), (2.0, -3.0)),
+                false,
+            ),
+            (
+                "between, over an overlap, on the next graph",
+                ((2.0, 3.0), (2.0, 3.0), (0.0, -3.0)),
+                false,
+            ),
+        ];
+        for length in [1e-3, 1.0, 1e3] {
+            for &(what, roots, zero) in &legs {
+                assert_eq!(
+                    sign_on(&graph(length, roots), Some(&on), &quadrant, None, band()).is_some(),
+                    zero,
+                    "the corner {what}: root, from, onto {roots:?}, m {length} long"
+                );
+            }
+        }
     }
 
     /// **A corner past straight is never parted from a coplanar partner
@@ -36526,6 +36763,7 @@ mod presentation_rows {
             slope: iv0(0.0),
             piece: (-1.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         let on = On {
             edges: vec![edge(10)],
@@ -37695,6 +37933,142 @@ mod presentation_rows {
             "the disc and the outside meet along both halves, and each is stuck \
              at the vertex they share alone: {got:?}"
         );
+    }
+
+    /// **A run's junction is read off the two carriers' points at the
+    /// vertex** ([`graph_pieces`], [`Junction`]): the straight angle of
+    /// `a_straight_angle_of_two_conics_…`, its circle shrunk `δ` and its
+    /// half-ellipse moved `δ` along `+x`, or the other way, so the two
+    /// carriers meet vertex 1 `2δ` apart across their common tangent, at
+    /// `δ = 0.45ε`. At `0.55ε`, `1.1ε` apart, the disc is not presented
+    /// at the vertex as a run (the bound the P2 row
+    /// `the-graphs-side-readings-across-a-runs-junction-read-psi-continuous`
+    /// cites). The junction's roots are the circle's point at the vertex and the
+    /// ellipse's, and `s` grows onto the ellipse: red if `s`'s way onto
+    /// the run is turned. The quadrant off the disc, its corner presented
+    /// at vertex 1, is parted with its corner on the circle `4ε` before
+    /// the vertex, on the ellipse `4ε` past it, at the circle's end, and
+    /// on the circle's tangent `4ε` past the vertex: the last two read by
+    /// the hull of both roots, or off the ellipse's, `2δ` from the
+    /// circle's, which is within ε.
+    #[test]
+    fn a_runs_junction_is_read_off_the_two_carriers_points_at_the_vertex() {
+        let eps = Tol::witness().eps();
+        let s = floor();
+        let local = both_arcs();
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let axis = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let off = |x: f64, y: f64| Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(iv0(x), iv0(y), iv0(0.0)),
+                axis(1.0, 0.0, 0.0),
+                axis(0.0, 0.6, 0.8),
+            ),
+        };
+        // The circle shrunk `d` and the half-ellipse moved `d` along `+x`.
+        let disc_at = |d: f64| {
+            let flat = Curve3::ellipse(
+                Point3::new(iv0(d), iv0(0.0), iv0(0.0)),
+                axis(0.0, 0.0, -1.0),
+                geom_core::Size::fixture(iv0(1.0)),
+                geom_core::Size::fixture(iv0(0.5)),
+                axis(1.0, 0.0, 0.0),
+            )
+            .expect("the half-ellipse");
+            let mut disc = halves(true, 11, Some((flat, core::f64::consts::PI)));
+            let upper = disc.edges[0].arc.as_mut().expect("the upper arc");
+            upper.0 = Curve3::circle(
+                origin(),
+                axis(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(iv0(1.0 - d)),
+                axis(1.0, 0.0, 0.0),
+            );
+            disc.with_runs()
+        };
+        for k in [0.55, -0.55] {
+            let disc = disc_at(k * eps);
+            assert!(
+                !matches!(
+                    at_the_vertex_alone(&s, &disc, &local),
+                    Ok(Presentation::Of(_))
+                ),
+                "the carriers {}ε apart at the vertex: no run presented",
+                2.0 * k
+            );
+        }
+        for k in [0.45, -0.45] {
+            let d = k * eps;
+            let corners = [
+                ("on the circle before the vertex", (1.0 - d, 4.0 * eps)),
+                ("on the ellipse past the vertex", (1.0 + d, -4.0 * eps)),
+                ("at the circle's end", (1.0 - d, 0.0)),
+                (
+                    "on the circle's tangent past the vertex",
+                    (1.0 - d, -4.0 * eps),
+                ),
+            ];
+            let surfaces: Vec<_> = corners.iter().map(|&(_, (x, y))| off(x, y)).collect();
+            let quadrant = |surface| Presented {
+                surface,
+                map: Map::Affine {
+                    o: [iv0(0.0), iv0(0.0)],
+                    a: [iv0(1.0), iv0(0.0)],
+                    b: [iv0(0.0), iv0(1.0)],
+                },
+                x: (0.0, 0.02),
+                y: (0.0, 0.02),
+                zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
+                corner: true,
+                cache: Cache::default(),
+            };
+            let disc = disc_at(d);
+            let x = piece_on(&s, &disc, &local, 1);
+            let Ok(Presentation::Of(p)) = at_the_vertex_alone(&s, &disc, &local) else {
+                panic!("the disc is presented about (1, 0) at δ = {d:e}");
+            };
+            let (psi, on) = graph_of(&x, &x, &near, &p, &quadrant(&surfaces[0]))
+                .expect("a graph at the vertex");
+            let Psi::Graph {
+                t, run: Some(j), ..
+            } = psi
+            else {
+                panic!("the graph runs on along the ellipse at δ = {d:e}: {psi:?}");
+            };
+            assert_eq!(on.run.map(|r| r.edge), Some(edge(11)), "the run's edge");
+            let near_to = |q: Point3<Interval>, x: f64| {
+                let q = pmid(q);
+                (q.x - x).abs() < 1e-12 && q.y.abs() < 1e-12
+            };
+            assert!(
+                near_to(j.from, 1.0 - d) && near_to(j.onto, 1.0 + d),
+                "the roots are the circle's end and the ellipse's at δ = {d:e}: {j:?}"
+            );
+            let onward = |y: f64| (t.dot(axis(0.0, y, 0.0)) * at(j.onward)).lo() > 0.0;
+            assert!(
+                onward(-1.0) && !onward(1.0),
+                "s grows onto the ellipse, down from the vertex: {t:?}, {}",
+                j.onward
+            );
+            for ((what, at_xy), surface) in corners.iter().zip(&surfaces) {
+                let q = quadrant(surface);
+                let parted = graph_of(&x, &x, &near, &p, &q).is_some_and(|(psi, on)| {
+                    match (
+                        signed(&psi, Some(&on), &p, Some(&q), arm(1.0), band()),
+                        signed(&psi, Some(&on), &q, Some(&p), arm(1.0), band()),
+                    ) {
+                        (Some(a), Some(b)) => a == flip(b),
+                        _ => false,
+                    }
+                });
+                assert!(
+                    parted,
+                    "the quadrant with its corner {what}, at {at_xy:?}, δ = {d:e}"
+                );
+            }
+        }
     }
 
     /// **A run through a vertex alone is read off two conics under a
@@ -45995,6 +46369,7 @@ mod presentation_rows {
             slope: iv0(0.0),
             piece,
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         let one = on(vec![rim], false);
         assert!(
@@ -46071,6 +46446,7 @@ mod presentation_rows {
             slope: iv0(0.0),
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         assert_eq!(
             signed(&plane, Some(&on), &p, Some(&exact), arm(1.0), band()),
@@ -48585,6 +48961,7 @@ mod presentation_rows {
             slope: iv0(0.0),
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         assert!(wall_side(2.0).psi(&graph).is_none(), "no graph separator");
     }
@@ -50678,6 +51055,7 @@ mod presentation_rows {
                 slope: iv0(0.0),
                 piece,
                 root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+                run: None,
             },
             On {
                 edges: vec![edge(10)],
@@ -51214,6 +51592,7 @@ mod presentation_rows {
             slope: iv0(0.0),
             piece,
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         let on = On {
             edges: vec![edge(1)],
@@ -52432,18 +52811,15 @@ mod presentation_rows {
         let piece = (a, a + 0.02);
         let m = Vec3::new(0.0, 0.0, 1.0);
         assert!(
-            graph_run(piece, &b, end, p.whole(), (lift(tangent), lift(m))).is_none(),
+            graph_run(piece, &b, end, p.whole())
+                .and_then(|r| r.slope((lift(tangent), lift(m))))
+                .is_none(),
             "along the arc's tangent the line comes back: two-valued over s"
         );
         assert!(
-            graph_run(
-                piece,
-                &b,
-                end,
-                p.whole(),
-                (lift(Vec3::new(-1.0, 0.0, 0.0)), lift(m))
-            )
-            .is_some(),
+            graph_run(piece, &b, end, p.whole())
+                .and_then(|r| r.slope((lift(Vec3::new(-1.0, 0.0, 0.0)), lift(m))))
+                .is_some(),
             "along −u it runs on"
         );
     }
@@ -52920,7 +53296,7 @@ mod presentation_rows {
                 iv0(0.0),
             );
             let (t, m) = (Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)), x);
-            graph_run((0.98, 1.0), &b, end, image, (t, m))
+            graph_run((0.98, 1.0), &b, end, image).and_then(|r| r.slope((t, m)))
         };
         assert!(
             run(arc(z, (0.0, quarter), [1, 2])).is_some(),
@@ -52934,6 +53310,59 @@ mod presentation_rows {
             run(arc(z, (-quarter, 0.0), [2, 1])).is_none(),
             "down the circle, back along the line"
         );
+    }
+
+    /// **A run's two roots are held to what the graph reads of each edge**
+    /// ([`graph_run`], [`junction`]): the unit circle's arc up from vertex
+    /// 1 at `(1, 0)`, run on along from a graph whose piece stops at that
+    /// vertex's parameter, by a face whose image holds the arc only
+    /// between `0.2` and `0.3` rad, so that the parameters it reaches stop
+    /// short of the vertex. The next edge's root is the arc's point at the
+    /// first of them, inside the image, not its point at the vertex,
+    /// outside the reach whose slopes `slope` holds: red if the root is
+    /// not held to the reach. The junction's own root, on a graph's
+    /// carrier whose piece stops at `0.9` short of the vertex's parameter
+    /// `1`, is the carrier's point at `0.9`: red if it is not held to the
+    /// piece, which reads a point past where `γ` is the carrier's.
+    #[test]
+    fn a_runs_roots_are_held_to_what_the_graph_reads_of_each_edge() {
+        let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let circle = || Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), x);
+        let b = Boundary {
+            edges: vec![Rim {
+                stated: None,
+                key: edge(10),
+                arc: Some((circle(), (iv0(0.0), iv0(core::f64::consts::FRAC_PI_2)))),
+                ends: [vertex(1), vertex(2)],
+                uses: Vec::new(),
+            }],
+            ..Boundary::default()
+        };
+        let end = RunEnd {
+            edge: edge(10),
+            vertex: vertex(1),
+            at: 1.0,
+            end: End::Finish,
+        };
+        let image = Point3::new(
+            Interval::from_bounds(0.3f64.cos(), 0.2f64.cos()),
+            Interval::from_bounds(0.2f64.sin(), 0.3f64.sin()),
+            iv0(0.0),
+        );
+        let r = graph_run((0.5, 1.0), &b, end, image).expect("the arc reached");
+        let onto = pmid(r.onto);
+        assert!(
+            (onto.x - 0.2f64.cos()).abs() < 0.02 && (onto.y - 0.2f64.sin()).abs() < 0.02,
+            "the next edge's root at the reach's first parameter: {onto:?}"
+        );
+        let j = junction(&circle(), (0.5, 0.9), end, &r);
+        let from = pmid(j.from);
+        assert!(
+            (from.x - 0.9f64.cos()).abs() < 1e-12 && (from.y - 0.9f64.sin()).abs() < 1e-12,
+            "the graph's root on its piece's end, short of the vertex: {from:?}"
+        );
+        assert!(j.onward > 0.0, "s grows past the edge's end: {}", j.onward);
     }
 
     /// **A run's other edge is no graph where it turns back or leaves
@@ -52971,7 +53400,7 @@ mod presentation_rows {
                 at: 1.0,
                 end: End::Finish,
             };
-            graph_run((0.98, 1.0), &b, end, image, (yd, xd))
+            graph_run((0.98, 1.0), &b, end, image).and_then(|r| r.slope((yd, xd)))
         };
         let bx = |x: (f64, f64), y: (f64, f64)| {
             Point3::new(
@@ -55430,6 +55859,7 @@ mod rate_rows {
                 slope: Interval::from_bounds(s0, s1),
                 piece: (0.0, 1.0),
                 root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+                run: None,
             };
             let rate = psi.rate(pt(o()), v.map(iv0));
             for k in 0..=4 {
@@ -55555,6 +55985,7 @@ mod rate_rows {
             slope,
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         let w = |x: Interval| x.hi() - x.lo();
         let rate = psi.rate(pt(o()), v);
@@ -55618,6 +56049,7 @@ mod rate_rows {
             slope,
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         let per_component = (square - t * slope).norm();
         let norm = graph(square).gradient_norm();
@@ -55663,6 +56095,7 @@ mod rate_rows {
             slope,
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         }
         .gradient_norm();
         for i in 0..=20 {
@@ -59239,6 +59672,7 @@ mod margin_reach_rows {
             slope: Interval::from_bounds(0.0, 1.0),
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         let worth = graph.lipschitz().expect("a certified slope");
         assert!(

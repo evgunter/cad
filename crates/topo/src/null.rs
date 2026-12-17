@@ -298,6 +298,8 @@ impl<T: Real> Body<T> {
     /// The door [`Construct::set_null_face_pair`](crate::construction::Construct::set_null_face_pair) forwards to;
     /// documented there.
     // pcurve-posture: Neither — null-face annotation
+    // tier1: survives — writes fields tier 1 does not constrain: null-face annotation; tier 2 bans
+    // it at rest, tier 1 does not see it
     pub(crate) fn set_null_face_pair(
         &mut self,
         face: FaceKey,
@@ -324,6 +326,7 @@ impl<T: Real> Body<T> {
     /// The door [`Construct::clear_null_face_pair`](crate::construction::Construct::clear_null_face_pair) forwards to;
     /// documented there.
     // pcurve-posture: Neither — removes that annotation
+    // tier1: survives — writes fields tier 1 does not constrain: removes that annotation
     pub(crate) fn clear_null_face_pair(&mut self, face: FaceKey) -> Option<NullFacePair> {
         self.null_faces.remove(face)
     }

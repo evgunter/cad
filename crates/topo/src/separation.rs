@@ -235,6 +235,9 @@ fn all_out<T: Decide + AtRestPolicy>(
 }
 
 /// Whether `p`'s box misses `hull`.
+// sole-bounds: payload — a point's bracket becomes an f64 `Aabb` through `Aabb::from_points` and is
+// tested against the f64 hull of the prototype's padded face boxes; the endpoints stop in that box,
+// as the `bvh` constructor's do
 fn misses<T: Bounds>(hull: &Aabb, p: Point3<T>) -> bool {
     Aabb::from_points([p]).is_some_and(|at| !hull.overlaps(&at))
 }
