@@ -1,14 +1,14 @@
-//! **The shell checks its cavity embedded at certifying scalars**
-//! (`topo::shell`'s module docs): at `Interval` and `Sym` over it, the
-//! moved clone is asked the verdict door's question
-//! (`topo::clearance::embedded`) before it is inserted. At `f64` the
-//! shell does not ask yet, and the rows that will pin it there wait on
-//! `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
+//! **The shell checks its cavity embedded at every scalar that shells**
+//! (`topo::shell`'s module docs): at `f64`, `Interval` and `Sym` over it,
+//! the moved clone is asked the verdict door's question
+//! (`topo::clearance::embedded`) before it is inserted.
 //!
 //! - a vessel holding a coaxial void whose dilation reaches past the
-//!   eroded wall refuses `CavityCrosses` at `Interval` and at
+//!   eroded wall refuses `CavityCrosses` at `f64`, at `Interval` and at
 //!   `Sym<Interval>`, the witness on the vessel's wall and the void's
 //!   cap, on the same pair of operand faces at each;
+//! - the planar dumbbell's curved twin refuses `CavityCrosses` at `f64`,
+//!   the witness on the neck's two arc walls;
 //! - the tube and the vessel shell Ok at `Interval`, and the vessel at
 //!   `Sym<Interval>`, with nothing refused, and the build logs none of
 //!   the cavity sweep's cell readings: the engine keeps them out of the
@@ -199,8 +199,9 @@ fn coaxial_crossing<T: topo::AtRestPolicy + Decide>(
 }
 
 /// **A void dilated through a curved cavity wall refuses with a
-/// witness** at `Interval`, and the certifying `Sym` rebuild refuses on
-/// the same pair of operand faces.
+/// witness** at `Interval`, and the certifying `Sym` rebuild and the
+/// `f64` build refuse on the same pair of operand faces. Red at `f64` if
+/// the shell skips its cavity there: the cavity is then inserted.
 #[test]
 fn a_void_dilated_through_the_curved_wall_refuses_with_a_witness() {
     let operand: Body<Interval> = vessel_with_void();
@@ -210,6 +211,12 @@ fn a_void_dilated_through_the_curved_wall_refuses_with_a_witness() {
     assert_eq!(
         at_sym, at_interval,
         "the Sym rebuild's witness is on the Interval rebuild's faces"
+    );
+    let float: Body<f64> = vessel_with_void();
+    let at_f64 = coaxial_crossing("at f64", &float, shell(float.clone(), 0.1));
+    assert_eq!(
+        at_f64, at_interval,
+        "the f64 build's witness is on the Interval rebuild's faces"
     );
 }
 
@@ -311,6 +318,23 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
             other.map(|_| ())
         ),
     }
+}
+
+/// **The planar dumbbell's curved twin refuses `CavityCrosses` at
+/// `f64`**: the neck (0.2 at `x = 2.5`, two walls of 0.15) erodes its two
+/// arc walls into each other, and the cavity's question finds them
+/// coincident. Red if the shell skips its cavity at `f64`: the cavity is
+/// then inserted.
+#[test]
+fn the_curved_dumbbell_refuses_its_neck_at_f64() {
+    let operand: Body<f64> = dumbbell(-0.2);
+    let (face, other, stations, distance) = crossing("at f64", shell(operand.clone(), 0.15));
+    assert!(
+        is_cylinder(&operand, face) && is_cylinder(&operand, other) && face != other,
+        "the witness is the neck's two arc walls: {face:?} {other:?}"
+    );
+    println!("[dumbbell f64] stations {stations:?} distance {distance:e}");
+    assert!(distance <= 1e-6, "the witness pair coincides: {distance}");
 }
 
 /// **The box with a cylindrical void refuses at both scalars before

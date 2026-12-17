@@ -1958,11 +1958,11 @@ Flagged, NOT fixed here (dispositions):
     counts (`SymCounts`) still count the in-scope decisions, and they
     reach a drive verdict's `content_key` through its serialized
     receipt. The readings' K samples keep their names. The shell's cavity
-    gate does not ask at `Probe` yet (`CavityGate`), so no K population
-    moves here; once `the-f64-cavity-gate-refuses-thirty-two-valid-shells`
-    switches it on, its samples enter the K population, and a k-lint row
-    that fires on them is a finding to re-derive per the K-REPORT
-    runbook, not a reason to log them.
+    gate asks at every scalar that shells, `Probe` included
+    (`the-f64-cavity-gate-refuses-thirty-two-valid-shells`), so its
+    samples are in the K population, and a k-lint row that fires on them
+    is a finding to re-derive per the K-REPORT runbook, not a reason to
+    log them.
 
   **Carried as `k_stats::unlogged("F41", ..)`**, at the head of each
   entry point. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does

@@ -13,7 +13,7 @@ use geom_core::{Point2, Tol, Vec2};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::construction::Construct;
-use topo::{Body, LoopBoundary, ShellError, ShellKey, ShellRole};
+use topo::{Body, ShellError, ShellKey, ShellRole};
 
 use crate::common::cavity::cut;
 use crate::common::shell_operands::{hollow_box, two_void_box};
@@ -30,28 +30,6 @@ fn void_shells(body: &Body<f64>) -> Vec<ShellKey> {
     .filter(|c| c.role == ShellRole::Void)
     .map(|c| c.shell)
     .collect()
-}
-
-/// The axis-aligned extent of a shell's vertices.
-fn shell_box(body: &Body<f64>, shell: ShellKey) -> [(f64, f64); 3] {
-    let mut out = [(f64::INFINITY, f64::NEG_INFINITY); 3];
-    for &face in &body.get_shell(shell).expect("a shell").faces {
-        for (lk, _, _) in body.face(face).expect("a face").loops() {
-            let LoopBoundary::Cycle { first } = body.get_loop(lk).expect("a loop").boundary else {
-                continue;
-            };
-            for he in body.loop_cycle(first).expect("a cycle") {
-                let start = body.get_half_edge(he).expect("a half-edge").start;
-                let vertex = body.get_vertex(start).expect("a vertex");
-                let pt = *body.get_point(vertex.point).expect("a point");
-                for (i, c) in pt.to_array().into_iter().enumerate() {
-                    out[i].0 = out[i].0.min(c);
-                    out[i].1 = out[i].1.max(c);
-                }
-            }
-        }
-    }
-    out
 }
 
 // ---------------------------------------------------------------------
@@ -197,22 +175,25 @@ fn can(r: f64, z0: f64, z1: f64) -> Body<f64> {
 }
 
 /// **A CURVED void wall thinner than `2t`, with every planar wall
-/// thicker.** A centred box with a coaxial cylindrical void, grafted
-/// through the same door the shell verb uses. `wall_clearance` walks
-/// PLANAR faces only, so the 0.2 radial wall between the void's
-/// cylinder and the box's sides is never read: the dilated void
-/// cylinder (r = 0.95) ends up OUTSIDE the eroded box wall (x = 0.85)
-/// and the two thin solids cross.
+/// thicker, refuses at the cavity's question.** A centred box with a
+/// coaxial cylindrical void, grafted through the same door the shell
+/// verb uses. `wall_clearance` walks PLANAR faces only, so the 0.2
+/// radial wall between the void's cylinder and the box's sides is never
+/// read there: the dilated void cylinder (r = 0.95) would stand OUTSIDE
+/// the eroded box wall (x = 0.85), and the two thin solids cross. The
+/// shell asks its cavity the verdict door's question at every scalar
+/// that shells, so at `f64` too it refuses `CavityCrosses`, the witness
+/// a coincidence of a cylinder wall and a planar cap of the operand: the
+/// void's dilated cap runs through the eroded wall.
 ///
-/// This row asserts the DEFECT the module docs describe ("on a hollow
-/// operand the window is the whole moved clone") and is SELF-RETIRING:
-/// it goes red the day SHELL-4's clearance certificate (#1055) refuses
-/// a curved thin wall, and is rewritten as that refusal then. R2's
-/// row; R1 measured the same class on a revolved vessel with a
-/// cylindrical cavity (`r = 0.9`, `t = 0.08`: twins at 0.92 and 0.98,
-/// crossed, tier 3 green).
+/// This row pinned the silent wrong shell until the cavity was asked at
+/// `f64` (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`),
+/// and is that refusal now. R1 measured the same class on a revolved
+/// vessel with a cylindrical cavity (`r = 0.9`, `t = 0.08`: twins at
+/// 0.92 and 0.98, crossed, tier 3 green). Red if the shell skips its
+/// cavity at `f64`: the crossed thin solids are then built.
 #[test]
-fn r2_a_thin_curved_wall_shells_silently_into_crossing_walls() {
+fn r2_a_thin_curved_wall_refuses_its_crossing_walls_at_the_cavity() {
     let tol = Tol::witness();
     let mut body = can(1.0, 0.0, 3.0);
     let solid = body.solids().next().expect("one solid").0;
@@ -235,51 +216,37 @@ fn r2_a_thin_curved_wall_shells_silently_into_crossing_walls() {
     assert_eq!(body.shells().count(), 2, "outer plus one cylindrical void");
 
     let t = 0.15; // 2t = 0.30 > 0.20, the radial wall.
-    let shelled = topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-        .expect("MEASURED: it builds silently");
-    let out = topo::test_support::finished("out", topo::Body::clone(&shelled.body), tol);
-    assert_eq!(topo::validate_geometric(&out, tol), Ok(()), "tier 3 green");
-    assert_eq!(out.solids().count(), 2);
-
-    let mut radii: Vec<f64> = out
-        .faces()
-        .filter_map(|(fk, _)| match out.face_surface(fk) {
-            Ok(geom::Surface::Cylinder { radius, .. }) => Some(radius.get()),
-            _ => None,
-        })
-        .collect();
-    radii.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    radii.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
-    assert_eq!(radii.len(), 4, "four cylinder radii, got {radii:?}");
-    assert!(
-        (radii[0] - 0.8).abs() < 1e-12
-            && (radii[1] - 0.85).abs() < 1e-12
-            && (radii[2] - 0.95).abs() < 1e-12
-            && (radii[3] - 1.0).abs() < 1e-12,
-        "MEASURED DEFECT: the dilated void wall (0.95) is OUTSIDE the \
-         eroded outer wall (0.85), got {radii:?}"
-    );
-
-    // The dilated void reaches r = 0.95, past the eroded outer r = 0.85.
-    let voids = void_shells(&body);
-    let twin_solid = shelled
-        .naming
-        .thickened
-        .iter()
-        .find(|(_, s)| voids.contains(s))
-        .expect("a thin solid for the void")
-        .0;
-    let twin = out.shells_of_solid(twin_solid).expect("the thin solid")[0];
-    let tb = shell_box(&out, twin);
-    assert!(
-        tb[0].1 > 0.85 + 1e-9,
-        "MEASURED DEFECT: the dilated void reaches r = {}, past the eroded wall 0.85",
-        tb[0].1
-    );
-
-    let props = topo::mass_properties(&out, tol, topo::test_support::pinned_resolution(tol))
-        .expect("props");
-    println!("thin-curved-wall volume = {}", props.enclosure.volume);
+    let operand = finished("the operand", body.clone(), tol);
+    match topo::shell(&operand, t, tol) {
+        Err(ShellError::CavityCrosses {
+            face,
+            other,
+            crossing:
+                topo::clearance::Crossing::Coincidence {
+                    stations, distance, ..
+                },
+        }) => {
+            let kind = |f| match operand.face_surface(f) {
+                Ok(geom::Surface::Cylinder { .. }) => "cylinder",
+                Ok(geom::Surface::Plane { .. }) => "plane",
+                Ok(_) => "other",
+                Err(_) => "no surface",
+            };
+            let mut kinds = [kind(face), kind(other)];
+            kinds.sort_unstable();
+            assert_eq!(
+                kinds,
+                ["cylinder", "plane"],
+                "the witness is on a cylinder wall and a planar cap: {face:?} {other:?}"
+            );
+            println!("thin-curved-wall witness {stations:?} at {distance:e}");
+            assert!(distance <= 1e-6, "the witness pair coincides: {distance}");
+        }
+        other => panic!(
+            "the thin curved wall refuses CavityCrosses at the cavity's question, got {:?}",
+            other.map(|_| ())
+        ),
+    }
 }
 
 // ---------------------------------------------------------------------
