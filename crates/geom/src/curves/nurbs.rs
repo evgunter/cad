@@ -174,6 +174,7 @@
 //! ([`geom_core::spline::CurvePlan::apply_rational`]).
 
 use geom_core::spline::ProjectiveScalar;
+use geom_core::spline::algebra::certainly_positive;
 use geom_core::spline::{
     self, KnotAlgebraError, KnotSpan, KnotVector, Knots, Span, SpanLocate, SplineError, Weights,
     derivative_net,
@@ -2322,7 +2323,7 @@ impl NurbsCurve3<Interval> {
                     slot[c] = x;
                 }
             }
-            if !net.iter().all(|h| h[3].is_certified() && h[3].lo() > 0.0) {
+            if !net.iter().all(|h| certainly_positive(&[h[3]])) {
                 return None;
             }
             out.push((net, slope));
