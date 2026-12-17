@@ -16058,7 +16058,7 @@ fn horn_graph(
         corner: true,
         cache: Cache::default(),
     };
-    LensVertex::tied(b, th.corner.vertex, vertex, o.key, e.key)
+    LensVertex::tied(b, th.corner.vertex, vertex, (o.key, e.key), [None, None])
         .is_some_and(|end| lens_leaves(e, &cell, h, (n, 1.0), &[end], band).is_ok())
 }
 
