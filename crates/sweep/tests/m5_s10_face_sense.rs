@@ -407,7 +407,10 @@ fn fixed_concave_arc_wall_sense_is_false() {
         let Surface::Cylinder { frame, radius, .. } = *t.body.get_surface(sk).unwrap() else {
             // Planar walls stay `true` (Newell-outward by
             // construction).
-            assert!(t.body.get_face(fk).unwrap().sense);
+            assert_eq!(
+                t.body.get_face(fk).unwrap().sense,
+                geom_brep::FaceSense::ALONG
+            );
             continue;
         };
         let origin = frame.origin();
@@ -416,13 +419,13 @@ fn fixed_concave_arc_wall_sense_is_false() {
         if d.norm() > radius.get() {
             saw_concave = true;
             assert!(
-                !t.body.get_face(fk).unwrap().sense,
+                t.body.get_face(fk).unwrap().sense == geom_brep::FaceSense::AGAINST,
                 "the concave wall's material lies against the chart \
                  normal: S11 mints sense: false here"
             );
         } else {
             assert!(
-                t.body.get_face(fk).unwrap().sense,
+                t.body.get_face(fk).unwrap().sense == geom_brep::FaceSense::ALONG,
                 "the convex wall keeps sense: true"
             );
         }
@@ -532,7 +535,8 @@ fn fixed_union_keeps_a_pellet_in_a_concave_notch() {
 /// [`topo::Body::set_face_sense`] — not the `_for_tests` hand-flip.
 fn sense_inverted_everywhere(body: &Body<f64>) -> Body<f64> {
     let mut out = body.clone();
-    let flips: Vec<(FaceKey, bool)> = out.faces().map(|(k, f)| (k, f.sense)).collect();
+    let flips: Vec<(FaceKey, geom_brep::FaceSense)> =
+        out.faces().map(|(k, f)| (k, f.sense)).collect();
     for (k, sense) in flips {
         out.set_face_sense(k, !sense).expect("the face is live");
     }
@@ -1035,7 +1039,7 @@ fn a_convex_arc_c_shape_extrude_and_loft_caps_point_out_and_certify() {
         assert_eq!(caps.len(), 2, "{verb}: two arc-bearing caps");
         for &(face, _, z, nz) in &caps {
             let sense = body.get_face(face).expect("live").sense;
-            let outward_z = if sense { nz } else { -nz };
+            let outward_z = sense.signed(nz);
             let want = if z < 0.5 { -1.0 } else { 1.0 };
             assert!(
                 (outward_z - want).abs() < 1e-12,
@@ -1075,7 +1079,7 @@ fn a_convex_arc_c_shape_partial_revolve_caps_point_out_and_certify() {
         .filter_map(|(fk, f)| match body.face_surface(fk) {
             Ok(Surface::Plane { frame, .. }) => {
                 let normal = frame.axis();
-                let n = if f.sense { normal } else { -normal };
+                let n = f.sense.signed(normal);
                 Some([n.x, n.y, n.z])
             }
             _ => None,
@@ -1129,11 +1133,7 @@ fn a_convex_arc_c_shape_caps_point_out_against_the_normal_and_reversed() {
     let caps = planar_caps(&body);
     assert_eq!(caps.len(), 2, "two arc-bearing caps");
     for &(face, _, z, nz) in &caps {
-        let out = if body.get_face(face).expect("live").sense {
-            nz
-        } else {
-            -nz
-        };
+        let out = body.get_face(face).expect("live").sense.signed(nz);
         let want = if z < -0.5 { -1.0 } else { 1.0 };
         assert!(
             (out - want).abs() < 1e-12,

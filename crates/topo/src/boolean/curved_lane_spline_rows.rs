@@ -73,7 +73,7 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
     )
     .unwrap();
     let mut body = fresh_keyed_body::<T>();
-    let seed = body.mvfs(at(p0), true).unwrap();
+    let seed = body.mvfs(at(p0), geom_brep::FaceSense::ALONG).unwrap();
     let plane = body
         .set_face_surface(
             seed.face,
@@ -81,7 +81,7 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 surface: geom::Surface::Plane {
                     frame: geom::Frame::new(at(p0), along(normal), along(u_ref)),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -121,7 +121,7 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
         },
         FaceSurface::Shared {
             key: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )
@@ -171,7 +171,7 @@ fn wall_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
         ..CylFrame::canonical(radius)
     };
     let face = cyl_wall_sheet(&mut b, frame, (0.0, width), zs, Tol::witness());
-    set_sheet_sense(&mut b, face, false, Tol::witness());
+    set_sheet_sense(&mut b, face, geom_brep::FaceSense::AGAINST, Tol::witness());
     (b, face)
 }
 
@@ -326,7 +326,11 @@ fn twin_on_the_carrier(b: &mut Body<f64>, face: FaceKey) -> FaceKey {
     let twin = b.faces().map(|(k, _)| k).find(|&k| k != face).unwrap();
     b.lifting_rechart_refusals_for_tests(|b| {
         b.set_face_surfaces_describing(
-            vec![crate::construction::Rechart::new(carrier, twin, true)],
+            vec![crate::construction::Rechart::new(
+                carrier,
+                twin,
+                geom_brep::FaceSense::ALONG,
+            )],
             &[],
             Tol::witness(),
         )
