@@ -36,7 +36,7 @@ where
             wall_face,
             FaceSurface::New {
                 surface: nurbs_wall::<T>(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -135,7 +135,7 @@ where
             wall_face,
             FaceSurface::New {
                 surface: nurbs_wall::<T>(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

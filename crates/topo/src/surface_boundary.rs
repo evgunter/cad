@@ -297,7 +297,9 @@ mod tests {
     #[test]
     fn a_lone_strut_is_both_sides_and_a_spur() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let strut = body
             .mev_line(
                 MevSite::Lone {
@@ -338,7 +340,9 @@ mod tests {
     #[test]
     fn a_split_spur_comes_out_inner_reversal_first() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let a = body
             .mev_line(
                 MevSite::Lone {

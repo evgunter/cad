@@ -860,7 +860,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// The face's orientation sense: `false` means the material is
         /// INSIDE the wall, so the radial gradient at a hit points
         /// into material and the crossing sign flips.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A CLOSED sphere wall (M5 PR 9c): the faces sharing this sphere
     /// surface together cover the whole chart, so there is no chart
@@ -887,7 +887,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// across the group is a tier-3 obligation, not re-checked
         /// here (at a dual, [`crate::Replay`]'s "A tier-3 premise at a dual").) `false` swaps the
         /// near/far crossing pair below.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A cone face: the ray/double-cone quadratic's roots, each tested
     /// against the face's own region, read from its boundary edges
@@ -903,7 +903,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         region: RuledFaceRegion<T>,
         /// The face's orientation sense (S10), applied to the sign
         /// derived from the chart normal.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A TRIMMED sphere face: the same ray/sphere quadratic as
     /// [`FaceGeo::Sphere`], with each root tested against the face's own
@@ -922,7 +922,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         region: SphereFaceRegion<T>,
         /// The face's orientation sense (S10) — `false` swaps the
         /// near/far crossing pair, as for the closed group.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A CLOSED torus group: the faces sharing this torus surface
     /// together cover the whole torus, as [`FaceGeo::Sphere`]'s do the
@@ -943,7 +943,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         representative: FaceKey,
         /// The representative's orientation sense (S10), applied to the
         /// sign derived from the chart normal.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A torus face outside a closed group: the same ray/torus quartic as
     /// [`FaceGeo::Torus`], with each root tested against the face's own
@@ -960,7 +960,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// The face's region on the torus.
         region: TorusFaceRegion<T>,
         /// The face's orientation sense (S10).
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A spline face, its chart a NURBS surface's or an approximating
     /// surface's fit (the chart every spline door reads it on): the line
@@ -979,7 +979,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         trim: Trim,
         /// The face's orientation sense (S10), applied to the crossing's
         /// incidence on the chart's `S_u × S_v`.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A cone face whose region this door cannot read
     /// ([`crate::ruled_region::ruled_face_region`]'s `None`: an edge that
@@ -2669,8 +2669,8 @@ pub(crate) fn selection_ball<T: geom_brep::ScalarLanes>(
 /// two enum values — no comparison, no tolerance, nothing for the
 /// k-lint. `Zero` is fixed: a grazing incidence grazes from either
 /// side, so the retry it triggers is sense-independent.
-const fn oriented(sign: Sign, sense: bool) -> Sign {
-    if sense {
+const fn oriented(sign: Sign, sense: geom_brep::FaceSense) -> Sign {
+    if sense.same_sense() {
         sign
     } else {
         match sign {

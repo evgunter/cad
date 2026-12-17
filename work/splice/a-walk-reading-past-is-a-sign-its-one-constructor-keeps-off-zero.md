@@ -4,6 +4,8 @@ kind: issue
 title: The composite walk's Reading::Past holds a Sign its one constructor keeps off Zero, and the left/far parameters it feeds admit one
 status: open
 opened: 2026-12-06
+priority: P4
+cost: E
 ---
 
 

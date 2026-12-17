@@ -144,6 +144,7 @@ impl core::error::Error for SurfaceProjectionInconclusive {}
 
 /// The seeding sweep is not a certification door and keeps the sole
 /// bracket bound — `crate::projection_policy`'s `# Scalars` for why.
+// sole-bounds: selection — the surface half of the projection impl above
 impl<T: Bounds> NurbsSurface<T> {
     /// The fixed-count seeding sweep (module docs: the seeding rule).
     /// Public for warm-start consumers (the PR 7 marcher and its

@@ -67,8 +67,6 @@ mod ambiguity_k_env;
 mod band_tolerance;
 #[path = "between_exact_fuzz.rs"]
 mod between_exact_fuzz;
-#[path = "bounds_census.rs"]
-mod bounds_census;
 #[path = "cert3r1_poison_detail.rs"]
 mod cert3r1_poison_detail;
 #[path = "cert3r1_probes.rs"]

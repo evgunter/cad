@@ -25,7 +25,7 @@ fn inward(body: &Body<f64>, t: f64) -> Vec<topo::ChartMove<f64>> {
     body.faces()
         .map(|(k, f)| topo::ChartMove {
             faces: vec![k],
-            distance: if f.sense { -t } else { t },
+            distance: f.sense.signed(-t),
         })
         .collect()
 }

@@ -549,7 +549,7 @@ fn sphere_cone_and_torus_cross_instance_pairs_stay_refused() {
                 a.top_face,
                 FaceSurface::New {
                     surface: surface.clone(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -559,7 +559,7 @@ fn sphere_cone_and_torus_cross_instance_pairs_stay_refused() {
                 b.bottom_face,
                 FaceSurface::New {
                     surface: recharted(&surface),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
