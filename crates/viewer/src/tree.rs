@@ -1926,7 +1926,10 @@ pub fn link_wording(at: &SpokenNode) -> String {
 /// Another node whose own slot refused, when a `Failed` row's error
 /// names one.
 fn repair_of(id: RecipeNodeId, ev: &Evaluation<f64>) -> Option<RecipeNodeId> {
-    repair_named(&ev.result(id)?.error()?.kind).filter(|at| *at != id)
+    // failure-read: admitted — the reading itself: which node a `Failed` row's own error names for
+    // repair; an error naming another node is an ancestor's, not this row's
+    let own = ev.node_error(id).filter(|e| e.node == id)?;
+    repair_named(&own.kind).filter(|at| *at != id)
 }
 
 /// **Which node an evaluation error names whose own slot refused**,
