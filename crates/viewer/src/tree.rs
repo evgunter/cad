@@ -115,9 +115,9 @@
 use pncad::document::say;
 use pncad::document::{
     AssertionRelation, AssertionVerdict, BooleanValue, CarriedIn, Constraint, Coord, Doc,
-    Evaluation, HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind, NodeResult,
+    Evaluation, HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind,
     NodeStanding, ProfileProgram, ReadIndex, RecipeNodeId, Say, Sentence, Speaker, SplitSide,
-    SpokenNode, ValuePayload, held_by, node_kind_noun,
+    SpokenNode, Stand, ValuePayload, held_by, node_kind_noun,
 };
 use pncad::prelude::StableName;
 use pncad::select::{
@@ -195,7 +195,7 @@ pub enum RowStatus {
         message: Option<String>,
     },
     /// The node has no entry in this evaluation: past a cancelation's
-    /// completed prefix, or never scheduled.
+    /// completed prefix, or not in the document the run evaluated.
     Unevaluated,
     /// **The node has no result to wear**: a `new_space()`
     /// ([`crate::graph::is_new_space`]), which defines a space, holds
@@ -1373,13 +1373,13 @@ fn readout_of(
     node: &Node<ProfileProgram>,
     evaluation: &Evaluation<f64>,
 ) -> Option<Readout> {
-    let value = match evaluation.result(id)? {
-        NodeResult::Ok(value) => value,
+    let value = match evaluation.stand(id).ok()? {
+        Stand::Value(value) => value,
         // A node evaluated once per member is one row: a clearance whose
         // seat reads a pattern's members is lifted over the family, in
         // the certifying door's words; any other family's row is its
         // `Ok` alone.
-        NodeResult::Members(_) => {
+        Stand::Family(_) => {
             return match node {
                 Node::Assertion(editor_core::Claim::Clearance { a, b, bounds }) => {
                     Some(Readout::Clearance(cleared(
@@ -1392,9 +1392,6 @@ fn readout_of(
                 _ => None,
             };
         }
-        // failure-read: admitted — the reading itself: builds the row's status from the run and
-        // asks which node a failure is
-        NodeResult::Failed(_) | NodeResult::Poisoned { .. } => return None,
     };
     match &value.payload {
         ValuePayload::Measure { value, dim } => Some(Readout::Value(Computed {
@@ -1612,7 +1609,11 @@ fn entity_word(key: pncad::topo::EntityId) -> &'static str {
 /// structural fact, whose words are drawn only where they are shown
 /// ([`status_of`]).
 enum Standing<'e> {
-    /// No result in the evaluation, or no evaluation.
+    /// No evaluation, or one that holds no result for the node: it
+    /// stopped before the node ([`NodeStanding::NotEvaluated`]), or it
+    /// ran over the document before the node was in it
+    /// ([`NodeStanding::NotInDocument`]). Neither is the node's fault,
+    /// and either row wears no result ([`RowStatus::Unevaluated`]).
     Unevaluated,
     /// A usable value.
     Ok,
@@ -1631,16 +1632,23 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
     let Some(ev) = evaluation else {
         return Standing::Unevaluated;
     };
-    match ev.result(id) {
-        None => Standing::Unevaluated,
+    // standing-read: admitted — the reading itself: the row's status is drawn from the standing
+    // this reads, which every row of the tree wears
+    match ev.usable(id) {
         // A family evaluated once per member ran, as a value did.
-        Some(NodeResult::Ok(_) | NodeResult::Members(_)) => Standing::Ok,
-        // failure-read: admitted — the reading itself: builds the row's status from the run and
-        // asks which node a failure is
-        Some(NodeResult::Failed(error)) => {
+        Ok(_) | Err(NodeStanding::Members { .. }) => Standing::Ok,
+        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+            Standing::Unevaluated
+        }
+        Err(NodeStanding::Failed { node }) => {
+            // failure-read: admitted — the reading itself: builds the row's status from the run and
+            // asks which node a failure is
+            let error = ev
+                .node_error(node)
+                .unwrap_or_else(|| unreachable!("a failed node answers its own error"));
             downstream_of_mate(id, error).unwrap_or(Standing::Failed(error, ev))
         }
-        Some(NodeResult::Poisoned { through }) => poisoned_through(*through, ev),
+        Err(NodeStanding::Poisoned { through, .. }) => poisoned_through(through, ev),
     }
 }
 
@@ -2038,7 +2046,9 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
 /// the same cause that row does. One step settles it: the placement of
 /// a constraint the fault names keeps its own `Failed`.
 fn poisoned_through(through: RecipeNodeId, ev: &Evaluation<f64>) -> Standing<'_> {
-    let Some(error) = ev.result(through).and_then(NodeResult::error) else {
+    // failure-read: admitted — the reading itself: whether the node a poisoned row names failed
+    // earns the row its pointer; an error naming another node is a chain that does not end there
+    let Some(error) = ev.node_error(through).filter(|e| e.node == through) else {
         // The chain does not end at a failure: report the absence.
         return Standing::Downstream {
             through,

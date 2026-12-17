@@ -34,7 +34,7 @@
 
 use editor_core::say;
 use editor_core::{
-    Evaluation, NodeResult, NodeStanding, ProductError, ProfileDoc, RecipeNodeId, Said, Say,
+    Evaluation, NodeStanding, ProductError, ProfileDoc, RecipeNodeId, Said, Say,
     Speaker,
 };
 use geom_core::Tol;
@@ -194,7 +194,7 @@ pub fn step_for_node(
     let value = evaluation.usable(node).map_err(|standing| {
         match (
             standing,
-            evaluation.result(node).and_then(NodeResult::family),
+            evaluation.stand(node).ok().and_then(editor_core::Stand::family),
         ) {
             (NodeStanding::Members { .. }, Some(family)) => ExportError::NotABody {
                 node,

@@ -509,7 +509,7 @@ pub(crate) fn member_value<'e, T: topo::AtRestPolicy + Decide>(
     member: &[u32],
 ) -> Option<(crate::VarId, u32, &'e crate::eval::NodeValue<T>)> {
     let (var, _) = table_at(ev, at).ok()?;
-    let members = &ev.result(ev.read_port(var)?.0)?.family()?.members;
+    let members = &ev.stand(ev.read_port(var)?.0).ok()?.family()?.members;
     let place = members.position(member)?;
     Some((var, u32::try_from(place).ok()?, &members.members[place].1))
 }
@@ -531,7 +531,8 @@ pub fn member_entity<T: topo::AtRestPolicy + Decide>(
     };
     let (node, port) = ev.read_port(var)?;
     let (values, own) = ev
-        .result(node)?
+        .stand(node)
+        .ok()?
         .family()?
         .members
         .members
@@ -738,9 +739,9 @@ pub(crate) fn node_output_body<T: topo::AtRestPolicy + Decide>(
 ) -> Result<Result<&crate::eval::Framed<T>, InterrogateError>, NodeStanding> {
     match ev.usable(at) {
         Ok(value) => Ok(output_body(&value.payload, index)),
-        Err(NodeStanding::Members { node }) => match ev.result(node) {
-            Some(crate::eval::NodeResult::Members(family)) => Ok(family_output_body(family, index)),
-            _ => unreachable!("a `Members` standing is a `Members` result"),
+        Err(NodeStanding::Members { node }) => match ev.stand(node) {
+            Ok(crate::eval::Stand::Family(family)) => Ok(family_output_body(family, index)),
+            _ => unreachable!("a `Members` standing stands as a family"),
         },
         Err(standing) => Err(standing),
     }

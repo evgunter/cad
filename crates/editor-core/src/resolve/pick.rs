@@ -1339,14 +1339,12 @@ impl NodePick {
         // The node's keys, a value's or a family's: it has sources, so it
         // evaluated.
         let value = eval
-            .result(node)
-            .and_then(|result| {
-                Some(Keys {
-                    content_key: result.content_key()?,
-                    naming_key: result.naming_key()?,
-                })
+            .stand(node)
+            .map(|stand| Keys {
+                content_key: stand.content_key(),
+                naming_key: stand.naming_key(),
             })
-            .unwrap_or_else(|| unreachable!("{node:?} has sources, so it evaluated"));
+            .unwrap_or_else(|_| unreachable!("{node:?} has sources, so it evaluated"));
         memo.open();
         let tolerances = tolerance_bits(delta, tol);
         let picture = memo.picture;

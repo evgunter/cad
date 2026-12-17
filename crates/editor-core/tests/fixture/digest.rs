@@ -75,7 +75,7 @@
 
 use std::collections::BTreeMap;
 
-use editor_core::{BooleanValue, EntityKey, Evaluation, NodeResult, SplitSide, ValuePayload};
+use editor_core::{BooleanValue, EntityKey, Evaluation, SplitSide, Stand, ValuePayload};
 use topo::{Body, EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, VertexKey};
 
 /// FNV-1a 64, the one mixer every digest in these suites uses.
@@ -444,8 +444,9 @@ pub fn name_rows(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<Str
     // A value's output bodies, or a family of bodies': the bodies its read
     // gathers, member `i` at index `i` (`FamilyResult::bodies_of_family`).
     let gathered = ev
-        .result(id)
-        .and_then(NodeResult::family)
+        .stand(id)
+        .ok()
+        .and_then(Stand::family)
         .and_then(|family| family.bodies_of_family().ok());
     let value = ev.value(id);
     if value.is_none() && gathered.is_none() {
@@ -510,7 +511,7 @@ pub fn digest(ev: &Evaluation<f64>) -> u64 {
         // A family is fed its family word, after the names of the bodies
         // it gathers where it is a family of bodies (a family of anything
         // else names nothing).
-        if let Some(NodeResult::Members(family)) = ev.result(*id) {
+        if let Ok(Stand::Family(family)) = ev.stand(*id) {
             if family.of_bodies() {
                 for row in name_rows(ev, *id) {
                     feed(row.as_bytes());
