@@ -858,3 +858,43 @@ fn a_wall_ringed_by_ellipse_arcs_measures() {
 fn a_ringed_wall_off_the_origin_counts_its_rings_position() {
     assert_turned_bar_through_the_pipe(0.7, (3.0, -2.0), &["∪", "pipe ∖ bar"]);
 }
+
+/// MEASUREMENT ONLY (review probe): the door's verdict on each op's body of
+/// the bar tangent to the wall, asked on main with no gate.
+#[test]
+fn zz_review_probe_the_bar_tangent_to_the_wall_asked_at_the_door() {
+    let tol = Tol::witness();
+    let (pipe, bar) = (pipe(), bar_on_the_wall(0.0));
+    let mut lines = Vec::new();
+    for (what, got) in [
+        ("pipe ∪ bar", topo::union(&pipe, &bar, tol)),
+        ("bar ∪ pipe", topo::union(&bar, &pipe, tol)),
+        ("pipe ∩ bar", topo::intersect(&pipe, &bar, tol)),
+        ("bar ∩ pipe", topo::intersect(&bar, &pipe, tol)),
+        ("pipe ∖ bar", topo::subtract(&pipe, &bar, tol)),
+    ] {
+        let Ok(topo::BooleanResult::Body(out)) = got else {
+            lines.push(format!("REVIEWPROBE {what}: no body"));
+            continue;
+        };
+        let body = &out.body;
+        let verdict = match topo::geometric(body, tol) {
+            Err(e) => format!("not geometric: {e:?}"),
+            Ok(of) => format!(
+                "{:?}",
+                topo::clearance::embedded(
+                    &of,
+                    body.faces().map(|(k, _)| k).collect(),
+                    geom_core::Band::linear(tol).unwrap(),
+                    topo::clearance::Budgets {
+                        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: 65_536,
+                    },
+                )
+                .verdict
+            ),
+        };
+        lines.push(format!("REVIEWPROBE {what}: {verdict}"));
+    }
+    panic!("\n{}", lines.join("\n"));
+}
