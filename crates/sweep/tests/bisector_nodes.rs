@@ -3015,3 +3015,91 @@ fn a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread() {
         );
     }
 }
+
+/// PROBE (judge-7354-moves, not for merge): every δ = 1e-8 cap cell's
+/// outcome, tabulated.
+#[test]
+fn probe7354_near_node_cells() {
+    let tol = Tol::witness();
+    let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
+    let v = |d: f64| PI * (2.0 - d);
+    let beyond = |d: f64| {
+        let s = (1.0 - d * d).sqrt();
+        2.0 * (s.powi(3) / 3.0 - d * d.acos() + s)
+    };
+    let both = |d: f64| {
+        let x = (1.0 - d * d).sqrt();
+        2.0 * x - 2.0 * x.powi(3) / 3.0 - 2.0 * d * d.acos()
+    };
+    let mut lines = Vec::new();
+    for d in [1e-8, 1e-6] {
+        let poses = [
+            (
+                "A's cap",
+                rod(d, 2.0),
+                across(&rod(-2.0, 2.0)),
+                v(d),
+                4.0 * PI,
+                beyond(d),
+            ),
+            (
+                "B's cap",
+                rod(-2.0, 2.0),
+                across(&rod(d, 2.0)),
+                4.0 * PI,
+                v(d),
+                beyond(d),
+            ),
+            (
+                "both caps",
+                rod(d, 2.0),
+                across(&rod(d, 2.0)),
+                v(d),
+                v(d),
+                both(d),
+            ),
+        ];
+        for (what, a, b, va, vb, cap) in poses {
+            for (pose, a, b) in [
+                ("direct", a.clone(), b.clone()),
+                ("re-posed", repose(&a), repose(&b)),
+            ] {
+                let (a, b) = (finished("A", a, tol), finished("B", b, tol));
+                for (order, x, y, vx, vy) in [("A, B", &a, &b, va, vb), ("B, A", &b, &a, vb, va)] {
+                    for (op, r, closed) in [
+                        ("∪", topo::union(x, y, tol), vx + vy - cap),
+                        ("∩", topo::intersect(x, y, tol), cap),
+                        ("∖", topo::subtract(x, y, tol), vx - cap),
+                    ] {
+                        let cut = format!("{what} δ = {d:e}, {pose} ({order}), {op}");
+                        let got = match &r {
+                            Ok(BooleanResult::Body(out)) => {
+                                let m = topo::mass_properties(
+                                    &out.body,
+                                    tol,
+                                    topo::test_support::pinned_resolution(tol),
+                                );
+                                match m {
+                                    Ok(m) => format!(
+                                        "BUILDS volume {} ± {} want {closed} off {:e}",
+                                        m.enclosure.volume,
+                                        m.enclosure.volume_pad,
+                                        (m.enclosure.volume - closed).abs()
+                                    ),
+                                    Err(e) => format!("BUILDS, mass refused {e:?}"),
+                                }
+                            }
+                            Ok(other) => format!("OK {other:?}"),
+                            Err(e) => format!("ERR {e:?}"),
+                        };
+                        lines.push(format!("{cut}: {got}"));
+                    }
+                }
+            }
+        }
+    }
+    for l in &lines {
+        println!("PROBE7354 CELL {}", l.chars().take(900).collect::<String>());
+    }
+    panic!("probe7354: {} cells", lines.len());
+}

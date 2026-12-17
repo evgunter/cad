@@ -128,22 +128,31 @@ pub use value_view::{OverScalar, ValueView};
 /// crate frames of the current backtrace, at most 60 times per process.
 #[doc(hidden)]
 pub fn probe7354(tag: &str, what: &dyn core::fmt::Debug) {
-    use core::sync::atomic::{AtomicUsize, Ordering};
-    static N: AtomicUsize = AtomicUsize::new(0);
-    if N.fetch_add(1, Ordering::Relaxed) >= 60 {
-        return;
-    }
-    let bt = std::backtrace::Backtrace::force_capture().to_string();
-    let lines: Vec<&str> = bt.lines().collect();
-    let mut out = Vec::new();
-    for w in lines.windows(2) {
-        if w[1].contains("at ")
-            && w[1].contains("crates/")
-            && !w[1].contains("geom-core/src/lib.rs")
-        {
-            out.push(format!("{} {}", w[0].trim(), w[1].trim()));
+    static SEEN: std::sync::Mutex<Vec<(String, usize)>> = std::sync::Mutex::new(Vec::new());
+    let key = format!("{tag}: {what:?}");
+    {
+        let mut seen = SEEN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(row) = seen.iter_mut().find(|r| r.0 == key) {
+            row.1 += 1;
+            if row.1 > 2 {
+                return;
+            }
+        } else {
+            seen.push((key, 1));
         }
     }
-    out.truncate(28);
+    let bt = std::backtrace::Backtrace::force_capture().to_string();
+    let mut out: Vec<String> = bt
+        .lines()
+        .map(str::trim)
+        .filter(|l| {
+            (l.contains("topo::") || l.contains("geom_brep::") || l.contains("geom::"))
+                && !l.contains("probe7354")
+        })
+        .map(|l| l.chars().take(160).collect())
+        .collect();
+    out.truncate(24);
     eprintln!("PROBE7354 {tag}: {what:?}\n  {}", out.join("\n  "));
 }
