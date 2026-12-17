@@ -19471,6 +19471,7 @@ fn opens_within_band(
     near: &Near,
     band: Band,
 ) -> Option<(VertexKey, EdgeKey)> {
+    needle_trace::note(|| format!("OPENS near {:?}", near));
     near.vertices.iter().find_map(|&v| {
         let at_v: Vec<EdgeKey> = near
             .edges
@@ -19505,6 +19506,15 @@ fn opens_at_vertex(
     lever: Lever<Interval>,
     band: Band,
 ) -> Option<EdgeKey> {
+    needle_trace::note(|| {
+        format!(
+            "OPEN? {:?} {:?} at {v:?}: p corner {} q corner {}",
+            p.face,
+            q.face,
+            PlaneCorner::of(p, v).is_some(),
+            PlaneCorner::of(q, v).is_some()
+        )
+    });
     let (cp, cq) = (PlaneCorner::of(p, v)?, PlaneCorner::of(q, v)?);
     let shared = |c: &PlaneCorner, k: usize| {
         let key = c.edges[k].0;
@@ -19532,12 +19542,29 @@ fn opens_at_vertex(
     let p_open = p_turn == Some(Sign::Negative)
         || (p_turn == Some(Sign::Positive) && p_dot == Some(Sign::Negative));
     let (a, e) = (cp.edges[pa].1, cq.edges[qo].1);
+    needle_trace::note(|| {
+        format!(
+            "OPEN  sides p({pe},{pa}) q({qe},{qo}) q_turn {q_turn:?} q_dot {q_dot:?} p_turn {p_turn:?} p_dot {p_dot:?} off {:?} lever {:?}",
+            enclosure_sign_as(cp.n.dot(e), SELF_INTERSECTION_DEPARTURE_SIDE),
+            lever
+        )
+    });
     enclosure_sign_as(cp.n.dot(e), SELF_INTERSECTION_DEPARTURE_SIDE)?;
     if !(q_open && p_open) {
         return None;
     }
     let d = e - a;
     let chord = d.dot(d).sqrt();
+    needle_trace::note(|| {
+        format!(
+            "OPEN  chord {chord:?} decide {:?}",
+            decide(
+                SELF_INTERSECTION_DEPARTURE,
+                Margin::levered(chord, lever),
+                band
+            )
+        )
+    });
     (decide(
         SELF_INTERSECTION_DEPARTURE,
         Margin::levered(chord, lever),
