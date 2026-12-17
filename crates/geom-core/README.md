@@ -480,9 +480,13 @@ one construction or an assertion at its site ([assertions]). The decision is a c
 `CertCheck` is), so its recourse is an exhaustive match, never a
 lookup by predicate name. A decided predicate is named by a variant
 of a closed enum its deciding module declares (`geom_core::decisions!`,
-one enum per door family), never by a string: the decide doors take
-any such variant, and `Indeterminate` holds it as one erased token that
-compares by enum and variant and gives the variant back by its type.
+one enum per reading family, and in topo per home), never by a string.
+A decide door takes any such variant and returns the escalation typed
+by it, a token only the decide funnel mints, so a site cannot re-key an
+escalation after its decide call. Only where an escalation leaves its
+family does `Indeterminate` hold it as one erased token that compares by
+enum and variant. A higher crate that asks its own question maps the
+lower crate's typed key totally onto its own decision.
 The K stream and the verdict channel carry that token, not a string; a
 decision's one text key, `<crate>::<Enum>::<Variant>`, is derived from
 its type and written only where a decision leaves the process (a probe
