@@ -64,7 +64,10 @@ fn an_arc_starting_just_past_a_shallow_crossing_meets_at_its_start() {
         let surface = torus(major, minor);
         let carrier = near_villarceau(major, minor, -1e-7);
         let roots = truth(&carrier, &surface).roots;
-        assert!(!roots.is_empty(), "R {major} / r {minor}: the circle crosses the torus");
+        assert!(
+            !roots.is_empty(),
+            "R {major} / r {minor}: the circle crosses the torus"
+        );
         for &root in &roots {
             let (t0, d0) = arc_past(&carrier, &surface, root, 1e-6);
             assert!(
@@ -77,7 +80,15 @@ fn an_arc_starting_just_past_a_shallow_crossing_meets_at_its_start() {
             let starts: Vec<_> = found
                 .meetings
                 .iter()
-                .filter(|m| matches!(m.on_span, OnSpan::Joined { end: SpanEnd::Start, .. }))
+                .filter(|m| {
+                    matches!(
+                        m.on_span,
+                        OnSpan::Joined {
+                            end: SpanEnd::Start,
+                            ..
+                        }
+                    )
+                })
                 .collect();
             assert_eq!(
                 starts.len(),
@@ -114,7 +125,9 @@ fn an_arc_starting_off_the_surface_past_a_crossing_meets_nothing_there() {
                 Err(refusal) => refusal.found,
             };
             assert!(
-                meetings.iter().all(|m| m.on_span.end() != Some(SpanEnd::Start)),
+                meetings
+                    .iter()
+                    .all(|m| m.on_span.end() != Some(SpanEnd::Start)),
                 "R {major} / r {minor} at {root}: no meeting at the start, got {meetings:?}"
             );
         }
