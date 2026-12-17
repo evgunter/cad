@@ -2,10 +2,11 @@
 id: two-plane-faces-at-a-vertex-alone-a-corner-sector-against-a-side-through-it-are-parted-by-no-separator
 kind: issue
 title: Two plane faces of one solid at a vertex they share alone, one a two-line corner's sector pair and the other a side running through the vertex, are parted by no first-order separator, so a valid union splits to the depth floor and refuses
-status: open
+status: dispatched
 opened: 2026-12-15
 priority: P1
 cost: M
+branch: embedcorner/sectors-at-a-vertex
 ---
 
 

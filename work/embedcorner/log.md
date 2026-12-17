@@ -2445,3 +2445,18 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - the needle's stand-down narrowed.
 
   Measurement settled the order-two contradiction for R1. The gate is green on `2aec542d79`. The second-reviewer row rode last (`faeae02642`). The 1° needle is `Embedded`, and its row is closed. The residue is P3 `a-short-curved-edge-read-as-a-wall-image-or-a-run-is-read-from-one-end-only`.
+
+## 2026-12-17 06:45Z — track picked up (active); five lanes dispatched
+
+- A new orchestrator holds the track, run from a Claude Duet task at Ev's request (Ev, in chat, 2026-12-17). Ev agreed three departures from `memories/orchestration-model.md` for this sitting:
+  - every lane (implementer, reviewer, designer) runs as a subagent inside one container, not as a Claude Code Remote session;
+  - reviewers and designers that the rules put on Fable run as Fable 5.2 subagents, implementers and fix passes as Opus 5.5;
+  - the away-channel watcher cannot run between turns; PR and comment activity is read at each check-in instead.
+- **Friction, measured as it comes:** one container (4 vCPU, 15 GB) holds every lane, so `with-build-slot.sh`'s mutex serializes all local builds across lanes. Hosted CI and `probe.yml` carry verification and measurement; local builds are for tight loops only.
+- Main at `8bb750d9d5`. `incoming`: nothing.
+- **The slate dispatched**, concurrently (the P0 and the dispatchable P1 rows; the two parked P1 rows wait on EMBED's lever row):
+  - `a-lens-closed-at-one-named-vertex-is-read-by-no-corner` (P0) → `embedcorner/lens-one-vertex`. **Letter M, tier DUAL**: a new corner reading that certifies; one read wrongly certifies a self-intersection.
+  - `a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure` (P0) → `embedcorner/horn-beside-vertex`. Its `dispatched` status named `embedchart/concave-crease`, a trace lane that has finished and whose branch is gone; reclaimed. **Letter M, tier DUAL**: a horn read beside its vertex certifies the pair.
+  - `the-control-tongues-needle-face-is-never-presented-beside-its-corners` (P1) → `embedcorner/tongue-needle`, trace then fix. **Letter M, tier DUAL**: a needle's corner reading certifies.
+  - `two-plane-faces-at-a-vertex-alone-a-corner-sector-against-a-side-through-it-are-parted-by-no-separator` (P1) → `embedcorner/sectors-at-a-vertex`, trace then fix. **Letter M, tier DUAL**: a new separator.
+  - `a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget` (P1) → `embedcorner/thin-face-cap`, trace first: the 12-15 measure puts the tight rim's remainder at a cap and a thin face along one edge. **Letter M, tier DUAL**: a strip presentation certifies. If the trace shows the face is in band by construction, the lane stops and reports rather than building.

@@ -2,10 +2,11 @@
 id: the-control-tongues-needle-face-is-never-presented-beside-its-corners
 kind: issue
 title: the control tongue, a valid plane body, is refused at the departure between B and its needle face G across S1–Tb; B, F reads Embedded once the distance path clears it, and A, G is traced to G never presented beside its corners
-status: open
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: M
+branch: embedcorner/tongue-needle
 ---
 
 
