@@ -220,6 +220,7 @@ impl<T: Decide> ConeApex<T> {
             .vec()
             .cross(d)
             .dot(self.axis().get().cross(d))
+            // copysign-mint: asked — the cone apex sweep sense, ±1 against axis × d̂
             .unit_sign()
     }
 
@@ -231,6 +232,7 @@ impl<T: Decide> ConeApex<T> {
         let (f, t) = (from.normalize(), to.normalize());
         (t - f)
             .norm()
+            // copysign-mint: asked — the signed turn chord between two rulings
             .copysign(f.cross(t).dot(self.axis().get()) * self.sweep(f))
     }
 

@@ -2,13 +2,14 @@
 
 Read by `from-f64-allowlist.sh`, `from-computed-sites.sh`,
 `cover-kind-match.sh`, `bounds-allowlist.sh`,
-`escalation-question-marks.sh`, `escalation-discards.sh` and
-`atan2-sites.sh`.
+`escalation-question-marks.sh`, `escalation-discards.sh`,
+`atan2-sites.sh` and `copysign-mint-sites.sh`.
 
     site_markers.py NAME SITES LINES FILES
 
 NAME is the marker's word (`from_f64`, `from_computed`,
-`cover-reader`, `bounds`, `question-mark`, `discard`, `atan2`). A marker is an
+`cover-reader`, `bounds`, `question-mark`, `discard`, `atan2`,
+`copysign-mint`). A marker is an
 ordinary `//` comment line
 
     // NAME: CLASS — REASON
