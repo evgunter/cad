@@ -15803,7 +15803,7 @@ fn horn_graph(
     let (from, to) = if uo.plus { (p, q) } else { (q, p) };
     let bv = toward_face([to[0] - from[0], to[1] - from[1]], b.orientation());
     let n = u_ref * bv[0] + v_ref * bv[1];
-    let reach = Presented {
+    let cell = Presented {
         surface: piece.surface,
         map: Map::Chart,
         x: r.0,
@@ -15813,7 +15813,7 @@ fn horn_graph(
         cache: Cache::default(),
     };
     LensVertex::tied(b, th.corner.vertex, vertex, o.key, e.key)
-        .is_some_and(|end| lens_leaves(e, &reach, h, (n, 1.0), &[end], band).is_ok())
+        .is_some_and(|end| lens_leaves(e, &cell, h, (n, 1.0), &[end], band).is_ok())
 }
 
 /// **The pieces of a tied curve leaving each of its tied vertices in
