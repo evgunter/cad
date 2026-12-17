@@ -2,14 +2,12 @@
 id: census-engine-items-are-private-to-their-engine
 kind: unit
 title: topo's engine items are private to their engine, and engine-leaves is deleted
-status: dispatched
+status: open
 opened: 2026-12-11
 priority: P4
 cost: X
 points: 12
-design: true
 refs: [8965]
-branch: ciw/engine-privacy-containment
 ---
 
 **The question (Ev, PR 8965 Q7e, asked for an explanation).** `[topo.homes]`
@@ -87,3 +85,42 @@ The 355 fall into six clusters, each one pattern:
 
 So a few patterns carry all of them, and the unit goes ahead, one PR
 per cluster, the last flipping the visibility and deleting the gate.
+
+## Progress (2026-12-16)
+
+Merged: cluster 1, the loop containment and arc readers to the root
+(PR 9473); cluster 4, `quad_prism` to `test_support_fixtures` (PR 9476);
+cluster 5, `test_support`'s levers into `boolean::levers` and
+`splitting::levers` (PR 9477); and the largest part of cluster 3, the
+gathered-cone fuzz into the boolean (PR 9478). On main after them the
+counter reads 977 sites (from 1,559), of which ~118 still name an
+engine's inside, over ~42 names:
+
+- **cluster 2, the boolean's readings at rest** (~45): `RestTangent`,
+  `FaceUnread`, `tangent_pair_at_rest`, `line_through_both_faces`,
+  `rest_line_in_both_faces`, `tangent_table_at_rest` (`boolean/mod.rs`),
+  `carrier_pair_decided`, `carrier_pair_relation`, `SameCarrier`,
+  `PairVerdict` (`boolean/carrier_pair`), `rest_pair_verdict`,
+  `incident`, `joinable_at_rest`, `spline_known::shared`, read by
+  `census.rs`, `merge_faces.rs` and `review_d18.rs`. Not a pure `git mv`:
+  `carrier_pair` takes the boolean's `Operand` (`Over::Moved`), so its
+  signature must lose the operand, or `Operand` move to the root, before
+  the module can leave (rule 2).
+- **the rest of cluster 3**: root `#[cfg(test)]` code naming insides
+  (`tier3_tests.rs` over `boolean::{finish, combine, describe_edges}`,
+  `instance.rs` over `combine`, `review_d18.rs`, `lineage.rs` over
+  `SplitNaming`), which moves into its engine.
+- **cluster 6, single readers**: `describe_edges`/`boundary_edges` read by
+  `merge_faces.rs` and `splitting/finish.rs`; `bound_side`/`EntryFault`
+  (splitting) by `vertex_section.rs` and `boolean/sectors.rs`;
+  `reduce::index` by `injective.rs`; `insert_hollow_voids` by `shell.rs`;
+  `combine::graft_placed` by `finish.rs`; `Exempt` by `one_region.rs`.
+  `Chord` (6) is the census's own over-count of enum variants of that
+  name, and goes with the gate.
+- then the doors spelled through an engine path (~73) become root paths,
+  the crate-wide qualifiers (323) become `pub(in crate::<engine>)`, and
+  the gate is deleted with `[topo.homes]`'s sentence naming it.
+
+The last step is compiler-driven. A cold `cargo check -p topo --tests`
+took 13 hours on the laptop this ran on, so it wants a faster box, or
+CI as the compiler.
