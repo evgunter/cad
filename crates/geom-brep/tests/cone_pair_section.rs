@@ -2746,3 +2746,39 @@ fn r2_close_rulings() {
     }
     panic!("{out}");
 }
+
+#[test]
+fn r3_oblique_controls() {
+    let o = Point3::origin();
+    let mut out = String::new();
+    for axis in [
+        Vec3::new(1.0, 2.0, 2.0),
+        Vec3::new(2.0, 1.0, 2.0),
+        Vec3::new(1.0, 1.0, 1.0),
+    ] {
+        let axis = axis.normalize();
+        let side = axis.orthonormal_basis().0;
+        let k = cone_about(o, axis, FRAC_PI_4);
+        for (what, partner) in [
+            ("node ball", sphere(o + side * 0.5, 0.5)),
+            (
+                "no-node ball (apex 0.2 outside)",
+                sphere(o + side * 0.7, 0.5),
+            ),
+            ("node wall", cylinder(o + side * 0.5, axis.cross(side), 0.5)),
+            (
+                "no-node wall (apex 0.2 outside)",
+                cylinder(o + side * 0.7, axis.cross(side), 0.5),
+            ),
+        ] {
+            out.push_str(&r1_outcome(
+                &format!("axis {axis:?} {what}"),
+                &k,
+                &partner,
+                ExtentBall::fixture(o, 5.0),
+                None,
+            ));
+        }
+    }
+    panic!("{out}");
+}
