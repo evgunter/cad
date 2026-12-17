@@ -111,17 +111,19 @@ pub fn loop_vector_area<T: SpanLocate>(
 /// **Twice the vector area of the segments that join an edge's carrier
 /// to its vertices** (`[geom-brep.face-anchored.closed]`): from the
 /// start vertex's stored point to the carrier's traversal start, and
-/// from its traversal end to the end vertex's point, each levered at the
-/// point it leaves, so a segment of no length adds an exact zero. The
-/// face across the edge reads the same two segments in the opposite
-/// sense, so over a closed shell they cancel. Zero where the loop states
-/// no vertex points.
+/// from its traversal end to the end vertex's point, each levered at its
+/// vertex, so a segment of no length adds an exact zero. The face across
+/// the edge reads the same two segments in the opposite sense, and,
+/// levered at the same vertex and differenced the other way round, its
+/// terms are these negated bit for bit: about one reference point, the
+/// two faces' segments cancel exactly. Zero where the loop states no
+/// vertex points.
 fn closing_segments<T: SpanLocate>(e: &LoopEdge<T>, ref_point: Point3<T>) -> Vec3<T> {
     let Some((v_start, v_end)) = e.vertex_points() else {
         return Vec3::zero();
     };
     let (c_start, c_end) = e.traversal_ends();
-    (v_start - ref_point).cross(c_start - v_start) + (c_end - ref_point).cross(v_end - c_end)
+    (v_start - ref_point).cross(c_start - v_start) + (v_end - ref_point).cross(v_end - c_end)
 }
 
 /// Twice an arc's vector area about `ref_point`, its areal rate

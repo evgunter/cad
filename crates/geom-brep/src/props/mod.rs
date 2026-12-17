@@ -1048,22 +1048,27 @@ pub fn face_anchor<T: Real>(
     })
 }
 
-/// [`face_anchor`] of a face's loops: each loop's stored vertex points,
-/// one per vertex ([`VertexPoints`]), or, for a loop stated without them,
-/// its edges' traversal starts.
+/// [`face_anchor`] of a face's loops: the point each edge starts at,
+/// read from its loop's stored vertex points ([`VertexPoints`]), or, for
+/// a loop stated without them, from its carrier's traversal start.
 pub fn loops_anchor<T: SpanLocate>(loops: &[Vec<LoopEdge<T>>]) -> Option<FaceAnchor<T>> {
     face_anchor(loops.iter().flat_map(|lp| anchor_points(lp)))
 }
 
-/// **The points a loop's anchor is taken over**: its vertices' stored
-/// points, each once, or, where the loop states none, its edges'
-/// traversal starts ([`loops_anchor`]).
+/// **The points a loop's anchor is taken over**: one per edge, the
+/// stored point of the vertex it starts at, or, where the loop states no
+/// vertex points, its carrier's traversal start ([`loops_anchor`]). A
+/// vertex two edges leave (a seam's) counts twice, as the traversal
+/// passes it twice.
 #[must_use]
 pub fn anchor_points<T: SpanLocate>(edges: &[LoopEdge<T>]) -> Vec<Point3<T>> {
-    match edges.first().and_then(|e| e.vertices.as_ref()) {
-        Some(table) => table.points().collect(),
-        None => edges.iter().map(LoopEdge::traversal_start).collect(),
-    }
+    edges
+        .iter()
+        .map(|e| {
+            e.vertex_points()
+                .map_or_else(|| e.traversal_start(), |(start, _)| start)
+        })
+        .collect()
 }
 
 /// The flux and area of a **planar** face from its loops (outer +
