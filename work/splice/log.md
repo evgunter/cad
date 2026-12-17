@@ -2622,3 +2622,13 @@ No re-review, since F2 is not a bug fix. My merge was refused: the PR conflicts 
 - P3 M `a-places-proposal-value-is-read-outside-the-storing-door`: latent unsoundness, a number leaving the storing door. It is an audit of six readers.
 - P3 M `the-spline-face-and-carrier-walks-cut-the-widest-side-whatever-holds-the-box-open`: wasted splits, and possibly a needless escalation at a crease. Not measured.
 - P4 E `a-walk-reading-past-is-a-sign-its-one-constructor-keeps-off-zero`: type hygiene, with the fix written.
+
+2026-12-17 06:57Z — PR 9503 merged (d8decdb03a), so the 7 rows are banded on main.
+
+**Lane I's interim on the torus-arc P0:**
+- **Reproduced:** on main fd40c16e2, with counts exact to the row.
+- **Mechanism:** one, on all 98 rows plus the 17 gap rows. A located root's slack window (`circle_torus_sub_root_slack`) lies wholly before the start, and `on_span` drops it.
+- **Fix:** `cross` now reads each window that misses the span by the end rule. A located slack joined to an end becomes that end's Joined meeting; any other joined window is extended to the end and refuses. Result: 85 of the 98 answer the start's meeting, and no answer moved to a refusal.
+- **The 13 left:** all at ε 1e-12 on thin tori. `run_within` exhausts RUN_BUDGET (64 pieces; the curl needs about 140).
+
+**Ruled (c):** land the 85, and file the 13 as their own P0. The new row names (a) a larger budget, with its cost measured, and (b) a three-state run that refuses when uncertified. (b) also moves the open gap rows, so it may be a design question.
