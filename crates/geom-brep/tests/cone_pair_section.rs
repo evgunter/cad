@@ -2272,6 +2272,114 @@ mod probe_9527_r2 {
     mutant!(m25_cert_cube_sixty_fourth, 25);
 
     #[test]
+    fn sites() {
+        let mut out = String::new();
+        let wall = cylinder(p(0.5, 0.0, 0.0), Vec3::unit_y(), 0.5);
+        let through = sphere(p(0.5, 0.0, 0.0), 0.5);
+        let bite = cylinder(p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
+        let across = ExtentBall::fixture(p(0.0, 1.3, 1.0), 0.6);
+        let short = |s: String| s.chars().take(230).collect::<String>();
+        for (what, partner, region) in [
+            ("wall", &wall, region()),
+            ("sphere", &through, region()),
+            ("cut-open bite", &bite, across),
+        ] {
+            let cone = unit_cone();
+            let section = match read(&cone, partner, region) {
+                Ok(SectionRead::Built(s)) => s,
+                other => {
+                    out += &format!("{what}: not built: {}\n", short(format!("{other:?}")));
+                    continue;
+                }
+            };
+            let carried = match section.carry(Some(SsiLane::marched()), band()) {
+                Ok(c) => c,
+                Err(e) => {
+                    out += &format!("{what}: carry refused: {}\n", short(format!("{e:?}")));
+                    continue;
+                }
+            };
+            for (i, c) in carried.components().iter().enumerate() {
+                let Some(ssi::SsiCertificate {
+                    tube:
+                        ssi::SsiTube::Spatial {
+                            radius,
+                            nodes,
+                            narrow,
+                        },
+                    tube_boxes,
+                    hull_sup,
+                    ..
+                }) = &c.certificate
+                else {
+                    continue;
+                };
+                out += &format!(
+                    "{what}[{i}]: pad {:e} reach {:e} runs {} boxes-field {} | radius {radius:e} tube_boxes {tube_boxes} nodes {nodes:?} narrow {:?} hull_sup {hull_sup:?}\n",
+                    c.pad,
+                    c.reach,
+                    c.runs.len(),
+                    c.boxes.len(),
+                    narrow.as_ref().map(|n| (n.rung, n.boxes)),
+                );
+                let (t0, t1) = c.span;
+                let Some(half) = nodes[0] else {
+                    let mid = c.carrier.eval(geom::mid_param(t0, t1));
+                    for off in [1e-6, 1e-4, 1e-3, 5e-3, 2e-2] {
+                        let q = mid + Vec3::new(off, 0.0, 0.0);
+                        out += &format!(
+                            "    control: mid + {off:e} x: {}\n",
+                            short(format!("{:?}", carried.site(q, band())))
+                        );
+                    }
+                    continue;
+                };
+                if i > 0 {
+                    continue;
+                }
+                let apex = Point3::origin();
+                for frac in [0.01, 0.5, 0.9, 3.0, 30.0] {
+                    let want = frac * half;
+                    let at = (0..=200_000)
+                        .map(|k| t0 + (t1 - t0) * f64::from(k) / 400_000.0)
+                        .find(|&t| (c.carrier.eval(t) - apex).norm() >= want);
+                    let Some(t) = at else {
+                        out += &format!("    frac {frac}: no parameter\n");
+                        continue;
+                    };
+                    let q = c.carrier.eval(t);
+                    out += &format!(
+                        "    on-arc frac {frac} (dist {:e}, t {t:e}): {}\n",
+                        (q - apex).norm(),
+                        short(format!("{:?}", carried.site(q, band())))
+                    );
+                }
+                for (name, q) in [
+                    ("axis half/2", p(0.0, 0.0, 0.5 * half)),
+                    ("axis half/50", p(0.0, 0.0, 0.02 * half)),
+                    ("x half/2", p(0.5 * half, 0.0, 0.0)),
+                    ("corner 0.9", p(0.9 * half, 0.9 * half, 0.9 * half)),
+                ] {
+                    let r = [&cone, partner].map(|s| geom_brep::implicit_residual(s, q));
+                    out += &format!(
+                        "    off-section {name} (residuals {r:?}): {}\n",
+                        short(format!("{:?}", carried.site(q, band())))
+                    );
+                }
+                let mid = c.carrier.eval(geom::mid_param(t0, t1));
+                for off in [1e-6, 1e-4, 1e-3, 5e-3, 2e-2] {
+                    let q = mid + Vec3::new(0.0, off, 0.0);
+                    out += &format!(
+                        "    mid + {off:e} y: {}\n",
+                        short(format!("{:?}", carried.site(q, band())))
+                    );
+                }
+            }
+        }
+        panic!("SITES\n{out}");
+    }
+
+    #[test]
     fn report() {
         let mut out = String::new();
         let mut bad = 0usize;
