@@ -92,9 +92,14 @@ the measure-only readings `TMP_RAY`/`TMP_QUAD`, so this does not show
 that the reading moved it.
 
 Narrowed on PR 9513: the reading is read only where the face is no
-wider than twice the band across one of its edges (a body's wide faces read
-whole in its first cell moved two pinned refusals; noted on the
-strip-middle row). A sliver no wider than the band across its long
-edge is still read whole in any cell holding every edge, so this row's
-own case is still covered. The witness is re-measured on the gate merge
-with the narrowed reading.
+wider than twice the band across one of its edges (a body's wide faces
+read whole in its first cell moved two pinned refusals; noted on the
+strip-middle row). Measured on the gate merge with the narrowed reading
+(probe run 50042650231): this row's witness
+`contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex`
+refuses again ("1 mm edges: −", `Uncertified`, Departure arm), so the
+face it needs read whole is wider than twice the band across every
+edge, and the unguarded reading was what passed it. The census red
+`the_outer_lane_prefers_a_clean_arc_at_an_exact_tie` still refuses
+`Uncertified` on `13v…`. This row stays open: a wide face held whole
+needs a reading that does not certify a body in its first cell.
