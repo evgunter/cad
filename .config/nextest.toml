@@ -1322,6 +1322,10 @@ failure-output = "immediate-final"
 # The needle's fillet at 10°, 3° and 1°, built and asked whole at the gate's
 # budgets (local dev, alone):
 #   18.8 s  sweep::all band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds
+# A thin slab's end faces read whole: five slabs in five poses at f64 and at
+# Interval, each asked whole at the doors' pair budget (hosted, PR 9513's
+# kernel job, alone, the fastest of three):
+#    4.26 s  sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose
 default-filter = """
 not (
   (binary_id(sweep::all) & test(=near_tangent_pierce_poses::the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face)) |
@@ -1899,7 +1903,8 @@ not (
   (binary_id(sweep::all) & (test(=spline_subtract_intersect_census::a_lofted_cylinder_flush_on_a_brick_builds_every_op) | test(=spline_subtract_intersect_census::a_spline_cap_pierced_inside_a_partners_face_refuses_on_the_fallback) | test(=spline_subtract_intersect_census::a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions) | test(=spline_subtract_intersect_census::a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed) | test(=spline_subtract_intersect_census::a_brick_turned_within_eps_of_a_rims_seam_corners_refuses_at_the_edges_end))) |
   (binary_id(sweep::all) & test(=m5_s11_concave_sense::a_curved_path_swept_body_faces_out_along_the_whole_turn)) |
   (binary_id(sweep::all) & test(=a_pyramid_apex_touching_a_spline_wall::every_op_builds_with_the_apex_record_citing_its_foot)) |
-  (binary_id(sweep::all) & test(=band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds))
+  (binary_id(sweep::all) & test(=band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds)) |
+  (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose))
 )
 """
 

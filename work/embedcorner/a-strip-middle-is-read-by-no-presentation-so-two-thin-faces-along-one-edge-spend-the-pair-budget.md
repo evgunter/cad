@@ -257,3 +257,22 @@ except `f = 1.002` a hundred units out, which spends the pair budget on
 the caps (`1v1`/`2v1`; filed on EMBEDWALK's share-nothing bracket row).
 At Interval the extrude door refuses every slab (`extrusion_obliquity`,
 or `extrusion_normal_component` turned).
+
+**Narrowed** (PR 9513, second head): the whole-face reading is read only
+in a cell that holds every edge of the face but not every vertex in its
+own box. A cell that boxes the whole face is split as before. Read
+there, the first push read faces whole at depth 0 and moved two pinned
+rows: `self_intersection_proves_injectivity::a_budget_refusal_names_its_two_faces_and_ends_the_ask`
+(sweep) read `Budget(Depth)` `1v1`/`7v1` where it pins `Uncertified`, and
+`m10_5_r2_probes_interval::self_intersection_ends_at_its_first_refusal`
+(editor-core) read `Holds` where it pins a refusal. The slab's ends
+are wider than no cell that holds them, so the narrowing leaves them
+read. Mutant M7 (the box guard off) reds the unit row's boxing cell.
+
+The body rows' on-edge placements move with the `ε` row (hosted kernel
+job, PR 9513 head `27172cb428`): at `1e-6` a hundred units out reads
+`Embedded` and at non-dyadic coordinates `Pairs`/`BandGap 1v1/2v1`; at
+`1e-12` the turned slab refuses at the f64 extrude door
+(`extrusion_obliquity`). The rows pin the default `ε` row exactly, and
+at every row the as-built slab embedded and no refusal naming an end
+face or off the edge.

@@ -84,3 +84,17 @@ this reading): the census red
 `join_pierce_runs_sweep::the_outer_lane_prefers_a_clean_arc_at_an_exact_tie`
 still refuses `Uncertified` on `13v…` ("ba U", probe run 50006153275),
 so it is not this row's whole face, or not only.
+This row's own witness,
+`contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex`,
+passes on the same gate merge with the reading (probe run 50018722495).
+It was not run there without the reading, and its trace above needed
+the measure-only readings `TMP_RAY`/`TMP_QUAD`, so this does not show
+that the reading moved it.
+
+Narrowed on PR 9513's second head: the reading is read only in a cell
+that holds every edge but does not hold every vertex in its own box; a
+cell boxing the whole face is split as before (the first head's depth-0
+reading moved two pinned refusals, noted on the strip-middle row). So
+this row's own case, every vertex in one cell, is read only in that
+cell's children that cut the face. The witness is re-measured on the
+gate merge with the narrowed reading below.
