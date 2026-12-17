@@ -839,6 +839,7 @@ impl SectorReading {
         LeverOnly {
             lever: SPLIT_COINCIDENCE_RECOURSE,
         }
+        // reads-at: build — the split's coincidence lever, read at the split's build
         .recourse(self.arm(), Reading::Build)
     }
 }

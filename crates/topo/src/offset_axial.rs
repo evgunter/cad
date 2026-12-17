@@ -2070,10 +2070,9 @@ fn solve_corner<T: Decide>(
             let delta = cos_d.acos();
             // The two roots are `separation` apart and that length has
             // just been decided positive, so which of them the offset
-            // keeps IS determined — and it is decided, not compared. Not
-            // the decided argmin (`scripts/gates/argmin-folds.tsv`, pair):
-            // two candidates read by one comparison, whose tie and whose
-            // undecided reading are each this site's own refusal.
+            // keeps IS determined — and it is decided, not compared.
+            // argmin-fold: pair — not the decided argmin: two candidates read by one comparison,
+            // whose tie and whose undecided reading are each this site's own refusal.
             let mut p = {
                 let (s, cph) = (base + delta).sin_cos();
                 frame.place(rho, h, e_old * cph + w * s)
