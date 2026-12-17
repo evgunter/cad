@@ -1812,11 +1812,11 @@ mod redfirst {
         let same = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cylinder,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             equator,
             [None, None],
@@ -1828,11 +1828,11 @@ mod redfirst {
         let opposed = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cylinder,
-                sense: false,
+                sense: geom_brep::FaceSense::AGAINST,
             },
             equator,
             [None, None],
@@ -1888,11 +1888,11 @@ mod redfirst {
         let got = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             rim,
             [None, None],
@@ -1908,11 +1908,11 @@ mod redfirst {
         let flipped = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &plane,
-                sense: false,
+                sense: geom_brep::FaceSense::AGAINST,
             },
             rim,
             [None, None],
@@ -1994,11 +1994,11 @@ mod r2_probes {
         let got = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cut_plane(1.0),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             cut_rim(),
             [None, None],
@@ -2030,11 +2030,11 @@ mod r2_probes {
         let up = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cut_plane(1.0),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             cut_rim(),
             [None, None],
@@ -2045,11 +2045,11 @@ mod r2_probes {
         let down = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cut_plane(-1.0),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             cut_rim(),
             [None, None],

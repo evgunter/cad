@@ -402,7 +402,7 @@ fn the_chords_are_reachable_one_by_one_through_the_selector_layer() {
             .into_iter()
             .find(|n| {
                 editor_core::face_frame(&ev, h, n).is_ok_and(|at| {
-                    let s = if at.sense { 1.0 } else { -1.0 };
+                    let s = at.sense.signed(1.0);
                     let normal = at.axis * s;
                     at.origin.x.abs() <= 1e-12 && (normal.x + 1.0).abs() <= 1e-12
                 })

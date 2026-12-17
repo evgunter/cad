@@ -96,7 +96,7 @@ fn a_plane_sphere_torus_refuses_a_seam_along_its_axis() {
             sphere_c,
             1.0,
             geom_core::Size::fixture(0.1),
-            true,
+            geom_brep::FaceSense::ALONG,
             Convexity::Convex,
             band(),
         )

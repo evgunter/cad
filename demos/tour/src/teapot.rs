@@ -1456,7 +1456,7 @@ fn patch_quadrature(body: &Body<f64>, order: usize) -> (f64, f64) {
             Ok(Surface::Nurbs(n)) => n,
             other => panic!("a quadrature over planes and NURBS, got {other:?}"),
         };
-        let sense = if f.sense { 1.0 } else { -1.0 };
+        let sense = f.sense.signed(1.0);
         let (bu, bv) = (
             breaks(n.knot_values_u().values()),
             breaks(n.knot_values_v().values()),

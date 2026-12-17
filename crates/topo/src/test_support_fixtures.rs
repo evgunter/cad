@@ -187,7 +187,7 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let r = z * geom_core::Real::tan(alpha);
     let on = |u: f64| p(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(on(0.0), true).unwrap();
+    let seed = body.mvfs(on(0.0), geom_brep::FaceSense::ALONG).unwrap();
     let plane = body.add_surface(Surface::Plane {
         frame: geom::Frame::new(p(0.0, 0.0, z), unit_z, unit_x),
     });
@@ -195,7 +195,7 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
         seed.face,
         FaceSurface::Shared {
             key: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -234,7 +234,7 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 half(PI),
                 FaceSurface::Shared {
                     key: carrier,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -312,7 +312,10 @@ pub fn seamless_cone_band_on(
 ) -> (Body<f64>, FaceKey) {
     let mut body = Body::<f64>::new();
     let seed = body
-        .mvfs(Point3::new(k * (z0 - apex), 0.0, z0), true)
+        .mvfs(
+            Point3::new(k * (z0 - apex), 0.0, z0),
+            geom_brep::FaceSense::ALONG,
+        )
         .unwrap();
     let cone = body
         .set_face_surface(
@@ -326,7 +329,7 @@ pub fn seamless_cone_band_on(
                     )),
                     half_angle: geom::HalfAngle::fixture(geom_core::Real::atan(k)),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -340,7 +343,7 @@ pub fn seamless_cone_band_on(
             bottom,
             FaceSurface::Shared {
                 key: bottom_plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -364,7 +367,7 @@ pub fn seamless_cone_band_on(
         top,
         FaceSurface::Shared {
             key: top_plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )
@@ -389,7 +392,7 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
     let r = (1.0 - z.powi(2)).sqrt();
     let on = |u: f64| Point3::new(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(on(0.0), true).unwrap();
+    let seed = body.mvfs(on(0.0), geom_brep::FaceSense::ALONG).unwrap();
     let plane = body.add_surface(Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
     });
@@ -397,7 +400,7 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
         seed.face,
         FaceSurface::Shared {
             key: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -439,7 +442,7 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
                 half(PI),
                 FaceSurface::Shared {
                     key: carrier,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -525,7 +528,7 @@ impl FaceGeometry {
             // Newell plane does not certify is theirs to build.
             Self::Certified => FaceSurface::New {
                 surface: plane(corners, tol),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Self::Declined => FaceSurface::Inherit,
         }
@@ -633,7 +636,7 @@ pub fn prism_ops<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let bot: Vec<Point3<T>> = profile.iter().map(|&(x, y)| map(x, y, z.0)).collect();
     let top: Vec<Point3<T>> = profile.iter().map(|&(x, y)| map(x, y, z.1)).collect();
 
-    let seed = body.mvfs(bot[0], true).unwrap();
+    let seed = body.mvfs(bot[0], geom_brep::FaceSense::ALONG).unwrap();
     // Bottom rim chain v0 → v1 → … → v_{n-1}.
     let mut chain = Vec::new();
     chain.push(
@@ -739,7 +742,7 @@ pub fn prism_ops<T: geom_core::Decide + crate::props::AtRestPolicy>(
             seed.face,
             FaceSurface::New {
                 surface: plane(&top, tol),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -999,7 +1002,11 @@ pub fn fresh_keyed_body<T: geom_core::Decide>() -> Body<T> {
     let origin = identity_map::<T>(0.0, 0.0, 0.0);
     for _ in 0..3 {
         let seeds: Vec<_> = (0..16)
-            .map(|_| body.mvfs(origin, true).unwrap().solid)
+            .map(|_| {
+                body.mvfs(origin, geom_brep::FaceSense::ALONG)
+                    .unwrap()
+                    .solid
+            })
             .collect();
         for solid in seeds {
             body.kvfs(solid).unwrap();
@@ -1587,7 +1594,7 @@ pub fn plane_every_face<T: geom_core::Decide>(body: &mut Body<T>, tol: Tol) {
             face,
             FaceSurface::New {
                 surface: plane(&corners, tol),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1853,14 +1860,14 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         frame.at(u1, v1),
         frame.at(u0, v1),
     );
-    let seed = body.mvfs(p00, true).unwrap();
+    let seed = body.mvfs(p00, geom_brep::FaceSense::ALONG).unwrap();
     let cyl = match key {
         CylKey::OnSeed => body
             .set_face_surface(
                 seed.face,
                 FaceSurface::New {
                     surface: frame.surface(tol),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap(),
@@ -1982,7 +1989,7 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
             EdgeCurveSpec::line_between(p01, p00),
             FaceSurface::Shared {
                 key: cyl,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -2017,7 +2024,7 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
 pub fn set_sheet_sense<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     face: FaceKey,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     tol: Tol,
 ) {
     let band = Band::linear(tol).expect("the witness band");
@@ -2033,7 +2040,7 @@ pub fn set_sheet_sense<T: geom_core::Decide + crate::props::AtRestPolicy>(
         }
         _ => None,
     };
-    if encoded == Some(!sense) {
+    if encoded == Some((!sense).same_sense()) {
         let first = cycle_first(body, outer).expect("the face's loop is a cycle");
         let mate = body.mate(first).expect("the face's half-edge has a mate");
         let twin_loop = body.get_half_edge(mate).expect("the mate").parent_loop;
@@ -2087,7 +2094,9 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let at = |x: f64, z: f64| Point3::new(c(x), c(0.0), c(z));
     let (x, z) = (Vec3::unit_x().map(c), Vec3::unit_z().map(c));
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(at(radius, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(at(radius, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let cap = |body: &mut Body<T>, h: f64| {
         body.add_surface(Surface::Plane {
             frame: geom::Frame::new(at(0.0, h), z, x),
@@ -2105,7 +2114,8 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let on = |key, sense| FaceSurface::Shared { key, sense };
     // Each surface is added just before the op that gives it a face.
     let bottom = cap(&mut body, 0.0);
-    body.set_face_surface(seed.face, on(bottom, false)).unwrap();
+    body.set_face_surface(seed.face, on(bottom, geom_brep::FaceSense::AGAINST))
+        .unwrap();
     let wall = body.add_surface(Surface::Cylinder {
         frame: geom::Frame::new(at(0.0, 0.0), z, x),
         radius: geom::Radius::fixture(c(radius), tol),
@@ -2116,7 +2126,7 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 r#loop: seed.r#loop,
             },
             circle(wall, bottom, 0.0),
-            on(wall, true),
+            on(wall, geom_brep::FaceSense::ALONG),
             tol,
         )
         .unwrap();
@@ -2135,7 +2145,7 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body.mef(
         MefSite::Lone { r#loop: kill.ring },
         circle(wall, top, height),
-        on(top, true),
+        on(top, geom_brep::FaceSense::ALONG),
         tol,
     )
     .unwrap();
@@ -2160,7 +2170,9 @@ pub(crate) fn seamed_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let at = |x: f64, z: f64| Point3::new(c(x), c(0.0), c(z));
     let (x, z) = (Vec3::unit_x().map(c), Vec3::unit_z().map(c));
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(at(radius, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(at(radius, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let cap = |body: &mut Body<T>, h: f64| {
         body.add_surface(Surface::Plane {
             frame: geom::Frame::new(at(0.0, h), z, x),
@@ -2178,7 +2190,8 @@ pub(crate) fn seamed_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let on = |key, sense| FaceSurface::Shared { key, sense };
     // Each surface is added just before the op that gives it a face.
     let bottom = cap(&mut body, 0.0);
-    body.set_face_surface(seed.face, on(bottom, false)).unwrap();
+    body.set_face_surface(seed.face, on(bottom, geom_brep::FaceSense::AGAINST))
+        .unwrap();
     let wall = body.add_surface(Surface::Cylinder {
         frame: geom::Frame::new(at(0.0, 0.0), z, x),
         radius: geom::Radius::fixture(c(radius), tol),
@@ -2189,7 +2202,7 @@ pub(crate) fn seamed_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 r#loop: seed.r#loop,
             },
             circle(wall, bottom, 0.0),
-            on(wall, true),
+            on(wall, geom_brep::FaceSense::ALONG),
             tol,
         )
         .unwrap();
@@ -2211,7 +2224,7 @@ pub(crate) fn seamed_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
             he2: strut.he_minus,
         },
         circle(wall, top, height),
-        on(top, true),
+        on(top, geom_brep::FaceSense::ALONG),
         tol,
     )
     .unwrap();
@@ -2283,7 +2296,7 @@ pub(crate) fn unit_cyl_sheet(
     cyl: Option<crate::geometry::SurfaceKey>,
     (u0, u1): (f64, f64),
     (z0, z1): (f64, f64),
-    sense: bool,
+    sense: geom_brep::FaceSense,
     tol: Tol,
 ) -> (FaceKey, crate::geometry::SurfaceKey) {
     let (face, cyl) = cyl_wall_sheet_keyed(
@@ -2558,7 +2571,9 @@ pub(crate) fn oblique_rim_wall_from<T: geom_core::Decide + crate::props::AtRestP
         geom_core::Size::fixture(one),
     ));
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(carrier.eval(f(t0)), true).unwrap();
+    let seed = body
+        .mvfs(carrier.eval(f(t0)), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -2570,7 +2585,7 @@ pub(crate) fn oblique_rim_wall_from<T: geom_core::Decide + crate::props::AtRestP
                 ),
                 radius: geom::Radius::fixture(one, tol),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -2639,7 +2654,7 @@ pub fn try_arc_cap<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let radius = conic_k.radius();
     let mut body = Body::<T>::new();
     let (p0, p1) = (carrier.eval(span.0), carrier.eval(span.1) + off);
-    let seed = body.mvfs(p0, true).unwrap();
+    let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let plane = body.add_surface(Surface::Plane {
         frame: conic_k.frame(),
     });
@@ -2673,7 +2688,7 @@ pub fn try_arc_cap<T: geom_core::Decide + crate::props::AtRestPolicy>(
         EdgeCurveSpec::line_between(p1, p0),
         FaceSurface::Shared {
             key: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )?;
@@ -2832,7 +2847,7 @@ fn bezier_arc_image(mx: f64, h: f64) -> geom_brep::Pcurve<f64> {
 pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
     let mut body = fresh_keyed_body::<f64>();
     let (p0, p1) = (Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0));
-    let seed = body.mvfs(p0, true).unwrap();
+    let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let plane = body
         .set_face_surface(
             seed.face,
@@ -2840,7 +2855,7 @@ pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
                 surface: Surface::Plane {
                     frame: geom::Frame::new(p0, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -2877,7 +2892,7 @@ pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
         },
         FaceSurface::Shared {
             key: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )
@@ -2909,7 +2924,7 @@ pub fn spiric_cap(
     };
     let (p0, p1) = (spiric.eval(v0), spiric.eval(v1));
     let mut body = fresh_keyed_body::<f64>();
-    let seed = body.mvfs(p0, true).unwrap();
+    let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let plane = body
         .set_face_surface(
             seed.face,
@@ -2921,7 +2936,7 @@ pub fn spiric_cap(
                         Vec3::new(0.0, 1.0, 0.0),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -2959,7 +2974,7 @@ pub fn spiric_cap(
         EdgeCurveSpec::line_between(p1, p0),
         FaceSurface::Shared {
             key: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )
@@ -3085,7 +3100,7 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
             vec![crate::construction::Rechart::new(
                 geom::Surface::Nurbs(std::sync::Arc::new(top)),
                 cube.top_face,
-                true,
+                geom_brep::FaceSense::ALONG,
             )],
             &redescriptions,
             geom_core::Tol::witness(),
