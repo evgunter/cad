@@ -4,10 +4,13 @@
 //! wholly in the band, or with its lower end in the band when its
 //! refinement stalls, it refuses them typed, [`EngineRefusal::BandGap`],
 //! carrying the bracket.
-//! These rows pin each reading on a turned slab's two caps, what refuses
-//! a ring's slit (the cap's edge across it, found before the walk by the
-//! part ask beside the edge the cap shares with a slit face), and that
-//! no reading parts a pair that is not apart.
+//! These rows pin each reading on a turned slab's two caps and on the
+//! faces across a ring's slit, and that no reading parts a pair that is
+//! not apart: the slab's caps alone and whole, the slit's two faces
+//! alone. Asked whole, a body may be refused first by a reading held before the walk:
+//! the part ask beside what two faces share (`clearance::part_distance`)
+//! refuses the whole slit ring by the cap's edge across the slit, and a
+//! row of its own says so.
 #![allow(clippy::expect_used, clippy::panic)]
 
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
@@ -53,11 +56,23 @@ impl Pose {
     }
 }
 
+/// Which faces of a prism the door is asked over.
+#[derive(Clone, Copy, Debug)]
+enum Asked {
+    /// Its two caps alone.
+    Caps,
+    /// The side faces over the profile's segments `i` and `j` alone.
+    Sides(usize, usize),
+    /// Every face.
+    Whole,
+}
+
 /// What the verdict door reads of a prism over `profile`, `h` tall, in
-/// `pose`, at the scalar `$t`, over its caps alone or every face: the
-/// verdict and the walk's receipt, with the prism's bottom and top faces.
+/// `pose`, at the scalar `$t`, over the faces `$which` names ([`Asked`]):
+/// the verdict and the walk's receipt, with the prism's bottom and top
+/// faces.
 macro_rules! asked {
-    ($t:ty, $profile:expr, $h:expr, $pose:expr, $only_caps:expr) => {{
+    ($t:ty, $profile:expr, $h:expr, $pose:expr, $which:expr) => {{
         let pose: Pose = $pose;
         let mut body = crate::Body::<$t>::new();
         let ops = prism_ops(
@@ -77,10 +92,10 @@ macro_rules! asked {
             .unwrap_or_else(|e| panic!("{pose:?}: the slab is geometric: {e:?}"));
         let report = embedded(
             &g,
-            if $only_caps {
-                caps.to_vec()
-            } else {
-                body.faces().map(|(k, _)| k).collect()
+            match $which {
+                Asked::Caps => caps.to_vec(),
+                Asked::Sides(i, j) => vec![ops.sides[i].face, ops.sides[j].face],
+                Asked::Whole => body.faces().map(|(k, _)| k).collect(),
             },
             band(),
             Budgets {
@@ -144,7 +159,8 @@ fn caps_at_band(got: &Embedding, caps: [FaceKey; 2], holds: impl Fn((f64, f64)) 
 fn a_turned_slab_a_hair_over_the_band_refuses_at_its_caps_across_the_edge() {
     let (zero, k) = (band().zero(), band().escalate());
     for only_caps in [true, false] {
-        let (got, receipt, caps) = asked!(f64, rect(), k * (1.0 + 1e-9), Pose::Turned, only_caps);
+        let which = if only_caps { Asked::Caps } else { Asked::Whole };
+        let (got, receipt, caps) = asked!(f64, rect(), k * (1.0 + 1e-9), Pose::Turned, which);
         assert!(
             caps_at_band(&got, caps, |(lo, hi)| zero < lo && lo <= k && k <= hi),
             "caps only {only_caps}: the caps refuse by a bracket across the band's edge: {got:?}"
@@ -154,6 +170,69 @@ fn a_turned_slab_a_hair_over_the_band_refuses_at_its_caps_across_the_edge() {
             "caps only {only_caps}: the caps' bracket spends none of the pair budget: {receipt:?}"
         );
     }
+}
+
+/// Whether `got` is the band's finding with a bracket `holds` reads.
+fn at_band(got: &Embedding, holds: impl Fn((f64, f64)) -> bool) -> bool {
+    matches!(
+        got,
+        Embedding::Refused(EngineRefusal::BandGap { separation, .. }) if holds(*separation)
+    )
+}
+
+/// The profile segments of [`slit_ring`] whose side faces are the slit's
+/// two faces: `(10, 5) → (8, 5)` and `(8, 5 + w) → (10, 5 + w)`.
+const SLIT: Asked = Asked::Sides(0, 6);
+
+macro_rules! slit_rows_at {
+    ($t:ty, $name:literal) => {{
+        let (zero, k) = (band().zero(), band().escalate());
+        for pose in Pose::ALL {
+            let what = format!("{}, {pose:?}", $name);
+            let (got, receipt, _) = asked!($t, slit_ring(0.5 * k), 1e-2, pose, SLIT);
+            assert!(
+                at_band(&got, |(lo, _)| zero < lo && lo < k),
+                "{what}: a slit K·ε/2 wide refuses by a bracket whose lower end is in the band: \
+                 {got:?}"
+            );
+            assert!(
+                receipt.splits < PAIRS / 64,
+                "{what}: short of the pair budget: {receipt:?}"
+            );
+            let (got, receipt, _) = asked!($t, slit_ring(k), 1e-2, pose, SLIT);
+            assert!(
+                at_band(&got, |(lo, hi)| zero < lo && lo <= k && k <= hi),
+                "{what}: a slit K·ε wide refuses by a bracket across the band's edge: {got:?}"
+            );
+            assert!(
+                receipt.splits < PAIRS / 64,
+                "{what}: short of the pair budget: {receipt:?}"
+            );
+            let (got, _, _) = asked!($t, slit_ring(2.0 * k), 1e-2, pose, SLIT);
+            assert_eq!(
+                got,
+                Embedding::Embedded,
+                "{what}: a slit 2K·ε wide is embedded"
+            );
+        }
+    }};
+}
+
+/// **A ring cut through by a slit reads the slit by one bracket per pair
+/// of faces across it**, which share nothing ([`slit_ring`]), asked of
+/// the slit's two faces alone ([`SLIT`]): a slit `K·ε/2` wide refuses
+/// [`EngineRefusal::BandGap`] with the bracket's lower end in the band,
+/// one `K·ε` wide refuses with a bracket across the band's edge, both
+/// short of the pair budget, and one `2K·ε` wide is embedded. As built
+/// and turned, at both scalars. Red where a bracket in the band or
+/// across its edge parts its pair, or where the slit is split on toward
+/// the pair budget. (The whole ring is refused first by the cap's edge
+/// across the slit:
+/// [`a_slit_ring_is_refused_by_the_caps_edge_across_its_slit`].)
+#[test]
+fn a_slit_ring_reads_its_slit_by_one_bracket_per_pair() {
+    slit_rows_at!(f64, "f64");
+    slit_rows_at!(geom_core::interval::Interval, "Interval");
 }
 
 /// Whether `got` names a part within the band, its length read by
@@ -166,12 +245,12 @@ fn a_part_in_band(got: &Embedding, holds: impl Fn((f64, f64)) -> bool) -> bool {
     )
 }
 
-macro_rules! slit_rows_at {
+macro_rules! whole_slit_rows_at {
     ($t:ty, $name:literal) => {{
         let (zero, k) = (band().zero(), band().escalate());
         for pose in Pose::ALL {
             let what = format!("{}, {pose:?}", $name);
-            let (got, receipt, _) = asked!($t, slit_ring(0.5 * k), 1e-2, pose, false);
+            let (got, receipt, _) = asked!($t, slit_ring(0.5 * k), 1e-2, pose, Asked::Whole);
             assert!(
                 a_part_in_band(&got, |(lo, hi)| zero < lo && hi < k),
                 "{what}: a slit K·ε/2 wide refuses by the cap's edge across it, in the band: \
@@ -181,24 +260,31 @@ macro_rules! slit_rows_at {
                 receipt.splits < PAIRS / 64,
                 "{what}: short of the pair budget: {receipt:?}"
             );
-            let (got, receipt, _) = asked!($t, slit_ring(k), 1e-2, pose, false);
-            assert!(
-                a_part_in_band(&got, |(lo, _)| zero < lo && lo <= k)
-                    || matches!(
+            let (got, receipt, _) = asked!($t, slit_ring(k), 1e-2, pose, Asked::Whole);
+            if $name == "f64" && matches!(pose, Pose::Built) {
+                assert!(
+                    a_part_in_band(&got, |(lo, hi)| zero < lo && hi <= k),
+                    "{what}: a slit K·ε wide refuses by the cap's edge across it, read no \
+                     farther than K·ε: {got:?}"
+                );
+            } else {
+                assert!(
+                    matches!(
                         got,
                         Embedding::Refused(EngineRefusal::Budget {
                             stop: crate::clearance::CellBudget::RunCuts { .. },
                             ..
                         })
                     ),
-                "{what}: a slit K·ε wide refuses at the band's edge, the cap's edge across it \
-                 named in the band or its reading undecided at its cuts: {got:?}"
-            );
+                    "{what}: a slit K·ε wide refuses with the cap's edge across it undecided \
+                     at its cuts: {got:?}"
+                );
+            }
             assert!(
                 receipt.splits < PAIRS / 64,
                 "{what}: short of the pair budget: {receipt:?}"
             );
-            let (got, _, _) = asked!($t, slit_ring(2.0 * k), 1e-2, pose, false);
+            let (got, _, _) = asked!($t, slit_ring(2.0 * k), 1e-2, pose, Asked::Whole);
             assert_eq!(
                 got,
                 Embedding::Embedded,
@@ -209,23 +295,24 @@ macro_rules! slit_rows_at {
 }
 
 /// **A ring cut through by a slit is refused by the cap's edge across
-/// the slit**, before the walk reads the slit faces' bracket
-/// ([`slit_ring`]). Each cap shares an edge with one slit face, and its
-/// edge along the other stands the slit's width from that face: the
+/// the slit**, asked whole ([`slit_ring`]), before the walk reads the
+/// slit faces' bracket. Each cap shares an edge with one slit face, and
+/// its edge along the other stands the slit's width from that face: the
 /// part ask beside the shared edge (`clearance::part_distance`) reads
 /// that edge, and a refusal it holds outranks every refusal of the
 /// walk's, the slit faces' [`EngineRefusal::BandGap`] among them. A slit
-/// `K·ε/2` wide refuses naming the edge, its length in the band; one
-/// `K·ε` wide refuses at the band's edge, the edge named (as built at
-/// `f64`) or its reading undecided at its cuts (`RunCuts`, otherwise);
-/// both short of the pair budget; and one `2K·ε` wide is embedded. As
-/// built and turned, at both scalars, at ε `1e-6`, `1e-9` and `1e-12`
-/// alike. Red where a slit in the band is parted, or split on toward the
-/// pair budget.
+/// `K·ε/2` wide refuses naming the edge, its length in the band. One
+/// `K·ε` wide refuses at the band's edge: as built at `f64` the edge is
+/// named, read no farther than `K·ε`; at `Interval`, and turned at
+/// either scalar, its reading is undecided at its cuts (`RunCuts`). Both
+/// short of the pair budget; and one `2K·ε` wide is embedded. As built
+/// and turned, at both scalars, at ε `1e-6`, `1e-9` and `1e-12` alike.
+/// Red where a slit in the band is parted, or split on toward the pair
+/// budget.
 #[test]
 fn a_slit_ring_is_refused_by_the_caps_edge_across_its_slit() {
-    slit_rows_at!(f64, "f64");
-    slit_rows_at!(geom_core::interval::Interval, "Interval");
+    whole_slit_rows_at!(f64, "f64");
+    whole_slit_rows_at!(geom_core::interval::Interval, "Interval");
 }
 
 macro_rules! stacked_at {
