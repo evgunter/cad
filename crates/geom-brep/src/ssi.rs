@@ -2555,7 +2555,7 @@ impl FittedR3 {
         ) else {
             return Ok(self.clone());
         };
-        if probe_mut() == 16 {
+        if probe_mut() == 16 || probe_mut() == 24 {
             return Ok(self.clone());
         }
         let length: f64 = points.windows(2).map(|w| (w[1] - w[0]).norm()).sum();
@@ -4161,7 +4161,9 @@ fn finish_r3(
         refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
             let fitted = FittedR3::of(&points, closed)?;
-            let deep = (if probe_mut() == 5 {
+            let deep = (if probe_mut() == 23 {
+                0.0
+            } else if probe_mut() == 5 {
                 1.0
             } else {
                 ends::NODE_CUBE_GRADE_SHARE

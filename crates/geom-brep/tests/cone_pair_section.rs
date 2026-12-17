@@ -2144,12 +2144,108 @@ mod probe_9527_r2 {
         ssi::PROBE_MUT.store(n, Ordering::Relaxed);
     }
 
+    /// The witness's first loop at `band`, as a refusal string.
+    fn witness(band: Band) -> Result<(), String> {
+        let wall = cylinder(p(0.5, 0.0, 0.0), Vec3::unit_y(), 0.5);
+        let through = sphere(p(0.5, 0.0, 0.0), 0.5);
+        for (what, partner) in [("the wall", &wall), ("the sphere", &through)] {
+            let cone = unit_cone();
+            let section = match geom_brep::pair_section(
+                &cone,
+                partner,
+                Some(region()),
+                None::<geom_core::NoLane>,
+                band,
+            ) {
+                Ok(SectionRead::Built(s)) => s,
+                other => return Err(format!("{what}: not built {other:?}")),
+            };
+            let apex = section.nodes()[0].point;
+            let carried = section.carry(Some(SsiLane::marched()), band).map_err(|e| {
+                let e = format!("{e:?}");
+                format!(
+                    "{what}: the carry refused: {}",
+                    e.chars().take(500).collect::<String>()
+                )
+            })?;
+            let listed = section.counted().unwrap();
+            if carried.components().len() != listed.len() {
+                return Err(format!("{what}: not one to one"));
+            }
+            let mut ends = 0;
+            for (c, l) in carried.components().iter().zip(listed) {
+                let (ComponentShape::Open { ends: got }, ComponentShape::Open { ends: want }) =
+                    (c.shape, l.shape)
+                else {
+                    return Err(format!("{what}: not open"));
+                };
+                let (g, w) = (got.nodes.both(), want.nodes.both());
+                if !(g == w || g == [w[1], w[0]]) {
+                    return Err(format!("{what}: ends {g:?} listed {w:?}"));
+                }
+                let (t0, t1) = c.span;
+                for k in 0..=64 {
+                    let x = c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
+                    for s in [&cone, partner] {
+                        let r = geom_brep::implicit_residual(s, x);
+                        if r.abs() > 1e-7 {
+                            return Err(format!("{what}: {x:?} stands {r:e} off"));
+                        }
+                    }
+                }
+                for (k, (end, t)) in g.into_iter().zip([t0, t1]).enumerate() {
+                    let Some(end) = end else { continue };
+                    ends += 1;
+                    let at = c.carrier.eval(t);
+                    if (at - apex).norm() > 1e-9 {
+                        return Err(format!("{what}: end {k} off the apex"));
+                    }
+                    let sense = if k == 0 { 1.0 } else { -1.0 };
+                    let tangent = c.carrier.ders1(t).1 * sense;
+                    let ray = section.nodes()[end.node].ray(end.line, end.sense);
+                    if tangent.dot(ray) / tangent.norm() <= 0.99 {
+                        return Err(format!("{what}: end {k} off its ray"));
+                    }
+                    let Some(ssi::SsiCertificate {
+                        tube: ssi::SsiTube::Spatial { nodes, .. },
+                        ..
+                    }) = &c.certificate
+                    else {
+                        return Err(format!("{what}: no spatial tube"));
+                    };
+                    let Some(half) = nodes[k] else {
+                        return Err(format!("{what}: end {k} is no node end"));
+                    };
+                    if !(at - apex).to_array().iter().all(|d| d.abs() < half) {
+                        return Err(format!("{what}: cube misses the apex"));
+                    }
+                }
+            }
+            if ends < 2 {
+                return Err(format!("{what}: {ends} ends"));
+            }
+        }
+        Ok(())
+    }
+
     macro_rules! mutant {
         ($name:ident, $n:expr) => {
-            #[test]
-            fn $name() {
-                set($n);
-                super::a_nodes_arcs_are_carried_to_the_apex();
+            mod $name {
+                #[test]
+                fn env() {
+                    super::set($n);
+                    if let Err(e) = super::witness(super::band()) {
+                        panic!("KILLED {e}");
+                    }
+                }
+                #[test]
+                fn e6() {
+                    super::set($n);
+                    let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-6).unwrap();
+                    if let Err(e) = super::witness(band) {
+                        panic!("KILLED {e}");
+                    }
+                }
             }
         };
     }
@@ -2169,6 +2265,11 @@ mod probe_9527_r2 {
     mutant!(m14_no_settles, 14);
     mutant!(m15_march_cube_reach_64, 15);
     mutant!(m16_no_grading, 16);
+    mutant!(m19_pad_is_the_rung, 19);
+    mutant!(m20_no_apex_ends, 20);
+    mutant!(m23_grade_floor_zero, 23);
+    mutant!(m24_no_grading_no_settles, 24);
+    mutant!(m25_cert_cube_sixty_fourth, 25);
 
     #[test]
     fn report() {

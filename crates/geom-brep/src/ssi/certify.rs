@@ -1948,6 +1948,9 @@ impl NodeCubes {
     /// narrows box by box toward the node, in proportion to its distance
     /// from it, as the chart chain's does ([`chart_tube`]).
     fn pad(&self, raw: Box3, radius: f64) -> f64 {
+        if crate::ssi::probe_mut() == 19 {
+            return radius;
+        }
         let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
         let gap = |side: Interval, c: f64| (side.lo() - c).max(c - side.hi()).max(0.0);
         self.at
@@ -3562,6 +3565,7 @@ pub(crate) fn node_cube_half(band: Band, extent: f64) -> f64 {
     (match crate::ssi::probe_mut() {
         7 => 0.25,
         8 => 4.0,
+        25 => 1.0 / 64.0,
         _ => 1.0,
     }) * NODE_BOX_REACH
         * (super::ends::NODE_SETTLE_FLOOR * band.escalate() * extent).sqrt()
@@ -3587,6 +3591,9 @@ fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
     (s1, s2): (&Surface<T>, &Surface<T>),
     (band, extent): (Band, f64),
 ) -> CubeHalves {
+    if crate::ssi::probe_mut() == 20 {
+        return [None, None];
+    }
     let seed = super::node::NODE_END_SEED * band.escalate();
     let half = node_cube_half(band, extent);
     let (Some(first), Some(last)) = (base.links.first(), base.links.last()) else {

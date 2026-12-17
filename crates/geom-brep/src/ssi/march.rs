@@ -1225,7 +1225,7 @@ impl<E> NodeExit<'_, E> {
         let centre = node.point.to_array();
         let floor = super::ends::NODE_SETTLE_FLOOR * ctx.tol.meters();
         let mut prev = x;
-        for _ in 0..if crate::ssi::probe_mut() == 14 {
+        for _ in 0..if crate::ssi::probe_mut() == 14 || crate::ssi::probe_mut() == 24 {
             0
         } else {
             super::ends::NODE_SETTLES
