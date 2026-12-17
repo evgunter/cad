@@ -2,12 +2,12 @@
 id: two-torus-faces-across-a-seam-in-the-seamed-fat-torus-are-both-unpresented-at-the-seam
 kind: issue
 title: Two torus faces across a seam edge of the seamed fat torus are both Structural at the seam, so the fat corner bar's seamed spellings refuse once its plane corner is read
-status: parked
+status: closed
+closed: 2026-12-17
 opened: 2026-12-15
 priority: P2
 cost: M
 refs: [a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run, the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64]
-blocked_on: [a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced]
 ---
 
 ## Finding
@@ -103,3 +103,15 @@ taken, and `face_extent` leaves both periodic axes free
 EMBEDWALK's. The shape is EMBEDWALK's open row
 `a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced`, whose
 2026-12-05 section measured these same twelve asks. Parked on it.
+
+## 2026-12-17 — closed (lane `embedchart/seam-extent`)
+
+On the user's ruling, EMBEDCHART lands the fix in `clearance.rs`.
+`clearance::extent_of` now drops a hull that wraps only where a row
+that is no coordinate line spans a turn of a periodic axis by its own
+hull (or its hull does not certify). The fat bar's twelve seamed asks
+read `Embedded`. The witness is
+`clearance::extent_rows::a_seamed_loop_notched_by_a_curve_keeps_its_extent`.
+EMBEDWALK's `a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced`
+is theirs to close, together with its notch gate-blocker
+(`a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form`).
