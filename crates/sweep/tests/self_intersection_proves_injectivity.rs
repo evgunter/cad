@@ -598,7 +598,8 @@ fn carved<T: Scalar>(lofted: &sweep::Lofted<T, Body<T>>) -> topo::Geometric<'_, 
 /// no side of it is read
 /// (`work/embed/a-crossing-between-free-form-faces-that-meet-has-no-side-to-read.md`).
 #[test]
-fn the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_band_and_never_holds() {
+fn the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_band_and_never_holds()
+{
     fn fold<T: Scalar>() -> (sweep::Lofted<T, Body<T>>, Vec<FaceKey>) {
         let lofted = carvetail::<T>();
         // Walls 0 and 1: the two whose boundary holds the seam over (2, 0).

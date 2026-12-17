@@ -9,8 +9,8 @@
 //! (`clearance::part_distance`). Red if that reading stops refusing it.
 #![allow(clippy::expect_used)]
 
-use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
 use crate::FaceKey;
+use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
 use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
 use geom_core::{Band, Point3, Real, Tol};
 
@@ -160,8 +160,13 @@ macro_rules! dip_asked {
             Pose::Mirrored => (ops.sides[3].face, ops.sides[1].face, ops.sides[0].face),
             Pose::Built | Pose::Turned => (ops.sides[0].face, ops.sides[2].face, ops.sides[3].face),
         };
-        let whole = embedded(&g, body.faces().map(|(k, _)| k).collect(), band(), budgets(4_096))
-            .verdict;
+        let whole = embedded(
+            &g,
+            body.faces().map(|(k, _)| k).collect(),
+            band(),
+            budgets(4_096),
+        )
+        .verdict;
         let alone = embedded(&g, vec![base, wall], band(), budgets(4_096)).verdict;
         let edge_faces: std::collections::BTreeMap<_, _> = body
             .edges()

@@ -920,6 +920,22 @@ impl Tally {
 /// refuses as [`Whole::Floor`]. A capped cell, which the region never
 /// decides, is read by its station like any other.
 ///
+/// **What keeps a count from deciding is the bound and the order on
+/// and off the face, together**, as the mutants show (the cap scan's
+/// seventeen charts, `near_run_bodies::cap_rows`):
+/// - **The bound** drops every cell that holds no witness. Without it
+///   the hole row spends its budget on cells over the solid face; read
+///   from below instead of above, it drops cells that hold the witness,
+///   and caps 1.1 bands deep refuse.
+/// - **Every cell on the face is read before any cell off it.** Order
+///   the cells on the face toward the boundary, as the cells off it
+///   are, and caps 1.1 to 1.2 bands deep refuse at the budget on eleven
+///   of the seventeen charts.
+/// - **The order among the cells on the face**, by their stations'
+///   floors, only saves cells: kept at the parent's key, every cap still
+///   clears, the most cells read before a witness rising from 228 to
+///   282 on the worst chart.
+///
 /// The search stops at a station that clears ([`Whole::Found`]), with
 /// every cell dropped by its bound ([`Whole::WithinBand`]), at a cell it
 /// cannot halve ([`Whole::Floor`]), or at [`WITNESS_CELLS`] cells read
@@ -1826,7 +1842,8 @@ mod rows {
                 }),
             }
         }
-        let key = |n: u64| -> crate::FaceKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let key =
+            |n: u64| -> crate::FaceKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
         let (lower, upper) = (plane_at(0.0), plane_at(0.5 * b));
         let (below, above) = (key(1), key(2));
         // Both faces are their whole windows.
@@ -1837,7 +1854,10 @@ mod rows {
         };
         // Asked either way round, the first face is searched first and
         // named, as the first.
-        for (first, second) in [((above, &upper), (below, &lower)), ((below, &lower), (above, &upper))] {
+        for (first, second) in [
+            ((above, &upper), (below, &lower)),
+            ((below, &lower), (above, &upper)),
+        ] {
             let found = super::ask(
                 (
                     &face(first.0, first.1, &boundary, false),
@@ -1857,7 +1877,10 @@ mod rows {
                 panic!("half a band over a whole face: {found:?}");
             };
             let NearPart {
-                stranger, of, length, ..
+                stranger,
+                of,
+                length,
+                ..
             } = near.as_ref();
             assert!(
                 (*a, *other) == (first.0, second.0)

@@ -24,7 +24,10 @@ mod cap_rows {
     /// first and cap first: the cap's two vertices and two edges all lie
     /// on the rim the disc shares, so the cap has no part beside the
     /// disc and only the wholeness ask reads it.
-    fn asks_on((body, cap): (crate::Body<f64>, crate::FaceKey), h: f64) -> [Option<EngineRefusal>; 2] {
+    fn asks_on(
+        (body, cap): (crate::Body<f64>, crate::FaceKey),
+        h: f64,
+    ) -> [Option<EngineRefusal>; 2] {
         let disc = body
             .faces()
             .map(|(k, _)| k)
@@ -50,6 +53,14 @@ mod cap_rows {
         let built = std::panic::catch_unwind(|| cap(h, frame)).ok()?;
         Some(asks_on(built, h))
     }
+
+    /// **The most cells a clearing cap may read before its witness**:
+    /// the worst either delta-2 reviewer built (823, R1's fresh charts at
+    /// ε `1e-9`; R2's read 146 to 305), with a margin, and 124 under a
+    /// quarter of the search's budget (`WITNESS_CELLS / 4`, 1024), the
+    /// budget at which the scan asserts the same verdicts. This tree's
+    /// seventeen charts read at most 228 at `1e-9` and 305 at `1e-12`.
+    const CELLS_BEFORE_A_WITNESS: u32 = 900;
 
     /// The band the asks read at, the cap's depth unit.
     fn band() -> f64 {
@@ -142,8 +153,9 @@ mod cap_rows {
     /// pole, about `(1, 2, 3)` from `(3, 0, −1)`, and the tilted frame
     /// `tilted1` that refused deepest before the search was ordered by its
     /// floor, at 0.5 to a thousand bands, disc first and cap first. Every
-    /// cap 1.1 bands deep or more clears; at 0.9 or less each order
-    /// refuses as the search's budget spent with cells live
+    /// cap 1.1 bands deep or more clears, reading no more than
+    /// [`CELLS_BEFORE_A_WITNESS`] cells before its witness; at 0.9 or less
+    /// each order refuses as the search's budget spent with cells live
     /// ([`CellBudget::WitnessCells`]). Red where a count, or a chart,
     /// decides a cap with a point past the band.
     #[test]
@@ -153,11 +165,22 @@ mod cap_rows {
             .filter(|(n, _)| ["pole", "tilt", "tilted1"].contains(&n.as_str()))
         {
             for k in [0.5, 0.9, 1.1, 1.5, 2.0, 3.0, 1e3] {
+                crate::clearance::witness_stats::take();
                 let read = asks_in(k * band(), frame);
                 if k >= 1.1 {
                     assert!(
                         read.iter().all(Option::is_none),
                         "the cap {k} bands deep, chart {chart}: {read:?}"
+                    );
+                    let most = crate::clearance::witness_stats::take()
+                        .iter()
+                        .filter(|s| s.stop == "found")
+                        .map(|s| s.read)
+                        .max()
+                        .unwrap_or(0);
+                    assert!(
+                        most <= CELLS_BEFORE_A_WITNESS,
+                        "the cap {k} bands deep, chart {chart}: {most} cells before its witness"
                     );
                 } else {
                     assert!(
@@ -175,9 +198,10 @@ mod cap_rows {
     /// no cap clears below one that refuses; every cap 1.1 bands deep or
     /// more clears, and every cap at 0.9 or less refuses as the budget
     /// spent ([`CellBudget::WitnessCells`]); and the verdicts are the
-    /// same at a quarter of the search's budget. It prints the most cells
-    /// any clearing cap read before its witness, and the 1.02 and 1.05
-    /// bands' table (not asserted).
+    /// same at a quarter of the search's budget; and no clearing cap reads
+    /// more than [`CELLS_BEFORE_A_WITNESS`] cells before its witness. It
+    /// prints the 1.02 and 1.05 bands' table (not asserted: a cap there
+    /// may refuse at the band's scale, as on the reviewers' fresh charts).
     #[test]
     fn the_cap_scan_clears_past_the_band_on_every_chart_free_of_the_count() {
         use crate::clearance::witness_stats;
@@ -249,6 +273,12 @@ mod cap_rows {
             println!("cap scan {chart}: {}", shallow.join(" "));
         }
         println!("most cells read before a witness: {} ({})", most.0, most.1);
+        assert!(
+            most.0 <= CELLS_BEFORE_A_WITNESS,
+            "{} cells before a witness, {}",
+            most.0,
+            most.1
+        );
     }
 
     /// **A point off the cap is no witness for it**: the cap half a band
