@@ -43,3 +43,7 @@ tangent) times the shorter of the line's length and the curve's chord,
 so one scaling of one angle reads the band at every corner. Untouched by
 the fix pass because it is main's corner and moves verdicts within the
 band that the pass did not measure.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+Shape only, not re-measured: a scale finding with no failing case.
