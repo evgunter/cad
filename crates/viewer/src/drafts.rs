@@ -2209,6 +2209,8 @@ impl Drafts {
         if !self.on_face_open {
             return None;
         }
+        // select-pick: admitted — `Drafts::selection_landed` reads a picked face, or datum, into
+        // the open profile-on-a-face form, as `Tools::feed` reads picks
         let SessionOp::Select(selection) = op else {
             return None;
         };
@@ -2266,6 +2268,8 @@ impl Drafts {
         evaluation: Option<&Evaluation<f64>>,
     ) -> bool {
         let flat = evaluation.is_none_or(|evaluation| {
+            // standing-read: admitted — asks only whether a picked face is flat, to latch it; one
+            // that does not read is latched, and the form's own read of it says why
             pncad::select::face_carrier_kind(evaluation, face.node, &face.name)
                 .map_or(true, |kind| kind == pncad::prelude::SurfaceKind::Plane)
         });
