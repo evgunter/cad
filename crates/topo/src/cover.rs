@@ -2523,12 +2523,10 @@ mod chart_window_slack_rows {
         // `2π − TAU`, to well under an ulp of it.
         let short = 2.4492935982947064e-16;
         // `hi > lo + 2π`, exactly: `lo + TAU` is `s + e` with no rounding
-        // (Knuth's two-sum), and `hi − s` is exact, `hi` within a few
-        // ulps of `s`.
+        // (`two_sum`), and `hi − s` is exact, `hi` within a few ulps of
+        // `s`.
         let holds_a_turn = |lo: f64, hi: f64| {
-            let s = lo + TAU;
-            let v = s - lo;
-            let e = (lo - (s - v)) + (TAU - v);
+            let (s, e) = geom_core::exact::two_sum(lo, TAU);
             hi - s > e + short
         };
         // Anchors where `lo + TAU` rounds down by most of an

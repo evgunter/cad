@@ -395,17 +395,13 @@ pub(crate) mod tests {
     /// two-product expansion (`geom_core`'s predicate is over points of
     /// its own types; this row needs three bare pairs).
     fn robust_sign(ax: f64, ay: f64, bx: f64, by: f64, qx: f64, qy: f64) -> i8 {
-        let two_product = |x: f64, y: f64| {
-            let p = x * y;
-            (p, x.mul_add(y, -p))
-        };
+        use geom_core::exact::Dd;
         // (bx - ax)(qy - ay) - (by - ay)(qx - ax); the differences are
         // exact at this row's magnitudes (Sterbenz, or a power-of-two
         // spread under 2⁵³), so the sign is the sign of the two exact
-        // products' difference.
-        let (l, le) = two_product(bx - ax, qy - ay);
-        let (r, re) = two_product(by - ay, qx - ax);
-        let d = (l - r) + (le - re);
+        // products' difference, which a double-double difference keeps
+        // (it errs by less than itself).
+        let d = (Dd::product(bx - ax, qy - ay) - Dd::product(by - ay, qx - ax)).hi();
         if d > 0.0 {
             1
         } else if d < 0.0 {

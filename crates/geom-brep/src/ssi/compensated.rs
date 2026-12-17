@@ -12,12 +12,10 @@
 //!
 //! # The bounds
 //!
-//! A value `x` stands for the reals within `x.err` of `x.hi + x.lo`.
-//! Each operation's result is the double-word algorithm's (Joldes,
-//! Muller and Popescu 2017, "Tight and rigorous error bounds for basic
-//! building blocks of double-word arithmetic"), whose own error is at
-//! most `3u²` relative for a sum and `4u²` for a product (`u = 2⁻⁵³`,
-//! with a fused multiply-add), taken here as `4u²` and `5u²`. The inputs'
+//! A value `x` stands for the reals within `x.err` of its double-double
+//! value. A sum or product is [`Dd`]'s, whose own error is at most
+//! `3u² + 13u³` relative for a sum and `4u²` for a product (`u = 2⁻⁵³`;
+//! the bounds [`Dd`] cites), taken here as `4u²` and `5u²`. The inputs'
 //! bounds propagate as first-order terms plus their product. Every bound
 //! is formed in `f64` and then raised by [`up`], which covers the
 //! rounding of the bound's own arithmetic.
@@ -28,7 +26,7 @@
 //! alone).
 
 use geom_core::Interval;
-use geom_core::exact::{two_product as two_prod, two_sum};
+use geom_core::exact::Dd;
 
 /// The unit roundoff, `2⁻⁵³`.
 // bare-rounding: exact-arith — an error-free transformation, computing exactly.
@@ -43,86 +41,69 @@ fn up(x: f64) -> f64 {
     x * (1.0 + 8.0 * U) + f64::from_bits(1)
 }
 
-/// `a + b` as an exact pair, `|a| ≥ |b|` (or `a` zero).
-fn fast_two_sum(a: f64, b: f64) -> (f64, f64) {
-    let s = a + b;
-    (s, b - (s - a))
-}
-
 /// A double-word value and its error bound (module docs).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Dd {
-    hi: f64,
-    lo: f64,
+pub(crate) struct Bounded {
+    value: Dd,
     err: f64,
 }
 
-impl Dd {
+impl Bounded {
     /// An exact `f64`.
     pub(crate) fn exact(x: f64) -> Self {
-        Self::checked(x, 0.0, 0.0)
+        Self::checked(Dd::of(x), 0.0)
     }
 
     /// `a − b`, exactly.
     pub(crate) fn difference(a: f64, b: f64) -> Self {
-        let (hi, lo) = two_sum(a, -b);
-        Self::checked(hi, lo, 0.0)
+        Self::checked(Dd::difference(a, b), 0.0)
     }
 
     /// The value with its bound poisoned where the double-word bounds
     /// do not hold (module docs).
-    fn checked(hi: f64, lo: f64, err: f64) -> Self {
-        let trusted =
-            hi.is_finite() && lo.is_finite() && err.is_finite() && (hi == 0.0 || hi.abs() >= FLOOR);
+    fn checked(value: Dd, err: f64) -> Self {
+        let hi = value.hi();
+        let trusted = hi.is_finite()
+            && value.lo().is_finite()
+            && err.is_finite()
+            && (hi == 0.0 || hi.abs() >= FLOOR);
         Self {
-            hi,
-            lo,
+            value,
             err: if trusted { err } else { f64::INFINITY },
         }
     }
 
     /// `|hi| + |lo|`, at least the value's magnitude.
     fn magnitude(self) -> f64 {
-        up(self.hi.abs() + self.lo.abs())
+        up(self.value.hi().abs() + self.value.lo().abs())
     }
 
     fn neg(self) -> Self {
         Self {
-            hi: -self.hi,
-            lo: -self.lo,
+            value: -self.value,
             err: self.err,
         }
     }
 
-    /// The sum (the accurate double-word sum, at most `3u²` relative).
+    /// The sum ([`Dd`]'s, at most `3u² + 13u³` relative).
     pub(crate) fn add(self, y: Self) -> Self {
-        let (sh, sl) = two_sum(self.hi, y.hi);
-        let (th, tl) = two_sum(self.lo, y.lo);
-        let (vh, vl) = fast_two_sum(sh, sl + th);
-        let (zh, zl) = fast_two_sum(vh, tl + vl);
-        let z = Self::checked(zh, zl, 0.0);
+        let z = Self::checked(self.value + y.value, 0.0);
         let err = up(self.err + y.err + 4.0 * U * U * z.magnitude());
-        Self::checked(zh, zl, err.max(z.err))
+        Self::checked(z.value, err.max(z.err))
     }
 
     pub(crate) fn sub(self, y: Self) -> Self {
         self.add(y.neg())
     }
 
-    /// The product (the double-word product with a fused multiply-add,
-    /// at most `4u²` relative).
+    /// The product ([`Dd`]'s, at most `4u²` relative).
     pub(crate) fn mul(self, y: Self) -> Self {
-        let (ch, cl1) = two_prod(self.hi, y.hi);
-        let tl0 = self.lo * y.lo;
-        let tl1 = self.hi.mul_add(y.lo, tl0);
-        let cl2 = self.lo.mul_add(y.hi, tl1);
-        let (zh, zl) = fast_two_sum(ch, cl1 + cl2);
-        let z = Self::checked(zh, zl, 0.0);
+        let z = Self::checked(self.value * y.value, 0.0);
         let err = up(self.magnitude() * y.err
             + y.magnitude() * self.err
             + self.err * y.err
             + 5.0 * U * U * z.magnitude());
-        Self::checked(zh, zl, err.max(z.err))
+        Self::checked(z.value, err.max(z.err))
     }
 
     /// The quotient: `q₀ = hi/y.hi`, the remainder `r = self − q₀·y`
@@ -142,20 +123,21 @@ impl Dd {
     /// term adds `|x/y|·e_y` again. That slack is sound, and it is why
     /// no row isolates the `u·|r.hi|` term or [`up`].
     pub(crate) fn div(self, y: Self) -> Self {
-        let q0 = self.hi / y.hi;
+        let (x, w) = (self.value, y.value);
+        let q0 = x.hi() / w.hi();
         let r = self.sub(y.mul(Self::exact(q0)));
-        let q1 = r.hi / y.hi;
-        let (zh, zl) = two_sum(q0, q1);
-        let z = Self::checked(zh, zl, 0.0);
-        let below = y.hi.abs() - y.lo.abs() - y.err;
+        let q1 = r.value.hi() / w.hi();
+        let z = Self::checked(Dd::sum(q0, q1), 0.0);
+        let below = w.hi().abs() - w.lo().abs() - y.err;
         let below = below * (1.0 - 8.0 * U);
         // A NaN is not positive either.
         if below.is_nan() || below <= 0.0 {
-            return Self::checked(zh, zl, f64::INFINITY);
+            return Self::checked(z.value, f64::INFINITY);
         }
-        let own = up(U * r.hi.abs() + r.lo.abs() + q1.abs() * y.lo.abs() + r.err) / below;
+        let own = up(U * r.value.hi().abs() + r.value.lo().abs() + q1.abs() * w.lo().abs() + r.err)
+            / below;
         let carried = up(self.err + z.magnitude() * y.err) / below;
-        Self::checked(zh, zl, up(own + carried).max(z.err))
+        Self::checked(z.value, up(own + carried).max(z.err))
     }
 
     /// The reals the value stands for, rounded outward to `f64`; `None`
@@ -164,8 +146,9 @@ impl Dd {
         if !self.err.is_finite() {
             return None;
         }
-        let r = up(self.lo.abs() + self.err);
-        let (lo, hi) = ((self.hi - r).next_down(), (self.hi + r).next_up());
+        let r = up(self.value.lo().abs() + self.err);
+        let hi = self.value.hi();
+        let (lo, hi) = ((hi - r).next_down(), (hi + r).next_up());
         (lo.is_finite() && hi.is_finite()).then(|| Interval::from_bounds(lo, hi))
     }
 }
@@ -174,19 +157,19 @@ impl Dd {
 /// of the knot list `knots` (Cox–de Boor, as `geom_core`'s basis row):
 /// every knot difference and `u` minus a knot exact, the rest
 /// double-word. `None` for a span whose knots leave the list.
-fn basis(knots: &[f64], s: usize, p: usize, u: f64) -> Option<Vec<Dd>> {
+fn basis(knots: &[f64], s: usize, p: usize, u: f64) -> Option<Vec<Bounded>> {
     if s < p || s + p >= knots.len() {
         return None;
     }
-    let mut n = vec![Dd::exact(0.0); p + 1];
-    n[0] = Dd::exact(1.0);
+    let mut n = vec![Bounded::exact(0.0); p + 1];
+    n[0] = Bounded::exact(1.0);
     for j in 1..=p {
-        let mut saved = Dd::exact(0.0);
+        let mut saved = Bounded::exact(0.0);
         for r in 0..j {
-            let den = Dd::difference(knots[s + r + 1], knots[s + r + 1 - j]);
+            let den = Bounded::difference(knots[s + r + 1], knots[s + r + 1 - j]);
             let temp = n[r].div(den);
-            let right = Dd::difference(knots[s + r + 1], u);
-            let left = Dd::difference(u, knots[s + 1 + r - j]);
+            let right = Bounded::difference(knots[s + r + 1], u);
+            let left = Bounded::difference(u, knots[s + 1 + r - j]);
             n[r] = saved.add(right.mul(temp));
             saved = left.mul(temp);
         }
@@ -215,14 +198,14 @@ pub(crate) fn nurbs_point(cell: &PointCell<'_>, (u, v): (f64, f64)) -> Option<[I
     }
     let bu = basis(cell.knots.0, cell.spans.0, pu, u)?;
     let bv = basis(cell.knots.1, cell.spans.1, pv, v)?;
-    let zero = Dd::exact(0.0);
+    let zero = Bounded::exact(0.0);
     let (mut num, mut den) = ([zero; 3], zero);
     for (i, bui) in bu.iter().enumerate() {
         for (j, bvj) in bv.iter().enumerate() {
             let (point, weight) = cell.window[i * (pv + 1) + j];
-            let cw = bui.mul(*bvj).mul(Dd::exact(weight));
+            let cw = bui.mul(*bvj).mul(Bounded::exact(weight));
             for (n, x) in num.iter_mut().zip(point) {
-                *n = n.add(cw.mul(Dd::exact(x)));
+                *n = n.add(cw.mul(Bounded::exact(x)));
             }
             den = den.add(cw);
         }
@@ -242,7 +225,7 @@ mod tests {
 
     use geom_core::exact::Dyadic;
 
-    use super::{Dd, PointCell, nurbs_point};
+    use super::{Bounded, PointCell, nurbs_point};
     use geom_core::Bounds as _;
 
     /// **The double-word blocks enclose the exact results.** Sums,
@@ -263,7 +246,7 @@ mod tests {
             let a = (rng.range(-1.0, 1.0) * 1_048_576.0).round();
             let b = (rng.range(-1.0, 1.0) * 1_048_576.0).round();
             let scale = 2.0_f64.powi(-20);
-            let (x, y) = (Dd::exact(a * scale), Dd::exact(b * scale));
+            let (x, y) = (Bounded::exact(a * scale), Bounded::exact(b * scale));
             // (x + y)·y − x, exactly, over 2⁻⁶⁰.
             let exact = ((a as i128 + b as i128) * b as i128) - (a as i128) * (1 << 20);
             let got = x.add(y).mul(y).sub(x).enclosure().expect("finite");
@@ -319,7 +302,7 @@ mod tests {
     /// double-word sum rounds at `u²` of its value, and its `hi + lo`
     /// stays within its bound of the exact sum, checked in exact
     /// big-integer arithmetic. The bound itself is checked rather than
-    /// [`Dd::enclosure`], whose `|lo|` widening (about `u` of the value)
+    /// [`Bounded::enclosure`], whose `|lo|` widening (about `u` of the value)
     /// would cover a `u²` term dropped. Red with the sum's `4u²` term
     /// dropped.
     #[test]
@@ -332,13 +315,17 @@ mod tests {
                 (a, b)
             };
             let ((a1, b1), (a2, b2)) = (draw(&mut rng), draw(&mut rng));
-            let s = Dd::difference(a1, b1).add(Dd::difference(a2, b2));
+            let s = Bounded::difference(a1, b1).add(Bounded::difference(a2, b2));
             let exact = sum(&[dy(a1), dy(b1).negated(), dy(a2), dy(b2).negated()]);
             // `|exact − (hi + lo)| ≤ err`, exactly: the bound itself, which
             // the enclosure's `|lo|` widening would otherwise swamp.
-            let gap = sum(&[exact, dy(s.hi).negated(), dy(s.lo).negated()])
-                .abs()
-                .minus(&dy(s.err));
+            let gap = sum(&[
+                exact,
+                dy(s.value.hi()).negated(),
+                dy(s.value.lo()).negated(),
+            ])
+            .abs()
+            .minus(&dy(s.err));
             assert!(
                 gap.sign() != Ordering::Greater,
                 "{a1}, {b1}, {a2}, {b2}: the sum is off by more than its bound {:e}; {}",
@@ -363,11 +350,15 @@ mod tests {
             // and their sum round in double-word, and the difference
             // cancels to about `u` of them.
             let near = (a * b) * c + (d * e) * f;
-            let got = Dd::exact(a)
-                .mul(Dd::exact(b))
-                .mul(Dd::exact(c))
-                .add(Dd::exact(d).mul(Dd::exact(e)).mul(Dd::exact(f)))
-                .sub(Dd::exact(near))
+            let got = Bounded::exact(a)
+                .mul(Bounded::exact(b))
+                .mul(Bounded::exact(c))
+                .add(
+                    Bounded::exact(d)
+                        .mul(Bounded::exact(e))
+                        .mul(Bounded::exact(f)),
+                )
+                .sub(Bounded::exact(near))
                 .enclosure()
                 .expect("trusted");
             let [xa, xb, xc, xd, xe, xf] = [a, b, c, d, e, f].map(dy);

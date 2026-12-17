@@ -27,8 +27,8 @@ test_utils::gated_to![
 use geom::{Curve3, Surface};
 use geom_brep::Reach;
 use geom_brep::intersect::{PlaneConeSection, SectionError, plane_cone_section};
+use geom_core::test_support::cone_cut::{ConeCut, P3};
 use geom_core::{Band, Point3, Tol, Vec3};
-use test_utils::cone_cut::{ConeCut, P3};
 use test_utils::fuzz;
 
 fn p3(p: Point3<f64>) -> P3 {

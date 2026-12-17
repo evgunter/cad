@@ -19,10 +19,11 @@ use core::f64::consts::{FRAC_PI_2, FRAC_PI_3, PI, TAU};
 use geom::{Curve3, Frame, Surface};
 use geom_core::{Band, Point3, Rounded, Vec3};
 
-use super::conic_oracle::exact::Dd;
 use super::conic_oracle::{distance, graze, torus};
 use super::{CrossWhy, Pose, PoseRefusal, PoseRung, cross, pose};
 use crate::curve_pair::Span;
+use core::ops::{Add, Mul, Sub};
+use geom_core::exact::Dd;
 
 fn band(eps: f64) -> Band {
     Band::new(eps, 10.0 * eps).unwrap()

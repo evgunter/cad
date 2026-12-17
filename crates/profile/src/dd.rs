@@ -4,87 +4,7 @@
 //! its inputs as stored and evaluates the defining equation, so it
 //! shares no algebra with the kernel's placement.
 
-/// The unevaluated sum `hi + lo`, `|lo| ≤ ulp(hi)/2`.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Dd {
-    pub hi: f64,
-    pub lo: f64,
-}
-
-fn two_sum(a: f64, b: f64) -> Dd {
-    let s = a + b;
-    let v = s - a;
-    Dd {
-        hi: s,
-        lo: (a - (s - v)) + (b - v),
-    }
-}
-
-fn quick_two_sum(a: f64, b: f64) -> Dd {
-    let s = a + b;
-    Dd {
-        hi: s,
-        lo: b - (s - a),
-    }
-}
-
-fn two_prod(a: f64, b: f64) -> Dd {
-    let p = a * b;
-    Dd {
-        hi: p,
-        lo: a.mul_add(b, -p),
-    }
-}
-
-impl Dd {
-    pub(crate) fn of(x: f64) -> Self {
-        Self { hi: x, lo: 0.0 }
-    }
-
-    /// `a − b`, exactly.
-    pub(crate) fn diff(a: f64, b: f64) -> Self {
-        two_sum(a, -b)
-    }
-
-    pub(crate) fn add(self, o: Self) -> Self {
-        let s = two_sum(self.hi, o.hi);
-        let t = two_sum(self.lo, o.lo);
-        let s = quick_two_sum(s.hi, s.lo + t.hi);
-        quick_two_sum(s.hi, s.lo + t.lo)
-    }
-
-    pub(crate) fn neg(self) -> Self {
-        Self {
-            hi: -self.hi,
-            lo: -self.lo,
-        }
-    }
-
-    pub(crate) fn sub(self, o: Self) -> Self {
-        self.add(o.neg())
-    }
-
-    pub(crate) fn mul(self, o: Self) -> Self {
-        let p = two_prod(self.hi, o.hi);
-        quick_two_sum(p.hi, p.lo + (self.hi * o.lo + self.lo * o.hi))
-    }
-
-    pub(crate) fn div(self, o: Self) -> Self {
-        let q1 = self.hi / o.hi;
-        let r = self.sub(o.mul(Self::of(q1)));
-        let q2 = r.hi / o.hi;
-        let r = r.sub(o.mul(Self::of(q2)));
-        quick_two_sum(q1, q2).add(Self::of(r.hi / o.hi))
-    }
-
-    pub(crate) fn sq(self) -> Self {
-        self.mul(self)
-    }
-
-    pub(crate) fn value(self) -> f64 {
-        self.hi + self.lo
-    }
-}
+use geom_core::exact::Dd;
 
 type P = (f64, f64);
 
@@ -92,22 +12,19 @@ type P = (f64, f64);
 /// as `(|p − c|² − r²)/(|p − c| + r)` with the numerator in
 /// double-double.
 pub(crate) fn off_circle(p: P, c: P, r: f64) -> f64 {
-    let (x, y) = (Dd::diff(p.0, c.0), Dd::diff(p.1, c.1));
-    let power = x.sq().add(y.sq()).sub(Dd::of(r).sq());
-    power.value() / (x.value().hypot(y.value()) + r)
+    let (x, y) = (Dd::difference(p.0, c.0), Dd::difference(p.1, c.1));
+    let power = x * x + y * y - Dd::product(r, r);
+    power.to_f64() / (x.to_f64().hypot(y.to_f64()) + r)
 }
 
 /// The radical foot of the circles `c1`, `r1` and `c2`, `r2`:
 /// `c₁ + (c₂ − c₁)·(D² + r₁² − r₂²)/2D²`, `D = |c₂ − c₁|`, in
 /// double-double.
 pub(crate) fn radical_foot(c1: P, r1: f64, c2: P, r2: f64) -> (Dd, Dd) {
-    let (x, y) = (Dd::diff(c2.0, c1.0), Dd::diff(c2.1, c1.1));
-    let dd = x.sq().add(y.sq());
-    let along = dd.add(Dd::of(r1).sq()).sub(Dd::of(r2).sq()).div(dd.add(dd));
-    (
-        Dd::of(c1.0).add(x.mul(along)),
-        Dd::of(c1.1).add(y.mul(along)),
-    )
+    let (x, y) = (Dd::difference(c2.0, c1.0), Dd::difference(c2.1, c1.1));
+    let dd = x * x + y * y;
+    let along = (dd + Dd::product(r1, r1) - Dd::product(r2, r2)) / (dd + dd);
+    (Dd::of(c1.0) + x * along, Dd::of(c1.1) + y * along)
 }
 
 #[cfg(test)]
@@ -136,10 +53,10 @@ mod tests {
         let (x, y) = radical_foot((1.0, 2.0), 4.0, (4.0, 6.0), 3.0);
         let want = (1.0 + 3.0 * 0.64, 2.0 + 4.0 * 0.64);
         assert!(
-            (x.value() - want.0).abs() < 1e-15 && (y.value() - want.1).abs() < 1e-15,
+            (x.to_f64() - want.0).abs() < 1e-15 && (y.to_f64() - want.1).abs() < 1e-15,
             "foot ({}, {}) against {want:?}",
-            x.value(),
-            y.value()
+            x.to_f64(),
+            y.to_f64()
         );
     }
 }

@@ -13,52 +13,12 @@
 use super::planar_lane_carrier_rows::{on_face, sweep_a};
 use crate::Body;
 use crate::test_support_fixtures::prism_z;
+use geom_core::exact::Dd;
 use geom_core::{Point3, Tol, Vec3};
 
-/// `a + b` and its rounding error, exactly (Knuth's two-sum).
-fn two_sum(a: f64, b: f64) -> (f64, f64) {
-    let s = a + b;
-    let bb = s - a;
-    (s, (a - (s - bb)) + (b - bb))
-}
-
-/// A double-double: `hi + lo`, about 106 bits.
-#[derive(Clone, Copy)]
-struct Dd(f64, f64);
-
-impl Dd {
-    fn of(x: f64) -> Self {
-        Self(x, 0.0)
-    }
-
-    fn add(self, o: Self) -> Self {
-        let (s, e) = two_sum(self.0, o.0);
-        let (hi, lo) = two_sum(s, e + self.1 + o.1);
-        Self(hi, lo)
-    }
-
-    fn sub(self, o: Self) -> Self {
-        self.add(Self(-o.0, -o.1))
-    }
-
-    fn mul(self, o: Self) -> Self {
-        let p = self.0 * o.0;
-        let e = self.0.mul_add(o.0, -p) + self.0 * o.1 + self.1 * o.0;
-        let (hi, lo) = two_sum(p, e);
-        Self(hi, lo)
-    }
-
-    fn div(self, o: Self) -> Self {
-        let q = self.0 / o.0;
-        let r = self.sub(o.mul(Self::of(q)));
-        let (hi, lo) = two_sum(q, r.0 / o.0);
-        Self(hi, lo)
-    }
-
-    /// `a · b` over three components.
-    fn dot(a: [Self; 3], b: [Self; 3]) -> Self {
-        a[0].mul(b[0]).add(a[1].mul(b[1])).add(a[2].mul(b[2]))
-    }
+/// `a · b` over three components.
+fn dot(a: [Dd; 3], b: [Dd; 3]) -> Dd {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 /// A point's or a vector's components, as double-doubles.
@@ -143,13 +103,13 @@ fn a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosse
         let dir = line.dir.get();
         let (oo, d) = (line.origin, dd3(dir.x, dir.y, dir.z));
         let rel = [
-            Dd::of(o.x).sub(Dd::of(oo.x)),
-            Dd::of(o.y).sub(Dd::of(oo.y)),
-            Dd::of(o.z).sub(Dd::of(oo.z)),
+            Dd::difference(o.x, oo.x),
+            Dd::difference(o.y, oo.y),
+            Dd::difference(o.z, oo.z),
         ];
         let nn = dd3(n.x, n.y, n.z);
-        let s = Dd::dot(rel, nn).div(Dd::dot(d, nn));
-        let at = |k: usize, x: f64| Dd::of(x).add(d[k].mul(s)).0;
+        let s = dot(rel, nn) / dot(d, nn);
+        let at = |k: usize, x: f64| (Dd::of(x) + d[k] * s).to_f64();
         Point3::new(at(0, oo.x), at(1, oo.y), at(2, oo.z))
     };
     let want: Vec<Point3<f64>> = a_body
@@ -166,11 +126,11 @@ fn a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosse
     assert_eq!(got.len(), 2, "one split on each long edge: {got:?}");
     let off_plane = |p: Point3<f64>| {
         let rel = [
-            Dd::of(p.x).sub(Dd::of(o.x)),
-            Dd::of(p.y).sub(Dd::of(o.y)),
-            Dd::of(p.z).sub(Dd::of(o.z)),
+            Dd::difference(p.x, o.x),
+            Dd::difference(p.y, o.y),
+            Dd::difference(p.z, o.z),
         ];
-        Dd::dot(rel, dd3(n.x, n.y, n.z)).0.abs()
+        dot(rel, dd3(n.x, n.y, n.z)).to_f64().abs()
     };
     let along = 64.0 * f64::EPSILON * 200.0 / 1e-6;
     for w in &want {

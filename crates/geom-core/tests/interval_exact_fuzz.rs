@@ -816,8 +816,7 @@ fn div_up_is_sound_against_exact_arithmetic() {
 /// so `x·(a·b) − f = x·p + x·e − f` is three exact products and a sum
 /// the [`Big`] register holds.
 fn cmp_f64_vs_quot_of_product(x: f64, f: f64, a: f64, b: f64) -> Ordering {
-    let p = a * b;
-    let e = a.mul_add(b, -p);
+    let (p, e) = geom_core::exact::two_product(a, b);
     assert_eq!(
         big_of(p)
             .add(&big_of(e))

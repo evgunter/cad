@@ -13,10 +13,11 @@
 use geom::Curve3;
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::conic_oracle::exact::Dd;
 use super::conic_oracle::unit;
 use super::{MeetingKind, OnSpan, cross};
 use crate::curve_pair::Span;
+use core::ops::{Add, Mul, Sub};
+use geom_core::exact::Dd;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("the witness band: {e:?}"))

@@ -1168,6 +1168,7 @@ mod tests {
 
     use super::{CarrierEnclosureRefusal, carrier_net, enclosing_net};
     use geom::Curve3;
+    use geom_core::exact::Expansion;
     use geom_core::interval::Interval;
     use geom_core::{Bounds, Point3, Real, Vec3};
 
@@ -1482,51 +1483,14 @@ mod tests {
         assert_eq!(net.operand().0.control_count(), 2 * super::ORDER + 1);
     }
 
-    /// An exact sum of doubles as a nonoverlapping expansion, by
-    /// error-free transformations (`TwoSum`).
-    fn grow(expansion: &mut Vec<f64>, x: f64) {
-        let mut q = x;
-        let mut out = Vec::with_capacity(expansion.len() + 1);
-        for &e in expansion.iter() {
-            let s = q + e;
-            let bv = s - q;
-            let err = (q - (s - bv)) + (e - bv);
-            if err != 0.0 {
-                out.push(err);
-            }
-            q = s;
-        }
-        out.push(q);
-        *expansion = out;
+    /// The sign of an expansion's exact value: its last component's.
+    fn sign(x: &Expansion) -> f64 {
+        x.components().last().map_or(0.0, |c| c.signum())
     }
 
-    /// The sign of an expansion's exact value: its most significant
-    /// nonzero component's.
-    fn sign(expansion: &[f64]) -> f64 {
-        expansion
-            .iter()
-            .rev()
-            .copied()
-            .find(|&x| x != 0.0)
-            .map_or(0.0, f64::signum)
-    }
-
-    /// `(p − o)·e` exactly, for differences `p − o` that are exact
-    /// (Sterbenz), as an expansion: each product split by `fma`.
-    fn exact_framed(p: Point3<f64>, o: Point3<f64>, e: Vec3<f64>) -> Vec<f64> {
-        let d = [p.x - o.x, p.y - o.y, p.z - o.z];
-        assert!(
-            (d[0] + o.x == p.x) && (d[1] + o.y == p.y) && (d[2] + o.z == p.z),
-            "the differences are exact"
-        );
-        let mut sum = Vec::new();
-        for (di, ei) in d.into_iter().zip([e.x, e.y, e.z]) {
-            let hi = di * ei;
-            let lo = di.mul_add(ei, -hi);
-            grow(&mut sum, hi);
-            grow(&mut sum, lo);
-        }
-        sum
+    /// `(p − o)·e`, exactly.
+    fn exact_framed(p: Point3<f64>, o: Point3<f64>, e: Vec3<f64>) -> Expansion {
+        Expansion::difference_dot([p.x, p.y, p.z], [o.x, o.y, o.z], [e.x, e.y, e.z])
     }
 
     /// **A spline framed at an operand is enclosed.** Its controls sit
@@ -1571,14 +1535,14 @@ mod tests {
                 let d = *p - o;
                 let rounded = d.x * e.x + d.y * e.y + d.z * e.z;
                 let mut off = exact.clone();
-                grow(&mut off, -rounded);
+                off.add(-rounded);
                 if sign(&off) != 0.0 {
                     rounded_off += 1;
                 }
                 let enclosure = coords[c][i];
                 let (mut below, mut above) = (exact.clone(), exact.clone());
-                grow(&mut below, -enclosure.lo());
-                grow(&mut above, -enclosure.hi());
+                below.add(-enclosure.lo());
+                above.add(-enclosure.hi());
                 assert!(
                     sign(&below) >= 0.0 && sign(&above) <= 0.0,
                     "control {i}, channel {c}: [{}, {}] misses the exact framed value",

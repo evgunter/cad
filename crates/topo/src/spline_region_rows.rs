@@ -8,8 +8,10 @@ use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment, curved_face_placement};
 use crate::entity::FaceKey;
 use crate::euler::{FaceSurface, MefSite, MevSite};
+use core::ops::{Add, Div, Mul, Sub};
 use geom::{NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, Pcurve};
+use geom_core::exact::Dd;
 use geom_core::running::{Tracked, UNIT_ROUNDOFF, dehomogenized};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point2, Point3, Rounded, Tol, Vec2, Vec3};
@@ -1360,43 +1362,6 @@ fn at_a_dual_the_carrier_walk_is_the_f64_one_across_the_band() {
     );
 }
 
-/// A double-double `hi + lo`: the cut's reference arithmetic, near
-/// enough exact that its own rounding is a few units of `u²`.
-#[derive(Clone, Copy, Debug)]
-struct Dd(f64, f64);
-
-impl Dd {
-    fn of(x: f64) -> Self {
-        Self(x, 0.0)
-    }
-
-    fn two_sum(a: f64, b: f64) -> Self {
-        let s = a + b;
-        let bb = s - a;
-        Self(s, (a - (s - bb)) + (b - bb))
-    }
-
-    fn add(self, o: Self) -> Self {
-        let s = Self::two_sum(self.0, o.0);
-        Self::two_sum(s.0, s.1 + self.1 + o.1)
-    }
-
-    fn sub(self, o: Self) -> Self {
-        self.add(Self(-o.0, -o.1))
-    }
-
-    fn mul(self, o: Self) -> Self {
-        let p = self.0 * o.0;
-        Self::two_sum(p, self.0.mul_add(o.0, -p) + self.0 * o.1 + self.1 * o.0)
-    }
-
-    fn div(self, o: Self) -> Self {
-        let q = self.0 / o.0;
-        let r = self.sub(o.mul(Self::of(q)));
-        Self::two_sum(q, r.0 / o.0)
-    }
-}
-
 /// A single-span net and its cut, beside the same net cut in
 /// double-double: the chart's net moved about the cell's centre into
 /// homogeneous form, as [`bezier_cells`] holds it.
@@ -1482,7 +1447,7 @@ fn drift_over_bound(cell: &super::Patch<f64>, reference: &[[Dd; 4]]) -> f64 {
         for c in 0..3 {
             let drift = Dd::of(value(control, c) / value(control, 3))
                 .sub(exact[c].div(exact[3]))
-                .0
+                .to_f64()
                 .abs();
             worst = worst.max(drift / bound[c]);
         }
@@ -1734,6 +1699,7 @@ fn a_query_on_a_far_trim_curve_is_given_no_side() {
 mod knotted {
     use super::super::{Piece, bezier_cells, bezier_pieces};
     use super::Dd;
+    use core::ops::{Add, Div, Mul, Sub};
     use geom::NurbsSurface;
     use geom_core::spline::KnotVector;
     use geom_core::{Point2, Point3, Rounded, Vec3};
@@ -1794,7 +1760,7 @@ mod knotted {
 
     fn drift(x: f64, exact: Dd) -> f64 {
         let d = Dd::of(x).sub(exact);
-        (d.0 + d.1).abs()
+        d.to_f64().abs()
     }
 
     /// **The cut's rounding bound holds a knotted cut's drift**: knotted
@@ -2387,7 +2353,10 @@ fn a_shifted_pieces_rounding_bound_holds_its_drift() {
         let bound = piece_bound(&moved);
         for c in 0..2 {
             let exact = Dd::of(h[c]).add(Dd::of(d[c]).mul(Dd::of(w))).div(Dd::of(w));
-            let drift = Dd::of(moved[c].value / moved[2].value).sub(exact).0.abs();
+            let drift = Dd::of(moved[c].value / moved[2].value)
+                .sub(exact)
+                .to_f64()
+                .abs();
             worst = worst.max(drift / bound[c]);
         }
     }
@@ -2429,7 +2398,10 @@ fn an_iso_images_ends_hold_their_evaluations_rounding() {
             let bound = piece_bound(&end);
             for (c, (a, b)) in [(p0.x, pl.x), (p0.y, pl.y)].into_iter().enumerate() {
                 let exact = Dd::of(a).add(Dd::of(b).mul(Dd::of(t)));
-                let drift = Dd::of(end[c].value / end[2].value).sub(exact).0.abs();
+                let drift = Dd::of(end[c].value / end[2].value)
+                    .sub(exact)
+                    .to_f64()
+                    .abs();
                 worst = worst.max(drift / bound[c]);
             }
         }

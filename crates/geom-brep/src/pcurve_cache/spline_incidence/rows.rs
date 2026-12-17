@@ -14,7 +14,9 @@
 
 test_utils::gated_to!["crates/geom-brep/src/pcurve_cache/spline_incidence.rs"];
 
+use core::ops::{Add, Div, Mul, Sub};
 use geom::{Curve3, NurbsSurface, Surface};
+use geom_core::exact::Dd;
 use geom_core::running::Tracked;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
@@ -515,7 +517,7 @@ fn cut_drift(rng: &mut test_utils::fuzz::Rng) -> f64 {
             let bound = point_bound(got);
             let at = super::point(got.map(|c| c.value()));
             for (k, x) in [at.x, at.y, at.z].into_iter().enumerate() {
-                let drift = Dd::of(x).sub(exact[k].div(exact[3])).abs_hi();
+                let drift = Dd::of(x).sub(exact[k].div(exact[3])).to_f64().abs();
                 points += 1;
                 worst = worst.max(drift / bound[k]);
                 assert!(
@@ -733,55 +735,6 @@ fn point_bound(control: &super::Control<Tracked<f64>>) -> [f64; 3] {
         .map_or([f64::INFINITY; 3], |p| [0, 1, 2].map(|k| p[k].rounding()))
 }
 
-/// A double-double: an unevaluated sum `hi + lo`, `|lo| ≤ ulp(hi)/2`.
-#[derive(Clone, Copy, Debug)]
-struct Dd(f64, f64);
-
-impl Dd {
-    fn of(x: f64) -> Self {
-        Self(x, 0.0)
-    }
-
-    fn two_sum(a: f64, b: f64) -> Self {
-        let s = a + b;
-        let bb = s - a;
-        Self(s, (a - (s - bb)) + (b - bb))
-    }
-
-    fn add(self, o: Self) -> Self {
-        let s = Self::two_sum(self.0, o.0);
-        Self::two_sum(s.0, s.1 + self.1 + o.1)
-    }
-
-    fn sub(self, o: Self) -> Self {
-        self.add(Self(-o.0, -o.1))
-    }
-
-    fn mul(self, o: Self) -> Self {
-        let p = self.0 * o.0;
-        let e = self.0.mul_add(o.0, -p);
-        Self::two_sum(p, e + self.0 * o.1 + self.1 * o.0)
-    }
-
-    fn half(self) -> Self {
-        Self(self.0 * 0.5, self.1 * 0.5)
-    }
-
-    fn div(self, o: Self) -> Self {
-        let q = self.0 / o.0;
-        let r = self.sub(Self::of(q).mul(o));
-        Self::two_sum(q, r.0 / o.0)
-    }
-
-    fn value(self) -> f64 {
-        self.0 + self.1
-    }
-
-    fn abs_hi(self) -> f64 {
-        (self.0 + self.1).abs()
-    }
-}
-
 /// [`descend`] on a double-double net: the same halvings by de
 /// Casteljau.
 fn dd_descend(net: &[[Dd; 4]], pu: usize, pv: usize, left: bool, right: bool) -> Vec<[Dd; 4]> {
@@ -805,7 +758,7 @@ fn dd_descend(net: &[[Dd; 4]], pu: usize, pv: usize, left: bool, right: bool) ->
                 }
                 for i in 0..n - level {
                     let (a, b) = (row[i], row[i + 1]);
-                    row[i] = core::array::from_fn(|c| a[c].add(b[c].sub(a[c]).half()));
+                    row[i] = core::array::from_fn(|c| a[c].add(b[c].sub(a[c]).mul(Dd::of(0.5))));
                 }
             }
         }
@@ -921,7 +874,7 @@ fn knotted_drift(rng: &mut test_utils::fuzz::Rng) -> f64 {
                 let bound = point_bound(got);
                 let at = super::point(got.map(|c| c.value()));
                 for (k, x) in [at.x, at.y, at.z].into_iter().enumerate() {
-                    let drift = Dd::of(x).sub(exact[k].div(exact[3])).abs_hi();
+                    let drift = Dd::of(x).sub(exact[k].div(exact[3])).to_f64().abs();
                     worst = worst.max(drift / bound[k]);
                     assert!(
                         drift <= bound[k],
@@ -994,9 +947,9 @@ fn a_floor_is_below_the_exact_cells_hull() {
                 .iter()
                 .map(|h| [h[0].div(h[3]), h[1].div(h[3]), h[2].div(h[3])])
                 .collect();
-            let gap = |lo: Dd, hi: Dd, x: Dd| lo.sub(x).value().max(x.sub(hi).value()).max(0.0);
-            let least = |a: Dd, b: Dd| if b.sub(a).value() < 0.0 { b } else { a };
-            let most = |a: Dd, b: Dd| if b.sub(a).value() > 0.0 { b } else { a };
+            let gap = |lo: Dd, hi: Dd, x: Dd| lo.sub(x).to_f64().max(x.sub(hi).to_f64()).max(0.0);
+            let least = |a: Dd, b: Dd| if b.sub(a).to_f64() < 0.0 { b } else { a };
+            let most = |a: Dd, b: Dd| if b.sub(a).to_f64() > 0.0 { b } else { a };
             let bounds = |k: usize| {
                 exact_points
                     .iter()

@@ -28,12 +28,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
+use core::ops::{Add, Div, Mul, Sub};
 use geom::{Curve3, Surface};
 use geom_brep::Reach;
 use geom_brep::intersect::{
     EqualCylinderSection, PlaneConeSection, PlaneCylinderSection, SectionError,
     cylinder_cylinder_section, plane_cone_section, plane_cylinder_section,
 };
+use geom_core::exact::Dd;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{brick, finished};
 use topo::{AtRestBody, Body};
@@ -90,53 +92,6 @@ fn banded_sine(lever: f64) -> f64 {
 
 // ---- double-double, for measuring a served carrier's miss ----
 
-#[derive(Clone, Copy)]
-struct Dd(f64, f64);
-
-fn two_sum(a: f64, b: f64) -> Dd {
-    let s = a + b;
-    let bb = s - a;
-    Dd(s, (a - (s - bb)) + (b - bb))
-}
-
-impl Dd {
-    fn of(x: f64) -> Self {
-        Dd(x, 0.0)
-    }
-    fn add(self, o: Self) -> Self {
-        let s = two_sum(self.0, o.0);
-        let lo = s.1 + self.1 + o.1;
-        two_sum(s.0, lo)
-    }
-    fn neg(self) -> Self {
-        Dd(-self.0, -self.1)
-    }
-    fn sub(self, o: Self) -> Self {
-        self.add(o.neg())
-    }
-    fn mul(self, o: Self) -> Self {
-        let p = self.0 * o.0;
-        let e = self.0.mul_add(o.0, -p);
-        two_sum(p, e + self.0 * o.1 + self.1 * o.0)
-    }
-    fn div(self, o: Self) -> Self {
-        let q = self.0 / o.0;
-        let r = self.sub(o.mul(Dd::of(q)));
-        two_sum(q, r.0 / o.0)
-    }
-    fn sqrt(self) -> Self {
-        if self.0 <= 0.0 {
-            return Dd::of(0.0);
-        }
-        let s = self.0.sqrt();
-        let r = self.sub(Dd::of(s).mul(Dd::of(s)));
-        two_sum(s, r.0 / (2.0 * s))
-    }
-    fn value(self) -> f64 {
-        self.0 + self.1
-    }
-}
-
 type V = [Dd; 3];
 
 fn v(p: Vec3<f64>) -> V {
@@ -144,8 +99,11 @@ fn v(p: Vec3<f64>) -> V {
 }
 
 fn between(p: Point3<f64>, q: Point3<f64>) -> V {
-    let d = |a: f64, b: f64| Dd::of(a).sub(Dd::of(b));
-    [d(p.x, q.x), d(p.y, q.y), d(p.z, q.z)]
+    [
+        Dd::difference(p.x, q.x),
+        Dd::difference(p.y, q.y),
+        Dd::difference(p.z, q.z),
+    ]
 }
 
 fn dot(a: V, b: V) -> Dd {
@@ -164,7 +122,7 @@ fn minus(a: V, b: V) -> V {
 fn off_plane(p: Point3<f64>, q: Point3<f64>, n: Vec3<f64>) -> f64 {
     dot(between(p, q), v(n))
         .div(dot(v(n), v(n)).sqrt())
-        .value()
+        .to_f64()
         .abs()
 }
 
@@ -185,7 +143,7 @@ fn off_surface(p: Point3<f64>, s: &Surface<f64>) -> f64 {
             about(p, origin, axis)
                 .1
                 .sub(Dd::of(radius.get()))
-                .value()
+                .to_f64()
                 .abs()
         }
         Surface::Cone {
@@ -194,7 +152,7 @@ fn off_surface(p: Point3<f64>, s: &Surface<f64>) -> f64 {
             let (apex, axis) = (frame.origin(), frame.axis());
             let (h, rho) = about(p, apex, axis);
             let (sin, cos) = half_angle.sin_cos();
-            rho.mul(Dd::of(cos)).sub(h.mul(Dd::of(sin))).value().abs()
+            rho.mul(Dd::of(cos)).sub(h.mul(Dd::of(sin))).to_f64().abs()
         }
         _ => unreachable!("a cylinder or a cone"),
     }
@@ -918,7 +876,7 @@ fn long_semi_axis(r: f64, a: Vec3<f64>, b: Vec3<f64>) -> f64 {
         axb(x, Dd::of(1.0).div(dot(x, x).sqrt()))
     };
     let d = minus(unit(a), unit(b));
-    Dd::of(2.0 * r).div(dot(d, d).sqrt()).value()
+    Dd::of(2.0 * r).div(dot(d, d).sqrt()).to_f64()
 }
 
 /// A sliver crossing of equal walls, `φ` down to where `1 − cos φ`

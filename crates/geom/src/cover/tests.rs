@@ -2287,38 +2287,19 @@ fn a_hull_folded_on_the_right_reads_another_ball_than_on_the_left() {
 /// The curve an arc-held ellipse's stored numbers state, in
 /// double-double: the oracle of [`a_far_sections_cover_holds_its_stored_arc`].
 mod stored_arc {
-    use geom_core::exact::{two_product, two_sum};
+    use geom_core::exact::Dd;
     use geom_core::{Point3, Vec3};
-
-    #[derive(Clone, Copy)]
-    pub(super) struct Dd(pub f64, pub f64);
-
-    impl Dd {
-        fn add(self, o: Dd) -> Dd {
-            let (s, e) = two_sum(self.0, o.0);
-            let (hi, lo) = two_sum(s, e + self.1 + o.1);
-            Dd(hi, lo)
-        }
-        fn mul(self, o: Dd) -> Dd {
-            let (p, e) = two_product(self.0, o.0);
-            let (hi, lo) = two_sum(p, e + self.0 * o.1 + self.1 * o.0);
-            Dd(hi, lo)
-        }
-        fn of(x: f64) -> Dd {
-            Dd(x, 0.0)
-        }
-    }
 
     /// `sin x` for `|x| ≤ 0.3`, by its series to `x²³`.
     fn sin(x: Dd) -> Dd {
-        let x2 = x.mul(x);
+        let x2 = x * x;
         let (mut term, mut sum) = (x, x);
         for k in 1..12 {
             let n = f64::from(2 * k * (2 * k + 1));
-            term = term.mul(x2).mul(Dd::of(-1.0 / n));
+            term = term * x2 * Dd::of(-1.0 / n);
             // The reciprocal's rounding is a relative `u` of a term at
             // most `x²/6` of the sum.
-            sum = sum.add(term);
+            sum = sum + term;
         }
         sum
     }
@@ -2331,31 +2312,25 @@ mod stored_arc {
         (a, b): (f64, f64),
         theta: f64,
     ) -> [Dd; 3] {
-        let cross = |p: f64, q: f64, r: f64, s: f64| {
-            Dd::of(p).mul(Dd::of(q)).add(Dd::of(-r).mul(Dd::of(s)))
-        };
+        let cross = |p: f64, q: f64, r: f64, s: f64| Dd::product(p, q) - Dd::product(r, s);
         let v = [
             cross(n.y, u.z, n.z, u.y),
             cross(n.z, u.x, n.x, u.z),
             cross(n.x, u.y, n.y, u.x),
         ];
         let half = sin(Dd::of(0.5 * theta));
-        let ku = half.mul(half).mul(Dd::of(-2.0));
+        let ku = half * half * Dd::of(-2.0);
         let kv = sin(Dd::of(theta));
         let (at, u) = ([anchor.x, anchor.y, anchor.z], [u.x, u.y, u.z]);
-        core::array::from_fn(|i| {
-            Dd::of(at[i])
-                .add(Dd::of(u[i]).mul(Dd::of(a)).mul(ku))
-                .add(v[i].mul(Dd::of(b)).mul(kv))
-        })
+        core::array::from_fn(|i| Dd::of(at[i]) + Dd::product(u[i], a) * ku + v[i] * Dd::of(b) * kv)
     }
 
     /// `p − q`, to the rounding of the difference.
     pub(super) fn from(p: [Dd; 3], q: Point3<f64>) -> Vec3<f64> {
         Vec3::new(
-            (p[0].0 - q.x) + p[0].1,
-            (p[1].0 - q.y) + p[1].1,
-            (p[2].0 - q.z) + p[2].1,
+            (p[0].hi() - q.x) + p[0].lo(),
+            (p[1].hi() - q.y) + p[1].lo(),
+            (p[2].hi() - q.z) + p[2].lo(),
         )
     }
 }

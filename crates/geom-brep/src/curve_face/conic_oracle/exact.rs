@@ -21,103 +21,23 @@
 //! surface, so no crossing sits near the substitution's pole.
 
 use core::f64::consts::{FRAC_PI_2, TAU};
+use core::ops::{Add, Div, Mul, Neg, Sub};
 
+use geom_core::exact::Dd;
 use geom_core::{Point3, Vec3};
 
-/// A double-double: the unevaluated sum `hi + lo`, `|lo| ≤ ulp(hi)/2`.
-/// Also the spiric box rows' exact reference (`boxes`'
-/// `spiric_f_reference`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Dd {
-    hi: f64,
-    lo: f64,
+/// `√x`, zero where `x` is not positive: a radicand that rounds a hair
+/// below zero is a point on the axis it measures from.
+fn root(x: Dd) -> Dd {
+    if x.hi() > 0.0 { x.sqrt() } else { Dd::ZERO }
 }
 
-fn two_sum(a: f64, b: f64) -> Dd {
-    let s = a + b;
-    let v = s - a;
-    Dd {
-        hi: s,
-        lo: (a - (s - v)) + (b - v),
-    }
-}
-
-fn quick_two_sum(a: f64, b: f64) -> Dd {
-    let s = a + b;
-    Dd {
-        hi: s,
-        lo: b - (s - a),
-    }
-}
-
-// The oracle spells its double-double steps as calls, so a row reads
-// each rounding it takes in order.
-#[allow(clippy::should_implement_trait)]
-impl Dd {
-    const ZERO: Self = Self { hi: 0.0, lo: 0.0 };
-
-    pub fn of(x: f64) -> Self {
-        Self { hi: x, lo: 0.0 }
-    }
-
-    pub fn add(self, o: Self) -> Self {
-        let s = two_sum(self.hi, o.hi);
-        let t = two_sum(self.lo, o.lo);
-        let s = quick_two_sum(s.hi, s.lo + t.hi);
-        quick_two_sum(s.hi, s.lo + t.lo)
-    }
-
-    fn neg(self) -> Self {
-        Self {
-            hi: -self.hi,
-            lo: -self.lo,
-        }
-    }
-
-    pub fn sub(self, o: Self) -> Self {
-        self.add(o.neg())
-    }
-
-    pub fn mul(self, o: Self) -> Self {
-        let p = self.hi * o.hi;
-        let e = self.hi.mul_add(o.hi, -p);
-        quick_two_sum(p, e + (self.hi * o.lo + self.lo * o.hi))
-    }
-
-    fn scale(self, k: f64) -> Self {
-        self.mul(Self::of(k))
-    }
-
-    fn div(self, o: Self) -> Self {
-        let q1 = self.hi / o.hi;
-        let r = self.sub(o.scale(q1));
-        let q2 = r.hi / o.hi;
-        let r = r.sub(o.scale(q2));
-        let q3 = r.hi / o.hi;
-        quick_two_sum(q1, q2).add(Self::of(q3))
-    }
-
-    pub fn sqrt(self) -> Self {
-        if self.hi <= 0.0 {
-            return Self::ZERO;
-        }
-        let s = self.hi.sqrt();
-        let r = self.sub(Self::of(s).mul(Self::of(s)));
-        Self::of(s).add(Self::of(r.hi / (2.0 * s)))
-    }
-
-    fn signum(self) -> i8 {
-        if self.hi > 0.0 {
-            1
-        } else if self.hi < 0.0 {
-            -1
-        } else {
-            0
-        }
-    }
-
-    pub fn to_f64(self) -> f64 {
-        self.hi + self.lo
+/// The sign of `x`, zero at zero.
+fn sign(x: Dd) -> i8 {
+    match x.hi().partial_cmp(&0.0) {
+        Some(core::cmp::Ordering::Greater) => 1,
+        Some(core::cmp::Ordering::Less) => -1,
+        _ => 0,
     }
 }
 
@@ -129,7 +49,11 @@ fn dd3(v: Vec3<f64>) -> V3 {
 
 /// `p − o` exactly, each component as a double-double.
 fn offset(p: Point3<f64>, o: Point3<f64>) -> V3 {
-    [two_sum(p.x, -o.x), two_sum(p.y, -o.y), two_sum(p.z, -o.z)]
+    [
+        Dd::difference(p.x, o.x),
+        Dd::difference(p.y, o.y),
+        Dd::difference(p.z, o.z),
+    ]
 }
 
 fn dot(a: V3, b: V3) -> Dd {
@@ -154,7 +78,9 @@ fn polar(frame: &geom::Frame<f64>) -> [V3; 3] {
     };
     core::array::from_fn(|j| {
         core::array::from_fn(|k| {
-            (0..3).fold(c[j][k], |acc, i| acc.sub(c[i][k].mul(g(i, j)).scale(0.5)))
+            (0..3).fold(c[j][k], |acc, i| {
+                acc.sub(c[i][k].mul(g(i, j)).mul(Dd::of(0.5)))
+            })
         })
     })
 }
@@ -189,7 +115,7 @@ fn p_derivative(a: &[Dd]) -> Poly {
     a.iter()
         .enumerate()
         .skip(1)
-        .map(|(i, x)| x.scale(i as f64))
+        .map(|(i, x)| x.mul(Dd::of(i as f64)))
         .collect()
 }
 
@@ -198,7 +124,7 @@ fn p_eval(a: &[Dd], t: Dd) -> Dd {
 }
 
 fn trimmed(mut a: Poly) -> Poly {
-    while a.last().is_some_and(|x| x.hi == 0.0) {
+    while a.last().is_some_and(|x| x.hi() == 0.0) {
         a.pop();
     }
     a
@@ -233,22 +159,22 @@ fn roots_and_turns(p: &[Dd]) -> (Vec<Dd>, Vec<Dd>) {
     let mut out = Vec::new();
     for w in ends.windows(2) {
         let (mut a, mut b) = (w[0], w[1]);
-        let (sa, sb) = (p_eval(&p, a).signum(), p_eval(&p, b).signum());
+        let (sa, sb) = (sign(p_eval(&p, a)), sign(p_eval(&p, b)));
         if sa * sb >= 0 {
             continue;
         }
         for _ in 0..400 {
-            let m = a.add(b).scale(0.5);
+            let m = a.add(b).mul(Dd::of(0.5));
             if m == a || m == b {
                 break;
             }
-            if p_eval(&p, m).signum() == sa {
+            if sign(p_eval(&p, m)) == sa {
                 a = m;
             } else {
                 b = m;
             }
         }
-        out.push(a.add(b).scale(0.5));
+        out.push(a.add(b).mul(Dd::of(0.5)));
     }
     (out, turns)
 }
@@ -396,7 +322,7 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
     };
     let q_tilde = |k: usize| -> [Poly; 3] {
         let (fa, fb) = frame(k);
-        core::array::from_fn(|i| vec![w[i].add(fa[i]), fb[i].scale(2.0), w[i].sub(fa[i])])
+        core::array::from_fn(|i| vec![w[i].add(fa[i]), fb[i].mul(Dd::of(2.0)), w[i].sub(fa[i])])
     };
     let p2 = p_mul(&one_plus, &one_plus);
     // `|q̃|²` and, along a unit `ax`, `q̃·ax`.
@@ -430,7 +356,7 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
                 let perp = p_add(&s, &p_scale(&p_mul(&h, &h), Dd::of(-1.0)));
                 let g = p_add(
                     &p_mul(&first, &first),
-                    &p_scale(&p_mul(&perp, &p2), big.mul(big).scale(-4.0)),
+                    &p_scale(&p_mul(&perp, &p2), big.mul(big).mul(Dd::of(-4.0))),
                 );
                 (g, 4)
             }
@@ -463,26 +389,26 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
         let p: V3 = core::array::from_fn(|i| p_eval(&q[i], t).div(den));
         let s = dot(p, p);
         let (d, r) = match form {
-            Form::Sphere { r } => (s.sqrt().sub(r), r),
+            Form::Sphere { r } => (root(s).sub(r), r),
             Form::Wall { axis, r } => {
                 let h = dot(p, axis);
-                (s.sub(h.mul(h)).sqrt().sub(r), r)
+                (root(s.sub(h.mul(h))).sub(r), r)
             }
             Form::Torus { axis, big, small } => {
                 let h = dot(p, axis);
-                let rho = s.sub(h.mul(h)).sqrt().sub(big);
-                (rho.mul(rho).add(h.mul(h)).sqrt().sub(small), small)
+                let rho = root(s.sub(h.mul(h))).sub(big);
+                (root(rho.mul(rho).add(h.mul(h))).sub(small), small)
             }
             Form::Cone { axis, cos, sin } => {
                 let h = dot(p, axis);
-                let rho = s.sub(h.mul(h)).sqrt();
+                let rho = root(s.sub(h.mul(h)));
                 let up = if h.to_f64() < 0.0 { h.neg() } else { h };
                 // The residual `ρ cos α − |h| sin α` is the distance off
                 // the apex's neighbourhood, and the band reads it as is.
                 (rho.mul(cos).sub(up.mul(sin)), Dd::of(1e300))
             }
         };
-        (d.to_f64(), d.add(d.mul(d).div(r.scale(2.0))).to_f64())
+        (d.to_f64(), d.add(d.mul(d).div(r.mul(Dd::of(2.0)))).to_f64())
     };
     // `dX/dθ ∝ X̃′(1 + t²) − 2j·t·X̃` for `X = X̃/(1 + t²)ʲ`.
     let turn = |x: &[Dd], j: usize| {
@@ -519,19 +445,19 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
                         &p_scale(&p_mul(&p2, &p_mul(&dperp, &dperp)), big.mul(big).neg()),
                     );
                     let slope = |t: Dd| {
-                        let rho_ds = p_eval(&perp, t).sqrt().mul(p_eval(&ds, t));
+                        let rho_ds = root(p_eval(&perp, t)).mul(p_eval(&ds, t));
                         let r_dperp = big.mul(p_eval(&one_plus, t)).mul(p_eval(&dperp, t));
-                        rho_ds.sub(r_dperp).signum()
+                        sign(rho_ds.sub(r_dperp))
                     };
                     let (mut cuts, turns) = roots_and_turns(&both);
                     cuts.extend(turns);
-                    cuts.sort_by(|x, y| x.hi.total_cmp(&y.hi).then(x.lo.total_cmp(&y.lo)));
+                    cuts.sort_by(|x, y| x.hi().total_cmp(&y.hi()).then(x.lo().total_cmp(&y.lo())));
                     // `E`'s sign on each stretch between cuts, from the one
                     // before the first to the one past the last.
                     let one = Dd::of(1.0);
                     let probes = cuts.first().map(|&c| c.sub(one)).into_iter().chain(
                         cuts.windows(2)
-                            .map(|w| w[0].add(w[1]).scale(0.5))
+                            .map(|w| w[0].add(w[1]).mul(Dd::of(0.5)))
                             .chain(cuts.last().map(|&c| c.add(one))),
                     );
                     let mut extremes = Vec::new();

@@ -411,10 +411,7 @@ fn r5_crossing_vertex_on_is_declared_not_measured() {
             // (a)+(b): extended-precision residual (two_prod/two_sum) of each
             // stored crossing point.
             let two_sum = geom_core::exact::two_sum;
-            let two_prod = |a: f64, b: f64| {
-                let p = a * b;
-                (p, a.mul_add(b, -p))
-            };
+            let two_prod = geom_core::exact::two_product;
             let mut max_residual: f64 = 0.0;
             for &v in &red.on_vertices {
                 assert_eq!(red.sides[v], PlaneSide::On, "declared ON");

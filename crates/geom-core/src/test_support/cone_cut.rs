@@ -10,75 +10,30 @@
 //! Points are taken relative to the apex, which a double-double
 //! difference of two `f64`s holds exactly.
 
-/// A double-double: the unevaluated sum of two `f64`s.
-#[derive(Clone, Copy, Debug)]
-struct Dd(f64, f64);
+use core::ops::{Add, Div, Mul, Neg, Sub};
 
-fn two_sum(a: f64, b: f64) -> Dd {
-    let s = a + b;
-    let v = s - a;
-    Dd(s, (a - (s - v)) + (b - v))
+use crate::exact::Dd;
+
+/// `√x`, zero where `x` is not positive: a radicand that rounds a hair
+/// below zero is a point on the axis.
+fn root(x: Dd) -> Dd {
+    if x.hi() > 0.0 { x.sqrt() } else { Dd::ZERO }
 }
 
-fn quick(a: f64, b: f64) -> Dd {
-    let s = a + b;
-    Dd(s, b - (s - a))
-}
-
-impl Dd {
-    fn of(x: f64) -> Self {
-        Self(x, 0.0)
+/// `sin x` and `cos x` for `|x| ≤ π/2`, by their Taylor series.
+fn sin_cos(x: f64) -> (Dd, Dd) {
+    let x = Dd::of(x);
+    let x2 = x.mul(x).neg();
+    let (mut s, mut c) = (x, Dd::of(1.0));
+    let (mut ts, mut tc) = (x, Dd::of(1.0));
+    for k in 1..30 {
+        let k = f64::from(k);
+        ts = ts.mul(x2).div(Dd::of((2.0 * k) * (2.0 * k + 1.0)));
+        tc = tc.mul(x2).div(Dd::of((2.0 * k - 1.0) * (2.0 * k)));
+        s = s.add(ts);
+        c = c.add(tc);
     }
-    fn add(self, o: Self) -> Self {
-        let s = two_sum(self.0, o.0);
-        quick(s.0, s.1 + self.1 + o.1)
-    }
-    fn neg(self) -> Self {
-        Self(-self.0, -self.1)
-    }
-    fn sub(self, o: Self) -> Self {
-        self.add(o.neg())
-    }
-    fn mul(self, o: Self) -> Self {
-        let p = self.0 * o.0;
-        quick(p, self.0.mul_add(o.0, -p) + (self.0 * o.1 + self.1 * o.0))
-    }
-    fn div(self, o: Self) -> Self {
-        let q1 = self.0 / o.0;
-        let r = self.sub(o.mul(Self::of(q1)));
-        let q2 = r.0 / o.0;
-        let r = r.sub(o.mul(Self::of(q2)));
-        quick(q1, q2).add(Self::of(r.0 / o.0))
-    }
-    fn sqrt(self) -> Self {
-        if self.0 <= 0.0 {
-            return Self::of(0.0);
-        }
-        let x = self.0.sqrt();
-        let r = self.sub(Self::of(x).mul(Self::of(x)));
-        quick(x, r.0 / (2.0 * x))
-    }
-    fn abs(self) -> Self {
-        if self.0 < 0.0 { self.neg() } else { self }
-    }
-    fn f(self) -> f64 {
-        self.0 + self.1
-    }
-    /// `sin x` and `cos x` for `|x| ≤ π/2`, by their Taylor series.
-    fn sin_cos(x: f64) -> (Self, Self) {
-        let x = Self::of(x);
-        let x2 = x.mul(x).neg();
-        let (mut s, mut c) = (x, Self::of(1.0));
-        let (mut ts, mut tc) = (x, Self::of(1.0));
-        for k in 1..30 {
-            let k = f64::from(k);
-            ts = ts.mul(x2).div(Self::of((2.0 * k) * (2.0 * k + 1.0)));
-            tc = tc.mul(x2).div(Self::of((2.0 * k - 1.0) * (2.0 * k)));
-            s = s.add(ts);
-            c = c.add(tc);
-        }
-        (s, c)
-    }
+    (s, c)
 }
 
 /// A point or vector as three stored `f64`s.
@@ -109,7 +64,7 @@ fn cross(a: V, b: V) -> V {
     ]
 }
 fn norm(a: V) -> Dd {
-    dot(a, a).sqrt()
+    root(dot(a, a))
 }
 fn unit(a: V) -> V {
     scale(a, Dd::of(1.0).div(norm(a)))
@@ -119,7 +74,7 @@ fn unit(a: V) -> V {
 type Line = (V, V);
 
 fn from_line(x: V, (o, d): Line) -> f64 {
-    norm(cross(sub(x, o), d)).f()
+    norm(cross(sub(x, o), d)).to_f64()
 }
 
 /// Slants (signed distances from the apex) in `[lo, hi]`: both ends, an
@@ -175,7 +130,7 @@ impl ConeCut {
         let perp = sub(n, scale(a, c));
         let s = norm(perp);
         let e1 = scale(perp, Dd::of(1.0).div(s));
-        let (sin, cos) = Dd::sin_cos(alpha);
+        let (sin, cos) = sin_cos(alpha);
         Self {
             apex,
             a,
@@ -193,7 +148,7 @@ impl ConeCut {
     /// The apex's signed distance from the plane, `(apex − origin)·n̂`.
     #[must_use]
     pub fn gap(&self) -> f64 {
-        self.qn.neg().f()
+        self.qn.neg().to_f64()
     }
 
     /// The section's two points `|t|` from the apex on the nappe `t`'s
@@ -202,14 +157,14 @@ impl ConeCut {
     fn at(&self, t: f64) -> Option<[V; 2]> {
         let t = Dd::of(t);
         let (z, r) = (t.mul(self.cos), t.abs().mul(self.sin));
-        if r.f() == 0.0 {
+        if r.to_f64() == 0.0 {
             return None;
         }
         let cos = self.qn.sub(z.mul(self.c)).div(r.mul(self.s));
-        if cos.abs().f() > 1.0 {
+        if cos.abs().to_f64() > 1.0 {
             return None;
         }
-        let sin = Dd::of(1.0).sub(cos.mul(cos)).sqrt();
+        let sin = root(Dd::of(1.0).sub(cos.mul(cos)));
         let base = add(scale(self.a, z), scale(self.e1, r.mul(cos)));
         let side = scale(self.e2, r.mul(sin));
         Some([add(base, side), sub(base, side)])
@@ -247,7 +202,7 @@ impl ConeCut {
     fn from(&self, p: V, t: f64) -> f64 {
         self.at(t).map_or(f64::INFINITY, |xs| {
             xs.iter()
-                .map(|&x| norm(sub(x, p)).f())
+                .map(|&x| norm(sub(x, p)).to_f64())
                 .fold(f64::INFINITY, f64::min)
         })
     }
@@ -262,7 +217,7 @@ impl ConeCut {
         let w = cross(v(axis), u);
         let mut worst = 0.0_f64;
         for i in 0..=16 {
-            let (s, c) = Dd::sin_cos(core::f64::consts::FRAC_PI_2 * f64::from(i) / 16.0);
+            let (s, c) = sin_cos(core::f64::consts::FRAC_PI_2 * f64::from(i) / 16.0);
             for (c, s) in [(c, s), (c.neg(), s), (c.neg(), s.neg()), (c, s.neg())] {
                 let x = add(
                     center,
@@ -273,9 +228,9 @@ impl ConeCut {
                 );
                 let h = dot(x, self.a);
                 let r = norm(sub(x, scale(self.a, h)));
-                let off_cone = r.mul(self.cos).sub(h.abs().mul(self.sin)).abs().f();
-                let off_plane = dot(x, self.n).sub(self.qn).abs().f();
-                worst = worst.max(off_cone.min(norm(x).f())).max(off_plane);
+                let off_cone = r.mul(self.cos).sub(h.abs().mul(self.sin)).abs().to_f64();
+                let off_plane = dot(x, self.n).sub(self.qn).abs().to_f64();
+                worst = worst.max(off_cone.min(norm(x).to_f64())).max(off_plane);
             }
         }
         worst
@@ -287,10 +242,10 @@ impl ConeCut {
     /// plane clears the cone or touches it.
     fn pair(&self) -> Option<[Line; 2]> {
         let cos = self.c.mul(self.cos).div(self.s.mul(self.sin)).neg();
-        if cos.abs().f() >= 1.0 {
+        if cos.abs().to_f64() >= 1.0 {
             return None;
         }
-        let sin = Dd::of(1.0).sub(cos.mul(cos)).sqrt();
+        let sin = root(Dd::of(1.0).sub(cos.mul(cos)));
         let base = add(scale(self.a, self.cos), scale(self.e1, cos.mul(self.sin)));
         let side = scale(self.e2, sin.mul(self.sin));
         let origin = [Dd::of(0.0); 3];

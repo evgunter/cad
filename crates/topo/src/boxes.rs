@@ -422,8 +422,8 @@ pub(crate) mod tests {
     use crate::cover::*;
     use geom::cover::BoxAxes;
     use geom::cover::{Cover, ParamWindow};
-    use geom_brep::curve_face::conic_oracle::exact::Dd;
     use geom_core::UnitVec3;
+    use geom_core::exact::Dd;
 
     use crate::entity::LoopBoundary;
     use crate::euler::{FaceSurface, MefSite, MevSite};
@@ -3094,17 +3094,15 @@ pub(crate) mod tests {
     }
 
     /// A spiric's `f = √(ρ² − d²)` at `ρ = R + r·cos_v`, in
-    /// double-double (the conic oracle's [`Dd`]) with the radicand
+    /// double-double ([`Dd`]) with the radicand
     /// factored as `(ρ − d)·(ρ + d)`: accurate far below an ulp of `f`.
     /// The reference the spiric rows hold the boxes to, because it does
     /// not round the radicand the way `Curve3::eval` and the box
     /// construction both do — near the fold that rounding moves `f` by
     /// far more than an ulp.
-    ///
-    /// [`Dd`]: geom_brep::curve_face::conic_oracle::exact::Dd
     fn spiric_f_dd(big_r: f64, r: f64, d: f64, cos_v: f64) -> Dd {
-        let rho = Dd::of(big_r).add(Dd::of(r).mul(Dd::of(cos_v)));
-        rho.sub(Dd::of(d)).mul(rho.add(Dd::of(d))).sqrt()
+        let rho = Dd::of(big_r) + Dd::of(r) * Dd::of(cos_v);
+        ((rho - Dd::of(d)) * (rho + Dd::of(d))).sqrt()
     }
 
     /// [`spiric_f_dd`] rounded to `f64`.
@@ -3427,15 +3425,12 @@ pub(crate) mod tests {
                     for (cos, sin) in angles {
                         let f = spiric_f_dd(big_r, r, d, cos);
                         let p = [
-                            Dd::of(c.x).add(Dd::of(d)),
-                            Dd::of(c.y).add(f),
-                            Dd::of(c.z).add(Dd::of(r).mul(Dd::of(sin))),
+                            Dd::of(c.x) + Dd::of(d),
+                            Dd::of(c.y) + f,
+                            Dd::of(c.z) + Dd::of(r) * Dd::of(sin),
                         ];
                         let along = |row: Vec3<f64>| {
-                            Dd::of(row.x)
-                                .mul(p[0])
-                                .add(Dd::of(row.y).mul(p[1]))
-                                .add(Dd::of(row.z).mul(p[2]))
+                            (Dd::of(row.x) * p[0] + Dd::of(row.y) * p[1] + Dd::of(row.z) * p[2])
                                 .to_f64()
                         };
                         let q = [along(rows[0]), along(rows[1]), along(rows[2])];

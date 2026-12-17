@@ -13,9 +13,11 @@ use geom::Curve3;
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use super::pose::{Pose, culled, pose};
-use crate::curve_face::conic_oracle::exact::{Dd, truth};
+use crate::curve_face::conic_oracle::exact::truth;
 use crate::curve_face::conic_oracle::{ellipse, unit};
 use crate::curve_pair::Span;
+use core::ops::Sub;
+use geom_core::exact::Dd;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("the witness band: {e:?}"))

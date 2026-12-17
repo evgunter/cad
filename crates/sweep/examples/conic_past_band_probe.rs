@@ -19,74 +19,37 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use core::ops::{Add, Div, Mul, Sub};
 use geom::{Curve3, Surface};
 use geom_brep::intersect::{
     PlaneConeSection, PlaneCylinderSection, plane_cone_section, plane_cylinder_section,
 };
 use geom_brep::{FocalImage, Pcurve, PcurveCache, Reach, chart_pcurve};
+use geom_core::exact::Dd;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 use topo::splitting::split;
 use topo::{AtRestBody, Body};
 
-#[derive(Clone, Copy, Debug)]
-struct Dd(f64, f64);
-
-fn two_sum(a: f64, b: f64) -> Dd {
-    let s = a + b;
-    let v = s - a;
-    Dd(s, (a - (s - v)) + (b - v))
+/// `√x`, zero where `x` is not positive: a radicand that rounds a hair
+/// below zero is a point on the axis.
+fn root(x: Dd) -> Dd {
+    if x.hi() > 0.0 { x.sqrt() } else { Dd::ZERO }
 }
 
-fn quick(a: f64, b: f64) -> Dd {
-    let s = a + b;
-    Dd(s, b - (s - a))
-}
-
-impl Dd {
-    fn of(x: f64) -> Self {
-        Self(x, 0.0)
+/// `(sin x, cos x)` by Taylor series, `|x| ≤ 2`.
+fn sin_cos(x: f64) -> (Dd, Dd) {
+    let x = Dd::of(x);
+    let x2 = x.mul(x);
+    let (mut s, mut c) = (Dd::ZERO, Dd::ZERO);
+    let (mut ts, mut tc) = (x, Dd::of(1.0));
+    for k in 0..40 {
+        s = s.add(ts);
+        c = c.add(tc);
+        let k = f64::from(k);
+        ts = ts.mul(x2).div(Dd::of(-(2.0 * k + 2.0) * (2.0 * k + 3.0)));
+        tc = tc.mul(x2).div(Dd::of(-(2.0 * k + 1.0) * (2.0 * k + 2.0)));
     }
-    fn add(self, o: Self) -> Self {
-        let s = two_sum(self.0, o.0);
-        quick(s.0, s.1 + self.1 + o.1)
-    }
-    fn sub(self, o: Self) -> Self {
-        self.add(Self(-o.0, -o.1))
-    }
-    fn mul(self, o: Self) -> Self {
-        let p = self.0 * o.0;
-        quick(p, self.0.mul_add(o.0, -p) + (self.0 * o.1 + self.1 * o.0))
-    }
-    fn div(self, o: Self) -> Self {
-        let q1 = self.0 / o.0;
-        let r = self.sub(o.mul(Self::of(q1)));
-        let q2 = r.0 / o.0;
-        let r = r.sub(o.mul(Self::of(q2)));
-        quick(q1, q2).add(Self::of(r.0 / o.0))
-    }
-    fn sqrt(self) -> Self {
-        if self.0 <= 0.0 {
-            return Self::of(0.0);
-        }
-        let x = self.0.sqrt();
-        let r = self.sub(Self::of(x).mul(Self::of(x)));
-        quick(x, r.0 / (2.0 * x))
-    }
-    /// `(sin x, cos x)` by Taylor series, `|x| ≤ 2`.
-    fn sin_cos(x: f64) -> (Self, Self) {
-        let x = Self::of(x);
-        let x2 = x.mul(x);
-        let (mut s, mut c) = (Self::of(0.0), Self::of(0.0));
-        let (mut ts, mut tc) = (x, Self::of(1.0));
-        for k in 0..40 {
-            s = s.add(ts);
-            c = c.add(tc);
-            let k = f64::from(k);
-            ts = ts.mul(x2).div(Self::of(-(2.0 * k + 2.0) * (2.0 * k + 3.0)));
-            tc = tc.mul(x2).div(Self::of(-(2.0 * k + 1.0) * (2.0 * k + 2.0)));
-        }
-        (s, c)
-    }
+    (s, c)
 }
 
 fn dot3(a: [Dd; 3], b: [Dd; 3]) -> Dd {
@@ -110,7 +73,7 @@ fn dv(v: Vec3<f64>) -> [Dd; 3] {
 fn plane_miss(p: Point3<f64>, q: Point3<f64>, n: Vec3<f64>) -> f64 {
     let nd = dv(n);
     let len = dot3(nd, nd).sqrt();
-    dot3(rel(p, q), nd).div(len).0.abs()
+    dot3(rel(p, q), nd).div(len).to_f64().abs()
 }
 
 /// The point's distance from the cone `α` about `apex + t·axis`, both
@@ -120,10 +83,9 @@ fn cone_miss(p: Point3<f64>, apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> 
     let len = dot3(ad, ad).sqrt();
     let w = rel(p, apex);
     let h = dot3(w, ad).div(len);
-    let rho = dot3(w, w).sub(h.mul(h)).sqrt();
-    let (s, c) = Dd::sin_cos(alpha);
-    let ha = Dd::of(h.0.abs()).add(Dd::of(h.1 * h.0.signum()));
-    rho.mul(c).sub(ha.mul(s)).0.abs()
+    let rho = root(dot3(w, w).sub(h.mul(h)));
+    let (s, c) = sin_cos(alpha);
+    rho.mul(c).sub(h.abs().mul(s)).to_f64().abs()
 }
 
 /// The cylinder radius `r` about `o + t·axis`'s miss, in double-double.
@@ -132,8 +94,8 @@ fn cyl_miss(p: Point3<f64>, o: Point3<f64>, axis: Vec3<f64>, r: f64) -> f64 {
     let len = dot3(ad, ad).sqrt();
     let w = rel(p, o);
     let h = dot3(w, ad).div(len);
-    let rho = dot3(w, w).sub(h.mul(h)).sqrt();
-    rho.sub(Dd::of(r)).0.abs()
+    let rho = root(dot3(w, w).sub(h.mul(h)));
+    rho.sub(Dd::of(r)).to_f64().abs()
 }
 
 /// A generic rigid motion (`ROT` set), else the identity: aligned

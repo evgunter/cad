@@ -2550,16 +2550,11 @@ pub fn apex_ruling_miss(
     (a2, alpha2): (Vec3<f64>, f64),
 ) -> [f64; 3] {
     fn exact_dot(a: Vec3<f64>, b: Vec3<f64>) -> f64 {
-        let (mut hi, mut lo) = (0.0f64, 0.0f64);
-        for (x, y) in [(a.x, b.x), (a.y, b.y), (a.z, b.z)] {
-            let p = x * y;
-            let e = x.mul_add(y, -p);
-            let t = hi + p;
-            let z = t - hi;
-            lo += (hi - (t - z)) + (p - z) + e;
-            hi = t;
-        }
-        hi + lo
+        use geom_core::exact::Dd;
+        [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
+            .into_iter()
+            .fold(Dd::ZERO, |acc, (x, y)| acc + Dd::product(x, y))
+            .to_f64()
     }
     let (sum, diff) = (a1 + a2, a1 - a2);
     let (n1, n2) = (a1.norm(), a2.norm());
