@@ -20650,7 +20650,7 @@ fn plane_side(
 
 /// Why [`plane_side`] read no side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Unsided {
+pub(crate) enum Unsided {
     /// The presentation's zero is not a curve on the arc alone.
     Shape,
     /// The derivative across the curve, enclosed over the cell, decides
@@ -20711,7 +20711,11 @@ enum Unsided {
 /// is [`Unpresented::Local`], or a plane's side is undecided over the
 /// cell ([`Unsided::Undecided`]: the rate across the arc is enclosed
 /// over the whole rectangle), and the cell reaches past the ball the
-/// reading concedes, `√(2·band/κ)`: a smaller cell may be read.
+/// reading concedes, `√(2·band/κ)`: a smaller cell may be read. Where the reading stops
+/// before `κ` is read, so before there is a ball (no two shared arcs at
+/// `v` on each face, no arc's plane or leaving direction, no node
+/// point), a crowded cell answers `Smaller` whatever its reach, since a
+/// smaller cell may shed the other boundary.
 /// Otherwise `Unread`: the contact is read by this reading and refuses at
 /// once, never cut down to the walk's floor (`[topology.tiers]`). Inside
 /// the ball no cell is split for it: a cell clear of `v` there stands
@@ -20964,6 +20968,39 @@ pub(crate) fn pencil_plane_side(
         arc_plane(rim)?
     };
     plane_side(&q, rim, plane).ok()
+}
+
+/// **One arc's own plane read over a face, for the pencil's rows**: at
+/// the node of the lens `x` and `y` hold, `x` presented against its arc
+/// `arc` (`0` or `1`, of its two shared arcs there), the arc's plane's
+/// side as [`plane_side`] reads it, or why it reads none. `None` where
+/// no lens is read or the presentation is not one curve.
+#[cfg(test)]
+pub(crate) fn pencil_plane_read(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    arc: usize,
+    band: Band,
+    faces: &FacePoses,
+) -> Option<Result<Sign, Unsided>> {
+    let v = lens(x, y, near, band)?;
+    let arcs: Vec<usize> = near
+        .side(false)
+        .into_iter()
+        .filter(|&i| x.boundary.edges[i].ends.contains(&v))
+        .collect();
+    let rim = &x.boundary.edges[*arcs.get(arc)?];
+    let ends: Vec<VertexKey> = rim
+        .ends
+        .into_iter()
+        .filter(|w| near.vertices.contains(w))
+        .collect();
+    let poses = Poses::of(faces);
+    let Ok(Presentation::Of(q)) = present(x, &[arcs[arc]], &ends, band, &poses) else {
+        return None;
+    };
+    Some(plane_side(&q, rim, arc_plane(rim)?))
 }
 
 /// **Whether two stuck parts are stuck at a common point both cells
