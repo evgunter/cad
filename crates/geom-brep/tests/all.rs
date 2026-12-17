@@ -109,6 +109,8 @@ mod closed_form_limb2;
 #[path = "cone_torus_pose.rs"]
 mod cone_torus_pose;
 
+#[path = "a_cylinder_face_reads_no_datum_at_a_lever.rs"]
+mod a_cylinder_face_reads_no_datum_at_a_lever;
 #[path = "axis_rows_read_as_one_sum.rs"]
 mod axis_rows_read_as_one_sum;
 #[path = "certify_turn_rule.rs"]

@@ -869,6 +869,50 @@ impl Real for Interval {
         enclose_expansion(&e, 0.0)
     }
 
+    /// The exact expansions enclosed, and divided in interval arithmetic,
+    /// where every input is a stated point within `2^±100`
+    /// ([`crate::exact::axis_foot`]); the plain enclosure elsewhere,
+    /// which is sound.
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> crate::AxisFoot<Self> {
+        let plain = || crate::real::plain_axis_foot(at, by, o, k, r);
+        let points = |v: [Self; 3]| -> Option<[f64; 3]> {
+            Some([
+                stated_point(v[0])?,
+                stated_point(v[1])?,
+                stated_point(v[2])?,
+            ])
+        };
+        let Some((pts, r_at)) = (|| {
+            Some((
+                [points(at)?, points(by)?, points(o)?, points(k)?],
+                stated_point(r)?,
+            ))
+        })() else {
+            return plain();
+        };
+        if !crate::real::axis_foot_in_range(pts, r_at) {
+            return plain();
+        }
+        let [at_p, by_p, o_p, k_p] = pts;
+        let Some((radial, big_k, stand)) = crate::exact::axis_foot(at_p, by_p, o_p, k_p, r_at)
+        else {
+            return plain();
+        };
+        let big_k = enclose_expansion(&big_k, 0.0);
+        let radial = radial.map(|e| enclose_expansion(&e, 0.0) / big_k);
+        let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
+        crate::AxisFoot {
+            radial,
+            offset: enclose_expansion(&stand, 0.0) / (big_k * big_k * (rho + r)),
+        }
+    }
+
     /// The exact expansions enclosed where every coefficient is a stated
     /// point whose digits an exact expansion keeps
     /// ([`crate::exact::quartic_sign_algebra`]); the plain enclosure

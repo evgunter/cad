@@ -263,6 +263,16 @@ pub fn plain_difference_dot<T: Real>(q: [T; 3], o: [T; 3], n: [T; 3]) -> T {
     (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1] + (q[2] - o[2]) * n[2]
 }
 
+/// Whether every nonzero input to [`Real::axis_foot`] is within
+/// `2^±100` and finite: [`crate::exact::axis_foot`]'s products of six
+/// inputs then neither overflow nor lose a residual below the normal
+/// range.
+#[must_use]
+pub(crate) fn axis_foot_in_range(points: [[f64; 3]; 4], r: f64) -> bool {
+    let ok = |x: f64| x == 0.0 || (2f64.powi(-100)..=2f64.powi(100)).contains(&x.abs());
+    points.iter().flatten().all(|&x| ok(x)) && ok(r)
+}
+
 /// **The plain formulas for a depressed quartic's `Δ` and
 /// `D = 64s − 16p²`**: the reading a scalar falls back to where its posed
 /// one ([`Real::quartic_sign_algebra`]) does not apply.
@@ -275,6 +285,34 @@ pub fn plain_quartic_sign_algebra<T: Real>(p: T, q_hat: T, s: T) -> [T; 2] {
         + T::from_f64(16.0) * p2.powi(2) * s
         - T::from_f64(4.0) * p2 * p * q2;
     [disc, T::from_f64(64.0) * s - T::from_f64(16.0) * p2]
+}
+
+/// **A point's offset from an axis and its standing off a cylinder
+/// about it** ([`Real::axis_foot`]).
+#[derive(Clone, Copy, Debug)]
+pub struct AxisFoot<T> {
+    /// The offset of the point from its foot on the axis.
+    pub radial: [T; 3],
+    /// The point's distance from the axis less the cylinder's radius:
+    /// positive outside the cylinder.
+    pub offset: T,
+}
+
+/// **The plain formulas for [`Real::axis_foot`]**: `w = (at − o) + by`
+/// rounded, its part along `k` subtracted, and the radius taken from the
+/// rounded length ([`radius_gap`]): the reading a scalar falls back to
+/// where its posed one does not apply.
+#[must_use]
+pub fn plain_axis_foot<T: Real>(at: [T; 3], by: [T; 3], o: [T; 3], k: [T; 3], r: T) -> AxisFoot<T> {
+    let w: [T; 3] = core::array::from_fn(|i| (at[i] - o[i]) + by[i]);
+    let big_k = k[0] * k[0] + k[1] * k[1] + k[2] * k[2];
+    let along = (w[0] * k[0] + w[1] * k[1] + w[2] * k[2]) / big_k;
+    let radial: [T; 3] = core::array::from_fn(|i| w[i] - along * k[i]);
+    let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
+    AxisFoot {
+        radial,
+        offset: radius_gap(rho, r),
+    }
 }
 
 /// **A first harmonic's curve as it is stored**: the point `at` it
@@ -807,6 +845,38 @@ pub trait Real:
     /// fallback a scalar names), as for [`Real::difference_dot`].
     #[must_use]
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2];
+
+    /// **The offset of the point `at + by` from the axis through `o`
+    /// along `k`, and its standing off the cylinder of radius `r` about
+    /// that axis, posed so their digits are their own** ([`AxisFoot`]).
+    /// `k` need not be unit. Formed as written, the offset subtracts
+    /// the point's part along `k`, which is as long as `o` stands far
+    /// along the axis, and the standing subtracts `r` from a length of
+    /// the cylinder's size, so each would keep a rounding at the datum's
+    /// distance; `by` is kept apart from `at` so a point stated as a
+    /// stored corner plus a short offset is never rounded to one
+    /// absolute coordinate.
+    ///
+    /// **At a value scalar** the offset's components and the standing's
+    /// numerator are exact expansions ([`crate::exact::axis_foot`]),
+    /// each rounded once and divided by the rounded `|k|²` (and the
+    /// standing by its rounded denominator), so each is within a few `u`
+    /// of itself, relative to itself and not to the datum's distance,
+    /// where every nonzero input is within `2^±100`; outside that range,
+    /// or where an expansion is not finite, the plain formulas
+    /// ([`plain_axis_foot`]). **At an enclosure** stated at points the
+    /// same expansions are enclosed and divided in interval arithmetic;
+    /// anywhere else, the plain enclosure, which is sound. A scalar that
+    /// carries `T`'s value channel computes it through `T`'s own. There
+    /// is no default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> AxisFoot<Self>;
 
     /// **The `f64` this value states**, where it is a plain enclosure
     /// that is a certified point (its two ends one `f64`); `None` (the
@@ -2980,6 +3050,34 @@ impl Real for f64 {
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
         crate::exact::quartic_sign_algebra(p, q_hat, s)
             .map_or([f64::NAN; 2], |parts| parts.map(|e| e.estimate()))
+    }
+
+    /// The exact expansions, each rounded once, where every nonzero
+    /// input is within `2^±100`; the plain formulas elsewhere (the
+    /// trait's docs).
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> AxisFoot<Self> {
+        let plain = || plain_axis_foot(at, by, o, k, r);
+        if !axis_foot_in_range([at, by, o, k], r) {
+            return plain();
+        }
+        let Some((radial, big_k, stand)) = crate::exact::axis_foot(at, by, o, k, r) else {
+            return plain();
+        };
+        let big_k = big_k.estimate();
+        let radial = radial.map(|e| e.estimate() / big_k);
+        let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
+        let offset = stand.estimate() / (big_k * big_k * (rho + r));
+        if offset.is_finite() && radial.iter().all(|x| x.is_finite()) {
+            AxisFoot { radial, offset }
+        } else {
+            plain()
+        }
     }
 
     /// The identity — every `f64` embeds as itself, exactly.

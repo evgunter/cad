@@ -564,6 +564,54 @@ pub fn triple_product(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> Expansion {
     out
 }
 
+/// **The exact offset of `at + by` from the line through `o` along `k`,
+/// and its exact standing off the cylinder of radius `r` about that
+/// line**, each scaled to stay polynomial in the inputs. With
+/// `w = at − o + by` and `K = |k|²`, the parts are `K·w⊥ = K·w − (w·k)·k`
+/// per component (`w⊥` the offset of `at + by` from its foot on the
+/// line), `K`, and `K²·(|w⊥|² − r²)`. Nothing is rounded, so `o` may
+/// stand anywhere along the line and `k` need not be unit
+/// ([`crate::Real::axis_foot`] reads them). `None` where an expansion is
+/// not finite; a caller keeps every nonzero input within `2^±100`, so no
+/// product of six of them leaves the normal range.
+#[must_use]
+pub fn axis_foot(
+    at: [f64; 3],
+    by: [f64; 3],
+    o: [f64; 3],
+    k: [f64; 3],
+    r: f64,
+) -> Option<([Expansion; 3], Expansion, Expansion)> {
+    let w: [Expansion; 3] = core::array::from_fn(|i| {
+        let mut wi = Expansion::default();
+        wi.add(at[i]);
+        wi.add(-o[i]);
+        wi.add(by[i]);
+        wi
+    });
+    let mut big_k = Expansion::default();
+    let mut along = Expansion::default();
+    for i in 0..3 {
+        big_k.add_expansion(&Expansion::product(k[i], k[i]));
+        along.add_expansion(&w[i].scaled(k[i]));
+    }
+    let (big_k, along) = (big_k.compressed(), along.compressed());
+    let radial: [Expansion; 3] = core::array::from_fn(|i| {
+        let mut ri = w[i].times(&big_k);
+        ri.add_expansion(&along.scaled(k[i]).negated());
+        ri.compressed()
+    });
+    let mut stand = Expansion::default();
+    for ri in &radial {
+        stand.add_expansion(&ri.times(ri));
+    }
+    let k2 = big_k.times(&big_k).compressed();
+    stand.add_expansion(&k2.times(&Expansion::product(r, r)).negated());
+    let stand = stand.compressed();
+    let finite = radial.iter().all(Expansion::is_finite) && big_k.is_finite() && stand.is_finite();
+    finite.then_some((radial, big_k, stand))
+}
+
 /// **Which side of the segment `p → q` the line `o + t·dir` passes**:
 /// the sign of `dir · ((p − o) × (q − o))` in real arithmetic on the
 /// `f64` inputs, as an [`Ordering`](core::cmp::Ordering) against zero.
