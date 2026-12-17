@@ -822,6 +822,23 @@ pub enum EngineRefusal {
         /// The arm that failed.
         arm: CertificateArm,
     },
+    /// **A corner whose opening the certificate's lever reads within
+    /// the band**: at `vertex`, which the two faces share, `edge`, an
+    /// edge of one not shared with the other, leaves the other's face
+    /// at an angle that, levered across the least run of either face
+    /// from their shared edges there, lies within the band. The faces
+    /// do not cross there, and no first-order separator parts them at
+    /// any depth ([`crate::injective`]'s `opens_within_band`).
+    OpensWithinBand {
+        /// The pair's face on the first side.
+        a: FaceKey,
+        /// Its face on the second side.
+        b: FaceKey,
+        /// The vertex the corner opens at.
+        vertex: VertexKey,
+        /// The edge that leaves the other face there.
+        edge: EdgeKey,
+    },
     /// A face whose chart collapses a side to a point (a null edge's
     /// vertex, or one tier 3 placed on the chart's singular set) near a
     /// touching pair: the monotone arm reads no collapsed spline chart.
@@ -934,6 +951,9 @@ impl EngineRefusal {
                     arm.name()
                 )
             }
+            Self::OpensWithinBand { a, b, vertex, edge } => {
+                format!("first={a:?} second={b:?} {vertex:?} {edge:?}")
+            }
             Self::CollapsedChart { face, side, vertex } => {
                 format!("{}={face:?} {vertex:?}", side.name())
             }
@@ -956,6 +976,7 @@ impl EngineRefusal {
             Self::PoisonEnclosure { .. } => "poison_enclosure",
             Self::EmptyScope { .. } => "empty_scope",
             Self::Uncertified { .. } => "uncertified",
+            Self::OpensWithinBand { .. } => "opens_within_band",
             Self::CollapsedChart { .. } => "collapsed_chart",
             Self::TurnContradicted { .. } => "turn_contradicted",
         }
@@ -1126,6 +1147,18 @@ impl EngineRefusal {
                     " touch through {}, and the {} certificate did not discharge them",
                     shared.payload(),
                     arm.name()
+                )
+            }
+            Self::OpensWithinBand { a, b, vertex, edge } => {
+                write!(f, "face {a:?} of ")?;
+                first(f)?;
+                write!(f, " and face {b:?} of ")?;
+                second(f)?;
+                write!(
+                    f,
+                    " share {vertex:?}, where edge {edge:?} leaves the other face at an angle \
+                     the certificate's lever reads within the band, so no separator parts them \
+                     there"
                 )
             }
             Self::CollapsedChart { face, side, vertex } => {
