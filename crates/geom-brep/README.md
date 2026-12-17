@@ -1920,6 +1920,10 @@ geometry and never by the class the stations read:
   holding the same net along it: `det(B′, D₊, D₋)`, `B` the row and `D`
   each chart's derivative across it, is a B-spline whose control
   coefficients bound it;
+- a spline wall's row against a plane: the plane's normal is one vector
+  everywhere, so `(N × n)·B′`, `N` the wall's chart normal along the
+  row, is the sine at the wall's own points of the edge, a B-spline
+  bounded as the row of two charts is (`contact::plane_cover`);
 - a crease anywhere else: the turn bound (each face's normal turns
   across a span by at most its largest principal curvature times the
   length of its points' path, `NurbsLane::window_normal_turn` and

@@ -1989,7 +1989,7 @@ pub(crate) fn pair_contact_class<T: Decide>(
         .collect();
     let side = |surface| crate::SideFace {
         surface,
-        sense: true,
+        sense: crate::FaceSense::ALONG,
     };
     crate::WedgeWalk::along_edge(side(s1), side(s2), carrier, t0, t1)
         .contact_class(tangency, &stations, reach, band)

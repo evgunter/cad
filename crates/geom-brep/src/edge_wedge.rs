@@ -1883,13 +1883,18 @@ mod tests {
 
     /// **What a spline face's stations agree on certifies a class only
     /// under its chart's normal bound.** A spline floor's edge against
-    /// the wall `+y`, which its stations read convex as the block's top
-    /// front edge, escalates whole at the span, unread, where the walk
-    /// holds no bound; bounded, the flat chart carries the crease over
-    /// every span, as the plane in its place does.
+    /// a wall of radius 10 holding the edge as a ruling, outward `+y`
+    /// along it, which the stations read convex as the block's top front
+    /// edge, escalates whole at the span, unread, where the walk holds no
+    /// bound (no identity reaches a spline chart beside a cylinder);
+    /// bounded, the flat chart carries the crease over every span, as the
+    /// plane in its place does.
     #[test]
     fn a_spline_faces_agreeing_stations_certify_a_class_only_under_its_bound() {
-        let wall = plane(Vec3::unit_y());
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, -10.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
+            radius: geom::Radius::fixture(10.0, geom_core::Tol::witness()),
+        };
         let edge = line(1.0, -1.0);
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
         let floor = ruled_chart(
@@ -2526,13 +2531,20 @@ mod tests {
     /// station would read as tangent. The rational spline cylinder, tangent
     /// to the floor along its whole ruling, escalates the same way, while
     /// its analytic twin's walk certifies its cusp jet-determinate. The
-    /// floor is analytic, so the row is no chart's of both faces and no
-    /// identity of the contact reader reaches it: a tangency it does not
-    /// read stays unread. On a spline floor holding the row it turns at a
-    /// knot ([`the_wavy_wall_on_its_rows_spline_floor_turns_at_a_knot`]).
+    /// floor is a cylinder of radius 10 holding the edge as a ruling,
+    /// outward `+z` along it, so the row is no chart's of both faces and
+    /// no identity of the contact reader reaches it: a tangency it does
+    /// not read stays unread. On the plane `z = 0` in its place the row's
+    /// reading finds the wavy wall's turn at a knot, as a spline floor
+    /// holding the row does
+    /// ([`the_wavy_wall_on_its_rows_spline_floor_turns_at_a_knot`]).
     #[test]
     fn a_tangency_beside_a_spline_face_is_never_carried() {
-        let floor = plane(Vec3::unit_z());
+        let floor = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -10.0), Vec3::unit_x(), Vec3::unit_z()),
+            radius: geom::Radius::fixture(10.0, geom_core::Tol::witness()),
+        };
+        let flat = plane(Vec3::unit_z());
         let edge = line(0.0, 1.0);
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
         let image = || SideImage::of_edge(crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0)));
@@ -2567,6 +2579,20 @@ mod tests {
                 assert!(
                     unread_span(read),
                     "a = {a}, {wall_sense}: a crease between stations certified as {read:?}"
+                );
+                let on_flat = WedgeWalk::along_edge(
+                    face(&wall, crate::FaceSense::of_same_sense(wall_sense)),
+                    face(&flat, crate::FaceSense::ALONG),
+                    &edge,
+                    0.0,
+                    1.0,
+                )
+                .on_charts(Some(image()), None)
+                .bounded_by(lane());
+                let read = edge_wedge_over(&on_flat, reach, band());
+                assert!(
+                    matches!(read, WedgeVerdict::Mixed(MixedStations::Turn { .. })),
+                    "a = {a}, {wall_sense}: on the plane the row turns: {read:?}"
                 );
             }
         }
@@ -2646,9 +2672,10 @@ mod tests {
         for a in [0.02, 0.1] {
             let wall = wavy_wall(a, 0.5);
             for wall_sense in [true, false] {
+                let sense = crate::FaceSense::of_same_sense;
                 let walk = WedgeWalk::along_edge(
-                    face(&wall, wall_sense),
-                    face(&floor, !wall_sense),
+                    face(&wall, sense(wall_sense)),
+                    face(&floor, sense(!wall_sense)),
                     &edge,
                     0.0,
                     1.0,
@@ -2702,15 +2729,65 @@ mod tests {
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
         let row = |v: f64| SideImage::of_edge(crate::Pcurve::iso_row(v, (0.0, 1.0), (0.0, 1.0)));
         let walk = |other: &'_ Surface<f64>| {
-            let walk = WedgeWalk::along_edge(face(&left, true), face(other, true), &edge, 0.0, 1.0)
-                .on_charts(Some(row(1.0)), Some(row(0.0)))
-                .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+            let walk = WedgeWalk::along_edge(
+                face(&left, crate::FaceSense::ALONG),
+                face(other, crate::FaceSense::ALONG),
+                &edge,
+                0.0,
+                1.0,
+            )
+            .on_charts(Some(row(1.0)), Some(row(0.0)))
+            .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
             edge_wedge_over(&walk, reach, band())
         };
         let smooth = walk(&right);
         assert!(matches!(smooth, WedgeVerdict::Seam { .. }), "{smooth:?}");
         let creased = walk(&folded);
         assert!(crease(creased).is_some(), "{creased:?}");
+    }
+
+    /// **A spline wall's row on a plane reads its class over the whole
+    /// row.** The half `z = y²`, `y ∈ [0, 1]`, starts at its row `v = 0`
+    /// along the x axis tangent to the plane `z = 0`: the plane's one
+    /// normal against the wall's chart normal along the row reads the
+    /// touch over the whole edge and the edge is a seam, where no turn
+    /// bound carries a tangency. Folded to `z = y`, the same row is a
+    /// crease.
+    #[test]
+    fn a_spline_walls_row_on_a_plane_reads_its_class_over_the_row() {
+        let right = ruled_patch([[0.0, 0.0], [0.5, 0.0], [1.0, 1.0]]);
+        let folded = ruled_patch([[0.0, 0.0], [0.5, 0.5], [1.0, 1.0]]);
+        let floor = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            ),
+        };
+        let edge = line(0.0, 1.0);
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let row = SideImage::of_edge(crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0)));
+        for plane_plus in [true, false] {
+            let walk = |wall: &'_ Surface<f64>| {
+                let (plane, wall) = (
+                    face(&floor, crate::FaceSense::ALONG),
+                    face(wall, crate::FaceSense::ALONG),
+                );
+                let walk = if plane_plus {
+                    WedgeWalk::along_edge(plane, wall, &edge, 0.0, 1.0)
+                        .on_charts(None, Some(row.clone()))
+                } else {
+                    WedgeWalk::along_edge(wall, plane, &edge, 0.0, 1.0)
+                        .on_charts(Some(row.clone()), None)
+                };
+                let walk = walk.bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+                edge_wedge_over(&walk, reach, band())
+            };
+            let smooth = walk(&right);
+            assert!(matches!(smooth, WedgeVerdict::Seam { .. }), "{smooth:?}");
+            let creased = walk(&folded);
+            assert!(crease(creased).is_some(), "{creased:?}");
+        }
     }
 
     /// A flat spline chart over the square `[−2, 2]²` of the plane `z = 0`,
@@ -2868,13 +2945,20 @@ mod tests {
     /// twist bounds its normal's turn over the first span by more than
     /// the first station's sine, so the walk escalates at that station's
     /// span and certifies nothing; the same wall leaning by `z = x + 0.05`,
-    /// whose sign holds, certifies its crease.
+    /// whose sign holds, certifies its crease. The floor is a cylinder of
+    /// radius 10 holding the axis as a ruling, outward `+z` along it, which
+    /// no identity reaches beside a spline chart; on the plane `z = 0` in
+    /// its place the row's reading finds the turn itself.
     #[test]
     fn a_span_whose_normal_turns_past_the_sign_is_not_covered() {
-        let floor = plane(Vec3::unit_z());
+        let floor = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -10.0), Vec3::unit_x(), Vec3::unit_z()),
+            radius: geom::Radius::fixture(10.0, geom_core::Tol::witness()),
+        };
+        let flat = plane(Vec3::unit_z());
         let edge = line(0.0, 1.0);
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-        let walk_over = |lean: f64| {
+        let walk_on = |floor: &Surface<f64>, lean: f64| {
             let wall = bilinear(
                 [Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
                 [
@@ -2885,7 +2969,7 @@ mod tests {
             let image = SideImage::of_edge(crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0)));
             let walk = WedgeWalk::along_edge(
                 face(&wall, crate::FaceSense::ALONG),
-                face(&floor, crate::FaceSense::ALONG),
+                face(floor, crate::FaceSense::ALONG),
                 &edge,
                 0.0,
                 1.0,
@@ -2897,6 +2981,7 @@ mod tests {
                 edge_wedge_over(&walk, reach, band()),
             )
         };
+        let walk_over = |lean: f64| walk_on(&floor, lean);
         let (stations, turned) = walk_over(0.05);
         assert!(stations.is_some(), "every station reads one crease");
         match turned {
@@ -2910,5 +2995,16 @@ mod tests {
         let (stations, held) = walk_over(-0.05);
         assert!(stations.is_some());
         assert_eq!(crease(held), stations, "a sign that holds certifies");
+        let (_, exact) = walk_on(&flat, 0.05);
+        assert!(
+            matches!(exact, WedgeVerdict::Mixed(MixedStations::Turn { .. })),
+            "the row on the plane turns: {exact:?}"
+        );
+        let (stations, held) = walk_on(&flat, -0.05);
+        assert_eq!(
+            crease(held),
+            stations,
+            "on the plane a sign that holds certifies"
+        );
     }
 }

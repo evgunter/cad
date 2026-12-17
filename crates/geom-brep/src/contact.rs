@@ -35,6 +35,11 @@
 //!   one homogeneous net. `det(B′, D₊, D₋)`, `B` the row and each `D`
 //!   that chart's derivative across it, is a B-spline whose Bernstein
 //!   coefficients on each knot span bound it.
+//! - **A spline wall's row against a plane** ([`plane_cover`]): the edge
+//!   is one side of the wall's chart domain, and the plane's normal `n`
+//!   is one vector everywhere, so `(N × n)·B′`, `N` the chart normal
+//!   along the row, is the sine at the wall's own points of the edge, a
+//!   B-spline bounded on each knot span as the row of two charts is.
 //!
 //! The cover is read piece by piece ([`decide_cover`]): a piece whose
 //! sine is decided off zero is a crossing of that sign, one whose sine
@@ -1007,22 +1012,77 @@ pub(crate) fn net_cover<T: Decide>(
         }
     }
     Some(net_pieces(
-        [&posed_plus, &posed_minus],
+        &posed_plus,
+        Partner::Row(&posed_minus),
         (at0, rate),
         (t0, t1),
         band,
     ))
 }
 
+/// **What the row's chart meets across the edge**: the other face's
+/// chart holding the same row (`Row`), or a plane (`Plane`, its normal,
+/// and whether it is the edge's plus face).
+enum Partner<'a, T: Real> {
+    Row(&'a Posed<T>),
+    Plane { normal: Vec3<T>, plus: bool },
+}
+
+/// **The cover of a spline wall's row against a plane** over the edge's
+/// span `(t0, t1)`: the wall's chart posed so the row is its `v`-start
+/// ([`Posed`]), and on each knot span of the row within the edge
+/// `(N × n)·B′` over `|N|·|B′|`, `N = Bn × Dn` the chart normal's
+/// numerator along the row and `n` the plane's unit normal (`normal`),
+/// the plus face's where `plane_plus`. A plane's normal is one vector
+/// everywhere, so this is the dihedral's sine at the wall's own points of
+/// the edge, which the wall holds exactly, whatever the row's distance
+/// from the plane.
+///
+/// `None` where the image is no iso line along a domain side of the
+/// wall's chart.
+///
+/// # Errors
+///
+/// As [`net_cover`].
+pub(crate) fn plane_cover<T: Decide>(
+    (chart, image): (&geom::NurbsSurface<T>, &crate::Pcurve<T>),
+    normal: Vec3<T>,
+    plane_plus: bool,
+    span: (T, T),
+    band: Band,
+) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
+    let crate::Pcurve::IsoLine { at0, rate, .. } = *image else {
+        return None;
+    };
+    let posed = Posed::of(chart, image)?;
+    Some(net_pieces(
+        &posed,
+        Partner::Plane {
+            normal,
+            plus: plane_plus,
+        },
+        (at0, rate),
+        span,
+        band,
+    ))
+}
+
 fn net_pieces<T: Decide>(
-    [plus, minus]: [&Posed<T>; 2],
+    plus: &Posed<T>,
+    partner: Partner<'_, T>,
     (at0, rate): (T, T),
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Vec<Piece<T>>, Indeterminate> {
     use geom_core::Sign;
     let way = crate::dihedral::decide_nonzero("contact_row_way", Margin::of(rate), band)?;
-    let negated = plus.flips != minus.flips;
+    // The sine is read as `(N₊ × N₋)·C′`: the posed charts' normals
+    // turned back to the faces' own, and `C′` along the carrier. A plane
+    // that is the plus face swaps the order.
+    let negated = match &partner {
+        Partner::Row(minus) => plus.flips != minus.flips,
+        Partner::Plane { plus: first, .. } => plus.flips != *first,
+    };
     let flip = matches!(way, NonzeroSign::Negative) != negated;
     let (ua, ub) = {
         let (a, b) = (at0 + rate * t0, at0 + rate * t1);
@@ -1035,7 +1095,17 @@ fn net_pieces<T: Decide>(
     let knots = plus.chart.knot_values_u();
     let p = knots.degree();
     let values = knots.values();
-    let nets = [plus.row(0), plus.row(1), minus.row(0), minus.row(1)];
+    /// The partner as each span reads it.
+    enum Across<T: Real> {
+        Rows([Vec<[T; 4]>; 2]),
+        Normal(Vec3<T>),
+    }
+    let rows = |posed: &Posed<T>| [posed.row(0), posed.row(1)];
+    let plus_rows = rows(plus);
+    let across_side = match &partner {
+        Partner::Row(minus) => Across::Rows(rows(minus)),
+        Partner::Plane { normal, .. } => Across::Normal(*normal),
+    };
     let breaks: Vec<(T, usize)> = knots.runs().collect();
     let mut last = 0_usize;
     let mut pieces = Vec::new();
@@ -1064,10 +1134,11 @@ fn net_pieces<T: Decide>(
         let at = |net: &[[T; 4]]| homogeneous_span(&bezier_span(values, p, k, net));
         let restrict = |b: &Bern<T>| b.split_at(xb).0.split_at(xa / xb).1;
         let restrict_v = |v: &BVec<T>| v.clone().map(|c| restrict(&c));
-        let [(a0, w0), (a1, w1), (m0, v0), (m1, v1)] = nets.clone().map(|net| {
-            let (a, w) = at(&net);
+        let read = |net: &[[T; 4]]| {
+            let (a, w) = at(net);
             (restrict_v(&a), restrict(&w))
-        });
+        };
+        let ((a0, w0), (a1, w1)) = (read(&plus_rows[0]), read(&plus_rows[1]));
         let bn = bvec_minus(
             &bvec_times(&a0.clone().map(|c| c.derivative()), &w0),
             &bvec_times(&a0, &w0.derivative()),
@@ -1075,17 +1146,35 @@ fn net_pieces<T: Decide>(
         let across = |row0: &BVec<T>, wt0: &Bern<T>, row1: &BVec<T>, wt1: &Bern<T>| {
             bvec_minus(&bvec_times(row1, wt0), &bvec_times(row0, wt1))
         };
-        let (dp, dm) = (across(&a0, &w0, &a1, &w1), across(&m0, &v0, &m1, &v1));
-        let det = bvec_dot(&bn, &bvec_cross(&dp, &dm));
-        let sine = if flip { det.scaled(-T::one()) } else { det };
-        let (cp, cm) = (bvec_cross(&bn, &dp), bvec_cross(&bn, &dm));
+        let dp = across(&a0, &w0, &a1, &w1);
+        let cp = bvec_cross(&bn, &dp);
+        let (raw, up, down) = match &across_side {
+            Across::Rows([r0, r1]) => {
+                let ((m0, v0), (m1, v1)) = (read(r0), read(r1));
+                let dm = across(&m0, &v0, &m1, &v1);
+                let cm = bvec_cross(&bn, &dm);
+                (
+                    bvec_dot(&bn, &bvec_cross(&dp, &dm)),
+                    vec![bvec_dot(&bn, &bn)],
+                    vec![bvec_dot(&cp, &cp), bvec_dot(&cm, &cm)],
+                )
+            }
+            // `(N × n)·B′` with `N = B′ × D` the row's chart normal and `n`
+            // the plane's unit normal, over `|N|·|B′|`.
+            Across::Normal(normal) => (
+                bvec_dot(&bvec_cross(&cp, &bvec_const(*normal)), &bn),
+                Vec::new(),
+                vec![bvec_dot(&cp, &cp), bvec_dot(&bn, &bn)],
+            ),
+        };
+        let sine = if flip { raw.scaled(-T::one()) } else { raw };
         let (s, e) = (b0 + span * xa, b0 + span * xb);
         pieces.push(Piece::first(
             u32::try_from(j).unwrap_or(u32::MAX),
             ParamMap::Affine(t_of(s), t_of(e)),
             sine,
-            vec![bvec_dot(&bn, &bn)],
-            vec![bvec_dot(&cp, &cp), bvec_dot(&cm, &cm)],
+            up,
+            down,
         ));
     }
     Ok(pieces)
@@ -1095,11 +1184,19 @@ fn net_pieces<T: Decide>(
 // The reader
 // ---------------------------------------------------------------------
 
+/// A spline face's chart with its image of the edge, where it has both.
+fn wall<'a, T: Real>(
+    face: &'a Surface<T>,
+    image: Option<&'a crate::Pcurve<T>>,
+) -> Option<(&'a geom::NurbsSurface<T>, &'a crate::Pcurve<T>)> {
+    Some((face.spline_chart()?, image?))
+}
+
 /// **The contact of two faces along `carrier` over `span`, by whichever
 /// identity means the geometry admits** (module docs): two analytic faces
-/// along a line or a conic, or two spline faces each holding the edge as
-/// a row of its chart (`image`, the face's image on the carrier's own
-/// parameter). `None` where neither reaches the edge, whatever its class:
+/// along a line or a conic, two spline faces each holding the edge as a
+/// row of its chart, or a spline face holding it as a row against a plane
+/// (`image`, the face's image on the carrier's own parameter). `None` where neither reaches the edge, whatever its class:
 /// there a crease is carried by the turn bound and a tangency is not
 /// read.
 pub(crate) fn contact_over<T: Decide>(
@@ -1114,12 +1211,19 @@ pub(crate) fn contact_over<T: Decide>(
         let cover = conic_first_cut([plus, minus], carrier, span, band)?;
         return Some(decide_cover(cover, arms, band));
     }
-    let charts = [plus.spline_chart()?, minus.spline_chart()?];
-    let cover = net_cover(
-        [(charts[0], image_plus?), (charts[1], image_minus?)],
-        span,
-        band,
-    )?;
+    let plane = |face: &Surface<T>| match face {
+        Surface::Plane { frame, .. } => Some(frame.axis()),
+        _ => None,
+    };
+    let cover = match (plane(plus), plane(minus)) {
+        (None, Some(normal)) => plane_cover(wall(plus, image_plus)?, normal, false, span, band)?,
+        (Some(normal), None) => plane_cover(wall(minus, image_minus)?, normal, true, span, band)?,
+        _ => net_cover(
+            [wall(plus, image_plus)?, wall(minus, image_minus)?],
+            span,
+            band,
+        )?,
+    };
     Some(cover.and_then(|cover| decide_cover(cover, arms, band)))
 }
 
