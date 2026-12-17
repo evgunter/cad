@@ -2,11 +2,13 @@
 id: the-r3-march-ends-no-branch-at-a-cone-node
 kind: issue
 title: The ℝ³ march ends no branch at a node, so a cone pair's arcs at its apex node or a crossing tangency are classified and not carried
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: H
 branch: sectcone/r3-node-exit
+pr: 9527
+closed: 2026-12-17
 ---
 
 
@@ -151,3 +153,6 @@ cone's seam meridian piercing the ball's curved face
 `a_ball_through_the_cones_apex_refuses_typed_in_every_order`). That
 pierce is the first thing this half meets.
 
+
+## Closed (2026-12-17, PR 9527)
+The apex node's half landed: the ℝ³ march ends a cone pair's arcs at its apex node and the carry takes them, within the limit filed as `a-narrow-oblique-cone-against-a-wall-exhausts-its-node-grades-at-the-widest-band` (P3). The two remaining halves are their own items: `the-r3-march-ends-no-branch-at-a-crossing-tangency` (P1) and `the-join-reads-no-cone-apex-node-that-the-carry-marches` (P1). (SECTCONE orchestrator)
