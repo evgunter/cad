@@ -64429,6 +64429,37 @@ mod lens_reading_rows {
         );
     }
 
+    /// REVIEW PROBE (measurement only, always red): which coplanar sectors
+    /// beside the horn are parted.
+    #[test]
+    fn review_probe_sectors_beside_the_horn() {
+        let mut out = Vec::new();
+        for (from, to) in [
+            (30.0, 80.0),
+            (10.0, 80.0),
+            (45.0, 89.0),
+            (80.0, 100.0),
+            (89.0, 91.0),
+            (90.0, 180.0),
+            (90.5, 179.5),
+            (91.0, 179.0),
+            (180.0, 270.0),
+            (181.0, 269.0),
+            (271.0, 359.0),
+            (270.0, 360.0),
+            (200.0, 340.0),
+            (100.0, 260.0),
+            (95.0, 265.0),
+            (100.0, 280.0),
+            (1.0, 2.0),
+            (0.2, 80.0),
+        ] {
+            let got = std::panic::catch_unwind(|| horn_against_sector(from, to));
+            out.push(format!("{from}..{to}: {got:?}"));
+        }
+        panic!("REVIEW PROBE SECTORS: {out:#?}");
+    }
+
     /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`
     /// from `V` at the origin to `V′ = (0.04, 0)`; `O′` the circle of
     /// radius a half tangent to `E` at `V′`, leaving it back along `E`'s
