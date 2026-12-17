@@ -114,7 +114,7 @@ fn every_pose() -> Vec<Posed> {
 /// The piece of `drum` on `normal`'s side of the plane through `origin`:
 /// the sliver. `None` where the split refuses at `Interval` in a pose
 /// that turns the drum's axis off `z`, as it does at its ring path's turn
-/// (`work/embedcorner/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`);
+/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`);
 /// every other pose splits.
 fn sliver(p: &Posed) -> Option<Body<T>> {
     let plane = crate::test_support::split_plane(p.origin, p.normal, tol());
