@@ -159,3 +159,10 @@ Adaptations, logged once: lanes build and verify on hosted CI (the hand-back's p
 - `conic-germ-pairs-rank-by-the-frames-turn-not-the-foot-parameter` — cut its U2 as `the-plane-torus-conic-pairs-on-the-section-value`, lane `sectcone/plane-torus-on-the-value`. **Tier: single, FULL** (Fable 5.2), as U1. Letter M. U3 (plane × cone, the turn lane's deletion, the edge germs' foot ordering) waits on U2.
 
 Coupling: the lantern weld (cone × torus at the interior-loop guard) and the ℝ³ node exit (`cone_torus`'s noded sections) may meet in `pair_section/cone_torus.rs`; U2 and the node exit's join half both read `join.rs`. Each lane is told of the others. (SECTCONE orchestrator)
+
+## 2026-12-17 — PR 9526 (judge-7354-moves): review, fix pass, merge
+Single FULL review (Fable 5.2) on `ba0f63707`: APPROVE-WITH-FIXES, 1 MAJOR, 3 MINOR, 5 NOTE. Adjudication (unblinded, orchestrator): every finding TAKEN except two NOTED (the unreachable `chord_arm_refused` arm, recorded in the row; the pre-merge evidence runs, re-taken).
+- MAJOR, DEMONSTRATED from the author's dumps: "each enclosure inside the one it had" was false for two `param_start` enclosures at the −2π/3 junction (an ulp wider). Restated; the judgement "right" stands.
+- The retype is now gated like `chord_join::section_pin_refusal` through one shared test (`chord_join::input_miss`), its stood-in circles are listed in one place (`stood_in_circle_plane`), and new rows (`join_stood_in_circle_rows`) go red under each mutant the review ran. The `carried_seats`/`carried_foot` wirings were removed as unreachable (argued, not row-proven).
+- Filed: `a-site-in-band-of-a-cones-axis-normal-circle-is-not-read-as-square-to-the-axis` (SECTCONE); HONEJOIN `an-arm-refusal-at-a-chords-mint-reaches-the-boolean-as-the-joins-certification-not-a-decision`; evidence on SPLICE and PCERT rows.
+Fix pass (Opus 5.5): 12 files, +559/−94 against its main merge. `gate ok` green on `f921c0b3b` (50066970006). The 1e-12 torus square red in `section_end_poses` is main's (probe 50064190451). Merged by the orchestrator. (SECTCONE orchestrator)
