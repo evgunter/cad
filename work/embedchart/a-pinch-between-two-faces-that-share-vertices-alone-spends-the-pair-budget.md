@@ -1,0 +1,58 @@
+---
+id: a-pinch-between-two-faces-that-share-vertices-alone-spends-the-pair-budget
+kind: issue
+title: Two faces that share vertices alone and touch along the line between them are routed to the certificate, which splits the touch to the pair budget rather than refusing it typed
+status: open
+opened: 2026-12-17
+priority: P2
+cost: M
+---
+
+
+## Finding
+
+Found by `embedchart/vertex-alone` (2026-12-17), measuring the cost of
+routing a pair of faces that share a vertex alone to the certificate
+(`crates/topo/src/clearance.rs:2803`–`2850`; `Shared::as_near`,
+`crates/topo/src/injective.rs:1163`). The census door of `a9195069a8`,
+dev opt-level 1, `f64`, on `embedchart/vertex-alone-measure`;
+`TMP_NOROUTE` restores main's route in the same binary.
+
+Two faces that share two vertices and no edge, and touch along the
+line between those vertices, are a pinch: the body is not injective
+there. Before the route, distance found a station pair on the line and
+answered `Crosses(Coincidence)`. Routed, the pair is the certificate's.
+No separator parts it, so it is split along the line until the pair
+budget is spent, and the body is refused `Budget { Pairs { 65536 } }`.
+
+| witness | asks moved | before | now |
+|---|---|---|---|
+| `sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::*` (3 tests) | 42 of 677 | `Crosses(Coincidence)`: the plate less the cylinder pinching along the ruling through `(0.3, 0)`, the stations a distance of about `2e-16` apart (the cylinder row the sibling row calls honest) | `Budget { Pairs }` on the same face pairs |
+| `topo boolean::holdings_rows::every_brick_booleans_face_holds_only_member_faces_on_its_plane` | 2 of 1779 (the topo lib) | `Crosses(Coincidence)` at `(1.5, 0, 0.5)`, on the segment between the shared vertices `(1, 0, 0.5)` and `(2, 0, 0.5)`, distance `0` (`9v21` × `17v1`, `8v9` × `20v1`) | `Budget { Pairs }` |
+
+The cost is time as well as the answer. The three cylinder tests ran
+in 12 s through the door before the route, and in 2715 s after it,
+with two threads.
+
+## Why a refusal, and why not this one
+
+The ratified reading refuses these pinches. The pinch runs within the
+band of the other face from one shared vertex to the other, so an
+unshared edge or part there never leaves the band
+(`docs/DESIGN.md:1040`–`1044`, "An edge that never leaves the band
+refuses"; `:1060`, "A reading inside the band refuses"). Between cells
+of the two faces, distance only clears (`:1063`–`1064`). So `Crosses`
+was reached by a reading DESIGN does not make, and a refusal is owed.
+But the refusal is owed typed, naming the part, the face and the gap,
+not as a spent pair budget.
+
+## What a fix needs
+
+These are candidates, not weighed.
+
+- DESIGN's "rest of an edge" reading, for faces that share a vertex
+  alone, which would name the edge or part that never leaves the band.
+- Or a typed refusal where a routed vertex-alone pair splits along a
+  line of the other face, within the band at every depth: the shape of
+  the sibling row
+  `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order`.

@@ -115,3 +115,13 @@ calls honest. The 9 `Crosses` on the slanted rims are
 `3v1` × `8v15` and `4v1` × `6v7`. The row's account of that test does not
 mention them, and they were not traced. What moved the counts was not
 bisected.
+
+## After `embedchart/vertex-alone` (2026-12-17, PR 9557)
+
+Measured through the census door of `a9195069a8`, dev opt-level 1,
+`f64`. A pair of faces that share a vertex alone is now the
+certificate's beside the vertex. The slanted rims' `A ∪ B` refuses
+`Uncertified { Vertex(10v1), Departure }` at all 9 tilts, where 8 were
+`Budget(Depth 40)`. Their `B − A`, which read `Crosses(Coincidence)` by
+distance, refuses `Uncertified { Vertex, Departure }` at all 9 tilts.
+The `Departure` floor at the vertex is this row's question, still open.
