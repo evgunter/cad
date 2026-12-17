@@ -54,6 +54,12 @@ Two Opus designers reconciled the fork in three rounds (`log.md`, 2026-12-16 21:
 - **Not per face pair**: that grows with how the faces are cut. **Not per task**: the valid maximum is 99,293 tasks, against the sliver's 112,271.
 - A clause for Ev, raised separately: each kernel question states one fixed bound on its work, in one unit, which its refusal reads. The build does not wait on it.
 
+### Defect 2's ruling (2026-12-17)
+
+Defect 2 is the departure arm's run lever, not a separator reading the pair wrong. The sliver is valid. Its pair parts by a margin of about α · run ≈ 1e-10, read off two loose lower bounds, and `parts` multiplies them, which ratified `[topology.tiers]` retires (`departure-does-not-converge-along-a-cylinder-planes-shared-edge-on-the-turned-sliver`, parked on `embed/no-run-gate`).
+
+Until that lands, this row accepts the sliver's question refusing on the decision wall, `Budget { stop: Decisions }` (PR 9539), as the per-question backstop. The wall's size is re-measured once `embed/no-run-gate` reaches the gate.
+
 ### The draft (superseded by the ruling above)
 
 ### What was measured (2026-12-16, CI's closure config, f64)
