@@ -141,3 +141,24 @@ set) fails on main `d605af56e6` with `Uncertified { 3, 6, Vertex(1) }`, the
 same message with and without PR 9186's `injective.rs`. Seen by reviewer B
 of 9186 (`~/.local/share/cad-work/banded-meridian-scratch/review-B.md`), not
 bisected. Noted here, not filed again.
+
+## The kernel and closure reds this row holds (2026-12-17, EMBEDGATE's census)
+
+CI's `test (kernel)` job on PR 9553 (run 50141295039, job 154615775132, head `dd8728c2c3`, default ε, `--profile ci`), and its closure job (job 154614330041), red these rows, each with
+`CollapsedChart` at the loft's finish ("a face's chart collapses a chart
+side to its vertex near a touching pair"). They are this row's:
+- `sweep::all pinned_corners_build`, six rows, each at
+  `crates/sweep/tests/pinned_corners_build.rs:63`:
+  - `the_two_section_wedge_builds_as_its_prism`;
+  - `one_corner_pinned_in_a_wedge_builds`;
+  - `a_corner_pinned_through_a_cubic_solve_stays_one_point`;
+  - `a_corner_pinned_through_three_sections_builds`;
+  - `a_foreign_joint_on_a_hinge_builds_pinned_with_it`;
+  - `a_hinge_in_its_first_middle_or_last_slab_builds`.
+- `sweep::all pinned_corners_at_the_loft_door`, two rows:
+  - `a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one` (`:218`);
+  - `a_sweep_turning_about_a_profile_edge_builds_its_wedge` (`:736`).
+- `editor-core names::emit_sweep::tests::a_loft_with_pinned_corners_is_named_whole`
+  (`crates/editor-core/src/names/emit_sweep.rs:1226`, "wedge: the loft
+  builds"), in the closure job.
+
