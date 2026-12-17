@@ -568,6 +568,15 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
     }
 }
 
+/// A cone's apex, where `s` is a cone: the point its node end reads
+/// (`super::certify`'s `apex_ends`, `super::march_cone_ruled`).
+pub(crate) fn cone_apex<T: geom_core::Real>(s: &Surface<T>) -> Option<Point3<T>> {
+    match s {
+        Surface::Cone { frame, .. } => Some(frame.origin()),
+        _ => None,
+    }
+}
+
 /// **The cone's apex is the only point of `cube` where the cone and
 /// `partner` meet tangentially** (C2's node end at a cone's apex): `true`
 /// where it is proved, `false` wherever it is not.

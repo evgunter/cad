@@ -1473,7 +1473,7 @@ fn a_nodes_arcs_are_carried_to_the_apex() {
         );
         let apex = section.nodes()[0].point;
         assert!(
-            apex.to_array() == [0.0; 3],
+            apex.equals_exactly(Point3::origin()),
             "FIXTURE: {what}'s node is the apex"
         );
         let carried = section

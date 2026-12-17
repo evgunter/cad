@@ -3848,13 +3848,13 @@ pub(crate) fn march_cone_ruled(
         crate::PairSide::First => (a, b),
         crate::PairSide::Second => (b, a),
     };
-    let apex = match ruled.0 {
-        Surface::Cone { frame, .. } if noded => Some(march::NodeCube {
-            point: frame.origin(),
+    let apex = match (noded, enclose::cone_apex(ruled.0)) {
+        (true, Some(point)) => Some(march::NodeCube {
+            point,
             half: march::NODE_CUBE_REACH * (tol.meters() * domain.extent).sqrt(),
         }),
-        _ if noded => return Err(wrong),
-        _ => None,
+        (true, None) => return Err(wrong),
+        (false, _) => None,
     };
     let nodes: Vec<march::NodeCube> = apex.into_iter().collect();
     let (branches, tubes, ball) = match pose.sphere() {

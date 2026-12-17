@@ -3559,6 +3559,7 @@ pub(crate) fn node_cube_half(band: Band, extent: f64) -> f64 {
 ///
 /// [`NODE_END_SEED`]: super::node::NODE_END_SEED
 /// [`apex_alone`]: super::enclose::apex_alone
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: limb 3's node end at a cone's apex
 fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
     (s1, s2): (&Surface<T>, &Surface<T>),
@@ -3596,10 +3597,9 @@ fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
             return None;
         }
         let noded = [(s1, s2), (s2, s1)].into_iter().any(|(cone, partner)| {
-            let Surface::Cone { frame, .. } = cone else {
+            let Some(apex) = super::enclose::cone_apex(cone) else {
                 return false;
             };
-            let apex = frame.origin();
             let apex = Box3::between(apex, apex);
             let near = [(apex.x, end.x), (apex.y, end.y), (apex.z, end.z)]
                 .into_iter()
