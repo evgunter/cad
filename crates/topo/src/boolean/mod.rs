@@ -3980,7 +3980,7 @@ pub enum BooleanError {
         /// The operand whose face carries the loop.
         operand: Operand,
         /// The loop, and the edge whose reading ran out.
-        cause: crate::splitting::Uncrossable,
+        cause: crate::Uncrossable,
     },
     /// **A point-in-face read of an operand face refused.** The
     /// reduction and the sphere extent scan ask which side of an
@@ -11252,10 +11252,10 @@ mod tests {
             },
             BooleanError::ArcLoopContainmentUnsupported {
                 operand: Operand::A,
-                cause: crate::splitting::Uncrossable {
+                cause: crate::Uncrossable {
                     r#loop: crate::entity::LoopKey::default(),
                     edge,
-                    carrier: crate::splitting::UncrossableCarrier::Spiric,
+                    carrier: crate::UncrossableCarrier::Spiric,
                 },
             },
             BooleanError::PointInFaceRefused {

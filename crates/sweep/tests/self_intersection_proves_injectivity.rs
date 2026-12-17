@@ -5596,7 +5596,7 @@ fn a_flap_through_a_pinched_cap_at_its_vertex_never_holds() {
 /// meet at that point alone; a cell of one past that corner, where the
 /// carriers cross, is placed off its face by `cell_region` once the
 /// ellipse arc beside it is read clear piece by piece
-/// (`splitting::containment::arc_distance_floor`). Red there if a wall's
+/// (`containment::arc_distance_floor`). Red there if a wall's
 /// extent reaches past its seam line by its rows' looser end enclosures
 /// (`clearance::extent_of`), or off the grid mirrored, where a rod's cap
 /// and its own wall meet across the rim, if the rim arc's end at the
@@ -11862,7 +11862,7 @@ fn moved_legs(legs: &[(String, SplitCone, SplitPose, Fine)]) -> Vec<String> {
 /// corner as the rim's circle on through the vertex, and the wall's
 /// carrier signs it. Or the wall's cell at that vertex is clear of the
 /// section arc, which leaves the vertex beside it the long way round:
-/// read piece by piece (`splitting::containment::arc_distance_floor`),
+/// read piece by piece (`containment::arc_distance_floor`),
 /// not by the cover of its sector, which holds that cell. The wall is
 /// then presented by its chart's lines, and `departure`'s carrier arm
 /// signs it by the base's carrier, zero on the rim alone.

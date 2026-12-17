@@ -2,13 +2,14 @@
 id: census-engine-items-are-private-to-their-engine
 kind: unit
 title: topo's engine items are private to their engine, and engine-leaves is deleted
-status: open
+status: dispatched
 opened: 2026-12-11
 priority: P4
 cost: X
 points: 12
 design: true
 refs: [8965]
+branch: ciw/engine-privacy-containment
 ---
 
 **The question (Ev, PR 8965 Q7e, asked for an explanation).** `[topo.homes]`
@@ -49,3 +50,40 @@ is to sort the 1,818 outside mentions by the route each would take
 (into the engine, through a door, a crate-root reading) and check that a
 few patterns carry most of them. If they do not, the unit goes back to
 Ev before any code moves.
+
+## The sort (2026-12-15)
+
+The gate's counter, run on main at `e758923fa5`, counts 1,559 sites (the
+1,818 above has fallen since). Sorted by the route each takes:
+
+| route | sites | what it takes |
+|---|---|---|
+| a door named outside its engine, through the root (`crate::union`, a bare re-exported name) | 648 + 34 in the other engine | nothing: doors stay `pub` |
+| a door spelled through the engine's path (`crate::boolean::Op`) | 109 | the path becomes the root's |
+| a crate-wide qualifier inside an engine (`pub(crate)`, `pub(super)` in a `mod.rs`) | 387 | `pub(in crate::<engine>)` |
+| lib.rs's own re-exports, and refused bindings | 26 | nothing, or spell the name |
+| an engine's inside named from outside | 355 (99 names) | a move |
+
+The 355 fall into six clusters, each one pattern:
+
+1. **splitting's loop containment and its arc readers** (`containment`,
+   `pieced_arc`, `spline_arc`, `spiric_arc`; ~120 sites, `OnEdge`,
+   `LoopEdge`, `ArcRefusal`, ...). They name no splitting type, so they
+   are crate-root readings (rule 2): a module move to the root.
+2. **boolean's readings at rest** (`RestTangent`, `FaceUnread`,
+   `tangent_pair_at_rest`, `rest_line_in_both_faces`,
+   `carrier_pair_decided`, `rest_pair_verdict`, ...; ~60 sites, read by
+   the census at rest and `merge_faces`): a module move to the root.
+3. **a test that reads an engine's inside** (`link/cone_fuzz.rs` over
+   `sectors`/`vtxfac`, root `#[cfg(test)]` modules naming engine items;
+   ~90 sites): the test moves into the engine.
+4. **a test fixture declared in an engine** (`splitting::reassembly::
+   quad_prism`; ~33 sites): it moves to `test_support_fixtures`.
+5. **`lib.rs`'s `test_support` levers over engine insides**
+   (`through_the_join`, `section_report`, `take_bridges`, ...; ~25
+   sites): the lever's body moves into its engine, as a `pub` door.
+6. **single readers** (`Chord`, `describe_edges`, `boundary_edges`,
+   `index`, ...; ~30 sites): each goes the way of one of the above.
+
+So a few patterns carry all of them, and the unit goes ahead, one PR
+per cluster, the last flipping the visibility and deleting the gate.

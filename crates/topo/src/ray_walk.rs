@@ -33,7 +33,7 @@
 //!   count proper crossings of a closed planar boundary; odd ⇒ inside.
 //!   Orientation-blind, which the chord join's ring re-homing and
 //!   validation's ring nesting rely on. Served to a planar loop in
-//!   3-space (`splitting::containment`) and a chart-space polygon
+//!   3-space (`containment`) and a chart-space polygon
 //!   (`chart_region`).
 //! - **The closest crossing** ([`Crossings`], [`crossing_side`]): keep the
 //!   crossing nearest `q` and read the material side from the ray's
