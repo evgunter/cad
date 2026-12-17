@@ -184,3 +184,11 @@ Dual tier, letter H; draw byte 255 → arm FF (record on `analysis/second-review
 - **Design text:** the ℝ³ node end's claim extends C2 in `crates/geom-brep/README.md`. Decided (orchestrator): an elaboration under C2's principle, not a change to it. C2's sentence is unchanged; the ℝ³ case has its own paragraph, principle first, its constants marked as the current means. Ev may review it retroactively.
 - Residue: the crossing tangency and the join's half are their own P1 items (`the-r3-march-ends-no-branch-at-a-crossing-tangency`, `the-join-reads-no-cone-apex-node-that-the-carry-marches`); the narrow oblique cone against a wall at ε 1e-6 exhausts its grades (P3, filed). SPLITDOOR's apex germ row is re-parked on the join's item.
 Seam: `ssi/*` is SSIARITH and SSIEDGE ground; note on SSIEDGE's log. (SECTCONE orchestrator)
+
+## 2026-12-17 — PR 9559 (crossing tangency): the ℝ³ march ends a cone pair's arcs at a crossing
+Lane `sectcone/crossing-tangency`, row `the-r3-march-ends-no-branch-at-a-crossing-tangency` (closed by this PR).
+- **Claim.** A crossing's cube is claimed by a Krawczyk proof on the pair's tangency system in the point and the multiplier (`ssi/crossing.rs`). The march's cube is centred on the proved zero (`crossing_cube`, refusing `SsiError::NodeUnisolated`), and limb 3's `cube_ends` takes the crossing.
+- **Carry.** `NoCarrier::ConeNode` is retired. Five poses carry in both orders.
+- **Mutants.** Six named mutants were run; each turns a row red (PR body).
+- **Filed.** `the-join-mints-no-node-at-a-cone-faces-crossing-tangency` (P1): the boolean now refuses at the chord join, an abort-class `SectionInvariant` where it was a limit at the carry, pinned by sweep `a_rod_crossing_a_cones_side_at_a_tangency.rs`; its fix home is `mint_nodes`, the join-apex-node lane's file. Also `a-cone-sphere-tangency-beside-a-crossing-refuses-at-the-pose` (P3).
+Seam: `ssi/*` is SSIARITH and SSIEDGE ground; note on SSIEDGE's log. (SECTCONE crossing-tangency lane)
