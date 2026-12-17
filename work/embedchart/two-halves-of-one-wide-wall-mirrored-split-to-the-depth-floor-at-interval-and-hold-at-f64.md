@@ -2,10 +2,12 @@
 id: two-halves-of-one-wide-wall-mirrored-split-to-the-depth-floor-at-interval-and-hold-at-f64
 kind: issue
 title: Two halves of one radius-13.7 cylinder wall, sharing two rulings, mirrored across a generic plane, hold in 12 cells at f64 and split to depth 40 at Interval (cause not isolated)
-status: open
+status: closed
 opened: 2026-12-03
 priority: P2
 cost: M
+closed: 2026-12-17
+branch: embedchart/p2-triage
 ---
 
 
@@ -63,3 +65,15 @@ mirrored, at this radius.
 
 Valid: the mirror image of a valid solid that holds as built, turned
 and moved, at both scalars.
+
+## Closed by `embedchart/p2-triage` (2026-12-17)
+
+Re-measured on main `bf4bee2c0d` with the probe
+`p2triage_probe_wide_wall_mirrored` on `embedchart/p2-triage-measure`
+`dbc79f6977`. The probe builds `rod_on_a_half_rod_at(13.7, 0.9, 0.3, (0.1, 0.9))`,
+mirrors it across the row's plane, and asks `injective` at `BUDGET`, dev
+opt-level 1. The whole body `Holds` at both scalars, with 76 splits and
+0 abandoned at each. The row had `f64` 481 splits, and `Interval`
+`Budget { Depth 40 }` with 864 splits. Every pair of its faces,
+`3v1` × `4v1` among them, `Holds` at both scalars. What moved it was not
+bisected.

@@ -2,10 +2,12 @@
 id: a-torus-corner-of-two-wall-images-at-a-vertex-alone-reads-no-run
 kind: issue
 title: A torus corner of two wall images at a vertex the pair shares alone is read by no run: alone_run reads a plane's and a cylinder's conics only, so the fat corner bar's vertex-alone two-wall corners stay Structural
-status: open
+status: closed
 opened: 2026-12-05
 priority: P2
 cost: M
+closed: 2026-12-17
+branch: embedchart/p2-triage
 ---
 
 ## Finding
@@ -50,3 +52,14 @@ the one-face torus with its vertex at 0 and at 1, each as built and as
 read) no longer end at the separator. They end here:
 `reading:alone-walls`, `beside_curve:unread-corner`, the torus
 `Structural` at the bar's vertex against a plane `Of`.
+
+## Closed by `embedchart/p2-triage` (2026-12-17)
+
+Re-measured on main `bf4bee2c0d` through the census door of `embedchart/run-junction-measure-final` `a9195069a8` (clearance.rs and validate.rs only), dev opt-level 1, on `embedchart/p2-triage-measure`.
+`germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body` is
+253 E / 12 R at `f64`. Every one of the 12 is `Uncertified { Departure }`
+across an edge (8 across `3v1`, 4 across `30v3`): the seamed-torus
+refusals of the parked seam row. None is at a vertex the pair shares
+alone. The row had 32 such asks, plus the 6 of 2026-12-07. What moved
+them was not bisected. PRs 9422 and 9443 are on main and changed this
+body's count (241 / 24 → 253 / 12 in the log).
