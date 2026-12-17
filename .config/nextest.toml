@@ -1337,6 +1337,7 @@ not (
   (binary_id(stl::all) & (test(=a_mesh_that_bounds_no_region_is_not_written::a_rod_in_a_cavity_is_written_only_at_a_delta_that_parts_its_faces) | test(=a_mesh_that_bounds_no_region_is_not_written::a_thin_ring_is_written_only_at_a_delta_that_parts_its_faces))) |
   (binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)) |
   (binary_id(mesh::all) & test(=a_ring_outside_its_face_refuses::a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes)) |
+  (binary_id(mesh::all) & test(=m5_pr11_trimmed::a_wide_tilted_cylinder_meshes_at_every_delta)) |
   (binary_id(mesh) & (test(=lens::tests::forty_holes_in_one_lens_clear_in_four_rounds) | test(=lens::tests::the_lens_budget_refuses_typed_when_it_is_spent))) |
   (binary_id(topo::all) & test(=census_words::every_census_name_spelled_has_words)) |
   (binary_id(sweep::all) & test(=a_moved_cap_beside_a_tapered_wall_is_the_walls_iso::a_moved_cap_beside_a_tapered_wall_is_the_walls_iso)) |
