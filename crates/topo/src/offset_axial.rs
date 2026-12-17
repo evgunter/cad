@@ -536,6 +536,9 @@ impl<T: Decide> Profile<T> {
 /// [`ReplaceFaceError`], the body untouched on every one: the whole
 /// plan is decided before anything is written, and the writes go to a
 /// clone that replaces `body` only on success.
+// pcurve-posture: Transfers — the axial spelling of `offset_planes_together`, on the same terms
+// tier1: survives — a pipeline of asserting operators: runs `offset_charts_together_staged`, whose
+// asserting door works on a staging clone that `join_edges` finishes before it is adopted
 pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],

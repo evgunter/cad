@@ -672,6 +672,7 @@ const MFKRH_DELTA: ArenaDelta = ArenaDelta {
 impl<T: Decide> Body<T> {
     /// The door [`Construct::kvfs`](crate::construction::Construct::kvfs) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — kill op
     pub(crate) fn kvfs(&mut self, solid: SolidKey) -> Result<KvfsResult, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -795,6 +796,9 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kev`](crate::construction::Construct::kev) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — kill op: the joint it makes takes the sum of the elements it
+    // bridges; where it kills a null edge and the loop it releases would miss a row, it refuses
+    // `KeysOnly` before mutating
     pub(crate) fn kev(&mut self, he: HalfEdgeKey) -> Result<KevResult, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -809,6 +813,13 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kev_describing`](crate::construction::Construct::kev_describing) forwards to;
     /// documented there.
+    // pcurve-posture: Completes — kill op, completing every face a listed member's halves are on: a
+    // NULL member's description is its first, and a CERTIFIED member's end moves with its carrier,
+    // so each such face is re-minted through `set_edge_curve`'s planner as the kill leaves it (the
+    // killed halves gone), every listed member's halves under the curve the kill installs, a
+    // certified member's face on a spline chart left as found; and `kev` with a band, minting what
+    // a loop a killed null edge releases misses on every other face it is on
+    // (`Body::plan_released_rows`)
     pub(crate) fn kev_describing(
         &mut self,
         he: HalfEdgeKey,
@@ -1331,6 +1342,14 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kef`](crate::construction::Construct::kef) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — kill op, and a run re-parenting: the dying loop's remnant keeps
+    // its rows where the surviving face is on the dying face's chart (`Body::same_chart`) and the
+    // same side of it (`Body::sides_agree`) and loses them where it is not (`Body::drop_rows`);
+    // where they do not stand and the surviving face's rows were complete on an analytic chart it
+    // refuses `KeysOnly` before mutating, and a spline chart keeps the drop; where they stand, each
+    // joint it makes takes the sum of the two elements it bridges, and where it kills a null edge
+    // and the loop it releases would miss a row it refuses `KeysOnly` too; the two killed halves'
+    // rows outlive their keys as every kill op's do
     pub(crate) fn kef(&mut self, he: HalfEdgeKey) -> Result<KefResult, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -1342,6 +1361,10 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kef_minting`](crate::construction::Construct::kef_minting) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `kef` with a band: where `kef` refuses `KeysOnly`, the surviving
+    // loop is re-minted in the surviving face's chart (`Body::plan_moved_rows`), or, where the
+    // remnant's rows stand, what the loop a killed null edge releases misses is minted
+    // (`Body::plan_released_rows`)
     pub(crate) fn kef_minting(
         &mut self,
         he: HalfEdgeKey,
@@ -1357,6 +1380,8 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kef_describing`](crate::construction::Construct::kef_describing) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `kef_minting` with the moved edges' re-descriptions: a
+    // re-description keeps its edge's carrier and interval, so the rows `kef_minting` leaves stand
     pub(crate) fn kef_describing(
         &mut self,
         he: HalfEdgeKey,
@@ -1815,6 +1840,11 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mfkrh`](crate::construction::Construct::mfkrh) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — Euler operator, and a loop re-parenting: the promoted ring keeps
+    // its rows where the spec lands on the demoting face's chart (`Body::same_chart`) and the same
+    // side of it (`Body::sides_agree`) and loses them where it does not; where they do not stand
+    // and the demoting face's rows were complete on an analytic chart it refuses `KeysOnly` before
+    // mutating, and a spline chart keeps the drop
     pub(crate) fn mfkrh(
         &mut self,
         ring: LoopKey,
@@ -1831,6 +1861,8 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mfkrh_minting`](crate::construction::Construct::mfkrh_minting) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `mfkrh` with a band: where `mfkrh` refuses `KeysOnly`, the new
+    // face is minted with the ring walked in its chart (`Body::plan_moved_rows`)
     pub(crate) fn mfkrh_minting(
         &mut self,
         ring: LoopKey,
@@ -1862,6 +1894,8 @@ impl<T: Decide> Body<T> {
     /// # Errors
     ///
     /// [`Body::mfkrh`](crate::construction::Construct::mfkrh)'s.
+    // pcurve-posture: Transfers — a ring promoted as its face's own region, keys only: same chart
+    // and same side (`Body::sides_agree`), so the ring's rows stand and nothing is decided
     pub(crate) fn mfkrh_piece(&mut self, ring: LoopKey) -> Result<MfkrhCreated, EulerOpError> {
         self.mfkrh_piece_with(ring, None, "mfkrh_piece")
     }
@@ -1873,6 +1907,8 @@ impl<T: Decide> Body<T> {
     /// # Errors
     ///
     /// [`Body::mfkrh_minting`](crate::construction::Construct::mfkrh_minting)'s.
+    // pcurve-posture: Transfers — `mfkrh_piece` with a band: a ring that stores no rows yet is
+    // minted in its chart (`Body::plan_moved_rows`)
     pub(crate) fn mfkrh_piece_minting(
         &mut self,
         ring: LoopKey,
@@ -2012,6 +2048,9 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mfkrh_plug`](crate::construction::Construct::mfkrh_plug) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `mfkrh` onto a PENDING surface slot — see `mfkrh`; a pending face
+    // has no surface, so it is not the chart any row was stated in and the promoted ring's rows
+    // always go, with no refusal. Decided by kind, not by the fresh key the sugar happens to mint
     pub(crate) fn mfkrh_plug(
         &mut self,
         ring: LoopKey,

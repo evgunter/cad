@@ -84,10 +84,11 @@
 //!   or write fields tier 1 does not constrain. **The closure property
 //!   is the claim; a count of the doors is not** — an enumeration
 //!   frozen into this sentence is what rots as doors are added, and
-//!   `review_m1_pr5_internal::every_public_mutation_path_preserves_tier1`
-//!   checks the property against the real surface rather than against
-//!   this list, both spellings included, and a scope opened and never
-//!   closed fails there by name. `ring_move`'s case is the least
+//!   `scripts/gates/mutation-doors.sh` checks the property against the
+//!   real surface rather than against this list, both spellings
+//!   included (a door that does neither says why tier 1 survives it,
+//!   `// tier1: survives — WHY`), and a scope opened and never closed
+//!   fails there by name. `ring_move`'s case is the least
 //!   obvious of the asserting doors: it re-glues the per-shell
 //!   component partition, and the separating-curve argument lives in
 //!   its docs.
@@ -2216,6 +2217,7 @@ fn is_endpoint_residual(error: CertifyError) -> bool {
 impl<T: Decide> Body<T> {
     /// The door [`Construct::mvfs`](crate::construction::Construct::mvfs) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — Euler operator
     pub(crate) fn mvfs(
         &mut self,
         point: Point3<T>,
@@ -2301,6 +2303,14 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mev`](crate::construction::Construct::mev) forwards to;
     /// documented there.
+    // pcurve-posture: Maintains — Euler operator: on every face that its two new halves join whose
+    // rows were complete, or whose only gaps a null edge holds open, re-mints the loops it rewires
+    // that run through no null edge before it mutates and keeps the rest (`pcurves::site_rows`), so
+    // no row it could have staled survives; the face leaves as it was found — complete, or complete
+    // but for the loops a null edge holds open — or rowless where the closed-form lane cannot mint
+    // it; where the pass would refuse, this clears and returns `Ok`. An unminted face, or one
+    // half-minted any other way, which the pass would mint, is left as found; a spline chart
+    // refuses typed on a complete face and leaves a held-open one as found
     pub(crate) fn mev(
         &mut self,
         site: MevSite,
@@ -2340,6 +2350,7 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mev_line`](crate::construction::Construct::mev_line) forwards to;
     /// documented there.
+    // pcurve-posture: Maintains — Euler operator (sugar over `mev`)
     pub(crate) fn mev_line(
         &mut self,
         site: MevSite,
@@ -2425,6 +2436,12 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mef`](crate::construction::Construct::mef) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — Euler operator, and a run re-parenting: the run `[he1 .. he2)` it
+    // moves onto the new face keeps its rows where that face is on the old face's chart
+    // (`Body::same_chart`) and the same side of it (`Body::sides_agree`) and loses them where it is
+    // not (`Body::drop_rows`). The two halves it mints get their rows at the site, as `mev`'s do:
+    // the old face is re-minted when the site mint selects it, and so is the new face, its run
+    // walked in the new face's chart; a spline chart other than the old face's keeps the drop
     pub(crate) fn mef(
         &mut self,
         site: MefSite,
@@ -2464,6 +2481,7 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mef_chord`](crate::construction::Construct::mef_chord) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — Euler operator (sugar over `mef`)
     pub(crate) fn mef_chord(&mut self, site: MefSite, tol: Tol) -> Result<MefCreated, EulerOpError>
     where
         T: crate::props::AtRestPolicy,

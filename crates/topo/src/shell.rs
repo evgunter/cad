@@ -183,12 +183,11 @@
 //!
 //! # Pcurve rows
 //!
-//! The void door's posture is `Transfers`
-//! (`crate::pcurves::staleness_posture::DECLARED`, the `insert_voids`
-//! row): `Body::revert` carries the cavity's rows key for key (the
-//! plane faces' rows re-stated with their frames, the curved faces'
-//! untouched), the graft copies them verbatim onto fresh keys, and
-//! the finish completes what the void door leaves rowless.
+//! The void door's posture is `Transfers` (the `// pcurve-posture:`
+//! marker on `insert_voids`): `Body::revert` carries the cavity's rows
+//! key for key (the plane faces' rows re-stated with their frames, the
+//! curved faces' untouched), the graft copies them verbatim onto fresh
+//! keys, and the finish completes what the void door leaves rowless.
 //!
 //! # The record
 //!

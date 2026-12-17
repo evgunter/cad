@@ -36,6 +36,7 @@ use crate::provenance::Provenance;
 impl<T: Decide> Body<T> {
     /// The door [`Construct::movefac`](crate::construction::Construct::movefac) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — re-parents faces between shells; no half-edge key changes meaning
     pub(crate) fn movefac(&mut self, shell: ShellKey) -> Result<Vec<ShellKey>, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -142,6 +143,7 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::move_shells_to_new_solid`](crate::construction::Construct::move_shells_to_new_solid) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — re-parents shells between solids; no half-edge key changes meaning
     pub(crate) fn move_shells_to_new_solid(
         &mut self,
         shells: &[ShellKey],
@@ -248,6 +250,8 @@ impl<T: Decide> Body<T> {
     ///
     /// Where a shell `donor` lists does not resolve: on a tier-1-valid
     /// body a solid's shells are live.
+    // pcurve-posture: Neither — re-parents one solid's shells under another; no half-edge key
+    // changes meaning
     pub(crate) fn fold_solid_into(
         &mut self,
         donor: SolidKey,
