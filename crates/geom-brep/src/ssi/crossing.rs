@@ -428,7 +428,7 @@ mod tests {
     use geom::Surface;
     use geom_core::{Band, Point3, Vec3};
 
-    use super::{Box3, Reading, tangency_in};
+    use super::{Box3, Isolated, Quadric, Reading, System, isolate, multiplier, tangency_in};
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()
@@ -497,15 +497,15 @@ mod tests {
         assert!(matches!(read, Reading::NoTangency), "{read:?}");
     }
 
-    /// **A touch reads as a touch, a cube holding two tangencies proves
+    /// **A touch reads as a touch, a box holding two tangencies proves
     /// none alone, and a cube about the apex reads nothing**: the rod
     /// along `x` touching the cone from outside at `(0, 1, 1)`, its axis
-    /// `0.3` out along the cone's normal there, is a touch; a cube holding
+    /// `0.3` out along the cone's normal there, is a touch; a box holding
     /// both of the graze's crossings is not proved to hold one; and a
     /// cube about the cone's apex, where the cone has no tangent plane,
     /// claims no tangency of the rod's, which passes clear of it. Red under a zero claimed
     /// alone where `K` never fitted inside its box (the two crossings'
-    /// cube), or under the kinds read the other way.
+    /// box), or under the kinds read the other way.
     #[test]
     fn a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node() {
         let k = cone();
@@ -515,11 +515,28 @@ mod tests {
         let read = tangency_in(&k, &touching, cube(at, 1e-3), band());
         assert!(matches!(read, Reading::Touch), "{read:?}");
         let graze = rod(Point3::new(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2);
-        let both = cube(Point3::new(0.0, 0.0, 0.5), 0.6);
-        let read = tangency_in(&k, &graze, both, band());
+        // Both crossings, and neither the apex nor the rod's axis, where
+        // a gradient vanishes.
+        let both = Box3::between(Point3::new(-0.05, -0.6, 0.4), Point3::new(0.05, 0.6, 0.6));
+        for (a, b) in [(&k, &graze), (&graze, &k)] {
+            let read = tangency_in(a, b, both, band());
+            assert!(
+                !matches!(read, Reading::Node(_) | Reading::Touch),
+                "{read:?}"
+            );
+        }
+        // The operator itself proves no zero alone there: the partner's
+        // value, undecided over so wide a box, would hide one claimed.
+        let (f, g) = (Quadric::of(&k).unwrap(), Quadric::of(&graze).unwrap());
+        let p = [both.x, both.y, both.z];
+        let lambda = multiplier(&f, &g, &p).unwrap();
+        let sys = System { f, g };
         assert!(
-            !matches!(read, Reading::Node(_) | Reading::Touch),
-            "{read:?}"
+            !matches!(
+                isolate(&sys, [p[0], p[1], p[2], lambda]),
+                Isolated::Alone(_)
+            ),
+            "two crossings' cube is proved to hold one zero"
         );
         let read = tangency_in(&k, &graze, cube(Point3::origin(), 1e-3), band());
         assert!(

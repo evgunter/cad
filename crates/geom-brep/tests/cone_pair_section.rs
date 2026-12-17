@@ -1886,9 +1886,8 @@ fn a_partner_near_the_critical_tilt_on_an_oblique_axis_is_covered() {
 /// way along the carrier, and its tube's box there a cube no wider than
 /// the certificate's widest at the region's diameter and not holding
 /// the arc's middle; every end at one node is one point, within
-/// `1e-12`: the zero of the pair's tangency system the march's cube is
-/// about, not the sweep's estimate of it. The carried section, how many
-/// of its arcs' ends are nodes'.
+/// `1e-12`, the march's cube's. The carried section, and how many of its
+/// arcs' ends are nodes'.
 fn carried_to_the_crossings(
     what: &str,
     (a, b): (&Surface<f64>, &Surface<f64>),
@@ -2052,9 +2051,9 @@ fn carried_either_way(
 /// **A crossing tangency's arcs are carried to it** (C2's node end, C5):
 /// the rod grazing the cone at `(0, ±½, ½)`, two crossings and four arcs
 /// between them, in both orders ([`carried_either_way`]). A march that
-/// steps over the crossing onto the other arc, a cube not about the
-/// tangency system's zero (the arcs' ends apart), a cube the certificate
-/// does not claim, or an end that names another ray: red. Before the
+/// ends no arc at a crossing's cube, a crossing read as a touch, a cube
+/// the certificate does not claim, or an end that names another ray:
+/// red. Before the
 /// march ended an arc at a crossing, this and the rows below refused
 /// `NoCarrier::ConeNode`.
 #[test]
