@@ -359,3 +359,17 @@ fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
         assert_eq!(Pinned::of(&got), Some(want), "Interval, {pose:?}: {got:?}");
     }
 }
+
+/// REVIEW PROBE (measurement only, always red).
+#[test]
+fn review_probe_trace_interval_as_built() {
+    let got = cell::<Interval>(Pose::AsBuilt);
+    panic!("REVIEW PROBE: Interval AsBuilt: {got:?}");
+}
+
+/// REVIEW PROBE (measurement only, always red).
+#[test]
+fn review_probe_trace_f64_as_built() {
+    let got = cell::<f64>(Pose::AsBuilt);
+    panic!("REVIEW PROBE: f64 AsBuilt: {got:?}");
+}

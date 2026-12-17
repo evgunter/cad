@@ -14196,6 +14196,46 @@ fn present_plane_corner<'a>(
     // the line's axis within `R` ([`leaves_line`] on that axis): then
     // that part holds no boundary, meets the part below the line, and so
     // lies outside the face, and the vertex is a corner of what is left.
+    if c.on == OnShared::Alone {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static BIG: AtomicUsize = AtomicUsize::new(0);
+        static SMALL: AtomicUsize = AtomicUsize::new(0);
+        let small = (piece.u.1 - piece.u.0).max(piece.v.1 - piece.v.0) < 1e-3;
+        let n = if small { &SMALL } else { &BIG }.fetch_add(1, Ordering::Relaxed);
+        if n < if small { 80 } else { 12 } {
+            let g1 = End::of(o, c.vertex).map(|end| {
+                leaves_line(
+                    c.vertex,
+                    &reach,
+                    false,
+                    &h,
+                    (span.0.lo(), span.1.hi()),
+                    end,
+                    (Axis::U, if vertex_first { 1.0 } else { -1.0 }),
+                    None,
+                    [at(vx), at(0.0)],
+                    band,
+                )
+                .is_ok()
+            });
+            eprintln!(
+                "RTRACE face {:?} v {:?} E {:?} O {:?} u {:?} v {:?} cell0 ({:e},{:e}) x {:?} y {:?} vx {vx} beside {:?} second {:?} g1 {:?}",
+                piece.face,
+                c.vertex,
+                e.key,
+                o.key,
+                piece.u,
+                piece.v,
+                cell[0].lo(),
+                cell[0].hi(),
+                x,
+                y,
+                beside,
+                second.as_ref().map(|f| f.vertex),
+                g1
+            );
+        }
+    }
     let x = match c.on {
         OnShared::Alone
             if x.0 < vx
