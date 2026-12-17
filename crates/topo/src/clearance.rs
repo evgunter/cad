@@ -557,7 +557,7 @@ impl<'b, T: geom_core::Certifies + CertifiedBounds> Side<'b, T> {
         &self,
         which: Which,
         at: Option<&RigidMotion<T>>,
-        ties: &PointTies,
+        ties: &PointTies<T>,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
         let of = self
             .faces
@@ -2304,7 +2304,11 @@ trait Question<T: Real> {
     /// A level whose every task, at one leaf each, would not fit the pair
     /// budget: none of it is started, and each question counts it by what
     /// it means for that question's answer.
-    fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>);
+    ///
+    /// `stop` is the bound that stopped the walk: the pair budget, where
+    /// the level does not fit it, or the work bound, where the walk has
+    /// spent its decisions before these tasks were started.
+    fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>, stop: CellBudget);
 }
 
 /// One walk's running state, as a [`Question`] reads and extends it.
@@ -2316,13 +2320,22 @@ struct Walk {
     left: usize,
     /// The next level.
     next: Vec<Task>,
-    /// The walk's frame's decision count when the walk began
-    /// ([`geom_core::scope::decisions`]): what [`Budgets::max_decisions`]
-    /// is read against.
+    /// The question's frame's decision count the bound is read from
+    /// ([`geom_core::scope::decisions`]). The frame is the question's
+    /// own, opened where the question starts ([`Sweep::run`] and
+    /// [`min_separation`] each open one around their whole body), so its
+    /// count from zero is the question's: the roots' seeding and the
+    /// candidates' pruning included, the walk's tasks after them.
     decisions_at_start: u64,
 }
 
 impl Walk {
+    /// Whether the question has counted more decisions than its work
+    /// bound ([`Budgets::max_decisions`]), read on its frame.
+    fn spent_past_bound(&self) -> bool {
+        scope::decisions().saturating_sub(self.decisions_at_start) > self.budgets.max_decisions
+    }
+
     /// **Split one cell pair into the `N` children `cut` yields, or
     /// refuse it** naming the bound that stopped it: the depth floor,
     /// where `cut`'s cell is at it ([`at_floor`], at this walk's
@@ -2349,13 +2362,13 @@ impl Walk {
             _ if committed + N > self.budgets.max_cell_pairs => CellBudget::Pairs {
                 max_cell_pairs: self.budgets.max_cell_pairs,
             },
-            _ if scope::decisions().saturating_sub(self.decisions_at_start)
-                > self.budgets.max_decisions =>
-            {
-                CellBudget::Decisions {
-                    max_decisions: self.budgets.max_decisions,
-                }
-            }
+            // Both bounds past at one split names the pair budget, read
+            // first, whichever was crossed first: either refusal is the
+            // walk's budget, and the walk's task admission names the work
+            // bound alone once it is past.
+            _ if self.spent_past_bound() => CellBudget::Decisions {
+                max_decisions: self.budgets.max_decisions,
+            },
             Ok(children) => {
                 self.next.extend(children.map(|pair| Task { pair, ..task }));
                 self.receipt.splits += N - 1;
@@ -2389,7 +2402,10 @@ fn walk<T: Real, Q: Question<T>>(
         receipt,
         left: 0,
         next: Vec::new(),
-        decisions_at_start: scope::decisions(),
+        // The question's frame opened with the question: its count is
+        // read from zero, so what was decided before the walk began is
+        // charged to it too.
+        decisions_at_start: 0,
     };
     let mut deepest = 0;
     while !frontier.is_empty() {
@@ -2398,11 +2414,28 @@ fn walk<T: Real, Q: Question<T>>(
         // is started.
         let r = &w.receipt;
         if r.discharged + r.violated + r.refused + frontier.len() > budgets.max_cell_pairs {
-            q.overflow(&mut w.receipt, frontier);
+            let stop = CellBudget::Pairs {
+                max_cell_pairs: budgets.max_cell_pairs,
+            };
+            q.overflow(&mut w.receipt, frontier, stop);
             break;
         }
         let mut tasks = frontier.into_iter();
         while let Some(task) = tasks.next() {
+            // The work bound at each task's admission: past it, this task
+            // and every task still held (the rest of this level and the
+            // next) are refused naming it, none started.
+            if w.spent_past_bound() {
+                let held: Vec<Task> = core::iter::once(task)
+                    .chain(tasks)
+                    .chain(core::mem::take(&mut w.next))
+                    .collect();
+                let stop = CellBudget::Decisions {
+                    max_decisions: budgets.max_decisions,
+                };
+                q.overflow(&mut w.receipt, held, stop);
+                return (w.receipt, deepest);
+            }
             w.left = tasks.len();
             let (Some(x), Some(y)) = (wa.get(task.i), wb.get(task.j)) else {
                 // Unreachable: the frontier was built from these very
@@ -3269,16 +3302,10 @@ where
     /// open for refuses ([`CellBudget::Pairs`]), naming the first of
     /// them, and none is counted refused, which would say it was tried.
     /// The walk ends here whatever the question's policy.
-    fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>) {
+    fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>, stop: CellBudget) {
         let refusal = |task: &Task| {
             let (a, b) = self.faces.of_task(task);
-            EngineRefusal::Budget {
-                stop: CellBudget::Pairs {
-                    max_cell_pairs: self.sweep.budgets.max_cell_pairs,
-                },
-                a,
-                b,
-            }
+            EngineRefusal::Budget { stop, a, b }
         };
         let below = frontier.iter().find(|t| t.open.below).map(refusal);
         let above = frontier.iter().find(|t| t.open.above).map(refusal);
@@ -4221,7 +4248,10 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
     /// of "honest at any budget". Not refused for the budget: this door
     /// refuses nothing for one. A pair whose separation is [`poisoned`]
     /// is refused as [`Self::pair`] refuses it.
-    fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>) {
+    fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>, _stop: CellBudget) {
+        // The minimum's bracket is honest at any width, so a walk the work
+        // bound stops reads its floor off the cells it holds, as one the
+        // pair budget stops does.
         for task in frontier {
             let sep = separation(&task.pair.a.enc, &task.pair.b.enc);
             if poisoned(sep) {
@@ -4619,7 +4649,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     face: FaceKey,
     side: Which,
     at: Option<&RigidMotion<T>>,
-    ties: &PointTies,
+    ties: &PointTies<T>,
 ) -> Result<Window<'b, T>, EngineRefusal> {
     let unsupported = |carrier| {
         Err(EngineRefusal::Unsupported {
@@ -5131,8 +5161,14 @@ struct Named {
 /// there into pieces ([`Self::cuts`], [`boundary_of`]), the cut named by
 /// the vertex's class. The body is not divided: the cut is the
 /// question's reading alone.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct PointTies {
+///
+/// **Two line edges a record ties at one point inside both**, the door's
+/// decision cited, are one shared vertex there though no vertex is: each
+/// face of either edge reads its rim cut at the edge's own parameter of
+/// the point, both cuts under the meeting's name
+/// ([`crate::rest_facts::TiePoint::key`]).
+#[derive(Clone, Debug)]
+pub(crate) struct PointTies<T: Real> {
     vertices: BTreeMap<VertexKey, VertexKey>,
     edges: BTreeMap<EdgeKey, (EdgeKey, bool)>,
     /// Each line edge a record ties a vertex inside, with those vertices.
@@ -5145,20 +5181,35 @@ pub(crate) struct PointTies {
     /// Each line edge a record ties along part of a planar face's
     /// interior, with the face and the two vertices that end the overlap.
     slits: Vec<crate::rest_facts::SlitTie>,
+    /// Each line edge a record ties at a point inside it to another, with
+    /// each such meeting: its place among the record ties' meetings and
+    /// the edge's parameter there.
+    meetings: BTreeMap<EdgeKey, Vec<(usize, T)>>,
 }
 
-impl PointTies {
+impl<T: Real> Default for PointTies<T> {
+    fn default() -> Self {
+        Self {
+            vertices: BTreeMap::new(),
+            edges: BTreeMap::new(),
+            resting: BTreeMap::new(),
+            punctures: BTreeMap::new(),
+            spans: Vec::new(),
+            slits: Vec::new(),
+            meetings: BTreeMap::new(),
+        }
+    }
+}
+
+impl<T: Real> PointTies<T> {
     /// The point-key classes alone: what a body with no verdict ties.
-    pub(crate) fn of<T: Real>(body: &Body<T>) -> Self {
+    pub(crate) fn of(body: &Body<T>) -> Self {
         Self::of_tied(body, &crate::rest_facts::RecordTies::default())
     }
 
     /// The point-key classes joined by the vertex ties `records` keeps,
     /// and its edge ties ([`crate::Tier3Facts`]'s record ties).
-    pub(crate) fn of_tied<T: Real>(
-        body: &Body<T>,
-        records: &crate::rest_facts::RecordTies,
-    ) -> Self {
+    pub(crate) fn of_tied(body: &Body<T>, records: &crate::rest_facts::RecordTies<T>) -> Self {
         let mut on: BTreeMap<(crate::SolidKey, crate::PointKey), Vec<VertexKey>> = BTreeMap::new();
         for (v, vertex) in body.vertices() {
             if let Some(s) = crate::census::census_entity_solid(body, EntityId::Vertex(v)) {
@@ -5198,6 +5249,12 @@ impl PointTies {
         for &(v, f) in &records.on_faces {
             punctures.entry(f).or_default().push(v);
         }
+        let mut meetings: BTreeMap<EdgeKey, Vec<_>> = BTreeMap::new();
+        for (i, m) in records.meetings.iter().enumerate() {
+            for (&e, &t) in m.edges.iter().zip(&m.params) {
+                meetings.entry(e).or_default().push((i, t));
+            }
+        }
         Self {
             vertices,
             edges,
@@ -5205,6 +5262,7 @@ impl PointTies {
             punctures,
             spans: records.spans.clone(),
             slits: records.slits.clone(),
+            meetings,
         }
     }
 
@@ -5225,11 +5283,13 @@ impl PointTies {
         self.edges.get(&e).copied().unwrap_or((e, false))
     }
 
-    /// Whether a vertex tie rests inside an edge of `face`, or a span tie
-    /// holds one: a rim the question reads as pieces.
-    fn cuts_face<T: Real>(&self, body: &Body<T>, face: FaceKey) -> bool {
+    /// Whether a vertex tie rests inside an edge of `face`, a meeting is
+    /// inside one, or a span tie holds one: a rim the question reads as
+    /// pieces.
+    fn cuts_face(&self, body: &Body<T>, face: FaceKey) -> bool {
         self.resting
             .keys()
+            .chain(self.meetings.keys())
             .chain(self.spans.iter().flat_map(|s| s.edges.iter()))
             .chain(self.slits.iter().map(|s| &s.edge))
             .any(|&e| crate::census::bounds_face(body, e, face))
@@ -5238,35 +5298,54 @@ impl PointTies {
     /// **Where `e`'s rim is cut** ([`Cut`]), in the order of its
     /// parameter: one cut per class of the vertices a record ties inside
     /// it, each read on `carrier`, the edge's lifted line, at the foot of
-    /// its vertex's point. Empty where no record ties a vertex inside `e`.
-    /// `None` where a cut does not read: the carrier is no line, a foot
-    /// is not certified strictly inside `span`, or two cuts of two classes
-    /// are not certified apart.
-    fn cuts<T: Real>(
+    /// its vertex's point; and one per meeting inside it, at the edge's
+    /// parameter tier 3′ read there, lifted by `scalar`, the cut at the
+    /// carrier's point there. Empty where no
+    /// record ties a vertex or a meeting inside `e`. `None` where a cut
+    /// does not read: the carrier is no line, a parameter is not
+    /// certified strictly inside `span`, a meeting has no name, or two
+    /// cuts of two classes are not certified apart.
+    fn cuts(
         &self,
         body: &Body<T>,
         e: EdgeKey,
         carrier: &geom::Curve3<Interval>,
         span: (Interval, Interval),
-        point: impl Fn(&Point3<T>) -> Point3<Interval>,
+        (point, scalar): (
+            impl Fn(&Point3<T>) -> Point3<Interval>,
+            impl Fn(T) -> Interval,
+        ),
     ) -> Option<Vec<Cut>> {
-        let Some(vs) = self.resting.get(&e) else {
+        let (vs, ms) = (self.resting.get(&e), self.meetings.get(&e));
+        if vs.is_none() && ms.is_none() {
             return Some(Vec::new());
-        };
+        }
         let line = carrier.as_line()?;
-        let mut cuts = vs
-            .iter()
-            .map(|&own| {
-                let at = point(body.points.get(body.vertices.get(own)?.point)?);
-                let t = line.param(at);
-                (t.is_certified() && span.0.hi() < t.lo() && t.hi() < span.1.lo()).then_some(Cut {
-                    t,
-                    name: self.class(own),
-                    own,
-                    at,
-                })
+        let inside = |t: Interval| t.is_certified() && span.0.hi() < t.lo() && t.hi() < span.1.lo();
+        let resting = vs.into_iter().flatten().map(|&own| {
+            let at = point(body.points.get(body.vertices.get(own)?.point)?);
+            let t = line.param(at);
+            inside(t).then_some(Cut {
+                t,
+                name: self.class(own),
+                point: crate::rest_facts::TiePoint::Vertex(own),
+                at,
             })
-            .collect::<Option<Vec<_>>>()?;
+        });
+        // A meeting's cut is where the edge's own carrier is at its
+        // parameter: the parameter is the reading's, and an isometry of
+        // the body leaves it alone.
+        let meeting = ms.into_iter().flatten().map(|&(i, t)| {
+            let tie = crate::rest_facts::TiePoint::Meeting(i);
+            let t = scalar(t);
+            inside(t).then_some(Cut {
+                t,
+                name: tie.key(body)?,
+                point: tie,
+                at: line.at(t),
+            })
+        });
+        let mut cuts = resting.chain(meeting).collect::<Option<Vec<_>>>()?;
         cuts.sort_by(|a, b| a.t.lo().total_cmp(&b.t.lo()));
         cuts.dedup_by(|b, a| a.name == b.name);
         cuts.windows(2)
@@ -5276,17 +5355,29 @@ impl PointTies {
 }
 
 /// **A point inside an edge where the question cuts its rim**
-/// ([`PointTies::cuts`]): its parameter on the edge's carrier (the
-/// vertex's foot), the class name of the vertex a record ties there, that
-/// vertex, and its point. The pieces' shared end, named `name`, stands for
-/// the vertex's point, `at`, as every vertex of a lifted boundary does:
-/// the foot only orders the cuts and spans the pieces.
+/// ([`PointTies::cuts`]): its parameter on the edge's carrier (a tied
+/// vertex's foot, or the edge's parameter of a meeting), the name it is
+/// read by (the vertex's class, or the meeting's key), the tied point,
+/// and where it is. The pieces' shared end, named `name`, stands for
+/// `at`, as every vertex of a lifted boundary does: the parameter only
+/// orders the cuts and spans the pieces.
 #[derive(Clone, Copy, Debug)]
 struct Cut {
     t: Interval,
     name: VertexKey,
-    own: VertexKey,
+    point: crate::rest_facts::TiePoint,
     at: Point3<Interval>,
+}
+
+impl Cut {
+    /// The vertex a record ties at the cut, where one is: a meeting has
+    /// none, and tier 3 keeps its facts under the meeting's name.
+    fn own(&self) -> Option<VertexKey> {
+        match self.point {
+            crate::rest_facts::TiePoint::Vertex(v) => Some(v),
+            crate::rest_facts::TiePoint::Meeting(_) => None,
+        }
+    }
 }
 
 /// **The name of piece `k` of edge `e`'s cut rim**: a key on a slot past
@@ -5295,13 +5386,13 @@ struct Cut {
 /// where that slot could be one `body` holds, or `e`'s slot or `k` is too
 /// large to name so.
 fn piece_key<T: Real>(body: &Body<T>, e: EdgeKey, k: usize) -> Option<EdgeKey> {
-    const FIRST: u64 = 1 << 31;
     let slot = slotmap::Key::data(&e).as_ffi() & u64::from(u32::MAX);
     let k = u64::try_from(k).ok().filter(|&k| k < 64)?;
-    let idx = FIRST + slot.checked_mul(64)?.checked_add(k)?;
-    let held = u64::try_from(body.edges.capacity()).ok()?;
-    (held < FIRST && idx < u64::from(u32::MAX))
-        .then(|| slotmap::KeyData::from_ffi((1 << 32) | idx).into())
+    crate::rest_facts::minted_past_the_arena(
+        body.edges.capacity(),
+        slot.checked_mul(64)?.checked_add(k)?,
+    )
+    .map(Into::into)
 }
 
 /// Piece `k` of an edge.
@@ -5343,8 +5434,8 @@ impl Pieces {
     /// own ties: a tie is never inferred from two others. Two pieces
     /// paired run between the same two names, so a class's pieces are one
     /// segment, each piece's turn read off its own edge's order along it.
-    fn of(
-        ties: &PointTies,
+    fn of<T: Real>(
+        ties: &PointTies<T>,
         start: &BTreeSet<EdgeKey>,
         line_of: impl Fn(EdgeKey) -> Option<Lined>,
     ) -> Option<Self> {
@@ -5468,7 +5559,7 @@ impl Pieces {
 fn boundary_of<T: Decide + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
-    ties: &PointTies,
+    ties: &PointTies<T>,
 ) -> Option<(Cover<Interval>, Boundary, Named)> {
     certified_lift(|lift: Lift<'_, T>| {
         let f = body.face(face)?;
@@ -5515,6 +5606,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         let pieced: BTreeSet<EdgeKey> = ties
             .resting
             .keys()
+            .chain(ties.meetings.keys())
             .chain(ties.spans.iter().flat_map(|s| s.edges.iter()))
             .chain(ties.slits.iter().map(|s| &s.edge))
             .copied()
@@ -5528,7 +5620,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let (t0, t1) = curve.params();
             let carrier = curve.carrier().map_scalar(lift.sealed());
             let span = (lift.of(t0), lift.of(t1));
-            let cuts = ties.cuts(body, ek, &carrier, span, point)?;
+            let cuts = ties.cuts(body, ek, &carrier, span, (point, |x| lift.of(x)))?;
             let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek)).map(|v| ties.class(v));
             Some(Lined {
                 bounds: std::iter::once(span.0)
@@ -5712,7 +5804,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             }
             for c in &line.cuts {
                 out.vertices.insert(c.name, c.at);
-                named.vertices.entry(c.name).or_default().insert(c.own);
+                if let Some(own) = c.own() {
+                    named.vertices.entry(c.name).or_default().insert(own);
+                }
                 pts.push(c.at);
             }
             for k in 0..line.names.len() - 1 {
@@ -5815,7 +5909,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             for c in &line.cuts {
                 if line.names[x + 1..y].contains(&c.name) {
                     out.vertices.entry(c.name).or_insert(c.at);
-                    named.vertices.entry(c.name).or_default().insert(c.own);
+                    if let Some(own) = c.own() {
+                        named.vertices.entry(c.name).or_default().insert(own);
+                    }
                     pts.push(c.at);
                 }
             }
@@ -7602,7 +7698,7 @@ pub struct ClearanceLane<T: geom_core::Certifies> {
         &Side<'b, T>,
         Which,
         Option<&RigidMotion<T>>,
-        &PointTies,
+        &PointTies<T>,
     ) -> Result<Windows<'b, T>, EngineRefusal>,
     /// [`Sweep::run`], with the verifier's witness kept by the caller
     /// ([`ClearanceLane::sweep`]).
@@ -7660,7 +7756,7 @@ impl<
         side: &Side<'b, T>,
         which: Which,
         at: Option<&RigidMotion<T>>,
-        ties: &PointTies,
+        ties: &PointTies<T>,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
         side.windows_tied(which, at, ties)
     }
@@ -10336,7 +10432,12 @@ mod trv_rows {
             );
             let mut q = start(&wa, &wb);
             let mut receipt = CellReceipt::default();
-            <Bracket as Question<Interval>>::overflow(&mut q, &mut receipt, vec![task(ca, cb)]);
+            <Bracket as Question<Interval>>::overflow(
+                &mut q,
+                &mut receipt,
+                vec![task(ca, cb)],
+                crate::clearance::CellBudget::Pairs { max_cell_pairs: 0 },
+            );
             assert_eq!(
                 is_poison(&q.poison),
                 refuse,
@@ -12022,12 +12123,13 @@ mod seated_windows {
     /// patch of the row above, its near brick at azimuth 5.85: with no
     /// decisions to spend, the first split refuses
     /// [`CellBudget::Decisions`], and the walk takes no more than that one
-    /// level's work. The far brick at 7.3, cleared at the root with no
-    /// split, still holds: the bound is read at a split's admission, as
-    /// the pair budget is, so a walk that splits nothing never meets it.
+    /// level's work. The far brick at 7.3 still holds: its one root task
+    /// is admitted before the walk has spent a decision, and is decided
+    /// clear with no split. The bound is read as a task or a split is
+    /// admitted, never in the middle of one.
     /// Red if the bound is read nowhere (the near brick refuses on some
-    /// other ground, or answers), or before a leaf is decided (the far
-    /// brick refuses).
+    /// other ground, or answers), or within a task (the far brick
+    /// refuses).
     #[test]
     fn a_walk_past_its_work_bound_refuses_the_split_naming_the_bound() {
         use crate::clearance::{CellBudget, DEFAULT_MAX_DECISIONS, EngineRefusal};

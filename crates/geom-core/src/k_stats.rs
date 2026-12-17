@@ -2175,6 +2175,16 @@ mod tests {
             18,
             "a trial's record is dropped, its work counted"
         );
+        let (_, unspliced) = detached(|| {
+            let _ = decide("counted", Margin::of(1.0f64), b);
+        });
+        assert_eq!(
+            decisions(),
+            18,
+            "an unspliced run's count waits for its drop"
+        );
+        drop(unspliced);
+        assert_eq!(decisions(), 19, "and its drop charges it here");
         let record = outer.finish();
         let again = Bracket::open();
         relog(&record);
