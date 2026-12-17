@@ -799,23 +799,26 @@ impl StepImportError {
                 file,
                 run_eps,
             } => {
-                use crate::interpret::Refusal;
                 let arm = RefusedArm::Undecided(cause);
                 // The ending that names every lever that decides it; the
                 // run's own sized ending where a smaller tolerance alone
                 // does (ε_in already below the distance over K).
-                let ending = door(file).map(|at| {
-                    match (band, Refusal::in_band(SINGULARITY_SUBJECT, cause, *run_eps)) {
-                        (SingularityBand::Run, Some(Refusal::Ambiguous { gap, k, .. }))
+                let ending =
+                    door(file).map(|at| match (band, crate::interpret::in_band_gap(cause)) {
+                        (SingularityBand::Run, Some((gap, k)))
                             if !crate::interpret::lever_decides(file.eps_in(), gap / k) =>
                         {
                             SINGULARITY_ON_BOUNDARY.recourse(arm, at)
                         }
-                        (_, Some(refusal)) => refusal.ending_with(SINGULARITY_MOVE, file.eps_in()),
+                        (_, Some(in_band)) => crate::interpret::ambiguous_ending(
+                            SINGULARITY_MOVE,
+                            in_band,
+                            *run_eps,
+                            file.eps_in(),
+                        ),
                         (SingularityBand::Run, None) => SINGULARITY_ON_BOUNDARY.recourse(arm, at),
                         (SingularityBand::File, None) => SINGULARITY_IN_FILE_BAND.recourse(arm, at),
-                    }
-                });
+                    });
                 write!(
                     f,
                     "step import: face #{id}: {}",

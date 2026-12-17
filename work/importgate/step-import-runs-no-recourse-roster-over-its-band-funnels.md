@@ -2,10 +2,11 @@
 id: step-import-runs-no-recourse-roster-over-its-band-funnels
 kind: issue
 title: step-import decides predicate names through its FileBand funnels and runs no recourse roster: the funnels want *_as spellings and the roster its carriers
-status: open
+status: closed
 opened: 2026-11-21
 priority: P3
 cost: M
+closed: 2026-12-17
 ---
 
 
@@ -28,3 +29,5 @@ The convention the other rosters follow (`crates/geom/tests/recourse_roster.rs` 
 ## Owed
 
 `crates/step-import/tests/recourse_roster.rs` now runs (CIW, PR 7496): it declares the `STEP_*` consts and the forwarders `read`, `agree`, `agree_at`, `not_apart` and `on_as` (renamed from `on`, whose token matched `if on {`) as carriers, and the harness reds any forwarder of a parameter that is not declared. `KNOWN_MISSING` is gone: the coverage row derives which crates must run a roster. What stays IMPORTGATE's: `read` and `agree` are common tokens, so declaring them reads every call that shares them (today none hands a non-name); spelling them `*_as`, and deciding which label-taking refusal builders (`touching`, `apart_in_band`, `ambiguous`, `in_band`, `prove`) are references, is the band layer's call.
+
+**2026-12-17, closed by the decided-names conversion (PR 9460's step 2, branch `ciw/decided-step-import`).** step-import's funnels take its closed decision enums (`interpret::Reading` for every reading of the file's evidence, `interpret::Frame` for its frame rows), so the compiler reads every name a funnel is handed and no spelling question is left; `tests/recourse_roster.rs` is deleted with its slow-set entry.

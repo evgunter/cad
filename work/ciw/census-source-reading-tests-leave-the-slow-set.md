@@ -20,3 +20,4 @@ From PR 8965 (the census rule: a source-reading check is a gate or a clippy lint
 - 2026-12-17: `pcurves::staleness_posture::every_mutation_door_declares_its_pcurve_posture` (and its fast-set siblings `every_ring_promotion_door_declares_its_posture` and `review_m1_pr5_internal::the_two_door_tables_cover_the_same_surface`) leave for `scripts/gates/mutation-doors.sh` (branch `census/staleness-posture`).
 - 2026-12-17: `review_m1_pr5_internal::every_public_mutation_path_preserves_tier1` leaves for `scripts/gates/mutation-doors.sh` (branch `census/tier1-allowed`).
 - 2026-12-17: `bounds_census` leaves the slow set by branch `census/sole-bounds-markers`: the test is deleted and its walk is `scripts/gates/sole-bounds.sh`.
+- 2026-12-17: step-import's `recourse_roster::every_decided_name_is_read` leaves the slow set by branch `ciw/decided-step-import`: the roster is deleted, since step-import's names are its closed decision enums (PR 9460's step 2).

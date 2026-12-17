@@ -19,11 +19,11 @@
 //! - **tangent, between two parallel planes** (a slot's or a rib's end):
 //!   the planes stay; the radius becomes half their spacing and the axis
 //!   moves along their normal to the mid-plane. The rule is that the axis
-//!   lies between the planes ([`STEP_SNAP_SIDE`]); which way the planes
+//!   lies between the planes ([`Reading::SnapSide`]); which way the planes
 //!   face is not read, since a cylinder tangent to both and between them
 //!   leaves no other facing.
 //! - **tangent, two planes neither parallel nor crossing**: their
-//!   parallelism read in the file's band ([`STEP_SNAP_PARALLEL`]), the
+//!   parallelism read in the file's band ([`Reading::SnapParallel`]), the
 //!   file's ambiguity.
 //! - **axis-normal**: a plane and a cylinder, cone or torus whose axis
 //!   reads along the plane's normal. The later record turns about the
@@ -39,7 +39,7 @@
 //! **Read at the faces.** A relation is read only between the two faces of
 //! an edge, over the region they occupy ([`crate::reach::Reach`]): a
 //! distance in metres where the faces are, an angle levered at their
-//! reach ([`gap`]). Read at the file's band ([`STEP_SNAP_RELATION`]),
+//! reach ([`gap`]). Read at the file's band ([`Reading::SnapRelation`]),
 //! `Zero` is a relation; at the run's band, `Zero` is a relation already
 //! exact. A pair no candidate reads `Zero` and one reads in the file's
 //! band refuses here as the file's ambiguity (D7): a snap is a
@@ -53,7 +53,7 @@
 //! record), and every move is computed from inputs no construction moves,
 //! so no order decides the result. Each move is measured over every face
 //! its record carries, as the farthest a point of them moves, and read at
-//! the file's band ([`STEP_SNAP_MOVE`]): `Zero` applies it, in band
+//! the file's band ([`Reading::SnapMove`]): `Zero` applies it, in band
 //! refuses as the file's ambiguity, apart refuses as unsolved. Then every
 //! relation of the class, the exact ones among them, is read again at the
 //! run's band, and one that is not `Zero` refuses as unsolved. Each moved
@@ -75,26 +75,9 @@ use geom_core::{Point3, Tol, UnitVec3, Vec3};
 use crate::entities::SolidSpec;
 use crate::error::{BuiltEntity, StepImportError};
 use crate::interpret::{FileBand, Read};
+use crate::interpret::{Frame, Reading};
 use crate::reach::Reach;
 use crate::{FaceCensus, NormalizationKind, SnapRelation, StructureNormalization};
-
-/// A catalogue relation's gap between two surfaces, in metres: at the
-/// file's band `Zero` is a relation; at the run's, an exact one.
-pub(crate) const STEP_SNAP_RELATION: &str = "step_snap_relation";
-
-/// Which side of a plane a cylinder's axis lies, signed along one of two
-/// parallel planes' normals, read at the file's band: the axis lies
-/// between the two where its sides differ.
-pub(crate) const STEP_SNAP_SIDE: &str = "step_snap_side";
-
-/// Whether the two planes a cylinder is tangent to are parallel: the sine
-/// between their normals levered at the cylinder's faces' reach, read at
-/// the file's band.
-pub(crate) const STEP_SNAP_PARALLEL: &str = "step_snap_parallel";
-
-/// How far a catalogue construction moves a surface, in metres, read at
-/// the file's band: only `Zero` is applied.
-pub(crate) const STEP_SNAP_MOVE: &str = "step_snap_move";
 
 /// The lane a relation the file band reads `Zero` and the run reads
 /// apart waits on where the catalogue makes it exact by no construction:
@@ -206,7 +189,7 @@ pub(crate) fn snap(
 /// Whether `gap` reads `Zero` at the run's band.
 fn run_zero(run: geom_core::Band, gap: f64) -> bool {
     matches!(
-        geom_core::k_stats::decide(STEP_SNAP_RELATION, geom_core::Margin::of(gap.abs()), run),
+        geom_core::k_stats::decide(Reading::SnapRelation, geom_core::Margin::of(gap.abs()), run),
         Ok(sign) if sign.is_zero()
     )
 }
@@ -280,7 +263,7 @@ fn relations(
                 &solid.surfaces[&nodes[pair.1].record].surface,
             );
             let g = gap(kind, s1, s2, &reach);
-            let reading = file.read(STEP_SNAP_RELATION, g);
+            let reading = file.read(Reading::SnapRelation, g);
             if reading == Read::InBand && in_band.is_none() {
                 let later = nodes[pair.0].order.max(nodes[pair.1].order);
                 in_band = Some((later.1, g));
@@ -309,7 +292,7 @@ fn relations(
             }
         }
         if let (false, Some((id, g))) = (read, in_band) {
-            return Err(file.refused(id, file.ambiguous(STEP_SNAP_RELATION, g)));
+            return Err(file.refused(id, file.ambiguous(Reading::SnapRelation, g)));
         }
     }
     Ok(found)
@@ -547,10 +530,12 @@ fn solve(
                 )
             }
         };
-        match file.read(STEP_SNAP_MOVE, moved_by) {
+        match file.read(Reading::SnapMove, moved_by) {
             Read::Zero => {}
             Read::InBand => {
-                return Err(file.refused(nodes[n].record, file.ambiguous(STEP_SNAP_MOVE, moved_by)));
+                return Err(
+                    file.refused(nodes[n].record, file.ambiguous(Reading::SnapMove, moved_by))
+                );
             }
             Read::Apart => {
                 return Err(unsolved(
@@ -688,7 +673,7 @@ type Offset = (Vec3<f64>, f64, f64);
 /// level along it and the axis's offset `g` from where it stands its
 /// radius from it: the axis's translation and the radius it takes where that is a new one. The
 /// two planes' parallelism is read at the file's band over `lever`, the
-/// cylinder's faces' reach ([`STEP_SNAP_PARALLEL`]): crossing, the axis
+/// cylinder's faces' reach ([`Reading::SnapParallel`]): crossing, the axis
 /// moves to where the two offsets meet, its radius kept; parallel, the
 /// parallel arm ([`between_planes`]) about the axis point `q`; in band,
 /// the file's ambiguity, named at `record`. The inner error is the class
@@ -701,7 +686,7 @@ fn two_planes(
     record: u64,
 ) -> Result<Result<AxisMove, &'static str>, StepImportError> {
     let parallel = n1.cross(n2).norm() * lever;
-    Ok(match file.read(STEP_SNAP_PARALLEL, parallel) {
+    Ok(match file.read(Reading::SnapParallel, parallel) {
         Read::Apart => {
             let c = n1.dot(n2);
             let det = n1.cross(n2).norm().powi(2);
@@ -710,7 +695,7 @@ fn two_planes(
             Ok((n1 * x + n2 * y, None))
         }
         Read::InBand => {
-            return Err(file.refused(record, file.ambiguous(STEP_SNAP_PARALLEL, parallel)));
+            return Err(file.refused(record, file.ambiguous(Reading::SnapParallel, parallel)));
         }
         // Their levels along the first's normal, the second's read the way
         // its own normal points.
@@ -731,7 +716,7 @@ fn two_planes(
 /// planes at levels `c1` and `c2` along one normal, the shift that puts it
 /// on the mid-plane and the radius that is half their spacing; `None`
 /// where the axis does not lie between them. Each side is read at the
-/// file's band ([`STEP_SNAP_SIDE`]); a side the band does not read is the
+/// file's band ([`Reading::SnapSide`]); a side the band does not read is the
 /// file's ambiguity, named at `record`.
 fn between_planes(
     at: f64,
@@ -740,8 +725,12 @@ fn between_planes(
     record: u64,
 ) -> Result<Option<(f64, f64)>, StepImportError> {
     let side = |c: f64| {
-        geom_core::k_stats::decide(STEP_SNAP_SIDE, geom_core::Margin::of(at - c), file.band())
-            .map_err(|_| file.refused(record, file.ambiguous(STEP_SNAP_SIDE, at - c)))
+        geom_core::k_stats::decide(
+            Reading::SnapSide,
+            geom_core::Margin::of(at - c),
+            file.band(),
+        )
+        .map_err(|_| file.refused(record, file.ambiguous(Reading::SnapSide, at - c)))
     };
     let (s1, s2) = (side(c1)?, side(c2)?);
     Ok((!s1.is_zero() && !s2.is_zero() && s1 != s2)
@@ -883,7 +872,7 @@ fn carry(
 /// squared as the frame door squares it, and the part of the `seam` it
 /// keeps square to it decided at the least band
 /// ([`RigidMotion::from_aim_and_reference`](geom_core::RigidMotion::from_aim_and_reference), under
-/// [`STEP_SNAP_FRAME`](crate::interpret::STEP_SNAP_FRAME)). It is
+/// [`Frame::Snap`](Frame::Snap)). It is
 /// [`geom::Frame::new`]'s arithmetic step for step, so the bits are the
 /// squared frame's; a seam along the axis is `None`, where the undecided
 /// square would have poisoned the frame.
@@ -896,7 +885,7 @@ fn snapped_frame(
         origin,
         UnitVec3::squared(dir.get()),
         seam,
-        crate::interpret::STEP_SNAP_FRAME,
+        Frame::Snap,
         geom_core::Band::least(),
     )
     .ok()
@@ -963,7 +952,7 @@ mod tests {
                 id,
                 refusal: crate::interpret::Refusal::Ambiguous { reading, .. },
                 ..
-            }) => assert_eq!((id, reading), (7, STEP_SNAP_SIDE)),
+            }) => assert_eq!((id, reading), (7, Reading::SnapSide)),
             other => panic!("a side in the file's band is its ambiguity: {other:?}"),
         }
     }
@@ -1006,7 +995,7 @@ mod tests {
                 id,
                 refusal: crate::interpret::Refusal::Ambiguous { reading, .. },
                 ..
-            }) => assert_eq!((id, reading), (7, STEP_SNAP_PARALLEL)),
+            }) => assert_eq!((id, reading), (7, Reading::SnapParallel)),
             other => panic!("parallel in the band: the file's ambiguity, got {other:?}"),
         }
     }
@@ -1208,7 +1197,7 @@ mod tests {
             }) => {
                 assert_eq!(
                     (id, reading),
-                    (5130, STEP_SNAP_RELATION),
+                    (5130, Reading::SnapRelation),
                     "the later record"
                 );
                 assert!(

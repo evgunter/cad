@@ -57,16 +57,8 @@ use geom_core::{Point3, Vec3};
 use crate::entities::SolidSpec;
 use crate::error::StepImportError;
 use crate::interpret::{FileBand, Read};
+use crate::interpret::Reading;
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
-
-/// Whether two surface records state one locus: the farthest a face on
-/// either lies from the other's surface, read at the file's band.
-pub(crate) const STEP_ONE_RECORD: &str = "step_one_record";
-
-/// Which way two unit vectors point relative to each other, read for
-/// its sign alone: whether two faces on one locus face one way, and
-/// whether a face's facing agrees with a record's normal.
-pub(crate) const STEP_ONE_RECORD_FACING: &str = "step_one_record_facing";
 
 /// The faces of one record that face one way.
 struct Group {
@@ -80,7 +72,7 @@ struct Group {
 /// whose sign the least band cannot read (orthogonal within an ulp) is
 /// not one way.
 fn one_way(a: Vec3<f64>, b: Vec3<f64>) -> bool {
-    geom_core::k_stats::prove(STEP_ONE_RECORD_FACING, geom_core::Margin::of(a.dot(b)))
+    geom_core::k_stats::prove(Reading::OneRecordFacing, geom_core::Margin::of(a.dot(b)))
         .is_ok_and(|sign| sign.is_positive())
 }
 
@@ -157,14 +149,14 @@ pub(crate) fn one_record(
             let Some(gap) = locus_gap(solid, &keep.faces, &group.faces) else {
                 continue;
             };
-            match file.read(STEP_ONE_RECORD, gap) {
+            match file.read(Reading::OneRecord, gap) {
                 Read::Apart => {}
                 Read::Zero => {
                     found = Some((ki, gap));
                     break;
                 }
                 Read::InBand => {
-                    return Err(file.refused(group.record, file.ambiguous(STEP_ONE_RECORD, gap)));
+                    return Err(file.refused(group.record, file.ambiguous(Reading::OneRecord, gap)));
                 }
             }
         }
@@ -248,14 +240,14 @@ fn one_round_record(
             else {
                 continue;
             };
-            match file.read(STEP_ONE_RECORD, gap) {
+            match file.read(Reading::OneRecord, gap) {
                 Read::Apart => {}
                 Read::Zero => {
                     found = Some((keep, gap));
                     break;
                 }
                 Read::InBand => {
-                    return Err(file.refused(*record, file.ambiguous(STEP_ONE_RECORD, gap)));
+                    return Err(file.refused(*record, file.ambiguous(Reading::OneRecord, gap)));
                 }
             }
         }

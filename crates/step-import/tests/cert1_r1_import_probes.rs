@@ -14,6 +14,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
+use step_import::InterpretationReading;
 use step_import::{ImportOptions, StepImport, import_step};
 
 fn fixture(name: &str) -> String {
@@ -78,7 +79,7 @@ fn probe_near_polar_half_cap_twins_certify() {
                     err,
                     step_import::StepImportError::Interpretation {
                         refusal: step_import::InterpretationRefusal::Ambiguous {
-                            reading: "step_edge_on_description",
+                            reading: InterpretationReading::EdgeOnDescription,
                             ..
                         },
                         ..

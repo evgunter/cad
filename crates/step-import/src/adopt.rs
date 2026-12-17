@@ -51,6 +51,7 @@ use topo::{Body, FaceKey, HalfEdgeKey, LoopKey};
 use crate::assemble::Assembled;
 use crate::build::{Description, Shell, Side};
 use crate::error::{AdoptionAttempt, AdoptionCandidate, StepImportError};
+use crate::interpret::Frame;
 use geom_core::Tol;
 
 /// Runs phases B and C for one assembled solid (module docs), and
@@ -615,7 +616,7 @@ fn line_frame(origin: Point3<f64>, dir: geom_core::Vec3<f64>) -> Option<Affine3<
         origin,
         dir,
         candidate,
-        crate::interpret::STEP_RIM_LINE_FRAME,
+        Frame::RimLine,
         geom_core::Band::least(),
     )
     .ok()
