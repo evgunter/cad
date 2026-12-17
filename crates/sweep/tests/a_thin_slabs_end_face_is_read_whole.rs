@@ -31,9 +31,7 @@
 use geom_core::{Band, Interval, Point2, Point3, Real as _, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::{Extrusion, extrude};
-use topo::clearance::{
-    Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
-};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
 use topo::{AtRestBody, FinishedBody as _, Reflection};
 
 /// The pair budget the embedding question is asked at: the cavity door's
