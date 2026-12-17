@@ -1,0 +1,22 @@
+name: probe
+
+# judge-7354-moves: a one-off dump of boss_union's body at an old commit.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: probe (boss_union dump)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - name: dump
+        run: cargo test -p editor-core --test all probe7354 -- --nocapture --test-threads=1
