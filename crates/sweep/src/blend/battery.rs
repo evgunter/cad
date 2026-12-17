@@ -139,6 +139,12 @@ use super::{
 /// the constructor and the division come with it, and
 /// `scripts/gates/no-extra-real-bounds.sh` forbids naming `Real`
 /// again beside another bound.
+// sole-bounds: selection — asks whether the SCALAR brackets anything, by dividing one by three and
+// comparing the ends: wide at an enclosure scalar, a point at `f64`. The answer is a property of
+// the TYPE — identical for every value, so locally constant in the strongest possible sense
+// (DL5(b)) — and it selects which `MarginDiag` arm a payload speaks, never what a predicate
+// decided. It is arithmetic rather than a trial classification precisely so that a payload
+// constructor writes no K-telemetry sample
 fn holds_enclosures<T: Bounds>() -> Spelling {
     let third = T::from_f64(1.0) / T::from_f64(3.0);
     if third.lo() < third.hi() {
@@ -170,6 +176,9 @@ enum Spelling {
 /// `Bounds`' delegation rule (a)); which VARIANT carries it is not
 /// read off the bracket at all but asked of the scalar, by
 /// [`holds_enclosures`].
+// sole-bounds: payload — the one bracket read behind every blend refusal payload: both ends into a
+// `MarginDiag` and stop, so a refusal reports the enclosure its scalar held rather than one
+// endpoint of it. Nothing downstream branches on it
 pub(crate) fn measured<T: Bounds>(value: T) -> MarginDiag {
     let (lo, hi) = (value.lo(), value.hi());
     if lo.is_nan() || hi.is_nan() {
@@ -191,6 +200,9 @@ pub(crate) fn measured<T: Bounds>(value: T) -> MarginDiag {
 /// unreachable behind a definite `Sign` (the classifier escalates
 /// poison instead of deciding it), and a payload that cannot be
 /// printed is worse than one that prints an impossibility.
+// sole-bounds: payload — the edge-blend battery's margin-payload constructor. It reads no bracket
+// itself — the reading is `measured`'s below — and exists to bind that reading to the predicate,
+// band and sign the decision already carried
 pub(crate) fn classified<T: Bounds>(
     decision: BlendDecision,
     margin: T,
@@ -330,6 +342,9 @@ pub(crate) struct NotRegulated<T> {
     why: Unregulated<T>,
 }
 
+// sole-bounds: payload — a link predicate 3 did not regulate, told as the request's refusal:
+// `refusal` reads the lower bracket of a radius already decided into the refusal's `radius` field,
+// and stops
 impl<T: Bounds> NotRegulated<T> {
     /// **The request's refusal**: [`spine_regularity`]'s on the spine,
     /// a kernel defect for a band handed the other constructor. Reads
