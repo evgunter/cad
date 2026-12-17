@@ -3390,7 +3390,18 @@ enum Stuck {
 
 impl Stuck {
     fn at(v: VertexKey) -> Self {
-        if TRACE_ON.with(|t| t.get()) { eprintln!("CCT  Stuck::at {v:?} from {}", std::backtrace::Backtrace::force_capture().to_string().lines().filter(|l| l.contains("injective.rs")).take(6).collect::<Vec<_>>().join(" | ")); }
+        if TRACE_ON.with(|t| t.get()) {
+            eprintln!(
+                "CCT  Stuck::at {v:?} from {}",
+                std::backtrace::Backtrace::force_capture()
+                    .to_string()
+                    .lines()
+                    .filter(|l| l.contains("injective.rs"))
+                    .take(6)
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            );
+        }
         Self::Vertices(vec![v])
     }
 
@@ -19399,7 +19410,14 @@ fn departure(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     let got = first_order(x, y, near, band, two, faces);
-    if let Outcome::Refuse(r) = &got && [x, y].iter().any(|p| cc_traced(p.face)) { eprintln!("CCT REFUSE {r:?} x={:?} u={:?} v={:?} y={:?} u={:?} v={:?}", x.face, x.u, x.v, y.face, y.u, y.v); }
+    if let Outcome::Refuse(r) = &got
+        && [x, y].iter().any(|p| cc_traced(p.face))
+    {
+        eprintln!(
+            "CCT REFUSE {r:?} x={:?} u={:?} v={:?} y={:?} u={:?} v={:?}",
+            x.face, x.u, x.v, y.face, y.u, y.v
+        );
+    }
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }
@@ -19467,10 +19485,41 @@ fn first_order(
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let deep0 = [x, y].iter().any(|p| cc_traced(p.face));
-    if deep0 { for p in [x,y] { eprintln!("CCT face {:?} sense={:?} ties={:?} edges:", p.face, p.boundary.sense, p.boundary.facts.as_ref().map(|f| f.ties.iter().map(|(v,t)| (*v, t.len())).collect::<Vec<_>>())); for e in &p.boundary.edges { eprintln!("CCT    {:?} ends={:?} arc={}", e.key, e.ends, e.arc.as_ref().map_or("none".to_string(), |(c, r)| format!("{} {:?}", match c { Curve3::Line{..}=>"line", Curve3::Circle{..}=>"circle", _=>"other"}, r))); } } }
+    if deep0 {
+        for p in [x, y] {
+            eprintln!(
+                "CCT face {:?} sense={:?} ties={:?} edges:",
+                p.face,
+                p.boundary.sense,
+                p.boundary.facts.as_ref().map(|f| f
+                    .ties
+                    .iter()
+                    .map(|(v, t)| (*v, t.len()))
+                    .collect::<Vec<_>>())
+            );
+            for e in &p.boundary.edges {
+                eprintln!(
+                    "CCT    {:?} ends={:?} arc={}",
+                    e.key,
+                    e.ends,
+                    e.arc.as_ref().map_or("none".to_string(), |(c, r)| format!(
+                        "{} {:?}",
+                        match c {
+                            Curve3::Line { .. } => "line",
+                            Curve3::Circle { .. } => "circle",
+                            _ => "other",
+                        },
+                        r
+                    ))
+                );
+            }
+        }
+    }
     TRACE_ON.with(|t| t.set(deep0));
     let px = present(x, &ex, &near.vertices, band, &sx);
-    if deep0 { eprintln!("CCT -- now y"); }
+    if deep0 {
+        eprintln!("CCT -- now y");
+    }
     let py = present(y, &ey, &near.vertices, band, &sy);
     TRACE_ON.with(|t| t.set(false));
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
@@ -19487,16 +19536,58 @@ fn first_order(
     }
     let deep = [x, y].iter().any(|p| cc_traced(p.face));
     if deep {
-        let kind = |s: &Surface<Interval>| match s { Surface::Plane{..}=>"Plane",Surface::Cylinder{..}=>"Cyl",Surface::Cone{..}=>"Cone",Surface::Sphere{..}=>"Sph",Surface::Torus{..}=>"Tor",_=>"other"};
+        let kind = |s: &Surface<Interval>| match s {
+            Surface::Plane { .. } => "Plane",
+            Surface::Cylinder { .. } => "Cyl",
+            Surface::Cone { .. } => "Cone",
+            Surface::Sphere { .. } => "Sph",
+            Surface::Torus { .. } => "Tor",
+            _ => "other",
+        };
         let desc = |p: &Result<Presentation<'_>, Unpresented>| match p {
-            Ok(pr) => pr.pieces().iter().map(|q| format!("[map={} x={:?} y={:?} zero={:?} corner={}]", match q.map {Map::Chart=>"chart".to_string(), Map::Affine{..}=>"affine".to_string()}, q.x, q.y, q.zero, q.corner)).collect::<Vec<_>>().join(" "),
+            Ok(pr) => pr
+                .pieces()
+                .iter()
+                .map(|q| {
+                    format!(
+                        "[map={} x={:?} y={:?} zero={:?} corner={}]",
+                        match q.map {
+                            Map::Chart => "chart".to_string(),
+                            Map::Affine { .. } => "affine".to_string(),
+                        },
+                        q.x,
+                        q.y,
+                        q.zero,
+                        q.corner
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" "),
             Err(e) => format!("Err({e:?})"),
         };
-        eprintln!("CCT pair {:?}({}) u={:?} v={:?} vs {:?}({}) u={:?} v={:?} near.edges={:?} near.v={:?}", x.face, kind(x.surface), x.u, x.v, y.face, kind(y.surface), y.u, y.v,
-            near.edges.iter().map(|&(i,j)| (x.boundary.edges[i].key, y.boundary.edges[j].key)).collect::<Vec<_>>(), near.vertices);
+        eprintln!(
+            "CCT pair {:?}({}) u={:?} v={:?} vs {:?}({}) u={:?} v={:?} near.edges={:?} near.v={:?}",
+            x.face,
+            kind(x.surface),
+            x.u,
+            x.v,
+            y.face,
+            kind(y.surface),
+            y.u,
+            y.v,
+            near.edges
+                .iter()
+                .map(|&(i, j)| (x.boundary.edges[i].key, y.boundary.edges[j].key))
+                .collect::<Vec<_>>(),
+            near.vertices
+        );
         eprintln!("CCT  px {}", desc(&px));
         eprintln!("CCT  py {}", desc(&py));
-        let cl: Vec<_> = ex.iter().filter_map(|&i| x.boundary.edges.get(i)).map(|e| (e.key, class_of(x, y, e.key))).collect();
+        let cl: Vec<_> = ex
+            .iter()
+            .filter_map(|&i| x.boundary.edges.get(i))
+            .map(|e| (e.key, class_of(x, y, e.key)))
+            .collect();
         eprintln!("CCT  classes {cl:?}");
     }
     // What tier 3 decided on the shared edges the pair is near, and the
@@ -19564,7 +19655,21 @@ fn first_order(
                 })
             };
             let pieces = other.pieces();
-            if deep { for q in &pieces { eprintln!("CCT  carrier of {:?}: {:?}", sep.face, sign_on(&psi, None, q, None, band).map(|r| match r { Departs::Clear(_) => "clear".to_string(), Departs::At(_, rate) => format!("at rate={rate:?} parts={}", parts([rate], &psi, extent, band)) })); } }
+            if deep {
+                for q in &pieces {
+                    eprintln!(
+                        "CCT  carrier of {:?}: {:?}",
+                        sep.face,
+                        sign_on(&psi, None, q, None, band).map(|r| match r {
+                            Departs::Clear(_) => "clear".to_string(),
+                            Departs::At(_, rate) => format!(
+                                "at rate={rate:?} parts={}",
+                                parts([rate], &psi, extent, band)
+                            ),
+                        })
+                    );
+                }
+            }
             let pieces = other.pieces();
             let Some(reads) = each_piece(&pieces, signed) else {
                 continue;
@@ -19608,7 +19713,9 @@ fn first_order(
                         });
                     }
                     Err(Held::Unread) => {
-                        if deep { eprintln!("CCT  exit held unread"); }
+                        if deep {
+                            eprintln!("CCT  exit held unread");
+                        }
                         return Outcome::Refuse(EngineRefusal::Uncertified {
                             a: x.face,
                             b: y.face,
@@ -19658,7 +19765,9 @@ fn first_order(
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
         let Some(v) = lens(x, y, near, band) else {
-            if deep { eprintln!("CCT  exit stuck together no lens {at_x:?} {at_y:?}"); }
+            if deep {
+                eprintln!("CCT  exit stuck together no lens {at_x:?} {at_y:?}");
+            }
             return Outcome::Refuse(EngineRefusal::Uncertified {
                 a: x.face,
                 b: y.face,
@@ -19829,7 +19938,9 @@ fn first_order(
     if let Some(corner) = seamed() {
         return Outcome::Certified { corner };
     }
-    if deep { eprintln!("CCT  exit final split creased={creased} refine={refine:?}"); }
+    if deep {
+        eprintln!("CCT  exit final split creased={creased} refine={refine:?}");
+    }
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
@@ -40648,11 +40759,7 @@ mod presentation_rows {
         };
         assert_eq!(dip(0.7, 0.0), Ok(()), "from the vertex");
         assert_eq!(dip(0.7, 0.5), Ok(()), "half a zero off the vertex");
-        assert_eq!(
-            dip(1.1, 0.0),
-            Err(local_none(line!())),
-            "past the zero"
-        );
+        assert_eq!(dip(1.1, 0.0), Err(local_none(line!())), "past the zero");
         assert_eq!(
             dip(1.1, 0.5),
             Err(local_none(line!())),
@@ -66575,7 +66682,9 @@ mod one_sphere_steps {
 
 #[allow(dead_code)]
 fn local_none(line: u32) -> Unpresented {
-    if TRACE_ON.with(|t| t.get()) { eprintln!("CCT  Local(None) at line {line}"); }
+    if TRACE_ON.with(|t| t.get()) {
+        eprintln!("CCT  Local(None) at line {line}");
+    }
     Unpresented::Local(None)
 }
 
