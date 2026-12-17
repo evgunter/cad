@@ -503,9 +503,18 @@ fn add_decisions(n: u64) {
 /// **How many decisions the innermost open frame has counted so far**:
 /// every classification through the funnel taken under it, those of the
 /// frames nested in it that have closed, and those of the [`detached`]
-/// runs spliced into it. `0` where no frame is open. A walk reads it
-/// before and after its work to price that work in one unit, whatever
-/// the frame keeps (`topo`'s clearance walk, `Budgets::max_decisions`).
+/// runs spliced into it, or dropped unspliced on this thread ([`Detached`]'s
+/// drop). `0` where no frame is open. A walk reads it to price its work
+/// in one unit, whatever the frame keeps (`topo`'s clearance walk,
+/// `Budgets::max_decisions`).
+///
+/// **One count is scheduling-dependent.** A rayon job a worker steals
+/// while it is blocked in a join inside a frame of its own runs on that
+/// worker's stack, so a bracket the job opens and closes there adds its
+/// count to the worker's frame, not to the frame of the thread that
+/// spawned the job. Which frame a stolen job's bracket charges depends
+/// on the schedule. Nothing reads the count on a worker's frame today
+/// (`work/embedgate/a-stolen-jobs-bracket-adds-its-decision-count-to-the-worker-frame-it-runs-under.md`).
 #[must_use]
 pub fn decisions() -> u64 {
     FRAMES.with(|f| f.borrow().last().map_or(0, |top| top.decisions))
@@ -1968,10 +1977,22 @@ fn pop_frame(depth: usize, id: u64) -> (Recorded, u64) {
 pub struct Detached {
     recorded: Recorded,
     /// The decisions the run took ([`decisions`]), added to the frame it
-    /// is spliced into.
+    /// is spliced into, or, where it is dropped unspliced, to the frame
+    /// innermost on the thread that drops it ([`Drop`]).
     decisions: u64,
     #[cfg(feature = "probe")]
     samples: Vec<MarginSample>,
+}
+
+/// **A recording dropped unspliced still charges its work**: its record
+/// goes, and its count is added to the innermost frame of the thread
+/// that drops it, as a splice would have added it. A walk that stops
+/// at its first refusal and drops the rest of its workers' recordings
+/// (`topo::props`'s `run?`) is charged for what they decided.
+impl Drop for Detached {
+    fn drop(&mut self) {
+        add_decisions(core::mem::take(&mut self.decisions));
+    }
 }
 
 impl Detached {
@@ -2063,9 +2084,8 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
 pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
     crate::sym::trial(words, || {
         let (out, recorded) = detached(work);
-        // The record is dropped; the work it took is not: its count goes
-        // where this thread's decisions go.
-        add_decisions(recorded.decisions);
+        // The record is dropped; the work it took is not: its drop adds
+        // its count where this thread's decisions go.
         drop(recorded);
         out
     })
@@ -2194,14 +2214,13 @@ impl Replayable {
 
 /// The one body behind [`splice`] and [`splice_superseded`]: they differ
 /// only in whether the escalation channel travels.
-fn splice_channels(recording: Detached, escalations: bool) {
-    let Detached {
-        mut recorded,
-        decisions,
-        #[cfg(feature = "probe")]
-        samples,
-    } = recording;
-    add_decisions(decisions);
+fn splice_channels(mut recording: Detached, escalations: bool) {
+    let mut recorded = core::mem::take(&mut recording.recorded);
+    #[cfg(feature = "probe")]
+    let samples = core::mem::take(&mut recording.samples);
+    // The recording's own drop adds its count to this thread's innermost
+    // frame, the frame the channels below are taken onto.
+    drop(recording);
     if !escalations {
         recorded.escalations.clear();
     }
@@ -3341,6 +3360,16 @@ mod tests {
             18,
             "a trial's record is dropped, its work counted"
         );
+        let (_, unspliced) = detached(|| {
+            let _ = decide("counted", Margin::of(1.0f64), b);
+        });
+        assert_eq!(
+            decisions(),
+            18,
+            "an unspliced run's count waits for its drop"
+        );
+        drop(unspliced);
+        assert_eq!(decisions(), 19, "and its drop charges it here");
         let record = outer.finish();
         let again = Bracket::open();
         relog(&record);

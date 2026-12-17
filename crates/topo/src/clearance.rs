@@ -2303,7 +2303,11 @@ trait Question<T: Real> {
     /// A level whose every task, at one leaf each, would not fit the pair
     /// budget: none of it is started, and each question counts it by what
     /// it means for that question's answer.
-    fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>);
+    ///
+    /// `stop` is the bound that stopped the walk: the pair budget, where
+    /// the level does not fit it, or the work bound, where the walk has
+    /// spent its decisions before these tasks were started.
+    fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>, stop: CellBudget);
 }
 
 /// One walk's running state, as a [`Question`] reads and extends it.
@@ -2315,13 +2319,22 @@ struct Walk {
     left: usize,
     /// The next level.
     next: Vec<Task>,
-    /// The walk's frame's decision count when the walk began
-    /// ([`geom_core::k_stats::decisions`]): what [`Budgets::max_decisions`]
-    /// is read against.
+    /// The question's frame's decision count the bound is read from
+    /// ([`geom_core::k_stats::decisions`]). The frame is the question's
+    /// own, opened where the question starts ([`Sweep::run`] and
+    /// [`min_separation`] each open one around their whole body), so its
+    /// count from zero is the question's: the roots' seeding and the
+    /// candidates' pruning included, the walk's tasks after them.
     decisions_at_start: u64,
 }
 
 impl Walk {
+    /// Whether the question has counted more decisions than its work
+    /// bound ([`Budgets::max_decisions`]), read on its frame.
+    fn spent_past_bound(&self) -> bool {
+        k_stats::decisions().saturating_sub(self.decisions_at_start) > self.budgets.max_decisions
+    }
+
     /// **Split one cell pair into the `N` children `cut` yields, or
     /// refuse it** naming the bound that stopped it: the depth floor,
     /// where `cut`'s cell is at it ([`at_floor`], at this walk's
@@ -2348,13 +2361,13 @@ impl Walk {
             _ if committed + N > self.budgets.max_cell_pairs => CellBudget::Pairs {
                 max_cell_pairs: self.budgets.max_cell_pairs,
             },
-            _ if k_stats::decisions().saturating_sub(self.decisions_at_start)
-                > self.budgets.max_decisions =>
-            {
-                CellBudget::Decisions {
-                    max_decisions: self.budgets.max_decisions,
-                }
-            }
+            // Both bounds past at one split names the pair budget, read
+            // first, whichever was crossed first: either refusal is the
+            // walk's budget, and the walk's task admission names the work
+            // bound alone once it is past.
+            _ if self.spent_past_bound() => CellBudget::Decisions {
+                max_decisions: self.budgets.max_decisions,
+            },
             Ok(children) => {
                 self.next.extend(children.map(|pair| Task { pair, ..task }));
                 self.receipt.splits += N - 1;
@@ -2388,7 +2401,10 @@ fn walk<T: Real, Q: Question<T>>(
         receipt,
         left: 0,
         next: Vec::new(),
-        decisions_at_start: k_stats::decisions(),
+        // The question's frame opened with the question: its count is
+        // read from zero, so what was decided before the walk began is
+        // charged to it too.
+        decisions_at_start: 0,
     };
     let mut deepest = 0;
     while !frontier.is_empty() {
@@ -2397,11 +2413,28 @@ fn walk<T: Real, Q: Question<T>>(
         // is started.
         let r = &w.receipt;
         if r.discharged + r.violated + r.refused + frontier.len() > budgets.max_cell_pairs {
-            q.overflow(&mut w.receipt, frontier);
+            let stop = CellBudget::Pairs {
+                max_cell_pairs: budgets.max_cell_pairs,
+            };
+            q.overflow(&mut w.receipt, frontier, stop);
             break;
         }
         let mut tasks = frontier.into_iter();
         while let Some(task) = tasks.next() {
+            // The work bound at each task's admission: past it, this task
+            // and every task still held (the rest of this level and the
+            // next) are refused naming it, none started.
+            if w.spent_past_bound() {
+                let held: Vec<Task> = core::iter::once(task)
+                    .chain(tasks)
+                    .chain(core::mem::take(&mut w.next))
+                    .collect();
+                let stop = CellBudget::Decisions {
+                    max_decisions: budgets.max_decisions,
+                };
+                q.overflow(&mut w.receipt, held, stop);
+                return (w.receipt, deepest);
+            }
             w.left = tasks.len();
             let (Some(x), Some(y)) = (wa.get(task.i), wb.get(task.j)) else {
                 // Unreachable: the frontier was built from these very
@@ -3268,16 +3301,10 @@ where
     /// open for refuses ([`CellBudget::Pairs`]), naming the first of
     /// them, and none is counted refused, which would say it was tried.
     /// The walk ends here whatever the question's policy.
-    fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>) {
+    fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>, stop: CellBudget) {
         let refusal = |task: &Task| {
             let (a, b) = self.faces.of_task(task);
-            EngineRefusal::Budget {
-                stop: CellBudget::Pairs {
-                    max_cell_pairs: self.sweep.budgets.max_cell_pairs,
-                },
-                a,
-                b,
-            }
+            EngineRefusal::Budget { stop, a, b }
         };
         let below = frontier.iter().find(|t| t.open.below).map(refusal);
         let above = frontier.iter().find(|t| t.open.above).map(refusal);
@@ -4220,7 +4247,10 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
     /// of "honest at any budget". Not refused for the budget: this door
     /// refuses nothing for one. A pair whose separation is [`poisoned`]
     /// is refused as [`Self::pair`] refuses it.
-    fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>) {
+    fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>, _stop: CellBudget) {
+        // The minimum's bracket is honest at any width, so a walk the work
+        // bound stops reads its floor off the cells it holds, as one the
+        // pair budget stops does.
         for task in frontier {
             let sep = separation(&task.pair.a.enc, &task.pair.b.enc);
             if poisoned(sep) {
@@ -10401,7 +10431,12 @@ mod trv_rows {
             );
             let mut q = start(&wa, &wb);
             let mut receipt = CellReceipt::default();
-            <Bracket as Question<Interval>>::overflow(&mut q, &mut receipt, vec![task(ca, cb)]);
+            <Bracket as Question<Interval>>::overflow(
+                &mut q,
+                &mut receipt,
+                vec![task(ca, cb)],
+                crate::clearance::CellBudget::Pairs { max_cell_pairs: 0 },
+            );
             assert_eq!(
                 is_poison(&q.poison),
                 refuse,
@@ -12087,12 +12122,13 @@ mod seated_windows {
     /// patch of the row above, its near brick at azimuth 5.85: with no
     /// decisions to spend, the first split refuses
     /// [`CellBudget::Decisions`], and the walk takes no more than that one
-    /// level's work. The far brick at 7.3, cleared at the root with no
-    /// split, still holds: the bound is read at a split's admission, as
-    /// the pair budget is, so a walk that splits nothing never meets it.
+    /// level's work. The far brick at 7.3 still holds: its one root task
+    /// is admitted before the walk has spent a decision, and is decided
+    /// clear with no split. The bound is read as a task or a split is
+    /// admitted, never in the middle of one.
     /// Red if the bound is read nowhere (the near brick refuses on some
-    /// other ground, or answers), or before a leaf is decided (the far
-    /// brick refuses).
+    /// other ground, or answers), or within a task (the far brick
+    /// refuses).
     #[test]
     fn a_walk_past_its_work_bound_refuses_the_split_naming_the_bound() {
         use crate::clearance::{CellBudget, DEFAULT_MAX_DECISIONS, EngineRefusal};
