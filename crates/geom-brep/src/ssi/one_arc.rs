@@ -2243,6 +2243,38 @@ mod tests {
         );
     }
 
+    /// **A box beside a node's cube links to it only through a boundary
+    /// solution the cube holds** ([`ChainEnd::Node`]). The planes `y = ½x`
+    /// and `z = 0` meet in a line through the origin; the box
+    /// `[0.05, 1] × [0, 0.3] × [−0.1, 0.1]` holds one piece of it, entering
+    /// at `x = 0.05`. The cube `[−0.1, 0.1]³` about the origin holds that
+    /// entry, so a chain from the cube, its other end on the locus, is
+    /// one arc, either way round; a box clear of the line's entry holds
+    /// none, and the chain refuses unlinked. Red under the link to a
+    /// node's cube taken without a solution it holds.
+    #[test]
+    fn a_box_beside_a_nodes_cube_links_only_through_a_solution_it_holds() {
+        let n = Vec3::new(-0.5, 1.0, 0.0);
+        let p1 = plane(Point3::new(0.0, 0.0, 0.0), n / n.norm());
+        let p2 = plane(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let b = bx((0.05, 1.0), (0.0, 0.3), (-0.1, 0.1));
+        let cube = bx((-0.1, 0.1), (-0.1, 0.1), (-0.1, 0.1));
+        let away = bx((-0.1, 0.1), (0.1, 0.3), (-0.1, 0.1));
+        let end = ChainEnd::At(bx((0.5, 0.5), (0.25, 0.25), (0.0, 0.0)), 0);
+        assert_eq!(
+            one_arc_r3(&p1, &p2, (&[cube, b], None), [ChainEnd::Node, end], 1e-9),
+            Ok(())
+        );
+        assert_eq!(
+            one_arc_r3(&p1, &p2, (&[b, cube], None), [end, ChainEnd::Node], 1e-9),
+            Ok(())
+        );
+        assert_eq!(
+            one_arc_r3(&p1, &p2, (&[away, b], None), [ChainEnd::Node, end], 1e-9),
+            Err(Shortfall::Unlinked)
+        );
+    }
+
     /// **A side within the band holds the side's piece only where its
     /// cover is within ε.** `z = 10⁻³x + h(y)` with `h` zero at both ends
     /// of the side `u = 0` and up to `3·10⁻⁴` below between: no piece of

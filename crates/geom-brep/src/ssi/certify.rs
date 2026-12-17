@@ -7017,3 +7017,85 @@ mod limb_one_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod node_cube_rows {
+    use geom_core::{Bounds as _, Interval, Vec3};
+
+    use super::{Box3, Link, NodeCubes};
+
+    fn bx(x: (f64, f64), y: (f64, f64)) -> Box3 {
+        Box3 {
+            x: Interval::from_bounds(x.0, x.1),
+            y: Interval::from_bounds(y.0, y.1),
+            z: Interval::from_bounds(0.0, 0.0),
+        }
+    }
+
+    /// **A node's cube absorbs the links beside it only where it holds
+    /// their padded boxes** (`NodeCubes::close`): of three ordinary links
+    /// after the start's cube of half-width 1 about the origin, the one
+    /// whose padded box it holds goes, its span the cube's; the one whose
+    /// raw box it holds but whose padded box reaches past its face stays,
+    /// padded; and so does the one outside. The cube's own box is the
+    /// node's, whole. Red under absorption read off the raw box (the
+    /// second link would go, the carrier's tube about it unread), or off
+    /// a link past the first that the cube does not hold.
+    #[test]
+    fn a_nodes_cube_absorbs_only_the_links_whose_padded_box_it_holds() {
+        let link = |raw: Box3, span: (f64, f64)| Link::<f64> {
+            raw,
+            e: Vec3::new(1.0, 1.0, 0.0),
+            span,
+            base: 0,
+        };
+        let origin = bx((0.0, 0.0), (0.0, 0.0));
+        let cubes = NodeCubes {
+            at: [Some((origin, 1.0)), None],
+        };
+        let first = [
+            link(bx((0.0, 0.3), (0.0, 0.3)), (0.0, 0.1)),
+            link(bx((0.3, 0.4), (0.3, 0.4)), (0.1, 0.2)),
+            link(bx((0.95, 0.99), (0.95, 0.99)), (0.2, 0.3)),
+            link(bx((1.2, 1.3), (1.2, 1.3)), (0.3, 0.4)),
+        ];
+        let cube = cubes.cube(0).unwrap();
+        let padded = |l: &Link<f64>| l.raw.pad(cubes.pad(l.raw, 10.0));
+        assert!(
+            padded(&first[1]).contained_in(cube)
+                && first[2].raw.contained_in(cube)
+                && !padded(&first[2]).contained_in(cube),
+            "FIXTURE: the second link's padded box in the cube, the third's raw box only"
+        );
+        let cover = cubes.close(&first, first[1..].to_vec(), (None, None), 10.0);
+        let spans: Vec<(f64, f64)> = cover.links.iter().map(|l| l.span).collect();
+        assert_eq!(spans, [(0.0, 0.2), (0.2, 0.3), (0.3, 0.4)]);
+        assert_eq!(cover.padded.len(), cover.links.len());
+        let same = |a: Box3, b: Box3| {
+            [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
+                .iter()
+                .all(|(i, j)| i.lo() == j.lo() && i.hi() == j.hi())
+        };
+        assert!(same(cover.links[0].raw, cube) && same(cover.padded[0], cube));
+        assert!(same(cover.padded[1], padded(&first[2])));
+    }
+
+    /// **The pad narrows toward the node in proportion to the distance**
+    /// (`NodeCubes::pad`): a box twice as far from the node is padded
+    /// twice as wide, at the ℝ³ share of the chart's, and never past the
+    /// rung. Red under a pad read off the cube's width, not the box's
+    /// distance from the node.
+    #[test]
+    fn the_pad_beside_a_node_is_its_share_of_the_distance() {
+        let cubes = NodeCubes {
+            at: [None, Some((bx((0.0, 0.0), (0.0, 0.0)), 1.0))],
+        };
+        let near = cubes.pad(bx((3.0, 4.0), (0.0, 0.0)), 10.0);
+        let far = cubes.pad(bx((6.0, 8.0), (0.0, 0.0)), 10.0);
+        let share = super::NODE_PAD_SHARE_R3 * super::NODE_PAD_SHARE;
+        assert!((near - 3.0 * share).abs() < 1e-15, "{near}");
+        assert!((far - 2.0 * near).abs() < 1e-15, "{far}");
+        assert_eq!(cubes.pad(bx((6.0, 8.0), (0.0, 0.0)), 0.01), 0.01);
+    }
+}

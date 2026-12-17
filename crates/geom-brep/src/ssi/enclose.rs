@@ -5438,6 +5438,51 @@ pub(super) mod tests {
     /// degrades, which neither a laundering nor a uniformly-refusing
     /// implementation can satisfy.
     #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+    /// **The apex claims its cube only as a node, the cube's one
+    /// tangency** ([`apex_alone`]). A cone of half-angle 0.5 at the
+    /// origin about `z`: the plane `x = 0` through the apex, steeper than
+    /// the cone, cuts it in two rulings, a node (claimed, over a cube
+    /// small and large); the plane `z = 0` square to the axis meets it at
+    /// the apex alone, a touch (refused); the plane through the apex
+    /// tangent along a ruling holds the critical gradient on the cube, a
+    /// tangency at every point of that ruling (refused); and the sphere
+    /// through the apex whose normal there is square to the axis is a
+    /// node over a cube small against it (claimed), its gradient turning
+    /// past the critical cone over one as wide as it (refused). Each
+    /// refused row is red under the claim's sign read the other way, or
+    /// read at the apex's gradient alone.
+    #[test]
+    fn the_apex_claims_its_cube_only_as_the_nodes_one_tangency() {
+        let alpha: f64 = 0.5;
+        let k = cone([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], alpha);
+        let cube = |h: f64| {
+            let i = Interval::from_bounds(-h, h);
+            Box3 { x: i, y: i, z: i }
+        };
+        let o = [0.0, 0.0, 0.0];
+        let steep = plane(o, [1.0, 0.0, 0.0]);
+        assert!(apex_alone(&k, &steep, cube(1e-6)));
+        assert!(apex_alone(&k, &steep, cube(10.0)));
+        assert!(!apex_alone(&k, &plane(o, [0.0, 0.0, 1.0]), cube(1e-6)));
+        let tangent = plane(o, [alpha.cos(), 0.0, -alpha.sin()]);
+        assert!(!apex_alone(&k, &tangent, cube(1e-6)));
+        let near_tangent = plane(o, [alpha.cos(), 0.0, -alpha.sin() * 0.999]);
+        assert!(
+            apex_alone(&k, &near_tangent, cube(1e-6)),
+            "FIXTURE: a plane past the critical cone"
+        );
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 1.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        assert!(apex_alone(&k, &ball, cube(1e-6)));
+        assert!(!apex_alone(&k, &ball, cube(1.0)));
+    }
+
     mod decoration_seam {
         use geom_core::{Bounds, CertifiedEnclosure, Interval, Real};
 
