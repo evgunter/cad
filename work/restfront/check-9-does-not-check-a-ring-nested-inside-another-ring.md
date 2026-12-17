@@ -2,12 +2,13 @@
 id: check-9-does-not-check-a-ring-nested-inside-another-ring
 kind: issue
 title: tier 3 accepts a face whose ring lies inside another ring of the same face: check 9 nests each ring against the outer loop only
-status: review
+status: closed
 opened: 2026-09-25
 priority: P1
 cost: M
 pr: 9509
 branch: restfront/check-9-ring-inside-ring
+closed: 2026-12-17
 ---
 
 
@@ -99,3 +100,7 @@ removed sliver now goes with it
 so it is no witness. Residue, stated at check 9's banner: a
 lone-vertex ring is in no pair (`ring_pairs`), so it is read against
 no other ring by either half.
+
+## Closed
+
+PR 9509 (2026-12-17, worked by a cross-program sitting while RESTFRONT is `ready`). Check 9 reads every ring pair of a planar face that its contact arms clear, in both directions, and refuses `RingInsideRing` (or `RingPairNestingUndecided` when neither reading is definite); a lone-vertex ring is read as its point. Rows: `validate::tests::check_9_refuses_a_ring_inside_another_ring`, `check_9_reads_a_lone_vertex_ring_against_the_other_rings`, `check_9_reads_a_whole_turn_disc_ring_against_another_ring`. Residue stated at check 9's banner: crossings along ellipse, spiric and NURBS edges with no vertex inside (`check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges`), and a whole-turn circle ring, whose loop the walk refuses (`work/inside/a-whole-turn-circle-cap-refuses-corrupt-loop-over-a-box-where-f64-answers.md`). Review: single FULL review, mergeable with folds; all folds taken in the fix pass.
