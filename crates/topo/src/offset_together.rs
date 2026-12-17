@@ -182,6 +182,8 @@ impl<T: Real> MovedPlane<T> {
 /// clone that replaces `body` only on success.
 // pcurve-posture: Transfers — re-charts and re-describes through `set_face_surfaces_describing`, on
 // that entry's terms
+// tier1: survives — a pipeline of asserting operators: runs `offset_planes_together_staged`, whose
+// asserting door works on a staging clone that `join_edges` finishes before it is adopted
 pub fn offset_planes_together<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],

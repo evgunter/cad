@@ -2,10 +2,11 @@
 id: the-r3-march-ends-no-branch-at-a-cone-node
 kind: issue
 title: The ℝ³ march ends no branch at a node, so a cone pair's arcs at its apex node or a crossing tangency are classified and not carried
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: H
+branch: sectcone/r3-node-exit
 ---
 
 

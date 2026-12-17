@@ -439,6 +439,8 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     ///
     /// [`AssembleError`].
     // pcurve-posture: Transfers — an arrival grafted into a `⊔`'s aggregate — see `graft_placed`
+    // tier1: survives — sugar over an asserting operator: calls `graft_placed` on the aggregate it
+    // holds — same body, same assertion; the records it carries beside are no part of the body
     pub fn graft_finished(
         &mut self,
         arrival: &T::Finished,
@@ -459,6 +461,8 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     ///
     /// [`AssembleError`].
     // pcurve-posture: Transfers — an arrival grafted into a `⊔`'s aggregate — see `graft_placed`
+    // tier1: survives — sugar over an asserting operator: calls `graft_placed` on the aggregate it
+    // holds — same body, same assertion; the records it carries beside are no part of the body
     pub fn graft_leaf(
         &mut self,
         arrival: &T::Leaf,

@@ -100,6 +100,8 @@ use crate::entity::SolidKey;
 /// As [`graft_disjoint_all`].
 // pcurve-posture: Transfers — the graft, through `boolean::combine` — see
 // `graft_disjoint_all_keyed`
+// tier1: survives — sugar over an asserting operator: checks the source holds one solid, then calls
+// `graft_disjoint_all` — same body, same assertion
 pub fn graft_disjoint<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     src: &Body<T>,
@@ -163,6 +165,8 @@ pub fn graft_disjoint<T: geom_brep::ScalarLanes>(
 /// `dst` only once it has succeeded in full, so a caller keeps the
 /// destination it had and no refusal leaves a body tier-1-invalid.
 // pcurve-posture: Transfers — the graft — see `graft_disjoint_all_keyed`
+// tier1: survives — sugar over an asserting operator: returns `graft_disjoint_all_keyed`'s solids —
+// same body, same assertion
 pub fn graft_disjoint_all<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     src: &Body<T>,
