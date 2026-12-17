@@ -3026,16 +3026,16 @@ pub enum UnreadTie {
     /// end to another: the edge is read as one with the other, and is
     /// not cut.
     VertexTiedEdge,
-    /// A decided point meeting of two edge interiors where either edge is
+    /// A point meeting of two edge interiors where either edge is
     /// no line between two planar faces: the question cuts only such an
     /// edge's rim at the point.
     EdgePointOffPlanes,
-    /// A decided point meeting of two edge interiors the census's reading
+    /// A point meeting of two edge interiors the census's reading
     /// finds more than once, or cannot show is its only meeting (a curved
     /// pair whose walk does not settle): no one point to name. A kernel
     /// limit of the reading, not a stale decision.
     EdgeMeetingNotOne,
-    /// A decided point meeting of two line edges where either is tied end
+    /// A point meeting of two line edges where either is tied end
     /// to end, along a span or as a slit: the edge is read as pieces of a
     /// class, and is not cut at the point.
     EdgeMeetingOnTiedEdge,
@@ -3101,13 +3101,13 @@ impl UnreadTie {
             Self::VertexCurvedFace => "a vertex on a curved face",
             Self::VertexTiedEdge => "a vertex on an edge tied end to end to another",
             Self::EdgePointOffPlanes => {
-                "a decided point meeting of two edges where an edge is no line between planar faces"
+                "a point meeting of two edges where an edge is no line between planar faces"
             }
             Self::EdgeMeetingNotOne => {
-                "a decided point meeting of two edges the census does not read at exactly one point"
+                "a point meeting of two edges the census does not read at exactly one point"
             }
             Self::EdgeMeetingOnTiedEdge => {
-                "a decided point meeting of two edges where an edge is already tied to another"
+                "a point meeting of two edges where an edge is already tied to another"
             }
             Self::EdgeSpan => {
                 "two edges along part of one line whose records name more than two ends of it"

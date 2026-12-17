@@ -961,10 +961,10 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    census reads an edge lying in a face of its own solid.
    Two line edges between planar faces that a record ties at one point
    inside both are one shared vertex there, though no vertex is: the
-   point is named by the record, backed as every record is (D1 (ii): a
-   decision of its own operation, or a record of an input it carries
-   in), never by where the gate finds it, and the gate checks the
-   meeting by reading it again. The gate reads the point and each edge's parameter
+   record names the tie, backed as every record is (D1 (ii): a decision
+   of its own operation, or a record of an input it carries in), and
+   the gate's own reading of the two edges places it, so a record
+   whose edges no longer meet names no tie. The gate reads the point and each edge's parameter
    there as the census reads the two meeting; each edge's rim is cut at
    its parameter on each of its faces, both cuts under one name the
    question mints, and each face of either edge keeps its run from the

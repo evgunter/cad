@@ -1094,8 +1094,8 @@ mod kind_rows {
         ));
         let read = self_ties(&twisted, &carried, false, band);
         assert!(
-            read.unread.is_empty() && read.ties.meetings.len() == 1,
-            "a carried crossing is a meeting tie: {read:?}"
+            read.unread.is_empty() && read.ties.meetings.len() == 1 && !read.sides.is_empty(),
+            "a carried crossing is a meeting tie, its sides read as the decided one's: {read:?}"
         );
         let held = self_ties(
             &body,

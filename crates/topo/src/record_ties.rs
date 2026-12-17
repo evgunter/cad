@@ -2810,17 +2810,34 @@ fn two_edges_tied_at_a_decided_crossing_are_one_vertex_there_and_only_there() {
 /// each edge's parameter there, nothing refused and its sides read one
 /// material; the part moved off the cube's edge, the record and its
 /// decision kept, the census finds no meeting and the record refuses
-/// `EdgeMeetingUnread`: the decision is stale.
+/// `EdgeMeetingUnread`: the decision is stale. A record carried in from an
+/// input (`Backing::Carried`) is read alike: the same tie, and refused
+/// alike where it is stale.
 #[test]
 fn a_decided_crossing_is_read_at_its_point_and_a_stale_one_refuses() {
-    let read = |lift: f64| {
+    let read_with = |lift: f64, carried: bool| {
         let (body, [a, b]) = crossing_parts(lift, &[]);
-        let records = decided(&[(crate::Cell::Edge(a), crate::Cell::Edge(b))]);
+        let records: crate::ContactRecords = if carried {
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+            std::iter::once(crate::Cited::new(
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+                crate::Contact::of(crate::Cell::Edge(a), crate::Cell::Edge(b))
+                    .expect("two cells apart"),
+                crate::Cites::one(crate::Backing::Carried {
+                    input: 0,
+                    record: 0,
+                }),
+            ))
+            .collect()
+        } else {
+            decided(&[(crate::Cell::Edge(a), crate::Cell::Edge(b))])
+        };
         (
             crate::census::self_ties(&body, &records, false, band()),
             [a, b],
         )
     };
+    let read = |lift: f64| read_with(lift, false);
     let (crossing, edges) = read(0.0);
     assert!(
         crossing.unread.is_empty() && crossing.sides.is_empty(),
@@ -2836,11 +2853,18 @@ fn a_decided_crossing_is_read_at_its_point_and_a_stale_one_refuses() {
         (m.at - Point3::new(0.5, 0.0, 0.0)).norm() < 1e-12,
         "at the crossing: {m:?}"
     );
-    let (stale, _) = read(-0.1);
-    assert_eq!(
-        stale.unread.first().map(|&(_, _, kind)| kind),
-        Some(crate::UnreadTie::EdgeMeetingUnread),
-        "a decision the edges no longer meet at: {stale:?}"
+    for carried in [false, true] {
+        let (stale, _) = read_with(-0.1, carried);
+        assert_eq!(
+            stale.unread.first().map(|&(_, _, kind)| kind),
+            Some(crate::UnreadTie::EdgeMeetingUnread),
+            "a record the edges no longer meet at (carried: {carried}): {stale:?}"
+        );
+    }
+    let (carried, _) = read_with(0.0, true);
+    assert!(
+        carried.unread.is_empty() && carried.sides.is_empty() && carried.ties.meetings.len() == 1,
+        "a carried crossing is the same tie: {carried:?}"
     );
 }
 
