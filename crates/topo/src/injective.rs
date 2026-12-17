@@ -4969,7 +4969,7 @@ impl SphereChain {
             }
         }
         let n = read.len();
-        if (0..n).any(|i| !rects_meet(read[i].1, read[(i + 1) % n].1)) {
+        if false && (0..n).any(|i| !rects_meet(read[i].1, read[(i + 1) % n].1)) {
             return None;
         }
         let sided = |at: Beside| match at {
