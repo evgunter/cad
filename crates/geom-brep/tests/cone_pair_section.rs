@@ -2475,3 +2475,72 @@ probe_mutants! {
     mut11_settle_floor_4_apex, mut11_settle_floor_4_crit: 11;
     mut21_settle_floor_4096_apex, mut21_settle_floor_4096_crit: 21;
 }
+
+fn probe_narrow(level: u32) {
+    geom_brep::PROBE_MUT.store(level, core::sync::atomic::Ordering::Relaxed);
+    let mut rows = Vec::new();
+    for (an, axis) in [
+        ("111", Vec3::new(1.0, 1.0, 1.0)),
+        ("122", Vec3::new(1.0, 2.0, 2.0)),
+    ] {
+        let axis = axis.normalize();
+        let side = axis.orthonormal_basis().0;
+        let third = axis.cross(side);
+        let apex = Point3::origin();
+        for alpha in [0.15, 0.2, 0.3, 0.4, 0.5, 0.6] {
+            let cone = cone_about(apex, axis, alpha);
+            rows.push(probe_outcome(
+                &format!("mut{level} {an} a={alpha} ball R.5 square"),
+                &cone,
+                &sphere(apex + side * 0.5, 0.5),
+            ));
+            rows.push(probe_outcome(
+                &format!("mut{level} {an} a={alpha} wall R.5 square"),
+                &cone,
+                &cylinder(apex + side * 0.5, third, 0.5),
+            ));
+        }
+    }
+    panic!("\nPROBE eps={:e}\n{}\n", band().zero(), rows.join("\n"));
+}
+
+#[test]
+fn probe_narrow_level0() {
+    probe_narrow(0);
+}
+#[test]
+fn probe_narrow_level1() {
+    probe_narrow(31);
+}
+#[test]
+fn probe_narrow_level2() {
+    probe_narrow(32);
+}
+#[test]
+fn probe_narrow_level3() {
+    probe_narrow(33);
+}
+
+#[test]
+fn probe_crit() {
+    let mut rows = Vec::new();
+    for (an, axis) in [
+        ("z", Vec3::new(0.0, 0.0, 1.0)),
+        ("111", Vec3::new(1.0, 1.0, 1.0)),
+    ] {
+        let axis = axis.normalize();
+        let side = axis.orthonormal_basis().0;
+        let cone = cone_about(Point3::origin(), axis, FRAC_PI_4);
+        for s in [0.6, 0.69, 0.70, 0.705, 0.7065, 0.70705] {
+            let n = side * (1.0 - s * s).sqrt() + axis * s;
+            for r in [0.5, 2.0] {
+                rows.push(probe_outcome(
+                    &format!("crit {an} n.a={s} ball R{r}"),
+                    &cone,
+                    &sphere(Point3::origin() + n * r, r),
+                ));
+            }
+        }
+    }
+    panic!("\nPROBE eps={:e}\n{}\n", band().zero(), rows.join("\n"));
+}
