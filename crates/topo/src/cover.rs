@@ -118,9 +118,9 @@ impl core::fmt::Display for FaceUncovered {
         }
         for unknown in &self.boundary {
             match unknown {
-                BoundaryUnknown::Edge(ek, why) => write!(f, " and its edge {ek:?}: {why}")?,
+                BoundaryUnknown::Edge(ek, why) => write!(f, " and its edge {ek}: {why}")?,
                 BoundaryUnknown::Vertex(v) => {
-                    write!(f, " and its lone vertex {v:?} is not a finite point")?;
+                    write!(f, " and its lone vertex {v} is not a finite point")?;
                 }
             }
         }
@@ -785,6 +785,19 @@ pub enum BoundaryReachUnread {
     Uncertified,
     /// The face's boundary holds no edge.
     NoEdge,
+}
+
+impl core::fmt::Display for BoundaryReachUnread {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::StaleFace => "the face does not resolve",
+            Self::LoneVertex => "a loop of the face is a lone vertex",
+            Self::Uncertified => {
+                "a boundary edge is construction scaffolding, with no certified curve"
+            }
+            Self::NoEdge => "the face's boundary holds no edge",
+        })
+    }
 }
 
 /// **How far `face` reaches from `at` along `axis`**: bounds `(lo, hi)`
