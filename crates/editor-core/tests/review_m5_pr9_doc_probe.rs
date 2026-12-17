@@ -258,35 +258,38 @@ fn tangent_intersection_edges_survive_save_load_at_rest() {
     );
 }
 
-fn probe7354_dump_at<T: topo::AtRestPolicy + geom_core::Decide>(lane: &str) {
-    let (doc, union) = boss_union_doc();
-    let ev = evaluate::<T>(
-        &doc,
-        None,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    );
-    let body = union_body(&ev, union);
-    for (k, c) in body.curves() {
-        println!("PROBE7354 {lane} CURVE {k:?} {c:?}");
-    }
-    for (k, p) in body.vertex_points() {
-        println!("PROBE7354 {lane} VERT {k:?} {p:?}");
-    }
-    for (k, _) in body.faces() {
-        println!("PROBE7354 {lane} FACE {k:?} {:?}", body.face_surface(k));
-    }
-    for (k, e) in body.edges() {
-        println!(
-            "PROBE7354 {lane} EDGE {k:?} {e:?} {:?}",
-            body.edge_vertices(k)
+macro_rules! probe7354_dump_at {
+    ($t:ty, $lane:literal) => {{
+        let (doc, union) = boss_union_doc();
+        let ev = evaluate::<$t>(
+            &doc,
+            None,
+            &CancelToken::new(),
+            &EvalOptions::default(),
+            Tol::witness(),
         );
-    }
+        let body = union_body(&ev, union);
+        for (k, c) in body.curves() {
+            println!("PROBE7354 {} CURVE {k:?} {c:?}", $lane);
+        }
+        for (k, p) in body.vertex_points() {
+            println!("PROBE7354 {} VERT {k:?} {p:?}", $lane);
+        }
+        for (k, _) in body.faces() {
+            println!("PROBE7354 {} FACE {k:?} {:?}", $lane, body.face_surface(k));
+        }
+        for (k, e) in body.edges() {
+            println!(
+                "PROBE7354 {} EDGE {k:?} {e:?} {:?}",
+                $lane,
+                body.edge_vertices(k)
+            );
+        }
+    }};
 }
 
 #[test]
 fn probe7354_dump() {
-    probe7354_dump_at::<f64>("f64");
-    probe7354_dump_at::<geom_core::Interval>("interval");
+    probe7354_dump_at!(f64, "f64");
+    probe7354_dump_at!(geom_core::Interval, "interval");
 }
