@@ -198,9 +198,7 @@ fn a_pinned_corners_wall_refuses_at_its_collapsed_side_at_f64() {
 /// Pinned red at every ε: turned about a generic axis, the pinned
 /// corner's two-face pair at the pole refuses `Uncertified` on the
 /// departure arm before the walk reaches the wall's self-pair
-/// (`work/green/main-red-a-pinned-corners-wall-at-interval-refuses-on-the-departure-arm-not-at-its-collapsed-chart.md`,
-/// its fix on
-/// `work/embedsmooth/the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it.md`).
+/// (`work/embedsmooth/the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it.md`).
 #[test]
 fn a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval() {
     test_utils::pinned_red::row(

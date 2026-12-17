@@ -1034,9 +1034,7 @@ fn a_thin_lemon_drawn_as_two_arcs_meshes_closed_and_wound() {
 ///
 /// Pinned red at ε 1e-12: the lune's spindle edge refuses limb 2 of its
 /// rung-3 certificate
-/// (`work/green/main-red-a-thin-lemons-lune-refuses-at-1e-12-after-poly-torus.md`,
-/// its fix on
-/// `work/conic/the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus.md`).
+/// (`work/conic/the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus.md`).
 #[test]
 fn a_thin_lemons_lune_and_half_take_no_row() {
     test_utils::pinned_red::row(
