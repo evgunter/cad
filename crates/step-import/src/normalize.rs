@@ -88,8 +88,8 @@ use geom::Surface;
 
 use crate::entities::{EdgeSpec, EdgeUse, LoopSpec, SolidSpec};
 use crate::error::StepImportError;
-use crate::interpret::{FileBand, Read};
 use crate::interpret::Reading;
+use crate::interpret::{FileBand, Read};
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
 
 mod singularity;

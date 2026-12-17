@@ -50,8 +50,8 @@
 use geom::Surface;
 use geom_core::predicate::Band;
 
-use crate::interpret::{FileBand, Read};
 use crate::interpret::Reading;
+use crate::interpret::{FileBand, Read};
 use geom_core::{Point2, Point3};
 
 /// Why an outerness inference could not answer (module docs). Carries

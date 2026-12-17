@@ -47,8 +47,8 @@ use geom_core::{Margin, Point3, Sign, Tol, Vec3};
 
 use crate::entities::{EdgeSpec, FaceSpec, SolidSpec, SurfaceRecord};
 use crate::error::{BuiltEntity, StepImportError};
-use crate::interpret::{FileBand, Read};
 use crate::interpret::Reading;
+use crate::interpret::{FileBand, Read};
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
 
 /// One of an edge's two uses: the forward use's face (`Plus`, the

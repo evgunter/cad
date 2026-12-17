@@ -641,9 +641,6 @@ impl SnapRelation {
     }
 }
 
-
-
-
 /// Where a file put a chart singularity that is not a vertex of the
 /// face holding it ([`NormalizationKind::ChartSingularityVertex`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

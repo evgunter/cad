@@ -56,8 +56,8 @@ use geom_core::{Point3, Vec3};
 
 use crate::entities::SolidSpec;
 use crate::error::StepImportError;
-use crate::interpret::{FileBand, Read};
 use crate::interpret::Reading;
+use crate::interpret::{FileBand, Read};
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
 
 /// The faces of one record that face one way.
