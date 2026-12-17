@@ -2,7 +2,7 @@
 id: the-question-cuts-no-circle-rim-on-a-curved-face-at-a-tied-point
 kind: issue
 title: The question cuts a rim at a tied point only where it is a line between planar faces, so a decided point meeting on a circle rim, on a plane or a cylinder face, refuses (EdgePointOffPlanes)
-status: open
+status: dispatched
 opened: 2026-12-15
 priority: P1
 cost: H
@@ -22,6 +22,51 @@ The two landing-census bodies need more:
 - `face_face_touch::a_cut_reads_the_records_its_tools_solids_hold`.
 
 Their meeting is the line `31v3` and the half circle `42v1`, tangent at (0, 2, 0.6). `42v1` bounds the rod's cylinder wall (`13v5`/`16v5`) as well as the bridge's planar floor. So with HELDRECORDS' carry fix and the crossing unit, they refuse `EdgePointOffPlanes`. Both are valid on main.
+
+## Spec
+
+Branch `embedgate/circle-cut`, off the gate after the crossing unit (PR 9545). It is one unit and one PR, for both widenings.
+
+**The rule.** The question cuts an edge's rim at a tied point wherever it can read each piece on each of the edge's faces. Today that means:
+- the edge is a line or a circle;
+- each face of the edge is a plane or a cylinder;
+- on a cylinder, the rim is one of its coordinate lines (a ruling, or a circle about its axis), so each piece is a coordinate line too.
+
+One predicate states it (`census::ties::cuttable`, replacing `line_between_planes` for the cut). Tier 3′ and the question both read it, as `planar` is read by both today.
+
+**Tier 3′.** A vertex tied inside an edge (`VertexEdge`) and a decided point meeting of two edges (`EdgeEdge`) are ties where each edge is cuttable. `VertexEdgeOffPlanes` and `EdgePointOffPlanes` then refuse only outside the rule. Spans and slits stay lines between planar faces: they pair pieces along one line, which this unit does not widen.
+
+**The cut** (`clearance::PointTies::cuts`).
+- A meeting's cut is at the edge's own parameter, the reading's, already. It needs no line: the cut sits at the carrier's point there (`Curve3::eval`).
+- A vertex resting inside the edge is cut at its foot on the carrier: the line's projection, or the circle's angle. It is certified strictly inside the span, as now.
+
+**The pieces on a cylinder** (`boundary_of`).
+- A plane reads a piece off its carrier and span alone, as today; a circle's piece is an arc over its sub-span (`arc_cover`).
+- A cylinder face reads each piece by the whole edge's row restricted to the piece's span:
+  - the row is on the edge's own parameter (`Lift::read`), so a piece is the same row over `[t_a, t_b]` (`row_at_interval`);
+  - its two chart ends are the row evaluated at the cut parameters, or the whole edge's joint reading at an end of the edge;
+  - its coordinate line is the whole edge's (`iso_of`), never full;
+  - its sense is the half-edge's, as for the whole rim.
+
+**What builds.** With the crossing unit, two kinds of tie now build:
+- a decided crossing or tangent meeting whose edges bound cylinders, such as a line tangent to a drum's rim circle at a point;
+- a vertex resting on a circle rim.
+
+The two `face_face_touch` bodies' line–arc touch ties; each then refuses at its next blocker (the edge–face point, `FaceFace`).
+
+**Pins.**
+- A drum and a wedge whose edge is tangent to the drum's top rim circle at a point inside both, one solid, asked of the question with the meeting kept. Tied: `Embedded`. Untied: `Crosses`. A block through the drum's wall elsewhere: `Crosses`.
+- A part's corner resting inside the drum's rim circle: tied `Embedded`, untied `Crosses`. `kind_rows`' drum row, which refused `VertexEdgeOffPlanes`, now ties.
+- A cut piece's chart ends on the cylinder equal the row's values at the cut parameters.
+- An edge on a cone, or a circle on a face that is neither plane nor cylinder, still refuses typed.
+
+**Mutants:**
+- the cylinder pieces read with the whole edge's ends;
+- the iso marked full;
+- `cuttable` admitting any curve;
+- the VE foot taken on the chord.
+
+**Census.** The ci profile, the named groups with the slow set, `face_face_touch` and the sweep reds, the kinds that move (expected: `VertexEdgeOffPlanes` and `EdgePointOffPlanes` falling), and no test moving from built to refused.
 
 ## Next
 
