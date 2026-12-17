@@ -5,7 +5,7 @@ title: A sliver triangle's cell at its tip holds its third edge at every depth a
 status: open
 opened: 2026-12-17
 priority: P3
-cost: S
+cost: M
 ---
 
 
