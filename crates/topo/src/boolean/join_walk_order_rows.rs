@@ -23,7 +23,8 @@
 //! Each set is read twice: on the conic, then with every site moved
 //! within the band off it, across it in the section plane and to
 //! alternate sides, so neighbours sit up to two band widths apart across
-//! the conic.
+//! the conic. On a torus's two circles a partner on the other circle is
+//! never ranked: it never faces the germ.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -431,6 +432,109 @@ fn a_concentric_circle_on_a_torus_walks_one_order_in_both_lanes() {
             &conic,
             &ts,
         );
+    }
+}
+
+/// A plane `cut(centre, axis, side)` builds against the torus of
+/// [`torus_cut`]: its origin and normal.
+type Cut = fn(Point3<f64>, Vec3<f64>, Vec3<f64>) -> (Point3<f64>, Vec3<f64>);
+
+/// **A partner on a torus's other circle never faces the germ** (plane ×
+/// torus, the meridian and the concentric pose, each of two circles): from
+/// a germ on circle `k`, a partner on the other circle, its branch the
+/// component its own site reads (as a germ's branch is minted), is
+/// `Apart` leaving either way, while the same two directions on the germ's
+/// own circle face. A partner whose branch names the germ's circle while
+/// its site lies on the other is a desync, never a facing. The sites lie
+/// on the conic and moved within the band off it. A cross-circle partner
+/// that faces, or a mislabelled one read as either facing or apart: red.
+#[test]
+fn a_partner_on_a_torus_other_circle_never_faces() {
+    let cuts: [(&str, Cut); 2] = [
+        ("meridian", |centre, axis, side| (centre, axis.cross(side))),
+        ("concentric", |centre, axis, _| (centre + axis * 0.2, axis)),
+    ];
+    let pillow = crate::fixtures::pillow(Tol::witness());
+    for (pose, cut) in cuts {
+        let (plane, torus, region) = torus_cut(cut);
+        let (section, _) = carried_of(&plane, &torus, region, 2, 0);
+        let circle = |k: usize| section.components()[k].carrier.clone();
+        for k in 0..2 {
+            let (own, other) = (circle(k), circle(1 - k));
+            for off in [0.0, 0.9] {
+                let table = SectionTable::default();
+                let mut halves = slotmap::SlotMap::<HalfEdgeKey, ()>::with_key();
+                let mut germ = |dir, branch| HalfGerm {
+                    he: halves.insert(()),
+                    a_face: pillow.face_a,
+                    b_face: pillow.face_b,
+                    a_locus: Locus::InFace(pillow.face_a),
+                    b_locus: Locus::InFace(pillow.face_b),
+                    dir,
+                    branch: SectionPick::Component(branch),
+                };
+                let moved = |conic: &Curve3<f64>, t: f64| {
+                    let (p, ahead) = at(conic, t, 1.0);
+                    let across = frame(conic).dir.get().cross(ahead).normalize();
+                    (p + across * (off * band().zero()), ahead)
+                };
+                let branch_of = |p| match section.site(p, band()) {
+                    Ok(geom_brep::SiteReading::OnArc(foot)) => foot.component,
+                    other => panic!("{pose} {k}: a site off every node, got {other:?}"),
+                };
+                let (g, dir) = moved(&own, 0.4);
+                assert_eq!(
+                    branch_of(g),
+                    k,
+                    "{pose} {k}: the germ's site is on its circle"
+                );
+                let from = germ(dir, k);
+                let bodies = (&table, &pillow.body, &pillow.body);
+                for t in [0.4, 1.9, 3.5, 5.2] {
+                    let at = format!("{pose}, germ on circle {k}, partner at {t}, off {off}");
+                    let (p, ahead) = moved(&other, t);
+                    assert_eq!(
+                        branch_of(p),
+                        1 - k,
+                        "{at}: the partner's site is on the other circle"
+                    );
+                    for sense in [1.0, -1.0] {
+                        let to = germ(ahead * sense, 1 - k);
+                        let faced = along_facing(bodies, &section, (&from, g), (&to, p), band());
+                        assert!(
+                            matches!(faced, Ok(Faced::Apart)),
+                            "{at}, sense {sense:+}: across the circles they never face, got {}",
+                            match &faced {
+                                Ok(Faced::Along(_)) => "Along".to_string(),
+                                Ok(_) => "another facing".to_string(),
+                                Err(e) => format!("{e:?}"),
+                            }
+                        );
+                        let mislabelled = germ(ahead * sense, k);
+                        let faced =
+                            along_facing(bodies, &section, (&from, g), (&mislabelled, p), band());
+                        assert!(
+                            matches!(faced, Err(BooleanError::JoinDesync { .. })),
+                            "{at}, sense {sense:+}: a partner's branch on the germ's circle with \
+                             its site on the other is a desync, got {}",
+                            match &faced {
+                                Ok(_) => "a facing verdict".to_string(),
+                                Err(e) => format!("{e:?}"),
+                            }
+                        );
+                    }
+                    let (q, ahead) = moved(&own, t + 1.0);
+                    let faces = [1.0, -1.0].into_iter().any(|sense| {
+                        let to = germ(ahead * sense, k);
+                        matches!(
+                            along_facing(bodies, &section, (&from, g), (&to, q), band()),
+                            Ok(Faced::Along(_))
+                        )
+                    });
+                    assert!(faces, "{at}: on the germ's own circle one direction faces");
+                }
+            }
+        }
     }
 }
 

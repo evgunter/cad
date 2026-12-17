@@ -3238,11 +3238,9 @@ pub enum PlaneTorusSection<T: Real> {
     /// Axis-normal plane at `|h| = r`: the tangency circle of radius
     /// `R` — **classification data, not a constructible edge** (the
     /// `TangentLine`/`TangentPoint` lineage, C7: the transversality
-    /// margin dies along the whole locus). No production consumer of
-    /// this arm exists yet (tests only); when one arrives, the
-    /// pattern is the sphere-pair join dispatch's — match the
-    /// tangency variant and refuse typed (`topo::boolean/join.rs`'s
-    /// "is not a locus" refusal).
+    /// margin dies along the whole locus). The section value lists it
+    /// as the tangency's locus ([`crate::ClassCarrier::Tangent`], under
+    /// `pt_cap_gap`), which no section carries.
     TangentCircle(Curve3<T>),
     /// Axis-normal plane at `|h| > r`: no intersection.
     Empty,

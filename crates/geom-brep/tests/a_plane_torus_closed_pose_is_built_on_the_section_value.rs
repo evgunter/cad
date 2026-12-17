@@ -44,10 +44,11 @@ enum Listed {
 /// the meridian circles (the plane `y = 0`), the concentric circles
 /// (`z = 0.2`), the spiric ovals (`x = 0.7`, short of the inner equator
 /// `R − r = 1.5`), the tangent circle (`z = r`) and the miss (`z = 0.9`).
-/// Each whole loop winds about the torus and not the plane, in the order
-/// asked; the tangent circle stands under `pt_cap_gap`'s tangency and no
-/// other pose decides one. A closed pose that reads elsewhere, lists
-/// another count or carrier, or claims a winding on the plane: red.
+/// Each whole loop, and the tangent circle (a parallel of the tube's top),
+/// winds about the torus and not the plane, in the order asked; the
+/// tangent circle stands under `pt_cap_gap`'s tangency and no other pose
+/// decides one. A closed pose that reads elsewhere, lists another count
+/// or carrier, or claims a winding on the plane or none: red.
 #[test]
 fn every_closed_pose_lists_the_closed_forms_curves() {
     let b = band();
@@ -112,8 +113,11 @@ fn every_closed_pose_lists_the_closed_forms_curves() {
                 ),
                 Listed::Tangent => assert!(
                     components.len() == 1
+                        && components[0].shape == ComponentShape::Loop
+                        && components[0].winds == winds
                         && matches!(components[0].carrier, ClassCarrier::Tangent(_)),
-                    "{what}, plane first {plane_first}: the tangent circle, got {carriers:?}"
+                    "{what}, plane first {plane_first}: the tangent circle, one loop winding \
+                     {winds:?}, got {components:?}"
                 ),
                 Listed::Empty => assert!(
                     components.is_empty(),
@@ -132,11 +136,12 @@ fn every_closed_pose_lists_the_closed_forms_curves() {
 
 /// **A closed pose is carried with no lane, and a site reads its foot on
 /// the one curve it lies on**: on each of the two whole poses' curves (the
-/// meridian, concentric and spiric rows above), a point of the curve reads
-/// `OnArc` on that component, its foot the point's own parameter, and the
-/// component seated there spans a whole turn from it. A carry that asks
-/// for a lane, a site read on the other curve or on none, or a foot off
-/// the point: red.
+/// meridian, concentric and spiric rows above), in both member orders, a
+/// point of the curve at three parameters across its span reads `OnArc`
+/// on that component, its foot the point's own parameter modulo the
+/// turn, and the component seated there spans a whole turn from it. A
+/// carry that asks for a lane, a site read on the other curve or on
+/// none, or a foot off the point: red.
 #[test]
 fn a_closed_pose_carries_with_no_lane_and_seats_at_a_site() {
     let b = band();
@@ -153,42 +158,58 @@ fn a_closed_pose_carries_with_no_lane_and_seats_at_a_site() {
         ),
     ];
     for (what, cut) in rows {
-        let Ok(SectionRead::Built(section)) =
-            geom_brep::pair_section(&cut, &torus, None, None::<NoLane>, b)
-        else {
-            panic!("{what}: the value builds");
-        };
-        let carried = section
-            .carry(None::<NoLane>, b)
-            .unwrap_or_else(|e| panic!("{what}: carried with no lane, got {e:?}"));
-        assert_eq!(
-            carried.components().len(),
-            2,
-            "{what}: two components carried"
-        );
-        for (k, component) in carried.components().iter().enumerate() {
-            let (lo, hi) = component.span;
-            let t = lo + 0.3 * (hi - lo);
-            let p = component.carrier.eval(t);
-            let foot = match carried.site(p, b) {
-                Ok(SiteReading::OnArc(foot)) => foot,
-                other => panic!("{what}: the site on component {k} reads on it, got {other:?}"),
+        for plane_first in [true, false] {
+            let (a, c) = if plane_first {
+                (&cut, &torus)
+            } else {
+                (&torus, &cut)
             };
-            assert_eq!(foot.component, k, "{what}: the site's component");
-            assert!(
-                (foot.t - t).abs() < 1e-9,
-                "{what}, component {k}: the foot {} at the point's parameter {t}",
-                foot.t
+            let what = format!("{what}, plane first {plane_first}");
+            let Ok(SectionRead::Built(section)) =
+                geom_brep::pair_section(a, c, None, None::<NoLane>, b)
+            else {
+                panic!("{what}: the value builds");
+            };
+            let carried = section
+                .carry(None::<NoLane>, b)
+                .unwrap_or_else(|e| panic!("{what}: carried with no lane, got {e:?}"));
+            assert_eq!(
+                carried.components().len(),
+                2,
+                "{what}: two components carried"
             );
-            let seated = section
-                .seat(component, foot.t)
-                .unwrap_or_else(|e| panic!("{what}, component {k}: seated, got {e:?}"));
-            assert!(
-                (seated.span.0 - foot.t).abs() < 1e-12
-                    && ((seated.span.1 - seated.span.0) - (hi - lo)).abs() < 1e-12,
-                "{what}, component {k}: seated a whole turn from the foot, got {:?}",
-                seated.span
-            );
+            for (k, component) in carried.components().iter().enumerate() {
+                let (lo, hi) = component.span;
+                for at in [0.05, 0.3, 0.7] {
+                    let t = lo + at * (hi - lo);
+                    let p = component.carrier.eval(t);
+                    let foot = match carried.site(p, b) {
+                        Ok(SiteReading::OnArc(foot)) => foot,
+                        other => panic!(
+                            "{what}: the site at {at} of component {k} reads on it, got {other:?}"
+                        ),
+                    };
+                    assert_eq!(foot.component, k, "{what}: the site's component at {at}");
+                    let turn = hi - lo;
+                    let apart = (foot.t - t).rem_euclid(turn);
+                    assert!(
+                        apart.min(turn - apart) < 1e-9,
+                        "{what}, component {k}: the foot {} at the point's parameter {t}, \
+                         modulo the turn",
+                        foot.t
+                    );
+                    let seated = section
+                        .seat(component, foot.t)
+                        .unwrap_or_else(|e| panic!("{what}, component {k}: seated, got {e:?}"));
+                    assert!(
+                        (seated.span.0 - foot.t).abs() < 1e-12
+                            && ((seated.span.1 - seated.span.0) - (hi - lo)).abs() < 1e-12,
+                        "{what}, component {k}: seated a whole turn from the foot at {at}, \
+                         got {:?}",
+                        seated.span
+                    );
+                }
+            }
         }
     }
 }

@@ -27,10 +27,10 @@ The row runs only on the nightly's 1e-12 loop, and no open row names
 this stop. `the-torus-square-lever-row-reads-one-tilt-one-order` names
 the row for its tilt and order, not for this refusal.
 
-**Held:** PR 9507 pins the row red at every ε, for the move that
-issue `the-plane-torus-square-read-at-the-band-edge-stops-at-the-sections-coincidence`
-names. At 1e-12 the pin also names these two lines, so the pin goes
-red when they change.
+**Held:** PR 9507 splits the lever off its centre into its own row,
+`sweep::all section_end_poses::the_torus_square_lever_off_its_centre_builds_at_its_volumes`,
+pinned red at 1e-12 on these two lines alone. The row reads only the
+lever's ∪ and ∩ at `h = 0.2`, so the pin goes red when either changes.
 
 Not looked into. The tilted face's section is the spiric quartic,
 marched (`Spline` carrier). The ring the edge `15v1` sits on is

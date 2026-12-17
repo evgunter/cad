@@ -17,7 +17,9 @@ carried lane. This is the torus counterpart of the cylinder rows that
 PR 7354 moved
 (`conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section`).
 
-**The row.** `sweep::all section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds`.
+**The row.** `sweep::all section_end_poses::a_torus_section_read_square_off_its_centre_refuses_as_the_inputs`
+(split out of `a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds`
+in the PR's fix pass, so the pin covers these six reads alone).
 The ring torus `R = 2`, `r = 0.5` about `y` meets a block whose face
 `y = h` is turned `ε/(R + r)` about `z`. Off the torus's centre
 (`h = 0.2`), the row used to refuse at the join as
@@ -44,7 +46,11 @@ Measured on hosted CI: base `7a535d6ba` passes at all three ε (run
 50005371475).
 
 **Held:** the row runs under `test_utils::pinned_red::row` at every ε,
-naming the six lines with their margins.
+naming the six lines with their margins. It reads nothing else, so a
+seventh line or a changed one turns the pin red. The halves that hold
+(`h = 0`, the face moved square, the lever) run unpinned in
+`a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds`
+and `the_torus_square_lever_off_its_centre_builds_at_its_volumes`.
 
 **The question** is the same one the 7354 row asks of the cylinder.
 When a face is read square at the band edge, should the carried lane

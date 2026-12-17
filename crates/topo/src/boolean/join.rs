@@ -2748,11 +2748,11 @@ fn germ_loops<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// The germ pair's section loops: the loops of the section the germ
-/// line lies on, each with the centre and axis it turns about, or `None`
-/// when that locus is STRAIGHT — a straight edge the germ runs along, a
+/// The germ pair's section loop: the loop of the section the germ line
+/// lies on, with the centre and axis it turns about, or `None` when that
+/// locus is STRAIGHT — a straight edge the germ runs along, a
 /// plane×plane pair, and the straight pairs [`pair_section_frame_at`]
-/// proves. [`germ_section_frame`] picks the germ's own loop.
+/// proves. [`germ_section_frame`] checks the germ's branch against it.
 ///
 /// A germ along an edge of either solid lies on that edge, and its
 /// frame is the edge's own ([`along_edge_conic`]), refused
@@ -3791,7 +3791,7 @@ pub(super) fn cylinder_read<T: crate::props::AtRestPolicy>(
 /// edge of one solid where its mint named a component of the pair's
 /// section ([`germ_branch`], which read the pair the same way); one along
 /// an edge of both solids never.
-fn germ_rides_carried<T: crate::props::AtRestPolicy>(
+pub(super) fn germ_rides_carried<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
@@ -4278,8 +4278,9 @@ fn along_facing<T: crate::props::AtRestPolicy>(
 /// — so the arc-aware test asks whether the two germs bound ONE
 /// rotational traversal of the section conic: do their
 /// [`rotational_sense`]s differ ([`Turn::facing`])? A radial germ is a loud desync there,
-/// never a silent non-match. Two germs on different loops of the
-/// section never face: each loop is its own traversal.
+/// never a silent non-match. A conic frame is one loop
+/// ([`SectionLoop`]): a section of several rides the carried lane
+/// ([`along_facing`]).
 fn facing<T: Decide>(
     loops: Option<&SectionLoop<T>>,
     g1: &HalfGerm<T>,
