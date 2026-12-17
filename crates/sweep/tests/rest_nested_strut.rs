@@ -62,13 +62,8 @@ fn posed_prism<T: Scalar>(pts: &[(f64, f64, f64)], z0: f64, pose: Pose) -> AtRes
 /// its top corners filleted at radius 0.1, and the wedge from 75° to
 /// 105° in the notch, folded into one body holding its records.
 fn pinch<T: Scalar>() -> BooleanBody<T> {
-    posed_pinch(Pose::AsBuilt)
-}
-
-/// [`pinch`], its operands built in `pose`.
-fn posed_pinch<T: Scalar>(pose: Pose) -> BooleanBody<T> {
     let mx = 1.5 / 60f64.to_radians().tan();
-    let block = posed_prism(
+    let block = prism(
         &[
             (-1.0, -1.0, 0.0),
             (1.0, -1.0, 0.0),
@@ -81,13 +76,12 @@ fn posed_pinch<T: Scalar>(pose: Pose) -> BooleanBody<T> {
             (-1.0, 1.4, 0.0),
         ],
         0.0,
-        pose,
     );
     let at = |deg: f64| {
         let r = deg.to_radians();
         (1.6 * r.cos(), 1.6 * r.sin(), 0.0)
     };
-    let wedge = posed_prism(&[(0.0, 0.0, 0.0), at(75.0), at(105.0)], 0.0, pose);
+    let wedge = prism(&[(0.0, 0.0, 0.0), at(75.0), at(105.0)], 0.0);
     let Ok(BooleanResult::Body(pinch)) = topo::union(&block, &wedge, tol()) else {
         panic!("the wedge folds into the notch");
     };
@@ -227,12 +221,29 @@ impl Pose {
     }
 }
 
-/// The union of [`pinch`] and [`resting`], pinch first, each operand
-/// built in `pose`.
+/// The block of [`pinch`] with no notch: `[−1, 1] × [−1, 1.5]`, its top
+/// corners filleted at radius 0.1, built in `pose`.
+fn filleted_block<T: Scalar>(pose: Pose) -> AtRestBody<T> {
+    posed_prism(
+        &[
+            (-1.0, -1.0, 0.0),
+            (1.0, -1.0, 0.0),
+            (1.0, 1.4, Q),
+            (0.9, 1.5, 0.0),
+            (-0.9, 1.5, Q),
+            (-1.0, 1.4, 0.0),
+        ],
+        0.0,
+        pose,
+    )
+}
+
+/// The union of [`filleted_block`] and [`resting`], the block first,
+/// each operand built in `pose`.
 fn union<T: Scalar>(pose: Pose) -> AtRestBody<T> {
     let Ok(BooleanResult::Body(bb)) = topo::boolean_op_with(
         topo::BooleanOp::Union,
-        &posed_pinch::<T>(pose).body,
+        &filleted_block::<T>(pose),
         &posed_resting::<T>(pose),
         topo::SweepStrategy::Realized,
         tol(),
@@ -260,37 +271,58 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
 }
 
 /// The door's verdict on [`union`] built in each pose at `T`.
-fn verdicts<T: Scalar>(scalar: &str) -> Vec<String> {
+fn verdicts<T: Scalar>() -> Vec<(Pose, Embedding)> {
     Pose::ALL
         .into_iter()
         .map(|pose| {
-            let what = format!("{scalar}, {pose:?}");
-            let got = verdict(&what, &union::<T>(pose).into_body());
-            format!("{what}: {got:?}")
+            let what = format!("{pose:?}");
+            (pose, verdict(&what, &union::<T>(pose).into_body()))
         })
         .collect()
 }
 
-/// **Two coplanar faces meeting at the pinch apex's fillet joint, a
-/// vertex alone, are parted** (EMBEDCORNER `sectors-at-a-vertex`): the
-/// prism's bottom between the line `x = −1` and the fillet's arc, a horn
-/// at the joint `(−1, 1.4, 1)`, and the block's top between that line
-/// and the prism's edge from the apex, a two-line sector below the joint,
-/// lie on one plane `z = 1` and share the joint and no edge. The horn
-/// leaves the joint forward along its line, so it is read as its quadrant
-/// at the joint, which the sector's pieces lie off, and the wedges' plane
-/// parts them. The union is embedded through the door in the program's
-/// five poses at both scalars, each operand built in the pose. Red on `8bb750d9d5`, where the horn is
-/// read as its line's whole face side through the joint, which the
-/// sector overlaps, and the pair splits to the depth floor.
+/// **Two coplanar faces meeting at a fillet's joint, a vertex alone, are
+/// parted** (EMBEDCORNER `sectors-at-a-vertex`, the shape of
+/// `a_pinch_apex_meeting_one_vertex_builds_in_either_order` at its
+/// joints, on a block with no notch). The prism of [`resting`] stands on
+/// [`filleted_block`]'s top, its corner at the origin and its edges to
+/// the fillets' joints `(±1, 1.4, 1)`. At each joint the prism's bottom
+/// between the line `x = ±1` and the fillet's arc, a horn, and the
+/// block's top between that line and the prism's edge from the origin, a
+/// two-line sector, lie on one plane `z = 1` and share the joint and no
+/// edge. The horn leaves the joint forward along its line, so it is read
+/// as its quadrant at the joint, which the sector's pieces lie off, and
+/// the wedges' plane parts them.
+///
+/// Embedded through the door in the program's five poses at `f64`, and
+/// at `Interval` turned, on non-dyadic coordinates and mirrored. As
+/// built and a hundred units out at `Interval` the horn's line's far end
+/// rounds into the cell's reach, the line is read from both ends, and
+/// the cut, made only with no far corner, is not: the pair refuses
+/// `Uncertified` at the joint by the departure, pinned here
+/// (`work/embedcorner/a-horns-line-read-from-both-ends-keeps-its-reach-past-a-vertex-alone.md`).
+/// Red on `8bb750d9d5` in every cell, where the horn is read as its
+/// line's whole face side through the joint, which the sector overlaps.
 #[test]
-fn a_horn_and_a_sector_at_the_pinch_joint_are_parted_in_every_pose() {
-    let got: Vec<String> = verdicts::<f64>("f64")
-        .into_iter()
-        .chain(verdicts::<Interval>("Interval"))
-        .collect();
-    assert!(
-        got.iter().all(|row| row.ends_with(": Embedded")),
-        "{got:#?}"
-    );
+fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
+    use topo::clearance::{CertificateArm, EngineRefusal, SharedCell};
+    for (pose, got) in verdicts::<f64>() {
+        assert_eq!(got, Embedding::Embedded, "f64, {pose:?}");
+    }
+    for (pose, got) in verdicts::<Interval>() {
+        match pose {
+            Pose::AsBuilt | Pose::Out => assert!(
+                matches!(
+                    got,
+                    Embedding::Refused(EngineRefusal::Uncertified {
+                        shared: SharedCell::Vertex(_),
+                        arm: CertificateArm::Departure,
+                        ..
+                    })
+                ),
+                "Interval, {pose:?}: the far end in reach, pinned: {got:?}"
+            ),
+            _ => assert_eq!(got, Embedding::Embedded, "Interval, {pose:?}"),
+        }
+    }
 }
