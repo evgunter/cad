@@ -19403,6 +19403,7 @@ fn opens_within_band(
         [(x, y), (y, x)]
             .into_iter()
             .find_map(|(p, q)| opens_at_vertex(p, q, v, &at_v, lever, band))
+            .map(|edge| (v, edge))
     })
 }
 
