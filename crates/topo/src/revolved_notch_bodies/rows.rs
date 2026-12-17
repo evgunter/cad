@@ -531,7 +531,11 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
         // The 0.3 band is asked as built alone: its asks are the price
         // the doc records.
         let poses = if which == 1 { 1 } else { usize::MAX };
-        for (pose, (what, body, faces)) in every_pose_unfinished(bands).into_iter().take(poses).enumerate() {
+        for (pose, (what, body, faces)) in every_pose_unfinished(bands)
+            .into_iter()
+            .take(poses)
+            .enumerate()
+        {
             let (pair, whole) = match which {
                 0 => (
                     Reads::Crosses(["P", "T"]),
