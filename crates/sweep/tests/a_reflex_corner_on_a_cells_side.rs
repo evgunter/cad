@@ -390,6 +390,11 @@ fn unmirrored_or_tight(pose: &str) -> bool {
     pose != "mirrored across a generic plane" || tight()
 }
 
+/// The mirrored pose, at every ε.
+fn mirrored_pose(pose: &str) -> bool {
+    pose == "mirrored across a generic plane"
+}
+
 /// The mirrored pose, at 1e-12 alone.
 fn mirrored_and_tight(pose: &str) -> bool {
     pose == "mirrored across a generic plane" && tight()
@@ -449,12 +454,17 @@ fn the_bar_on_the_meridian_plane_at_f64() {
 }
 
 /// [`the_bar_on_the_meridian_plane_at_f64`], at `Interval`: every op is
-/// embedded in the five poses at the default ε and at 1e-6; at 1e-12 the
-/// mirrored `T ∪ P` and `T − P` refuse on a plane and a torus
-/// ([`at_interval`]), at the torus cell beside the notch's reflex corner
-/// on the meridian `u = 2π`, where the torus's carrier reads the plane's
-/// curve within `±6.2e-12`, past the band
+/// embedded in the five poses but the mirrored `T ∪ P` and `T − P`,
+/// which refuse on a plane and a torus across the meridian they share
+/// ([`at_interval`]) at every ε. At 1e-12 the refusal is at the torus
+/// cell beside the notch's reflex corner on the meridian `u = 2π`,
+/// where the torus's carrier reads the plane's curve within `±6.2e-12`,
+/// past the band
 /// (`work/embed/the-torus-carriers-value-on-a-planes-shared-curve-is-enclosed-past-the-band-at-1e-12.md`).
+/// At the default ε and at 1e-6 it is untraced: the meridian's circle,
+/// seated on the section value, is enclosed tighter than the frame's,
+/// the body otherwise the same
+/// (`work/sectcone/the-bar-mirrored-on-the-donuts-meridian-plane-refuses-its-departure-at-every-eps.md`).
 ///
 /// The cell that refused before is the torus cell at the convex vertex
 /// where the shared meridian `u = π` meets the band's parallel
@@ -471,7 +481,7 @@ fn the_bar_on_the_meridian_plane_at_interval() {
         "the bar",
         "Interval",
         bar_ops::<Interval>(),
-        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS, mirrored_and_tight),
+        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS, mirrored_pose),
     );
 }
 

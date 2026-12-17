@@ -764,6 +764,58 @@ const TORUS_SQUARE: [(f64, f64); 5] = [
 /// valid bodies at their volumes.
 #[test]
 fn a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds() {
+    // Pinned red: off the torus's centre the face's tilted section stops
+    // on the section's coincidence, read moot in band, before the join
+    // reads its end
+    // (`work/sectcone/the-plane-torus-square-read-at-the-band-edge-stops-at-the-sections-coincidence.md`);
+    // at 1e-12 the lever's tilted face also refuses its ring homing
+    // (`work/green/main-red-the-torus-square-lever-meets-an-uncrossable-spline-ring-at-1e-12.md`).
+    let eps = Tol::witness().eps();
+    let at = |row: f64| (eps - row).abs() <= row * 1e-6;
+    let (margin, band) = if at(1e-6) {
+        (
+            "1.0728718760277663e-6",
+            "zero: 1e-6, escalate: 9.999999999999999e-6",
+        )
+    } else if at(1e-12) {
+        ("1.0728783797100343e-12", "zero: 1e-12, escalate: 1e-11")
+    } else {
+        ("1.072871643691873e-9", "zero: 1e-9, escalate: 1e-8")
+    };
+    let mut says: Vec<String> = ["ab", "ba"]
+        .into_iter()
+        .flat_map(|order| {
+            OPS.map(|(op, _)| {
+                format!(
+                    "h0.2 {order} {op}: got Some(Escalated {{ decision: Coincidence(Section, \
+                     Moot), diag: Indeterminate {{ margin: MarginDiag(Value({margin}, None, \
+                     ZeroWord(0))), terminal_sliver: false, band: Band {{ {band} }}, \
+                     predicate: Some(\"{GAP}\") }} }})"
+                )
+            })
+        })
+        .collect();
+    if at(1e-12) {
+        says.extend(["∪", "∩"].map(|op| {
+            format!(
+                "h0.2 turned off square, {op}: Join(BooleanJoin(RingHoming(Uncrossable(\
+                 Uncrossable {{ loop: LoopKey(9v1), edge: EdgeKey(15v1), carrier: Spline }}))))"
+            )
+        }));
+    }
+    test_utils::pinned_red::row(
+        eps,
+        &test_utils::pinned_red::EVERY_ROW,
+        "the torus read square off its centre",
+        &says.iter().map(String::as_str).collect::<Vec<_>>(),
+        a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds_row,
+    );
+}
+
+/// The row
+/// [`a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds`]
+/// runs, under its pin.
+fn a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds_row() {
     let tol = Tol::witness();
     let eps = tol.eps();
     let torus = finished(

@@ -71,3 +71,28 @@ a guard and no join lane; the direct `plane_torus_section` readers in
   in the table and no frame read of it, and the geom-brep row
   `a_plane_torus_closed_pose_is_built_on_the_section_value` lists every
   closed pose both ways and carries and seats it with no lane.
+
+## Rows the move re-baselines (sweep slow set)
+
+Each was checked against base `7a535d6ba` on hosted CI.
+
+- `germ_plane_torus_chord::the_box_edge_piercing_a_one_face_torus_is_embedded_with_its_meridian_pairs`
+  named its pairs by arena keys, and those keys follow the section's
+  build. The row now reads the pairs by their surfaces: every torus
+  face against every face on `x = 0`, in `T ∪ P`, `P ∪ T` and `P ∖ T`.
+  It still asserts every whole body embedded.
+- `section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds`
+  now stops at `h = 0.2` on the section's moot coincidence
+  (`curve_carrier_gap`), not on the section end's square reading. This
+  is the move 7354 made on the cylinder. The row is pinned red at
+  every ε and cites
+  `the-plane-torus-square-read-at-the-band-edge-stops-at-the-sections-coincidence`.
+  At 1e-12 the pin also names the lever's ring-homing refusal. That
+  refusal is red on the base too, and is filed as
+  `main-red-the-torus-square-lever-meets-an-uncrossable-spline-ring-at-1e-12`.
+- `a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_at_interval`:
+  the mirrored `T ∪ P` and `T − P` refuse their departure across the
+  shared meridian at every ε, not only at 1e-12. The body is the same
+  body as before, with its meridian enclosed tighter. The row is
+  re-pinned at every ε and cites
+  `the-bar-mirrored-on-the-donuts-meridian-plane-refuses-its-departure-at-every-eps`.
