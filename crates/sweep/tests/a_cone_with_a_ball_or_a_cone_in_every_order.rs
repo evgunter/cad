@@ -267,3 +267,31 @@ fn two_cones_in_general_pose_build_in_every_order() {
         tol,
     );
 }
+
+/// **A ball whose sphere runs through the cone's apex** (the ball of
+/// radius `0.4` about `(0.4, 2, 0)`, its normal at the apex square to
+/// `K`'s axis): the section is noded at the apex, its arcs carried there
+/// (`geom_brep` C2's node end), and the join's node pass reads no cone
+/// face, so each run refuses typed, never a desync or a misbuilt body.
+#[test]
+fn a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+    let tol = Tol::witness();
+    let k = cone(Affine3::identity(), tol);
+    let ball = finished(
+        "the ball",
+        ball_poled_z(0.4, Vec3::new(0.4, 2.0, 0.0), tol),
+        tol,
+    );
+    let mut got = Vec::new();
+    for (name, a, b) in [("the cone first", &k, &ball), ("the ball first", &ball, &k)] {
+        for (op, r) in [
+            ("∪", topo::union(a, b, tol)),
+            ("∩", topo::intersect(a, b, tol)),
+            ("∖", topo::subtract(a, b, tol)),
+        ] {
+            got.push(outcome(&format!("{name}, {op}"), r, tol).1);
+        }
+    }
+    let pinned: [&str; 6] = ["?"; 6];
+    assert_eq!(got, pinned, "each run's outcome");
+}
