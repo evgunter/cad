@@ -674,3 +674,4 @@
   - Rounds 14, 15 and 16 (`280418bf52`, `506a37eebc`, `5328ee2158` against `8267db46c2`, slow set, both ε): no built→refused. Delta review 8 found the code mergeable.
 - 2026-12-17: filed `a-minted-edge-touching-a-minted-face-at-a-point-lands-with-no-decision` (P1), reported by EMBEDGATE; it blocks EMBEDGATE's edge–face point unit.
 - 2026-12-17: closed `a-minted-edge-touching-a-minted-face-at-a-point-lands-with-no-decision` as not a defect (no op mints a face; carriage backs the touch, per D1). EMBEDGATE told its gate should accept Carried.
+  - Merged with main (FaceSense); the seamed rod's rim-notch pin (1.21 s alone) joins the slow set. The row closes 2026-12-17.
