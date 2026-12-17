@@ -2666,3 +2666,10 @@ Reasons: Ev's standing "no weird information flow / special cases" and C5's fail
 - The new rows redden under the named mutants. The residue row is P0 and re-scoped. A new P2 row covers closed-form slacks that are still dropped unread.
 - The battery holds at 169/13/160/45. Gates are green apart from the held lily main red. The 15/15 demo-tour on 99058cbac stands, since the fix pass touches geom-brep internals only.
 Sent R1 and R2 a delta review.
+
+2026-12-17 11:40Z — 9508 R2 delta: APPROVE.
+- Mutants A, B and C each redden the intended rows.
+- MINOR 1: the P0 residue also hits the fat R1/r0.25 torus (no meeting from about 1.2e-3 m past at ε 1e-9). The row's "thin-torus" framing understates it.
+- MINOR 2: an end already holding a Joined meeting can be pulled into a refusal by a disagreeing located slack past the same end. That refusal is sound but not owed; the fix is to drop that window when joined[end] already holds the end.
+- Style: the "both ends" fallback can cover the whole span on a short arc; probably unreachable.
+Waiting for R1 so the fixes go in one push.
