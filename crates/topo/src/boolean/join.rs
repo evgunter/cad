@@ -3453,7 +3453,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
     if let Some(carried) = sections.carried((body_a, face_a), (body_b, face_b)) {
         let section = carried
             .map_err(|why| faces_section_unbuilt(why, (body_a, face_a), (body_b, face_b)))?;
-        let refused = carried_site_refusal(sections, (body_a, face_a), (body_b, face_b));
+        let refused = carried_site_refusal(sections, (body_a, face_a), (body_b, face_b), 1);
         return match section.site(site, band).map_err(refused)? {
             geom_brep::SiteReading::OnArc(foot) => Ok(SectionPick::Component(foot.component)),
             // A germ the sweep mints at a node (an operand's edge through
@@ -3735,6 +3735,7 @@ fn carried_seats<T: crate::props::AtRestPolicy>(
             &red.sections,
             (&red.a, seg.germ.a_face),
             (&red.b, seg.germ.b_face),
+            2,
         );
         for (r, slot) in seg.ends {
             // The germ at this end: the segment's own germ is its entry
@@ -4003,7 +4004,26 @@ fn carried_site_refusal<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (body_a, face_a): (&Body<T>, FaceKey),
     (body_b, face_b): (&Body<T>, FaceKey),
+    who: u8,
 ) -> impl Fn(geom_brep::SiteRefusal) -> BooleanError + use<T> {
+    // REVIEW PROBE: 0 baseline, 1 none, 2 flip face, 3 any plane-cylinder
+    // pose, 4 any pose, 11/12/13 no retype at site 1/2/3.
+    let mutant = crate::REVIEW_MUTANT.load(std::sync::atomic::Ordering::Relaxed);
+    let kinds = (
+        keyed_surface(body_a, face_a).1.kind(),
+        keyed_surface(body_b, face_b).1.kind(),
+    );
+    let pose_text = match sections.held((body_a, face_a), (body_b, face_b)) {
+        Some(Ok(section)) => match section.pose() {
+            geom_brep::PairPose::PlaneCylinder(pose) => match pose.section() {
+                geom_brep::PlaneCylinderSection::Rim(_) => "pc-rim",
+                _ => "pc-other",
+            },
+            _ => "other-pose",
+        },
+        Some(Err(_)) => "held-err",
+        None => "unheld",
+    };
     let square = match sections.held((body_a, face_a), (body_b, face_b)) {
         Some(Ok(section)) => match section.pose() {
             geom_brep::PairPose::PlaneCylinder(pose)
@@ -4021,7 +4041,26 @@ fn carried_site_refusal<T: crate::props::AtRestPolicy>(
         },
         _ => None,
     };
+    let square = match mutant {
+        1 => None,
+        2 => square.map(|f| if f == face_a { face_b } else { face_a }),
+        3 if pose_text.starts_with("pc-") => Some(face_a),
+        4 => Some(face_a),
+        11 | 12 | 13 if mutant - 10 == who => None,
+        _ => square,
+    };
     move |e| match (e, square) {
+        (e, square)
+            if {
+                eprintln!(
+                    "REVIEW-TRACE who={who} mutant={mutant} pose={pose_text} kinds={kinds:?} \
+                 face_a={face_a:?} face_b={face_b:?} square={square:?} refusal={e:?}"
+                );
+                false
+            } =>
+        {
+            site_refusal(e)
+        }
         (geom_brep::SiteRefusal::Escalated(diag), Some(face)) => JoinError::SectionEndEscalated {
             face,
             reading: crate::chord_join::SectionEndReading::SquareToAxis,
@@ -4497,7 +4536,7 @@ fn carried_foot<T: crate::props::AtRestPolicy>(
             .map(|g| (g.foot, g.up))
             .map_err(|e| match e {
                 FootRefusal::Site(e) => {
-                    carried_site_refusal(table, (a, germ.a_face), (b, germ.b_face))(e)
+                    carried_site_refusal(table, (a, germ.a_face), (b, germ.b_face), 3)(e)
                 }
                 FootRefusal::Heading(diag) => join_escalate(diag),
                 FootRefusal::Desync(what) => desync(what),

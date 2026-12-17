@@ -838,3 +838,112 @@ fn a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+// ---- REVIEW PROBE (not for merge) ----
+fn review_run(mutant: u8, f: fn()) {
+    topo::REVIEW_MUTANT.store(mutant, std::sync::atomic::Ordering::Relaxed);
+    let r = std::panic::catch_unwind(f);
+    let msg = match r {
+        Ok(()) => "ROW PASSED".to_string(),
+        Err(p) => format!(
+            "ROW FAILED: {}",
+            p.downcast_ref::<String>()
+                .cloned()
+                .or_else(|| p.downcast_ref::<&str>().map(|s| (*s).to_string()))
+                .unwrap_or_default()
+        ),
+    };
+    let short: String = msg.chars().take(5000).collect();
+    panic!("REVIEW-PROBE mutant={mutant}: {short}");
+}
+const REVIEW_BOOL: fn() =
+    a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds;
+#[test]
+fn review_probe_m00() {
+    review_run(0, REVIEW_BOOL);
+}
+#[test]
+fn review_probe_m01() {
+    review_run(1, REVIEW_BOOL);
+}
+#[test]
+fn review_probe_m02() {
+    review_run(2, REVIEW_BOOL);
+}
+#[test]
+fn review_probe_m03() {
+    review_run(3, REVIEW_BOOL);
+}
+#[test]
+fn review_probe_m04() {
+    review_run(4, REVIEW_BOOL);
+}
+#[test]
+fn review_probe_m11() {
+    review_run(11, REVIEW_BOOL);
+}
+#[test]
+fn review_probe_m12() {
+    review_run(12, REVIEW_BOOL);
+}
+#[test]
+fn review_probe_m13() {
+    review_run(13, REVIEW_BOOL);
+}
+/// Each refusing Boolean cell's whole error, printed.
+#[test]
+fn review_probe_cells() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let cyl = cylinder(tol);
+    let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
+        [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            .map(|(x, y)| (Point2::new(x, y), 0.0))
+            .to_vec()
+    };
+    let mut out = Vec::new();
+    for &(row, pose, t) in &BOOLEANS {
+        if (row - eps).abs() > 1e-3 * eps {
+            continue;
+        }
+        let (upright, about) = match pose {
+            Against::SquareBox => (
+                sweep::test_support::prism_at(rect(-3.0, -3.0, 3.0, 3.0), -1.0, 1.5, tol),
+                Point3::new(0.0, 0.0, 0.5),
+            ),
+            Against::WallTilt { dd } => (
+                sweep::test_support::prism_at(rect(1.0 + dd, -2.0, 3.0, 2.0), 0.25, 0.5, tol),
+                Point3::new(1.0 + dd, 0.0, 0.5),
+            ),
+        };
+        // The lever's moves too: exactly square, and a tilt far smaller
+        // than the band (the stood-in rim with a miss the band reads zero).
+        for t in [t, 0.0, t * 1e-3, t * 3.0, t * 9.5, t * 20.0] {
+            let turned = topo::transform_rigid(
+                &upright,
+                &geom_core::test_support::rigid(
+                    &Affine3::rotation_about_axis(about, Vec3::new(0.0, 1.0, 0.0), t),
+                    tol,
+                ),
+            )
+            .unwrap();
+            let other = finished(turned, tol);
+            for (order, a, b) in [("ab", &cyl, &other), ("ba", &other, &cyl)] {
+                for (op, f) in OPS {
+                    let line = match f(a, b, tol) {
+                        Ok(_) => "BUILDS".to_string(),
+                        Err(e) => {
+                            let d: String = format!("{e:?}").chars().take(700).collect();
+                            format!(
+                                "{d}\n      TEXT: {}",
+                                e.render(geom_brep::recourse::Reading::Build)
+                            )
+                        }
+                    };
+                    out.push(format!("CELL {pose:?} t{t:e} {order} {op}: {line}"));
+                }
+            }
+        }
+    }
+    panic!("REVIEW-PROBE cells eps={eps:e}\n{}", out.join("\n"));
+}

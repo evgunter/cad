@@ -3041,3 +3041,59 @@ fn a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread() {
         );
     }
 }
+
+// ---- REVIEW PROBE (not for merge) ----
+/// Every single-cap cell at δ = 1e-8, classified, none stopping the rest.
+#[test]
+fn review_probe_near_node_cells() {
+    let tol = Tol::witness();
+    let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
+    let mut out = Vec::new();
+    for d in [1e-8] {
+        let poses = [
+            ("A's cap", rod(d, 2.0), across(&rod(-2.0, 2.0))),
+            ("B's cap", rod(-2.0, 2.0), across(&rod(d, 2.0))),
+        ];
+        for (what, a, b) in poses {
+            for (pose, a, b) in [
+                ("direct", a.clone(), b.clone()),
+                ("re-posed", repose(&a), repose(&b)),
+            ] {
+                let (a, b) = (finished("A", a, tol), finished("B", b, tol));
+                for (order, x, y) in [("A, B", &a, &b), ("B, A", &b, &a)] {
+                    for (op, r) in [
+                        ("U", topo::union(x, y, tol)),
+                        ("I", topo::intersect(x, y, tol)),
+                        ("S", topo::subtract(x, y, tol)),
+                    ] {
+                        let class = if r.is_ok() {
+                            "BUILDS".to_string()
+                        } else if chord_arm_refused(&r) {
+                            let d: String = format!("{r:?}").chars().take(600).collect();
+                            format!("CHORD-ARM {d}")
+                        } else if matches!(
+                            &r,
+                            Err(topo::BooleanError::Escalated {
+                                decision: topo::BooleanDecision::Containment { .. },
+                                ..
+                            })
+                        ) {
+                            "CONTAINMENT".to_string()
+                        } else {
+                            let d: String = format!("{r:?}").chars().take(600).collect();
+                            format!("OTHER {d}")
+                        };
+                        out.push(format!(
+                            "CELL {what} d={d:e} {pose} ({order}) {op}: {class}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    panic!(
+        "REVIEW-PROBE near-node eps={:e}\n{}",
+        tol.eps(),
+        out.join("\n")
+    );
+}

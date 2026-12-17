@@ -143,6 +143,9 @@ mod lane_seal {
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ShellDoor<T> {}
 }
 
+/// REVIEW PROBE switch (not for merge).
+#[doc(hidden)]
+pub static REVIEW_MUTANT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 pub mod attach;
 pub mod body;
 pub mod boolean;
