@@ -12987,7 +12987,10 @@ mod bracket_rows {
                 wall(CylFrame::canonical(1.0)),
                 wall(CylFrame::canonical(1.0 + gap)),
             );
-            let window = |f| window_of(&body, f, Which::First, None).expect("a wall has a window");
+            let window = |f| {
+                window_of(&body, f, Which::First, None, &PointTies::of(&body))
+                    .expect("a wall has a window")
+            };
             let (wa, wb): (Window<'_, f64>, Window<'_, f64>) = (window(fa), window(fb));
             let got = read(
                 &wa,
@@ -13013,7 +13016,10 @@ mod bracket_rows {
             wall(CylFrame::canonical(1.0)),
             wall(CylFrame::canonical(1.1)),
         );
-        let window = |f| window_of(&body, f, Which::First, None).expect("a wall has a window");
+        let window = |f| {
+            window_of(&body, f, Which::First, None, &PointTies::of(&body))
+                .expect("a wall has a window")
+        };
         let (x, y): (Window<'_, f64>, Window<'_, f64>) = (window(fa), window(fb));
         let mut pair = CellPair {
             a: Cell::of(&x),
@@ -13877,7 +13883,7 @@ mod collapse_rows {
             ("cone apex", &cone, apex_face),
             ("south pole", &ball, pole_face),
         ] {
-            let w = window_of(body, face, Which::First, None).unwrap();
+            let w = window_of(body, face, Which::First, None, &PointTies::of(body)).unwrap();
             let (lo, hi) = w.v;
             let at = (lo, lo + (hi - lo) / 32.0);
             let off = (at.1, lo + (hi - lo) / 16.0);
