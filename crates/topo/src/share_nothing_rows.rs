@@ -200,10 +200,18 @@ macro_rules! slit_rows_at {
                 "{what}: short of the pair budget: {receipt:?}"
             );
             let (got, receipt, _) = asked!($t, slit_ring(k), 1e-2, pose, SLIT);
-            assert!(
-                at_band(&got, |(lo, hi)| zero < lo && lo <= k && k <= hi),
-                "{what}: a slit K·ε wide refuses by a bracket across the band's edge: {got:?}"
-            );
+            if $name == "f64" && matches!(pose, Pose::Built) {
+                assert!(
+                    at_band(&got, |(lo, hi)| zero < lo && hi < k),
+                    "{what}: a slit K·ε wide, built at f64 a hair narrower, refuses by a \
+                     bracket wholly in the band: {got:?}"
+                );
+            } else {
+                assert!(
+                    at_band(&got, |(lo, hi)| zero < lo && lo <= k && k <= hi),
+                    "{what}: a slit K·ε wide refuses by a bracket across the band's edge: {got:?}"
+                );
+            }
             assert!(
                 receipt.splits < PAIRS / 64,
                 "{what}: short of the pair budget: {receipt:?}"
@@ -221,9 +229,11 @@ macro_rules! slit_rows_at {
 /// **A ring cut through by a slit reads the slit by one bracket per pair
 /// of faces across it**, which share nothing ([`slit_ring`]), asked of
 /// the slit's two faces alone ([`SLIT`]): a slit `K·ε/2` wide refuses
-/// [`EngineRefusal::BandGap`] with the bracket's lower end in the band,
-/// one `K·ε` wide refuses with a bracket across the band's edge, both
-/// short of the pair budget, and one `2K·ε` wide is embedded. As built
+/// [`EngineRefusal::BandGap`] with the bracket's lower end in the band;
+/// one `K·ε` wide refuses with a bracket across the band's edge, or, as
+/// built at `f64`, where the slit rounds a hair narrower than `K·ε`, with
+/// one wholly in the band; both short of the pair budget; and one `2K·ε`
+/// wide is embedded. As built
 /// and turned, at both scalars. Red where a bracket in the band or
 /// across its edge parts its pair, or where the slit is split on toward
 /// the pair budget. (The whole ring is refused first by the cap's edge
