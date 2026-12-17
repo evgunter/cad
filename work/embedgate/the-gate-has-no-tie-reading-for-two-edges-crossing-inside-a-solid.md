@@ -2,11 +2,12 @@
 id: the-gate-has-no-tie-reading-for-two-edges-crossing-inside-a-solid
 kind: issue
 title: The at-rest gate has no tie reading for two edges of one solid meeting at a point no vertex names (crossing or touching), and refuses SelfContactUnread (EdgeCrossing)
-status: open
+status: closed
 opened: 2026-12-07
 priority: P1
 cost: H
 refs: [a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate]
+closed: 2026-12-17
 ---
 
 
@@ -71,7 +72,7 @@ The landed plate/rod touch line, `FaceFace` (a plane and a cylinder tangent alon
 - `EdgeCrossing` keeps PR 9394's meaning only until this lands. Then it splits into `EdgeMeetingUndecided` (no cited decision) and the reading above. So `EdgeCrossing` can be retired, or kept for a decided meeting that fails the planar or circle restriction.
 
 **Pins.**
-- **Retired: PR 9394's pin** `face_face_touch::a_bridges_floor_pinched_at_the_rods_touch_refuses_as_an_unnamed_point_meeting`. It asserts `[EdgeCrossing]`, an outcome this unit replaces. The unit moves it to `EdgeMeetingUndecided`, then to `EdgePointOffPlanes` once HELDRECORDS cites the decision. It asserts the solid's whole unread set, `FaceFace` included.
+- **Retired: PR 9394's pin** `face_face_touch::a_bridges_floor_pinched_at_the_rods_touch_refuses_as_an_unnamed_point_meeting` (now `…_refuses_its_decided_meeting_off_planes`). It asserted `[EdgeCrossing]`, an outcome this unit replaces. The unit moves it to `EdgeMeetingUndecided`, then to `EdgePointOffPlanes` once HELDRECORDS cites the decision. It asserts the solid's whole unread set, `FaceFace` included.
 - `face_face_touch`'s two bodies:
   - first pinned to `EdgeMeetingUndecided` (no cited decision on the gate);
   - with HELDRECORDS' fix merged, to `EdgePointOffPlanes` (the arc bounds a cylinder);
