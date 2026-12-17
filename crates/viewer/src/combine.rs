@@ -2352,6 +2352,7 @@ pub const RING_ABOUT: pncad::document::TargetAxis = pncad::document::TargetAxis:
 pub const RING_STEP: f64 = core::f64::consts::FRAC_PI_2;
 
 // The ring a pattern inserts closes: its count of steps is one turn.
+// period: angle — an angle by construction at f64, where Period::angle() would read the same τ
 const _: () = assert!(PATTERN_COUNT as f64 * RING_STEP == core::f64::consts::TAU);
 
 impl Default for PatternTool {
