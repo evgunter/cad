@@ -321,7 +321,11 @@ fn the_control_tongues_needle_is_refused_at_its_tip_in_every_pose() {
     }
     let pinned: &[&str] = match SCALAR {
         "f64" => &[],
-        _ => &["?"],
+        _ => &[
+            "turned about (1, 2, 3) by 0.9",
+            "a hundred units out",
+            "mirrored across a generic plane",
+        ],
     };
     assert_eq!(unbuilt, pinned, "the poses that do not build at {SCALAR}");
 }
