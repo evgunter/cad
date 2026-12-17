@@ -8665,7 +8665,7 @@ fn present_plane<'a>(
         }
         let (right, top) = (far.0.min(x.hi()), far.1.min(y.hi()));
         let on = |e: usize, (v, w): (Interval, Interval), hi: f64| {
-            Along::over(piece.surface, b, e, hi <= 1.0, || {
+            Along::over(piece.surface, b, e, true, || {
                 segment_params(v, w, (0.0, hi))
             })
         };
