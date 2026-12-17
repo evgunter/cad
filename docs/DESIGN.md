@@ -2510,11 +2510,13 @@ library spelling of.
   refusal: it reports that a bug has already happened.** Read it as *a
   firing panic is evidence of a bug*, never as *a panic in the source is
   a defect to remove*. The two halves are separate rules over disjoint
-  state classes. Every traversal is bounded: never a hang. Each kernel
-  question states one fixed bound on its work, in one unit, and its
-  refusal reads that bound; the unit is the question's own, named on
-  its design page ([tolerance.measure]'s per-question constant, read
-  for work as well as for measurement).
+  state classes. Every traversal is bounded: never a hang. A kernel
+  question that refines until it resolves states one fixed bound on its
+  work, in one unit, and its refusal reads that bound; the unit is the
+  question's own, named on its design page ([tolerance.measure]'s
+  per-question constant, read for work as well as for measurement).
+  Caps on what it holds or how fine it reads may stand beside that
+  bound; none of them is its bound on work.
   The closure property behind the no-known-panic half: every public mutation
   path preserves tier 1, **checked at every observable boundary** —
   the Euler operators by the soundness theorem, the non-operator
