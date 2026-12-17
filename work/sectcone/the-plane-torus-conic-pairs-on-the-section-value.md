@@ -2,12 +2,14 @@
 id: the-plane-torus-conic-pairs-on-the-section-value
 kind: unit
 title: Plane × torus is built on the section value and rides the carried lane; its frame arms retire
-status: dispatched
+status: closed
 opened: 2026-12-17
 priority: P1
 cost: H
 parent: conic-germ-pairs-rank-by-the-frames-turn-not-the-foot-parameter
 branch: sectcone/plane-torus-on-the-value
+pr: 9507
+closed: 2026-12-17
 ---
 
 
