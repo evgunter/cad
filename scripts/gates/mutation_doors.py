@@ -34,7 +34,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import rust_strip  # noqa: E402
+import rust_strip
 
 NEEDLES = [
     "mint_pcurves", "mint_pcurves_of", "assert_euler_postcondition",
