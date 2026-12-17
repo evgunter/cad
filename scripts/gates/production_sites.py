@@ -20,7 +20,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import rust_strip  # noqa: E402
+import rust_strip
 
 ITEM_KEYWORDS = {"fn", "impl", "mod", "struct", "enum", "union", "trait", "type", "const",
                  "static", "use", "extern", "unsafe", "async", "let", "macro_rules"}
@@ -185,7 +185,7 @@ def test_mounted(files):
         d, _, f = rel.rpartition("/")
         stem = f[:-3]
         base = d if stem in ("lib", "main", "mod") else (f"{d}/{stem}" if d else stem)
-        for start, end, head in test_only_extents(text):
+        for start, end, _head in test_only_extents(text):
             path = None
             item = start
             while bare.startswith("#[", item) and item < end:
