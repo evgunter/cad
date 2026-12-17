@@ -88,6 +88,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CONTACT_CROSSING"),
     NameCarrier::Const("CONTACT_TOUCH"),
     NameCarrier::Const("CONTACT_APEX"),
+    NameCarrier::Const("CONTACT_MERIDIAN"),
     NameCarrier::Const("DIHEDRAL_WEDGE"),
     NameCarrier::Const("DIHEDRAL_WEDGE_STRADDLE"),
     NameCarrier::Const("TANGENT_SECOND_ORDER_STRADDLE"),

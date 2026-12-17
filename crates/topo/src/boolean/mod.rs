@@ -338,6 +338,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         geom_brep::contact::CONTACT_APEX => {
             "which side of a cone's apex an end of a straight edge on the cone lies"
         }
+        geom_brep::contact::CONTACT_MERIDIAN => {
+            "whether a curved edge on a spindle face is one of its meridians"
+        }
         crate::side_reader::SIDE => "which side of a selection of faces lies outside every face",
         "bool_overlap_cut_order" => "where along an edge its meetings with a face's boundary lie",
         "bool_overlap_senses" => "whether two faces on one carrier face one way",

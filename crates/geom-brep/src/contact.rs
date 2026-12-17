@@ -63,6 +63,10 @@ pub const CONTACT_TOUCH: &str = "contact_touch";
 /// keeps ([`along`]).
 pub const CONTACT_APEX: &str = "contact_ruling_apex";
 
+/// The decision of whether a spindle's carrier is one of its meridians
+/// ([`Field::Meridian`]).
+pub const CONTACT_MERIDIAN: &str = "contact_meridian";
+
 /// How many times the cover halves a piece it cannot decide.
 const DEPTH: u8 = 10;
 
@@ -718,14 +722,15 @@ fn conic_piece<T: Decide>(
 }
 
 /// **A face's polynomial gradient along the carrier**, its numerator over
-/// a power of `q`: a positive multiple of the face's implicit gradient
+/// a power of `q`: a multiple of the face's implicit gradient
 /// ([`crate::implicit::implicit_gradient`]) at every point of the face
 /// where that is defined, so it reads the same normal as the stations.
 /// A plane's normal; `p − c` on a sphere; the radial part `w` on a
 /// cylinder; `cos²α·w − sin²α·h·a` on a cone (`h` the height over the
 /// apex along the axis `a`), `ρ·cos α` times its unit normal; and on a
-/// ring torus `∇F = 4(|p − c|² + R² − r²)(p − c) − 8R²·w`, `8ρRr` times
-/// its unit normal. `None` for a spindle and a face with no implicit form.
+/// torus or a spindle `∇F = 4(|p − c|² + R² − r²)(p − c) − 8R²·w`, `8ρRr`
+/// times its unit normal, `R` signed (negative on a lemon). `None` for a
+/// face with no implicit form. [`Field`] says which multiple a face reads.
 fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<T>> {
     let rel = |o: geom_core::Point3<T>| {
         let o = Vec3::new(o.x, o.y, o.z);
@@ -750,7 +755,7 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
                 &bvec_along(axis, &height.scaled(s_a.powi(2))),
             )
         }
-        Surface::Torus { frame, .. } => {
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major, minor) = surface.revolved_radii();
             let axis = frame.axis();
             let q = rel(frame.origin());
@@ -762,8 +767,60 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
                 &bvec_times(&w, &qq.scaled(T::integer(8_u32) * major.powi(2))),
             )
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        Surface::Nurbs(_) | Surface::Approx(_) => return None,
     })
+}
+
+/// **Which normal field a face reads along an edge**: a polynomial field,
+/// a positive multiple of the face's unit normal, nonzero over the closed
+/// edge where the face has a normal there.
+#[derive(Clone, Copy, Debug)]
+enum Field<T: Real> {
+    /// The face's [`gradient`].
+    Gradient,
+    /// Its negation: a lemon's `∇F`, `8ρRr` times the normal with `R < 0`.
+    Negated,
+    /// A spindle along one of its meridians: the meridian sphere's
+    /// gradient `p − c`, `c` the meridian circle's centre, `r` times the
+    /// normal there, which `∇F` is too but for its factor `ρ`, zero at the
+    /// poles the meridian reaches.
+    Meridian(geom_core::Point3<T>),
+}
+
+/// **The field a face reads along `carrier`** ([`Field`]). A spindle's
+/// carrier is its meridian where the carrier is a circle whose plane holds
+/// the axis, whose centre lies off the centre square to the axis by `|R|`,
+/// and whose radius is `r`, each decided within the band
+/// (`"contact_meridian"`); one not decided so reads `∇F`, signed.
+fn field<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, band: Band) -> Field<T> {
+    let Surface::Spindle { frame, sheet } = surface else {
+        return Field::Gradient;
+    };
+    let signed = match sheet.side() {
+        geom::SheetSide::Lemon => Field::Negated,
+        _ => Field::Gradient,
+    };
+    let Curve3::Circle(circle) = carrier else {
+        return signed;
+    };
+    let (at, axis) = (circle.frame(), frame.axis());
+    let off = at.origin() - frame.origin();
+    let (major, minor) = (sheet.major_magnitude().get(), sheet.minor_radius());
+    let zero = |x: T| {
+        matches!(
+            crate::dihedral::decide_magnitude(CONTACT_MERIDIAN, Margin::of(x), band),
+            Ok(geom_core::k_stats::Magnitude::Zero)
+        )
+    };
+    let meridian = zero(at.axis().dot(axis) * minor)
+        && zero(off.dot(axis))
+        && zero(off.norm() - major)
+        && zero(circle.radius() - minor);
+    if meridian {
+        Field::Meridian(at.origin())
+    } else {
+        signed
+    }
 }
 
 /// **A face's gradient along a piece**, [`gradient`]'s but for a cone
@@ -779,8 +836,20 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
 /// both zero or undecided. The polynomial gradient's vanishing at an end
 /// the edge reaches would otherwise leave no piece touching that end a
 /// bound away from zero.
-fn along<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>, band: Band) -> Option<BVec<T>> {
-    let g = gradient(surface, h)?;
+fn along<T: Decide>(
+    surface: &Surface<T>,
+    field: Field<T>,
+    h: &Homogeneous<T>,
+    band: Band,
+) -> Option<BVec<T>> {
+    let g = match field {
+        Field::Gradient => gradient(surface, h)?,
+        Field::Negated => return Some(gradient(surface, h)?.map(|c| c.scaled(-T::one()))),
+        Field::Meridian(c) => {
+            let c = Vec3::new(c.x, c.y, c.z);
+            return Some(bvec_minus(&h.x, &bvec_along(c, &h.q)));
+        }
+    };
     let (Surface::Cone { frame, .. }, [_]) = (surface, h.q.0.as_slice()) else {
         return Some(g);
     };
@@ -813,11 +882,11 @@ fn along<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>, band: Band) -> Opt
 fn gradient_piece<T: Decide>(
     origin: u32,
     map: ParamMap<T>,
-    [plus, minus]: [&Surface<T>; 2],
+    [(plus, f1), (minus, f2)]: [(&Surface<T>, Field<T>); 2],
     h: &Homogeneous<T>,
     band: Band,
 ) -> Option<Piece<T>> {
-    let (g1, g2) = (along(plus, h, band)?, along(minus, h, band)?);
+    let (g1, g2) = (along(plus, f1, h, band)?, along(minus, f2, h, band)?);
     let sine = bvec_dot(&bvec_cross(&g1, &g2), &h.d);
     let down = vec![bvec_dot(&g1, &g1), bvec_dot(&g2, &g2), bvec_dot(&h.d, &h.d)];
     Some(Piece::first(origin, map, sine, Vec::new(), down))
@@ -834,6 +903,7 @@ pub(crate) fn conic_first_cut<T: Decide>(
     (t0, t1): (T, T),
     band: Band,
 ) -> Option<Vec<Piece<T>>> {
+    let faces = faces.map(|face| (face, field(face, carrier, band)));
     if let Curve3::Line(_) = carrier {
         let h = line_piece(carrier, (t0, t1));
         return Some(vec![gradient_piece(
@@ -867,6 +937,7 @@ pub(crate) fn conic_reaches<T: Real>(faces: [&Surface<T>; 2], carrier: &Curve3<T
                 | Surface::Cylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Torus { .. }
+                | Surface::Spindle { .. }
         )
     };
     analytic(faces[0])
