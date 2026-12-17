@@ -364,7 +364,11 @@ fn washer_wedge_partial_revolve_mints_the_same_wall_senses() {
     let wall_set: Vec<FaceKey> = t.walls()[0].iter().flatten().copied().collect();
     for (fk, f) in t.body.faces() {
         if !wall_set.contains(&fk) {
-            assert!(f.sense, "wedge caps are Newell-outward: sense true");
+            assert_eq!(
+                f.sense,
+                geom_brep::FaceSense::ALONG,
+                "wedge caps are Newell-outward: sense true"
+            );
         }
     }
     // Doors (plane + cylinder, quarter-period trims): probes at the

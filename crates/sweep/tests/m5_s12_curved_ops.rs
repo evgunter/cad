@@ -278,7 +278,8 @@ fn revert_flips_a_mixed_sense_body_face_by_face() {
     let body = notched();
     let before = senses(&body);
     assert!(
-        before.contains(&false) && before.contains(&true),
+        before.contains(&geom_brep::FaceSense::AGAINST)
+            && before.contains(&geom_brep::FaceSense::ALONG),
         "the S11 notch fixture must carry MIXED bits, got {before:?}"
     );
     let rev = body.revert().unwrap();
