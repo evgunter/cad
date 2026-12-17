@@ -28,7 +28,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
-use core::ops::{Add, Div, Mul, Sub};
 use geom::{Curve3, Surface};
 use geom_brep::Reach;
 use geom_brep::intersect::{
@@ -107,22 +106,21 @@ fn between(p: Point3<f64>, q: Point3<f64>) -> V {
 }
 
 fn dot(a: V, b: V) -> Dd {
-    a[0].mul(b[0]).add(a[1].mul(b[1])).add(a[2].mul(b[2]))
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 fn axb(a: V, s: Dd) -> V {
-    [a[0].mul(s), a[1].mul(s), a[2].mul(s)]
+    [a[0] * s, a[1] * s, a[2] * s]
 }
 
 fn minus(a: V, b: V) -> V {
-    [a[0].sub(b[0]), a[1].sub(b[1]), a[2].sub(b[2])]
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 /// `p`'s distance off the plane through `q` with normal `n` (any length).
 fn off_plane(p: Point3<f64>, q: Point3<f64>, n: Vec3<f64>) -> f64 {
-    dot(between(p, q), v(n))
-        .div(dot(v(n), v(n)).sqrt())
-        .to_f64()
+    (dot(between(p, q), v(n)) / dot(v(n), v(n)).sqrt())
+        .hi()
         .abs()
 }
 
@@ -130,9 +128,9 @@ fn off_plane(p: Point3<f64>, q: Point3<f64>, n: Vec3<f64>) -> f64 {
 fn about(p: Point3<f64>, o: Point3<f64>, a: Vec3<f64>) -> (Dd, Dd) {
     let (w, a) = (between(p, o), v(a));
     let aa = dot(a, a);
-    let h = dot(w, a).div(aa);
+    let h = dot(w, a) / aa;
     let radial = minus(w, axb(a, h));
-    (h.mul(aa.sqrt()), dot(radial, radial).sqrt())
+    (h * aa.sqrt(), dot(radial, radial).sqrt())
 }
 
 /// How far `p` misses the stored surface `s`, a cylinder or a cone.
@@ -140,11 +138,7 @@ fn off_surface(p: Point3<f64>, s: &Surface<f64>) -> f64 {
     match *s {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            about(p, origin, axis)
-                .1
-                .sub(Dd::of(radius.get()))
-                .to_f64()
-                .abs()
+            (about(p, origin, axis).1 - Dd::of(radius.get())).hi().abs()
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -152,7 +146,7 @@ fn off_surface(p: Point3<f64>, s: &Surface<f64>) -> f64 {
             let (apex, axis) = (frame.origin(), frame.axis());
             let (h, rho) = about(p, apex, axis);
             let (sin, cos) = half_angle.sin_cos();
-            rho.mul(Dd::of(cos)).sub(h.mul(Dd::of(sin))).to_f64().abs()
+            (rho * Dd::of(cos) - h * Dd::of(sin)).hi().abs()
         }
         _ => unreachable!("a cylinder or a cone"),
     }
@@ -873,10 +867,10 @@ fn bisector_rows(frame: &str, map: &Affine3<f64>, r: f64) {
 fn long_semi_axis(r: f64, a: Vec3<f64>, b: Vec3<f64>) -> f64 {
     let unit = |x: Vec3<f64>| {
         let x = v(x);
-        axb(x, Dd::of(1.0).div(dot(x, x).sqrt()))
+        axb(x, Dd::of(1.0) / dot(x, x).sqrt())
     };
     let d = minus(unit(a), unit(b));
-    Dd::of(2.0 * r).div(dot(d, d).sqrt()).to_f64()
+    (Dd::of(2.0 * r) / dot(d, d).sqrt()).hi()
 }
 
 /// A sliver crossing of equal walls, `φ` down to where `1 − cos φ`

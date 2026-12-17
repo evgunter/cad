@@ -10,28 +10,22 @@
 //! Points are taken relative to the apex, which a double-double
 //! difference of two `f64`s holds exactly.
 
-use core::ops::{Add, Div, Mul, Neg, Sub};
+use geom_core::exact::Dd;
 
-use crate::exact::Dd;
-
-/// `√x`, zero where `x` is not positive: a radicand that rounds a hair
-/// below zero is a point on the axis.
-fn root(x: Dd) -> Dd {
-    if x.hi() > 0.0 { x.sqrt() } else { Dd::ZERO }
-}
+use super::exact::root;
 
 /// `sin x` and `cos x` for `|x| ≤ π/2`, by their Taylor series.
 fn sin_cos(x: f64) -> (Dd, Dd) {
     let x = Dd::of(x);
-    let x2 = x.mul(x).neg();
+    let x2 = -(x * x);
     let (mut s, mut c) = (x, Dd::of(1.0));
     let (mut ts, mut tc) = (x, Dd::of(1.0));
     for k in 1..30 {
         let k = f64::from(k);
-        ts = ts.mul(x2).div(Dd::of((2.0 * k) * (2.0 * k + 1.0)));
-        tc = tc.mul(x2).div(Dd::of((2.0 * k - 1.0) * (2.0 * k)));
-        s = s.add(ts);
-        c = c.add(tc);
+        ts = ts * x2 / Dd::of((2.0 * k) * (2.0 * k + 1.0));
+        tc = tc * x2 / Dd::of((2.0 * k - 1.0) * (2.0 * k));
+        s = s + ts;
+        c = c + tc;
     }
     (s, c)
 }
@@ -45,36 +39,36 @@ fn v(p: P3) -> V {
     p.map(Dd::of)
 }
 fn dot(a: V, b: V) -> Dd {
-    a[0].mul(b[0]).add(a[1].mul(b[1])).add(a[2].mul(b[2]))
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 fn sub(a: V, b: V) -> V {
-    [a[0].sub(b[0]), a[1].sub(b[1]), a[2].sub(b[2])]
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 fn add(a: V, b: V) -> V {
-    [a[0].add(b[0]), a[1].add(b[1]), a[2].add(b[2])]
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 fn scale(a: V, k: Dd) -> V {
-    a.map(|x| x.mul(k))
+    a.map(|x| x * k)
 }
 fn cross(a: V, b: V) -> V {
     [
-        a[1].mul(b[2]).sub(a[2].mul(b[1])),
-        a[2].mul(b[0]).sub(a[0].mul(b[2])),
-        a[0].mul(b[1]).sub(a[1].mul(b[0])),
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
     ]
 }
 fn norm(a: V) -> Dd {
     root(dot(a, a))
 }
 fn unit(a: V) -> V {
-    scale(a, Dd::of(1.0).div(norm(a)))
+    scale(a, Dd::of(1.0) / norm(a))
 }
 
 /// A line through a point along a unit direction, apex-relative.
 type Line = (V, V);
 
 fn from_line(x: V, (o, d): Line) -> f64 {
-    norm(cross(sub(x, o), d)).to_f64()
+    norm(cross(sub(x, o), d)).hi()
 }
 
 /// Slants (signed distances from the apex) in `[lo, hi]`: both ends, an
@@ -129,7 +123,7 @@ impl ConeCut {
         let c = dot(a, n);
         let perp = sub(n, scale(a, c));
         let s = norm(perp);
-        let e1 = scale(perp, Dd::of(1.0).div(s));
+        let e1 = scale(perp, Dd::of(1.0) / s);
         let (sin, cos) = sin_cos(alpha);
         Self {
             apex,
@@ -148,7 +142,7 @@ impl ConeCut {
     /// The apex's signed distance from the plane, `(apex − origin)·n̂`.
     #[must_use]
     pub fn gap(&self) -> f64 {
-        self.qn.neg().to_f64()
+        (-self.qn).hi()
     }
 
     /// The section's two points `|t|` from the apex on the nappe `t`'s
@@ -156,17 +150,17 @@ impl ConeCut {
     /// `z = t·cos α`, radius `r = |t|·sin α`.
     fn at(&self, t: f64) -> Option<[V; 2]> {
         let t = Dd::of(t);
-        let (z, r) = (t.mul(self.cos), t.abs().mul(self.sin));
-        if r.to_f64() == 0.0 {
+        let (z, r) = (t * self.cos, t.abs() * self.sin);
+        if r.hi() == 0.0 {
             return None;
         }
-        let cos = self.qn.sub(z.mul(self.c)).div(r.mul(self.s));
-        if cos.abs().to_f64() > 1.0 {
+        let cos = (self.qn - z * self.c) / (r * self.s);
+        if cos.abs().hi() > 1.0 {
             return None;
         }
-        let sin = root(Dd::of(1.0).sub(cos.mul(cos)));
-        let base = add(scale(self.a, z), scale(self.e1, r.mul(cos)));
-        let side = scale(self.e2, r.mul(sin));
+        let sin = root(Dd::of(1.0) - cos * cos);
+        let base = add(scale(self.a, z), scale(self.e1, r * cos));
+        let side = scale(self.e2, r * sin);
         Some([add(base, side), sub(base, side)])
     }
 
@@ -202,7 +196,7 @@ impl ConeCut {
     fn from(&self, p: V, t: f64) -> f64 {
         self.at(t).map_or(f64::INFINITY, |xs| {
             xs.iter()
-                .map(|&x| norm(sub(x, p)).to_f64())
+                .map(|&x| norm(sub(x, p)).hi())
                 .fold(f64::INFINITY, f64::min)
         })
     }
@@ -218,19 +212,16 @@ impl ConeCut {
         let mut worst = 0.0_f64;
         for i in 0..=16 {
             let (s, c) = sin_cos(core::f64::consts::FRAC_PI_2 * f64::from(i) / 16.0);
-            for (c, s) in [(c, s), (c.neg(), s), (c.neg(), s.neg()), (c, s.neg())] {
+            for (c, s) in [(c, s), (-c, s), (-c, -s), (c, -s)] {
                 let x = add(
                     center,
-                    add(
-                        scale(u, Dd::of(semi_u).mul(c)),
-                        scale(w, Dd::of(semi_v).mul(s)),
-                    ),
+                    add(scale(u, Dd::of(semi_u) * c), scale(w, Dd::of(semi_v) * s)),
                 );
                 let h = dot(x, self.a);
                 let r = norm(sub(x, scale(self.a, h)));
-                let off_cone = r.mul(self.cos).sub(h.abs().mul(self.sin)).abs().to_f64();
-                let off_plane = dot(x, self.n).sub(self.qn).abs().to_f64();
-                worst = worst.max(off_cone.min(norm(x).to_f64())).max(off_plane);
+                let off_cone = (r * self.cos - h.abs() * self.sin).abs().hi();
+                let off_plane = (dot(x, self.n) - self.qn).abs().hi();
+                worst = worst.max(off_cone.min(norm(x).hi())).max(off_plane);
             }
         }
         worst
@@ -241,13 +232,13 @@ impl ConeCut {
     /// the frame of the normal's part across the axis. `None` where that
     /// plane clears the cone or touches it.
     fn pair(&self) -> Option<[Line; 2]> {
-        let cos = self.c.mul(self.cos).div(self.s.mul(self.sin)).neg();
-        if cos.abs().to_f64() >= 1.0 {
+        let cos = -(self.c * self.cos / (self.s * self.sin));
+        if cos.abs().hi() >= 1.0 {
             return None;
         }
-        let sin = root(Dd::of(1.0).sub(cos.mul(cos)));
-        let base = add(scale(self.a, self.cos), scale(self.e1, cos.mul(self.sin)));
-        let side = scale(self.e2, sin.mul(self.sin));
+        let sin = root(Dd::of(1.0) - cos * cos);
+        let base = add(scale(self.a, self.cos), scale(self.e1, cos * self.sin));
+        let side = scale(self.e2, sin * self.sin);
         let origin = [Dd::of(0.0); 3];
         Some([(origin, add(base, side)), (origin, sub(base, side))])
     }
@@ -303,8 +294,8 @@ impl ConeCut {
         for &(o, d) in lines {
             let ad = dot(self.a, d);
             for &t in &ts {
-                let z = Dd::of(t).mul(self.cos);
-                let p = add(o, scale(d, z.sub(dot(self.a, o)).div(ad)));
+                let z = Dd::of(t) * self.cos;
+                let p = add(o, scale(d, (z - dot(self.a, o)) / ad));
                 let reading = self.from(p, t).min(
                     starts
                         .iter()

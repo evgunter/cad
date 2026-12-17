@@ -109,7 +109,7 @@ fn a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosse
         ];
         let nn = dd3(n.x, n.y, n.z);
         let s = dot(rel, nn) / dot(d, nn);
-        let at = |k: usize, x: f64| (Dd::of(x) + d[k] * s).to_f64();
+        let at = |k: usize, x: f64| (Dd::of(x) + d[k] * s).hi();
         Point3::new(at(0, oo.x), at(1, oo.y), at(2, oo.z))
     };
     let want: Vec<Point3<f64>> = a_body
@@ -130,7 +130,7 @@ fn a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosse
             Dd::difference(p.y, o.y),
             Dd::difference(p.z, o.z),
         ];
-        dot(rel, dd3(n.x, n.y, n.z)).to_f64().abs()
+        dot(rel, dd3(n.x, n.y, n.z)).hi().abs()
     };
     let along = 64.0 * f64::EPSILON * 200.0 / 1e-6;
     for w in &want {

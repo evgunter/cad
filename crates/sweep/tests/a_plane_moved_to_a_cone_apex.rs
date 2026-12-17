@@ -21,7 +21,7 @@ use crate::common::solid_truth::{self, Op, Solid, Want};
 use crate::revolve_common::{axis_y, validated};
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_6, PI};
 use geom::Surface;
-use geom_core::test_support::cone_cut::ConeCut;
+use geom_brep::curve_face::conic_oracle::cone_cut::ConeCut;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::{ProfileLoop, RawLoop};
 use sweep::test_support::{brick, finished};
@@ -198,7 +198,7 @@ fn cone_of(body: &Body<f64>) -> Surface<f64> {
 
 /// The oracle's cut of `cone` by the plane `(origin, normal)`, in
 /// double-double arithmetic off the stored `f64`s
-/// ([`geom_core::test_support::cone_cut`]); it never reads the arm's bound.
+/// ([`geom_brep::curve_face::conic_oracle::cone_cut`]); it never reads the arm's bound.
 fn cut(cone: &Surface<f64>, origin: Point3<f64>, normal: Vec3<f64>) -> ConeCut {
     let Surface::Cone {
         frame, half_angle, ..

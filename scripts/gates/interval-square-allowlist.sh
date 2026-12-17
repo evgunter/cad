@@ -176,6 +176,17 @@
 #    selection lanes (lsq's hits are usize buffer sizing);
 #  - geom-brep ssi/jet.rs / march.rs / system.rs — f64-only jet and
 #    marcher numerics (finite differences, step control).
+#  - geom-core exact.rs — exact and double-double arithmetic: its
+#    production code computes on `f64`, `Dd` and exact values, point
+#    values with no enclosure (its one `x * x` today is
+#    `harmonic_belly_near`'s `Dd` squares), so there is no interval
+#    dependency problem for `powi(2)` to tighten. Its `Interval` and
+#    `Real` uses are all in tests.
+#  - geom-brep curve_face/conic_oracle/exact.rs / cone_cut.rs — the
+#    conic rows' double-double oracles, mounted for tests and
+#    `test-support` only: their `x * x` are `Dd` squares of point
+#    values, with no enclosure for `powi(2)` to tighten, and neither
+#    does any `Interval` arithmetic.
 #
 # `interval.rs`, `dual.rs` and `linalg/mat.rs` were on this list and are
 # NOT any more. The first two lost their hits when the scan stopped
@@ -254,6 +265,9 @@ ALLOWLISTED_HOMES=(
   crates/geom-brep/src/ssi/jet.rs
   crates/geom-brep/src/ssi/march.rs
   crates/geom-brep/src/ssi/system.rs
+  crates/geom-core/src/exact.rs
+  crates/geom-brep/src/curve_face/conic_oracle/exact.rs
+  crates/geom-brep/src/curve_face/conic_oracle/cone_cut.rs
 )
 
 # THE REGISTER — `<shape>|<file>|<fragment>|<count>|<disposition>`, the

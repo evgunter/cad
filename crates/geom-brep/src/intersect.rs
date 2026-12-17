@@ -2555,12 +2555,9 @@ pub fn apex_ruling_miss(
     (a1, alpha1): (Vec3<f64>, f64),
     (a2, alpha2): (Vec3<f64>, f64),
 ) -> [f64; 3] {
+    // `Dot2` (Ogita–Rump–Oishi): `f64`'s `difference_dot` from the origin.
     fn exact_dot(a: Vec3<f64>, b: Vec3<f64>) -> f64 {
-        use geom_core::exact::Dd;
-        [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
-            .into_iter()
-            .fold(Dd::ZERO, |acc, (x, y)| acc + Dd::product(x, y))
-            .to_f64()
+        <f64 as Real>::difference_dot([a.x, a.y, a.z], [0.0; 3], [b.x, b.y, b.z])
     }
     let (sum, diff) = (a1 + a2, a1 - a2);
     let (n1, n2) = (a1.norm(), a2.norm());

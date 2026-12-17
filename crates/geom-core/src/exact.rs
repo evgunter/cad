@@ -19,6 +19,12 @@
 //! [`ExactRing`] is the ring a predicate is written once over, evaluated
 //! at an enclosure and, where that cannot decide, exactly ([`decide`]);
 //! [`det3`] is its orientation determinant.
+//!
+//! [`Dd`] is the one thing here that is NOT error-free: a double-double,
+//! about 106 bits, each of whose operations rounds within a proven
+//! relative bound, a small multiple of `u²` (`u = 2⁻⁵³`), that the
+//! operation cites. It is the kernel's one double-double type, for a
+//! reading that needs more than an `f64` and less than an exact value.
 
 mod dd;
 mod dyadic;
@@ -394,7 +400,8 @@ pub fn quartic_sign_algebra(p: f64, q_hat: f64, s: f64) -> Option<[Expansion; 2]
 /// not). `A`, `B`, `D` and `A² + B² − D²` are formed in double-double
 /// beside the magnitudes `m_A`, `m_B`, `m_D` of their monomials summed
 /// absolutely. Each [`Dd`] step errs by at most `4u²` of its operands'
-/// magnitudes (its operations' cited bounds) and no path takes more than a dozen steps, so
+/// magnitudes (its operations' cited bounds) and no path takes more
+/// than a dozen steps, so
 /// `A`, `B`, `D` err by at most `2⁶u²` of their magnitudes and the
 /// numerator by at most `2¹⁰u²·M`, `M = m_A² + m_B² + m_D²`. The reading
 /// answers only where the numerator's head clears `2¹¹u·M`. The
@@ -406,7 +413,9 @@ pub fn quartic_sign_algebra(p: f64, q_hat: f64, s: f64) -> Option<[Expansion; 2]
 /// less, within the `2u` the exact reading spends on its numerator, and
 /// the belly is within the same `7u`. A belly
 /// that cancels against the curve's size never clears it, and is read
-/// from the expansions.
+/// from the expansions. The bounds hold without underflow, which the
+/// one caller screens first: `kept_exactly` admits only inputs whose
+/// every digit the expansions keep.
 #[must_use]
 pub fn harmonic_belly_near(
     curve: crate::StoredHarmonic<f64>,
@@ -446,7 +455,7 @@ pub fn harmonic_belly_near(
     }
     let d = d - big_a * Dd::of(c0) - big_b * Dd::of(s0);
     let m_d = m_d + c0.abs() * m_a + s0.abs() * m_b;
-    let squares = big_a.square() + big_b.square() - d.square();
+    let squares = big_a * big_a + big_b * big_b - d * d;
     let u_ = f64::EPSILON / 2.0;
     let magnitude = m_a.powi(2) + m_b.powi(2) + m_d.powi(2);
     // `libm`'s `hypot`, not the system's: theirs differ by an ulp between

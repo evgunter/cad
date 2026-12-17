@@ -8,7 +8,6 @@ use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment, curved_face_placement};
 use crate::entity::FaceKey;
 use crate::euler::{FaceSurface, MefSite, MevSite};
-use core::ops::{Add, Div, Mul, Sub};
 use geom::{NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, Pcurve};
 use geom_core::exact::Dd;
@@ -1372,7 +1371,7 @@ fn dd_net(chart: &NurbsSurface<f64>, centre: geom_core::Vec3<f64>) -> Vec<[Dd; 4
         .zip(chart.weights())
         .map(|(p, &w)| {
             let w = Dd::of(w);
-            let m = |x: f64, c: f64| Dd::of(x).sub(Dd::of(c)).mul(w);
+            let m = |x: f64, c: f64| (Dd::of(x) - Dd::of(c)) * w;
             [m(p.x, centre.x), m(p.y, centre.y), m(p.z, centre.z), w]
         })
         .collect()
@@ -1405,7 +1404,7 @@ fn dd_split(
             hi.push(row[n - level]);
             for i in 0..n - level {
                 let (a, b) = (row[i], row[i + 1]);
-                row[i] = core::array::from_fn(|c| a[c].add(b[c].sub(a[c]).mul(t)));
+                row[i] = core::array::from_fn(|c| a[c] + (b[c] - a[c]) * t);
             }
         }
         hi.reverse();
@@ -1445,9 +1444,8 @@ fn drift_over_bound(cell: &super::Patch<f64>, reference: &[[Dd; 4]]) -> f64 {
     for (control, exact) in cell.net.iter().zip(reference) {
         let bound = patch_bound(control);
         for c in 0..3 {
-            let drift = Dd::of(value(control, c) / value(control, 3))
-                .sub(exact[c].div(exact[3]))
-                .to_f64()
+            let drift = (Dd::of(value(control, c) / value(control, 3)) - exact[c] / exact[3])
+                .hi()
                 .abs();
             worst = worst.max(drift / bound[c]);
         }
@@ -1507,7 +1505,7 @@ fn the_cut_rounding_bound_holds_the_cut_drift() {
                 let (r0, r1) = if along_u { cell.rect.u } else { cell.rect.v };
                 let w = r0 + (r1 - r0) * rng.range(0.05, 0.95);
                 let ratio = (w - r0) / (r1 - r0);
-                let truth = Dd::of(w).sub(Dd::of(r0)).div(Dd::of(r1).sub(Dd::of(r0)));
+                let truth = (Dd::of(w) - Dd::of(r0)) / (Dd::of(r1) - Dd::of(r0));
                 (Rounded::ratio(ratio), truth)
             } else {
                 (Rounded::exact(0.5), Dd::of(0.5))
@@ -1699,7 +1697,6 @@ fn a_query_on_a_far_trim_curve_is_given_no_side() {
 mod knotted {
     use super::super::{Piece, bezier_cells, bezier_pieces};
     use super::Dd;
-    use core::ops::{Add, Div, Mul, Sub};
     use geom::NurbsSurface;
     use geom_core::spline::KnotVector;
     use geom_core::{Point2, Point3, Rounded, Vec3};
@@ -1744,11 +1741,10 @@ mod knotted {
                     } else if i + s > k {
                         out.push(row[i - 1]);
                     } else {
-                        let a = Dd::of(x)
-                            .sub(Dd::of(knots[i]))
-                            .div(Dd::of(knots[i + p]).sub(Dd::of(knots[i])));
+                        let a = (Dd::of(x) - Dd::of(knots[i]))
+                            / (Dd::of(knots[i + p]) - Dd::of(knots[i]));
                         let (lo, hi) = (row[i - 1], row[i]);
-                        out.push(core::array::from_fn(|c| lo[c].add(hi[c].sub(lo[c]).mul(a))));
+                        out.push(core::array::from_fn(|c| lo[c] + (hi[c] - lo[c]) * a));
                     }
                 }
                 knots.insert(k + 1, x);
@@ -1759,8 +1755,8 @@ mod knotted {
     }
 
     fn drift(x: f64, exact: Dd) -> f64 {
-        let d = Dd::of(x).sub(exact);
-        d.to_f64().abs()
+        let d = Dd::of(x) - exact;
+        d.hi().abs()
     }
 
     /// **The cut's rounding bound holds a knotted cut's drift**: knotted
@@ -1803,7 +1799,7 @@ mod knotted {
             let c = cells[0].centre;
             let at = |k: usize| {
                 let w = Dd::of(weights[k]);
-                let m = |x: f64, c: f64| Dd::of(x).sub(Dd::of(c)).mul(w);
+                let m = |x: f64, c: f64| (Dd::of(x) - Dd::of(c)) * w;
                 let p = control[k];
                 [m(p.x, c.x), m(p.y, c.y), m(p.z, c.z), w]
             };
@@ -1849,10 +1845,8 @@ mod knotted {
                     for (got, ex) in cell.net.iter().zip(&exact) {
                         let bound = super::patch_bound(got);
                         for k in 0..3 {
-                            let d = drift(
-                                super::value(got, k) / super::value(got, 3),
-                                ex[k].div(ex[3]),
-                            );
+                            let d =
+                                drift(super::value(got, k) / super::value(got, 3), ex[k] / ex[3]);
                             worst = worst.max(d / bound[k]);
                             assert!(
                                 d <= bound[k],
@@ -1917,7 +1911,7 @@ mod knotted {
                 .zip(&weights)
                 .map(|(c, &w)| {
                     let w = Dd::of(w);
-                    [Dd::of(c.x).mul(w), Dd::of(c.y).mul(w), w]
+                    [Dd::of(c.x) * w, Dd::of(c.y) * w, w]
                 })
                 .collect();
             let exact = dd_refine(kv.knots(), p, row, &[a, b]);
@@ -1933,7 +1927,7 @@ mod knotted {
                 for (got, e) in piece.net.iter().zip(ex) {
                     let bound = super::piece_bound(got);
                     for k in 0..2 {
-                        let d = drift(got[k].value / got[2].value, e[k].div(e[2]));
+                        let d = drift(got[k].value / got[2].value, e[k] / e[2]);
                         *worst = worst.max(d / bound[k]);
                         assert!(
                             d <= bound[k],
@@ -1960,8 +1954,7 @@ mod knotted {
                         hi.push(rowd[p - level]);
                         for i in 0..p - level {
                             let (x, y) = (rowd[i], rowd[i + 1]);
-                            rowd[i] =
-                                core::array::from_fn(|c| x[c].add(y[c].sub(x[c]).mul(Dd::of(0.5))));
+                            rowd[i] = core::array::from_fn(|c| x[c] + (y[c] - x[c]) * Dd::of(0.5));
                         }
                     }
                     hi.reverse();
@@ -2352,11 +2345,8 @@ fn a_shifted_pieces_rounding_bound_holds_its_drift() {
         let moved = piece.shifted(d[0], d[1]).net[0];
         let bound = piece_bound(&moved);
         for c in 0..2 {
-            let exact = Dd::of(h[c]).add(Dd::of(d[c]).mul(Dd::of(w))).div(Dd::of(w));
-            let drift = Dd::of(moved[c].value / moved[2].value)
-                .sub(exact)
-                .to_f64()
-                .abs();
+            let exact = (Dd::of(h[c]) + Dd::of(d[c]) * Dd::of(w)) / Dd::of(w);
+            let drift = (Dd::of(moved[c].value / moved[2].value) - exact).hi().abs();
             worst = worst.max(drift / bound[c]);
         }
     }
@@ -2397,11 +2387,8 @@ fn an_iso_images_ends_hold_their_evaluations_rounding() {
         for (end, t) in [(run[0].first(), t0), (run[0].last(), t1)] {
             let bound = piece_bound(&end);
             for (c, (a, b)) in [(p0.x, pl.x), (p0.y, pl.y)].into_iter().enumerate() {
-                let exact = Dd::of(a).add(Dd::of(b).mul(Dd::of(t)));
-                let drift = Dd::of(end[c].value / end[2].value)
-                    .sub(exact)
-                    .to_f64()
-                    .abs();
+                let exact = Dd::of(a) + Dd::of(b) * Dd::of(t);
+                let drift = (Dd::of(end[c].value / end[2].value) - exact).hi().abs();
                 worst = worst.max(drift / bound[c]);
             }
         }

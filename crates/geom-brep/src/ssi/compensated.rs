@@ -43,12 +43,12 @@ fn up(x: f64) -> f64 {
 
 /// A double-word value and its error bound (module docs).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Bounded {
+pub(crate) struct ErrorBounded {
     value: Dd,
     err: f64,
 }
 
-impl Bounded {
+impl ErrorBounded {
     /// An exact `f64`.
     pub(crate) fn exact(x: f64) -> Self {
         Self::checked(Dd::of(x), 0.0)
@@ -157,19 +157,19 @@ impl Bounded {
 /// of the knot list `knots` (Cox–de Boor, as `geom_core`'s basis row):
 /// every knot difference and `u` minus a knot exact, the rest
 /// double-word. `None` for a span whose knots leave the list.
-fn basis(knots: &[f64], s: usize, p: usize, u: f64) -> Option<Vec<Bounded>> {
+fn basis(knots: &[f64], s: usize, p: usize, u: f64) -> Option<Vec<ErrorBounded>> {
     if s < p || s + p >= knots.len() {
         return None;
     }
-    let mut n = vec![Bounded::exact(0.0); p + 1];
-    n[0] = Bounded::exact(1.0);
+    let mut n = vec![ErrorBounded::exact(0.0); p + 1];
+    n[0] = ErrorBounded::exact(1.0);
     for j in 1..=p {
-        let mut saved = Bounded::exact(0.0);
+        let mut saved = ErrorBounded::exact(0.0);
         for r in 0..j {
-            let den = Bounded::difference(knots[s + r + 1], knots[s + r + 1 - j]);
+            let den = ErrorBounded::difference(knots[s + r + 1], knots[s + r + 1 - j]);
             let temp = n[r].div(den);
-            let right = Bounded::difference(knots[s + r + 1], u);
-            let left = Bounded::difference(u, knots[s + 1 + r - j]);
+            let right = ErrorBounded::difference(knots[s + r + 1], u);
+            let left = ErrorBounded::difference(u, knots[s + 1 + r - j]);
             n[r] = saved.add(right.mul(temp));
             saved = left.mul(temp);
         }
@@ -198,14 +198,14 @@ pub(crate) fn nurbs_point(cell: &PointCell<'_>, (u, v): (f64, f64)) -> Option<[I
     }
     let bu = basis(cell.knots.0, cell.spans.0, pu, u)?;
     let bv = basis(cell.knots.1, cell.spans.1, pv, v)?;
-    let zero = Bounded::exact(0.0);
+    let zero = ErrorBounded::exact(0.0);
     let (mut num, mut den) = ([zero; 3], zero);
     for (i, bui) in bu.iter().enumerate() {
         for (j, bvj) in bv.iter().enumerate() {
             let (point, weight) = cell.window[i * (pv + 1) + j];
-            let cw = bui.mul(*bvj).mul(Bounded::exact(weight));
+            let cw = bui.mul(*bvj).mul(ErrorBounded::exact(weight));
             for (n, x) in num.iter_mut().zip(point) {
-                *n = n.add(cw.mul(Bounded::exact(x)));
+                *n = n.add(cw.mul(ErrorBounded::exact(x)));
             }
             den = den.add(cw);
         }
@@ -225,7 +225,7 @@ mod tests {
 
     use geom_core::exact::Dyadic;
 
-    use super::{Bounded, PointCell, nurbs_point};
+    use super::{ErrorBounded, PointCell, nurbs_point};
     use geom_core::Bounds as _;
 
     /// **The double-word blocks enclose the exact results.** Sums,
@@ -246,7 +246,10 @@ mod tests {
             let a = (rng.range(-1.0, 1.0) * 1_048_576.0).round();
             let b = (rng.range(-1.0, 1.0) * 1_048_576.0).round();
             let scale = 2.0_f64.powi(-20);
-            let (x, y) = (Bounded::exact(a * scale), Bounded::exact(b * scale));
+            let (x, y) = (
+                ErrorBounded::exact(a * scale),
+                ErrorBounded::exact(b * scale),
+            );
             // (x + y)·y − x, exactly, over 2⁻⁶⁰.
             let exact = ((a as i128 + b as i128) * b as i128) - (a as i128) * (1 << 20);
             let got = x.add(y).mul(y).sub(x).enclosure().expect("finite");
@@ -302,7 +305,7 @@ mod tests {
     /// double-word sum rounds at `u²` of its value, and its `hi + lo`
     /// stays within its bound of the exact sum, checked in exact
     /// big-integer arithmetic. The bound itself is checked rather than
-    /// [`Bounded::enclosure`], whose `|lo|` widening (about `u` of the value)
+    /// [`ErrorBounded::enclosure`], whose `|lo|` widening (about `u` of the value)
     /// would cover a `u²` term dropped. Red with the sum's `4u²` term
     /// dropped.
     #[test]
@@ -315,7 +318,7 @@ mod tests {
                 (a, b)
             };
             let ((a1, b1), (a2, b2)) = (draw(&mut rng), draw(&mut rng));
-            let s = Bounded::difference(a1, b1).add(Bounded::difference(a2, b2));
+            let s = ErrorBounded::difference(a1, b1).add(ErrorBounded::difference(a2, b2));
             let exact = sum(&[dy(a1), dy(b1).negated(), dy(a2), dy(b2).negated()]);
             // `|exact − (hi + lo)| ≤ err`, exactly: the bound itself, which
             // the enclosure's `|lo|` widening would otherwise swamp.
@@ -350,15 +353,15 @@ mod tests {
             // and their sum round in double-word, and the difference
             // cancels to about `u` of them.
             let near = (a * b) * c + (d * e) * f;
-            let got = Bounded::exact(a)
-                .mul(Bounded::exact(b))
-                .mul(Bounded::exact(c))
+            let got = ErrorBounded::exact(a)
+                .mul(ErrorBounded::exact(b))
+                .mul(ErrorBounded::exact(c))
                 .add(
-                    Bounded::exact(d)
-                        .mul(Bounded::exact(e))
-                        .mul(Bounded::exact(f)),
+                    ErrorBounded::exact(d)
+                        .mul(ErrorBounded::exact(e))
+                        .mul(ErrorBounded::exact(f)),
                 )
-                .sub(Bounded::exact(near))
+                .sub(ErrorBounded::exact(near))
                 .enclosure()
                 .expect("trusted");
             let [xa, xb, xc, xd, xe, xf] = [a, b, c, d, e, f].map(dy);

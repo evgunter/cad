@@ -3107,7 +3107,7 @@ pub(crate) mod tests {
 
     /// [`spiric_f_dd`] rounded to `f64`.
     fn spiric_f_reference(big_r: f64, r: f64, d: f64, cos_v: f64) -> f64 {
-        spiric_f_dd(big_r, r, d, cos_v).to_f64()
+        spiric_f_dd(big_r, r, d, cos_v).hi()
     }
 
     /// **An edge's cover holds its end vertices where they stand off its
@@ -3431,7 +3431,7 @@ pub(crate) mod tests {
                         ];
                         let along = |row: Vec3<f64>| {
                             (Dd::of(row.x) * p[0] + Dd::of(row.y) * p[1] + Dd::of(row.z) * p[2])
-                                .to_f64()
+                                .hi()
                         };
                         let q = [along(rows[0]), along(rows[1]), along(rows[2])];
                         for (lane, b, slop) in

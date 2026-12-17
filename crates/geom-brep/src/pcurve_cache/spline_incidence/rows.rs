@@ -14,7 +14,6 @@
 
 test_utils::gated_to!["crates/geom-brep/src/pcurve_cache/spline_incidence.rs"];
 
-use core::ops::{Add, Div, Mul, Sub};
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::exact::Dd;
 use geom_core::running::Tracked;
@@ -503,7 +502,7 @@ fn cut_drift(rng: &mut test_utils::fuzz::Rng) -> f64 {
             .zip(&weights)
             .map(|(p, &w)| {
                 let w = Dd::of(w);
-                let at = |x: f64, c: f64| Dd::of(x).sub(Dd::of(c)).mul(w);
+                let at = |x: f64, c: f64| (Dd::of(x) - Dd::of(c)) * w;
                 [at(p.x, c[0]), at(p.y, c[1]), at(p.z, c[2]), w]
             })
             .collect();
@@ -517,7 +516,7 @@ fn cut_drift(rng: &mut test_utils::fuzz::Rng) -> f64 {
             let bound = point_bound(got);
             let at = super::point(got.map(|c| c.value()));
             for (k, x) in [at.x, at.y, at.z].into_iter().enumerate() {
-                let drift = Dd::of(x).sub(exact[k].div(exact[3])).to_f64().abs();
+                let drift = (Dd::of(x) - exact[k] / exact[3]).hi().abs();
                 points += 1;
                 worst = worst.max(drift / bound[k]);
                 assert!(
@@ -758,7 +757,7 @@ fn dd_descend(net: &[[Dd; 4]], pu: usize, pv: usize, left: bool, right: bool) ->
                 }
                 for i in 0..n - level {
                     let (a, b) = (row[i], row[i + 1]);
-                    row[i] = core::array::from_fn(|c| a[c].add(b[c].sub(a[c]).mul(Dd::of(0.5))));
+                    row[i] = core::array::from_fn(|c| a[c] + (b[c] - a[c]) * Dd::of(0.5));
                 }
             }
         }
@@ -820,7 +819,7 @@ fn knotted(rng: &mut test_utils::fuzz::Rng) -> (NurbsSurface<f64>, Vec<Vec<[Dd; 
     let c = [net.centre.x, net.centre.y, net.centre.z];
     let at = |k: usize| {
         let w = Dd::of(weights[k]);
-        let moved = |x: f64, c: f64| Dd::of(x).sub(Dd::of(c)).mul(w);
+        let moved = |x: f64, c: f64| (Dd::of(x) - Dd::of(c)) * w;
         let p = control[k];
         [moved(p.x, c[0]), moved(p.y, c[1]), moved(p.z, c[2]), w]
     };
@@ -874,7 +873,7 @@ fn knotted_drift(rng: &mut test_utils::fuzz::Rng) -> f64 {
                 let bound = point_bound(got);
                 let at = super::point(got.map(|c| c.value()));
                 for (k, x) in [at.x, at.y, at.z].into_iter().enumerate() {
-                    let drift = Dd::of(x).sub(exact[k].div(exact[3])).to_f64().abs();
+                    let drift = (Dd::of(x) - exact[k] / exact[3]).hi().abs();
                     worst = worst.max(drift / bound[k]);
                     assert!(
                         drift <= bound[k],
@@ -945,11 +944,11 @@ fn a_floor_is_below_the_exact_cells_hull() {
             let floor = net.floor(cell, q);
             let exact_points: Vec<[Dd; 3]> = reference
                 .iter()
-                .map(|h| [h[0].div(h[3]), h[1].div(h[3]), h[2].div(h[3])])
+                .map(|h| [h[0] / h[3], h[1] / h[3], h[2] / h[3]])
                 .collect();
-            let gap = |lo: Dd, hi: Dd, x: Dd| lo.sub(x).to_f64().max(x.sub(hi).to_f64()).max(0.0);
-            let least = |a: Dd, b: Dd| if b.sub(a).to_f64() < 0.0 { b } else { a };
-            let most = |a: Dd, b: Dd| if b.sub(a).to_f64() > 0.0 { b } else { a };
+            let gap = |lo: Dd, hi: Dd, x: Dd| (lo - x).hi().max((x - hi).hi()).max(0.0);
+            let least = |a: Dd, b: Dd| if (b - a).hi() < 0.0 { b } else { a };
+            let most = |a: Dd, b: Dd| if (b - a).hi() > 0.0 { b } else { a };
             let bounds = |k: usize| {
                 exact_points
                     .iter()
@@ -969,11 +968,8 @@ fn a_floor_is_below_the_exact_cells_hull() {
             let n = (corner(net.pu, net.pv) - corner(0, 0))
                 .cross(corner(0, net.pv) - corner(net.pu, 0));
             let slab_gap = if n.norm() > 0.0 && n.norm().is_finite() {
-                let height = |p: [Dd; 3]| {
-                    p[0].mul(Dd::of(n.x))
-                        .add(p[1].mul(Dd::of(n.y)))
-                        .add(p[2].mul(Dd::of(n.z)))
-                };
+                let height =
+                    |p: [Dd; 3]| p[0] * Dd::of(n.x) + p[1] * Dd::of(n.y) + p[2] * Dd::of(n.z);
                 let heights: Vec<Dd> = exact_points.iter().map(|&p| height(p)).collect();
                 let lo = heights.iter().copied().fold(heights[0], least);
                 let hi = heights.iter().copied().fold(heights[0], most);
@@ -1024,11 +1020,10 @@ fn dd_refine(knots: &[f64], p: usize, row: Vec<[Dd; 4]>) -> Vec<[Dd; 4]> {
                 } else if i + s > k {
                     out.push(row[i - 1]);
                 } else {
-                    let a = Dd::of(x)
-                        .sub(Dd::of(knots[i]))
-                        .div(Dd::of(knots[i + p]).sub(Dd::of(knots[i])));
+                    let a =
+                        (Dd::of(x) - Dd::of(knots[i])) / (Dd::of(knots[i + p]) - Dd::of(knots[i]));
                     let (lo, hi) = (row[i - 1], row[i]);
-                    out.push(core::array::from_fn(|c| lo[c].add(hi[c].sub(lo[c]).mul(a))));
+                    out.push(core::array::from_fn(|c| lo[c] + (hi[c] - lo[c]) * a));
                 }
             }
             knots.insert(k + 1, x);

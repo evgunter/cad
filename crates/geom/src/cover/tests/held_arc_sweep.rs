@@ -11,7 +11,6 @@
 #![allow(clippy::approx_constant, reason = "the three-double π/2 of the oracle")]
 
 use core::f64::consts::{PI, TAU};
-use core::ops::{Add, Div, Mul, Neg, Sub};
 
 use geom_core::exact::Dd;
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
@@ -26,25 +25,22 @@ fn sin_cos(x: f64) -> (Dd, Dd) {
     const P2: f64 = 6.123_233_995_736_766e-17;
     const P3: f64 = -1.497_384_904_859_789_8e-33;
     let k = (x / P1).round();
-    let r = Dd::of(x)
-        .sub(Dd::of(k).mul(Dd::of(P1)))
-        .sub(Dd::of(k).mul(Dd::of(P2)))
-        .sub(Dd::of(k).mul(Dd::of(P3)));
-    let r2 = r.mul(r);
+    let r = Dd::of(x) - Dd::of(k) * Dd::of(P1) - Dd::of(k) * Dd::of(P2) - Dd::of(k) * Dd::of(P3);
+    let r2 = r * r;
     let (mut ts, mut s) = (r, r);
     let (mut tc, mut c) = (Dd::of(1.0), Dd::of(1.0));
     for j in 1..20 {
         let j = f64::from(j);
-        ts = ts.mul(r2).div(Dd::of(-(2.0 * j) * (2.0 * j + 1.0)));
-        tc = tc.mul(r2).div(Dd::of(-(2.0 * j - 1.0) * (2.0 * j)));
-        s = s.add(ts);
-        c = c.add(tc);
+        ts = ts * r2 / Dd::of(-(2.0 * j) * (2.0 * j + 1.0));
+        tc = tc * r2 / Dd::of(-(2.0 * j - 1.0) * (2.0 * j));
+        s = s + ts;
+        c = c + tc;
     }
     match (k as i64).rem_euclid(4) {
         0 => (s, c),
-        1 => (c, s.neg()),
-        2 => (s.neg(), c.neg()),
-        _ => (c.neg(), s),
+        1 => (c, -s),
+        2 => (-s, -c),
+        _ => (-c, s),
     }
 }
 
@@ -58,8 +54,7 @@ struct Stored {
 
 impl Stored {
     fn point(&self, theta: f64) -> [Dd; 3] {
-        let cross =
-            |p: f64, q: f64, r: f64, s: f64| Dd::of(p).mul(Dd::of(q)).sub(Dd::of(r).mul(Dd::of(s)));
+        let cross = |p: f64, q: f64, r: f64, s: f64| Dd::of(p) * Dd::of(q) - Dd::of(r) * Dd::of(s);
         let (n, u) = (self.n, self.u);
         let v = [
             cross(n.y, u.z, n.z, u.y),
@@ -67,15 +62,13 @@ impl Stored {
             cross(n.x, u.y, n.y, u.x),
         ];
         let (s, c) = sin_cos(theta);
-        let ku = c.sub(Dd::of(self.phase.0));
-        let kv = s.sub(Dd::of(self.phase.1));
+        let ku = c - Dd::of(self.phase.0);
+        let kv = s - Dd::of(self.phase.1);
         let at = [self.anchor.x, self.anchor.y, self.anchor.z];
         let uu = [u.x, u.y, u.z];
         let (a, b) = self.ab;
         core::array::from_fn(|i| {
-            Dd::of(at[i])
-                .add(Dd::of(uu[i]).mul(Dd::of(a)).mul(ku))
-                .add(v[i].mul(Dd::of(b)).mul(kv))
+            Dd::of(at[i]) + Dd::of(uu[i]) * Dd::of(a) * ku + v[i] * Dd::of(b) * kv
         })
     }
 }
@@ -89,7 +82,7 @@ fn from(p: [Dd; 3], q: Point3<f64>) -> Vec3<f64> {
 }
 
 fn round(p: [Dd; 3]) -> Point3<f64> {
-    Point3::new(p[0].to_f64(), p[1].to_f64(), p[2].to_f64())
+    Point3::new(p[0].hi(), p[1].hi(), p[2].hi())
 }
 
 fn iv(x: f64) -> Interval {

@@ -14,7 +14,7 @@ type P = (f64, f64);
 pub(crate) fn off_circle(p: P, c: P, r: f64) -> f64 {
     let (x, y) = (Dd::difference(p.0, c.0), Dd::difference(p.1, c.1));
     let power = x * x + y * y - Dd::product(r, r);
-    power.to_f64() / (x.to_f64().hypot(y.to_f64()) + r)
+    power.hi() / (x.hi().hypot(y.hi()) + r)
 }
 
 /// The radical foot of the circles `c1`, `r1` and `c2`, `r2`:
@@ -53,10 +53,10 @@ mod tests {
         let (x, y) = radical_foot((1.0, 2.0), 4.0, (4.0, 6.0), 3.0);
         let want = (1.0 + 3.0 * 0.64, 2.0 + 4.0 * 0.64);
         assert!(
-            (x.to_f64() - want.0).abs() < 1e-15 && (y.to_f64() - want.1).abs() < 1e-15,
+            (x.hi() - want.0).abs() < 1e-15 && (y.hi() - want.1).abs() < 1e-15,
             "foot ({}, {}) against {want:?}",
-            x.to_f64(),
-            y.to_f64()
+            x.hi(),
+            y.hi()
         );
     }
 }

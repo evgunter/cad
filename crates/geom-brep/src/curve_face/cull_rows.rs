@@ -16,7 +16,6 @@ use super::pose::{Pose, culled, pose};
 use crate::curve_face::conic_oracle::exact::truth;
 use crate::curve_face::conic_oracle::{ellipse, unit};
 use crate::curve_pair::Span;
-use core::ops::Sub;
 use geom_core::exact::Dd;
 
 fn band() -> Band {
@@ -243,7 +242,7 @@ fn a_circle_far_from_its_spheres_centre_reads_its_stored_gap() {
         )
     };
     // The stored gap `far − 1 − ρ`, exactly.
-    let stored_gap = |radius: f64| Dd::of(far).sub(Dd::of(1.0)).sub(Dd::of(radius)).to_f64();
+    let stored_gap = |radius: f64| (Dd::of(far) - Dd::of(1.0) - Dd::of(radius)).hi();
     let gap = 10.0 * b.escalate();
     let clear = ring(far - 1.0 - gap);
     let g = stored_gap(far - 1.0 - gap);

@@ -22,7 +22,6 @@ use geom_core::{Band, Point3, Rounded, Vec3};
 use super::conic_oracle::{distance, graze, torus};
 use super::{CrossWhy, Pose, PoseRefusal, PoseRung, cross, pose};
 use crate::curve_pair::Span;
-use core::ops::{Add, Mul, Sub};
 use geom_core::exact::Dd;
 
 fn band(eps: f64) -> Band {
@@ -290,15 +289,15 @@ fn a_line_by_a_cones_apex_in_band_is_a_window_over_its_spread() {
 /// The series `asin(s) = s + s³/6 + 3s⁵/40 + 15s⁷/336 + 105s⁹/3456` in
 /// double-double, for `s ≤ 0.01`, where its next term is below `1e-21·s`.
 fn asin_dd(s: Dd) -> f64 {
-    let s2 = s.mul(s);
+    let s2 = s * s;
     let mut term = s;
     let mut sum = s;
     // Each term over the last: `s²·(2k+1)²/((2k+2)(2k+3))`.
     for ratio in [1.0 / 6.0, 9.0 / 20.0, 25.0 / 42.0, 49.0 / 72.0] {
-        term = term.mul(s2).mul(Dd::of(ratio));
-        sum = sum.add(term);
+        term = term * s2 * Dd::of(ratio);
+        sum = sum + term;
     }
-    sum.to_f64()
+    sum.hi()
 }
 
 /// **A touch's in-band arc keeps its digits** (`pose::arc`'s harmonic
@@ -351,7 +350,7 @@ fn a_circle_crossing_a_plane_near_its_belly_is_placed_within_the_band() {
         let got = cross(&Span::new(&c, (0.0, PI)), &plane_z(), b)
             .unwrap_or_else(|r| panic!("{label}: two crossings, got {r:?}"));
         assert_eq!(got.meetings.len(), 2, "{label}: {got:?}");
-        let want = Dd::of(h).mul(Dd::of(6.0 - h)).sqrt().to_f64();
+        let want = (Dd::of(h) * Dd::of(6.0 - h)).sqrt().hi();
         for m in &got.meetings {
             let off = (m.place.point().x.abs() - want).abs();
             assert!(
@@ -790,8 +789,8 @@ fn a_first_harmonics_refused_slack_is_local_and_refuses_nothing_off_the_arc() {
     // The crossings in double-double: `|p|² = 1` at `cos θ = (1 − d² −
     // ρ²)/(2dρ)`, read here as `θ ≈ ±√(2(1 − cos θ))` to first order.
     let d = 0.5 + delta;
-    let one_minus = Dd::of(1.0).sub(Dd::of(d).add(Dd::of(0.5)).mul(Dd::of(d).add(Dd::of(0.5))));
-    let theta = (2.0 * -one_minus.to_f64() / (2.0 * d * 0.5)).sqrt();
+    let one_minus = Dd::of(1.0) - (Dd::of(d) + Dd::of(0.5)) * (Dd::of(d) + Dd::of(0.5));
+    let theta = (2.0 * -one_minus.hi() / (2.0 * d * 0.5)).sqrt();
     match cross(&Span::new(&c, (-PI, PI)), &sphere, b) {
         Err(r) => {
             assert!(r.found.is_empty(), "{r:?}");
@@ -943,8 +942,8 @@ fn a_line_cones_refused_slack_is_a_window_over_each_root() {
         origin: Point3::new(-2.0, y, 1.0),
         dir: geom_core::UnitVec3::exact_x(),
     });
-    let depth = Dd::of(r).sub(Dd::of(y));
-    let half = depth.mul(Dd::of(2.0 * r).sub(depth)).sqrt().to_f64();
+    let depth = Dd::of(r) - Dd::of(y);
+    let half = (depth * (Dd::of(2.0 * r) - depth)).sqrt().hi();
     let Err(got) = cross(&Span::new(&l, (0.0, 4.0)), &cone, b) else {
         panic!("the slack refuses")
     };
@@ -1415,11 +1414,8 @@ fn each_window_source_holds_what_the_band_cannot_read() {
         geom_core::Size::fixture(0.5),
         Vec3::unit_x(),
     );
-    let lift = Dd::of(d)
-        .add(Dd::of(0.5))
-        .mul(Dd::of(d).add(Dd::of(0.5)))
-        .sub(Dd::of(1.0));
-    let half_chord = lift.mul(Dd::of(1.0 / (4.0 * d * 0.5))).sqrt();
+    let lift = (Dd::of(d) + Dd::of(0.5)) * (Dd::of(d) + Dd::of(0.5)) - Dd::of(1.0);
+    let half_chord = (lift * Dd::of(1.0 / (4.0 * d * 0.5))).sqrt();
     let theta = 2.0 * asin_dd(half_chord);
     let root_held =
         |label: &str, windows: &[super::Undecided<f64, CrossWhy>], root: f64, reach: f64| {
@@ -1472,8 +1468,8 @@ fn each_window_source_holds_what_the_band_cannot_read() {
         origin: Point3::new(-2.0, y, 1.0),
         dir: geom_core::UnitVec3::exact_x(),
     });
-    let depth = Dd::of(rc).sub(Dd::of(y));
-    let half = depth.mul(Dd::of(2.0 * rc).sub(depth)).sqrt().to_f64();
+    let depth = Dd::of(rc) - Dd::of(y);
+    let half = (depth * (Dd::of(2.0 * rc) - depth)).sqrt().hi();
     let Err(r) = cross(&Span::new(&l, (0.0, 4.0)), &cone, b12) else {
         panic!("the line × cone slack refuses")
     };

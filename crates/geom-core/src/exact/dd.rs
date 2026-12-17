@@ -16,7 +16,7 @@
 //! voids it, and an operation's caller who can meet either says what it
 //! does about that case.
 
-use super::{two_product, two_sum};
+use super::{fast_two_sum, two_product, two_sum};
 
 /// **A double-double** (a *double-word number*, JMP §1): the real
 /// `hi + lo`, kept as two `f64`s with `hi` the nearest `f64` to the sum
@@ -35,14 +35,6 @@ pub struct Dd {
     lo: f64,
 }
 
-/// Dekker's Fast2Sum (JMP Algorithm 1) as a double-double: exact where
-/// `a`'s exponent is at least `b`'s, which every call below meets by its
-/// algorithm's proof.
-fn fast_two_sum(a: f64, b: f64) -> Dd {
-    let (hi, lo) = super::fast_two_sum(a, b);
-    Dd { hi, lo }
-}
-
 impl Dd {
     /// Zero.
     pub const ZERO: Self = Self { hi: 0.0, lo: 0.0 };
@@ -53,11 +45,16 @@ impl Dd {
         Self { hi: x, lo: 0.0 }
     }
 
+    /// An error-free transform's `(head, rest)` pair, which is a
+    /// double-double as it stands.
+    const fn pair((hi, lo): (f64, f64)) -> Self {
+        Self { hi, lo }
+    }
+
     /// `a + b`, exactly ([`two_sum`]).
     #[must_use]
     pub fn sum(a: f64, b: f64) -> Self {
-        let (hi, lo) = two_sum(a, b);
-        Self { hi, lo }
+        Self::pair(two_sum(a, b))
     }
 
     /// `a − b`, exactly ([`two_sum`]).
@@ -70,11 +67,11 @@ impl Dd {
     /// below the normal range ([`two_product`]).
     #[must_use]
     pub fn product(a: f64, b: f64) -> Self {
-        let (hi, lo) = two_product(a, b);
-        Self { hi, lo }
+        Self::pair(two_product(a, b))
     }
 
-    /// The leading part: the value rounded to the nearest `f64`.
+    /// The leading part: the value rounded to the nearest `f64` (the
+    /// type's invariant), so also its `f64` reading.
     #[must_use]
     pub const fn hi(self) -> f64 {
         self.hi
@@ -86,23 +83,10 @@ impl Dd {
         self.lo
     }
 
-    /// The value rounded to the nearest `f64`, which is [`Self::hi`] by
-    /// the type's invariant.
-    #[must_use]
-    pub const fn to_f64(self) -> f64 {
-        self.hi
-    }
-
     /// `|self|`, exactly.
     #[must_use]
     pub fn abs(self) -> Self {
         if self.hi < 0.0 { -self } else { self }
-    }
-
-    /// `self²`: the product's algorithm and bound (`×` below).
-    #[must_use]
-    pub fn square(self) -> Self {
-        core::ops::Mul::mul(self, self)
     }
 
     /// `x·y` for an `f64` `y` by DWTimesFP1 (JMP Algorithm 7; relative
@@ -111,12 +95,13 @@ impl Dd {
     fn times_f64(self, y: f64) -> Self {
         let (ch, cl1) = two_product(self.hi, y);
         let cl2 = self.lo * y;
-        let t = fast_two_sum(ch, cl2);
-        fast_two_sum(t.hi, t.lo + cl1)
+        let (th, tl) = fast_two_sum(ch, cl2);
+        Self::pair(fast_two_sum(th, tl + cl1))
     }
 
     /// **`√self`**, by SQRTDWtoDW (LLMPR Algorithm 8): relative error at
-    /// most `(25/8)u²` (LLMPR Theorem 3.5, asymptotically optimal), for
+    /// most `(25/8)u²` (LLMPR Theorem 3.6 in the published text, 3.5 in
+    /// the 2021 preprint; asymptotically optimal), for
     /// `self` at least `2⁻⁹⁶⁸` (the theorem's `x ≥ 2^2k`,
     /// `k ≥ (e_min + p)/2`). Zero answers zero, and a negative value NaN,
     /// as `f64::sqrt` does.
@@ -131,7 +116,7 @@ impl Dd {
         let sh = self.hi.sqrt();
         let rho1 = (-sh).mul_add(sh, self.hi);
         let rho2 = self.lo + rho1;
-        fast_two_sum(sh, rho2 / (2.0 * sh))
+        Self::pair(fast_two_sum(sh, rho2 / (2.0 * sh)))
     }
 }
 
@@ -158,8 +143,8 @@ impl core::ops::Add for Dd {
     fn add(self, y: Self) -> Self {
         let (sh, sl) = two_sum(self.hi, y.hi);
         let (th, tl) = two_sum(self.lo, y.lo);
-        let v = fast_two_sum(sh, sl + th);
-        fast_two_sum(v.hi, tl + v.lo)
+        let (vh, vl) = fast_two_sum(sh, sl + th);
+        Self::pair(fast_two_sum(vh, tl + vl))
     }
 }
 
@@ -183,7 +168,7 @@ impl core::ops::Mul for Dd {
         let tl0 = self.lo * y.lo;
         let tl1 = self.hi.mul_add(y.lo, tl0);
         let cl2 = self.lo.mul_add(y.hi, tl1);
-        fast_two_sum(ch, cl1 + cl2)
+        Self::pair(fast_two_sum(ch, cl1 + cl2))
     }
 }
 
@@ -192,15 +177,17 @@ impl core::ops::Div for Dd {
 
     /// The quotient by DWDivDW2 (JMP Algorithm 17, its partial product
     /// by DWTimesFP1): relative error at most `15u² + 56u³` (JMP
-    /// Theorem 7.1, formally proven in MR). A zero divisor answers a
-    /// non-finite value, as `f64` division does.
+    /// Theorem 7.1, formally proven in MR). A zero divisor answers NaN,
+    /// where `f64` division answers `±∞` for a nonzero dividend: the
+    /// partial product `y·th` multiplies the zero divisor by `th = ±∞`,
+    /// and `0·∞` is NaN.
     fn div(self, y: Self) -> Self {
         let th = self.hi / y.hi;
         let r = y.times_f64(th);
         let pi_h = self.hi - r.hi;
         let delta_l = self.lo - r.lo;
         let delta = pi_h + delta_l;
-        fast_two_sum(th, delta / y.hi)
+        Self::pair(fast_two_sum(th, delta / y.hi))
     }
 }
 
@@ -318,13 +305,50 @@ mod tests {
         );
     }
 
-    /// **The edges**: an exact zero and a negative under the root, a
-    /// zero divisor, and the constructors exact on what they are given.
+    /// **The product is DWTimesDW3, not DWTimesDW2**: the operands JMP
+    /// report (§5, after Theorem 5.3) as their worst case for Algorithm 11,
+    /// the product without the `xl·yl` term, whose relative error there is
+    /// about `4.94u²`, past Algorithm 12's `4u²`; Algorithm 12's is about
+    /// `0.95u²`. The random draws above do not find such a case: a product
+    /// that drops the term stays inside `4u²` on all of them. Red with
+    /// that product.
     #[test]
-    fn the_edges_answer_as_f64_does() {
+    fn the_product_keeps_the_low_parts_product() {
+        let x = Dd::sum(
+            4_515_802_244_422_058.0,
+            -2_189_678_420_952_711.0 / 2f64.powi(52),
+        );
+        let y = Dd::sum(
+            4_503_988_428_047_019.0,
+            -2_248_477_851_812_015.0 / 2f64.powi(52),
+        );
+        assert_eq!(
+            exact(x),
+            Dyadic::int(4_515_802_244_422_058).minus(&units(2_189_678_420_952_711, 52)),
+            "the operands are JMP's, exactly"
+        );
+        assert_eq!(
+            exact(y),
+            Dyadic::int(4_503_988_428_047_019).minus(&units(2_248_477_851_812_015, 52)),
+            "the operands are JMP's, exactly"
+        );
+        let got = x * y;
+        assert!(
+            within(&exact(got), &exact(x).times(&exact(y)), &units(4, 106)),
+            "{got:?} past 4u² of x · y"
+        );
+    }
+
+    /// **The edges**: an exact zero and a negative under the root answer
+    /// as `f64::sqrt` does, a zero divisor answers NaN (not `f64`'s `∞`),
+    /// and the constructors are exact on what they are given.
+    #[test]
+    fn the_edges_answer_zero_or_nan_and_the_constructors_are_exact() {
         assert_eq!(Dd::ZERO.sqrt(), Dd::ZERO, "√0");
         assert!(Dd::of(-1.0).sqrt().hi().is_nan(), "√−1 is NaN");
-        assert!(!(Dd::of(1.0) / Dd::ZERO).hi().is_finite(), "1 / 0");
+        assert!((Dd::of(1.0) / Dd::ZERO).hi().is_nan(), "1 / 0 is NaN");
+        assert!((Dd::of(-1.0) / Dd::ZERO).hi().is_nan(), "−1 / 0 is NaN");
+        assert!((Dd::ZERO / Dd::ZERO).hi().is_nan(), "0 / 0 is NaN");
         let tenth = Dd::product(0.1, 0.1);
         assert_eq!(
             exact(tenth),

@@ -17,15 +17,15 @@
 test_utils::gated_to![
     "crates/geom-brep/src/intersect.rs",
     "crates/geom-brep/tests/shared/",
-    "crates/geom-core/src/test_support/cone_cut.rs"
+    "crates/geom-brep/src/curve_face/conic_oracle/cone_cut.rs"
 ];
 
 use crate::shared::surf::at_apex;
 use crate::shared::tol::band;
 use core::f64::consts::FRAC_PI_2;
 use geom::{Curve3, Surface};
+use geom_brep::curve_face::conic_oracle::cone_cut::ConeCut;
 use geom_brep::intersect::{PlaneConeSection, plane_cone_section};
-use geom_core::test_support::cone_cut::ConeCut;
 use geom_core::{Point3, Vec3};
 use test_utils::fuzz;
 

@@ -15,8 +15,10 @@ workspace = true
 # `topo::ValidationError` renders through, behind
 # `topo::test_support_samples`, so a variant added here is a gap in
 # that row by construction; `strum::EnumIter` where a roster row walks
-# an enum), and constructors and oracles no production path takes. The
-# gated items are `grep -rn 'feature = "test-support"' src`.
+# an enum), and constructors and oracles no production path takes
+# (among them `curve_face::conic_oracle`, the conic rows' double-double
+# oracles and the plane × cone cut). The gated items are
+# `grep -rn 'feature = "test-support"' src`.
 test-support = ["dep:strum", "dep:num-bigint", "geom/test-support", "geom-core/test-support"]
 # Forwards geom-core's K-telemetry recording scalar so the
 # workspace-wide `--features probe` lane builds uniformly. See geom-core's manifest

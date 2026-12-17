@@ -5,8 +5,6 @@ use crate::{
     Told,
 };
 
-pub mod cone_cut;
-
 /// The upper end of a reporting margin: the point margin, or the
 /// enclosure's upper end; `NaN` for a poisoned reading, which no bound
 /// comparison passes. The rows that pin a refusal's bound against a

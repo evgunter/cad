@@ -16,7 +16,6 @@ use geom_core::{Band, Point3, Tol, Vec3};
 use super::conic_oracle::unit;
 use super::{MeetingKind, OnSpan, cross};
 use crate::curve_pair::Span;
-use core::ops::{Add, Mul, Sub};
 use geom_core::exact::Dd;
 
 fn band() -> Band {
@@ -25,7 +24,7 @@ fn band() -> Band {
 
 /// `a · b` of two double-double vectors.
 fn dot(a: [Dd; 3], b: [Dd; 3]) -> Dd {
-    a[0].mul(b[0]).add(a[1].mul(b[1])).add(a[2].mul(b[2]))
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 fn dd(v: Vec3<f64>) -> [Dd; 3] {
@@ -35,16 +34,16 @@ fn dd(v: Vec3<f64>) -> [Dd; 3] {
 /// `o − p`, exactly, as a double-double vector.
 fn diff(o: Point3<f64>, p: Point3<f64>) -> [Dd; 3] {
     [
-        Dd::of(o.x).sub(Dd::of(p.x)),
-        Dd::of(o.y).sub(Dd::of(p.y)),
-        Dd::of(o.z).sub(Dd::of(p.z)),
+        Dd::of(o.x) - Dd::of(p.x),
+        Dd::of(o.y) - Dd::of(p.y),
+        Dd::of(o.z) - Dd::of(p.z),
     ]
 }
 
 /// `v` less its part along the unit `n`.
 fn across(v: [Dd; 3], n: [Dd; 3]) -> [Dd; 3] {
     let along = dot(v, n);
-    [0, 1, 2].map(|i| v[i].sub(along.mul(n[i])))
+    [0, 1, 2].map(|i| v[i] - along * n[i])
 }
 
 /// The truth of the line `o + t·d` against the surface: the
@@ -66,13 +65,13 @@ fn quadratic(o: Point3<f64>, d: Vec3<f64>, s: &geom::Surface<f64>) -> Quadratic 
         _ => unreachable!("the fuzz reads walls and spheres"),
     };
     let qa = dot(dir, dir);
-    let qb = dot(dir, w).mul(Dd::of(2.0));
-    let qc = dot(w, w).sub(Dd::of(r.get()).mul(Dd::of(r.get())));
-    let disc = qb.mul(qb).sub(Dd::of(4.0).mul(qa).mul(qc));
-    let (qa, qb, disc_f) = (qa.to_f64(), qb.to_f64(), disc.to_f64());
+    let qb = dot(dir, w) * Dd::of(2.0);
+    let qc = dot(w, w) - Dd::of(r.get()) * Dd::of(r.get());
+    let disc = qb * qb - Dd::of(4.0) * qa * qc;
+    let (qa, qb, disc_f) = (qa.hi(), qb.hi(), disc.hi());
     let vertex_depth = -disc_f / (4.0 * qa) / (2.0 * r.get());
     let roots = (disc_f >= 0.0).then(|| {
-        let root = disc.sqrt().to_f64();
+        let root = disc.sqrt().hi();
         ((-qb - root) / (2.0 * qa), (-qb + root) / (2.0 * qa))
     });
     Quadratic {

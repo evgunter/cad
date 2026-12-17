@@ -4,10 +4,14 @@
 //! distance from a sphere, a wall or a torus, a function's crossings and
 //! extremes along a parameter (each refined, so a pair of crossings
 //! inside one sample cell is not missed), and a door's certified roots
-//! matched against them.
+//! matched against them; and two double-double oracles: [`exact`], a
+//! conic carrier's true crossings with a quadric or torus, and
+//! [`cone_cut`], a double cone cut by a plane, which the plane × cone
+//! rows here and in `sweep` judge a served line pair or ellipse against.
 
 use geom_core::{Point3, Vec3};
 
+pub mod cone_cut;
 pub mod exact;
 
 /// A uniformly drawn unit vector, away from the degenerate short ones,

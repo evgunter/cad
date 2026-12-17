@@ -4412,9 +4412,7 @@ mod circles_accuracy_tests {
                 let at = scale(first, second);
                 let foot = circles(first, second).foot();
                 let (x, y) = radical_foot(first.0, first.1, second.0, second.1);
-                let err = (Dd::of(foot.x) - x)
-                    .to_f64()
-                    .hypot((Dd::of(foot.y) - y).to_f64());
+                let err = (Dd::of(foot.x) - x).hi().hypot((Dd::of(foot.y) - y).hi());
                 let off = ulps(err, at);
                 if off.is_nan() || off > ULPS {
                     wrong.push(format!(
