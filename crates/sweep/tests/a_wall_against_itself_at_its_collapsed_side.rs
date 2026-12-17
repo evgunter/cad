@@ -195,12 +195,30 @@ fn a_pinned_corners_wall_refuses_at_its_collapsed_side_at_f64() {
     );
 }
 
+/// Pinned red at every ε: turned about a generic axis, the pinned
+/// corner's two-face pair at the pole refuses `Uncertified` on the
+/// departure arm before the walk reaches the wall's self-pair
+/// (`work/green/main-red-a-pinned-corners-wall-at-interval-refuses-on-the-departure-arm-not-at-its-collapsed-chart.md`,
+/// its fix on
+/// `work/embedsmooth/the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it.md`).
 #[test]
 fn a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval() {
-    refuses_at_its_side(
-        "a pinned corner",
-        &pinned_corner::<Interval>(),
-        &[Point3::new(-1.0, -1.0, 0.0)],
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "a pinned corner's wall at Interval",
+        &[
+            "a pinned corner, turned about a generic axis:",
+            "Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), \
+             shared: Vertex(VertexKey(1v1)), arm: Departure })",
+        ],
+        || {
+            refuses_at_its_side(
+                "a pinned corner",
+                &pinned_corner::<Interval>(),
+                &[Point3::new(-1.0, -1.0, 0.0)],
+            );
+        },
     );
 }
 
