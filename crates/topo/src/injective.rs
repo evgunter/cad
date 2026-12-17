@@ -64213,6 +64213,222 @@ mod lens_reading_rows {
         }
     }
 
+    /// REVIEW PROBE (measurement only): every face point of a line corner's
+    /// cell at a vertex shared alone lies in the region presented.
+    #[test]
+    fn review_probe_every_face_point_of_a_corner_alone_lies_in_its_region() {
+        use super::margin_rows::key;
+        let mut bad: Vec<String> = Vec::new();
+        let (mut read, mut cut, mut through, mut unread) = (0u32, 0u32, 0u32, 0u32);
+        let mut cut_by: BTreeMap<String, u32> = BTreeMap::new();
+        let headings = [
+            0.0_f64, 0.5, 5.0, 30.0, 60.0, 80.0, 85.0, 89.0, 89.9, 90.0, 90.1, 91.0, 95.0, 120.0,
+            150.0, 175.0,
+        ];
+        let radii = [0.03_f64, 0.08, 0.2, 0.5, 3.0];
+        let lens = [1.0_f64, 0.3, 0.02];
+        let cells: [((f64, f64), (f64, f64)); 9] = [
+            ((-0.01, 0.05), (-0.01, 0.01)),
+            ((-0.02, 0.02), (-0.02, 0.02)),
+            ((-0.05, 0.001), (-0.001, 0.05)),
+            ((-0.03, 0.01), (0.0, 0.02)),
+            ((-0.03, 0.01), (0.001, 0.02)),
+            ((-0.002, 0.001), (-0.001, 0.002)),
+            ((-0.1, 0.1), (-0.1, 0.1)),
+            ((-0.04, -0.0), (-0.01, 0.04)),
+            ((-0.3, 0.3), (-0.3, 0.3)),
+        ];
+        for &phi in &[0.0_f64, 0.7, 2.5, -1.9] {
+            for &mirror in &[false, true] {
+                // The canonical frame's map to the world: a turn by `phi`,
+                // after a reflection of `x` where `mirror`.
+                let (c, s) = (phi.cos(), phi.sin());
+                let mx = if mirror { -1.0 } else { 1.0 };
+                let fwd = move |(x, y): (f64, f64)| (c * mx * x - s * y, s * mx * x + c * y);
+                let back = move |(x, y): (f64, f64)| {
+                    let (a, b) = (c * x + s * y, -s * x + c * y);
+                    (mx * a, b)
+                };
+                for &deg in &headings {
+                    for &r in &radii {
+                        for &turn in &[1.0_f64, -1.0] {
+                            for &len in &lens {
+                                for &sweep in &[0.2_f64, 1.0, 2.5] {
+                                    let th = deg.to_radians();
+                                    let d = (th.cos(), th.sin());
+                                    let centre = (-turn * r * d.1, turn * r * d.0);
+                                    let w = (-centre.0, -centre.1);
+                                    let pt = |t: f64| {
+                                        let (ct, st) = (t.cos(), (turn * t).sin());
+                                        (
+                                            centre.0 + w.0 * ct - w.1 * st,
+                                            centre.1 + w.0 * st + w.1 * ct,
+                                        )
+                                    };
+                                    // The canonical loop: `V`, `P`, then back
+                                    // along the arc from its far end.
+                                    let n = 400;
+                                    let mut poly = vec![(0.0, 0.0), (len, 0.0)];
+                                    poly.extend(
+                                        (0..n).map(|i| pt(sweep * f64::from(n - i) / f64::from(n))),
+                                    );
+                                    // A simple loop only: the arc above the
+                                    // line, and the closing wall clear of it.
+                                    let far = pt(sweep);
+                                    let above = poly[2..].iter().all(|q| q.1 > 1e-9);
+                                    let clear = (1..n).all(|i| {
+                                        let q = pt(sweep * f64::from(i) / f64::from(n));
+                                        // The side of the wall `P → far` the
+                                        // arc's points lie on: all `V`'s.
+                                        let side = |z: (f64, f64)| {
+                                            (far.0 - len) * (z.1) - (far.1) * (z.0 - len)
+                                        };
+                                        side(q) * side((0.0, 0.0)) > 0.0
+                                    });
+                                    if !(above && clear) {
+                                        continue;
+                                    }
+                                    let inside = |z: (f64, f64)| {
+                                        let mut odd = false;
+                                        let m = poly.len();
+                                        for i in 0..m {
+                                            let (a, b) = (poly[i], poly[(i + 1) % m]);
+                                            if (a.1 > z.1) != (b.1 > z.1)
+                                                && z.0
+                                                    < a.0 + (z.1 - a.1) * (b.0 - a.0) / (b.1 - a.1)
+                                            {
+                                                odd = !odd;
+                                            }
+                                        }
+                                        odd
+                                    };
+                                    let (v, pw, fw, cw) =
+                                        ((0.0, 0.0), fwd((len, 0.0)), fwd(far), fwd(centre));
+                                    let normal = turn * mx;
+                                    let arc =
+                                        (circle_from(cw, v, r, normal), (iv0(0.0), iv0(sweep)));
+                                    let edges = if mirror {
+                                        vec![
+                                            rim(1, [13, 11], segment(pw, v), true),
+                                            rim(2, [11, 12], arc, true),
+                                            rim(3, [12, 13], segment(fw, pw), true),
+                                        ]
+                                    } else {
+                                        vec![
+                                            rim(1, [11, 13], segment(v, pw), true),
+                                            rim(2, [11, 12], arc, false),
+                                            rim(3, [13, 12], segment(pw, fw), true),
+                                        ]
+                                    };
+                                    let ray = fwd((1.0, 0.0));
+                                    let part = fwd((0.0, 1.0));
+                                    let ties = if deg == 0.0 && turn > 0.0 {
+                                        vec![(
+                                            11,
+                                            Tie {
+                                                edges: [key(1), key(2)],
+                                                ray: v3(ray.0, ray.1, 0.0),
+                                                parting_dir: v3(part.0, part.1, 0.0),
+                                                arm: fixture_lever(iv0((r * sweep).min(len))),
+                                            },
+                                        )]
+                                    } else {
+                                        Vec::new()
+                                    };
+                                    for &cell in &cells {
+                                        let piece = plane_piece(
+                                            edges.clone(),
+                                            &[(11, v), (12, fw), (13, pw)],
+                                            ties.clone(),
+                                            cell,
+                                        );
+                                        let corner = Corner {
+                                            vertex: key(11),
+                                            read: 0,
+                                            other: 1,
+                                            on: OnShared::Alone,
+                                            lens: false,
+                                        };
+                                        let Some(h) = plane_curve(
+                                            piece.surface,
+                                            &piece.boundary.edges[1],
+                                            band(),
+                                        ) else {
+                                            continue;
+                                        };
+                                        let Ok(Presentation::Of(q)) =
+                                            present_plane_corner(&piece, corner, h, band())
+                                        else {
+                                            unread += 1;
+                                            continue;
+                                        };
+                                        read += 1;
+                                        let Map::Affine { o, a, b: bv } = q.map else {
+                                            continue;
+                                        };
+                                        let was_cut = matches!(q.zero, Zero::Point(..));
+                                        if was_cut {
+                                            cut += 1;
+                                            *cut_by.entry(format!("{deg}")).or_default() += 1;
+                                        } else {
+                                            through += 1;
+                                        }
+                                        let (o, a, bv) = (o.map(mid), a.map(mid), bv.map(mid));
+                                        let det = a[0] * bv[1] - a[1] * bv[0];
+                                        let m = 60;
+                                        let mut worst: f64 = 0.0;
+                                        let mut at = (0.0, 0.0);
+                                        for i in 0..=m {
+                                            for j in 0..=m {
+                                                let px = cell.0.0
+                                                    + (cell.0.1 - cell.0.0) * f64::from(i)
+                                                        / f64::from(m);
+                                                let py = cell.1.0
+                                                    + (cell.1.1 - cell.1.0) * f64::from(j)
+                                                        / f64::from(m);
+                                                if !inside(back((px, py))) {
+                                                    continue;
+                                                }
+                                                let (dx, dy) = (px - o[0], py - o[1]);
+                                                let x = (dx * bv[1] - dy * bv[0]) / det;
+                                                let y = (a[0] * dy - a[1] * dx) / det;
+                                                let off = (q.x.0 - x)
+                                                    .max(x - q.x.1)
+                                                    .max(q.y.0 - y)
+                                                    .max(y - q.y.1);
+                                                if off > worst {
+                                                    worst = off;
+                                                    at = (px, py);
+                                                }
+                                            }
+                                        }
+                                        if worst > 1e-9 {
+                                            bad.push(format!(
+                                                "phi {phi} mirror {mirror} heading {deg} r {r} turn {turn} len {len} sweep {sweep} cell {cell:?}: zero {:?} x {:?} y {:?}: face point {at:?} off by {worst:e}",
+                                                q.zero, q.x, q.y
+                                            ));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!(
+            "REVIEW PROBE: read {read}, cut {cut}, through {through}, unread {unread}, cut by heading {cut_by:?}, bad {}",
+            bad.len()
+        );
+        for b in bad.iter().take(40) {
+            eprintln!("REVIEW PROBE BAD: {b}");
+        }
+        panic!(
+            "REVIEW PROBE SUMMARY (always red): {} face points dropped",
+            bad.len()
+        );
+    }
+
     /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`
     /// from `V` at the origin to `V′ = (0.04, 0)`; `O′` the circle of
     /// radius a half tangent to `E` at `V′`, leaving it back along `E`'s
