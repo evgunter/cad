@@ -14,8 +14,8 @@
 //! [`pair_section_frame_at`]): a straight pair has none, and each conic
 //! pair names its centre and axis ([`SectionLoop`], which a germ takes
 //! where its branch names it, [`germ_section_frame`]; the branch is
-//! decided where the germ is minted, [`germ_branch`]). Two cylinders are read on their
-//! section value instead ([`cylinder_read`]): every pose's carried
+//! decided where the germ is minted, [`germ_branch`]). Two cylinders are
+//! read on their section value instead ([`cylinder_read`]): every pose's carried
 //! components, the parallel pose's rulings and the bisector pose's arcs
 //! between its nodes among them.
 //! A straight section of two lines through a point — a plane through a
@@ -942,7 +942,8 @@ fn germ_site<T: crate::props::AtRestPolicy>(
 /// Where a record is taken, these are kernel bugs, refused as
 /// [`BooleanError::JoinDesync`]: another record naming its locus pair
 /// on the same loop of its section ([`SectionLoop`]; each loop is one
-/// closed curve, which the record's two germs then cover alone); B germs whose loci are not the A germs'; and two
+/// closed curve, which the record's two germs then cover alone); B germs
+/// whose loci are not the A germs'; and two
 /// germs that agree in sense or turn one way round the loop, read about
 /// the frame's axis or along the carried component (insertion mints a
 /// null edge's two germs facing apart), or stand on two components; and
@@ -3248,9 +3249,8 @@ pub(super) fn one_loop<T: geom_core::Real>(
 }
 
 /// **The loop of a germ pair's section**: the centre and axis it turns
-/// about strictly monotonically,
-/// which is all the rotational-sense facing test and the turn ranking
-/// read of a frame. Its centre is a centre of symmetry of the loop, so a
+/// about strictly monotonically, which is all the rotational-sense
+/// facing test and the turn ranking read of a frame. Its centre is a centre of symmetry of the loop, so a
 /// point's antipode through it lies on the loop too.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct SectionLoop<T: geom_core::Real> {
