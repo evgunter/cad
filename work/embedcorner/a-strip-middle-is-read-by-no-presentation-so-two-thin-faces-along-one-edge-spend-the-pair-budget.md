@@ -259,10 +259,13 @@ At Interval the extrude door refuses every slab (`extrusion_obliquity`,
 or `extrusion_normal_component` turned).
 
 **Narrowed** (PR 9513): the whole-face reading is read only where the
-face is no wider than the band across one of its edges (no vertex
-stands off that edge's line decided past the band). That is where
-`Local::of` keeps the face's far side in every cell about the edge, so
-no smaller cell sheds it. The first head read every convex face held
+face is no wider than the band across one of its edges: no vertex is
+decided clear of that edge by `Local::of`'s own reading (a ball at the
+vertex, clear of the arc past the band). There a cell at the face's far
+side keeps the edge, so no smaller cell sheds it. (Read instead as the
+vertex's lean decided past the band at `SELF_INTERSECTION_SPAN`, the
+`1.002·Kε` end was not thin and stayed unread: as built `Pairs 1v1/6v1`
+on the slow-set job.) The first head read every convex face held
 whole, so a body's faces were read in its first cell, and two pinned
 rows moved:
 `self_intersection_proves_injectivity::a_budget_refusal_names_its_two_faces_and_ends_the_ask`
