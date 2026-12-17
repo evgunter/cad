@@ -1103,6 +1103,10 @@ const INDIRECT: &[(&str, &str)] = &[
         "boolean/ops/interior_cuts.rs: read_loop_tube: name",
         CLOSURE_FORWARDS,
     ),
+    (
+        "boolean/plane_torus_carried_rows.rs: the_table_holds_every_pose_through_the_production_path: &sp",
+        NOT_A_NAME,
+    ),
     ("cell_region.rs: clear_of_arc_as: ARC_ROWS", ROW_FIELD),
     ("cell_region.rs: clear_of_boundary_as: ARC_ROWS", ROW_FIELD),
     (

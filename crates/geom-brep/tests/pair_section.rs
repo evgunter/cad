@@ -1191,7 +1191,7 @@ fn a_tilted_plane_counts_its_loops_on_the_torus() {
 /// count: two closed loops round the axis (`2s < 0.5`), two round the
 /// tube, one null loop on the near tube circle and one on the far, each
 /// a certified periodic cubic; and a plane square to the axis is the
-/// closed form's, read elsewhere.
+/// closed form's, its two circles carried whole with no march.
 #[test]
 fn a_tilted_plane_carries_its_loops_through_the_march() {
     let torus = ring();
@@ -1207,18 +1207,15 @@ fn a_tilted_plane_carries_its_loops_through_the_march() {
             );
         }
     }
+    let square = built(&tilted_plane(0.0, 0.2), &torus)
+        .carry(None::<geom_core::NoLane>, band())
+        .unwrap_or_else(|e| panic!("square to the axis: carries with no lane, got {e:?}"));
     assert!(
-        matches!(
-            geom_brep::pair_section(
-                &tilted_plane(0.0, 0.2),
-                &torus,
-                None,
-                None::<geom_core::NoLane>,
-                band()
-            ),
-            Ok(SectionRead::Elsewhere(_))
-        ),
-        "square to the axis, the closed form's"
+        square.components().len() == 2
+            && square.components().iter().all(|c| c.closed()
+                && c.certificate.is_none()
+                && matches!(c.carrier, Curve3::Circle(_))),
+        "square to the axis, the closed form's two circles"
     );
 }
 
