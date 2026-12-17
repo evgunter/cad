@@ -1599,7 +1599,8 @@ where
 /// a margin the band cannot sign: it is the march's own sampling, not the
 /// geometry's, and the seed lies within a step and the band of the
 /// sample, where the closure tangent then tells a closure from a
-/// crossing.
+/// crossing. [`geom_core::k_stats::choose`] reads a choice on that
+/// argument too, but cannot report a poisoned margin, which this must.
 ///
 /// # Errors
 ///

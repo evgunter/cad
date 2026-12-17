@@ -2739,10 +2739,11 @@ impl TraceDecision {
     ///   state, or the settled seed, landing within the band of the
     ///   domain's boundary refuses it: moving the boundary, or the
     ///   geometry under it, moves that.
-    /// - The return reads a margin in the band as a return, so only a
-    ///   poisoned margin refuses it.
-    /// - Where the step, the closure angle, the open end or the return
-    ///   read a poisoned margin, no lever of theirs is what refused: the
+    /// - The return reads a margin in the band as a return, so it
+    ///   escalates only on a poisoned margin, and ends in the defect
+    ///   ending whatever its cause.
+    /// - Where the step, the closure angle or the open end read a
+    ///   poisoned margin, no lever of theirs is what refused: the
     ///   march's own arithmetic went unreadable, which is the kernel's.
     #[must_use]
     pub fn ending(self, cause: &Indeterminate, at: impl Into<ReadAt>) -> String {
@@ -2772,10 +2773,7 @@ impl TraceDecision {
             Self::SphereTorusCoaxial => End::Sized(SPHERE_TORUS_COAXIAL, arm),
             Self::CylinderTorusAxis => End::Sized(CYLINDER_TORUS_AXIS, arm),
             Self::TorusTorusAxis => End::Sized(TORUS_TORUS_AXIS, arm),
-            Self::StepProgress
-            | Self::ClosureTangent
-            | Self::BranchOpenEnd
-            | Self::ClosureReturn
+            Self::StepProgress | Self::ClosureTangent | Self::BranchOpenEnd
                 if cause.margin.is_invalid() =>
             {
                 End::Defect
@@ -2783,7 +2781,9 @@ impl TraceDecision {
             Self::StepProgress => End::Sized(STEP_SCALE, RefusedArm::SignCertain(None)),
             Self::ClosureTangent => End::Sized(SELF_CROSSING, RefusedArm::SignCertain(None)),
             Self::BranchOpenEnd => End::Sized(OPEN_END, RefusedArm::SignCertain(None)),
-            Self::ClosureReturn => End::Unsized(Unsized::Fit, arm),
+            // The march reads every readable margin of the return, so
+            // only a poisoned one escalates.
+            Self::ClosureReturn => End::Defect,
             // Every arm is reported; a poisoned distance is no input's,
             // since both operands are refused at the door unless finite.
             Self::BoundarySection => End::Defect,
@@ -4651,7 +4651,9 @@ mod ending_tests {
     /// - the pair's tangency escalation ends as its verdict does;
     /// - the step and the closure angle end exactly as their decided
     ///   refusals (`StepCollapsed`, `SelfCrossingLocus`);
-    /// - the open end and the return end in the last resort.
+    /// - the open end names the slab;
+    /// - the return, which the march escalates on a poisoned margin
+    ///   alone, and the boundary section end in the defect ending.
     #[test]
     fn every_trace_escalation_ends_as_its_decisions_verdict() {
         let in_band = cause(MarginDiag::value(5e-9));
@@ -4732,20 +4734,16 @@ mod ending_tests {
             crossing.ending(Reading::Build),
             "Recourse: move the surfaces so their intersection does not cusp or cross itself"
         );
-        assert_eq!(
-            escalated(TraceDecision::ClosureReturn)
-                .ending(Reading::Build)
-                .as_str(),
-            KERNEL_LIMIT_RECOURSE,
-            "the return"
-        );
-        // Every arm of the boundary pass's distances is reported, so only
-        // a poisoned one escalates, and no input reaches that.
-        assert_eq!(
-            escalated(TraceDecision::BoundarySection).ending(Reading::Build),
-            KERNEL_DEFECT_ENDING,
-            "the boundary section"
-        );
+        // The march reads every readable margin of the return, and every
+        // arm of the boundary pass's distances is reported, so only a
+        // poisoned margin escalates either, and no input reaches that.
+        for decision in [TraceDecision::ClosureReturn, TraceDecision::BoundarySection] {
+            assert_eq!(
+                escalated(decision).ending(Reading::Build),
+                KERNEL_DEFECT_ENDING,
+                "{decision:?}"
+            );
+        }
         let open = escalated(TraceDecision::BranchOpenEnd).ending(Reading::Build);
         assert_eq!(
             open,

@@ -100,3 +100,16 @@ At 1e-6 the lily's walls now run past wall 2 to wall 8. Its 1e-6 stop
 (`ssiedge/the-chart-tube-never-narrows-a-window-below-its-pcurve-span`)
 was named in its prose but missing from its pin, which now has that arm.
 
+
+**Ratification.** The text PR 9518 changed, `TraceDecision::ending`'s
+"the return … the last resort" bullet, is agent-written (`689d80a2f4`,
+2026-10-01; `encl/unsized-fit-reads-a-rejected-zero-on-the-undecided-arm-as-the-last-resort`
+says so too). The nearest ratified text is `docs/DESIGN.md`'s "At
+`T = f64` predicates are total: margins within K·ε escalate" and
+`crates/geom-brep/README.md`'s "Closure of a trace and loop topology are
+named trileans". The change sits within both: `ssi_closure_return` is
+still a named trilean that escalates in its band, and what the march
+does with that escalation is the candidate generator's (C3, "the
+stepper is trusted for nothing"), whose proposed closure the closure
+tangent and the certificate then gate. The return's ending is now the
+defect ending, since only a poisoned margin escalates the march.
