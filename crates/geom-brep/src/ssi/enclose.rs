@@ -570,7 +570,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
 
 /// A cone's apex, where `s` is a cone: the point its node end reads
 /// (`super::certify`'s `apex_ends`, `super::march_cone_ruled`).
-pub(crate) fn cone_apex<T: geom_core::Real>(s: &Surface<T>) -> Option<Point3<T>> {
+pub(crate) fn cone_apex<T: CertifiedBounds>(s: &Surface<T>) -> Option<Point3<T>> {
     match s {
         Surface::Cone { frame, .. } => Some(frame.origin()),
         _ => None,
