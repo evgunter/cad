@@ -201,6 +201,7 @@ impl<const M: usize, const N: usize> Svd<M, N> {
             }
             // alpha = −sign(B[k][k])·‖x‖ — the cancellation-free sign
             // choice; `copysign` makes ±0 deterministic.
+            // copysign-mint: asked — the Householder reflector's sign (f64 only)
             let alpha = -nrm.copysign(b[k][k]);
             let mut v = [0.0f64; N];
             v[k] = b[k][k] - alpha;
