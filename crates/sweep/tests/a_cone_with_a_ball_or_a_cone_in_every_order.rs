@@ -271,8 +271,13 @@ fn two_cones_in_general_pose_build_in_every_order() {
 /// **A ball whose sphere runs through the cone's apex** (the ball of
 /// radius `0.4` about `(0.4, 2, 0)`, its normal at the apex square to
 /// `K`'s axis): the section is noded at the apex, its arcs carried there
-/// (`geom_brep` C2's node end), and the join's node pass reads no cone
-/// face, so each run refuses typed, never a desync or a misbuilt body.
+/// (`geom_brep` C2's node end), but the join's node pass reads no cone
+/// face, and before it the cone's seam meridian runs from the apex, on
+/// the ball's face, into the ball, a pierce of a curved face the sweep
+/// does not read. Each run refuses that pierce, typed, never a desync or
+/// a misbuilt body; the pin goes red the day the pierce is read, and the
+/// node pass must then read the apex
+/// (`work/sectcone/the-r3-march-ends-no-branch-at-a-cone-node.md`).
 #[test]
 fn a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
     let tol = Tol::witness();
@@ -292,6 +297,19 @@ fn a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
             got.push(outcome(&format!("{name}, {op}"), r, tol).1);
         }
     }
-    let pinned: [&str; 6] = ["?"; 6];
+    let pierce = |operand: &str| {
+        format!(
+            "CurvedPierceUnsupported {{ operand: {operand}, face: FaceKey(2v1), edge: EdgeKey(1v1), \
+             band: Band {{ zero: 1e-9, escalate: 1e-8 }} }}"
+        )
+    };
+    let pinned = [
+        pierce("A"),
+        pierce("A"),
+        pierce("A"),
+        pierce("B"),
+        pierce("B"),
+        pierce("B"),
+    ];
     assert_eq!(got, pinned, "each run's outcome");
 }
