@@ -147,6 +147,7 @@ pub mod rows;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
+pub mod shared_run;
 pub mod span_height;
 pub mod ssi;
 pub mod tangent;
@@ -325,6 +326,10 @@ pub use reach::{
     TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
+pub use shared_run::{
+    AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,
+    SharedRun, chord_slack, loop_ends, shared_run,
+};
 pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
     ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane, Exhaustiveness,
