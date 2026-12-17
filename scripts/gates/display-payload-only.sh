@@ -32,14 +32,20 @@
 #       excepted), call `Ended::ended(`, `read_at(_, Some(…))` or
 #       `write(f, Some(…))`. `geom_brep::recourse`, the mechanism's
 #       home, is not read.
-#  2. THE PRODUCTION SPELLING SITES ARE PINNED PER FILE AND PER READING
-#     (`display-payload-only.counts`): `Reading::Build` and
-#     `recourse::at_build(` count under `build`, `Reading::AtRest` and
-#     `recourse::at_rest(` under `at_rest`, `ReadAt::File` under
-#     `import`. Only the path-qualified `recourse::at_…(` is a reading:
-#     a bare `at_rest(` is another function. A new site moves its file's
-#     pin, so it is added knowingly and read beside its reason; a site
-#     that goes moves it down.
+#  2. EVERY PRODUCTION SPELLING SITE CARRIES ITS READING AT THE SITE,
+#     `// reads-at: READING — WHY` (the census rule,
+#     `scripts/gates/README.md`): `Reading::Build` and
+#     `recourse::at_build(` are `build`, `Reading::AtRest` and
+#     `recourse::at_rest(` are `at_rest`, `ReadAt::File` is `import`.
+#     Only the path-qualified `recourse::at_…(` is a reading: a bare
+#     `at_rest(` is another function. The marker's READING must be the
+#     one spelled, and WHY says which door this is. A new site reds
+#     until its marker is written, so it is added knowingly with its
+#     reason beside it, and a marker whose site went is stale and reds.
+#     The marker is read by `site_markers.py`: on the site's line or
+#     above it in the same statement, the nearest one wins. The
+#     mechanism's home, `geom_brep::recourse`, where the readings are
+#     declared, is not read.
 #
 # WHAT STAYS BLIND.
 #  - A reading reached through a variable (`render(at)`, a door's `at`
@@ -53,7 +59,7 @@
 #    the split's) hold it where they exist.
 #  - A helper that spells a reading inside it, called from a body, passes
 #    rule 1. The helper is counted under rule 2 in its own file, so the
-#    site is pinned but its caller is not named.
+#    site is marked but its caller is not named.
 #  - A constant ending string (`KERNEL_DEFECT_ENDING`, validate's
 #    `DEFECT`) is text, not a reading, and a body that writes one is not
 #    caught. Such a constant answers one door at every door; the
@@ -64,20 +70,20 @@ set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-BASELINE=scripts/gates/display-payload-only.counts
+MARKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/site_markers.py"
 
 gate() {
-  gate_require_file "$BASELINE"
   gate_require_crate_sources
   gate_production_sources
   local report
-  if ! report=$(python3 - "$BASELINE" "${GATE_PRODUCTION_FILES[@]}" <<'PY'
+  local sites=$GATE_VIEW_FILE.reading-sites lines=$GATE_VIEW_FILE.reading-lines files=$GATE_VIEW_FILE.reading-files
+  if ! report=$(python3 - "$sites" "$lines" "$files" "${GATE_PRODUCTION_FILES[@]}" <<'PY'
 import os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
 
-baseline_path, files = sys.argv[1], sys.argv[2:]
+sites_path, lines_path, files_path, files = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 
 
 def strip(text):
@@ -148,10 +154,15 @@ KEYS = [
     ("import", re.compile(r"\bReadAt::File\b")),
 ]
 
+WORD = re.compile(r"(?<![A-Za-z0-9_])(Build|AtRest|File|at_build|at_rest)(?![A-Za-z0-9_])")
 offences, counts = [], {}
+sites = open(sites_path, "w", encoding="utf-8")
+view = open(lines_path, "w", encoding="utf-8")
+read = []
 for path in files:
     with open(path, encoding="utf-8") as fh:
         code = without_test_mods(strip(fh.read()))
+    rows = code.split("\n")
     for pat, spells in ((DISPLAY, SPELLS), (OPTIONAL, SPELLS_OPTIONAL)):
         if pat is OPTIONAL and path == HOME:
             continue
@@ -160,30 +171,32 @@ for path in files:
             for s in spells.finditer(body):
                 line = code.count("\n", 0, m.end() - 1 + s.start()) + 1
                 offences.append(f"{path}:{line}: {s.group(0)}")
+    if path == HOME:
+        continue
+    read.append(path)
+    for n, row in enumerate(rows, 1):
+        if row.strip():
+            view.write(f"{path}:{n}:{row}\n")
     for key, pat in KEYS:
-        n = len(pat.findall(code))
-        if n:
-            counts[f"{path} {key}"] = n
-
-base = {}
-with open(baseline_path, encoding="utf-8") as fh:
-    for line in fh:
-        line = line.split("#", 1)[0].strip()
-        if not line:
-            continue
-        path, key, n = line.split()
-        base[f"{path} {key}"] = int(n)
+        for m in pat.finditer(code):
+            # A site as `site_markers.py` reads it: the file, its line,
+            # the reading's last word, its ordinal among that word's
+            # matches on the line, the reading as payload, and the line.
+            n = code.count("\n", 0, m.start()) + 1
+            word = WORD.findall(m.group(0))[-1]
+            row_start = code.rfind("\n", 0, m.start()) + 1
+            ordinal = sum(1 for w in WORD.finditer(code, row_start, m.end()) if w.group(1) == word)
+            sites.write(f"{path}\t{n}\t{word}\t{ordinal}\t{key}\t{rows[n - 1].replace(chr(9), ' ')}\n")
+            counts[key] = counts.get(key, 0) + 1
+sites.close()
+view.close()
+with open(files_path, "w", encoding="utf-8") as fh:
+    fh.write("\n".join(read) + "\n")
 
 for o in offences:
     print("DISPLAY " + o)
-for k in sorted(set(counts) | set(base)):
-    now, was = counts.get(k, 0), base.get(k, 0)
-    if now > was:
-        print(f"ROSE {k}: {was} -> {now}")
-    elif now < was:
-        print(f"FELL {k}: {was} -> {now}")
 for key, _ in KEYS:
-    print(f"TOTAL {key} {sum(v for k, v in counts.items() if k.endswith(' ' + key))}")
+    print(f"TOTAL {key} {counts.get(key, 0)}")
 PY
   ); then
     gate_error "$(gate_name): the counter failed under $PWD (its own message is above, if it had one) — the gate could not read its subject, which is not a pass"
@@ -194,18 +207,36 @@ PY
     gate_error "a Display impl, or a write(f, at) body, reaches an ending: a refusal's Display is its payload alone. Write the type once as \`fn write(&self, f, at: Option<ReadAt>)\` (\`geom_brep::ended_by_write!\`), nest refusals through \`recourse::read_at(e, at)\`, and let the door that reports it call \`render(at)\` with its own reading"
     exit 1
   fi
-  if grep -qE '^(ROSE|FELL) ' <<<"$report"; then
-    grep -E '^(ROSE|FELL) ' <<<"$report"
-    gate_error "the production sites that spell a reading moved — set $BASELINE to the new per-file counts in the change that moves them, so each new site is added knowingly: a door renders at its own reading, and a nested refusal ended at another door than its reader's is a finding to file"
-    exit 1
+  local marked status=0
+  marked=$(python3 -I "$MARKERS" reads-at "$sites" "$lines" "$files") || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
+  local verdicts failed=0
+  verdicts=$(printf '%s\n' "$marked" | awk -F'\t' '
+    /^STALE / { print; next }
+    /^MALFORMED / { print "CLASS " substr($0, 11) " (not // reads-at: READING — WHY)"; next }
+    # path, the reading spelled, FILE:LINE, CLASS, REASON
+    NF >= 4 {
+      if ($4 == "-") print "UNMARKED " $3 " (" $2 ")"
+      else if ($4 != $2) print "CLASS " $3 ": the marker says `" $4 "` where the site spells " $2
+      else if ($5 ~ /^[ \t]*$/) print "CLASS " $3 ": " $4 " with no reason"
+    }' | sort -u)
+  if grep -q '^UNMARKED ' <<<"$verdicts"; then
+    grep '^UNMARKED ' <<<"$verdicts"
+    gate_error "a production site spells a reading with no marker (above) — a door renders at its own reading, and a nested refusal ended at another door than its reader's is a finding to file; a site that is its door's reading says so, '// reads-at: build|at_rest|import — WHY', on its line or above it in the same statement"
+    failed=1
   fi
-  gate_ok "no Display or write(f, at) body reaches an ending; the production spelling sites at their per-file pins (build $(sed -n 's/^TOTAL build //p' <<<"$report"), at rest $(sed -n 's/^TOTAL at_rest //p' <<<"$report"), import $(sed -n 's/^TOTAL import //p' <<<"$report"))"
-}
-
-gate_plant_clean() {
-  gate_plant_clean_sources "$1"
-  mkdir -p "$1/scripts/gates"
-  printf '# path reading count\n' > "$1/$BASELINE"
+  if grep -q '^CLASS ' <<<"$verdicts"; then
+    grep '^CLASS ' <<<"$verdicts"
+    gate_error "a reading marker names another reading than its site spells, has no reason, or does not parse (above)"
+    failed=1
+  fi
+  if grep -q '^STALE ' <<<"$verdicts"; then
+    grep '^STALE ' <<<"$verdicts"
+    gate_error "a reading marker covers no spelling of a reading (above; the walk up from every site stops before it, or its site is gone): remove it with the site it was about"
+    failed=1
+  fi
+  [ "$failed" = 0 ] || exit 1
+  gate_ok "no Display or write(f, at) body reaches an ending; every production spelling site marked with its reading (build $(sed -n 's/^TOTAL build //p' <<<"$report"), at rest $(sed -n 's/^TOTAL at_rest //p' <<<"$report"), import $(sed -n 's/^TOTAL import //p' <<<"$report"))"
 }
 
 plant_display_renders() {
@@ -222,15 +253,23 @@ plant_new_site() {
   printf 'pub fn door(e: &E) -> String { e.render(Reading::AtRest) }\n' >> "$1/crates/clean/src/lib.rs"
 }
 
-plant_pinned_site() {
-  printf 'crates/clean/src/lib.rs build 1\ncrates/clean/src/lib.rs import 1\n' >> "$1/$BASELINE"
-  printf 'pub fn door(e: &E, file: C) -> (String, String) {\n    (e.render(Reading::Build), e.render(ReadAt::File(file)))\n}\n' \
+plant_marked_sites() {
+  printf 'pub fn door(e: &E, file: C) -> (String, String) {\n    (\n        // reads-at: build — the build that ran it\n        e.render(Reading::Build),\n        // reads-at: import — the file it came from\n        e.render(ReadAt::File(file)),\n    )\n}\n' \
     >> "$1/crates/clean/src/lib.rs"
 }
 
-plant_site_gone() {
-  printf 'crates/clean/src/lib.rs at_rest 2\n' >> "$1/$BASELINE"
-  printf 'pub fn door(e: &E) -> String { e.render(Reading::AtRest) }\n' >> "$1/crates/clean/src/lib.rs"
+plant_wrong_reading() {
+  printf 'pub fn door(e: &E) -> String {\n    // reads-at: build — not what it spells\n    e.render(Reading::AtRest)\n}\n' >> "$1/crates/clean/src/lib.rs"
+}
+
+plant_stale() {
+  printf 'pub fn door(e: &E) -> String {\n    // reads-at: at_rest — a site that went\n    e.payload()\n}\n' >> "$1/crates/clean/src/lib.rs"
+}
+
+# The mechanism's home declares the readings and is not read.
+plant_home() {
+  mkdir -p "$1/crates/geom-brep/src"
+  printf 'pub fn at_build(at: Option<ReadAt>) -> Option<ReadAt> { at.map(|_| ReadAt::Run(Reading::Build)) }\n' > "$1/crates/geom-brep/src/recourse.rs"
 }
 
 # A formatter helper named `render`, a payload Display, a test module's
@@ -273,8 +312,7 @@ plant_write_body_renders_at_a_build() {
 # A write(f, at) body that ends only through its `at`, and a Display of
 # a constant lever, are no door's spelling.
 plant_write_body_through_at() {
-  printf 'crates/clean/src/lib.rs build 1\n' >> "$1/$BASELINE"
-  printf 'impl E {\n    fn write(&self, f: &mut F, at: Option<geom_brep::recourse::ReadAt>) -> R {\n        match at {\n            Some(at) if at.is_build() => f.write_str(&self.0.render(at)),\n            _ => write!(f, "{} {}", read_at(&self.1, at), read_at(&self.2, geom_brep::recourse::at_build(at))),\n        }\n    }\n}\nimpl core::fmt::Display for L {\n    fn fmt(&self, f: &mut F) -> R {\n        f.write_str(&self.0.ending(COINCIDENCE_RECOURSE))\n    }\n}\n' \
+  printf 'impl E {\n    fn write(&self, f: &mut F, at: Option<geom_brep::recourse::ReadAt>) -> R {\n        match at {\n            Some(at) if at.is_build() => f.write_str(&self.0.render(at)),\n            // reads-at: build — the nested refusal is the build'"'"'s\n            _ => write!(f, "{} {}", read_at(&self.1, at), read_at(&self.2, geom_brep::recourse::at_build(at))),\n        }\n    }\n}\nimpl core::fmt::Display for L {\n    fn fmt(&self, f: &mut F) -> R {\n        f.write_str(&self.0.ending(COINCIDENCE_RECOURSE))\n    }\n}\n' \
     >> "$1/crates/clean/src/lib.rs"
 }
 
@@ -289,11 +327,13 @@ gate_selftest() {
   gate_selftest_case "reaches an ending" plant_display_ending_of_a_reading
   gate_selftest_case "reaches an ending" plant_write_body_renders_at_a_build
   gate_selftest_passes "a write body that ends only through its at, and a constant lever" plant_write_body_through_at
-  gate_selftest_case "spell a reading moved" plant_new_site
-  gate_selftest_case "spell a reading moved" plant_site_gone
-  gate_selftest_passes "two sites at their pins" plant_pinned_site
+  gate_selftest_case "with no marker" plant_new_site
+  gate_selftest_case "where the site spells at_rest" plant_wrong_reading
+  gate_selftest_case "covers no spelling" plant_stale
+  gate_selftest_passes "two marked sites" plant_marked_sites
+  gate_selftest_passes "the mechanism's home" plant_home
   gate_selftest_passes "a formatter helper, a test module and a comment" plant_not_sites
-  printf '%s selftest OK: passes a clean fixture, sites at their pins, a formatter helper, a test module, a comment, a write body ending only through its at and a constant lever; fires on a Display that renders at a reading or through a variable, through Ended::ended, read_at(_, Some), defect_ending, write(f, Some) or .ending(reading), on a write body that renders at a build, and on a new spelling site and one gone\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture, marked sites, the mechanism'"'"'s home, a formatter helper, a test module, a comment, a write body ending only through its at and a constant lever; fires on a Display that renders at a reading or through a variable, through Ended::ended, read_at(_, Some), defect_ending, write(f, Some) or .ending(reading), on a write body that renders at a build, and on an unmarked spelling site, a marker naming another reading and a stale marker\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

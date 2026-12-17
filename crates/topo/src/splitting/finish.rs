@@ -1972,6 +1972,7 @@ impl SplitFinishError {
                      finding(s)); the first: {}",
                     side.word(),
                     errors.len(),
+                    // reads-at: at_rest — the piece's finding is the at-rest gate's
                     read_at(first, geom_brep::recourse::at_rest(at)),
                 ),
                 [] => write!(

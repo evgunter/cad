@@ -599,6 +599,8 @@ impl ChartRegionError {
                 geom_brep::recourse::undecided_at(
                     diag,
                     OVERLAP_SUBJECT,
+                    // reads-at: build — an invalid margin is the build's construction, ended at a
+                    // build at every door
                     geom_brep::recourse::at_build(at)
                         .map(|at| geom_brep::recourse::defect_ending(at).to_owned()),
                 )

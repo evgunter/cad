@@ -825,6 +825,7 @@ pub(crate) fn refusal_payload(cause: &EulerOpError) -> String {
 pub(crate) fn undescribed_ending(cause: Option<&EulerOpError>, fitted: bool) -> String {
     match cause {
         Some(EulerOpError::DescriptionUncertified { error, .. }) if fitted => error
+            // reads-at: build — the merge built the description, so its ending is a build's
             .ending(Reading::Build)
             .unwrap_or_else(|| geom_core::KERNEL_DEFECT_ENDING.to_owned()),
         _ => geom_core::KERNEL_DEFECT_ENDING.to_owned(),

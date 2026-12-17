@@ -1704,6 +1704,8 @@ impl EulerOpError {
                 // A stored row re-certified over a child is the
                 // split's own construction, ended at a build at every
                 // door that reports the split.
+                // reads-at: build — a stored row re-certified over a child is the split's
+                // construction, ended at a build
                 read_at(error, geom_brep::recourse::at_build(at))
             ),
             Self::SplitJointUndecided {
