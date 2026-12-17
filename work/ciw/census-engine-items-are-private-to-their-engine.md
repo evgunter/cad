@@ -7,7 +7,6 @@ opened: 2026-12-11
 priority: P4
 cost: X
 points: 12
-design: true
 refs: [8965]
 ---
 
