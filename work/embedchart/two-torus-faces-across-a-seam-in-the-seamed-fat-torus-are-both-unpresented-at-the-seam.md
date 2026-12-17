@@ -72,15 +72,34 @@ Re-measured on main `ea522803a2` (census door on
   other, so no carrier parts them at any order. They are owed a
   reading from their presentations, which the missing sheet blocks.
 
-**Probe** (`TMP_EXT` on the measure branch, `extent_of` only): the
-guard fires only where a wide row's own read spans a turn of a
-periodic axis (a row that may wind, as the helix of
-`a_helix_a_whole_turn_long_gives_no_extent` does). The fat bar then
-reads 265 `Embedded`, 0 refused. The same probe passes topo's lib
-suite (`--profile ci`, 4155), and it embeds the notch above the ball
-on a torus, which EMBEDWALK's row names as a gate-landing blocker.
+**Probe** (`TMP_EXT` on the measure branch `540aee9650`,
+`extent_of` only). `wide` is narrowed to a wide row whose own hull
+spans a turn of a periodic axis (`wraps` of that row alone; a row
+whose own hull does not certify counts as spanning), so the helix of
+`a_helix_a_whole_turn_long_gives_no_extent` still gives no extent.
+Measured locally, dev opt-level 1:
 
-The fix's site is `clearance::extent_of`, EMBEDWALK's, and the shape is
-EMBEDWALK's open row `a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced`,
-whose 2026-12-05 section measured these same twelve asks. Parked on
-it; the trace and the probe are added there.
+- the fat bar: 253 `Embedded` / 12 refused → 265 / 0;
+- `topo` lib, `--profile ci`, probe on: 4155 passed, 0 failed;
+- `a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form`,
+  the gate-landing blocker on EMBEDWALK's row below, the same shape on
+  `3v1 × 4v1`: probe off, 5 solids `Refused(Budget { Pairs })` before
+  a 280 s cap; probe on, it passes in 75 s, 228 asks `Embedded`, none
+  refused;
+- not run: the tour walk, the rest of the census, other eps rows.
+
+**Why the narrowing reads sound** (by inspection, not proved). A
+row's box is a hull of its continuous lift, and an end-read row moves
+monotonically between its ends, so a row narrower than a turn on an
+axis cannot wind it. A hull that wraps then wraps on rows read
+exactly. `face_extent` leaves a whole-turn periodic axis free (a
+superset), and `injective.rs` is the one reader of
+`Boundary::extent`. **Not checked**: several rows, each under a turn,
+that wind together in a loop that does not close. The hull is then
+taken, and `face_extent` leaves both periodic axes free
+(`closes = false`), where today the face reads `Unknown`.
+
+**Where the fix lands.** The site is `clearance::extent_of`, which is
+EMBEDWALK's. The shape is EMBEDWALK's open row
+`a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced`, whose
+2026-12-05 section measured these same twelve asks. Parked on it.
