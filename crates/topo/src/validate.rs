@@ -3026,11 +3026,6 @@ pub enum UnreadTie {
     /// end to another: the edge is read as one with the other, and is
     /// not cut.
     VertexTiedEdge,
-    /// A point meeting of two edge interiors (a crossing, or a touch: a
-    /// line tangent to an arc, say) whose record cites no decision of the
-    /// operation that carries it, only records carried in: nothing names
-    /// the point.
-    EdgeMeetingUndecided,
     /// A decided point meeting of two edge interiors where either edge is
     /// no line between two planar faces: the question cuts only such an
     /// edge's rim at the point.
@@ -3105,10 +3100,6 @@ impl UnreadTie {
             Self::VertexEdgeOffPlanes => "a vertex on an edge that is no line between planar faces",
             Self::VertexCurvedFace => "a vertex on a curved face",
             Self::VertexTiedEdge => "a vertex on an edge tied end to end to another",
-            Self::EdgeMeetingUndecided => {
-                "a point meeting of two edge interiors whose record cites no decision of the \
-                 operation that carries it"
-            }
             Self::EdgePointOffPlanes => {
                 "a decided point meeting of two edges where an edge is no line between planar faces"
             }
