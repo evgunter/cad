@@ -4190,14 +4190,24 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
     Ok(results.with_replaced(replaced))
 }
 
-/// **The table a read of member `at` of `family` at its port `port`
-/// holds** ([`reads::member_projected`], `xs[i]`): for the test support only.
+/// **The table a read of member `at` of the family `node` evaluated to
+/// holds at its port `port`** ([`reads::member_projected`], `xs[i]`):
+/// for the test support only.
+///
+/// # Panics
+///
+/// Where `node` evaluated to no family.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn projected_table<T: topo::AtRestPolicy + Decide>(
-    family: &Arc<super::FamilyResult<T>>,
+    ev: &super::Evaluation<T>,
+    node: RecipeNodeId,
     port: u8,
     at: &[i64],
 ) -> Result<Arc<NameTable>, NodeErrorKind> {
+    let family = ev
+        .result(node)
+        .and_then(super::NodeResult::family)
+        .expect("the node evaluated to a family");
     let (_, _, value) = reads::member_projected(family, port, at)?;
     Ok(value
         .output(0)
