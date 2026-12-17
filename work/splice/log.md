@@ -2634,3 +2634,9 @@ No re-review, since F2 is not a bug fix. My merge was refused: the PR conflicts 
 **Ruled (c):** land the 85, and file the 13 as their own P0. The new row names (a) a larger budget, with its cost measured, and (b) a three-state run that refuses when uncertified. (b) also moves the open gap rows, so it may be a design question.
 
 2026-12-17 08:44Z — PR 9508 (lane I) has been stable at 99058cbac4 for 47 min. Dispatched a FULL dual review on Opus: R1 session_01BJC3B2Fec1CkFopiqLxWEV and R2 session_01BJC3B2qQ81euxtANvp4LLT. The brief covers the soundness of `Held::Located`, the extend-and-refuse arm, the Tangent/line_patch blind spot, channels and special cases, and whether `past_ends` is a second statement of the end rule. Lane I is told to freeze the head unless demo-tour goes red.
+
+2026-12-17 09:20Z — Lane I sent its gates for 9508.
+- Green: geom-brep, topo (with live::tests) and sweep ci; the slow rows.
+- Tour ci: one known held red (lily).
+- Sweep slow: one red, `a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region` (B5 pads 8.55e-5 against a pin of 3.35e-5). It is identical on main and held by no row, so I will file it as a GREEN main-red.
+- Demo-tour: 9 of 15 read; the other 6 were stopped unread. I asked lane I to finish them before merge.
