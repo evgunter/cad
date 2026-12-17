@@ -697,6 +697,11 @@ enum Seen {
     /// By review, for a shape the needle cannot see: the file's code
     /// still holds the line's items (the walk must NOT find the file, or
     /// the line belongs under [`Seen::Needle`]).
+    #[expect(
+        dead_code,
+        reason = "no site is anchored today (the last, bounds_census.rs, became a gate); the \
+                  variant holds the next shape the needle cannot see"
+    )]
     Anchor,
 }
 
