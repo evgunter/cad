@@ -66,3 +66,47 @@ in about 200 s, against 15 s for the earlier refusal.
 `0d02075ee8` and `embedchart/spiric-exit` `fe55bce926` (whose
 `Form::Cap` code is PR 9422's as merged), then run
 `cargo nextest run -p sweep --test all -E 'test(a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form)'`.
+
+## 2026-12-17: the twelve fat-bar asks traced to `extent_of`'s whole-turn guard (from `embedchart/torus-seam`)
+
+Main `ea522803a2`, census door on `embedchart/torus-seam-measure`
+(dev opt-level 1). The 12 asks of the 2026-12-05 section are the seamed
+fat torus's two faces across its inner equator `v = π` (`2v5`/`5v3`
+across `3v1`, `8v5`/`17v3` across `30v3`): both faces `Structural(Edge)`
+at `Unplaced::NoSheet`, `Boundary::extent` `None` with `closes = true`.
+
+- **Why `None`.** The outer loop closes in the chart through the
+  meridian seam, so its hull spans a turn of `u` on the seam's two iso
+  rows (`u = 0`, `u = 2π`). It also holds the bar's cut curves,
+  box-read rows each under `0.11` wide in `u` (`0.32` on B5′).
+  `extent_of` drops a hull that wraps whenever any row is wide
+  (`wide && injective::wraps(periodic, unmet)`), so `v`'s bound
+  (`[0, π]`, `[π, 2π]`) is lost with `u`'s. The curve is not what loses
+  the extent here; the guard's reach is.
+- **Probe** (`TMP_EXT`, `extent_of` only): `wide` narrowed to a wide
+  row whose own hull spans a turn of a periodic axis (`wraps` of that
+  row alone; a row whose own hull does not certify counts as spanning).
+  A helix a turn long still gives no extent. The fat bar goes from 253
+  `Embedded` / 12 refused to 265 / 0.
+- **Why the narrowing reads sound** (BY-INSPECTION, not proved here). A
+  row's box is a hull of its continuous lift, and an end-read row moves
+  monotonically between its ends. A row narrower than a turn on an axis
+  cannot wind it, and a hull that wraps then wraps on rows read exactly.
+  `face_extent` leaves a whole-turn periodic axis free (a superset),
+  and `injective.rs` is the one reader of `Boundary::extent`.
+- **Not checked.** Several rows, each under a turn, that wind together
+  in a loop that does not close: the hull is then taken, and
+  `face_extent` leaves both periodic axes free (`closes = false`).
+  Today such a face reads `Unknown` instead.
+- **The probe elsewhere** (same build, both measured locally, dev
+  opt-level 1). `topo` lib, `--profile ci`, probe on: 4155 passed, 0
+  failed. The 2026-12-15 section's gate-landing witness
+  (`a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form`).
+  Probe off: 5 solids `Refused(Budget { Pairs })` on `3v1 × 4v1` before
+  a 280 s cap. Probe on: it passes in 75 s, every census ask
+  `Embedded` (228, none refused). Not run: the tour walk, the rest of
+  the census, other eps rows.
+
+EMBEDCHART's
+`two-torus-faces-across-a-seam-in-the-seamed-fat-torus-are-both-unpresented-at-the-seam`
+is parked on this row.
