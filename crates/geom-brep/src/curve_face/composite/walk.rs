@@ -459,7 +459,9 @@ fn read<T: crate::ScalarLanes>(
         }
     }
     let mut walked = settle(net, shadow, band, meetings, &off);
-    walked.windows.extend(windows);
+    walked
+        .windows
+        .extend(windows.into_iter().map(|(w, f)| (w, f, None)));
     Ok(walked)
 }
 
@@ -1649,7 +1651,7 @@ fn settle<T: Decide>(
             // chooses which refusal that window carries.
             Meeting::Touch(t, run, refusal) => (t, Bracket::End(t, None), run, Some(refusal)),
             Meeting::Stretch(window, fault) => {
-                walked.windows.push((window, fault));
+                walked.push_window((window, fault));
                 continue;
             }
             Meeting::Past => continue,
@@ -1671,27 +1673,29 @@ fn settle<T: Decide>(
             };
             // An end's meeting at a crease is refused over its run; no row
             // reaches that case, which review PR 9249's census never did.
-            walked.windows.push((held, refusal.fault()));
+            walked.push_window((held, refusal.fault()));
             continue 'meetings;
         }
         if let Some(refusal) = touch {
-            walked.windows.push((held, refusal.fault()));
+            walked.push_window((held, refusal.fault()));
             continue;
         }
         let is_end = matches!(bracket, Bracket::End(..));
         match (decide(ROOT_ON, on, band), is_end) {
             (Ok(Sign::Zero), _) => walked.propose(t, bracket),
             (Ok(_), true) => {}
-            (Ok(_), false) => walked.windows.push((
+            (Ok(_), false) => walked.push_window((
                 held,
                 MeetFault::Unsettled(Unsettled::Meter { row: ROOT_ON }),
             )),
             // An end's point in the gap: the end's own meeting is
             // undecided, over the run that holds it.
-            (Err(diag), true) => walked.windows.push((held, MeetFault::Escalated(diag))),
-            (Err(diag), false) => walked
-                .windows
-                .push((held, CompositeRefusal::Escalated(diag).fault())),
+            (Err(diag), true) => walked.push_window((held, MeetFault::Escalated(diag))),
+            (Err(diag), false) => {
+                walked
+                    .windows
+                    .push((held, CompositeRefusal::Escalated(diag).fault(), None))
+            }
         }
     }
     walked

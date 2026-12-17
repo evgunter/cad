@@ -581,7 +581,6 @@ pub fn certified_subdivision_past<T: Decide>(
         roots: walk.roots,
         brackets: walk.brackets,
         refused: walk.refused,
-        located: walk.located,
     })
 }
 
@@ -699,38 +698,41 @@ pub struct ReadPast<T> {
     pub roots: Vec<T>,
     /// Each root's bracket, in the roots' order.
     pub brackets: Vec<Bisected<T>>,
-    /// The windows.
-    pub refused: Vec<((T, T), RootRefusal)>,
-    /// Each window that is one root's slack about it ([`Located`]), by
-    /// its index in `refused`.
-    pub located: Vec<(usize, Located<T>)>,
+    /// The windows, each with what refused it and, where it is one
+    /// root's slack about it, that root ([`Located`]).
+    pub refused: Vec<Refused<T>>,
 }
+
+/// A window of [`ReadPast`]: where its meetings lie, why the walk
+/// refused it, and the root it holds where it is that root's slack.
+pub type Refused<T> = ((T, T), RootRefusal, Option<Located<T>>);
 
 /// [`subdivision`]'s walk: its roots, touches and refused pieces.
 struct Walk<T> {
     roots: Vec<T>,
     brackets: Vec<Bisected<T>>,
     touches: Vec<Touch<T>>,
-    refused: Vec<((T, T), RootRefusal)>,
-    located: Vec<(usize, Located<T>)>,
+    refused: Vec<Refused<T>>,
 }
 
 /// **A root the walk located and its slack meter refused**
-/// ([`RootSlack`], [`ReadPast::located`]): the root bisected on its
-/// monotone piece, and the parameters about it, its slack each way, that
-/// hold the true one. The piece being monotone, they hold that one root
-/// of the piece and no other; where along them it stands is what the
-/// meter could not read to the band.
+/// ([`RootSlack`]): the root bisected on its monotone piece, and the
+/// parameters its slack away each side, held as a bracket's two scalars
+/// and read as one ([`Self::ends`], [`Self::length`]), though the
+/// residual's sign is proved at neither.
 ///
-/// Only a walk makes one, as a [`Bisected`]: the meter's bound is the
-/// walk's own reading, which a reader of the two scalars cannot make
-/// again. Unlike a bracket, the residual's sign is not proved at either.
+/// The piece holds one root of `F`, and the true one lies within the
+/// slack of the root bisected: so the window holds the piece's root.
+/// It is not clipped to the piece, so past the piece's ends it may hold
+/// roots of `F` that other pieces read too. Where along it the piece's
+/// root stands is what the meter could not read to the band.
+///
+/// Only a walk makes one: the meter's bound is the walk's own reading,
+/// which a reader of the two scalars cannot make again.
 #[derive(Clone, Copy, Debug)]
 pub struct Located<T> {
     root: T,
-    lo: T,
-    hi: T,
-    speed_hi: T,
+    slack: Bisected<T>,
 }
 
 impl<T: Real> Located<T> {
@@ -739,15 +741,15 @@ impl<T: Real> Located<T> {
         self.root
     }
 
-    /// The parameters that hold the true root, ascending.
+    /// The parameters that hold the piece's root, ascending.
     pub const fn ends(&self) -> (T, T) {
-        (self.lo, self.hi)
+        self.slack.ends()
     }
 
     /// An upper bound on the carrier's length between the two, at its top
     /// speed.
     pub fn length(&self) -> T {
-        self.speed_hi * (self.hi - self.lo).abs()
+        self.slack.length()
     }
 }
 
@@ -758,17 +760,9 @@ where
     geom_core::Dual<B, D>: Real<Value = B>,
 {
     pub(crate) fn on_value_channel(&self) -> Located<B> {
-        let Self {
-            root,
-            lo,
-            hi,
-            speed_hi,
-        } = self;
         Located {
-            root: root.without_tangent(),
-            lo: lo.without_tangent(),
-            hi: hi.without_tangent(),
-            speed_hi: speed_hi.without_tangent(),
+            root: self.root.without_tangent(),
+            slack: self.slack.on_value_channel(),
         }
     }
 }
@@ -1026,9 +1020,11 @@ fn subdivision<T: Decide>(
                         return Step::Stop((
                             Some(Located {
                                 root,
-                                lo: root - slack,
-                                hi: root + slack,
-                                speed_hi,
+                                slack: Bisected {
+                                    lo: root - slack,
+                                    hi: root + slack,
+                                    speed_hi,
+                                },
                             }),
                             Unsettled::Meter { row: meter.row }.into(),
                         ));
@@ -1111,8 +1107,7 @@ fn subdivision<T: Decide>(
     // window is the piece, or a root's slack, where its meetings lie, its
     // middle within half a turn of the arc's (the piece moved by the turn
     // its middle is reported at).
-    let mut refused: Vec<((T, T), RootRefusal)> = Vec::new();
-    let mut located = Vec::new();
+    let mut refused: Vec<Refused<T>> = Vec::new();
     let walk = bisect(pieces, |piece: ((T, Sign), (T, Sign))| {
         let ((l, _), (r, _)) = piece;
         match (visit(piece), past) {
@@ -1122,10 +1117,8 @@ fn subdivision<T: Decide>(
             (Step::Stop((window, why)), true) => {
                 let middle = l + (r - l) / two;
                 let moved = middle - reported(middle);
-                if let Some(root) = window {
-                    located.push((refused.len(), root));
-                }
-                refused.push((window.map_or((l - moved, r - moved), |w| w.ends()), why));
+                let at = window.map_or((l - moved, r - moved), |w| w.ends());
+                refused.push((at, why, window));
                 Step::Settled
             }
         }
@@ -1143,7 +1136,6 @@ fn subdivision<T: Decide>(
             brackets,
             touches,
             refused,
-            located,
         });
     }
     // Round the closed turn the ends' signs change an even number of
@@ -1160,7 +1152,6 @@ fn subdivision<T: Decide>(
         brackets,
         touches,
         refused,
-        located,
     })
 }
 
