@@ -180,6 +180,10 @@ impl<T: Real> MovedPlane<T> {
 /// [`ReplaceFaceError`], the body untouched on every one: the whole
 /// plan is decided before anything is written, and the writes go to a
 /// clone that replaces `body` only on success.
+// pcurve-posture: Transfers — re-charts and re-describes through `set_face_surfaces_describing`, on
+// that entry's terms
+// tier1: survives — a pipeline of asserting operators: runs `offset_planes_together_staged`, whose
+// asserting door works on a staging clone that `join_edges` finishes before it is adopted
 pub fn offset_planes_together<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],
@@ -695,6 +699,7 @@ fn corner_arms<T: Decide>(
         .map(|he| {
             let key = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
             let edge = body.linked_edge(key, EntityId::HalfEdge(he), "edge");
+            // cover-reader: two-sided — each edge's reach from the corner, from below, levers the corner's determinant, which resolves only on a definite sign: on a line edge the cover is the reach itself, so a looser one lengthens the arm and resolves a corner sooner
             crate::cover::edge_reach_bounds(body, edge, here)
                 .map(geom_brep::LeverBounds::below)
                 .ok_or(ReplaceFaceError::CarrierLaneUnsupported {
@@ -1075,8 +1080,8 @@ mod scope_walks {
     use crate::body::Body;
     use crate::entity::{EntityId, HalfEdgeKey, LoopBoundary, ShellKey, SolidKey};
     use crate::replace_face::ReplaceFaceError;
-    use crate::splitting::reassembly::quad_prism;
     use crate::test_support_fixtures::UNIT_SQUARE;
+    use crate::test_support_fixtures::quad_prism;
     use geom_core::{Band, Point3, Tol, Vec3};
 
     /// Two unit boxes, ten apart, as two solids of one body — grafted

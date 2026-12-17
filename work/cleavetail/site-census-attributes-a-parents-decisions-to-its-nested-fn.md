@@ -2,10 +2,11 @@
 id: site-census-attributes-a-parents-decisions-to-its-nested-fn
 kind: issue
 title: every_site_names_the_decision_it_raises reads a nested fn as top level, so a nested fn steals its parent's later decision rows
-status: open
+status: closed
 opened: 2026-10-04
 priority: P4
 cost: E
+closed: 2026-12-14
 ---
 
 Found by both reviews of PR 4008 (r1 NOTE 6, r2 Q4) and passed on by
@@ -37,3 +38,7 @@ to the parent again.
 ## Slate triage (2026-10-26, CLEAVE)
 
 - Moved to CLEAVETAIL (`work/cleavetail/`) by `git mv`, id and body unchanged: the track opened for CLEAVE's P3 and P4 tail: refusal stories, guards that cannot go red, latent soundness and hygiene. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
+
+2026-12-14 (PR 8992): closed. The snapshot test and its `top_level_fn`
+reader are deleted with the offer-site snapshot (Ev, PR 8965 Q6), so
+there is no reader left to mis-attribute a nested fn.

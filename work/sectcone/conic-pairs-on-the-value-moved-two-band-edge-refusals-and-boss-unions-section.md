@@ -2,11 +2,12 @@
 id: conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section
 kind: issue
 title: PR 7354 (conic pairs on the value) moved two sweep band-edge refusals and boss_union's section, unjudged; the sweep rows are held red and the editor-core pins hold the move
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P1
 cost: M
 refs: [main-red-eleven-editor-core-and-sweep-rows-moved-on-main-after-c390e1f9, 7354]
+branch: sectcone/judge-7354-moves
 ---
 
 

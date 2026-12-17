@@ -577,6 +577,7 @@ impl<T: Decide> SphereTorusPose<T> {
                 // of it.
                 let d = Vec2::new(ring.big_r(), h).norm();
                 let cut = (d + ring.r() - radius.get()).min(radius.get() - (d - ring.r()).abs());
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 let tube = decide_across_reported(
                     ["st_coaxial_tube", "st_coaxial_tube_floor"],
                     cut,
@@ -722,6 +723,7 @@ fn sphere_gap<T: Decide>(
     );
     let gap = near.min(far);
     let size = ring.size() + radius + rho + h.abs();
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let read =
         decide_across_reported(ST_GAP, gap, rounding_charge(size), band).map_err(undecided_gap)?;
     let side = (near - far).select_le_zero(T::one(), T::zero() - T::one());

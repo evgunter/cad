@@ -3,7 +3,7 @@
 //! (`segment_misses`) reads, and the arc's cover's nearest distance
 //! (`crate::cover::arc_cover`), which the containment touch gate and the
 //! clearance cell door read through
-//! `splitting::containment::arc_distance_floor`. Each is taken as a
+//! `containment::arc_distance_floor`. Each is taken as a
 //! lower bound on the distance from the arc of every point the reading's
 //! box holds, so a reading above one of them is a wrong answer, not a
 //! refusal.

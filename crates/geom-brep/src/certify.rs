@@ -2015,6 +2015,7 @@ impl DoorCheck for CertCheck {
     fn recourse(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
         let at = at.into();
         match (self.ending(), at) {
+            // reads-at: import — the residual's ending at the import door names the file
             (Ending::Residual(residual), ReadAt::File(file)) => {
                 residual.residual_in_file(arm, file)
             }
@@ -2744,6 +2745,8 @@ impl<T: Real> geom_core::CertifyHalf<T> for EdgeChecks<'_, '_, T> {
     type Record = Certificate<T>;
     type Finding = CertifyError;
 
+    // bounds: certify-half — 2026-12-03 (PR 8100), the certify half: EdgeChecks' run restates the
+    // clause CertifyHalf declares to name NurbsLane::certified; reads no bracket
     fn run(self) -> Result<Certificate<T>, CertifyError>
     where
         T: geom_core::Certifies + geom_core::CertifiedBounds,
@@ -2786,6 +2789,8 @@ where
     type Record = Certificate<T>;
     type Finding = CertifyError;
 
+    // bounds: certify-half — 2026-12-03 (PR 8100), the certify half: AtRest's run restates the
+    // clause CertifyHalf declares to name NurbsLane::certified; reads no bracket
     fn run(self) -> Result<Certificate<T>, CertifyError>
     where
         T: geom_core::Certifies + geom_core::CertifiedBounds,
@@ -2802,6 +2807,8 @@ where
     }
 }
 
+// bounds: lane-split — 2026-10-25, the edge door split as a BOUND (Ev's ruling on PR 5689, the
+// geom-brep README's C2): the certification doors' impl block
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// Certifies `spec` against the edge's endpoint points and the
     /// owning body's surfaces, returning the certified carrier: the
@@ -3251,6 +3258,8 @@ pub type WindowReader<T> = fn(
     crate::offset_meters::CellResolution,
 ) -> Option<f64>;
 
+// bounds: lane-split — M7-8's 2026-09-02 amendment, the lane split as a BOUND: the lane door value
+// NurbsLane::certified, the certification right its value stands for; reads no bracket
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     /// The certification lane, and the only constructor there is: the
     /// limbs' free functions instantiated at `T`.
@@ -3490,6 +3499,9 @@ pub enum SplineFootAt<T> {
     End(geom::one_foot::HeldEnd),
 }
 
+// bounds: lane-split — M7-8's 2026-09-02 amendment, the lane split as a BOUND (the lanes over
+// Certifies): SplineFoot's constructor block; its one read is the seed's bracket midpoint, and it
+// decides nothing
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds + geom::StoresFoot> SplineFoot<T> {
     /// The foot, instantiated at `T`.
     #[must_use]
@@ -3723,6 +3735,8 @@ impl<T: geom_core::Certifies> SplineFoot<T> {
 
 /// The storing door's admitting side at a `Sym`, where an admitted value
 /// is an opaque unknown and claims nothing (DL5.2).
+// bounds: lane-split — 2026-12-02, the storing door (GERM U4d, `[ev]` PR 8020) admits at a Sym
+// through NurbsLane::admit_stored, at the lane's bound
 impl<T> crate::curve_face::StoresCrossing for geom_core::Sym<T>
 where
     Self: geom_core::Certifies + geom_core::CertifiedBounds,
@@ -5997,6 +6011,8 @@ fn in_the_box<T: Decide>(
 /// [`EdgeCurve::certify`]) over a minted edge, which holds checks 1 and
 /// 2 and the canonical description: the endpoint pins, a stated image's
 /// bound, the sampled checks and C2's limbs through `lane`.
+// bounds: lane-split — 2026-10-25, the edge door split as a BOUND (PR 5689): the doors' shared
+// engine, which reads limb 2 for a net stated on an analytic chart (PR 6826)
 #[allow(clippy::too_many_arguments)] // one parameter per named quantity
 fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     minted: &MintedEdge<T>,
@@ -6984,6 +7000,8 @@ mod wiring_rows {
 
     /// `Ok(())` when the fields hold the lane's certified functions;
     /// otherwise the first wrong field's name.
+    // bounds: lane-split — M7-8's 2026-09-02 amendment, the lane split as a BOUND: the wiring row
+    // forming NurbsLane::certified, restating its bound in a cfg(test) module
     fn holds_the_certified_nurbs_lane<T: geom_core::Certifies + geom_core::CertifiedBounds>()
     -> Result<(), &'static str> {
         let lane = NurbsLane::<T>::certified();
@@ -7084,6 +7102,8 @@ mod wiring_rows {
     }
 
     /// `Ok(())` when the foot holds `SplineFoot::seeded_foot`.
+    // bounds: lane-split — M7-8's 2026-09-02 amendment, the lane split as a BOUND: the wiring row
+    // forming SplineFoot's constructor, restating its bound
     fn holds_the_certified_spline_foot<
         T: geom_core::CertifiedBounds + geom_core::Certifies + geom::StoresFoot,
     >() -> Result<(), &'static str> {

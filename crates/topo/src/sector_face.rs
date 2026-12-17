@@ -220,6 +220,7 @@ impl<T: Decide> ConeApex<T> {
             .vec()
             .cross(d)
             .dot(self.axis().get().cross(d))
+            // copysign-mint: asked — the cone apex sweep sense, ±1 against axis × d̂
             .unit_sign()
     }
 
@@ -231,6 +232,7 @@ impl<T: Decide> ConeApex<T> {
         let (f, t) = (from.normalize(), to.normalize());
         (t - f)
             .norm()
+            // copysign-mint: asked — the signed turn chord between two rulings
             .copysign(f.cross(t).dot(self.axis().get()) * self.sweep(f))
     }
 
@@ -240,6 +242,7 @@ impl<T: Decide> ConeApex<T> {
     /// ([`ConeApex::sweep`]).
     pub(crate) fn azimuth_from(&self, from: Vec3<T>, d: Vec3<T>) -> T {
         let (e1, e2) = self.sweep_frame(from);
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         let a = d.dot(e2).atan2(d.dot(e1));
         a.select_le_zero(a + T::tau(), a)
     }

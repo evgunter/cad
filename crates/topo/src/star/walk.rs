@@ -411,6 +411,8 @@ impl<T: Decide> Star<T> {
         while k < pieces {
             let mut cut = None;
             for datum in datums {
+                // question-mark: not-a-search — every datum's extremum inside a sector is cut, and
+                // one in band stays in band of the bound it is near through every later cut.
                 if let Some(dir) = self.extremum_inside(k, datum, band)? {
                     cut = Some(dir);
                     break;

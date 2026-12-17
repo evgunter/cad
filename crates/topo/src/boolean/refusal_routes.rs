@@ -34,8 +34,8 @@ use geom_brep::recourse::{
 };
 use geom_core::Indeterminate;
 
+use crate::Escalation;
 use crate::boolean::ContainDecision;
-use crate::splitting::Escalation;
 
 use crate::contact::GlueClass;
 
@@ -702,8 +702,7 @@ impl Coincide {
 /// **A same-direction parallelism reading** ([`super::sectors::parallel_same_as`]):
 /// the name its levered sine is decided under, and the coincidence an
 /// in-band reading refuses as. Each reading's one home: the sites that
-/// read it pass it, [`super::decision_words`] states its words, and the
-/// site census credits each site that passes it with its coincidence.
+/// read it pass it, and [`super::decision_words`] states its words.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Parallelism {
     pub predicate: &'static str,
@@ -1217,6 +1216,7 @@ pub(crate) const NEIGHBOUR_OFFSET: SizedDecision = SizedDecision {
 /// The maximal-faces gate's ending for an offset in band: the lever,
 /// and the tolerance its margin gives.
 pub(crate) fn neighbour_ending(offset: &Indeterminate) -> String {
+    // reads-at: build — the maximal-faces gate runs inside the Boolean's build
     NEIGHBOUR_OFFSET.recourse(RefusedArm::Undecided(offset), Reading::Build)
 }
 
@@ -1251,8 +1251,11 @@ impl Ending {
     fn recourse(self, diag: &Indeterminate) -> String {
         let arm = RefusedArm::Undecided(diag);
         match self {
+            // reads-at: build — the ending is read at the Boolean that built the geometry
             Self::Sized(decision) => decision.recourse(arm, Reading::Build),
+            // reads-at: build — the ending is read at the Boolean that built the geometry
             Self::Lever(lever) => LeverOnly { lever }.recourse(arm, Reading::Build),
+            // reads-at: build — the ending is read at the Boolean that built the geometry
             Self::Unsized(decision) => decision.recourse(arm, Reading::Build),
             Self::Placement(decision, escalation) => decision.lever_ending(escalation, diag),
             Self::Census(decision) => crate::CensusEscalation {

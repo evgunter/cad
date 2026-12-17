@@ -1178,6 +1178,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         Ok((trim, unit))
     })?;
     let pole = |sign: T| (sign * radius.get(), T::zero());
+    // atan2: chart — the chart's own closed form
     let latitude = |(h, rho): (T, T)| h.atan2(rho);
     let lat = ParamWindow::new(
         latitude(trim.south.unwrap_or_else(|| pole(T::zero() - T::one()))),
@@ -1696,7 +1697,7 @@ impl<T> ChartWindow<T> {
 /// **A periodic channel's whole-turn window**: one turn from the middle
 /// of the widest gap, round the turn, between the stored `lines` on it,
 /// or from `0` where there are none (the [`PeriodicChartWindow`] docs,
-/// "a whole turn"), a turn and an ulp wide
+/// "a whole turn"), a turn's enclosure wide
 /// ([`crate::injective::turn_from`]). Where the hull falls a rounding
 /// short of a turn, the gap the face leaves is between the hull's ends,
 /// which may be no gap between lines; a line can then sit near the
@@ -2035,6 +2036,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
     points.iter().all(|&p| {
         let (near, far) = cover.distance_range(&geom::cover::Site::Point(p));
         let scale = (p - Point3::origin()).norm() + far;
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let near = geom_core::running::distance_toward_zero(near, scale);
         let (read, log) = geom_core::k_stats::detached(|| {
             geom_core::k_stats::decide_reported(
@@ -2062,7 +2064,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
 /// `cover_over` directly: `boolean::zip`'s one-vertex seam (the ball of its
 /// span) and `rim_wedge`'s rim (a whole turn of its circle). Read alone by a reader that holds a lifted carrier and
 /// span with no edge record behind them (`cell_region`'s boundary arcs,
-/// through `splitting::containment::arc_distance_floor`, and the
+/// through `containment::arc_distance_floor`, and the
 /// clearance sweep's face boundary, `clearance::boundary_of`), which
 /// reads its ends as vertices of its own.
 ///
@@ -2529,8 +2531,8 @@ mod chart_window_slack_rows {
             let e = (lo - (s - v)) + (TAU - v);
             hi - s > e + short
         };
-        // Anchors where `lo + TURN_CEILING` rounds down by most of an
-        // ulp: the window is a turn only with the ulp past the sum.
+        // Anchors where `lo + TAU` rounds down by most of an
+        // ulp: the window is a turn only with the sum rounded up.
         for k in 0..4096 {
             let line = TAU * f64::from(k) / 4096.0;
             let (lo, hi) = turn_window(&[line]);

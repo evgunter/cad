@@ -41,7 +41,7 @@
 //!   `face_reach` and its instance extents — read the same direction
 //!   through the same door (`census::Candidates::class`); they are
 //!   built from `face_reach`, not from these constructors, so the
-//!   gate's reader registry does not list them. Pass 2′'s curved-edge class
+//!   gate's reader markers do not stand at them. Pass 2′'s curved-edge class
 //!   (`census::Trees::curved`: [`edge_box`] of each curved edge, a
 //!   spline's control hull) reads the same direction: a loose box
 //!   admits a vertex to `census::curved::may_rest_on`, whose walk passes
@@ -158,7 +158,7 @@
 //!   bigger box costs that reading and lengthens the extent lever it
 //!   reads transversality on, so it is more exact work, never a crossing
 //!   claimed on box overlap.
-//! - `splitting::containment`'s loop extent (`extent_from`, each edge's
+//! - `containment`'s loop extent (`extent_from`, each edge's
 //!   [`edge_cover`] folded into a ball about the point) sizes the lever
 //!   the point-in-loop decisions are read on: a bigger cover lengthens
 //!   it, so a decision lands in band more readily and the walk REFUSES
@@ -229,12 +229,12 @@
 //! about a door, and the door has to be named. The doors are not
 //! recited here: `scripts/gates/cover-kind-match.sh` finds every
 //! reference to a public door of this module or of [`crate::cover`], in
-//! every crate and a point-free one included, and requires its line in
-//! `scripts/gates/cover-kind-match.readers`, per file, fn and door, with the
-//! direction it reads looseness in and the argument for it. A new reader
-//! lands by adding its line, so no door lands unargued. **The direction
-//! is recited, not computed**; that gap is `S234` and has an owner rather
-//! than a disclosure.
+//! every crate and a point-free one included, and requires a marker at
+//! it, `// cover-reader: DIRECTION — ARGUMENT` on its line or above it in
+//! the same statement, with the direction it reads looseness in and the
+//! argument for it. A new reader lands with its marker, so no door lands
+//! unargued. **The direction is recited, not computed**; that gap is
+//! `S234` and has an owner rather than a disclosure.
 //!
 //! [`sweep_pad`] is the band's own tolerance, sized so the padding can
 //! never lose an accepted pair at the sweep's door (its derivation
@@ -312,6 +312,8 @@ pub(crate) fn sweep_pad_width(band: Band) -> geom_core::BandWidth {
 /// # Panics
 ///
 /// As [`face_cover`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a box builder, its cover's bracketed
+// box
 pub(crate) fn face_box<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -380,6 +382,8 @@ pub(crate) fn centred_box<T: Bounds>(c: Point3<T>, r: T, pad: f64) -> Aabb {
 /// curve is not an uncertified one. The bodies are at rest (the census,
 /// the separation and the operand gate) or the reduction's working
 /// copies, whose links hold by [`crate::live::OPERATORS_KEEP_LINKS`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a box builder, its cover's bracketed
+// box
 pub(crate) fn edge_box<T: Decide + Bounds>(body: &Body<T>, edge: EdgeKey, pad: f64) -> Aabb {
     cover_box(&edge_cover(body, edge), pad)
 }

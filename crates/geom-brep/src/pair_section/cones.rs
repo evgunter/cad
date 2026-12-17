@@ -497,6 +497,7 @@ impl<T: Decide> ConeRuledPose<T> {
         // Twice the charge at the larger of the two scales bounds the
         // charge at their sum.
         let at = (c - Point3::origin()).norm() + (cone.apex - Point3::origin()).norm();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let swing = geom_core::rounding_charge(at.max(radius.get())) * T::from_f64(2.0);
         if read_across(ConeDecision::SphereOnAxis, rho, swing, band)?.sign == Sign::Zero {
             return Ok(None);
@@ -597,6 +598,7 @@ impl<T: Decide> ConeRuledPose<T> {
             origin: o + d * d.dot(cone.apex - o),
             dir: frame.axis_unit(),
         };
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let slack =
             geom_core::rounding_charge((o - Point3::origin()).norm() + (cone.apex - o).norm());
         let ruled = ruled(
@@ -735,6 +737,9 @@ impl<T: Decide> ConeRuledPose<T> {
                     .max(T::zero() - T::one())
                     .min(T::one())
                     .acos()
+                    // copysign-mint: owed — the angle ψ takes the sign of s2; the nominal census
+                    // not re-asked since it arrived;
+                    // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
                     .copysign(s2);
                 let open = ((T::zero() - h) / r)
                     .max(T::zero() - T::one())

@@ -83,10 +83,10 @@
 //! The rounding of its own later stages (the anchor rotation, the pole
 //! division, the rescale, the depression) is left to its band decisions.
 
-use crate::ladder::{Answering, Climb, Rung, climb, decided};
 pub use crate::rows::{HalfAngleRows, SubdivisionRows, TouchRows};
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::decide;
+use geom_core::ladder::{Answering, Climb, Rung, climb, decided};
 use geom_core::period::Period;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Rounded, Sign};
 
@@ -321,6 +321,8 @@ fn ladder_roots<T: Decide>(
     // state.
     match decide(rows.noise(), Margin::of(frame.noise_reading()), band) {
         Ok(Sign::Positive) => return Ok(()),
+        // discard: not-a-search — the noise meter's reading in the gap runs the ladder, which then
+        // reads (and keeps) its own margins; no search passes over it.
         Ok(Sign::Zero | Sign::Negative) | Err(_) => {}
     }
     let two = T::from_f64(2.0);

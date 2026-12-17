@@ -146,3 +146,16 @@ Filed `the-lily-lanterns-weld-still-refuses-at-the-interior-loop-guard-at-1e-6` 
 ## 2026-12-07 — seam note from SHELL (PR 8639)
 
 The section value now decides the coaxial cone×cylinder pose and lists its circles as Closed components; route_pose's and the offset lane's cone×cylinder bypasses are gone. That settles `route-pose-reads-oblique-cone-cylinder-on-its-closed-form`, which SHELL closed with a pointer. Filed on your slate: P2 `the-coaxial-cone-cylinder-pose-records-no-coincidence`. PR 8611 (merged) added the gate as a third reader to `the-cone-torus-coaxial-pose-is-decided-twice-and-counted-three-times`, and evidence to `the-cone-poses-read-elsewhere-have-no-germ-frame`.
+
+## 2026-12-17 — picked up; first batch dispatched
+Picked up `ready` from the 2026-11-25 hand-back, on Ev's request in chat (Claude Duet: the orchestrator runs as a Duet task, lanes as its subagents; no other session holds the track — no open `sectcone/` PR, last branch commit 2026-11-25). Program `active`. Ev confirmed in chat that agents merge their own PRs as `CLAUDE.md` says, the three kinds that wait for Ev excepted.
+
+Adaptations, logged once: lanes build and verify on hosted CI (the hand-back's process note: the host disk is small), local cargo only through `local-scripts/with-build-slot.sh` with a lane-own `CARGO_TARGET_DIR` outside the checkout; no monitors are armed (no persistent Monitor here) — the orchestrator subscribes to its own PRs instead.
+
+**Dispatched** (all four P1 rows; implementers Opus 5.5):
+- `conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section` — lane `sectcone/judge-7354-moves`. **Tier: single, FULL** (Fable 5.2): each move is a judgement on whether a refusal is right, where a wrong yes hides a kernel defect. Letter M. The split's 1e-12 sibling (2026-12-07 note) is judged with it.
+- `the-lily-lanterns-weld-still-refuses-at-the-interior-loop-guard-at-1e-6` — lane `sectcone/lantern-weld`. **Tier: single, FULL** (Fable 5.2): measure-first; either a kernel fix at the interior-loop guard or a re-pin, and the `Probe` axis may share the cause. Letter M.
+- `the-r3-march-ends-no-branch-at-a-cone-node` — lane `sectcone/r3-node-exit`. **Tier: dual** (`docs/SECOND-REVIEWER-PROTOCOL.md`): a new certified march exit at a point where the ℝ³ Jacobian drops rank, read by every noded cone section. Letter H.
+- `conic-germ-pairs-rank-by-the-frames-turn-not-the-foot-parameter` — cut its U2 as `the-plane-torus-conic-pairs-on-the-section-value`, lane `sectcone/plane-torus-on-the-value`. **Tier: single, FULL** (Fable 5.2), as U1. Letter M. U3 (plane × cone, the turn lane's deletion, the edge germs' foot ordering) waits on U2.
+
+Coupling: the lantern weld (cone × torus at the interior-loop guard) and the ℝ³ node exit (`cone_torus`'s noded sections) may meet in `pair_section/cone_torus.rs`; U2 and the node exit's join half both read `join.rs`. Each lane is told of the others. (SECTCONE orchestrator)

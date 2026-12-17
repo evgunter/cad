@@ -1664,8 +1664,9 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 /// Bounds`, `T: Certifies + CertifiedBounds`; [`Certifies`] has `Decide`
 /// as its supertrait) is the compound form
 /// `scripts/gates/bounds-allowlist.sh` reads for, and it is written only
-/// in a file with an entry in [`bounds_allowlist`]. The entry shows the
-/// read is necessary and that it decides nothing.
+/// at a site whose `// bounds:` marker cites an entry in
+/// [`bounds_allowlist`]. The entry shows the read is necessary and that
+/// it decides nothing.
 ///
 /// **A NAMED compound bound is the same obligation as the literal
 /// spelling.** A trait that gathers a decision door and a bracket door
@@ -1722,8 +1723,8 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 /// a guarded invariant**, and the distinction is worth the sentence
 /// because the entry's whole force rests on it. The gate script
 /// (`scripts/gates/bounds-allowlist.sh`) checks that a compound
-/// `Bounds` bound appears only in allowlisted FILES; it does not check
-/// that an allowlisted file abstains from reading brackets. So a later
+/// `Bounds` bound appears only at a MARKED site; it does not check
+/// that a marked site abstains from reading brackets. So a later
 /// edit could add a `lo()`/`hi()` comparison to this file and no row
 /// anywhere would redden — the abstention was verified by reading the
 /// file at ratification and holds only as long as someone keeps
@@ -1885,7 +1886,8 @@ pub mod bounds_allowlist {
     //! is the shape the finding behind this move was about. Here it can grow
     //! without moving anything a reader is looking for, and it is still in
     //! `real.rs`: every pointer into it names an entry by its ruling's LABEL
-    //! and DATE (`scripts/gates/bounds-allowlist.sh`'s header, `topo`'s
+    //! and DATE (the `// bounds:` site markers
+    //! `scripts/gates/bounds-allowlist.sh` reads, `topo`'s
     //! `boolean/reduce.rs`, `chart_region.rs`, `separation.rs`), and a label
     //! survives a move that a line number would not.
     //!
@@ -1921,7 +1923,8 @@ pub mod bounds_allowlist {
     //! argument, not discharged, and
     //! `work/certread/ledger-entries-still-argued-as-the-weakest-bound-that-works.md`
     //! lists the ones found.
-    //! `scripts/gates/bounds-allowlist.sh` holds the file list and points here
+    //! `scripts/gates/bounds-allowlist.sh` reads a `// bounds: CLASS — REASON`
+    //! marker at each site, its class naming the entry here, and points here
     //! for the reasons rather than restating them.
     //!
     //! **2026-07-29 (M5 PR 8) — the driver amendment.** Spatial-index /
@@ -2276,7 +2279,7 @@ pub mod bounds_allowlist {
     //! convention by its type (DESIGN `[sizes]`). The certified half's own
     //! bracket read is `props`' certified quadrature, already ratified at
     //! the `props.rs` seam. The count is not left to prose:
-    //! `scripts/gates/bounds-allowlist.sh` pins compound BOUNDS per file,
+    //! `scripts/gates/bounds-allowlist.sh` marks compound BOUNDS per site,
     //! not reads, so `crates/topo/tests/r1_lane1_bracket_read_census.rs`
     //! counts the file's bracket reads over the code view against the
     //! none disclosed here and reds on one. The door itself carries
@@ -2754,7 +2757,7 @@ impl CertifiedEnclosure for f64 {
 /// — write the alias, not the pair — is safe to follow at a `Decide`
 /// site: it changes the spelling and not what is ratified.
 /// `geom_brep::ssi::certify`'s `probe_tube_chart` is that shape, writes
-/// the long form today, and is allowlisted by file on its own
+/// the long form today, and is marked at its site on its own
 /// justification either way.
 pub trait CertifiedBounds: Bounds + CertifiedEnclosure {}
 
@@ -3239,6 +3242,22 @@ impl Real for f64 {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// **`pow2` is exact across `f64`'s range and saturates past it**:
+    /// the least subnormal, the least normal, one and the largest power,
+    /// then `0` below the least subnormal and `∞` above the largest.
+    #[test]
+    fn pow2_is_exact_across_the_range_and_saturates_past_it() {
+        assert_eq!(super::pow2(-1074), f64::from_bits(1));
+        assert_eq!(super::pow2(-1073), f64::from_bits(2));
+        assert_eq!(super::pow2(-1022), f64::MIN_POSITIVE);
+        assert_eq!(super::pow2(0), 1.0);
+        assert_eq!(super::pow2(1023), f64::from_bits(0x7fe0_0000_0000_0000));
+        assert_eq!(super::pow2(-1075), 0.0);
+        assert_eq!(super::pow2(i32::MIN), 0.0);
+        assert_eq!(super::pow2(1024), f64::INFINITY);
+        assert_eq!(super::pow2(i32::MAX), f64::INFINITY);
+    }
 
     /// **`libm`'s trig is `<f64 as Real>`'s, bit for bit.** The
     /// certification files, which may not name `Real`, spell trig at

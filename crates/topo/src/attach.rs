@@ -82,6 +82,15 @@ use slotmap::SecondaryMap;
 impl<T: Decide> Body<T> {
     /// The door [`Construct::set_face_surface`](crate::construction::Construct::set_face_surface) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — re-charts a face in place, which changes what every row the face
+    // stores is ABOUT while changing no key: the rows are kept across a swap onto the same chart
+    // (`Body::same_chart`) and dropped on any other (`Body::drop_rows`, over the loops
+    // `Body::half_edges_proven_whole` proves). Content staleness alone would be the tier-3 pass's,
+    // but only where the NEW surface mints — a swap onto a plane or a pending slot left a COMPLETE
+    // row set stated in the chart the face left, which that pass skips entirely
+    // tier1: survives — a setter declaring the tier-1 postcondition: declares the tier-1
+    // postcondition directly (a surface swap can orphan a key): swept here when the setter IS the
+    // door, left to the door's close inside a surgery scope
     pub(crate) fn set_face_surface(
         &mut self,
         face: FaceKey,
@@ -258,6 +267,11 @@ impl<T: Decide> Body<T> {
     /// documented there.
     #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     #[doc(hidden)]
+    // pcurve-posture: Transfers — the failure-injection twin of `set_face_surface`, whose rows it
+    // keeps and drops on the same terms
+    // tier1: survives — a setter declaring the tier-1 postcondition: the failure-injection twin of
+    // `set_face_surface`: the same door run inside `lifting_rechart_refusals_for_tests`, so the
+    // same postcondition
     pub(crate) fn set_face_surface_unvouched_for_tests(
         &mut self,
         face: FaceKey,
@@ -268,6 +282,13 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `set_face_surface`'s swap per face, on its terms: a face's rows
+    // are kept across a move onto the same chart and dropped on any other. The edges it
+    // re-describes are the listed certified ones, whose rows it drops on every face where the spec
+    // moves the carrier or interval they are stated over, and keeps where it restates both
+    // tier1: survives — a setter declaring the tier-1 postcondition: declares the tier-1
+    // postcondition directly, on `set_face_surface`'s terms: its swaps and re-descriptions can
+    // orphan keys
     pub(crate) fn set_face_surfaces_describing(
         &mut self,
         charts: Vec<Rechart<T>>,
@@ -694,6 +715,7 @@ impl<T: Decide> Body<T> {
                     out.push(edge);
                     break;
                 };
+                // question-mark: not-a-search — unvouched reads every edge.
                 self.edge_on_plane(door, edge, curve, (face, side), (plane, band))?;
             }
         }
@@ -1089,6 +1111,10 @@ impl<T: Decide> Body<T> {
     /// premise.
     #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     #[doc(hidden)]
+    // pcurve-posture: Neither — a failure-injection scope that writes nothing itself: every door
+    // its closure calls holds its own posture
+    // tier1: survives — a setter declaring the tier-1 postcondition: a failure-injection scope that
+    // writes nothing itself: every door its closure calls declares its own postcondition
     pub fn lifting_rechart_refusals_for_tests<R>(&mut self, op: impl FnOnce(&mut Self) -> R) -> R {
         struct Restore(bool);
         impl Drop for Restore {
@@ -1176,6 +1202,12 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::set_face_sense`](crate::construction::Construct::set_face_sense) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — writes the sense bit; where the flip changes the side of a chart
+    // with a singular set (`Body::sides_agree`) the face's rows state its turns on the other side,
+    // and are dropped for a band door to mint again; on any other chart they stand
+    // tier1: survives — writes fields tier 1 does not constrain: writes one `bool`, and drops the
+    // face's pcurve rows where the flip changes the side they state; sense and row coherence are
+    // tier 3's
     pub(crate) fn set_face_sense(
         &mut self,
         face: FaceKey,
@@ -1204,6 +1236,17 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::set_edge_curve`](crate::construction::Construct::set_edge_curve) forwards to;
     /// documented there.
+    // pcurve-posture: Completes — a carrier swap is NOT the surface setter's case: neither the
+    // row's key nor its chart moves, and pass 2 re-derives each row's agreement from the edge's
+    // current carrier. Every description of a CERTIFIED edge re-mints the faces its halves are on,
+    // since its rows are stated over the carrier and interval it replaces; one that restates both
+    // re-derives the rows it found. A NULL edge's first description is where its halves' rows can
+    // first be derived. On a face the halves are on whose only gaps a null edge holds open, every
+    // loop no other null edge holds open is re-minted before the door mutates, and on one no null
+    // edge is left on, every loop is. A HALF-MINTED face, and a certified edge's face on a spline
+    // chart, keep the rows they store, for the pass to re-certify
+    // tier1: survives — a setter declaring the tier-1 postcondition: declares the tier-1
+    // postcondition directly (a curve swap can orphan a key), on `set_face_surface`'s terms
     pub(crate) fn set_edge_curve(
         &mut self,
         edge: EdgeKey,
@@ -1248,6 +1291,12 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::restate_stored_edge`](crate::construction::Construct::restate_stored_edge) forwards to;
     /// documented there.
+    // pcurve-posture: Completes — `describe_at_rest`'s write: `set_edge_curve` with the edge's own
+    // carrier and interval put back verbatim
+    // tier1: survives — a setter declaring the tier-1 postcondition: writes through
+    // `set_edge_curve`'s certifying path (the same body, asserting) with the edge's own stored
+    // carrier and interval and only the DESCRIPTION the caller's; the curve swap and pcurve rows
+    // are that path's, so is the tier-1 sweep after them
     pub(crate) fn restate_stored_edge(
         &mut self,
         edge: EdgeKey,
@@ -1356,6 +1405,12 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::describe_at_rest`](crate::construction::Construct::describe_at_rest) forwards to;
     /// documented there.
+    // pcurve-posture: Completes — `set_edge_curve` with the edge's own carrier and interval put
+    // back verbatim, which re-mints the faces the edge's halves are on as any certified description
+    // does
+    // tier1: survives — a setter declaring the tier-1 postcondition: reads the edge's own certified
+    // curve and writes it back through `set_edge_curve` (asserting) with only the DESCRIPTION
+    // changed — carrier, interval and endpoints verbatim
     pub(crate) fn describe_at_rest(&mut self, edge: EdgeKey, tol: Tol) -> Result<(), EulerOpError>
     where
         T: crate::props::AtRestPolicy,

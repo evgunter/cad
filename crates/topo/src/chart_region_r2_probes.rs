@@ -439,6 +439,7 @@ fn probe_seam_straddle_and_exact_full_wrap() {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
+    // period: fixture — a test oracle or fixture compiled for test support
     let tau = std::f64::consts::TAU;
     // Same branch: fine.
     let a = uv(rect(0.1, 0.0, 1.0, 1.0), vec![]);

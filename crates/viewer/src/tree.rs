@@ -84,7 +84,7 @@
 //! [`standing_as_drawn`]. So no panel names a different row from the
 //! graph's. Every kernel door under
 //! `crates/viewer/src` that hands back a standing is censused by
-//! `tree_badges::every_standing_door_in_the_viewer_reads_the_trees_answer`.
+//! `scripts/gates/viewer-rosters.sh` (`standing-read`).
 //!
 //! **The blamed node is the row that carries the fault's words.** This
 //! is the one statement of why; [`blamed_mates`] points here. Every arm
@@ -590,6 +590,7 @@ pub fn witness_pair(
         O::Within(pair) | O::Violated(pair) => Some(pair),
         O::Holds
         | O::Exceeded
+        | O::Crosses(_)
         | O::Refused { .. }
         | O::OverMembers { .. }
         | O::Unanswered { .. } => None,
@@ -615,7 +616,7 @@ impl Cleared {
             Certified::Answered(answer) => match answer {
                 O::Holds => "Holds",
                 O::Within(_) => "Within",
-                O::Violated(_) => "Violated",
+                O::Violated(_) | O::Crosses(_) => "Violated",
                 O::Exceeded => "Exceeded",
                 O::Refused { .. } | O::OverMembers { .. } => "Refused",
                 O::Unanswered { .. } => "Unevaluated",
@@ -647,6 +648,9 @@ impl Cleared {
             Certified::Answered(O::Exceeded) => {
                 Some("every pair is farther apart than the upper bound".to_owned())
             }
+            Certified::Answered(O::Crosses(_)) => {
+                Some("the body crosses itself: a face passes through another".to_owned())
+            }
             Certified::Certifying
             | Certified::Stopped
             | Certified::OutOfBudget { .. }
@@ -670,7 +674,9 @@ impl Cleared {
             Certified::Stopped => Some(CERTIFY_STOPPED.into()),
             Certified::OutOfBudget { sentence } => Some(sentence.clone()),
             Certified::Certifying
-            | Certified::Answered(O::Holds | O::Within(_) | O::Violated(_) | O::Exceeded) => None,
+            | Certified::Answered(
+                O::Holds | O::Within(_) | O::Violated(_) | O::Crosses(_) | O::Exceeded,
+            ) => None,
         }
     }
 
@@ -689,7 +695,7 @@ impl Cleared {
     pub fn tone(&self) -> Tone {
         use pncad::analysis::ClearanceOutcome as O;
         match &self.answer {
-            Certified::Answered(O::Violated(_) | O::Exceeded) => Tone::Actionable,
+            Certified::Answered(O::Violated(_) | O::Crosses(_) | O::Exceeded) => Tone::Actionable,
             Certified::Certifying
             | Certified::Stopped
             | Certified::OutOfBudget { .. }
@@ -835,9 +841,9 @@ pub fn display_said<T: pncad::document::Say + ?Sized>(
 /// painted-run check (`app::drive::tags_in_plain_view`) sees the runs a
 /// tested frame paints: it fails any driven or headless frame that paints
 /// a tag outside a tooltip's layer, and sees nothing no test paints. The
-/// source census (`every_sentence_the_viewer_speaks_is_said_by_its_document`,
-/// in `tests/tree_badges.rs`) sees the source: every production
-/// `Speaker::TAG` is admitted with why no document says it, so a sentence
+/// source census (`docless-speaker`, in `scripts/gates/viewer-rosters.sh`)
+/// sees the source: every production `Speaker::TAG` is marked with why
+/// no document says it, so a sentence
 /// that names a held node or a named variable speaks by its document
 /// whether a test paints it or not. The source scan (`plain_text_tests`)
 /// holds the spellings it names.
@@ -1034,6 +1040,9 @@ impl Say for DrawnBody {
 /// The sentence where no document is at hand: the node by its tag.
 impl core::fmt::Display for DrawnBody {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -1133,6 +1142,9 @@ impl Say for PickedName<'_> {
 /// is words, its tag never shown.
 impl core::fmt::Display for PickedName<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -1324,6 +1336,8 @@ pub(crate) fn row(
 ) -> TreeRow {
     let status = status_of(doc, id, evaluation, files);
     let (repair_at, readout) = match status {
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         RowStatus::Failed { .. } => (
             evaluation.and_then(|ev| repair_of(id, ev).map(|at| doc.spoken(at))),
             None,
@@ -1378,6 +1392,8 @@ fn readout_of(
                 _ => None,
             };
         }
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         NodeResult::Failed(_) | NodeResult::Poisoned { .. } => return None,
     };
     match &value.payload {
@@ -1619,6 +1635,8 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
         None => Standing::Unevaluated,
         // A family evaluated once per member ran, as a value did.
         Some(NodeResult::Ok(_) | NodeResult::Members(_)) => Standing::Ok,
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         Some(NodeResult::Failed(error)) => {
             downstream_of_mate(id, error).unwrap_or(Standing::Failed(error, ev))
         }
@@ -1646,6 +1664,8 @@ fn status_of(
             through,
             message: cause_known.then(|| downstream_wording(&doc.spoken(through))),
         },
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         Standing::Failed(error, evaluation) => RowStatus::Failed {
             failure: Box::new(error.failure(doc, Speaker::of(doc).within(evaluation))),
             carried: carried_lines(doc, &error.kind, files),
@@ -1698,6 +1718,8 @@ fn row_nodes<'d>(
 pub fn failed_rows(doc: &Doc<ProfileProgram>, evaluation: &Evaluation<f64>) -> Vec<RecipeNodeId> {
     row_nodes(doc, Some(evaluation))
         .map(|(id, _)| id)
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         .filter(|id| own_error(*id, evaluation).is_some())
         .collect()
 }
@@ -1740,6 +1762,8 @@ pub fn cause_row(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<Recip
 /// its row is drawn from its own error, off the same [`standing`] as
 /// [`status_of`]. A poisoned node answers `None` — its cause is an
 /// ancestor's, and so is the row a reader is sent to.
+// failure-read: admitted — the reading itself: builds the row's status from the run and asks which
+// node a failure is
 pub fn own_error(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<&NodeError> {
     match standing(id, Some(evaluation)) {
         Standing::Failed(error, _) => Some(error),
@@ -2132,6 +2156,8 @@ fn downstream_of_mate(id: RecipeNodeId, error: &NodeError) -> Option<Standing<'s
 /// clean.
 pub fn has_faults(rows: &[TreeRow]) -> bool {
     rows.iter().any(|row| match row.status {
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         RowStatus::Failed { .. } | RowStatus::Poisoned { .. } => true,
         RowStatus::Unevaluated | RowStatus::NoResult => false,
         RowStatus::Ok => false,

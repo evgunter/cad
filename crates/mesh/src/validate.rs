@@ -333,6 +333,7 @@ pub const ROUNDING_ULPS: f64 = 8.0;
 
 /// [`ROUNDING_ULPS`] epsilons of `scale`.
 pub(crate) fn rounding_allowance(scale: f64) -> f64 {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     ROUNDING_ULPS * f64::EPSILON * scale
 }
 

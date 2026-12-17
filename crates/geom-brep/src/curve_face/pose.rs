@@ -847,7 +847,7 @@ fn reaches<T: Decide>(
     let in_band = PoseRefusal::in_band(PoseRung::Kappa);
     let reach = graze_reach(&g, band);
     let place = span.place_root(g.at, |_, run| on(run), band);
-    if place.map_err(&in_band)? == crate::curve_pair::RootPlace::Past {
+    if matches!(place.map_err(&in_band)?, crate::curve_pair::RootPlace::Past) {
         // The reach's overlap with the span, `h + r − |at − m|` where it
         // is partial (`m`, `h` the span's middle and half-length): largest
         // at the copy of the reach nearest the middle, which is where a
@@ -1069,6 +1069,7 @@ pub(super) fn plane_conic<T: ScalarLanes>(
         Ok(turn.near(at, near))
     };
     let graze = |at: T| Graze {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         at,
         form: Rounded::exact(depth),
         bend: r,
@@ -1432,6 +1433,7 @@ impl<T: Decide> LineQuadric<T> {
         T: ScalarLanes,
     {
         let graze = |at, value, bend, radius| Graze {
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             at,
             form: Rounded::exact(value),
             bend,
@@ -1736,6 +1738,7 @@ pub(super) fn line_cone_read<T: Decide>(
     // the run by is levered at the run's reach from there; a line's
     // cover is its own, so that reach is exact, as both of the lead's
     // signs, acted on, need.
+    // cover-reader: two-sided — the line run's reach from the apex's foot levers the cone lead, both of whose signs are acted on: a line's cover is exact, so the one reading is both bounds
     let crate::LeverBounds::Exact(run) =
         crate::span_reach_bounds(&geom::Curve3::Line(line), (lo, hi), line.at(foot))
     else {
@@ -1942,6 +1945,7 @@ fn line_cone<T: ScalarLanes>(
             confirm,
         } => {
             let graze = Graze {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 at,
                 form: Rounded::exact(value),
                 bend,
@@ -2067,6 +2071,7 @@ fn sphere_first<T: Decide>(
 ) -> super::circle_roots::FirstHarmonic<T> {
     let h = crate::circle_sphere_harmonic(circle, center, radius);
     super::circle_roots::FirstHarmonic {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         lo: h.lo.with_charge(h.frame_error),
         hi: h.hi.with_charge(h.frame_error),
         cos_part: h.e_u,
@@ -2170,6 +2175,7 @@ pub(crate) fn lane_first_as<T: Decide>(
             let (lo, hi) = first.extremes_rounded();
             let (cos_part, sin_part) = first.pair();
             Some(super::circle_roots::FirstHarmonic {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 lo: lo.with_charge(rest),
                 hi: hi.with_charge(rest),
                 cos_part,
