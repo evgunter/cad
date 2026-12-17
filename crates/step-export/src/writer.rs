@@ -662,6 +662,8 @@ impl<'a> Writer<'a> {
                 what: "loop key does not resolve",
             })?;
         let first = match loop_.boundary {
+            // loop-discard: unaudited — no arm that asks the same question of the same pair is
+            // named
             LoopBoundary::Empty { .. } => {
                 return Err(StepExportError::EmptyLoop { loop_: loop_key });
             }

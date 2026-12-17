@@ -1075,6 +1075,7 @@ fn held_refusal_text(refusal: &topo::HeldRefusal) -> String {
         | topo::HeldRefusal::Accumulation { refusal, .. } => {
             format!(
                 "whether it meets a face it may hold in area: {}",
+                // reads-at: build — a held refusal is the Boolean's, read at the build that held it
                 refusal.render(geom_brep::recourse::Reading::Build)
             )
         }
@@ -1670,6 +1671,7 @@ pub(crate) fn loop_half_edges<T: geom_core::Real>(body: &Body<T>, l: LoopKey) ->
     let Some(lp) = body.get_loop(l) else {
         unreachable!("face walk: dangling loop {l:?}; {TIER1}")
     };
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let topo::LoopBoundary::Cycle { first } = lp.boundary else {
         return Vec::new();
     };

@@ -1134,6 +1134,7 @@ impl<T: Decide> Sweep<T> {
             perimeter = perimeter + (b - a).norm();
         }
         // The conic excess pass (adds nothing for all-planar loops).
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let LoopBoundary::Cycle { first } = body
             .get_loop(below_loop)
             .ok_or_else(|| corrupt_loop(below_loop))?
@@ -1456,6 +1457,7 @@ impl From<LoopStartsFault> for JoinError {
 fn loop_starts<T: Decide>(body: &Body<T>, l: LoopKey) -> Result<Vec<VertexKey>, LoopStartsFault> {
     let record = |entity| LoopStartsFault::Unresolved(Unresolved::Record(entity));
     let loop_data = body.get_loop(l).ok_or(record(EntityId::Loop(l)))?;
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = loop_data.boundary else {
         return Err(LoopStartsFault::LoneVertex {
             face: loop_data.face,

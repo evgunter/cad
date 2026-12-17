@@ -461,6 +461,7 @@ pub(super) fn fan_at<K>(door: Option<Vec<K>>) -> Option<Vec<K>> {
 /// A face's boundary cycle (outer loop, cycle order).
 pub(super) fn face_cycle<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<HalfEdgeKey>> {
     let f = body.get_face(face)?;
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = body.get_loop(f.outer)?.boundary else {
         return None;
     };

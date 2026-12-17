@@ -1597,6 +1597,9 @@ impl<T: Decide> Body<T> {
         }
         let face_key = self.claimed_cycle(target, target_loop).face;
         let ring_data = lookup(&self.loops, ring, EntityId::Loop, Arg("ring"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: w } = ring_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: ring });
         };
@@ -1683,6 +1686,9 @@ impl<T: Decide> Body<T> {
     {
         // ---- Preconditions. ----
         let target_data = lookup(&self.loops, target, EntityId::Loop, Arg("target"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: u } = target_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: target });
         };
@@ -1783,6 +1789,9 @@ impl<T: Decide> Body<T> {
     {
         // ---- Preconditions. ----
         let target_data = lookup(&self.loops, target, EntityId::Loop, Arg("target"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: u } = target_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: target });
         };
@@ -1791,6 +1800,9 @@ impl<T: Decide> Body<T> {
             return Err(EulerOpError::SameLoop { r#loop: target });
         }
         let ring_data = lookup(&self.loops, ring, EntityId::Loop, Arg("ring"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: w } = ring_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: ring });
         };

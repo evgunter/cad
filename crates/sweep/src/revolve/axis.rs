@@ -362,6 +362,7 @@ impl<T: geom_core::SpanLocate> RadialReach<T> {
                     let toward = |toward: Vec2<T>| {
                         let p = arc.centre + toward * arc.radius;
                         let held = T::zero() - turn_past(s.start, arc, turn, toward);
+                        // copysign-mint: asked — the radial extent takes the held side's sign
                         (frame.r(p) - at).abs().copysign(held)
                     };
                     hi = hi.max(at + toward(e_r));

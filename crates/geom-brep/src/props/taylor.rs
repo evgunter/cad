@@ -345,6 +345,7 @@ pub(super) fn primitive_each<S, C, const N: usize>(
 ///
 /// Its own value, not either lane's round count: changing it
 /// re-schedules both readers.
+// period: angle — an angle by construction at f64, where Period::angle() would read the same τ
 pub(crate) const PIECE_TURN: f64 = core::f64::consts::TAU / 16.0;
 
 /// **The fewest equal pieces `[a, b]` is read in**, a power of two up

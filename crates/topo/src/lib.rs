@@ -1334,6 +1334,7 @@ pub mod test_support {
             }
             other => format!("{:?}", other.kind()),
         };
+        // reads-at: build — an offer's key is the build's refusal text
         let words = err.render(geom_brep::recourse::Reading::Build);
         let defect = words.contains(geom_core::KERNEL_DEFECT_ENDING)
             || words.contains(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)

@@ -371,6 +371,8 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         stops.push(BoundaryStop::Vertex(
             body.member_point(&member).map(Interval::from_certified),
         ));
+        // loop-discard: audited — the lone vertex's point is a stop already, pushed on the line
+        // before, and it has no edge to lift
         let BoundaryMember::Edge { edge: e, .. } = member else {
             continue;
         };

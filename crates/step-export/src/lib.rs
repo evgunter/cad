@@ -379,6 +379,8 @@ impl StepExportError {
                  outer or void: {}",
                 // The shell door's own reading, at a build, whichever door
                 // reads the export.
+                // reads-at: build — the shell door's own reading, at a build, whichever door reads
+                // the export
                 geom_brep::recourse::read_at(source.as_ref(), geom_brep::recourse::at_build(at))
             ),
             Self::InvalidUncertainty { value } => write!(

@@ -1619,6 +1619,9 @@ pub fn sheet_center<T: Real>(
                 // common tangent, and `toward` is that tangent's unit,
                 // both in the sheet), so no rounding chooses it.
                 Branch::Knife(toward) => {
+                    // copysign-mint: asked — the knife-edge rim's root side, the line-and-circle
+                    // pair's −b ± √(b² − D), signed by the common tangent toward, ±1 at a knife and
+                    // never near zero there
                     (b_coef.powi(2) - d_coef).sqrt().copysign(t.dot(toward)) - b_coef
                 }
             };
@@ -1654,6 +1657,8 @@ pub fn sheet_center<T: Real>(
                 // `toward·across` instead, which is ±1 there and never
                 // near zero (`toward` is the common tangent's unit, ⊥ the
                 // line of centres in the sheet, and so is `across`).
+                // copysign-mint: asked — the knife-edge rim's two circles' half-chord, signed by
+                // the common tangent toward, ±1 at a knife and never near zero there
                 Branch::Knife(toward) => h2.sqrt().copysign(toward.dot(across)),
             };
             offsets.chord_ends(across, y)[0]
@@ -1797,6 +1802,8 @@ impl<T: Real> Meridian<T> {
                 let (apex, axis) = (frame.origin(), frame.axis());
                 let (sin_a, cos_a) = half_angle.sin_cos();
                 let nappe =
+                    // copysign-mint: asked — the cone nappe the rim sits on, read off the apex by
+                    // sign alone
                     ((self.rim - apex).dot(axis) * axis.dot(self.axis().dir.get())).unit_sign();
                 Some((
                     SupportTrace::Straight {

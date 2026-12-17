@@ -4145,6 +4145,8 @@ impl<T: Decide> Track<T> {
     ) -> Result<Self, NamingError> {
         let period = match carrier {
             geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) | geom::Curve3::Spiric { .. } => {
+                // period: owed — should read its carrier's or chart's period; filed in
+                // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
                 Some(T::from_f64(std::f64::consts::TAU))
             }
             _ => None,
