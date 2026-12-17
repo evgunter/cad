@@ -50,9 +50,7 @@ use geom_core::interval::Interval;
 use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign};
 
 use crate::Body;
-use crate::contain::{
-    CurvedPlacement, FaceContainment, Station, contfp, curved_face_placement, station_placement,
-};
+use crate::contain::{CurvedPlacement, FaceContainment, Station, contfp, station_placement};
 use crate::containment::arc_distance_floor;
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;

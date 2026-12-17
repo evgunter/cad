@@ -13160,6 +13160,10 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
             "a turn the question proved across a crease is not the one tier 3 decided".into()
         }
         R::BoxDependent { .. } => "the parameter box does not decide a near pair".into(),
+        R::BandGap { .. } => "two faces that share nothing may stand within the band".into(),
+        R::BracketBudget { .. } => {
+            "two faces that share nothing were not decided apart within the bracket budget".into()
+        }
     }
 }
 
