@@ -1280,6 +1280,7 @@ fn the_needles_fillet_is_embedded_wherever_it_builds() {
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     let mut asked = 0;
     for eps in [10.0, 3.0, 1.0] {

@@ -410,6 +410,7 @@ fn holds(what: &str, operand: Body<Interval>, t: f64) {
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let start = Instant::now();

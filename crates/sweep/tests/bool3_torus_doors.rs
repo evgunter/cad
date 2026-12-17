@@ -1006,6 +1006,7 @@ fn the_spindle_profiles_two_bands_are_embedded_within_a_small_budget() {
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 256,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     let of = topo::geometric(&body, Tol::witness()).unwrap_or_else(|findings| {
         panic!("tier 3 refuses the body, so it is not asked: {findings:?}")
@@ -1108,6 +1109,7 @@ fn a_spindle_copy_crossing_beside_the_rim_reads_its_crossing() {
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     let of = topo::geometric(&body, Tol::witness()).unwrap_or_else(|findings| {
         panic!("tier 3 refuses the body, so it is not asked: {findings:?}")

@@ -13150,6 +13150,10 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
             ..
         } => format!("the question examined {max_cell_pairs} cell pairs, its budget").into(),
         R::Budget {
+            stop: CellBudget::Decisions { max_decisions },
+            ..
+        } => format!("the question took {max_decisions} decisions, its work bound").into(),
+        R::Budget {
             stop: CellBudget::Resolution,
             ..
         } => "a cell pair could not be bisected further".into(),

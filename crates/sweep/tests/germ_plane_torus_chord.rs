@@ -712,6 +712,7 @@ fn embedding(body: &topo::Body<f64>, faces: Vec<topo::FaceKey>) -> topo::clearan
         topo::clearance::Budgets {
             max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     )
     .verdict

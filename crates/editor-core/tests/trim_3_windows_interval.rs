@@ -184,6 +184,7 @@ fn cfg(pairs: usize, depth: u32) -> ClearanceConfig {
         budgets: Budgets {
             max_cell_depth: depth,
             max_cell_pairs: pairs,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
         pruning: Pruning::Off,
     }
