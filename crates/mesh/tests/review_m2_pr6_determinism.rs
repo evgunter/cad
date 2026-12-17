@@ -75,7 +75,7 @@ fn survives_eps_row_bitwise_independence() {
     // to say "read once, for pole identification", which stopped being
     // true and stayed on the page (S22's own lesson). `mesh` calls
     // `Tol::witness().get()` exactly once (`tessellate.rs`) and threads the
-    // value down to the places `tests/all.rs`' ε inventory counts; the
+    // value down to the reads `scripts/gates/mesh-eps-reads.sh` marks; the
     // per-triangle certificate assertion in `trimmed`'s review probe is
     // absent from a default build.
     //

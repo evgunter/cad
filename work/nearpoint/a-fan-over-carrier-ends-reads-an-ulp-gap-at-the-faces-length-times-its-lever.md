@@ -2,11 +2,13 @@
 id: a-fan-over-carrier-ends-reads-an-ulp-gap-at-the-faces-length-times-its-lever
 kind: issue
 title: In any walk with a face that is not a line-bounded plane, the role read fans every face, line-bounded planes included, over its edges' carrier ends, so a gap between consecutive ends reads at the face's length times its lever
-status: open
+status: dispatched
 opened: 2026-10-09
 priority: P2
 cost: M
 refs: [the-role-reads-certified-volume-enclosure-straddles-zero-on-a-sliver-shell]
+rides_with: a-face-is-read-closed-through-its-carriers-and-stored-vertex-points
+branch: nearpoint/closed-loops
 ---
 
 Found by ENCL on

@@ -134,7 +134,7 @@ fn notched() -> Body<f64> {
 const NOTCH: f64 = PI * 0.25 / 2.0;
 
 /// A body's face senses in arena order.
-fn senses(body: &Body<f64>) -> Vec<bool> {
+fn senses(body: &Body<f64>) -> Vec<geom_brep::FaceSense> {
     body.faces().map(|(_, f)| f.sense).collect()
 }
 
@@ -285,7 +285,8 @@ fn revert_flips_a_mixed_sense_body_face_by_face() {
     let body = notched();
     let before = senses(&body);
     assert!(
-        before.contains(&false) && before.contains(&true),
+        before.contains(&geom_brep::FaceSense::AGAINST)
+            && before.contains(&geom_brep::FaceSense::ALONG),
         "the S11 notch fixture must carry MIXED bits, got {before:?}"
     );
     let rev = body.revert().unwrap();
@@ -441,7 +442,7 @@ fn a_boolean_that_splits_a_reversed_wall_inherits_the_parent_bit() {
         let reversed_curved = out
             .faces()
             .filter(|(fk, _)| !matches!(out.face_surface(*fk), Ok(Surface::Plane { .. })))
-            .filter(|(_, f)| !f.sense)
+            .filter(|(_, f)| !f.sense.same_sense())
             .count();
         assert!(
             reversed_curved > 0,
@@ -495,7 +496,10 @@ fn the_die_pip_sphere_shape_now_cuts_at_the_opened_door() {
     assert_eq!(cut.shells().count(), 1, "the barrel tunnel is one shell");
     let reversed_sphere = cut
         .faces()
-        .filter(|(fk, f)| matches!(cut.face_surface(*fk), Ok(Surface::Sphere { .. })) && !f.sense)
+        .filter(|(fk, f)| {
+            matches!(cut.face_surface(*fk), Ok(Surface::Sphere { .. }))
+                && f.sense == geom_brep::FaceSense::AGAINST
+        })
         .count();
     assert!(
         reversed_sphere > 0,

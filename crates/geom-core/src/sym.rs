@@ -5680,6 +5680,9 @@ impl<T: Real> Real for Sym<T> {
 
 /// The bracket is the value channel's, verbatim: the DAG carries no
 /// numbers of its own and is never read here.
+// sole-bounds: impl — the symbolic tier's bracket delegation (ERROR-DESIGN E12): a `Sym<T>` carries
+// `T`'s bracket verbatim because the DAG holds no numbers of its own, and nothing in this impl
+// reads one — the two accessors forward and return
 impl<T: Bounds> Bounds for Sym<T> {
     fn lo(self) -> f64 {
         Bounds::lo(self.value())

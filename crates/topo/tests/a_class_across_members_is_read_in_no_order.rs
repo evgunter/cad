@@ -41,7 +41,7 @@ fn up_normals(body: &Body<f64>, up: [f64; 3]) -> Vec<[f64; 3]> {
         .filter_map(|(_, face)| match body.get_surface(face.surface) {
             Ok(geom::Surface::Plane { frame, .. }) => {
                 let n = frame.axis();
-                let n = if face.sense {
+                let n = if face.sense.same_sense() {
                     [n.x, n.y, n.z]
                 } else {
                     [-n.x, -n.y, -n.z]

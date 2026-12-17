@@ -328,10 +328,14 @@ mod tests {
     fn single_solid_refuses_with_the_count() {
         let mut body = Body::<f64>::new();
         assert_eq!(single_solid(&body), Err(NotOneSolid { solids: 0 }));
-        let first = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap().solid;
+        let first = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .solid;
         assert_eq!(single_solid(&body), Ok(first));
         for (solids, x) in [(2, 2.0), (3, 3.0), (4, 4.0)] {
-            body.mvfs(Point3::new(x, 0.0, 0.0), true).unwrap();
+            body.mvfs(Point3::new(x, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+                .unwrap();
             assert_eq!(single_solid(&body), Err(NotOneSolid { solids }));
         }
     }

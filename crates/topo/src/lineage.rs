@@ -409,7 +409,7 @@ enum Shape {
     ),
     Face {
         surface: crate::geometry::SurfaceKey,
-        sense: bool,
+        sense: geom_brep::FaceSense,
         points: BTreeSet<crate::geometry::PointKey>,
         curves: BTreeSet<crate::geometry::CurveKey>,
     },

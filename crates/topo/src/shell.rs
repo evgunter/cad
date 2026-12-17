@@ -4465,7 +4465,7 @@ pub(crate) fn rechart_rekeyed<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     (face, r#loop): (FaceKey, crate::entity::LoopKey),
     (dead, live): (crate::geometry::SurfaceKey, crate::geometry::SurfaceKey),
-    sense: bool,
+    sense: geom_brep::FaceSense,
     tol: Tol,
 ) -> Result<(), EulerOpError> {
     let descriptions = loop_rekeyed(body, r#loop, dead, live);
@@ -5590,7 +5590,7 @@ fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> boo
 /// read out of its walk.
 #[track_caller]
 fn inward<T: Real>(body: &Body<T>, face: FaceKey, thickness: T) -> T {
-    if proven(&body.faces, face, EntityId::Face).sense {
+    if (proven(&body.faces, face, EntityId::Face).sense).same_sense() {
         -thickness
     } else {
         thickness

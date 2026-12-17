@@ -790,7 +790,7 @@ impl<'a, T: Real> FaceView<'a, T> {
 
     /// The face's orientation against its surface's chart
     /// ([`Face::sense`]).
-    pub fn sense(self) -> bool {
+    pub fn sense(self) -> geom_brep::FaceSense {
         self.record.sense
     }
 

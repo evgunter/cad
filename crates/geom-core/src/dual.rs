@@ -1466,6 +1466,8 @@ where
 /// once, in the gate's header (KNOWN GAP 2), which declares this the
 /// sanctioned spelling of this one impl and pins the evasion with a
 /// self-test case.
+// sole-bounds: impl — the D1 impl itself, written with a where-clause so the obligation reads
+// directly; the gate's KNOWN GAP 2 sanctions this exact spelling
 impl<T, D> Bounds for Dual<T, D>
 where
     Self: Real,

@@ -457,7 +457,7 @@ fn covered_near_miss(gap: f64) -> (usize, Result<(), BooleanError>) {
         (0.0, 1.0),
         tol,
     );
-    crate::test_support_fixtures::set_sheet_sense(&mut b, wall, true, tol);
+    crate::test_support_fixtures::set_sheet_sense(&mut b, wall, geom_brep::FaceSense::ALONG, tol);
     // The disc covered against both faces of the sheet (the patch and its
     // lamina twin across the same edges).
     let mut declared = GluedPairs::<f64>::default();

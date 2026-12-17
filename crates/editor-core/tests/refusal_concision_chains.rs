@@ -5243,7 +5243,10 @@ fn uncovered_face() -> topo::FaceUncovered {
     use topo::construction::Construct;
     let mut body = topo::Body::<f64>::new();
     let made = body
-        .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(
+            geom_core::Point3::new(0.0, 0.0, 0.0),
+            geom_brep::FaceSense::ALONG,
+        )
         .expect("the seed vertex-face-shell");
     let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band");
     topo::face_cover(&body, made.face, band).expect_err("the placeholder has no cover")
