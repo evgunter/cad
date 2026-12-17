@@ -284,9 +284,10 @@ pub fn curvature_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T))
             let half = T::from_f64(0.5);
             let (a, b) = run;
             let mid = (a + b) * half;
-            let reach =
+            let half_width =
                 (b - a).abs() * half + (T::one() + mid.abs()) * T::from_f64(DEFECT_ROUNDING);
-            crate::spiric_window_rate_bounds((major, minor, offset), mid, reach).1 / minor.powi(2)
+            crate::spiric_window_rate_bounds((major, minor, offset), mid, half_width).1
+                / minor.powi(2)
         }
         kind => kind.curvature_hi(),
     }

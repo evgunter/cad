@@ -23,7 +23,7 @@
 //! two means that hold such points, chosen by the geometry and never by
 //! the class the stations read:
 //!
-//! - **Two analytic faces along a line or a conic** ([`conic_cover`]):
+//! - **Two analytic faces along a line or a conic** ([`conic_first_cut`]):
 //!   each face's polynomial gradient composed with the carrier, written
 //!   in the tangent half-angle `s = tan(φ/2)` of the conic's own angle
 //!   (the parameter itself on a line), is a polynomial in `s`, so `w` is
@@ -741,8 +741,8 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
             let axis = frame.axis();
             let (w, height) = radial(&rel(frame.origin()), axis);
             bvec_minus(
-                &w.map(|c| c.scaled(c_a * c_a)),
-                &bvec_along(axis, &height.scaled(s_a * s_a)),
+                &w.map(|c| c.scaled(c_a.powi(2))),
+                &bvec_along(axis, &height.scaled(s_a.powi(2))),
             )
         }
         Surface::Torus { frame, .. } => {
@@ -751,10 +751,10 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
             let q = rel(frame.origin());
             let (w, _) = radial(&q, axis);
             let qq = h.q.times(&h.q);
-            let k = bvec_dot(&q, &q).plus(&qq.scaled(major * major - minor * minor));
+            let k = bvec_dot(&q, &q).plus(&qq.scaled(major.powi(2) - minor.powi(2)));
             bvec_minus(
                 &bvec_times(&q, &k.scaled(T::integer(4_u32))),
-                &bvec_times(&w, &qq.scaled(T::integer(8_u32) * major * major)),
+                &bvec_times(&w, &qq.scaled(T::integer(8_u32) * major.powi(2))),
             )
         }
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
@@ -788,14 +788,18 @@ fn along<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>, band: Band) -> Opt
             .ok()
             .map(|decided| decided.sign)
     };
-    let far = match (side(0)?, side(last)?) {
+    let held = match (side(0)?, side(last)?) {
         (Sign::Zero, Sign::Zero) => return None,
         (Sign::Zero, _) => last,
         (_, Sign::Zero) => 0,
         (a, b) if a == b => 0,
         _ => return None,
     };
-    Some(bvec_const(Vec3::new(g[0].0[far], g[1].0[far], g[2].0[far])))
+    Some(bvec_const(Vec3::new(
+        g[0].0[held],
+        g[1].0[held],
+        g[2].0[held],
+    )))
 }
 
 /// The piece's sine from the two gradients' numerators and the carrier's
@@ -819,7 +823,7 @@ fn gradient_piece<T: Decide>(
 /// [`CONIC_PIECES`] equal cuts of its angle (a span of at most a turn).
 /// `None` where a face has no polynomial gradient or the carrier is
 /// neither.
-pub(crate) fn conic_cover<T: Decide>(
+pub(crate) fn conic_first_cut<T: Decide>(
     faces: [&Surface<T>; 2],
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
@@ -1107,7 +1111,7 @@ pub(crate) fn contact_over<T: Decide>(
 ) -> Option<Result<Contact<T>, Indeterminate>> {
     let [(plus, image_plus), (minus, image_minus)] = faces;
     if conic_reaches([plus, minus], carrier) {
-        let cover = conic_cover([plus, minus], carrier, span, band)?;
+        let cover = conic_first_cut([plus, minus], carrier, span, band)?;
         return Some(decide_cover(cover, arms, band));
     }
     let charts = [plus.spline_chart()?, minus.spline_chart()?];
@@ -1121,7 +1125,7 @@ pub(crate) fn contact_over<T: Decide>(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::panic)]
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
     use core::fmt::Debug;
@@ -1222,6 +1226,9 @@ mod tests {
         .expect("two analytic faces along a line or a conic")
     }
 
+    /// A pair, the carrier they meet along and its span, named.
+    type Case<T> = (&'static str, Surface<T>, Surface<T>, Curve3<T>, (f64, f64));
+
     fn crossing<T: Debug>(got: &Result<Contact<T>, Indeterminate>) -> bool {
         matches!(got, Ok(Contact::Crossing(_)))
     }
@@ -1241,7 +1248,7 @@ mod tests {
             let (h, s) = (0.5_f64, 0.75_f64.sqrt());
             let tau = core::f64::consts::TAU;
             let turn = (0.1, tau - 0.1);
-            let crossing_cases: [(&str, Surface<T>, Surface<T>, Curve3<T>, (f64, f64)); 5] = [
+            let crossing_cases: [Case<T>; 5] = [
                 (
                     "two planes along a line",
                     plane([0.0; 3], [0.0, 0.0, 1.0]),
@@ -1282,7 +1289,7 @@ mod tests {
                 let got = read([a, b], carrier, *span);
                 assert!(crossing(&got), "{what}: {got:?}");
             }
-            let touching_cases: [(&str, Surface<T>, Surface<T>, Curve3<T>, (f64, f64)); 4] = [
+            let touching_cases: [Case<T>; 4] = [
                 (
                     "a cylinder and a plane along a ruling",
                     cylinder([0.0; 3], [0.0, 0.0, 1.0], 1.0),
@@ -1330,7 +1337,9 @@ mod tests {
     /// `π/2`; a span short of it crosses throughout.
     #[test]
     fn a_mixed_analytic_edge_turns_at_its_exact_bracket() {
-        fn case<T: Decide + Debug + geom_core::Bounds>() {
+        /// The turn's stretch on the carrier over the span past the
+        /// touch, and the reading over a span short of it.
+        fn case<T: Decide + Debug>() -> ((T, T), Result<Contact<T>, Indeterminate>) {
             let a = cylinder::<T>([0.0; 3], [0.0, 0.0, 1.0], 1.0);
             let b = cylinder::<T>([0.0; 3], [1.0, 0.0, 0.0], 1.0);
             let ellipse = Curve3::ellipse(
@@ -1341,27 +1350,29 @@ mod tests {
                 v([1.0, 0.0, 1.0]),
             )
             .unwrap();
-            let half = core::f64::consts::FRAC_PI_2;
-            let got = read([&a, &b], &ellipse, (0.3, 2.0 * half - 0.3));
+            let got = read([&a, &b], &ellipse, (0.3, core::f64::consts::PI - 0.3));
             let Ok(Contact::Mixed {
-                params: (from, to),
-                sign: true,
-                ..
+                params, sign: true, ..
             }) = got
             else {
                 panic!("a turn through the touch: {got:?}");
             };
-            assert!(
-                from.lo() <= half && half <= to.hi() && to.hi() - from.lo() < 0.01,
-                "the bracket [{from:?}, {to:?}] holds π/2"
-            );
-            let short = read([&a, &b], &ellipse, (0.3, 1.2));
-            assert!(
-                matches!(short, Ok(Contact::Crossing(NonzeroSign::Negative))),
-                "{short:?}"
-            );
+            (params, read([&a, &b], &ellipse, (0.3, 1.2)))
         }
-        case::<f64>();
-        case::<Interval>();
+        let half = core::f64::consts::FRAC_PI_2;
+        let ((from, to), short) = case::<f64>();
+        assert!(
+            from <= half && half <= to && to - from < 0.01,
+            "the bracket [{from}, {to}] holds π/2"
+        );
+        assert!(
+            matches!(short, Ok(Contact::Crossing(NonzeroSign::Negative))),
+            "{short:?}"
+        );
+        let (_, short) = case::<Interval>();
+        assert!(
+            matches!(short, Ok(Contact::Crossing(NonzeroSign::Negative))),
+            "{short:?}"
+        );
     }
 }

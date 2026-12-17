@@ -1140,8 +1140,8 @@ fn implicit_turn<T: Decide>(
             let (_, c_a) = half_angle.sin_cos();
             let (_, w) = crate::implicit::axial_radial(at, frame.origin(), frame.axis());
             let off = band.zero_width().at::<T>();
-            let clear = w.norm() - length - off / c_a;
-            Some(c_a * length / clear.max(T::zero()))
+            let apart = w.norm() - length - off / c_a;
+            Some(c_a * length / apart.max(T::zero()))
         }
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
     }
