@@ -92,7 +92,7 @@ the measure-only readings `TMP_RAY`/`TMP_QUAD`, so this does not show
 that the reading moved it.
 
 Narrowed on PR 9513: the reading is read only where the face is no
-wider than the band across one of its edges (a body's wide faces read
+wider than twice the band across one of its edges (a body's wide faces read
 whole in its first cell moved two pinned refusals; noted on the
 strip-middle row). A sliver no wider than the band across its long
 edge is still read whole in any cell holding every edge, so this row's

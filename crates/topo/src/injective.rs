@@ -8576,12 +8576,15 @@ fn present_plane<'a>(
     // elsewhere. `None` where the cell does not hold the whole face, the
     // face is not so convex, or no corner frames what the pair shares.
     //
-    // It is read only where the face is no wider than the band across
-    // one of its edges: no vertex of the face is decided clear of that
-    // edge, by `Local::of`'s own reading (a ball at the vertex, clear of
-    // the arc past the band). There a cell at the face's far side keeps
-    // the edge, so no smaller cell sheds it. A wider face held whole is
-    // split as before: a smaller cell holds fewer edges.
+    // It is read only where the face is no wider than twice the band
+    // across one of its edges: halved, no vertex's lean off that edge's
+    // line is decided past the band. That is the face `Local::of` never
+    // thins: it keeps every edge a cell's ball is not decided clear of
+    // past the band, so a cell about the edge keeps the far side, and the
+    // slab's end `1.002·Kε` across (its lean decided past the band by a
+    // hair) keeps every edge in every cell to depth 40 as traced. A
+    // wider face held whole is split as before: a smaller cell holds
+    // fewer edges.
     let whole = || -> Option<Result<Presentation<'a>, Unpresented>> {
         let order = b.outer.as_ref()?;
         if edges.len() < 3 || order.len() != b.edges.len() || edges.len() != b.edges.len() {
@@ -8605,12 +8608,9 @@ fn present_plane<'a>(
             if !leans.iter().all(|&l| leans_in(l)) {
                 return None;
             }
-            let (carrier, span) = b.edges.get(e)?.arc.as_ref()?;
-            thin |= b
-                .vertices
+            thin |= !leans
                 .iter()
-                .filter(|(k, _)| !ends.contains(k))
-                .all(|(_, &w)| !Ball::holding(w, w).clear_of_arc_as(carrier, *span, band));
+                .any(|&l| positive(l * Interval::from_f64(0.5), SELF_INTERSECTION_SPAN));
         }
         if !thin {
             return None;
