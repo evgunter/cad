@@ -298,3 +298,52 @@ fn a_thin_slabs_end_faces_are_read_whole_in_every_pose() {
         assert_eq!(got, VERDICTS, "each slab's verdict at the default eps");
     }
 }
+
+/// REVIEW PROBE (measurement only, not for merge): the slab as built at
+/// `f64` over a grid of end-face widths and heights in `K eps`, past
+/// twice the band on either or both.
+#[test]
+fn review_probe_widths_past_twice_the_band() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: MAX_CELL_PAIRS,
+    };
+    let (eps, k) = (tol.eps(), tol.k());
+    let mut rows = Vec::new();
+    for f in [1.002, 1.5, 1.9, 2.1, 2.5, 3.0, 4.0, 6.0, 10.0, 30.0] {
+        for h in [1.3, 1.9, 2.1, 2.5, 3.0, 4.0, 6.0, 10.0, 30.0] {
+            let w = f * k * eps;
+            let profile = Profile::new(
+                SketchPlane::from_frame(RigidMotion::<f64>::identity()),
+                vec![ProfileLoop::polygon([
+                    Point2::new(0.0, 0.0),
+                    Point2::new(2.0, 0.0),
+                    Point2::new(2.0, w),
+                    Point2::new(0.0, w),
+                ])],
+            )
+            .validate(tol)
+            .expect("the rectangle validates");
+            let along = Vec3::new(eps, 0.0, h * k * eps);
+            let started = std::time::Instant::now();
+            let verdict = match extrude(&profile, Extrusion::Vector(along), tol) {
+                Ok(built) => {
+                    let body: AtRestBody<f64> =
+                        topo::test_support::finished("the slab", built.body, tol);
+                    let faces = body.faces().map(|(k, _)| k).collect();
+                    word(&embedded(&body.geometric(), faces, band, budgets).verdict)
+                }
+                Err(e) => refusal_word(&format!("{e:?}")),
+            };
+            rows.push(format!(
+                "f {f} h {h}: {verdict} ({} ms)",
+                started.elapsed().as_millis()
+            ));
+        }
+    }
+    let refused: Vec<&String> = rows.iter().filter(|r| !r.contains(": Embedded")).collect();
+    println!("[probe] {rows:#?}");
+    assert!(refused.is_empty(), "[probe] not embedded: {refused:#?}\nall: {rows:#?}");
+}

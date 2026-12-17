@@ -30079,6 +30079,304 @@ mod presentation_rows {
         }
     }
 
+    /// REVIEW PROBE (measurement only, not for merge): random thin convex
+    /// polygons, turned, placed off the origin and mirrored (a clockwise
+    /// loop of a face of sense `false`), in random cells, shared at random.
+    /// Every presented rectangle holds the hull's points in the cell, a
+    /// `Vacuous` cell holds none, a zero side marked on its edge does not
+    /// run past the edge's end, and each zero lies on what is shared.
+    #[test]
+    fn review_probe_whole_face_at_random() {
+        const CASES: usize = 6_000;
+        let k = band().escalate();
+        let mut rng = test_utils::fuzz::start("review_probe_whole");
+        let (mut of, mut vac, mut loc, mut bad, mut past) = (0usize, 0usize, 0usize, 0usize, 0usize);
+        let (mut of_mirrored, mut of_real) = (0usize, 0usize);
+        let cross = |a: (f64, f64), b: (f64, f64)| a.0 * b.1 - a.1 * b.0;
+        let sub = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0, a.1 - b.1);
+        for case in 0..test_utils::fuzz::scaled(CASES) {
+            let n = 3 + rng.below(4);
+            let w = rng.log_uniform(0.05 * k, 4.0 * k);
+            let l = w * rng.log_uniform(1.0, 1e3);
+            let phi = rng.unit() * core::f64::consts::TAU;
+            let o = if rng.unit() < 0.3 {
+                (0.0, 0.0)
+            } else {
+                ((rng.unit() - 0.5) * 6.0 / 0.9, (rng.unit() - 0.5) * 6.0 / 0.7)
+            };
+            let mut angles: Vec<f64> = (0..n)
+                .map(|_| rng.unit() * core::f64::consts::TAU)
+                .collect();
+            angles.sort_by(f64::total_cmp);
+            let (c, s) = (phi.cos(), phi.sin());
+            let mut pts: Vec<(f64, f64)> = angles
+                .iter()
+                .map(|t| {
+                    let (x, y) = (l * t.cos(), w * t.sin());
+                    (o.0 + c * x - s * y, o.1 + s * x + c * y)
+                })
+                .collect();
+            let mirrored = rng.unit() < 0.5;
+            if mirrored {
+                pts.reverse();
+            }
+            let (plane, mut b) = polygon_face(&pts);
+            b.sense = !mirrored;
+            let keys: Vec<u64> = (1..).take(n).collect();
+            // A point's signed distance on each side's face side, the least.
+            let turn = if mirrored { -1.0 } else { 1.0 };
+            let depth = |x: (f64, f64)| {
+                (0..n)
+                    .map(|i| {
+                        let (p, q) = (pts[i], pts[(i + 1) % n]);
+                        let d = sub(q, p);
+                        turn * cross(d, sub(x, p)) / d.0.hypot(d.1)
+                    })
+                    .fold(f64::INFINITY, f64::min)
+            };
+            let cen = pts
+                .iter()
+                .fold((0.0, 0.0), |a, p| (a.0 + p.0 / n as f64, a.1 + p.1 / n as f64));
+            for _ in 0..4 {
+                let (hu, hv) = (
+                    rng.log_uniform(0.02 * w, 3.0 * l),
+                    rng.log_uniform(0.02 * w, 3.0 * l),
+                );
+                let about = match rng.below(4) {
+                    0 => pts[rng.below(n)],
+                    1 => {
+                        let i = rng.below(n);
+                        let (p, q) = (pts[i], pts[(i + 1) % n]);
+                        let t = rng.unit();
+                        (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1))
+                    }
+                    2 => cen,
+                    _ => (
+                        cen.0 + (rng.unit() - 0.5) * 3.0 * l,
+                        cen.1 + (rng.unit() - 0.5) * 3.0 * l,
+                    ),
+                };
+                let cc = (
+                    about.0 + (rng.unit() - 0.5) * 2.2 * hu,
+                    about.1 + (rng.unit() - 0.5) * 2.2 * hv,
+                );
+                let cell = ((cc.0 - hu, cc.0 + hu), (cc.1 - hv, cc.1 + hv));
+                let real = rng.unit() < 0.5;
+                let (local, ball) = if real {
+                    real_local(&mut b, cell)
+                } else {
+                    (
+                        holding(&(0..n).collect::<Vec<_>>(), &keys),
+                        Ball::holding(origin(), origin()),
+                    )
+                };
+                let i = rng.below(n);
+                let (edges, near): (Vec<usize>, Vec<u64>) = match rng.below(6) {
+                    0 => (vec![], vec![]),
+                    1 => (vec![i], vec![]),
+                    2 => (vec![i, (i + 1) % n], vec![]),
+                    3 => (vec![], vec![keys[i]]),
+                    4 => (vec![i], vec![keys[i]]),
+                    _ => (vec![i], vec![keys[(i + 1) % n]]),
+                };
+                let near_keys: Vec<VertexKey> = near.iter().map(|&v| vertex(v)).collect();
+                let piece = Piece {
+                    face: FaceKey::default(),
+                    surface: &plane,
+                    whole: false,
+                    boundary: &b,
+                    u: cell.0,
+                    v: cell.1,
+                    local: &local,
+                    ball,
+                };
+                let got = present_plane(&piece, &edges, &near_keys, band());
+                let clear = 1e-6 * w + 1e-13;
+                let slack = 1e-3 * w + 2e-12;
+                let mut faced = Vec::new();
+                for a in 0..14 {
+                    for bb in 0..14 {
+                        let p = (
+                            cell.0.0 + (a as f64 + 0.5) / 14.0 * 2.0 * hu,
+                            cell.1.0 + (bb as f64 + 0.5) / 14.0 * 2.0 * hv,
+                        );
+                        if depth(p) > clear {
+                            faced.push(p);
+                        }
+                    }
+                }
+                for (j, &p) in pts.iter().enumerate() {
+                    let q = pts[(j + 1) % n];
+                    for a in 0..12 {
+                        let t = f64::from(a) / 12.0;
+                        let e = (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
+                        for r in [0.999, 0.9, 0.5, 0.1] {
+                            let x = (cen.0 + r * (e.0 - cen.0), cen.1 + r * (e.1 - cen.1));
+                            let inset = clear + 4e-14;
+                            let in_cell = cell.0.0 + inset < x.0
+                                && x.0 < cell.0.1 - inset
+                                && cell.1.0 + inset < x.1
+                                && x.1 < cell.1.1 - inset;
+                            if in_cell && depth(x) > clear {
+                                faced.push(x);
+                            }
+                        }
+                    }
+                }
+                let fail = match &got {
+                    Ok(Presentation::Vacuous) => {
+                        vac += 1;
+                        faced
+                            .first()
+                            .map(|p| format!("Vacuous, yet {p:?} is a face point of the cell"))
+                    }
+                    Ok(read) => {
+                        of += 1;
+                        if mirrored {
+                            of_mirrored += 1;
+                        }
+                        if real {
+                            of_real += 1;
+                        }
+                        let pieces = read.pieces();
+                        let missing = faced
+                            .iter()
+                            .find(|&&p| !pieces.iter().any(|q| rectangle_holds(q, p, slack)))
+                            .map(|p| format!("presented, its rectangle missing the face point {p:?}"));
+                        // The zero of a single affine rectangle lies on
+                        // what is shared.
+                        let zero = match read {
+                            Presentation::Of(q) => {
+                                let Map::Affine { o, a, b: bv } = q.map else {
+                                    panic!("an affine piece");
+                                };
+                                let m = |x: Interval| 0.5 * (x.lo() + x.hi());
+                                let (o, a, bv) =
+                                    ((m(o[0]), m(o[1])), (m(a[0]), m(a[1])), (m(bv[0]), m(bv[1])));
+                                // A point's distance off a side's line.
+                                let off = |side: Side, p: (f64, f64)| {
+                                    let d = sub(p, o);
+                                    match side {
+                                        Side::YLo => cross(a, d).abs() / a.0.hypot(a.1),
+                                        Side::XLo => cross(bv, d).abs() / bv.0.hypot(bv.1),
+                                        _ => f64::INFINITY,
+                                    }
+                                };
+                                let ends_of = |key: EdgeKey| {
+                                    let j = keys.iter().position(|&kk| edge(kk) == key)?;
+                                    Some((pts[j], pts[(j + 1) % n]))
+                                };
+                                let mut side_ok = |side: Side, al: &Along| {
+                                    let hi = if side == Side::YLo { q.x.1 } else { q.y.1 };
+                                    if !al.on_edges {
+                                        past += 1;
+                                    }
+                                    if al.on_edges && hi > 1.0 + 1e-9 {
+                                        return Some(format!(
+                                            "a side marked on its edge runs to {hi} of it"
+                                        ));
+                                    }
+                                    let [key] = al.edges.as_slice() else {
+                                        return Some("a side of not one edge".to_owned());
+                                    };
+                                    let (p, r) = ends_of(*key)?;
+                                    (off(side, p) > slack || off(side, r) > slack).then(|| {
+                                        format!(
+                                            "the zero side {side:?} is off its edge by {:e}, {:e}",
+                                            off(side, p),
+                                            off(side, r)
+                                        )
+                                    })
+                                };
+                                match &q.zero {
+                                    Zero::None => None,
+                                    Zero::Side(sd, al) => {
+                                        let listed = al
+                                            .edges
+                                            .iter()
+                                            .all(|kk| edges.iter().any(|&e| edge(keys[e]) == *kk));
+                                        if listed {
+                                            side_ok(*sd, al)
+                                        } else {
+                                            Some("a zero side on an edge not shared".to_owned())
+                                        }
+                                    }
+                                    Zero::Corner((s1, a1), (s2, a2)) => {
+                                        side_ok(*s1, a1).or_else(|| side_ok(*s2, a2))
+                                    }
+                                    Zero::Point(_, _, v) => {
+                                        let j = keys.iter().position(|&kk| vertex(kk) == *v);
+                                        j.and_then(|j| {
+                                            let d = sub(pts[j], o);
+                                            (d.0.hypot(d.1) > slack).then(|| {
+                                                "the zero point is off the frame's corner".to_owned()
+                                            })
+                                        })
+                                    }
+                                    _ => None,
+                                }
+                            }
+                            _ => None,
+                        };
+                        missing.or(zero)
+                    }
+                    Err(_) => {
+                        loc += 1;
+                        None
+                    }
+                };
+                if let Some(why) = fail {
+                    bad += 1;
+                    if bad <= 12 {
+                        println!(
+                            "[probe] case {case}: {why}\n     n {n} w {w:e} l {l:e} mirrored {mirrored} real {real} pts {pts:?} cell {cell:?} shared {edges:?} near {near:?} held {:?}",
+                            local.edges
+                        );
+                    }
+                }
+            }
+        }
+        println!(
+            "[probe] band K eps {k:e}: presented {of} (mirrored {of_mirrored}, off real balls {of_real}), sides past their edge {past}, vacuous {vac}, refused {loc}; FAILURES {bad}"
+        );
+        assert_eq!(bad, 0, "see the [probe] lines");
+        assert!(of > 200 && of_mirrored > 50 && vac > 20, "the probe reaches the reading: of {of} mirrored {of_mirrored} vac {vac}");
+    }
+
+    /// REVIEW PROBE (measurement only): the reading's far reach and its
+    /// convexity are read off the STORED vertex points, its frame off the
+    /// edges' carriers. The unit row's quadrilateral with its far vertex
+    /// stored inside the face (the edges unchanged): is the face's point
+    /// near the true far corner still in the rectangle?
+    #[test]
+    fn review_probe_far_is_read_off_the_stored_vertices() {
+        let tol = Tol::witness();
+        let s = 0.5 * tol.eps() * tol.k();
+        let at = |x: f64, y: f64| (3.0 + s * x, -2.0 + s * y);
+        let pts = vec![at(0.0, 0.0), at(1.0, 0.0), at(1.6, 1.3), at(0.0, 1.0)];
+        let (plane, mut b) = polygon_face(&pts);
+        let inner = at(0.9, 0.9);
+        b.vertices
+            .insert(vertex(3), Point3::new(iv0(inner.0), iv0(inner.1), iv0(0.0)));
+        let local = holding(&[0, 1, 2, 3], &[1, 2, 3, 4]);
+        let cell = ((3.0 - s, 3.0 + 3.0 * s), (-2.0 - s, -2.0 + 3.0 * s));
+        let read = present_near(&plane, &b, cell, &local, (&[0], &[]));
+        let p = at(1.5, 1.2);
+        match read {
+            Ok(Presentation::Of(q)) => {
+                let [x, y] = in_frame(&q, [p.0, p.1]);
+                panic!(
+                    "PRESENTED off a stored vertex that is not the edges' end: rectangle {:?} x {:?}, the face's point at ({x}, {y}) held: {}",
+                    q.x,
+                    q.y,
+                    x <= q.x.1 && y <= q.y.1
+                );
+            }
+            Ok(_) => panic!("presented otherwise"),
+            Err(e) => panic!("REFUSED (the stored vertex is not read as the far corner): {e:?}"),
+        }
+    }
+
     /// **A cap that ends within the cell's reach caps nothing**: the strip
     /// `[0, 10] × [0, 10⁻³]`, its top side cut short at `x = 4.5`, read
     /// in a cell over `x ∈ [4, 5]` that lists both sides and no vertex
