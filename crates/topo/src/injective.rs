@@ -9825,7 +9825,7 @@ fn through_of(
         // Its own continuation is the conic; a lens's other edge is read
         // at both ends by [`lens_graph`].
         let join = c.on == OnShared::Alone && !c.lens && c.read == c.other;
-        let lens = c.lens && c.on == OnShared::Read && c.read != c.other;
+        let lens = false && c.lens && c.on == OnShared::Read && c.read != c.other;
         if !((join || lens) && !stops && whole_turn(t0, t1)) {
             return Err(Unpresented::Local(None));
         }
@@ -14032,7 +14032,7 @@ fn present_line_corner<'a>(
             (n, sigma),
             &[
                 end(c.vertex, point(vm), at_vertex)?,
-                end(far, point(vm_far), at_vertex.flip())?,
+                end(far, point(vm_far), at_vertex)?,
             ],
             band,
         )?;
@@ -15880,7 +15880,7 @@ fn lens_graph(
     // The curve's far end is its other end from the one read through the
     // vertex: at a lens closed at one vertex, `V` again, a turn on.
     let far = far_end(e, th.corner.vertex)?;
-    let far_at = th.end.flip();
+    let far_at = th.end;
     let image = h.at(at(far_at.pick((span.0.lo(), span.1.hi()))));
     let periodic = periodic_axes(piece.surface);
     let point = shifted(image, turns_to(periodic, image, vertex));
