@@ -132,6 +132,15 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
                     forward: e.forward,
                     start: e.start,
                     end: e.end,
+                    vertices: e.vertices.as_ref().map(|v| {
+                        v.map(|p| {
+                            Point3::new(
+                                Interval::from_certified(p.x),
+                                Interval::from_certified(p.y),
+                                Interval::from_certified(p.z),
+                            )
+                        })
+                    }),
                 })
                 .collect()
         })
@@ -163,8 +172,10 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     }
     let surface = surface.map_scalar(geom_core::lift::Certified);
     if let Surface::Plane { frame, .. } = surface {
-        let normal = frame.axis();
-        return Ok((planar_face_about(&loops, normal, centre)?, true));
+        return Ok((
+            planar_face_about(&loops, frame.origin(), frame.axis(), centre)?,
+            true,
+        ));
     }
     let place = <Interval as super::AtRestPolicy>::anchor_place();
     match moved_by(&surface, &loops, centre) {
@@ -205,6 +216,7 @@ pub(super) fn moved_by<U: Decide>(
                 .map(|e| {
                     translated_curve(&e.carrier, by).map(|carrier| LoopEdge {
                         carrier,
+                        vertices: e.vertices.as_ref().map(|v| v.map(|p| moved_point(p, by))),
                         ..e.clone()
                     })
                 })
@@ -313,29 +325,36 @@ pub(super) fn translated_curve<T: Decide>(curve: &Curve3<T>, by: Point3<T>) -> O
 }
 
 /// A planar face's flux about `centre` and its area, at the interval
-/// scalar: its plane's signed distance from `centre` times its own
-/// signed area ([`plane_flux`]), at the face's anchor ([`loops_anchor`]):
-/// `A⃗` the face's vector area summed about its lever point, and the
-/// distance taken from its mean vertex along the stored plane's
-/// `normal`.
+/// scalar, read through its record, the plane through `origin` normal to
+/// `normal` (`[geom-brep.face-anchored.plane]`): the record's signed
+/// distance from `centre` times the face's own signed area
+/// (as [`plane_flux`] reads it), at the face's anchor ([`loops_anchor`]),
+/// with `A⃗` the face's vector area over its loops closed through their vertices,
+/// summed about its lever point.
 ///
-/// `(anchor − centre)·A⃗`, the fan's own flux, reads the same value to
-/// first order, but at the width of `A⃗`'s every component times the
-/// lever `|anchor − centre|`, the body's whole length: a long, narrow
-/// face turned off the axes rounds `A⃗`'s components at its length
-/// squared, and that width swamps a thin body's volume
+/// The closed form ([`geom_brep::props::planar_face`]) reads
+/// `(a − centre)·A⃗ − d(a)·(A⃗·n̂)`, `a` the anchor and `d(a)` its offset
+/// from the record. Along the normal that is `((a − centre)·n̂ − d(a))
+/// (A⃗·n̂)`, the record's distance from `centre` times the projected area:
+/// the distance taken from the anchor and less its offset, which is read
+/// without rounding at the record origin's distance
+/// ([`geom_brep::props::plane_offset`]), so the record's origin enters at
+/// no lever wherever it stands. Across the normal it is
+/// `(a − centre)·A⃗⊥`, which a slack encloses ([`tilt_slack`]).
+///
+/// `(anchor − centre)·A⃗`, the fan's own flux, reads the same value, but
+/// at the width of `A⃗`'s every component times the lever
+/// `|anchor − centre|`, the body's whole length: a long, narrow face
+/// turned off the axes rounds `A⃗`'s components at its length squared,
+/// and that width swamps a thin body's volume
 /// (`work/tally/the-corner-fan-volume-of-an-oblique-needle-cancels-the-bodys-extent-cubed.md`).
 /// Read along the plane's normal, the distance is as small as the face
 /// is near `centre` and the area is the face's own, so the width scales
-/// with the face's own flux. The value is the stored geometry's, read
-/// off its planes and its faces' polygons: where a loop's points stand
-/// off their plane the sum differs from the closed fan's by the in-plane
-/// parts the normal drops, which cancel over a closed shell to the
-/// order of those offsets times the faces' areas. The carrier's origin
-/// is never read, only its normal's direction, and not its sense:
-/// distance and area flip together.
+/// with the face's own flux. Distance and area flip together, so the
+/// normal's sense is never read.
 fn planar_face_about(
     loops: &[Vec<LoopEdge<Interval>>],
+    origin: Point3<Interval>,
     normal: geom_core::Vec3<Interval>,
     centre: Point3<Interval>,
 ) -> Result<FaceContribution<Interval>, PropsError> {
@@ -345,8 +364,9 @@ fn planar_face_about(
         va = va + loop_vector_area(edges, anchor.lever)?;
     }
     let lever = anchor.from(centre);
+    let offset = geom_brep::props::plane_offset(&anchor, origin, normal);
     Ok(FaceContribution {
-        flux: plane_flux(lever, va, normal) + tilt_slack(lever, va, normal),
+        flux: plane_flux(lever.dot(normal) - offset, va, normal) + tilt_slack(lever, va, normal),
         area: va.norm(),
     })
 }
@@ -376,36 +396,55 @@ fn tilt_slack(
     Interval::from_bounds(-b, b)
 }
 
-/// **A plane's flux from a point `lever` off it**: the distance along
-/// `normal` times the signed area along it, `(lever·N)(A⃗·N)/(N·N)`,
-/// which needs no unit normal and no square root, and is the same for
-/// either sense of `N`.
+/// **A plane's flux at `distance` along `normal` from the centre**: the
+/// distance times the signed area along it, `distance·(A⃗·N)/(N·N)`,
+/// `distance` measured along `N`, which needs no unit normal and no square
+/// root, and is the same for either sense of `N`.
 fn plane_flux(
-    lever: geom_core::Vec3<Interval>,
+    distance: Interval,
     va: geom_core::Vec3<Interval>,
     normal: geom_core::Vec3<Interval>,
 ) -> Interval {
-    lever.dot(normal) * va.dot(normal) / normal.dot(normal)
+    distance * va.dot(normal) / normal.dot(normal)
 }
 
-/// A planar face bounded by lines, as the polygons of its vertex points
-/// (`rings`, in traversal order) on the plane whose normal is `normal`:
-/// its flux about `centre` and its area, at the interval scalar, the
-/// plane's distance from `centre` times the rings' signed area
-/// ([`plane_flux`], as [`planar_face_about`] reads a face), with `A⃗`
-/// the rings fanned from their points' anchor
-/// ([`geom_brep::props::face_anchor`], the one [`planar_face_about`]
-/// takes of the same face's loops).
+/// A planar face bounded by lines, as the polygons of its loops' closure
+/// (`rings`, in traversal order: each edge's vertex point and its
+/// carrier's ends) on the record through `origin` normal to `normal`:
+/// its flux about `centre` and its area, at the interval scalar, read as
+/// [`planar_face_about`] reads a face, with `A⃗` the rings fanned from
+/// their points' anchor ([`geom_brep::props::face_anchor`]).
 ///
 /// Over a shell every face of which is read this way, neighbouring
-/// faces' rings meet at the same points. A vertex point is a point
+/// faces' rings meet at the same points. A stored point is a point
 /// interval, so each difference below is one rounding wide, at the
 /// difference's own magnitude.
 pub(super) fn polygon_face_about(
     rings: &[Vec<Point3<Interval>>],
+    origin: Point3<Interval>,
     normal: geom_core::Vec3<Interval>,
     centre: Point3<Interval>,
 ) -> Result<FaceContribution<Interval>, PropsError> {
+    let (anchor, va) = rings_vector_area(rings)?;
+    let lever = anchor.from(centre);
+    let offset = geom_brep::props::plane_offset(&anchor, origin, normal);
+    Ok(FaceContribution {
+        flux: plane_flux(lever.dot(normal) - offset, va, normal) + tilt_slack(lever, va, normal),
+        area: va.norm(),
+    })
+}
+
+/// Rings' anchor ([`geom_brep::props::face_anchor`]) and their vector
+/// area summed about its lever point.
+fn rings_vector_area(
+    rings: &[Vec<Point3<Interval>>],
+) -> Result<
+    (
+        geom_brep::props::FaceAnchor<Interval>,
+        geom_core::Vec3<Interval>,
+    ),
+    PropsError,
+> {
     let Some(anchor) = geom_brep::props::face_anchor(rings.iter().flatten().copied()) else {
         return Err(PropsError::DegenerateFace);
     };
@@ -417,49 +456,83 @@ pub(super) fn polygon_face_about(
             va = va + (p - l).cross(q - l) * Interval::point(0.5);
         }
     }
-    let lever = anchor.from(centre);
-    Ok(FaceContribution {
-        flux: plane_flux(lever, va, normal) + tilt_slack(lever, va, normal),
-        area: va.norm(),
-    })
+    Ok((anchor, va))
 }
 
-/// **The exact volume of a shell of vertex polygons**, `(1/6) Σ det(r₀,
-/// rᵢ, rᵢ₊₁)` over every ring fanned from its own first point: the
-/// volume of the closed polyhedron the rings' points span, whatever the
-/// planes they were stored on, as an interval a few ulps wide around the
-/// exact value (`geom_core::exact::triple_product`, summed without
-/// rounding). `None` where a point is not a point interval, or the sum
-/// overflows: the stored geometry then has no exact `f64` coordinates
-/// to sum.
-pub(super) fn exact_polygon_volume(polygons: &[Vec<Vec<Point3<Interval>>>]) -> Option<Interval> {
+/// **The exact volume a shell of plane faces bounds read through their
+/// records** (`[geom-brep.face-anchored.plane]`), each face given as its
+/// closure rings and its record's origin `o` and normal `N`: each face
+/// read at its rings' vertex corner `l` (the least corner of their box,
+/// each coordinate one of theirs), `l·A⃗ − ((l − o)·N)(A⃗·N)/(N·N)`, `A⃗`
+/// the rings' vector area. Its parts are summed without rounding
+/// (`geom_core::exact`): `l·A⃗` as `(1/2) Σ det(l, rᵢ, rᵢ₊₁)` over every
+/// ring, `A⃗·N` as `(1/2) Σ det(N, rᵢ, rᵢ₊₁)`, and the offset `(l − o)·N`
+/// and `N·N` from exact products; only the quotient rounds, so the
+/// interval is a few ulps of each face's term wide. Where the rings lie
+/// on their record the offset term is zero to the face's extent and the
+/// face reads as the polyhedron its rings' points span. A face whose
+/// rings stand off its record by rounding reads its record at `l`,
+/// where the closed form reads it at its anchor; between them the
+/// reading moves by the rings' tilt off the record times the face's
+/// extent. `None` where a point, origin or normal coordinate is not a
+/// point interval, or a sum overflows: the stored geometry then has no
+/// exact `f64` coordinates to sum.
+pub(super) fn exact_record_volume(
+    faces: &[(
+        Vec<Vec<Point3<Interval>>>,
+        Point3<Interval>,
+        geom_core::Vec3<Interval>,
+    )],
+) -> Option<Interval> {
     use geom_core::Bounds;
-    let coords = |p: Point3<Interval>| {
-        let c = [p.x, p.y, p.z];
+    use geom_core::exact::{Expansion, triple_product};
+    let exact = |c: [Interval; 3]| {
         // A refused bracket is no exact coordinate, whatever its ends.
         c.iter()
             .all(|x| x.is_certified() && x.lo().to_bits() == x.hi().to_bits())
             .then(|| [c[0].lo(), c[1].lo(), c[2].lo()])
     };
-    let mut sum = geom_core::exact::Expansion::default();
-    for rings in polygons {
-        for ring in rings {
-            let points: Vec<[f64; 3]> = ring.iter().map(|&p| coords(p)).collect::<Option<_>>()?;
-            let Some((&r0, rest)) = points.split_first() else {
-                continue;
-            };
-            for pair in rest.windows(2) {
-                sum.add_expansion(&geom_core::exact::triple_product(r0, pair[0], pair[1]));
+    let enclose = |e: &Expansion| {
+        e.is_finite().then(|| {
+            e.components()
+                .iter()
+                .fold(Interval::zero(), |acc, &c| acc + Interval::point(c))
+        })
+    };
+    let mut fans = Expansion::default();
+    let mut records = Interval::zero();
+    for (rings, origin, normal) in faces {
+        let rings: Vec<Vec<[f64; 3]>> = rings
+            .iter()
+            .map(|ring| ring.iter().map(|p| exact([p.x, p.y, p.z])).collect())
+            .collect::<Option<_>>()?;
+        let o = exact([origin.x, origin.y, origin.z])?;
+        let n = exact([normal.x, normal.y, normal.z])?;
+        let points = || rings.iter().flatten();
+        let Some(&first) = points().next() else {
+            continue;
+        };
+        let l = points().fold(first, |c, p| {
+            [c[0].min(p[0]), c[1].min(p[1]), c[2].min(p[2])]
+        });
+        let mut along = Expansion::default();
+        for ring in &rings {
+            for (i, &p) in ring.iter().enumerate() {
+                let q = ring[(i + 1) % ring.len()];
+                fans.add_expansion(&triple_product(l, p, q));
+                along.add_expansion(&triple_product(n, p, q));
             }
         }
+        let mut offset = Expansion::default();
+        let mut nn = Expansion::default();
+        for i in 0..3 {
+            offset.add_expansion(&Expansion::product(l[i], n[i]));
+            offset.add_expansion(&Expansion::product(-o[i], n[i]));
+            nn.add_expansion(&Expansion::product(n[i], n[i]));
+        }
+        records = records + enclose(&offset)? * enclose(&along)? / enclose(&nn)?;
     }
-    if !sum.is_finite() {
-        return None;
-    }
-    let six_volume = sum
-        .components()
-        .iter()
-        .fold(Interval::zero(), |acc, &c| acc + Interval::point(c));
+    let six_volume = enclose(&fans)? - records;
     Some(six_volume / Interval::point(6.0))
 }
 
@@ -649,6 +722,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
         forward: e.forward,
         start: e.start,
         end: e.end,
+        vertices: e.vertices.as_ref().map(|v| v.map(lift)),
     };
     // The chart term `o·A⃗`: each closed-form edge's vector area about the
     // chart's own origin at the caller's scalar, and each rational or
@@ -951,6 +1025,15 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
         forward: e.forward,
         start: e.start,
         end: e.end,
+        vertices: e.vertices.as_ref().map(|v| {
+            v.map(|p| {
+                Point3::new(
+                    Interval::from_certified(p.x),
+                    Interval::from_certified(p.y),
+                    Interval::from_certified(p.z),
+                )
+            })
+        }),
     };
     let iv = Interval::from_certified;
     let face = match surface {
@@ -2615,7 +2698,13 @@ mod tests {
                     Interval::from_f64(normal.y),
                     Interval::from_f64(normal.z),
                 );
-                let f = super::super::polygon_face_about(&rings, lifted, centre).unwrap();
+                let origin = frame.origin();
+                let origin = Point3::new(
+                    Interval::from_f64(origin.x),
+                    Interval::from_f64(origin.y),
+                    Interval::from_f64(origin.z),
+                );
+                let f = super::super::polygon_face_about(&rings, origin, lifted, centre).unwrap();
                 flux = flux + f.flux;
                 let rings: Vec<Vec<Point3<f64>>> = rings
                     .iter()
@@ -2803,7 +2892,13 @@ mod tests {
                                 Interval::from_f64(normal.y),
                                 Interval::from_f64(normal.z),
                             );
-                            super::super::polygon_face_about(&rings, normal, centre)
+                            let origin = frame.origin();
+                            let origin = Point3::new(
+                                Interval::from_f64(origin.x),
+                                Interval::from_f64(origin.y),
+                                Interval::from_f64(origin.z),
+                            );
+                            super::super::polygon_face_about(&rings, origin, normal, centre)
                                 .unwrap()
                                 .flux
                         }

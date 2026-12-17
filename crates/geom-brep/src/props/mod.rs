@@ -18,23 +18,30 @@
 //! # Formulation
 //!
 //! The solid volume is `V = (1/3)·Σ_faces ∮_face p·n dA` (divergence
-//! theorem; Mäntylä §13.3 generalized off the polyhedral case). Each
-//! face's flux integral splits against a per-surface **anchor point**
-//! `c_f` (plane origin, cylinder axis origin, cone apex, sphere/torus
-//! center):
+//! theorem; Mäntylä §13.3 generalized off the polyhedral case). A face's
+//! measure is read at the face (`[geom-brep.face-anchored]`, the crate
+//! README): about a point `a` of its own, the mean of its stored vertex
+//! points ([`face_anchor`]), its flux splits as
 //!
 //! ```text
-//! ∮_f p·n dA  =  ∮_f (p − c_f)·n dA  +  c_f · A⃗_f
+//! ∮_f p·n dA  =  a · A⃗_f  +  ∮_f (p − a)·n dA
 //! ```
 //!
 //! - `A⃗_f = ∮_f n dA` is the **vector area**, a pure boundary integral
-//!   `(1/2)∮_{∂f}(p − ref)×dp` (Stokes) with exact per-carrier closed
-//!   forms ([line and circular-arc][mod@self#boundary-closed-forms]) —
-//!   automatically signed by the stored loop orientation (outward
-//!   CCW, D1), so no orientation data is needed for this term.
-//! - `∮_f (p − c_f)·n dA` has a per-surface closed form `s_f·K_f`
-//!   against the chart normal: 0 for planes (points of the plane) and
-//!   cones (generators through the apex), `radius·Area_f` for
+//!   `(1/2)∮_{∂f}(p − ref)×dp` (Stokes) over the loops closed through
+//!   their vertices — each edge's carrier over its span, each end joined
+//!   to its vertex's stored point by a straight segment — with exact
+//!   per-carrier closed forms ([line and circular-arc][mod@self#boundary-closed-forms]),
+//!   summed about the least corner of the vertices' box. It is
+//!   automatically signed by the stored loop orientation (outward CCW,
+//!   D1), so no orientation data is needed for this term.
+//! - `∮_f (p − a)·n dA` is the **shape term**. A plane's is minus the
+//!   anchor's offset from its record times the projected area
+//!   ([`planar_face`]). A curved kind's is read against its surface's
+//!   datum, `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`, with `c_f` the
+//!   cylinder's axis point re-anchored at the face, the cone's apex, or
+//!   the sphere's or torus's centre: `s_f·K_f` against the chart normal,
+//!   0 for cones (generators through the apex), `radius·Area_f` for
 //!   cylinders and spheres, and an elementary trig form for tori.
 //!   `s_f = ±1` records whether the face's outward normal is the chart
 //!   normal or its negation, recovered from stored boundary data
@@ -123,8 +130,8 @@
 //! an interval lane sums the whole periods its junctions are nearest, a
 //! closed form reads its loop's total angle at half-turn thresholds. The
 //! sphere's Gauss–Bonnet decides every junction in space
-//! (`props_loop_closed`). No lane reads the loop-local vertex **tags**
-//! ([`LoopEdge`]).
+//! (`props_loop_closed`). The vector area reads the loop-local vertex
+//! **tags** ([`LoopEdge`]) only to find each vertex's stored point.
 
 mod bracket;
 mod closure;
@@ -166,13 +173,16 @@ pub use loop_area::{
 /// # Trust boundary: vertex tags
 ///
 /// The tags must **faithfully identify shared vertices** — no residual
-/// can catch a tag lie, because a lie leaves the geometry unchanged.
-/// One props lane reads them: a cone loop that passes its apex point
-/// more than once is measured only where every pass is at one vertex
-/// tag (`curved`'s apex lobes, `props_cone_apex_vertices`), so a tag lie
-/// there admits two cones of material meeting at the apex. Elsewhere
-/// closure is decided on the traversed endpoints, and a tag lie moves
-/// no flux (`torus_flux_reads_no_tags`).
+/// can catch a tag lie, because a lie leaves the carriers unchanged.
+/// Two props readings take them: the vector area joins each edge to its
+/// vertices' stored points by tag ([`VertexPoints`]), so a tag lie in a
+/// loop that states its points joins an edge to another vertex; and a
+/// cone loop that passes its apex point more than once is measured only
+/// where every pass is at one vertex tag (`curved`'s apex lobes,
+/// `props_cone_apex_vertices`), so a tag lie there admits two cones of
+/// material meeting at the apex. Elsewhere closure is decided on the
+/// traversed endpoints, and in a loop stated without points a tag lie
+/// moves no flux (`torus_flux_reads_no_tags`).
 /// `topo`'s flattening satisfies the contract by construction
 /// (first-seen traversal order over the half-edge cycle); callers
 /// constructing `LoopEdge`s by hand own it.
@@ -205,6 +215,64 @@ pub struct LoopEdge<T: Real> {
     pub start: u32,
     /// Traversal-order end vertex tag (loop-local).
     pub end: u32,
+    /// The stored points of the loop's vertices, one per tag
+    /// ([`VertexPoints`]), shared by every edge of the loop; `None` for a
+    /// loop stated without them ([`LoopEdge::hand_built`]), whose
+    /// vertices are read as its carriers' ends.
+    pub vertices: Option<VertexPoints<T>>,
+}
+
+/// **A loop's vertex points, each stated once**: the stored point of
+/// each loop-local vertex tag, the tag its index. Every edge of the loop
+/// holds the one table ([`state_vertex_points`]), so two edges cannot
+/// state one vertex two ways.
+#[derive(Clone, Debug)]
+pub struct VertexPoints<T: Real>(std::sync::Arc<[Point3<T>]>);
+
+impl<T: Real> VertexPoints<T> {
+    /// The point of `tag`, where the table holds one.
+    #[must_use]
+    pub fn of(&self, tag: u32) -> Option<Point3<T>> {
+        self.0.get(tag as usize).copied()
+    }
+
+    /// Every vertex's point, once, in tag order.
+    pub fn points(&self) -> impl Iterator<Item = Point3<T>> + '_ {
+        self.0.iter().copied()
+    }
+
+    /// The same table with every point carried by `f` (a lift to another
+    /// scalar, a translation).
+    #[must_use]
+    pub fn map<U: Real>(&self, f: impl Fn(Point3<T>) -> Point3<U>) -> VertexPoints<U> {
+        VertexPoints(self.0.iter().map(|&p| f(p)).collect())
+    }
+}
+
+/// **States a loop's vertex points**: `points[tag]` is the stored point
+/// of the vertex `tag` names, and every edge of `edges` is given the one
+/// table. `None`, and `edges` unchanged, where a tag has no point.
+#[must_use]
+pub fn state_vertex_points<T: Real>(
+    edges: Vec<LoopEdge<T>>,
+    points: Vec<Point3<T>>,
+) -> Option<Vec<LoopEdge<T>>> {
+    let table = VertexPoints(points.into());
+    if edges
+        .iter()
+        .any(|e| table.of(e.start).is_none() || table.of(e.end).is_none())
+    {
+        return None;
+    }
+    Some(
+        edges
+            .into_iter()
+            .map(|e| LoopEdge {
+                vertices: Some(table.clone()),
+                ..e
+            })
+            .collect(),
+    )
 }
 
 impl<T: Real> LoopEdge<T> {
@@ -227,6 +295,7 @@ impl<T: Real> LoopEdge<T> {
             forward,
             start,
             end,
+            vertices: None,
         }
     }
 }
@@ -252,12 +321,21 @@ impl<T: SpanLocate> LoopEdge<T> {
     /// The carrier points at the edge's TRAVERSAL ends, in traversal
     /// order — `(p0, p1)` forward, swapped otherwise, the geometric
     /// twin of the `(start, end)` tag pair.
-    pub(crate) fn traversal_ends(&self) -> (Point3<T>, Point3<T>) {
+    #[must_use]
+    pub fn traversal_ends(&self) -> (Point3<T>, Point3<T>) {
         if self.forward {
             (self.p0(), self.p1())
         } else {
             (self.p1(), self.p0())
         }
+    }
+
+    /// The stored points of the edge's traversal-order vertices, where
+    /// its loop states them ([`VertexPoints`]).
+    #[must_use]
+    pub fn vertex_points(&self) -> Option<(Point3<T>, Point3<T>)> {
+        let table = self.vertices.as_ref()?;
+        Some((table.of(self.start)?, table.of(self.end)?))
     }
 }
 
@@ -970,34 +1048,55 @@ pub fn face_anchor<T: Real>(
     })
 }
 
-/// [`face_anchor`] of a face's loops.
+/// [`face_anchor`] of a face's loops: each loop's stored vertex points,
+/// one per vertex ([`VertexPoints`]), or, for a loop stated without them,
+/// its edges' traversal starts.
 pub fn loops_anchor<T: SpanLocate>(loops: &[Vec<LoopEdge<T>>]) -> Option<FaceAnchor<T>> {
-    face_anchor(loops.iter().flatten().map(LoopEdge::traversal_start))
+    face_anchor(loops.iter().flat_map(|lp| {
+        let stated = lp.first().and_then(|e| e.vertices.as_ref());
+        let points: Vec<Point3<T>> = match stated {
+            Some(table) => table.points().collect(),
+            None => lp.iter().map(LoopEdge::traversal_start).collect(),
+        };
+        points
+    }))
 }
 
 /// The flux and area of a **planar** face from its loops (outer +
-/// rings, all traversed as stored), read at the face ([`face_anchor`]):
-/// its boundary's flux about `a`, the mean of its vertices — the vector
-/// area `A⃗ = Σ_loops (1/2)∮(p−l)×dp`, summed about `l`, the least corner
-/// of their box (a closed loop's does not depend on it), and `flux = a·A⃗`,
-/// the fan from a point of the face. `area = ‖A⃗‖` (rings subtract via their
-/// stored opposite winding; the loop orientation convention points `A⃗`
-/// along the face's outward normal). The surface's origin is never
-/// read: the term is the face's own wherever its record is anchored
-/// (`[tolerance.epsilon]`), and a face whose loops stand off its record
-/// — a face moved onto a record in band of its own — reads the fan its
-/// own boundary spans. Over a closed shell the fans meet at the shared
-/// points, so the sum is the volume they bound, about any point. The
-/// interval lane encloses this same flux about the same anchor
-/// (`topo`'s `props::quad_lane::planar_face_about`: the part along the
-/// normal and a slack for the part across it).
+/// rings, all traversed as stored), read at the face ([`face_anchor`])
+/// and through its record, the plane through `origin` normal to
+/// `normal` (`[geom-brep.face-anchored.plane]`): `A⃗ = Σ_loops
+/// (1/2)∮(p−l)×dp`, the loops closed through their vertices
+/// ([`loop_vector_area`]) and summed about `l`, the least corner of their
+/// box (a closed loop's does not depend on it), and
+///
+/// ```text
+/// flux = a·A⃗ − d(a)·(A⃗·N)/(N·N),    d(a) = (a − origin)·N
+/// ```
+///
+/// with `a` the mean of the vertices: the fan the boundary spans from a
+/// point of the face, less the anchor's offset from the record times the
+/// projected area. Over loops on the record `d(a)` is zero; a face whose
+/// loops stand off its record — a face moved onto a record in band of
+/// its own — reads its record. The offset is the one quantity read at
+/// the record origin's distance, and it is read without rounding at that
+/// distance ([`Real::difference_dot`] from the vertex corner `l`, plus
+/// the anchor's offset from `l` along `N`), so the term's lever is the
+/// face's own extent wherever the origin stands. `area = ‖A⃗‖` (rings
+/// subtract via their stored opposite winding; the loop orientation
+/// convention points `A⃗` along the face's outward normal). Over a closed
+/// shell the fans meet at their shared segments, so the sum is the
+/// volume they bound, about any point. The interval lane encloses this
+/// same flux about the same anchor (`topo`'s
+/// `props::quad_lane::planar_face_about`).
 ///
 /// **Sense-invariant by derivation** (M5 S10). This function takes no
 /// sense at all — not the bit its curved sibling takes — and
 /// deliberately must not: `A⃗` is a boundary integral
 /// in the face's STORED traversal order, and the interior-left rule
 /// already points it along the *outward* normal, whichever side that
-/// is. `revert` reverses loops and flips `Face::sense` together;
+/// is; the offset term reads `N` twice, so either sense of the record
+/// gives it. `revert` reverses loops and flips `Face::sense` together;
 /// applying the sense here as well would negate the volume twice.
 ///
 /// # Errors
@@ -1010,6 +1109,8 @@ pub fn loops_anchor<T: SpanLocate>(loops: &[Vec<LoopEdge<T>>]) -> Option<FaceAnc
 /// at-rest case is a stage-1-promoted plane keeping its parsed spline
 /// boundary carriers).
 pub fn planar_face<T: SpanLocate>(
+    origin: Point3<T>,
+    normal: Vec3<T>,
     loops: &[Vec<LoopEdge<T>>],
 ) -> Result<FaceContribution<T>, PropsError> {
     let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
@@ -1017,10 +1118,24 @@ pub fn planar_face<T: SpanLocate>(
     for lp in loops {
         va = va + loop_vector_area(lp, anchor.lever)?;
     }
+    let offset = plane_offset(&anchor, origin, normal);
     Ok(FaceContribution {
-        flux: anchor.from(Point3::origin()).dot(va),
+        flux: anchor.from(Point3::origin()).dot(va) - offset * va.dot(normal) / normal.dot(normal),
         area: va.norm(),
     })
+}
+
+/// **The anchor's offset from a plane record along its `normal`**,
+/// `(a − origin)·N`, read without rounding at the origin's distance: the
+/// part from the vertex corner `l` error-free ([`Real::difference_dot`]),
+/// and the anchor's offset from `l`, the face's own extent, plain.
+pub fn plane_offset<T: Real>(anchor: &FaceAnchor<T>, origin: Point3<T>, normal: Vec3<T>) -> T {
+    let l = anchor.lever;
+    T::difference_dot(
+        [l.x, l.y, l.z],
+        [origin.x, origin.y, origin.z],
+        [normal.x, normal.y, normal.z],
+    ) + anchor.offset.dot(normal)
 }
 
 #[cfg(test)]
@@ -1076,7 +1191,12 @@ mod tests {
                 for i in 0..4 {
                     edges.push(line_edge(order[i], order[(i + 1) % 4]));
                 }
-                let c = planar_face(&[edges]).unwrap();
+                let c = planar_face(
+                    order[0],
+                    (order[1] - order[0]).cross(order[2] - order[0]),
+                    &[edges],
+                )
+                .unwrap();
                 flux += c.flux;
                 area += c.area;
             }
@@ -1088,6 +1208,69 @@ mod tests {
         let (v_in, a_in) = volume(true);
         assert!((v_in + 1.0).abs() < 1e-12, "inside-out cube volume {v_in}");
         assert!((a_in - 6.0).abs() < 1e-12, "area is orientation-blind");
+    }
+
+    /// `[geom-brep.face-anchored.closed]`: a vertex inserted on a line
+    /// edge, with the neighbouring edge's carrier stood off it by ε
+    /// along the line (short of it or past it), bounds the same region,
+    /// so the face reads the same to rounding. The square sits on the
+    /// plane `z = 1/4` with corners on dyadic coordinates, so its exact
+    /// area is 1 and its exact flux `∫ p·n̂ dA` is 1/4; the plane record
+    /// stands far from the face with an unnormalised normal, so the
+    /// record's offset term is exercised too.
+    #[test]
+    fn a_vertex_inserted_on_a_line_moves_no_reading() {
+        let p = |x: f64, y: f64| Point3::new(x, y, 0.25);
+        let corners = [p(0.5, 0.5), p(1.5, 0.5), p(1.5, 1.5), p(0.5, 1.5)];
+        let mid = p(1.5, 1.0);
+        let origin = Point3::new(7.0, -3.0, 0.25);
+        let normal = Vec3::new(0.0, 0.0, 2.0);
+        let up = Curve3::line(corners[1], geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)));
+        let tagged = |e: LoopEdge<f64>, start: u32, end: u32| LoopEdge { start, end, ..e };
+        let read = |edges: Vec<LoopEdge<f64>>| {
+            let points = vec![corners[0], corners[1], corners[2], corners[3], mid];
+            let edges = state_vertex_points(edges, points).expect("every tag names a point");
+            planar_face(origin, normal, &[edges]).unwrap()
+        };
+        let whole = read(vec![
+            tagged(line_edge(corners[0], corners[1]), 0, 1),
+            tagged(line_edge(corners[1], corners[2]), 1, 2),
+            tagged(line_edge(corners[2], corners[3]), 2, 3),
+            tagged(line_edge(corners[3], corners[0]), 3, 0),
+        ]);
+        let tolerance = 4.0 * f64::EPSILON;
+        assert!(
+            (whole.flux - 0.25).abs() <= tolerance,
+            "whole flux {}",
+            whole.flux
+        );
+        assert!(
+            (whole.area - 1.0).abs() <= tolerance,
+            "whole area {}",
+            whole.area
+        );
+        let eps = 2f64.powi(-20);
+        for stand_off in [eps, -eps] {
+            let halves = read(vec![
+                tagged(line_edge(corners[0], corners[1]), 0, 1),
+                LoopEdge::hand_built(up.clone(), 0.0, 0.5, true, 1, 4),
+                LoopEdge::hand_built(up.clone(), 0.5 + stand_off, 1.0, true, 4, 2),
+                tagged(line_edge(corners[2], corners[3]), 2, 3),
+                tagged(line_edge(corners[3], corners[0]), 3, 0),
+            ]);
+            assert!(
+                (halves.flux - whole.flux).abs() <= tolerance,
+                "stand-off {stand_off}: flux {} against {}",
+                halves.flux,
+                whole.flux
+            );
+            assert!(
+                (halves.area - whole.area).abs() <= tolerance,
+                "stand-off {stand_off}: area {} against {}",
+                halves.area,
+                whole.area
+            );
+        }
     }
 
     /// S6 (two-tolerance, D4 ¶1 addendum): the face-extent pair —
