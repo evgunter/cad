@@ -446,7 +446,7 @@ pub fn harmonic_belly_near(
     }
     let d = d - big_a * Dd::of(c0) - big_b * Dd::of(s0);
     let m_d = m_d + c0.abs() * m_a + s0.abs() * m_b;
-    let squares = big_a * big_a + big_b * big_b - d * d;
+    let squares = big_a.square() + big_b.square() - d.square();
     let u_ = f64::EPSILON / 2.0;
     let magnitude = m_a.powi(2) + m_b.powi(2) + m_d.powi(2);
     // `libm`'s `hypot`, not the system's: theirs differ by an ulp between

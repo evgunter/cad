@@ -99,6 +99,12 @@ impl Dd {
         if self.hi < 0.0 { -self } else { self }
     }
 
+    /// `self²`: the product's algorithm and bound (`×` below).
+    #[must_use]
+    pub fn square(self) -> Self {
+        core::ops::Mul::mul(self, self)
+    }
+
     /// `x·y` for an `f64` `y` by DWTimesFP1 (JMP Algorithm 7; relative
     /// error at most `(3/2)u² + 4u³`, JMP Theorem 4.1). The product
     /// [`Div`](core::ops::Div) is proven with.
