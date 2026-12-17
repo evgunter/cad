@@ -127,6 +127,9 @@ pub(crate) fn tangency(doc: ProfileDoc, members: Vec<Operand>) -> Proof {
         },
     );
     let ev = eval(&doc);
+    if let Some(e) = ev.node_error(union) {
+        eprintln!("EMBEDPROBE refused {:?}", e.kind);
+    }
     assert!(
         ev.node_error(union).is_none(),
         "the union builds: {:?}",
