@@ -5925,8 +5925,12 @@ struct ChartHull {
 ///
 /// A row that is no coordinate line, or reads an axis by its box, may
 /// be a superset or wind (a helix-shaped harmonic read at its ends), so
-/// a hull with one spanning a whole turn on an axis `periodic` marks is
-/// not taken: a reader would read it as a loop that wraps. A row whose
+/// a hull wrapping an axis `periodic` marks is not taken where such a
+/// row's own hull spans a whole turn of it: a reader would read the
+/// row's reach as a loop that wraps. Where every such row spans less,
+/// none winds (a box holds its row's continuous lift, and an end-read
+/// row moves monotonically between its ends), so the hull wraps on rows
+/// read exactly, as a loop through a seam's two uses does. A row whose
 /// box or end does not certify (`None` as an item) is `None`, and no
 /// reader may take the face's extent as known.
 fn extent_of(
@@ -5984,11 +5988,12 @@ fn extent_of(
         }
         hull.iter().all(|h| h.0 <= h.1).then_some(hull)
     };
-    let wide = unmet
-        .iter()
-        .any(|r| r.held.is_none() || r.axes.iter().any(|a| matches!(a, AxisRead::Box(_))));
+    let winds = unmet.iter().any(|r| {
+        let wide = r.held.is_none() || r.axes.iter().any(|a| matches!(a, AxisRead::Box(_)));
+        wide && hull(core::slice::from_ref(r)).is_none_or(|h| injective::wraps(periodic, h))
+    });
     let (met, unmet) = (hull(&rows)?, hull(&unmet)?);
-    if wide && injective::wraps(periodic, unmet) {
+    if winds && injective::wraps(periodic, unmet) {
         return None;
     }
     Some(ChartHull {
@@ -8962,6 +8967,95 @@ mod extent_rows {
         assert!(
             hull(CYLINDER, [row].into_iter()).is_none(),
             "a turn wide: no extent"
+        );
+    }
+
+    /// A torus's two periodic axes.
+    const TORUS: [bool; 2] = [true, true];
+
+    /// A row read by its box on both axes, `ends` in chain order.
+    fn boxed(ends: [[f64; 2]; 2], u: (f64, f64), v: (f64, f64)) -> Option<Row> {
+        let at = |x: f64| Interval::from_f64(x);
+        Some(Row {
+            ends: ends.map(|p| p.map(at)),
+            axes: [
+                AxisRead::Box(Interval::from_bounds(u.0, u.1)),
+                AxisRead::Box(Interval::from_bounds(v.0, v.1)),
+            ],
+            held: None,
+            joint: None,
+            meets: true,
+        })
+    }
+
+    /// A torus face's outer loop through its seam's two uses, `u = 0` and
+    /// `u = 2π`, between the parallels `v = 0` and `v = π`, the parallel
+    /// `v = π` notched from `u = a` to `u = b` by `notch`.
+    fn seamed_loop(a: f64, b: f64, notch: Option<Row>) -> Vec<Option<Row>> {
+        let x = |u: f64| (u, u);
+        vec![
+            stated([[x(0.0), x(PI)], [x(a), x(PI)]], Some(Axis::V), None),
+            notch,
+            stated([[x(b), x(PI)], [x(TAU), x(PI)]], Some(Axis::V), None),
+            stated([[x(TAU), x(PI)], [x(TAU), x(0.0)]], Some(Axis::U), None),
+            stated([[x(TAU), x(0.0)], [x(0.0), x(0.0)]], Some(Axis::V), None),
+            stated([[x(0.0), x(0.0)], [x(0.0), x(PI)]], Some(Axis::U), None),
+        ]
+    }
+
+    /// **A loop through a seam's two uses, notched by a curve, keeps its
+    /// extent**: the hull spans a turn of `u` on the seam's lines, read
+    /// exactly, and the notch's box spans `0.1` of it, so no row winds and
+    /// the hull bounds `v` to `[0, π]`. Red if any row that is no
+    /// coordinate line drops a hull that wraps.
+    #[test]
+    fn a_seamed_loop_notched_by_a_curve_keeps_its_extent() {
+        let notch = boxed([[1.3, PI], [1.4, PI]], (1.3, 1.4), (2.97, PI));
+        let got = hull(TORUS, seamed_loop(1.3, 1.4, notch).into_iter());
+        assert_eq!(
+            got,
+            Some([(0.0, TAU), (0.0, PI)]),
+            "the seam's turn of u, and v from parallel to parallel"
+        );
+    }
+
+    /// **A notch whose own box spans a turn drops the extent**: the box
+    /// is `[0, 2π]` on `u` (the turn test's own end), so the row may wind
+    /// and the hull is a loop that wraps. Red if the guard reads the
+    /// loop's hull alone, or a row's turn strictly past `2π`.
+    #[test]
+    fn a_notch_whose_box_spans_a_turn_drops_the_extent() {
+        let notch = boxed([[1.3, PI], [1.4, PI]], (0.0, TAU), (2.97, PI));
+        assert_eq!(
+            hull(TORUS, seamed_loop(1.3, 1.4, notch).into_iter()),
+            None,
+            "a row a turn wide: no extent"
+        );
+    }
+
+    /// **Rows that each span less than a turn but wind one together**:
+    /// two half-turn helices `u = v = t`, the loop's closing joint not met
+    /// (a loop that winds). Each row is narrower than a turn, so the hull
+    /// is taken across the turn; [`crate::injective`]'s `face_extent`
+    /// leaves a periodic axis free where the loop does not close
+    /// ([`Boundary::closes`]). Red if a hull with a row that is no
+    /// coordinate line is dropped for its wrap alone.
+    #[test]
+    fn two_half_turn_helices_winding_together_give_the_turns_hull() {
+        let half = |t0: f64, t1: f64, meets: bool| {
+            let at = |t: f64| [Interval::from_f64(t), Interval::from_f64(t)];
+            Some(Row {
+                ends: [at(t0), at(t1)],
+                axes: [AxisRead::Ends; 2],
+                held: None,
+                joint: None,
+                meets,
+            })
+        };
+        assert_eq!(
+            hull(CYLINDER, [half(0.0, PI, true), half(PI, TAU, false)].into_iter()),
+            Some([(0.0, TAU), (0.0, TAU)]),
+            "the two halves' hull"
         );
     }
 
