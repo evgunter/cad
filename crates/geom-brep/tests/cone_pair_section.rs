@@ -2474,6 +2474,8 @@ probe_mutants! {
     mut18_unclaimed_as_arc_apex, mut18_unclaimed_as_arc_crit: 18;
     mut11_settle_floor_4_apex, mut11_settle_floor_4_crit: 11;
     mut21_settle_floor_4096_apex, mut21_settle_floor_4096_crit: 21;
+    mut22_no_absorb_apex, mut22_no_absorb_crit: 22;
+    mut23_pad_rung_apex, mut23_pad_rung_crit: 23;
 }
 
 fn probe_narrow(level: u32) {

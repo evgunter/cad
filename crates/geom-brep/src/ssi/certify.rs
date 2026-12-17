@@ -1984,7 +1984,13 @@ impl NodeCubes {
                 };
                 r3 * share * length(g)
             })
-            .fold(radius, f64::min)
+            .fold(radius, |a, b| {
+                if crate::probe_mut() == 23 {
+                    a
+                } else {
+                    a.min(b)
+                }
+            })
     }
 
     /// The range of the ordinary links whose padded boxes `padded` the
@@ -1995,6 +2001,9 @@ impl NodeCubes {
     /// would have counted.
     fn kept(&self, padded: &[Box3]) -> (usize, usize) {
         let (mut from, mut to) = (0, padded.len());
+        if crate::probe_mut() == 22 {
+            return (from, to);
+        }
         if let Some(cube) = self.cube(0) {
             while to - from > 1 && padded[from].contained_in(cube) {
                 from += 1;
