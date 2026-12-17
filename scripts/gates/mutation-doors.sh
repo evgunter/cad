@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # mutation-doors.sh — every public mutation door into a `topo::Body`
 # carries its pcurve-staleness posture at its site,
-# `// pcurve-posture: POSTURE — NOTE`. ONE home; ci.yml's `lint` job runs
-# every gate in this directory.
+# `// pcurve-posture: POSTURE — NOTE`, and keeps D1's tier-1
+# postcondition or says at its site why tier 1 survives it,
+# `// tier1: survives — WHY`. ONE home; ci.yml's `lint` job runs every
+# gate in this directory.
 #
 # THE RULE (`docs/DESIGN.md`, `[one-way.places]`; the postures are
 # defined in `crates/topo/src/pcurves/staleness_posture.rs`'s module
@@ -37,6 +39,33 @@
 #    doors. A lexing gap that erased a needle everywhere would leave
 #    every other check green over a surface it had stopped reading.
 #
+# THE TIER-1 POSTCONDITION (`docs/DESIGN.md` D1, Ev's per-door sweep
+# ruling, `work/perf/d1-per-op-tier1-sweep-price`, PR 2305). A door
+# either ends with the per-operator assertion (its body names
+# `assert_euler_postcondition`), or opens a surgery scope
+# (`begin_surgery` / `enter_surgery`) and closes it, which is the same
+# claim made once over the door's whole sequence — with the tier-1 sweep
+# (`sweep_and_close`, `close_gated`, `leave_surgery_and_sweep`), or
+# without it (`close_already_checked`, `leave_surgery`) where its own
+# body debug-asserts a whole-body check (`debug_assert` beside
+# `validate_closed`, `validate_geometric` or `validate`; a typed
+# `validate_closed(..).map_err(..)` gate is not that claim: it answers a
+# kernel bug with an error return where the operators used to panic).
+# Any other door carries `// tier1: survives — WHY` at its `fn`, WHY
+# being why tier 1 survives it; if it does not, that is a finding, not a
+# marker. THE REDS: a door that opens a scope and closes nothing (it
+# silences D1's tier-1 postcondition for every operator run on that body
+# afterwards, and nothing at runtime says so); a non-sweeping close with
+# no whole-body debug assertion; a door that does none of these and
+# carries no tier1 marker; a tier1 marker on a door that asserts or
+# scopes, or on no door (stale). And two pins against over-stripping:
+# `mev` must still read as asserting, and `merge_coplanar_faces_staged`
+# (the scope the merge doors compose, one call below the walk) as
+# opening and closing one with `close_gated`. A scope opened through
+# the RAII guard cannot be left open at all; what this adds is the
+# guardless pair, lexically, for the doors the walk sees (two opens
+# against one close, or a close on one path only, read as closed).
+#
 # WHAT IT DOES NOT CHECK: that a marker is TRUE. A drop reached through
 # a delegate, and an Euler operator's site mint, are invisible to a
 # source read, so every marker is taken at its word, with the marker in
@@ -55,12 +84,13 @@ DOORS_MEASURED=77
 gate() {
   gate_require_crate_sources
   local sites=$GATE_VIEW_FILE.door-sites lines=$GATE_VIEW_FILE.door-lines files=$GATE_VIEW_FILE.door-files
+  local tier1=$GATE_VIEW_FILE.tier1-sites
   local report status=0
-  report=$(python3 -I - "$HERE" "$PWD" "$sites" "$lines" "$files" "$DOORS_MEASURED" <<'PY'
+  report=$(python3 -I - "$HERE" "$PWD" "$sites" "$lines" "$files" "$DOORS_MEASURED" "$tier1" <<'PY'
 import glob, os, re, sys
 sys.path.insert(0, sys.argv[1])
 import mutation_doors, rust_strip
-root, sites_path, lines_path, files_path, measured = sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], int(sys.argv[6])
+root, sites_path, lines_path, files_path, measured, tier1_path = sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], int(sys.argv[6]), sys.argv[7]
 try:
     doors = mutation_doors.doors(root)
 except mutation_doors.Refused as e:
@@ -90,6 +120,34 @@ entering = {name for name, _ in ring}
 for name in ("mfkrh", "mfkrh_minting", "mfkrh_plug"):
     if name not in entering:
         print(f"PIN `{name}` no longer reads as entering the ring promotion")
+# The tier-1 postcondition, per door.
+def line_text(rel, line):
+    return open(os.path.join(root, rel), encoding="utf-8").read().split("\n")[line - 1].replace(chr(9), " ")
+asserting = []
+with open(tier1_path, "w", encoding="utf-8") as fh:
+    for rel, line, name, reached in doors:
+        r = set(reached)
+        if not ({"begin_surgery", "enter_surgery"} & r):
+            if "assert_euler_postcondition" in r:
+                asserting.append(name)
+            else:
+                fh.write(f"{rel}\t{line}\t{name}\t1\t{name}\t{line_text(rel, line)}\n")
+        elif {"sweep_and_close", "close_gated", "leave_surgery_and_sweep"} & r:
+            pass
+        elif {"close_already_checked", "leave_surgery"} & r:
+            if not ("debug_assert" in r and {"validate_closed", "validate_geometric", "validate"} & r):
+                print(f"UNBACKED {rel}::{name}")
+        else:
+            print(f"LEFTOPEN {rel}::{name}")
+if "mev" not in asserting:
+    print("PIN `mev` no longer reads as declaring the tier-1 postcondition")
+merge = os.path.join(root, "crates/topo/src/merge_faces.rs")
+staged = []
+if os.path.exists(merge):
+    code = rust_strip.blank(open(merge, encoding="utf-8").read())
+    staged = [f for f in mutation_doors.fns(code, merge) if f["name"] == "merge_coplanar_faces_staged"]
+if not any(mutation_doors.names(f["own"], "begin_surgery") and mutation_doors.names(f["own"], "close_gated") for f in staged):
+    print("PIN `merge_coplanar_faces_staged` no longer reads as opening and closing a surgery scope")
 seen = {(rel, line) for rel, line, _, _ in doors}
 rows = [(rel, line, name, " ".join(reached)) for rel, line, name, reached in doors]
 for name, line in ring:
@@ -153,18 +211,51 @@ PY
     gate_error "a pcurve-posture marker covers no mutation door (above): the door was renamed, deleted or made private; remove the marker with it"
     failed=1
   fi
+  status=0
+  marked=$(python3 -I "$MARKERS" tier1 "$tier1" "$lines" "$files") || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
+  verdicts=$(printf '%s\n' "$marked" | awk -F'\t' '
+    /^STALE / { print "T1STALE " substr($0, 7); next }
+    /^MALFORMED / { print "T1CLASS " substr($0, 11) " (not // tier1: survives — WHY)"; next }
+    # path, the door, FILE:LINE, CLASS, REASON
+    NF >= 4 {
+      if ($4 == "-") print "T1UNMARKED " $3 " (" $2 ")"
+      else if ($4 != "survives") print "T1CLASS " $3 ": `" $4 "` is not survives"
+      else if ($5 ~ /^[ \t]*$/) print "T1CLASS " $3 ": survives with no reason"
+    }' | sort -u)
+  if grep -q '^LEFTOPEN ' <<<"$report"; then
+    grep '^LEFTOPEN ' <<<"$report"
+    gate_error "public mutation path(s) that open a surgery scope and never close it (above). Every operator run on that body afterwards skips D1's tier-1 postcondition and nothing at runtime says so. Close it: Surgery::sweep_and_close / Body::leave_surgery_and_sweep is the door's postcondition (Surgery::close_gated with the door's tier-2 gate in one walk), close_already_checked / leave_surgery the spelling for a door that debug-asserts a stronger tier itself"
+    failed=1
+  fi
+  if grep -q '^UNBACKED ' <<<"$report"; then
+    grep '^UNBACKED ' <<<"$report"
+    gate_error "public mutation path(s) that close a surgery scope WITHOUT the sweep and carry no whole-body debug assertion of their own (above). That close claims the door asserts tier 1 or stronger itself; a typed validate_closed(...).map_err(...) gate is not that claim. Use the sweeping close"
+    failed=1
+  fi
+  if grep -q '^T1UNMARKED ' <<<"$verdicts"; then
+    grep '^T1UNMARKED ' <<<"$verdicts"
+    gate_error "public mutation path(s) that neither declare the tier-1 debug postcondition nor open a surgery scope nor say why tier 1 survives them (above). Call assert_euler_postcondition at the end of the door, open a surgery scope and close it with the sweep, or write '// tier1: survives — WHY' above the fn — and if the reason is that it does not survive, that is a finding, not a marker"
+    failed=1
+  fi
+  if grep -qE '^T1(CLASS|STALE) ' <<<"$verdicts"; then
+    grep -E '^T1(CLASS|STALE) ' <<<"$verdicts"
+    gate_error "a tier1 marker that is not 'survives — WHY', or that covers no door needing one (above): a door that asserts tier 1 or scopes its surgery carries none, so remove it"
+    failed=1
+  fi
   if grep -qE '^(PIN|FLOOR) ' <<<"$report"; then
     grep -E '^(PIN|FLOOR) ' <<<"$report"
     gate_error "the door walk lost what it must see (above): either the door changed (move the pin, or re-measure DOORS_MEASURED for deleted doors) or the source read lost the call"
     failed=1
   fi
   [ "$failed" = 0 ] || exit 1
-  gate_ok "every public mutation door into a Body declares its pcurve posture at its site ($(sed -n 's/^TOTAL //p' <<<"$report") in all)"
+  gate_ok "every public mutation door into a Body declares its pcurve posture at its site and keeps tier 1 or says why it survives ($(sed -n 's/^TOTAL //p' <<<"$report") in all)"
 }
 
 # A topo/src the walk will read: a lib.rs, twenty files, and a
 # construction tier of forty-one methods. Four marked doors stand in for
-# the pinned minters, and three ring doors in euler_kill.rs.
+# the pinned minters, three ring doors in euler_kill.rs, `mev`, and the
+# staged merge the tier-1 pin reads.
 gate_plant_clean() {
   local t=$1 i src=$1/crates/topo/src
   mkdir -p "$src"
@@ -178,28 +269,55 @@ gate_plant_clean() {
   } > "$src/construction.rs"
   {
     for n in mint_pcurves mint_pcurves_of cyl_wall_sheet set_sheet_sense; do
-      printf '// pcurve-posture: Maintains — the pass, or a builder over it\npub fn %s(b: &mut Body<f64>) {\n    mint_pcurves(b);\n}\n\n' "$n"
+      printf '// pcurve-posture: Maintains — the pass, or a builder over it\n// tier1: survives — a fixture\npub fn %s(b: &mut Body<f64>) {\n    mint_pcurves(b);\n}\n\n' "$n"
     done
   } > "$src/mints.rs"
   {
     printf 'impl Body<f64> {\n'
     for n in mfkrh mfkrh_minting mfkrh_plug; do
-      printf '    // pcurve-posture: Transfers — a ring promoted\n    pub(crate) fn %s(&mut self) {\n        self.mfkrh_with();\n    }\n\n' "$n"
+      printf '    // pcurve-posture: Transfers — a ring promoted\n    pub(crate) fn %s(&mut self) {\n        self.mfkrh_with();\n        self.assert_euler_postcondition();\n    }\n\n' "$n"
     done
     printf '    fn mfkrh_piece_with(&mut self) {\n        self.mfkrh_with();\n    }\n}\n'
   } > "$src/euler_kill.rs"
+  printf 'impl Body<f64> {\n    // pcurve-posture: Neither — a primitive\n    pub fn mev(&mut self) {\n        self.assert_euler_postcondition();\n    }\n}\n' > "$src/euler.rs"
+  printf 'fn merge_coplanar_faces_staged(b: &mut Body<f64>) {\n    let s = b.begin_surgery();\n    s.close_gated();\n}\n' > "$src/merge_faces.rs"
 }
 
 plant_unmarked() {
-  printf 'impl Body<f64> {\n    pub fn arrived(&mut self) {}\n}\n' >> "$1/crates/topo/src/f1.rs"
+  printf 'impl Body<f64> {\n    // tier1: survives — a primitive\n    pub fn arrived(&mut self) {}\n}\n' >> "$1/crates/topo/src/f1.rs"
 }
 
 plant_marked() {
-  printf 'impl Body<f64> {\n    /// Docs.\n    #[must_use]\n    // pcurve-posture: Neither — a primitive\n    pub fn arrived(&mut self) -> u8 {\n        0\n    }\n}\n' >> "$1/crates/topo/src/f1.rs"
+  printf 'impl Body<f64> {\n    /// Docs.\n    #[must_use]\n    // pcurve-posture: Neither — a primitive\n    // tier1: survives — writes nothing tier 1 reads\n    pub fn arrived(&mut self) -> u8 {\n        0\n    }\n}\n' >> "$1/crates/topo/src/f1.rs"
 }
 
 plant_bad_class() {
-  printf 'impl Body<f64> {\n    // pcurve-posture: Keeps — no such posture\n    pub fn arrived(&mut self) {}\n}\n' >> "$1/crates/topo/src/f1.rs"
+  printf 'impl Body<f64> {\n    // pcurve-posture: Keeps — no such posture\n    pub fn arrived(&mut self) {\n        self.assert_euler_postcondition();\n    }\n}\n' >> "$1/crates/topo/src/f1.rs"
+}
+
+plant_tier1_unmarked() {
+  printf 'impl Body<f64> {\n    // pcurve-posture: Neither — a primitive\n    pub fn arrived(&mut self) {}\n}\n' >> "$1/crates/topo/src/f1.rs"
+}
+
+plant_tier1_on_asserting() {
+  printf 'impl Body<f64> {\n    // pcurve-posture: Neither — a primitive\n    // tier1: survives — but it asserts\n    pub fn arrived(&mut self) {\n        self.assert_euler_postcondition();\n    }\n}\n' >> "$1/crates/topo/src/f1.rs"
+}
+
+plant_left_open() {
+  printf 'impl Body<f64> {\n    // pcurve-posture: Neither — a primitive\n    pub fn arrived(&mut self) {\n        self.begin_surgery();\n    }\n}\n' >> "$1/crates/topo/src/f1.rs"
+}
+
+plant_unbacked() {
+  printf 'impl Body<f64> {\n    // pcurve-posture: Neither — a primitive\n    pub fn arrived(&mut self) {\n        self.begin_surgery();\n        validate_closed(self).map_err(e)?;\n        self.leave_surgery();\n    }\n}\n' >> "$1/crates/topo/src/f1.rs"
+}
+
+plant_scoped_doors() {
+  printf 'impl Body<f64> {\n    // pcurve-posture: Neither — a primitive\n    pub fn swept(&mut self) {\n        let s = self.begin_surgery();\n        s.sweep_and_close();\n    }\n    // pcurve-posture: Neither — a primitive\n    pub fn backed(&mut self) {\n        self.begin_surgery();\n        debug_assert!(validate_closed(self).is_ok());\n        self.leave_surgery();\n    }\n}\n' >> "$1/crates/topo/src/f1.rs"
+}
+
+plant_mev_lost() {
+  sed -i 's/        self.assert_euler_postcondition();//' "$1/crates/topo/src/euler.rs"
+  sed -i 's|    pub fn mev|    // tier1: survives — no longer asserts\n    pub fn mev|' "$1/crates/topo/src/euler.rs"
 }
 
 plant_stale() {
@@ -230,8 +348,8 @@ plant_not_doors() {
 plant_nothing() { :; }
 
 gate_selftest() {
-  # The clean tree holds seven doors, not the real tree's count.
-  GATE_SELFTEST_ARGS=(--doors-measured 7)
+  # The clean tree holds eight doors, not the real tree's count.
+  GATE_SELFTEST_ARGS=(--doors-measured 8)
   gate_selftest_clean
   gate_selftest_case "declare no pcurve posture" plant_unmarked
   gate_selftest_case "declare no pcurve posture" plant_unmarked_ring_door
@@ -239,12 +357,18 @@ gate_selftest() {
   gate_selftest_case "covers no mutation door" plant_stale
   gate_selftest_case "calls the minting pass but whose marker says otherwise" plant_minting_mislabelled
   gate_selftest_case "no longer reads as calling the minting pass" plant_pin_lost
+  gate_selftest_case "nor say why tier 1 survives them" plant_tier1_unmarked
+  gate_selftest_case "covers no door needing one" plant_tier1_on_asserting
+  gate_selftest_case "open a surgery scope and never close it" plant_left_open
+  gate_selftest_case "WITHOUT the sweep" plant_unbacked
+  gate_selftest_case "mev\` no longer reads as declaring" plant_mev_lost
+  gate_selftest_passes "a swept door and a door closing under its own debug assertion" plant_scoped_doors
   gate_selftest_passes "a marked door below its doc and attributes" plant_marked
-  GATE_SELFTEST_ARGS=(--doors-measured 10)
-  gate_selftest_case "the walk found 7 door(s) against 10 measured" plant_nothing
-  GATE_SELFTEST_ARGS=(--doors-measured 7)
+  GATE_SELFTEST_ARGS=(--doors-measured 11)
+  gate_selftest_case "the walk found 8 door(s) against 11 measured" plant_nothing
+  GATE_SELFTEST_ARGS=(--doors-measured 8)
   gate_selftest_passes "a private fn, a fn-local pub fn, a reader and a comment" plant_not_doors
-  printf '%s selftest OK: passes a clean tree of marked doors (minters and ring doors), a marked door below its attributes, and non-doors (private, fn-local, &self, prose); fires on an unmarked door, an unmarked ring door, a class that is no posture, a stale marker, a minting door marked otherwise, a pinned minter that stops reading as minting, and a walk below its floor\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean tree of marked doors (minters and ring doors), a marked door below its attributes, and non-doors (private, fn-local, &self, prose); fires on an unmarked door, an unmarked ring door, a class that is no posture, a stale marker, a minting door marked otherwise, a pinned minter that stops reading as minting, a walk below its floor, a door neither asserting nor scoped nor marked tier1, a tier1 marker on an asserting door, a scope left open, a non-sweeping close with no debug assertion, and mev no longer asserting\n' "$(gate_name)"
 }
 
 # `--doors-measured N` is this gate's own flag (the self-test's tree is

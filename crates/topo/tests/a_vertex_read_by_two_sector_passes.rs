@@ -2078,7 +2078,11 @@ fn a_cut_by_a_resting_tools_material_cites_the_tools_faces() {
             .faces()
             .filter(|&(f, _)| {
                 let p = readback::face_pose(&tool, f).expect("a planar face");
-                let normal_z = if p.sense { p.axis.z } else { -p.axis.z };
+                let normal_z = if p.sense.same_sense() {
+                    p.axis.z
+                } else {
+                    -p.axis.z
+                };
                 (p.origin.z - 1.0).abs() < 1e-12 && (normal_z > 0.5) == up && normal_z.abs() > 0.5
             })
             .map(|(f, _)| f)

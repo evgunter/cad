@@ -298,6 +298,8 @@ impl<T: Real> Body<T> {
     /// The door [`Construct::set_null_face_pair`](crate::construction::Construct::set_null_face_pair) forwards to;
     /// documented there.
     // pcurve-posture: Neither — null-face annotation
+    // tier1: survives — writes fields tier 1 does not constrain: null-face annotation; tier 2 bans
+    // it at rest, tier 1 does not see it
     pub(crate) fn set_null_face_pair(
         &mut self,
         face: FaceKey,
@@ -324,6 +326,7 @@ impl<T: Real> Body<T> {
     /// The door [`Construct::clear_null_face_pair`](crate::construction::Construct::clear_null_face_pair) forwards to;
     /// documented there.
     // pcurve-posture: Neither — removes that annotation
+    // tier1: survives — writes fields tier 1 does not constrain: removes that annotation
     pub(crate) fn clear_null_face_pair(&mut self, face: FaceKey) -> Option<NullFacePair> {
         self.null_faces.remove(face)
     }
@@ -665,10 +668,10 @@ mod tests {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
         let p = |x: f64| geom_core::Point3::new(x, 0.0, 0.0);
-        let seg = body.mvfs(p(0.0), true).unwrap();
+        let seg = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let site = MevSite::Lone { r#loop: seg.r#loop };
         body.mev_line(site, p(1.0), tol).unwrap();
-        let lone = body.mvfs(p(5.0), true).unwrap();
+        let lone = body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
         body.null_faces.insert(
             seg.face,
             NullFacePair::Split {
@@ -726,7 +729,7 @@ mod tests {
     #[test]
     fn mfkrh_drops_the_record_naming_the_ring_it_promotes() {
         let (mut body, face, ring) = marked_holed_box();
-        body.mfkrh_plug(ring, true).unwrap();
+        body.mfkrh_plug(ring, geom_brep::FaceSense::ALONG).unwrap();
         assert_eq!(body.null_face_pair(face), None, "mfkrh drops the record");
         assert_eq!(validate(&body), Ok(()), "mfkrh");
     }
@@ -780,7 +783,7 @@ mod tests {
         assert_eq!(body.null_face_pair(face), Some(&pair), "mekr keeps");
         assert_eq!(validate(&body), Ok(()), "mekr");
         let mut body = marked.clone();
-        body.mfkrh_plug(tip, true).unwrap();
+        body.mfkrh_plug(tip, geom_brep::FaceSense::ALONG).unwrap();
         assert_eq!(body.null_face_pair(face), Some(&pair), "mfkrh keeps");
         assert_eq!(validate(&body), Ok(()), "mfkrh");
         let mut body = marked;

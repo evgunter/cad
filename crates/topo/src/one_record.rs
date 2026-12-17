@@ -108,7 +108,7 @@ impl OneRecord {
 /// turns its material side to its chart's normal: they face one way
 /// where the materials agree and the senses do, or where neither does.
 /// The one spelling every act's token takes. Reads no value.
-pub(crate) fn charts_agree(materials_agree: bool, [a, b]: [bool; 2]) -> bool {
+pub(crate) fn charts_agree(materials_agree: bool, [a, b]: [geom_brep::FaceSense; 2]) -> bool {
     materials_agree == (a == b)
 }
 
@@ -310,7 +310,7 @@ impl core::fmt::Display for ClassUnheld {
         write!(
             f,
             "faces the act would leave on one record (each link read one carrier, or a \
-             record declared it one) are no one record: {claim}: {cell} {against}, read against the record of face {kept:?}: {blame}. {}",
+             record declared it one) are no one record: {claim}: {cell} {against}, read against the record of face {kept}: {blame}. {}",
             geom_core::lever_recourse(lever, None)
         )
     }
@@ -1146,6 +1146,10 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     // pcurve-posture: Transfers — `set_face_surfaces_describing`'s move of a smooth join's moved
     // faces onto the kept record (`one_record`), on its terms: the moved faces' rows are dropped
     // where the two charts differ, for the caller's re-mint
+    // tier1: survives — a setter declaring the tier-1 postcondition: reads its verdict's edge and
+    // two faces' keys and writes only through `one_record`, whose re-chart
+    // (`set_face_surfaces_certifying`, `set_face_surfaces_describing`'s body) declares the tier-1
+    // postcondition
     pub fn one_record_across(
         &mut self,
         verdict: SmoothAcross,
@@ -1192,7 +1196,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                 Wearer {
                     record: record.surface,
                     face: f,
-                    facing: record.sense,
+                    facing: record.sense.same_sense(),
                     moves: moved_closure(self, &[f]),
                 }
             })
@@ -1307,7 +1311,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                 None => class.push(Wearer {
                     record: record.surface,
                     face: f,
-                    facing: record.sense,
+                    facing: record.sense.same_sense(),
                     moves: moved_closure(self, &on),
                 }),
             }

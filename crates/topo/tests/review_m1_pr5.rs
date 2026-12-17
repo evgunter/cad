@@ -57,7 +57,9 @@ fn pillow() -> (
     topo::construction::MevCreated,
 ) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(pt(0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(pt(0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -112,7 +114,8 @@ fn grow_and_promote_detached_digon(
         Tol::witness(),
     )
     .unwrap();
-    body.mfkrh_plug(kill.ring, true).unwrap()
+    body.mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+        .unwrap()
 }
 
 // ----------------------------------------------------------------------
@@ -232,7 +235,9 @@ fn nested_detachment_detached_component_with_genus() {
 fn two_solids_validate_independently() {
     let mut body = Body::<f64>::new();
     for i in 0..2 {
-        let seed = body.mvfs(pt(10.0 * f64::from(i), 0.0), true).unwrap();
+        let seed = body
+            .mvfs(pt(10.0 * f64::from(i), 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -263,7 +268,9 @@ fn two_solids_validate_independently() {
 fn per_shell_disconnection_is_attributed_to_the_right_shell() {
     let mut body = Body::<f64>::new();
     // Solid 1: clean pillow.
-    let seed1 = body.mvfs(pt(0.0, 0.0), true).unwrap();
+    let seed1 = body
+        .mvfs(pt(0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg1 = body
         .mev_line(
             MevSite::Lone {
@@ -282,7 +289,9 @@ fn per_shell_disconnection_is_attributed_to_the_right_shell() {
     )
     .unwrap();
     // Solid 2: pillow + promoted detached digon.
-    let seed2 = body.mvfs(pt(10.0, 0.0), true).unwrap();
+    let seed2 = body
+        .mvfs(pt(10.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg2 = body
         .mev_line(
             MevSite::Lone {
@@ -319,7 +328,9 @@ fn per_shell_disconnection_is_attributed_to_the_right_shell() {
 #[test]
 fn empty_outer_with_cycle_ring_is_tier1_legal() {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(pt(0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(pt(0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -508,7 +519,7 @@ fn demotion_attack_battery_no_debug_panic() {
     assert!(r.is_err(), "{r:?}");
 
     // mfkrh on an OUTER loop.
-    let r = body.mfkrh_plug(cube_outer, true);
+    let r = body.mfkrh_plug(cube_outer, geom_brep::FaceSense::ALONG);
     assert!(r.is_err(), "outer is not a ring: {r:?}");
 
     // kev on a self-mated... on a pillow edge (distinct ends required).
@@ -649,7 +660,7 @@ fn assert_tier1_after_all_public_mutations(label: &str, body: &Body<f64>, depth:
     // mfkrh sweep.
     for &lp in &loops {
         let mut clone = body.clone();
-        if clone.mfkrh_plug(lp, true).is_ok() {
+        if clone.mfkrh_plug(lp, geom_brep::FaceSense::ALONG).is_ok() {
             assert_eq!(
                 validate(&clone),
                 Ok(()),
@@ -802,7 +813,7 @@ fn promoted_empty_ring_still_has_an_empty_loop() {
         .unwrap();
     let kill = body.kemr(strut.he_plus, strut.he_minus).unwrap();
     // mfkrh on the EMPTY ring (if accepted).
-    let promoted = body.mfkrh_plug(kill.ring, true);
+    let promoted = body.mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG);
     match promoted {
         Ok(_) => {
             assert_eq!(validate(&body), Ok(()), "tier 1 accepts it");
@@ -830,7 +841,9 @@ fn promoted_empty_ring_still_has_an_empty_loop() {
 #[test]
 fn exhaustive_mutator_sweep_empty_outer_family() {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(pt(0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(pt(0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -853,7 +866,10 @@ fn exhaustive_mutator_sweep_empty_outer_family() {
 
     // Direct chain: promote the cycle ring.
     let mut chained = body.clone();
-    if chained.mfkrh_plug(kill.ring, true).is_ok() {
+    if chained
+        .mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+        .is_ok()
+    {
         assert_eq!(validate(&chained), Ok(()), "promoted strut-cycle face");
         let errs = validate_closed(&chained).unwrap_err();
         assert!(
@@ -876,7 +892,7 @@ fn exhaustive_mutator_sweep_empty_outer_family() {
             }
         }
         let mut clone = body.clone();
-        if clone.mfkrh_plug(lp, true).is_ok() {
+        if clone.mfkrh_plug(lp, geom_brep::FaceSense::ALONG).is_ok() {
             assert_eq!(validate(&clone), Ok(()), "mfkrh({lp:?})");
         }
     }

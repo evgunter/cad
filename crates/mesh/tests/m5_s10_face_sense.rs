@@ -74,8 +74,10 @@ fn tessellation_follows_the_band_sense() {
         .body
         .clone();
     assert!(
-        cavity.faces().any(|(fk, f)| !f.sense
-            && matches!(cavity.face_surface(fk), Ok(geom::Surface::Sphere { .. }))),
+        cavity
+            .faces()
+            .any(|(fk, f)| f.sense == geom_brep::FaceSense::AGAINST
+                && matches!(cavity.face_surface(fk), Ok(geom::Surface::Sphere { .. }))),
         "the cavity's bands face inward"
     );
     for d in [0.1, 0.01] {

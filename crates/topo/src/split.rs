@@ -118,6 +118,8 @@ impl<T: Decide> Body<T> {
     // pcurve-posture: Transfers — restricts each parent half-edge's row to the two children's
     // sub-intervals and re-certifies both before it mutates (`split_cache`), so no row it could
     // have staled survives; a `Fitted`/`General` row is the one lane it leaves as found
+    // tier1: survives — sugar over an asserting operator: calls `split_edge_landing` with the
+    // carrier's own point — same body, same assertion
     pub(crate) fn split_edge(
         &mut self,
         edge: EdgeKey,
@@ -617,7 +619,9 @@ mod tests {
     #[test]
     fn split_arc_edge() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::Scaffold(MappedCurve::whole(
                 MappedSource::PlacedSegment {
@@ -689,7 +693,9 @@ mod tests {
     #[test]
     fn split_self_loop_edge() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {

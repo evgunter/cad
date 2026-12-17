@@ -84,7 +84,7 @@
 //! let mut body = Body::<f64>::new();
 //!
 //! // The seed: solid + shell + one face holding lone vertex A.
-//! let seed = body.mvfs(pt(0.0, 0.0, 0.0), true)?;
+//! let seed = body.mvfs(pt(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)?;
 //! // The bottom rim A → B → C → D, grown by three mev …
 //! let e_ab = body.mev_line(MevSite::Lone { r#loop: seed.r#loop }, pt(1.0, 0.0, 0.0), tol)?;
 //! let strut = |he| MevSite::Fan { he1: he, he2: he };
@@ -476,7 +476,7 @@ pub mod test_support {
             crate::one_record::Wearer {
                 record: face.surface,
                 face: f,
-                facing: face.sense,
+                facing: face.sense.same_sense(),
                 moves: crate::one_record::moved_closure(body, &[f]),
             }
         };
@@ -721,6 +721,28 @@ pub mod test_support {
         crate::census_interference_solids(body, e).is_some()
     }
 
+    /// **The face a finding of tier 3's check 9 names**, `None` for a
+    /// finding of any other check: the one list of check 9's words the
+    /// rows that collect them filter by, so a new word reaches all of
+    /// them.
+    #[must_use]
+    pub fn check_9_face(e: &crate::ValidationError) -> Option<crate::FaceKey> {
+        use crate::ValidationError as V;
+        match e {
+            V::RingMeetsOuter { face, .. }
+            | V::RingContactEscalated { face, .. }
+            | V::RingOutsideOuter { face, .. }
+            | V::RingNestingUndecided { face, .. }
+            | V::RingMeetsRing { face, .. }
+            | V::RingPairContactEscalated { face, .. }
+            | V::RingInsideRing { face, .. }
+            | V::RingPairNestingUndecided { face, .. }
+            | V::PinchCornerCrossed { face, .. }
+            | V::PinchCornerEscalated { face, .. } => Some(*face),
+            _ => None,
+        }
+    }
+
     /// **The census's verdicts on where two solids sit**: each decided
     /// overlap ([`is_decided_overlap`]) and each
     /// [`crate::ValidationError::CensusUndecidable`] naming two solids.
@@ -801,6 +823,9 @@ pub mod test_support {
     /// tiers do not read. Each shell's face count, in arena order.
     // pcurve-posture: Neither — a test-support door that rotates each shell's stored face list; no
     // face, loop or carrier moves, so every row stands as found
+    // tier1: survives — a datum write that moves no cell: a test-support door that rotates each
+    // shell's stored face list; tier 1 reads a shell's faces as a set with back-pointers, which a
+    // rotation keeps
     pub fn rotate_shell_faces<T: Real>(body: &mut Body<T>, k: usize) -> Vec<usize> {
         body.shells
             .iter_mut()
@@ -908,6 +933,9 @@ pub mod test_support {
     #[allow(clippy::panic)]
     // pcurve-posture: Neither — a test-support door that overwrites one surface datum and leaves
     // every row as found; a row the new datum stales is the tier-3 pass's to report
+    // tier1: survives — a datum write that moves no cell: a test-support door that overwrites one
+    // surface datum in place; no vertex, edge, loop, face or shell is touched, so tier 1 holds as
+    // it found it
     pub fn restate_surface<T: Real>(
         body: &mut Body<T>,
         key: crate::SurfaceKey,
@@ -984,6 +1012,9 @@ pub mod test_support {
     /// As [`Body::merge_coplanar_faces`].
     // pcurve-posture: Transfers — test support: calls `merge_coplanar_faces_unjoined`, which drops
     // the merged faces' rows, as `merge_coplanar_faces` does
+    // tier1: survives — a pipeline of asserting operators: test support: calls
+    // `merge_coplanar_faces_unjoined`, which runs `merge_coplanar_faces_staged` and asserts tier 1
+    // through its surgery scope
     pub fn merge_unjoined<T: crate::AtRestPolicy>(
         body: &mut Body<T>,
         tol: geom_core::Tol,
@@ -1680,6 +1711,8 @@ pub use pcurves::{LoopWinding, PcurveMintError, SiteRowRefusal, loop_windings, p
 #[cfg(any(test, feature = "test-support"))]
 // pcurve-posture: Maintains — IS the pass: clears the map, then re-mints every row of the body it
 // is given
+// tier1: survives — writes fields tier 1 does not constrain: pcurve caches only; no topology
+// touched
 pub fn mint_pcurves<T: AtRestPolicy>(
     body: &mut Body<T>,
     tol: geom_core::Tol,
@@ -1699,6 +1732,8 @@ pub fn mint_pcurves<T: AtRestPolicy>(
 // HALF-EDGE: the two simultaneous offset doors kill none, and `join_edges_within` drops its dead
 // half-edges' rows first; it cannot discharge the whole-body claim by itself, and its own docs
 // carry why
+// tier1: survives — writes fields tier 1 does not constrain: pcurve caches of a face subset only;
+// no topology touched
 pub fn mint_pcurves_of<T: AtRestPolicy>(
     body: &mut Body<T>,
     faces: &[FaceKey],
