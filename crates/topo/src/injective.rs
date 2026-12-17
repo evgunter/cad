@@ -19329,14 +19329,196 @@ fn departure(
                 .is_some_and(Vec::is_empty)
         })
     };
-    match near.vertices.iter().find(|v| tied(v)) {
-        Some(&v) => Outcome::Refuse(EngineRefusal::Uncertified {
+    if let Some(&v) = near.vertices.iter().find(|v| tied(v)) {
+        return Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
             b: y.face,
             shared: SharedCell::Vertex(v),
             arm: CertificateArm::SecondOrder,
+        });
+    }
+    match two.then(|| opens_within_band(x, y, near, band)).flatten() {
+        Some((vertex, edge)) => Outcome::Refuse(EngineRefusal::OpensWithinBand {
+            a: x.face,
+            b: y.face,
+            vertex,
+            edge,
         }),
         None => got,
+    }
+}
+
+/// **A corner that opens within the band at the pair's lever**
+/// ([`EngineRefusal::OpensWithinBand`]): at a vertex `V` both cells hold,
+/// two plane faces `P` and `Q` each with two line edges there, `E` shared
+/// by both and near, `a` the other of `P`'s and `e` the other of `Q`'s,
+/// unshared. `Q`'s corner is decided convex and obtuse, `P`'s reflex or
+/// obtuse, neither on one stored line with `E`, and `e` decided off `P`'s
+/// plane, so `Q`'s sector near `V` lies to one side of `P`'s plane and no
+/// crossing begins at `V`. The chord `|ê − â|` between the two edges'
+/// unit directions, levered at the least run of both faces across the
+/// shared edges at `V`, is decided within the band. The edge named is
+/// `e`.
+///
+/// **Why no first-order separator parts them in a cell pair holding `V`,
+/// at any depth.** Both pieces hold `V`, which is on every separator
+/// that reads them (a piece clear of the separator holds `V` off it, and
+/// the other then holds `V` on the same side). `Q`'s corner is not
+/// acute and not straight, so its reading holding `ê` is the cone
+/// `[e, ray]` or the corner at `V` spanned by `E` and `e`: its axis
+/// along `ê` is read, zero `V` or `E`, and its rate is at most `ê`'s sine
+/// off the separator. A reading of a corner other than `V` stays short of
+/// `V` or holds `V` with no zero. The same holds of `P`'s reading
+/// holding `â`. So the summed rates of that piece pair are at most
+/// `n̂·(ê − â) ≤ |ê − â|` for the separator's unit normal `n̂` at `V`, its
+/// Lipschitz ratio no more than one. Every cell pair holding `V` levers
+/// at the least run across its near shared edges, those at `V` among
+/// them, so at most at this lever: [`parts`] is not positive for that
+/// piece pair, and the pair, holding `V` at every depth, splits to the
+/// floor or the budget.
+fn opens_within_band(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+) -> Option<(VertexKey, EdgeKey)> {
+    near.vertices.iter().find_map(|&v| {
+        let at_v: Vec<EdgeKey> = near
+            .edges
+            .iter()
+            .filter_map(|&(i, _)| {
+                let r = x.boundary.edges.get(i)?;
+                r.ends.contains(&v).then_some(r.key)
+            })
+            .collect();
+        let lever = at_v
+            .iter()
+            .map(|&key| {
+                let run = |p: &Piece<'_>| p.boundary.facts.as_ref()?.edge_runs.get(&key).copied();
+                Some(run(x)?.min(run(y)?))
+            })
+            .collect::<Option<Vec<_>>>()?
+            .into_iter()
+            .reduce(Lever::min)?;
+        [(x, y), (y, x)]
+            .into_iter()
+            .find_map(|(p, q)| opening(p, q, v, &at_v, lever, band))
+    })
+}
+
+/// [`opens_within_band`] at `v`, `p`'s face the plane `e` leaves.
+fn opening(
+    p: &Piece<'_>,
+    q: &Piece<'_>,
+    v: VertexKey,
+    near_at_v: &[EdgeKey],
+    lever: Lever<Interval>,
+    band: Band,
+) -> Option<EdgeKey> {
+    let (cp, cq) = (PlaneCorner::of(p, v)?, PlaneCorner::of(q, v)?);
+    let shared = |c: &PlaneCorner, k: usize| {
+        let key = c.edges[k].0;
+        [&cp, &cq]
+            .iter()
+            .all(|o| o.edges.iter().any(|e| e.0 == key))
+    };
+    let side = |c: &PlaneCorner| -> Option<(usize, usize)> {
+        match (shared(c, 0), shared(c, 1)) {
+            (true, false) => Some((0, 1)),
+            (false, true) => Some((1, 0)),
+            _ => None,
+        }
+    };
+    let ((pe, pa), (qe, qo)) = (side(&cp)?, side(&cq)?);
+    if !near_at_v.contains(&cp.edges[pe].0) {
+        return None;
+    }
+    if one_stored_line(cp.rims[pe], cp.rims[pa]) || one_stored_line(cq.rims[qe], cq.rims[qo]) {
+        return None;
+    }
+    let (q_turn, q_dot) = cq.turn();
+    let (p_turn, p_dot) = cp.turn();
+    let q_open = q_turn == Some(Sign::Positive) && q_dot == Some(Sign::Negative);
+    let p_open = p_turn == Some(Sign::Negative)
+        || (p_turn == Some(Sign::Positive) && p_dot == Some(Sign::Negative));
+    let (a, e) = (cp.edges[pa].1, cq.edges[qo].1);
+    enclosure_sign_as(cp.n.dot(e), SELF_INTERSECTION_DEPARTURE_SIDE)?;
+    if !(q_open && p_open) {
+        return None;
+    }
+    let d = e - a;
+    let chord = d.dot(d).sqrt();
+    (decide(
+        SELF_INTERSECTION_DEPARTURE,
+        Margin::levered(chord, lever),
+        band,
+    ) == Ok(Sign::Zero))
+    .then_some(cq.edges[qo].0)
+}
+
+/// **A plane face's corner at a vertex its outer loop passes once**: the
+/// face's unit outward normal, and its two line edges' keys and unit
+/// directions away from the vertex, the edge the loop arrives on first.
+struct PlaneCorner<'r> {
+    n: Vec3<Interval>,
+    edges: [(EdgeKey, Vec3<Interval>); 2],
+    rims: [&'r Rim; 2],
+}
+
+impl<'r> PlaneCorner<'r> {
+    /// `None` where the face is no plane, the loop has no walk or passes
+    /// `v` other than once, an edge at `v` is no line, or a direction or
+    /// the normal has no length.
+    fn of(p: &Piece<'r>, v: VertexKey) -> Option<Self> {
+        if !matches!(p.surface, Surface::Plane { .. }) {
+            return None;
+        }
+        let b = p.boundary;
+        let order = b.outer.as_ref()?;
+        let head = |(i, plus): (usize, bool)| {
+            let r = b.edges.get(i)?;
+            Some(if plus { r.ends[1] } else { r.ends[0] })
+        };
+        let mut visits = (0..order.len()).filter(|&k| head(order[k]) == Some(v));
+        let k = visits.next()?;
+        if visits.next().is_some() {
+            return None;
+        }
+        let unit = |w: Vec3<Interval>| {
+            let l = w.dot(w).sqrt();
+            (l.lo() > 0.0).then(|| w * (at(1.0) / l))
+        };
+        let at_v = *b.vertices.get(&v)?;
+        let leg = |i: usize| -> Option<(EdgeKey, Vec3<Interval>, &'r Rim)> {
+            let r = b.edges.get(i)?;
+            if !matches!(r.arc, Some((Curve3::Line(_), _))) {
+                return None;
+            }
+            let far = if r.ends[0] == v { r.ends[1] } else { r.ends[0] };
+            Some((r.key, unit(*b.vertices.get(&far)? - at_v)?, r))
+        };
+        let (arrive, leave) = (leg(order[k].0)?, leg(order[(k + 1) % order.len()].0)?);
+        let jet = p
+            .surface
+            .point_jet(geom::mid_param(p.u.0, p.u.1), geom::mid_param(p.v.0, p.v.1));
+        let outward = crate::face_normal::chart_outward_normal(jet.du.cross(jet.dv), b.sense);
+        Some(Self {
+            n: unit(outward.vec())?,
+            edges: [(arrive.0, arrive.1), (leave.0, leave.1)],
+            rims: [arrive.2, leave.2],
+        })
+    }
+
+    /// The corner's turn about the outward normal, positive where it is
+    /// convex (the face lies left of its loop), and the sign of its two
+    /// directions' dot product, negative where it is obtuse: each read by
+    /// its enclosure's sign.
+    fn turn(&self) -> (Option<Sign>, Option<Sign>) {
+        let [(_, arrive), (_, leave)] = self.edges;
+        (
+            enclosure_sign_as(self.n.dot(leave.cross(arrive)), SELF_INTERSECTION_CORNER),
+            enclosure_sign_as(arrive.dot(leave), SELF_INTERSECTION_CORNER),
+        )
     }
 }
 

@@ -902,6 +902,11 @@ fn cavity_refusal_said(
             arm.name()
         )
         .into(),
+        R::OpensWithinBand { .. } => {
+            "two walls meet at a corner that opens within the ambiguity band at the \
+             certificate's lever"
+                .into()
+        }
         R::CollapsedChart { .. } => "a wall's chart collapses a side to a point".into(),
         R::TurnContradicted { .. } => {
             "two walls leave an edge they share the other way than the validity check read \
@@ -932,9 +937,10 @@ fn cavity_refusal_ending(
         | R::BracketBudget { .. }
         | R::Budget { .. }
         | R::WitnessUnverified { .. } => format!("Recourse: {WALL_OR_GEOMETRY}").into(),
-        R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
-            NOT_YET_ENDING.into()
-        }
+        R::Unsupported { .. }
+        | R::Uncertified { .. }
+        | R::OpensWithinBand { .. }
+        | R::CollapsedChart { .. } => NOT_YET_ENDING.into(),
         // The cavity asks the strict question, which has no upper bound
         // to prove, so a pointwise-only proof is the engine's defect.
         R::PoisonEnclosure { .. }
