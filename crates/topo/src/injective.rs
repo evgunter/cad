@@ -19402,12 +19402,12 @@ fn opens_within_band(
             .reduce(Lever::min)?;
         [(x, y), (y, x)]
             .into_iter()
-            .find_map(|(p, q)| opening(p, q, v, &at_v, lever, band))
+            .find_map(|(p, q)| opens_at_vertex(p, q, v, &at_v, lever, band))
     })
 }
 
 /// [`opens_within_band`] at `v`, `p`'s face the plane `e` leaves.
-fn opening(
+fn opens_at_vertex(
     p: &Piece<'_>,
     q: &Piece<'_>,
     v: VertexKey,
