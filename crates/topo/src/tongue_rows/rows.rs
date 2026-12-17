@@ -725,6 +725,7 @@ fn a_face_through_its_neighbours_inside_is_told_it_crosses() {
 #[test]
 fn trace_the_control_tongue() {
     use crate::injective::needle_trace;
+    use geom_core::Bounds as _;
     let built = the_tongue(5.0 * band(), 1e-2, 0.2, 1.5);
     let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the tongue");
     let band = Band::linear(tol()).unwrap();
@@ -734,6 +735,31 @@ fn trace_the_control_tongue() {
         .iter()
         .map(|(n, k)| (format!("{k:?}"), n.to_string()))
         .collect();
+    let (h, y0, w, xt) = (5.0 * band.escalate(), 1e-2, 0.2, 1.5);
+    let corners = [
+        ("S0", [0.0, 0.0, 0.0]),
+        ("S1", [1.0, 0.0, 0.0]),
+        ("Ga", [1.0 + (xt - 1.0) * (1.0 + w), y0 * (1.0 + w), 0.0]),
+        ("Tb", [xt, y0, h]),
+        ("Fa", [4.0, y0 * (1.0 + w), 0.0]),
+        ("Te", [4.0, y0, h]),
+        ("U1", [4.0, -1.0, 0.0]),
+        ("U0", [0.0, -1.0, 0.0]),
+        ("K0", [0.0, 1.0, h / y0]),
+        ("K1", [4.0, 1.0, h / y0]),
+    ];
+    let mut names = names;
+    for (k, p) in built.body.vertex_points() {
+        for (n, c) in corners {
+            let d = [(p.x, c[0]), (p.y, c[1]), (p.z, c[2])]
+                .iter()
+                .map(|(a, b)| (a.lo() - b).abs())
+                .fold(0.0, f64::max);
+            if d < 1e-12 {
+                names.push((format!("{k:?}"), n.to_string()));
+            }
+        }
+    }
     let rename = |mut s: String| {
         for (k, n) in &names {
             s = s.replace(k.as_str(), n.as_str());
@@ -796,6 +822,49 @@ fn trace_the_control_tongue() {
             }
         }
         println!("reads {reads}");
+        for l in log.iter().filter(|l| l.starts_with("GEOM")) {
+            println!("{}", rename(l.clone()));
+        }
+        // Blocks, READ to OUT, by what each cell is near.
+        let mut blocks: Vec<Vec<String>> = Vec::new();
+        for l in &log {
+            if l.starts_with("READ") {
+                blocks.push(Vec::new());
+            }
+            if let Some(b) = blocks.last_mut() {
+                b.push(l.clone());
+            }
+        }
+        let mut kinds: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+        let mut shown: BTreeMap<String, usize> = BTreeMap::new();
+        for b in &blocks {
+            let head = &b[0];
+            let parts: Vec<&str> = head.split(" | ").collect();
+            let key = format!(
+                "{} || {}",
+                parts.get(3).unwrap_or(&""),
+                parts.get(4).unwrap_or(&"")
+            );
+            let split = b.iter().any(|l| l.contains("OUT Split"));
+            let e = kinds.entry(rename(key.clone())).or_default();
+            e.0 += 1;
+            e.1 += usize::from(split);
+            let n = shown.entry(key).or_default();
+            if *n < 2 {
+                *n += 1;
+                println!("-- block");
+                for l in b {
+                    println!(
+                        "{}",
+                        rename(l.clone()).chars().take(400).collect::<String>()
+                    );
+                }
+            }
+        }
+        println!("-- by locals (reads, splits)");
+        for (k, (n, sp)) in &kinds {
+            println!("  {n:6} {sp:6}  {k}");
+        }
         for (k, n) in &hist {
             let k = rename(k.clone());
             println!("  {n:6}  {}", k.chars().take(160).collect::<String>());

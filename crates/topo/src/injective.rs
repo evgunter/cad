@@ -3389,6 +3389,7 @@ pub(crate) mod needle_trace {
         static LOG: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
     }
     pub(crate) fn start() {
+        SEEN.with(|s| s.borrow_mut().clear());
         LOG.with(|l| *l.borrow_mut() = Some(Vec::new()));
     }
     pub(crate) fn take() -> Vec<String> {
@@ -3403,6 +3404,20 @@ pub(crate) mod needle_trace {
                 v.push(s());
             }
         });
+    }
+    thread_local! {
+        static SEEN: RefCell<Vec<crate::FaceKey>> = const { RefCell::new(Vec::new()) };
+    }
+    pub(crate) fn first_time(f: crate::FaceKey) -> bool {
+        on() && SEEN.with(|s| {
+            let mut s = s.borrow_mut();
+            if s.contains(&f) {
+                false
+            } else {
+                s.push(f);
+                true
+            }
+        })
     }
     pub(crate) fn exit(line: u32) {
         note(|| format!("    exit at line {line}"));
@@ -7890,6 +7905,25 @@ fn present_plane<'a>(
         let d = p - origin;
         Point2::new(d.dot(u_ref), d.dot(v_ref))
     };
+    if needle_trace::first_time(piece.face) {
+        for (i, e) in b.edges.iter().enumerate() {
+            if let Some((carrier, (t0, t1))) = e.arc.as_ref() {
+                let (p, q) = (chart(carrier.eval(*t0)), chart(carrier.eval(*t1)));
+                let f = piece.face;
+                needle_trace::note(|| {
+                    format!(
+                        "GEOM {f:?} edge {i} {:?} ends {:?} chart ({:.10e}, {:.10e}) -> ({:.10e}, {:.10e})",
+                        e.key,
+                        e.ends,
+                        p.x.lo(),
+                        p.y.lo(),
+                        q.x.lo(),
+                        q.y.lo()
+                    )
+                });
+            }
+        }
+    }
     // An edge's chart points in the loop's order, each with its parameter.
     type End = (Point2<Interval>, Interval);
     let segment = |ei: usize| -> Result<(End, End), Unpresented> {
