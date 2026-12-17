@@ -841,3 +841,80 @@ fn a_face_through_its_neighbours_inside_is_told_it_crosses() {
         got.receipt
     );
 }
+
+/// REVIEW ROW (embedcorner/review-tongue-needle, measurement only): **two
+/// congruent pentagons hinged on an edge**, `E = c0–c1` (`c0` the origin,
+/// `c1 = (len, 0, 0)`), the top `B` turned `phi` about `E` over the
+/// bottom `A` and closed by four walls. `c` are the other three corners,
+/// counter-clockwise seen from above.
+fn the_hinge(phi: f64, len: f64, c: [[f64; 2]; 3]) -> Built {
+    let up = |p: [f64; 2]| [p[0], p[1] * phi.cos(), p[1] * phi.sin()];
+    let flat = |p: [f64; 2]| [p[0], p[1], 0.0];
+    polyhedron(
+        &[
+            ("c0", [0.0, 0.0, 0.0]),
+            ("c1", [len, 0.0, 0.0]),
+            ("c2", flat(c[0])),
+            ("c3", flat(c[1])),
+            ("c4", flat(c[2])),
+            ("d2", up(c[0])),
+            ("d3", up(c[1])),
+            ("d4", up(c[2])),
+        ],
+        &[
+            ("A", &["c0", "c4", "c3", "c2", "c1"]),
+            ("B", &["c0", "c1", "d2", "d3", "d4"]),
+            ("w1", &["c1", "c2", "d2"]),
+            ("w2", &["c2", "c3", "d3", "d2"]),
+            ("w3", &["c3", "c4", "d4", "d3"]),
+            ("w4", &["c4", "c0", "d4"]),
+        ],
+        AS_BUILT,
+    )
+}
+
+/// REVIEW ROW: **a thin wedge whose hinge ends at an obtuse corner is
+/// `Embedded`**. `A` and `B` open five bands of angle about a hinge one
+/// long and run two across it, so the wedge reads ten bands at its run;
+/// their far corners stand 2.2, 9.5 and 10 bands apart. At one end of
+/// the hinge both faces turn 175° onto edges five long, which part at a
+/// chord of `0.087·phi`: levered at the run across the hinge that reads
+/// 0.87 of a band. Read as built and with the obtuse end at the hinge's
+/// other end, the pair alone and every face.
+#[test]
+fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
+    let phi = 5.0 * band();
+    let lean = 5.0_f64.to_radians();
+    let c2 = [1.0 + 5.0 * lean.cos(), 5.0 * lean.sin()];
+    let c3 = [c2[0] - 1.46 * lean.sin(), c2[1] + 1.46 * lean.cos()];
+    let c4 = [0.0, 2.0];
+    let flip = |p: [f64; 2]| [1.0 - p[0], p[1]];
+    for (name, c) in [
+        ("the obtuse corner at the hinge's head", [c2, c3, c4]),
+        (
+            "the obtuse corner at the hinge's tail",
+            [flip(c4), flip(c3), flip(c2)],
+        ),
+    ] {
+        let built = the_hinge(phi, 1.0, c);
+        let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the hinge");
+        let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
+        for (what, faces) in [
+            ("A, B", vec![built.faces["A"], built.faces["B"]]),
+            ("every face", all),
+        ] {
+            let got = crate::clearance::embedded(
+                &geometric,
+                faces,
+                Band::linear(tol()).unwrap(),
+                budgets(),
+            );
+            assert!(
+                matches!(got.verdict, Embedding::Embedded),
+                "the hinge, {name}, {what} at {SCALAR}: {:?} {:?}",
+                got.verdict,
+                got.receipt
+            );
+        }
+    }
+}
