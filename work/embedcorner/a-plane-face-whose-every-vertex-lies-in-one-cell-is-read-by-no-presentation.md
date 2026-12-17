@@ -1,0 +1,71 @@
+---
+id: a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation
+kind: issue
+title: A plane face a few hundred epsilon across, every vertex in one cell at the depth floor, is read by no presentation: a needle's sliver face in its difference refuses at depth 40
+status: open
+opened: 2026-12-06
+priority: P2
+cost: M
+---
+
+
+## Finding
+
+Traced by EMBEDCHART's lane `embedchart/departure-planar-edge`
+(2026-12-06), on `embedgate/gate-measure` with main `155ff74153` merged
+and the measure-only reading of
+`an-acute-two-line-plane-corner-reads-its-ray-and-its-pieces-through-a-cancelling-bisector`
+switched on (`TMP_RAY`, `TMP_QUAD`), so it is the refusal behind that
+row's on its witness. Ground: `present_plane` (EMBEDCORNER's) and the
+walk's depth floor (EMBEDWALK's `clearance.rs`).
+
+**Witness.** `topo::all
+contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex`,
+`1 mm edges`, its − (the slab less the needle): plane `1v1` (the slab's
+top, notched by the needle's sliver) against plane `8v5` (a needle face
+cut by the slab top) across edge `17v1`, near vertex `14v1`, at the
+needle's far end (`x = 10`), where the sliver's short side is `5e-7` m
+(500ε). At `Budget(Depth 40)`: `1v1`'s cell is `3.8e-5` m square and
+holds three line edges `[4, 5, 6]` at `14v1`; `8v5`'s cell
+(`7.1e-7 × 3.5e-7` in its chart) holds the whole face, three edges and
+all three vertices `11v3`, `12v1`, `14v1`. Both are `Local`: the
+three-edge arm reads a strip's end only where the cell holds the
+corner's vertex and its cap's, never a third.
+
+A cell holding every vertex of a face is presented by no reading at any
+depth, but it is typed `Local`, so the walk spends the depth budget
+first. The face's features are below the depth floor's cell on the
+partner's chart (the slab's 40 m chart reaches `3.8e-5` m at depth 40),
+so the pair cannot be split apart either. Whether that is a reading
+owed (a whole small convex face is its own presentation: the triangle
+as a convex polygon, enclosed by a parallelogram on its shared edge) or
+a refusal with its own name is the unit's question.
+
+## Measured on the gate's landing census (2026-12-15): the closest owner, unconfirmed
+
+The EMBEDGATE landing census traced one red of PR 9341's closure run
+(run 49464544852) to this row's family; that it belongs here is not
+confirmed. The test is valid on main `adb627477f` and refused on
+`embedgate/gate` `9c2e89f274`, so it is a **gate-landing blocker**. The
+probe was measurement only, in CI's closure config: a print at each
+`Uncertified { Departure }` refusal and at `first_order`'s `Split`
+returns.
+
+`sweep::all` `join_pierce_runs_sweep::the_outer_lane_prefers_a_clean_arc_at_an_exact_tie`
+(`crates/sweep/tests/join_pierce_runs_sweep.rs:1981`, "ba U") is
+refused `Uncertified { 13v11, 20v1, Vertex(41v1), Departure }`, plane
+against plane. Before that, in the same run, the pair `9v1`/`11v5` at
+`8v1` reaches the floor too.
+- Both are at depth 76, at a vertex each pair shares alone
+  (`Near { edges: [], vertices: [v] }`).
+- `CellBudget::Depth` turns the Departure split into the refusal
+  (`crates/topo/src/clearance.rs:2731`).
+- Every split on the way is `first_order`'s unpresented return
+  (`crates/topo/src/injective.rs:18292`), with one plane face
+  `Unpresented::Local(None)` at every depth: the cell holds more
+  boundary than a presentation reads, and no axis is named.
+
+What extra boundary those cells hold was not read. So whether it is
+this row's whole small face, or another plane presentation that is
+`Local` at a vertex, is open.
+

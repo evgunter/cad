@@ -1,0 +1,124 @@
+{
+ "benchmarks": {
+  "kernel/boolean/two_bricks": {
+   "mean_ns": 2293192.8459652797,
+   "median_abs_dev_ns": 7615.435691682277,
+   "median_ci_ns": [
+    2285768.6512363427,
+    2290202.581395349
+   ],
+   "median_ns": 2286851.818367347,
+   "samples": 50
+  },
+  "kernel/build/extrude": {
+   "mean_ns": 617766.0968747829,
+   "median_abs_dev_ns": 4699.632499314779,
+   "median_ci_ns": [
+    614872.7424242424,
+    618793.2065217391
+   ],
+   "median_ns": 616974.9081632653,
+   "samples": 50
+  },
+  "kernel/mass_props/washer": {
+   "mean_ns": 45854.569900507275,
+   "median_abs_dev_ns": 3565.828804251069,
+   "median_ci_ns": [
+    42967.52197802198,
+    47367.13538461539
+   ],
+   "median_ns": 44610.703874024526,
+   "samples": 50
+  },
+  "kernel/mass_props/washer/t4": {
+   "mean_ns": 41573.12913189792,
+   "median_abs_dev_ns": 660.2338304164393,
+   "median_ci_ns": [
+    41323.014302507836,
+    41653.18490274093
+   ],
+   "median_ns": 41517.339424037986,
+   "samples": 50
+  },
+  "kernel/validate/tier23_washer": {
+   "mean_ns": 981030.2783767473,
+   "median_abs_dev_ns": 15672.771925096351,
+   "median_ci_ns": [
+    966101.25,
+    988420.6166666667
+   ],
+   "median_ns": 983506.137605042,
+   "samples": 50
+  },
+  "kernel/validate/tier23_washer/t4": {
+   "mean_ns": 1030076.7579800262,
+   "median_abs_dev_ns": 7696.525668609391,
+   "median_ci_ns": [
+    1025223.875,
+    1030680.8416666667
+   ],
+   "median_ns": 1027740.1517857143,
+   "samples": 50
+  },
+  "tessellate/torus/1e-3": {
+   "mean_ns": 3380507.7782167657,
+   "median_abs_dev_ns": 64055.8498420003,
+   "median_ci_ns": [
+    3232202.15,
+    3522018.834375
+   ],
+   "median_ns": 3271589.91796875,
+   "samples": 10
+  },
+  "tessellate/torus/1e-4": {
+   "mean_ns": 35675556.45712699,
+   "median_abs_dev_ns": 294857.61786623485,
+   "median_ci_ns": [
+    34996342.88888889,
+    36034365.78
+   ],
+   "median_ns": 35151512.585,
+   "samples": 10
+  },
+  "tessellate/washer/1e-4": {
+   "mean_ns": 5529914.709779942,
+   "median_abs_dev_ns": 163566.28630210194,
+   "median_ci_ns": [
+    4998928.038961039,
+    6314893.386363637
+   ],
+   "median_ns": 5092452.113131313,
+   "samples": 10
+  },
+  "tessellate/washer/1e-6": {
+   "mean_ns": 303113759.295,
+   "median_abs_dev_ns": 1550616.9655710605,
+   "median_ci_ns": [
+    299848605.875,
+    303468429.0
+   ],
+   "median_ns": 300863934.35,
+   "samples": 10
+  }
+ },
+ "commit": "2da4980d96abcfe340886509ba5cdc530b49677c",
+ "environment": {
+  "arch": "x86_64",
+  "cargo_profile_overrides": [],
+  "cpu_flags": [
+   "avx2"
+  ],
+  "cpu_model": "AMD EPYC 7763 64-Core Processor",
+  "debug_assertions": false,
+  "mem_total_kb": 16366632,
+  "nproc": 4,
+  "os": "linux",
+  "rayon_num_threads": "",
+  "rayon_threads": 4,
+  "runner": "Linux/X64 ubuntu-latest",
+  "rustflags": "",
+  "rustup_toolchain": "1.97.0-x86_64-unknown-linux-gnu"
+ },
+ "measured_at_epoch_s": 1795930974,
+ "method": "criterion 0.8.2 over benches/benches/kernel.rs; per-row sample counts set in that file; bench profile (release, debug-assertions OFF \u2014 the manifest says why); times in nanoseconds, `median` is the figure to read and `median_ci` the interval criterion resolved WITHIN this run. Cross-run spread is wider than that interval: treat a move under ~10% as noise unless consecutive entries agree."
+}

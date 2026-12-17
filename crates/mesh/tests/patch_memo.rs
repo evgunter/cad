@@ -1,0 +1,648 @@
+//! **The patch memo answers the same mesh, and its key is complete** —
+//! the rows `tessellate_with` is built under.
+//!
+//! Two shapes of row. The first is the bit-identity pin: over the D9
+//! goldens' corpus, a mesh answered through the memo is byte-for-byte
+//! the plain door's, on the first picture (every face a miss) and on
+//! the second (every face a hit), and a δ change misses everything;
+//! after each picture the memo holds exactly the picture's faces.
+//!
+//! The second is the differential on the key, through the body's own
+//! doors: for each lane, one input the lane reads is changed and the
+//! face MISSES; something the lane does not read is changed and the
+//! face HITS. The inputs no public door can change in isolation — a
+//! chord parameter without its carrier, ε without the process — are
+//! pinned at the key itself, in `memo`'s unit rows, which state the
+//! per-lane read list as a table.
+//!
+//! What a hit here means: the memo answered the face, so the lane did
+//! not run. What the pin above adds: the answer it gave was right.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use sweep::ExtrudeSide;
+use topo::construction::Construct;
+
+use geom::Surface;
+use geom_brep::{FocalImage, Pcurve, PcurveCache};
+use geom_core::{Band, Point2, Tol};
+use mesh::{PatchMemo, Tessellation, tessellate, tessellate_with};
+use profile::{ProfileLoop, RawLoop};
+use sweep::{Extrusion, extrude};
+use topo::construction::Rechart;
+use topo::{Body, FaceKey, HalfEdgeKey, SurfaceKey};
+
+use crate::common;
+use crate::d9_mesh_goldens;
+use common::*;
+
+const DELTA: f64 = 0.05;
+
+fn fnv(h: &mut u64, x: u64) {
+    for b in x.to_le_bytes() {
+        *h ^= u64::from(b);
+        *h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+}
+
+/// Every byte of a mesh, the goldens' way: positions by bit pattern,
+/// patches (face key, triangles), boundaries (edge key, polyline ids,
+/// endpoint vertex keys).
+fn digest(m: &mesh::Mesh) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    fnv(&mut h, m.positions.len() as u64);
+    for p in &m.positions {
+        fnv(&mut h, p.x.to_bits());
+        fnv(&mut h, p.y.to_bits());
+        fnv(&mut h, p.z.to_bits());
+    }
+    fnv(&mut h, m.patches.len() as u64);
+    for q in &m.patches {
+        fnv_str(&mut h, &format!("{:?}", q.face));
+        fnv(&mut h, q.triangles.len() as u64);
+        for t in &q.triangles {
+            fnv(&mut h, u64::from(t[0]));
+            fnv(&mut h, u64::from(t[1]));
+            fnv(&mut h, u64::from(t[2]));
+        }
+    }
+    fnv(&mut h, m.boundaries.len() as u64);
+    for b in &m.boundaries {
+        fnv_str(&mut h, &format!("{:?}", b.edge));
+        fnv(&mut h, b.points.len() as u64);
+        for id in &b.points {
+            fnv(&mut h, u64::from(*id));
+        }
+        fnv_str(&mut h, &format!("{:?}", b.start_vertex));
+        fnv_str(&mut h, &format!("{:?}", b.end_vertex));
+    }
+    h
+}
+
+fn fnv_str(h: &mut u64, s: &str) {
+    fnv(h, s.len() as u64);
+    for b in s.bytes() {
+        fnv(h, u64::from(b));
+    }
+}
+
+/// The corpus that meshes: name and body, one per lane and chart.
+fn corpus() -> Vec<(&'static str, Body<f64>)> {
+    let (above, _) = d9_mesh_goldens::tilted_halves();
+    vec![
+        ("l_prism", l_prism().into_body()),
+        ("holed_prism", holed_prism().into_body()),
+        ("wedge", wedge().into_body()),
+        ("rounded_prism", rounded_prism().into_body()),
+        ("ball", ball().into_body()),
+        ("cone", cone().into_body()),
+        ("washer", washer().into_body()),
+        ("donut", donut().into_body()),
+        ("tilted_above", above.into_body()),
+        (
+            "loft_prism",
+            d9_mesh_goldens::nurbs_bodies::loft_prism().into_body(),
+        ),
+    ]
+}
+
+fn through(memo: &mut PatchMemo, body: &Body<f64>, delta: f64) -> Tessellation {
+    tessellate_with(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        delta,
+        Tol::witness(),
+        memo,
+    )
+    .expect("the body meshes through the memo")
+}
+
+#[test]
+fn the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit() {
+    for (name, body) in corpus() {
+        let plain = digest(
+            &tessellate(
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                DELTA,
+                Tol::witness(),
+            )
+            .expect("the body meshes"),
+        );
+        let faces = body.faces().count();
+        let mut memo = PatchMemo::new();
+
+        let first = through(&mut memo, &body, DELTA);
+        assert_eq!(
+            digest(&first.mesh),
+            plain,
+            "{name}: first picture (all misses)"
+        );
+        assert_eq!(
+            (memo.hits(), memo.misses()),
+            (0, faces),
+            "{name}: first picture"
+        );
+        assert_eq!(first.keys.len(), faces, "{name}: one digest per face");
+        memo.end_picture();
+        assert_eq!(
+            memo.len(),
+            faces,
+            "{name}: the memo holds the picture's faces"
+        );
+
+        let second = through(&mut memo, &body, DELTA);
+        assert_eq!(
+            digest(&second.mesh),
+            plain,
+            "{name}: second picture (all hits)"
+        );
+        assert_eq!(
+            (memo.hits(), memo.misses()),
+            (faces, 0),
+            "{name}: second picture"
+        );
+        assert_eq!(
+            second.keys, first.keys,
+            "{name}: the same faces digest the same"
+        );
+        // `PatchKeys` equality is over the digests alone (its docs say
+        // why), so the row above is about content and not about which
+        // entry answered. Every face hit here, so the entries ARE the
+        // first picture's, and that is its own row.
+        assert_eq!(
+            second.keys.stored_ids().collect::<Vec<_>>(),
+            first.keys.stored_ids().collect::<Vec<_>>(),
+            "{name}: every face was answered from the entry that stored it"
+        );
+        memo.end_picture();
+        assert_eq!(memo.len(), faces, "{name}: still one picture's worth");
+
+        // δ is in every lane's key: a finer picture misses everything,
+        // and closing it drops the coarser one.
+        let finer = through(&mut memo, &body, DELTA / 2.0);
+        assert_eq!(
+            digest(&finer.mesh),
+            digest(
+                &tessellate(
+                    &topo::test_support::finished(
+                        "the body",
+                        body.clone(),
+                        geom_core::Tol::witness()
+                    ),
+                    DELTA / 2.0,
+                    Tol::witness()
+                )
+                .unwrap()
+            ),
+            "{name}: the finer picture is the plain door's too"
+        );
+        assert_eq!(
+            (memo.hits(), memo.misses()),
+            (0, faces),
+            "{name}: a δ change misses everything"
+        );
+        memo.end_picture();
+        assert_eq!(memo.len(), faces, "{name}: the coarser picture was evicted");
+    }
+}
+
+#[test]
+fn two_bodies_that_share_a_face_share_its_entry() {
+    // The L prism's two inner walls (y = 1 over x ∈ [1, 2], x = 1 over
+    // y ∈ [1, 2]) are, plane, corners and outward side alike, the
+    // holed prism's two matching hole walls: the memo keys by content,
+    // so the two bodies' eighteen faces are sixteen entries.
+    let a = l_prism();
+    let b = holed_prism();
+    let mut memo = PatchMemo::new();
+    through(&mut memo, &a, DELTA);
+    through(&mut memo, &b, DELTA);
+    assert_eq!(
+        memo.misses(),
+        8 + 10 - 2,
+        "two of b's faces were answered from a's"
+    );
+    memo.end_picture();
+    assert_eq!(memo.len(), 16);
+}
+
+#[test]
+fn a_kept_tessellation_survives_the_picture_and_an_unkept_one_does_not() {
+    let a = l_prism();
+    let b = washer();
+    let mut memo = PatchMemo::new();
+    let ta = through(&mut memo, &a, DELTA);
+    let tb = through(&mut memo, &b, DELTA);
+    memo.end_picture();
+    let both = a.faces().count() + b.faces().count();
+    assert_eq!(memo.len(), both);
+    // The next picture reuses `a` whole (as a node-level hit would) and
+    // never asks about `b`.
+    memo.keep(&ta.keys);
+    memo.end_picture();
+    assert_eq!(
+        memo.len(),
+        a.faces().count(),
+        "kept faces stay; b's were dropped"
+    );
+    let again = through(&mut memo, &a, DELTA);
+    assert_eq!(
+        memo.hits(),
+        a.faces().count(),
+        "a's faces are still answered"
+    );
+    assert_eq!(again.keys, ta.keys);
+    let _ = tb;
+}
+
+/// The face of `body` on a surface `pick` accepts, by arena order.
+fn face_where(body: &Body<f64>, pick: impl Fn(&Surface<f64>) -> bool) -> FaceKey {
+    body.faces()
+        .find(|(fk, _)| pick(body.face_surface(*fk).unwrap()))
+        .map(|(k, _)| k)
+        .expect("a face on such a surface")
+}
+
+/// The face-arena position of `fk`, which is the digest's index.
+fn position_of(body: &Body<f64>, fk: FaceKey) -> usize {
+    body.faces().position(|(k, _)| k == fk).unwrap()
+}
+
+/// Mesh `before` into a memo, close the picture, mesh `after` through
+/// it, and answer which faces (by arena position) were misses.
+/// Whether faces `a` and `b` share an edge on a circle.
+fn shares_a_circle(body: &Body<f64>, a: FaceKey, b: FaceKey) -> bool {
+    body.edges().any(|(_, edge)| {
+        let face = |he| {
+            body.get_loop(body.get_half_edge(he).unwrap().parent_loop)
+                .unwrap()
+                .face
+        };
+        let (f, g) = (face(edge.he_plus), face(edge.he_minus));
+        let circle = matches!(
+            body.get_curve_geom(edge.curve)
+                .unwrap()
+                .certified()
+                .unwrap()
+                .carrier(),
+            geom::Curve3::Circle(..)
+        );
+        circle && ((f, g) == (a, b) || (f, g) == (b, a))
+    })
+}
+
+fn misses_between(before: &Body<f64>, after: &Body<f64>) -> Vec<usize> {
+    let mut memo = PatchMemo::new();
+    let first = through(&mut memo, before, DELTA);
+    memo.end_picture();
+    let second = through(&mut memo, after, DELTA);
+    // A miss is a face whose digest is not one the first picture
+    // stored; the counters agree with that reading.
+    let stored: std::collections::HashSet<_> = first.keys.iter().collect();
+    let missed: Vec<usize> = second
+        .keys
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| !stored.contains(d))
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(
+        memo.misses(),
+        missed.len(),
+        "the counters and the digests agree"
+    );
+    assert_eq!(memo.hits(), second.keys.len() - missed.len());
+    // And the answer is the plain door's, whatever was reused.
+    assert_eq!(
+        digest(&second.mesh),
+        digest(
+            &tessellate(
+                &topo::test_support::finished("the body", after.clone(), geom_core::Tol::witness()),
+                DELTA,
+                Tol::witness()
+            )
+            .unwrap()
+        ),
+        "the memo-assisted mesh of the edited body is the fresh one"
+    );
+    missed
+}
+
+#[test]
+fn arena_keys_are_not_in_the_key_a_reminted_surface_key_hits_on_every_lane() {
+    for (name, body) in corpus() {
+        let mut after = body.clone();
+        let mut keys: Vec<SurfaceKey> = Vec::new();
+        for (_, face) in after.faces() {
+            if !keys.contains(&face.surface) {
+                keys.push(face.surface);
+            }
+        }
+        for key in keys {
+            rekey(&mut after, key);
+        }
+        // The re-chart drops a face's pcurve rows when it cannot see the
+        // two keys as one chart, and an equal surface under a fresh key
+        // is exactly that case
+        // (`topo::Body::set_face_surface`'s rule, which the describing
+        // door keeps). Re-minting is the door's
+        // own prescription, and on a surface equal to the one it
+        // replaced it re-derives the rows that were there — so what
+        // this row measures is still the memo's key and nothing else.
+        topo::mint_pcurves(&mut after, Tol::witness()).expect("the re-keyed body mints");
+        assert!(
+            misses_between(&body, &after).is_empty(),
+            "{name}: every surface key moved and no face missed"
+        );
+    }
+}
+
+/// Every face on `key` moved together onto a fresh key holding the same
+/// surface, through the describing door with the stored description of
+/// every edge the move strands restated on it: a re-key and nothing
+/// else. The whole group moves, because a seam between two of its faces
+/// is described against the one surface both sides wear.
+fn rekey(body: &mut Body<f64>, key: SurfaceKey) {
+    let surface = body.get_surface(key).unwrap().clone();
+    let group: Vec<(FaceKey, bool)> = body
+        .faces()
+        .filter(|(_, f)| f.surface == key)
+        .map(|(k, f)| (k, f.sense))
+        .collect();
+    let (&(first, sense), rest) = group.split_first().unwrap();
+    let chart = rest
+        .iter()
+        .fold(Rechart::new(surface, first, sense), |c, &(k, s)| {
+            c.with(k, s)
+        });
+    let charts = vec![chart];
+    let specs = body.carried_redescriptions(&charts).unwrap();
+    body.set_face_surfaces_describing(charts, &specs, Tol::witness())
+        .expect("the same surface under a new key attaches");
+}
+
+/// `face` alone onto `surface`, outward-facing, with the stored
+/// description of every edge the move strands restated on it.
+fn recharted(
+    body: &mut Body<f64>,
+    face: FaceKey,
+    surface: Surface<f64>,
+) -> Result<Vec<SurfaceKey>, topo::EulerOpError> {
+    let charts = vec![Rechart::new(surface, face, true)];
+    let specs = body.carried_redescriptions(&charts).unwrap();
+    body.set_face_surfaces_describing(charts, &specs, Tol::witness())
+}
+
+/// `(rows stored, half-edges with no row)` over every loop of `face`.
+fn rows_of(body: &Body<f64>, face: FaceKey) -> (usize, usize) {
+    let (mut stored, mut rowless) = (0, 0);
+    for (lk, _, _) in body.face(face).unwrap().loops() {
+        let topo::LoopBoundary::Cycle { first } = body.get_loop(lk).unwrap().boundary else {
+            continue;
+        };
+        for he in body.loop_cycle(first).unwrap() {
+            if body.pcurve(he).is_some() {
+                stored += 1;
+            } else {
+                rowless += 1;
+            }
+        }
+    }
+    (stored, rowless)
+}
+
+/// **The two answers the surface setters give a re-key, on
+/// the bodies that can tell them apart.** Putting a face on a fresh key
+/// holding the surface it already had is a chart change the setter
+/// cannot see through when the surface is ANALYTIC — two keys, an equal
+/// surface — and the face's rows go, which is the
+/// bound the row above re-mints past. A described-NURBS or `Approx`
+/// surface is a shared payload: cloning the `Surface` clones the `Arc`,
+/// the setter's predicate reads the two keys as one chart, and the rows
+/// stand untouched.
+///
+/// The pin lives here because this corpus is where minted SPLINE-charted
+/// faces are: a chart image on a loft wall is minted from the wall's own
+/// iso-curves, so `topo`'s own suites (whose fixtures are analytic) hold
+/// no face that exercises the rung.
+#[test]
+fn a_rekey_keeps_a_spline_faces_rows_and_drops_an_analytic_faces() {
+    let (mut splines, mut analytic) = (0usize, 0usize);
+    for (name, body) in corpus() {
+        let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+        for fk in faces {
+            let before = rows_of(&body, fk);
+            if before.0 == 0 {
+                // A face the minting pass leaves alone (every planar
+                // one) has nothing to carry either way.
+                continue;
+            }
+            let key = body.get_face(fk).unwrap().surface;
+            let spline = matches!(
+                body.get_surface(key).unwrap(),
+                Surface::Nurbs(_) | Surface::Approx(_)
+            );
+            let mut after = body.clone();
+            rekey(&mut after, key);
+            if spline {
+                assert_eq!(
+                    rows_of(&after, fk),
+                    before,
+                    "{name}: one `Arc` is one chart, and the rows stand"
+                );
+                splines += 1;
+            } else {
+                assert_eq!(
+                    rows_of(&after, fk),
+                    (0, before.0 + before.1),
+                    "{name}: two provenance-free keys read as two charts"
+                );
+                analytic += 1;
+            }
+        }
+    }
+    assert!(
+        splines > 0 && analytic > 0,
+        "the corpus states both answers ({splines} spline, {analytic} analytic)"
+    );
+}
+
+/// **What this proves is that the CARRIER is keyed.** A moved vertex
+/// moves the carriers of the edges at it, and with them their chord
+/// points; on the uniform chord schedule the points and parameters
+/// are functions of carrier, interval and count, all keyed already,
+/// so no body-level row can show the position and parameter folds
+/// doing work on their own. They stay in the key (a superset is
+/// safe) and are pinned where they can be falsified: the unit table
+/// in `memo.rs`. The control is δ: drop it from the key and both
+/// suites red.
+#[test]
+fn a_moved_vertex_misses_exactly_the_faces_whose_carriers_changed() {
+    // The L prism with one profile vertex moved: the two walls at that
+    // vertex and both caps read a changed carrier (and its chord
+    // points); the other four walls read nothing that moved. Planar
+    // lane throughout.
+    let moved = {
+        let lp = ProfileLoop::polygon([
+            Point2::new(0.0, 0.0),
+            Point2::new(2.0, 0.0),
+            Point2::new(2.0, 1.0),
+            Point2::new(1.0, 1.0),
+            Point2::new(1.0, 2.125),
+            Point2::new(0.0, 2.0),
+        ]);
+        extrude(
+            &validated(vec![lp]),
+            Extrusion::Distance {
+                depth: 1.0,
+                side: ExtrudeSide::Along,
+            },
+            Tol::witness(),
+        )
+        .unwrap()
+        .body
+    };
+    let base = l_prism();
+    let missed = misses_between(&base, &moved);
+    assert_eq!(missed.len(), 4, "two walls and two caps: {missed:?}");
+    assert_eq!(base.faces().count(), 8);
+}
+
+#[test]
+fn the_trimmed_lane_misses_when_a_pcurve_changes_and_hits_when_a_plane_does() {
+    let (base, _) = d9_mesh_goldens::tilted_halves();
+    let wall = face_where(&base, |s| matches!(s, Surface::Cylinder { .. }));
+    let at = position_of(&base, wall);
+    let tol = Tol::witness();
+
+    // Every pcurve of the wall's loop with its u nudged by `nudge`, a
+    // hundredth of the band's zero at every ε, so far inside the band:
+    // the same points to rounding, a consistent polygon, different bytes.
+    // (A whole turn would be a lifted copy, no row, which certification
+    // refuses (C4); a refusal proves the lane read the pcurve but shows
+    // no hit.)
+    let band = Band::linear(tol).unwrap();
+    let nudge = 1e-2 * band.zero();
+    let surface = base.face_surface(wall).unwrap().clone();
+    let mut moved = base.clone().into_body();
+    let mut shifted_any = false;
+    let wall_half_edges: Vec<HalfEdgeKey> = base
+        .half_edges()
+        .filter(|(_, he)| base.get_loop(he.parent_loop).unwrap().face == wall)
+        .map(|(hek, _)| hek)
+        .collect();
+    for hek in wall_half_edges {
+        let Some(cache) = base.pcurve(hek) else {
+            continue;
+        };
+        let cache: PcurveCache<f64> = cache.clone();
+        // The nudge is a translation of the chart's first channel, not a
+        // whole period, so it is a translation rather than a branch shift.
+        let shifted = match cache.pcurve().clone() {
+            image @ (Pcurve::Harmonic { .. } | Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. }) => {
+                image.translate(nudge, 0.0)
+            }
+            Pcurve::Fitted(_) | Pcurve::General(_) => panic!("an analytic chart carries no fit"),
+            // The nudge is a translation of the chart, which the
+            // projected image's deck map absorbs.
+            projected @ Pcurve::Projected(_) => projected.translate(nudge, 0.0),
+            // The fixture's charts are a cylinder's and a plane's, so
+            // no spiric image is stored on them; the azimuth shift is
+            // still the one field, were one to arrive.
+            Pcurve::Spiric {
+                major,
+                minor,
+                offset,
+                image,
+            } => Pcurve::Spiric {
+                major,
+                minor,
+                offset,
+                image: match image {
+                    geom_brep::SpiricImage::Cap { p0, pm, pa } => geom_brep::SpiricImage::Cap {
+                        p0: Point2::new(p0.x + nudge, p0.y),
+                        pm,
+                        pa,
+                    },
+                    geom_brep::SpiricImage::Wall {
+                        u0,
+                        v0,
+                        sense,
+                        torus,
+                    } => geom_brep::SpiricImage::Wall {
+                        u0: u0 + nudge,
+                        v0,
+                        sense,
+                        torus,
+                    },
+                },
+            },
+            // Likewise no cone or torus chart here; `u0` is the one
+            // field.
+            Pcurve::FocalSection(image) => Pcurve::FocalSection(FocalImage {
+                u0: image.u0 + nudge,
+                ..image
+            }),
+        };
+        let (t0, t1) = cache.params();
+        let he = base.get_half_edge(hek).unwrap();
+        let edge = base.get_edge(he.edge).unwrap();
+        let carrier = base
+            .get_curve_geom(edge.curve)
+            .unwrap()
+            .certified()
+            .unwrap()
+            .carrier()
+            .clone();
+        let recertified = PcurveCache::certify(shifted.clone(), t0, t1, &carrier, &surface, band)
+            .expect("the nudged pcurve certifies on the periodic chart");
+        moved.attach_pcurve(hek, recertified);
+        shifted_any = true;
+    }
+    assert!(shifted_any, "the wall's loop carries stored pcurves");
+    // The wall lays a lattice and its circle is a rim, so the rim's chord
+    // points are its run's division read in the wall's chart
+    // (`crates/mesh/README.md` `[mesh.sizing]`): the face across the rim
+    // reads them, and they move with the nudge. Every other face reads
+    // nothing that moved.
+    let across_the_rim: Vec<usize> = base
+        .faces()
+        .map(|(fk, _)| fk)
+        .filter(|&fk| fk != wall && shares_a_circle(&base, wall, fk))
+        .map(|fk| position_of(&base, fk))
+        .collect();
+    assert_eq!(across_the_rim.len(), 1, "the wall's one circular rim");
+    let mut want = vec![at, across_the_rim[0]];
+    want.sort_unstable();
+    assert_eq!(
+        misses_between(&base, &moved),
+        want,
+        "the wall reads its pcurves, and the face across its rim the rim's chords"
+    );
+
+    // The cap's stored plane rotated: the wall reads its own chart and
+    // its neighbours' chords, not a neighbour's plane.
+    let cap = face_where(&base, |s| matches!(s, Surface::Plane { .. }));
+    let mut rotated = base.clone().into_body();
+    let Surface::Plane {
+        frame: carrier_frame,
+    } = *rotated.face_surface(cap).unwrap()
+    else {
+        panic!("a plane")
+    };
+    let (origin, normal, u_ref) = (
+        carrier_frame.origin(),
+        carrier_frame.axis(),
+        carrier_frame.u_ref(),
+    );
+    recharted(
+        &mut rotated,
+        cap,
+        Surface::Plane {
+            frame: geom::Frame::new(origin, normal, normal.cross(u_ref)),
+        },
+    )
+    .unwrap();
+    assert!(
+        misses_between(&base, &rotated).is_empty(),
+        "no lane reads a stored plane"
+    );
+}

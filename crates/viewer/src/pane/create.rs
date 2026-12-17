@@ -1,0 +1,4321 @@
+//! The creation forms: the modal tools and the add-a-node panels the
+//! Properties pane hosts above the selection.
+//!
+//! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
+
+use eframe::egui;
+use pncad::document::{
+    DimensionError, DocumentId, Formula, Node, RecipeNodeId, Said, Sentence, Speaker, TracePassage,
+    TraceSense,
+};
+use pncad::quantity::WrittenLength;
+use pncad::select::SplitHalf;
+use pncad::topo::BooleanOp;
+
+use crate::app::ViewerBehavior;
+use crate::blend::{BlendKindChoice, FREEZE_NOTE};
+use crate::combine::{AssertionMeasure, BooleanTool, PatternOutputChoice};
+use crate::drafts::{CommitFault, Drafts};
+use crate::forms::{PatternLayoutChoice, boolean_op_label, split_half_label};
+use crate::frame::{self, Tone};
+use crate::parts::{PartChooser, PartEntry};
+use crate::placement::{MATE_KINDS, PlacementEditor};
+use crate::props::{Notation, WorkingNotation as _};
+use crate::seats::{EdgeRole, NONE_PICKED, Seat, Seats, open_pick, seat_line};
+use crate::session::{Creation, NodeKindWanted, PlaceTarget, Selection, SessionOp, admits};
+use crate::theme::Theme;
+use crate::tools::{FormKind, ToolKind, ToolNotice};
+use crate::tree;
+use crate::tree::DrawnBody;
+use crate::widgets::{CANCEL, commit_row, count_field, door};
+
+/// **The smallest instance index the part form offers.**
+///
+/// A family's members are indexed from zero, and an index below it
+/// refuses at evaluation (`MemberOutOfRange`, typed, on the node's own
+/// badge), so the form declines to author one. There is deliberately no upper
+/// bound: how many instances the pattern has is a fact about its
+/// VALUE, not about the document, so a cap here would be a limit read
+/// off a picture that can change under it.
+pub(crate) const MIN_PART_INSTANCE: i64 = 0;
+
+/// The name field a Place that shares its source asks with.
+pub(crate) const PLACE_SHARE_FIELD: &str = "place-share-name";
+
+/// **What a projection does to the picture**, said on the panel
+/// before the click: the projected member is read alone, a body of its
+/// own drawn where it stands in the pattern, and the pattern draws the
+/// rest of its members.
+pub(crate) const PROJECTION_IS_PLACED: &str = "the selected copy is read out of the pattern as a body of its own, drawn where it \
+     stands: the pattern draws its other copies, and a pick on any of them in the viewport \
+     seats that copy";
+
+/// **The part form's rows**: the instance index, and what committing it
+/// does to the picture ([`PROJECTION_IS_PLACED`]).
+///
+/// A free function over the `Ui`: `ViewerBehavior` borrows the whole
+/// application, so this is the only seam a headless row can drive, and
+/// the method's job is to call it.
+pub(crate) fn part_selector_rows(ui: &mut egui::Ui, theme: &Theme, instance: &mut i64) {
+    ui.horizontal(|ui| {
+        ui.label("instance");
+        ui.add(count_field(instance).range(MIN_PART_INSTANCE..=i64::MAX));
+    });
+    crate::widgets::message_toned(
+        ui,
+        "instances are numbered from zero, in placement order",
+        theme,
+        Tone::Advisory,
+    );
+    crate::widgets::message_toned(ui, PROJECTION_IS_PLACED, theme, Tone::Advisory);
+}
+
+/// **The assertion form's claim row**: which measure it bounds. The
+/// claim is inserted bounded at least contact, or as a finding's lead
+/// says (`AssertionTool::relation`), and how it bounds is then the
+/// assertion's own shape row, its bounds its slot rows.
+pub(crate) fn assertion_claim_rows(ui: &mut egui::Ui, drafts: &mut Drafts) {
+    ui.horizontal(|ui| {
+        ui.label("measure");
+        for choice in AssertionMeasure::ALL {
+            ui.radio_value(&mut drafts.assertion_measure, choice, choice.label());
+        }
+    });
+}
+
+/// **A seated tool's held picks, drawn**: [`seat_line`] over the
+/// tool's own [`Seats`], in the advisory voice every tool panel says
+/// its picks in.
+///
+/// Takes the `Seats` rather than a line or a list of roles, so a panel
+/// has no roles to re-list and no line to compose; a free function over
+/// the `Ui` so a headless row can read what it paints
+/// (`crate::pane::headless`).
+///
+/// A seat holding a split picked in the graph reads one of its halves,
+/// still to choose: the row offers the two, and answers the seat and
+/// the half a click chose, which the caller hands to the open tool
+/// ([`crate::tools::Tools::choose_half`]).
+pub(crate) fn seats_row(
+    ui: &mut egui::Ui,
+    seats: &Seats,
+    by: Speaker<'_>,
+    theme: &Theme,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ops: &mut Vec<SessionOp>,
+) -> Option<(usize, SplitHalf)> {
+    picks_line_ui(
+        ui,
+        ("seats", 0),
+        &seat_line(seats, by),
+        on_screen,
+        theme,
+        ops,
+    );
+    half_rows(
+        ui,
+        (0..2)
+            .filter(|&i| seats.awaits_half(i))
+            .map(|i| (i, seats.role(i).name().to_owned())),
+        theme,
+    )
+}
+
+/// **One row per pick still waiting for its half**, each offering the
+/// two: `waiting` names the pick's index and how the panel calls it,
+/// and the answer is the pick and the half a click chose. Under the
+/// rows, which side is which.
+pub(crate) fn half_rows(
+    ui: &mut egui::Ui,
+    waiting: impl IntoIterator<Item = (usize, String)>,
+    theme: &Theme,
+) -> Option<(usize, SplitHalf)> {
+    // Arriving with a pick that waits on its half and leaving with the
+    // choice: a hold block of its own (`pane::hold`).
+    super::hold::block(ui, "tool halves", |ui| halves_drawn(ui, waiting, theme))
+}
+
+/// [`half_rows`]' rows, drawn.
+fn halves_drawn(
+    ui: &mut egui::Ui,
+    waiting: impl IntoIterator<Item = (usize, String)>,
+    theme: &Theme,
+) -> Option<(usize, SplitHalf)> {
+    let mut chosen = None;
+    let mut any = false;
+    for (i, said) in waiting {
+        any = true;
+        ui.horizontal(|ui| {
+            ui.label(format!("{said}: read the"));
+            // One button per half the KERNEL has, in its order: the row
+            // offers the vocabulary, never a copy of it.
+            for half in SplitHalf::ALL {
+                if ui.button(split_half_label(half)).clicked() {
+                    chosen = Some((i, half));
+                }
+            }
+            ui.label("half");
+        });
+    }
+    if any {
+        crate::widgets::message_toned(
+            ui,
+            "the split plane's normal side is above",
+            theme,
+            Tone::Advisory,
+        );
+    }
+    chosen
+}
+
+/// **The boolean tool's picks still waiting for a half**, each called
+/// as its panel line calls it ([`boolean_pick_called`]).
+pub(crate) fn boolean_waiting(tool: &BooleanTool) -> Vec<(usize, String)> {
+    tool.awaiting_half()
+        .into_iter()
+        .map(|i| (i, boolean_pick_called(tool, i)))
+        .collect()
+}
+
+/// **Pick `i` of the boolean tool as its panel line calls it**
+/// ([`BooleanTool::pick_called`]).
+fn boolean_pick_called(tool: &BooleanTool, i: usize) -> String {
+    tool.pick_called(i)
+}
+
+/// **The boolean tool's picks reading a family**, each called as its
+/// panel line calls it, with its family's members by their index values
+/// ([`crate::world::members_of`]) — a family whose count does not
+/// evaluate offers none.
+pub(crate) fn boolean_family_picks(
+    tool: &BooleanTool,
+    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+) -> Vec<MemberRow> {
+    tool.family_picks()
+        .into_iter()
+        .map(|(i, family)| {
+            let members = crate::world::members_of(doc, family).unwrap_or_default();
+            MemberRow {
+                pick: i,
+                called: boolean_pick_called(tool, i),
+                members,
+                widens: tool.widens(i),
+            }
+        })
+        .collect()
+}
+
+/// **One member row's matter.**
+pub(crate) struct MemberRow {
+    /// The pick's index in the tool.
+    pub(crate) pick: usize,
+    /// What the row calls the pick.
+    pub(crate) called: String,
+    /// The family's members, by their index values.
+    pub(crate) members: Vec<Vec<i64>>,
+    /// Whether the row offers "every member" back
+    /// ([`crate::combine::BooleanTool::widens`]).
+    pub(crate) widens: bool,
+}
+
+/// **What a member row's click chose**: the pick, and one member by its
+/// index values, or every member (`None`).
+pub(crate) type MemberChoice = (usize, Option<Vec<i64>>);
+
+/// The words of the member row's way back to the family whole.
+pub(crate) const EVERY_MEMBER: &str = "every member";
+
+/// **The most members a member row offers as one button each**: a
+/// larger family is offered as a member number and one read button,
+/// so its row stays one line whatever its count.
+pub(crate) const MEMBER_BUTTONS: usize = 8;
+
+/// **One row per pick reading a family**, offering its members by the
+/// indices a read of each spells (`[1]`): one button per member up to
+/// [`MEMBER_BUTTONS`], else the member's number among `members` (from
+/// zero, held in the row's own memory) and a button reading it; and
+/// where the row widens ([`MemberRow::widens`]), an [`EVERY_MEMBER`]
+/// button LAST, after every control that was there before it: it
+/// arrives on the frame after a member is clicked, so ahead of them it
+/// would slide the button just clicked from under the pointer. The
+/// answer is the pick and what a click chose, which it then reads.
+pub(crate) fn member_rows(
+    ui: &mut egui::Ui,
+    waiting: impl IntoIterator<Item = MemberRow>,
+) -> Option<MemberChoice> {
+    // Arriving with a pick that reads a family: a hold block of its own.
+    super::hold::block(ui, "tool members", |ui| members_drawn(ui, waiting))
+}
+
+/// [`member_rows`]' rows, drawn.
+fn members_drawn(
+    ui: &mut egui::Ui,
+    waiting: impl IntoIterator<Item = MemberRow>,
+) -> Option<MemberChoice> {
+    let mut chosen = None;
+    for MemberRow {
+        pick,
+        called,
+        members,
+        widens,
+    } in waiting
+    {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!("{called}: read member"));
+            if members.len() <= MEMBER_BUTTONS {
+                for at in &members {
+                    if ui.button(crate::seats::member_said(at)).clicked() {
+                        chosen = Some((pick, Some(at.clone())));
+                    }
+                }
+            } else {
+                let id = ui.id().with(("member row", pick));
+                let mut position = ui.data_mut(|d| *d.get_temp_mut_or(id, 0_usize));
+                ui.add(count_field(&mut position).range(0..=members.len() - 1));
+                ui.data_mut(|d| d.insert_temp(id, position));
+                ui.label(format!("of {}", members.len()));
+                if let Some(at) = members.get(position)
+                    && ui
+                        .button(format!("read {}", crate::seats::member_said(at)))
+                        .clicked()
+                {
+                    chosen = Some((pick, Some(at.clone())));
+                }
+            }
+            if widens && ui.button(EVERY_MEMBER).clicked() {
+                chosen = Some((pick, None));
+            }
+        });
+    }
+    chosen
+}
+
+/// **What the boolean tool asks for under `op`**: any number of bodies
+/// for union and intersect, the two seats in order for subtract.
+pub(crate) fn boolean_prompt(op: BooleanOp) -> &'static str {
+    match op {
+        BooleanOp::Union | BooleanOp::Intersect => "pick the bodies, one or more, then commit",
+        BooleanOp::Subtract => "pick the body to keep, then the body to remove",
+    }
+}
+
+/// **A mate row's held picks, drawn** — [`PlacementEditor::line`], the seated
+/// tools' line over the row's seats, in the same voice as
+/// [`seats_row`].
+pub(crate) fn mate_picks_row(
+    ui: &mut egui::Ui,
+    tool: &PlacementEditor,
+    row: usize,
+    by: Speaker<'_>,
+    theme: &Theme,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ops: &mut Vec<SessionOp>,
+) {
+    picks_line_ui(
+        ui,
+        ("mate", row),
+        &tool.line(row, by),
+        on_screen,
+        theme,
+        ops,
+    );
+}
+
+/// **A held-picks line, drawn**: a sentence in the advisory voice,
+/// each node it names a link, a node `on_screen` does not hold in
+/// words with its tag on hover (G4); a click on a link selects.
+///
+/// A hold block of its own (`pane::hold`), keyed by `key`: a line that
+/// wraps or unwraps as its picks are renamed moves no row under the
+/// pointer.
+pub(crate) fn picks_line_ui(
+    ui: &mut egui::Ui,
+    key: (&'static str, usize),
+    line: &Sentence,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    theme: &Theme,
+    ops: &mut Vec<SessionOp>,
+) {
+    let followed = super::hold::block(ui, ("tool_picks", key), |ui| {
+        crate::widgets::sentence(ui, line, on_screen, Some((theme, Tone::Advisory)))
+    });
+    ops.extend(followed.map(SessionOp::Follow));
+}
+
+/// **A text field that buffers what is typed until it loses focus**:
+/// it shows `shown` while `edits` holds no text under `key`, and the
+/// text typed once it does; the frame it loses focus, the text typed is
+/// taken out of `edits` and answered, the field's commit. A field never
+/// typed in commits nothing. Its text is `width` wide.
+fn buffered_field<K: PartialEq>(
+    ui: &mut egui::Ui,
+    edits: &mut Vec<(K, String)>,
+    key: K,
+    shown: String,
+    width: f32,
+    hover: Option<&str>,
+) -> Option<String> {
+    let held = edits.iter().position(|(k, _)| *k == key);
+    let mut text = match held {
+        Some(at) => edits[at].1.clone(),
+        None => shown,
+    };
+    let field = ui.add(egui::TextEdit::singleline(&mut text).desired_width(width));
+    let field = match hover {
+        Some(hover) => field.on_hover_text(hover),
+        None => field,
+    };
+    let held = match held {
+        Some(at) if field.changed() => {
+            edits[at].1 = text;
+            Some(at)
+        }
+        None if field.changed() => {
+            edits.push((key, text));
+            Some(edits.len() - 1)
+        }
+        held => held,
+    };
+    match held {
+        Some(at) if field.lost_focus() => Some(edits.remove(at).1),
+        _ => None,
+    }
+}
+
+/// **What a formula field holds and reads**: the text it shows untyped
+/// and the formula that text is, the document and notation its value
+/// is read under, and how typed text reads as a formula.
+pub(crate) struct FormulaShown<'d, P> {
+    /// The formula as the person reads it ([`crate::placement::value_text`]),
+    /// and the formula; `None` for an empty field.
+    pub(crate) shown: Option<(String, &'d Formula)>,
+    /// The document the formula was read from, and the notation its
+    /// value is spelled in; `None` where none has landed, and nothing
+    /// is read.
+    pub(crate) reading: Option<(
+        &'d pncad::document::Doc<pncad::document::ProfileProgram>,
+        Notation,
+    )>,
+    /// Typed text as a formula, `None` where it reads none.
+    pub(crate) parse: P,
+}
+
+/// **A [`buffered_field`] said as an equation** ([`crate::props::Equation`],
+/// [`crate::props::Equation::around_written`]): `<name> =` ahead of the
+/// field, which holds the formula as written, and `= <value>` after it
+/// where an expression drives the value. While the field holds typed
+/// text, the value is that text's where it reads as a formula, and
+/// nothing is said where it does not — its commit says the refusal.
+/// The field is narrowed so the line holds the value beside it, and
+/// keeps its width while text is typed unless a wider value needs the
+/// room. Drawn on a horizontal line; answers the field's commit.
+pub(crate) fn formula_field<K: PartialEq>(
+    ui: &mut egui::Ui,
+    edits: &mut Vec<(K, String)>,
+    key: K,
+    name: &str,
+    field: FormulaShown<'_, impl Fn(&str) -> Option<Formula>>,
+    hover: Option<&str>,
+) -> Option<String> {
+    let typed = edits
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, text)| text.clone());
+    let read = typed.as_deref().map(|text| (field.parse)(text));
+    let (text, formula) = match (&typed, &read, &field.shown) {
+        (Some(text), Some(read), _) => (text.clone(), read.as_ref()),
+        (None, _, Some((text, formula))) => (text.clone(), Some(*formula)),
+        _ => (String::new(), None),
+    };
+    let (ahead, after) = match (field.reading, formula) {
+        (Some((doc, notation)), Some(formula)) => {
+            crate::props::formula_equation(doc, formula, Some(name), &text, notation)
+                .around_written()
+        }
+        _ => crate::props::Equation {
+            name: Some(name),
+            expression: None,
+            value: String::new(),
+        }
+        .around_written(),
+    };
+    if let Some(ahead) = ahead {
+        ui.label(ahead);
+    }
+    let after_width = after.as_ref().map_or(0.0, |after| {
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        ui.fonts_mut(|fonts| {
+            fonts
+                .layout_no_wrap(after.clone(), font, egui::Color32::PLACEHOLDER)
+                .size()
+                .x
+        }) + ui.spacing().item_spacing.x
+    });
+    // The room kept for the value: while text is typed, the widest
+    // value it has said since typing began, so the field does not move
+    // as the text turns from reading to not reading and back.
+    let reserve_id = ui.id().with(("formula field reserve", name));
+    let reserved = match typed {
+        Some(_) => ui
+            .data(|d| d.get_temp::<f32>(reserve_id))
+            .unwrap_or(0.0)
+            .max(after_width),
+        None => after_width,
+    };
+    ui.data_mut(|d| d.insert_temp(reserve_id, reserved));
+    // What is left of the line from the cursor, no more than is on
+    // screen, less the room kept for the value; never under a control's
+    // least width, nor wider than a text field is drawn.
+    let left = ui
+        .available_size_before_wrap()
+        .x
+        .min(ui.clip_rect().right() - ui.cursor().min.x);
+    let width = (left - reserved)
+        .min(ui.spacing().text_edit_width)
+        .max(ui.spacing().interact_size.x);
+    let shown = field.shown.map(|(text, _)| text).unwrap_or_default();
+    let committed = buffered_field(ui, edits, key, shown, width, hover);
+    if let Some(after) = after {
+        ui.label(after);
+    }
+    committed
+}
+
+/// What a value row whose freedom reads no number says under its field.
+pub(crate) const NOT_MEASURED: &str = "not measured: the mate's poses do not evaluate here";
+
+/// **A placement editor's value row**: its freedom's [`formula_field`]
+/// over `row`'s formula, read under `reading`, and — where the freedom
+/// reads no number where the copy stands — [`NOT_MEASURED`] on its own
+/// lines under it. Answers the text the field committed.
+pub(crate) fn placement_value_row(
+    ui: &mut egui::Ui,
+    edits: &mut Vec<(pncad::document::Coord<pncad::document::Operand>, String)>,
+    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    reading: Option<(
+        &pncad::document::Doc<pncad::document::ProfileProgram>,
+        Notation,
+    )>,
+    row: &crate::placement::ValueRow,
+) -> Option<String> {
+    let typed = ui
+        .horizontal(|ui| {
+            formula_field(
+                ui,
+                edits,
+                row.coord.clone(),
+                row.coord.name(),
+                FormulaShown {
+                    shown: Some((crate::placement::value_text(doc, &row.by), &row.by)),
+                    reading,
+                    parse: |text: &str| {
+                        reading.and_then(|(doc, _)| {
+                            crate::placement::typed_value(doc, row.coord.clone(), text).ok()
+                        })
+                    },
+                },
+                None,
+            )
+        })
+        .inner;
+    if row.from == crate::placement::ValueFrom::Unmeasured {
+        crate::widgets::message(ui, NOT_MEASURED);
+    }
+    typed
+}
+
+/// **A value the bundle drops, said whole** ([`crate::props::Equation`]):
+/// `<freedom> = <formula> = <value>` where an expression drives it,
+/// read under `reading`, and `<freedom> = <value>` where it is literal.
+pub(crate) fn dropped_equation(
+    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    reading: Option<(
+        &pncad::document::Doc<pncad::document::ProfileProgram>,
+        Notation,
+    )>,
+    row: &crate::placement::ValueRow,
+) -> String {
+    let written = crate::placement::value_text(doc, &row.by);
+    match reading {
+        Some((landed, notation)) => crate::props::formula_equation(
+            landed,
+            &row.by,
+            Some(row.coord.name()),
+            &written,
+            notation,
+        )
+        .to_string(),
+        None => crate::props::Equation {
+            name: Some(row.coord.name()),
+            expression: None,
+            value: written,
+        }
+        .to_string(),
+    }
+}
+
+/// **A mate row's offset row** (DESIGN `[placement.mates]`: a standoff
+/// is a construction on the target, never a value): a length field
+/// ([`formula_field`]) showing how far the row's `to` stands off along
+/// the outward direction of the pose it is read off
+/// ([`crate::placement::offset_role`]), empty while it does not. It takes
+/// a number or a formula, read as the value rows read theirs
+/// ([`crate::placement::typed_offset`]); left empty, it takes the offset
+/// off. Its value is read under `reading`, the landed document the
+/// proposal is read from. Drawn for a row whose kind takes an offset;
+/// answers the change the field committed. `edits` holds the text typed
+/// and not yet committed (`Drafts::mate_offset_edits`), keyed by
+/// `placement` and `at`, the row within its draft.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn mate_offset_row(
+    ui: &mut egui::Ui,
+    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    reading: Option<(
+        &pncad::document::Doc<pncad::document::ProfileProgram>,
+        Notation,
+    )>,
+    placement: pncad::document::RecipeNodeId,
+    row: &crate::placement::MateRow,
+    at: usize,
+    edits: &mut Vec<((pncad::document::RecipeNodeId, usize), String)>,
+) -> Option<Result<Option<pncad::document::Formula>, crate::placement::TypedValueError>> {
+    let hover = match crate::placement::offset_role(row.kind())? {
+        pncad::document::pose::PoseRole::Normal => {
+            "how far `to` stands off along its face's outward normal; empty for none"
+        }
+        _ => "how far `to` slides along its frame's z, its edge's line; empty for none",
+    };
+    let mut committed = None;
+    ui.horizontal(|ui| {
+        committed = formula_field(
+            ui,
+            edits,
+            (placement, at),
+            "offset",
+            FormulaShown {
+                shown: row
+                    .offset()
+                    .map(|by| (crate::placement::value_text(doc, by), by)),
+                reading,
+                parse: |text: &str| {
+                    reading.and_then(|(doc, _)| {
+                        crate::placement::typed_offset(doc, text).ok().flatten()
+                    })
+                },
+            },
+            Some(hover),
+        );
+    });
+    committed.map(|typed| crate::placement::typed_offset(doc, &typed))
+}
+
+/// **The "Add part" chooser's window**, as wide as the pane its door
+/// is drawn in (`opener`) and never under
+/// [`crate::widgets::message_floor`], and kept inside `room`, the
+/// floating windows' place below the toolbar.
+///
+/// The width is given rather than left to egui's own default for a
+/// window, because it is what every sentence in the chooser wraps at:
+/// the chooser answers the pane that opened it, so it lays its
+/// sentences out the way that pane would.
+///
+/// **Pinned, every frame**, as both the least and the most the window
+/// may be. A `default_width` alone is read once per session — egui
+/// persists a window's size under its id and only ratchets it up from
+/// there — so a chooser reopened after the pane narrowed would keep
+/// the old width. Pinning also follows a pane resized while the
+/// chooser is open.
+fn part_window(opener: &egui::Ui, room: egui::Rect) -> egui::Window<'static> {
+    let width = opener
+        .available_width()
+        .max(crate::widgets::message_floor(opener));
+    crate::app::Floating::AddPart
+        .window(room)
+        .collapsible(false)
+        .resizable(false)
+        .min_width(width)
+        .max_width(width)
+}
+
+/// **One part the chooser offers**: its pick button and file name on
+/// one line, and the document's id on a line of its own under it.
+/// Answers whether the button was clicked.
+///
+/// The file name and the id are NAMES, not sentences, so neither
+/// wraps: each is drawn whole or, in a window narrower than it, elided
+/// with the whole text on hover — egui's own truncation. The file name
+/// is the user's and nothing here bounds it, which is why it is not
+/// the button's label: a button lays its text out on one line at any
+/// width, and the window would take that width. The file name is what
+/// a reader picks by (`crate::parts::catalogue` sorts on it); the id
+/// tells two same-named files apart.
+///
+/// An entry that cannot be picked stays VISIBLE and disabled, carrying
+/// the op's own refusal — read off the entry, not minted here.
+fn part_entry(ui: &mut egui::Ui, theme: &Theme, entry: &PartEntry) -> bool {
+    let refusal = entry.refusal();
+    let picked = ui
+        .horizontal(|ui| {
+            let picked = crate::app::refusable_button(ui, PICK_PART, refusal.as_ref());
+            ui.add(egui::Label::new(entry.file_name()).truncate());
+            picked
+        })
+        .inner;
+    ui.add(
+        egui::Label::new(crate::app::toned(
+            entry.id.to_string(),
+            theme,
+            Tone::Advisory,
+        ))
+        .truncate(),
+    );
+    picked
+}
+
+/// What [`part_entry`]'s pick button says.
+const PICK_PART: &str = "add";
+
+/// What the button that opens the part chooser says.
+pub(crate) const ADD_PART: &str = "Add part…";
+
+/// What the extrude button says, before the selected profile's name.
+pub(crate) const EXTRUDE: &str = "Extrude";
+
+/// The button that inserts an empty profile.
+pub(crate) const NEW_PROFILE: &str = "New profile";
+
+crate::vocab::vocabulary! {
+    /// **The buttons that insert a datum** (D10 `[placement.datums]`),
+    /// in the row's order, each the kind of the placement editor's first
+    /// mate row ([`NewDatum::kind`]).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(crate) enum NewDatum {
+        /// A datum whose editor opens on a plane row.
+        Plane = "New plane",
+        /// A datum whose editor opens on an axis row.
+        Axis = "New axis",
+        /// A datum whose editor opens on a frame row.
+        Frame = "New frame",
+    }
+
+    /// Every button, with its label.
+    pub(crate) const ALL;
+}
+
+impl NewDatum {
+    /// The kind of the mate row the datum's editor opens with.
+    pub(crate) fn kind(self) -> pncad::document::VarKind {
+        match self {
+            Self::Plane => pncad::document::VarKind::Plane,
+            Self::Axis => pncad::document::VarKind::Axis,
+            Self::Frame => pncad::document::VarKind::Frame,
+        }
+    }
+}
+
+/// What the revolve button says, before the selected profile's name.
+pub(crate) const REVOLVE: &str = "Revolve";
+
+crate::vocab::vocabulary! {
+    /// **The tube buttons**, in the rows' order: each inserts a solid
+    /// tube ([`SessionOp::AddTube`]) or a hollow one
+    /// ([`SessionOp::AddHollowTube`]), different node kinds, with a full
+    /// ring or an arc for its window. Both choices are made here because
+    /// no edit re-writes either.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(crate) enum NewTube {
+        /// A solid tube, the full ring.
+        Ring = "New ring tube",
+        /// A solid tube, an arc of the ring, wedge caps closing its ends.
+        Elbow = "New elbow tube",
+        /// A hollow tube, the full ring.
+        HollowRing = "New hollow ring tube",
+        /// A hollow tube, an arc of the ring.
+        HollowElbow = "New hollow elbow tube",
+    }
+
+    /// Every button, with its label.
+    pub(crate) const ALL;
+}
+
+impl NewTube {
+    /// Whether the button's tube is hollow: a `Node::HollowTube`, not a
+    /// `Node::Tube`.
+    fn hollow(self) -> bool {
+        matches!(self, Self::HollowRing | Self::HollowElbow)
+    }
+
+    /// Whether the button's tube is a full ring rather than an arc.
+    fn full(self) -> bool {
+        matches!(self, Self::Ring | Self::HollowRing)
+    }
+
+    /// The kind noun of the node the button mints, which its label
+    /// counts by.
+    fn noun(self) -> &'static str {
+        if self.hollow() {
+            HOLLOW_TUBE_NOUN
+        } else {
+            TUBE_NOUN
+        }
+    }
+
+    /// What the button's hover says: the tube it inserts, and that its
+    /// kind is for good.
+    fn hover(self) -> &'static str {
+        match self {
+            Self::Ring => {
+                "a full torus about its own z axis; its two radii are its rows \
+                 once it is made, and it stays whole: no edit makes it an elbow"
+            }
+            Self::Elbow => {
+                "a quarter of a torus about its own z axis, its two ends capped \
+                 flat; its radii and the angles its ends stand at are its rows once \
+                 it is made, and it stays an elbow: no edit makes it whole"
+            }
+            Self::HollowRing => {
+                "a full torus about its own z axis whose section is an annulus a \
+                 wall thick; its radii and its wall are its rows once it is made, \
+                 and it stays whole and hollow: no edit makes it an elbow or \
+                 fills it"
+            }
+            Self::HollowElbow => {
+                "a quarter of a torus about its own z axis, its section an annulus \
+                 a wall thick and its two ends capped flat; its radii, its wall and \
+                 the angles its ends stand at are its rows once it is made, and it \
+                 stays a hollow elbow: no edit makes it whole or fills it"
+            }
+        }
+    }
+}
+
+/// A tube's spine radius as inserted, metres.
+const DEFAULT_TUBE_MAJOR_RADIUS: f64 = 0.02;
+
+/// A tube's cross-sectional radius as inserted, metres: a hollow
+/// tube's outer one.
+const DEFAULT_TUBE_MINOR_RADIUS: f64 = 0.005;
+
+/// A hollow tube's wall as inserted, metres.
+const DEFAULT_TUBE_WALL: f64 = 0.001;
+
+/// An elbow's window as inserted, radians: a quarter turn from the
+/// tube's own `x`.
+const DEFAULT_ELBOW_WINDOW: [f64; 2] = [0.0, core::f64::consts::FRAC_PI_2];
+
+/// The profile-on-a-face form's commit.
+pub(crate) const NEW_PROFILE_ON_FACE: &str = "New profile on a face";
+
+/// What the door that opens the profile-on-a-face form says.
+pub(crate) const NEW_PROFILE_ON_FACE_DOOR: &str = "New profile on a face…";
+
+/// The form's latch for the face the profile is drawn on, on its chart.
+pub(crate) const ON_THE_FACE: &str = "on";
+
+/// What the `on` latch is, on its hover.
+const ON_THE_FACE_HOVER: &str = "the planar face, or the datum, the new profile is drawn on";
+
+/// The form's optional latch for a face the profile traces.
+pub(crate) const TRACE_FACE: &str = "trace (optional)";
+
+/// What the `trace` latch is, on its hover.
+const TRACE_FACE_HOVER: &str = "a second face: the new profile's loop starts along the line where \
+     it crosses the face drawn on";
+
+/// What the profile-on-a-face form says while a curved face is
+/// selected, which it does not latch (`Drafts::selection_landed`).
+pub(crate) const CURVED_FACE_PICKED: &str =
+    "the face picked is curved: a profile is drawn on a flat face";
+
+/// What the profile-on-a-face form says when it opens on a selected
+/// flat face, which it latches as the face drawn on.
+pub(crate) const SELECTED_FACE_LATCHED: &str = "drawing on the selected face";
+
+/// What the profile-on-a-face form says when it opens on a selected
+/// datum, which it latches as the datum drawn on.
+pub(crate) const SELECTED_DATUM_LATCHED: &str = "drawing on the selected datum";
+
+/// What a latch button says on its hover while no face is selected.
+const PICK_A_FACE_FIRST: &str = "click a face in the viewport first";
+
+/// What the `on` latch's button says on its hover while nothing it takes
+/// is selected.
+const PICK_A_FACE_OR_DATUM_FIRST: &str = "click a face or a datum in the viewport first";
+
+/// What the button that lets the form's face to trace go says.
+pub(crate) const TRACE_NOTHING: &str = "trace nothing";
+
+/// The highest crossing the traced path's row offers: a line meets a
+/// quadric's trace twice and a torus's four times, so a count past this
+/// names a crossing no piece makes.
+const MAX_TRACE_CROSSING: u32 = 4;
+
+/// What a traced path's latch button says: it takes the viewport's face
+/// pick.
+pub(crate) const USE_THE_PICKED_FACE: &str = "use the picked face";
+
+/// What the `on` latch's button says while a datum is selected: it takes
+/// the datum, in place of a face.
+pub(crate) const USE_THE_PICKED_DATUM: &str = "use the picked datum";
+
+/// **What the selection is, where it is a pick and not a face** — the
+/// profile-on-a-face form's word for a pick it cannot draw on: a click
+/// near a face's boundary picks its edge.
+fn not_a_face(selection: &Selection) -> Option<&'static str> {
+    match selection {
+        Selection::Edge(_) => Some("an edge"),
+        Selection::Vertex(_) => Some("a vertex"),
+        Selection::None | Selection::Node(_) | Selection::Variable(_) | Selection::Face(_) => None,
+    }
+}
+
+/// **What the placement editor says of a new mate row with a seat
+/// still empty** ([`PlacementEditor::incomplete`]): the bundle leaves it
+/// out, so the rest of the draft commits without it.
+pub(crate) const INCOMPLETE_MATE: &str = "incomplete: not part of the placement yet";
+/// What the loft panel says of its picks.
+const LOFT_PICKS: &str = "pick two or more profiles, in the recipe graph or by their outlines, in the \
+     order the skin runs through them: each later one stands a step further up the first one's z. \
+     Only the first may be drawn on a face; the later ones are free profiles";
+
+/// What the shell panel says of its picks.
+const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on one body: a picked \
+     face picked again closes, and picked once more opens last. Or pick the body alone in the recipe \
+     graph for a sealed hollow. Its wall is a millimetre, its row once made";
+
+/// What the split panel says of its picks.
+const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
+     cut along that one; a box picked in the graph re-picks the body";
+
+/// The kind nouns of the nodes the forms with no [`ToolKind`] create —
+/// `node_kind_noun`'s words, which a proposed label counts by.
+/// `creation_nouns` (below) holds the profile's, the extrude's, the
+/// revolve's, the datum's and the part chooser's to the node their op
+/// mints.
+const PROFILE_NOUN: &str = "Profile";
+const EXTRUDE_NOUN: &str = "Extrude";
+const REVOLVE_NOUN: &str = "Revolve";
+const DATUM_NOUN: &str = "Datum";
+const TUBE_NOUN: &str = "Tube";
+const HOLLOW_TUBE_NOUN: &str = "HollowTube";
+
+pub(crate) const INSTANCE_NOUN: &str = "InstantiatePart";
+
+/// The create bar's menu of what makes a body out of nothing.
+pub(crate) const ADD_FEATURE: &str = "Add";
+
+/// The create bar's menu of the tools that take bodies that exist and
+/// make another one.
+pub(crate) const COMBINE_BODIES: &str = "Combine";
+
+/// The create bar's menu of the tools that reshape a body that exists:
+/// the blend tool, on its edges, and the shell tool, on its faces.
+pub(crate) const RESHAPE_BODY: &str = "Reshape";
+
+/// The create bar's menu of the tools that place a body: an instance
+/// of another document, and the Place tool (the placement editor).
+pub(crate) const ASSEMBLE_PARTS: &str = "Assemble";
+
+/// The create bar's menu of the tools that record a requirement the
+/// geometry is checked against.
+pub(crate) const REQUIREMENTS: &str = "Require";
+
+/// What Extrude and Revolve wait for while no profile is selected.
+pub(crate) const SWEEP_WAITS: &str = "select a profile with a loop";
+
+/// What Extrude and Revolve wait for on a profile with no loop.
+pub(crate) const SWEEP_NO_LOOP: &str = "the profile has no loop yet: add one in its editor";
+
+/// **The chooser's answer, drawn**: the directory it read, then the
+/// parts on offer or what it has to say instead — and the entry that
+/// was clicked, when one was.
+///
+/// How loud the answer is, is the chooser's to say
+/// ([`PartChooser::tone`]), read once for the two arms that draw a
+/// sentence rather than a list.
+///
+/// A chooser with no directory draws no header line: it has refused
+/// for exactly that reason ([`crate::session::Refusal::NoDocumentDirectory`],
+/// minted from the same resolver its directory is), and a quiet "no
+/// directory" above the loud refusal would be one fact in two voices.
+///
+/// A free function over the `Ui` so a headless drive can reach it
+/// (`crate::pane::headless`).
+fn part_listing(ui: &mut egui::Ui, theme: &Theme, chooser: &PartChooser) -> Option<DocumentId> {
+    if let Some(dir) = chooser.dir() {
+        crate::widgets::message_toned(
+            ui,
+            format!("parts in {}", dir.display()),
+            theme,
+            Tone::Advisory,
+        );
+    }
+    let mut chosen = None;
+    match chooser.offered() {
+        // An EMPTY listing is not "no parts here": `PartChooser::tone`
+        // says why, and why it is loud. The sentence says it to the
+        // reader.
+        Ok(entries) if entries.is_empty() => {
+            crate::widgets::message_toned(
+                ui,
+                "this directory holds no documents at all — not even the open document's own \
+                 file, which has gone from it",
+                theme,
+                chooser.tone(),
+            );
+        }
+        Ok(entries) => {
+            for entry in &entries {
+                if part_entry(ui, theme, entry) {
+                    chosen = Some(entry.id);
+                }
+            }
+        }
+        // The refusing layer's own sentence — the store's or the
+        // directory rule's — never one composed here.
+        Err(refusal) => {
+            crate::widgets::message_toned(ui, crate::shown(&refusal), theme, chooser.tone());
+        }
+    }
+    chosen
+}
+
+/// **What a creation tool's commit does at the click**, once nothing
+/// withholds it: the op, formed then from the drafts and the notation.
+/// Most tools form theirs every frame ([`formed`]); the pattern tool
+/// measures its spacing off the body, so it defers that to the click.
+pub(crate) type ClickWork<'a> =
+    Box<dyn FnOnce(&Drafts, Notation) -> Result<SessionOp, CommitFault> + 'a>;
+
+/// **An op formed before the click**, as the work a commit row takes.
+fn formed<'a>(op: Result<SessionOp, impl Into<CommitFault>>) -> Result<ClickWork<'a>, CommitFault> {
+    let op = op.map_err(Into::into)?;
+    Ok(Box::new(move |_, _| Ok(op)))
+}
+
+/// **A creation commit's row, withheld over its fault**: live unless
+/// `fault` withholds it ([`CommitFault::withholds`]), and then saying
+/// that fault's words twice — on the disabled commit's hover, and in
+/// plain view under the row, drawn as the form asking
+/// ([`Tone::Advisory`]), so a reader with no hover is told too.
+/// `between` is drawn between the commit and Cancel, and is handed the
+/// withheld reason. The one place a creation tool's gate is read.
+fn withheld_commit_row(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    commit: impl Into<egui::WidgetText>,
+    fault: Option<&CommitFault>,
+    between: impl FnOnce(&mut egui::Ui, Option<&str>),
+) -> crate::widgets::Closing {
+    let withheld = fault
+        .filter(|fault| fault.withholds())
+        .map(ToString::to_string);
+    let closing = commit_row(ui, commit, withheld.as_deref(), |ui| {
+        between(ui, withheld.as_deref());
+    });
+    // Under the row it is about, arriving and leaving as the picks do:
+    // a hold block of its own.
+    super::hold::block(ui, "tool withheld", |ui| {
+        if let Some(why) = &withheld {
+            crate::widgets::message_toned(ui, why.as_str(), theme, Tone::Advisory);
+        }
+    });
+    closing
+}
+
+/// **Why the revolve button cannot work out a default axis** for the
+/// selected profile, said on the disabled button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NoAxis {
+    /// The landed evaluation answers an older document than the one
+    /// shown, so the profile's extent there may not be its extent now.
+    Evaluating,
+    /// The profile has no value in the current evaluation.
+    NoValue,
+    /// The profile has no loops: there is nothing to revolve.
+    NoLoops,
+    /// The extent, or the axis read off it, is not a finite number in
+    /// the working unit.
+    NotFinite,
+}
+
+impl NoAxis {
+    fn words(self) -> &'static str {
+        match self {
+            Self::Evaluating => {
+                "waiting for the profile to evaluate, to place the axis clear of it"
+            }
+            Self::NoValue => {
+                "the profile does not evaluate, so there is no extent to place the axis by"
+            }
+            Self::NoLoops => "the profile has no loops to revolve",
+            Self::NotFinite => "the profile's extent is not a finite number in the working unit",
+        }
+    }
+}
+
+/// **The profile's extent**, `[min, max]` in metres in its own
+/// coordinates, from its value: each loop's vertices and each arc's
+/// whole circle, so the bound is never narrower than the profile.
+fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 2], NoAxis> {
+    let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
+        return Err(NoAxis::NoValue);
+    };
+    crate::sketch::span(profile.validated.loops().iter().flat_map(|lp| {
+        let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
+        let arcs = lp.segments().iter().filter_map(|s| match s.kind {
+            pncad::profile::SegmentKind::Line { .. } => None,
+            pncad::profile::SegmentKind::Arc { arc, .. } => {
+                let (c, r) = (arc.centre, arc.radius);
+                Some([[c.x - r, c.y - r], [c.x + r, c.y + r]])
+            }
+        });
+        vertices.chain(arcs).collect::<Vec<_>>()
+    }))
+    .ok_or(NoAxis::NoLoops)
+}
+
+/// **The depth an extrude is inserted at**: a quarter
+/// ([`crate::sketch::SCALED_SHARE`]) of the profile's longer side
+/// (`extent`), at one figure in `unit`, so a plate comes
+/// out as a plate whatever its size and its depth row reads like a
+/// number a person typed. Where the extent is not to hand (the profile
+/// still evaluating, or drawing nothing), [`sketch::NOTHING_DRAWN`].
+///
+/// # Errors
+///
+/// A depth whose figure is not finite in `unit`.
+fn extrude_distance(
+    extent: Option<[[f64; 2]; 2]>,
+    unit: pncad::quantity::LengthUnit,
+) -> Result<Formula, DimensionError> {
+    let depth = extent
+        .and_then(crate::sketch::longer_side)
+        .map_or(crate::sketch::NOTHING_DRAWN, |side| {
+            crate::sketch::SCALED_SHARE * side
+        });
+    crate::props::one_figure_length(depth, unit, crate::props::Rounding::Nearest)
+}
+
+/// **The x of a revolve's default axis**, written in the working unit,
+/// for a profile whose x extent in that unit is `lo..hi`: at least the
+/// extent's width left of it, rounded outward (further left) to a
+/// multiple of the power of ten below that width, so the slot reads
+/// like a number a person typed.
+///
+/// The axis runs along the profile's `+y` (the heading the revolve
+/// button inserts). `sweep::revolve` sweeps the side a quarter turn
+/// clockwise of the heading, which for `+y` is `+x`, so every point of
+/// the profile lies on it, at least one width clear. An axis on the
+/// extent's edge would make a solid of a rectangle but refuse a circle
+/// (an arc tangent to the axis) or a polygon touching it at one vertex;
+/// clear of it, every profile with loops revolves into a ring.
+fn revolve_axis_x(lo: f64, hi: f64) -> Result<f64, NoAxis> {
+    let width = hi - lo;
+    if !(width.is_finite() && width > 0.0 && lo.is_finite()) {
+        return Err(NoAxis::NotFinite);
+    }
+    let clear = lo - width;
+    #[allow(clippy::cast_possible_truncation)]
+    let exponent = libm::log10(width).floor() as i32;
+    // A power of ten divided by, not multiplied by its reciprocal, so a
+    // decimal multiple reads back as its shortest spelling.
+    let x = if exponent >= 0 {
+        let step = 10_f64.powi(exponent);
+        (clear / step).floor() * step
+    } else {
+        let per = 10_f64.powi(-exponent);
+        (clear * per).floor() / per
+    };
+    if x.is_finite() {
+        Ok(x)
+    } else {
+        Err(NoAxis::NotFinite)
+    }
+}
+
+/// **The tube a tube row's button commits**, at the default values in
+/// `notation`'s units.
+pub(crate) fn tube_op(notation: Notation, button: NewTube) -> Result<SessionOp, DimensionError> {
+    let window = if button.full() {
+        pncad::document::TubeWindow::Full
+    } else {
+        let [t0, t1] = DEFAULT_ELBOW_WINDOW;
+        pncad::document::TubeWindow::Arc {
+            t0: notation.angle_literal(t0)?,
+            t1: notation.angle_literal(t1)?,
+        }
+    };
+    let major_radius = notation.length_literal(DEFAULT_TUBE_MAJOR_RADIUS)?;
+    let minor_radius = notation.length_literal(DEFAULT_TUBE_MINOR_RADIUS)?;
+    Ok(if button.hollow() {
+        SessionOp::AddHollowTube {
+            major_radius,
+            window,
+            minor_radius,
+            wall: notation.length_literal(DEFAULT_TUBE_WALL)?,
+        }
+    } else {
+        SessionOp::AddTube {
+            major_radius,
+            window,
+            minor_radius,
+        }
+    })
+}
+
+impl ViewerBehavior<'_> {
+    /// The creation sections, each behind its own header and each tool
+    /// or form in it behind its own button, so the pane at rest is the
+    /// headers. A form whose op takes the selection is not here: it is
+    /// drawn beside the selection while its op admits it
+    /// ([`Self::sweep_ui`]). Each form is minimal — its few required
+    /// fields with sensible defaults — and emits exactly one creation
+    /// op; the property panel is the editor for everything after the
+    /// insert — for a profile, through this section's own path editor
+    /// opened on the node ([`Self::edit_profile_ui`]).
+    pub(crate) fn create_bar_ui(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.menu_button(ADD_FEATURE, |ui| {
+                self.new_profile_ui(ui);
+                if ui.button(NEW_PROFILE_ON_FACE_DOOR).clicked() {
+                    self.open_on_face();
+                }
+                self.sweep_buttons(ui);
+                ui.separator();
+                self.new_datum_ui(ui);
+                self.new_tube_ui(ui);
+                ui.separator();
+                self.tool_door(ui, ToolKind::Loft);
+            });
+            // Everything above makes a body out of nothing; everything
+            // here takes bodies that exist and makes another one.
+            ui.menu_button(COMBINE_BODIES, |ui| {
+                self.tool_door(ui, ToolKind::Boolean);
+                self.tool_door(ui, ToolKind::Split);
+                self.tool_door(ui, ToolKind::Mirror);
+                self.tool_door(ui, ToolKind::Pattern);
+                // Beside the pattern it reads: a projection takes ONE
+                // body out of a split's or a pattern's several.
+                self.tool_door(ui, ToolKind::Part);
+            });
+            // A body that exists, reshaped where its picks say — the
+            // blend at its edges, the shell at the faces it opens.
+            ui.menu_button(RESHAPE_BODY, |ui| {
+                self.tool_door(ui, ToolKind::Blend);
+                self.tool_door(ui, ToolKind::Shell);
+            });
+            // The tools that place a body: an instance of a part, and
+            // the Place tool, the placement editor.
+            ui.menu_button(ASSEMBLE_PARTS, |ui| {
+                self.add_part_door(ui);
+                self.tool_door(ui, ToolKind::Place);
+            });
+            // A recorded claim the geometry is checked against, which
+            // makes no body.
+            ui.menu_button(REQUIREMENTS, |ui| {
+                self.tool_door(ui, ToolKind::Assertion);
+            });
+        });
+    }
+
+    /// **The open tool or form, in the inspector's first rows**: its
+    /// prompt, its picks and its commit — one dispatch on which tool is
+    /// open ([`crate::tools::Tools::open_kind`]), then the
+    /// profile-on-a-face form and the part chooser where either is
+    /// open. Nothing at all while none is.
+    pub(crate) fn open_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let open = self.tools.open_kind();
+        match open {
+            Some(ToolKind::Place) => self.place_tool_ui(ui),
+            Some(ToolKind::Boolean) => self.boolean_tool_ui(ui),
+            Some(ToolKind::Split) => self.split_tool_ui(ui),
+            Some(ToolKind::Pattern) => self.pattern_tool_ui(ui),
+            Some(ToolKind::Blend) => self.blend_tool_ui(ui),
+            Some(ToolKind::Part) => self.projection_tool_ui(ui),
+            Some(ToolKind::Mirror) => self.mirror_tool_ui(ui),
+            Some(ToolKind::Assertion) => self.assertion_tool_ui(ui),
+            Some(ToolKind::Loft) => self.loft_tool_ui(ui),
+            Some(ToolKind::Shell) => self.shell_tool_ui(ui),
+            Some(ToolKind::Repick) => self.repick_tool_ui(ui),
+            None => {}
+        }
+        if open != Some(ToolKind::Place) {
+            self.drafts.sync_placement_edits(None, &[]);
+        }
+        self.profile_on_face_ui(ui);
+        self.add_part_ui(ui);
+        if open.is_some() || self.drafts.on_face_open {
+            ui.separator();
+        }
+    }
+
+    /// **The assertion tool's panel** — "add an assertion": its two
+    /// seats, a body or a face each, held as picks
+    /// ([`crate::combine::AssertionTool`]); the measure and how it is
+    /// bounded; and the one committed edit, which writes the claim
+    /// through the document's own door.
+    pub(crate) fn assertion_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.assertion().cloned() else {
+            return;
+        };
+        // A measure between two seats reads faces, edges and vertices,
+        // never a body; a clearance takes a body picked in the graph, and
+        // a count of solids reads one.
+        let prompt = match (
+            self.drafts.assertion_measure.verb(),
+            self.drafts.assertion_measure.seats(),
+        ) {
+            (None, _) => {
+                "add an assertion: pick a face in the picture, or a body in the recipe graph, for each of its two seats"
+            }
+            (Some(_), 1) => "add an assertion: pick a body in the recipe graph for its one seat",
+            (Some(_), _) => {
+                "add an assertion: pick a face in the picture for each of its two seats"
+            }
+        };
+        // What the measure asks for, which changes with it.
+        super::hold::block(ui, "tool_prompt", |ui| {
+            crate::widgets::message(ui, ToolKind::Assertion.says(&prompt))
+        });
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
+        assertion_claim_rows(ui, self.drafts);
+        let measure = self.drafts.assertion_measure;
+        super::hold::block(ui, "assertion inserted", |ui| {
+            crate::widgets::message_toned(
+                ui,
+                format!(
+                    "inserted {} {}; its bound shape and its bound are then rows of the requirement",
+                    crate::combine::shape_label(tool.relation().into()),
+                    match measure {
+                        AssertionMeasure::Solids => "1",
+                        AssertionMeasure::Clearance
+                        | AssertionMeasure::Gap
+                        | AssertionMeasure::Distance => "contact",
+                    }
+                ),
+                &self.theme,
+                Tone::Advisory,
+            )
+        });
+        let work = self
+            .notation
+            .length_literal(0.0)
+            .map_err(CommitFault::from)
+            .and_then(|contact| {
+                formed(tool.op(measure.claim(tool.relation(), measure.at(contact))))
+            });
+        self.tool_commit_row(ui, ToolKind::Assertion, None, work);
+    }
+
+    /// **The Place tool's panel, the placement editor**: what it is
+    /// doing ([`PlacementEditor::prompt`]), the half a split picked whole
+    /// waits for, the placement it edits, one line per mate row (its
+    /// kind, its sense, its seats, its stroke, and whether it is
+    /// incomplete), the value rows the live mates leave, why a held draft
+    /// is pending, and the control that discards it. Each change is offered to the
+    /// document's door as it is made ([`PlacementEditor::offer`]) and, taken,
+    /// queued as one `SetBundle`; nothing waits on an Apply. Cancel closes
+    /// the editor, a held draft with it.
+    pub(crate) fn place_tool_ui(&mut self, ui: &mut egui::Ui) {
+        // A CLONE of the tool value, edited here and written back whole
+        // when it changed.
+        let Some(tool) = self.tools.placement().cloned() else {
+            self.drafts.sync_placement_edits(None, &[]);
+            return;
+        };
+        // Before any field is drawn: text typed under another draft is
+        // never shown or committed on this one's rows.
+        self.drafts.sync_placement_door(tool.door());
+        let by = frame::landed_speaker(self.session.landed_pair());
+        let mut edited = tool.clone();
+        // What it is doing changes as it is used: a hold block of its own.
+        super::hold::block(ui, "tool_prompt", |ui| {
+            crate::widgets::message(
+                ui,
+                ToolKind::Place.says(&tool.prompt(self.session.committed_doc())),
+            )
+        });
+        let waiting = tool
+            .awaiting_half()
+            .map(|split| (0, crate::tree::spelled(split)));
+        if let Some((_, half)) = half_rows(ui, waiting, &self.theme) {
+            // The open tool takes the half itself, as a test drives it;
+            // the panel is drawn over what it opened next frame.
+            let notices = self.tools.place_half(self.session.committed_doc(), half);
+            for notice in &notices {
+                self.notices
+                    .push(frame::tool_notice(notice, self.session.landed_pair()));
+            }
+            return;
+        }
+        // A question a pick raises arrives with it: a hold block.
+        super::hold::block(ui, "place ask", |ui| {
+            self.place_ask_ui(ui, &tool, &mut edited);
+        });
+        if let Some(target) = tool.target() {
+            let doc = self.session.committed_doc();
+            let loaded = tool.loaded_target().cloned();
+            ui.horizontal(|ui| {
+                ui.label(format!(
+                    "into: {}",
+                    crate::placement::said_target(doc, target)
+                ));
+                let picking = tool.picking_target();
+                if ui
+                    .selectable_label(picking, "pick a body")
+                    .on_hover_text("the next pick names the space of the body it lands on")
+                    .clicked()
+                {
+                    edited.pick_target();
+                }
+                if ui.button("the world").clicked() {
+                    edited.set_target(PlaceTarget::space(pncad::document::VarId::WORLD));
+                }
+                if ui.button("a new space").clicked() {
+                    edited.set_target(PlaceTarget::NewSpace);
+                }
+                if let Some(loaded) = loaded.filter(|loaded| loaded != target)
+                    && ui.button("where it is").clicked()
+                {
+                    edited.set_target(loaded);
+                }
+            });
+        }
+        let off_target = self
+            .session
+            .landed_pair()
+            .map(|(doc, ev)| tool.off_target(doc, ev))
+            .unwrap_or_default();
+        for (at, row) in tool.rows().iter().enumerate() {
+            ui.horizontal(|ui| {
+                if ui
+                    .radio(tool.active() == Some(at), format!("mate {}", at + 1))
+                    .clicked()
+                {
+                    edited.focus(at);
+                }
+                for (kind, label) in MATE_KINDS {
+                    if ui.selectable_label(row.kind() == kind, label).clicked() {
+                        edited.choose_kind(at, kind);
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                if let Some(senses) = crate::placement::senses(row.kind()) {
+                    for (label, flip) in senses {
+                        if ui.radio(row.flip() == flip, label).clicked() {
+                            edited.set_sense(at, flip);
+                        }
+                    }
+                }
+                let mut struck = row.struck();
+                if ui.checkbox(&mut struck, "struck out").changed() {
+                    edited.strike(at, struck);
+                }
+            });
+            if let Some(door) = tool.door()
+                && let Some(change) = mate_offset_row(
+                    ui,
+                    self.session.committed_doc(),
+                    self.session
+                        .landed_pair()
+                        .map(|(doc, _)| (doc, *self.notation)),
+                    door.placement,
+                    row,
+                    at,
+                    &mut self.drafts.mate_offset_edits,
+                )
+            {
+                match change {
+                    Ok(by) => edited.set_offset(at, by),
+                    Err(error) => self
+                        .notices
+                        .push(frame::tool_news(&ToolKind::Place.refuses(&error))),
+                }
+            }
+            mate_picks_row(ui, &tool, at, by, &self.theme, self.session.doc(), self.ops);
+            // What the row's picks and the landed run say of it arrive
+            // and leave on their own: each a hold block, keyed by its row.
+            super::hold::block(ui, ("mate incomplete", at), |ui| {
+                if tool.incomplete(at) {
+                    crate::widgets::message_toned(ui, INCOMPLETE_MATE, &self.theme, Tone::Advisory);
+                }
+            });
+            super::hold::block(ui, ("mate off target", at), |ui| {
+                if let Some(&(_, space)) = off_target
+                    .iter()
+                    .find(|(reading, _)| *reading == crate::placement::Reading::Mate(at))
+                {
+                    self.off_target_row(
+                        ui,
+                        &tool,
+                        &mut edited,
+                        &format!("mate {}'s to", at + 1),
+                        space,
+                    );
+                }
+            });
+        }
+        // A loaded value along a direction or about an axis reads its
+        // space too, and is marked the same way.
+        for (i, (reading, space)) in off_target.iter().enumerate() {
+            if let crate::placement::Reading::Value(id) = reading {
+                let coord = tool
+                    .door()
+                    .and_then(|door| door.base.constraints.iter().find(|c| c.id == *id))
+                    .and_then(|c| c.value())
+                    .map_or_else(
+                        || "a value".to_owned(),
+                        |v| format!("the {} value", v.coord.name()),
+                    );
+                super::hold::block(ui, ("value off target", i), |ui| {
+                    self.off_target_row(ui, &tool, &mut edited, &coord, *space);
+                });
+            }
+        }
+        // A target change leaves the mates reading the space it leaves
+        // as written: one button strikes them all.
+        if let (Some(loaded), Some((doc, ev))) = (tool.loaded_target(), self.session.landed_pair())
+            && let Some(old) = crate::placement::PlacementEditor::target_space(loaded)
+        {
+            let mut read_off: Vec<crate::placement::Reading> = Vec::new();
+            for (reading, space) in &off_target {
+                if *space == old && !read_off.contains(reading) {
+                    read_off.push(*reading);
+                }
+            }
+            let reading = read_off.len();
+            if reading > 0 && tool.target() != Some(loaded) {
+                // It arrives when a run lands, so it is a block of the
+                // hold: a row under a resting pointer stays put.
+                let space = crate::tree::said(
+                    &pncad::document::Said(
+                        &doc.spoken_space(old),
+                        pncad::document::Speaker::of(doc),
+                    )
+                    .sentence(),
+                );
+                let struck = super::hold::block(ui, "place strike", |ui| {
+                    ui.button(format!("strike the {reading} that read {space}"))
+                        .clicked()
+                });
+                if struck {
+                    edited.strike_reading(doc, ev, old);
+                }
+            }
+        }
+        self.copy_of_row(ui, &tool);
+        if tool.door().is_some() && ui.button("add a mate").clicked() {
+            edited.add_mate(tool.active_kind());
+        }
+        // Read under the draft as this frame's controls left it, the
+        // state the offer below reads: one derivation per edit.
+        let landed = self.session.placement_proposal(&edited);
+        let proposal = landed.as_ref().map(|landed| &*landed.proposed);
+        let doc = self.session.committed_doc();
+        let coords: Vec<_> = match proposal {
+            Some(Ok(proposal)) => proposal
+                .values
+                .iter()
+                .map(|row| row.coord.clone())
+                .collect(),
+            _ => Vec::new(),
+        };
+        self.drafts.retain_placement_values(&coords);
+        match proposal {
+            Some(Ok(proposal)) => {
+                // Every value row is a field showing its formula as the
+                // person reads it ([`crate::placement::value_text`]), with
+                // the value it reads under the landed document the
+                // proposal was read from; typing replaces it, and the
+                // field's commit is a change.
+                let reading = landed.as_ref().map(|landed| (landed.doc, *self.notation));
+                // The rows arrive and leave as the proposal lands: each a
+                // hold block, keyed by its freedom.
+                for row in &proposal.values {
+                    let typed = super::hold::block(ui, ("place value", row.coord.name()), |ui| {
+                        placement_value_row(
+                            ui,
+                            &mut self.drafts.placement_value_edits,
+                            doc,
+                            reading,
+                            row,
+                        )
+                    });
+                    if let Some(typed) = typed {
+                        match crate::placement::typed_value(doc, row.coord.clone(), &typed) {
+                            Ok(by) => edited.type_value(row.coord.clone(), by),
+                            Err(error) => self
+                                .notices
+                                .push(frame::tool_news(&ToolKind::Place.refuses(&error))),
+                        }
+                    }
+                }
+                for (i, row) in proposal.dropped.iter().enumerate() {
+                    super::hold::block(ui, ("place dropped", i), |ui| {
+                        crate::widgets::message_toned(
+                            ui,
+                            ToolKind::Place.says(&format_args!(
+                                "drops the value {}: the mates leave no such freedom",
+                                dropped_equation(doc, reading, row)
+                            )),
+                            &self.theme,
+                            Tone::Advisory,
+                        )
+                    });
+                }
+                super::hold::block(ui, "place retired", |ui| {
+                    if !proposal.retired.is_empty() {
+                        ui.weak(format!(
+                            "{} number(s) on freedoms the mates now fix go",
+                            proposal.retired.len()
+                        ));
+                    }
+                });
+            }
+            Some(Err(error)) => {
+                let error = landed.as_ref().map_or_else(
+                    || error.clone(),
+                    |landed| error.clone().respoken(landed.doc),
+                );
+                super::hold::block(ui, "place error", |ui| {
+                    crate::widgets::message(ui, ToolKind::Place.refuses(&error).to_string())
+                });
+            }
+            None => {}
+        }
+        // **Each change is offered as it is made**, once the picture
+        // answers the committed document: the draft's bundle is derived
+        // against the landed pair, and an edit still evaluating would
+        // derive it against the document before it.
+        let busy = self.session.busy();
+        let formed = if busy {
+            None
+        } else {
+            edited.offer_proposed(
+                |tool| self.session.placement_proposal(tool),
+                |op| self.session.bundle_door(op),
+            )
+        };
+        // The viewport draws the draft off the same value; where the
+        // draft draws nothing it draws the document, a committed change
+        // still landing included (`ViewerApp::placement_preview`).
+        let held = edited.draft_standing(
+            busy,
+            |tool| {
+                self.session
+                    .placement_proposal(tool)
+                    .map(|landed| landed.proposed)
+            },
+            |op| self.session.bundle_judgement(op),
+        );
+        // A sentence, drawn as one: a refusal's nodes are links, and a
+        // node the document no longer holds is words with its tag on
+        // hover (G4).
+        let pending = |rest: Sentence| {
+            let mut line = Sentence::from(format!("{} ", crate::pane::profile::PENDING));
+            line.append(rest);
+            line
+        };
+        let said = match &held {
+            crate::placement::HeldDraft::Quiet => None,
+            crate::placement::HeldDraft::Refused(refusal) => Some((
+                pending(refusal.said(Speaker::of(self.session.doc()), None)),
+                Tone::Actionable,
+            )),
+            crate::placement::HeldDraft::WaitsUnwritten => Some((
+                pending(Sentence::from(
+                    "the change waits for the picture to answer the document, and writes no bundle yet: the copy is drawn where the document stands it",
+                )),
+                Tone::Advisory,
+            )),
+            crate::placement::HeldDraft::Waits(_) => Some((
+                pending(Sentence::from(
+                    "the change waits for the picture to answer the document: the copy is drawn where it would stand",
+                )),
+                Tone::Advisory,
+            )),
+        };
+        // A hold block of its own: it arrives and leaves as the draft is
+        // held, over the controls under it.
+        let followed = super::hold::block(ui, "tool_pending", |ui| {
+            said.and_then(|(sentence, tone)| {
+                crate::widgets::sentence(
+                    ui,
+                    &sentence,
+                    self.session.doc(),
+                    Some((&self.theme, tone)),
+                )
+            })
+        });
+        self.ops.extend(followed.map(SessionOp::Follow));
+        // Cancel first on its line, so the discard arriving beside it
+        // moves no control.
+        let (cancel, discard) = ui
+            .horizontal(|ui| {
+                let cancel = ui.button(crate::widgets::CANCEL).clicked();
+                let discard = crate::pane::profile::discard_control(ui, edited.differs_from_base());
+                (cancel, discard)
+            })
+            .inner;
+        if discard {
+            edited.discard(self.session.committed_doc());
+        }
+        if let Some(op) = formed {
+            self.ops.push(op);
+        }
+        if cancel {
+            self.tools.close();
+        } else if edited != tool
+            && let Some(open) = self.tools.placement_mut()
+        {
+            *open = edited;
+        }
+        ui.separator();
+    }
+
+    /// **What a Place asks before it is made** ([`crate::placement::PlaceAsk`],
+    /// VARIABLES VR4): the name field, opened empty, where the body's one
+    /// source is anonymous and placing it again shares it (VR2: nothing
+    /// proposes a name); a button per source where several read the body.
+    fn place_ask_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        tool: &PlacementEditor,
+        edited: &mut PlacementEditor,
+    ) {
+        let doc = self.session.committed_doc();
+        match tool.asking() {
+            None => {}
+            Some(crate::placement::PlaceAsk::Name { source, .. }) => {
+                let read = doc.source(*source).map_or(*source, |body| body.read);
+                crate::widgets::message_toned(
+                    ui,
+                    ToolKind::Place.says(&format_args!(
+                        "placing {read} again shares its source: name it",
+                        read = crate::props::variable_label(doc, read)
+                    )),
+                    &self.theme,
+                    Tone::Actionable,
+                );
+                let mut commit = None;
+                let mut cancel = false;
+                ui.horizontal(|ui| {
+                    let Some(text) = edited.name_text_mut() else {
+                        return;
+                    };
+                    let field = crate::widgets::door_field(
+                        ui,
+                        egui::TextEdit::singleline(text).desired_width(120.0),
+                        egui::Id::new(PLACE_SHARE_FIELD),
+                    );
+                    let entered =
+                        field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let name = pncad::document::VarName::new(text.trim());
+                    let button = ui.add_enabled(name.is_ok(), egui::Button::new("Name and place"));
+                    let button = match &name {
+                        Ok(_) => button,
+                        Err(fault) => button.on_disabled_hover_text(fault.to_string()),
+                    };
+                    if entered || button.clicked() {
+                        commit = name.ok();
+                    }
+                    cancel = ui.button(crate::widgets::CANCEL).clicked();
+                });
+                if let Some(name) = commit
+                    && let Some(op) = edited.place_named(name)
+                {
+                    self.ops.push(op);
+                } else if cancel {
+                    edited.cancel_ask();
+                }
+            }
+            Some(crate::placement::PlaceAsk::Source { sources, .. }) => {
+                crate::widgets::message_toned(
+                    ui,
+                    ToolKind::Place.says(&format_args!(
+                        "the body is placed through {} sources: place one",
+                        sources.len()
+                    )),
+                    &self.theme,
+                    Tone::Actionable,
+                );
+                let mut chosen = None;
+                ui.horizontal_wrapped(|ui| {
+                    for &source in sources {
+                        if ui
+                            .button(crate::props::variable_label(doc, source))
+                            .clicked()
+                        {
+                            chosen = Some(source);
+                        }
+                    }
+                    if ui.button(crate::widgets::CANCEL).clicked() {
+                        edited.cancel_ask();
+                    }
+                });
+                if let Some(source) = chosen
+                    && let Some(op) = edited.place_through(doc, source)
+                {
+                    self.ops.push(op);
+                }
+            }
+        }
+    }
+
+    /// **The placement's "copy of" row**: the body its copy copies and the
+    /// source it reads it through (VARIABLES VR4) — named, or the
+    /// placement's own — and the button that re-points that source onto
+    /// the selected body ([`crate::session::DocSession::repoint_button`]),
+    /// disabled with the reason where the offer would withhold it. A named
+    /// source re-pointed here re-points every placement reading it.
+    fn copy_of_row(&mut self, ui: &mut egui::Ui, tool: &PlacementEditor) {
+        let Some(door) = tool.door() else {
+            return;
+        };
+        let doc = self.session.committed_doc();
+        let Some(source) = doc.copied_read(door.placement) else {
+            return;
+        };
+        let body = doc.through_sources(source).read;
+        let files = self.session.part_files();
+        let copied = doc.operation_of(body).map_or_else(
+            || crate::relations::Related::plain(crate::relations::DELETED),
+            |node| crate::relations::Related::node(doc, node, files),
+        );
+        let through = crate::relations::Related::named(doc, source);
+        let button = self
+            .session
+            .repoint_button(source, self.session.selection().node());
+        let ops = &mut *self.ops;
+        super::hold::block(ui, "place copy of", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("copy of:");
+                crate::pane::properties::related_entry(ui, doc, &copied, ops);
+                if let Some(through) = &through {
+                    ui.label(crate::pane::properties::THROUGH);
+                    crate::pane::properties::related_entry(ui, doc, through, ops);
+                }
+                crate::widgets::repoint_button(ui, button, ops);
+            });
+        });
+    }
+
+    /// **One marked reading of another space**: `what` (a mate's `to`, a
+    /// value) is in `space` while the placement is into another, said,
+    /// with `"Into <space>"` beside it as a target change of its own.
+    fn off_target_row(
+        &self,
+        ui: &mut egui::Ui,
+        tool: &PlacementEditor,
+        edited: &mut PlacementEditor,
+        what: &str,
+        space: pncad::document::VarId,
+    ) {
+        let doc = self.session.committed_doc();
+        let into = tool.target().map_or_else(String::new, |target| {
+            crate::placement::said_target(doc, target)
+        });
+        let read = doc.spoken_space(space);
+        // The sentence wraps to the pane; its button stands under it, so
+        // a sentence that fills the row never pushes it out of the pane.
+        crate::widgets::message_toned(
+            ui,
+            ToolKind::Place.says(&format_args!(
+                "{what} is in {read}; this placement is into {into}",
+                read = crate::tree::said(
+                    &pncad::document::Said(&read, pncad::document::Speaker::of(doc)).sentence()
+                )
+            )),
+            &self.theme,
+            Tone::Actionable,
+        );
+        if ui
+            .button(format!(
+                "Into {read}",
+                read = crate::tree::said(
+                    &pncad::document::Said(&read, pncad::document::Speaker::of(doc)).sentence()
+                )
+            ))
+            .clicked()
+        {
+            edited.retarget_into(space);
+        }
+    }
+
+    /// The `Add part…` door: the open document's own directory,
+    /// listed as parts, one click inserting an instance of one. The
+    /// label field stands above the listing because a pick commits at
+    /// once, so the label is typed first.
+    ///
+    /// **The listing is the session's read of its folder**
+    /// ([`crate::parts::StoreRead`]), never a scan of the chooser's own:
+    /// the chooser follows that read, re-taking its listing whenever the
+    /// session holds another read or another document — after an open, a
+    /// new document, a save, or a re-read. Opening the chooser and its
+    /// Rescan each ask the session for a re-read ([`SessionOp::ReadFolder`]).
+    ///
+    /// **A door that cannot open says so.** With no backing file there
+    /// is no directory to list, and with a directory that will not scan
+    /// (duplicate id, unreadable sibling) there is no honest list — so
+    /// the chooser opens either way and shows the typed refusal where
+    /// the list would be. That is also where a scan refusal belongs
+    /// rather than on a status badge: no node exists yet to badge.
+    pub(crate) fn add_part_ui(&mut self, ui: &mut egui::Ui) {
+        if self.part_chooser.is_none() {
+            return;
+        }
+        self.part_chooser_ui(ui);
+    }
+
+    /// **The part chooser's door**, in the create bar: opening it asks
+    /// the folder again. Nothing while it is open.
+    fn add_part_door(&mut self, ui: &mut egui::Ui) {
+        if self.part_chooser.is_none()
+            && door(ui, ADD_PART)
+                .on_hover_text("insert an instance of another document in this one's directory")
+                .clicked()
+        {
+            // NOT part of the one-modal-tool-at-a-time rule the
+            // seated tools keep, deliberately: that rule exists
+            // because they consume the same SELECTION stream, so a pick would fill two seats. A
+            // chooser consumes no picks — it reads a directory and
+            // emits its op from a button — so it neither closes a
+            // pick tool nor is closed by one, and a pick made while
+            // it is open lands exactly where it would have.
+            //
+            // Opening it is asking the folder, so the folder is read
+            // again, and the chooser follows that read once it lands.
+            *self.part_chooser = Some(PartChooser::opened(self.session.part_census()));
+            self.ops.push(SessionOp::ReadFolder);
+        }
+    }
+
+    /// The part chooser's window, while it is open.
+    fn part_chooser_ui(&mut self, ui: &mut egui::Ui) {
+        if let Some(chooser) = self.part_chooser.as_mut() {
+            chooser.follow(self.session.store_read(), self.session.committed_doc().id());
+        }
+        let mut chosen: Option<DocumentId> = None;
+        let mut reread = false;
+        let mut close = false;
+        // Taken out only so the label row can borrow `self` while the
+        // window draws: the chooser stays open, and no early return may
+        // sit between this take and the put-back below.
+        if let Some(chooser) = self.part_chooser.take() {
+            part_window(ui, self.floating_room).show(ui.ctx(), |ui| {
+                self.creation_label_row(ui, INSTANCE_NOUN);
+                chosen = part_listing(ui, &self.theme, &chooser);
+                ui.horizontal(|ui| {
+                    if ui
+                        .button("Rescan")
+                        .on_hover_text(
+                            "read this folder again: the parts it lists, and which \
+                             instances' files hold another version",
+                        )
+                        .clicked()
+                    {
+                        reread = true;
+                    }
+                    if ui.button(CANCEL).clicked() {
+                        close = true;
+                    }
+                });
+            });
+            // The put-back the take above owes.
+            *self.part_chooser = Some(chooser);
+        }
+        if let Some(id) = chosen {
+            // Exactly one committed edit (and its label), and the
+            // chooser closes with it — the placement editor's shape.
+            self.push_labelled(INSTANCE_NOUN, SessionOp::AddInstance { id });
+            close = true;
+        }
+        if reread {
+            self.ops.push(SessionOp::ReadFolder);
+        }
+        if close {
+            *self.part_chooser = None;
+        }
+    }
+
+    /// **New profile**: one button, which inserts a profile with no
+    /// loops on the profile's own plane ([`SessionOp::AddProfile`]).
+    /// The creation selects it ([`SessionOp::selects_what_it_makes`]),
+    /// so the profile editor opens on it ([`Self::edit_profile_ui`])
+    /// and every loop is added there.
+    pub(crate) fn new_profile_ui(&mut self, ui: &mut egui::Ui) {
+        if ui.button(NEW_PROFILE).clicked() {
+            self.push_labelled(PROFILE_NOUN, SessionOp::AddProfile { loops: Vec::new() });
+        }
+    }
+
+    /// **New plane, New axis, New frame**: three buttons, each inserting
+    /// a datum ([`SessionOp::AddDatum`]), and opening the placement
+    /// editor on it with one mate row of its kind (create, then edit; the
+    /// kind is the tool's, [`crate::tools::Tools::awaiting_datum`]),
+    /// whose first pick is the selected face where the row reads it
+    /// ([`Self::datum_reads`]): the datum is seated on that face, else it
+    /// stands at its space's origin. Each is a frame; a plane or an axis
+    /// is read off it through its role.
+    ///
+    /// The space is the one the selected body is drawn in
+    /// ([`crate::world::datum_space`]): its own where it is drawn itself,
+    /// the copy's where it is drawn only through one — where a face
+    /// picked on it in the viewport is — or the world with nothing
+    /// selected; the hover says which. A selection that names no one
+    /// space withholds the buttons and says why.
+    pub(crate) fn new_datum_ui(&mut self, ui: &mut egui::Ui) {
+        let doc = self.session.committed_doc();
+        let space = match self.session.selection().seat_node() {
+            None => Ok(pncad::document::VarId::WORLD),
+            Some(node) => crate::world::datum_space(doc, &self.session.run_standing(), node),
+        };
+        let into = space.as_ref().map(|&space| {
+            format!(
+                "a datum in {}",
+                crate::tree::said(
+                    &pncad::document::Said(
+                        &doc.spoken_space(space),
+                        pncad::document::Speaker::of(doc)
+                    )
+                    .sentence()
+                )
+            )
+        });
+        ui.horizontal(|ui| {
+            for (datum, label) in NewDatum::ALL {
+                let button = ui.add_enabled(space.is_ok(), egui::Button::new(label));
+                let button = match &into {
+                    Ok(into) => button.on_hover_text(into.as_str()),
+                    Err(fault) => button.on_disabled_hover_text(fault.to_string()),
+                };
+                if let (true, Ok(space)) = (button.clicked(), &space) {
+                    let face = match self.session.selection() {
+                        Selection::Face(face) if self.datum_reads(datum.kind(), face) => {
+                            Some(face.clone())
+                        }
+                        _ => None,
+                    };
+                    self.tools.awaiting_datum(datum.kind(), face);
+                    self.push_labelled(DATUM_NOUN, SessionOp::AddDatum { space: *space });
+                }
+            }
+        });
+    }
+
+    /// **Whether a datum of `kind` is seated on `face` by its first mate
+    /// row**: a plane on a flat face, an axis on a face turned about one
+    /// (a cylinder, a cone, a torus, a spindle), read off the landed
+    /// evaluation; a frame on none, which a face alone does not fix. A
+    /// face it does not read is not fed to the row, so the editor opens
+    /// empty rather than holding a pick it cannot measure.
+    fn datum_reads(
+        &self,
+        kind: pncad::document::VarKind,
+        face: &crate::session::FaceSelection,
+    ) -> bool {
+        use pncad::document::VarKind as K;
+        use pncad::geom::SurfaceKind as S;
+        let Some((_, ev)) = self.session.landed_pair() else {
+            return false;
+        };
+        // Read where it is drawn (an instance's face is its part's name),
+        // else where it was minted.
+        let carrier = [face.node, face.name.node]
+            .into_iter()
+            .find_map(|at| pncad::select::face_carrier_kind(ev, at, &face.name).ok());
+        matches!(
+            (kind, carrier),
+            (K::Plane, Some(S::Plane))
+                | (K::Axis, Some(S::Cylinder | S::Cone | S::Torus | S::Spindle))
+        )
+    }
+
+    /// **New ring tube, New elbow tube, and their hollow twins**: the
+    /// four [`NewTube`] buttons, the solid pair on one line and the
+    /// hollow pair on the next, each inserting its tube at default
+    /// values ([`SessionOp::AddTube`], [`SessionOp::AddHollowTube`]),
+    /// labelled by its kind and selected,
+    /// so its Properties slot rows are where its radii, a hollow tube's
+    /// wall and an elbow's angles are written (create, then edit). A
+    /// tube reads no node, so both rows are offered whatever is
+    /// selected.
+    pub(crate) fn new_tube_ui(&mut self, ui: &mut egui::Ui) {
+        let mut chosen = None;
+        for row in NewTube::ALL.chunks(2) {
+            ui.horizontal(|ui| {
+                for &(button, label) in row {
+                    if ui.button(label).on_hover_text(button.hover()).clicked() {
+                        chosen = Some(button);
+                    }
+                }
+            });
+        }
+        let Some(button) = chosen else {
+            return;
+        };
+        match tube_op(*self.notation, button) {
+            Ok(op) => self.push_labelled(button.noun(), op),
+            Err(error) => self
+                .notices
+                .push(frame::tool_news(&FormKind::Tube.refuses(&error))),
+        }
+    }
+
+    /// **The profile-on-a-face form** ([`SessionOp::DrawOnFace`]): the
+    /// face the profile is drawn on, on its chart, and optionally a face
+    /// it traces, with the branch of the trace it takes. Its commit
+    /// inserts the profile, selected: with the traced template's chain
+    /// ([`crate::drafts::traced_template`]) where it traces, else with
+    /// no loop, and its numbers are the profile editor's from there.
+    /// Behind its door, as every tool is behind its button: it closes
+    /// with its commit ([`crate::drafts::Drafts::accepted`]) or its
+    /// Cancel.
+    pub(crate) fn profile_on_face_ui(&mut self, ui: &mut egui::Ui) {
+        if !self.drafts.on_face_open {
+            return;
+        }
+        self.profile_drawn.create = true;
+        self.trace_rows(ui);
+        self.on_face_commit_ui(ui);
+    }
+
+    /// **Open the profile-on-a-face form** from the create bar. A face,
+    /// or a datum, selected as the form opens is what it draws on, and
+    /// the form says so; one selected later is latched where the
+    /// selection lands (`Drafts::selection_landed`).
+    fn open_on_face(&mut self) {
+        if self.drafts.on_face_open {
+            return;
+        }
+        self.drafts.on_face_open = true;
+        let latched = match self.session.selection() {
+            Selection::Face(face) => self
+                .drafts
+                .latch_on_face(
+                    face,
+                    self.session.doc(),
+                    self.session
+                        .evaluation_arc()
+                        .map(|evaluation| &**evaluation),
+                )
+                .then_some(SELECTED_FACE_LATCHED),
+            Selection::Node(node) => self
+                .drafts
+                .latch_on_datum(*node, self.session.doc())
+                .then_some(SELECTED_DATUM_LATCHED),
+            _ => None,
+        };
+        if let Some(said) = latched {
+            self.notices.push(frame::Message::new(
+                frame::Subject::Document,
+                said.to_owned(),
+                frame::Retold::Again,
+            ));
+        }
+    }
+
+    /// The profile-on-a-face form's commit row.
+    fn on_face_commit_ui(&mut self, ui: &mut egui::Ui) {
+        let op = self.drafts.on_face_op(*self.notation);
+        let closing = withheld_commit_row(
+            ui,
+            &self.theme,
+            NEW_PROFILE_ON_FACE,
+            op.as_ref().err(),
+            |_, _| {},
+        );
+        if closing.cancel {
+            self.drafts.close_on_face();
+        }
+        if closing.commit {
+            match op {
+                Ok(op) => self.push_labelled(PROFILE_NOUN, op),
+                Err(error) => {
+                    self.notices
+                        .push(frame::tool_news(&FormKind::ProfileOnFace.refuses(&error)));
+                }
+            }
+        }
+    }
+
+    /// **The profile-on-a-face form's rows** ([`SessionOp::DrawOnFace`]):
+    /// the two latches — the face the profile is drawn on, and the face
+    /// it traces, if any — each taking the viewport's face pick on its
+    /// button, the face to trace let go on its own ([`TRACE_NOTHING`]);
+    /// and, while a face to trace is latched, the trace the two show or
+    /// its own refusal, and the trace's branches.
+    ///
+    /// **A face clicked while the form is open is the face drawn on**, as
+    /// a tool takes its picks from the viewport: each flat face selected
+    /// re-points the `on` latch (`Drafts::selection_landed`), and its
+    /// button re-points it to the selection. A curved face is not
+    /// latched and says so; a pick that is not a face says so while
+    /// nothing is latched ([`not_a_face`]).
+    fn trace_rows(&mut self, ui: &mut egui::Ui) {
+        let picked = match self.session.selection() {
+            Selection::Face(face) => Some(face.clone()),
+            _ => None,
+        };
+        let doc = self.session.doc();
+        let datum = match self.session.selection() {
+            Selection::Node(node) if doc.node(*node).is_some_and(Node::is_datum) => Some(*node),
+            _ => None,
+        };
+        let speaker = frame::landed_speaker(self.session.landed_pair());
+        // A datum drawn on traces nothing: its row alone.
+        let rows: &[(&str, bool)] = if self.drafts.on_datum.is_some() {
+            &[(ON_THE_FACE, true)]
+        } else {
+            &[(ON_THE_FACE, true), (TRACE_FACE, false)]
+        };
+        // Each line below that can arrive, leave or change height is a
+        // hold block of its own (`pane::hold`): a latch row whose face is
+        // renamed wraps, a note arrives with a pick, the trace's line
+        // with its run.
+        for &(label, plane) in rows {
+            super::hold::block(ui, ("latch", plane), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(label).on_hover_text(if plane {
+                        ON_THE_FACE_HOVER
+                    } else {
+                        TRACE_FACE_HOVER
+                    });
+                    if plane
+                        && let Some(datum) = datum
+                        && picked.is_none()
+                    {
+                        if ui.button(USE_THE_PICKED_DATUM).clicked() {
+                            self.drafts.latch_on_datum(datum, doc);
+                        }
+                    } else if ui
+                        .add_enabled(picked.is_some(), egui::Button::new(USE_THE_PICKED_FACE))
+                        .on_disabled_hover_text(if plane {
+                            PICK_A_FACE_OR_DATUM_FIRST
+                        } else {
+                            PICK_A_FACE_FIRST
+                        })
+                        .clicked()
+                        && let Some(face) = &picked
+                    {
+                        if plane {
+                            self.drafts.latch_on_face(
+                                face,
+                                doc,
+                                self.session
+                                    .evaluation_arc()
+                                    .map(|evaluation| &**evaluation),
+                            );
+                        } else {
+                            self.drafts.latch_trace(face, doc);
+                        }
+                    }
+                    let held = if plane {
+                        &self.drafts.on_face
+                    } else {
+                        &self.drafts.trace_face
+                    };
+                    // After the button, so a long name wraps rather than
+                    // pushing the button out of the pane.
+                    let said = match &self.drafts.on_datum {
+                        Some(datum) if plane => {
+                            crate::tree::said(&pncad::document::sentence!(speaker.mention(datum)))
+                        }
+                        _ => crate::drafts::latch_said(held.as_ref(), speaker),
+                    };
+                    ui.label(said);
+                })
+            });
+        }
+        super::hold::block(ui, "latch note", |ui| {
+            if picked.is_some() && picked == self.drafts.on_face_curved {
+                crate::widgets::message(ui, CURVED_FACE_PICKED);
+            } else if self.drafts.on_face.is_none()
+                && let Some(what) = not_a_face(self.session.selection())
+            {
+                crate::widgets::message(ui, format!("{what} is picked: pick a face"));
+            }
+        });
+        if self.drafts.trace_face.is_none() {
+            return;
+        }
+        // On a row of its own: the latch's row is as wide as the face it says.
+        let nothing =
+            super::hold::block(ui, "trace nothing", |ui| ui.button(TRACE_NOTHING).clicked());
+        if nothing {
+            self.drafts.trace_face = None;
+            return;
+        }
+        super::hold::block(ui, "trace said", |ui| self.trace_said_ui(ui));
+        self.trace_gesture_ui(ui);
+    }
+
+    /// **What the trace read says, under its latch**: its points, or why
+    /// it read none.
+    fn trace_said_ui(&mut self, ui: &mut egui::Ui) {
+        match self.drafts.trace_shown.as_ref().map(|shown| &shown.read) {
+            Some(Ok(trace)) => {
+                let (read, refused) = (trace.marks.marks.len(), trace.marks.refused);
+                // The points are drawn on the plane the form's profile
+                // stands on; with none, they are read and drawn nowhere.
+                let said = if trace.plane.is_some() {
+                    format!("the trace: {read} points drawn, {refused} rays refused")
+                } else {
+                    format!(
+                        "the trace: {read} points read and none drawn, {refused} rays refused: \
+                         a profile on this face does not evaluate, so it has no plane to draw them on"
+                    )
+                };
+                crate::widgets::message(ui, said);
+            }
+            Some(Err(fault)) => {
+                // A latched face whose node failed, or waits on one that
+                // did, refuses its read as a consequence of that failure:
+                // quiet, pointing at the row that says it (E1). Any
+                // other refusal is the trace's own.
+                let cause = match fault {
+                    crate::session::SketchTraceFault::Trace(traced)
+                        if matches!(**traced, pncad::trace::SketchTraceError::Read(_)) =>
+                    {
+                        self.session.landed_pair().and_then(|(_, ev)| {
+                            [&self.drafts.on_face, &self.drafts.trace_face]
+                                .into_iter()
+                                .flatten()
+                                .find_map(|held| crate::tree::cause_row(held.face().node, ev))
+                        })
+                    }
+                    _ => None,
+                };
+                match cause {
+                    Some(cause) => {
+                        let by = frame::landed_speaker(self.session.landed_pair());
+                        let said = pncad::document::sentence!(
+                            "the trace waits on ",
+                            by.node(cause),
+                            ", which failed"
+                        );
+                        let followed = crate::widgets::sentence(
+                            ui,
+                            &said,
+                            self.session.doc(),
+                            Some((&self.theme, Tone::Advisory)),
+                        );
+                        self.ops.extend(followed.map(SessionOp::Follow));
+                    }
+                    None => {
+                        let by = frame::landed_speaker(self.session.landed_pair());
+                        let said = pncad::document::sentence!(
+                            "the trace: ",
+                            pncad::document::Said(fault, by)
+                        );
+                        let followed = crate::widgets::sentence(
+                            ui,
+                            &said,
+                            self.session.doc(),
+                            Some((&self.theme, Tone::Actionable)),
+                        );
+                        self.ops.extend(followed.map(SessionOp::Follow));
+                    }
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// The trace's gesture: the crossing it goes to, and the sense it
+    /// follows the trace in.
+    fn trace_gesture_ui(&mut self, ui: &mut egui::Ui) {
+        let gesture = &mut self.drafts.trace_gesture;
+        ui.horizontal(|ui| {
+            ui.label("to crossing");
+            ui.add(count_field(&mut gesture.crossing.nth).range(1..=MAX_TRACE_CROSSING));
+            for passage in [TracePassage::Leave, TracePassage::Enter] {
+                ui.radio_value(&mut gesture.crossing.passage, passage, passage.word());
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("then along the trace");
+            for (sense, word) in [(TraceSense::With, "with"), (TraceSense::Against, "against")] {
+                ui.radio_value(&mut gesture.sense, sense, word);
+            }
+        });
+        crate::widgets::message(
+            ui,
+            "the chain's heading runs to the crossing, counted along it from the pen, and the \
+             chain heads along the trace there: both are read off the traced face at every \
+             evaluation, and a crossing the piece does not make refuses on the profile",
+        );
+    }
+
+    /// **The sweeps of the selected profile**: an extrude button and a
+    /// revolve button, drawn while the selection is a profile, by the
+    /// test the door itself refuses with ([`admits`] for
+    /// [`NodeKindWanted::Profile`], over the committed document as
+    /// `DocSession::require_kind` reads it), beside the selection and
+    /// outside the collapsed creation sections ([`Self::create_ui`]).
+    ///
+    /// Each button inserts its node at default values, labelled `Kind N`
+    /// ([`tree::proposed_label`]), as one undo step, and the node is
+    /// then selected ([`SessionOp::selects_what_it_makes`]), so its
+    /// Properties slot rows are where every value is written. The
+    /// revolve's axis is placed off the profile's extent in the
+    /// evaluation of the document as it stands ([`revolve_axis_x`]);
+    /// until that evaluation lands, or where it holds no extent, the
+    /// button is disabled and says why.
+    pub(crate) fn sweep_ui(&mut self, ui: &mut egui::Ui) {
+        let selected_profile = self.session.selection().node().is_some_and(|node| {
+            admits(self.session.committed_doc(), node, NodeKindWanted::Profile)
+        });
+        if !selected_profile {
+            return;
+        }
+        ui.horizontal(|ui| self.sweep_buttons(ui));
+    }
+
+    /// **Whether Extrude and Revolve take the selection**: the selected
+    /// profile, where the document gives it a loop, else what they wait
+    /// for — the one admission the create bar's entries and the
+    /// inspector's acts both read, so they cannot disagree.
+    fn sweep_admission(&self) -> Result<RecipeNodeId, String> {
+        let doc = self.session.committed_doc();
+        let profile = self
+            .session
+            .selection()
+            .node()
+            .filter(|node| admits(doc, *node, NodeKindWanted::Profile))
+            .ok_or_else(|| SWEEP_WAITS.to_owned())?;
+        // The editor open on the profile governs, asked first: loops
+        // written that do not close are no loop to sweep, and it says
+        // which, in its own words — before the document, which holds
+        // no loop until a closed one is written.
+        let edited = self
+            .drafts
+            .profile_edit
+            .as_ref()
+            .is_some_and(|edit| edit.node == profile);
+        match self.profile_previews.edit.as_ref().filter(|_| edited) {
+            Some(Err(error)) => return Err(error.to_string()),
+            Some(Ok(preview)) => {
+                if let Some(hold) = preview.hold() {
+                    return Err(hold.to_string());
+                }
+            }
+            None => {}
+        }
+        match doc.node(profile) {
+            Some(Node::Profile(program)) if !program.loops.is_empty() => Ok(profile),
+            _ => Err(SWEEP_NO_LOOP.to_owned()),
+        }
+    }
+
+    /// **The Extrude and Revolve buttons**, each enabled only while it
+    /// would produce something ([`Self::sweep_admission`]); Revolve
+    /// waits too for the extent its axis is placed by.
+    fn sweep_buttons(&mut self, ui: &mut egui::Ui) {
+        let admitted = self.sweep_admission();
+        let notation = *self.notation;
+        let in_unit = |metres: f64| notation.length.def().quotient(metres);
+        let extent = match &admitted {
+            Err(_) => Err(NoAxis::NoLoops),
+            Ok(_) if self.session.busy() => Err(NoAxis::Evaluating),
+            Ok(profile) => self
+                .session
+                .evaluation()
+                .and_then(|evaluation| evaluation.value(*profile))
+                .ok_or(NoAxis::NoValue)
+                .and_then(profile_extent),
+        };
+        let axis_x = extent.and_then(|[lo, hi]| revolve_axis_x(in_unit(lo[0]), in_unit(hi[0])));
+        let mut pushed: Option<(&'static str, SessionOp)> = None;
+        let mut refused: Option<(FormKind, DimensionError)> = None;
+        let waits = admitted.as_ref().err().map(String::as_str);
+        if crate::widgets::gated_button(ui, egui::Button::new(EXTRUDE), waits, None)
+            && let Ok(profile) = admitted
+        {
+            match extrude_distance(extent.ok(), notation.length) {
+                Ok(distance) => {
+                    pushed = Some((EXTRUDE_NOUN, SessionOp::AddExtrude { profile, distance }));
+                }
+                Err(error) => refused = Some((FormKind::Extrude, error)),
+            }
+        }
+        let revolve_waits = waits.or(axis_x.err().map(NoAxis::words));
+        if crate::widgets::gated_button(ui, egui::Button::new(REVOLVE), revolve_waits, None)
+            && let (Ok(profile), Ok(x)) = (&admitted, axis_x)
+        {
+            let op = || {
+                Ok(SessionOp::AddRevolve {
+                    // period: angle — an angle by construction at f64, where Period::angle() would
+                    // read the same τ
+                    profile: *profile,
+                    axis_through: [
+                        Formula::written_length(WrittenLength::in_unit(x, notation.length))?,
+                        notation.length_literal(0.0)?,
+                    ],
+                    axis_heading: notation.angle_literal(core::f64::consts::FRAC_PI_2)?,
+                    angle: notation.angle_literal(core::f64::consts::TAU)?,
+                })
+            };
+            match op() {
+                Ok(op) => pushed = Some((REVOLVE_NOUN, op)),
+                Err(error) => refused = Some((FormKind::Revolve, error)),
+            }
+        }
+        if let Some((noun, op)) = pushed {
+            self.push_labelled(noun, op);
+        }
+        if let Some((form, error)) = refused {
+            self.notices.push(frame::tool_news(&form.refuses(&error)));
+        }
+    }
+
+    /// The boolean tool's panel: activation, the operation choice, the
+    /// held picks — a member list for union and intersect, the two seats
+    /// named by ROLE for subtract — and the one committed edit.
+    ///
+    /// The role naming is the point of the subtract panel: it removes
+    /// one pick from the other, so a user who cannot see which is which
+    /// cannot author the operation they mean. A union or an intersect
+    /// commits whatever members are held, one or more.
+    pub(crate) fn boolean_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.boolean() else {
+            return;
+        };
+        let mut op = tool.operation();
+        ui.horizontal(|ui| {
+            ui.label("operation");
+            // One button per operation the KERNEL has, in its order:
+            // the form offers the vocabulary, never a copy of it.
+            for &choice in BooleanOp::ALL {
+                ui.radio_value(&mut op, choice, boolean_op_label(choice));
+            }
+        });
+        if op != tool.operation()
+            && let Some(open) = self.tools.boolean_mut()
+        {
+            open.set_operation(op);
+        }
+        let Some(tool) = self.tools.boolean() else {
+            return;
+        };
+        // It says what the operation asks for, which changes with it.
+        super::hold::block(ui, "tool_prompt", |ui| {
+            crate::widgets::message(
+                ui,
+                ToolKind::Boolean.says(&boolean_prompt(tool.operation())),
+            )
+        });
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
+        if let Some((pick, half)) = half_rows(ui, boolean_waiting(&tool), &self.theme) {
+            self.tools.choose_half(pick, half);
+        }
+        let waiting = boolean_family_picks(&tool, self.session.committed_doc());
+        if let Some((pick, at)) = member_rows(ui, waiting) {
+            self.tools.choose_members(pick, at);
+        }
+        let Some(tool) = self.tools.boolean() else {
+            return;
+        };
+        let held = Some((tool.picks().len(), Picked::Bodies));
+        if self.tool_commit_row(ui, ToolKind::Boolean, held, formed(tool.op()))
+            && let Some(open) = self.tools.boolean_mut()
+        {
+            open.clear();
+        }
+    }
+
+    /// **The loft tool's panel**: the sections held in skin order
+    /// ([`crate::combine::LoftTool`]), and the one committed edit,
+    /// withheld while fewer than two are held. The commit writes each
+    /// later section's station as one slide along the first's `z`, a
+    /// step further than the one before
+    /// ([`crate::combine::loft_op`]); its numbers are slot rows of the
+    /// loft from there.
+    pub(crate) fn loft_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.loft() else {
+            return;
+        };
+        let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
+        let held = Some((tool.picks().len(), Picked::Sections));
+        let work =
+            tool.sections()
+                .map_err(CommitFault::from)
+                .map(|(first, then)| -> ClickWork<'static> {
+                    Box::new(move |_, notation| {
+                        Ok(crate::combine::loft_op(first, &then, notation)?)
+                    })
+                });
+        crate::widgets::message(ui, ToolKind::Loft.says(&LOFT_PICKS));
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &line,
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
+        if self.tool_commit_row(ui, ToolKind::Loft, held, work)
+            && let Some(open) = self.tools.loft_mut()
+        {
+            open.clear();
+        }
+    }
+
+    /// **The shell tool's panel**: the body held and the faces it opens
+    /// in their order ([`crate::shelltool::ShellTool::line`]), the freeze
+    /// sentence, and the one committed edit, withheld while no body is
+    /// held. The shell is inserted at
+    /// [`crate::shelltool::default_thickness`], and its thickness is then
+    /// its Properties slot row.
+    pub(crate) fn shell_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.shell() else {
+            return;
+        };
+        let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
+        let count = tool.count();
+        let work = crate::shelltool::default_thickness(self.notation.length)
+            .map_err(CommitFault::from)
+            .and_then(|thickness| formed(tool.op(thickness)));
+        crate::widgets::message(ui, ToolKind::Shell.says(&SHELL_PICKS));
+        crate::widgets::message_toned(
+            ui,
+            crate::shelltool::FREEZE_NOTE,
+            &self.theme,
+            Tone::Advisory,
+        );
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &line,
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
+        if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work)
+            && let Some(tool) = self.tools.shell_mut()
+        {
+            tool.clear();
+        }
+    }
+
+    /// The split tool's panel: the target and the plane it is cut
+    /// along, held as picks ([`crate::combine::SplitTool`]), and the one
+    /// committed edit, withheld while a pick is missing.
+    pub(crate) fn split_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.split().cloned() else {
+            return;
+        };
+        crate::widgets::message(ui, ToolKind::Split.says(&SPLIT_PICKS));
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
+        let waiting = tool
+            .seats()
+            .awaits_half(0)
+            .then(|| (0, Seat::SplitTarget.name().to_owned()));
+        if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
+            self.tools.choose_half(seat, half);
+        }
+        self.tool_commit_row(ui, ToolKind::Split, None, formed(tool.op()));
+    }
+
+    /// **The re-pick tool's panel**, in the inspector's first rows
+    /// while it is open: the slot and the node, what is held for it
+    /// ([`crate::combine::RepickTool`]), what moves with a profile put
+    /// on another frame, a split's half where the seat holds a split,
+    /// and the one committed edit, withheld while the pick is missing.
+    pub(crate) fn repick_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.repick().cloned() else {
+            return;
+        };
+        let by = frame::landed_speaker(self.session.landed_pair());
+        let node = crate::tree::said(&pncad::document::sentence!(by.node(tool.node())));
+        // What moves with a profile put on another frame, read once per
+        // document change (`DocSession::moved_with`).
+        let moves = tool
+            .draws_on()
+            .then(|| self.session.moved_with(tool.node()));
+        let prompt = match &moves {
+            Some(_) => tool.says(&format_args!(
+                "pick the face or datum {node} is drawn on from now on"
+            )),
+            None => tool.says(&format_args!(
+                "pick what the {} of {node} reads from now on",
+                tool.slot().label(),
+            )),
+        };
+        crate::widgets::message(ui, prompt);
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &tool.line(by),
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
+        if let Some(moves) = &moves {
+            crate::widgets::message_toned(
+                ui,
+                crate::combine::moves_line(moves, by),
+                &self.theme,
+                Tone::Advisory,
+            );
+        }
+        let waiting = tool.awaits_half().then(|| (0, tool.slot().label()));
+        if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
+            self.tools.choose_half(seat, half);
+        }
+        self.tool_commit_row_as(ui, ToolKind::Repick, tool.commit(), None, formed(tool.op()));
+    }
+
+    /// The mirror tool's panel: the body and the plane it is reflected
+    /// across, held as picks ([`crate::combine::MirrorTool`]), and the
+    /// one committed edit, withheld while a pick is missing.
+    pub(crate) fn mirror_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.mirror().cloned() else {
+            return;
+        };
+        crate::widgets::message(
+            ui,
+            ToolKind::Mirror.says(
+                &"pick a face: its body mirrors across it — pick another face to mirror across that one; the body becomes its symmetric part, the body and its image fused",
+            ),
+        );
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
+        let waiting = tool
+            .seats()
+            .awaits_half(0)
+            .then(|| (0, Seat::MirrorBody.name().to_owned()));
+        if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
+            self.tools.choose_half(seat, half);
+        }
+        self.tool_commit_row(ui, ToolKind::Mirror, None, formed(tool.op()));
+    }
+
+    /// The pattern tool's panel: a body pick, the rule and output
+    /// choices, and the one committed edit, which writes the defaults
+    /// the code owns ([`crate::combine::PatternTool`]): a row along the
+    /// target's `x` spaced, rounded up, so the copies clear the body
+    /// ([`crate::combine::row_spacing`]), or a ring about
+    /// its `z`. Each value is then a row of the pattern.
+    ///
+    /// The output row is what fuses a pattern into the part: `fused`
+    /// commits the family with a `Union` over it, ONE body, where
+    /// `instances` commits the family of several bodies.
+    pub(crate) fn pattern_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.pattern() else {
+            return;
+        };
+        crate::widgets::message(ui, ToolKind::Pattern.says(&"pick the body"));
+        if let Some((seat, half)) = seats_row(
+            ui,
+            tool.seats(),
+            frame::landed_speaker(self.session.landed_pair()),
+            &self.theme,
+            self.session.doc(),
+            self.ops,
+        ) {
+            self.tools.choose_half(seat, half);
+        }
+        ui.horizontal(|ui| {
+            ui.label("rule");
+            for (kind, label) in PatternLayoutChoice::ALL {
+                ui.radio_value(&mut self.drafts.pattern_kind, kind, label);
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("output");
+            for (output, label) in PatternOutputChoice::ALL {
+                ui.radio_value(&mut self.drafts.pattern_output, output, label);
+            }
+        });
+        let session = self.session;
+        // The work is the body read its ops take, and the spacing is
+        // measured off that body only at the click.
+        let work = tool.read().map_err(CommitFault::from).map(|read| {
+            Box::new(
+                move |drafts: &Drafts, notation: Notation| match drafts.pattern_kind {
+                    PatternLayoutChoice::Linear => {
+                        let clears = session.step_clear_of(&read)?;
+                        Ok(tool.linear_op(
+                            drafts.pattern_output,
+                            crate::combine::PATTERN_COUNT,
+                            crate::session::PatternDirection::Axis(crate::combine::STEP_ALONG),
+                            crate::combine::row_spacing(clears, notation.length)?,
+                        )?)
+                    }
+                    PatternLayoutChoice::Circular => Ok(tool.circular_op(
+                        drafts.pattern_output,
+                        crate::combine::PATTERN_COUNT,
+                        crate::session::PatternDirection::Axis(crate::combine::RING_ABOUT),
+                        notation.angle_literal(crate::combine::RING_STEP)?,
+                    )?),
+                },
+            ) as ClickWork<'_>
+        });
+        self.tool_commit_row(ui, ToolKind::Pattern, None, work);
+    }
+
+    /// The projection tool's panel — [`crate::combine::PartTool`],
+    /// which authors a placement of `xs[k]`: one pick of a pattern, the index
+    /// field, and the one committed edit.
+    ///
+    /// Called the PROJECTION tool on screen because "part" is already
+    /// the word the `Add part…` chooser beside it uses for another
+    /// document, and the two gestures have nothing to do with each
+    /// other.
+    pub(crate) fn projection_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.part() else {
+            return;
+        };
+        crate::widgets::message(
+            ui,
+            ToolKind::Part.says(&"pick a pattern in the recipe graph to project one of its copies"),
+        );
+        if let Some((seat, half)) = seats_row(
+            ui,
+            tool.seats(),
+            frame::landed_speaker(self.session.landed_pair()),
+            &self.theme,
+            self.session.doc(),
+            self.ops,
+        ) {
+            self.tools.choose_half(seat, half);
+        }
+        part_selector_rows(ui, &self.theme, &mut self.drafts.part_instance);
+        let work = formed(tool.instance_op(self.drafts.part_instance));
+        self.tool_commit_row(ui, ToolKind::Part, None, work);
+    }
+
+    /// The blend tool's panel: activation, the freeze sentence, the
+    /// live count of held edges, the all-edges affordance, the kind
+    /// choice, and the one committed edit. The blend is inserted at
+    /// [`crate::blend::default_size`], and its size is then its
+    /// Properties slot row.
+    ///
+    /// **The freeze sentence is not decoration.** #217 makes the
+    /// selection a commitment — a later edit that adds an edge does
+    /// not extend the blend, and one that strands a picked edge
+    /// refuses on the node — and the moment a user needs to know that
+    /// is while they are choosing the set, so it is stated here rather
+    /// than only in the node's docs.
+    pub(crate) fn blend_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.blend() else {
+            return;
+        };
+        let (target, count) = (tool.target(), tool.count());
+        let kind = self.drafts.blend_kind;
+        let shortest = target.and_then(|target| {
+            crate::session::shortest_edge(self.session.evaluation()?, target.node(), target.body())
+        });
+        let work = crate::blend::default_size(self.notation.length, shortest)
+            .map_err(CommitFault::from)
+            .and_then(|size| match kind {
+                BlendKindChoice::Fillet => formed(tool.fillet_op(size)),
+                BlendKindChoice::Chamfer => formed(tool.chamfer_op(size)),
+            });
+        crate::widgets::message(ui, ToolKind::Blend.says(&"pick the edges to blend"));
+        crate::widgets::message_toned(ui, FREEZE_NOTE, &self.theme, Tone::Advisory);
+        // Respoken as the run lands and as its body is renamed: a hold
+        // block of its own.
+        // Said by the landed document, else the committed one: by label.
+        let doc = match self.session.landed_pair() {
+            Some((landed, _)) => landed,
+            None => self.session.committed_doc(),
+        };
+        super::hold::block(ui, "blend target", |ui| {
+            ui.weak(match target {
+                Some(target) => format!(
+                    "{count} edges picked on {}",
+                    crate::tree::said(&Said(&target, Speaker::of(doc)).sentence())
+                ),
+                None => open_pick(EdgeRole::Blended.name()),
+            })
+        });
+        self.all_edges_row(ui, target);
+        ui.horizontal(|ui| {
+            ui.label("blend");
+            for (kind, label) in BlendKindChoice::ALL {
+                ui.radio_value(&mut self.drafts.blend_kind, kind, label);
+            }
+        });
+        // `Clear picks` is this tool's third button: a set-valued tool
+        // needs a way to start the PICKS over without closing the form
+        // beside them, which is what `BlendTool::clear` is and what
+        // Cancel is not.
+        if self.tool_commit_row(ui, ToolKind::Blend, Some((count, Picked::Edges)), work)
+            && let Some(tool) = self.tools.blend_mut()
+        {
+            tool.clear();
+        }
+    }
+
+    /// **The all-edges affordance** — `editor_core::all_edges` through
+    /// the tool's own loading door, which stores what it returns as an
+    /// ordinary frozen set: indistinguishable from clicking each edge,
+    /// which is exactly why `Node::Fillet` has no every-edge variant.
+    ///
+    /// The body it is about is the one the held edges are on; with
+    /// nothing held, the DRAWN BODY the current selection is a pick
+    /// on. So "click the body, press the button" works from a standing
+    /// start, and once picking has begun the button cannot move the
+    /// tool to another body behind the user's back.
+    ///
+    /// **A graph click does not name a body.** `Selection::Node` is a
+    /// feature, and a feature is not a `(node, body)` pair — the body
+    /// index a load must narrow by only exists on a pick made against
+    /// something DRAWN. Assuming body 0 there was a guess that read
+    /// wrong on exactly the nodes the narrowing matters for, so the
+    /// button is disabled instead and says what it wants.
+    pub(crate) fn all_edges_row(&mut self, ui: &mut egui::Ui, held: Option<DrawnBody>) {
+        let target = held.or_else(|| DrawnBody::of_selection(self.session.selection()));
+        let ready = target.zip(self.session.landed_pair()).zip(self.index);
+        let Some(((target, (landed, eval)), index)) = ready else {
+            ui.add_enabled(false, egui::Button::new("Select all edges"))
+                .on_disabled_hover_text(
+                    "click an edge or a face of the body first, and let it evaluate — \
+                     a box picked in the graph does not say which body",
+                );
+            return;
+        };
+        let clicked = ui
+            .button("Select all edges")
+            .on_hover_text(
+                "every edge of this body as it stands now, stored as a frozen set — \
+                 whether the kernel can BLEND that set is its own answer, on the node's badge",
+            )
+            .clicked();
+        if !clicked {
+            return;
+        }
+        // The load reads the LANDED evaluation and the index, and
+        // writes tool state: no document edit, so no op —
+        // `BlendTool::load_all_edges` is the typed operation, callable
+        // with no renderer, and this is its one widget.
+        let event = self
+            .tools
+            .blend_mut()
+            .and_then(|tool| tool.load_all_edges(target, landed, eval, index));
+        if let Some(event) = event {
+            self.notices.push(frame::tool_notice(
+                &ToolNotice::Blend(event),
+                Some((landed, eval)),
+            ));
+        }
+    }
+
+    /// **A closed tool's door** ([`door`]): one modal tool at a time,
+    /// so the click goes to `Tools::open`, which closes whatever was
+    /// open — the rule and its argument live in that value rather than
+    /// at each door.
+    fn tool_door(&mut self, ui: &mut egui::Ui, kind: ToolKind) {
+        if door(ui, kind.button()).clicked() {
+            self.tools.open(kind);
+        }
+    }
+
+    /// **The kind noun of the node a tool's commit creates** —
+    /// `node_kind_noun`'s word, which its proposed label counts by —
+    /// or `None` for the Place tool, whose Place names no label and
+    /// whose every other commit writes a bundle: its form offers no
+    /// label ([`Self::tool_commit_row`]). It is read off the tool, not
+    /// the op ([`SessionOp::creates_a_node`]), because the label is
+    /// offered before the picks make an op; a noun beside an op that
+    /// creates no node is said at the commit ([`Self::push_labelled`]).
+    /// The
+    /// pattern and blend tools create one of two kinds, by the choice
+    /// their form holds, and the boolean tool one of three, by the
+    /// operation it holds. The mirror tool's noun is the mirror, which
+    /// its insert labels and selects, not the union of the symmetric part
+    /// it reads into.
+    fn tool_noun(&self, kind: ToolKind) -> Option<&'static str> {
+        Some(match kind {
+            // A re-pick writes a slot; it creates no node.
+            ToolKind::Place | ToolKind::Repick => return None,
+            ToolKind::Boolean => match self.tools.boolean().map(|tool| tool.operation()) {
+                Some(BooleanOp::Union) | None => "Union",
+                Some(BooleanOp::Intersect) => "Intersect",
+                Some(BooleanOp::Subtract) => "Subtract",
+            },
+            ToolKind::Split => "Split",
+            ToolKind::Mirror => "Mirror",
+            ToolKind::Pattern => match self.drafts.pattern_output {
+                PatternOutputChoice::Instances => "Place",
+                PatternOutputChoice::Fused => "Union",
+            },
+            ToolKind::Blend => match self.drafts.blend_kind {
+                BlendKindChoice::Fillet => "Fillet",
+                BlendKindChoice::Chamfer => "Chamfer",
+            },
+            ToolKind::Part => "Part",
+            ToolKind::Assertion => "Assertion",
+            ToolKind::Loft => "Loft",
+            ToolKind::Shell => "Shell",
+        })
+    }
+
+    /// **A create form's label field** (DESIGN.md Band 1, "Node
+    /// labels"): the text its node will be labelled with, editable.
+    /// Until the person types, it shows the proposal for this moment
+    /// ([`tree::proposed_label`], `Kind N`); nothing is stored until
+    /// the form commits ([`Self::push_labelled`]), and a field left
+    /// blank commits no label.
+    fn creation_label_row(&mut self, ui: &mut egui::Ui, noun: &'static str) {
+        let mut text = self.creation_label_text(noun);
+        ui.horizontal(|ui| {
+            ui.label("label");
+            if ui.text_edit_singleline(&mut text).changed() {
+                self.drafts.creation_labels.insert(noun, text);
+            }
+        });
+    }
+
+    /// What a create form's label field holds: what was typed, or the
+    /// proposal for this moment.
+    fn creation_label_text(&self, noun: &'static str) -> String {
+        self.drafts
+            .creation_labels
+            .get(noun)
+            .cloned()
+            .unwrap_or_else(|| {
+                tree::proposed_label(self.session.doc(), noun)
+                    .map(|label| label.as_str().to_owned())
+                    .unwrap_or_default()
+            })
+    }
+
+    /// **A create form's commit, with its label**: `op` queued as
+    /// [`SessionOp::CreateLabelled`] when the form's label field holds
+    /// a label — the insert and the label as one undo — or alone when
+    /// it is blank. A gesture with no label field (the sweep buttons)
+    /// holds no draft, so it stores the proposal, `Kind N`. The field's
+    /// draft is kept until the creation commits
+    /// (`Drafts::creation_landed`), so a refused creation does not cost
+    /// what was typed. A text the label rule refuses queues
+    /// nothing and is said on the status line.
+    fn push_labelled(&mut self, noun: &'static str, op: SessionOp) {
+        let text = self.creation_label_text(noun);
+        match crate::drafts::label_typed(&text) {
+            Ok(label) => {
+                match (label, Creation::of(op)) {
+                    (Some(label), Ok(creation)) => {
+                        self.ops.push(SessionOp::CreateLabelled { creation, label });
+                    }
+                    (None, Ok(creation)) => self.ops.push(creation.into_op()),
+                    // Every form that reaches here creates a node; one
+                    // that does not is committed as it is and said.
+                    (_, Err(op)) => {
+                        self.notices.push(frame::tool_news(
+                            &FormKind::Label.refuses(&"this form creates no node to label"),
+                        ));
+                        self.ops.push(*op);
+                    }
+                }
+            }
+            Err(fault) => self
+                .notices
+                .push(frame::tool_news(&FormKind::Label.refuses(&fault))),
+        }
+    }
+
+    /// A tool's commit: labelled when the tool creates a node
+    /// ([`Self::tool_noun`]), queued alone when it creates none.
+    fn push_tool_op(&mut self, noun: Option<&'static str>, op: SessionOp) {
+        match noun {
+            Some(noun) => self.push_labelled(noun, op),
+            None => self.ops.push(op),
+        }
+    }
+
+    /// **The commit/cancel row every combining tool ends with**, and
+    /// the one place their two halves of the close rule live.
+    ///
+    /// The op is QUEUED and the tool is not closed here: the
+    /// application closes it when the op actually commits
+    /// (`perform_batch`), so a refusal at the session door leaves the
+    /// held picks in place to correct instead of costing all of them.
+    /// Cancel closes immediately, being the door that means "drop
+    /// these picks".
+    ///
+    /// `work` is the tool's commit as its door forms it: the commit is
+    /// withheld over its fault, and says it ([`withheld_commit_row`]).
+    /// `held` is a set-holding tool's count of picks and what they are,
+    /// for the `Clear picks` drawn beside the commit; the answer is
+    /// whether that was clicked.
+    pub(crate) fn tool_commit_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        kind: ToolKind,
+        held: Option<(usize, Picked)>,
+        work: Result<ClickWork<'_>, CommitFault>,
+    ) -> bool {
+        self.tool_commit_row_as(ui, kind, kind.commit(), held, work)
+    }
+
+    /// [`Self::tool_commit_row`], its commit button reading `commit`.
+    pub(crate) fn tool_commit_row_as(
+        &mut self,
+        ui: &mut egui::Ui,
+        kind: ToolKind,
+        commit: String,
+        held: Option<(usize, Picked)>,
+        work: Result<ClickWork<'_>, CommitFault>,
+    ) -> bool {
+        let noun = self.tool_noun(kind);
+        if let Some(noun) = noun.filter(|_| kind.offers_label()) {
+            self.creation_label_row(ui, noun);
+        }
+        let mut clear = false;
+        let closing = withheld_commit_row(
+            ui,
+            &self.theme,
+            commit,
+            work.as_ref().err(),
+            |ui, withheld| {
+                if let Some((count, picked)) = held {
+                    clear = clear_picks_button(ui, count, picked, withheld);
+                }
+            },
+        );
+        if closing.commit {
+            match work.and_then(|work| work(self.drafts, *self.notation)) {
+                Ok(op) => self.push_tool_op(noun, op),
+                Err(error) => {
+                    self.notices.push(frame::tool_news(&kind.refuses(&error)));
+                }
+            }
+        }
+        if closing.cancel {
+            self.tools.close();
+        }
+        clear
+    }
+}
+
+/// **What a tool's picks are, for its `Clear picks`**: what a click
+/// drops, said on its live hover.
+#[derive(Clone, Copy)]
+pub(crate) enum Picked {
+    /// The blend tool's edges.
+    Edges,
+    /// The boolean tool's bodies.
+    Bodies,
+    /// The loft tool's sections.
+    Sections,
+    /// The shell tool's body and faces.
+    Faces,
+}
+
+impl Picked {
+    /// What a click does, live.
+    fn drops(self) -> &'static str {
+        match self {
+            Self::Edges => "drop every picked edge and start on any body",
+            Self::Bodies => "drop every picked body",
+            Self::Sections => "drop every picked section",
+            Self::Faces => "drop the body and every picked face, and start on any body",
+        }
+    }
+}
+
+/// **A tool's `Clear picks`**, live while `count` picks are held. No
+/// operation stands behind it — clearing is tool state — so with
+/// nothing held its disabled hover is the commit's own withheld reason,
+/// `withheld`, which names the pick the tool waits for; the live hover
+/// is what [`Picked`] drops.
+///
+/// Answers whether it was clicked, which a disabled button never is.
+fn clear_picks_button(
+    ui: &mut egui::Ui,
+    count: usize,
+    picked: Picked,
+    withheld: Option<&str>,
+) -> bool {
+    let button = ui.add_enabled(count > 0, egui::Button::new("Clear picks"));
+    if count > 0 {
+        button.on_hover_text(picked.drops()).clicked()
+    } else {
+        let why = withheld.unwrap_or(NONE_PICKED);
+        button
+            .on_disabled_hover_text(format!("{why}, so there is nothing to clear"))
+            .clicked()
+    }
+}
+
+/// **The creation forms' own widgets, driven** —
+/// `crate::pane::headless` carries the harness and what it can and
+/// cannot reach.
+#[cfg(test)]
+mod tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::expect_used)]
+    #![allow(clippy::panic)]
+
+    use pncad::document::{Doc, ProfileProgram, RecipeNodeId, Speaker};
+    use pncad::geom_core::Tol;
+    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+
+    use super::{
+        Picked, assertion_claim_rows, clear_picks_button, mate_picks_row, part_selector_rows,
+        seats_row,
+    };
+    use crate::combine::BooleanTool;
+    use crate::frame::Tone;
+    use crate::pane::headless::{painted_after_clicking, painted_text, painted_while_hovering};
+    use crate::placement::PlacementEditor;
+    use crate::session::FaceSelection;
+    use crate::theme::Theme;
+    use pncad::select::SplitHalf;
+    use pncad::topo::BooleanOp;
+
+    /// **The assertion form asks for the measure and nothing about the
+    /// bound's shape**: one create button, which inserts at least
+    /// (`AssertionTool::relation`); the shape is the requirement's own
+    /// row once it is inserted.
+    ///
+    /// Red if the form offers a shape, or a fresh tool inserts another.
+    #[test]
+    fn the_assertion_form_offers_no_bound_shape_and_inserts_at_least() {
+        let mut drafts = crate::drafts::Drafts::default();
+        let painted = painted_text(|ui| assertion_claim_rows(ui, &mut drafts));
+        for (_, label) in crate::combine::BOUND_SHAPES {
+            assert!(!painted.contains(label), "{label:?} offered: {painted}");
+        }
+        assert_eq!(
+            crate::combine::AssertionTool::new().relation(),
+            pncad::document::AssertionRelation::AtLeast
+        );
+    }
+
+    /// **The placement panel's picks, painted**: the seated tools' line —
+    /// one `role: pick` item per side, `none picked` for the open one, the
+    /// seated line's empty sentence — with each pick said as the chrome
+    /// says a pick: the face in its leaf role's words, and the body it
+    /// was picked on where that is not the feature the words name.
+    #[test]
+    fn the_placement_panel_says_its_picks_in_the_seated_panels_line() {
+        let tol = Tol::witness();
+        let doc = Doc::<ProfileProgram>::empty_derived("mate-row", tol);
+        let (doc, profile) =
+            crate::test_support::inserted(&doc, crate::test_support::square(0.02), tol);
+        let (doc, extrude) = crate::test_support::inserted(
+            &doc,
+            pncad::document::Node::Extrude {
+                profile: profile.into(),
+                distance: crate::test_support::len(0.01),
+            },
+            tol,
+        );
+        let (doc, copy) = crate::test_support::placed(&doc, extrude, tol);
+        let evaluation = pncad::document::evaluate(
+            &doc,
+            None,
+            &pncad::document::CancelToken::new(),
+            &pncad::document::EvalOptions::default(),
+            tol,
+        );
+        // The speaker the panel is drawn with.
+        let by = crate::frame::landed_speaker(Some((&doc, &evaluation)));
+        let painted = |tool: &PlacementEditor| {
+            painted_text(|ui| {
+                mate_picks_row(ui, tool, 0, by, &Theme::DEFAULT, &doc, &mut Vec::new());
+            })
+        };
+        assert_eq!(painted(&PlacementEditor::new()), "none picked");
+        // The editor on the copy: a pick on it is `on`, a pick on any
+        // other body `to`.
+        let cap = |drawn: RecipeNodeId| FaceSelection {
+            name: StableName {
+                kind: EntityKind::Face,
+                node: extrude,
+                path: vec![RoleSeg::Cap(CapEnd::End)],
+            },
+            node: drawn,
+            body: 0,
+        };
+        let mut tool = PlacementEditor::edit(&doc, copy).expect("a placement");
+        tool.add_mate(pncad::document::VarKind::Plane);
+        assert_eq!(painted(&tool), "none picked");
+        tool.pick(&doc, cap(copy));
+        let on = painted(&tool);
+        assert!(
+            on.starts_with("on: the end cap of ") && on.ends_with("; to: none picked"),
+            "{on}"
+        );
+        tool.pick(&doc, cap(extrude));
+        let both = painted(&tool);
+        assert!(
+            both.starts_with(&on[..on.len() - "none picked".len()])
+                && !both.ends_with("none picked"),
+            "the body picked as itself is `to`: {both}"
+        );
+    }
+
+    /// **The boolean panel's picks, painted**: a union's members in
+    /// pick order, any number of them; a subtraction's two seats by
+    /// role, the body KEPT named before the second is picked.
+    #[test]
+    fn the_boolean_panel_lists_members_and_names_subtracts_seats() {
+        let doc = Doc::<ProfileProgram>::empty_derived("seats-row", Tol::witness());
+        let node = |n| RecipeNodeId::new(0, test_utils::refusal::tagged(n));
+        let mut tool = BooleanTool::new();
+        let painted = |tool: &BooleanTool| {
+            painted_text(|ui| {
+                crate::widgets::message_toned(
+                    ui,
+                    crate::tree::said(&tool.line(Speaker::of(&doc))),
+                    &Theme::DEFAULT,
+                    Tone::Advisory,
+                );
+            })
+        };
+        assert_eq!(painted(&tool), "none picked");
+        for n in [3, 5, 7] {
+            tool.pick(&doc, node(n));
+        }
+        // The empty document holds none of them: each is words, its tag
+        // on the line's hover (G4), the three told apart there.
+        assert_eq!(
+            painted(&tool),
+            "member 1: a node not in this document; member 2: a node not in this document; \
+             member 3: a node not in this document"
+        );
+        let hovered: Vec<RecipeNodeId> = tool
+            .line(Speaker::of(&doc))
+            .runs()
+            .iter()
+            .filter_map(|run| match run {
+                pncad::document::Run::ByTag(pncad::document::ByTag::Absent(_, id)) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(hovered, [node(3), node(5), node(7)]);
+        let mut subtract = BooleanTool::new();
+        subtract.set_operation(BooleanOp::Subtract);
+        subtract.pick(&doc, node(3));
+        assert_eq!(
+            painted(&subtract),
+            "body kept: a node not in this document; body removed: none picked"
+        );
+        subtract.pick(&doc, node(5));
+        assert_eq!(
+            painted(&subtract),
+            "body kept: a node not in this document; body removed: a node not in this document"
+        );
+    }
+
+    /// **A body seat holding a split picked in the graph offers its two
+    /// halves**, and a click answers that seat and the half it chose —
+    /// what the panel hands the open tool.
+    #[test]
+    fn a_seat_holding_a_split_offers_its_halves() {
+        use crate::test_support::inserted;
+        let tol = Tol::witness();
+        let (doc, block, _) = crate::test_support::boss_on_block("seats-half", tol);
+        let tool = editor_core::test_support::plane_on(
+            &doc,
+            block,
+            [0.0, 0.0, 0.001],
+            [0.0, 0.0, 1.0],
+            Tol::witness(),
+        );
+        let (doc, split) = inserted(
+            &doc,
+            pncad::document::Node::Split {
+                target: block.into(),
+                tool,
+            },
+            tol,
+        );
+        let mut tool = crate::combine::SplitTool::new();
+        tool.pick(&doc, split);
+        let mut chosen = None;
+        let drawn = painted_after_clicking(crate::tree::split_half_label(SplitHalf::Below), |ui| {
+            let by = Speaker::of(&doc);
+            if let Some(choice) =
+                seats_row(ui, tool.seats(), by, &Theme::DEFAULT, &doc, &mut Vec::new())
+            {
+                chosen = Some(choice);
+            }
+        });
+        assert!(drawn.contains("half not chosen"), "{drawn}");
+        assert_eq!(chosen, Some((0, SplitHalf::Below)), "{drawn}");
+    }
+
+    /// **A boolean pick reading a family offers its members**, one
+    /// button each, and a click answers the pick and the member's index
+    /// values; a family over [`super::MEMBER_BUTTONS`] offers a member
+    /// number and one read button instead.
+    #[test]
+    fn a_boolean_pick_reading_a_family_offers_its_members() {
+        let tol = Tol::witness();
+        for (count, target, want) in [(2, "[1]", vec![1]), (10, "read [0]", vec![0])] {
+            let (doc, block, _) = crate::test_support::boss_on_block("members-row", tol);
+            let (doc, row) = crate::test_support::row_of_copies(
+                &doc,
+                block,
+                count,
+                (pncad::document::TargetAxis::X, 0.1),
+                tol,
+            );
+            let mut tool = BooleanTool::new();
+            tool.pick(&doc, row);
+            assert!(
+                crate::tree::said(&tool.line(Speaker::of(&doc))).contains("every member"),
+                "{}",
+                crate::tree::said(&tool.line(Speaker::of(&doc)))
+            );
+            let mut chosen = None;
+            let drawn = painted_after_clicking(target, |ui| {
+                let waiting = super::boolean_family_picks(&tool, &doc);
+                if let Some(choice) = super::member_rows(ui, waiting) {
+                    chosen = Some(choice);
+                }
+            });
+            assert!(drawn.contains("member 1: read member"), "{drawn}");
+            assert!(
+                !drawn.contains("[9]"),
+                "a large family is not one button per member: {drawn}"
+            );
+            assert_eq!(chosen, Some((0, Some(want))), "{count} members: {drawn}");
+        }
+    }
+
+    /// **A narrowed read at a seat taking every member is offered every
+    /// member back**, and a click answers the pick with no member; a read
+    /// still whole is offered none.
+    #[test]
+    fn a_narrowed_member_row_offers_every_member_back() {
+        let tol = Tol::witness();
+        let (doc, block, _) = crate::test_support::boss_on_block("members-widen", tol);
+        let (doc, row) = crate::test_support::row_of_copies(
+            &doc,
+            block,
+            2,
+            (pncad::document::TargetAxis::X, 0.1),
+            tol,
+        );
+        let mut tool = BooleanTool::new();
+        tool.pick(&doc, row);
+        let whole = painted_after_clicking("[1]", |ui| {
+            let _ = super::member_rows(ui, super::boolean_family_picks(&tool, &doc));
+        });
+        assert!(
+            !whole.contains(super::EVERY_MEMBER),
+            "a read still whole has nothing to widen: {whole}"
+        );
+        tool.choose_member(0, vec![1]);
+        let mut chosen = None;
+        let drawn = painted_after_clicking(super::EVERY_MEMBER, |ui| {
+            if let Some(choice) = super::member_rows(ui, super::boolean_family_picks(&tool, &doc)) {
+                chosen = Some(choice);
+            }
+        });
+        assert_eq!(chosen, Some((0, None)), "{drawn}");
+    }
+
+    /// **A member clicked stays under the pointer**: the click narrows
+    /// the read, so the row gains [`super::EVERY_MEMBER`] on the next
+    /// frame, and that button arrives after the member buttons, which
+    /// keep their places.
+    #[test]
+    fn a_member_clicked_does_not_move_from_under_the_pointer() {
+        let tol = Tol::witness();
+        let (doc, block, _) = crate::test_support::boss_on_block("members-still", tol);
+        let (doc, row) = crate::test_support::row_of_copies(
+            &doc,
+            block,
+            3,
+            (pncad::document::TargetAxis::X, 0.1),
+            tol,
+        );
+        let mut tool = BooleanTool::new();
+        tool.pick(&doc, row);
+        let mut painted_every = false;
+        let [before, clicked, after] = crate::pane::headless::rects_around_clicking("[0]", |ui| {
+            let waiting = super::boolean_family_picks(&tool, &doc);
+            painted_every |= waiting.iter().any(|row| row.widens);
+            if let Some((pick, at)) = super::member_rows(ui, waiting) {
+                tool.choose_members(pick, at);
+            }
+        });
+        assert!(
+            painted_every,
+            "the click narrowed the read, so the row widens"
+        );
+        assert_eq!(clicked, before, "on the frame clicked");
+        assert_eq!(
+            after, before,
+            "and on the frame after, with every member offered"
+        );
+    }
+
+    /// The part form paints the index field with its numbering
+    /// sentence.
+    #[test]
+    fn the_part_form_paints_the_index() {
+        let mut instance = 3_i64;
+        let drawn = painted_text(|ui| part_selector_rows(ui, &Theme::DEFAULT, &mut instance));
+        assert!(drawn.contains("instance"), "{drawn}");
+        assert!(
+            drawn.contains("numbered from zero"),
+            "the field says where the numbering starts: {drawn}"
+        );
+    }
+
+    /// **The projection panel says what a projection does to the
+    /// picture** — the copy it selects is read alone and drawn where it
+    /// stands, and a person should hear that before the click, not
+    /// discover it after.
+    #[test]
+    fn the_part_form_says_what_the_projection_draws() {
+        let mut instance = 1_i64;
+        let drawn = painted_text(|ui| part_selector_rows(ui, &Theme::DEFAULT, &mut instance));
+        assert!(
+            drawn.contains("the selected copy is read out of the pattern as a body of its own"),
+            "{drawn}"
+        );
+        assert!(
+            drawn.contains("a pick on any of them in the viewport"),
+            "and where the rest can still be reached from: {drawn}"
+        );
+    }
+
+    /// **`Clear picks` says why while it is disabled** — hovered with
+    /// nothing held, it paints its own sentence, and not the enabled
+    /// one that egui would have shown nobody.
+    #[test]
+    fn clear_picks_with_nothing_held_says_there_is_nothing_to_clear() {
+        let hovered = painted_while_hovering("Clear picks", 0, |ui| {
+            clear_picks_button(ui, 0, Picked::Edges, Some("no edges to blend picked yet"));
+        });
+        assert!(
+            hovered.contains("no edges to blend picked yet, so there is nothing to clear"),
+            "{hovered}"
+        );
+        assert!(!hovered.contains("drop every picked edge"), "{hovered}");
+    }
+
+    /// And holding picks, the same hover paints what a click does.
+    #[test]
+    fn clear_picks_with_picks_held_says_what_it_drops() {
+        let hovered = painted_while_hovering("Clear picks", 0, |ui| {
+            clear_picks_button(ui, 3, Picked::Edges, None);
+        });
+        assert!(
+            hovered.contains("drop every picked edge and start on any body"),
+            "{hovered}"
+        );
+        assert!(!hovered.contains("nothing to clear"), "{hovered}");
+    }
+}
+
+/// **Where this pane's sentences LAND** — each measured in a pane
+/// narrower than the sentence, through `crate::pane::headless`, as
+/// `crate::pane::properties`'s `layout_tests` measure that pane's.
+///
+/// A sentence drawn beside a control in a `ui.horizontal` is laid out
+/// from the control's right-hand edge at infinite width; each row here
+/// holds that it is on a line of its own instead, under the control it
+/// is about.
+#[cfg(test)]
+mod layout_tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::expect_used)]
+    #![allow(clippy::panic)]
+
+    use std::path::PathBuf;
+
+    use eframe::egui;
+    use pncad::document::DocumentId;
+
+    use super::{part_entry, part_window};
+    use crate::pane::headless::{
+        SLACK, assert_inside, assert_own_lines, assert_under, drawn_in, find, landed_after,
+        painted_while_hovering,
+    };
+    use crate::parts::PartEntry;
+    use crate::theme::Theme;
+
+    /// A narrow pane, and wider than `crate::widgets::message_floor`,
+    /// so these rows read the region and not the floor.
+    const REGION: f32 = 260.0;
+
+    #[test]
+    fn a_parts_id_is_said_under_its_file_name_inside_the_pane() {
+        let entry = PartEntry {
+            id: DocumentId(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef),
+            path: PathBuf::from("outer-enclosure-lid.pncad"),
+            open_document: false,
+        };
+        let (region, painted) = drawn_in(REGION, |ui| {
+            part_entry(ui, &Theme::DEFAULT, &entry);
+        });
+        let id = find(&painted, &entry.id.to_string());
+        assert_own_lines(region, id);
+        assert_under(find(&painted, &entry.file_name()), id);
+    }
+
+    /// **A part's id is never broken inside itself**: in a pane
+    /// narrower than its 32 digits it is elided on one line, where a
+    /// sentence's wrap would split it into two tokens.
+    #[test]
+    fn a_parts_id_is_drawn_on_one_line_in_a_pane_narrower_than_it() {
+        const NARROW: f32 = 200.0;
+        let entry = PartEntry {
+            id: DocumentId(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef),
+            path: PathBuf::from("lid.pncad"),
+            open_document: false,
+        };
+        let (region, painted) = drawn_in(NARROW, |ui| {
+            part_entry(ui, &Theme::DEFAULT, &entry);
+        });
+        let id = find(&painted, &entry.id.to_string());
+        assert_eq!(
+            id.rows.len(),
+            1,
+            "the id is one line, not two ({:?})",
+            id.rows
+        );
+        assert_inside(region, id);
+    }
+
+    /// **A part's file name is bounded by the pane, and whole on
+    /// hover**: one line inside the pane however long the name, and the
+    /// full name in the tooltip of a pointer resting on it.
+    #[test]
+    fn a_long_file_name_is_elided_inside_the_pane_and_whole_on_hover() {
+        let entry = PartEntry {
+            id: DocumentId(7),
+            path: PathBuf::from(
+                "outer-enclosure-lid-with-the-long-hinge-and-the-second-gasket-groove.pncad",
+            ),
+            open_document: false,
+        };
+        let (region, painted) = drawn_in(REGION, |ui| {
+            part_entry(ui, &Theme::DEFAULT, &entry);
+        });
+        let name = find(&painted, &entry.file_name());
+        assert_eq!(name.rows.len(), 1, "one line, not {:?}", name.rows);
+        assert_inside(region, name);
+
+        let hovered = painted_while_hovering(&entry.file_name(), 0, |ui| {
+            ui.allocate_ui(egui::vec2(REGION, 800.0), |ui| {
+                part_entry(ui, &Theme::DEFAULT, &entry);
+            });
+        });
+        assert_eq!(
+            hovered.matches(&entry.file_name()).count(),
+            2,
+            "the elided name and the whole one in its tooltip: {hovered}"
+        );
+    }
+
+    /// **The chooser's window takes the width of the pane that opens
+    /// it, each time it is opened** — at least that width in a wide
+    /// pane, and in a narrow one reopened after a wide one, no more
+    /// than that width, so its sentences wrap there.
+    ///
+    /// One context across both opens, because what egui carries from
+    /// the first open to the second is its memory of the window's
+    /// size. Two frames per open, because a window paints nothing on
+    /// the frame it first appears.
+    #[test]
+    fn the_part_chooser_takes_the_width_of_the_pane_each_time_it_opens() {
+        const WIDE: f32 = 600.0;
+        let sentence = "this directory holds no documents at all — not even the open \
+                        document's own file, which has gone from it";
+        // (opener width, or `None` for a frame with the chooser closed)
+        let frames = [Some(WIDE), Some(WIDE), None, Some(REGION), Some(REGION)];
+        let widths = core::cell::RefCell::new(Vec::new());
+        let mut frame = 0;
+        let painted = landed_after(frames.len(), |ui| {
+            if let Some(Some(width)) = frames.get(frame) {
+                ui.allocate_ui(egui::vec2(*width, 800.0), |opener| {
+                    let shown =
+                        part_window(opener, opener.ctx().content_rect()).show(opener.ctx(), |ui| {
+                            crate::widgets::message(ui, sentence);
+                        });
+                    let drawn = shown.map_or(f32::NAN, |shown| shown.response.rect.width());
+                    widths.borrow_mut().push((*width, drawn));
+                });
+            }
+            frame += 1;
+        });
+        for (opener, drawn) in widths.borrow().iter().skip(1) {
+            assert!(
+                (drawn - opener).abs() <= SLACK,
+                "a chooser opened from a {opener}-point pane is {drawn} points wide \
+                 ({:?})",
+                widths.borrow()
+            );
+        }
+        let said = find(&painted, sentence);
+        assert!(
+            said.rows.len() > 1,
+            "the sentence is longer than the pane, so it wraps ({:?})",
+            said.rows
+        );
+        let left = said
+            .rows
+            .iter()
+            .map(egui::Rect::left)
+            .fold(f32::INFINITY, f32::min);
+        // A pane as wide as the opener's, starting where the window's
+        // text does: the window sits wherever egui places it.
+        let pane = egui::Rect::from_min_size(egui::pos2(left, 0.0), egui::vec2(REGION, 1.0));
+        assert_inside(pane, said);
+    }
+}
+
+/// **How loud this pane's verdicts are drawn**, read off the paint and
+/// held against fixed colours ([`crate::pane::headless::Voices`]),
+/// through the free functions the pane calls — so a literal tone put
+/// back at a draw site, or a value that answers the wrong tone, turns
+/// a row red.
+#[cfg(test)]
+mod tone_tests {
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+
+    use pncad::document::DocumentId;
+
+    use super::part_listing;
+    use crate::pane::headless::{Landed, Voices, find, find_opening, landed_voiced};
+    use crate::parts::{PartCensus, PartChooser, StoreRead};
+    use crate::theme::Theme;
+
+    /// The chooser over a read of `dir` whose scan answered `documents`,
+    /// drawn for a document none of them is.
+    fn listed(
+        dir: Option<&str>,
+        documents: Option<BTreeMap<DocumentId, PathBuf>>,
+    ) -> (Vec<Landed>, Voices) {
+        let read = StoreRead::scanned(dir.map(PathBuf::from), documents);
+        let chooser = PartChooser::opened(PartCensus::of(Arc::new(read), DocumentId(1)));
+        landed_voiced(&Theme::DEFAULT, |ui, theme| {
+            part_listing(ui, theme, &chooser);
+        })
+    }
+
+    /// **A chooser with no directory says so once, loud** — the
+    /// refusal's own sentence, and no quiet "no directory" over it.
+    #[test]
+    fn a_chooser_with_no_directory_says_so_once_and_loud() {
+        let (painted, voices) = listed(None, None);
+        assert_eq!(
+            find_opening(&painted, "save the document first").ink,
+            Some(voices.actionable)
+        );
+        assert_eq!(
+            painted.len(),
+            1,
+            "one line: {:?}",
+            painted.iter().map(|l| &l.text).collect::<Vec<_>>()
+        );
+    }
+
+    /// **An empty listing is loud**: the open document's own file has
+    /// gone, and what is placed will stop resolving. The directory it
+    /// read is a report, and quiet.
+    #[test]
+    fn an_empty_listing_is_drawn_loud_under_a_quiet_header() {
+        let (painted, voices) = listed(Some("/parts"), Some(BTreeMap::new()));
+        assert_eq!(
+            find_opening(&painted, "this directory holds no documents at all").ink,
+            Some(voices.actionable)
+        );
+        assert_eq!(find(&painted, "parts in /parts").ink, Some(voices.weak));
+    }
+
+    /// **A listing is a report**, and its entries' ids are quiet.
+    #[test]
+    fn a_listing_is_drawn_quiet() {
+        let id = DocumentId(7);
+        let (painted, voices) = listed(
+            Some("/parts"),
+            Some(BTreeMap::from([(
+                id,
+                PathBuf::from("/parts/bracket.pncad"),
+            )])),
+        );
+        assert_eq!(find(&painted, "parts in /parts").ink, Some(voices.weak));
+        assert_eq!(find(&painted, &id.to_string()).ink, Some(voices.weak));
+    }
+}
+
+/// **A revolve's default axis**: off the profile's whole extent, arcs
+/// included, and written as a round number in the working unit.
+#[cfg(test)]
+mod revolve_default_axis {
+    #![allow(clippy::expect_used, clippy::panic)]
+
+    use pncad::document::{Doc, LoopProgram, ProfileProgram};
+    use pncad::geom_core::Tol;
+
+    use super::{NoAxis, profile_extent, revolve_axis_x};
+    use crate::session::{DocSession, SessionOp};
+
+    /// The x extent of a profile of `loops`, as the evaluation holds it.
+    fn extent(loops: Vec<LoopProgram<pncad::document::Formula>>) -> Result<(f64, f64), NoAxis> {
+        let tol = Tol::witness();
+        let mut session =
+            DocSession::inline(Doc::<ProfileProgram>::empty_derived("axis", tol), tol);
+        let made = session
+            .perform(SessionOp::AddProfile { loops })
+            .made
+            .expect("the profile is inserted");
+        session.pump();
+        let evaluation = session.evaluation().expect("the inline seam landed");
+        profile_extent(evaluation.value(made).expect("the profile evaluates"))
+            .map(|[lo, hi]| (lo[0], hi[0]))
+    }
+
+    /// **A circle split only at its top and bottom has vertices that
+    /// span no x**: its extent is its arcs' circles', so the axis is
+    /// read off the circle and not off its seam.
+    #[test]
+    fn the_extent_reaches_an_arcs_circle_where_no_vertex_does() {
+        let split = LoopProgram::circle_split(0.02, 0.0, 0.005, 2, core::f64::consts::FRAC_PI_2)
+            .expect("a finite circle");
+        let (lo, hi) = extent(vec![split]).expect("a circle has an extent");
+        assert!(
+            (lo - 0.015).abs() < 1e-12 && (hi - 0.025).abs() < 1e-12,
+            "the circle's whole width, not its seam's: {lo}..{hi}"
+        );
+    }
+
+    #[test]
+    fn a_profile_with_no_loops_has_no_extent_to_place_an_axis_by() {
+        assert_eq!(extent(Vec::new()), Err(NoAxis::NoLoops));
+    }
+
+    /// **An extrude's default depth is a quarter of its profile's longer
+    /// side, at one figure, and a centimetre with nothing drawn** — so a
+    /// 40 × 20 mm plate comes out 10 mm deep.
+    #[test]
+    fn the_extrude_depth_is_a_quarter_of_the_profiles_longer_side() {
+        use pncad::quantity::MM;
+        let depth = |extent| {
+            super::extrude_distance(extent, MM)
+                .expect("a finite depth")
+                .literal_value()
+                .expect("a literal")
+        };
+        for (extent, want) in [
+            (Some([[0.0, 0.0], [0.04, 0.02]]), 0.01),
+            (Some([[-0.1, -0.4], [0.1, 0.4]]), 0.2),
+            (Some([[0.0, 0.0], [0.0, 0.0]]), crate::sketch::NOTHING_DRAWN),
+            (None, crate::sketch::NOTHING_DRAWN),
+        ] {
+            let got = depth(extent);
+            assert!(
+                (got - want).abs() < 1e-15,
+                "{extent:?} reads {got}, not {want}"
+            );
+        }
+    }
+
+    /// **The axis is rounded outward to a round number**, and stays at
+    /// least the extent's width clear of it.
+    #[test]
+    fn the_axis_is_a_round_number_at_least_a_width_clear() {
+        // (lo, hi) in the working unit, and the axis it gets.
+        for (lo, hi, want) in [
+            // A 10 mm circle at 15..25 mm: clear of 5, rounded to 10s.
+            (15.0, 25.0, 0.0),
+            // Its width a hair under 10 rounds to 1s instead.
+            (15.000_000_000_000_002, 25.0, 5.0),
+            // The same circle in inches.
+            (0.015 / 0.0254, 0.025 / 0.0254, 0.1),
+            // In metres.
+            (0.015, 0.025, 0.0),
+            // A rectangle wholly at negative x, in metres.
+            (-0.05, -0.0373, -0.07),
+            (120.0, 470.0, -300.0),
+        ] {
+            let x = revolve_axis_x(lo, hi).expect("a finite extent");
+            assert_eq!(x, want, "{lo}..{hi}");
+            assert!(x <= lo - (hi - lo), "{lo}..{hi}: {x} is a width clear");
+            assert_eq!(format!("{x}"), format!("{want}"), "reads as typed");
+        }
+        assert_eq!(revolve_axis_x(0.0, f64::INFINITY), Err(NoAxis::NotFinite));
+    }
+}
+
+/// **A form's noun is the kind of the node its op mints**: the
+/// proposed label counts by the noun, so the noun has to be
+/// `node_kind_noun`'s word for what the form commits.
+#[cfg(test)]
+mod creation_nouns {
+    #![allow(clippy::expect_used)]
+    #![allow(clippy::panic)]
+
+    use pncad::document::{
+        ContentPin, Doc, DocRef, DocumentId, Node, ProfileProgram, node_kind_noun,
+    };
+    use pncad::geom_core::Tol;
+
+    use super::{
+        DATUM_NOUN, EXTRUDE_NOUN, INSTANCE_NOUN, NewTube, PROFILE_NOUN, REVOLVE_NOUN, tube_op,
+    };
+    use crate::session::{DocSession, SessionOp};
+    use crate::test_support::{len, square_profile};
+
+    /// The node `op` made on `session` ([`crate::session::OpOutcome::made`]),
+    /// by its kind noun.
+    fn minted_noun(session: &mut DocSession, op: SessionOp) -> &'static str {
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+        let node = outcome.made.expect("the op made a node");
+        node_kind_noun(session.doc().node(node).expect("the minted node is live"))
+    }
+
+    #[test]
+    fn the_profile_extrude_and_revolve_nouns_are_their_nodes_kinds() {
+        let tol = Tol::witness();
+        let doc: Doc<ProfileProgram> = Doc::empty_derived("creation-nouns", tol);
+        let (doc, profile) = square_profile(&doc, 0.02, tol);
+        let mut session = DocSession::inline(doc, tol);
+        let extrude = SessionOp::AddExtrude {
+            profile,
+            distance: len(0.01),
+        };
+        assert_eq!(minted_noun(&mut session, extrude), EXTRUDE_NOUN);
+        let revolve = SessionOp::AddRevolve {
+            profile,
+            axis_through: [len(-0.05), len(0.0)],
+            axis_heading: crate::test_support::ang(core::f64::consts::FRAC_PI_2),
+            angle: crate::test_support::ang(core::f64::consts::TAU),
+        };
+        assert_eq!(minted_noun(&mut session, revolve), REVOLVE_NOUN);
+        let add_profile = SessionOp::AddProfile {
+            loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.01, 0.01)],
+        };
+        assert_eq!(minted_noun(&mut session, add_profile), PROFILE_NOUN);
+        let datum = SessionOp::AddDatum {
+            space: pncad::document::VarId::WORLD,
+        };
+        assert_eq!(minted_noun(&mut session, datum), DATUM_NOUN);
+    }
+
+    /// **Each tube button mints its node kind with its window kind, at
+    /// defaults that build**, under that kind's noun, and is selected:
+    /// every entry of [`NewTube::ALL`], a solid one a `Tube` and a
+    /// hollow one a `HollowTube`, a ring a full window and an elbow an
+    /// arc, each evaluating to a body. Breaks if a button commits the
+    /// other kind of either, a default the tube refuses (a minor radius
+    /// at or past the major one, a wall as thick as the section), a
+    /// label that counts another node kind's, or an op the chrome does
+    /// not select.
+    #[test]
+    fn each_tube_button_mints_its_kind_with_its_window_kind() {
+        let tol = Tol::witness();
+        let doc: Doc<ProfileProgram> = Doc::empty_derived("creation-nouns-tube", tol);
+        let mut session = DocSession::inline(doc, tol);
+        for (button, _) in NewTube::ALL {
+            let op = tube_op(pncad::quantity::Notation::DEFAULT, button).expect("the defaults");
+            assert!(
+                op.selects_what_it_makes(),
+                "{button:?}: the tube is selected"
+            );
+            let outcome = session.perform(op);
+            assert!(
+                outcome.refusal.is_none(),
+                "{button:?}: {:?}",
+                outcome.refusal
+            );
+            let node = outcome.made.expect("the button made a node");
+            let made = session.doc().node(node).expect("the minted node is live");
+            assert_eq!(node_kind_noun(made), button.noun(), "{button:?}: the noun");
+            let window = match (button.hollow(), made) {
+                (false, Node::Tube { window, .. }) | (true, Node::HollowTube { window, .. }) => {
+                    window
+                }
+                _ => panic!("{button:?}: the button's kind, not {made:?}"),
+            };
+            assert_eq!(
+                matches!(window, pncad::document::TubeWindow::Full),
+                button.full(),
+                "{button:?}: the window kind: {window:?}"
+            );
+            session.pump();
+            let evaluation = session.evaluation().expect("the inline seam landed");
+            assert!(
+                evaluation
+                    .value(node)
+                    .and_then(|value| value.payload.one_body().flatten())
+                    .is_some(),
+                "{button:?}: the defaults build a body: {:?}",
+                evaluation.node_error(node)
+            );
+        }
+    }
+
+    /// The part chooser's noun is the kind of the node `AddInstance`
+    /// inserts, so its proposal counts the document's instances.
+    #[test]
+    fn the_part_choosers_noun_is_the_instances_kind() {
+        let instance = Node::<ProfileProgram>::instantiate_part(
+            DocRef {
+                id: DocumentId(7),
+                pin: ContentPin([0; 32]),
+            },
+            pncad::document::VarId::WORLD,
+            Vec::new(),
+        );
+        assert_eq!(node_kind_noun(&instance), INSTANCE_NOUN);
+    }
+}
+
+/// **The profile-on-a-face form's held faces across a selection that
+/// moved on** (its two latches, `Drafts::on_face` and
+/// `Drafts::trace_face`, and `Drafts::respeak` after each op).
+#[cfg(test)]
+mod sketch_face_said {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::expect_used)]
+
+    use pncad::document::{Label, Speaker};
+    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+
+    use crate::drafts::Drafts;
+    use crate::session::{DocSession, FaceSelection, Selection, SessionOp};
+
+    /// **The profile-on-a-face form keeps its latches' nodes past the
+    /// selection**: once the selection moves on, both trace latches
+    /// still say their face's minting node by the
+    /// last label it had, after a rename and a delete, where the
+    /// selection's snapshot no longer names it. Each row is read as the
+    /// form draws it (`latch_said`, by the landed speaker).
+    #[test]
+    fn a_held_sketch_face_says_its_deleted_node_by_its_last_label() {
+        let tol = pncad::tolerance::witness();
+        let (doc, block, boss) = crate::test_support::boss_on_block("sketch-face-said", tol);
+        let t = test_utils::refusal::tag(block.0.digest());
+        let face = FaceSelection {
+            name: StableName {
+                kind: EntityKind::Face,
+                node: block,
+                path: vec![RoleSeg::Cap(CapEnd::End)],
+            },
+            node: block,
+            body: 0,
+        };
+        let mut session = DocSession::inline(doc, tol);
+        let mut drafts = Drafts::default();
+        let perform = |session: &mut DocSession, drafts: &mut Drafts, op| {
+            let outcome = session.perform(op);
+            assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+            drafts.respeak(session.doc());
+        };
+        perform(
+            &mut session,
+            &mut drafts,
+            SessionOp::SetLabel {
+                node: block,
+                label: Some(Label::new("base").expect("a label")),
+            },
+        );
+        session.pump();
+        perform(
+            &mut session,
+            &mut drafts,
+            SessionOp::Select(Selection::Face(face.clone())),
+        );
+        crate::drafts::latch(&mut drafts.on_face, session.doc(), &face);
+        crate::drafts::latch(&mut drafts.trace_face, session.doc(), &face);
+        perform(
+            &mut session,
+            &mut drafts,
+            SessionOp::Select(Selection::Node(boss)),
+        );
+        for op in [
+            SessionOp::SetLabel {
+                node: block,
+                label: Some(Label::new("plinth").expect("a label")),
+            },
+            SessionOp::DeleteNode { node: block },
+        ] {
+            perform(&mut session, &mut drafts, op);
+        }
+        session.pump();
+        let (landed, _) = session.landed_pair().expect("the delete landed");
+        assert!(
+            landed.node(block).is_none(),
+            "the landed run lost the block"
+        );
+        let by = crate::frame::landed_speaker(session.landed_pair());
+        let last = "the end cap of plinth".to_owned();
+        assert_eq!(
+            [&drafts.on_face, &drafts.trace_face]
+                .map(|held| crate::drafts::latch_said(held.as_ref(), by)),
+            [last.clone(), last],
+            "each latch says its face's node by its last label"
+        );
+        assert_eq!(
+            pncad::document::sentence!(
+                Speaker::of(landed)
+                    .or_held(session.selection_said())
+                    .node(block)
+            )
+            .to_string(),
+            format!("node {t}"),
+            "the selection moved on, so its snapshot does not name the block"
+        );
+    }
+}
+
+/// **An open tool's held nodes across a rename and a delete**
+/// (`Tools::respeak` after each op): the tool names a node it lost by
+/// the last label the document gave it, not the one it had at the pick.
+#[cfg(test)]
+mod tools_respeak {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::expect_used, clippy::panic)]
+
+    use pncad::document::{Label, RecipeNodeId};
+    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+
+    use crate::session::{DocSession, EdgeSelection, FaceSelection, Selection, SessionOp};
+    use crate::tools::{ToolKind, ToolNotice, Tools};
+
+    /// A tool of `kind` that picked `pick(block, boss)` while the block
+    /// was labelled `base`, then the block renamed `plinth` and deleted,
+    /// with the tools re-spoken after every op as the op loop does.
+    fn picked_renamed_deleted(
+        kind: ToolKind,
+        pick: impl Fn(RecipeNodeId, RecipeNodeId) -> Vec<Selection>,
+    ) -> (DocSession, Tools, String) {
+        let tol = pncad::tolerance::witness();
+        let (doc, block, boss) = crate::test_support::boss_on_block("tools-respeak", tol);
+        let mut session = DocSession::inline(doc, tol);
+        let mut tools = Tools::new();
+        let perform = |session: &mut DocSession, tools: &mut Tools, op| {
+            let outcome = session.perform(op);
+            assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+            tools.respeak(session.doc());
+        };
+        let label = |text| SessionOp::SetLabel {
+            node: block,
+            label: Some(Label::new(text).expect("a label")),
+        };
+        perform(&mut session, &mut tools, label("base"));
+        session.pump();
+        tools.open(kind);
+        let picks: Vec<SessionOp> = pick(block, boss)
+            .into_iter()
+            .map(SessionOp::Select)
+            .collect();
+        let index = {
+            let (doc, eval) = session.landed_pair().expect("the block landed");
+            let generation = session.landed_generation().expect("a landed generation");
+            crate::pickindex::PickIndex::build(
+                doc,
+                eval,
+                crate::pickindex::PictureKey::of(
+                    generation,
+                    crate::test_support::plate_delta(),
+                    crate::world::Shown::none(),
+                ),
+                session.tol(),
+            )
+            .expect("the block indexes")
+        };
+        let declined = tools.feed(session.doc(), Ok(&index), &picks);
+        assert!(declined.is_empty(), "every pick is taken: {declined:?}");
+        for op in [label("plinth"), SessionOp::DeleteNode { node: block }] {
+            perform(&mut session, &mut tools, op);
+        }
+        session.pump();
+        let (landed, _) = session.landed_pair().expect("the delete landed");
+        assert!(
+            landed.node(block).is_none(),
+            "the landed run lost the block"
+        );
+        (session, tools, "plinth".to_owned())
+    }
+
+    /// The tool's drops, as the survival step reports them.
+    fn dropped(session: &DocSession, tools: &mut Tools) -> Vec<ToolNotice> {
+        tools.reconcile(session.doc(), session.landed_pair())
+    }
+
+    /// The tool's drops as the status line says them
+    /// (`frame::tool_notice`).
+    fn read(session: &DocSession, tools: &mut Tools) -> Vec<String> {
+        dropped(session, tools)
+            .iter()
+            .map(|notice| notice.said(session.landed_pair()))
+            .collect()
+    }
+
+    fn face(node: RecipeNodeId) -> FaceSelection {
+        FaceSelection {
+            name: StableName {
+                kind: EntityKind::Face,
+                node,
+                path: vec![RoleSeg::Cap(CapEnd::End)],
+            },
+            node,
+            body: 0,
+        }
+    }
+
+    /// Every seated tool, each a fresh fixture: one arm each in
+    /// `Tools::respeak`.
+    #[test]
+    fn a_seated_tool_says_its_lost_pick_by_its_last_label() {
+        for kind in [
+            ToolKind::Boolean,
+            ToolKind::Split,
+            ToolKind::Pattern,
+            ToolKind::Part,
+        ] {
+            let (session, mut tools, last) =
+                picked_renamed_deleted(kind, |block, _| vec![Selection::Node(block)]);
+            let said: Vec<String> = dropped(&session, &mut tools)
+                .into_iter()
+                .map(|notice| match notice {
+                    ToolNotice::Seated { event, .. } => {
+                        let crate::seats::SeatEvent::PickLost { node, .. } = event;
+                        crate::tree::spelled(&node)
+                    }
+                    other => panic!("a seated tool's drop, not {other:?}"),
+                })
+                .collect();
+            assert_eq!(
+                said,
+                [last],
+                "the {kind:?} seat names the block by its last label"
+            );
+        }
+    }
+
+    /// The mirror tool's one face pick holds the body and the plane,
+    /// and both drops name the block by its last label.
+    #[test]
+    fn the_mirror_tool_says_its_lost_body_and_plane_by_their_last_label() {
+        let (session, mut tools, last) = picked_renamed_deleted(ToolKind::Mirror, |block, _| {
+            vec![Selection::Face(face(block))]
+        });
+        let said = read(&session, &mut tools);
+        assert_eq!(
+            said,
+            [
+                format!(
+                    "mirror tool: the mirrored body pick ({last}) is no longer in the document; the \
+                     tool dropped it"
+                ),
+                format!(
+                    "mirror tool: the mirror plane pick (the end cap of {last}) no longer \
+                     resolves; the tool dropped it"
+                ),
+            ],
+            "the body seat, then the plane, each by the block's last label"
+        );
+    }
+
+    #[test]
+    fn the_blend_tool_says_its_lost_target_by_its_last_label() {
+        let (session, mut tools, last) = picked_renamed_deleted(ToolKind::Blend, |block, _| {
+            vec![Selection::Edge(EdgeSelection {
+                name: StableName {
+                    kind: EntityKind::Edge,
+                    node: block,
+                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                },
+                node: block,
+                body: 0,
+            })]
+        });
+        assert_eq!(
+            read(&session, &mut tools),
+            [format!(
+                "blend tool: {last} is no longer in the document; the tool dropped all 1 picked \
+                 edges"
+            )],
+            "the target is named by its last label"
+        );
+    }
+
+    /// The instance-pick refusal is `app`'s
+    /// `the_mate_refusal_says_the_kept_label_while_a_delete_has_not_landed`,
+    /// where the survival step has not dropped the pick. The editor is
+    /// open on a copy of the boss, and the block, picked as itself, is
+    /// the mate's `to`.
+    #[test]
+    fn the_placement_editor_says_its_lost_pick_by_its_last_label() {
+        let tol = pncad::tolerance::witness();
+        let (doc, block, boss) = crate::test_support::boss_on_block("tools-respeak-mate", tol);
+        let (doc, copy) = crate::test_support::placed(&doc, boss, tol);
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        let mut tools = Tools::new();
+        tools.open_placement(
+            crate::placement::PlacementEditor::edit(session.committed_doc(), copy)
+                .expect("a placement"),
+        );
+        let on_copy = FaceSelection {
+            node: copy,
+            ..face(boss)
+        };
+        let picks = [Selection::Face(on_copy), Selection::Face(face(block))].map(SessionOp::Select);
+        let declined = tools.feed(
+            session.doc(),
+            Err(crate::pickcache::NotIndexed::Absent),
+            &picks,
+        );
+        assert!(declined.is_empty(), "every pick is taken: {declined:?}");
+        for op in [
+            SessionOp::SetLabel {
+                node: block,
+                label: Some(Label::new("plinth").expect("a label")),
+            },
+            SessionOp::DeleteNode { node: block },
+        ] {
+            let outcome = session.perform(op);
+            assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+            tools.respeak(session.doc());
+        }
+        session.pump();
+        let said = read(&session, &mut tools);
+        assert_eq!(
+            said.first().map(String::as_str),
+            Some(
+                "Place: the mate 1 to pick (the end cap of plinth) no longer resolves; the tool \
+                 dropped it"
+            ),
+            "the to pick's drop names the block by its last label: {said:?}"
+        );
+    }
+}

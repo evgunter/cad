@@ -1,0 +1,141 @@
+---
+id: a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading
+kind: issue
+title: A cell at a reflex corner of a torus, spindle or spline face is read by no separator, since only the face's own carrier reads a reflex corner and implicit_of builds none for those kinds
+status: open
+opened: 2026-11-22
+priority: P3
+cost: H
+---
+
+
+## Finding
+
+Filed by EMBED's lane `embed/iso-end` (2026-11-22), where it was the
+option weighed and not built.
+
+At a reflex corner `V` of a face `F`, the face's part of a cell holding
+`V` is the cell less a quadrant, or the whole cell with `V` on a side.
+No first-order separator that holds the shared edge's carrier signs it:
+
+- `planes_through`, `graph_of` and the partner's carrier vanish on the
+  shared edge's chart line past `V`, which is `F`'s interior, and `F`'s
+  part lies on both sides of that line;
+- at a vertex alone, a separator through `V` that is transverse to `F`
+  cuts `F` along a curve through `V`, one of whose tangent rays enters
+  `F`'s 270°.
+
+The corner is read only by `F`'s own carrier, in the departure arm's
+carrier separator (`departure`, `implicit_of`), which reads the
+partner's presentation and never `F`'s. `implicit_of`
+(`crates/topo/src/injective.rs`) builds a carrier for a plane, a
+cylinder, a sphere and a cone only. **A torus, a spindle, a NURBS face
+(and an `Approx` one) at a reflex corner has no reading at any depth**:
+the pair splits to `Budget(Depth)` and refuses `Uncertified { Departure }`.
+
+The argument's one premise is that a separator holds the shared edge's
+carrier and departs at first order. A second-order separator (one
+whose zero set on `F` ends at `V`, departing quadratically) or one that
+holds no carrier would escape it. The engine builds neither.
+
+## Population
+
+None of the 83 tests of `a-cell-past-an-iso-edges-end-is-clipped-by-its-whole-line`
+is one (their reflex faces are cylinders and planes). Not searched for on the census's torus and spline buckets: the
+torus buckets traced so far exit at `vacuous`
+(`vacuous-reads-a-cell-at-a-corner-local-at-every-depth`), not here.
+P2 until a body is found that reaches it.
+
+## What a reading would take
+
+Cut the cell once at `V`'s coordinate line rather than bisect it, a
+split rule in `clearance` (`split_by`). Each child pair is then
+certified alone. The child beside the shared edge has a side that is
+edge for part of its length and the face's interior past the edge's
+end, read against a partner whose zero set is the shared cell, by the
+face's injectivity by kind, as `Zero::Past` is read
+(`partial_zero`, `past_read`). The other child meets the shared cell at
+`V` alone, and the vertex plane (`planes_through`'s vertex arm) reads
+it. Each child still needs its partner presented.
+
+## Witnesses, and a ring torus's carrier (2026-12-12, `embedsmooth/reflex-carrier`)
+
+**Witnesses, by kind.**
+
+- **Torus at a reflex corner: none refuses for want of a carrier.** The
+  live torus reflex corners are `sweep::all
+  a_reflex_corner_on_a_cells_side` (the coaxial seam, the bar on the
+  donut's meridian plane, the vertex on the box face, the notched half
+  donut). On main they embed at `f64` but for two mirrored poses, through
+  `corner_cut` and the side and past readings, and they refuse at
+  `Interval`. Every one of those refusals is filed under a cause of its
+  own: a line enclosed wider than the touch
+  (`a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner`),
+  a line a rounding inside the cell
+  (`a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner`),
+  the mirrored bar
+  (`the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64`). With
+  a torus carrier built (below), all of them still refuse as pinned:
+  none was waiting on the carrier.
+- **Spindle: unreachable.** A Boolean on a spindle face is refused at
+  its operand gate (`CurvedPairUnsupported`, measured: the apple
+  `(0.4, 1)` and the lemon `(−0.5, 1)` less a box, three placements
+  each), and a revolve alone mints no reflex corner. No body reaches a
+  spindle face at a corner, so it is given no carrier.
+- **Spline: none found, and a fork.** The census's spline refusals
+  (`measure/gate/census-c2a0c41f40.json` on `embed/gate-measure`) are a
+  loft's seam and spline rows' tangent edges, none at a reflex corner. A
+  spline has no global implicit, so a reading there is a different
+  separator (a local one, second order or a local implicit fit with its
+  own error bound): a design fork, not built.
+
+**What the carrier does reach.** Hosted probe of `sweep` and `topo` with
+the slow set, against the same probe on main (runs `48565917193`,
+`48596672433`): the one row that moves is
+`a_torus_wall_corner_against_its_cutting_plane::the_fat_rings_wide_bar_differences_are_pinned_in_every_pose`.
+The bar less the fat ring (`(1, 0.6)`, bar half-width `0.3`) refused
+`Departure` on a plane against the torus in every pose at both scalars
+(`a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored`,
+its untraced residue); with the carrier it is embedded in all ten. Traced
+(`RC_TRACE`, scratch only): every new certificate is the torus face's own
+carrier read against a side plane met at one vertex alone, where the
+bar's two sides cross inside the tube. That corner is convex on the
+torus face and is not a chart corner (its edges are spirics), so it is
+not this row's shape. The other 32 reds of the probe are red on main
+too.
+
+**The carrier** (`implicit_of`, `Implicit::Torus` in
+`crates/topo/src/injective.rs`): a ring torus's distance from its core
+circle less its tube radius, `√((ρ − R)² + h²) − r`, not the quartic.
+Its argument is at its site. The carrier arm needs only that the face
+lies on the zero set and that the other face is enclosed off it, so the
+sign is never what certifies; for a ring torus (`R > r`, decided at
+mint) the zero set is the torus alone, so the quartic's and a spindle's
+extra sheet does not arise. It is a distance less a constant, unit
+gradient and 1-Lipschitz, not smooth on the axis or the core circle,
+where the rate divides by an enclosure holding zero and reads no sign.
+Its second derivative is not read (`second` answers `None`), so the
+second-order arm reads no torus.
+
+**Pins.** `the_fat_rings_wide_bar_differences_are_pinned_in_every_pose`
+now holds both differences embedded; the rate rows (`injective::rate_rows`)
+take the torus into their derivative rows and add
+`a_torus_carrier_reads_no_sign_where_it_is_not_smooth`. Mutants, run
+locally only: four, each red on its own row: the torus arm removed from `implicit_of` and `R` read 1% long each turn `the_fat_rings_wide_bar_differences_are_pinned_in_every_pose` red; the rate's radial term without its `ρ − R` factor turns the two derivative rows red; the value as the squared form `(ρ − R)² + h² − r²` turns the derivative, gradient-norm and no-sign rows red.
+
+**Left open on this row**: a reflex corner of a spindle or spline face
+has no reading still, the spindle unreachable and the spline a fork with
+no witness. A torus's reflex corner now has its carrier's reading where
+the partner is presented and lies off the tube.
+
+**Where the carrier lands (2026-12-13, orchestrator).** EMBED's open
+PR 8652 (`embed/torus-carrier`, row
+`work/embed/a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier.md`)
+builds the same carrier with its second derivative and a spindle arm,
+and moves the same row; review A of 9049 found the duplicate. 9049's
+code is dropped and its PR closed; the measurements above stand as
+evidence for 8652. Review A's findings on 9049's carrier (the no-sign
+half of its rate row pins nothing; `second_order_edge` now splits a
+torus edge to the floor where it refused at once) are passed to EMBED
+for 8652. What this row keeps is the spline reflex corner, with no
+witness, so it drops to P3.

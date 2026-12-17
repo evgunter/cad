@@ -1,0 +1,2966 @@
+//! The lowering every profile sweep shares: the swept-traversal record
+//! and the builder that fills it, the carrier class of one swept
+//! segment, the sketch-level quantities derived from it (apex, span,
+//! turn-signed axis), the arc material-side rule, a sliver join's
+//! sentence, the edge spec a
+//! placed segment mints, the cap-plane point list, the cosurface
+//! decision, and the two crate-wide accessors (the classification
+//! funnel, a face's surface key).
+//!
+//! This module is a sibling of the sweep verbs, not a member of one:
+//! its consumers are `extrude`, `revolve` and `loft`, and a core
+//! hosted inside one of its consumers is the shape that drifts.
+//!
+//! What is deliberately NOT here: anything a verb decides
+//! differently. The **wall-orientation sense** is per-verb, and the
+//! split is by segment kind: on ARC walls every verb that has them
+//! reads the canonical turn, which is why that arm is here as
+//! [`centre_on_material_side`] and is called from both verbs rather
+//! than spelled twice. On LINE walls they diverge and no body is
+//! shared — extrude's face outward by construction and are always `true`, revolve's
+//! read a canonical Δz (cylinder, cone) or Δr (plane annulus), and
+//! loft is uniform `true`. The **strut carrier** is per-verb: a
+//! translation trajectory is a line, a rotation trajectory is a
+//! circle, and the two specs agree on neither arity, carrier nor
+//! `MappedCurve` variant.
+//!
+//! The **swept-traversal builder** is not in that list: it is here.
+//! [`swept_segments`] is the one place a validated loop is relabelled
+//! into traversal order, forward or reversed, and [`SweptSeg`] the
+//! record it fills, its kind carrying the segment's recorded directions
+//! through the relabelling ([`Traversed`]). No door reads them: each
+//! spells a direction from the segment's points ([`sketch_vector`] says
+//! why). Each verb still decides *whether* to reverse for
+//! its own reason — extrude for `w·n < 0`, revolve for θ > 0, loft
+//! never — but the relabelling is one rule with one implementation.
+//! Extrude needs one field more than the record carries, and takes it
+//! the way [`SweptChord`] prescribes: its own record
+//! (`extrude::WallSeg`) wraps these fields and adds the orientation
+//! bit, and every shared body below reads it through the trait, so no
+//! shared body can see that bit.
+//!
+//! **One qualifier, and it is load-bearing: `from a validated loop`.**
+//! `revolve::tube` mints its two-arc traversal directly from the
+//! caller's intent values, because its whole purpose is to store the
+//! given centre and radii bit-exactly, with no loop to validate — so it
+//! cannot take a `ValidatedLoop` and cannot come through here. It
+//! applies the same reversal convention by hand and
+//! **says so at its own site**; that marker is the only thing tying
+//! the two together, and it is deliberately not deleted.
+
+pub(crate) use crate::rows::CosurfaceNames;
+use geom::{Curve3, Surface};
+use geom_brep::{
+    EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource, MustCarryDescription,
+    SketchSegment, WedgeRefusal,
+};
+use geom_core::{
+    Affine3, Arc2, ArcSweep, Band, Decide, Indeterminate, Margin, Point2, Point3, Real,
+    RigidMotion, RigidMotionError, Sign, Tol, UnitVec2, UnitVec3, Vec2, Vec3,
+};
+use profile::SegmentKind;
+use topo::construction::Construct;
+use topo::construction::{FaceSurface, MefSite, MevSite};
+use topo::{Body, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, SurfaceKey};
+
+/// Where a copy of the sketch stands: its placement, then for a
+/// revolve's far copy the turn about the revolution axis.
+///
+/// A point is placed and then turned on its offset from the axis
+/// ([`Affine3::rotate_point_about_unit_axis`]'s spelling, W1 in
+/// `crates/geom-core/README.md`). A description that carries a
+/// placement rather than a point carries [`Placing::map`], the turn
+/// composed into the placement once.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Placing<T: Real> {
+    /// The rigid frame the copy is placed by: a sketch plane's frame, or
+    /// one a rigid motion carried (an extrude's translated copy).
+    motion: RigidMotion<T>,
+    /// `motion` as the placement map ([`RigidMotion::to_affine`]), the
+    /// map a point and a description are placed through.
+    place: Affine3<T>,
+    turn: Option<Turn<T>>,
+}
+
+/// A revolve's turn: the axis point, the axis witness and the angle a
+/// point and a direction are turned by
+/// ([`Affine3::rotate_point_about_unit_axis`], W1's spelling), and the
+/// same rotation minted anchored at the axis point, which turns a
+/// placement.
+///
+/// It holds the axis as a decided unit direction ([`UnitVec3`]) beside its
+/// point, minted once where the turn is built and carried here as the
+/// value the rotation takes; a [`geom::Line`] would hold the same pair
+/// with an arc-length parameter the turn has no use for.
+#[derive(Clone, Copy, Debug)]
+struct Turn<T: Real> {
+    origin: Point3<T>,
+    axis: UnitVec3<T>,
+    angle: T,
+    anchored: RigidMotion<T>,
+}
+
+impl<T: Real> From<RigidMotion<T>> for Placing<T> {
+    fn from(motion: RigidMotion<T>) -> Self {
+        Placing {
+            motion,
+            place: motion.to_affine(),
+            turn: None,
+        }
+    }
+}
+
+impl<T: Real> Placing<T> {
+    /// `place`, then the turn by `angle` about the axis through
+    /// `origin` along `dir`, both rigid motions by construction.
+    ///
+    /// # Errors
+    ///
+    /// The mint's refusal of an angle or axis point that is not a
+    /// finite number.
+    pub(crate) fn turned(
+        motion: RigidMotion<T>,
+        origin: Point3<T>,
+        dir: UnitVec3<T>,
+        angle: T,
+    ) -> Result<Self, RigidMotionError> {
+        Ok(Placing {
+            motion,
+            place: motion.to_affine(),
+            turn: Some(Turn {
+                origin,
+                axis: dir,
+                angle,
+                anchored: RigidMotion::rotation_about_axis(origin, dir, angle)?,
+            }),
+        })
+    }
+
+    /// Whether a turn follows the placement.
+    pub(crate) fn is_turned(self) -> bool {
+        self.turn.is_some()
+    }
+
+    /// The placement a description carries: the turn composed into
+    /// `place`.
+    pub(crate) fn map(self) -> Affine3<T> {
+        match self.turn {
+            None => self.place,
+            Some(turn) => turn.anchored.to_affine() * self.place,
+        }
+    }
+
+    /// A sketch direction carried by the station's frame: the `u` of
+    /// the station's frame turned onto `d` ([`RigidMotion::spun_onto`],
+    /// then carried by the turn), so it is [`Self::frame_toward`]'s `u`
+    /// by one rule: within its rounding `(d, 0)` through the
+    /// placement's linear part, then turned, bit for bit; past it,
+    /// squared with its frame. The placement and the turn are rigid, so
+    /// a unit direction comes out unit, and the result carries that as
+    /// its type ([`Unit3`]); nothing is re-derived from placed points.
+    pub(crate) fn direction(self, d: UnitVec2<T>) -> Unit3<T> {
+        Unit3(self.carry_frame(self.motion.spun_onto(d)).u())
+    }
+
+    /// **The station's frame**: the rigid frame this placing's
+    /// placement is ([`RigidMotion::to_affine`] of it), carried by the
+    /// turn where there is one ([`RigidMotion::carried_by`]). A rigid
+    /// image of a rigid frame, so nothing is decided; the image is
+    /// measured, and re-squared only past its rounding.
+    pub(crate) fn frame(self) -> RigidMotion<T> {
+        self.carry_frame(self.motion)
+    }
+
+    /// **The station's frame turned onto a sketch direction**: the
+    /// placing's own frame turned about its normal onto the direction
+    /// of the sketch vector `d` ([`RigidMotion::spun_toward`], which
+    /// normalizes `d` once, as [`sketch_chord`] does), then carried
+    /// by the turn. Its `u` is [`Self::direction`] of that sketch
+    /// direction by one rule (both read the frame [`RigidMotion::spun_onto`]
+    /// turns, `d` normalized first here), its `w` the station's normal, and nothing is decided:
+    /// the frame is measured, and re-squared only past its rounding.
+    pub(crate) fn frame_toward(self, d: Vec2<T>) -> RigidMotion<T> {
+        self.carry_frame(self.motion.spun_toward(d))
+    }
+
+    /// **The station's frame turned onto a unit sketch direction** the
+    /// sweep holds as one ([`UnitVec2`]): [`Self::frame_toward`] with
+    /// nothing normalized ([`RigidMotion::spun_onto`]), so its `u` is
+    /// [`Self::direction`] of that direction, node for node. An arc's
+    /// carrier and wall are turned onto its recorded start radial so.
+    pub(crate) fn frame_onto(self, d: UnitVec2<T>) -> RigidMotion<T> {
+        self.carry_frame(self.motion.spun_onto(d))
+    }
+
+    /// A frame of the placed copy carried by the turn, or as it is when
+    /// there is none.
+    pub(crate) fn carry_frame(self, frame: RigidMotion<T>) -> RigidMotion<T> {
+        match self.turn {
+            None => frame,
+            Some(turn) => frame.carried_by(turn.anchored),
+        }
+    }
+
+    /// A sketch point placed, then turned.
+    pub(crate) fn point(self, p: Point2<T>) -> Point3<T> {
+        let placed = self.place.transform_point(Point3::new(p.x, p.y, T::zero()));
+        match self.turn {
+            None => placed,
+            Some(turn) => {
+                Affine3::rotate_point_about_unit_axis(turn.origin, turn.axis, turn.angle, placed)
+            }
+        }
+    }
+}
+
+/// The classification funnel of this shared lowering, and of `extrude`
+/// and `revolve` above it (the `geom-brep` pattern).
+///
+/// Delegates to the unified recorder funnel
+/// [`geom_core::k_stats::decide`], so every decision's predicate name
+/// reaches the margin-telemetry recorder. The name is a parameter —
+/// each verb keeps its own predicate names through one shared body.
+///
+/// **This is not the crate's only funnel, nor its only door to the
+/// recorder**, and the population is a grep rather than a list here:
+/// `rg 'geom_core::k_stats::decide' crates/sweep/src` catches every
+/// module that reaches the recorder, because the only two ways to
+/// reach it are that path written out at the call site and that path
+/// imported at the top of a module — the second is why grepping for
+/// `decide(` instead finds neither this funnel's callers nor
+/// `revolve::tube`'s four. It over-catches by the doc comments that
+/// name the funnel, which are prose, not calls; that is the price of
+/// having no false negatives.
+///
+/// There is a **third path**, and the grep does not see it: a
+/// `geom-brep` predicate this crate calls records under its own name,
+/// from its own crate. `geom_brep::classify_dihedral`,
+/// `geom_brep::Tangency::pairing` and — since FILLET-H6 hoisted the
+/// must-carry rule out of two hand-rolled spellings here —
+/// `geom_brep::tangent_second_order` each reach the recorder that way,
+/// so `dihedral_arm`, `dihedral_wedge`, `material_wedge_side` and
+/// `tangent_second_order` appear in this crate's K stream with no
+/// `k_stats::decide` anywhere in `crates/sweep/src` to grep for. That
+/// is the intended shape (one home per predicate, wherever the
+/// predicate lives), not a leak — but a reader counting this crate's
+/// recorder sites from the command above will undercount by it.
+/// Stated as the command plus its one blind spot, rather than as a
+/// count or a list of names.
+pub(crate) fn decide<T: Decide>(
+    name: &'static str,
+    margin: Margin<T>,
+    band: Band,
+) -> Result<Sign, Indeterminate> {
+    geom_core::k_stats::decide(name, margin, band)
+}
+
+/// [`decide`], keeping the reporting margin the classifier decided on,
+/// for a refusal that quotes the value it refused
+/// ([`geom_core::k_stats::decide_reported`]). Classification and
+/// recording are [`decide`]'s.
+pub(crate) fn decide_reported<T: Decide>(
+    name: &'static str,
+    margin: Margin<T>,
+    band: Band,
+) -> Result<geom_core::Decided, Indeterminate> {
+    geom_core::k_stats::decide_reported(name, margin, band)
+}
+
+/// Whether an arc's carrier centre lies on the material side of its
+/// chord, from the segment's CANONICAL turn: `true` exactly when it is
+/// counterclockwise.
+///
+/// The profile's canonical winding is material-left (outers
+/// counterclockwise, holes clockwise) and a counterclockwise arc curves
+/// around its centre, so the centre is left of the chord — the material
+/// side — exactly when the canonical turn is counterclockwise. Concavity is a
+/// property of the 2-D region against the carrier alone, so the sweep
+/// direction never enters; callers pass a canonical turn, never a swept
+/// one. Decided here once rather than at each consumer, which is the
+/// reason this is a function and not a rule each verb spells for itself.
+pub(crate) fn centre_on_material_side(canonical_turn: ArcSweep) -> bool {
+    matches!(canonical_turn, ArcSweep::Ccw)
+}
+
+/// A sliver join's or rim's sentence, `what` naming the edge, by the
+/// rung of its wedge that escalated: the class could call it neither a
+/// corner nor smooth; the rest leave a question of its corner or of its
+/// smooth faces undecided, in the coincidence levers its payload's own
+/// sentence ends in.
+pub(crate) fn sliver_text(
+    f: &mut core::fmt::Formatter<'_>,
+    what: &str,
+    escalation: geom_brep::WedgeEscalation,
+) -> core::fmt::Result {
+    use geom_brep::WedgeRung;
+    let source = &escalation.diag();
+    let at = escalation
+        .station()
+        .map_or_else(String::new, |i| format!(" at sample {i}"));
+    let question = match escalation.rung() {
+        WedgeRung::Arm | WedgeRung::Wedge => {
+            return write!(
+                f,
+                "{what} is neither a definite corner nor definitely smooth{at}: {source}"
+            );
+        }
+        WedgeRung::Normal => format!("whether the spline face at {what} has one normal{at}"),
+        WedgeRung::Image => format!(
+            "where {what} lies on its spline face's chart{at}, which the kernel does not yet read"
+        ),
+        WedgeRung::Span => format!(
+            "whether {what} meets its spline face the same way between the points it is read \
+             at, which its normal bound does not carry there"
+        ),
+        WedgeRung::Sign => format!("whether the corner at {what} is convex or concave{at}"),
+        WedgeRung::Pairing => {
+            format!("whether the material of the smooth faces at {what} lies on one side{at}")
+        }
+        WedgeRung::Bend => {
+            format!("whether the faces at {what} curve apart there or share their curvature")
+        }
+        WedgeRung::End => format!("whether the faces at {what} close a cusp or a slit{at}"),
+    };
+    write!(
+        f,
+        "{}",
+        source.undecided(question, source.ending(geom_core::COINCIDENCE_RECOURSE))
+    )
+}
+
+/// A carrier class in SWEPT traversal order: the validated
+/// [`SegmentKind`] as a traversal carries it, its sweep, turn and
+/// recorded directions the traversal's — the sweep negated, the turn
+/// flipped, a director negated and an arc's radials swapped where the
+/// traversal runs the canonical segment backwards.
+///
+/// A type of its own, not the canonical kind: a validated segment's
+/// kind is oriented by the profile's canonical winding, and a body that
+/// reads a traversal's orientation must not be handed that one. The
+/// mints are the two traversals below and [`Traversed::half_turn`],
+/// which takes no kind, so a canonical kind reaches a traversal's
+/// reader through [`swept_segments`] or not at all.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Traversed<T: Real>(SegmentKind<T>);
+
+impl<T: Real> Traversed<T> {
+    /// A canonical kind traversed forward: itself.
+    fn forward(kind: SegmentKind<T>) -> Self {
+        Self(kind)
+    }
+
+    /// A canonical kind traversed backward: a line's director negated;
+    /// an arc's carrier kept, its sweep reversed ([`Arc2::reversed`]),
+    /// its turn flipped and its two radials swapped. Nothing turns, so
+    /// the directions stay the ones the profile recorded.
+    ///
+    /// Every variant answered by name, so a new sweep-bearing kind
+    /// stops this compiling until its reversal is written here.
+    fn backward(kind: SegmentKind<T>) -> Self {
+        Self(match kind {
+            SegmentKind::Arc {
+                arc,
+                turn,
+                radials: [start, end],
+            } => SegmentKind::Arc {
+                arc: arc.reversed(),
+                turn: turn.reversed(),
+                radials: [end, start],
+            },
+            SegmentKind::Line { director } => SegmentKind::Line {
+                director: -director,
+            },
+        })
+    }
+
+    /// This traversal run the other way: the reversal involution
+    /// [`swept_segments`] applies to a canonical kind, applied to a
+    /// traversed one (an arc's sweep negated and its turn flipped, the
+    /// carrier kept). On a collapsed run ([`Self::continued`],
+    /// `revolve::full` reverses one) it swaps what the run carries: the
+    /// reversed run's start radial is the last member's end radial, so
+    /// it misses the run's carrier at its start by up to the cosurface
+    /// margin, and a line run's director is the first member's,
+    /// negated. (`profile::ConstructedSegment::reversed` reverses segment
+    /// by segment, never a run, so a constructed loop's directions are
+    /// each segment's own, negated or swapped exactly.)
+    pub(crate) fn reversed(self) -> Self {
+        Self::backward(self.0)
+    }
+
+    /// The half turn about `centre` of radius `radius`, traversed in
+    /// the sense `turn` from the vertex the unit `radial` points at —
+    /// for a builder with no validated loop to traverse
+    /// (`revolve::tube`, which stores its caller's centre and radius).
+    /// It takes no kind, so a canonical one cannot pass through it: the
+    /// traversal is built here, in `turn`'s own orientation. A half turn
+    /// ends on the opposite radial, `−radial`, whatever its sense, so
+    /// both radials are the caller's construction and nothing divides.
+    ///
+    /// The half-turn is spelled as the arc lowering spells a unit-bulge
+    /// arc's sweep (`4·atan 1`), not as `T::pi()`: the certifier samples
+    /// it at fractions `i/8`, and the symbolic tier folds the trig of
+    /// `q·atan 1` in closed form (rule D) where a fraction of `π` other
+    /// than a half-multiple stays an atom.
+    pub(crate) fn half_turn(
+        centre: Point2<T>,
+        radius: T,
+        turn: ArcSweep,
+        radial: UnitVec2<T>,
+    ) -> Self {
+        let half = Arc2 {
+            centre,
+            radius,
+            sweep: T::from_f64(4.0) * T::one().atan(),
+        };
+        let arc = match turn {
+            ArcSweep::Cw => half.reversed(),
+            ArcSweep::Ccw => half,
+        };
+        Self(SegmentKind::Arc {
+            arc,
+            turn,
+            radials: [radial, -radial],
+        })
+    }
+
+    /// The run this traversal continues into `next` on one carrier
+    /// (a collapsed run, [`collapse_runs`]): a line keeps ITS director;
+    /// an arc keeps ITS centre, radius, turn and start radial —
+    /// `next`'s carrier is the same one only within the cosurface
+    /// margin — its sweep is the two summed (same turn, so same sign),
+    /// and its end radial is `next`'s, the one recorded at the run's
+    /// stored last endpoint. The end the run's carrier implies
+    /// therefore differs from that endpoint by at most the margin plus
+    /// rounding; the collapsed segment keeps the stored endpoint, and
+    /// certification meters the carrier against it. The same holds of
+    /// the end radial: it is `next`'s, about `next`'s centre, so
+    /// `centre + radius·end` with the run's own centre and radius misses
+    /// the stored last endpoint by up to the cosurface margin. A pair of
+    /// different kinds is no run: the cosurface verdict never joins
+    /// one. A line run's carried director is its first member's, not the
+    /// run's chord `a_first → b_last` the doors read: the cosurface
+    /// verdict admits a near-collinear pair within the band, so the two
+    /// can differ by about margin/ℓ.
+    pub(crate) fn continued(self, next: Self) -> Self {
+        Self(match (self.0, next.0) {
+            (line @ SegmentKind::Line { .. }, SegmentKind::Line { .. }) => line,
+            (
+                SegmentKind::Arc {
+                    arc,
+                    turn,
+                    radials: [start, _],
+                },
+                SegmentKind::Arc {
+                    arc: more,
+                    radials: [_, end],
+                    ..
+                },
+            ) => SegmentKind::Arc {
+                arc: Arc2 {
+                    sweep: arc.sweep + more.sweep,
+                    ..arc
+                },
+                turn,
+                radials: [start, end],
+            },
+            _ => unreachable!("a run never joins a line and an arc"),
+        })
+    }
+
+    /// Part of this traversal, from a point on it onward: a line stays
+    /// a line and keeps its director, and an arc keeps its centre,
+    /// radius and turn, sweeps `sweep` and takes `radials`, its unit
+    /// radials at the part's two ends (a loft's sub-arc piece,
+    /// `loft::segment_pieces`, which hands in the arc's own at the
+    /// segment's ends and its start radial turned by the cut's angle
+    /// between them).
+    pub(crate) fn part(self, sweep: T, radials: [UnitVec2<T>; 2]) -> Self {
+        Self(match self.0 {
+            line @ SegmentKind::Line { .. } => line,
+            SegmentKind::Arc { arc, turn, .. } => SegmentKind::Arc {
+                arc: Arc2 { sweep, ..arc },
+                turn,
+                radials,
+            },
+        })
+    }
+
+    /// The carrier class, in this traversal's orientation.
+    pub(crate) fn get(self) -> SegmentKind<T> {
+        self.0
+    }
+}
+
+/// The sketch-level chord data this module's lowering reads from a
+/// swept segment: endpoints in swept traversal order, and the carrier
+/// class (with an arc's carrier and sweep, and the directions the kind
+/// records) in that order.
+///
+/// It is a trait and not just [`SweptSeg`] because a verb may carry
+/// more than a swept traversal does — extrude's record adds a
+/// wall-orientation bit, derived from the canonical turn, that would
+/// be wrong for the other verbs. Everything below this line reads a
+/// chord and nothing else; anything a verb adds stays above it.
+pub(crate) trait SweptChord<T: Real> {
+    /// Start point, sketch coordinates.
+    fn a(&self) -> Point2<T>;
+    /// End point, sketch coordinates.
+    fn b(&self) -> Point2<T>;
+    /// The carrier class in swept traversal order.
+    fn kind(&self) -> Traversed<T>;
+}
+
+/// One segment of a swept loop in swept traversal order, with the
+/// canonical indices it came from.
+///
+/// This is what a swept traversal *is*, for every verb: the canonical
+/// loop's chord data relabelled into traversal order. A verb that
+/// needs more attaches its own field to its own record and reaches
+/// this one through [`SweptChord`] — see `extrude::WallSeg`, whose
+/// extra field is the wall face's orientation bit.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SweptSeg<T: Real> {
+    /// Start point, sketch coordinates. Vertex `j` of the swept chain
+    /// is segment `j`'s start.
+    pub(crate) a: Point2<T>,
+    /// End point.
+    pub(crate) b: Point2<T>,
+    /// The carrier class in swept traversal order.
+    pub(crate) kind: Traversed<T>,
+    /// Canonical index of the start vertex. Error reporting only.
+    pub(crate) canonical_vertex: usize,
+    /// Canonical index of the segment: the index in the loop's
+    /// CANONICAL segment slice that this traversal segment retraces.
+    ///
+    /// Not error reporting only — `extrude::wall_segments` indexes the
+    /// canonical slice with it to read the turn that decides a wall
+    /// face's orientation, so a wrong value here is wrong geometry,
+    /// not a wrong message. It is set from the traversal's own
+    /// relabelling below and never from anything else.
+    pub(crate) canonical_segment: usize,
+}
+
+impl<T: Real> SweptChord<T> for SweptSeg<T> {
+    fn a(&self) -> Point2<T> {
+        self.a
+    }
+    fn b(&self) -> Point2<T> {
+        self.b
+    }
+    fn kind(&self) -> Traversed<T> {
+        self.kind
+    }
+}
+
+impl<T: Real> SweptSeg<T> {
+    /// This segment continued into `next` on one carrier: `next`'s end,
+    /// the kind [`Traversed::continued`], and this segment's start and
+    /// canonical indices (a collapsed run's, [`collapse_runs`]).
+    pub(crate) fn continued(self, next: &Self) -> Self {
+        Self {
+            b: next.b,
+            kind: self.kind.continued(next.kind),
+            ..self
+        }
+    }
+
+    /// This segment traversed the other way ([`Traversed::reversed`]),
+    /// starting at the vertex whose canonical index is
+    /// `canonical_vertex` (this segment's end); it retraces the same
+    /// canonical segment.
+    pub(crate) fn reversed(self, canonical_vertex: usize) -> Self {
+        Self {
+            a: self.b,
+            b: self.a,
+            kind: self.kind.reversed(),
+            canonical_vertex,
+            canonical_segment: self.canonical_segment,
+        }
+    }
+
+    /// Segment `j` of the FORWARD traversal of `lp` — canonical segment
+    /// `j` as itself, which is what the loft's walls read
+    /// (`skin::vertex_segment`) outside a swept loop, and what
+    /// [`swept_segments`] builds for every `j` when it does not reverse.
+    pub(crate) fn forward(lp: &profile::ValidatedLoop<T>, j: usize) -> Self {
+        let s = &lp.segments()[j];
+        Self {
+            a: s.start,
+            b: s.end,
+            kind: Traversed::forward(s.kind),
+            canonical_vertex: j,
+            canonical_segment: j,
+        }
+    }
+}
+
+/// Builds the swept traversal of one canonical loop: forward, or
+/// reversed via the profile crate's reversal involution (endpoints
+/// swapped, sweep negated, turn flipped; the carrier kept).
+///
+/// **The one home of that involution for a validated loop** — every
+/// caller that has one comes through here. Each verb reverses for its
+/// own reason (extrude for `w·n < 0`, revolve for θ > 0, loft never),
+/// but the relabelling itself is one rule, and reversal is a
+/// relabelling only: the carrier class is carried through, never
+/// re-decided from scalar data. Swept segment `j` retraces canonical
+/// segment `n − 1 − j`, and swept vertex `j` is canonical vertex
+/// `(n − j) mod n`: the relabelling `profile` reverses its own loops by
+/// (its crate-private `retraced_chain`), written here over a validated
+/// loop's segments.
+///
+/// **The qualifier is not a hedge.** `revolve::tube` has no validated
+/// loop — it stores the caller's radii instead of reconstructing them
+/// — so it writes the same relabelling out by hand for its two known
+/// arcs, and its site says so. A change to the rule here is a change
+/// to those constants (S131).
+pub(crate) fn swept_segments<T: Real>(
+    lp: &profile::ValidatedLoop<T>,
+    reverse: bool,
+) -> Vec<SweptSeg<T>> {
+    let segs = lp.segments();
+    let n = segs.len();
+    (0..n)
+        .map(|j| {
+            if !reverse {
+                return SweptSeg::forward(lp, j);
+            }
+            let s = &segs[n - 1 - j];
+            SweptSeg {
+                a: s.end,
+                b: s.start,
+                kind: Traversed::backward(s.kind),
+                canonical_vertex: (n - j) % n,
+                canonical_segment: n - 1 - j,
+            }
+        })
+        .collect()
+}
+
+/// The segment as a `geom-brep` sketch segment (the description's
+/// authoritative source data): the endpoints verbatim, and an arc's
+/// carrier and sweep as the traversal carries them.
+///
+/// A free function over the accessors rather than a provided method:
+/// the point of the trait is that the three accessors are all a verb
+/// gets to supply, and a provided method is one an impl may quietly
+/// override — which would put the body back to two.
+pub(crate) fn sketch_segment<T: Real, S: SweptChord<T>>(seg: &S) -> SketchSegment<T> {
+    let (a, b) = (seg.a(), seg.b());
+    match seg.kind().get() {
+        SegmentKind::Line { .. } => SketchSegment::Line { a, b },
+        SegmentKind::Arc { arc, .. } => SketchSegment::Arc { a, b, arc },
+    }
+}
+
+/// **A unit world direction the sweep holds by construction**: a
+/// [`UnitVec2`] or a station axis carried by a rigid frame
+/// ([`Placing::direction`], or an axis of [`Placing::frame`]), a
+/// sketch plane's own normal
+/// ([`Unit3::from_frame`]), or, on the vector arm alone, the user's
+/// vector normalized once ([`Unit3::normalized`]). It is unwrapped where
+/// a [`Surface`] stores it, and carried on as the kernel's witness where
+/// a line does ([`Unit3::unit`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Unit3<T: Real>(UnitVec3<T>);
+
+impl<T: Real> Unit3<T> {
+    /// The direction, for a carrier that stores bare vectors.
+    pub(crate) fn get(self) -> Vec3<T> {
+        self.0.get()
+    }
+
+    /// **The direction as the kernel's witness**, for a carrier that
+    /// stores one (a line's direction): the one this type holds.
+    pub(crate) fn unit(self) -> UnitVec3<T> {
+        self.0
+    }
+
+    /// A frame's decided axis.
+    pub(crate) fn from_frame(u: UnitVec3<T>) -> Self {
+        Self(u)
+    }
+
+    /// **The vector arm's one normalization**: a vector the extrude was
+    /// handed (or a cross product of two unit directions that are not
+    /// perpendicular), divided by its length once. Unit to its rounding
+    /// at `f64`; over a box it carries the box's width
+    /// (`work/boxfinish/a-boxed-vector-extrusions-walls-carry-the-vectors-width.md`).
+    pub(crate) fn normalized(v: Vec3<T>) -> Self {
+        Self(UnitVec3::squared(v))
+    }
+
+    /// The opposite direction.
+    pub(crate) fn reversed(self) -> Self {
+        Self(-self.0)
+    }
+}
+
+/// **The sketch direction a placed copy of the segment carries**, in
+/// swept order: a line's director `(b − a)/‖b − a‖`, decided once here
+/// from the chord, and an arc's radial at its swept start as the
+/// profile recorded it, carried through the traversal's relabelling
+/// ([`Traversed`]). Every placed copy is the station's frame turning it
+/// ([`Placing::direction`]), so no door divides a difference of placed
+/// points by its own length.
+pub(crate) fn sketch_direction<T: Real, S: SweptChord<T>>(seg: &S) -> UnitVec2<T> {
+    match seg.kind().get() {
+        SegmentKind::Line { .. } => sketch_chord(seg).0,
+        SegmentKind::Arc {
+            radials: [start, _],
+            ..
+        } => start,
+    }
+}
+
+/// **The sketch vector a line's frame is turned onto**
+/// ([`Placing::frame_toward`], which normalizes it once): the chord
+/// `b − a`. Its right normal `(y, 0 − x)` is spelled once, by
+/// [`sketch_right_vector`], so a frame turned onto it holds that
+/// normal placed bit for bit. An arc's frame
+/// is turned onto its recorded radial ([`Placing::frame_onto`],
+/// [`sketch_direction`]) and reads no chord.
+pub(crate) fn sketch_vector<T: Real, S: SweptChord<T>>(seg: &S) -> Vec2<T> {
+    seg.b() - seg.a()
+}
+
+/// The right normal of [`sketch_vector`], `(y, 0 − x)`: normalized, it is
+/// the right normal of the normalized sketch vector, component for
+/// component (negation and division commute exactly, and `0 − x` over
+/// `n` is `0 − x/n`, signed zeros included).
+pub(crate) fn sketch_right_vector<T: Real, S: SweptChord<T>>(seg: &S) -> Vec2<T> {
+    let v = sketch_vector(seg);
+    Vec2::new(v.y, T::zero() - v.x)
+}
+
+/// A segment's chord `b − a` as its unit direction and its own length,
+/// read once (`Vec2::direction_and_length`): a line's director and the
+/// span its carrier runs, from its points, as [`sketch_vector`] reads
+/// them.
+pub(crate) fn sketch_chord<T: Real, S: SweptChord<T>>(seg: &S) -> (UnitVec2<T>, T) {
+    UnitVec2::chord(seg.b() - seg.a())
+}
+
+/// **A placed arc's carrier ends ARE its sketch carrier's ends, placed**:
+/// the one fact the sweep registers about a profile arc, rigidity,
+/// stated where it is guaranteed
+/// ([`geom_core::Real::register_equal`]), per component, at the
+/// carrier's start and at its span.
+///
+/// **The invariant, and its premise.** For a unit `radial` and a rigid
+/// placement, the carrier (the circle about `place(centre)` of radius
+/// `radius`, its frame turned onto `radial`, [`Placing::frame_onto`])
+/// is `place(centre + radius·radial)` at parameter 0
+/// ([`Arc2::on_radial`]) and `place` of that radial turned by the sweep
+/// at its span ([`Arc2::on_turned_radial`]). Neither takes a root or
+/// reads a vertex, so each is one function of the centre, the radius,
+/// the radial and the sweep at every value of them, either sign of the
+/// radius included.
+///
+/// The premise is that `radial` is a unit, which its type holds
+/// ([`UnitVec2`]): the frame mint keeps it as its `u` node for node.
+/// Where the placement is not rigid the door's own witness refuses
+/// typed.
+///
+/// **Why they are stated.** A frame's axes are atoms to the symbolic
+/// tier, which does not know they are orthonormal, so the carrier at a
+/// span that is no half turn does not meet the placed sketch point as a
+/// form.
+///
+/// `radial` is carried by `place` everywhere but one site: a full
+/// revolve's sphere meridian whose start is pinned on the axis takes
+/// its frame from the unturned placement (`revolve::full`). That radial
+/// lies along the axis, which the half turn fixes, so both placings
+/// carry it to the same direction.
+///
+/// **What it touches: nothing.** `Conic::point_at` over the spec's
+/// own carrier and span is the node the certifier evaluates; the
+/// placed carrier end is built here and thrown away.
+fn register_placed_carrier_ends<T: Real>(
+    carrier: &Curve3<T>,
+    param_end: T,
+    place: Placing<T>,
+    arc: Arc2<T>,
+    radial: UnitVec2<T>,
+    tol: Tol,
+) {
+    let Some(circle) = carrier.as_circle() else {
+        return;
+    };
+    for (param, sketch, fact) in [
+        (
+            T::zero(),
+            arc.on_radial(radial),
+            "a placed arc's carrier start from its placed sketch radial",
+        ),
+        (
+            param_end,
+            arc.on_turned_radial(radial.get()),
+            "a placed arc's carrier end from its placed sketch carrier end",
+        ),
+    ] {
+        let built = geom::Conic::point_at(circle, param);
+        let held = place.point(sketch);
+        for (b, h) in [(built.x, held.x), (built.y, held.y), (built.z, held.z)] {
+            b.register_equal(h, tol).handle(fact);
+        }
+    }
+}
+
+/// The edge spec of a profile segment carried into 3-space by one
+/// placement: `PlacedSegment` description, line or circle carrier per
+/// the crate docs' carrier conventions (arc axis = turn-signed plane
+/// normal, span |Δθ| from the segment's sweep and turn — see
+/// [`Arc2::angle_swept`]).
+///
+/// `place` and `normal` are the placement the segment is lowered
+/// through and its plane normal — the sketch placement for a base
+/// lamina, the translated one for an extrude's swept copy, the turned
+/// [`Placing`] for a revolve's. `q_from` is the placed start vertex,
+/// where the carrier starts; its direction is the placement turning
+/// [`sketch_direction`], and a line's span is the sketch chord's
+/// length, which a rigid placement keeps. `tol` is the run's ε,
+/// carried through to the rigidity the arc arm states at its carrier's
+/// two ends ([`register_placed_carrier_ends`]) and used for nothing
+/// else here.
+pub(crate) fn placed_segment_spec<T: geom_core::SpanLocate, S: SweptChord<T>>(
+    seg: &S,
+    place: impl Into<Placing<T>>,
+    q_from: Point3<T>,
+    tol: Tol,
+) -> EdgeCurveSpec<T> {
+    let place = place.into();
+    placed_segment_spec_about(seg, place, |c| place.point(c), None, q_from, tol)
+}
+
+/// [`placed_segment_spec`] with an arc's 3-space centre given by
+/// `centre` from its sketch centre, in place of `place`'s image of it,
+/// and, where `radial` is given, its start radial carried by it in
+/// place of `place`: for a copy whose placement fixes the centre (and,
+/// where its start lies on the turn's axis, the radial along that axis),
+/// which then takes the values the fixed copy has.
+///
+/// An arc's carrier is `place`'s frame turned onto the arc's recorded
+/// start radial ([`Placing::frame_onto`]) and run back where the turn
+/// negates the axis: rigid by construction, nothing re-squared. Where
+/// `radial` is given the copy is the fixed one turned a half turn about
+/// an axis through its centre and its start radial, which turns its
+/// plane's normal over and keeps the radial: its carrier is the fixed
+/// copy's frame, read off `radial` the same way, with its axis run back
+/// (`0 − w`, so the two axes are each other's negation bit for bit).
+pub(crate) fn placed_segment_spec_about<T: geom_core::SpanLocate, S: SweptChord<T>>(
+    seg: &S,
+    place: Placing<T>,
+    centre: impl FnOnce(Point2<T>) -> Point3<T>,
+    radial: Option<Placing<T>>,
+    q_from: Point3<T>,
+    tol: Tol,
+) -> EdgeCurveSpec<T> {
+    let description =
+        EdgeDescriptionSpec::Scaffold(MappedCurve::whole(MappedSource::PlacedSegment {
+            segment: sketch_segment(seg),
+            place: place.map(),
+        }));
+    match seg.kind().get() {
+        // The bounds from the quantity that defines them, the sketch
+        // segment's own length, and the direction from the same chord
+        // (geom-brep README, "Parameterization conventions"), turned by
+        // the station's frame. Nothing is registered: the far end folds
+        // to `place(b)` as a form
+        // (`the_placed_lines_far_end_folds_to_the_far_vertex_in_the_plain_tier`).
+        SegmentKind::Line { .. } => {
+            let (dir, span) = sketch_chord(seg);
+            EdgeCurveSpec {
+                description,
+                carrier: Curve3::line(q_from, place.direction(dir).unit()),
+                param_start: T::zero(),
+                param_end: span,
+            }
+        }
+        SegmentKind::Arc { arc, turn, .. } => {
+            let c_world = centre(arc.centre);
+            let radius = validated_arc_radius(arc.radius);
+            let carrier = match radial {
+                None => {
+                    let turned = place.frame_onto(sketch_direction(seg));
+                    let signed = match turn {
+                        ArcSweep::Cw => turned.reversed_as_difference(),
+                        ArcSweep::Ccw => turned,
+                    };
+                    Curve3::Circle(geom::Circle::new(
+                        geom::Frame::of_motion(&signed.with_origin(c_world)),
+                        radius,
+                    ))
+                }
+                Some(radial) => {
+                    let turned = radial.frame_onto(sketch_direction(seg));
+                    let fixed = match turn {
+                        ArcSweep::Cw => turned.reversed_as_difference(),
+                        ArcSweep::Ccw => turned,
+                    };
+                    Curve3::Circle(geom::Circle::new(
+                        geom::Frame::of_motion(
+                            &fixed.reversed_as_difference().with_origin(c_world),
+                        ),
+                        radius,
+                    ))
+                }
+            };
+            let param_end = arc.angle_swept(turn);
+            // The carrier end, stated where it is guaranteed
+            // (`register_placed_carrier_ends` carries the proof), about the
+            // very carrier and span the spec carries.
+            register_placed_carrier_ends(
+                &carrier,
+                param_end,
+                place,
+                arc,
+                sketch_direction(seg),
+                tol,
+            );
+            EdgeCurveSpec {
+                description,
+                carrier,
+                param_start: T::zero(),
+                param_end,
+            }
+        }
+    }
+}
+
+/// Which end of a sweep a cap closes. The start cap's loop runs the
+/// swept chain reversed (the closing `mef` of the start lamina), the end
+/// cap's runs it forward (the swept face that survives).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CapEnd {
+    /// The cap at the sketch's own station: outward normal opposite the
+    /// sweep.
+    Start,
+    /// The cap the sweep carries to its far station: outward normal
+    /// along the sweep.
+    End,
+}
+
+/// **A sweep's cap is its station's frame.** The plane's origin is the
+/// station's origin (sketch (0, 0) carried there), its `u_ref` the
+/// station's first axis, and its normal the station's normal, signed by
+/// the region's winding: a validated outer loop winds counterclockwise
+/// about its sketch normal (`profile` decides it at validation), so the
+/// swept chain's region normal is the station's normal, negated when
+/// the traversal `reversed` the canonical chain; the start cap faces
+/// opposite it, the end cap along it.
+///
+/// `station` is a sketch plane's frame, or one a rigid motion carried
+/// (an extrude's translated copy, a revolve's turned one,
+/// [`Placing::frame`]), and the cap is that frame as it stands, run back
+/// ([`RigidMotion::reversed`]) where the normal is negated: every cap
+/// vertex, being a sketch point placed by that frame, lies on the
+/// plane. Nothing is fitted to the vertices and the frame is taken as it
+/// stands, so nothing is decided here.
+pub(crate) fn cap_plane<T: Real>(
+    station: RigidMotion<T>,
+    reversed: bool,
+    end: CapEnd,
+) -> Surface<T> {
+    let frame = if reversed == (end == CapEnd::Start) {
+        station
+    } else {
+        station.reversed()
+    };
+    Surface::Plane {
+        frame: geom::Frame::of_motion(&frame),
+    }
+}
+
+/// What [`build_full_turn`] minted.
+pub(crate) struct FullTurn {
+    /// The far rim's plus half, kept by the loop the turn was built in.
+    pub(crate) far_kept: HalfEdgeKey,
+    /// The far rim.
+    pub(crate) far: EdgeKey,
+    /// The wall.
+    pub(crate) wall: FaceKey,
+    /// The strut, from the far vertex to the near one.
+    pub(crate) strut: EdgeKey,
+    /// The near rim's plus half, in the wall.
+    pub(crate) near_in_wall: HalfEdgeKey,
+    /// The near rim.
+    pub(crate) near: EdgeKey,
+    /// The face holding the near rim's minus half.
+    pub(crate) near_face: FaceKey,
+}
+
+/// **Sweeps a one-segment loop** — D1's full turn, one vertex and one
+/// self-loop edge — whose far copy is the lone vertex of the empty loop
+/// `r#loop`, and whose near copy is `near`.
+///
+/// **Far first**, because the new face of a self-loop `mef` is always
+/// the one-half-edge loop. `mef(Lone)` lays the far rim (`far_spec`):
+/// `r#loop` keeps its plus half and the new face, minted on `wall`,
+/// takes the minus. A strut `mev` runs from the far vertex back to
+/// `near` (`strut_spec` reads far to near). A self-loop `mef` at the
+/// near vertex lays the near rim (`near_spec`): the new face, on
+/// `near_cap`, takes its minus half and the wall its plus. So the face
+/// that held `r#loop` keeps the far rim — the seed face stays the far
+/// cap and a ring stays its ring — and the wall's cycle is strut⁺
+/// (down), near rim⁺, strut⁻ (up), far rim⁻: a quad wall's, with both
+/// strut halves in it.
+///
+/// Both rim specs run in the swept traversal's direction, so the far
+/// cap runs its rim forward and the near face backward, as the chain
+/// builders leave them.
+#[allow(clippy::too_many_arguments)] // the specs and surfaces each verb supplies
+pub(crate) fn build_full_turn<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    r#loop: topo::LoopKey,
+    near: Point3<T>,
+    far_spec: EdgeCurveSpec<T>,
+    wall: FaceSurface<T>,
+    strut_spec: EdgeCurveSpec<T>,
+    near_spec: EdgeCurveSpec<T>,
+    near_cap: FaceSurface<T>,
+    tol: Tol,
+) -> Result<FullTurn, EulerOpError> {
+    let far = body.mef(MefSite::Lone { r#loop }, far_spec, wall, tol)?;
+    let strut = body.mev(
+        MevSite::Fan {
+            he1: far.he_minus,
+            he2: far.he_minus,
+        },
+        near,
+        strut_spec,
+        tol,
+    )?;
+    let near = body.mef(
+        MefSite::Chords {
+            he1: strut.he_minus,
+            he2: strut.he_minus,
+        },
+        near_spec,
+        near_cap,
+        tol,
+    )?;
+    Ok(FullTurn {
+        far_kept: far.he_plus,
+        far: far.edge,
+        wall: far.face,
+        strut: strut.edge,
+        near_in_wall: near.he_plus,
+        near: near.edge,
+        near_face: near.face,
+    })
+}
+
+/// **Plants a hole's ring** in the face `anchor` runs in (§9.3's
+/// state): a bridge strut from `anchor`'s start to `at`, killed at once
+/// into an empty ring whose lone vertex, returned beside it, sits at
+/// `at`. The bridge is construction scaffolding and does not outlive
+/// this call.
+pub(crate) fn plant_hole_ring<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    anchor: HalfEdgeKey,
+    at: Point3<T>,
+    tol: Tol,
+) -> Result<(topo::LoopKey, topo::VertexKey), EulerOpError> {
+    let bridge = body.mev_line(
+        MevSite::Fan {
+            he1: anchor,
+            he2: anchor,
+        },
+        at,
+        tol,
+    )?;
+    let ring = body.kemr(bridge.he_plus, bridge.he_minus)?.ring;
+    Ok((ring, bridge.vertex))
+}
+
+/// The transient disc a hole closes in its ring, on its cap's surface
+/// `cap`: `kfmrh` consumes it into that cap at once, so nothing reads
+/// its bit.
+pub(crate) fn transient_disc<T: Real>(cap: SurfaceKey) -> FaceSurface<T> {
+    FaceSurface::Shared {
+        key: cap,
+        sense: false,
+    }
+}
+
+/// A swept one-segment loop's result, read by [`full_turn_hole`]: the
+/// face holding its near rim's minus half, which the hole's near cap
+/// consumes.
+pub(crate) trait NearFace {
+    /// The face holding the near rim's minus half.
+    fn near_face(&self) -> FaceKey;
+}
+
+impl NearFace for FullTurn {
+    fn near_face(&self) -> FaceKey {
+        self.near_face
+    }
+}
+
+/// **A one-segment hole, whole**: its ring planted at its FAR vertex
+/// `far` ([`plant_hole_ring`]) — it is swept whole there, far rim first
+/// ([`build_full_turn`]), so the ring keeps the far rim — the turn
+/// swept into that ring by `sweep`, handed the [`transient_disc`] on
+/// `near_cap`'s surface as its near face, and that disc consumed into
+/// `near_cap`: its loop becomes the cap's ring. The turn is one
+/// [`FullTurn`] for extrude and revolve, and a stack of them for a
+/// degree-1 loft's slabs.
+pub(crate) fn full_turn_hole<T, R, S, E>(
+    body: &mut Body<T>,
+    anchor: HalfEdgeKey,
+    far: Point3<T>,
+    near_cap: FaceKey,
+    tol: Tol,
+    sweep: impl FnOnce(&mut Body<T>, topo::LoopKey, FaceSurface<T>) -> Result<(R, S), E>,
+) -> Result<(R, S), E>
+where
+    T: Decide + topo::AtRestPolicy,
+    R: NearFace,
+    E: From<EulerOpError>,
+{
+    let (ring, _) = plant_hole_ring(body, anchor, far, tol)?;
+    let disc = transient_disc(face_surface_key(body, near_cap));
+    let (turn, swept) = sweep(body, ring, disc)?;
+    body.kfmrh(near_cap, turn.near_face())?;
+    Ok((turn, swept))
+}
+
+/// **An edge re-described where its whole wedge says it rests**: the
+/// one spelling of the rule the sweep verbs store a join, rim or hinge
+/// by once both its faces exist (`extrude`'s module docs, step 4).
+/// [`topo::edge_wedge_description`] reads the wedge; a refusal leaves
+/// as the caller's typed error through `refuse`; what it demands is
+/// stored by [`store_demanded`].
+///
+/// Interim under DESIGN `[edges]` (D2): a construction never classifies
+/// its own joins by measurement, and SELECT's unit 2 replaces this with
+/// structural selectors (`work/select/onpair-has-no-incidence-lane-on-a-spline-adjacent-pair.md`).
+/// New code does not copy it.
+///
+/// # Panics
+///
+/// On a kernel bug: an edge this sweep minted with a certified carrier
+/// whose wedge cannot be read, or as [`store_demanded`].
+pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
+    body: &mut Body<T>,
+    edge: EdgeKey,
+    band: Band,
+    tol: Tol,
+    refuse: impl FnOnce(WedgeRefusal) -> E,
+) -> Result<(), E> {
+    let demanded = topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
+        unreachable!("{edge:?} was minted by this sweep with a certified carrier between two walls")
+    });
+    store_demanded(body, edge, demanded.map_err(refuse)?, tol)?;
+    Ok(())
+}
+
+/// Stores what an edge's wedge demands: an intrinsic description
+/// restated over the stored carrier ([`Body::restate_stored_edge`]), a
+/// conventional one at rest ([`Body::describe_at_rest`], which can
+/// still refuse as `RestJoinUndecided` or `RestJoinMixed`).
+///
+/// # Panics
+///
+/// As [`Body::restate_stored_edge`], on a kernel bug.
+pub(crate) fn store_demanded<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    edge: EdgeKey,
+    demanded: MustCarryDescription<T>,
+    tol: Tol,
+) -> Result<(), EulerOpError> {
+    match demanded {
+        MustCarryDescription::Intrinsic(description) => {
+            body.restate_stored_edge(edge, description, tol)?;
+        }
+        MustCarryDescription::Conventional => body.describe_at_rest(edge, tol)?,
+    }
+    Ok(())
+}
+
+/// Re-describes `edge`, both of whose halves bound one face on `wall`,
+/// as that face's wrap edge (D1, `EdgeDescriptionSpec::wrap`): the
+/// stored carrier and interval restated ([`Body::restate_stored_edge`]).
+/// A one-segment loop's strut — extrude's and a revolve's — and a full
+/// revolve's periodic meridian all go through here.
+///
+/// # Panics
+///
+/// As [`Body::restate_stored_edge`], on a kernel bug.
+pub(crate) fn describe_wrap_edge<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    edge: EdgeKey,
+    wall: SurfaceKey,
+    tol: Tol,
+) -> Result<(), EulerOpError> {
+    body.restate_stored_edge(edge, EdgeDescriptionSpec::wrap(wall), tol)?;
+    Ok(())
+}
+
+/// [`describe_wrap_edge`], and then the edge restated once more from
+/// what it stores, so its stored certificate is the run a fresh
+/// re-certification mints: the wrap restatement derives the edge's
+/// chart image, and a run over a derived image can differ in the last
+/// bits from a run over the same image stated
+/// (`work/select/a-run-over-a-derived-chart-image-certifies-apart-from-the-same-image-stated.md`).
+/// A revolve's wrap edges take it (the full revolve's meridian, the
+/// full-turn torus's latitude); extrude's strut is one of that row's
+/// sites.
+///
+/// # Panics
+///
+/// As [`Body::restate_stored_edge`], on a kernel bug.
+pub(crate) fn describe_wrap_edge_fresh<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    edge: EdgeKey,
+    wall: SurfaceKey,
+    tol: Tol,
+) -> Result<(), EulerOpError> {
+    describe_wrap_edge(body, edge, wall, tol)?;
+    let stored = body
+        .edge(edge)
+        .and_then(topo::EdgeView::certified)
+        .unwrap_or_else(|| unreachable!("the edge was restated certified just above"))
+        .restated_spec()
+        .description;
+    body.restate_stored_edge(edge, stored, tol)?;
+    Ok(())
+}
+
+/// Decides whether two consecutive segments sweep the
+/// identical-by-construction surface (crate docs, cosurface sharing):
+/// collinear lines share one surface, same-carrier same-turn arcs
+/// share one. The sweep's own surface family does not enter — swept
+/// surfaces of identical generators under one motion coincide, so the
+/// margins are the sketch-level ones for every verb. Mixed kinds never
+/// share (structurally); arcs with opposite turns never share
+/// (structurally — a same-carrier opposite-turn pair is an overlap the
+/// profile validator already refused; checked defensively).
+pub(crate) fn cosurface<T: Decide, S: SweptChord<T>>(
+    prev: &S,
+    next: &S,
+    names: CosurfaceNames,
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    match (prev.kind().get(), next.kind().get()) {
+        (SegmentKind::Line { .. }, SegmentKind::Line { .. }) => {
+            // Margin: perpendicular distance of the next chord's far
+            // endpoint from the previous chord's carrier line (meters,
+            // direct displacement).
+            let margin = geom_core::Line2 {
+                origin: prev.a(),
+                dir: prev.b() - prev.a(),
+            }
+            .side(next.b());
+            Ok(matches!(
+                decide(names.lines(), Margin::of(margin), band)?,
+                Sign::Zero
+            ))
+        }
+        (
+            SegmentKind::Arc {
+                arc: a1, turn: t1, ..
+            },
+            SegmentKind::Arc {
+                arc: a2, turn: t2, ..
+            },
+        ) => {
+            if t1 != t2 {
+                return Ok(false);
+            }
+            // Margin: center distance plus radius difference (meters,
+            // direct — the profile crate's carrier-identity pattern).
+            let margin = a1.centre.distance(a2.centre) + (a1.radius - a2.radius).abs();
+            Ok(matches!(
+                decide(names.arcs(), Margin::of(margin), band)?,
+                Sign::Zero
+            ))
+        }
+        _ => Ok(false),
+    }
+}
+
+/// One wall's run of a swept loop (crate README, "Walls: one per
+/// run"): segments `first, first + 1, …, first + len − 1` (mod n) in
+/// swept order. Vertex `first` leads the run; the `len − 1` vertices
+/// after it are the run's stations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Run {
+    /// The run's first segment (and leading vertex), swept order.
+    pub(crate) first: usize,
+    /// How many segments the run holds (≥ 1).
+    pub(crate) len: usize,
+}
+
+impl Run {
+    /// The run's segments, swept order, wrapping at `n`.
+    pub(crate) fn segments(self, n: usize) -> impl Iterator<Item = usize> {
+        (0..self.len).map(move |k| (self.first + k) % n)
+    }
+}
+
+/// How segment `j`'s wall meets segment `j − 1 mod n`'s, by swept
+/// position (`joins[0]` is the wrap join): which joins a run crosses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Join {
+    /// Two carriers, or a side that sweeps no wall: the joint is a
+    /// corner between walls on their own surfaces.
+    Corner,
+    /// One carrier, inside a run: one wall crosses the joint, and the
+    /// station has no strut.
+    Run,
+    /// One carrier, two walls: a strut between walls that share one
+    /// surface key — a circle's canonical cut (C12.5).
+    Cut,
+}
+
+/// A loop's [`Join`]s, read off its cosurface verdicts `pair`
+/// ([`cosurface_pairs`], which is false across a side that sweeps no
+/// wall): a one-carrier join is a [`Join::Run`]. A loop whose every
+/// join continues one carrier is a circle cut into arcs — collinear
+/// lines cannot close a simple loop — and it keeps its canonical cut
+/// (C12.5): every join a `Cut`.
+pub(crate) fn joins<T: Real, S: SweptChord<T>>(segs: &[S], pair: &[bool]) -> Vec<Join> {
+    if pair.iter().all(|&p| p) {
+        // A cosurface pair never mixes kinds, so the loop is all lines
+        // or all arcs.
+        if matches!(segs[0].kind().get(), SegmentKind::Line { .. }) {
+            unreachable!(
+                "a run of collinear lines closes the whole loop, which validation refuses"
+            );
+        }
+        return vec![Join::Cut; pair.len()];
+    }
+    pair.iter()
+        .map(|&p| if p { Join::Run } else { Join::Corner })
+        .collect()
+}
+
+/// The wall runs of one swept loop, in ascending order of their first
+/// segment: a run starts at every join that is not a [`Join::Run`]
+/// (crate README, "Walls: one per run").
+///
+/// No run is the whole loop. That needs every join but one to continue
+/// one carrier while the last does not, and the carrier closes through
+/// it: a circle's arcs all lie on it, a line's collinear pieces cannot
+/// close. The verdicts at the joins only part from the geometry inside
+/// the cosurface band, and profile validation escalates a carrier pair
+/// that near-coincides before any sweep sees it, so such a loop is a
+/// kernel defect, refused here rather than built as one full-period
+/// wall with one strut. A one-segment loop never reaches here: each
+/// verb sweeps it whole or refuses it before its runs are read.
+pub(crate) fn wall_runs(joins: &[Join]) -> Vec<Run> {
+    let n = joins.len();
+    let starts: Vec<usize> = (0..n).filter(|&j| joins[j] != Join::Run).collect();
+    if starts.len() == 1 {
+        unreachable!(
+            "joint {} is the loop's one corner and every other joint continues one carrier: \
+             profile validation escalates the carrier pair this needs",
+            starts[0]
+        );
+    }
+    starts
+        .iter()
+        .enumerate()
+        .map(|(i, &first)| {
+            let next = starts.get(i + 1).copied().unwrap_or(starts[0] + n);
+            Run {
+                first,
+                len: next - first,
+            }
+        })
+        .collect()
+}
+
+/// A loop's cosurface verdicts, decided UP FRONT from the segments
+/// alone (deterministic — no body state) and before any wall is minted:
+/// `pair[j]` says whether segment `j` continues segment `j − 1 mod n`'s
+/// carrier, so `pair[0]` is the wrap join. A pair across an unwalled
+/// segment (`walled`) is structurally false. Deciding all n first is
+/// what lets a run crossing the canonical start vertex resolve to ONE
+/// wall. `escalated(j, source)` is the verb's typed refusal for an
+/// in-band verdict at vertex `j`.
+pub(crate) fn cosurface_pairs<T: Decide, S: SweptChord<T>, E>(
+    segs: &[S],
+    walled: impl Fn(usize) -> bool,
+    names: CosurfaceNames,
+    band: Band,
+    escalated: impl Fn(usize, Indeterminate) -> E,
+) -> Result<Vec<bool>, E> {
+    let n = segs.len();
+    (0..n)
+        .map(|j| {
+            let p = (j + n - 1) % n;
+            if !(walled(p) && walled(j)) {
+                return Ok(false);
+            }
+            cosurface(&segs[p], &segs[j], names, band).map_err(|source| escalated(j, source))
+        })
+        .collect()
+}
+
+/// A swept loop with each wall run collapsed to one segment (crate
+/// README, "Walls: one per run"), so a station inside a run reaches no
+/// builder: the run's wall is one face and each of its rims one edge.
+pub(crate) struct Collapsed<S> {
+    /// The collapsed segments, in run order: each run's first segment
+    /// continued to the run's end.
+    pub(crate) segs: Vec<S>,
+    /// Per collapsed segment, how its wall meets the previous one's: a
+    /// [`Join::Corner`], or a [`Join::Cut`] on a circle cut into arcs.
+    pub(crate) joins: Vec<Join>,
+    /// Per collapsed segment, the swept positions its run holds, in
+    /// swept order.
+    pub(crate) members: Vec<Vec<usize>>,
+    /// [`Collapsed::members`], each swept position read as its
+    /// canonical segment.
+    pub(crate) canonical: Vec<Vec<usize>>,
+}
+
+/// Collapses a swept loop's wall runs ([`Collapsed`]), from its
+/// [`Join`]s. `continued(seg, next)` is `seg` continued into `next` on
+/// one carrier ([`SweptSeg::continued`]); the cosurface verdict made
+/// the run one carrier, so nothing is re-decided. `canonical(seg)` is a
+/// segment's canonical index.
+pub(crate) fn collapse_runs<S: Copy>(
+    segs: &[S],
+    joins: &[Join],
+    continued: impl Fn(S, &S) -> S,
+    canonical: impl Fn(&S) -> usize,
+) -> Collapsed<S> {
+    let n = segs.len();
+    let runs = wall_runs(joins);
+    Collapsed {
+        segs: runs
+            .iter()
+            .map(|run| {
+                run.segments(n)
+                    .skip(1)
+                    .fold(segs[run.first], |seg, s| continued(seg, &segs[s]))
+            })
+            .collect(),
+        joins: runs.iter().map(|run| joins[run.first]).collect(),
+        members: runs.iter().map(|run| run.segments(n).collect()).collect(),
+        canonical: runs
+            .iter()
+            .map(|run| run.segments(n).map(|s| canonical(&segs[s])).collect())
+            .collect(),
+    }
+}
+
+/// The wall whose SURFACE KEY wall `j` of a [`Collapsed`] loop shares,
+/// across a [`Join::Cut`]: the previous wall's, and for a chain of cuts
+/// reaching wall 0 through the wrap, wall 0's. Wall 0 shares nothing.
+/// `faces` holds the walls minted so far.
+pub(crate) fn shared_wall(joins: &[Join], faces: &[Option<FaceKey>], j: usize) -> Option<FaceKey> {
+    let n = joins.len();
+    let cut = |k: usize| joins[k] == Join::Cut;
+    if j == 0 {
+        None
+    } else if cut(j) {
+        faces[j - 1]
+    } else if cut(0) && ((j + 1)..n).all(cut) {
+        faces[0]
+    } else {
+        None
+    }
+}
+
+/// What [`build_walls`] minted, by position in the collapsed loop:
+/// each wall, and its far-side edge (extrude's top rim, a partial
+/// revolve's end meridian). `None` where a segment sweeps no wall.
+pub(crate) struct Walls {
+    pub(crate) faces: Vec<Option<FaceKey>>,
+    pub(crate) tops: Vec<Option<EdgeKey>>,
+    /// Each far-side edge's plus half, which the face the walls were
+    /// split off keeps: the ring a further sweep from that face grows.
+    pub(crate) top_hes: Vec<Option<HalfEdgeKey>>,
+}
+
+/// **The one wall builder** extrude and the partial revolve share,
+/// over a [`Collapsed`] loop of `n` segments: for each segment in
+/// order, one `mef` from `at(j)` — the strut's minus half at its lead —
+/// lays its far-side edge and splits the wall off. It closes against
+/// the far-side half the first wall laid when the segment ends at
+/// vertex 0 (the strut minus there was consumed), and against
+/// `at(j + 1)` otherwise. `wall(body, j, faces)` gives the far-side
+/// edge's spec and the wall's surface, or `None` for a segment that
+/// sweeps no wall (a revolve's on-axis segment).
+pub(crate) fn build_walls<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
+    body: &mut Body<T>,
+    n: usize,
+    at: impl Fn(usize) -> HalfEdgeKey,
+    mut wall: impl FnMut(
+        &mut Body<T>,
+        usize,
+        &[Option<FaceKey>],
+    ) -> Result<Option<(EdgeCurveSpec<T>, FaceSurface<T>)>, E>,
+    tol: Tol,
+) -> Result<Walls, E> {
+    let mut faces: Vec<Option<FaceKey>> = vec![None; n];
+    let mut tops: Vec<Option<EdgeKey>> = vec![None; n];
+    let mut top_hes: Vec<Option<HalfEdgeKey>> = vec![None; n];
+    let mut first_top: Option<HalfEdgeKey> = None;
+    for j in 0..n {
+        let Some((far, surface)) = wall(body, j, &faces)? else {
+            continue;
+        };
+        let end = (j + 1) % n;
+        let he2 = match first_top {
+            Some(top) if end == 0 => top,
+            _ => at(end),
+        };
+        let mef = body.mef(MefSite::Chords { he1: at(j), he2 }, far, surface, tol)?;
+        if j == 0 {
+            first_top = Some(mef.he_plus);
+        }
+        tops[j] = Some(mef.edge);
+        top_hes[j] = Some(mef.he_plus);
+        faces[j] = Some(mef.face);
+    }
+    Ok(Walls {
+        faces,
+        tops,
+        top_hes,
+    })
+}
+
+/// The surface key of `face`, a face the calling driver minted.
+///
+/// # Panics
+///
+/// If `face` is not live: every caller passes a face its own driver
+/// minted and never killed, so a miss is a kernel bug.
+#[track_caller]
+pub(crate) fn face_surface_key<T: Real>(body: &Body<T>, face: FaceKey) -> SurfaceKey {
+    body.get_face(face)
+        .unwrap_or_else(|| {
+            unreachable!(
+                "face {face:?} was minted by this driver and no step kills it before this read"
+            )
+        })
+        .surface
+}
+
+/// What one chain left behind ([`build_chain`]).
+pub(crate) struct Chain {
+    /// Chain half-edges in swept order: `hes[j]` runs swept position
+    /// `j` → `j + 1`, carrying segment `j`, the closing `mef`'s
+    /// half-edge last.
+    pub(crate) hes: Vec<HalfEdgeKey>,
+    /// The chain's vertex per swept position: the anchor, then each
+    /// `mev`'s new vertex.
+    pub(crate) verts: Vec<topo::VertexKey>,
+    /// The face the closing `mef` minted.
+    pub(crate) face: FaceKey,
+}
+
+/// **The chain a sweep lays down before it sweeps**: `segs` — two or
+/// more; a one-segment loop is swept whole ([`build_full_turn`]) — grown
+/// as a closed chain in `r#loop` from `anchor` (the loop's only vertex,
+/// an `mvfs` seed or a bridge tip), one `mev` per swept position, closed
+/// by an `mef` whose new face takes `cap`. Every edge is the segment
+/// placed by `place` ([`placed_segment_spec`]) from its start in `qs`.
+///
+/// A start lamina's outer chain, each of its hole rings and a full
+/// revolve's seam lamina differ only in the loop they grow from and the
+/// surface the closing face takes, so the operator sequence exists once.
+#[allow(clippy::too_many_arguments)] // the 8th is the run-tolerance witness, not a duty of its own
+pub(crate) fn build_chain<T: Decide + topo::AtRestPolicy, S: SweptChord<T>>(
+    body: &mut Body<T>,
+    place: RigidMotion<T>,
+    r#loop: topo::LoopKey,
+    anchor: topo::VertexKey,
+    segs: &[S],
+    qs: &[Point3<T>],
+    cap: FaceSurface<T>,
+    tol: Tol,
+) -> Result<Chain, EulerOpError> {
+    let n = segs.len();
+    let mut hes = Vec::with_capacity(n);
+    let first = body.mev(
+        MevSite::Lone { r#loop },
+        qs[1],
+        placed_segment_spec(&segs[0], place, qs[0], tol),
+        tol,
+    )?;
+    hes.push(first.he_plus);
+    let mut verts = vec![anchor, first.vertex];
+    let mut prev = first;
+    for j in 2..n {
+        let m = body.mev(
+            MevSite::Fan {
+                he1: prev.he_minus,
+                he2: prev.he_minus,
+            },
+            qs[j],
+            placed_segment_spec(&segs[j - 1], place, qs[j - 1], tol),
+            tol,
+        )?;
+        hes.push(m.he_plus);
+        verts.push(m.vertex);
+        prev = m;
+    }
+    let close = body.mef(
+        MefSite::Chords {
+            he1: prev.he_minus,
+            he2: first.he_plus,
+        },
+        placed_segment_spec(&segs[n - 1], place, qs[n - 1], tol),
+        cap,
+        tol,
+    )?;
+    hes.push(close.he_plus);
+    Ok(Chain {
+        hes,
+        verts,
+        face: close.face,
+    })
+}
+
+/// What a start lamina left ([`lay_lamina`]).
+pub(crate) struct Lamina<R> {
+    /// The `mvfs` seed. Its face holds every loop's ring and is the face
+    /// the sweep carries: it survives as the end cap.
+    pub(crate) seed: topo::construction::MvfsCreated,
+    /// The start cap.
+    pub(crate) start_face: FaceKey,
+    /// Per loop, its chain's half-edges in the seed face (`hes[j]` runs
+    /// swept position `j` → `j + 1`), or a one-segment loop's near rim's
+    /// plus half, in its wall.
+    pub(crate) hes: Vec<Vec<HalfEdgeKey>>,
+    /// Per loop, the vertex at each swept position of its chain on the
+    /// start cap.
+    pub(crate) verts: Vec<Vec<topo::VertexKey>>,
+    /// Per loop, a one-segment loop's sweep, built whole here.
+    pub(crate) early: Vec<Option<R>>,
+}
+
+/// **The start lamina every profile sweep lays** (`extrude`'s module
+/// docs, steps 1, 2 and 7): the outer loop's chain on an `mvfs` seed,
+/// closed by an `mef` whose new face is the start cap on `start_cap`;
+/// then each hole planted as a ring in the seed face
+/// ([`plant_hole_ring`]), grown as a chain whose closing face is a
+/// [`transient_disc`] the same-shell `kfmrh` demotes into the start cap.
+/// Genus rises by one per hole. `place` places the chains and `points`
+/// are their swept positions placed.
+///
+/// A one-segment loop (D1's full turn) has no chain: it is swept whole
+/// where its chain would be laid, far rim first, by `full_turn(body,
+/// loop_index, ring, near_cap)`, from a lone vertex at `far(loop_index)`
+/// — the seed for the outer loop, a ring planted there for a hole
+/// ([`full_turn_hole`]) — its near face the start cap, or a disc
+/// demoted into it.
+///
+/// # Errors
+///
+/// An operator's refusal, or `full_turn`'s.
+#[allow(clippy::too_many_arguments)] // the sweep's fixed context
+pub(crate) fn lay_lamina<T, S, R, E>(
+    body: &mut Body<T>,
+    place: RigidMotion<T>,
+    loops: &[&[S]],
+    points: &[Vec<Point3<T>>],
+    far: impl Fn(usize) -> Point3<T>,
+    start_cap: FaceSurface<T>,
+    mut full_turn: impl FnMut(
+        &mut Body<T>,
+        usize,
+        topo::LoopKey,
+        FaceSurface<T>,
+    ) -> Result<(FullTurn, R), E>,
+    tol: Tol,
+) -> Result<Lamina<R>, E>
+where
+    T: Decide + topo::AtRestPolicy,
+    S: SweptChord<T>,
+    E: From<EulerOpError>,
+{
+    let start_of = |body: &Body<T>, he: HalfEdgeKey| {
+        body.get_half_edge(he)
+            .unwrap_or_else(|| unreachable!("half-edge {he:?} was minted just now"))
+            .start
+    };
+    let mut hes = Vec::with_capacity(loops.len());
+    let mut verts = Vec::with_capacity(loops.len());
+    let mut early: Vec<Option<R>> = (0..loops.len()).map(|_| None).collect();
+    let outer = loops[0];
+    let (seed, start_face, anchor) = if profile::is_full_turn(outer) {
+        let seed = body.mvfs(far(0), true)?;
+        let (turn, swept) = full_turn(body, 0, seed.r#loop, start_cap)?;
+        hes.push(vec![turn.near_in_wall]);
+        verts.push(vec![start_of(body, turn.near_in_wall)]);
+        early[0] = Some(swept);
+        (seed, turn.near_face, turn.far_kept)
+    } else {
+        let seed = body.mvfs(points[0][0], true)?;
+        let chain = build_chain(
+            body,
+            place,
+            seed.r#loop,
+            seed.vertex,
+            outer,
+            &points[0],
+            start_cap,
+            tol,
+        )?;
+        let anchor = chain.hes[0];
+        hes.push(chain.hes);
+        verts.push(chain.verts);
+        (seed, chain.face, anchor)
+    };
+    let start_surface = face_surface_key(body, start_face);
+    for (li, segs) in loops.iter().enumerate().skip(1) {
+        if profile::is_full_turn(segs) {
+            let (turn, swept) =
+                full_turn_hole(body, anchor, far(li), start_face, tol, |b, ring, disc| {
+                    full_turn(b, li, ring, disc)
+                })?;
+            hes.push(vec![turn.near_in_wall]);
+            verts.push(vec![start_of(body, turn.near_in_wall)]);
+            early[li] = Some(swept);
+            continue;
+        }
+        // The ring keeps the forward chain, and the face the chain
+        // closes is the transient disc, consumed into the start cap:
+        // its loop becomes the cap's ring, the same-shell genus supplier.
+        let (ring, ring_vertex) = plant_hole_ring(body, anchor, points[li][0], tol)?;
+        let chain = build_chain(
+            body,
+            place,
+            ring,
+            ring_vertex,
+            segs,
+            &points[li],
+            transient_disc(start_surface),
+            tol,
+        )?;
+        body.kfmrh(start_face, chain.face)?;
+        hes.push(chain.hes);
+        verts.push(chain.verts);
+    }
+    Ok(Lamina {
+        seed,
+        start_face,
+        hes,
+        verts,
+        early,
+    })
+}
+
+/// One wall's rims on a sweep's caps: `near` on the start cap and `far`
+/// on the end cap, where the wall reaches it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CapRims {
+    pub(crate) near: EdgeKey,
+    pub(crate) far: Option<EdgeKey>,
+}
+
+/// **The rim phase every profile sweep ends with** (`extrude`'s module
+/// docs, step 6; the ratified rim decision), once both cap planes
+/// exist: per loop, per wall in swept order, the start-cap rim and then
+/// the end-cap rim rest by their whole wedge ([`rest_by_wedge`]) — a
+/// crease is the pair's `Intersection`, a smooth rim stores what the
+/// must-carry rule demands. `rims[li][j]` is `None` where collapsed
+/// segment `j` sweeps no wall, which `unwalled(body, li, j)` takes in
+/// its place, in the same order. A refusal leaves as `refuse(li, j,
+/// edge, refusal)`.
+///
+/// # Errors
+///
+/// `refuse`'s, `unwalled`'s, and an operator's.
+pub(crate) fn rest_cap_rims<T, E>(
+    body: &mut Body<T>,
+    rims: &[Vec<Option<CapRims>>],
+    band: Band,
+    tol: Tol,
+    refuse: impl Fn(usize, usize, EdgeKey, WedgeRefusal) -> E,
+    mut unwalled: impl FnMut(&mut Body<T>, usize, usize) -> Result<(), E>,
+) -> Result<(), E>
+where
+    T: Decide + topo::AtRestPolicy,
+    E: From<EulerOpError>,
+{
+    for (li, walls) in rims.iter().enumerate() {
+        for (j, wall) in walls.iter().enumerate() {
+            let Some(CapRims { near, far }) = *wall else {
+                unwalled(body, li, j)?;
+                continue;
+            };
+            for edge in core::iter::once(near).chain(far) {
+                rest_by_wedge(body, edge, band, tol, |refusal| {
+                    refuse(li, j, edge, refusal)
+                })?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// **A join between two walls of one loop, described where it rests**
+/// (`extrude`'s module docs, step 4): on one surface key (a circle's
+/// canonical cut, [`Join::Cut`]) the walls under-determine it and it
+/// rests as an image in that one chart; across two surfaces its whole
+/// wedge decides ([`rest_by_wedge`]).
+///
+/// # Errors
+///
+/// `refuse`'s, and the rest's refusal ([`Body::describe_at_rest`]).
+pub(crate) fn rest_join<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
+    body: &mut Body<T>,
+    edge: EdgeKey,
+    walls: [FaceKey; 2],
+    band: Band,
+    tol: Tol,
+    refuse: impl FnOnce(WedgeRefusal) -> E,
+) -> Result<(), E> {
+    if face_surface_key(body, walls[0]) == face_surface_key(body, walls[1]) {
+        body.describe_at_rest(edge, tol)?;
+        return Ok(());
+    }
+    rest_by_wedge(body, edge, band, tol, refuse)
+}
+
+/// **An edge that is a row of both its walls' charts, stated as one**
+/// (D2's structural selector, [`geom_brep::analytic_shared_row`]): the
+/// two walls' `Intersection` along the edge's stored carrier and
+/// interval, selected by the shared row, so no transversality margin is
+/// owed and the certificate reads the contact class, crossing or
+/// touching, over the whole row. A construction that knows its edge is
+/// such a row by construction states it here.
+///
+/// `Ok(false)` where the edge's images in the two charts are not read as
+/// one row at `band`: nothing is stored then.
+///
+/// # Errors
+///
+/// The restatement's refusal ([`Body::restate_stored_edge`]), the shared
+/// row's certificate's among them: a picked row that does not certify is
+/// a finding.
+///
+/// # Panics
+///
+/// Where `edge` is not a certified edge between two faces on two
+/// surface records: every caller passes an edge its own build minted
+/// between two walls.
+pub(crate) fn rest_shared_row<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    edge: EdgeKey,
+    band: Band,
+    tol: Tol,
+) -> Result<bool, EulerOpError> {
+    let [f1, f2] = topo::edge_faces(body, edge);
+    if f1 == f2 {
+        unreachable!("{edge:?} bounds two walls, not one face {f1:?}")
+    }
+    let (k1, k2) = (face_surface_key(body, f1), face_surface_key(body, f2));
+    let spec = body
+        .edge(edge)
+        .and_then(topo::EdgeView::certified)
+        .unwrap_or_else(|| unreachable!("{edge:?} was minted certified"))
+        .restated_spec();
+    let (Ok(s1), Ok(s2)) = (body.get_surface(k1), body.get_surface(k2)) else {
+        unreachable!("{edge:?}'s walls carry their surfaces")
+    };
+    let pair = geom_brep::SurfacePair::new(k1, k2);
+    let Some(selector) = geom_brep::analytic_shared_row(
+        pair,
+        [(k1, s1), (k2, s2)],
+        &spec.carrier,
+        (spec.param_start, spec.param_end),
+        band,
+    ) else {
+        return Ok(false);
+    };
+    body.restate_stored_edge(
+        edge,
+        EdgeDescriptionSpec::Intersection { pair, selector },
+        tol,
+    )?;
+    Ok(true)
+}
+
+/// Every edge of `face` still described through the **scaffolding
+/// door**, re-stated as an image in that face's OWN chart — carrier
+/// and interval verbatim, the pushforward it was scaffolded from kept
+/// as its authority record (`EdgeCurveSpec::at_rest_in_chart`).
+///
+/// D3's transience fence: the door is for edges whose surfaces do not
+/// exist yet. A cap's rim is minted before the cap's plane is known
+/// (the plane is fitted THROUGH the rim), so it must go through the
+/// door — and the moment the plane exists the rim is at rest in it and
+/// says so. Edges the construction has already described some other
+/// way (a wall's boundary iso, a rim a dihedral pass upgraded to an
+/// intersection) are left alone: this states what THIS face knows
+/// about its own boundary, it does not re-derive anyone else's
+/// description.
+///
+/// No dihedral is read here. Its one caller is loft's two caps, whose
+/// every edge is a cap–wall rim between a plane and a `Surface::Nurbs`
+/// wall; D2 exempts NURBS-adjacent edges from the must-carry demand,
+/// and the loft door classifies no cap–wall dihedral (loft's module
+/// doc); check 4 reads these rims at rest.
+///
+/// # Panics
+///
+/// As [`Body::restate_stored_edge`], on a kernel bug.
+pub(crate) fn describe_face_rim_at_rest<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    face: FaceKey,
+    tol: Tol,
+) -> Result<(), EulerOpError> {
+    let chart = face_surface_key(body, face);
+    let edges: Vec<topo::EdgeKey> = body
+        .face(face)
+        .unwrap_or_else(|| unreachable!("face {face:?} resolved just above"))
+        .half_edges()
+        .into_iter()
+        .map(|he| {
+            body.get_half_edge(he)
+                .unwrap_or_else(|| {
+                    unreachable!("half-edge {he:?} is on a closed cycle of {face:?}")
+                })
+                .edge
+        })
+        .collect();
+    for edge in edges {
+        let Some(view) = body.edge(edge) else {
+            unreachable!("edge {edge:?} was read off a live half-edge of face {face:?}")
+        };
+        // Null scaffolding carries no description at all.
+        let Some(curve) = view.certified() else {
+            continue;
+        };
+        if !curve.description().is_scaffold() {
+            continue;
+        }
+        // The rim is the cap's own profile, the plane fitted through it,
+        // stated in that chart. The pair's incidence lane
+        // (`geom_brep::plane_nurbs_incidence`) certifies a LINE rim but
+        // not yet an arc rim, whose limb-2 hull reads the lane's fitted
+        // chart image rather than the exact boundary row, and no lane
+        // exists at the interval or dual scalars; a door does not pick
+        // its description by what the lane can certify, so every rim
+        // stays in the cap's chart until the pair certifies them all
+        // (`work/select/onpair-has-no-incidence-lane-on-a-spline-adjacent-pair.md`).
+        let description = curve
+            .restated_spec()
+            .at_rest_in_chart(chart, false)
+            .description;
+        body.restate_stored_edge(edge, description, tol)?;
+    }
+    Ok(())
+}
+
+/// **A validated arc's radius as the size it is**: the profile's
+/// `arc_radius` gate decided it positive on the run's band, and a
+/// validated profile's coordinates square within the format, so it is a
+/// finite positive length.
+///
+/// # Panics
+///
+/// Where it is no size: the validated profile's premise failed, a kernel
+/// defect (`work/germ/a-validated-arcs-radius-is-held-raw-past-its-gate.md`).
+pub(crate) fn validated_arc_radius<T: Real>(radius: T) -> geom_core::Size<T> {
+    match geom_core::Size::new(radius) {
+        Ok(size) => size,
+        #[allow(clippy::panic)]
+        Err(refusal) => panic!("{ARC_RADIUS_PAST_THE_BAND}: {refusal}"),
+    }
+}
+
+/// **The premise a swept arc's wall stands on**, as a sweep names it
+/// where the wall's radius witness refuses: the profile's `arc_radius`
+/// gate decided the arc's radius positive on the run's band, so the
+/// same radius read on the same band is positive.
+pub(crate) const ARC_RADIUS_PAST_THE_BAND: &str = "a validated arc's radius, which the profile's \
+     arc_radius gate decided past the band, was not decided positive where its wall is minted";
+
+/// **The premise a revolved arc's ring stands on**, where the torus's
+/// ring witness refuses: the profile's `arc_radius` gate decided the
+/// tube positive, and the revolve's `axis_arc_reach` the ring half
+/// `R − r`, each on the run's band, so the same two margins read on the
+/// same band are positive.
+pub(crate) const ARC_RING_PAST_THE_BAND: &str = "a revolved arc's torus, whose tube the profile's \
+     arc_radius gate and whose ring half the revolve's axis_arc_reach decided past the band, was \
+     not decided a ring where its wall is minted";
+
+/// **The premise a revolved arc's sheet stands on**, where the spindle
+/// sheet's witness refuses: the profile's `arc_radius` gate decided the
+/// tube positive; the revolve's `axis_arc_center` decided the centre's
+/// radial coordinate `rc` nonzero and `axis_arc_reach` decided `rc − r`
+/// not positive, each on the run's band, so a sheet at `R = rc` or at the
+/// horn's `R = r` reads its tube, its sphere end and its horn end as the
+/// range asks on the same band. Its far end `R + r`, the arc's farthest
+/// reach from the axis, is at least the radial coordinate of an end off
+/// the axis, which the vertex's class decided past the band; with both
+/// ends on the axis it is the arc's sagitta over its chord along the
+/// axis, which the profile's straightness gate decided past the band.
+pub(crate) const ARC_SHEET_PAST_THE_BAND: &str = "a revolved arc's spindle sheet, whose tube the \
+     profile's arc_radius gate and whose centre and reach the revolve's axis_arc_center and \
+     axis_arc_reach decided past the band, was not decided a sheet where its wall is minted";
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use geom_core::sym::{session_counts, with_session_rules};
+    use geom_core::{Bounds, Interval, ParamSymbol, Sym, SymBudget};
+
+    /// A line from `a` to `b` with the director validation mints from
+    /// its points where no axis is proven: the chord over its length.
+    /// A second spelling of `profile`'s mint (`seg::mint_director`),
+    /// because that one is private to `profile` and this crate cannot
+    /// call it; at `f64` on the rows that use it, the two agree.
+    pub(super) fn line_from<T: Real>(a: Point2<T>, b: Point2<T>) -> SegmentKind<T> {
+        SegmentKind::Line {
+            director: UnitVec2::normalized(b - a),
+        }
+    }
+
+    /// An arc from `a` to `b` with the radials validation mints from its
+    /// points where no axis is proven: each vertex's offset over its own
+    /// length, a unit by construction (`seg::mint_radial`'s quotient).
+    /// A second spelling of `profile`'s private mint, for the reason
+    /// [`line_from`] gives.
+    pub(super) fn arc_from<T: Real>(
+        arc: Arc2<T>,
+        turn: ArcSweep,
+        a: Point2<T>,
+        b: Point2<T>,
+    ) -> SegmentKind<T> {
+        SegmentKind::Arc {
+            arc,
+            turn,
+            radials: [
+                UnitVec2::normalized(a - arc.centre),
+                UnitVec2::normalized(b - arc.centre),
+            ],
+        }
+    }
+
+    /// **A must-carry escalation keeps which question escalated**: the
+    /// first-order arm and wedge each at its rung, read off the rule.
+    #[test]
+    fn the_must_carry_reading_keeps_which_question_escalated() {
+        use geom_brep::MustCarryRung;
+        use must_carry_fixtures::{arm, wedge};
+        for (escalation, want) in [(arm(), MustCarryRung::Arm), (wedge(), MustCarryRung::Wedge)] {
+            assert_eq!(escalation.rung(), want, "{escalation:?}");
+        }
+    }
+
+    /// A run starts at every join that is not [`Join::Run`]; a loop of
+    /// cuts is one run per segment.
+    #[test]
+    fn runs_start_at_every_join_a_run_does_not_cross() {
+        use Join::{Corner, Cut, Run as R};
+        let runs = |j: &[Join]| {
+            wall_runs(j)
+                .iter()
+                .map(|r| (r.first, r.len))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(runs(&[Corner, R, Corner, R]), vec![(0, 2), (2, 2)]);
+        assert_eq!(
+            runs(&[R, Corner, Cut, R]),
+            vec![(1, 1), (2, 3)],
+            "a run wraps the start"
+        );
+        assert_eq!(runs(&[Cut, Cut, Cut]), vec![(0, 1), (1, 1), (2, 1)]);
+    }
+
+    /// One corner and every other join a run would be one full-period
+    /// wall with one strut; it is a kernel defect and panics.
+    #[test]
+    #[should_panic(expected = "the loop's one corner")]
+    fn a_loop_with_one_corner_is_refused() {
+        wall_runs(&[Join::Run, Join::Corner, Join::Run]);
+    }
+
+    /// **The cap apex stays at the chord's scale at `Interval`.** Over
+    /// the shallow-arc grid (chord `L` ∈ {1e-3, 1, 50}, bulge down to
+    /// 1e-5, exact endpoints), the apex enclosure is no wider than a
+    /// few ulps of the chord. The carrier spelling
+    /// `centre − n̂·σ·radius` fails this by five decades on the flat
+    /// arcs (3.6e-12 at unit chord and b = 1e-4): the centre carries
+    /// the chord's width amplified by the radius.
+    #[test]
+    fn the_apex_enclosure_is_chord_scale_on_flat_arcs() {
+        let iv = Interval::from_f64;
+        for l in [1e-3, 1.0, 50.0] {
+            for b in [0.5, 1e-2, 1e-3, 1e-4, 1e-5] {
+                let (a, e) = (
+                    Point2::new(iv(-l / 2.0), iv(0.0)),
+                    Point2::new(iv(l / 2.0), iv(0.0)),
+                );
+                let lp = profile::test_support::bulge_loop(vec![
+                    (a, iv(b)),
+                    (e, iv(0.0)),
+                    (Point2::new(iv(0.0), iv(-l)), iv(0.0)),
+                ]);
+                let profile::Segment::Arc(arc) = lp.segments()[0] else {
+                    panic!("a nonzero bulge lowers to an arc");
+                };
+                let apex = arc.apex(a, e);
+                let width = (apex.x.hi() - apex.x.lo()).max(apex.y.hi() - apex.y.lo());
+                assert!(
+                    width <= 16.0 * f64::EPSILON * l,
+                    "L = {l:e}, b = {b:e}: the apex enclosure is {width:e} wide, past the \
+                     chord's own scale"
+                );
+            }
+        }
+    }
+
+    /// Where the arc [`placed_arc_readings`] places comes from.
+    #[derive(Clone, Copy)]
+    enum Carrier {
+        /// Constructed at `Sym<Interval>` through the lattice, over a
+        /// box of bulges, with the radials its lowering recorded; its
+        /// lowering registers the endpoint facts.
+        Constructed,
+        /// Constructed at f64 and copied into `Sym<Interval>` field by
+        /// field, as the pinned lift copies it: nothing registers its
+        /// endpoint facts, its radials are its vertices' offsets over
+        /// their rims (validation's mint), and its rim is the radius only
+        /// up to the f64 rounding it was built with.
+        Copied,
+    }
+
+    /// What the first arc of a lattice-lowered loop decides, placed, at
+    /// `Sym<Interval>` under `rules`: the carrier's start against the
+    /// placed start vertex (a distance), the placed start's gap off the
+    /// carrier circle (`‖q − c‖² − r²`), the carrier's far end against
+    /// the far vertex (one row per component), and the session's
+    /// receipt.
+    fn placed_arc_readings(
+        place: RigidMotion<geom_core::Sym<Interval>>,
+        carrier: Carrier,
+        rules: geom_core::SymRules,
+    ) -> ([Option<Sign>; 5], geom_core::SymCounts) {
+        use geom_core::sym::with_session_rules;
+        use geom_core::{ParamSymbol, Sym, SymBudget};
+        use profile::{Bulge, Open, Start};
+        type S = Sym<Interval>;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness band");
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        with_session_rules(budget, rules, || {
+            let lit = |x: f64| <S as Real>::from_f64(x);
+            let (a, e, kind) = match carrier {
+                Carrier::Constructed => {
+                    // A clockwise arc bowing up off the top of a unit
+                    // square, over a bulge box wide enough that the
+                    // numeric channel cannot decide the rim.
+                    let b = S::param(
+                        ParamSymbol::new(test_utils::symbol_id("b")),
+                        Interval::from_bounds(-0.55, -0.45),
+                    );
+                    let closed = Open
+                        .at(Point2::new(lit(0.0), lit(0.0)))
+                        .arc_to(
+                            Bulge {
+                                p: Point2::new(lit(1.0), lit(0.0)),
+                                b,
+                            },
+                            tol,
+                        )
+                        .expect("the arc authors")
+                        .line_to(Point2::new(lit(1.0), lit(-1.0)), tol)
+                        .expect("a leg down")
+                        .line_to(Point2::new(lit(0.0), lit(-1.0)), tol)
+                        .expect("a leg back")
+                        .line_to(Start, tol)
+                        .expect("the seam closes");
+                    // The lowered arc straight off the stored loop: the
+                    // chain under test is the lowering's registrations
+                    // and the sweep's, and validation is not in it.
+                    let lp = closed.loop_;
+                    let profile::ConstructedSegment::Arc {
+                        arc,
+                        radials: Some(radials),
+                    } = lp.segments()[0]
+                    else {
+                        panic!("the first segment is the authored arc, recording its radials");
+                    };
+                    let (a, e) = (lp.vertices()[0], lp.vertices()[1]);
+                    let kind = SegmentKind::Arc {
+                        arc,
+                        turn: ArcSweep::Cw,
+                        radials,
+                    };
+                    (a, e, kind)
+                }
+                Carrier::Copied => {
+                    // An ordinary arc whose f64 rim and radius enclose
+                    // disjointly once copied into `Interval`.
+                    let (a, e) = (
+                        Point2::new(-79.674_068_761_865_71, -8.743_422_184_344_226),
+                        Point2::new(-79.456_229_843_363_16, -7.494_651_585_468_935),
+                    );
+                    let closed = Open
+                        .at(a)
+                        .arc_to(
+                            Bulge {
+                                p: e,
+                                b: 1.649_230_685_601_469_6,
+                            },
+                            tol,
+                        )
+                        .expect("the arc authors at f64")
+                        .line_to(Start, tol)
+                        .expect("the seam closes at f64");
+                    let profile::Segment::Arc(arc) = closed.loop_.segments()[0].segment() else {
+                        panic!("the first segment is the authored arc");
+                    };
+                    let (a, e) = (a.map(lit), e.map(lit));
+                    let arc = arc.map(lit);
+                    // Minted as validation mints a carrier that records
+                    // no radial: each vertex's offset over its own length.
+                    let radials = [
+                        UnitVec2::normalized(a - arc.centre),
+                        UnitVec2::normalized(e - arc.centre),
+                    ];
+                    let kind = SegmentKind::Arc {
+                        arc,
+                        turn: ArcSweep::Ccw,
+                        radials,
+                    };
+                    (a, e, kind)
+                }
+            };
+            let seg = SweptSeg {
+                a,
+                b: e,
+                kind: Traversed::forward(kind),
+                canonical_vertex: 0,
+                canonical_segment: 0,
+            };
+            // The placed vertices as the doors place them.
+            let placing = Placing::from(place);
+            let (q_from, q_to) = (placing.point(seg.a), placing.point(seg.b));
+            let spec = placed_segment_spec(&seg, place, q_from, tol);
+            let Curve3::Circle(circle) = spec.carrier else {
+                panic!("an arc places onto a circle carrier");
+            };
+            let center = circle.frame().origin();
+            let radius = circle.radius();
+            let sign = |m: S| m.sign_within(band).map(|d| d.sign).ok();
+            let start =
+                Curve3::circle_at(&circle.frame(), geom_core::Size::fixture(radius), lit(0.0));
+            let rim = q_from - center;
+            let end = Curve3::circle_at(
+                &circle.frame(),
+                geom_core::Size::fixture(radius),
+                spec.param_end,
+            );
+            [
+                sign(start.distance(q_from)),
+                sign(rim.dot(rim) - radius.powi(2)),
+                sign(end.x - q_to.x),
+                sign(end.y - q_to.y),
+                sign(end.z - q_to.z),
+            ]
+        })
+    }
+
+    /// A quarter turn about z followed by `shift`, at `Sym<Interval>`.
+    fn quarter_turn_placement(shift: [f64; 3]) -> RigidMotion<geom_core::Sym<Interval>> {
+        let lit = |x: f64| <geom_core::Sym<Interval> as Real>::from_f64(x);
+        RigidMotion::turned(
+            Point3::new(lit(shift[0]), lit(shift[1]), lit(shift[2])),
+            UnitVec3::exact_z(),
+            geom_core::Turns::quarters(1),
+        )
+    }
+
+    /// **A copied carrier places with nothing claimed about it.** The
+    /// arc was constructed at f64 and copied into `Sym<Interval>`, so no
+    /// construction registered its endpoint facts at this scalar, and
+    /// its f64 rim and radius enclose disjointly there. The sweep
+    /// registers nothing, so no witness is asked; the start and the far
+    /// end decide from their values, the same with the door shut.
+    #[test]
+    fn a_copied_carrier_places_with_nothing_claimed() {
+        let readings =
+            |rules| placed_arc_readings(quarter_turn_placement([0.0; 3]), Carrier::Copied, rules);
+        let ([start, _, end @ ..], counts) = readings(geom_core::SymRules::shipped());
+        assert_eq!(counts.registrations_refused, 0, "no refusal: {counts:?}");
+        let (_, shut) = readings(geom_core::SymRules::shipped_without_the_door());
+        assert_eq!(
+            (counts.symbolic, counts.numeric),
+            (shut.symbolic, shut.numeric),
+            "no decision rests on a registered identity: {counts:?} {shut:?}"
+        );
+        assert_eq!(
+            start,
+            Some(Sign::Zero),
+            "the start, numerically: {counts:?}"
+        );
+        assert_eq!(
+            end,
+            [Some(Sign::Zero); 3],
+            "the far end, numerically: {counts:?}"
+        );
+    }
+
+    /// **A constructed arc places with rigidity registered at its carrier's
+    /// ends, and here only the far end needs it.** A clockwise bulge arc
+    /// over a box of bulges wide
+    /// enough that no enclosure decides, placed by a translation (a
+    /// frame whose axes are literals, as a sketch plane's are):
+    ///
+    /// - its carrier starts at the placed start vertex and that vertex
+    ///   is on the carrier's circle, each proven by the tier with the
+    ///   registered-identity door shut: the carrier is the placed centre
+    ///   plus the stored radius along the placed recorded radial, and
+    ///   the lowering stores `σ·L(1 + b²)/(4b)` with the radial `σ·(…)`,
+    ///   so the start folds by `σ² = 1`;
+    /// - the carrier at its span is the placed far vertex through the
+    ///   door ([`register_placed_carrier_ends`]), and with the door shut
+    ///   its two in-plane components do not decide: the frame's axes are
+    ///   atoms to the tier.
+    ///
+    /// Red on a lowering that stores the radius as a magnitude
+    /// (`Arc2::from_chord_radials` with `.abs()` on the radius): the
+    /// start and the gap read `None` with the door shut.
+    #[test]
+    fn a_constructed_arc_places_with_rigidity_registered_at_its_far_end() {
+        let lit = |x: f64| <geom_core::Sym<Interval> as Real>::from_f64(x);
+        let readings = |rules| {
+            let shift = RigidMotion::translation(Vec3::new(lit(2.0), lit(3.0), lit(5.0)))
+                .expect("a finite shift");
+            placed_arc_readings(shift, Carrier::Constructed, rules)
+        };
+        let (open, counts) = readings(geom_core::SymRules::shipped());
+        assert_eq!(
+            open,
+            [Some(Sign::Zero); 5],
+            "the start, the gap and the far end: {counts:?}"
+        );
+        assert_eq!(counts.registrations_refused, 0, "no refusal: {counts:?}");
+        let (shut, counts) = readings(geom_core::SymRules::shipped_without_the_door());
+        assert_eq!(
+            shut,
+            [
+                Some(Sign::Zero),
+                Some(Sign::Zero),
+                None,
+                None,
+                Some(Sign::Zero)
+            ],
+            "the door shut: the start and the gap are forms, the far end is the door's: \
+             {counts:?}"
+        );
+    }
+
+    /// **The placed line's far end folds to the far vertex in the plain
+    /// tier**, so the line arm registers nothing where the arc arm
+    /// registers its carrier end. This row records why no registration is
+    /// owed; it holds for a direction read off the placed vertices too,
+    /// so it guards no spelling (the span row,
+    /// `a_placed_lines_span_is_its_segments_length_and_it_ends_at_the_far_vertex`,
+    /// does). A segment from `(0.3, 0.7)` to
+    /// `(2.9, p)`, `p` a box at `Sym<Interval>`, under a quarter turn and
+    /// a translation: the carrier's end `q_from + L·dir·span` against the
+    /// far vertex `place(b)` decides `Zero` on every component with no
+    /// rule at all (`SymRules::none`), as many decisions as under the
+    /// shipped rules, and none of them numeric.
+    #[test]
+    fn the_placed_lines_far_end_folds_to_the_far_vertex_in_the_plain_tier() {
+        use geom_core::sym::with_session_rules;
+        use geom_core::{ParamSymbol, Sym};
+        type S = Sym<Interval>;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness band");
+        let readings = |rules| {
+            with_session_rules(budget(), rules, || {
+                let lit = |x: f64| <S as Real>::from_f64(x);
+                let p = S::param(
+                    ParamSymbol::new(test_utils::symbol_id("p")),
+                    Interval::from_bounds(0.45, 0.55),
+                );
+                let (a, b) = (Point2::new(lit(0.3), lit(0.7)), Point2::new(lit(2.9), p));
+                let seg = SweptSeg {
+                    a,
+                    b,
+                    kind: Traversed::forward(line_from(a, b)),
+                    canonical_vertex: 0,
+                    canonical_segment: 0,
+                };
+                let place = quarter_turn_placement([2.0, 3.0, 5.0]);
+                let to3 = |q: Point2<S>| place.transform_point(Point3::new(q.x, q.y, lit(0.0)));
+                let (q_from, q_to) = (to3(seg.a), to3(seg.b));
+                let spec = placed_segment_spec(&seg, place, q_from, tol);
+                let Curve3::Line(line) = spec.carrier else {
+                    panic!("a line places onto a line carrier");
+                };
+                let end = line.at(spec.param_end);
+                let sign = |m: S| m.sign_within(band).map(|d| d.sign).ok();
+                [
+                    sign(end.x - q_to.x),
+                    sign(end.y - q_to.y),
+                    sign(end.z - q_to.z),
+                ]
+            })
+        };
+        let (end, plain) = readings(geom_core::SymRules::none());
+        assert_eq!(end, [Some(Sign::Zero); 3], "the far end, plain: {plain:?}");
+        assert_eq!(plain.numeric, 0, "no numeric decision: {plain:?}");
+        let (shipped_end, shipped) = readings(geom_core::SymRules::shipped());
+        assert_eq!(
+            shipped_end, end,
+            "the shipped rules read the same: {shipped:?}"
+        );
+        assert_eq!(
+            shipped.symbolic, plain.symbolic,
+            "no rule is needed: {shipped:?} {plain:?}"
+        );
+    }
+
+    fn budget() -> SymBudget {
+        SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        }
+    }
+
+    /// How the tier answers a residual at the scalar door: the scalar's
+    /// own `Decide::sign_within` on the residual (no recorder funnel, so
+    /// no predicate name joins the crate's roster), read off the
+    /// session's receipt.
+    fn how<T: Decide>(m: T) -> &'static str {
+        let band = Band::linear(Tol::witness()).expect("the witness tolerance has a linear band");
+        let before = session_counts().expect("inside a session");
+        let _ = m.sign_within(band);
+        let after = session_counts().expect("inside a session");
+        if after.symbolic > before.symbolic {
+            "proven"
+        } else {
+            "numeric"
+        }
+    }
+
+    /// One arc at the bulge `bulge` (a form) with the turn `turn`, on
+    /// the chord `(0, 0) → (2, 0)`, lowered from the chord
+    /// ([`Arc2::from_chord`], its radius signed by the turn) and through
+    /// [`placed_segment_spec`] at the identity placement.
+    fn lowered<T: geom_core::SpanLocate>(bulge: T, turn: ArcSweep) -> EdgeCurveSpec<T> {
+        let lit = T::from_f64;
+        let (a, b) = (
+            Point2::new(lit(0.0), lit(0.0)),
+            Point2::new(lit(2.0), lit(0.0)),
+        );
+        let seg = SweptSeg {
+            a,
+            b,
+            kind: Traversed::forward(arc_from(Arc2::from_chord(a, b, bulge, turn), turn, a, b)),
+            canonical_vertex: 0,
+            canonical_segment: 0,
+        };
+        let q = |p: Point2<T>| Point3::new(p.x, p.y, lit(0.0));
+        placed_segment_spec(&seg, RigidMotion::identity(), q(a), Tol::witness())
+    }
+
+    /// The carrier's samples against the pushforward's, at `s = i/8`:
+    /// the carrier at `t = s·param_end` about the turn-signed axis, the
+    /// pushforward (`SketchSegment::eval`) at `s·θ`, `θ` the sweep the
+    /// description carries. About `−n` the carrier turns by `−t` in the
+    /// sketch plane, so its sine enters with the turn's sign. Per
+    /// sample, how the tier answers the cosine and the sine.
+    fn samples<T: Decide>(
+        spec: &EdgeCurveSpec<T>,
+        turn: ArcSweep,
+    ) -> Vec<(&'static str, &'static str)> {
+        let lit = T::from_f64;
+        let EdgeDescriptionSpec::Scaffold(MappedCurve {
+            source:
+                MappedSource::PlacedSegment {
+                    segment: SketchSegment::Arc { arc, .. },
+                    ..
+                },
+            ..
+        }) = spec.description
+        else {
+            panic!("an arc lowers to a placed arc segment");
+        };
+        let theta = arc.sweep;
+        let sigma = lit(match turn {
+            ArcSweep::Cw => -1.0,
+            ArcSweep::Ccw => 1.0,
+        });
+        (0..=8)
+            .map(|i| {
+                let s = lit(f64::from(i) / 8.0);
+                let t = spec.param_start + (spec.param_end - spec.param_start) * s;
+                let (st, ct) = t.sin_cos();
+                let sin = (s * theta).sin();
+                let cos = lit(1.0) - lit(2.0) * (s * theta * lit(0.5)).sin().powi(2);
+                (how(ct - cos), how(sigma * st - sin))
+            })
+            .collect()
+    }
+
+    /// **The carrier's span meets the pushforward's as a THEOREM at a
+    /// parameter bulge of either sign**, at `Sym<f64>` (a point) and at
+    /// `Sym<Interval>` (a box that keeps the sign). The span is the
+    /// stored sweep signed by the decided turn ([`Arc2::angle_swept`]), so the
+    /// carrier and the pushforward read the one `atan b` atom and rule D
+    /// folds both. Spelled through `abs` (`|sweep|`), the carrier mints
+    /// an atom related to `atan b` only through the sign of `b`, and the
+    /// sine stays numeric — so this row reds if the carrier's span goes
+    /// back to `abs`. Per scalar, three arcs: a positive parameter
+    /// bulge, a negative one, and the reversal of the positive one (the
+    /// bulge `0 − b`, the turn flipped: `swept_segments`' involution).
+    #[test]
+    fn the_carriers_span_meets_the_pushforwards_at_a_parameter_bulge_of_either_sign() {
+        let cases: [(&str, bool, bool, ArcSweep); 3] = [
+            ("b > 0", false, false, ArcSweep::Ccw),
+            ("b < 0", true, false, ArcSweep::Cw),
+            ("0 − b, b > 0 (reversed)", false, true, ArcSweep::Cw),
+        ];
+        // The registry shut, so a sample the door alone would answer
+        // reads `numeric`: these meet in the tier's own algebra.
+        let door_shut = geom_core::SymRules::shipped_without_the_door();
+        for (name, negative, reversed, turn) in cases {
+            let at = |b: f64| if negative { -b } else { b };
+            let (rows, counts) = with_session_rules(budget(), door_shut, || {
+                let b =
+                    Sym::<f64>::param(ParamSymbol::new(test_utils::symbol_id("bulge")), at(0.7));
+                let bulge = if reversed { Sym::zero() - b } else { b };
+                samples(&lowered(bulge, turn), turn)
+            });
+            assert!(
+                rows.iter().all(|r| *r == ("proven", "proven")),
+                "Sym<f64>, {name}: every sample's cosine and sine must be proven: \
+                 {rows:?} ({counts:?})"
+            );
+            let (lo, hi) = if negative {
+                (-0.77, -0.63)
+            } else {
+                (0.63, 0.77)
+            };
+            let (rows, counts) = with_session_rules(budget(), door_shut, || {
+                let b = Sym::<Interval>::param(
+                    ParamSymbol::new(test_utils::symbol_id("bulge")),
+                    Interval::from_bounds(lo, hi),
+                );
+                let bulge = if reversed { Sym::zero() - b } else { b };
+                samples(&lowered(bulge, turn), turn)
+            });
+            assert!(
+                rows.iter().all(|r| *r == ("proven", "proven")),
+                "Sym<Interval> over [{lo}, {hi}], {name}: every sample's cosine and sine \
+                 must be proven: {rows:?} ({counts:?})"
+            );
+        }
+    }
+    /// **A placed line's span is its sketch segment's length, and its
+    /// carrier ends at the placed far vertex.** A segment from `(0.3, 0.7)`
+    /// to `(2.9, −1.4)` under a rigid placement that turns the sketch
+    /// plane about a tilted axis and moves it off the origin: `param_end`
+    /// is `‖b − a‖` bit for bit, the carrier's direction is unit within
+    /// rounding, and the carrier at `param_end` lies within a few ulps of
+    /// `q_to`, the placed far vertex. A span that disagrees with the
+    /// placed length (twice it, say) leaves the carrier's end that far
+    /// from `q_to`, so this row and the certifier's far-end check (check
+    /// 3) go red on it; a direction read off the placed vertices would
+    /// make that end `q_to` whatever the span.
+    #[test]
+    fn a_placed_lines_span_is_its_segments_length_and_it_ends_at_the_far_vertex() {
+        let tol = Tol::witness();
+        let (a, b) = (Point2::new(0.3, 0.7), Point2::new(2.9, -1.4));
+        let seg = SweptSeg {
+            a,
+            b,
+            kind: Traversed::forward(line_from(a, b)),
+            canonical_vertex: 0,
+            canonical_segment: 0,
+        };
+        let axis = geom_core::UnitVec3::new(
+            Vec3::new(0.48, -0.6, 0.64),
+            "test_axis",
+            Band::linear(tol).expect("the witness band"),
+        )
+        .expect("a unit axis");
+        let place = RigidMotion::translation(Vec3::new(12.5, -3.25, 7.0))
+            .and_then(|shift| {
+                shift.compose(RigidMotion::rotation_about_axis(
+                    Point3::origin(),
+                    axis,
+                    0.83,
+                )?)
+            })
+            .expect("a rigid placement");
+        let to3 = |p: Point2<f64>| place.transform_point(Point3::new(p.x, p.y, 0.0));
+        let (q_from, q_to) = (to3(a), to3(b));
+        let spec = placed_segment_spec(&seg, place, q_from, tol);
+        let Curve3::Line(line) = spec.carrier else {
+            panic!("a line places onto a line carrier");
+        };
+        assert_eq!(
+            spec.param_end.to_bits(),
+            a.distance(b).to_bits(),
+            "the span is the segment's own length"
+        );
+        let scale = q_to.x.abs().max(q_to.y.abs()).max(q_to.z.abs());
+        assert!(
+            (line.dir.get().norm() - 1.0).abs() <= 4.0 * f64::EPSILON,
+            "the direction is unit: {}",
+            line.dir.get().norm()
+        );
+        let miss = (line.at(spec.param_end) - q_to).norm();
+        assert!(
+            miss <= 8.0 * f64::EPSILON * scale,
+            "the carrier ends {miss:e} from the placed far vertex"
+        );
+    }
+}
+
+/// One must-carry escalation per reading, for the rows that pin how each
+/// caller ends them: no fixture a verb builds reaches a first-order
+/// station past a witness that read smooth.
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+pub(crate) mod must_carry_fixtures {
+    use geom::{Curve3, Surface};
+    use geom_brep::{MustCarryEscalation, MustCarryRung, MustCarryVerdict, must_carry_over_edge};
+    use geom_core::{Band, Indeterminate, MarginDiag, Point3, Tol, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).expect("the run's band forms")
+    }
+
+    /// The band's geometric mean: strictly inside `(ε, K·ε)` at every ε.
+    pub(crate) fn in_band() -> f64 {
+        (band().zero() * band().escalate()).sqrt()
+    }
+
+    fn in_band_at(
+        s1: &Surface<f64>,
+        s2: &Surface<f64>,
+        line: &Curve3<f64>,
+        extent: f64,
+    ) -> MustCarryEscalation {
+        let reach = geom_core::test_support::fixture_lever(extent);
+        match must_carry_over_edge(
+            s1,
+            s2,
+            line,
+            0.0,
+            extent,
+            geom_brep::ReachBounds::exact(reach),
+            band(),
+        ) {
+            MustCarryVerdict::InBand(escalation) => escalation,
+            other => panic!("the fixture must read in band, not {other:?}"),
+        }
+    }
+
+    /// The first-order arm: a cylinder resting on a plane, over an
+    /// extent in band.
+    pub(crate) fn arm() -> MustCarryEscalation {
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+        };
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.25, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(0.25, geom_core::Tol::witness()),
+        };
+        in_band_at(&plane, &cylinder, &z_axis(), in_band())
+    }
+
+    /// The first-order wedge: two planes through the z axis at a sliver
+    /// angle whose wedge over the extent is in band.
+    pub(crate) fn wedge() -> MustCarryEscalation {
+        let extent = 0.25;
+        let sin_theta = in_band() / extent;
+        let cos_theta = (1.0 - sin_theta * sin_theta).sqrt();
+        let flat = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+        };
+        let tilted = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(-sin_theta, cos_theta, 0.0),
+                Vec3::new(cos_theta, sin_theta, 0.0),
+            ),
+        };
+        in_band_at(&flat, &tilted, &z_axis(), extent)
+    }
+
+    /// The second-order sagitta, in band.
+    pub(crate) fn second_order() -> MustCarryEscalation {
+        MustCarryEscalation::at(
+            MustCarryRung::Bend,
+            Indeterminate {
+                margin: MarginDiag::value(in_band()),
+                band: band(),
+                predicate: Some("tangent_second_order"),
+                terminal_sliver: false,
+            },
+        )
+    }
+
+    fn z_axis() -> Curve3<f64> {
+        Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_z())
+    }
+}
+
+/// The readings an undecided refusal's pins render, one escalation per
+/// kind of margin it can carry, and the literal text each ending class
+/// gives them.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+pub(crate) mod undecided_fixtures {
+    use geom_core::{Band, Decided, Indeterminate, MarginDiag, Sign};
+
+    /// The three readings an escalation of `name` can carry against
+    /// `(1e-9, 1e-8)`: a value in the band, a straddle of the band, and
+    /// a margin nobody could read.
+    pub(crate) fn readings(name: &'static str) -> [Indeterminate; 3] {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let value = Indeterminate {
+            margin: MarginDiag::value(5e-9),
+            band,
+            predicate: Some(name),
+            terminal_sliver: false,
+        };
+        let straddle = geom_core::k_stats::straddle(
+            name,
+            Decided {
+                sign: Sign::Zero,
+                margin: MarginDiag::value(0.5e-9),
+            },
+            Decided {
+                sign: Sign::Positive,
+                margin: MarginDiag::value(3e-8),
+            },
+            band,
+        );
+        let poison = Indeterminate {
+            margin: MarginDiag::INVALID,
+            ..value
+        };
+        [value, straddle, poison]
+    }
+
+    /// The payload of each of [`readings`].
+    const PAYLOADS: [&str; 3] = [
+        "margin 5e-9 lies inside the ambiguity band (1e-9, 1e-8). ",
+        "enclosure [5e-10, 3e-8] cannot be classified against the ambiguity band (1e-9, 1e-8). ",
+        "margin is invalid (NaN or a refused enclosure) against the ambiguity band (1e-9, 1e-8). ",
+    ];
+
+    /// A size's ending on each of [`readings`]: the tolerance a value
+    /// gives, the subdividable enclosure, the inputs and the note.
+    pub(crate) const SIZED: [&str; 3] = [
+        "Recourse: move the geometry, or, if this size is intended, tighten the tolerance below \
+         5e-10 m",
+        "Recourse: subdivide the parameter box for a tighter enclosure, or move the geometry, or, \
+         if this size is intended, tighten the tolerance below 5e-11 m",
+        "Recourse: check the operation's inputs upstream, then move the geometry; an unreadable \
+         margin may indicate a kernel bug worth reporting",
+    ];
+
+    /// The lever-only ending on each of [`readings`].
+    pub(crate) const LEVER: [&str; 3] = [
+        geom_core::MOVE_RECOURSE,
+        geom_core::MOVE_RECOURSE,
+        "Recourse: move the geometry; an unreadable margin may indicate a kernel bug worth \
+         reporting",
+    ];
+
+    /// The sentence `subject` gives each of [`readings`] under `endings`.
+    pub(crate) fn expected(subject: &str, endings: [&str; 3]) -> [String; 3] {
+        [0, 1, 2].map(|k| format!("{subject} is undecided: {}{}", PAYLOADS[k], endings[k]))
+    }
+}
+
+/// The directions a traversal carries agree with the ends it carries,
+/// through every relabelling — forward, backward and a collapsed run —
+/// so a mutant on `Traversed::backward` or `Traversed::continued` reds
+/// here though no door reads them.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod carried_directions {
+    use super::tests::{arc_from, line_from};
+    use super::*;
+    use geom_core::Tol;
+    use profile::{Profile, SketchPlane, test_support::bulge_loop};
+
+    /// Every carried direction against the ends it is carried with: a
+    /// line's director is the chord's unit, an arc's radials are the
+    /// centre-to-end units over its radius, at `f64` to 1e-12.
+    fn agree(what: &str, seg: &SweptSeg<f64>) {
+        let close = |u: UnitVec2<f64>, v: UnitVec2<f64>| (u.get() - v.get()).norm() < 1e-12;
+        match seg.kind.get() {
+            SegmentKind::Line { director } => {
+                let SegmentKind::Line { director: chord } = line_from(seg.a, seg.b) else {
+                    unreachable!("a line's own kind")
+                };
+                assert!(
+                    close(director, chord),
+                    "{what}: the director {director:?} is not {:?}→{:?}'s unit",
+                    seg.a,
+                    seg.b
+                );
+            }
+            SegmentKind::Arc {
+                arc,
+                turn,
+                radials: [rs, re],
+            } => {
+                let SegmentKind::Arc {
+                    radials: [at_a, at_b],
+                    ..
+                } = arc_from(arc, turn, seg.a, seg.b)
+                else {
+                    unreachable!("an arc's own kind")
+                };
+                assert!(
+                    close(rs, at_a),
+                    "{what}: the start radial {rs:?} is not at the start {:?}",
+                    seg.a
+                );
+                assert!(
+                    close(re, at_b),
+                    "{what}: the end radial {re:?} is not at the end {:?}",
+                    seg.b
+                );
+            }
+        }
+    }
+
+    /// A "D": two collinear lines along the bottom, then the upper half
+    /// of the unit circle about (1, 0) as two quarter arcs, so each kind
+    /// has a two-member run, with a corner between the runs.
+    fn d_loop() -> profile::ValidatedLoop<f64> {
+        let q = (std::f64::consts::PI / 8.0).tan();
+        Profile::new(
+            SketchPlane::<f64>::xy(),
+            vec![bulge_loop(vec![
+                (Point2::new(0.0, 0.0), 0.0),
+                (Point2::new(1.0, 0.0), 0.0),
+                (Point2::new(2.0, 0.0), q),
+                (Point2::new(1.0, 1.0), q),
+            ])],
+        )
+        .validate(Tol::witness())
+        .expect("the D validates")
+        .loops()[0]
+            .clone()
+    }
+
+    #[test]
+    fn a_traversal_carries_directions_that_agree_with_its_ends_forward_backward_and_collapsed() {
+        let lp = d_loop();
+        assert_eq!(lp.segments().len(), 4, "the D keeps its four segments");
+        for reverse in [false, true] {
+            let segs = swept_segments(&lp, reverse);
+            for (j, s) in segs.iter().enumerate() {
+                agree(&format!("reverse {reverse}, segment {j}"), s);
+            }
+            // The two runs: a segment continues the one before it where
+            // both are of one kind (the D's runs are exact, so no
+            // cosurface verdict is needed to say so).
+            let n = segs.len();
+            let pair: Vec<bool> = (0..n)
+                .map(|j| {
+                    matches!(
+                        (segs[(j + n - 1) % n].kind.get(), segs[j].kind.get()),
+                        (SegmentKind::Line { .. }, SegmentKind::Line { .. })
+                            | (SegmentKind::Arc { .. }, SegmentKind::Arc { .. })
+                    )
+                })
+                .collect();
+            let collapsed = collapse_runs(
+                &segs,
+                &joins(&segs, &pair),
+                |s, next| s.continued(next),
+                |s| s.canonical_segment,
+            );
+            assert_eq!(collapsed.segs.len(), 2, "reverse {reverse}: two runs");
+            for (j, s) in collapsed.segs.iter().enumerate() {
+                agree(&format!("reverse {reverse}, run {j}"), s);
+            }
+        }
+    }
+
+    /// **A collapsed line run carries its FIRST member's director**, not
+    /// the second's: a run joined over two lines whose directors differ
+    /// in bits (a bottom edge bent by 1e-3 at its midpoint) keeps the
+    /// first one bit for bit, and so does that run reversed, negated.
+    #[test]
+    fn a_collapsed_line_run_carries_its_first_members_director() {
+        let lp = Profile::new(
+            SketchPlane::<f64>::xy(),
+            vec![bulge_loop(vec![
+                (Point2::new(0.0, 0.0), 0.0),
+                (Point2::new(1.0, 0.0), 0.0),
+                (Point2::new(2.0, 1e-3), 0.0),
+                (Point2::new(2.0, 1.0), 0.0),
+                (Point2::new(0.0, 1.0), 0.0),
+            ])],
+        )
+        .validate(Tol::witness())
+        .expect("the bent rectangle validates")
+        .loops()[0]
+            .clone();
+        let segs = swept_segments(&lp, false);
+        let director = |s: &SweptSeg<f64>| match s.kind.get() {
+            SegmentKind::Line { director } => director.get(),
+            SegmentKind::Arc { .. } => panic!("the loop is lines"),
+        };
+        let bits = |v: Vec2<f64>| (v.x.to_bits(), v.y.to_bits());
+        let first = segs
+            .iter()
+            .position(|s| s.a.x == 0.0 && s.a.y == 0.0)
+            .expect("the bottom edge's first member");
+        let second = (first + 1) % segs.len();
+        let (d0, d1) = (director(&segs[first]), director(&segs[second]));
+        assert_ne!(bits(d0), bits(d1), "the two members' directors differ");
+        // Join exactly the bent bottom edge, as a cosurface verdict
+        // within the band would.
+        let pair: Vec<bool> = (0..segs.len()).map(|j| j == second).collect();
+        let collapsed = collapse_runs(
+            &segs,
+            &joins(&segs, &pair),
+            |s, next| s.continued(next),
+            |s| s.canonical_segment,
+        );
+        let run = collapsed
+            .segs
+            .iter()
+            .find(|s| s.a.x == 0.0 && s.a.y == 0.0)
+            .expect("the joined run");
+        assert_eq!(
+            bits(director(run)),
+            bits(d0),
+            "the run carries the first member's director"
+        );
+        assert_eq!(
+            bits(director(&(*run).reversed(run.canonical_vertex))),
+            bits(-d0),
+            "the run reversed carries it negated"
+        );
+    }
+}

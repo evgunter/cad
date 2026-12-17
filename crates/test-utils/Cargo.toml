@@ -1,0 +1,27 @@
+[package]
+name = "test-utils"
+autotests = false  # tests/all.rs aggregates every suite; see its header
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+# No dependency on a crate of this tree, deliberately. This crate is a
+# LEAF of the tree: it sits below every other crate in it, which is what
+# lets ANY of them — and `interval-transcendentals/`, a separate
+# workspace root that geom-core path-depends on — take it as a
+# dev-dependency without inverting the layering or creating a cycle.
+# Its one dependency is an external leaf, the pure-Rust `libm`, for D9
+# (the fuzz harness's log-uniform draw; clippy.toml's system-libm list).
+[dependencies]
+libm = { workspace = true }
+
+# None here: the harness is plain `std` and `libm`, and its own unit
+# tests need no oracle.
+[dev-dependencies]
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

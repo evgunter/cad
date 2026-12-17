@@ -1,0 +1,14 @@
+# OVOID — log
+
+## 2026-11-22 — opened (PROFILE cut lane)
+
+Cut out of PROFILE (load 35/30 before the build was priced) by the cut
+of Ev's PR 7289 ruling. Parts 1 and 2 of the build are 53 points
+(8 + 8 + 8 + 3 + 8 + 3 + 3 + 1 + 8 + 3); load at opening is units 1 and
+2, 16. Part 3 went to SPLINEWALL, opened beside it. The parent row
+came from profile by `git mv`, id kept, parked on the last unit here
+and the last on SPLINEWALL.
+- 2026-12-07 — (TESSLANE orchestrator, unit 6, PR 8613) `demos/tour/src/lily.rs`: two lines of text say "chart lane" where they said "trimmed lane" (a comment and a panic message); no scene or pin changed.
+- 2026-12-12 — (TESSLIE, lane `tesslie/finished-body`) `demos/tour/src/lily.rs`: `seamed_lantern` returns the carved lantern as its subtract finished it (`AtRestBody<f64>`), since `mesh::tessellate` takes a finished body. No scene or pin changes.
+- 2026-12-14 — (CONIC orchestrator, PR 9222 `conic/axis-nearest`) Filed `a-point-on-a-circles-axis-as-doubles-compute-it-parts-the-lanes-on-a-tilted-frame` (P2), and edited `a-chart-singularitys-in-span-order-is-zero-at-f64-and-positive-at-the-box-lane-on-die-composed` with current figures. `Curve3::nearest` now answers `Nearest::Every` on a circle's axis. The filed row's question to Ev, whether a direction's zero test at its rounding shell may part the lanes as C6's principle allows, is unchanged.
+- 2026-12-15 — (OVOID orchestrator, sitting in; serial queue of P1 cost-E rows in unowned programs) **Closed `a-chart-singularitys-in-span-order-is-zero-at-f64-and-positive-at-the-box-lane-on-die-composed`** on its own close condition: `die_composed` records alike on main since CONIC's PR 9222 (the parity test reads it `=> None`). What stands next is already its own row, `a-point-on-a-circles-axis-as-doubles-compute-it-parts-the-lanes-on-a-tilted-frame` (P2 M). Tracker only; OVOID stays `ready`.

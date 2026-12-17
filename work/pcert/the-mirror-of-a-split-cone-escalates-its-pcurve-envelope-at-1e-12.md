@@ -1,0 +1,70 @@
+---
+id: the-mirror-of-a-split-cone-escalates-its-pcurve-envelope-at-1e-12
+kind: issue
+title: The mirror of a split cone escalates its pcurve envelope at ε = 1e-12 at Interval: an enclosure of 1.08e-12 against a band of 1e-12, on a cone cut through its wall alone
+status: open
+opened: 2026-11-23
+priority: P1
+cost: M
+---
+
+
+## Finding
+
+From `embed/conic-symmetry` (2026-11-23), on main `1cf86c9e96`.
+
+A frustum revolved a full turn about `y` and split by a tilted plane
+through its wall alone, the side the normal points to, then mirrored
+across the plane through `(0.2, 0.1, −0.3)` with normal
+`(3/7, −6/7, 2/7)` by `topo::mirror_body`: at `CAD_TOLERANCE_EPS=1e-12`
+the mirror door refuses
+
+`Pcurve { source: Certify { half_edge: HalfEdgeKey(21v1), error: Escalated { check: Envelope, sample: 0, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0753598283836185e-12, … }), band: Band { zero: 1e-12, escalate: 1e-11 }, predicate: Some("pcurve_envelope") } } } }`
+
+for both cuts tried: radii 1 and 0.5 over a height of 1 cut at
+`(0, 0.5, 0)` tilted 0.25 toward `+x`, and radii 0.7 and 0.31 over 0.9
+cut at `(0, 0.43, 0)` tilted 0.3 toward the azimuth 0.7. The payload
+above is the first's; the second refuses on the same half-edge with an
+enclosure of `1.2774216889551278e-12` (the review of PR 7640 read both;
+this row first said the two were the same to the digits printed, which
+was wrong). The cut out
+through the top cap mirrors. At the default ε and at 1e-6 all three
+mirror at both scalars.
+
+It is the `Interval` build that refuses; the `f64` mirror builds at
+1e-12 and is asked. Which
+edge `21v1` lies on was not read.
+
+## Pin
+
+`self_intersection_proves_injectivity::a_split_cone_holds_through_its_wall_and_out_through_its_cap`
+skips the `Interval` twin of these two placements at ε below 1e-11,
+matching the refusal by variant and printing `SKIPPED` with it, asks
+the `f64` body all the same, and fails on any other refusal or on this
+one anywhere else.
+
+## 2026-12-09 — both mirrored wall cuts build at 1e-12 (PR 8806)
+
+On hosted probe 48481518877 (PR 8806 merged with main `d4915d8739`)
+both wall cuts' `Interval` twins, mirrored, are placed at 1e-12 and
+read `Embedded`. PR 8806 removes the skip named under Pin: the row
+builds every leg at every ε row and fails if one does not. Not
+bisected.
+
+## 2026-12-15: the cap cut's mirror escalates at 1e-12 (nightly 49471364971)
+
+The nightly at main `659e1a5898` reds
+`a_split_cone_holds_through_its_wall_and_out_through_its_cap` and
+`a_cone_cut_out_through_its_cap_settles_its_census_in_every_placement`
+at 1e-12 (shards 3 and 4 of 5). In both, the `Interval` twin of the cap
+cut (`CAP_CUT`, `((0.7, 0.31, 0.9), (0.86, 0.3, 0.7), false)`) is
+mirrored and refused in the same way as this row's wall cuts were:
+`Rows([Pcurve { finding: Certify { half_edge: HalfEdgeKey(25v1), error: Escalated { check: Envelope, sample: 0, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 1.98e-15, hi: 1.19e-12 }) … } } } }])`
+(`14v3`, `hi 1.57e-12`, in the first row). The nightly at `df8b29aa7b`
+the day before did not red either row, so the cause merged in
+`df8b29aa7b..659e1a5898`. This was not bisected. Reproduced locally on
+`4de806883a`. Every other leg of the cap cut and of the cap cut toward a
+ruling builds at 1e-12 and reads `Embedded` (23 of 24), and all 24 do at
+the default ε and at 1e-6.
+
+Re-banded P2 → P1 (EMBEDCONE orchestrator, 2026-12-15): the escalation reds two nightly rows at 1e-12 on main, unpinned, and nothing else holds them.
