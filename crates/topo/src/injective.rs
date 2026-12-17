@@ -64012,11 +64012,14 @@ mod lens_reading_rows {
 
     /// [`horn_piece`]'s horn shared along its curve `O`, read by
     /// [`present_plane`] in the cell `u × v`, which holds `V` (shared too)
-    /// where `at_vertex`: its zero, or why it is not presented.
+    /// where `at_vertex`: its zero, or why it is not presented. `mirrored`
+    /// reflects it across `y = 0` with its loop turned, the face still
+    /// between the two and the tie's parting toward it.
     fn horn_on_its_curve(
         parting: f64,
         cell: ((f64, f64), (f64, f64)),
         at_vertex: bool,
+        mirrored: bool,
     ) -> Result<Zero, Option<Unpresented>> {
         use super::margin_rows::key;
         let vertices = if at_vertex { vec![key(11)] } else { Vec::new() };
@@ -64024,11 +64027,25 @@ mod lens_reading_rows {
             edges: vec![0, 1],
             vertices: vertices.clone(),
         }));
+        let flip = if mirrored { -1.0 } else { 1.0 };
+        let base = horn_piece([1, 2], flip, parting * flip);
+        let mut edges = base.boundary.edges.clone();
+        if mirrored {
+            for e in &mut edges {
+                e.uses[0].plus = !e.uses[0].plus;
+            }
+        }
+        let boundary: &'static Boundary = Box::leak(Box::new(Boundary {
+            edges,
+            ..base.boundary.clone()
+        }));
+        let (v0, v1) = cell.1;
         let piece = Piece {
             local,
+            boundary,
             u: cell.0,
-            v: cell.1,
-            ..horn_piece([1, 2], 1.0, parting)
+            v: if mirrored { (-v1, -v0) } else { (v0, v1) },
+            ..base
         };
         match present_plane(&piece, &[1], &vertices, band()) {
             Ok(Presentation::Of(q)) => Ok(q.zero),
@@ -64039,8 +64056,8 @@ mod lens_reading_rows {
 
     /// **A plane horn shared along its curve is read from its curve, the
     /// line's side from tier 3's tie** ([`horn_graph`]), in a cell holding
-    /// `V` and in one beside it holding both edges with `V` out of reach:
-    /// the curve alone is the zero. Tied away from the face, or with no
+    /// `V` and in one beside it holding both edges with `V` out of reach,
+    /// as built and mirrored: the curve alone is the zero. Tied away from the face, or with no
     /// tie kept, neither cell is read. Red if the line's side is read off
     /// anything but the tie, or a horn shared along its curve is not read.
     #[test]
@@ -64050,18 +64067,21 @@ mod lens_reading_rows {
             ("holding V", ((-0.01, 0.05), (-0.01, 0.01)), true),
             ("beside V", ((0.02, 0.03), (-0.001, 0.002)), false),
         ];
-        for (what, cell, at_vertex) in cells {
-            let read = horn_on_its_curve(1.0, cell, at_vertex);
+        for ((what, cell, at_vertex), mirrored) in
+            cells.into_iter().flat_map(|c| [(c, false), (c, true)])
+        {
+            let read = horn_on_its_curve(1.0, cell, at_vertex, mirrored);
             assert!(
                 matches!(&read, Ok(Zero::Curve(_, c))
                     if c.along.edges == [key(2)] && c.run.is_none()),
-                "{what}, tied toward the face: the curve alone is the zero: {read:?}"
+                "{what}, mirrored {mirrored}, tied toward the face: \
+                 the curve alone is the zero: {read:?}"
             );
             for (parting, why) in [(-1.0, "tied away"), (0.0, "no tie kept")] {
-                let read = horn_on_its_curve(parting, cell, at_vertex);
+                let read = horn_on_its_curve(parting, cell, at_vertex, mirrored);
                 assert!(
                     matches!(read, Err(Some(Unpresented::Local(_)))),
-                    "{what}, {why}: not read: {read:?}"
+                    "{what}, mirrored {mirrored}, {why}: not read: {read:?}"
                 );
             }
         }
