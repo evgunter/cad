@@ -19449,12 +19449,15 @@ fn opens_at_vertex(
     }
     let d = e - a;
     let chord = d.dot(d).sqrt();
-    (decide(
+    let within = match decide(
         SELF_INTERSECTION_DEPARTURE,
         Margin::levered(chord, lever),
         band,
-    ) == Ok(Sign::Zero))
-    .then_some(cq.edges[qo].0)
+    ) {
+        Ok(sign) => sign == Sign::Zero,
+        Err(read) => crate::validate::in_band(&read),
+    };
+    within.then_some(cq.edges[qo].0)
 }
 
 /// **A plane face's corner at a vertex its outer loop passes once**: the
