@@ -895,7 +895,7 @@ impl Facts {
                         .filter_map(|t| {
                             Some(Tie {
                                 edges: t.edges(),
-                                ends: t.from_start().map(End::leaving),
+                                ends: [End::Start; 2],
                                 ray: t.ray().map(Interval::from_certified),
                                 parting_dir: t.parting_dir().map(Interval::from_certified),
                                 arm: lever(t.arm())?,
