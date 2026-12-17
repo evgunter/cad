@@ -2858,4 +2858,151 @@ pub(crate) mod tests {
             "a poisoned margin escalates"
         );
     }
+
+    // ---- REVIEW PROBE (sectcone/review-9518-a): not for merge ----
+
+    /// The circle `x² + y² = r²`, `z = 0`, the state in metres.
+    struct ReviewCircle(f64);
+
+    impl LocalSystem<2, 3> for ReviewCircle {
+        fn residual(&self, x: &[f64; 3]) -> [f64; 2] {
+            [x[0] * x[0] + x[1] * x[1] - self.0 * self.0, x[2]]
+        }
+
+        fn jacobian(&self, x: &[f64; 3]) -> [[f64; 3]; 2] {
+            [[2.0 * x[0], 2.0 * x[1], 0.0], [0.0, 0.0, 1.0]]
+        }
+
+        fn rhs2(&self, _x: &[f64; 3], d1: &[f64; 3]) -> [f64; 2] {
+            [-2.0 * (d1[0] * d1[0] + d1[1] * d1[1]), 0.0]
+        }
+
+        fn rhs3(&self, _x: &[f64; 3], d1: &[f64; 3], d2: &[f64; 3]) -> [f64; 2] {
+            [-6.0 * (d1[0] * d2[0] + d1[1] * d2[1]), 0.0]
+        }
+
+        fn point(&self, x: &[f64; 3]) -> Point3<f64> {
+            Point3::from_array(*x)
+        }
+
+        fn coordinate_scale(&self, _x: &[f64; 3]) -> [f64; 3] {
+            [1.0; 3]
+        }
+
+        fn tangent_speed(&self, _x: &[f64; 3], d: &[f64; 3]) -> f64 {
+            Vec3::from_array(*d).norm()
+        }
+
+        fn carrier_jet(
+            &self,
+            _x: &[f64; 3],
+            d1: &[f64; 3],
+            d2: &[f64; 3],
+            d3: &[f64; 3],
+        ) -> [Vec3<f64>; 3] {
+            [*d1, *d2, *d3].map(Vec3::from_array)
+        }
+    }
+
+    impl TransversalityData<3> for ReviewCircle {
+        fn normals(&self, x: &[f64; 3]) -> NormalPair {
+            let n = (x[0] * x[0] + x[1] * x[1]).sqrt();
+            (Vec3::new(x[0] / n, x[1] / n, 0.0), Vec3::new(0.0, 0.0, 1.0))
+        }
+
+        fn max_curvature(&self, _x: &[f64; 3]) -> f64 {
+            1.0 / self.0
+        }
+    }
+
+    /// Marches `count` circles of radii across `[0.25, 0.75)` at the band
+    /// `(zero, 10·zero)` and returns a summary: how many closed in one
+    /// lap, how many closed otherwise, each refusal's count by its first
+    /// words, the largest last chord over the longest step, and the
+    /// worst lap defect.
+    fn review_circle_scan(zero: f64, count: usize) -> (usize, String) {
+        use std::collections::BTreeMap;
+        let band = Band::new(zero, 10.0 * zero).unwrap();
+        let mut one_lap = 0usize;
+        let mut bad_lap = Vec::new();
+        let mut refusals: BTreeMap<String, (usize, f64)> = BTreeMap::new();
+        let mut worst_chord = 0.0f64;
+        let mut worst_defect = 0.0f64;
+        let mut steps_seen = 0usize;
+        for i in 0..count {
+            let r = 0.25 + 0.5 * (i as f64) / (count as f64);
+            let sys = ReviewCircle(r);
+            let ctx = MarchContext {
+                max_steps: 1 << 20,
+                ..unit_ctx(band)
+            };
+            match super::march_both(&sys, [r, 0.0, 0.0], ctx, StepperMode::Realized, band) {
+                Ok(trace) => {
+                    let n = trace.states.len();
+                    steps_seen += n;
+                    let mut swept = 0.0f64;
+                    let mut monotone = true;
+                    for w in trace.states.windows(2) {
+                        let cross = w[0][0] * w[1][1] - w[0][1] * w[1][0];
+                        let dot = w[0][0] * w[1][0] + w[0][1] * w[1][1];
+                        let turn = cross.atan2(dot);
+                        monotone &= turn != 0.0 && (swept == 0.0 || (turn > 0.0) == (swept > 0.0));
+                        swept += turn;
+                    }
+                    let last = {
+                        let (a, b) = (trace.states[n - 2], trace.states[n - 1]);
+                        ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
+                    };
+                    worst_chord = worst_chord.max(last / trace.longest_step);
+                    let defect = (swept.abs() - std::f64::consts::TAU).abs();
+                    let closed = trace.end == super::SlabEnd::Closed
+                        && trace.states[n - 1] == trace.states[0];
+                    if closed && monotone && defect < 1.0e-6 {
+                        one_lap += 1;
+                        worst_defect = worst_defect.max(defect);
+                    } else {
+                        bad_lap.push(format!(
+                            "r={r:.9} end={:?} n={n} swept={swept:.9} monotone={monotone}",
+                            trace.end
+                        ));
+                    }
+                }
+                Err(e) => {
+                    let mut key = format!("{e:?}");
+                    key.truncate(70);
+                    let slot = refusals.entry(key).or_insert((0, r));
+                    slot.0 += 1;
+                }
+            }
+        }
+        let bad = bad_lap.len() + refusals.values().map(|v| v.0).sum::<usize>();
+        (
+            bad,
+            format!(
+                "zero={zero:e} circles={count} one_lap={one_lap} other_closed={} \
+                 worst_last_chord_over_longest_step={worst_chord:.6} worst_lap_defect={worst_defect:e} \
+                 mean_states={:.1} refusals={refusals:?} bad_laps(first 5)={:?}",
+                bad_lap.len(),
+                steps_seen as f64 / count as f64,
+                &bad_lap[..bad_lap.len().min(5)]
+            ),
+        )
+    }
+
+    /// Every circle closes in exactly one lap, whatever its radius.
+    #[test]
+    fn review_9518_every_circle_closes_in_one_lap() {
+        for zero in [1.0e-6, 1.0e-4] {
+            let (bad, summary) = review_circle_scan(zero, 20_000);
+            assert_eq!(bad, 0, "{summary}");
+        }
+    }
+
+    /// The same scan's summary, printed by failing: always red.
+    #[test]
+    fn review_9518_scan_report_always_red() {
+        let a = review_circle_scan(1.0e-6, 20_000).1;
+        let b = review_circle_scan(1.0e-4, 20_000).1;
+        panic!("REPORT\n{a}\n{b}");
+    }
 }

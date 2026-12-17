@@ -4634,6 +4634,30 @@ mod ending_tests {
         assert!(folded.is_nan(), "folded arm on a NURBS carrier: {folded:e}");
     }
 
+    /// REVIEW PROBE (sectcone/review-9518-a), not for merge: a poisoned
+    /// margin on each of the four march decisions ends in the kernel's
+    /// defect ending.
+    #[test]
+    fn review_9518_a_poisoned_march_decision_ends_in_the_defect() {
+        let poisoned = cause(MarginDiag::INVALID);
+        for decision in [
+            TraceDecision::StepProgress,
+            TraceDecision::ClosureTangent,
+            TraceDecision::BranchOpenEnd,
+            TraceDecision::ClosureReturn,
+        ] {
+            let e = SsiError::Escalated {
+                decision,
+                cause: poisoned,
+            };
+            assert_eq!(
+                e.ending(Reading::Build).as_str(),
+                KERNEL_DEFECT_ENDING,
+                "{decision:?}"
+            );
+        }
+    }
+
     /// The transversality decision's one lever, read at every door.
     const CROSS: &str = "Recourse: move the geometry so the surfaces cross at a clearer angle";
 
