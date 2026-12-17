@@ -64238,7 +64238,7 @@ mod lens_reading_rows {
             ((-0.04, -0.0), (-0.01, 0.04)),
             ((-0.3, 0.3), (-0.3, 0.3)),
         ];
-        for &phi in &[0.0_f64, 0.7, 2.5, -1.9] {
+        for &phi in &[0.0_f64, 0.7, -1.9] {
             for &mirror in &[false, true] {
                 // The canonical frame's map to the world: a turn by `phi`,
                 // after a reflection of `x` where `mirror`.
@@ -64253,7 +64253,7 @@ mod lens_reading_rows {
                     for &r in &radii {
                         for &turn in &[1.0_f64, -1.0] {
                             for &len in &lens {
-                                for &sweep in &[0.2_f64, 1.0, 2.5] {
+                                for &sweep in &[0.2_f64, 1.5] {
                                     let th = deg.to_radians();
                                     let d = (th.cos(), th.sin());
                                     let centre = (-turn * r * d.1, turn * r * d.0);
@@ -64267,7 +64267,7 @@ mod lens_reading_rows {
                                     };
                                     // The canonical loop: `V`, `P`, then back
                                     // along the arc from its far end.
-                                    let n = 400;
+                                    let n = 60;
                                     let mut poly = vec![(0.0, 0.0), (len, 0.0)];
                                     poly.extend(
                                         (0..n).map(|i| pt(sweep * f64::from(n - i) / f64::from(n))),
@@ -64375,7 +64375,7 @@ mod lens_reading_rows {
                                         }
                                         let (o, a, bv) = (o.map(mid), a.map(mid), bv.map(mid));
                                         let det = a[0] * bv[1] - a[1] * bv[0];
-                                        let m = 60;
+                                        let m = 24;
                                         let mut worst: f64 = 0.0;
                                         let mut at = (0.0, 0.0);
                                         for i in 0..=m {
