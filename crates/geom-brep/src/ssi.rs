@@ -2506,6 +2506,7 @@ fn fit_loop(points: &[Point3<f64>]) -> Result<geom::PeriodicNurbs3<f64>, SsiErro
 
 /// An ℝ³ branch's fitted carrier: a clamped cubic where the march left
 /// the domain, a periodic one where it closed.
+#[derive(Clone)]
 struct FittedR3 {
     /// The clamped net the certificate reads, the whole branch: an open
     /// branch's carrier, and a loop's base opening, taken once at the
@@ -2533,6 +2534,50 @@ impl FittedR3 {
 
     fn net(&self) -> &NurbsCurve3<f64> {
         &self.net
+    }
+
+    /// An open branch's carrier graded toward its node ends at `level`,
+    /// knots inserted ([`ends::node_grades`] over the fitted `points`'
+    /// chords): the same curve, its spans shrinking toward the node, so
+    /// each box of limb 3's chain there stands a share of its distance
+    /// from the node across. Any other branch as it is.
+    fn graded(
+        &self,
+        end: BranchEnd,
+        level: u32,
+        (points, deep): (&[Point3<f64>], f64),
+    ) -> Result<Self, SsiError> {
+        let (BranchEnd::Node { from, to }, None, Some(&[a0, a1]), Some(&[b0, b1])) = (
+            end,
+            &self.periodic,
+            points.first_chunk(),
+            points.last_chunk(),
+        ) else {
+            return Ok(self.clone());
+        };
+        let length: f64 = points.windows(2).map(|w| (w[1] - w[0]).norm()).sum();
+        let add = ends::node_grades(
+            (from, to),
+            level,
+            self.net.domain(),
+            (
+                [(a1 - a0).norm().max(deep), (b1 - b0).norm().max(deep)],
+                length,
+            ),
+        );
+        if add.is_empty() {
+            return Ok(self.clone());
+        }
+        let net = self
+            .net
+            .refine_knots(&add)
+            .map_err(|_| SsiError::UnsupportedCertificate {
+                what: "the node grading's knot insertion refused distinct interior knots",
+            })?;
+        Ok(Self {
+            net,
+            periodic: None,
+        })
     }
 
     fn carrier(self) -> Curve3<f64> {
@@ -4103,18 +4148,45 @@ fn finish_r3(
     let (carrier, cert) =
         refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
-            let carrier = FittedR3::of(&points, closed)?;
-            let cert = certify::certify_located(
-                carrier.net(),
-                certify::Lane::Spatial {
-                    pair: (a, b),
-                    slab: domain.slab(),
-                },
-                domain.extent,
-                band,
-                limbs,
-            )?;
-            Ok((carrier, cert))
+            let fitted = FittedR3::of(&points, closed)?;
+            let deep = ends::NODE_CUBE_GRADE_SHARE * certify::node_cube_half(band);
+            // A node end's carrier is graded toward the node as the chart
+            // lane's is (`ends::node_grades`), climbing while the tube's
+            // transversality enclosure straddles there, or its walk of a
+            // box's boundary resolves no count (a box too wide for its
+            // distance from the node, where the cone's gradient turns
+            // across it); every other refusal stands at once.
+            let mut level = 0;
+            loop {
+                let carrier = fitted.graded(trace.end, level, (&points, deep))?;
+                match certify::certify_located(
+                    carrier.net(),
+                    certify::Lane::Spatial {
+                        pair: (a, b),
+                        slab: domain.slab(),
+                    },
+                    domain.extent,
+                    band,
+                    limbs,
+                ) {
+                    Ok(cert) => return Ok((carrier, cert)),
+                    Err(certify::Located { error, .. })
+                        if (ends::grades_on(&error)
+                            || matches!(
+                                error,
+                                SsiError::TubeNotOneArc {
+                                    cause: certify::OneArcRefusal::Undecided(_),
+                                    ..
+                                }
+                            ))
+                            && matches!(trace.end, BranchEnd::Node { .. })
+                            && level + 1 < ends::NODE_GRADE_LEVELS =>
+                    {
+                        level += 1;
+                    }
+                    Err(refused) => return Err(refused),
+                }
+            }
         })?;
     let params = carrier.net().domain();
     let carrier = carrier.carrier();

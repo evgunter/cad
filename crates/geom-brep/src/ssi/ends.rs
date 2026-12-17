@@ -57,6 +57,14 @@ use super::{
 /// The most knots [`Ends::graded`] inserts toward one node end (D9).
 pub(crate) const NODE_GRADES: usize = 512;
 
+/// How deep into its node's cube an ℝ³ arc's grading reaches, as a
+/// share of the cube's half-width (D9;
+/// [`super::certify::node_cube_half`]): three spans of the coarsest
+/// grade past the cube's face, so the control hull of every span the
+/// cube does not absorb reads graded spans only, not the long span the
+/// fit leaves at the node.
+pub(crate) const NODE_CUBE_GRADE_SHARE: f64 = 1.0 / 4.0;
+
 /// The most samples [`Ends::enter`] settles inside a node's box, each
 /// half the last one's distance from the node (D9): from a box a
 /// sixteenth of a unit chart wide, past `√(εR)` at ε = 1e-12.
@@ -801,38 +809,17 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             return Ok(triple);
         };
         let (carrier, pa, pb) = triple;
-        let (t0, t1) = carrier.domain();
         let chord = |a: &[f64; N], b: &[f64; N]| libm::hypot(b[0] - a[0], b[1] - a[1]);
         let length: f64 = states.windows(2).map(|w| chord(&w[0], &w[1])).sum();
-        let ratio_at = |level: u32| 1.0 - 1.0 / (3.0 * f64::from(1_u32 << level.min(16)));
-        let (coarse, fine) = (ratio_at(level), ratio_at(level + NODE_GRADE_FINE));
-        let mut add: Vec<f64> = Vec::new();
-        for (tip, t_end, sense, last) in [
-            (from, t0, 1.0, chord(&a0, &a1)),
-            (to, t1, -1.0, chord(&b0, &b1)),
-        ] {
-            if !matches!(tip, BranchTip::Node(_)) || !(last > 0.0 && length > last) {
-                continue;
-            }
-            // Spans shrink by `ratio` toward the end until their share of
-            // the domain is the last chord's, from the sample nearest the
-            // node to the node, of the arc's.
-            let floor = last / length;
-            let near = NODE_FINE_CHORDS * floor;
-            let mut share = coarse;
-            for _ in 0..NODE_GRADES {
-                if share <= floor {
-                    break;
-                }
-                add.push(t_end + sense * (t1 - t0) * share);
-                share *= if share > near { coarse } else { fine };
-            }
-        }
+        let add = node_grades(
+            (from, to),
+            level,
+            carrier.domain(),
+            ([chord(&a0, &a1), chord(&b0, &b1)], length),
+        );
         if add.is_empty() {
             return Ok((carrier, pa, pb));
         }
-        add.sort_by(f64::total_cmp);
-        add.dedup();
         // Distinct values strictly inside the domain, each raising a
         // knot's multiplicity by one at most, on unit weights: the
         // insertion has no refusal to give, and one that came would be a
@@ -969,11 +956,52 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     }
 }
 
+/// **The knots that grade a carrier toward its node ends**, at grade
+/// `level` ([`Ends::graded`]'s rule, on any lane): at `t_n ± L·rᵏ` from
+/// each node end `t_n` of the domain `(t0, t1)`, `L` its length and
+/// `r = 1 − 1/(3·2^level)`, [`NODE_GRADE_FINE`] grades finer within
+/// [`NODE_FINE_CHORDS`] of the last chord of the node, until the span at
+/// the end is no longer against the domain than that chord, of the
+/// states' two end chords `last`, is against the arc's `length`. Sorted,
+/// distinct, strictly inside the domain; empty with no node end.
+pub(crate) fn node_grades(
+    (from, to): (BranchTip, BranchTip),
+    level: u32,
+    (t0, t1): (f64, f64),
+    (last, length): ([f64; 2], f64),
+) -> Vec<f64> {
+    let ratio_at = |level: u32| 1.0 - 1.0 / (3.0 * f64::from(1_u32 << level.min(16)));
+    let (coarse, fine) = (ratio_at(level), ratio_at(level + NODE_GRADE_FINE));
+    let mut add: Vec<f64> = Vec::new();
+    for (tip, t_end, sense, last) in [(from, t0, 1.0, last[0]), (to, t1, -1.0, last[1])] {
+        if !matches!(tip, BranchTip::Node(_)) || !(last > 0.0 && length > last) {
+            continue;
+        }
+        // Spans shrink by `ratio` toward the end until their share of
+        // the domain is the last chord's, from the sample nearest the
+        // node to the node, of the arc's.
+        let floor = last / length;
+        let near = NODE_FINE_CHORDS * floor;
+        let mut share = coarse;
+        for _ in 0..NODE_GRADES {
+            if share <= floor {
+                break;
+            }
+            add.push(t_end + sense * (t1 - t0) * share);
+            share *= if share > near { coarse } else { fine };
+        }
+    }
+    add.sort_by(f64::total_cmp);
+    add.dedup();
+    add.retain(|&t| t0 < t && t < t1);
+    add
+}
+
 /// **Whether a node end's grading climbs on `error`**
 /// ([`Ends::finish`]): the tube's transversality enclosure decided a
 /// sliver or left undecided across the band. Every other refusal, an
 /// in-band clearance's escalation among them, stands at once.
-fn grades_on(error: &SsiError) -> bool {
+pub(crate) fn grades_on(error: &SsiError) -> bool {
     matches!(error, SsiError::TubeStraddles { .. }) || error.tube_enclosure_undecided()
 }
 

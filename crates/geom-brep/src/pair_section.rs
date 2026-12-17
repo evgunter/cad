@@ -994,9 +994,9 @@ pub enum NoCarrier {
     /// A cone's apex touches the other surface, the cone's form definite
     /// on its tangent plane there: an isolated point of the section.
     ApexTouch,
-    /// An arc of a cone pair's section ends at a node, the cone's apex on
-    /// the partner or a crossing tangency, and the ℝ³ march ends no branch
-    /// at a node.
+    /// An arc of a cone pair's section ends at a crossing tangency, a
+    /// node the ℝ³ march ends no branch at: limb 3 has no reading of its
+    /// box. The apex's node is the march's (C2's node end).
     ConeNode,
 }
 
@@ -1038,8 +1038,8 @@ impl NoCarrier {
                  section, and no carrier is minted for it"
             }
             Self::ConeNode => {
-                "an arc of a cone pair's section ends at a node, the cone's apex on the other \
-                 surface or a crossing tangency, and the ℝ³ march ends no branch at a node"
+                "an arc of a cone pair's section ends at a crossing tangency, a node the ℝ³ \
+                 march ends no branch at"
             }
         }
     }

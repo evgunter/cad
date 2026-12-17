@@ -1942,11 +1942,11 @@ impl NodeCubes {
     }
 
     /// **A link's pad at the rung `radius`**: the rung, or less near a
-    /// node end. At most [`NODE_PAD_SHARE`] of the hull's distance from
-    /// the node ([`NODE_PAD_SHARE_NEAR`] within [`NODE_PAD_REACH`] of the
-    /// cube's half-widths), so the tube narrows box by box toward the
-    /// node, in proportion to its distance from it, as the chart chain's
-    /// does ([`chart_tube`]).
+    /// node end. At most [`NODE_PAD_SHARE_R3`] of [`NODE_PAD_SHARE`] of
+    /// the hull's distance from the node (of [`NODE_PAD_SHARE_NEAR`]
+    /// within [`NODE_PAD_REACH`] of the cube's half-widths), so the tube
+    /// narrows box by box toward the node, in proportion to its distance
+    /// from it, as the chart chain's does ([`chart_tube`]).
     fn pad(&self, raw: Box3, radius: f64) -> f64 {
         let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
         let gap = |side: Interval, c: f64| (side.lo() - c).max(c - side.hi()).max(0.0);
@@ -1962,13 +1962,18 @@ impl NodeCubes {
                 } else {
                     NODE_PAD_SHARE
                 };
-                share * length(g)
+                NODE_PAD_SHARE_R3 * share * length(g)
             })
             .fold(radius, f64::min)
     }
 
     /// The cover of the ordinary `links`, between the node ends' cubes
-    /// where `first` has them, each link's box padded by its pad.
+    /// where `first` has them, each link's box padded by its pad. A
+    /// node's cube absorbs the ordinary links next to it whose padded
+    /// box it holds: the carrier there runs inside the cube, which the
+    /// node's claim reads whole, and so does the solution set the box
+    /// would have counted; the cube's link then spans theirs too. At
+    /// least one ordinary link stays, so the chain reads an arc.
     fn close<T: Real>(
         &self,
         first: &[Link<T>],
@@ -1987,11 +1992,22 @@ impl NodeCubes {
                 ..*link?
             })
         };
-        if let Some(start) = node(0, first.first()) {
+        if let Some(mut start) = node(0, first.first()) {
+            while padded.len() > 1 && padded[0].contained_in(start.raw) {
+                start.span.1 = links[0].span.1;
+                links.remove(0);
+                padded.remove(0);
+            }
             links.insert(0, start);
             padded.insert(0, start.raw);
         }
-        if let Some(end) = node(1, first.last()) {
+        if let Some(mut end) = node(1, first.last()) {
+            let ordinary = |links: &[Link<T>]| links.len() - usize::from(self.at[0].is_some());
+            while ordinary(&links) > 1 && padded.last().is_some_and(|b| b.contained_in(end.raw)) {
+                end.span.0 = links.last().map_or(end.span.0, |l| l.span.0);
+                links.pop();
+                padded.pop();
+            }
             links.push(end);
             padded.push(end.raw);
         }
@@ -2183,6 +2199,16 @@ pub(crate) const NODE_PAD_SHARE: f64 = 1.0 / 4.0;
 /// inside one sector between its rays (C5), which half the share past
 /// it does not leave room for.
 pub(crate) const NODE_PAD_SHARE_NEAR: f64 = 1.0 / 8.0;
+
+/// The share of the chart chain's pad near a node ([`NODE_PAD_SHARE`],
+/// [`NODE_PAD_SHARE_NEAR`]) an ℝ³ chain's box takes there (D9): its walk
+/// of the box's six faces ([`super::one_arc::face_roots`]) reads each
+/// face by Krawczyk on the pair's gradients, and a cone's turns across
+/// a box in proportion to the box's width over its distance from the
+/// apex; at the chart's share the walk of the box beside the node's
+/// cube resolved no count at any grade, and at a quarter of it, a box
+/// about a sixteenth of its distance across, it does.
+pub(crate) const NODE_PAD_SHARE_R3: f64 = 1.0 / 4.0;
 
 /// How many of its box's half-widths from a node the pad narrows at
 /// [`NODE_PAD_SHARE_NEAR`] (D9); past it, at [`NODE_PAD_SHARE`], so the
@@ -3504,28 +3530,32 @@ fn node_ends<T: CertifiedBounds>(
     })
 }
 
+/// The half-width of an ℝ³ node's cube about a cone's apex at `band`
+/// (C2's node end, D9): [`NODE_BOX_REACH`] settle reaches, the march's
+/// samples settling toward the node until their distance from it falls
+/// to [`NODE_SETTLE_FLOOR`] escalations (`super::march::NodeExit`, the
+/// ℝ³ residuals being metric). A fixed width, not the end link's reach:
+/// a cube that shrank with its end span would leave the spans graded
+/// toward it to read hulls reaching back into the long span it absorbed.
+///
+/// [`NODE_SETTLE_FLOOR`]: super::ends::NODE_SETTLE_FLOOR
+pub(crate) fn node_cube_half(band: Band) -> f64 {
+    NODE_BOX_REACH * super::ends::NODE_SETTLE_FLOOR * band.escalate()
+}
+
 /// **Which ends of an ℝ³ chain are nodes at a cone's apex** (C2's node
 /// end), with each one's cube ([`SsiTube::Spatial`]'s `nodes`): an end is
 /// a node where it stands within [`NODE_END_SEED`] escalations of a cone
-/// operand's apex, and the cube of [`NODE_BOX_REACH`] times the end
-/// link's reach from the end, about the end, holds the apex and is the
-/// apex's: no other point of it is a tangency of the pair
-/// ([`apex_alone`], which also reads the apex a node, not a touch). The
-/// apex is the node's closed form: the cone's gradient has no value
-/// there, so no Krawczyk zero of `∇φ` can stand for it.
-///
-/// The reach is at most [`NODE_BOX_REACH`] of the ℝ³ settle reach,
-/// [`NODE_SETTLE_FLOOR`] escalations: the march's samples settle toward
-/// the node until their distance from it falls to that many times its
-/// tolerance (`super::march::NodeExit`), the ℝ³ residuals being metric,
-/// so the end span, its control hull and the link of its first cover lie
-/// within that reach, and the cube is never wider than
-/// [`NODE_BOX_REACH`]² settle reaches. A trace reads it so, and so does
-/// every reader of its tube: nothing of it is stored but the
-/// half-widths. Every other end is read as an arc's.
+/// operand's apex, and the cube of [`node_cube_half`] about the end holds
+/// the end link's hull and the apex, and is the apex's: no other point of
+/// it is a tangency of the pair ([`apex_alone`], which also reads the
+/// apex a node, not a touch). The apex is the node's closed form: the
+/// cone's gradient has no value there, so no Krawczyk zero of `∇φ` can
+/// stand for it. A trace reads it so, and so does every reader of its
+/// tube: nothing of it is stored but the half-widths. Every other end is
+/// read as an arc's.
 ///
 /// [`NODE_END_SEED`]: super::node::NODE_END_SEED
-/// [`NODE_SETTLE_FLOOR`]: super::ends::NODE_SETTLE_FLOOR
 /// [`apex_alone`]: super::enclose::apex_alone
 fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
@@ -3533,7 +3563,7 @@ fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
 ) -> CubeHalves {
     let seed = super::node::NODE_END_SEED * band.escalate();
-    let cap = NODE_BOX_REACH * super::ends::NODE_SETTLE_FLOOR * band.escalate();
+    let half = node_cube_half(band);
     let (Some(first), Some(last)) = (base.links.first(), base.links.last()) else {
         return [None, None];
     };
@@ -3559,11 +3589,10 @@ fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
         .into_iter()
         .map(|(i, c)| far(i, c))
         .fold(0.0_f64, f64::max);
-        if !(reach > 0.0 && reach <= cap) {
+        let cube = end.pad(half);
+        if !(reach > 0.0 && link.raw.contained_in(cube)) {
             return None;
         }
-        let half = NODE_BOX_REACH * reach;
-        let cube = end.pad(half);
         let noded = [(s1, s2), (s2, s1)].into_iter().any(|(cone, partner)| {
             let Surface::Cone { frame, .. } = cone else {
                 return false;

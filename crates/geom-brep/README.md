@@ -1363,8 +1363,17 @@ components are the general rung's, marched in ℝ³ from the count's
 witnesses (`ssi::cone_ruled_ssi`), the branches ending at the region
 or, for a sphere, closing in its ball. A crossing tangency is a node,
 its arcs one node-joined set; the apex on the partner is another. The
-ℝ³ march ends no branch at a node, so an arc ending at one is
-classified and not carried.
+ℝ³ march ends a branch at the apex's node (C2's node end): it ends on
+entering the apex's cube, its samples settled toward the apex until
+their distance from it falls to a fixed multiple of the band, the last
+the apex; its chain's last box is the cube, twice the end span's
+reach, whose claim is the apex's closed form, the only point of the
+cube where the two surfaces are tangent (the partner's gradient `g`
+there keeps `(â·g)² − sin²α|g|²` negative, which at the apex is the
+cone's form indefinite on the partner's tangent plane); and the carry
+names each end's ray as the chart lane does. It ends no branch at a
+crossing tangency, so an arc ending at one is classified and not
+carried.
 A cone off a torus's axis (`ConeTorusPose`) reads its apex
 against the torus before its gap, the apex's residual there a
 closed-form margin whose Zero is a node or a touch by the cone's form

@@ -3121,13 +3121,28 @@ pub(crate) fn coverage(
                 .all(|sign| {
                     // Each root by the form whose divisor stands off zero:
                     // `(−B + σ√D)/A`, or `C/(−B − σ√D)` where `A` reaches
-                    // zero (a ruling along an asymptotic direction). Where
+                    // zero (a ruling along an asymptotic direction), and
+                    // by both where both do, the root in each, so in
+                    // their meet: the first form cancels where the root
+                    // nears the ruling's base, a cone's apex on its
+                    // partner, which the second reads without. Where
                     // neither does, the root stands at least
                     // `|−B + σ√D|/|A|` along the ruling, and is clear where
                     // that puts it past the ball.
                     let root = disc.sqrt().scale(sign);
                     let (wide, narrow) = (qb.neg().plus(root), qb.neg().plus(root.neg()));
-                    let t = if apart(big_a) {
+                    let t = if apart(big_a) && apart(narrow) {
+                        let (one, other) = (hull(wide.quotient(big_a)), hull(qc.quotient(narrow)));
+                        let (lo, hi) = (one.lo().max(other.lo()), one.hi().min(other.hi()));
+                        if lo <= hi {
+                            Iv {
+                                lo: Interval::from_bounds(lo, lo),
+                                hi: Interval::from_bounds(hi, hi),
+                            }
+                        } else {
+                            wide.quotient(big_a)
+                        }
+                    } else if apart(big_a) {
                         wide.quotient(big_a)
                     } else if apart(narrow) {
                         qc.quotient(narrow)
