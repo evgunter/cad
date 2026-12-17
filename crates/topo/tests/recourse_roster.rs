@@ -1144,6 +1144,10 @@ const INDIRECT: &[(&str, &str)] = &[
         "revolved_notch_bodies/rows.rs: a_proved_crossing_outranks_a_refusal_the_asks_hold: ",
         SAME_NAMED_SINE,
     ),
+    (
+        "revolved_notch_bodies/rows.rs: a_refusal_the_asks_hold_is_never_lifted_by_the_walk: ",
+        SAME_NAMED_SINE,
+    ),
     ("revolved_notch_bodies/rows.rs: clear: ", SAME_NAMED_SINE),
     (
         "revolved_notch_bodies/rows.rs: every_pose: ",
