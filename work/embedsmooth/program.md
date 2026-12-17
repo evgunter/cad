@@ -2,7 +2,7 @@
 id: embedsmooth
 kind: program
 title: EMBEDSMOOTH — faces the embedding question meets with no crease to read: tangent seams, fillet bands, and free-form (spline) faces
-status: ready
+status: active
 opened: 2026-11-30
 group: api/assembly
 prefix: embedsmooth/

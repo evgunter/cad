@@ -433,3 +433,15 @@ The three span rows wait on it: the two P1s and the tangency-certificate gap bot
 Every P1 in EMBEDSMOOTH is either parked on `[ev]` PR 9374 or waiting on EMBED's 8634 (the second-order arm, P2). The rest is P2 to P4. Per the sitting rule the track is handed back `ready`. The orchestrator stays subscribed to 9374 for Ev's answer, and once Ev rules it dispatches the reader: the shared-row method first, then the refusal with its census.
 - 2026-12-15 — (PICKUP orchestrator) PR 9132 (`embedsmooth/native-iso`) turned `sweep`'s two spline-capped-box rows in `shell_general_door.rs` red, bisected on hosted probes: the moved cap's edges are the fit's isos now, so tier 3 admits the moved box and the sealed shell builds. A gain; PICKUP restated both rows to their closed forms under `main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f`. Nothing is owed here.
 - 2026-12-15 — (PICKUP orchestrator) PR 8893 (`embedsmooth/spline-pole`) turned GREEN's `main-red-a-pinned-corners-wall-at-interval-refuses-on-the-departure-arm-not-at-its-collapsed-chart` red, bisected on hosted probes: at `Interval` the pinned corner's two-face pair at the pole now refuses `Uncertified … Departure` before the self-pair's `CollapsedChart`. Whether that is a kernel limit or a defect of the new spline arm is written on the row; by the merging rule it is this program's.
+
+## 2026-12-17 — Ev answers PR 9374 (1 and 3 yes); the reader is dispatched
+
+Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos? 3. yes, of course".
+- **Questions 1 and 3 are decided.** The track is taken back up.
+- **Question 2 stays open** until a demo census answers Ev's question (lane demo-span-census, measurement only, nothing pushed).
+- **Dispatched the reader** (lane contact-reader, branch `embedsmooth/contact-reader`, stacked on `embedsmooth/span-reader`). It covers:
+  - the three methods: the analytic closed form, the shared-row determinant, and the adaptive turn bound for creases;
+  - routing every consumer to them.
+
+  The refusal is not built until Ev answers question 2.
+- **Review tier: dual.** The reader replaces every reading of the contact class, so its impact is broad and hard to reverse.
