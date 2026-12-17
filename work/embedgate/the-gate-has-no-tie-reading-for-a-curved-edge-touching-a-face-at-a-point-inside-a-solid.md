@@ -2,11 +2,12 @@
 id: the-gate-has-no-tie-reading-for-a-curved-edge-touching-a-face-at-a-point-inside-a-solid
 kind: issue
 title: The at-rest gate has no tie reading for a curved edge of one solid touching one of its faces at a point, and refuses SelfContactUnread (EdgeFaceOffPlanes)
-status: open
+status: parked
 opened: 2026-12-15
 priority: P2
 cost: M
 refs: [the-gate-has-no-tie-reading-for-two-edges-crossing-inside-a-solid, the-gate-has-no-tie-reading-for-two-faces-against-each-other-inside-a-solid, the-gate-has-no-tie-reading-for-a-vertex-on-a-curved-or-tied-edge-inside-a-solid]
+blocked_on: [the-question-cuts-no-circle-rim-on-a-curved-face-at-a-tied-point]
 ---
 
 ## Finding
@@ -20,6 +21,10 @@ An edge–face record of a curved edge that touches a face of its own solid at o
 The bridge swallows the top cap's point. The bottom cap's point, (0, 2, 0.25), is the touch line's other end. When this was dumped (before the crossing unit), the gate's unread kinds there were `[EdgeCrossing, EdgeFaceOffPlanes, FaceFace]`. With the crossing unit and HELDRECORDS' carry, the point meeting's kind is `EdgePointOffPlanes`. The gate reports one finding per solid (`validate::tie_refusals`), the point meeting's, so the other two are hidden.
 
 The shape is a circle on a cylinder, touching a plane at a point inside the circle, with no vertex there. It is the edge–face analogue of the crossing row's point meeting: named, if at all, by the record and a door's decision.
+
+## Parked
+
+It waits on the circle widening (`blocked_on`), and on HELDRECORDS' edge–face arm for the carry's door decision (the gap is under the Spec's *What the carry gives today*; the HELDRECORDS orchestrator files it, and its row joins `blocked_on` once it exists). Orchestrator ruling, 2026-12-17.
 
 ## Spec
 
