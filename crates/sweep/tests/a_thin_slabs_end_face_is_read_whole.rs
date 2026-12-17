@@ -40,19 +40,39 @@ const SLABS: [(f64, f64); 5] = [
     (1.5, 1.1),
 ];
 
+/// A refusal as a word: its kind and the faces it names, read off its
+/// debug form, so a refusal at the extrude door (where the door's finish
+/// asks the embedding question) and one the question gives words alike.
+fn refusal_word(debug: &str) -> String {
+    let kind = [
+        "BracketBudget",
+        "BandGap",
+        "Pairs",
+        "Depth",
+        "Uncertified",
+        "Crosses",
+        "extrusion_obliquity",
+    ]
+    .into_iter()
+    .find(|k| debug.contains(k))
+    .unwrap_or("another refusal");
+    let face = |at: &str| {
+        debug.split_once(at).and_then(|(_, rest)| {
+            rest.split_once(')')
+                .map(|(key, _)| key.trim_start_matches("FaceKey(").to_owned())
+        })
+    };
+    match (face("a: FaceKey("), face("b: FaceKey(")) {
+        (Some(a), Some(b)) => format!("{kind} {a}/{b}"),
+        _ => kind.to_owned(),
+    }
+}
+
 /// A verdict as a word.
-fn word(verdict: Embedding) -> String {
+fn word(verdict: &Embedding) -> String {
     match verdict {
         Embedding::Embedded => "Embedded".to_owned(),
-        Embedding::Refused(EngineRefusal::Budget { stop, a, b }) => {
-            let stop = match stop {
-                CellBudget::Depth { .. } => "Depth",
-                CellBudget::Pairs { .. } => "Pairs",
-                _ => "Budget",
-            };
-            format!("{stop} {a:?}/{b:?}")
-        }
-        other => format!("{other:?}"),
+        other => refusal_word(&format!("{other:?}")),
     }
 }
 
@@ -67,9 +87,12 @@ macro_rules! verdicts {
             max_cell_pairs: MAX_CELL_PAIRS,
         };
         let c = $c;
-        let ask = |body: &AtRestBody<$t>| {
-            let faces = body.faces().map(|(k, _)| k).collect();
-            word(embedded(&body.geometric(), faces, band, budgets).verdict)
+        let ask = |body: Result<AtRestBody<$t>, String>| match body {
+            Ok(body) => {
+                let faces = body.faces().map(|(k, _)| k).collect();
+                word(&embedded(&body.geometric(), faces, band, budgets).verdict)
+            }
+            Err(door) => door,
         };
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(c(x), c(y), c(z));
         let p3 = |x: f64, y: f64, z: f64| Point3::new(c(x), c(y), c(z));
@@ -92,7 +115,7 @@ macro_rules! verdicts {
             ),
         ];
         let (eps, k) = (tol.eps(), tol.k());
-        let slab = |(f, h): (f64, f64), frame: RigidMotion<$t>| -> AtRestBody<$t> {
+        let slab = |(f, h): (f64, f64), frame: RigidMotion<$t>| -> Result<AtRestBody<$t>, String> {
             let w = f * k * eps;
             let profile = Profile::new(
                 SketchPlane::from_frame(frame),
@@ -107,24 +130,29 @@ macro_rules! verdicts {
             .expect("the rectangle validates");
             let along = frame.transform_vec(v3(eps, 0.0, h * k * eps));
             let built = extrude(&profile, Extrusion::Vector(along), tol)
-                .unwrap_or_else(|e| panic!("({f}, {h}): the rectangle extrudes, refused: {e:?}"));
-            topo::test_support::finished("the slab", built.body, tol)
+                .map_err(|e| format!("at the door: {}", refusal_word(&format!("{e:?}"))))?;
+            Ok(topo::test_support::finished("the slab", built.body, tol))
         };
         let mut out = Vec::new();
         for fh in SLABS {
             for (how, frame) in placements {
-                let body = slab(fh, frame);
-                out.push(format!("{fh:?} {how}, at {}: {}", $scalar, ask(&body)));
+                out.push(format!(
+                    "{fh:?} {how}, at {}: {}",
+                    $scalar,
+                    ask(slab(fh, frame))
+                ));
             }
             let reflection =
                 Reflection::across(p3(0.1, -0.2, 0.3), v3(1.0, 2.0, 3.0), tol).expect("a mirror");
-            let mirrored = slab(fh, RigidMotion::identity())
-                .mirrored(&reflection, tol)
-                .expect("a mirror keeps it finished");
+            let mirrored = slab(fh, RigidMotion::identity()).map(|built| {
+                built
+                    .mirrored(&reflection, tol)
+                    .expect("a mirror keeps it finished")
+            });
             out.push(format!(
                 "{fh:?} mirrored across a generic plane, at {}: {}",
                 $scalar,
-                ask(&mirrored)
+                ask(mirrored)
             ));
         }
         out
@@ -145,6 +173,9 @@ fn a_thin_slabs_end_faces_are_read_whole_in_every_pose() {
         "Interval",
         |x: f64| Interval::from_f64(x)
     ));
-    let moved: Vec<&String> = got.iter().filter(|v| !v.ends_with(": Embedded")).collect();
-    assert!(moved.is_empty(), "every slab is embedded: {moved:#?}");
+    let want: Vec<String> = got
+        .iter()
+        .map(|row| format!("{}: Embedded", row.rsplit_once(": ").map_or("", |(r, _)| r)))
+        .collect();
+    assert_eq!(got, want, "each slab's verdict");
 }
