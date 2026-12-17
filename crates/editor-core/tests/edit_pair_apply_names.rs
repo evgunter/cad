@@ -41,7 +41,7 @@ use std::collections::BTreeSet;
 
 use editor_core::{
     CancelToken, CapEnd, DocEdit, DocumentId, EditError, EvalOptions, Evaluation, HitTestError,
-    NameLookupError, Node, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, apply_with_names, evaluate,
+    NameLookupError, Node, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, resolve::apply_with_names, evaluate,
 };
 use editor_core::{Mispaired, NodeStanding};
 use fixture::{ename, insert, len, on_frame};
@@ -697,7 +697,7 @@ fn a_raw_target_is_a_claim_in_every_half() {
     // The raw path: the SQUARE's mesh, indexed by hand, declared to be
     // of the triangle's document under the square's node id.
     let forged_index =
-        editor_core::MeshPick::build(pick.mesh()).expect("the square's mesh indexes");
+        editor_core::resolve::MeshPick::build(pick.mesh()).expect("the square's mesh indexes");
     let forged = editor_core::PickTarget::new(&t.ev_triangle, t.node, 0, &forged_index);
     let hit = editor_core::pick_face(&t.ev_triangle, &[forged], &down())
         .expect("a raw target's declaration is taken at its word");

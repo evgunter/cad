@@ -652,7 +652,7 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
     }
     let runs = extrude::loop_runs(profile, false, band)
         .map_err(|source| PathSweepError::Section { source })?;
-    if let Some(loop_index) = runs.iter().position(|r| profile::is_full_turn(&r.segs)) {
+    if let Some(loop_index) = runs.iter().position(|r| profile::validate::is_full_turn(&r.segs)) {
         return Err(PathSweepError::FullTurnLoop { loop_index });
     }
     let slabs = slabs_of(profile, legs, band, tol)?;

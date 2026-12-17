@@ -8,7 +8,7 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use editor_core::{
-    CancelToken, DocEdit, EntityKind, Entry, EvalOptions, LoopProgram, Node, NodeErrorKind,
+    CancelToken, DocEdit, EntityKind, names::Entry, EvalOptions, LoopProgram, Node, NodeErrorKind,
     ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName, apply, evaluate,
 };
 use geom_core::Tol;

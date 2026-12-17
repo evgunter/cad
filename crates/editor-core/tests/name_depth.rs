@@ -15,9 +15,9 @@
 use crate::fixture;
 
 use editor_core::{
-    CapEnd, DocEdit, EntityKind, EvalOptions, MetaValue, Node, PersistError, ProfileDoc,
+    CapEnd, DocEdit, EntityKind, EvalOptions, meta::MetaValue, Node, PersistError, ProfileDoc,
     RecipeNodeId, RoleSeg, StableName, VarId, all_faces, canonical_bytes, content_pin, load,
-    remap_name, save,
+    refactor::remap_name, save,
 };
 use fixture::{in_member, insert, len, on_frame, run, square};
 use geom_core::Tol;

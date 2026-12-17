@@ -1,6 +1,6 @@
 //! **At `f64` the op's value is the pre-pass's validated form — the
 //! same value a validation from scratch mints.** The
-//! `f64` lane is the profile's first pass (`editor_core::ProfileLane`),
+//! `f64` lane is the profile's first pass (`editor_core::eval::ProfileLane`),
 //! so it runs no second one. For every Profile node of every corpus
 //! document, the node's `f64` value equals what the program replayed at
 //! `f64` and validated on the profile's own xy produces: the same

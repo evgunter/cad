@@ -10,7 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use editor_core::{
-    EntityKey, Entry, EvalOptions, Evaluation, LoopProgram, NameTable, Node, ProfileDoc,
+    names::EntityKey, names::Entry, EvalOptions, Evaluation, LoopProgram, NameTable, Node, ProfileDoc,
     ProfileProgram, RecipeNodeId, RoleSeg, StableName,
 };
 

@@ -56,7 +56,7 @@ pub mod value_channel;
 
 use editor_core::AuthoredNode;
 use editor_core::{
-    CancelToken, CapEnd, Dimension, DocEdit, EntityKey, EntityKind, Entry, EvalOptions, Evaluation,
+    CancelToken, CapEnd, Dimension, DocEdit, names::EntityKey, EntityKind, names::Entry, EvalOptions, Evaluation,
     Formula, FreeVar, LoopProgram, NameTable, Node, ProfileDoc, ProfileEdgeRef, ProfilePieces,
     ProfileProgram, ProfileVertexRef, RecipeNodeId, RoleSeg, SitedRef, SolvedPoses, StableName,
     VarId, VarName, evaluate, solve_document,
@@ -3469,7 +3469,7 @@ pub fn resolve_at_mint<T: topo::AtRestPolicy + geom_core::Decide>(
     editor_core::resolve(ctx, at_mint(ctx, name), name).expect("the mint's read holds a body")
 }
 
-/// [`editor_core::resolve_with_prior`] in the read `name` was minted in
+/// [`editor_core::resolve::resolve_with_prior`] in the read `name` was minted in
 /// ([`at_mint`], in the new document); [`resolve_at_mint`]'s stranded
 /// case alike.
 ///
@@ -3487,7 +3487,7 @@ pub fn resolve_with_prior_at_mint<
     if let Some(gone) = editor_core::stranded_at(new.doc, name.node, name) {
         return gone.expect("a name minted at a gone node is NodeGone");
     }
-    editor_core::resolve_with_prior(new, prior, at_mint(new, name), name)
+    editor_core::resolve::resolve_with_prior(new, prior, at_mint(new, name), name)
         .expect("the mint's read holds a body")
 }
 
@@ -3530,7 +3530,7 @@ pub fn painted_in(doc: &ProfileDoc, name: &StableName) -> editor_core::VarId {
 pub fn painted<'a>(
     doc: &'a ProfileDoc,
     name: &StableName,
-) -> Option<&'a editor_core::AppearanceRecord> {
+) -> Option<&'a editor_core::appearance::AppearanceRecord> {
     let read = painted_in(doc, name);
     let record = doc.appearance_of(read, name);
     assert!(
@@ -4020,7 +4020,7 @@ fn merged_sets(name: &StableName) -> Vec<&[StableName]> {
 /// vocabulary must be classified here before the suite compiles, so a
 /// new name-carrying segment cannot hide a merged face from the walk.
 fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
-    use editor_core::{Qualifier, Sense};
+    use editor_core::{names::Qualifier, Sense};
     fn sensed(sense: &Sense) -> Vec<&StableName> {
         match sense {
             Sense::Through { entering } => entering.iter().map(AsRef::as_ref).collect(),

@@ -270,7 +270,7 @@ impl ProductError {
     /// **The refusal as the frame holding the gathered document says
     /// it**: each node as `doc` holds it now ([`crate::Doc::spoken`]).
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 
@@ -690,7 +690,7 @@ pub fn gathers_on_this_thread() -> u64 {
 /// failed, was poisoned, or is absent from this evaluation; a slot
 /// that reads nothing ([`ProductError::EmptyProduct`]) or a body that
 /// is gone ([`ProductError::StrandedProduct`]); the kernel's graft and at-rest validity refusals.
-pub fn product<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+pub fn product<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     tol: Tol,
@@ -902,7 +902,7 @@ pub struct SolidOrigin {
 /// Every arm of [`ProductError`], including
 /// [`ProductError::EvaluationOfAnotherDocument`] when `evaluation` is
 /// not an evaluation of `doc`.
-pub fn product_named<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+pub fn product_named<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     tol: Tol,
@@ -933,7 +933,7 @@ pub fn product_named<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// be an evaluation OF `doc`, and this is the door all three read it
 /// through — and [`ProductError::ContactLineage`] when the graft's
 /// bridge has no image for a record's entity.
-pub fn product_recorded<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+pub fn product_recorded<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     tol: Tol,
@@ -976,7 +976,7 @@ pub fn product_recorded<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// [`product_recorded`] carries beside the product
 /// ([`Product::assembles`]), so every door's census is checked whether
 /// or not the product reads it.
-pub fn assemble_gathers<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+pub fn assemble_gathers<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     tol: Tol,
@@ -1311,7 +1311,7 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     ///
     /// [`ProductError`]'s graft, at-rest and lineage refusals over the
     /// door's pieces.
-    pub fn verdict<P: crate::ProfilePayload>(
+    pub fn verdict<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         tol: Tol,
@@ -1339,7 +1339,7 @@ impl<T: Decide + AtRestPolicy> Census<T> {
 /// arrival (each member of a family piece its own), named as the door
 /// keys it by the piece's read, carrying the records its own door kept
 /// where one did.
-fn census_of<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn census_of<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     (node, record): (RecipeNodeId, &Arc<geom_core::sym::NodeRecord>),
     pieces: &Arc<crate::eval::Pieces<T>>,
@@ -1408,7 +1408,7 @@ fn census_of<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// door that assembled pieces, its census, as the door kept it
 /// ([`Census`]); for any other body, that body as the one source,
 /// censused alone.
-fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn gather<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     tol: Tol,
@@ -1459,7 +1459,7 @@ fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// **The product of one value's variable**: a door's own census where it
 /// assembled pieces, else its bodies at the read's port — a split's port
 /// its own half — each with what its carry holds.
-fn gather_value<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn gather_value<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     tol: Tol,
@@ -1509,7 +1509,7 @@ fn gather_value<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// **A product gathered from its sources**, all of one value whose
 /// record is `read`, carrying the pieces and the part count of what it
 /// was read from.
-fn sourced<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn sourced<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
     (sources, read): (Vec<Source<T>>, &Arc<geom_core::sym::NodeRecord>),
@@ -1529,7 +1529,7 @@ fn sourced<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// contributes no body and shifts no later place: a family is many
 /// copies, and one empty copy is not an empty product (Ev, PR 7938,
 /// 2026-12-02).
-fn gather_family<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn gather_family<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
     (node, var, port): (RecipeNodeId, crate::VarId, u8),
@@ -1571,7 +1571,7 @@ fn gather_family<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// place), its names, and what it carries. A pick whose copy is gone, or
 /// whose path reaches no piece (a path into an instance's part, which the
 /// edit door does not walk), reads no body.
-fn gather_pick<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn gather_pick<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     tol: Tol,
@@ -1679,7 +1679,7 @@ pub(crate) const GRAFTED_WITHIN_U32: &str = "a product's grafted source: each gr
 /// scope reads that value's record, `read`, and nothing else
 /// (ERROR-DESIGN E12: the value it gathers feeds it). With one record
 /// there is no order to keep.
-fn gather_sources<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn gather_sources<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
     (sources, read): (Vec<Source<T>>, &Arc<geom_core::sym::NodeRecord>),
@@ -1697,7 +1697,7 @@ fn gather_sources<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 
 /// [`gather`] over its sources: grafted, gated, carried and
 /// censused, each source its own group.
-fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn gather_into<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
     sources: Vec<Source<T>>,

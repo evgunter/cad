@@ -194,7 +194,7 @@ pub(crate) fn circle_vertex_cites(
     operands: [RecipeNodeId; 2],
     what: &str,
 ) {
-    use editor_core::{EntityKey, EntityKind, Entry, RoleSeg};
+    use editor_core::{names::EntityKey, EntityKind, names::Entry, RoleSeg};
     let t = crate::fixture::table(ev, out);
     let vertices: Vec<_> = t
         .iter()
@@ -211,7 +211,7 @@ pub(crate) fn circle_vertex_cites(
     let Some(Entry::Unique(on)) = t.lookup(edge) else {
         panic!("{what}: the vertex's edge is one row of the table: {edge:?}");
     };
-    let from = editor_core::derivation_nodes(edge);
+    let from = editor_core::resolve::derivation_nodes(edge);
     assert!(
         matches!(edge.path.as_slice(), [RoleSeg::Seam { .. }])
             && operands.iter().all(|o| from.contains(o)),
@@ -225,7 +225,7 @@ pub(crate) fn circle_vertex_cites(
         other => panic!("{what}: the vertex's name resolves, not {other:?}"),
     }
     assert_eq!(
-        editor_core::vertex_name(ev, out, 0, *vertex).expect("a pick at the vertex names"),
+        editor_core::resolve::vertex_name(ev, out, 0, *vertex).expect("a pick at the vertex names"),
         &**edge,
         "{what}: a pick at the vertex is a pick of its edge"
     );

@@ -74,7 +74,7 @@ fn sole_whole(reads: &[(VarId, bool)]) -> Option<VarId> {
 ///
 /// A cut continues its target only once its tool is deleted, which is
 /// the delete's to say ([`splice`]), not the cut's.
-pub fn continues<P: crate::ProfilePayload>(doc: &Doc<P>, node: RecipeNodeId) -> Option<VarId> {
+pub fn continues<P: crate::program::ProfilePayload>(doc: &Doc<P>, node: RecipeNodeId) -> Option<VarId> {
     // A member read is no variable a reader could read in its place,
     // except one at its binder's own indices by a node that binder
     // yields: `{k in xs: fillet(xs[k])}` continues the family `xs` whole
@@ -140,7 +140,7 @@ pub fn continues<P: crate::ProfilePayload>(doc: &Doc<P>, node: RecipeNodeId) -> 
 /// a spelled list, for every edit that keeps some members and drops or
 /// re-points others.
 #[allow(clippy::type_complexity)]
-pub fn spelled<P: crate::ProfilePayload>(
+pub fn spelled<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     id: RecipeNodeId,
 ) -> Option<
@@ -173,7 +173,7 @@ pub fn spelled<P: crate::ProfilePayload>(
 /// order, as [`spelled`] gives an operator's operands. `None` for any
 /// other node and for a subtract reading a family whole.
 #[allow(clippy::type_complexity)]
-fn spelled_tools<P: crate::ProfilePayload>(
+fn spelled_tools<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     id: RecipeNodeId,
 ) -> Option<
@@ -235,14 +235,14 @@ pub enum SpliceFault {
 /// surviving reader to what its deleted read continues, applied before
 /// the deletes.
 #[derive(Debug, Clone)]
-pub struct Splice<P: crate::ProfilePayload> {
+pub struct Splice<P: crate::program::ProfilePayload> {
     /// The nodes deleted, in the order the door accepts them.
     pub deleted: Vec<RecipeNodeId>,
     /// The hand-over edits, in order.
     pub edits: Vec<DocEdit<P>>,
 }
 
-impl<P: crate::ProfilePayload + Clone> Splice<P> {
+impl<P: crate::program::ProfilePayload + Clone> Splice<P> {
     /// **This plan, applied in `run`**: the hand-over edits, then the
     /// deletes.
     ///
@@ -297,7 +297,7 @@ type Dead = BTreeMap<RecipeNodeId, Option<Continued>>;
 /// member, and [`SpliceFault::ContinuationCycle`] where the
 /// continuations come back to a node: each continues one of its own
 /// inputs, so in an acyclic recipe they cannot.
-fn live<P: crate::ProfilePayload>(
+fn live<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     dead: &Dead,
     var: VarId,
@@ -331,7 +331,7 @@ fn live<P: crate::ProfilePayload>(
 
 /// [`live`], where only a whole body can be written: `at`, a reader's
 /// seat, or the product slot where `None`.
-fn live_whole<P: crate::ProfilePayload>(
+fn live_whole<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     dead: &Dead,
     var: VarId,
@@ -405,7 +405,7 @@ impl Carries for CarryBack<'_> {
 /// rewrite) that reaches a deleted operation. `at` is the reader and the
 /// seat holding `read`, `None` for the product slot, which writes a whole
 /// body.
-fn handed<P: crate::ProfilePayload>(
+fn handed<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     dead: &Dead,
     read: &Operand,
@@ -523,7 +523,7 @@ fn reaches_directly<P>(doc: &Doc<P>, dead: &Dead, var: VarId, sources: &mut Vec<
 ///
 /// [`live`]'s, and [`SpliceFault::MemberOfAMember`] where a member read
 /// would be handed a member.
-fn source_survives<P: crate::ProfilePayload>(
+fn source_survives<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     dead: &Dead,
     var: VarId,
@@ -546,7 +546,7 @@ fn source_survives<P: crate::ProfilePayload>(
 /// a member where it continues one. A source whose body continues to
 /// nothing is left reading it, unresolved (VR7), its readers gone with
 /// the walk.
-fn source_handover<P: crate::ProfilePayload>(
+fn source_handover<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     dead: &Dead,
     var: VarId,
@@ -608,7 +608,7 @@ struct Handed {
 /// whole read of a node that continues a member is that member. A
 /// member lands only in a list operand; anywhere else it refuses
 /// ([`SpliceFault::MemberAtSeat`]).
-fn hand<P: crate::ProfilePayload>(
+fn hand<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     dead: &Dead,
     n: RecipeNodeId,
@@ -686,7 +686,7 @@ fn hand<P: crate::ProfilePayload>(
 }
 
 /// **What the delete does with one reader `n`** of a deleted node.
-enum Fate<P: crate::ProfilePayload> {
+enum Fate<P: crate::program::ProfilePayload> {
     /// It stays, these edits handing it over.
     Stays(Vec<DocEdit<P>>),
     /// It goes, continuing this (or nothing).
@@ -694,7 +694,7 @@ enum Fate<P: crate::ProfilePayload> {
 }
 
 /// The [`Fate`] of `n`, under `dead` as the walk has it so far.
-fn fate<P: crate::ProfilePayload + Clone>(
+fn fate<P: crate::program::ProfilePayload + Clone>(
     doc: &Doc<P>,
     dead: &Dead,
     n: RecipeNodeId,
@@ -848,7 +848,7 @@ fn fate<P: crate::ProfilePayload + Clone>(
 /// # Errors
 ///
 /// [`SpliceFault`]: a member that would land where no edit writes one.
-pub fn splice<P: crate::ProfilePayload + Clone>(
+pub fn splice<P: crate::program::ProfilePayload + Clone>(
     doc: &Doc<P>,
     id: RecipeNodeId,
 ) -> Result<Option<Splice<P>>, SpliceFault> {
@@ -951,7 +951,7 @@ pub fn splice<P: crate::ProfilePayload + Clone>(
 /// body itself, and a name carried in from one at any depth of a later
 /// feature's name ([`crate::resolve::derivation_reads`]), each back to
 /// the name it carried ([`CarryBack`]).
-fn rebinds<P: crate::ProfilePayload>(
+fn rebinds<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     dead: &Dead,
     placements: &[RecipeNodeId],

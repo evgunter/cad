@@ -313,7 +313,7 @@ fn a_tied_selection_name_refuses_ambiguous_with_its_witness() {
         .expect("the U subtract evaluates")
         .iter()
         .find_map(|(n, e)| {
-            (matches!(e, editor_core::Entry::Tied(_)) && n.kind == EntityKind::Face)
+            (matches!(e, editor_core::names::Entry::Tied(_)) && n.kind == EntityKind::Face)
                 .then(|| n.clone())
         })
         .expect("the U fixture ties a face");
@@ -389,7 +389,7 @@ fn a_tied_name_of_another_kind_refuses_on_kind_at_the_insert() {
         .expect("the U subtract evaluates")
         .iter()
         .find_map(|(n, e)| {
-            (matches!(e, editor_core::Entry::Tied(_)) && n.kind == EntityKind::Face)
+            (matches!(e, editor_core::names::Entry::Tied(_)) && n.kind == EntityKind::Face)
                 .then(|| n.clone())
         })
         .expect("the U fixture ties a face");

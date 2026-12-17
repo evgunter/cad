@@ -25,7 +25,7 @@ use crate::fixture;
 use test_utils::refusal::tagged;
 
 use editor_core::{
-    CancelToken, Cmp, CurveKind, CurveKindSet, EntityKind, Entry, EvalOptions, Evaluation,
+    CancelToken, Cmp, CurveKind, CurveKindSet, EntityKind, names::Entry, EvalOptions, Evaluation,
     GeomPred, NamePat, NameTable, NamingError, Node, NodeErrorKind, ProfileDoc, RecipeNodeId,
     RoleSeg, SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, evaluate, select,
     select_where,
@@ -338,7 +338,7 @@ fn l_shaped_extrude_cut_across_both_legs_names_its_chords_by_their_ends() {
             assert!(
                 matches!(
                     n.path.as_slice(),
-                    [_, RoleSeg::Fragment(editor_core::Qualifier::Ends(ends))] if ends.len() == 2
+                    [_, RoleSeg::Fragment(editor_core::names::Qualifier::Ends(ends))] if ends.len() == 2
                 ),
                 "a chord of two is named by its ends: {n:?}"
             );

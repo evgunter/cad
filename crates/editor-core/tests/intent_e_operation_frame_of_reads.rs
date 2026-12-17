@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use crate::fixture;
 use editor_core::{
-    BooleanValue, CancelToken, ComputingTwist, DocumentId, EntityKey, Entry, EvalCounters,
+    BooleanValue, CancelToken, ComputingTwist, DocumentId, names::EntityKey, names::Entry, EvalCounters,
     EvalOptions, Evaluation, Framed, Node, NodeStanding, ProfileDoc, RecipeNodeId, SplitSide,
     Stand, ValuePayload, evaluate,
 };

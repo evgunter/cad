@@ -13,7 +13,7 @@
 use crate::fixture;
 
 use editor_core::{
-    Bodies, EntityKind, Entry, EvalOptions, NameTable, Node, ProfileDoc, RecipeNodeId, RoleSeg,
+    Bodies, EntityKind, names::Entry, EvalOptions, NameTable, Node, ProfileDoc, RecipeNodeId, RoleSeg,
     SplitHalf, StableName,
 };
 use fixture::{insert, plane_on_frame, prism, slid, table};

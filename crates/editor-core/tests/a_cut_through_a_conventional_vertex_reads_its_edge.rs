@@ -13,7 +13,7 @@ use crate::blocks::{block, block_on, failure, run};
 use crate::corpus::body_of;
 use crate::emit_shared_rim_several::permutations;
 use crate::emit_union_rim_piece_ranks::signature;
-use editor_core::{EntityKey, Entry, Evaluation, ProfileDoc, RecipeNodeId, RoleSeg, StableName};
+use editor_core::{names::EntityKey, names::Entry, Evaluation, ProfileDoc, RecipeNodeId, RoleSeg, StableName};
 use geom_core::Tol;
 
 /// The ball's turn about its own axis: its seam stays below the

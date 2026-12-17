@@ -22,9 +22,9 @@ use geom_core::Tol;
 /// The opaque profile payload: this suite never looks inside `P`.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 struct FakeProfile(&'static str);
-impl editor_core::SlotPayload<editor_core::VarId> for FakeProfile {}
-impl editor_core::SlotPayload<editor_core::Formula> for FakeProfile {}
-impl editor_core::ProfilePayload for FakeProfile {
+impl editor_core::program::SlotPayload<editor_core::VarId> for FakeProfile {}
+impl editor_core::program::SlotPayload<editor_core::Formula> for FakeProfile {}
+impl editor_core::program::ProfilePayload for FakeProfile {
     type Authored = Self;
     fn lower<E>(
         authored: &Self,
@@ -43,8 +43,8 @@ impl editor_core::ProfilePayload for FakeProfile {
     ) -> Self {
         self.clone()
     }
-    fn partition(&self) -> Result<editor_core::ProfilePartition, editor_core::ProgramRefusal> {
-        Ok(editor_core::ProfilePartition::default())
+    fn partition(&self) -> Result<editor_core::program::ProfilePartition, editor_core::ProgramRefusal> {
+        Ok(editor_core::program::ProfilePartition::default())
     }
 }
 

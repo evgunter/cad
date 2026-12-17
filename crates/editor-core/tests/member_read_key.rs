@@ -279,9 +279,9 @@ fn a_top_vertex(doc: &ProfileDoc, tall: RecipeNodeId) -> StableName {
             let [RoleSeg::Member { of, .. }] = name.path.as_slice() else {
                 return None;
             };
-            let editor_core::Entry::Unique(editor_core::EntityRef {
+            let editor_core::names::Entry::Unique(editor_core::names::EntityRef {
                 body: 0,
-                key: editor_core::EntityKey::Vertex(v),
+                key: editor_core::names::EntityKey::Vertex(v),
             }) = entry
             else {
                 return None;
@@ -416,7 +416,7 @@ fn jagged(label: &str) -> (ProfileDoc, VarId, VarId, RecipeNodeId) {
 
 /// Member `(1, 0)` of `tall`: its place among the family's bodies and
 /// its content key.
-fn member_one(ev: &Evaluation<f64>, tall: RecipeNodeId) -> (usize, editor_core::ContentKey) {
+fn member_one(ev: &Evaluation<f64>, tall: RecipeNodeId) -> (usize, editor_core::eval::ContentKey) {
     let family = ev
         .stand(tall)
         .ok()
@@ -501,9 +501,9 @@ fn a_clearances_key_moves_with_the_place_of_the_member_its_seat_picks() {
                 };
                 matches!(
                     entry,
-                    editor_core::Entry::Unique(editor_core::EntityRef {
+                    editor_core::names::Entry::Unique(editor_core::names::EntityRef {
                         body: 0,
-                        key: editor_core::EntityKey::Face(_),
+                        key: editor_core::names::EntityKey::Face(_),
                     })
                 )
                 .then(|| (**of).clone())

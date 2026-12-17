@@ -16,7 +16,7 @@ use test_utils::refusal::tagged;
 
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
-    CapEnd, Coord, DocEdit, DocumentId, EntityKey, EntityKind, EntityRef, Entry, EvalOptions,
+    CapEnd, Coord, DocEdit, DocumentId, names::EntityKey, EntityKind, names::EntityRef, names::Entry, EvalOptions,
     FaceName, InterfaceCrossing, Mate, MateFault, MateRef, MateSide, Node, NodeErrorClass,
     NodeErrorKind, Operand, ProfileDoc, RecipeNodeId, RoleSeg, StableName, TargetAxis, content_pin,
     inline, product_recorded,

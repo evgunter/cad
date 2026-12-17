@@ -9,7 +9,7 @@
 
 use crate::fixture;
 use editor_core::{
-    CancelToken, EntityKey, EntityKind, Entry, EvalOptions, Evaluation, Node, ProfileDoc,
+    CancelToken, names::EntityKey, EntityKind, names::Entry, EvalOptions, Evaluation, Node, ProfileDoc,
     RecipeNodeId, RoleSeg, StableName, ValuePayload, evaluate,
 };
 use fixture::{insert, len, on_frame, table};

@@ -7,7 +7,7 @@
 use crate::blocks::{block, block_on};
 use crate::fixture::{self, insert};
 use editor_core::{
-    Bodies, BodyRead, BooleanValue, DocEdit, EntityKey, Entry, Evaluation, Formula, LoopProgram,
+    Bodies, BodyRead, BooleanValue, DocEdit, names::EntityKey, names::Entry, Evaluation, Formula, LoopProgram,
     Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, Resolution, RoleSeg, RunCtx,
     StableName, TargetAxis, ValuePayload,
 };
@@ -265,7 +265,7 @@ fn read_across(
     name: &StableName,
 ) -> Result<(Vec<[i64; 3]>, usize), String> {
     let at = to_doc.read_of_node(cut).expect("the cut's read");
-    let resolution = editor_core::resolve_with_prior(
+    let resolution = editor_core::resolve::resolve_with_prior(
         RunCtx {
             doc: to_doc,
             eval: to_ev,

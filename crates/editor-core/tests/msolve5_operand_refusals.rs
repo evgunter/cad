@@ -23,7 +23,7 @@ use crate::fixture;
 use editor_core::Dimension;
 
 use editor_core::{
-    CapEnd, Coord, DocumentId, EntityKind, Entry, EvalOptions, Evaluation, Formula, MateFault,
+    CapEnd, Coord, DocumentId, EntityKind, names::Entry, EvalOptions, Evaluation, Formula, MateFault,
     MateRef, MateSide, Node, NodeErrorKind, NodeStanding, PartFault, ProductError, ProfileDoc,
     RecipeNodeId, RoleSeg, SitedFace, StableName, TargetAxis,
 };

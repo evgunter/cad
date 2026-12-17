@@ -26,9 +26,9 @@ use crate::fixture;
 
 use editor_core::UnitSym;
 use editor_core::{
-    Attr, CancelToken, Dimension, Distribution, DocEdit, EntityKind, EvalOptions, Formula, FreeVar,
-    LoopProgram, MetaValue, Node, NodeStanding, PersistError, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, Rgba8, RoleSeg, StableName, VarName, WitnessDatum,
+    appearance::Attr, CancelToken, Dimension, Distribution, DocEdit, EntityKind, EvalOptions, Formula, FreeVar,
+    LoopProgram, meta::MetaValue, Node, NodeStanding, PersistError, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramStep, ProgramTarget, appearance::Rgba8, RoleSeg, StableName, VarName, witness::WitnessDatum,
     apply, evaluate, load, save,
 };
 use fixture::{ang, desc, len, len2, scl};

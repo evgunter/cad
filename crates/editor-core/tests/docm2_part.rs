@@ -21,7 +21,7 @@ use crate::corpus;
 use crate::fixture::{Recorder, len};
 
 use editor_core::{
-    CancelToken, Denotation, DocEdit, EditError, EntityKey, EntityKind, Entry, EvalOptions,
+    CancelToken, Denotation, DocEdit, EditError, names::EntityKey, EntityKind, names::Entry, EvalOptions,
     Evaluation, Formula, Node, NodeError, NodeErrorKind, Operand, ProfileDoc, RecipeNodeId,
     ResolveError, RoleSeg, SlotId, SplitHalf, SplitSide, StableName, ValuePayload, VarId,
     all_edges, apply, denotation, evaluate, product,
@@ -822,7 +822,7 @@ fn u_cutter_tie(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
 fn ties(
     ev: &Evaluation<f64>,
     node: RecipeNodeId,
-) -> Vec<(StableName, Vec<editor_core::EntityRef>)> {
+) -> Vec<(StableName, Vec<editor_core::names::EntityRef>)> {
     ev.table_at(node)
         .expect("a value")
         .iter()
@@ -930,7 +930,7 @@ fn a_member_of_a_family_of_a_tied_master_keeps_the_tie() {
 /// `Unique` when one, as the flush rule says.
 #[test]
 fn project_narrows_a_tie_by_the_flush_rule() {
-    use editor_core::{EntityRef, NameTable};
+    use editor_core::{names::EntityRef, NameTable};
     let mut r = Recorder::new();
     let cube = unit_box(&mut r);
     let ev = eval(&r.doc);

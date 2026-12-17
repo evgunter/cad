@@ -599,7 +599,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// [`measure::ObservedRefusal`]: a measure under it with no value in
     /// this run, or an evaluation that refuses — a variable of no scalar
     /// kind, or one `doc` does not hold, among them.
-    pub fn reading<P: crate::ProfilePayload>(
+    pub fn reading<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         var: crate::VarId,
@@ -617,7 +617,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// # Errors
     ///
     /// As [`Self::reading`].
-    pub fn reading_formula<P: crate::ProfilePayload>(
+    pub fn reading_formula<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         formula: &crate::Formula,
@@ -631,7 +631,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// evaluation's refusal is said at the first measure under `var`,
     /// or none when no measure is. The one ladder every reader of a
     /// value outside an assertion takes.
-    pub(crate) fn reading_spoken<P: crate::ProfilePayload>(
+    pub(crate) fn reading_spoken<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         var: crate::VarId,
@@ -881,7 +881,7 @@ impl NodeStanding {
     /// standing is answered by an evaluation and carried inside values
     /// the evaluation memo reuses, so it holds ids, never a label.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }
@@ -1673,7 +1673,7 @@ impl Evaluation<f64> {
             .map(|&node| (Self::hand_read(node), (node, 0)))
             .collect();
         Self {
-            epoch: crate::Epoch::mint(),
+            epoch: crate::eval::Epoch::mint(),
             document,
             pin: None,
             tolerance: tolerance_of(tol),
@@ -2120,9 +2120,9 @@ pub enum WrittenLoop {
 /// ([`WrittenLoops::named`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WrittenPlace {
-    /// A segment of a whole loop ([`profile::ErrorPlaces::segments`]).
+    /// A segment of a whole loop ([`profile::validate::ErrorPlaces::segments`]).
     Segment(profile::SegmentRef),
-    /// A whole loop ([`profile::ErrorPlaces::loops`]).
+    /// A whole loop ([`profile::validate::ErrorPlaces::loops`]).
     Loop(usize),
     /// Where a loop refused by its replay or its resolve stops: the tip
     /// of what it drew, or its anchor where it drew none.
@@ -3819,7 +3819,7 @@ impl CarriedLevel<'_> {
     /// them, never from `here`: ids are not document-scoped, so `here`
     /// may hold the same id as another node.
     #[must_use]
-    pub fn line_in<P: crate::ProfilePayload>(&self, here: &Doc<P>) -> crate::Sentence {
+    pub fn line_in<P: crate::program::ProfilePayload>(&self, here: &Doc<P>) -> crate::Sentence {
         let by = match self.document {
             CarriedIn::ThisDocument => crate::spoken::Speaker::of(here),
             CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
@@ -3903,7 +3903,7 @@ impl NodeError {
     /// recomputes nothing), so it holds the id and never a label a rename
     /// could leave stale.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(
+    pub fn spoken<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         evaluation: &dyn crate::NameTables,
@@ -3922,7 +3922,7 @@ impl NodeError {
     /// in place of the kind's documentless `Display`, which writes a
     /// reader `#<ordinal>:<hex>`.
     #[must_use]
-    pub fn kind_spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
+    pub fn kind_spoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
         crate::spoken::Said(&self.kind, crate::spoken::Speaker::of(doc).about(self.node)).sentence()
     }
 }
@@ -4544,7 +4544,7 @@ impl ComputingTwist {
 /// lane takes the first pass's validated form instead of running it
 /// again. In its place the node logs what that pass decides there: the
 /// first pass's decisions less those guidance pins
-/// ([`profile::PINNED_UNDER_GUIDANCE`]), so its log is the one running
+/// ([`profile::validate::PINNED_UNDER_GUIDANCE`]), so its log is the one running
 /// the pass would have left, and an `f64` log compares with any lane's. A box at `f64` whose
 /// degenerate axis binds `nominal + c` is not the first pass's
 /// environment, so the second pass runs there. Which
@@ -10714,7 +10714,7 @@ pub mod testing {
     /// [`crate::evaluate`], a dual through [`evaluate_bound`]. What a test
     /// helper generic over its scalar is bounded on, since the two doors
     /// take different arguments and a dual has no record-free one.
-    pub trait AnyEvaluate: crate::EvalScalar {
+    pub trait AnyEvaluate: crate::eval::EvalScalar {
         /// This scalar's evaluation of `doc`, through its own door.
         fn evaluate_here(
             doc: &crate::Doc<crate::ProfileProgram>,

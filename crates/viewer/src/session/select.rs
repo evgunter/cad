@@ -684,7 +684,7 @@ impl Standing {
             Resolution::Failed(pncad::select::ResolutionFailure {
                 error:
                     pncad::select::ResolveError::NodeGone {
-                        edit: editor_core::RecipeEditRef::ForeignNode { node },
+                        edit: editor_core::resolve::RecipeEditRef::ForeignNode { node },
                         ..
                     },
                 ..

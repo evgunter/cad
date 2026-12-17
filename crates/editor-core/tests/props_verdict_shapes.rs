@@ -36,8 +36,8 @@ use std::sync::Arc;
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, ProfileDoc, RecipeNodeId, VerdictFlip, VerdictVector,
-    diff_verdicts, evaluate,
+    CancelToken, EvalOptions, Evaluation, ProfileDoc, RecipeNodeId, resolve::VerdictFlip, resolve::VerdictVector,
+    resolve::diff_verdicts, evaluate,
 };
 use fixture::on_frame;
 use geom_core::k_stats::{Role, Verdict};

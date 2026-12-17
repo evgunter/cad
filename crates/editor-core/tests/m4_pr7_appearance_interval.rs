@@ -9,8 +9,8 @@
 use crate::fixture;
 
 use editor_core::{
-    Attr, AttrKind, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation, Node,
-    ProfileDoc, Rgba8, RoleSeg, StableName,
+    appearance::Attr, AttrKind, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation, Node,
+    ProfileDoc, appearance::Rgba8, RoleSeg, StableName,
 };
 use fixture::{insert, step};
 use geom_core::Interval;
@@ -48,7 +48,7 @@ fn f64_and_interval_lanes_resolve_appearance_identically() {
         .unwrap()
         .iter()
         .find_map(|(n, e)| {
-            (n.kind == EntityKind::Face && matches!(e, editor_core::Entry::Unique(_)))
+            (n.kind == EntityKind::Face && matches!(e, editor_core::names::Entry::Unique(_)))
                 .then(|| n.clone())
         })
         .expect("union mints face names");

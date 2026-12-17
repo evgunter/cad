@@ -24,9 +24,9 @@ use editor_core::stackup::{SensitivityOutcome, sensitivities};
 use editor_core::{
     CancelToken, CarryForwardDoor, Dimension, Distribution, DocEdit, DocumentId, EditError,
     EvalError, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, InlineError, Maintenance,
-    Node, NodeErrorKind, ParamBox, ParamValue, PersistError, ProfileDoc, ProfileProgram,
+    Node, NodeErrorKind, ParamBox, expr::ParamValue, PersistError, ProfileDoc, ProfileProgram,
     RecipeNodeId, SeedError, UnitSym, VarDecl, VarId, VarName, apply, evaluate, inline, load, save,
-    var_env_over,
+    analysis::var_env_over,
 };
 use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::{Bounds, Interval, Real, Sym, SymBudget, SymRules, Tol};

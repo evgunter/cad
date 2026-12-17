@@ -55,7 +55,7 @@ use crate::corpus;
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, CanonicalSegment, CapEnd, EntityKey, Entry, EvalOptions, Evaluation, Formula,
+    CancelToken, CanonicalSegment, CapEnd, names::EntityKey, names::Entry, EvalOptions, Evaluation, Formula,
     LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
     RecipeNodeId, RoleSeg, StepSegmentsError, ValuePayload, WrittenAt, evaluate,
 };

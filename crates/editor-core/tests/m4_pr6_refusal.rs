@@ -11,8 +11,8 @@ use crate::fixture;
 use editor_core::expr::DimensionError;
 use editor_core::persist::SnapshotError;
 use editor_core::{
-    CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, MetaValue, Node, NodeErrorKind,
-    PersistError, ProfileDoc, VarName, WitnessDatum, apply, evaluate, load, save,
+    CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, meta::MetaValue, Node, NodeErrorKind,
+    PersistError, ProfileDoc, VarName, witness::WitnessDatum, apply, evaluate, load, save,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;

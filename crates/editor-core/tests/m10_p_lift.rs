@@ -9,7 +9,7 @@
 //!
 //! - **The `f64` lane is the first pass.** It takes the first pass's
 //!   validated form, runs no second one and logs the first's decisions
-//!   in its place (`editor_core::ProfileLane`); here the claim that
+//!   in its place (`editor_core::eval::ProfileLane`); here the claim that
 //!   justifies it: the second pass, run at `f64`, is that form and that
 //!   log bit for bit, over the whole corpus.
 //! - **The seam is open.** Resolving the same program at `Dual` and
@@ -25,7 +25,7 @@
 
 use crate::corpus;
 
-use editor_core::{CancelToken, EvalOptions, Node, ParamValue, Stand, ValuePayload, evaluate};
+use editor_core::{CancelToken, EvalOptions, Node, expr::ParamValue, Stand, ValuePayload, evaluate};
 use geom_core::Tol;
 use profile::ValidatedProfile;
 
@@ -41,7 +41,7 @@ fn form(vp: &ValidatedProfile<f64>) -> (Vec<u64>, String) {
 /// is its log.** At `f64` over the nominal the evaluator serves the
 /// first pass's validated form on the lane's plane, runs no second
 /// pass, and logs the first pass's decisions again in its place
-/// (`editor_core::ProfileLane`). Here the same evaluation runs the
+/// (`editor_core::eval::ProfileLane`). Here the same evaluation runs the
 /// second pass through the evaluator's own path
 /// (`editor_core::eval::evaluate_running_pass_two`), for every corpus
 /// document, and the two agree on every node's outcome and verdict and
@@ -115,7 +115,7 @@ fn the_f64_lane_is_the_second_pass_bit_for_bit() {
 }
 
 /// **An `f64` profile log and an `Interval` one diff by their decisions
-/// alone** (`editor_core::diff_verdicts`, whose verdict logs are
+/// alone** (`editor_core::resolve::diff_verdicts`, whose verdict logs are
 /// scalar-free): at the nominal, every corpus profile node that
 /// evaluates at both scalars logs the same predicates the same number
 /// of times with the same signs, though its `f64` lane skips the second
@@ -130,7 +130,7 @@ fn an_f64_profile_log_and_an_interval_one_diff_to_no_flip() {
         let at_f64 = evaluate::<f64>(&doc.doc, None, &CancelToken::new(), &opts, tol);
         let at_interval =
             evaluate::<geom_core::Interval>(&doc.doc, None, &CancelToken::new(), &opts, tol);
-        let flips = editor_core::diff_verdicts(&at_f64, &at_interval);
+        let flips = editor_core::resolve::diff_verdicts(&at_f64, &at_interval);
         for (id, result) in at_f64.stands() {
             let profile = matches!(result, Ok(Stand::Value(v)) if matches!(v.payload, ValuePayload::Profile(_)));
             if !profile || at_interval.usable(id).is_err() {
@@ -157,7 +157,7 @@ fn an_f64_profile_log_and_an_interval_one_diff_to_no_flip() {
 /// **Under a degenerate offset box the `f64` lane runs the second
 /// pass.** A box at `f64` whose axis is `Varying { c, c }` binds
 /// `nominal + c`, which the first pass never read, so the lane is not
-/// the first pass there (`editor_core::ProfileLane`): the plate's
+/// the first pass there (`editor_core::eval::ProfileLane`): the plate's
 /// profile under a box offsetting the hole radius is the second pass's
 /// over that environment, bit for bit, and not the nominal's.
 #[test]
@@ -389,7 +389,7 @@ fn the_evaluation_door_runs_the_lift_at_dual() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    fn vertices<T: editor_core::EvalScalar>(ev: &editor_core::Evaluation<T>) -> Vec<(T, T)> {
+    fn vertices<T: editor_core::eval::EvalScalar>(ev: &editor_core::Evaluation<T>) -> Vec<(T, T)> {
         let mut out = Vec::new();
         for (_, result) in ev.stands() {
             if let Ok(Stand::Value(v)) = result
@@ -613,7 +613,7 @@ fn at_sym_a_fixed_box_is_the_build() {
 fn under_an_empty_box<T: editor_core::test_support::AnyEvaluate>(
     doc: &editor_core::ProfileDoc,
     boxed: bool,
-) -> (Vec<Option<editor_core::ContentKey>>, Vec<String>) {
+) -> (Vec<Option<editor_core::eval::ContentKey>>, Vec<String>) {
     let opts = EvalOptions {
         param_box: boxed.then(|| {
             std::sync::Arc::new(editor_core::analysis::ParamBox::from_axes(

@@ -12,7 +12,7 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, CapEnd, EntityKind, Entry, EvalOptions, Evaluation, Node, ProfileDoc, Qualifier,
+    CancelToken, CapEnd, EntityKind, names::Entry, EvalOptions, Evaluation, Node, ProfileDoc, names::Qualifier,
     RecipeNodeId, RoleSeg, StableName, evaluate,
 };
 use fixture::{insert, len, minted, on_frame, out, table};

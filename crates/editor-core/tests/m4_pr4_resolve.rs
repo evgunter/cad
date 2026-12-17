@@ -18,10 +18,10 @@ use editor_core::AuthoredNode;
 
 use editor_core::NodeStanding;
 use editor_core::{
-    CancelToken, CapEnd, Diagnosis, DocEdit, EntityKind, Entry, EvalOptions, Evaluation, NameTable,
-    Node, ProfileDoc, Qualifier, RecipeEditRef, RecipeNodeId, Resolution, ResolveError,
-    ResolveIndeterminate, RoleSeg, RunCtx, SlotId, StableName, apply_with_names, evaluate,
-    rebind_suggestions,
+    CancelToken, CapEnd, resolve::Diagnosis, DocEdit, EntityKind, names::Entry, EvalOptions, Evaluation, NameTable,
+    Node, ProfileDoc, names::Qualifier, resolve::RecipeEditRef, RecipeNodeId, Resolution, ResolveError,
+    ResolveIndeterminate, RoleSeg, RunCtx, SlotId, StableName, resolve::apply_with_names, evaluate,
+    resolve::rebind_suggestions,
 };
 use fixture::{insert, len, minted, on_frame, step};
 use geom_core::Tol;
@@ -1276,7 +1276,7 @@ fn grandparent_repoint_rederives_the_grandchild_names() {
     let mentions = |m: RecipeNodeId| {
         table
             .iter()
-            .any(|(name, _)| editor_core::derivation_nodes(name).contains(&m))
+            .any(|(name, _)| editor_core::resolve::derivation_nodes(name).contains(&m))
     };
     assert!(
         mentions(twin),
@@ -1371,15 +1371,15 @@ fn one_node_eval(
     let mut nodes = std::collections::BTreeMap::new();
     nodes.insert(
         node,
-        editor_core::NodeValue::hand_built(t, editor_core::FragmentGroups::default(), vec![]),
+        editor_core::NodeValue::hand_built(t, editor_core::names::FragmentGroups::default(), vec![]),
     );
     Evaluation::<f64>::hand_built(document, vec![node], nodes, Tol::witness())
 }
 
-fn body_ent(i: u32) -> editor_core::EntityRef {
-    editor_core::EntityRef {
+fn body_ent(i: u32) -> editor_core::names::EntityRef {
+    editor_core::names::EntityRef {
         body: i,
-        key: editor_core::EntityKey::Body,
+        key: editor_core::names::EntityKey::Body,
     }
 }
 

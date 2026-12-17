@@ -9,7 +9,7 @@
 use crate::blocks::{block, block_on};
 use crate::fixture::{self, insert, is_empty};
 use editor_core::{
-    Bodies, BodyRead, BooleanValue, EntityKey, Entry, Evaluation, Formula, InterrogateError,
+    Bodies, BodyRead, BooleanValue, names::EntityKey, names::Entry, Evaluation, Formula, InterrogateError,
     MemberAt, Node, Operand, PinRefusal, ProfileDoc, RecipeNodeId, RoleSeg, StableName, TargetAxis,
     ValuePayload,
 };

@@ -470,7 +470,7 @@ fn chains(doc: &Doc<ProfileProgram>, taken: &TakenOver) -> BTreeMap<RecipeNodeId
 /// over the one census of those edges (`names::verbatim_edge`). The
 /// takeover's chains ([`chains`]) and a delete's hand-back
 /// (`continuation`) walk the same reach.
-pub(crate) fn carrying_chains<P: crate::ProfilePayload>(
+pub(crate) fn carrying_chains<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     roots: impl IntoIterator<Item = RecipeNodeId>,
 ) -> BTreeMap<RecipeNodeId, RecipeNodeId> {

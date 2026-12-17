@@ -305,7 +305,7 @@ fn forwarding_cases() -> Vec<editor_core::NodeErrorKind> {
             error: Box::new(editor_core::ResolveError::Ambiguous {
                 name: name(editor_core::EntityKind::Edge),
                 candidates: vec![],
-                tie: editor_core::TieWitness {
+                tie: editor_core::resolve::TieWitness {
                     node: RecipeNodeId::new(0, tagged(3)),
                     at: name(editor_core::EntityKind::Edge),
                     width: 2,
@@ -313,15 +313,15 @@ fn forwarding_cases() -> Vec<editor_core::NodeErrorKind> {
             }),
             reference: 0,
         },
-        K::WitnessBifurcation(editor_core::WitnessBifurcation {
-            kind: editor_core::BifurcationKind::FoldProximity,
-            margin: editor_core::BranchMarginEvidence {
+        K::WitnessBifurcation(editor_core::witness::WitnessBifurcation {
+            kind: editor_core::witness::BifurcationKind::FoldProximity,
+            margin: editor_core::witness::BranchMarginEvidence {
                 margin: 2e-10,
                 band_zero: 1e-9,
                 band_escalate: 1e-8,
             },
-            implicated: vec![editor_core::Implicated::Constraint(1)],
-            witness_age: editor_core::WitnessAge {
+            implicated: vec![editor_core::witness::Implicated::Constraint(1)],
+            witness_age: editor_core::witness::WitnessAge {
                 solved_under: vec![],
                 at_solve: vec![],
             },
@@ -515,8 +515,8 @@ fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
 #[test]
 fn the_document_layers_own_payloads_render_their_own_stories() {
     use editor_core::{
-        BifurcationKind, BranchMarginEvidence, Diagnosis, EntityKind, EvalError, RecipeEditRef,
-        ResolveError, RoleSeg, StableName, WitnessAge, WitnessBifurcation,
+        witness::BifurcationKind, witness::BranchMarginEvidence, resolve::Diagnosis, EntityKind, EvalError, resolve::RecipeEditRef,
+        ResolveError, RoleSeg, StableName, witness::WitnessAge, witness::WitnessBifurcation,
     };
 
     let name = |kind| StableName {

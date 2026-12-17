@@ -725,7 +725,7 @@ fn every_node_refusal_renders_within_the_budget() {
 }
 
 use editor_core::{
-    BifurcationKind, Diagnosis, EvalError, ParamBoxError, PathSweepRefusal, ResolveError, SeedError,
+    witness::BifurcationKind, resolve::Diagnosis, EvalError, ParamBoxError, PathSweepRefusal, ResolveError, SeedError,
 };
 
 test_utils::f6_variants! {
@@ -5358,8 +5358,8 @@ fn trace() -> Vec<(String, NodeErrorKind)> {
 /// analysis seeds, naming, the name ladder.
 fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
     use editor_core::{
-        Diagnosis, Dimension, EntityKind, EvalError, NamingError, ParamBoxError, RecipeEditRef,
-        ResolveError, RimShare, SeedError, SlotId, StableName, TieWitness, VarName,
+        resolve::Diagnosis, Dimension, EntityKind, EvalError, NamingError, ParamBoxError, resolve::RecipeEditRef,
+        ResolveError, RimShare, SeedError, SlotId, StableName, resolve::TieWitness, VarName,
     };
     use geom_core::Sign;
     use payloads::*;
@@ -5741,15 +5741,15 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 ResolveError::Vanished {
                     name: name(),
                     diagnosis: Diagnosis::WitnessBifurcation(Box::new(
-                        editor_core::WitnessBifurcation {
-                            kind: editor_core::BifurcationKind::AmbiguousBasin,
-                            margin: editor_core::BranchMarginEvidence {
+                        editor_core::witness::WitnessBifurcation {
+                            kind: editor_core::witness::BifurcationKind::AmbiguousBasin,
+                            margin: editor_core::witness::BranchMarginEvidence {
                                 margin: 3.0e-10,
                                 band_zero: 1.0e-9,
                                 band_escalate: 1.0e-8,
                             },
-                            implicated: vec![editor_core::Implicated::Constraint(2)],
-                            witness_age: editor_core::WitnessAge {
+                            implicated: vec![editor_core::witness::Implicated::Constraint(2)],
+                            witness_age: editor_core::witness::WitnessAge {
                                 solved_under: Vec::new(),
                                 at_solve: Vec::new(),
                             },
@@ -5784,7 +5784,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                     node: at,
                     was: 2,
                     now: 1,
-                    cutters: editor_core::GroupCutters::NotSeamBounded,
+                    cutters: editor_core::resolve::GroupCutters::NotSeamBounded,
                 }),
             ),
             (
@@ -5823,7 +5823,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 "Vanished(Upstream)",
                 vanished(Diagnosis::Upstream {
                     node: RecipeNodeId::new(0, tagged(9)),
-                    cause: editor_core::UpstreamCause::PredicateFlip {
+                    cause: editor_core::resolve::UpstreamCause::PredicateFlip {
                         predicate: "side_of_plane",
                         at,
                         from: Sign::Negative,
@@ -5936,8 +5936,8 @@ fn doc_ref() -> editor_core::DocRef {
 /// The contact, frame, witness, part and measure arms.
 fn document_arms() -> Vec<(String, NodeErrorKind)> {
     use editor_core::{
-        BifurcationKind, BranchMarginEvidence, EntityKind, FaceName, Implicated, InterrogateError,
-        PartFault, WitnessAge, WitnessBifurcation,
+        witness::BifurcationKind, witness::BranchMarginEvidence, EntityKind, FaceName, witness::Implicated, InterrogateError,
+        PartFault, witness::WitnessAge, witness::WitnessBifurcation,
     };
     use payloads::*;
     use topo::ReadbackError;

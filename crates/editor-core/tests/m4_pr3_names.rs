@@ -6,9 +6,9 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, CapEnd, EntityKind, Entry, EvalOptions, Evaluation, LoopProgram, MeridianEnd,
+    CancelToken, CapEnd, EntityKind, names::Entry, EvalOptions, Evaluation, LoopProgram, MeridianEnd,
     Node, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProfileVertexRef, ProgramArcData,
-    ProgramStep, ProgramTarget, Qualifier, RecipeNodeId, RoleSeg, Sense, SitedRef, SplitHalf, band,
+    ProgramStep, ProgramTarget, names::Qualifier, RecipeNodeId, RoleSeg, Sense, SitedRef, SplitHalf, band,
     band_rim, evaluate, meridian_vertex,
 };
 use fixture::{ang, insert, len, len2, minted, on_frame, revolve_about, table};

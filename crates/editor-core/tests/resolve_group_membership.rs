@@ -30,7 +30,7 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, Diagnosis, DocEdit, EntityKind, Entry, EvalOptions, Evaluation, GroupCutters,
+    CancelToken, resolve::Diagnosis, DocEdit, EntityKind, names::Entry, EvalOptions, Evaluation, resolve::GroupCutters,
     Node, ProfileDoc, RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName,
     evaluate,
 };
@@ -241,7 +241,7 @@ fn vanished(
         .filter(|(_, n, e)| matches!(n.path.last(), Some(RoleSeg::Fragment(_))) && pick(n, e))
         .map(|(var, n, _)| {
             // Resolved in the read whose table held it.
-            let res = editor_core::resolve_with_prior(
+            let res = editor_core::resolve::resolve_with_prior(
                 RunCtx {
                     doc: doc2,
                     eval: ev2,
@@ -615,8 +615,8 @@ fn a_unions_group_resized_at_any_fold_step_reads_two_to_one() {
             let rows = vanished((&doc, &ev2), (&doc, &ev1), u, |n, e| {
                 matches!(e, Entry::Unique(_))
                     && match n.path.last() {
-                        Some(RoleSeg::Fragment(editor_core::Qualifier::Borders(_))) => !ranked,
-                        Some(RoleSeg::Fragment(editor_core::Qualifier::Ends(_))) => {
+                        Some(RoleSeg::Fragment(editor_core::names::Qualifier::Borders(_))) => !ranked,
+                        Some(RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))) => {
                             ranked && from(n, plate)
                         }
                         _ => false,
@@ -1343,7 +1343,7 @@ fn the_pieces_of_one_line_from_two_parents_are_one_group() {
                         n.path.as_slice(),
                         [
                             RoleSeg::From { read, .. },
-                            RoleSeg::Fragment(editor_core::Qualifier::Ends(_))
+                            RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))
                         ] if *read == from_read
                     )
             })
@@ -1356,7 +1356,7 @@ fn the_pieces_of_one_line_from_two_parents_are_one_group() {
                 n.path.as_slice(),
                 [
                     RoleSeg::From { read, .. },
-                    RoleSeg::Fragment(editor_core::Qualifier::Ends(_))
+                    RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))
                 ] if *read == from_read
             )
     });

@@ -297,7 +297,7 @@ fn eval_over_prior<T: editor_core::test_support::AnyEvaluate>(
 }
 
 /// The clearance report an evaluation holds for `assertion`.
-fn report_of<T: editor_core::EvalScalar>(
+fn report_of<T: editor_core::eval::EvalScalar>(
     ev: &editor_core::Evaluation<T>,
     assertion: RecipeNodeId,
 ) -> ClearanceReport {
@@ -1407,7 +1407,7 @@ fn redefined<T: editor_core::test_support::AnyEvaluate>(
 }
 
 /// The distance of the pair a violated verdict cites.
-fn violated_at<T: editor_core::EvalScalar>(
+fn violated_at<T: editor_core::eval::EvalScalar>(
     ev: &editor_core::Evaluation<T>,
     assertion: RecipeNodeId,
 ) -> f64 {

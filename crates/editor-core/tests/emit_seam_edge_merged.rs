@@ -18,7 +18,7 @@ use crate::emit_shared_rim_several::{construction, is_rim_piece, own_name};
 use crate::fixture::{edge_of, table};
 
 use editor_core::{
-    CapEnd, EntityKind, NamingError, NodeErrorKind, ProfileDoc, Qualifier, RecipeNodeId, RoleSeg,
+    CapEnd, EntityKind, NamingError, NodeErrorKind, ProfileDoc, names::Qualifier, RecipeNodeId, RoleSeg,
     StableName,
 };
 use geom_core::Tol;

@@ -13,7 +13,7 @@
 
 use crate::fixture::{in_space, insert, len, slid, table};
 use editor_core::{
-    Bodies, BooleanValue, CancelToken, DocEdit, EntityKey, EntityKind, Entry, EvalOptions,
+    Bodies, BooleanValue, CancelToken, DocEdit, names::EntityKey, EntityKind, names::Entry, EvalOptions,
     Evaluation, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
     SlotId, StableName, ValuePayload, apply, evaluate,
 };

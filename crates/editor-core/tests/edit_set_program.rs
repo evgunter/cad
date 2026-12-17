@@ -46,10 +46,10 @@ use crate::corpus;
 use crate::fixture;
 
 use editor_core::{
-    Attr, CapEnd, Dimension, DocEdit, EditError, EntityKind, EvalOptions, Formula, FreeVar,
+    appearance::Attr, CapEnd, Dimension, DocEdit, EditError, EntityKind, EvalOptions, Formula, FreeVar,
     LoopProgram, Maintenance, NameRef, Node, NodeErrorKind, PersistError, PieceRole, PieceRun,
     ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-    ResolveError, Rgba8, RoleSeg, SlotId, StableName, StepArg, StepId, StepIdFault, VarName, apply,
+    ResolveError, appearance::Rgba8, RoleSeg, SlotId, StableName, StepArg, StepId, StepIdFault, VarName, apply,
     load, save,
 };
 use fixture::{ang, edge_of, ends, fname, insert, len, len2, minted, point, scl, table, tol};
@@ -680,7 +680,7 @@ fn a_name_on_a_dropped_step_inserts_and_one_on_a_never_minted_step_refuses() {
     never(DocEdit::SetAppearance {
         body: crate::fixture::painted_in(&reshaped, &unminted),
         name: unminted.clone(),
-        attr: editor_core::Attr::Color(editor_core::Rgba8::opaque(1, 2, 3)),
+        attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(1, 2, 3)),
     });
     assert!(
         apply(
@@ -1223,7 +1223,7 @@ fn every_step_id_fault_refuses_typed_at_the_load_door() {
     swapped.swap(i, j);
     let mut gap = written.clone();
     gap.remove(j);
-    let entry = |at: usize| -> editor_core::Minted {
+    let entry = |at: usize| -> editor_core::mint::Minted {
         serde_json::from_value(written[at].clone()).expect("a log entry")
     };
     for (label, log, names) in [

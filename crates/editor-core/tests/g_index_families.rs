@@ -140,14 +140,14 @@ fn a_members_names_are_the_familys_rows_at_its_place() {
         let theirs: std::collections::BTreeMap<_, _> = family
             .iter()
             .filter_map(|(name, entry)| match entry {
-                editor_core::Entry::Unique(e) if e.body == i => Some((name.clone(), e.key)),
+                editor_core::names::Entry::Unique(e) if e.body == i => Some((name.clone(), e.key)),
                 _ => None,
             })
             .collect();
         let mine: std::collections::BTreeMap<_, _> = read
             .iter()
             .map(|(name, entry)| {
-                let editor_core::Entry::Unique(e) = entry else {
+                let editor_core::names::Entry::Unique(e) = entry else {
                     panic!("member {i}: {name:?} is unique in its read");
                 };
                 assert_eq!(e.body, 0, "member {i}: a read of one member is body 0");
@@ -633,7 +633,7 @@ fn a_member_is_reused_by_its_key() {
         },
     );
     let after = fixture::run_with_prior(&grown, &first);
-    let keys = |ev: &Evaluation<f64>| -> Vec<editor_core::ContentKey> {
+    let keys = |ev: &Evaluation<f64>| -> Vec<editor_core::eval::ContentKey> {
         ev.stand(ring)
             .ok()
             .and_then(editor_core::Stand::family)

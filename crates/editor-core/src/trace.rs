@@ -21,7 +21,7 @@
 //!   tangent at the crossing the previous piece reached.
 //!
 //! A piece's pen and heading are the replay's own: the prefix before
-//! the step is replayed ([`profile::pen`]), guided by the first pass's
+//! the step is replayed ([`profile::path::program::pen`]), guided by the first pass's
 //! record on a lane's second pass. A prefix that refuses is left to the
 //! program's own replay, which refuses at the same step.
 //!
@@ -490,7 +490,7 @@ pub(crate) fn resolve_chain<
         // refusal (`ReplayError<T>` is the lane's, and this fault is
         // the document's).
         let record = traces.records.and_then(|r| r.get(kernel_loop));
-        let pen = match profile::pen(&out, record, traces.tol) {
+        let pen = match profile::path::program::pen(&out, record, traces.tol) {
             Ok(pen) => pen,
             Err(_) => return Ok(out),
         };

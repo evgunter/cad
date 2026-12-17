@@ -17,7 +17,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use editor_core::{
-    CapEnd, DocEdit, DocumentId, EntityKey, EntityKind, EntityRef, NameTable, ProfileDoc,
+    CapEnd, DocEdit, DocumentId, names::EntityKey, EntityKind, names::EntityRef, NameTable, ProfileDoc,
     RecipeNodeId, RoleSeg, StableName, apply,
 };
 use geom_core::Tol;

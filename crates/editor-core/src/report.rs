@@ -219,7 +219,7 @@ impl MassBudget {
     /// it holds them now (a rename moves no mass, and the line says the
     /// name the document holds), and mentioned in it: one sentence per
     /// line.
-    pub fn render<P: crate::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> crate::Lines {
+    pub fn render<P: crate::program::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> crate::Lines {
         let by = Speaker::of(doc);
         let percent = |m: &Result<f64, MeasureUnavailable>| match m {
             Ok(_) => percent(m, by, 0),
@@ -333,7 +333,7 @@ impl LeafHistogram {
     /// # Panics
     ///
     /// When `doc` is not the document the histogram was taken of.
-    pub fn render<P: crate::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> crate::Lines {
+    pub fn render<P: crate::program::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> crate::Lines {
         crate::spoken::assert_taken_of("this leaf histogram", self.document, doc);
         let by = Speaker::of(doc);
         let mut lines = vec![

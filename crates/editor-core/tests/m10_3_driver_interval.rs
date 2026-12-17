@@ -64,7 +64,7 @@ use editor_core::drive::{
 };
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeErrorKind, ParamValue, ProfileDoc, ProfileProgram, RunStatus, VarName,
+    LoopProgram, Node, NodeErrorKind, expr::ParamValue, ProfileDoc, ProfileProgram, resolve::RunStatus, VarName,
     evaluate,
 };
 use geom_core::{Bounds, Interval, Sym, Tol};
@@ -414,10 +414,10 @@ fn a_box_of_no_width_builds_at_interval() {
 fn the_pair_over_a_point_scalar_refuses_a_named_span_of_width_naming_itself() {
     let var = editor_core::VarId::new(0, 7);
     assert_eq!(
-        <Sym<f64> as editor_core::AxisScalar>::axis_of(var, -1.0, 1.0).err(),
+        <Sym<f64> as editor_core::analysis::AxisScalar>::axis_of(var, -1.0, 1.0).err(),
         Some(editor_core::analysis::SpanRefusal::Unrepresentable)
     );
-    assert!(<Sym<f64> as editor_core::AxisScalar>::axis_of(var, 1.5, 1.5).is_ok());
+    assert!(<Sym<f64> as editor_core::analysis::AxisScalar>::axis_of(var, 1.5, 1.5).is_ok());
     let doc = slab(1.0, 0.05);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let Err(editor_core::analysis::ParamBoxError::AxisUnbound {
@@ -439,7 +439,7 @@ fn the_pair_over_a_point_scalar_refuses_a_named_span_of_width_naming_itself() {
 /// span of no width binds with or without one. Red if the refusal goes.
 #[test]
 fn the_pairs_named_door_binds_a_span_of_width_only_in_a_session() {
-    use editor_core::AxisScalar;
+    use editor_core::analysis::AxisScalar;
     use editor_core::analysis::SpanRefusal;
     let var = VarId::new(0, 7);
     assert_eq!(
@@ -461,7 +461,7 @@ fn the_pairs_named_door_binds_a_span_of_width_only_in_a_session() {
 /// Red if the refusal goes.
 #[test]
 fn the_pairs_scoped_named_door_binds_a_span_of_width_only_in_a_session() {
-    use editor_core::AxisScalar;
+    use editor_core::analysis::AxisScalar;
     use editor_core::analysis::SpanRefusal;
     let var = VarId::new(0, 7);
     assert_eq!(

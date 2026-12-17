@@ -1037,7 +1037,7 @@ fn a_reshaping_reports_a_blocks_piece_it_takes() {
         DocEdit::SetAppearance {
             body,
             name: wall.clone(),
-            attr: editor_core::Attr::Color(editor_core::Rgba8::opaque(200, 30, 30)),
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(200, 30, 30)),
         },
     )
     .0;

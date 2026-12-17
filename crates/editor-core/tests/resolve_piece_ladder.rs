@@ -16,8 +16,8 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, Diagnosis, EntityKind, Entry, EvalOptions, Evaluation, FragmentGroups,
-    GroupCutters, NameTable, Node, ProfileDoc, Qualifier, RecipeNodeId, Resolution, ResolveError,
+    CancelToken, resolve::Diagnosis, EntityKind, names::Entry, EvalOptions, Evaluation, names::FragmentGroups,
+    resolve::GroupCutters, NameTable, Node, ProfileDoc, names::Qualifier, RecipeNodeId, Resolution, ResolveError,
     RoleSeg, RunCtx, StableName, evaluate,
 };
 use fixture::{insert, len, minted};
@@ -281,10 +281,10 @@ fn a_unions_slide_sweep_names_the_query_its_runs_part_at() {
 // subject here — the rung's PLACE is).
 // ---------------------------------------------------------------
 
-fn body_ent(i: u32) -> editor_core::EntityRef {
-    editor_core::EntityRef {
+fn body_ent(i: u32) -> editor_core::names::EntityRef {
+    editor_core::names::EntityRef {
         body: i,
-        key: editor_core::EntityKey::Body,
+        key: editor_core::names::EntityKey::Body,
     }
 }
 
@@ -664,9 +664,9 @@ fn logged_group_diagnosis(
                 .map(|_| {
                     next += 1;
                     match kind {
-                        EntityKind::Face => editor_core::EntityRef {
+                        EntityKind::Face => editor_core::names::EntityRef {
                             body: next,
-                            key: editor_core::EntityKey::Face(topo::FaceKey::default()),
+                            key: editor_core::names::EntityKey::Face(topo::FaceKey::default()),
                         },
                         _ => body_ent(next),
                     }
@@ -714,7 +714,7 @@ fn diag(f: &editor_core::ResolutionFailure) -> &Diagnosis {
 
 fn fallback(h: &Hand) -> Diagnosis {
     Diagnosis::RecipeEdit {
-        edit: editor_core::RecipeEditRef::NodeChanged { node: h.node },
+        edit: editor_core::resolve::RecipeEditRef::NodeChanged { node: h.node },
     }
 }
 

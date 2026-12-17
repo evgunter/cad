@@ -59,9 +59,9 @@ use crate::union_pinch_member_order::{self as pinch_order, Sector};
 use crate::wire_legal_union_refusals as sunk;
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::{
-    Bodies, BooleanValue, DocEdit, EntityKey, Entry, Formula, LoopProgram, MintId, Node, NodeMap,
+    Bodies, BooleanValue, DocEdit, names::EntityKey, names::Entry, Formula, LoopProgram, MintId, Node, NodeMap,
     Operand, ProfileDoc, RecipeNodeId, SectionId, SectionMap, StepId, StepMap, TargetAxis,
-    ValuePayload, VarId, remap_name,
+    ValuePayload, VarId, refactor::remap_name,
 };
 use geom_core::Tol;
 
@@ -1777,7 +1777,7 @@ fn an_authoring_history_moves_no_name() {
 /// lesser side would flip with which member was authored first.
 #[test]
 fn a_seam_crossings_raw_sense_names_one_members_side_in_every_order() {
-    use editor_core::{EntityKey, Entry, RoleSeg, Sense};
+    use editor_core::{names::EntityKey, names::Entry, RoleSeg, Sense};
     let mut seen = BTreeSet::new();
     for order in decide_alike::orders(3) {
         let members = [PLATE, TOOL_A, TOOL_B];

@@ -24,7 +24,7 @@ test_utils::gated_to![
 
 use editor_core::test_support::{ang, len, scl};
 use editor_core::{
-    Dimension, EvalError, Formula, ParamValue, VarEnv, VarId, VarName, eval, eval_count,
+    Dimension, EvalError, Formula, expr::ParamValue, VarEnv, VarId, VarName, eval, eval_count,
 };
 
 fn env_with(var: VarId, v: ParamValue<f64>) -> VarEnv<f64> {

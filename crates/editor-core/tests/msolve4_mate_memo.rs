@@ -272,7 +272,7 @@ fn reused_value(earlier: &Evaluation<f64>, later: &Evaluation<f64>, id: RecipeNo
 }
 
 /// A node's content key in this evaluation.
-fn key(ev: &Evaluation<f64>, id: RecipeNodeId, what: &str) -> editor_core::ContentKey {
+fn key(ev: &Evaluation<f64>, id: RecipeNodeId, what: &str) -> editor_core::eval::ContentKey {
     ev.value(id)
         .unwrap_or_else(|| panic!("{what}: no value to key"))
         .content_key

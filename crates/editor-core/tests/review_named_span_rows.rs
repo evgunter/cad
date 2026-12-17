@@ -1,7 +1,7 @@
 //! Rows from the review of the named-span unit (PR 9196).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use editor_core::AxisScalar;
+use editor_core::analysis::AxisScalar;
 use editor_core::VarId;
 use editor_core::analysis::SpanRefusal;
 use geom_core::{Interval, Sym};

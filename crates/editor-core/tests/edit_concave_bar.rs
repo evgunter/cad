@@ -11,7 +11,7 @@
 use crate::corpus;
 use crate::fixture;
 use editor_core::{
-    EntityKey, EntityKind, EvalOptions, LoopProgram, NameRef, Node, ProfileDoc, ProfileProgram,
+    names::EntityKey, EntityKind, EvalOptions, LoopProgram, NameRef, Node, ProfileDoc, ProfileProgram,
     RecipeNodeId, RoleSeg, StableName,
 };
 use fixture::{len, minted, on_frame, table, tol};
@@ -99,7 +99,7 @@ fn named(
 ) -> Vec<StableName> {
     table(ev, node)
         .iter()
-        .filter(|(_, e)| matches!(e, editor_core::Entry::Unique(r) if pick(r.key)))
+        .filter(|(_, e)| matches!(e, editor_core::names::Entry::Unique(r) if pick(r.key)))
         .map(|(n, _)| n.clone())
         .collect()
 }
@@ -198,7 +198,7 @@ fn a_bar_a_size_edit_puts_inside_a_concave_fill_vanishes_on_the_blends_verdict()
         };
         let want = (section - pi * A * A) * 0.5;
         assert!((dv - want).abs() < 1e-12, "{verb}: ΔV {dv} vs {want}");
-        let res = editor_core::resolve_with_prior(
+        let res = editor_core::resolve::resolve_with_prior(
             editor_core::RunCtx {
                 doc: &doc2,
                 eval: &ev2,
@@ -226,7 +226,7 @@ fn a_bar_a_size_edit_puts_inside_a_concave_fill_vanishes_on_the_blends_verdict()
         // face clearance, under either verb.
         assert_eq!(
             diagnosis,
-            editor_core::Diagnosis::PredicateFlip {
+            editor_core::resolve::Diagnosis::PredicateFlip {
                 predicate: "fillet3_ring_clearance",
                 from: geom_core::Sign::Positive,
                 to: geom_core::Sign::Negative,

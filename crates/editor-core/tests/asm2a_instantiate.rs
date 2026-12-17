@@ -732,7 +732,7 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // stands in its space (`session_box_reach`). 826 is the part's, on its own nodes — its
     // profile's pre-pass on the Profile node's log, then what the second
     // pass the `f64` lane skips decides, logged in its place
-    // (`editor_core::ProfileLane`). Its placement's stand is the
+    // (`editor_core::eval::ProfileLane`). Its placement's stand is the
     // identity bundle, placed by no map, which decides nothing.
     // Each validation of the part's own box re-certifies its edges,
     // where limb 2's distance bound (`ssi_hull_sup`, C2) adds 24 = 12 box
@@ -836,7 +836,7 @@ fn row3_instance_qualified_names_round_trip_persistence() {
         DocEdit::SetAppearance {
             body: read,
             name: name.clone(),
-            attr: editor_core::Attr::Color(editor_core::Rgba8 {
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8 {
                 r: 1,
                 g: 2,
                 b: 3,

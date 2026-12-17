@@ -35,7 +35,7 @@ test_utils::gated_to![
 
 use crate::fixture;
 
-use editor_core::{Dimension, DocEdit, FreeVar, MetaValue, Node, ProfileDoc, VarName, load, save};
+use editor_core::{Dimension, DocEdit, FreeVar, meta::MetaValue, Node, ProfileDoc, VarName, load, save};
 use fixture::{desc, len};
 use geom_core::Tol;
 use proptest::prelude::*;

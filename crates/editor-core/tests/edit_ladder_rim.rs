@@ -86,7 +86,7 @@ use crate::corpus;
 use crate::fixture;
 
 use editor_core::{
-    CapEnd, EntityKey, EntityKind, Entry, EvalOptions, LoopProgram, NameRef, NameTable, Node,
+    CapEnd, names::EntityKey, EntityKind, names::Entry, EvalOptions, LoopProgram, NameRef, NameTable, Node,
     ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, StableName,
 };
 // The name-table and body readers, and the name-authoring shorthands,
@@ -1018,7 +1018,7 @@ fn a_rim_edges_rebind_suggestions_are_its_trims_and_not_its_bands_slit() {
         let what = format!("hole {}", rim.loop_index);
         for s in 0..2 {
             let edge = rim_edge(&doc, block, rim, s);
-            let got = editor_core::rebind_suggestions(&ev, &edge);
+            let got = editor_core::resolve::rebind_suggestions(&ev, &edge);
             let roles: Vec<&RoleSeg> = got.iter().map(|n| &n.path[0]).collect();
             assert_eq!(
                 roles.len(),
@@ -1052,7 +1052,7 @@ fn a_rim_edges_rebind_suggestions_are_its_trims_and_not_its_bands_slit() {
             unreachable!("filtered on BandSlit above")
         };
         assert!(
-            editor_core::rebind_suggestions(&ev, meridian).contains(slit),
+            editor_core::resolve::rebind_suggestions(&ev, meridian).contains(slit),
             "{what}: the meridian the slit was cut from is offered it"
         );
     }

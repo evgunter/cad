@@ -32,8 +32,8 @@ use crate::fixture;
 use editor_core::UnitSym;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar, LoopProgram,
-    MeasurePrimitive, Node, NodeErrorKind, ParamValue, ProfileDoc, ProfileProgram, ProgramStep,
-    ProgramTarget, SeedError, SitedRef, VarName, seed_env,
+    MeasurePrimitive, Node, NodeErrorKind, expr::ParamValue, ProfileDoc, ProfileProgram, ProgramStep,
+    ProgramTarget, SeedError, SitedRef, VarName, analysis::seed_env,
 };
 use geom_core::{Dual64, Tol};
 
@@ -551,7 +551,7 @@ fn a_profile_dimension_seed_propagates_through_the_lift() {
 /// not a claim beyond it.
 #[test]
 fn the_truncated_normal_sigma_is_finite_and_the_variance_floor_is_measured() {
-    use editor_core::{Distribution, std_deviation};
+    use editor_core::{Distribution, analysis::std_deviation};
     let phi = |x: f64| (-0.5 * x * x).exp() / f64::sqrt(2.0 * core::f64::consts::PI);
     let mass =
         |a: f64, b: f64| 0.5 * (libm::erf(b / f64::sqrt(2.0)) - libm::erf(a / f64::sqrt(2.0)));

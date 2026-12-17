@@ -11,7 +11,7 @@
 
 use crate::fixture::{insert, len, len2, slid, table};
 use editor_core::{
-    CancelToken, DocEdit, EntityKey, EntityKind, EntityRef, EvalOptions, Evaluation, LoopProgram,
+    CancelToken, DocEdit, names::EntityKey, EntityKind, names::EntityRef, EvalOptions, Evaluation, LoopProgram,
     Node, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SlotId,
     StableName, apply, evaluate,
 };
@@ -300,7 +300,7 @@ fn named_sites(
         .iter()
         .filter(|(n, _)| n.node == node)
         .map(|(n, entry)| {
-            let editor_core::Entry::Unique(r) = entry else {
+            let editor_core::names::Entry::Unique(r) = entry else {
                 panic!("{n:?} names a tie");
             };
             let p = match r.key {

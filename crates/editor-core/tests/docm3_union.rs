@@ -735,7 +735,7 @@ fn removing_any_pip_leaves_both_die_fillets_resolving() {
         // member edge in the name and by nothing positional.
         let doomed: Vec<StableName> = rims
             .iter()
-            .filter(|n| editor_core::derivation_reads(n).contains(&member_reads[k]))
+            .filter(|n| editor_core::resolve::derivation_reads(n).contains(&member_reads[k]))
             .cloned()
             .collect();
         assert_eq!(

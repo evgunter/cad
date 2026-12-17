@@ -66,7 +66,7 @@
 //! - **|Δθ| < 2π in the bulge form**: b = tan(θ/4) is finite, so no
 //!   segment the bulge input form writes closes a full period, and its
 //!   minimal circle is two arcs. The canonical form also holds D1's
-//!   full turn, one arc at one vertex ([`is_full_turn`]); validation
+//!   full turn, one arc at one vertex ([`validate::is_full_turn`]); validation
 //!   refuses only a loop with no vertex.
 //! - **Winding is invisible.** There is no direction concept in the
 //!   API: users write loops in either traversal; [`Profile::validate`]
@@ -150,7 +150,7 @@
 mod dd;
 mod fillet_recourse;
 mod fillet_select;
-mod gate;
+pub mod gate;
 pub mod lift;
 pub mod path;
 mod seg;
@@ -164,7 +164,7 @@ mod sugar;
 pub mod test_support;
 #[cfg(test)]
 mod turn_rows;
-mod validate;
+pub mod validate;
 
 use geom_core::spline::SpanLocate;
 use geom_core::{Affine3, Arc2, Point2, Point3, Real, RigidMotion, Tol, UnitVec2, UnitVec3};
@@ -179,12 +179,12 @@ pub use fillet_recourse::{
     FILLET_OFFSET_LEVER_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE,
 };
-pub use gate::{Gate, decision_subject};
+pub use gate::Gate;
 pub use lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
 pub use path::program::{
-    ArcData, ArcMode, ClosedLoop, ConstructedLoop, Pen, PenAt, Refused, ReplayError,
+    ArcData, ArcMode, ClosedLoop, ConstructedLoop, PenAt, Refused, ReplayError,
     ReplayErrorKind, SpecForms, Step, Takes, Target, TargetKind, TipState, Verb, Vocabulary,
-    arc_specs_at, pen, replay, replay_guided, replay_open, replay_open_guided,
+    arc_specs_at, replay, replay_guided, replay_open, replay_open_guided,
     replay_open_recording, replay_recording,
 };
 pub use path::{
@@ -210,12 +210,12 @@ pub use structure::{
 };
 pub use sugar::{ArcSweep, FilletLegShape, bulge_from_center, bulge_from_via};
 #[cfg(any(test, feature = "test-support"))]
-pub use validate::ARC_SCENE_RESOLUTION_RECOURSE;
+pub use validate::scene::ARC_SCENE_RESOLUTION_RECOURSE;
 pub use validate::{
-    ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, ErrorPlaces, EscalationSite,
+    ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, EscalationSite,
     FilletLeg, FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs,
-    PINNED_UNDER_GUIDANCE, ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile,
-    ValidatedSegment, ValueNotAPoint, is_full_turn,
+    ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile,
+    ValidatedSegment, ValueNotAPoint,
 };
 
 /// One segment of a loop in its canonical form: a carrier plus a signed
@@ -1032,21 +1032,12 @@ impl<T: Real> ProfileLoop<T> {
     /// `reversed ∘ reversed` is the identity bit-exactly (the
     /// reindexing round-trips and IEEE negation is exact) — under test.
     /// Joint j of the chain is joint (n − j) mod n of the reversed one
-    /// ([`reversed_joint`]).
+    /// ([`structure::reversed_joint`]).
     #[must_use]
     pub fn reversed(&self) -> Self {
         let (vertices, segments) = retraced_chain(&self.vertices, &self.segments);
         Self { vertices, segments }
     }
-}
-
-/// **Joint `j` of an `n`-vertex chain, in the chain reversed**: the
-/// same geometric junction, at index (n − j) mod n. An involution. An
-/// out-of-range index passes through untouched, so code carrying one
-/// stays total and validation refuses it typed.
-#[must_use]
-pub fn reversed_joint(j: usize, n: usize) -> usize {
-    if j < n { (n - j) % n } else { j }
 }
 
 /// The rigid placement of a sketch plane in 3-space: profile (x, y) ↦

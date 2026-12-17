@@ -533,7 +533,7 @@ fn the_teapot_lids_three_rims_roll_from_one_click_each() {
 /// `NodePick::boundary_rims`. Every drawn edge of every part of
 /// `index` must answer the same whole edge from both.
 fn assert_the_old_walk_agrees(session: &DocSession, index: &PickIndex) {
-    use editor_core::{EntityKey, EntityRef, Entry};
+    use editor_core::{names::EntityKey, names::EntityRef, names::Entry};
     let (_, eval) = session.landed_pair().expect("landed");
     let mut compared = 0;
     for part in index.parts() {

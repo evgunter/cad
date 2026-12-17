@@ -22,8 +22,8 @@ use crate::fixture::{ends, face_vertices, in_world, insert, point, table};
 use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::{
-    EntityKey, Entry, Evaluation, Node, NodeMap, ProfileDoc, RecipeNodeId, RoleSeg, StableName,
-    StepMap, remap_name,
+    names::EntityKey, names::Entry, Evaluation, Node, NodeMap, ProfileDoc, RecipeNodeId, RoleSeg, StableName,
+    StepMap, refactor::remap_name,
 };
 use geom_core::Tol;
 
@@ -260,7 +260,7 @@ fn remap_every_order(blocks: &[B], ops: &[Op]) -> (Vec<String>, Vec<String>, boo
                 if let (
                     [
                         RoleSeg::From { of: x, .. },
-                        RoleSeg::Fragment(editor_core::Qualifier::Ends(_)),
+                        RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_)),
                     ],
                     [RoleSeg::From { of: x2, .. }, _],
                 ) = (n.path.as_slice(), n2.path.as_slice())

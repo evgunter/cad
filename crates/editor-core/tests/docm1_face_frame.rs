@@ -15,7 +15,7 @@ use crate::fixture;
 
 use crate::fixture::len;
 use editor_core::{
-    CancelToken, EntityKey, EntityKind, Entry, EvalOptions, InterrogateError, Node, ProfileDoc,
+    CancelToken, names::EntityKey, EntityKind, names::Entry, EvalOptions, InterrogateError, Node, ProfileDoc,
     ProfileProgram, RecipeNodeId, StableName, ValuePayload, all_edges, all_faces,
     edge_carrier_kind, edge_frame, evaluate, face_carrier_kind, face_frame,
 };

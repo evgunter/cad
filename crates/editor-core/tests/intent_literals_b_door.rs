@@ -455,9 +455,9 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
 struct Unlisted<S> {
     hidden: S,
 }
-impl editor_core::SlotPayload<editor_core::VarId> for Unlisted<editor_core::VarId> {}
-impl editor_core::SlotPayload<Formula> for Unlisted<Formula> {}
-impl editor_core::ProfilePayload for Unlisted<editor_core::VarId> {
+impl editor_core::program::SlotPayload<editor_core::VarId> for Unlisted<editor_core::VarId> {}
+impl editor_core::program::SlotPayload<Formula> for Unlisted<Formula> {}
+impl editor_core::program::ProfilePayload for Unlisted<editor_core::VarId> {
     type Authored = Unlisted<Formula>;
     fn lower<E>(
         authored: &Unlisted<Formula>,
@@ -480,8 +480,8 @@ impl editor_core::ProfilePayload for Unlisted<editor_core::VarId> {
             hidden: reader(self.hidden, Dimension::Length),
         }
     }
-    fn partition(&self) -> Result<editor_core::ProfilePartition, editor_core::ProgramRefusal> {
-        Ok(editor_core::ProfilePartition::default())
+    fn partition(&self) -> Result<editor_core::program::ProfilePartition, editor_core::ProgramRefusal> {
+        Ok(editor_core::program::ProfilePartition::default())
     }
 }
 

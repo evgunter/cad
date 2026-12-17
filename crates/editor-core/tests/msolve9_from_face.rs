@@ -452,7 +452,7 @@ fn a_tied_face_refuses_where_its_reader_evaluates() {
         .expect("the U subtract evaluates")
         .iter()
         .find_map(|(name, entry)| match entry {
-            editor_core::Entry::Tied(_) if name.kind == EntityKind::Face => Some(name.clone()),
+            editor_core::names::Entry::Tied(_) if name.kind == EntityKind::Face => Some(name.clone()),
             _ => None,
         })
         .expect("the U cutter ties a face");

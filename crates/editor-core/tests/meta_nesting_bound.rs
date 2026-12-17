@@ -21,8 +21,8 @@ use crate::fixture;
 use std::collections::BTreeMap;
 
 use editor_core::{
-    DocEdit, EntityKind, MetaError, MetaValue, Node, PersistError, RoleSeg, StableName,
-    content_pin, from_value, to_value,
+    DocEdit, EntityKind, meta::MetaError, meta::MetaValue, Node, PersistError, RoleSeg, StableName,
+    content_pin, meta::from_value, meta::to_value,
 };
 use fixture::{Recorder, len};
 use geom_core::Tol;

@@ -92,7 +92,7 @@ fn per_node(ev: &Evaluation<f64>) -> BTreeMap<RecipeNodeId, usize> {
 const PRE_PASS: usize = 56;
 /// The one-solid part's log sizes by node at `f64`: profile, extrude,
 /// placement. At `f64` the Profile node's op takes the pre-pass's
-/// validated form (`editor_core::ProfileLane`) and logs what the second
+/// validated form (`editor_core::eval::ProfileLane`) and logs what the second
 /// pass it skips decides, so its log is a lane scalar's. Its at-rest
 /// gate re-certifies the box's edges, where limb 2's distance bound (`ssi_hull_sup`, C2) adds 24 = 12 box edges × 2 operands
 /// to the 655 it held before limb 2 was owed by every carrier. The

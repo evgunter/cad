@@ -11,7 +11,7 @@ use crate::emit_shared_rim_several::{construction, own_name};
 use crate::fixture::{fname, insert, len, len2, on_frame, out, table};
 
 use editor_core::{
-    Advisory, CapEnd, CheckEvidence, CheckId, ChecksConfig, EntityKey, EntityKind, Entry,
+    Advisory, CapEnd, CheckEvidence, CheckId, ChecksConfig, names::EntityKey, EntityKind, names::Entry,
     EvalOptions, Evaluation, FindingSubject, Formula, LoopProgram, NamedCell, NamedCoincidence,
     Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, Proof,
     RecipeNodeId, RoleSeg, Rung, Severity, SplitHalf, StableName, ValuePayload, VarId, coincide,
@@ -1773,7 +1773,7 @@ fn measure_the_filleted_disc_at_sym() {
 #[test]
 fn two_variables_typed_equal_are_one_constant_to_the_analysis_lane_and_two_symbols_to_the_door() {
     use editor_core::analysis::{ParamBox, var_env_over, var_env_symbolic};
-    use editor_core::{FreeVar, ParamValue};
+    use editor_core::{FreeVar, expr::ParamValue};
     use geom_core::{Band, Decide, Sym, SymBudget};
     let doc = ProfileDoc::empty_derived("coincide-two-metres", Tol::witness());
     let (doc, base) = block(doc, (0.0, 2.0), (0.0, 2.0), 1.0);
@@ -2170,7 +2170,7 @@ fn a_symbolic_run_over_a_box_refuses_every_node() {
 #[test]
 fn two_documents_variables_are_two_symbols() {
     use editor_core::ContentPin;
-    use editor_core::ParamValue;
+    use editor_core::expr::ParamValue;
     use editor_core::analysis::{var_env_symbolic, var_env_symbolic_pinned};
     use geom_core::{Band, Decide, Sym, SymBudget};
     let built = |seed: &str| {
@@ -2864,7 +2864,7 @@ fn pin_in_bore_cannot_be_looked_at(cd: &crate::corpus::CorpusDoc) {
     // The pairs the census cannot clear, each face as its revolve and
     // the step its wall sweeps.
     let wall = |f| {
-        let mut name = product.names.name_of(&editor_core::EntityRef {
+        let mut name = product.names.name_of(&editor_core::names::EntityRef {
             body: 0,
             key: EntityKey::Face(f),
         })?;
@@ -4249,7 +4249,7 @@ fn every_band_a_revolve_mints_is_about_its_axis_output_at_sym() {
                     if !about {
                         continue;
                     }
-                    let Entry::Unique(editor_core::EntityRef { body, key }) = entry else {
+                    let Entry::Unique(editor_core::names::EntityRef { body, key }) = entry else {
                         continue;
                     };
                     let framed = ev

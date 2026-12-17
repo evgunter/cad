@@ -922,10 +922,10 @@ fn a_block_placed_upright_by_a_written_quarter_turn_stands_on_the_worlds_planes(
 
 /// What a run makes of the copy `node`: its vertices' bounds, whether it
 /// is placed by a map, and its content key.
-fn read_copy<T: editor_core::EvalScalar>(
+fn read_copy<T: editor_core::eval::EvalScalar>(
     ev: &editor_core::Evaluation<T>,
     node: RecipeNodeId,
-) -> (Vec<[(f64, f64); 3]>, bool, editor_core::ContentKey) {
+) -> (Vec<[(f64, f64); 3]>, bool, editor_core::eval::ContentKey) {
     let Ok(value) = ev.usable(node) else {
         panic!("{node} evaluates: {:?}", ev.stand(node));
     };

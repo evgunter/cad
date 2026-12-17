@@ -1900,7 +1900,7 @@ fn a4_a_seeded_pass_over_an_unseeded_prior_reuses_no_zero_tangent_pose() {
 
 /// What a lane's evaluation says about the structure: each placement's
 /// value kind and space, or the class of its fault ([`fault_class`]).
-fn structure<T: editor_core::EvalScalar>(
+fn structure<T: editor_core::eval::EvalScalar>(
     doc: &ProfileDoc,
     ev: &Evaluation<T>,
 ) -> Vec<(RecipeNodeId, String)> {

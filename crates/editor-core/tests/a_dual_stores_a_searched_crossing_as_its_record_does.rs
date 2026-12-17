@@ -199,7 +199,7 @@ fn a_dual_stores_a_searched_crossing_with_its_records_bits_tangent_and_admission
         evaluate_recorded(&doc, None, &record, &CancelToken::new(), &seeded, tol);
 
     // A profile's first pass runs at `f64` inside every evaluation and
-    // its lane pass at the evaluation's scalar (`editor_core::ProfileLane`),
+    // its lane pass at the evaluation's scalar (`editor_core::eval::ProfileLane`),
     // so at the dual each traced crossing is admitted twice: as the
     // record admits it, and again by the base's side of the dual's door.
     let (ours, theirs) = (admissions(&dual), admissions(&record));

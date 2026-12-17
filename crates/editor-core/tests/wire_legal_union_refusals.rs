@@ -23,7 +23,7 @@ use crate::docm8_flat_merged::split_fixture;
 
 use crate::fixture::{insert, len, point, step, table, value_slot};
 use editor_core::{
-    Bodies, Coord, DocEdit, EntityKey, EntityKind, Entry, Node, ProfileDoc, Qualifier,
+    Bodies, Coord, DocEdit, names::EntityKey, EntityKind, names::Entry, Node, ProfileDoc, names::Qualifier,
     RecipeNodeId, RoleSeg, StableName, TargetAxis,
 };
 use geom_core::{Point3, Tol};

@@ -10,9 +10,9 @@
 use crate::fixture;
 
 use editor_core::{
-    Attr, AttrKind, BranchCertification, CancelToken, Dimension, DocEdit, EntityKind, EvalOptions,
-    ExprPath, Formula, FreeVar, MetaValue, Node, PersistError, ProfileDoc, ProfileProgram,
-    RecipeNodeId, Rgba8, RoleSeg, SlotId, StableName, VarName, WitnessDatum, apply, evaluate, load,
+    appearance::Attr, AttrKind, witness::BranchCertification, CancelToken, Dimension, DocEdit, EntityKind, EvalOptions,
+    ExprPath, Formula, FreeVar, meta::MetaValue, Node, PersistError, ProfileDoc, ProfileProgram,
+    RecipeNodeId, appearance::Rgba8, RoleSeg, SlotId, StableName, VarName, witness::WitnessDatum, apply, evaluate, load,
     save,
 };
 use fixture::{desc, insert, len, on_frame};
@@ -802,13 +802,13 @@ fn duplicate_keys_refuse_in_every_map() {
 #[test]
 fn duplicate_keys_refuse_in_verdict_summaries() {
     let json = r#"{"nodes":{"0:0000000000000000":{"status":"Ok","populations":{"p":[1,0,0],"p":[0,1,0]}}}}"#;
-    let r: Result<editor_core::VerdictSummary, _> = serde_json::from_str(json);
+    let r: Result<editor_core::resolve::VerdictSummary, _> = serde_json::from_str(json);
     let e = r
         .expect_err("duplicate population key must refuse")
         .to_string();
     assert!(e.contains("duplicate verdict population key"), "{e}");
     let json = r#"{"nodes":{"0:0000000000000000":{"status":"Ok","populations":{}},"0:0000000000000000":{"status":"Failed","populations":{}}}}"#;
-    let r: Result<editor_core::VerdictSummary, _> = serde_json::from_str(json);
+    let r: Result<editor_core::resolve::VerdictSummary, _> = serde_json::from_str(json);
     let e = r
         .expect_err("duplicate summary node key must refuse")
         .to_string();

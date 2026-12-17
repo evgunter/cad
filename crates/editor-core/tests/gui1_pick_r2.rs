@@ -42,7 +42,7 @@ use crate::fixture;
 
 use bvh::test_support::ray;
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, HitTestError, MeshPick, Node, PickTarget, ProfileDoc,
+    CancelToken, EvalOptions, Evaluation, HitTestError, resolve::MeshPick, Node, PickTarget, ProfileDoc,
     Ray, RecipeNodeId, ValuePayload, pick_face,
 };
 use fixture::{insert, len, on_frame};
@@ -266,7 +266,7 @@ fn pick_face_agrees_with_an_independent_brute_force_nearest_hit() {
                             fuzz::replay()
                         );
                     };
-                    let editor_core::EntityKey::Face(fk) = res.entity.key else {
+                    let editor_core::names::EntityKey::Face(fk) = res.entity.key else {
                         panic!("case {case}: picked name is not a face; {}", fuzz::replay());
                     };
                     assert_eq!(

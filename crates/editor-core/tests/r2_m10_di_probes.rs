@@ -42,7 +42,7 @@ use crate::fixture;
 use corpus::{documents, eval, failures};
 use editor_core::eval::KeyHasher;
 use editor_core::{
-    AssertionVerdict, BooleanValue, CancelToken, ContentKey, Dimension, EvalOptions, Evaluation,
+    AssertionVerdict, BooleanValue, CancelToken, eval::ContentKey, Dimension, EvalOptions, Evaluation,
     LoopProgram, Node, NodeStanding, ProductError, ProfileProgram, SplitSide, Stand, ValuePayload,
     product_recorded,
 };

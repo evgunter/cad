@@ -1089,7 +1089,7 @@ impl ParamBoxVerdict {
     /// probability ([`crate::report::MassBasis`]). Each variable a line
     /// names is spoken from `doc`, the document the drive ran over, and
     /// mentioned in it: one sentence per line.
-    pub fn render<P: crate::ProfilePayload>(
+    pub fn render<P: crate::program::ProfilePayload>(
         &self,
         doc: &crate::doc::Doc<P>,
         analyzed: &AnalyzedBox,

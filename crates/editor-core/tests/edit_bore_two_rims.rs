@@ -8,7 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use editor_core::{
-    EntityKey, Entry, EvalOptions, LoopProgram, NameTable, Node, ProfileDoc, ProfileProgram,
+    names::EntityKey, names::Entry, EvalOptions, LoopProgram, NameTable, Node, ProfileDoc, ProfileProgram,
     RecipeNodeId, RoleSeg, StableName,
 };
 
@@ -213,7 +213,7 @@ fn holds_a_piece_qualifier(edge: &StableName) -> bool {
     loop {
         if matches!(
             n.path.last(),
-            Some(RoleSeg::Fragment(editor_core::Qualifier::Ends(_)))
+            Some(RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_)))
         ) {
             return true;
         }

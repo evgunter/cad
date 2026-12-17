@@ -13,7 +13,7 @@
 
 use crate::fixture::{ang, len, len2, scl};
 use editor_core::{
-    CancelToken, ContentKey, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, Node,
+    CancelToken, eval::ContentKey, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, Node,
     ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, SlotId,
     StepArg, VarName, evaluate, parse_formula,
 };

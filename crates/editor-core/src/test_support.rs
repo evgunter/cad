@@ -164,7 +164,7 @@ pub fn projected_table<T: topo::AtRestPolicy + geom_core::Decide>(
 /// (`eval::replay_leaf` asked for its keys), in evaluation order: what a
 /// stack-up records of a leaf, and what the drive's certified leaf keys
 /// (`drive::LeafResults::node_keys`) are read alongside.
-pub fn leaf_keys(doc: &ProfileDoc, tol: geom_core::Tol) -> Vec<(RecipeNodeId, crate::ContentKey)> {
+pub fn leaf_keys(doc: &ProfileDoc, tol: geom_core::Tol) -> Vec<(RecipeNodeId, crate::eval::ContentKey)> {
     crate::eval::replay_leaf(
         doc,
         &crate::EvalOptions::default(),
@@ -200,7 +200,7 @@ pub fn stored_reading(
     node: &crate::AuthoredNode,
     read: impl Fn(RecipeNodeId, u8) -> crate::VarId,
 ) -> Node<ProfileProgram> {
-    use crate::ProfilePayload;
+    use crate::program::ProfilePayload;
     fn given(
         doc: &core::cell::RefCell<&mut ProfileDoc>,
         slot: crate::OperandSlot,
@@ -1328,7 +1328,7 @@ pub fn beside_past_the_bundle_rule(
     // The mate lowered in a carrier bundle of its own, as the door
     // lowers a bundle's constraints.
     let carrier: Node<
-        <crate::program::ProfileProgram as crate::ProfilePayload>::Authored,
+        <crate::program::ProfileProgram as crate::program::ProfilePayload>::Authored,
         Formula,
     > = Node::Place {
         source: crate::BodyRead::plain(crate::Operand::Var(
@@ -1938,7 +1938,7 @@ pub struct MeasuredSlab {
 pub struct Lanes {
     /// The two certifying vectors, the witness's first: what a leaf's
     /// certificate compares.
-    pub vectors: [crate::VerdictVector; 2],
+    pub vectors: [crate::resolve::VerdictVector; 2],
     /// The first node, in evaluation order, whose rows differ, and the
     /// one comparison of its two records there
     /// ([`crate::resolve::compare_at`], the witness's first): what names
@@ -1964,7 +1964,7 @@ pub fn lanes_at_the_nominal(
     struct Read<'a> {
         doc: &'a ProfileDoc,
         witness: &'a crate::Evaluation<f64>,
-        vector: &'a crate::VerdictVector,
+        vector: &'a crate::resolve::VerdictVector,
     }
     impl crate::drive::LeafRead for Read<'_> {
         type Out = Lanes;

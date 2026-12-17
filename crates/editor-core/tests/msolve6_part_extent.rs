@@ -518,7 +518,7 @@ fn a6_no_edit_asks_the_store() {
             &DocEdit::SetAppearance {
                 body: doc.read_of_node(a).expect("the instance's one output"),
                 name: in_part(a, body, CapEnd::End).name,
-                attr: editor_core::Attr::Color(editor_core::Rgba8::opaque(200, 30, 30)),
+                attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(200, 30, 30)),
             },
             tol,
         )

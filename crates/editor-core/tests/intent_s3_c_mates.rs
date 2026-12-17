@@ -973,7 +973,7 @@ fn evaluated<T: editor_core::test_support::AnyEvaluate>(
 }
 
 /// `placement`'s motion in `ev`, its placement evaluated.
-fn motion_of<T: editor_core::EvalScalar>(
+fn motion_of<T: editor_core::eval::EvalScalar>(
     ev: &editor_core::Evaluation<T>,
     placement: RecipeNodeId,
 ) -> Option<geom_core::RigidMotion<T>> {

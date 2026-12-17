@@ -12,8 +12,8 @@
 use crate::fixture;
 
 use editor_core::{
-    Attr, CapEnd, Dimension, DocEdit, DocRef, DocumentId, EntityKind, FreeVar, MetaValue, Node,
-    PersistError, ProfileDoc, Rgba8, RoleSeg, StableName, VarName, WitnessDatum, content_pin,
+    appearance::Attr, CapEnd, Dimension, DocEdit, DocRef, DocumentId, EntityKind, FreeVar, meta::MetaValue, Node,
+    PersistError, ProfileDoc, appearance::Rgba8, RoleSeg, StableName, VarName, witness::WitnessDatum, content_pin,
     header_document_id, load, save,
 };
 use fixture::{desc, insert, len, on_frame, step};

@@ -8,8 +8,8 @@
 #![allow(dead_code)] // shared across test binaries
 
 use editor_core::{
-    CancelToken, CapEnd, DocEdit, EntityKind, Entry, EvalOptions, Evaluation, Node, ProfileDoc,
-    Qualifier, RecipeNodeId, Resolution, RoleSeg, RunCtx, StableName,
+    CancelToken, CapEnd, DocEdit, EntityKind, names::Entry, EvalOptions, Evaluation, Node, ProfileDoc,
+    names::Qualifier, RecipeNodeId, Resolution, RoleSeg, RunCtx, StableName,
 };
 
 use super::{insert, len, minted, slid, step, value_slot};

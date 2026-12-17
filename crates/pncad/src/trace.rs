@@ -42,7 +42,7 @@
 use editor_core::{
     AuthoredNode, DrawnOn, EditError, Evaluation, Formula, LoopProgram, Node, NodeErrorKind,
     Operand, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, SlotId,
-    SlotPayload, TracePassage, TraceSense, TraceStepFault,
+    program::SlotPayload, TracePassage, TraceSense, TraceStepFault,
 };
 use geom_core::{Point2, Tol};
 
@@ -333,7 +333,7 @@ impl core::error::Error for SketchTraceError {}
 /// `ev`, the evaluation of `doc`: read as a profile drawn on `frame`
 /// tracing `face` reads it, and sampled across the square of half side
 /// `half` about `centre` in the frame's coordinates by `rays` rays each
-/// way ([`editor_core::trace_marks`]). Nothing is written to `doc`.
+/// way ([`editor_core::trace::trace_marks`]). Nothing is written to `doc`.
 ///
 /// # Errors
 ///
@@ -361,12 +361,12 @@ pub fn sketch_trace(
     else {
         unreachable!("a profile lowers to a profile")
     };
-    let faces = editor_core::traced_faces(&scratch, ev, &program, tol)
+    let faces = editor_core::eval::traced_faces(&scratch, ev, &program, tol)
         .map_err(|e| SketchTraceError::Read(Box::new(e)))?;
     let [traced] = faces.as_slice() else {
         unreachable!("a probe drawn on one face traces one face")
     };
     let band = geom_core::Band::linear(tol).map_err(SketchTraceError::Band)?;
-    editor_core::trace_marks(traced, window.0, window.1, rays, band)
+    editor_core::trace::trace_marks(traced, window.0, window.1, rays, band)
         .map_err(SketchTraceError::Trace)
 }

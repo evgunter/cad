@@ -21,7 +21,7 @@ use quantity::{UnitDef, UnitQuantity};
 use super::{NodeError, NodeErrorKind};
 use crate::node::{RecipeNodeId, SlotId};
 use crate::spoken::{Said, Speaker, ToldText};
-use crate::{Doc, ProfilePayload, Sentence};
+use crate::{Doc, program::ProfilePayload, Sentence};
 
 /// **What a person changes to answer a failure**, resolved to this
 /// document: a lever as data, which each door offers its own way.

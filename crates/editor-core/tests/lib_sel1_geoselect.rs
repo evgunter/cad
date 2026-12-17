@@ -702,7 +702,7 @@ fn tied_box() -> (
     let (e_low, e_high, e_floor) = {
         let table = ev.table_at(cube).expect("the box evaluated");
         let ent = |n| match table.lookup(n) {
-            Some(editor_core::Entry::Unique(e)) => *e,
+            Some(editor_core::names::Entry::Unique(e)) => *e,
             _ => panic!("a corner vertex resolves uniquely before the swap"),
         };
         (ent(&low), ent(&high), ent(&floor))
@@ -755,7 +755,7 @@ fn a_tied_name_meets_geometry_as_a_trilean() {
         ev.table_at(cube)
             .expect("evaluated")
             .lookup(&tied),
-        Some(editor_core::Entry::Tied(c)) if c.len() == 2,
+        Some(editor_core::names::Entry::Tied(c)) if c.len() == 2,
     ));
 
     // NONE match — neither candidate is beyond 5 m. Excluded, and

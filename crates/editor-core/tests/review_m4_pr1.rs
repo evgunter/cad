@@ -16,9 +16,9 @@ use geom_core::Tol;
 // transparent local newtype carries the same test payloads.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 struct Fake(&'static str);
-impl editor_core::SlotPayload<editor_core::VarId> for Fake {}
-impl editor_core::SlotPayload<editor_core::Formula> for Fake {}
-impl editor_core::ProfilePayload for Fake {
+impl editor_core::program::SlotPayload<editor_core::VarId> for Fake {}
+impl editor_core::program::SlotPayload<editor_core::Formula> for Fake {}
+impl editor_core::program::ProfilePayload for Fake {
     type Authored = Self;
     fn lower<E>(
         authored: &Self,
@@ -37,8 +37,8 @@ impl editor_core::ProfilePayload for Fake {
     ) -> Self {
         *self
     }
-    fn partition(&self) -> Result<editor_core::ProfilePartition, editor_core::ProgramRefusal> {
-        Ok(editor_core::ProfilePartition::default())
+    fn partition(&self) -> Result<editor_core::program::ProfilePartition, editor_core::ProgramRefusal> {
+        Ok(editor_core::program::ProfilePartition::default())
     }
 }
 type Doc = editor_core::Doc<Fake>;
@@ -294,7 +294,7 @@ fn r2_contradictory_param_dims_caught_downstream() {
     let mut env: VarEnv<f64> = VarEnv::default();
     env.bindings.insert(
         q,
-        editor_core::ParamValue::Continuous {
+        editor_core::expr::ParamValue::Continuous {
             dim: Dimension::Length,
             value: 2.0,
         },

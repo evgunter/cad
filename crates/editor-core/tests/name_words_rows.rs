@@ -33,8 +33,8 @@ use std::time::Instant;
 use crate::corpus::Recorder;
 use crate::fixture::{self, len};
 use editor_core::{
-    CapEnd, EntityKey, EntityKind, EntityRef, EvalOptions, MeasurePrimitive, NameRef, NameTable,
-    NameTables, Node, PieceRole, ProfileEdgeRef, Qualifier, RecipeNodeId, RoleSeg, Speaker,
+    CapEnd, names::EntityKey, EntityKind, names::EntityRef, EvalOptions, MeasurePrimitive, NameRef, NameTable,
+    NameTables, Node, PieceRole, ProfileEdgeRef, names::Qualifier, RecipeNodeId, RoleSeg, Speaker,
     StableName, StepId, VarId,
 };
 use test_utils::fuzz;
@@ -701,7 +701,7 @@ fn a_resolve_row_names_the_slot_that_failed() {
 /// Subtract, which minted the name, not only the block its words say.
 #[test]
 fn a_strand_row_names_the_node_the_delete_took() {
-    use editor_core::{Attr, DocEdit, Rgba8, apply};
+    use editor_core::{appearance::Attr, DocEdit, appearance::Rgba8, apply};
     let mut r = Recorder::new();
     let (block, cut) = block_and_cut(&mut r);
     let doc = r.doc;
@@ -823,7 +823,7 @@ fn a_resolve_row_names_a_payload_slot_above_zero() {
 /// painted, and the union deleted.
 #[test]
 fn a_strand_row_names_a_deleted_union() {
-    use editor_core::{Attr, DocEdit, Rgba8, apply};
+    use editor_core::{appearance::Attr, DocEdit, appearance::Rgba8, apply};
     let mut r = Recorder::new();
     let (block, _) = block_and_split(&mut r);
     let q = r.profile(

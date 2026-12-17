@@ -26,7 +26,7 @@ use editor_core::stackup::{SensitivityOutcome, sensitivities};
 use editor_core::{
     Dimension, Distribution, DocEdit, EditError, Formula, FreeValue, FreeVar, ParamBox,
     PersistError, ProfileDoc, ProfileProgram, UnitSym, VarDecl, VarId, VarKind, VarName, apply,
-    load, save, var_env_over,
+    load, save, analysis::var_env_over,
 };
 use geom_core::Tol;
 use geom_core::predicate::{Band, Margin, Sign};
@@ -191,7 +191,7 @@ fn decide(m: Sym<f64>) -> Result<Sign, geom_core::predicate::Indeterminate> {
 /// The value `env` binds `var` to.
 fn bound(var: VarId, env: &editor_core::VarEnv<Sym<f64>>) -> Sym<f64> {
     match env.bindings[&var] {
-        editor_core::ParamValue::Continuous { value, .. } => value,
+        editor_core::expr::ParamValue::Continuous { value, .. } => value,
         ref other => panic!("{var}: {other:?}"),
     }
 }

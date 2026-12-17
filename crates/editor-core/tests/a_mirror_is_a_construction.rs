@@ -8,9 +8,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{self, len};
-use editor_core::EntityKey;
+use editor_core::names::EntityKey;
 use editor_core::{
-    Bodies, CancelToken, CapEnd, EditError, EntityKind, Entry, EvalOptions, Evaluation, NamedCell,
+    Bodies, CancelToken, CapEnd, EditError, EntityKind, names::Entry, EvalOptions, Evaluation, NamedCell,
     NamedCoincidence, Node, NodeErrorKind, Operand, OperandSlot, ProfileDoc, Proof, RecipeNodeId,
     RoleSeg, Rung, SlotKind, StableName, VarKind, coincide, evaluate,
 };
@@ -557,7 +557,7 @@ fn vertices_at(ev: &Evaluation<f64>, node: RecipeNodeId, at: &[[f64; 3]]) -> Vec
                 .iter()
                 .filter(|(n, _)| n.kind == EntityKind::Vertex)
                 .filter(|(n, _)| match fixture::key_of(t, "a vertex", n) {
-                    editor_core::EntityKey::Vertex(v) => {
+                    editor_core::names::EntityKey::Vertex(v) => {
                         fixture::point(b, v).equals_exactly(geom_core::Point3::from_array(*p))
                     }
                     _ => false,

@@ -22,8 +22,8 @@ use crate::fixture;
 use std::collections::BTreeMap;
 
 use editor_core::{
-    CancelToken, Diagnosis, DocEdit, EntityKind, Entry, EvalOptions, Evaluation, Node, ProfileDoc,
-    Qualifier, RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, StableName, diff_verdicts,
+    CancelToken, resolve::Diagnosis, DocEdit, EntityKind, names::Entry, EvalOptions, Evaluation, Node, ProfileDoc,
+    names::Qualifier, RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, StableName, resolve::diff_verdicts,
     evaluate,
 };
 use fixture::{insert, len, on_frame, step};
@@ -304,7 +304,7 @@ fn fused_vertex_scenario(
         let honest_fallback = matches!(
             diagnosis,
             Diagnosis::RecipeEdit {
-                edit: editor_core::RecipeEditRef::NodeChanged { node }
+                edit: editor_core::resolve::RecipeEditRef::NodeChanged { node }
             } | Diagnosis::Parted { node, .. }
                 | Diagnosis::GroupResized { node, .. } if *node == name.node
         );

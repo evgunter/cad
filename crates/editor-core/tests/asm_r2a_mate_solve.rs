@@ -995,7 +995,7 @@ fn row6j_the_name_door_reads_a_mates_heads_like_any_payload_name() {
     let add = |mate: Mate<Formula>| fixture::squared(&doc, mate, &[]).write(ids[1]);
     let on = head(kit.cap(ids[1], CapEnd::Start));
     assert!(
-        editor_core::apply_with_names(
+        editor_core::resolve::apply_with_names(
             &doc,
             &add(rest(on.clone(), head(kit.cap(ids[0], CapEnd::End)))),
             &ev,
@@ -1014,7 +1014,7 @@ fn row6j_the_name_door_reads_a_mates_heads_like_any_payload_name() {
         node: kit.body,
         path: vec![RoleSeg::Lateral(fixture::no_piece().into())],
     };
-    let deferred = editor_core::apply_with_names(
+    let deferred = editor_core::resolve::apply_with_names(
         &doc,
         &add(rest(
             on,

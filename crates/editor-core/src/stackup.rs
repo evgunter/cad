@@ -1574,7 +1574,7 @@ impl Stackup {
     /// # Panics
     ///
     /// When `doc` is not the document the stackup was taken of.
-    pub fn render<P: crate::ProfilePayload>(
+    pub fn render<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         analyzed: &crate::analysis::AnalyzedBox,
@@ -1640,7 +1640,7 @@ impl Stackup {
 /// (`a_refused_rss_splits_back_into_its_blockers`). The parameter name
 /// a blocker frames is the document's, not the arm's; what a name may
 /// contain is the declaration door's to decide.
-fn render_rss<P: crate::ProfilePayload>(s: &mut crate::Sentence, rss: &Rss, doc: &Doc<P>) {
+fn render_rss<P: crate::program::ProfilePayload>(s: &mut crate::Sentence, rss: &Rss, doc: &Doc<P>) {
     let by = crate::Speaker::of(doc);
     match rss {
         Rss::Advisory { sigma } => {
@@ -1690,7 +1690,7 @@ const RSS_BLOCKER_LEAD: &str = "      - ";
 /// # Panics
 ///
 /// When `doc` is not the document the entry was taken of.
-pub fn render_sensitivity<P: crate::ProfilePayload>(
+pub fn render_sensitivity<P: crate::program::ProfilePayload>(
     entry: &Sensitivity,
     doc: &Doc<P>,
 ) -> crate::Sentence {
@@ -2219,7 +2219,7 @@ mod tests {
     }
 
     /// The rss row's text, as the human form writes it.
-    fn rss_text<P: crate::ProfilePayload>(rss: &Rss, doc: &crate::Doc<P>) -> String {
+    fn rss_text<P: crate::program::ProfilePayload>(rss: &Rss, doc: &crate::Doc<P>) -> String {
         let mut s = crate::Sentence::new();
         render_rss(&mut s, rss, doc);
         s.to_string()

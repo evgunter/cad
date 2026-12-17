@@ -45,10 +45,10 @@ pub fn product_face_frame(
     let entry = names
         .lookup(name)
         .unwrap_or_else(|| panic!("{name:?} is absent from the product's table"));
-    let editor_core::Entry::Unique(ent) = entry else {
+    let editor_core::names::Entry::Unique(ent) = entry else {
         panic!("expected a unique entry, got {entry:?}")
     };
-    let editor_core::EntityKey::Face(f) = ent.key else {
+    let editor_core::names::EntityKey::Face(f) = ent.key else {
         panic!("expected a face, got {:?}", ent.key)
     };
     let face = body.get_face(f).expect("the face");

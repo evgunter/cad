@@ -14,7 +14,7 @@ use crate::corpus::body_of;
 use crate::fixture::{insert, point, table};
 use crate::union_member_orders_decide_alike::orders;
 use editor_core::{
-    EntityKey, EntityKind, Entry, Evaluation, Node, ProfileDoc, Qualifier, RecipeNodeId, RoleSeg,
+    names::EntityKey, EntityKind, names::Entry, Evaluation, Node, ProfileDoc, names::Qualifier, RecipeNodeId, RoleSeg,
     StableName, VarId,
 };
 use geom_core::Tol;

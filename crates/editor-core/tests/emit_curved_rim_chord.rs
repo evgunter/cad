@@ -17,7 +17,7 @@ use crate::fixture::{edge_of, insert, len, len2, out, table};
 
 use editor_core::{
     EntityKind, Formula, LoopProgram, NameRef, NameTable, Node, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, Qualifier, RecipeNodeId, RoleSeg, StableName,
+    ProgramArcData, ProgramStep, ProgramTarget, names::Qualifier, RecipeNodeId, RoleSeg, StableName,
     VarId,
 };
 use geom_core::Tol;
@@ -164,10 +164,10 @@ fn within_sources(
     };
     let mut on_top_arc = 0;
     for (name, entry) in published.iter() {
-        let (editor_core::Entry::Unique(e), EntityKind::Edge) = (entry, name.kind) else {
+        let (editor_core::names::Entry::Unique(e), EntityKind::Edge) = (entry, name.kind) else {
             continue;
         };
-        let editor_core::EntityKey::Edge(k) = e.key else {
+        let editor_core::names::EntityKey::Edge(k) = e.key else {
             continue;
         };
         let Some(RoleSeg::From { read, of }) = name.path.first() else {
@@ -428,8 +428,8 @@ fn the_edge_check_refuses_a_name_for_the_other_piece() {
                 swapped += 1;
             }
             match entry {
-                editor_core::Entry::Unique(e) => doctored.insert(name, *e).unwrap(),
-                editor_core::Entry::Tied(es) => doctored.insert_tied(name, es.clone()).unwrap(),
+                editor_core::names::Entry::Unique(e) => doctored.insert(name, *e).unwrap(),
+                editor_core::names::Entry::Tied(es) => doctored.insert_tied(name, es.clone()).unwrap(),
             }
         }
         assert!(

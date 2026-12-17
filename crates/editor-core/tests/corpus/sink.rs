@@ -35,9 +35,9 @@
 use std::collections::BTreeMap;
 
 use editor_core::{
-    Attr, AttrKind, BranchCertification, Coord, Dimension, Distribution, DocEdit, EntityKind,
-    ExprPath, Formula, Frame, FreeValue, FreeVar, MetaValue, Node, Rgba8, RoleSeg, SlotId,
-    StableName, TargetAxis, UnitSym, VarName, WitnessDatum,
+    appearance::Attr, AttrKind, witness::BranchCertification, Coord, Dimension, Distribution, DocEdit, EntityKind,
+    ExprPath, Formula, Frame, FreeValue, FreeVar, meta::MetaValue, Node, appearance::Rgba8, RoleSeg, SlotId,
+    StableName, TargetAxis, UnitSym, VarName, witness::WitnessDatum,
 };
 use geom_core::Tol;
 use geom_core::predicate::Band;

@@ -51,7 +51,7 @@ use crate::fixture;
 use bvh::test_support::ray;
 use editor_core::test_support::listed;
 use editor_core::{
-    CancelToken, EntityKey, EvalOptions, Evaluation, MeshPick, Node, PickTarget, ProfileDoc,
+    CancelToken, names::EntityKey, EvalOptions, Evaluation, resolve::MeshPick, Node, PickTarget, ProfileDoc,
     RecipeNodeId, Resolution, RunCtx, ValuePayload, pick_face,
 };
 use fixture::{insert, len, on_frame};

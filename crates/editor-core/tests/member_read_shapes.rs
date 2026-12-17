@@ -385,9 +385,9 @@ fn a_top_vertex(doc: &ProfileDoc, tall: RecipeNodeId) -> StableName {
             let [RoleSeg::Member { of, .. }] = name.path.as_slice() else {
                 return None;
             };
-            let editor_core::Entry::Unique(editor_core::EntityRef {
+            let editor_core::names::Entry::Unique(editor_core::names::EntityRef {
                 body: 0,
-                key: editor_core::EntityKey::Vertex(v),
+                key: editor_core::names::EntityKey::Vertex(v),
             }) = entry
             else {
                 return None;
@@ -531,9 +531,9 @@ fn member_faces(doc: &ProfileDoc, tall: RecipeNodeId) -> Vec<StableName> {
             };
             matches!(
                 entry,
-                editor_core::Entry::Unique(editor_core::EntityRef {
+                editor_core::names::Entry::Unique(editor_core::names::EntityRef {
                     body: 0,
-                    key: editor_core::EntityKey::Face(_),
+                    key: editor_core::names::EntityKey::Face(_),
                 })
             )
             .then(|| (**of).clone())
