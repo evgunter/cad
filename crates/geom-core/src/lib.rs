@@ -137,7 +137,10 @@ pub fn probe7354(tag: &str, what: &dyn core::fmt::Debug) {
     let lines: Vec<&str> = bt.lines().collect();
     let mut out = Vec::new();
     for w in lines.windows(2) {
-        if w[1].contains("at ") && w[1].contains("crates/") && !w[1].contains("geom-core/src/lib.rs") {
+        if w[1].contains("at ")
+            && w[1].contains("crates/")
+            && !w[1].contains("geom-core/src/lib.rs")
+        {
             out.push(format!("{} {}", w[0].trim(), w[1].trim()));
         }
     }
