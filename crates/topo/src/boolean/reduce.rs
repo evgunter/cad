@@ -2841,6 +2841,9 @@ fn face_corner_within_pi<T: Decide>(
             // A cycle's members are its half-edges, each loop's own.
             let prev = match &members[(i + n - 1) % n] {
                 crate::live::BoundaryMember::Edge { he, .. } => he,
+                // loop-discard: audited — the discarded variant refuses by name — a cycle's members
+                // are its half-edges, so the member before one in its loop is never a lone vertex,
+                // and if it were the corner reads not within π and the end refuses ReflexCorner
                 crate::live::BoundaryMember::Isolated { .. } => return Ok(false),
             };
             let Some(record) = y.get_half_edge(*prev).and_then(|h| y.get_edge(h.edge)) else {

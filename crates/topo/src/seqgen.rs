@@ -728,6 +728,7 @@ fn mev_fan_candidates(body: &Body<f64>, _tol: Tol) -> Vec<OpChoice> {
 fn mef_chords_candidates(body: &Body<f64>, _tol: Tol) -> Vec<OpChoice> {
     let mut out = Vec::new();
     for (_, loop_data) in body.loops() {
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let LoopBoundary::Cycle { first } = loop_data.boundary else {
             continue;
         };
@@ -1818,6 +1819,8 @@ fn first_cycle_ring(body: &Body<f64>) -> Option<LoopKey> {
 fn first_empty_ring_site(body: &Body<f64>) -> Option<MekrSite> {
     for face in body.face_views() {
         for &ring in &face.record().rings {
+            // loop-discard: unaudited — no arm that asks the same question of the same pair is
+            // named
             let LoopBoundary::Empty { vertex: w } =
                 body.get_loop(ring).expect("loop resolves").boundary
             else {
@@ -1838,6 +1841,8 @@ fn first_empty_ring_site(body: &Body<f64>) -> Option<MekrSite> {
                     LoopBoundary::Empty { vertex: u } if u != w => {
                         return Some(MekrSite::BothEmpty { target, ring });
                     }
+                    // loop-discard: unaudited — no arm that asks the same question of the same pair
+                    // is named
                     LoopBoundary::Empty { .. } => {}
                 }
             }

@@ -1670,6 +1670,7 @@ pub(crate) fn loop_half_edges<T: geom_core::Real>(body: &Body<T>, l: LoopKey) ->
     let Some(lp) = body.get_loop(l) else {
         unreachable!("face walk: dangling loop {l:?}; {TIER1}")
     };
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let topo::LoopBoundary::Cycle { first } = lp.boundary else {
         return Vec::new();
     };

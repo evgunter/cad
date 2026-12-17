@@ -2674,6 +2674,7 @@ fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
 ) -> bool {
     let view = body.proven_face(face);
     for member in view.boundary() {
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let BoundaryMember::Edge { edge, .. } = member else {
             continue;
         };

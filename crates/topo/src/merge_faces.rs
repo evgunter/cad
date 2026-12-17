@@ -2604,6 +2604,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 let ring = linked(&self.loops, lk, EntityId::Loop, EntityId::Face(f), "rings");
                 for member in self.loop_members_linked(lk, ring) {
                     // A lone-vertex ring borders no face.
+                    // loop-discard: audited — the discarded variant is a lone-vertex ring, which
+                    // has no half-edge and so borders no face; the question the walk asks (which
+                    // member sits in this ring) has the answer none for it
                     let BoundaryMember::Edge { he, edge: e, .. } = member else {
                         continue;
                     };

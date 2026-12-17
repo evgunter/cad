@@ -6269,6 +6269,9 @@ fn is_pierce_ring<T: Decide>(body: &Body<T>, ring: LoopKey) -> Result<bool, Join
     {
         LoopBoundary::Cycle { first } => first,
         // A lone vertex: no edge yet, so nothing it is joined by.
+        // loop-discard: audited — the discarded variant is answered — a lone vertex has no null
+        // edge, so it is not deferred and ring_side's own Empty arm reads that vertex and refuses
+        // on the run
         LoopBoundary::Empty { .. } => return Ok(false),
     };
     for he in body.loop_cycle(first).ok_or_else(|| corrupt_he(first))? {
