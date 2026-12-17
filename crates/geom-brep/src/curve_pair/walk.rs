@@ -102,7 +102,7 @@
 use geom::{Curve3, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::{Pick, choose, decide};
-use geom_core::{Band, Decide, Margin, Point3, Sign, SupSpeed, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 
 use super::span::Span;
 use super::{Both, Found, MeetFault, MeetRefusal, Meetings};
@@ -127,10 +127,6 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
 
     fn curve(&self) -> &'s Curve3<T> {
         self.span.carrier()
-    }
-
-    fn hi(&self) -> SupSpeed<T> {
-        self.span.speeds().1
     }
 
     /// A bound on the curvature over every arc within `reach` metres of
@@ -195,8 +191,13 @@ impl<T: Decide> Piece<T> {
         (self.b - self.a).abs() * T::from_f64(0.5)
     }
 
-    /// The most metres a point of the piece lies from its middle point.
-    fn reach(self, hi: SupSpeed<T>) -> T {
+    /// The most metres a point of the piece lies from its middle point,
+    /// at a bound on `r`'s carrier's speed over the piece alone
+    /// ([`geom::carrier_speed::speed_between`]), never the whole
+    /// carrier's: a piece on a slow stretch is not charged for a fast
+    /// one elsewhere, as [`geom::Curve3::point_walk`]'s pieces are not.
+    fn reach(self, r: &Read<'_, '_, T>) -> T {
+        let hi = geom::carrier_speed::speed_between(r.curve(), self.a, self.b).1;
         geom_core::bisect::reach(hi, (self.a, self.b))
     }
 
@@ -380,7 +381,8 @@ fn window<T: Decide>(
     band: Band,
 ) -> super::WindowBound<T> {
     let run = |r: &Read<'_, '_, T>, p: Piece<T>, u: T| {
-        Margin::metered_sup(u - p.mid(), r.hi()).value().abs() + p.reach(r.hi())
+        let hi = geom::carrier_speed::speed_between(r.curve(), p.mid(), u).1;
+        Margin::metered_sup(u - p.mid(), hi).value().abs() + p.reach(r)
     };
     let span = run(ra, pa, s).max(run(rb, pb, t));
     let e = band.escalate_width().at::<T>();
@@ -579,7 +581,7 @@ fn pieces_apart<T: Decide>(
     let gap = qa - qb;
     let dist = gap.norm();
     let clear = |bound: T| surely("curve_pair_walk_clear", bound, band, Sign::Positive);
-    if clear(dist - pa.reach(a.hi()) - pb.reach(b.hi())) {
+    if clear(dist - pa.reach(a) - pb.reach(b)) {
         return true;
     }
     let (ha, hb) = (pa.half(), pb.half());
@@ -681,13 +683,13 @@ pub(super) fn meet<T: geom::StoresFoot>(
             if pieces_apart((&ra, pa), (&rb, pb), band) {
                 return Step::Settled;
             }
-            let stop_a = stops("curve_pair_walk_piece", pa.reach(ra.hi()), floor, band);
-            let stop_b = stops("curve_pair_walk_piece", pb.reach(rb.hi()), floor, band);
+            let stop_a = stops("curve_pair_walk_piece", pa.reach(&ra), floor, band);
+            let stop_b = stops("curve_pair_walk_piece", pb.reach(&rb), floor, band);
             if stop_a && stop_b {
                 let (ma, mb) = (pa.mid(), pb.mid());
                 let slack = (ra.curve().eval(ma) - rb.curve().eval(mb)).norm()
-                    + pa.reach(ra.hi())
-                    + pb.reach(rb.hi());
+                    + pa.reach(&ra)
+                    + pb.reach(&rb);
                 let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
                 let polished = super::polish::pair_held(
                     |s| ra.curve().ders1(s),
