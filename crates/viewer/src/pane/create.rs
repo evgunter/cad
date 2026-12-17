@@ -2454,6 +2454,8 @@ impl ViewerBehavior<'_> {
         {
             let op = || {
                 Ok(SessionOp::AddRevolve {
+                    // period: angle — an angle by construction at f64, where Period::angle() would
+                    // read the same τ
                     profile: *profile,
                     axis_through: [
                         Formula::written_length(WrittenLength::in_unit(x, notation.length))?,

@@ -1229,6 +1229,7 @@ fn clamp_distance(distance: f64, scene_radius: f64) -> f64 {
 /// stored angle toward the exponent range where its resolution
 /// collapses.
 fn wrap_angle(angle: f64) -> f64 {
+    // period: angle — an angle by construction at f64, where Period::angle() would read the same τ
     let two_pi = std::f64::consts::TAU;
     let wrapped = angle - two_pi * ((angle + std::f64::consts::PI) / two_pi).floor();
     // `floor` on a value one ulp below a multiple of 2π can land the
