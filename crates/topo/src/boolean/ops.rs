@@ -11587,7 +11587,7 @@ mod tests {
         let undescribed = |payload: &str, ending: &str| {
             (
                 format!(
-                    "merge_coplanar_faces: kept face {face:?}'s boundary edge {edge:?} cannot \
+                    "merge_coplanar_faces: kept face {face}'s boundary edge {edge} cannot \
                      be re-described against the two faces it now lies between: its two faces' \
                      intersection does not certify on its curve ({payload}). The body is \
                      untouched. {ending}"

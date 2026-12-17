@@ -1011,10 +1011,10 @@ impl core::fmt::Display for CertifyError {
                 geom_core::tolerance::SESSION_BOX_EXTENT
             ),
             Self::UnresolvedSurface { key } => {
-                write!(f, "surface key {key:?} does not resolve")
+                write!(f, "surface key {key} does not resolve")
             }
             Self::PendingSurface { key } => {
-                write!(f, "surface key {key:?}: {}", crate::PENDING_SURFACE)
+                write!(f, "surface key {key}: {}", crate::PENDING_SURFACE)
             }
             Self::StatedImageMissed { sample, margin } => {
                 CertCheck::StatedImage.write_exceeded(f, *sample)?;
@@ -1100,7 +1100,7 @@ impl core::fmt::Display for CertifyError {
             ),
             Self::IntersectionSameSurface { key } => write!(
                 f,
-                "a two-surface description names surface {key:?} twice (a locus \
+                "a two-surface description names surface {key} twice (a locus \
                  on one surface is an image in its chart)"
             ),
             Self::WrapOnNonPeriodic => write!(
@@ -1153,7 +1153,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::OffSide,
             } => write!(
                 f,
-                "the shared row on surface {surface:?} is not on a side of its spline chart's \
+                "the shared row on surface {surface} is not on a side of its spline chart's \
                  domain: a spline wall's shared row is read on a domain side only"
             ),
             Self::Row {
@@ -1161,7 +1161,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::Singular,
             } => write!(
                 f,
-                "the shared row on surface {surface:?} reaches a singular point of its chart \
+                "the shared row on surface {surface} reaches a singular point of its chart \
                  (a cone's apex, or the axis of a torus that is no ring torus)"
             ),
             Self::Row {
@@ -1169,7 +1169,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::Image(Some(check)),
             } => write!(
                 f,
-                "the shared row's image on surface {surface:?} is not the edge: its \
+                "the shared row's image on surface {surface} is not the edge: its \
                  certificate refused at its {} check",
                 check.words()
             ),
@@ -1178,7 +1178,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::Image(None),
             } => write!(
                 f,
-                "the shared row's image on surface {surface:?} is not the edge: its \
+                "the shared row's image on surface {surface} is not the edge: its \
                  certificate refused"
             ),
             Self::Row {
@@ -1186,8 +1186,9 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::ImageEscalated { check, cause },
             } => write!(
                 f,
-                "the shared row's image on surface {surface:?} could not be certified: its \
-                 {check:?} check was undecided — {cause}"
+                "the shared row's image on surface {surface} could not be certified: its \
+                 {} check was undecided — {cause}",
+                check.words()
             ),
             Self::Row {
                 surface,
@@ -1195,7 +1196,7 @@ impl core::fmt::Display for CertifyError {
             } => write!(
                 f,
                 "the walls' crossing along the shared row could not be read on surface \
-                 {surface:?}: {}",
+                 {surface}: {}",
                 r.what()
             ),
             Self::NotTransverse {
@@ -1253,8 +1254,9 @@ impl core::fmt::Display for CertifyError {
             ),
             Self::TangentDriftUnargued { surface } => write!(
                 f,
-                "the tangent edge's circle is off the axis of its {surface:?} operand, where the \
-                 jet certificate's curvature-drift bound has no soundness argument"
+                "the tangent edge's circle is off the axis of its {} operand, where the \
+                 jet certificate's curvature-drift bound has no soundness argument",
+                surface.word()
             ),
             Self::Escalated {
                 check: CertCheck::TangentPlanes,

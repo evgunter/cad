@@ -709,8 +709,9 @@ impl<T: Real> ShellError<T> {
                 refusal: ThicknessRefusal::Band(_),
             } => write!(
                 f,
-                "the wall thickness ({thickness:?} m) is not certifiably positive. Recourse: \
-                 supply a positive thickness"
+                "the wall thickness ({thickness}) is not certifiably positive. Recourse: \
+                 supply a positive thickness",
+                thickness = geom_core::prose::computed(thickness, geom_core::Dimension::Length)
             ),
             Self::Thickness {
                 refusal: ThicknessRefusal::Size(refusal),
@@ -734,14 +735,16 @@ impl<T: Real> ShellError<T> {
             ),
             Self::Partition { shell, error } => write!(
                 f,
-                "the thin solid around void {shell:?} could not be partitioned out: {}",
+                "the thin solid around void {shell} could not be partitioned out: {}",
                 read_at(error, at)
             ),
             Self::WallClearance { gap, needed, .. } => write!(
                 f,
-                "two faces face each other across {gap:?} m of material and the two walls \
-                 need {needed:?} m, so the cavity would self-intersect. Recourse: \
-                 {THINNER_WALL}"
+                "two faces face each other across {gap} of material and the two walls \
+                 need {needed}, so the cavity would self-intersect. Recourse: \
+                 {THINNER_WALL}",
+                gap = geom_core::prose::computed(gap, geom_core::Dimension::Length),
+                needed = geom_core::prose::computed(needed, geom_core::Dimension::Length)
             ),
             Self::OffsetsCross { .. } => write!(
                 f,
@@ -819,7 +822,7 @@ impl<T: Real> ShellError<T> {
             Self::Rim { face, error } => {
                 write!(
                     f,
-                    "the rim surgery on face {face:?} refused: {}",
+                    "the rim surgery on face {face} refused: {}",
                     read_at(error, at)
                 )
             }
@@ -982,10 +985,10 @@ impl<T: Real> AsShelled<'_, T> {
         match self.0 {
             R::ReanchorCollapse { offset, .. } => write!(
                 f,
-                "a wall {:?} m thick reaches or passes the far end of an edge beside the face, \
+                "a wall {} thick reaches or passes the far end of an edge beside the face, \
                  which would leave that edge no length. Recourse: use a wall thinner than that \
                  edge is long",
-                offset.abs()
+                geom_core::prose::computed(&offset.abs(), geom_core::Dimension::Length)
             ),
             R::ApexWindow { .. } => write!(
                 f,
@@ -997,18 +1000,21 @@ impl<T: Real> AsShelled<'_, T> {
                 ..
             } => write!(
                 f,
-                "a wall this thick leaves the {} face a radius of {realized:?} m, at or below \
+                "a wall this thick leaves the {} face a radius of {realized}, at or below \
                  zero. Recourse: use a wall thinner than the face's radius",
-                kind.adjective()
+                kind.adjective(),
+                realized = geom_core::prose::computed(realized, geom_core::Dimension::Length)
             ),
             R::Offset {
                 error: O::TorusRing { realized_minor },
                 ..
             } => write!(
                 f,
-                "a wall this thick grows the toroidal face's tube radius to {realized_minor:?} \
-                 m, as large as its ring radius, so the face would cross itself. Recourse: \
-                 {THINNER_WALL}"
+                "a wall this thick grows the toroidal face's tube radius to {realized_minor}, \
+                 as large as its ring radius, so the face would cross itself. Recourse: \
+                 {THINNER_WALL}",
+                realized_minor =
+                    geom_core::prose::computed(realized_minor, geom_core::Dimension::Length)
             ),
             R::Fit {
                 error: fit @ F::Meter(error),

@@ -930,13 +930,13 @@ impl JoinError {
             ),
             Self::SectionLoopMixed { face } => write!(
                 f,
-                "null face {face:?} has a side-mixed section loop: its two copies do not \
+                "null face {face} has a side-mixed section loop: its two copies do not \
                  read as one above and one below, so which one bounds the result is \
                  undecided"
             ),
             Self::CutInvariant { edge } => write!(
                 f,
-                "neither face flanking null edge {edge:?} is a sliver (kernel bug)"
+                "neither face flanking null edge {edge} is a sliver (kernel bug)"
             ),
             Self::Corrupt(unresolved) => write!(f, "{unresolved} (corrupt body)"),
             Self::LineageRow(refusal) => write!(
@@ -1027,7 +1027,7 @@ impl JoinError {
                 conic.named()
             ),
             Self::SectionInvariant { face, what } => {
-                write!(f, "curved-section invariant at face {face:?}: {what}")
+                write!(f, "curved-section invariant at face {face}: {what}")
             }
             Self::SectionUnwalked(why) => write!(
                 f,
@@ -1080,9 +1080,10 @@ impl JoinError {
             ),
             Self::RingIslandUnread { kind, .. } => write!(
                 f,
-                "a cut passes through a {kind:?} face without reaching its boundary, leaving \
+                "a cut passes through a {} face without reaching its boundary, leaving \
                  a ring whose island the join does not read there. Recourse: move the cut so \
-                 it crosses the face's edge, or divide the face there first"
+                 it crosses the face's edge, or divide the face there first",
+                kind.word()
             ),
             Self::DegeneratePath {
                 site,
