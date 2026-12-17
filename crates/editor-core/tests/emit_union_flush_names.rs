@@ -86,9 +86,8 @@ fn member_vertices_hold(ev: &Evaluation<f64>, union: RecipeNodeId, at: &str) -> 
             }
         }
         let candidates: Vec<RecipeNodeId> = ev
-            .nodes
-            .keys()
-            .copied()
+            .stands()
+            .map(|(id, _)| id)
             .filter(|&n| {
                 n != union
                     && crate::fixture::tables(ev, n).into_iter().any(|t| {

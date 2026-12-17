@@ -2075,7 +2075,14 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
                 let e = own_failure(leaf, *id);
                 (e.keys, &e.sym)
             }
-            Err(_) => continue,
+            // A poisoned node never ran, and one the run did not reach holds
+            // nothing: neither decided anything to read.
+            Err(
+                NodeStanding::Poisoned { .. }
+                | NodeStanding::NotEvaluated { .. }
+                | NodeStanding::NotInDocument { .. }
+                | NodeStanding::Members { .. },
+            ) => continue,
         };
         match keys {
             Some((content, naming)) => out
@@ -2229,7 +2236,14 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                 let e = own_failure(leaf, node);
                 (&e.escalations, Some(e))
             }
-            Err(_) => continue,
+            // A poisoned node never ran, and one the run did not reach holds
+            // nothing: neither decided anything to read.
+            Err(
+                NodeStanding::Poisoned { .. }
+                | NodeStanding::NotEvaluated { .. }
+                | NodeStanding::NotInDocument { .. }
+                | NodeStanding::Members { .. },
+            ) => continue,
         };
         // (1) The escalation log.
         if let Some(undecided) = log_read(escalations) {
