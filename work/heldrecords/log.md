@@ -673,5 +673,6 @@
   - The PR body audits every site; the one exception is the ratified tip rule.
   - Rounds 14, 15 and 16 (`280418bf52`, `506a37eebc`, `5328ee2158` against `8267db46c2`, slow set, both ε): no built→refused. Delta review 8 found the code mergeable.
   - Merged with main (FaceSense); the seamed rod's rim-notch pin (1.21 s alone) joins the slow set. The row closes 2026-12-17.
+  - The slow job adds a 16 GB swap file: this diff's four slow-set test crates compiling at once ran the hosted runner out of memory (exit 143; runs 50173121924, 50176681920).
 - 2026-12-17: filed `a-minted-edge-touching-a-minted-face-at-a-point-lands-with-no-decision` (P1), reported by EMBEDGATE; it blocks EMBEDGATE's edge–face point unit.
 - 2026-12-17: closed `a-minted-edge-touching-a-minted-face-at-a-point-lands-with-no-decision` as not a defect (no op mints a face; carriage backs the touch, per D1). EMBEDGATE told its gate should accept Carried.
