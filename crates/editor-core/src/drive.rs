@@ -3428,7 +3428,7 @@ mod tests {
             flip: flip_of(&theirs.verdicts[k]),
         };
         let failed = |verdicts: Vec<Verdict>| {
-            Err(crate::eval::NodeError {
+            Err(Box::new(crate::eval::NodeError {
                 node: slab.block,
                 kind: NodeErrorKind::EmptyOperand {
                     input: slab.profile,
@@ -3438,7 +3438,7 @@ mod tests {
                 verdicts: Arc::new(verdicts),
                 marks: Arc::clone(&theirs.marks),
                 sym: Arc::default(),
-            })
+            }))
         };
         let built = |verdicts: Vec<Verdict>| {
             let mut value = theirs.clone();
@@ -3474,7 +3474,7 @@ mod tests {
         for (what, result, drive, resolver) in cases {
             match result {
                 Ok(value) => leaf.plant_value(slab.block, value),
-                Err(error) => leaf.plant_failure(error),
+                Err(error) => leaf.plant_failure(*error),
             }
             let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
             let LeafVerdict::Refused(RefusalReason::FlipCrossing { flipped }) = &verdict else {

@@ -43,7 +43,7 @@ fn failures(
         ev.order
             .iter()
             .filter_map(|id| {
-                crate::fixture::own_failure(&ev, *id)
+                crate::fixture::own_failure(ev, *id)
                     .map(|e| format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
             })
             .collect::<Vec<_>>()

@@ -700,7 +700,6 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     assert_eq!(ev.part_evaluations, 1, "the second instance is a cache hit");
     let log = |id: RecipeNodeId| {
         ev.usable(id)
-            .ok()
             .expect("the instance evaluates")
             .verdicts
             .clone()
