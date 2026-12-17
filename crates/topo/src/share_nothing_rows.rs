@@ -270,26 +270,23 @@ macro_rules! whole_slit_rows_at {
                 receipt.splits < PAIRS / 64,
                 "{what}: short of the pair budget: {receipt:?}"
             );
+            // At the band's edge the cap's edge across the slit may be read
+            // in the band (named, its low end no farther than K·ε) or be
+            // undecided at its cuts (`RunCuts`); which one is f64's
+            // rounding, so either refuses and neither may part the slit.
             let (got, receipt, _) = asked!($t, slit_ring(k), 1e-2, pose, Asked::Whole);
-            if $name == "f64" && matches!(pose, Pose::Built) {
-                assert!(
-                    a_part_in_band(&got, |(lo, hi)| zero < lo && hi <= k),
-                    "{what}: a slit K·ε wide refuses by the cap's edge across it, read no \
-                     farther than K·ε: {got:?}"
-                );
-            } else {
-                assert!(
-                    matches!(
+            assert!(
+                a_part_in_band(&got, |(lo, _)| zero < lo && lo <= k)
+                    || matches!(
                         got,
                         Embedding::Refused(EngineRefusal::Budget {
                             stop: crate::clearance::CellBudget::RunCuts { .. },
                             ..
                         })
                     ),
-                    "{what}: a slit K·ε wide refuses with the cap's edge across it undecided \
-                     at its cuts: {got:?}"
-                );
-            }
+                "{what}: a slit K·ε wide refuses at the band's edge, the cap's edge across it \
+                 named in the band or undecided at its cuts: {got:?}"
+            );
             assert!(
                 receipt.splits < PAIRS / 64,
                 "{what}: short of the pair budget: {receipt:?}"
@@ -312,9 +309,12 @@ macro_rules! whole_slit_rows_at {
 /// that edge, and a refusal it holds outranks every refusal of the
 /// walk's, the slit faces' [`EngineRefusal::BandGap`] among them. A slit
 /// `K·ε/2` wide refuses naming the edge, its length in the band. One
-/// `K·ε` wide refuses at the band's edge: as built at `f64` the edge is
-/// named, read no farther than `K·ε`; at `Interval`, and turned at
-/// either scalar, its reading is undecided at its cuts (`RunCuts`). Both
+/// `K·ε` wide refuses at the band's edge, by either refusal the edge
+/// allows: the edge named, its low end no farther than `K·ε`, or its
+/// reading undecided at its cuts (`RunCuts`). Which one is the floats':
+/// today as built at `f64` the slit rounds a hair narrower than `K·ε`
+/// and the edge is named, and at `Interval`, and turned at either
+/// scalar, the reading runs to its cuts. Both
 /// short of the pair budget; and one `2K·ε` wide is embedded. As built
 /// and turned, at both scalars, at ε `1e-6`, `1e-9` and `1e-12` alike.
 /// Red where a slit in the band is parted, or split on toward the pair

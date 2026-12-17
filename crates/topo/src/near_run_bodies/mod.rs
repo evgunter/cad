@@ -82,24 +82,75 @@ mod cap_rows {
     /// positions, all `f64`s computed the same way each time, on one
     /// thread, with no timing or randomness in it, so two runs read the
     /// same count (as measured, every chart and depth, twice).
+    ///
+    /// **A bar is refreshed by measuring, never by hand.** A bar that goes
+    /// red on a change that should not move the search's order is answered
+    /// by measuring the table again, both columns at the three ε, and
+    /// never by raising a bar alone. The head's column is
+    /// [`the_cells_bars_table_reads_the_head`], run at each ε
+    /// (`CAD_TOLERANCE_EPS=1e-6`, `1e-9`, `1e-12`, `--run-ignored all`):
+    /// it is red, naming the new counts, wherever the head no longer reads
+    /// the table. The unordered column is the same row run with the
+    /// on-face key kept at its parent's (`floor` read as `key` in
+    /// `a_point_clear_of`'s key), the mutant the bars are set against.
     fn cells_at_1_1(chart: &str) -> Option<u32> {
         let eps = Tol::witness().eps();
-        let measured: &[(&str, f64, u32, u32)] = &[
-            ("pole", 1e-6, 78, 159),
-            ("pole", 1e-9, 118, 199),
-            ("pole", 1e-12, 158, 239),
-            ("tilt", 1e-6, 80, 88),
-            ("tilt", 1e-9, 127, 187),
-            ("tilt", 1e-12, 155, 174),
-            ("tilted1", 1e-6, 93, 113),
-            ("tilted1", 1e-9, 154, 189),
-            ("tilted1", 1e-12, 179, 220),
-        ];
-        measured
+        CELLS_AT_1_1
             .iter()
             .find(|&&(c, e, _, _)| c == chart && e == eps)
             .filter(|&&(_, _, head, unordered)| unordered - head >= 10)
             .map(|&(_, _, head, unordered)| head + (unordered - head) / 2)
+    }
+
+    /// [`cells_at_1_1`]'s table: `(chart, ε, the head's count, the
+    /// unordered search's count)`, cells before the witness of the cap
+    /// 1.1 bands deep.
+    const CELLS_AT_1_1: &[(&str, f64, u32, u32)] = &[
+        ("pole", 1e-6, 78, 159),
+        ("pole", 1e-9, 118, 199),
+        ("pole", 1e-12, 158, 239),
+        ("tilt", 1e-6, 80, 88),
+        ("tilt", 1e-9, 127, 187),
+        ("tilt", 1e-12, 155, 174),
+        ("tilted1", 1e-6, 93, 113),
+        ("tilted1", 1e-9, 154, 189),
+        ("tilted1", 1e-12, 179, 220),
+    ];
+
+    /// **The cells bars' table reads the head** (ignored: the tool that
+    /// refreshes [`cells_at_1_1`]'s table): the cap 1.1 bands deep on
+    /// `pole`, `tilt` and `tilted1` reads, at the run's ε, the head's
+    /// count the table holds. Red, naming the counts it read, where it
+    /// does not: re-measure both columns then, as [`cells_at_1_1`] says.
+    #[test]
+    #[ignore = "measures the cells bars' table; run at ε 1e-6, 1e-9 and 1e-12 to refresh it"]
+    fn the_cells_bars_table_reads_the_head() {
+        use crate::clearance::witness_stats;
+        let eps = Tol::witness().eps();
+        let mut read = Vec::new();
+        for (chart, frame) in scan_charts(band())
+            .into_iter()
+            .filter(|(n, _)| ["pole", "tilt", "tilted1"].contains(&n.as_str()))
+        {
+            witness_stats::take();
+            asks_in(1.1 * band(), frame);
+            let most = witness_stats::take()
+                .iter()
+                .filter(|s| s.stop == "found")
+                .map(|s| s.read)
+                .max()
+                .unwrap_or(0);
+            let held = CELLS_AT_1_1
+                .iter()
+                .find(|&&(c, e, _, _)| c == chart && e == eps)
+                .map(|&(_, _, head, _)| head);
+            read.push((chart, most, held));
+        }
+        assert!(
+            read.iter()
+                .all(|(_, most, held)| held.is_none_or(|h| h == *most)),
+            "at ε {eps:e} the head reads (chart, cells, the table's): {read:?}"
+        );
     }
 
     /// The band the asks read at, the cap's depth unit.
