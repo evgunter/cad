@@ -9319,7 +9319,7 @@ fn curved_walls<'a>(
                 Some(c) => at_corner(c).or_else(quadrant),
                 None => quadrant(),
             };
-            if std::env::var("LOV_TRACE_OFF").is_err()
+            if std::env::var("LOV_TRACE_ON").is_ok()
                 && let Some(c) =
                     corner_of(b, walls, near_edges, near_vertices, &piece.local.vertices)
             {
@@ -9746,7 +9746,7 @@ fn unread_corners(
                     .all(|p| at_its_pole(p.boundary, &at_v) || !reads(p.surface, p.boundary, false))
         })
         .inspect(|&v| {
-            if std::env::var("LOV_TRACE_OFF").is_err() {
+            if std::env::var("LOV_TRACE_ON").is_ok() {
                 let at: Vec<_> = walls
                     .iter()
                     .filter_map(|&w| b.edges.get(w))
@@ -9926,8 +9926,11 @@ fn through_of(
         // ([`closed_lens`]): read over the whole curve as a conic corner
         // is, from its start. Its own continuation is the conic; a lens's
         // other edge is read at both ends by [`lens_graph`].
-        let join = matches!(c.on, OnShared::Alone | OnShared::Read) && !c.lens && c.read == c.other;
-        let lens = c.lens && c.on == OnShared::Read && c.read != c.other;
+        let join = matches!(c.on, OnShared::Alone | OnShared::Read)
+            && !c.lens
+            && c.read == c.other
+            && !(crate::lov_mut(8) && c.on == OnShared::Read);
+        let lens = c.lens && c.on == OnShared::Read && c.read != c.other && !crate::lov_mut(7);
         if !((join || lens) && !stops && whole_turn(t0, t1)) {
             return Err(Unpresented::Local(None));
         }
@@ -12208,6 +12211,9 @@ fn closed_lens(
     near_edges: &[usize],
     at: &[VertexKey],
 ) -> Option<Corner> {
+    if crate::lov_mut(1) {
+        return None;
+    }
     let (re, rf) = (b.edges.get(e)?, b.edges.get(f)?);
     let vertex = re.ends[0];
     if rf.ends[0] != vertex || !at.contains(&vertex) {
@@ -12242,6 +12248,9 @@ fn closed_beside(
     near_edges: &[usize],
     at: &[VertexKey],
 ) -> Option<Corner> {
+    if crate::lov_mut(2) {
+        return None;
+    }
     let (rc, rl) = (b.edges.get(c)?, b.edges.get(l)?);
     let vertex = rc.ends[0];
     if !rl.ends.contains(&vertex) || !at.contains(&vertex) {
@@ -14499,6 +14508,9 @@ fn chord_on(
     // `O` closed at `V` is a lens closed at one vertex: `F` is `V`, and `W`
     // the one edge there but `E` and `O`.
     let f = far_end(o, c.vertex)?;
+    if f == c.vertex && crate::lov_mut(6) {
+        return None;
+    }
     let (pv, pf) = (*b.vertices.get(&c.vertex)?, *b.vertices.get(&f)?);
     let one = |x: Interval| {
         matches!(
@@ -15820,7 +15832,7 @@ impl LensVertex {
         at: [Option<End>; 2],
     ) -> Option<Self> {
         let is = |k: EdgeKey, end: End, (want, at): (EdgeKey, Option<End>)| {
-            k == want && at.is_none_or(|a| a == end)
+            k == want && (crate::lov_mut(3) || at.is_none_or(|a| a == end))
         };
         b.facts
             .as_ref()?
@@ -15913,6 +15925,11 @@ fn lens_leaves(
     let legs = ends
         .iter()
         .map(|&LensVertex { point, end, .. }| {
+            let end = if crate::lov_mut(4) && closed(o) {
+                End::Start
+            } else {
+                end
+            };
             let start = h.at(at(end.pick(span)));
             let k = turns_to(periodic, start, point);
             on_vertex(shifted(start, k), point, speed, band).then_some((end, k))
@@ -16689,7 +16706,7 @@ fn graph_read(
         let read_slope = (tau.0 * rise, tau.1 * rise);
         // A closed curve read through its own vertex ([`closed_beside`]):
         // every wall ending there leaves the curve, read to order two.
-        let turned = (th.corner.read == th.corner.other).then_some(Jet {
+        let turned = (th.corner.read == th.corner.other && !crate::lov_mut(5)).then_some(Jet {
             at_vertex: (jet.at_vertex.0 * rise, jet.at_vertex.1 * rise),
             ..jet
         });

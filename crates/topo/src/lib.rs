@@ -143,6 +143,13 @@ mod lane_seal {
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ShellDoor<T> {}
 }
 
+/// Measurement only: the mutant the lens-one-vertex probe runs.
+pub static LOV_MUT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+pub(crate) fn lov_mut(n: usize) -> bool {
+    LOV_MUT.load(core::sync::atomic::Ordering::Relaxed) == n
+}
+
 pub mod attach;
 pub mod body;
 pub mod boolean;

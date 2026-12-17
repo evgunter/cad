@@ -402,3 +402,28 @@ fn touching_the_bore_rim(tube: &Body<f64>, t: f64, az: f64) {
         rest.near(&format!("{label}: the rest"), whole - cap_side, 1e-9);
     }
 }
+
+/// Measurement only: the seam witness under each lens-one-vertex mutant.
+#[test]
+fn lov_mutants() {
+    let tube = revolved(SketchPlane::xy(), &TUBE);
+    let (t, az) = (0.2f64, 0.0f64);
+    let y = Vec3::new(0.0, 1.0, 0.0);
+    let d = Vec3::new(az.cos(), 0.0, az.sin());
+    let n = y * t.cos() - d * t.sin();
+    let p = Point3::new(0.5 * d.x, 1.0, 0.5 * d.z);
+    let mut out = Vec::new();
+    for m in 0..=8 {
+        topo::LOV_MUT.store(m, core::sync::atomic::Ordering::Relaxed);
+        for s in [1.0, -1.0] {
+            let plane = topo::test_support::split_plane(p, n * s, tol());
+            let operand = sweep::test_support::finished("tube", tube.clone(), tol());
+            let got = match topo::splitting::split(&operand, &plane, tol()) {
+                Ok(_) => "ok".to_string(),
+                Err(e) => format!("{e:?}"),
+            };
+            out.push(format!("LOVMUT m={m} s={s}: {got}"));
+        }
+    }
+    panic!("{}", out.join("\n"));
+}
