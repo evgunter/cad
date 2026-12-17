@@ -108,7 +108,7 @@ pub(crate) const EXIT_STRIP: f64 = 1.0 / 1_073_741_824.0;
 pub(crate) const EXIT_PIECES: Budget = Budget::new(4096);
 
 /// Why a chain was not proved one arc.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Shortfall {
     /// A box's boundary holds this many simple solutions, certified,
     /// other than two.
@@ -135,8 +135,14 @@ pub(crate) enum Shortfall {
     EndOnSides(u32),
     /// The chain ends at a node, a cone's apex on the partner, whose
     /// reading claims no cube about the carrier's end there
-    /// (`super::certify`'s `apex_ends`).
-    NodeUnclaimed,
+    /// (`super::certify`'s `apex_ends`): at the chain's `end` (`0` its
+    /// start), no cube up to `half` across half.
+    NodeUnclaimed {
+        /// Which end of the chain.
+        end: u32,
+        /// The widest cube's half-width, in metres.
+        half: f64,
+    },
 }
 
 /// The point interval at `x`.

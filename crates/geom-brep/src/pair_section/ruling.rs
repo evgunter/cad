@@ -2932,8 +2932,16 @@ const COVERAGE_START: i32 = 64;
 /// The halvings of the first cut's cells [`coverage`] takes before it
 /// gives up on a cell.
 pub(crate) const COVERAGE_DEPTH: u32 = 30;
-/// The cells [`coverage`] reads before it gives up.
+/// The cells [`coverage`] reads before it gives up, at the least.
 pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
+/// The cells [`coverage`] reads per tube box before it gives up, where
+/// that is more than [`COVERAGE_CELLS`]: a cell is covered where its
+/// meetings' enclosure fits one box, so a chain of more boxes takes more
+/// cells, the more the narrower the tube. A measurement: a cone pair's
+/// two arcs through its apex at ε `1e-12` (cone axis `(1, 1, 1)`, a
+/// sphere through the apex tilted near the critical, `8 426` and `12 189`
+/// boxes) close within 34 cells a box and run past `COVERAGE_CELLS`.
+pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 128;
 
 /// **The ruling angle's coverage of a pair with a ruled cylinder or cone**, a
 /// second reading of the count the sweep closed exhaustiveness on (C3):
@@ -2962,8 +2970,9 @@ pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// # Errors
 ///
 /// The first cell it could not cover within [`COVERAGE_DEPTH`] halvings
-/// and [`COVERAGE_CELLS`] cells, `[lo, hi]`; the whole turn for a pair it
-/// does not read.
+/// and [`COVERAGE_CELLS`] cells, or [`COVERAGE_CELLS_PER_BOX`] a tube box
+/// where that is more, `[lo, hi]`; the whole turn for a pair it does not
+/// read.
 pub(crate) fn coverage(
     ruled: &geom::Surface<f64>,
     partner: &geom::Surface<f64>,
@@ -3097,12 +3106,13 @@ pub(crate) fn coverage(
     let roots = (0..COVERAGE_START)
         .rev()
         .map(|k| (cut(k), cut(k + 1), 0u32));
-    // `COVERAGE_CELLS` is a wall in cells read, but it stays in the visit
+    // The cell wall is a wall in cells read, but it stays in the visit
     // (`read.cells`) rather than being the walk's `Budget`: its refusal
     // names the cell it stopped in (`[lo, hi]`), which an `Exhausted`
     // cannot. The walk halves only while it has cells left, so the reads
     // that implies never bind first.
-    let mut reads = Budget::implied_by_halvings(COVERAGE_START as usize, COVERAGE_CELLS);
+    let most = COVERAGE_CELLS.max(COVERAGE_CELLS_PER_BOX.saturating_mul(tubes.len()));
+    let mut reads = Budget::implied_by_halvings(COVERAGE_START as usize, most);
     let walked = bisect_within(roots, &mut reads, |(lo, hi, depth)| {
         read.cells += 1;
         read.depth = read.depth.max(depth);
@@ -3183,7 +3193,7 @@ pub(crate) fn coverage(
         if covered {
             return Step::Settled;
         }
-        if depth >= COVERAGE_DEPTH || read.cells >= COVERAGE_CELLS {
+        if depth >= COVERAGE_DEPTH || read.cells >= most {
             return Step::Stop([lo, hi]);
         }
         let mid = geom::mid_param(lo, hi);

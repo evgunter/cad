@@ -5434,19 +5434,6 @@ pub(super) mod tests {
         );
     }
 
-    /// **The M6-2 seam requires the certified door.**
-    ///
-    /// [`Interval::from_certified`] is the only way an evaluation
-    /// scalar enters certification arithmetic here, and it is the one place the
-    /// operand's own verdict is read — an operand whose bracket is sound
-    /// but whose computation left a domain arrives capped at certification's
-    /// refusal, and nothing across the seam consults the evaluation
-    /// scalar again.
-    /// The rows sweep the operand across the domain boundary: the
-    /// enclosure must refuse on exactly the side where the decoration
-    /// degrades, which neither a laundering nor a uniformly-refusing
-    /// implementation can satisfy.
-    #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     /// **The apex claims its cube only as a node, the cube's one
     /// tangency** ([`apex_alone`]). A cone of half-angle 0.5 at the
     /// origin about `z`: the plane `x = 0` through the apex, steeper than
@@ -5492,6 +5479,19 @@ pub(super) mod tests {
         assert!(!apex_alone(&k, &ball, cube(1.0)));
     }
 
+    /// **The M6-2 seam requires the certified door.**
+    ///
+    /// [`Interval::from_certified`] is the only way an evaluation
+    /// scalar enters certification arithmetic here, and it is the one place the
+    /// operand's own verdict is read — an operand whose bracket is sound
+    /// but whose computation left a domain arrives capped at certification's
+    /// refusal, and nothing across the seam consults the evaluation
+    /// scalar again.
+    /// The rows sweep the operand across the domain boundary: the
+    /// enclosure must refuse on exactly the side where the decoration
+    /// degrades, which neither a laundering nor a uniformly-refusing
+    /// implementation can satisfy.
+    #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     mod decoration_seam {
         use geom_core::{Bounds, CertifiedEnclosure, Interval, Real};
 

@@ -87,9 +87,9 @@ pub(crate) const NODE_FINE_CHORDS: f64 =
     crate::ssi::certify::NODE_PAD_REACH * crate::ssi::certify::NODE_BOX_REACH;
 
 /// The grades [`Ends::finish`] climbs at a node end while limb 3's tube
-/// straddles (D9): at the last, a span is about a fiftieth of its
-/// distance from the node.
-pub(crate) const NODE_GRADE_LEVELS: u32 = 5;
+/// straddles (D9), and the ℝ³ lane's `finish_r3` while its tube refuses:
+/// at the last, a span is about a fiftieth of its distance from the node.
+pub const NODE_GRADE_LEVELS: u32 = 5;
 
 /// Where a march from a crossing ended ([`Ends::march_from`]).
 #[derive(Clone, Copy, Debug)]
@@ -996,7 +996,7 @@ pub(crate) fn node_grades(
 /// ([`Ends::finish`]): the tube's transversality enclosure decided a
 /// sliver or left undecided across the band. Every other refusal, an
 /// in-band clearance's escalation among them, stands at once.
-fn grades_on(error: &SsiError) -> bool {
+pub(crate) fn grades_on(error: &SsiError) -> bool {
     matches!(error, SsiError::TubeStraddles { .. }) || error.tube_enclosure_undecided()
 }
 

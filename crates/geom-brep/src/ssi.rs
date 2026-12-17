@@ -142,6 +142,7 @@ pub use certify::{
     CoverStop, NarrowRung, OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS, SSI_HULL_WORK,
     SSI_TUBE_RADIUS, SsiCertificate, SsiLimb, SsiTube,
 };
+pub use ends::NODE_GRADE_LEVELS;
 pub use exhaust::{
     ExhaustLane, Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal,
     SSI_FLOOR, SSI_MAX_CELLS, SSI_SEED_FLOOR,
@@ -150,9 +151,10 @@ pub(crate) use four::{RowCrossing, RowUnreadable, row_crossing, row_piece};
 pub use implicit_chart::{ImplicitSection, SectionReading};
 pub(crate) use implicit_chart::{PassKey, RegionRow};
 pub use march::{
-    BranchEnd, BranchTip, ReachBound, SSI_IDEALIZED_STEP, SSI_NEWTON_ITERS, SSI_NEWTON_TOL,
-    SSI_QUADRIC_NOISE_ULPS, SSI_SETTLE_MAX, SSI_SPLINE_NOISE_ULPS, SSI_STEP_DEVIATION,
-    STEP_BOUND_MINORITY, SettlingRefusal, StepBound, StepCap, StepFault, StepperMode,
+    BranchEnd, BranchTip, NODE_CUBE_REACH, ReachBound, SSI_IDEALIZED_STEP, SSI_NEWTON_ITERS,
+    SSI_NEWTON_TOL, SSI_QUADRIC_NOISE_ULPS, SSI_SETTLE_MAX, SSI_SPLINE_NOISE_ULPS,
+    SSI_STEP_DEVIATION, STEP_BOUND_MINORITY, SettlingRefusal, StepBound, StepCap, StepFault,
+    StepperMode,
 };
 pub use pair::{PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, Section};
 pub use refine::{RefineStop, RefusedRound, ResidualTrend, RoundMargin};
@@ -564,6 +566,18 @@ pub enum SsiError {
         /// How many of them had a transversality enclosure refused; the
         /// rest built no chain.
         refused: u32,
+    },
+    /// Limb 3 could not read the tube beside a node of an ℝ³ branch at
+    /// any grade of its carrier toward the node: graded at each of
+    /// `levels` grades in turn (C2's node end), every one refused as a
+    /// tube it could not read there, a sliver, a straddling or undecided
+    /// transversality, or a ladder whose boxes' enclosures were refused.
+    /// The last grade's refusal stands, named.
+    NodeGradesExhausted {
+        /// How many grades were read.
+        levels: u32,
+        /// Limb 3's refusal at the finest.
+        refusal: Box<SsiError>,
     },
     /// Limb 3 decided the crossing angle zero over the narrowest rung's
     /// chain: its transversality enclosure lies wholly inside the zero
@@ -1093,6 +1107,15 @@ impl core::fmt::Display for SsiError {
                  no chain), so limb 3 has nothing to decide — a structural refusal, with \
                  no margin behind it"
             ),
+            Self::NodeGradesExhausted { levels, refusal } => {
+                let refusal = refusal.to_string();
+                let refusal = refusal.strip_prefix("ssi: ").unwrap_or(&refusal);
+                write!(
+                    f,
+                    "ssi: limb 3 could not read the tube beside a node at any of {levels} grades \
+                     of the carrier toward it; at the finest, {refusal}"
+                )
+            }
             Self::TubeStraddles {
                 verdict,
                 boxes,
@@ -1754,6 +1777,9 @@ impl SsiError {
             Self::TubeProbeSilent { refused, .. } if *refused > 0 => {
                 End::NotYet(RefusedArm::SignCertain(None))
             }
+            // The finest grade's refusal is the one the climb could not
+            // answer, so its ending is the branch's.
+            Self::NodeGradesExhausted { refusal, .. } => refusal.end(reading),
             // The box chain and the pcurve are the kernel's: a fitted
             // cubic's span hulls meet at the knots it passes through, and
             // its tangent names a direction.
@@ -2576,16 +2602,16 @@ impl FittedR3 {
         &self.net
     }
 
-    /// An open branch's carrier graded toward its node ends at the
-    /// coarsest grade, knots inserted ([`ends::node_grades`] over the
-    /// fitted `points`' chords, at most the chart lane's
-    /// [`ends::NODE_GRADES`] an end): the same curve, its spans shrinking
-    /// toward the node down to `deep` inside the cube, so each box of
-    /// limb 3's chain there stands a share of its distance from the node
-    /// across. Any other branch as it is.
+    /// An open branch's carrier graded toward its node ends at grade
+    /// `level`, knots inserted ([`ends::node_grades`] over the fitted
+    /// `points`' chords, at most the chart lane's [`ends::NODE_GRADES`]
+    /// an end): the same curve, its spans shrinking toward the node down
+    /// to `deep` inside the cube, so each box of limb 3's chain there
+    /// stands a share of its distance from the node across, the share
+    /// halving with each level. Any other branch as it is.
     fn graded(
         &self,
-        end: BranchEnd,
+        (end, level): (BranchEnd, u32),
         (points, deep): (&[Point3<f64>], f64),
     ) -> Result<Self, SsiError> {
         let (BranchEnd::Node { from, to }, None, Some(&[a0, a1]), Some(&[b0, b1])) = (
@@ -2599,7 +2625,7 @@ impl FittedR3 {
         let length: f64 = points.windows(2).map(|w| (w[1] - w[0]).norm()).sum();
         let add = ends::node_grades(
             (from, to),
-            0,
+            level,
             self.net.domain(),
             (
                 [(a1 - a0).norm().max(deep), (b1 - b0).norm().max(deep)],
@@ -3025,7 +3051,7 @@ impl OneArcRefusal {
             | Self::Short
             | Self::AlongSide { .. }
             | Self::EndOnSides { .. }
-            | Self::NodeUnclaimed => RefusedArm::SignCertain(None),
+            | Self::NodeUnclaimed { .. } => RefusedArm::SignCertain(None),
         };
         (decision, arm)
     }
@@ -4084,7 +4110,9 @@ fn implicit_pair_r3(
 /// **The ℝ³ march from `seeds`**: each one marched both ways to `exit`
 /// (the caller's slab, or a ball inside it), fitted and certified, with
 /// the tube boxes of every branch found. A seed whose landing lies in a
-/// found branch's tube is that branch, and is not marched again.
+/// found branch's tube is that branch, and is not marched again; a node
+/// cube at a branch's end names no branch, so a seed landing in one is
+/// marched, and refused there ([`march::NodeExit`]).
 ///
 /// # Errors
 ///
@@ -4117,6 +4145,11 @@ where
     };
     let mut branches: Vec<SsiBranch> = Vec::new();
     let mut tubes: Vec<Box3> = Vec::new();
+    // The tubes' boxes less their node cubes: a cube holds the ends of
+    // every arc through its node, not one branch's, so a seed landing in
+    // one names no branch found, and is the march's to refuse
+    // (`SsiError::SeedInNode`).
+    let mut found: Vec<Box3> = Vec::new();
     for seed in seeds {
         // Dedup against where the seed LANDS, not where it starts.
         //
@@ -4131,7 +4164,7 @@ where
         let state = seed.to_array();
         let landed = march::newton_refine::<2, 3, _>(&sys, state, ctx.tol);
         let probe = landed.map_or(*seed, Point3::from_array);
-        if tubes
+        if found
             .iter()
             // The band, not the marcher: this box decides whether two
             // seeds name one component, and the tubes it gates feed the
@@ -4154,7 +4187,20 @@ where
             Err(e) => return Err(e),
         };
         let branch = finish_r3(&sys, &trace, a, b, &domain, &ctx, band)?;
-        tubes.extend(branch_tubes(&branch, (a, b)));
+        let chain = branch_tubes(&branch, (a, b));
+        let cubes = match branch.certificate.tube {
+            SsiTube::Spatial { nodes, .. } => nodes.map(|h| h.is_some()),
+            _ => [false; 2],
+        };
+        let last = chain.len().saturating_sub(1);
+        found.extend(
+            chain
+                .iter()
+                .enumerate()
+                .filter(|&(k, _)| !(k == 0 && cubes[0] || k == last && cubes[1]))
+                .map(|(_, b)| *b),
+        );
+        tubes.extend(chain);
         branches.push(branch);
     }
     Ok((branches, tubes))
@@ -4179,6 +4225,18 @@ fn seam_tol(tol: MarchTol, band: Band) -> Result<f64, SsiError> {
     Ok(tol.meters())
 }
 
+/// **Whether an ℝ³ node end's grading climbs on `error`**
+/// ([`finish_r3`]): the chart lane's rule ([`ends::grades_on`]), or a
+/// ladder whose every answering rung had a box's transversality
+/// enclosure refused (`TubeProbeSilent` with a refusal): beside a cone's
+/// apex on an oblique axis, a box the grade leaves wide for its distance
+/// from the apex holds a turn of the cone's gradient its enclosure
+/// refuses, and a finer grade narrows it. Every other refusal stands.
+fn grades_on_r3(error: &SsiError) -> bool {
+    ends::grades_on(error)
+        || matches!(error, SsiError::TubeProbeSilent { refused, .. } if *refused > 0)
+}
+
 /// Fit, certify and wrap an ℝ³ trace, refined where the certificate
 /// refuses it ([`refine::refine_by_certificate`]).
 fn finish_r3(
@@ -4198,24 +4256,43 @@ fn finish_r3(
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
             let fitted = FittedR3::of(&points, closed)?;
             // A node end's carrier is graded toward the node as the chart
-            // lane's is (`ends::node_grades`), at the coarsest grade: no
-            // pose the rows read certifies at a finer one where it does
-            // not at this, so no climb is read (the chart lane's
-            // `ends::Ends::finish` climbs).
+            // lane's is (`ends::node_grades`), climbing while limb 3 cannot
+            // read the tube there (`grades_on_r3`), up to
+            // `ends::NODE_GRADE_LEVELS`, and refused by name where the last
+            // level still cannot; every other refusal stands at once.
             let deep =
                 NODE_CUBE_GRADE_SHARE * march::node_cube_half(band.escalate(), domain.extent);
-            let carrier = fitted.graded(trace.end, (&points, deep))?;
-            let cert = certify::certify_located(
-                carrier.net(),
-                certify::Lane::Spatial {
-                    pair: (a, b),
-                    slab: domain.slab(),
-                },
-                domain.extent,
-                band,
-                limbs,
-            )?;
-            Ok((carrier, cert))
+            let noded = matches!(trace.end, BranchEnd::Node { .. });
+            let mut level = 0;
+            loop {
+                let carrier = fitted.graded((trace.end, level), (&points, deep))?;
+                match certify::certify_located(
+                    carrier.net(),
+                    certify::Lane::Spatial {
+                        pair: (a, b),
+                        slab: domain.slab(),
+                    },
+                    domain.extent,
+                    band,
+                    limbs,
+                ) {
+                    Ok(cert) => return Ok((carrier, cert)),
+                    Err(certify::Located { error, .. }) if noded && grades_on_r3(&error) => {
+                        if level + 1 < ends::NODE_GRADE_LEVELS {
+                            level += 1;
+                        } else {
+                            return Err(certify::Located {
+                                error: SsiError::NodeGradesExhausted {
+                                    levels: ends::NODE_GRADE_LEVELS,
+                                    refusal: Box::new(error),
+                                },
+                                at: None,
+                            });
+                        }
+                    }
+                    Err(refused) => return Err(refused),
+                }
+            }
         })?;
     let params = carrier.net().domain();
     let carrier = carrier.carrier();
@@ -5369,7 +5446,7 @@ mod ending_tests {
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
-    const ARMS: usize = 50;
+    const ARMS: usize = 51;
 
     /// Each arm's number. No wildcard: a new arm does not compile until
     /// it is numbered, and [`each_ssi_ending_is_its_decisions`] then
@@ -5426,6 +5503,7 @@ mod ending_tests {
             SsiError::DegenerateCone { .. } => 47,
             SsiError::SideCoincidence { .. } => 48,
             SsiError::SeedInNode { .. } => 49,
+            SsiError::NodeGradesExhausted { .. } => 50,
         }
     }
 
@@ -5699,6 +5777,16 @@ mod ending_tests {
                 SsiError::TubeProbeSilent {
                     rungs: 6,
                     refused: 6,
+                },
+            ),
+            (
+                "node grades exhausted",
+                SsiError::NodeGradesExhausted {
+                    levels: 5,
+                    refusal: Box::new(SsiError::TubeProbeSilent {
+                        rungs: 6,
+                        refused: 6,
+                    }),
                 },
             ),
             (

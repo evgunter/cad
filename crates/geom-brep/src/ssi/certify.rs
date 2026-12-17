@@ -219,12 +219,12 @@ pub const SSI_CERT_SPANS: usize = 32;
 #[derive(Clone, Copy, Debug)]
 pub enum SsiTube<T> {
     /// The ℝ³ arm: limb 3's cover of the carrier at a rung
-    /// ([`noded_chain`]), each box padded by the rung, is the proved
-    /// region.
+    /// ([`noded_chain`]), each box padded by the rung, or less beside a
+    /// node, and a node end's box its cube, is the proved region.
     Spatial {
         /// The tube's rung, in metres: the widest of the ladder whose
-        /// cover of the carrier, each box padded by it, is proved one
-        /// arc. The exhaustiveness accounting reads it, and its box
+        /// cover of the carrier, each box padded by it (or less beside a
+        /// node), is proved one arc. The exhaustiveness accounting reads it, and its box
         /// count is [`SsiCertificate::tube_boxes`].
         radius: T,
         /// A second rung proved over its own cover, where a carry asked
@@ -271,7 +271,8 @@ pub enum SsiTube<T> {
 }
 
 /// **The narrowest rung of the ladder whose own cover of a carrier,
-/// each box padded by it, is proved one arc** (C2): a second claim
+/// each box padded by it (or less beside a node), is proved one arc**
+/// (C2): a second claim
 /// about the carrier beside its tube, which a marched component's pad
 /// and a loop's winding are read off. It is the tube's rung and count
 /// where no narrower rung proves.
@@ -2127,10 +2128,10 @@ fn box_graph_margin<T: CertifiedBounds>(
 
 /// Limb 3's **enclosure probe** for an analytic pair: the graph
 /// criterion in ℝ³ over the carrier's cover at the given radius
-/// ([`CoverBase::at`]), each box padded by it, and, where the margin is
-/// zero-free, the one-arc proof over the chain cut to `slab` where a
-/// search clips to one ([`one_arc_r3`]), spanning the carrier between
-/// its `ends`.
+/// ([`CoverBase::at`]), each box padded by it (or less beside a node),
+/// and, where the margin is zero-free, the one-arc proof over the chain
+/// cut to `slab` where a search clips to one ([`one_arc_r3`]), spanning
+/// the carrier between its `ends`.
 ///
 /// Pure enclosure arithmetic — **no trilean here**. Choosing the tube's
 /// radius is cache *structure* (C6's f64 selection lane), and mixing
@@ -2172,10 +2173,16 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
         Some(_) => ChainEnd::Node,
         None => ChainEnd::At(at, axis(e)),
     };
-    let unclaimed = apexes.iter().any(|a| matches!(a, ApexEnd::Unclaimed(_)));
+    let unclaimed = (0..2).find_map(|k| match apexes[k] {
+        ApexEnd::Unclaimed(half) => Some(Shortfall::NodeUnclaimed {
+            end: u32::from(k == 1),
+            half,
+        }),
+        _ => None,
+    });
     let one_arc = worst.clear().map(|_| {
-        if unclaimed {
-            return Err(Shortfall::NodeUnclaimed);
+        if let Some(unclaimed) = unclaimed {
+            return Err(unclaimed);
         }
         one_arc_r3(
             s1,
@@ -2254,11 +2261,16 @@ pub(crate) const NODE_PAD_SHARE_NEAR: f64 = 1.0 / 8.0;
 
 /// The share of the chart chain's pad near a node ([`NODE_PAD_SHARE`],
 /// [`NODE_PAD_SHARE_NEAR`]) an ℝ³ chain's box takes there (D9). A
-/// measurement, not a derivation: at the chart's share the witness
-/// `a_nodes_arcs_are_carried_to_the_apex` at ε `1e-12` leaves meetings of
-/// the sweep beside the apex in no branch's tube (the debug coverage of
-/// `march_cone_ruled`), and at a quarter of it every pose carries; at ε
-/// `1e-6` and `1e-9` no pose the rows read tells the two shares apart.
+/// measurement, not a derivation, and a matter of the debug coverage's
+/// cost alone: with the coverage's cells budgeted by the tube's boxes
+/// (`COVERAGE_CELLS_PER_BOX` in `pair_section::ruling`), every pose of
+/// `a_nodes_arcs_are_carried_to_the_apex` and of the oblique sphere near
+/// the critical tilt at ε `1e-12` carries, and its coverage closes, at a
+/// share of one, a half and a quarter alike. Wider pads leave the sweep's
+/// meetings beside the apex in more boxes at once, so the coverage reads
+/// them in more cells: the oblique wall's closes in 263 596 cells at the
+/// chart's share and 99 346 at a quarter, the oblique sphere's in 217 712
+/// and 664. No pose read certifies at one share and not another.
 pub(crate) const NODE_PAD_SHARE_R3: f64 = 1.0 / 4.0;
 
 /// How many of its box's half-widths from a node the pad narrows at
@@ -2973,8 +2985,25 @@ pub enum OneArcRefusal {
     /// partner, and the node's reading claims no cube about the carrier's
     /// end there: across every cube holding the chain's end span, the
     /// partner's gradient is not proved to keep the apex the pair's only
-    /// tangency (C2's node end).
-    NodeUnclaimed,
+    /// tangency (C2's node end). The unit row
+    /// `an_end_at_the_apex_is_the_nodes_only_where_the_partner_holds_it`
+    /// reads it, against a plane touching the cone at its apex; no section
+    /// row does. A section the count lists as noded at the apex has its
+    /// partner's tangent plane cutting the cone in two rulings, where the
+    /// claim holds on a narrow enough cube, and the carrier's grading into
+    /// the cube leaves the end link a share of the widest
+    /// (`NODE_CUBE_GRADE_SHARE`); in the poses read, a partner whose claim
+    /// needs a cube narrower than that, near the critical tilt, holds a
+    /// count's witness inside the march's cube first, which refuses
+    /// (`SsiError::SeedInNode`) before any tube is read
+    /// (`a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node`).
+    NodeUnclaimed {
+        /// Which end of the chain: `0` its start, `1` its end.
+        end: u32,
+        /// The half-width of the widest cube read about the carrier's
+        /// end there, in metres; each narrower one read is half the last.
+        half: f64,
+    },
 }
 
 impl core::fmt::Display for OneArcRefusal {
@@ -3002,9 +3031,13 @@ impl core::fmt::Display for OneArcRefusal {
                 "a box's boundary walk resolved no count: a solution tangent to it, where \
                  its faces meet, or below the walk's resolution"
             }
-            Self::NodeUnclaimed => {
-                "the chain ends at a node, a cone's apex on the partner, and no cube about it \
-                 holding the chain's end is proved to hold no other tangency of the pair"
+            Self::NodeUnclaimed { end, half } => {
+                return write!(
+                    f,
+                    "the chain's {} is at a cone's apex on the partner, and no cube about it \
+                     up to {half:e} m across half is proved to hold no other tangency",
+                    if *end == 0 { "start" } else { "end" }
+                );
             }
             Self::AlongSide { chart } => {
                 return write!(
@@ -3104,7 +3137,7 @@ fn limb_three<T: Decide>(
         Shortfall::Short => OneArcRefusal::Short,
         Shortfall::AlongSide(chart) => OneArcRefusal::AlongSide { chart },
         Shortfall::EndOnSides(sides) => OneArcRefusal::EndOnSides { sides },
-        Shortfall::NodeUnclaimed => OneArcRefusal::NodeUnclaimed,
+        Shortfall::NodeUnclaimed { end, half } => OneArcRefusal::NodeUnclaimed { end, half },
         // The walk read no margin it could classify, and the funnel
         // records that as it records any unreadable one; an unreadable
         // margin never classifies positive.
@@ -3634,7 +3667,21 @@ impl ApexEnd {
 ///   apex, halved while the reading does not claim it and it still holds
 ///   the end link: the partner's gradient turns across a cube in
 ///   proportion to its width over the partner's radius of curvature, and
-///   near the critical cone the claim needs a narrower one.
+///   near the critical cone the claim needs a narrower one. Where no cube
+///   down to the end link's own is claimed, the end is
+///   [`ApexEnd::Unclaimed`], which the tube refuses
+///   ([`OneArcRefusal::NodeUnclaimed`]).
+///
+/// The claim is of tangency alone: it does not exclude another component
+/// of the section crossing the cube clear of the apex, and nothing is
+/// lost by that. The cube stands for the chain's end box alone, so every
+/// box beside it still counts its boundary solutions; every other
+/// component is marched from its own witness, and one settled in the
+/// march's cube refuses (`SsiError::SeedInNode`); and a march of such a
+/// component that enters the cube ends there at the node, which its
+/// listed ends do not name, so the carry's match refuses it as a desync
+/// (`PairSection::matched`, whose ends and witnesses must be one
+/// branch's, and `held_per_set`).
 ///
 /// The apex is the node's closed form: the cone's gradient has no value
 /// there, so no Krawczyk zero of `∇φ` can stand for it. The reading is
@@ -5504,11 +5551,12 @@ mod tests {
         );
     }
 
-    /// **A refused transversality enclosure is no sliver, and an ℝ³
-    /// chain has no node end.** The plane `y = 0` holds the 45° cone's
-    /// ruling `x = z`, and the carrier runs along it into the apex. The
-    /// ℝ³ tube reads every box of its chain, and the box at the apex is
-    /// off the cone's gate at every rung, so the ladder answers nothing
+    /// **A refused transversality enclosure is no sliver.** The plane
+    /// `y = 0` holds the 45° cone's ruling `x = z`, and the carrier runs
+    /// along it into the apex in one span, wider than the apex's widest
+    /// cube, so the chain ends at no node (`apex_ends`): the ℝ³ tube
+    /// reads every box of its chain, and the box at the apex is off the
+    /// cone's gate at every rung, so the ladder answers nothing
     /// (`TubeProbeSilent`, every rung offered), where reading each
     /// refusal as a zero margin reported a straddle at the narrowest
     /// rung. Red if a refused box is read as a zero margin, or if the
@@ -7186,6 +7234,72 @@ mod node_cube_rows {
         };
         assert!(same(cover.links[0].raw, cube) && same(cover.padded[0], cube));
         assert!(same(cover.padded[1], padded(&first[2])));
+    }
+
+    /// **A chain's end at a cone's apex is the node's only where the
+    /// partner holds the apex** (`apex_ends`, `ssi_apex_on_partner`): a
+    /// carrier into the apex of the 45° cone about `z` along its ruling
+    /// `x = 0, y = z`, its last span inside the widest cube, ends at the
+    /// node against the plane `x = 0`, which cuts the cone in two rulings
+    /// through the apex, and as an arc's against the plane `x = 10⁻⁴`,
+    /// which misses the apex by twenty widths of the band; against the
+    /// plane `z = 0`, which holds the apex but meets the cone there
+    /// alone, a touch and no node, the end claims no cube down to its
+    /// link's and is unclaimed, naming the widest cube
+    /// ([`super::OneArcRefusal::NodeUnclaimed`]'s reading). Red where the
+    /// partner's value at the apex goes unread: that plane's gradient
+    /// claims the cube as the other's does; and red where an unclaimed
+    /// cube is read as the node's.
+    #[test]
+    fn an_end_at_the_apex_is_the_nodes_only_where_the_partner_holds_it() {
+        use super::{ApexEnd, CoverBase, apex_ends};
+        use geom::{NurbsCurve3, Surface};
+        use geom_core::spline::KnotVector;
+        use geom_core::{Band, Point3};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        };
+        let plane = |x: f64| Surface::Plane {
+            frame: geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
+        };
+        let carrier = NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.999, 1.0, 1.0], 1).unwrap(),
+            vec![
+                Point3::new(0.0, 0.1, 0.1),
+                Point3::new(0.0, 1e-4, 1e-4),
+                Point3::origin(),
+            ],
+            vec![1.0; 3],
+        )
+        .unwrap();
+        let base = CoverBase::of(&carrier);
+        let widest = crate::ssi::march::node_cube_half(band.escalate(), 1.0);
+        assert!(
+            2e-4 < widest,
+            "FIXTURE: the last span lies in the widest cube, {widest:e} across half"
+        );
+        let through = apex_ends(&base, (&cone, &plane(0.0)), (band, 1.0));
+        assert!(
+            matches!(through, [ApexEnd::Arc, ApexEnd::Node(_)]),
+            "against a plane through the apex: {through:?}"
+        );
+        let off = apex_ends(&base, (&cone, &plane(1e-4)), (band, 1.0));
+        assert_eq!(off, [ApexEnd::Arc; 2], "against a plane off the apex");
+        assert_eq!(
+            apex_ends(&base, (&plane(1e-4), &cone), (band, 1.0)),
+            [ApexEnd::Arc; 2],
+            "the same, either way round"
+        );
+        let touch = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        assert_eq!(
+            apex_ends(&base, (&cone, &touch), (band, 1.0)),
+            [ApexEnd::Arc, ApexEnd::Unclaimed(widest)],
+            "against a plane touching the cone at its apex alone"
+        );
     }
 
     /// **The pad narrows toward the node in proportion to the distance**

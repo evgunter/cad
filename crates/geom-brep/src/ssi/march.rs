@@ -1168,14 +1168,17 @@ impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for BallExit {
 /// passing through the node passes through a cube this many times
 /// wider, and the march does not step over the node onto the arc's far
 /// side.
-pub(crate) const NODE_CUBE_REACH: f64 = 16.0;
+pub const NODE_CUBE_REACH: f64 = 16.0;
 
 /// **The half-width of a node's cube at the scale `scale`** in metres,
 /// over a domain `extent` across (C2's node end, D9):
 /// [`NODE_CUBE_REACH`]` · √(scale·extent)`. The march ends at the cube of
-/// its own tolerance ([`NodeExit`]); the certificate's cube is the one
-/// at the band's escalation (`super::certify`'s `apex_ends`), which holds
-/// the march's, and so every state the march settled toward the node.
+/// its own tolerance ([`NodeExit`]); the certificate's widest cube is the
+/// one at the band's escalation (`super::certify`'s `apex_ends`), which
+/// holds the march's. The certificate halves it while the node's claim
+/// fails, so the cube it claims may be narrower than the march's: the
+/// states the march settled toward the node outside it lie on the
+/// carrier, in the chain's boxes beside the cube.
 pub(crate) fn node_cube_half(scale: f64, extent: f64) -> f64 {
     NODE_CUBE_REACH * (scale * extent).sqrt()
 }
