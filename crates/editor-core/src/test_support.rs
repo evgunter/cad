@@ -152,12 +152,7 @@ pub fn projected_table<T: topo::AtRestPolicy + geom_core::Decide>(
     port: u8,
     at: &[i64],
 ) -> Result<std::sync::Arc<crate::NameTable>, crate::NodeErrorKind> {
-    let family = ev
-        .stand(node)
-        .ok()
-        .and_then(crate::eval::Stand::family)
-        .expect("the node evaluated to a family");
-    crate::eval::projected_table(family, port, at)
+    crate::eval::projected_table(ev, node, port, at)
 }
 
 /// **The per-node content keys a leaf replay reads**
