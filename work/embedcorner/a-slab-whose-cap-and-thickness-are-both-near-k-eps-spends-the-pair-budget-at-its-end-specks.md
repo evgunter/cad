@@ -35,3 +35,21 @@ A trace first:
 - whether PR 9120's widths-as-signs moves it, since the corner leans may be the same misplaced-band class.
 
 File any design question it raises before building.
+
+## Traced and read (2026-12-17, `embedcorner/thin-face-cap`, PR 9513)
+
+The trace this row asked for, on the tight rim's slab at K = 10, 3 and
+1.1 (table in the strip-middle row's section of this date):
+- `4v1` and `6v1` are the slab's end faces, the specks; `3v1`/`5v1` the
+  long walls, `1v1` the top cap.
+- Every refusing cell is the speck's: `present_plane`'s four-edge arm,
+  `Local(None)`, the cell holding all four edges at every depth.
+- The trace ran with PR 9120's widths-as-signs merged; it does not move
+  it, as the speck's cells never reach a corner arm.
+
+PR 9513 reads a convex face held whole in a cell, so a speck is read at
+the first cell holding it. Pinned by
+`crates/topo/tests/a_thin_slabs_end_face_is_read_whole.rs`: `(f, h)` in
+`(1.002, 1)`, `(1.1, 1)`, `(1.5, 1)`, `(1.002, 1.01)`, `(1.5, 1.1)`,
+five poses, f64 and Interval. This row's own probe witness
+`(g, h) = (1.002, 1.5)` is not among them and was not run.

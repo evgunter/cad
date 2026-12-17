@@ -69,3 +69,15 @@ What extra boundary those cells hold was not read. So whether it is
 this row's whole small face, or another plane presentation that is
 `Local` at a vertex, is open.
 
+
+## The unit's question answered for convex line faces (2026-12-17, `embedcorner/thin-face-cap`, PR 9513)
+
+PR 9513 makes it a reading: a cell holding every edge of a one-loop
+plane face of three or more line edges, convex by sign, reads the face
+whole, in the frame of a corner on what the pair shares. The three-edge
+arm falls back to it where neither corner of an end reads, so a
+needle's sliver triangle held whole is read. Not run here: this row's
+witness (`contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex`)
+and the census red (`join_pierce_runs_sweep::the_outer_lane_prefers_a_clean_arc_at_an_exact_tie`).
+A face with a curved edge, a ring or a reflex corner held whole is
+still `Local`.
