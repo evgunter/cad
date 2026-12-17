@@ -560,3 +560,39 @@ fn the_notched_half_donut_is_embedded_at_f64() {
         at_interval(&["T − P"], PLANE_TORUS, unmirrored_or_tight),
     );
 }
+
+/// Diagnostic dump (helper branch only): the bar's `T ∪ P` at f64 and
+/// Interval, its curves, vertices and faces, as built and mirrored.
+#[test]
+fn zz_diag_bar_dump() {
+    fn dump<T: Scalar>(tag: &str, body: &Body<T>, out: &mut String) {
+        use core::fmt::Write as _;
+        writeln!(out, "== {tag}").unwrap();
+        for (k, f) in body.faces() {
+            writeln!(out, "F {k:?} {:?} {:?}", body.face_surface(k), f.sense).unwrap();
+        }
+        for (k, c) in body.curves() {
+            writeln!(out, "C {k:?} {c:?}").unwrap();
+        }
+        for (k, e) in body.edges() {
+            writeln!(out, "E {k:?} {:?}", e.curve).unwrap();
+        }
+        for (k, p) in body.vertex_points() {
+            writeln!(out, "V {k:?} {p:?}").unwrap();
+        }
+        writeln!(out, "verdict {:?}", verdict(tag, body)).unwrap();
+    }
+    let mut out = String::new();
+    for (op, b) in bar_ops::<Interval>() {
+        if op == "T ∪ P" {
+            dump("Interval as built", &b.clone().into_body(), &mut out);
+            dump("Interval mirrored", &mirrored(&b), &mut out);
+        }
+    }
+    for (op, b) in bar_ops::<f64>() {
+        if op == "T ∪ P" {
+            dump("f64 as built", &b.clone().into_body(), &mut out);
+        }
+    }
+    panic!("DIAG\n{out}");
+}
