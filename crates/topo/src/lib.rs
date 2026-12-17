@@ -721,6 +721,28 @@ pub mod test_support {
         crate::census_interference_solids(body, e).is_some()
     }
 
+    /// **The face a finding of tier 3's check 9 names**, `None` for a
+    /// finding of any other check: the one list of check 9's words the
+    /// rows that collect them filter by, so a new word reaches all of
+    /// them.
+    #[must_use]
+    pub fn check_9_face(e: &crate::ValidationError) -> Option<crate::FaceKey> {
+        use crate::ValidationError as V;
+        match e {
+            V::RingMeetsOuter { face, .. }
+            | V::RingContactEscalated { face, .. }
+            | V::RingOutsideOuter { face, .. }
+            | V::RingNestingUndecided { face, .. }
+            | V::RingMeetsRing { face, .. }
+            | V::RingPairContactEscalated { face, .. }
+            | V::RingInsideRing { face, .. }
+            | V::RingPairNestingUndecided { face, .. }
+            | V::PinchCornerCrossed { face, .. }
+            | V::PinchCornerEscalated { face, .. } => Some(*face),
+            _ => None,
+        }
+    }
+
     /// **The census's verdicts on where two solids sit**: each decided
     /// overlap ([`is_decided_overlap`]) and each
     /// [`crate::ValidationError::CensusUndecidable`] naming two solids.
