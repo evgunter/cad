@@ -14862,3 +14862,119 @@ mod self_join_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod circle_cut_rows {
+    use super::{PointTies, boundary_of};
+    use crate::Body;
+    use geom_core::{Bounds as _, Point3, Tol};
+
+    /// **A circle cut on a cylinder face reads each piece by the rim's own
+    /// row over the piece's span**: the unit drum's top circle cut at
+    /// `(0, −1, 1)`, a meeting kept there as tier 3′ keeps a decided
+    /// record's, lifted on the wall. The wall's boundary holds the
+    /// circle as two pieces, each a coordinate line never once round, and
+    /// the end they share is the row's chart point at the cut, `(3π/2, 1)`
+    /// up to a turn; the other ends are the whole rim's.
+    #[test]
+    fn a_cut_circles_pieces_on_a_cylinder_end_at_the_rows_value_at_the_cut() {
+        let tol = Tol::witness();
+        let body: Body<f64> = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol);
+        let z_of = |e: crate::EdgeKey| {
+            let (s, _) = crate::query::edge_ends(&body, e);
+            body.vertex_points()
+                .find(|&(v, _)| v == s)
+                .map(|(_, p)| p.z)
+                .expect("a live vertex")
+        };
+        let edges: Vec<_> = body.edges().map(|(e, _)| e).collect();
+        let top = *edges
+            .iter()
+            .find(|&&e| z_of(e) == 1.0)
+            .expect("the top circle");
+        let bottom = *edges
+            .iter()
+            .find(|&&e| z_of(e) == 0.0)
+            .expect("the bottom circle");
+        let wall = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                body.face(f)
+                    .is_some_and(|f| matches!(f.surface(), Ok(geom::Surface::Cylinder { .. })))
+            })
+            .expect("the drum's wall");
+        let half_pi = core::f64::consts::FRAC_PI_2;
+        let ties = PointTies::of_tied(
+            &body,
+            &crate::rest_facts::RecordTies {
+                meetings: vec![crate::rest_facts::MeetingTie {
+                    edges: [top, bottom],
+                    at: Point3::new(0.0, -1.0, 1.0),
+                    params: [half_pi, half_pi],
+                }],
+                ..crate::rest_facts::RecordTies::default()
+            },
+        );
+        let whole = boundary_of(&body, wall, &crate::clearance::PointTies::of(&body))
+            .expect("the wall lifts whole")
+            .1;
+        let rim = whole
+            .edges
+            .iter()
+            .find(|r| r.key == top)
+            .expect("the top circle on the wall");
+        let (_, cut, _) = boundary_of(&body, wall, &ties).expect("the cut wall lifts");
+        let pieces: Vec<_> = cut
+            .edges
+            .iter()
+            .filter(|r| (slotmap::Key::data(&r.key).as_ffi() & u64::from(u32::MAX)) >= 1 << 31)
+            .collect();
+        assert_eq!(pieces.len(), 4, "both circles cut in two: {pieces:?}");
+        let use_of = |r: &crate::injective::Rim| -> [geom_core::Point2<geom_core::Interval>; 2] {
+            let [u] = r.uses.as_slice() else {
+                panic!("one use on the wall: {r:?}");
+            };
+            assert!(u.iso.is_some(), "a coordinate line: {r:?}");
+            assert!(
+                r.key == top || u.iso.is_some_and(|iso| !iso.full),
+                "a piece is never once round: {r:?}"
+            );
+            u.image.expect("its chart ends")
+        };
+        let whole_ends = use_of(rim);
+        let same = |a: geom_core::Point2<geom_core::Interval>,
+                    b: geom_core::Point2<geom_core::Interval>| {
+            [a.x.lo(), a.x.hi(), a.y.lo(), a.y.hi()] == [b.x.lo(), b.x.hi(), b.y.lo(), b.y.hi()]
+        };
+        let near = |p: geom_core::Point2<geom_core::Interval>, v: f64| {
+            let u = p.x.lo().rem_euclid(core::f64::consts::TAU);
+            (u - 3.0 * half_pi).abs() < 1e-9 && (p.y.lo() - v).abs() < 1e-9
+        };
+        // The top circle's two pieces: each ends once at the cut and once
+        // at an end of the whole rim, and neither is the whole rim.
+        let top_pieces: Vec<_> = pieces
+            .iter()
+            .map(|p| use_of(p))
+            .filter(|ends| ends.iter().all(|e| (e.y.lo() - 1.0).abs() < 1e-9))
+            .collect();
+        assert_eq!(
+            top_pieces.len(),
+            2,
+            "the top circle in two pieces: {pieces:?}"
+        );
+        for ends in &top_pieces {
+            assert!(
+                ends.iter().filter(|&&e| near(e, 1.0)).count() == 1
+                    && ends
+                        .iter()
+                        .filter(|e| whole_ends.iter().any(|w| same(**e, *w)))
+                        .count()
+                        == 1,
+                "a piece ends at the row's value at the cut and at the whole rim's end: \
+                 {ends:?} against {whole_ends:?}"
+            );
+        }
+    }
+}

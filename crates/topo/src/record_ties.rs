@@ -3063,16 +3063,21 @@ fn crossing_wedge() -> Part {
     )
 }
 
-/// **A line crossing a drum's rim circle, decided, is one shared vertex
-/// there, and only there.** The unit drum and [`crossing_wedge`], one
-/// solid, the meeting kept by hand as tier 3′ keeps a decided record's,
-/// asked of the question directly: the wedge's edge is cut on its two
-/// planar faces, the circle on the drum's top (a plane) and on its wall
-/// (a cylinder, on which the circle is a coordinate line), under one
-/// name. Tied: `Embedded`. Untied: `Crosses`. Tied, and a block through
-/// the drum's wall away from the point: `Crosses`.
+/// **A line crossing a drum's rim circle, decided, is cut there on all
+/// four faces, and the question refuses it typed at the shared vertex.**
+/// The unit drum and [`crossing_wedge`], one solid, the meeting kept by
+/// hand as tier 3′ keeps a decided record's, asked of the question
+/// directly: the wedge's edge is cut on its two planar faces, the circle
+/// on the drum's top (a plane) and on its wall (a cylinder, on which the
+/// circle is a coordinate line), under one name. Tied, it refuses
+/// `Uncertified` at the shared vertex (`Departure`): the departure has
+/// no separator through a line and an arc
+/// (`work/embedgate/the-shared-vertex-departure-has-no-plane-through-a-line-and-an-arc.md`),
+/// the unit's known refusal, never `Embedded`. Untied: `Crosses`. Tied,
+/// and a block through the drum's wall away from the point: not
+/// `Embedded`.
 #[test]
-fn a_line_crossing_a_drums_rim_is_one_vertex_there_and_only_there() {
+fn a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex() {
     let at = Point3::new(0.0, -1.0, 1.0);
     let tied = |extra: &[Part]| {
         let mut parts = vec![crossing_wedge()];
@@ -3098,7 +3103,17 @@ fn a_line_crossing_a_drums_rim_is_one_vertex_there_and_only_there() {
         )
     };
     let (got, untied) = tied(&[]);
-    assert!(matches!(got, Embedding::Embedded), "tied: {got:?}");
+    assert!(
+        matches!(
+            got,
+            Embedding::Refused(crate::clearance::EngineRefusal::Uncertified {
+                shared: crate::clearance::SharedCell::Vertex(_),
+                arm: crate::clearance::CertificateArm::Departure,
+                ..
+            })
+        ),
+        "tied: {got:?}"
+    );
     assert!(
         matches!(untied, Embedding::Crosses(_)),
         "untied: {untied:?}"
@@ -3111,7 +3126,7 @@ fn a_line_crossing_a_drums_rim_is_one_vertex_there_and_only_there() {
     );
     let (elsewhere, _) = tied(&[through_wall]);
     assert!(
-        matches!(elsewhere, Embedding::Crosses(_)),
+        !matches!(elsewhere, Embedding::Embedded),
         "tied, and a block through the wall: {elsewhere:?}"
     );
 }
@@ -3146,10 +3161,12 @@ fn a_vertex_resting_on_a_drums_rim_is_shared_and_only_there() {
     );
 }
 
-/// **Tier 3′ reads a decided tangent of a line on a drum's rim**: the
-/// body of [`a_line_tangent_to_a_drums_rim_is_one_vertex_there_and_only_there`]
-/// with a decided edge–edge record of the wedge's edge and the rim. What
-/// it reads is printed for the row.
+/// **Tier 3′ reads a decided tangent of a line on a drum's rim as a
+/// meeting tie**: the unit drum and [`tangent_wedge`] with a decided
+/// edge–edge record of the wedge's edge and the top rim, read where the
+/// census reads the pair (the curved lane), at the tangent point, its
+/// sides one material. The question then reads it `Crosses`
+/// (`work/embedgate/a-line-tangent-to-a-rim-circle-at-a-tied-point-reads-crosses-on-a-valid-body.md`).
 #[test]
 fn tier_three_prime_reads_a_decided_tangent_on_a_drums_rim() {
     let (body, corners, top) = drum_and_parts(&[tangent_wedge()]);
@@ -3165,5 +3182,13 @@ fn tier_three_prime_reads_a_decided_tangent_on_a_drums_rim() {
         false,
         band(),
     );
-    eprintln!("DRUM-TANGENT {read:?}");
+    let [m] = read.ties.meetings.as_slice() else {
+        panic!("one meeting tie: {read:?}");
+    };
+    assert!(
+        read.unread.is_empty()
+            && read.sides.is_empty()
+            && (m.at - Point3::new(0.0, -1.0, 1.0)).norm() < 1e-9,
+        "the tangent reads at (0, −1, 1), its sides one material: {read:?}"
+    );
 }
