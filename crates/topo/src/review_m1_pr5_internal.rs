@@ -229,11 +229,7 @@ fn tier2_strut_scan_echoes_on_dangling_start() {
 
 /// `(door, why tier 1 survives it)` — the doors that do NOT declare
 /// the tier-1 postcondition, each with the reason tier 1 survives it.
-///
-/// Module-scoped rather than local to the guard so that
-/// [`the_two_door_tables_cover_the_same_surface`] can read it. That
-/// row is the only other reader; this table stays this guard's.
-pub(crate) const ALLOWED: &[(&str, &str)] = &[
+const ALLOWED: &[(&str, &str)] = &[
     // ---- Sugar: delegates to an asserting operator. ----
     (
         "insert_void",
@@ -500,11 +496,12 @@ pub(crate) const ALLOWED: &[(&str, &str)] = &[
 /// started asserting, is not a red: it excuses nothing a door does.
 ///
 /// **Where the door set comes from, and what it cannot see:**
-/// [`crate::source_walk::mutation_doors`], shared with the
-/// pcurve-posture guard in [`crate::pcurves`], which walks the same
-/// population to ask a different question. That function's docs carry
-/// the reason the two tables do not merge and the whole inherited
-/// blind-spot list; this guard does not restate either.
+/// [`crate::source_walk::mutation_doors`], whose walk
+/// `scripts/gates/mutation-doors.sh` makes too, to ask a different
+/// question of the same population (each door's pcurve posture). That
+/// function's docs carry the reason the two classifications stay apart
+/// and the whole inherited blind-spot list; this guard does not restate
+/// either.
 ///
 /// **"Declares the postcondition" is a read of code, not of prose.**
 /// The needle is `assert_euler_postcondition` as a name the door
@@ -632,47 +629,5 @@ fn every_public_mutation_path_preserves_tier1() {
         asserting.len(),
         scoped.len(),
         listed.len(),
-    );
-}
-
-/// **The co-domain claim under "two properties of one set", asserted
-/// rather than assumed.**
-///
-/// [`crate::source_walk::mutation_doors`] argues that [`ALLOWED`] and
-/// [`crate::pcurves::staleness_posture::DECLARED`] should stay
-/// separate because they classify one population two ways. That
-/// argument is only worth its line while the two tables together
-/// still *cover* that population, and until this row nothing said so.
-///
-/// **The case it catches, which neither guard does.** A door that both
-/// declares the tier-1 postcondition and re-mints the pcurve map is
-/// classified by the walk on both sides and appears in **neither**
-/// table — so it is a door with no prose anywhere, and both guards
-/// stay green. Nothing in the crate forbids such a door; a compound
-/// operator is the natural way to get one.
-///
-/// Deliberately not a merge of the tables: this reads both and asserts
-/// one property of the pair. It lives here, in a test artifact, so the
-/// import runs from a review module to a kernel one and not the
-/// reverse.
-#[test]
-fn the_two_door_tables_cover_the_same_surface() {
-    let doors = crate::source_walk::mutation_doors();
-    let uncovered: Vec<String> = doors
-        .iter()
-        .filter(|d| {
-            !ALLOWED.iter().any(|(n, _)| *n == d.name)
-                && !crate::pcurves::staleness_posture::DECLARED
-                    .iter()
-                    .any(|(n, _, _)| *n == d.name)
-        })
-        .map(|d| d.site())
-        .collect();
-    assert!(
-        uncovered.is_empty(),
-        "mutation door(s) named by NEITHER table: {uncovered:?}. Each is a door the \
-         tier-1 guard sorted by its own body and the pcurve guard sorted by its own \
-         body, so both pass and no entry anywhere describes it. Give it an entry in \
-         whichever table its posture is not self-evident from.",
     );
 }

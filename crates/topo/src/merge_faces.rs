@@ -2087,6 +2087,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// # Errors
     ///
     /// [`MergeCoplanarError`], the body untouched in every case.
+    // pcurve-posture: Transfers — calls `merge_coplanar_faces_staged`, which drops the merged
+    // faces' rows (their loops are rebuilt from fragments walked apart), and ends with
+    // `join_edges`, on that entry's terms
     pub fn merge_coplanar_faces(
         &mut self,
         tol: Tol,
