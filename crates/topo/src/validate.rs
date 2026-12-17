@@ -12847,6 +12847,7 @@ fn tier1<T: Real>(body: &Body<T>) -> Tier1Report {
     let mut loop_closed: SecondaryMap<LoopKey, ()> = SecondaryMap::new();
     let mut reached_by_parent: SecondaryMap<HalfEdgeKey, ()> = SecondaryMap::new();
     for (loop_key, loop_) in body.loops.iter() {
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let LoopBoundary::Cycle { first } = loop_.boundary else {
             continue;
         };
