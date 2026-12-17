@@ -30252,9 +30252,9 @@ mod presentation_rows {
                         // The zero of a single affine rectangle lies on
                         // what is shared.
                         let zero = match read {
-                            Presentation::Of(q) => {
+                            Presentation::Of(q) => (|| -> Option<String> {
                                 let Map::Affine { o, a, b: bv } = q.map else {
-                                    panic!("an affine piece");
+                                    return None;
                                 };
                                 let m = |x: Interval| 0.5 * (x.lo() + x.hi());
                                 let (o, a, bv) =
@@ -30322,7 +30322,7 @@ mod presentation_rows {
                                     }
                                     _ => None,
                                 }
-                            }
+                            })(),
                             _ => None,
                         };
                         missing.or(zero)
