@@ -1309,8 +1309,12 @@ failure-output = "immediate-final"
 # The needle's fillet at 10°, 3° and 1°, built and asked whole at the gate's
 # budgets (local dev, alone):
 #   18.8 s  sweep::all band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds
+# The rod seamed on the ruling with its rim notched past the seam, in a
+# near-equal bore at two drifts, every op (hosted, alone, PR 9314):
+#    1.21 s  sweep::all a_notch_beside_a_tangent_ruling_reads_its_run::a_rod_seamed_on_the_ruling_reads_a_rim_notch_on_its_own_side
 default-filter = """
 not (
+  (binary_id(sweep::all) & test(=a_notch_beside_a_tangent_ruling_reads_its_run::a_rod_seamed_on_the_ruling_reads_a_rim_notch_on_its_own_side)) |
   (binary_id(sweep::all) & test(=near_tangent_pierce_poses::the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face)) |
   (binary_id(geom-brep) & test(=props::curved::pole_climb_rows::an_arc_whose_circulation_is_unread_sweeps_under_four_thirds_of_a_turn)) |
   (binary_id(mesh) & (test(=division::tests::a_rims_chord_points_stand_more_than_the_merge_apart) | test(=division::tests::a_division_point_is_declinable_only_within_the_sizings_bound) | test(=division::tests::the_means_declines_only_where_a_first_attempt_folds_beside_a_rims_end) | test(=division::tests::the_division_reads_no_order) | test(=division::tests::a_point_the_lens_cut_adds_to_a_rim_is_a_line_of_its_run) | test(=trimmed::tests::a_run_faces_clearance_box_reads_the_divisions_step) | test(=division::tests::a_run_is_read_from_its_least_face_and_a_second_route_must_agree) | test(=division::tests::a_rim_a_floor_holds_past_the_division_keeps_its_points_as_lines) | test(=division::tests::a_face_is_in_a_run_where_its_lane_lays_a_lattice) | test(=division::tests::a_raised_faces_run_is_divided_one_step_finer_on_every_face_and_rim) | test(=division::tests::a_raised_run_declines_a_point_only_within_one_chord_finer_than_the_bound) | test(=trimmed::tests::the_means_keeps_a_line_in_each_way_it_names) | test(=division::tests::two_neighbouring_declines_that_leave_a_piece_past_the_bound_stand) | test(=tessellate::patch_tests::a_face_whose_division_moved_is_touched_though_no_chord_did) | test(=division::tests::a_run_whose_faces_are_coaxial_only_within_eps_reaches_no_route_panic))) |
