@@ -64174,6 +64174,99 @@ mod lens_reading_rows {
         assert_eq!(corner([0, 2], &[0, 2], &[11]), None, "both shared");
     }
 
+    /// MEASUREMENT ONLY (review probe): an open arc `E`, shared, ending
+    /// at `V`, a closed circle `O` at `V` going on from it, and the arc
+    /// `W` on from `V`: what each entry returns.
+    #[test]
+    fn review_probe_an_open_arc_beside_a_closed_loop() {
+        use super::margin_rows::key;
+        let mut out = String::new();
+        let big = |from: (f64, f64)| circle_from((0.0, -2.0), from, 2.0, -1.0);
+        let a = 0.5_f64;
+        let s = (-2.0 * a.sin(), -2.0 + 2.0 * a.cos());
+        let w_end = (2.0 * a.sin(), -2.0 + 2.0 * a.cos());
+        for (label, centre_y, normal, plus) in [
+            ("hole above, O start +x, minus", 0.5, 1.0, false),
+            ("hole above, O start +x, plus", 0.5, 1.0, true),
+            ("hole above, O start -x, plus", 0.5, -1.0, true),
+            ("below, O start +x, plus", -0.5, -1.0, true),
+            ("below, O start +x, minus", -0.5, -1.0, false),
+            ("below, O start -x, plus", -0.5, 1.0, true),
+        ] {
+            for with_w in [true, false] {
+                for cell in [
+                    ((-0.05, 0.05), (-0.02, 0.05)),
+                    ((-0.05, 0.05), (-0.05, 0.02)),
+                    ((-0.01, 0.01), (-0.01, 0.01)),
+                    ((-0.3, 0.3), (-0.3, 0.3)),
+                    ((-0.02, 0.0), (-0.01, 0.01)),
+                    ((0.0, 0.02), (-0.01, 0.01)),
+                ] {
+                    let mut edges = vec![
+                        rim(1, [10, 11], (big(s), (iv0(0.0), iv0(a))), true),
+                        rim(
+                            2,
+                            [11, 11],
+                            (
+                                circle_from((0.0, centre_y), (0.0, 0.0), 0.5, normal),
+                                (iv0(0.0), iv0(TURN)),
+                            ),
+                            plus,
+                        ),
+                    ];
+                    if with_w {
+                        edges.push(rim(
+                            3,
+                            [11, 13],
+                            (big((0.0, 0.0)), (iv0(0.0), iv0(a))),
+                            true,
+                        ));
+                    }
+                    let held: Vec<usize> = (0..edges.len()).collect();
+                    let mut piece = plane_piece(
+                        edges,
+                        &[(10, s), (11, (0.0, 0.0)), (13, w_end)],
+                        Vec::new(),
+                        cell,
+                    );
+                    piece.local = Box::leak(Box::new(Local {
+                        edges: held.clone(),
+                        vertices: vec![key(11)],
+                    }));
+                    let b = piece.boundary;
+                    let c = corner_of(b, &[0, 1], &[0], &[], &[key(11)]);
+                    let reading = c.and_then(|c| reading_in(piece.surface, b, false, c, band()));
+                    let show = |r: Result<Presentation<'_>, Unpresented>| match r {
+                        Ok(Presentation::Of(q)) => {
+                            format!("OK zero={:?} x={:?} y={:?}", q.zero, q.x, q.y)
+                        }
+                        Ok(Presentation::Vacuous) => "OK vacuous".to_owned(),
+                        Ok(_) => "OK other".to_owned(),
+                        Err(e) => format!("ERR {e:?}"),
+                    };
+                    let at_corner = c
+                        .and_then(|c| {
+                            present_corner(&piece, c, [Sheet::Free; 2], &[0], &[], band())
+                        })
+                        .map(show);
+                    let whole = show(present_plane(&piece, &[0], &[], band()));
+                    out += &format!(
+                        "PROBE {label} w={with_w} cell={cell:?}: corner={:?} reading={} at_corner={at_corner:?} plane={whole}",
+                        c.map(|c| (c.read, c.other, c.lens)),
+                        match reading {
+                            None => "none",
+                            Some(Reading::Curve) => "Curve",
+                            Some(Reading::Conic) => "Conic",
+                            Some(_) => "other",
+                        },
+                    );
+                    out.push('\n');
+                }
+            }
+        }
+        panic!("\n{out}");
+    }
+
     /// A plane horn on `z = 0`: the line `E` from `V` at the origin to
     /// `(1, 0)`, and the circle of radius a half tangent to it at `V`,
     /// `O`, leaving `V` along `E`'s own ray and bending toward
