@@ -2567,7 +2567,11 @@ impl FittedR3 {
                 [(a1 - a0).norm().max(deep), (b1 - b0).norm().max(deep)],
                 length,
             ),
-            if probe_mut() == 4 { ends::NODE_GRADES } else { ends::NODE_GRADES_R3 },
+            if probe_mut() == 4 {
+                ends::NODE_GRADES
+            } else {
+                ends::NODE_GRADES_R3
+            },
         );
         if add.is_empty() {
             return Ok(self.clone());
@@ -3854,7 +3858,11 @@ pub(crate) fn march_cone_ruled(
     let apex = match (noded, enclose::cone_apex(ruled.0)) {
         (true, Some(point)) => Some(march::NodeCube {
             point,
-            half: (match probe_mut() { 9 => 2.0, 15 => 64.0, _ => march::NODE_CUBE_REACH }) * (tol.meters() * domain.extent).sqrt(),
+            half: (match probe_mut() {
+                9 => 2.0,
+                15 => 64.0,
+                _ => march::NODE_CUBE_REACH,
+            }) * (tol.meters() * domain.extent).sqrt(),
         }),
         (true, None) => return Err(wrong),
         (false, _) => None,
@@ -4153,7 +4161,11 @@ fn finish_r3(
         refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
             let fitted = FittedR3::of(&points, closed)?;
-            let deep = (if probe_mut() == 5 { 1.0 } else { ends::NODE_CUBE_GRADE_SHARE }) * certify::node_cube_half(band, domain.extent);
+            let deep = (if probe_mut() == 5 {
+                1.0
+            } else {
+                ends::NODE_CUBE_GRADE_SHARE
+            }) * certify::node_cube_half(band, domain.extent);
             // A node end's carrier is graded toward the node as the chart
             // lane's is (`ends::node_grades`), climbing while the tube's
             // transversality enclosure straddles there, or its walk of a
@@ -4176,13 +4188,14 @@ fn finish_r3(
                     Ok(cert) => return Ok((carrier, cert)),
                     Err(certify::Located { error, .. })
                         if (ends::grades_on(&error)
-                            || probe_mut() != 13 && matches!(
-                                error,
-                                SsiError::TubeNotOneArc {
-                                    cause: certify::OneArcRefusal::Undecided(_),
-                                    ..
-                                }
-                            ))
+                            || probe_mut() != 13
+                                && matches!(
+                                    error,
+                                    SsiError::TubeNotOneArc {
+                                        cause: certify::OneArcRefusal::Undecided(_),
+                                        ..
+                                    }
+                                ))
                             && matches!(trace.end, BranchEnd::Node { .. })
                             && level + 1 < ends::NODE_GRADE_LEVELS =>
                     {

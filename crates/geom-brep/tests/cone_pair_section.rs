@@ -2232,9 +2232,11 @@ mod probe_9527_r2 {
                     "{what}[{i}]: radius {radius:e} boxes {tube_boxes} nodes {nodes:?} narrow {:?} end-dist ({e0:e},{e1:e})\n",
                     narrow.as_ref().map(|n| (n.rung, n.boxes))
                 );
-                let chain = [(&cone, partner), (partner, &cone)].into_iter().find_map(|pair| {
-                    ssi::probe_chain(&c.carrier, c.span, pair, (*radius, *tube_boxes), *nodes)
-                });
+                let chain = [(&cone, partner), (partner, &cone)]
+                    .into_iter()
+                    .find_map(|pair| {
+                        ssi::probe_chain(&c.carrier, c.span, pair, (*radius, *tube_boxes), *nodes)
+                    });
                 let Some(chain) = chain else {
                     out += &format!("{what}[{i}]: chain not re-derived\n");
                     bad += 1;
@@ -2246,11 +2248,15 @@ mod probe_9527_r2 {
                 for (k, (b, span)) in chain.iter().enumerate() {
                     if span.0 != prev {
                         bad += 1;
-                        out += &format!("{what}[{i}] box {k}: span {span:?} does not start at {prev}\n");
+                        out += &format!(
+                            "{what}[{i}] box {k}: span {span:?} does not start at {prev}\n"
+                        );
                     }
                     prev = span.1;
                     for j in 0..=32 {
-                        let x = c.carrier.eval(span.0 + (span.1 - span.0) * f64::from(j) / 32.0);
+                        let x = c
+                            .carrier
+                            .eval(span.0 + (span.1 - span.0) * f64::from(j) / 32.0);
                         let a = x.to_array();
                         for d in 0..3 {
                             let ex = (b[2 * d] - a[d]).max(a[d] - b[2 * d + 1]);
@@ -2318,7 +2324,9 @@ mod probe_9527_r2 {
             let lo: [f64; 3] = core::array::from_fn(|d| a[d].min(b[d]) - pad);
             let hi: [f64; 3] = core::array::from_fn(|d| a[d].max(b[d]) + pad);
             let rad = q.norm() * 10f64.powf(3.0 * r() - 1.0);
-            let t = nrm.cross(Vec3::new(r() - 0.5, r() - 0.5, r() - 0.5)).normalize();
+            let t = nrm
+                .cross(Vec3::new(r() - 0.5, r() - 0.5, r() - 0.5))
+                .normalize();
             let partners = [
                 ("ball+", sphere(q0 + nrm * rad, rad)),
                 ("ball-", sphere(q0 - nrm * rad, rad)),
@@ -2328,7 +2336,9 @@ mod probe_9527_r2 {
             for (what, partner) in &partners {
                 cases += 1;
                 if ssi::probe_apex_alone(&k, partner, lo, hi) {
-                    unsound.push(format!("{i} {what} alpha {alpha} h {h:e} rad {rad:e} pad {pad:e}"));
+                    unsound.push(format!(
+                        "{i} {what} alpha {alpha} h {h:e} rad {rad:e} pad {pad:e}"
+                    ));
                 }
             }
             if ssi::probe_apex_alone(&k, &plane(q0, nrm), lo, hi) {
