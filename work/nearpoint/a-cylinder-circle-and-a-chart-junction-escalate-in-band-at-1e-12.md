@@ -104,3 +104,33 @@ renamed
 stays open.** The general class, a junction charging its ends' enclosure
 width as gap, is filed as
 `work/nearpoint/a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude.md`.
+
+## The circle half: measured, and read across the axis (NEARPOINT, `nearpoint/circle-off-axis`)
+
+Measured on main `fd1bee63` at ε 1e-12, at the interval lane, on
+`parallel_cylinder_join::a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings`:
+the refusing rim's `props_cylinder_circle_off_axis` enclosure was
+`[0, 3.18e-12]`, and the same centre's distance read across the axis,
+`|w × â| / |â|` (`geom::Line::distance`), was `[0, 6.3e-25]`.
+
+The width is the face anchor's, along the axis. `cylinder_boundary` takes
+the wall's origin re-anchored at the foot of the face's anchor
+(`extent::anchored_at`), and with the stored origin 1 km down the axis the
+foot's parameter carries about `1000·ulp` of width, which lands in the
+anchored origin's coordinate along the axis. `Line::offset` forms
+`w − â(w·â)` subtractively, so that width comes back as the offset's
+along-axis component, at full size. The cylinder forgets where along
+the axis its origin stands, so a reading of a centre against the axis
+has no business charging that width; across the axis it cancels to
+first order.
+
+The fix reads `props_cylinder_circle_off_axis` as `Line::distance`, and
+`require_rim_incidence`'s `props_rim_center_on_axis` (the same quantity,
+next in line, spelled as a unit read) as `|w × â| / |â|`. The band is
+unchanged. At ε 1e-12 the tipped rod builds every op, and
+`union_fold_face_face_touch::a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line`
+builds back 300 and back 900 in every order, so both pins and
+`FAR_OFF_FRAME_COST` come out. The polar width PR 7131 counted at back
+300 is no longer read by this predicate. `torus_touch_off_faces`'s rod at
+×250 (`ROD_FRAME_COST`, the same predicate) finishes at 1e-12 too, and its
+pin comes out.

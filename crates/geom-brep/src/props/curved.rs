@@ -1186,7 +1186,8 @@ fn require_extent<T: Decide>(margin: Margin<T>, band: Band) -> Result<(), PropsE
 ///   (`props_rim_axis_parallel`): `‖n_c × â‖·r_c`, the tilt levered over
 ///   the rim circle (`rim`);
 /// - rim centre **on the axis line** (`props_rim_center_on_axis`):
-///   `‖w − â(w·â)‖`.
+///   `‖w × â‖ / ‖â‖`, read across the axis, so no width `w` carries
+///   along it enters.
 ///
 /// These are the circle's deviation from the iso rim, not its distance
 /// from the surface, so a miss is the inventory's: every caller has
@@ -1208,7 +1209,7 @@ fn require_rim_incidence<T: Decide>(
     )?;
     require_zero(
         "props_rim_center_on_axis",
-        Margin::norm3(w - axis * w.dot(axis)),
+        Margin::of(w.cross(axis).norm() / axis.norm()),
         band,
         Premise::Inventory,
     )
@@ -2328,10 +2329,13 @@ fn cylinder_boundary<T: Decide>(
                     band,
                     Premise::OnSurface,
                 )?;
+                // The centre's offset is read across the axis: the axis
+                // forgets where along it the origin stands, so no width
+                // the origin carries along it enters the reading.
                 let w = center - origin;
                 require_zero(
                     "props_cylinder_circle_off_axis",
-                    Margin::norm3(geom::Line { origin, dir: axis }.offset(center)),
+                    Margin::of(geom::Line { origin, dir: axis }.distance(center)),
                     band,
                     Premise::OnSurface,
                 )?;

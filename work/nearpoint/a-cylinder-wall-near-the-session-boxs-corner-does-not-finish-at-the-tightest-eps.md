@@ -39,3 +39,17 @@ This is the family of the closed GREEN row
 `main-red-a-carrier-whose-origin-stands-far-off-leaves-the-union-unevaluated`
 (five sweep rows refusing `VolumeUncomputable … Escalated` at 1e-12 only).
 Whether this is that one move was not checked.
+
+## The corner pose finishes on main (NEARPOINT, `nearpoint/circle-off-axis`)
+
+On main `fd1bee63`, before any change, the rod moved to `(998, −998, 998)`
+finishes at ε 1e-12 at both scalars: the largest
+`props_cylinder_circle_off_axis` enclosure it read was `[0, 3.94e-13]`,
+inside the zero band. Which merge took it under was not bisected. The
+turned pose at the corner still refuses, for its edges' and pcurves'
+incidence only (`pcurve_line_chart_incident`,
+`pcurve_cylinder_chart_incident`), which is ONEHOME's row. The branch
+drops `props_cylinder_circle_off_axis` from the row's skip list, so the
+corner pose now runs at 1e-12, and reads the centre across the axis
+(the circle half of
+`a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12`).
