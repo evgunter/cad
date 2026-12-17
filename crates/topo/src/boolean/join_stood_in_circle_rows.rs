@@ -75,10 +75,11 @@ fn plane(tilt: f64) -> (Body<f64>, FaceKey) {
 }
 
 /// A face on the ring torus `R = 2`, `r = ½` about `z`, centred on
-/// `(0, 0, ½)`, so [`plane`] passes through its centre.
+/// `(0, 0, ½)`, so [`plane`] passes through its centre; fresh-keyed, so
+/// its face's key is not the plane's.
 fn torus() -> (Body<f64>, FaceKey) {
     let at = Point3::new(2.5, 0.0, 0.5);
-    let mut body = Body::<f64>::new();
+    let mut body = crate::test_support_fixtures::fresh_keyed_body::<f64>();
     let seed = body.mvfs(at, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
@@ -196,6 +197,7 @@ fn a_gap_in_band_of_a_torus_concentric_circle_names_the_plane() {
     let gap = || escalated("curve_carrier_gap", MarginDiag::value(1.0728716e-9), false);
     for (tilt, stood_in) in [(0.0, true), (core::f64::consts::FRAC_PI_2, false)] {
         let (flat, face) = plane(tilt);
+        assert_ne!(face, torus, "the two faces' keys tell them apart");
         for (order, pair) in [
             ("plane, torus", ((&flat, face), (&ring, torus))),
             ("torus, plane", ((&ring, torus), (&flat, face))),

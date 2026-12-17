@@ -84,10 +84,14 @@ Each was checked against base `7a535d6ba` on hosted CI.
 - `section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds`
   now stops at `h = 0.2` on the section's moot coincidence
   (`curve_carrier_gap`), not on the section end's square reading. This
-  is the move 7354 made on the cylinder. The row is pinned red at
-  every ε and cites
+  is the move 7354 made on the cylinder. It was pinned red at every ε
+  and filed as
   `the-plane-torus-square-read-at-the-band-edge-stops-at-the-sections-coincidence`.
-  At 1e-12 the pin also names the lever's ring-homing refusal. That
+  Once PR 9526 typed a gap in band off a stood-in circle as the
+  square-to-axis section end, the fix pass listed the torus's
+  concentric circles among the stood-in circles, and the six off-centre
+  reads refuse as the inputs again, unpinned (the item is closed).
+  At 1e-12 the lever's ring-homing refusal is pinned in its own row. That
   refusal is red on the base too, and is filed as
   `main-red-the-torus-square-lever-meets-an-uncrossable-spline-ring-at-1e-12`.
 - `a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_at_interval`:

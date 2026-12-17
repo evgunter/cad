@@ -2,14 +2,28 @@
 id: the-plane-torus-square-read-at-the-band-edge-stops-at-the-sections-coincidence
 kind: issue
 title: Plane × torus on the section value: a face read square to the torus's axis off its centre stops at the section's coincidence, read moot, not at the section end; held red
-status: open
+status: closed
 opened: 2026-12-17
 priority: P1
 cost: M
 refs: [conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section, the-plane-torus-conic-pairs-on-the-section-value]
+closed: 2026-12-17
+pr: 9507
 ---
 
+## Closed (2026-12-17, PR 9507)
 
+PR 9526 typed a site's gap read in band off a stood-in circle as the
+join's square-to-axis section end, on the plane's face
+(`carried_site_refusal`, listed by `stood_in_circle_plane`). PR 9507
+adds the plane × torus pose read square to that list: the section's
+concentric circles (`PlaneTorusSection::ConcentricCircles`) are the
+torus's stood-in circles. The six off-centre reads now refuse as
+`JoinError::SectionEndEscalated { reading: SquareToAxis }` with their
+question and lever, in both orders and every op, at the default ε,
+1e-6 and 1e-12, so the row runs unpinned. The stood-in circle rows
+carry the torus pose (`a_gap_in_band_of_a_torus_concentric_circle_names_the_plane`),
+which a list without the torus arm turns red.
 
 Found by the U2 lane (`sectcone/plane-torus-on-the-value`, PR 9507),
 which moves every plane × torus pose onto the section value and the
