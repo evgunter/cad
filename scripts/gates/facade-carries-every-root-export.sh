@@ -26,9 +26,11 @@
 #    statement (an `as` alias counts as its alias) and every column-0
 #    `pub struct|enum|fn|trait|type|const|static|union` it declares. A
 #    `pub mod` is not an export: modules are the interior's paths. An
-#    item or statement behind a `#[cfg(…)]` is not read: no consumer's
-#    build turns a layer's `test-support` on, so the name does not exist
-#    one hop past the façade.
+#    item or statement behind a `#[cfg(…)]` naming `test` or the
+#    `test-support` feature is not read: no consumer's build turns those
+#    on, so the name does not exist one hop past the façade. Any other
+#    gate (`interval`, `debug_assertions`) is a shipped configuration,
+#    and its names are read.
 #  - every `crates/pncad/src/**/*.rs`: the leaves of every `pub use`
 #    statement rooted at the layer (`editor_core::…`, `::editor_core::…`,
 #    `profile::…`), at any depth of a brace list.
@@ -92,15 +94,21 @@ def leaves(tree):
 
 
 def gated(code, at):
-    """Whether the item or statement starting at `at` is behind a `#[cfg(`:
-    its attributes run back to the end of the previous item."""
+    """Whether the item or statement starting at `at` is behind a
+    `#[cfg(…)]` naming `test` or the `test-support` feature: its
+    attributes run back to the end of the previous item. The feature's
+    name is a literal, which the blanked view erases, so its gate is
+    read off the raw text at the same offsets."""
     head = code[:at]
     prev = max(head.rfind(";"), head.rfind("}"))
-    return "#[cfg(" in head[prev + 1:]
+    attrs = RAW[prev + 1:at]
+    return any(re.search(r"\btest\b|\"test-support\"", a) for a in re.findall(r"#\[cfg\((.*?)\)\]", attrs, re.S))
 
 
 def exports(path):
-    code = rust_strip.blank(open(path, encoding="utf-8").read())
+    global RAW
+    RAW = open(path, encoding="utf-8").read()
+    code = rust_strip.blank(RAW)
     out = set()
     for m in re.finditer(r"(?m)^pub use\s+([^;]*);", code):
         if not gated(code, m.start()):
@@ -201,6 +209,10 @@ plant_carried_nested() {
   printf 'pub use ::editor_core::{eval::{Interior}};\n' >> "$1/crates/pncad/src/lib.rs"
 }
 
+plant_uncarried_shipped_gate() {
+  printf '#[cfg(feature = "interval")]\npub use eval::Certified;\n' >> "$1/crates/editor-core/src/lib.rs"
+}
+
 plant_below_floor() {
   printf 'pub mod eval;\npub use eval::E1;\n' > "$1/crates/editor-core/src/lib.rs"
 }
@@ -216,10 +228,11 @@ gate_selftest() {
   gate_selftest_case "does not carry" plant_uncarried_declared
   gate_selftest_case "does not carry" plant_uncarried_alias
   gate_selftest_case "does not carry" plant_carried_in_prose_only
+  gate_selftest_case "does not carry" plant_uncarried_shipped_gate
   gate_selftest_case "below its floor" plant_below_floor
   gate_selftest_case "does not exist" plant_no_layer
   gate_selftest_passes "a name carried through a nested list under an absolute path" plant_carried_nested
-  printf '%s selftest OK: passes a clean fixture (a cfg-gated export, a pub(crate) use, a private and a pub mod, an aliased gated export) and a nested absolute carrier; fires on an uncarried statement, list leaf, root declaration and alias, a carrier in prose, a string or a plain use, a root below its floor, and a missing layer\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture (a cfg-gated export, a pub(crate) use, a private and a pub mod, an aliased gated export) and a nested absolute carrier; fires on an uncarried statement, list leaf, root declaration, alias and interval-gated export, a carrier in prose, a string or a plain use, a root below its floor, and a missing layer\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

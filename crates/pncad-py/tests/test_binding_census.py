@@ -1,10 +1,10 @@
 """The Python-side census of the façade's curated surface, as a TEST.
 
 The Rust façade has one of these already:
-`crates/pncad/tests/all.rs::every_document_layer_root_export_is_carried_or_listed`
-makes the document layer's growth fail LOUDLY at the façade — every
-`editor-core` root export is either carried by a `pub use` list or
-named in `NOT_CARRIED` with the family it belongs to. Python had no
+`scripts/gates/facade-carries-every-root-export.sh` makes the document
+layer's growth fail LOUDLY at the façade — every `editor-core` root
+export is carried by a `pub use` list, and a name the façade does not
+carry is interior, reached by its module path. Python had no
 equivalent. `tests/test_stubs.py` compares the `.pyi` against the
 compiled module name for name, which catches stub DRIFT and nothing
 else: a door curated into the Rust façade and never spelled in Python
@@ -173,8 +173,7 @@ rather than carrying one in prose.
 WHAT THIS DOES NOT CLAIM
 ------------------------
 - Not that each `NOT_BOUND` entry is individually argued. They are
-  argued BY FAMILY, in that constant's docstring, the way `NOT_CARRIED`
-  argues its own.
+  argued BY FAMILY, in that constant's docstring.
 - Not that the `gap:` families are decisions. They are OWED WORK, and
   each entry names the id that owns it.
 - Not that a cited id is the RIGHT owner. The cross-doc check asks
