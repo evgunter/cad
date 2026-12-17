@@ -21,6 +21,45 @@ The bridge swallows the top cap's point. The bottom cap's point, (0, 2, 0.25), i
 
 The shape is a circle on a cylinder, touching a plane at a point inside the circle, with no vertex there. It is the edge–face analogue of the crossing row's point meeting: named, if at all, by the record and a door's decision.
 
+## Spec
+
+Branch `embedgate/edge-face-point`, off the gate after the crossing unit (PR 9545).
+
+**The tie.** A confirmed edge–face record inside one solid whose edge touches the face at one point inside both is one shared vertex there, though no vertex is. This is the crossing unit's point meeting with a face in place of the second edge. The question cuts the edge's rim at its parameter on each of its faces, and punctures the face at the point. Both go under one minted name (`TiePoint::Meeting`). The sides are read over the edge's wedge and the face's disc, as at a vertex tied inside a face.
+
+**The reading: one reader, widened.** Tier 3′ confirms such a record through `census::point::edge_face` (`crates/topo/src/census/point.rs:407`). It solves the touch's point and the edge's parameter (`Pose::Tangent`, the meeting's `place.solved()`), but returns only `Met`, `Stale` or `Pushed`. It is widened to return the point and the edge's parameter beside `Met`, and the gate takes them from it, solving nothing of its own. The confirm (`confirm_edge_face`) and the gate then read the pair through that one function, which a single-home pin holds, as for `edges_meet`.
+
+**The name.** As at an edge–edge crossing, the record must cite a decision of its own operation (`Backing::Decided`). A record citing none refuses with a new kind, `EdgeFaceMeetingUndecided`.
+
+**What the carry gives today** (found writing this spec):
+- `boolean::records::landings` marks a landing `minted` only where its pair is at a point: an edge–edge meeting, or a cell that is a vertex (`crates/topo/src/boolean/records.rs:1099`).
+- An edge and a face the op minted that touch at a point land neither `minted` nor refused `CarryRefusal::MintedMeeting`, and `ops.rs` `minted_meeting` (`:6930`) has no edge–face arm.
+- So such a record cites only what it carried in. Every edge–face point tie refuses `EdgeFaceMeetingUndecided` until the carry decides the meeting at its door (`DecisionSite`, an edge–face arm). Until then the carry also lands a minted edge–face point meeting that nothing backs (D1). That is HELDRECORDS' to file and fix.
+
+**Refusals** (in `self_ties`'s edge–face arm, `crates/topo/src/census/ties.rs:230`, beside the slit), after the reading reads one point:
+- `EdgeFaceMeetingUndecided`, above;
+- `EdgeMeetingUnread`: the reading finds no touch, or not inside both (stale);
+- `EdgeFacePointOffPlanes`: the edge is no line between planar faces, or the face is not a plane.
+
+**Scope, and what builds.** Within the current cut and puncture (a line rim between planar faces; a planar face), **no valid point touch can build**:
+- A curved edge touching a face bounds a curved face itself (the rod's cap circle bounds its cylinder wall). Its cut needs the circle widening, on a plane and on a cylinder (`the-question-cuts-no-circle-rim-on-a-curved-face-at-a-tied-point`).
+- A line touching a face at one point is tangent to a curved face, which the question does not puncture.
+- A line meeting a plane at one point crosses it: a self-intersection, whose sides refuse.
+
+So this unit, on its own, gives the reading, the name and typed refusals, and builds nothing.
+
+**Census bodies.** The two `face_face_touch` bodies hold the bottom cap's edge–face touch (0, 2, 0.25) behind the reported `EdgePointOffPlanes`. Its kind moves `EdgeFaceOffPlanes` → `EdgeFaceMeetingUndecided` (no decision cited, above), and nothing visible moves.
+
+**Pins.**
+- A line tangent to a cylinder face at a point inside both: `EdgeFacePointOffPlanes` with a decided record, `EdgeFaceMeetingUndecided` with a carried one.
+- The same moved off: `EdgeMeetingUnread`.
+- The single-home pin: the confirm and the gate both read through `point::edge_face`.
+
+**Mutants:**
+- the citation unchecked;
+- the scope before the reading;
+- the gate solving its own point.
+
 ## Next
 
 Spec it after the crossing unit, whose point-meeting reading it would share, on a curved edge touching a face rather than another edge. With the cylinder widening (`the-question-cuts-no-circle-rim-on-a-curved-face-at-a-tied-point`), the circle's pieces lift on the cylinder face. Until then it refuses typed.
