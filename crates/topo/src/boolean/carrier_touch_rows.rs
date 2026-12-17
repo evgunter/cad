@@ -32,7 +32,8 @@ use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
 fn clusters(
     surface: &Surface<f64>,
     carrier: &Curve3<f64>,
-    (speed, bend): (geom_core::SupSpeed<f64>, f64),
+    // The speed bound is the walk's own, read per piece.
+    (_, bend): (geom_core::SupSpeed<f64>, f64),
     rho: MedialDistance<f64>,
     span: (f64, f64),
     band: Band,
@@ -40,7 +41,6 @@ fn clusters(
     let walk = Walk {
         carrier,
         surface,
-        speed,
         bend,
         rho,
         floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate_width()),
