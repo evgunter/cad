@@ -5198,7 +5198,7 @@ mod tests {
     ) -> FaceKey {
         let c = |x: f64, y: f64| Point3::new(x, y, 0.0);
         let (a, b, cc, d) = (c(x0, y0), c(x1, y0), c(x1, y1), c(x0, y1));
-        let seed = body.mvfs(a, true).unwrap();
+        let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
         let e_ab = body
             .mev_line(
                 MevSite::Lone {
@@ -5257,7 +5257,7 @@ mod tests {
             2.0,
             FaceSurface::New {
                 surface: xy_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         );
         let key = body.get_face(f1).unwrap().surface;
@@ -5267,7 +5267,10 @@ mod tests {
             1.0,
             3.0,
             3.0,
-            FaceSurface::Shared { key, sense: true },
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
         );
         assert_eq!(
             chart_region_overlap(&body, f1, &body, f2, band()).unwrap(),
@@ -5280,7 +5283,10 @@ mod tests {
             5.0,
             6.0,
             6.0,
-            FaceSurface::Shared { key, sense: true },
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
         );
         assert_eq!(
             chart_region_overlap(&body, f1, &body, f3, band()).unwrap(),
@@ -5304,7 +5310,7 @@ mod tests {
             2.0,
             FaceSurface::New {
                 surface: xy_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         );
         let mut body_b = Body::<f64>::new();
@@ -5316,7 +5322,7 @@ mod tests {
             3.0,
             FaceSurface::New {
                 surface: xy_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         );
 
@@ -5336,7 +5342,7 @@ mod tests {
             3.0,
             FaceSurface::New {
                 surface: xy_plane_rotated(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         );
         match chart_region_overlap(&body_a, fa, &body_c, fc, band()) {
@@ -5358,7 +5364,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let (w2, _) = unit_cyl_sheet(
@@ -5366,7 +5372,7 @@ mod tests {
             Some(cyl),
             (1.0, 2.4),
             (0.3, 0.7),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         // Without minted caches a minting chart refuses (props.rs
@@ -5386,7 +5392,7 @@ mod tests {
             Some(cyl),
             (3.0, 4.0),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -5407,7 +5413,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -5551,7 +5557,7 @@ mod tests {
                 2.0,
                 FaceSurface::New {
                     surface: xy_plane(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             );
             let f2 = sheet(
@@ -5562,7 +5568,7 @@ mod tests {
                 3.0,
                 FaceSurface::New {
                     surface: xy_plane(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             );
             assert_eq!(
@@ -5587,7 +5593,7 @@ mod tests {
                 2.0,
                 FaceSurface::New {
                     surface: xy_plane(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             );
             let mut b = Body::<f64>::new();
@@ -5599,7 +5605,7 @@ mod tests {
                 3.0,
                 FaceSurface::New {
                     surface: xy_plane_rotated(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             );
             match chart_region_overlap(&a, fa, &b, fb, band()) {
@@ -6280,7 +6286,7 @@ mod inf_arms {
             1.0,
             FaceSurface::New {
                 surface: xy_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         );
         let mut bb = Body::<f64>::new();
@@ -6292,7 +6298,7 @@ mod inf_arms {
             1.0,
             FaceSurface::New {
                 surface: xy_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         );
         let s = sphere(2.0);

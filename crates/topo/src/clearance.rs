@@ -11453,7 +11453,12 @@ mod seated_windows {
                             let what = format!("{lane} frame {fi} {us:?} sense={sense} rev={rev}");
                             let mut body = crate::Body::<T>::new();
                             let face = cyl_wall_sheet(&mut body, frame, us, vs, tol);
-                            set_sheet_sense(&mut body, face, sense, tol);
+                            set_sheet_sense(
+                                &mut body,
+                                face,
+                                geom_brep::FaceSense::of_same_sense(sense),
+                                tol,
+                            );
                             let body = if rev { body.revert().unwrap() } else { body };
                             let w = super::window_of(&body, face, Which::First, None).unwrap();
                             assert!(
@@ -11529,7 +11534,7 @@ mod seated_windows {
             (0.0, 1.0),
             tol,
         );
-        set_sheet_sense(&mut patch, face, true, tol);
+        set_sheet_sense(&mut patch, face, geom_brep::FaceSense::ALONG, tol);
         let wall = Side {
             body: &patch,
             faces: vec![face],
@@ -13575,7 +13580,8 @@ mod pole_part_rows {
             .map(|(k, _)| k)
             .find(|&k| k != face)
             .expect("the sheet's second face");
-        body.set_face_sense(other, false).unwrap();
+        body.set_face_sense(other, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         (body, face, other)
     }
@@ -14511,7 +14517,8 @@ mod one_chart_rows {
             .map(|(k, _)| k)
             .find(|&k| k != zone)
             .expect("the sheet's second face");
-        body.set_face_sense(rest, false).unwrap();
+        body.set_face_sense(rest, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         assert!(
             !off(&body, zone, (1.05, 0.0))

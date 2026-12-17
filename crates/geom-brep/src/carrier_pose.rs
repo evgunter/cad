@@ -494,7 +494,7 @@ mod tests {
     fn plane(origin: Point3<f64>, n: Vec3<f64>) -> Posed<f64> {
         Posed::Plane {
             origin,
-            outward: OutwardNormal::from_chart(n, true),
+            outward: OutwardNormal::from_chart(n, crate::FaceSense::ALONG),
         }
     }
 

@@ -9168,7 +9168,7 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
 #[track_caller]
 fn record_face<T: Real>(body: &Body<T>, f: FaceKey) -> (&geom::Surface<T>, bool) {
     let face = body.proven_face(f);
-    (face.expect_described(), face.sense())
+    (face.expect_described(), face.sense().same_sense())
 }
 
 /// A record's tangent line known to run through both faces' interiors
@@ -9234,7 +9234,7 @@ fn glued_face<T: Real>(
     let face = body
         .face(f)
         .ok_or_else(|| invalid("a glued face's key does not resolve"))?;
-    Ok((face.expect_described().clone(), face.sense()))
+    Ok((face.expect_described().clone(), face.sense().same_sense()))
 }
 
 /// **What the glue door glues of two distinct carriers**
@@ -9750,11 +9750,11 @@ fn rim_routing<T: crate::props::AtRestPolicy>(
     crate::rim_wedge::classify_shared_rim(
         geom_brep::SideFace {
             surface: sa,
-            sense: sense_a,
+            sense: geom_brep::FaceSense::of_same_sense(sense_a),
         },
         geom_brep::SideFace {
             surface: sb,
-            sense: sense_b,
+            sense: geom_brep::FaceSense::of_same_sense(sense_b),
         },
         rim,
         images,
@@ -10523,7 +10523,12 @@ mod tests {
                 u_ref,
             };
             let face = cyl_wall_sheet(&mut body, frame, u, (0.0, 1.0), tol);
-            crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+            crate::test_support_fixtures::set_sheet_sense(
+                &mut body,
+                face,
+                geom_brep::FaceSense::ALONG,
+                tol,
+            );
             (body, face)
         };
         let near = (1.0, 2.1);
@@ -10572,7 +10577,12 @@ mod tests {
                 u_ref,
             };
             let face = cyl_wall_sheet(&mut body, frame, (1.0, 2.1), (0.0, 1.0), tol);
-            crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+            crate::test_support_fixtures::set_sheet_sense(
+                &mut body,
+                face,
+                geom_brep::FaceSense::ALONG,
+                tol,
+            );
             (body, face)
         };
         let a = sheet(Point3::origin(), -Vec3::unit_y());

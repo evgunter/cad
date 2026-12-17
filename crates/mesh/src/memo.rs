@@ -814,7 +814,7 @@ pub(crate) struct FaceInputs {
     pub(crate) eps: u64,
     pub(crate) k: f64,
     pub(crate) surface: Surface<f64>,
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
     /// Outer loop first, then rings in face order; each in walk order. A
     /// lone-vertex ring is a loop with no edges.
     pub(crate) loops: Vec<Vec<EdgeInputs>>,
@@ -989,7 +989,7 @@ impl FaceInputs {
         // The chart lane reads the sense for its polygon's orientation
         // check (`trimmed::trim_orientation`) and its outward normal.
         if trimmed {
-            w.bool(self.sense);
+            w.bool(self.sense.same_sense());
         }
         // The identity relabeling over the whole face's sequence.
         let mut label: HashMap<u32, u32> = HashMap::new();
@@ -1503,7 +1503,7 @@ mod tests {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             loops: vec![vec![edge(1.0, [10, 11, 12]), edge(2.0, [12, 13, 10])]],
             division: None,
         }

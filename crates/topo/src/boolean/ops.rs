@@ -7148,7 +7148,7 @@ impl GluedClasses {
             let sense = result
                 .faces()
                 .find(|(_, g)| g.surface == first)
-                .is_none_or(|(f, _)| result.proven_face(f).record().sense);
+                .is_none_or(|(f, _)| result.proven_face(f).record().sense.same_sense());
             facing.insert(first, sense);
             let mut members = vec![first];
             let mut pending = vec![first];
@@ -11701,7 +11701,7 @@ mod tests {
                         ),
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -12002,7 +12002,9 @@ mod found_on_a_divided_face {
 
     /// A lone vertex at `(x, y, z)`.
     fn lone(body: &mut Body<f64>, x: f64, y: f64, z: f64) -> VertexKey {
-        body.mvfs(Point3::new(x, y, z), true).unwrap().vertex
+        body.mvfs(Point3::new(x, y, z), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .vertex
     }
 
     /// `vertex` recorded resting on `top`, carried with `top`'s division
@@ -12174,7 +12176,9 @@ mod found_on_a_divided_face {
                     || (at(ends[1], 1.2, 0.2) && at(ends[0], 1.8, 0.2))
             })
             .expect("the stand's edge along y = 0.2 on the top's plane");
-        let taken = body.mvfs(Point3::new(1.5, 0.2, 1.0), true).unwrap();
+        let taken = body
+            .mvfs(Point3::new(1.5, 0.2, 1.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         body.kvfs(taken.solid).unwrap();
         let records: ContactRecords = [crate::Cited::new(
             Contact::of(Cell::Vertex(taken.vertex), Cell::Face(top)).unwrap(),
@@ -12321,7 +12325,7 @@ mod spline_seam_rows {
                 face,
                 crate::euler::FaceSurface::New {
                     surface,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -12431,7 +12435,9 @@ mod spline_seam_rows {
             let (body, faces, edge) = two_spline_faces(top);
             let reverted = body.revert().unwrap();
             assert!(
-                faces.iter().all(|&f| !reverted.get_face(f).unwrap().sense),
+                faces
+                    .iter()
+                    .all(|&f| (!reverted.get_face(f).unwrap().sense).same_sense()),
                 "both reverted faces are sense-false"
             );
             assert_eq!(reading(&body, edge), Ok(want), "as built");

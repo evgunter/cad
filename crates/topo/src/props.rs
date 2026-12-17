@@ -728,7 +728,7 @@ fn round_hook<T: AtRestPolicy>(
 ) -> impl for<'r> Fn(
     &Body<T>,
     &Surface<T>,
-    bool,
+    geom_brep::FaceSense,
     &[FlatLoop<T>],
     Band,
     Tol,
@@ -1956,7 +1956,7 @@ type ClosedFormAt<T> = fn(
     &Surface<T>,
     &[Vec<LoopEdge<T>>],
     &[Point3<T>],
-    bool,
+    geom_brep::FaceSense,
     Band,
     Point3<Interval>,
     Option<((Interval, Interval), Point3<Interval>)>,
@@ -1976,7 +1976,7 @@ fn closed_form_or_carried<T: Decide>(
         &Surface<T>,
         &[Vec<LoopEdge<T>>],
         &[Point3<T>],
-        bool,
+        geom_brep::FaceSense,
         Band,
         Point3<Interval>,
         Option<((Interval, Interval), Point3<Interval>)>,
@@ -1984,7 +1984,7 @@ fn closed_form_or_carried<T: Decide>(
     surface: &Surface<T>,
     loops: &[Vec<LoopEdge<T>>],
     held: &[Point3<T>],
-    sense: bool,
+    sense: geom_brep::FaceSense,
     band: Band,
     from: Point3<Interval>,
 ) -> Result<(FaceContribution<Interval>, bool), PropsError> {
@@ -2849,7 +2849,7 @@ pub(crate) fn mass_properties_closed_form_of<T: AtRestPolicy>(
 type QuadHook<'h, T> = dyn for<'r> Fn(
         &Body<T>,
         &Surface<T>,
-        bool,
+        geom_brep::FaceSense,
         &[FlatLoop<T>],
         Band,
         Tol,
@@ -3678,7 +3678,7 @@ mod continuation_refusal_order_tests {
     fn refusal_at(threads: usize) -> MassPropsError {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let early = FaceKey::null();
@@ -3742,7 +3742,7 @@ mod continuation_refusal_order_tests {
         };
         let mut body = Body::<f64>::new();
         let face = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("a face key")
             .face;
         let mut runs = vec![run_of(face, LaneStop::Refinable)];
@@ -3797,7 +3797,7 @@ mod continuation_refusal_order_tests {
     fn a_later_rounds_outright_refusal_keeps_the_held_enclosure() {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let held = run_of(skeletal, LaneStop::Refinable);
@@ -3878,7 +3878,7 @@ mod continuation_refusal_order_tests {
     fn a_face_that_cannot_refine_answers_its_bracket_without_resuming() {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let resolution = Settle::Resolution(Length::from_meters(crate::test_support::pinned_len(
@@ -5168,7 +5168,7 @@ fn closed_form_of<U: Decide>(
     surface: &Surface<U>,
     loops: &[Vec<LoopEdge<U>>],
     held: &[Point3<U>],
-    sense: bool,
+    sense: geom_brep::FaceSense,
     band: Band,
     place: Option<geom_brep::AnchorPlace<U>>,
 ) -> Result<FaceContribution<U>, PropsError> {
@@ -5203,7 +5203,7 @@ fn closed_form_about<U: Decide>(
     surface: &Surface<U>,
     loops: &[Vec<LoopEdge<U>>],
     held: &[Point3<U>],
-    sense: bool,
+    sense: geom_brep::FaceSense,
     band: Band,
     about: Point3<U>,
     place: Option<geom_brep::AnchorPlace<U>>,
@@ -6007,7 +6007,7 @@ pub(crate) fn seam_region<T: Decide>(
             loops.push(edges);
             half_edges.extend(hes);
         }
-        claims.push((view.sense(), first..loops.len()));
+        claims.push((view.sense().same_sense(), first..loops.len()));
         i += 1;
     }
     let mut inside_of = Vec::with_capacity(half_edges.len());
@@ -7567,7 +7567,7 @@ pub struct QuadLane<T: geom_core::Certifies> {
     cut_face_rounds: fn(
         &Body<T>,
         &Surface<T>,
-        bool,
+        geom_brep::FaceSense,
         &[FlatLoop<T>],
         Band,
         Tol,
@@ -7580,7 +7580,7 @@ pub struct QuadLane<T: geom_core::Certifies> {
     cut_face_cells: fn(
         &Body<T>,
         &Surface<T>,
-        bool,
+        geom_brep::FaceSense,
         &[FlatLoop<T>],
         Band,
         Tol,
@@ -7670,7 +7670,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7686,7 +7686,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7744,7 +7744,7 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7761,7 +7761,7 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7824,7 +7824,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         self,
         _body: &Body<T>,
         _surface: &Surface<T>,
-        _same_sense: bool,
+        _same_sense: geom_brep::FaceSense,
         _loops: &[FlatLoop<T>],
         _band: Band,
         _tol: Tol,
@@ -7839,7 +7839,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         self,
         _body: &Body<T>,
         _surface: &Surface<T>,
-        _same_sense: bool,
+        _same_sense: geom_brep::FaceSense,
         _loops: &[FlatLoop<T>],
         _band: Band,
         _tol: Tol,
@@ -9886,8 +9886,11 @@ mod at_rest_policy_tests {
     /// scalar-generic refusing subject.
     fn refusing_body<T: Decide>() -> Body<T> {
         let mut b = Body::new();
-        b.mvfs(Point3::new(T::zero(), T::zero(), T::zero()), true)
-            .expect("mvfs has no preconditions");
+        b.mvfs(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            geom_brep::FaceSense::ALONG,
+        )
+        .expect("mvfs has no preconditions");
         b
     }
 
@@ -10935,7 +10938,7 @@ mod shell_reference_rows {
         surface: &Surface<f64>,
         loops: &[Vec<LoopEdge<f64>>],
         held: &[Point3<f64>],
-        sense: bool,
+        sense: geom_brep::FaceSense,
         band: Band,
         centre: Point3<Interval>,
         measured: Option<((Interval, Interval), Point3<Interval>)>,
@@ -11147,7 +11150,7 @@ mod lifted_pass_rows {
         surface: &Surface<f64>,
         loops: &[Vec<LoopEdge<f64>>],
         held: &[Point3<f64>],
-        sense: bool,
+        sense: geom_brep::FaceSense,
         band: Band,
         centre: Point3<Interval>,
         measured: Option<((Interval, Interval), Point3<Interval>)>,

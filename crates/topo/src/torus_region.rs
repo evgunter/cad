@@ -182,7 +182,7 @@ pub(crate) struct TorusFaceRegion<T: geom_core::Real> {
     apex: Option<T>,
     /// The face's sense bit: `false` points its outward normal into the
     /// tube.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     edges: Vec<Edge<T>>,
 }
 
@@ -252,7 +252,7 @@ impl<T: Decide> TorusFaceRegion<T> {
     ///
     /// Where `charted` is not a torus or a spindle sheet: the caller reads
     /// the record first.
-    fn on(charted: Charted<T>, sense: bool, edges: Vec<Edge<T>>) -> Self {
+    fn on(charted: Charted<T>, sense: geom_brep::FaceSense, edges: Vec<Edge<T>>) -> Self {
         let (frame, minor, apex) = match *charted.surface() {
             geom::Surface::Torus { frame, ring } => (frame, ring.minor_radius(), None),
             geom::Surface::Spindle { frame, sheet, .. } => {
@@ -588,7 +588,11 @@ mod tests {
             ),
             ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         };
-        TorusFaceRegion::on(Charted::record(Default::default(), &torus), true, edges)
+        TorusFaceRegion::on(
+            Charted::record(Default::default(), &torus),
+            geom_brep::FaceSense::ALONG,
+            edges,
+        )
     }
 
     /// The band of the torus between the minor angles `v0 < v1`, every
@@ -691,7 +695,11 @@ mod tests {
                 frame: self.frame,
                 sheet: geom::SpindleSheet::fixture(self.big, 1.0, geom_core::Tol::witness()),
             };
-            TorusFaceRegion::on(Charted::record(Default::default(), &sheet), true, edges)
+            TorusFaceRegion::on(
+                Charted::record(Default::default(), &sheet),
+                geom_brep::FaceSense::ALONG,
+                edges,
+            )
         }
     }
 
@@ -1616,7 +1624,7 @@ mod tests {
                 };
                 TorusFaceRegion::on(
                     Charted::record(Default::default(), &torus),
-                    true,
+                    geom_brep::FaceSense::ALONG,
                     vec![
                         parallel_arc(vs.0, us, true, 1),
                         meridian(us.1, true, 2),
@@ -1676,7 +1684,11 @@ mod tests {
             .map(crate::region::fixture_spline_of_arc)
             .collect();
         let torus = circles.charted.surface().clone();
-        let splines = TorusFaceRegion::on(Charted::record(Default::default(), &torus), true, edges);
+        let splines = TorusFaceRegion::on(
+            Charted::record(Default::default(), &torus),
+            geom_brep::FaceSense::ALONG,
+            edges,
+        );
         let clear = |x: f64, ends: (f64, f64)| {
             let gap = |e: f64| (x - e).rem_euclid(TAU).min((e - x).rem_euclid(TAU));
             gap(ends.0) > 0.05 && gap(ends.1) > 0.05
@@ -1739,7 +1751,7 @@ mod tests {
         ];
         TorusFaceRegion::on(
             Charted::record(Default::default(), &torus),
-            true,
+            geom_brep::FaceSense::ALONG,
             circles
                 .iter()
                 .map(crate::region::fixture_spline_of_arc)
