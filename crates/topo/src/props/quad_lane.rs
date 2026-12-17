@@ -461,26 +461,32 @@ fn rings_vector_area(
 
 /// **The exact volume a shell of plane faces bounds read through their
 /// records** (`[geom-brep.face-anchored.plane]`), each face given as its
-/// closure rings and its record's origin `o` and normal `N`: each face
-/// read at its rings' vertex corner `l` (the least corner of their box,
-/// each coordinate one of theirs), `l·A⃗ − ((l − o)·N)(A⃗·N)/(N·N)`, `A⃗`
-/// the rings' vector area. Its parts are summed without rounding
-/// (`geom_core::exact`): `l·A⃗` as `(1/2) Σ det(l, rᵢ, rᵢ₊₁)` over every
-/// ring, `A⃗·N` as `(1/2) Σ det(N, rᵢ, rᵢ₊₁)`, and the offset `(l − o)·N`
-/// and `N·N` from exact products; only the quotient rounds, so the
-/// interval is a few ulps of each face's term wide. Where the rings lie
-/// on their record the offset term is zero to the face's extent and the
-/// face reads as the polyhedron its rings' points span. A face whose
-/// rings stand off its record by rounding reads its record at `l`,
-/// where the closed form reads it at its anchor; between them the
-/// reading moves by the rings' tilt off the record times the face's
-/// extent. `None` where a point, origin or normal coordinate is not a
-/// point interval, or a sum overflows: the stored geometry then has no
-/// exact `f64` coordinates to sum.
+/// closure rings, the points its anchor is taken over, and its record's
+/// origin `o` and normal `N`: each face read at its anchor `a`, the mean
+/// of its `n` anchor points `pⱼ`, as the closed form reads it,
+/// `a·A⃗ − ((a − o)·N)(A⃗·N)/(N·N)`, `A⃗` the rings' vector area. Times
+/// `2n` that is `Σⱼ pⱼ·2A⃗ − (Σⱼ (pⱼ − o)·N)(2A⃗·N)/(N·N)`, whose parts
+/// are summed without rounding (`geom_core::exact`): `pⱼ·2A⃗` as
+/// `Σ det(pⱼ, rᵢ, rᵢ₊₁)` over every ring, `2A⃗·N` as
+/// `Σ det(N, rᵢ, rᵢ₊₁)`, and the offsets and `N·N` from exact products;
+/// only the quotient and the division by `n` round, so the interval is a
+/// few ulps of each face's term wide.
+///
+/// The reading is taken at the anchor because a face's record term
+/// moves with the point it is read at by that point's lever against the
+/// rings' tilt off the record: a face a few ε wide whose points stand ε
+/// off its record tilts by a whole fraction of a radian, and read at a
+/// corner of its box rather than its anchor a wedge `2.3 m` long moved by
+/// `1e-12 m³` against a volume of `2e-19 m³`. Where the rings lie on
+/// their record the offset term is zero and the face reads as the
+/// polyhedron its rings' points span. `None` where a point, origin or
+/// normal coordinate is not a point interval, or a sum overflows: the
+/// stored geometry then has no exact `f64` coordinates to sum.
 pub(super) fn exact_record_volume(faces: &[super::PlanePolygon]) -> Option<Interval> {
     use geom_core::Bounds;
     use geom_core::exact::{Expansion, triple_product};
-    let exact = |c: [Interval; 3]| {
+    let exact = |p: &Point3<Interval>| {
+        let c = [p.x, p.y, p.z];
         // A refused bracket is no exact coordinate, whatever its ends.
         c.iter()
             .all(|x| x.is_certified() && x.lo().to_bits() == x.hi().to_bits())
@@ -493,40 +499,42 @@ pub(super) fn exact_record_volume(faces: &[super::PlanePolygon]) -> Option<Inter
                 .fold(Interval::zero(), |acc, &c| acc + Interval::point(c))
         })
     };
-    let mut fans = Expansion::default();
-    let mut records = Interval::zero();
-    for (rings, origin, normal) in faces {
+    let mut six_volume = Interval::zero();
+    for (rings, anchor, origin, normal) in faces {
         let rings: Vec<Vec<[f64; 3]>> = rings
             .iter()
-            .map(|ring| ring.iter().map(|p| exact([p.x, p.y, p.z])).collect())
+            .map(|ring| ring.iter().map(exact).collect())
             .collect::<Option<_>>()?;
-        let o = exact([origin.x, origin.y, origin.z])?;
-        let n = exact([normal.x, normal.y, normal.z])?;
-        let points = || rings.iter().flatten();
-        let Some(&first) = points().next() else {
-            continue;
-        };
-        let l = points().fold(first, |c, p| {
-            [c[0].min(p[0]), c[1].min(p[1]), c[2].min(p[2])]
-        });
+        let anchor: Vec<[f64; 3]> = anchor.iter().map(exact).collect::<Option<_>>()?;
+        let o = exact(origin)?;
+        let n = exact(&Point3::new(normal.x, normal.y, normal.z))?;
+        if anchor.is_empty() {
+            return None;
+        }
+        let mut levers = Expansion::default();
         let mut along = Expansion::default();
         for ring in &rings {
-            for (i, &p) in ring.iter().enumerate() {
-                let q = ring[(i + 1) % ring.len()];
-                fans.add_expansion(&triple_product(l, p, q));
-                along.add_expansion(&triple_product(n, p, q));
+            for (i, &q) in ring.iter().enumerate() {
+                let r = ring[(i + 1) % ring.len()];
+                for &p in &anchor {
+                    levers.add_expansion(&triple_product(p, q, r));
+                }
+                along.add_expansion(&triple_product(n, q, r));
             }
         }
-        let mut offset = Expansion::default();
+        let mut offsets = Expansion::default();
         let mut nn = Expansion::default();
-        for i in 0..3 {
-            offset.add_expansion(&Expansion::product(l[i], n[i]));
-            offset.add_expansion(&Expansion::product(-o[i], n[i]));
-            nn.add_expansion(&Expansion::product(n[i], n[i]));
+        for k in 0..3 {
+            for p in &anchor {
+                offsets.add_expansion(&Expansion::product(p[k], n[k]));
+                offsets.add_expansion(&Expansion::product(-o[k], n[k]));
+            }
+            nn.add_expansion(&Expansion::product(n[k], n[k]));
         }
-        records = records + enclose(&offset)? * enclose(&along)? / enclose(&nn)?;
+        let count = Interval::point(anchor.len() as f64);
+        six_volume = six_volume
+            + (enclose(&levers)? - enclose(&offsets)? * enclose(&along)? / enclose(&nn)?) / count;
     }
-    let six_volume = enclose(&fans)? - records;
     Some(six_volume / Interval::point(6.0))
 }
 

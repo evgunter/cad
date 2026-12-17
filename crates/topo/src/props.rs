@@ -2251,25 +2251,30 @@ fn lifted_closed_form<T: geom_core::Certifies>(
 /// the outer loop first ([`vertex_rings`]).
 type Rings = Vec<Vec<Point3<Interval>>>;
 
-/// A plane face read as its polygon: its [`Rings`] and its plane record's
-/// stored origin and normal, lifted.
-type PlanePolygon = (Rings, Point3<Interval>, geom_core::Vec3<Interval>);
+/// A plane face read as its polygon: its [`Rings`], the points its anchor
+/// is taken over ([`geom_brep::props::anchor_points`]), and its plane
+/// record's stored origin and normal, lifted.
+type PlanePolygon = (
+    Rings,
+    Vec<Point3<Interval>>,
+    Point3<Interval>,
+    geom_core::Vec3<Interval>,
+);
 
-/// **A shell read as the polygons of its vertex points**: every run's
-/// face as its loops' vertex points in traversal order, lifted through
-/// `lane` ([`vertex_rings`]), with its plane's stored normal, or `None`
-/// where any face is not a plane bounded by lines. All or nothing: a line edge read as its
-/// vertices on one side and as its carrier's ends on the other would
-/// open a gap between the two readings.
+/// **A shell read as the polygons of its loops' closure**: every run's
+/// face as its closure rings ([`vertex_rings`]), the same closure every
+/// face's reading takes (`[geom-brep.face-anchored.closed]`), with the
+/// points its anchor is taken over and its record's origin and normal,
+/// lifted through `lane`; or `None` where any face is not a plane bounded
+/// by lines, whose terms then have no exact sum.
 ///
-/// The volume read off these polygons is the polyhedron's their points
-/// span ([`rederive_polygons`]). A face's plane distance times its
-/// polygon's area is not that polyhedron's flux: it drops the in-plane
-/// part of the anchor's lever against the polygon's tilt off the plane,
-/// which only the closed shell cancels, so a turned needle's terms once
-/// missed its exact volume by 1.4% at three hundred thousand widths
-/// (review R2 of PR 5119's second delta, measured in exact rationals);
-/// a face's own term is widened by that tilt where it is read at all
+/// The volume read off these polygons is each face read through its
+/// record at its anchor, summed without rounding
+/// ([`quad_lane::exact_record_volume`]). A face's plane distance times
+/// its rings' area about some other centre is not that reading: it
+/// drops the in-plane part of the centre's lever against the rings' tilt
+/// off the record, which a face a few ε wide makes a fraction of a
+/// radian, so a face's own term read that way is widened by that tilt
 /// ([`quad_lane::polygon_face_about`]).
 fn shell_polygons<T: geom_core::Certifies>(
     body: &Body<T>,
@@ -2283,10 +2288,13 @@ fn shell_polygons<T: geom_core::Certifies>(
     for run in runs {
         let face = body.proven_face(run.face);
         let surface = face.expect_described();
-        match (
-            vertex_rings(body, surface, &flat_loops(face)?, lane)?,
-            surface,
-        ) {
+        let loops = flat_loops(face)?;
+        let anchor = loops
+            .iter()
+            .flat_map(|(edges, _)| geom_brep::props::anchor_points(edges))
+            .map(|p| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z)))
+            .collect();
+        match (vertex_rings(body, surface, &loops, lane)?, surface) {
             (
                 Some(rings),
                 &Surface::Plane {
@@ -2299,7 +2307,7 @@ fn shell_polygons<T: geom_core::Certifies>(
                     lane.lift(origin.y),
                     lane.lift(origin.z),
                 );
-                polygons.push((rings, origin, lift(plane_frame.axis())))
+                polygons.push((rings, anchor, origin, lift(plane_frame.axis())))
             }
             _ => return Ok(None),
         }
@@ -2321,7 +2329,7 @@ fn rederive_polygons<T: geom_core::Certifies>(
     runs: &[FaceRun<T>],
 ) -> Result<Rederived, MassPropsError> {
     let (mut flux, mut area) = (Interval::zero(), Interval::zero());
-    for ((rings, origin, normal), run) in polygons.iter().zip(runs) {
+    for ((rings, _, origin, normal), run) in polygons.iter().zip(runs) {
         let centre = corner_of(lane, run);
         let c =
             quad_lane::polygon_face_about(rings, *origin, *normal, centre).map_err(|source| {
@@ -10618,36 +10626,44 @@ mod exact_enclosure_rows {
 
     use geom_core::test_support::exact as d;
 
-    /// A face's closure rings and its record's origin and normal.
-    type Face = (Vec<Vec<[f64; 3]>>, [f64; 3], [f64; 3]);
+    /// A face's closure rings, the points its anchor is taken over, and
+    /// its record's origin and normal.
+    type Face = (Vec<Vec<[f64; 3]>>, Vec<[f64; 3]>, [f64; 3], [f64; 3]);
 
     /// Six times the exact volume the faces bound read through their
     /// records, as a fraction `(numerator, denominator)`, the denominator
-    /// positive: each face at its rings' vertex corner `l`,
-    /// `2·[l·A⃗ − ((l − o)·N)(A⃗·N)/(N·N)]`, `A⃗` the rings' vector area.
+    /// positive: each face at its anchor `a`, the mean of its `n` anchor
+    /// points `pⱼ`, `2·[a·A⃗ − ((a − o)·N)(A⃗·N)/(N·N)]`, `A⃗` the rings'
+    /// vector area.
     fn six_volume(faces: &[Face]) -> (Dyadic, Dyadic) {
         use geom_core::exact::{cross, dot, sub};
         let mut sum = (d(0.0), d(1.0));
-        for (rings, origin, normal) in faces {
-            let points = rings.iter().flatten();
-            let l =
-                [0, 1, 2].map(|i| d(points.clone().map(|p| p[i]).fold(f64::INFINITY, f64::min)));
+        for (rings, anchor, origin, normal) in faces {
             let mut twice = [0.0, 0.0, 0.0].map(d);
             for ring in rings {
                 for (i, p) in ring.iter().enumerate() {
                     let q = ring[(i + 1) % ring.len()];
-                    let k = cross(&sub(&p.map(d), &l), &sub(&q.map(d), &l));
+                    let k = cross(&p.map(d), &q.map(d));
                     twice = [0, 1, 2].map(|j| twice[j].plus(&k[j]));
                 }
             }
             let n = normal.map(d);
             let nn = dot(&n, &n);
-            let offset = dot(&sub(&l, &origin.map(d)), &n);
-            // `l·2A⃗ − offset·(2A⃗·N)/(N·N)` over `N·N`.
-            let num = dot(&l, &twice)
+            let (mut levers, mut offsets) = (d(0.0), d(0.0));
+            for p in anchor {
+                levers = levers.plus(&dot(&p.map(d), &twice));
+                offsets = offsets.plus(&dot(&sub(&p.map(d), &origin.map(d)), &n));
+            }
+            #[allow(clippy::cast_precision_loss)]
+            let count = d(anchor.len() as f64);
+            let num = levers
                 .times(&nn)
-                .plus(&offset.times(&dot(&twice, &n)).negated());
-            sum = (sum.0.times(&nn).plus(&num.times(&sum.1)), sum.1.times(&nn));
+                .plus(&offsets.times(&dot(&twice, &n)).negated());
+            let den = nn.times(&count);
+            sum = (
+                sum.0.times(&den).plus(&num.times(&sum.1)),
+                sum.1.times(&den),
+            );
         }
         sum
     }
@@ -10765,8 +10781,14 @@ mod exact_enclosure_rows {
                                                 .collect()
                                         })
                                         .collect();
+                                let anchor = flat_loops(face)
+                                    .unwrap()
+                                    .iter()
+                                    .flat_map(|(edges, _)| geom_brep::props::anchor_points(edges))
+                                    .map(|p| [p.x, p.y, p.z])
+                                    .collect();
                                 let (o, n) = (frame.origin(), frame.axis());
-                                (rings, [o.x, o.y, o.z], [n.x, n.y, n.z])
+                                (rings, anchor, [o.x, o.y, o.z], [n.x, n.y, n.z])
                             })
                             .collect();
                         let (exact, den) = six_volume(&polygons);

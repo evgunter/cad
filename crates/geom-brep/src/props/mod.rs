@@ -1052,14 +1052,18 @@ pub fn face_anchor<T: Real>(
 /// one per vertex ([`VertexPoints`]), or, for a loop stated without them,
 /// its edges' traversal starts.
 pub fn loops_anchor<T: SpanLocate>(loops: &[Vec<LoopEdge<T>>]) -> Option<FaceAnchor<T>> {
-    face_anchor(loops.iter().flat_map(|lp| {
-        let stated = lp.first().and_then(|e| e.vertices.as_ref());
-        let points: Vec<Point3<T>> = match stated {
-            Some(table) => table.points().collect(),
-            None => lp.iter().map(LoopEdge::traversal_start).collect(),
-        };
-        points
-    }))
+    face_anchor(loops.iter().flat_map(|lp| anchor_points(lp)))
+}
+
+/// **The points a loop's anchor is taken over**: its vertices' stored
+/// points, each once, or, where the loop states none, its edges'
+/// traversal starts ([`loops_anchor`]).
+#[must_use]
+pub fn anchor_points<T: SpanLocate>(edges: &[LoopEdge<T>]) -> Vec<Point3<T>> {
+    match edges.first().and_then(|e| e.vertices.as_ref()) {
+        Some(table) => table.points().collect(),
+        None => edges.iter().map(LoopEdge::traversal_start).collect(),
+    }
 }
 
 /// The flux and area of a **planar** face from its loops (outer +
