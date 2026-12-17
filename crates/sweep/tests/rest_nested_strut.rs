@@ -326,3 +326,48 @@ fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
         }
     }
 }
+
+/// MEASUREMENT ONLY: every (scalar, pose) cell: the union's build and
+/// the door's verdict, or the panic.
+#[test]
+fn tmp_sav_measure_eps() {
+    fn cells<T: Scalar>(scalar: &str) -> Vec<String> {
+        Pose::ALL
+            .into_iter()
+            .map(|pose| {
+                let what = format!("{scalar}, {pose:?}");
+                let got = std::panic::catch_unwind(|| {
+                    let built = topo::boolean_op_with(
+                        topo::BooleanOp::Union,
+                        &filleted_block::<T>(pose),
+                        &posed_resting::<T>(pose),
+                        topo::SweepStrategy::Realized,
+                        tol(),
+                    );
+                    match built {
+                        Ok(BooleanResult::Body(bb)) => {
+                            format!("{:?}", verdict(&what, &bb.body.into_body()))
+                        }
+                        Ok(other) => format!("BUILT-OTHER {:?}", std::mem::discriminant(&other)),
+                        Err(e) => format!("BUILD-ERR {e:?}"),
+                    }
+                })
+                .unwrap_or_else(|e| {
+                    let msg = e
+                        .downcast_ref::<String>()
+                        .cloned()
+                        .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+                        .unwrap_or_default();
+                    format!("PANIC {}", &msg[..msg.len().min(600)])
+                });
+                format!("SAVE {what}: {}", &got[..got.len().min(900)])
+            })
+            .collect()
+    }
+    let mut all = cells::<f64>("f64");
+    all.extend(cells::<Interval>("Interval"));
+    for line in &all {
+        eprintln!("{line}");
+    }
+    panic!("measurement");
+}
