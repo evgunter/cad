@@ -678,3 +678,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - A whole-suite gate run, possible once the arc fix and the wall land, becomes a landing step.
 
 - 2026-12-17 06:28Z: Ev approved PR 9475's narrowed work-bound clause ("sounds good!", comment 7797345885) on head ce4ec21d6a; lint green. Merge pending. After it lands: tracker rows for each refining question's work bound (ssi, mesh division/trimmed, pcurve cache, chart singularities), done as each is next touched. Gate lane resumed: point-walk-piece-speed pushed (cb4a72b011); defect-1 fix at the root (point_walk drops `hi`, all five callers); 7 nightly reds next.
+- 2026-12-17: PR 9475 merged (ce4ec21d6a). Filed four P3 work-bound rows: ssiarith, tesslane, charttail, and embedgate (pcurve cache, until an owner picks it up).
