@@ -676,3 +676,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-16 22:30Z (orchestrator): 9444's nightly (49857756573): all 9 shards hit the 105-min cap at about half their tests, because the gate makes the suite too slow. Over that half: 293 reds, 133 also red on main; 153 unsorted, ~146 of them gate refusals or timeouts, in the half no complete gate run had covered (the sliver SIGKILL had always cut runs short).
   - 7 non-refusal reds go to the gate lane to sort on 1d77c0819f before the merge; the rest go into the census as unsorted landing blockers.
   - A whole-suite gate run, possible once the arc fix and the wall land, becomes a landing step.
+
+- 2026-12-17 06:28Z: Ev approved PR 9475's narrowed work-bound clause ("sounds good!", comment 7797345885) on head ce4ec21d6a; lint green. Merge pending. After it lands: tracker rows for each refining question's work bound (ssi, mesh division/trimmed, pcurve cache, chart singularities), done as each is next touched. Gate lane resumed: point-walk-piece-speed pushed (cb4a72b011); defect-1 fix at the root (point_walk drops `hi`, all five callers); 7 nightly reds next.
