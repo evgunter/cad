@@ -72,3 +72,28 @@ needs a measurement across the slow sets. A smaller variant may also
 work: on a self pair of one whole patch, offer the cell pairs whose
 stations straddle the withdrawn pair's middle point. This variant is
 unmeasured.
+
+## Is the guard still exercised once the touching split cuts across the rulings (`embedwalk/loft-cut`, 2026-12-16)
+
+Once the touching split's collapse reading is keyed to the chart's
+singular set, the pinched circle elbows stop halving their short
+rulings, so they stop making the chart-apart, in-band pairs the guard
+withdraws. Designer B's M1 probe (49692932299) had already seen the
+elbow embedded without the guard firing. With the guard turned off
+(`!over.joins(..)` read as `true`, clearance.rs's exhibit arm, PR 8991)
+on the `loft-cut` head:
+- the `sweep` slow set (49717620256) fails the same 23 rows as the head
+  with the guard on (49713042395), each by name;
+- the `topo` slow set (49717612990) fails the same 6 rows as the head
+  (49713034571), plus
+  `section_cert::cone_pair_search::the_general_pose_cone_rows_agree_with_the_traced_section`.
+  That row is a random fuzz that never calls the clearance walk; its
+  seed `0xadc3f60beda619bb` mismatched once.
+
+So no row in the `topo` or `sweep` slow sets needs the guard at the
+default ε once the cut lands; no other ε was run with it off. The
+guard is not retired here: what it guards against, a one-face coincidence offered
+on a pair that joins on its face, can still be reached by a body these
+sets do not hold, and no row pins it any more. A row that reaches the
+guard again (a pair the walk must offer before it parts in the chart)
+would be the way to keep it honest.

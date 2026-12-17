@@ -178,7 +178,9 @@ fn plant_detached_box(
         .unwrap();
     body.mef_chord(chord(e_dd.he_minus, f_front.he_plus), Tol::witness())
         .unwrap();
-    body.mfkrh_plug(planted.ring, true).unwrap().face
+    body.mfkrh_plug(planted.ring, geom_brep::FaceSense::ALONG)
+        .unwrap()
+        .face
 }
 
 /// [`common::declined_cube`] at `f64`, reduced to the two things this
@@ -275,7 +277,10 @@ fn movefac_empty_outer_face_is_own_component() {
         .unwrap();
     let planted = body.kemr(strut.he_plus, strut.he_minus).unwrap();
     // Promote the EMPTY ring directly: an empty-outer face, detached.
-    let lone_face = body.mfkrh_plug(planted.ring, true).unwrap().face;
+    let lone_face = body
+        .mfkrh_plug(planted.ring, geom_brep::FaceSense::ALONG)
+        .unwrap()
+        .face;
     assert_eq!(validate(&body), Ok(()));
     let errs = validate_closed(&body).unwrap_err();
     let pass11 = errs
@@ -877,7 +882,7 @@ fn annulus_top_cube() -> (common::CubeOps<f64>, topo::FaceKey, [topo::VertexKey;
             line(pp, ps),
             FaceSurface::New {
                 surface: top_plane.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -922,7 +927,7 @@ fn annulus_top_cube() -> (common::CubeOps<f64>, topo::FaceKey, [topo::VertexKey;
                 spec,
                 FaceSurface::New {
                     surface: top_plane.clone(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 Tol::witness(),
             )
@@ -942,7 +947,7 @@ fn annulus_top_cube() -> (common::CubeOps<f64>, topo::FaceKey, [topo::VertexKey;
             center,
             FaceSurface::New {
                 surface: numeric_plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1065,7 +1070,7 @@ fn merge_coplanar_uref_and_signed_zero_variants_merge() {
                 line(pa, pc),
                 FaceSurface::New {
                     surface: variant,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 Tol::witness(),
             )
@@ -1214,7 +1219,7 @@ fn merge_coplanar_nan_payload_debug_collision() {
             line(pa, pc),
             FaceSurface::New {
                 surface: nan_plane(0x7ff8_0000_0000_0001),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -1224,7 +1229,7 @@ fn merge_coplanar_nan_payload_debug_collision() {
             top,
             FaceSurface::New {
                 surface: nan_plane(0x7ff8_0000_0000_0002),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1265,7 +1270,7 @@ fn merge_coplanar_full_plateau_atomicity() {
             center,
             FaceSurface::New {
                 surface: top_plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

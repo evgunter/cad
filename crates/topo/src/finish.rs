@@ -495,6 +495,9 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     /// # Errors
     ///
     /// [`AssembleError`].
+    // pcurve-posture: Transfers — an arrival grafted into a `⊔`'s aggregate — see `graft_placed`
+    // tier1: survives — sugar over an asserting operator: calls `graft_placed` on the aggregate it
+    // holds — same body, same assertion; the records it carries beside are no part of the body
     pub fn graft_finished(
         &mut self,
         arrival: &T::Finished,
@@ -518,6 +521,9 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     /// # Errors
     ///
     /// [`AssembleError`].
+    // pcurve-posture: Transfers — an arrival grafted into a `⊔`'s aggregate — see `graft_placed`
+    // tier1: survives — sugar over an asserting operator: calls `graft_placed` on the aggregate it
+    // holds — same body, same assertion; the records it carries beside are no part of the body
     pub fn graft_leaf(
         &mut self,
         arrival: &T::Leaf,
@@ -2576,6 +2582,8 @@ impl ValidationError {
             | Self::EssentialCyclesUnpaired { .. }
             | Self::RingMeetsRing { .. }
             | Self::RingPairContactEscalated { .. }
+            | Self::RingInsideRing { .. }
+            | Self::RingPairNestingUndecided { .. }
             | Self::PinchCornerCrossed { .. }
             | Self::PinchCornerEscalated { .. } => F::FaceRegion,
             Self::NegativeVolume { .. }
@@ -3085,6 +3093,7 @@ pub(crate) mod standing_tests {
         ("RingMeetsOuter", "a hole decided touching its outline"),
         ("RingMeetsRing", "two holes decided touching"),
         ("RingOutsideOuter", "a hole decided outside its outline"),
+        ("RingInsideRing", "a hole decided inside another hole"),
         ("CycleOffFaceSide", "a loop decided off its face's region"),
         (
             "UnrecordedContact",

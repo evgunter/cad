@@ -1171,7 +1171,7 @@ mod tests {
             .map(|(f, _)| f)
             .filter(|&f| {
                 let p = face_pose(body, f).expect("a planar face");
-                let n = if p.sense { p.axis } else { -p.axis };
+                let n = p.sense.signed(p.axis);
                 let (o, n) = ([p.origin.x, p.origin.y, p.origin.z], [n.x, n.y, n.z]);
                 (o[axis] - at).abs() < 1e-9 && (n[axis] > 0.5) == up && n[axis].abs() > 0.5
             })

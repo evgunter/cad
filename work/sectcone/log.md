@@ -146,3 +146,41 @@ Filed `the-lily-lanterns-weld-still-refuses-at-the-interior-loop-guard-at-1e-6` 
 ## 2026-12-07 — seam note from SHELL (PR 8639)
 
 The section value now decides the coaxial cone×cylinder pose and lists its circles as Closed components; route_pose's and the offset lane's cone×cylinder bypasses are gone. That settles `route-pose-reads-oblique-cone-cylinder-on-its-closed-form`, which SHELL closed with a pointer. Filed on your slate: P2 `the-coaxial-cone-cylinder-pose-records-no-coincidence`. PR 8611 (merged) added the gate as a third reader to `the-cone-torus-coaxial-pose-is-decided-twice-and-counted-three-times`, and evidence to `the-cone-poses-read-elsewhere-have-no-germ-frame`.
+
+## 2026-12-17 — picked up; first batch dispatched
+Picked up `ready` from the 2026-11-25 hand-back, on Ev's request in chat (Claude Duet: the orchestrator runs as a Duet task, lanes as its subagents; no other session holds the track — no open `sectcone/` PR, last branch commit 2026-11-25). Program `active`. Ev confirmed in chat that agents merge their own PRs as `CLAUDE.md` says, the three kinds that wait for Ev excepted.
+
+Adaptations, logged once: lanes build and verify on hosted CI (the hand-back's process note: the host disk is small), local cargo only through `local-scripts/with-build-slot.sh` with a lane-own `CARGO_TARGET_DIR` outside the checkout; no monitors are armed (no persistent Monitor here) — the orchestrator subscribes to its own PRs instead.
+
+**Dispatched** (all four P1 rows; implementers Opus 5.5):
+- `conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section` — lane `sectcone/judge-7354-moves`. **Tier: single, FULL** (Fable 5.2): each move is a judgement on whether a refusal is right, where a wrong yes hides a kernel defect. Letter M. The split's 1e-12 sibling (2026-12-07 note) is judged with it.
+- `the-lily-lanterns-weld-still-refuses-at-the-interior-loop-guard-at-1e-6` — lane `sectcone/lantern-weld`. **Tier: single, FULL** (Fable 5.2): measure-first; either a kernel fix at the interior-loop guard or a re-pin, and the `Probe` axis may share the cause. Letter M.
+- `the-r3-march-ends-no-branch-at-a-cone-node` — lane `sectcone/r3-node-exit`. **Tier: dual** (`docs/SECOND-REVIEWER-PROTOCOL.md`): a new certified march exit at a point where the ℝ³ Jacobian drops rank, read by every noded cone section. Letter H.
+- `conic-germ-pairs-rank-by-the-frames-turn-not-the-foot-parameter` — cut its U2 as `the-plane-torus-conic-pairs-on-the-section-value`, lane `sectcone/plane-torus-on-the-value`. **Tier: single, FULL** (Fable 5.2), as U1. Letter M. U3 (plane × cone, the turn lane's deletion, the edge germs' foot ordering) waits on U2.
+
+Coupling: the lantern weld (cone × torus at the interior-loop guard) and the ℝ³ node exit (`cone_torus`'s noded sections) may meet in `pair_section/cone_torus.rs`; U2 and the node exit's join half both read `join.rs`. Each lane is told of the others. (SECTCONE orchestrator)
+
+## 2026-12-17 — PR 9526 (judge-7354-moves): review, fix pass, merge
+Single FULL review (Fable 5.2) on `ba0f63707`: APPROVE-WITH-FIXES, 1 MAJOR, 3 MINOR, 5 NOTE. Adjudication (unblinded, orchestrator): every finding TAKEN except two NOTED (the unreachable `chord_arm_refused` arm, recorded in the row; the pre-merge evidence runs, re-taken).
+- MAJOR, DEMONSTRATED from the author's dumps: "each enclosure inside the one it had" was false for two `param_start` enclosures at the −2π/3 junction (an ulp wider). Restated; the judgement "right" stands.
+- The retype is now gated like `chord_join::section_pin_refusal` through one shared test (`chord_join::input_miss`), its stood-in circles are listed in one place (`stood_in_circle_plane`), and new rows (`join_stood_in_circle_rows`) go red under each mutant the review ran. The `carried_seats`/`carried_foot` wirings were removed as unreachable (argued, not row-proven).
+- Filed: `a-site-in-band-of-a-cones-axis-normal-circle-is-not-read-as-square-to-the-axis` (SECTCONE); HONEJOIN `an-arm-refusal-at-a-chords-mint-reaches-the-boolean-as-the-joins-certification-not-a-decision`; evidence on SPLICE and PCERT rows.
+Fix pass (Opus 5.5): 12 files, +559/−94 against its main merge. `gate ok` green on `f921c0b3b` (50066970006). The 1e-12 torus square red in `section_end_poses` is main's (probe 50064190451). Merged by the orchestrator. (SECTCONE orchestrator)
+## 2026-12-17 — PR 9518 (lantern-weld): review, fix pass, merge
+Single FULL review (Fable 5.2) on `ec3aac4d6`: APPROVE-WITH-FIXES, no MAJOR. The central argument held under a 40,000-circle scan at ε 1e-6 and 1e-4 (all close in one lap; with in-band escalation restored, 26 and 782 refuse), and the tour walk exits 0 at ε 1e-6. Adjudication (unblinded): all TAKEN or NOTED.
+- The sweep paragraph now names `ssi_branch_open_end` (and `open_end::seed`) as the same class, on SSIEDGE's open row; not fixed here.
+- `TraceDecision::ClosureReturn` now ends `End::Defect`, and the test that pinned the retired last-resort ending is corrected.
+- Ratification checked: the edited "last resort" text is agent-written (`689d80a2f4`); the change reads within DESIGN.md's "margins within K·ε escalate" and the geom-brep README's "named trileans" (the predicate still escalates; reading it is the candidate generator's, gated by the closure tangent and limb 3). No Ev wait.
+- Filed: SSIARITH `no-row-turns-red-when-every-closure-return-closes` (P3). Annotated SSIARITH's cone-apex ball row as stale. The fix pass closed GREEN's duplicate tour-at-1e-6 row with `pr: 9518`; GREEN may reopen it if the nightly reads red.
+Seam: `ssi.rs`/`ssi/march.rs` are SSIARITH and SSIEDGE ground, `lily.rs` OVOID's; notes on their logs.
+Fix pass (Opus 5.5): 8 files, +110/−31. `gate ok` red only on `finding_13_tessellation_table_reproduces`, filed main-red `main-red-the-lily-lanterns-tessellation-table-reads-1166-and-2692-against-826-and-1860`. Merged by the orchestrator on that judgement. (SECTCONE orchestrator)
+
+## 2026-12-17 — PR 9527 (ℝ³ node exit, apex half): dual review, two fix passes, merge
+Dual tier, letter H; draw byte 255 → arm FF (record on `analysis/second-reviewer/sectcone-r3-node-exit`). The row is `docs/second-reviewer-log/rows/PR-9527.md`, this PR's last commit.
+- The pair (both Fable 5.2) on `3a0cca50d`: NOT-MERGEABLE-AS-IS and APPROVE-WITH-FIXES. No wrong answer and no unsound certificate; every failure was a typed refusal. The adjudicated union (unblinded) was TAKEN whole but for duplication, NOTED.
+- Fix pass 1 (Opus 5.5): generic-axis apex nodes carry (the apex cube absorbs the links it holds before the clearance is read and before each halving); a failed node claim halves the cube and then refuses `NodeUnclaimed`; one `node_cube_half` for both lanes; `SeedInNode`; the partner's value decided Zero at the apex.
+- Confirmation review (a fresh Fable 5.2, the arm's model) on `4b9c6a243`: APPROVE-WITH-FIXES, 2 MAJOR. Narrow cones on oblique axes still refused (the grade climb had been removed as unread), and at 1e-12 the debug coverage check fired on oblique near-critical spheres.
+- Fix pass 2 (Opus 5.5): the climb is back, bounded by `NODE_GRADE_LEVELS` and typed `NodeGradesExhausted`; the coverage check was the checker's budget, not the tube (every meeting was in a box with a larger budget), so the budget now scales with the boxes; `NodeUnclaimed` names its end and cube. `gate ok` green on `cc860d05e` (50138007781); touched rows green at ε 1e-6, 1e-9 and 1e-12 (50139424031, 50140554799, 50138039316).
+- **Design text:** the ℝ³ node end's claim extends C2 in `crates/geom-brep/README.md`. Decided (orchestrator): an elaboration under C2's principle, not a change to it. C2's sentence is unchanged; the ℝ³ case has its own paragraph, principle first, its constants marked as the current means. Ev may review it retroactively.
+- Residue: the crossing tangency and the join's half are their own P1 items (`the-r3-march-ends-no-branch-at-a-crossing-tangency`, `the-join-reads-no-cone-apex-node-that-the-carry-marches`); the narrow oblique cone against a wall at ε 1e-6 exhausts its grades (P3, filed). SPLITDOOR's apex germ row is re-parked on the join's item.
+Seam: `ssi/*` is SSIARITH and SSIEDGE ground; note on SSIEDGE's log. (SECTCONE orchestrator)

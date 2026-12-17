@@ -32,7 +32,7 @@ fn pip(r: f64) -> ArmRecord<f64> {
         Point3::new(0.3, -0.2, -0.05),
         0.09,
         Size::fixture(r),
-        false,
+        geom_brep::FaceSense::AGAINST,
         Convexity::Convex,
         band(),
     )

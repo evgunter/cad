@@ -829,7 +829,7 @@ mod tests {
     /// ([`geom_brep::curve_pair::MeetUnread`]), the cause renders the
     /// reading and the reason's sentence (a pose its own phrase), and a
     /// person reads the recourse its standing gives
-    /// ([`geom_brep::ladder::Refusal::recourse`]): the kernel limit's
+    /// ([`geom_core::ladder::Refusal::recourse`]): the kernel limit's
     /// lever for a reading a coarser band or a budget may settle, moving
     /// the geometry for one in band (a cone's apex), and no way through
     /// yet for one not built, or a crease's mixed payload not yet split. Red where a sentence or recourse is rewritten or swapped,
@@ -985,7 +985,7 @@ mod tests {
         let mut body = Body::<f64>::new();
         let edges = spans.map(|(t0, t1)| {
             let (t0, t1) = (t0.to_radians(), t1.to_radians());
-            let born = body.mvfs(c.eval(t0), true).unwrap();
+            let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
             body.mev(
                 MevSite::Lone {
                     r#loop: born.r#loop,
@@ -1047,7 +1047,7 @@ mod tests {
         let (quarter, turn) = (core::f64::consts::FRAC_PI_2, 1.8 * tol.eps());
         let v = Point3::new(1.0, 0.9 * tol.eps(), 0.0);
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(v, true).unwrap();
+        let born = body.mvfs(v, geom_brep::FaceSense::ALONG).unwrap();
         let a = body
             .mev(
                 MevSite::Lone {
@@ -1113,7 +1113,7 @@ mod tests {
         let quarter = core::f64::consts::FRAC_PI_2;
         let mut body = Body::<f64>::new();
         let mut arc = |c: &Curve3<f64>, (t0, t1): (f64, f64)| {
-            let born = body.mvfs(c.eval(t0), true).unwrap();
+            let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
             body.mev(
                 MevSite::Lone {
                     r#loop: born.r#loop,
@@ -1541,7 +1541,7 @@ mod tests {
                     Vec3::unit_x(),
                 );
                 let (t0, t1) = (t0.to_radians(), t1.to_radians());
-                let born = body.mvfs(c.eval(t0), true).unwrap();
+                let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
                 body.mev(
                     MevSite::Lone {
                         r#loop: born.r#loop,
@@ -1710,7 +1710,9 @@ mod tests {
         );
         let quarter = T::from_f64(core::f64::consts::FRAC_PI_2);
         let mut body = crate::body::Body::<T>::new();
-        let born = body.mvfs(circle.eval(T::zero()), true).unwrap();
+        let born = body
+            .mvfs(circle.eval(T::zero()), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let a = body
             .mev(
                 MevSite::Lone {

@@ -10,7 +10,7 @@
 //! point computed from shared geometry); the sliver band escalates
 //! typed (F6); definite margins walk on. Interior/exterior then comes
 //! from one walk over the outer loop and every ring, which reads each
-//! edge on its own CARRIER ([`crate::splitting::containment::carrier_loop_side`]): a line is its
+//! edge on its own CARRIER ([`crate::containment::carrier_loop_side`]): a line is its
 //! chord, a circle or ellipse arc is crossed on its conic, and a spiric
 //! or spline arc piece by piece on its own carrier.
 
@@ -19,15 +19,13 @@ use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point2, Point3, Sign, Vec3};
 
 use crate::body::Body;
+use crate::containment::placement_sized;
+use crate::containment::{BoundaryRows, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side};
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
 use crate::live::{AreaLoops, CycleLoop, proven};
 use crate::region::RegionRefusal;
-use crate::splitting::containment::placement_sized;
-use crate::splitting::containment::{
-    BoundaryRows, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side,
-};
-use crate::splitting::{Escalation, LoopDecision, Uncrossable};
 use crate::validate::decide;
+use crate::{Escalation, LoopDecision, Uncrossable};
 
 /// The typed `contfp` verdict.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,6 +179,7 @@ impl ContainDecision {
         LeverOnly {
             lever: placement_lever(Some(self)),
         }
+        // reads-at: build — the placement lever's ending, read at the build
         .recourse(escalation.arm(diag), Reading::Build)
     }
 }
@@ -271,7 +270,7 @@ pub enum ContainError {
     /// lone-loop standing (`live::LONE_LOOP_REFUSAL`).
     EmptyLoop(LoopKey),
     /// The in-plane walk refused a loop
-    /// ([`PointInLoopError::CorruptLoop`](crate::splitting::PointInLoopError::CorruptLoop), carried).
+    /// ([`PointInLoopError::CorruptLoop`](crate::PointInLoopError::CorruptLoop), carried).
     LoopUnreadable(LoopKey),
     /// The walk could not read a loop at this point: an edge of it it
     /// could not cross stood in the way of every ray.
@@ -289,14 +288,14 @@ pub enum ContainError {
 
 impl ContainError {
     /// What this refusal is to a ladder over several points
-    /// ([`geom_brep::ladder::Refusal`]), beside the variants it reads:
+    /// ([`geom_core::ladder::Refusal`]), beside the variants it reads:
     /// an escalation by its margin; a schedule no ray settled in band; a
     /// loop the door cannot read a limit; a curved face's refusal as the
     /// solid door states it; a face that does not resolve, or two
     /// definite readings of an arc's end that disagree, a refusal of the
-    /// whole query ([`geom_brep::ladder::Aborts`]).
-    pub(crate) fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use geom_brep::ladder::{Aborts, Refusal};
+    /// whole query ([`geom_core::ladder::Aborts`]).
+    pub(crate) fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated { diag, .. } => Ok(Refusal::Margin(*diag)),
             Self::RayExhausted(_) => Ok(Refusal::InBand),
@@ -410,37 +409,34 @@ impl ContainError {
                 f,
                 concat!(
                     "contfp: ",
-                    geom_core::undecided!(
-                        "whether the point lies in loop {:?} of the face",
-                        payload
-                    )
+                    geom_core::undecided!("whether the point lies in loop {} of the face", payload)
                 ),
                 lp,
                 crate::ray_walk::NoRaySettled
             ),
             Self::StaleFace(face) => {
-                write!(f, "contfp: face {face:?} does not resolve in this body")
+                write!(f, "contfp: face {face} does not resolve in this body")
             }
             Self::EmptyLoop(lp) => write!(
                 f,
-                "contfp: loop {lp:?} of the face is a lone vertex, which bounds no region \
+                "contfp: loop {lp} of the face is a lone vertex, which bounds no region \
                  to place a point against"
             ),
             Self::LoopUnreadable(lp) => write!(
                 f,
-                "contfp: the in-plane walk could not read loop {lp:?} of the face"
+                "contfp: the in-plane walk could not read loop {lp} of the face"
             ),
             Self::Curved(e) => write!(f, "contfp: {}", geom_brep::recourse::read_at(e, at)),
             Self::Uncrossable(u) => write!(
                 f,
-                "contfp: loop {:?} of the face cannot be read at edge {:?}: {u}. Recourse: {}",
+                "contfp: loop {} of the face cannot be read at edge {}: {u}. Recourse: {}",
                 u.r#loop,
                 u.edge,
                 crate::meeting::CONIC_OUTLINE_RECOURSE
             ),
             Self::ArcEndClearOfCorners(gaps) => write!(
                 f,
-                "contfp: the point lies at an end of arc {:?} clear of its corners: {gaps}. \
+                "contfp: the point lies at an end of arc {} clear of its corners: {gaps}. \
                  Recourse: {}",
                 gaps.edge,
                 placement_lever(Some(ContainDecision::ArcEnd))
@@ -658,6 +654,7 @@ pub(crate) fn loop_circle<T: Decide>(
     // whatever another edge read ([`climb`], [`Answering::Any`]: an
     // identity). An edge read in band is kept, and refuses only where
     // every other edge is on the circle.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let off = climb(
         Answering::Any,
         carriers.iter().enumerate().filter(|&(k, _)| k != at),
@@ -781,7 +778,7 @@ pub(crate) fn placed_within_reach<V, E>(
 /// ([`crate::ray_walk::on_segment`]), a circle or an ellipse is asked its
 /// own conic and trim, and a spiric or a spline is read piece by piece
 /// on its own carrier — all through
-/// [`crate::splitting::containment::LoopEdge::contact`], the one
+/// [`crate::containment::LoopEdge::contact`], the one
 /// boundary reading the carrier walk runs too, so a point this pass
 /// places off an edge is off it for the walk. This is [`contfp`]'s ONE
 /// boundary pass: the walk after it trusts it and runs none of its own.
@@ -794,7 +791,7 @@ pub(crate) fn placed_within_reach<V, E>(
 /// consumers read the key), so a cell read in band may be the true
 /// holder and no later cell answers past it: a vertex's escalation
 /// refuses ahead of every edge, and one loop's ahead of every later loop,
-/// as [`crate::splitting::containment::CarrierLoop::place_off`] refuses ahead of a later edge.
+/// as [`crate::containment::CarrierLoop::place_off`] refuses ahead of a later edge.
 fn boundary_pre_pass<T: geom::StoresFoot>(
     loops: &AreaLoops<'_, T>,
     q: Point3<T>,
@@ -828,6 +825,7 @@ fn cycles_pre_pass<T: geom::StoresFoot>(
     let mut read = Vec::new();
     for &cycle in cycles {
         let lk = cycle.key();
+        // question-mark: which — the per-loop place_off (its doc says so).
         let OnLoop { lp, edge: i, on } = match carrier_loop(cycle, ROWS.conic(), band)?
             .place_off(q, ROWS, band)
             .map_err(|e| ContainError::Escalated {
@@ -899,7 +897,7 @@ enum PrePass<T: geom_core::Real> {
 /// `bool_contact_spiric_end`, `bool_contact_spline_end`).
 const END_VERTEX: &str = "bool_contact_arc_end_vertex";
 
-/// The pre-pass's rows ([`crate::splitting::containment::LoopEdge::contact`]).
+/// The pre-pass's rows ([`crate::containment::LoopEdge::contact`]).
 const ROWS: BoundaryRows = crate::rows::CONTACT;
 
 /// **Point-in-face containment on a CURVED face** — the face-level
@@ -1705,7 +1703,12 @@ mod tests {
         let alpha = 30.0_f64.to_radians();
         let (mut body, face) = cone_wall(alpha, 0.0, 1.0, 0.5, 1.0);
         let band = Band::linear(Tol::witness()).unwrap();
-        crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, Tol::witness());
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            face,
+            geom_brep::FaceSense::ALONG,
+            Tol::witness(),
+        );
         let at = |u: f64, z: f64, off: f64| {
             let rho = z.abs() * alpha.tan() + off;
             Point3::new(rho * u.cos(), rho * u.sin(), z)
@@ -1887,7 +1890,7 @@ mod tests {
                 "{row}: the refusal renders its payload and the one ending"
             );
             if let Some(ContainDecision::Loop(decision)) = decision {
-                let walk = crate::splitting::PointInLoopError::Escalated {
+                let walk = crate::PointInLoopError::Escalated {
                     r#loop: LoopKey::default(),
                     decision,
                     escalation,

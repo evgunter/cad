@@ -117,6 +117,11 @@ changing this note.
   are the record of actual work done.
 - The sanitized/logical documentation of a change lives in the **PR
   description**, not in commit messages.
+- **A PR is its body and its comments.** Whoever reads a PR to act
+  on it (to review it, build on it, answer it or merge it) reads its
+  comments and review threads as well, oldest to newest: Ev answers
+  there, and a body can lag behind them. "The GitHub surface" above
+  still says whose comments count.
 - Agents own this codebase and merge their own PRs to main. **The
   exception is text that binds future work rather than describing this
   change** — it waits for Ev's sign-off before merging. That is the

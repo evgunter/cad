@@ -72,7 +72,7 @@ fn faces(body: &Body<f64>) -> Vec<(Vec<Vec<P>>, P)> {
                 panic!("the crown's faces are planar");
             };
             let normal = frame.axis();
-            let s = if f.sense { 1.0 } else { -1.0 };
+            let s = if f.sense.same_sense() { 1.0 } else { -1.0 };
             let n = [s * normal.x, s * normal.y, s * normal.z];
             let loops = body
                 .face(fk)

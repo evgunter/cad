@@ -159,6 +159,7 @@ use core::cell::{Cell, RefCell};
 use core::marker::PhantomData;
 use core::mem::ManuallyDrop;
 
+use crate::decision::Names;
 #[cfg(feature = "test-support")]
 use crate::k_stats::margin_watch;
 #[cfg(feature = "probe")]
@@ -313,9 +314,9 @@ where
 /// carry those. The caller owes the argument that the answer is not
 /// stated by any verdict it recorded otherwise; a second record of a
 /// decided sign would read as two choices.
-pub fn answered(name: &'static str, sign: Sign) {
+pub fn answered(name: impl Names, sign: Sign) {
     record_verdict(Verdict {
-        predicate: name,
+        predicate: name.predicate().name(),
         sign,
         role: current_role(),
     });

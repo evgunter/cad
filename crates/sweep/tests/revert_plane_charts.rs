@@ -275,12 +275,12 @@ fn plane_face_with(image: Pcurve<f64>, carrier: Curve3<f64>, t0: f64, t1: f64) -
     };
     let mut body = Body::<f64>::new();
     let (start, end) = (carrier.eval(t0), carrier.eval(t1));
-    let seed = body.mvfs(start, true).unwrap();
+    let seed = body.mvfs(start, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
             surface: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

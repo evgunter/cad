@@ -103,7 +103,7 @@ fn a1_inside_out_torus_cannot_slip_through() {
         .expect_err("an inside-out torus must not import at all");
     let text = err.render();
     assert!(
-        text.contains("CurvedSenseInverted"),
+        text.contains("a curved face is inside-out"),
         "the refusal must name the inversion: {text}"
     );
 }
@@ -119,7 +119,7 @@ fn a1_reversed_bound_torus() {
     let err = import_step(&text, &ImportOptions::default(), Tol::witness())
         .expect_err("a reversed-bound torus is inside out and must not import");
     assert!(
-        err.render().contains("CurvedSenseInverted"),
+        err.render().contains("a curved face is inside-out"),
         "{err_at}",
         err_at = err.render()
     );
@@ -211,7 +211,7 @@ fn a1_double_flipped_torus() {
     let err = import_step(&text, &ImportOptions::default(), Tol::witness())
         .expect_err("the ring's complement is no solid to import");
     assert!(
-        err.render().contains("NegativeVolume"),
+        err.render().contains("a solid encloses negative volume"),
         "{err_at}",
         err_at = err.render()
     );
@@ -225,7 +225,7 @@ fn a1_flipped_torus_body_sense() {
     else {
         panic!("the stated torus imports")
     };
-    let senses: Vec<bool> = body.faces().map(|(_, f)| f.sense).collect();
+    let senses: Vec<bool> = body.faces().map(|(_, f)| f.sense.same_sense()).collect();
     println!("a1sense orig: senses={senses:?}");
     let flipped = fixture("torus").replace(
         "#17 = ADVANCED_FACE('',(#18),#38,.T.);",

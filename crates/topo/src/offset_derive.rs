@@ -213,7 +213,8 @@ impl<T: Real> core::fmt::Display for CornerVerdict<T> {
         match self {
             Self::Graze { sine } => write!(
                 f,
-                "the moved surface grazes the edge (the sine between them is {sine:?})"
+                "the moved surface grazes the edge (the sine between them is {sine})",
+                sine = geom_core::prose::computed(sine, geom_core::Dimension::Dimensionless)
             ),
             Self::NoRoot => f.write_str("the moved surface does not meet the edge near the corner"),
             Self::Unread { why } => write!(
@@ -1622,6 +1623,8 @@ fn level_row(
         let (u0, _) = net.knots_u_f64_interim().domain();
         let column = match geom_brep::interior_iso_u(&net, u0) {
             Ok(c) => c,
+            // discard: not-a-search — a net with no interior iso column is no planar-offset
+            // candidate; a structural refusal, not an escalation.
             Err(_) => continue,
         };
         let speed = certified_speed(&column);

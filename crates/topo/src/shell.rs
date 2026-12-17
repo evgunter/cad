@@ -184,12 +184,11 @@
 //!
 //! # Pcurve rows
 //!
-//! The void door's posture is `Transfers`
-//! (`crate::pcurves::staleness_posture::DECLARED`, the `insert_voids`
-//! row): `Body::revert` carries the cavity's rows key for key (the
-//! plane faces' rows re-stated with their frames, the curved faces'
-//! untouched), the graft copies them verbatim onto fresh keys, and
-//! the finish completes what the void door leaves rowless.
+//! The void door's posture is `Transfers` (the `// pcurve-posture:`
+//! marker on `insert_voids`): `Body::revert` carries the cavity's rows
+//! key for key (the plane faces' rows re-stated with their frames, the
+//! curved faces' untouched), the graft copies them verbatim onto fresh
+//! keys, and the finish completes what the void door leaves rowless.
 //!
 //! # The record
 //!
@@ -710,8 +709,9 @@ impl<T: Real> ShellError<T> {
                 refusal: ThicknessRefusal::Band(_),
             } => write!(
                 f,
-                "the wall thickness ({thickness:?} m) is not certifiably positive. Recourse: \
-                 supply a positive thickness"
+                "the wall thickness ({thickness}) is not certifiably positive. Recourse: \
+                 supply a positive thickness",
+                thickness = geom_core::prose::computed(thickness, geom_core::Dimension::Length)
             ),
             Self::Thickness {
                 refusal: ThicknessRefusal::Size(refusal),
@@ -735,14 +735,16 @@ impl<T: Real> ShellError<T> {
             ),
             Self::Partition { shell, error } => write!(
                 f,
-                "the thin solid around void {shell:?} could not be partitioned out: {}",
+                "the thin solid around void {shell} could not be partitioned out: {}",
                 read_at(error, at)
             ),
             Self::WallClearance { gap, needed, .. } => write!(
                 f,
-                "two faces face each other across {gap:?} m of material and the two walls \
-                 need {needed:?} m, so the cavity would self-intersect. Recourse: \
-                 {THINNER_WALL}"
+                "two faces face each other across {gap} of material and the two walls \
+                 need {needed}, so the cavity would self-intersect. Recourse: \
+                 {THINNER_WALL}",
+                gap = geom_core::prose::computed(gap, geom_core::Dimension::Length),
+                needed = geom_core::prose::computed(needed, geom_core::Dimension::Length)
             ),
             Self::OffsetsCross { .. } => write!(
                 f,
@@ -820,7 +822,7 @@ impl<T: Real> ShellError<T> {
             Self::Rim { face, error } => {
                 write!(
                     f,
-                    "the rim surgery on face {face:?} refused: {}",
+                    "the rim surgery on face {face} refused: {}",
                     read_at(error, at)
                 )
             }
@@ -878,8 +880,18 @@ fn cavity_refusal_said(
     use crate::clearance::EngineRefusal as R;
     match refusal {
         R::Sliver { .. } => "a separation sits wholly inside the ambiguity band".into(),
+        R::BandGap { .. } => {
+            "two walls that share nothing may stand within the ambiguity band's width: \
+             the least their distance can be is inside it"
+                .into()
+        }
         R::Budget { .. } => {
             "the search spent its budget with pairs of walls still undecided".into()
+        }
+        R::BracketBudget { .. } => {
+            "two walls that share nothing may stand within the ambiguity band's width, \
+             undecided when the search for their distance spent its budget"
+                .into()
         }
         R::Unsupported { carrier, .. } => {
             format!("a wall is {carrier}, which the certificate does not read").into()
@@ -918,9 +930,11 @@ fn cavity_refusal_ending(
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
-        R::Sliver { .. } | R::Budget { .. } | R::WitnessUnverified { .. } => {
-            format!("Recourse: {WALL_OR_GEOMETRY}").into()
-        }
+        R::Sliver { .. }
+        | R::BandGap { .. }
+        | R::BracketBudget { .. }
+        | R::Budget { .. }
+        | R::WitnessUnverified { .. } => format!("Recourse: {WALL_OR_GEOMETRY}").into(),
         R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
             NOT_YET_ENDING.into()
         }
@@ -971,10 +985,10 @@ impl<T: Real> AsShelled<'_, T> {
         match self.0 {
             R::ReanchorCollapse { offset, .. } => write!(
                 f,
-                "a wall {:?} m thick reaches or passes the far end of an edge beside the face, \
+                "a wall {} thick reaches or passes the far end of an edge beside the face, \
                  which would leave that edge no length. Recourse: use a wall thinner than that \
                  edge is long",
-                offset.abs()
+                geom_core::prose::computed(&offset.abs(), geom_core::Dimension::Length)
             ),
             R::ApexWindow { .. } => write!(
                 f,
@@ -986,18 +1000,21 @@ impl<T: Real> AsShelled<'_, T> {
                 ..
             } => write!(
                 f,
-                "a wall this thick leaves the {} face a radius of {realized:?} m, at or below \
+                "a wall this thick leaves the {} face a radius of {realized}, at or below \
                  zero. Recourse: use a wall thinner than the face's radius",
-                kind.adjective()
+                kind.adjective(),
+                realized = geom_core::prose::computed(realized, geom_core::Dimension::Length)
             ),
             R::Offset {
                 error: O::TorusRing { realized_minor },
                 ..
             } => write!(
                 f,
-                "a wall this thick grows the toroidal face's tube radius to {realized_minor:?} \
-                 m, as large as its ring radius, so the face would cross itself. Recourse: \
-                 {THINNER_WALL}"
+                "a wall this thick grows the toroidal face's tube radius to {realized_minor}, \
+                 as large as its ring radius, so the face would cross itself. Recourse: \
+                 {THINNER_WALL}",
+                realized_minor =
+                    geom_core::prose::computed(realized_minor, geom_core::Dimension::Length)
             ),
             R::Fit {
                 error: fit @ F::Meter(error),
@@ -2667,6 +2684,7 @@ fn ring_rows<T: Real>(body: &Body<T>, ring: LoopKey, source: &RingSource<'_, T>)
             RingSource::Operand(operand) => operand.get_vertex(vertex).map(|_| vertex),
         }
     };
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = proven(&body.loops, ring, EntityId::Loop).boundary else {
         return (Vec::new(), Vec::new());
     };
@@ -2902,6 +2920,7 @@ fn band_seam<T: Decide>(
     // Both sides wind once, an identity: any side not winding answers
     // `false`, whatever the other read ([`climb`], [`Answering::Any`]); a
     // side read in band is kept, refusing only where the other winds.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let unwound = climb(Answering::Any, sides, |side| {
         let mut points = oriented_points(body, side);
         let Some(&first) = points.first() else {
@@ -2958,6 +2977,7 @@ fn winds_once<T: Decide>(
     let mut winding = T::zero();
     for pair in points.windows(2) {
         let (sin, cos) = (chart.u_of(pair[1]) - chart.u_of(pair[0])).sin_cos();
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         winding = winding + sin.atan2(cos);
     }
     // Once round is `±τ` and a cycle that comes back is `0`: the
@@ -3027,6 +3047,7 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
     // Any cycle winding once wraps the period, whatever another read
     // ([`climb`], [`Answering::Any`]); a cycle read in band is kept,
     // refusing only where no cycle winds.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     climb(Answering::Any, &cycles, |points| {
         Rung::of_reading(winds_once(&chart, points, band).map(|winds| winds.then_some(())))
     })
@@ -4004,6 +4025,8 @@ fn duplicate_in_loop<T: Real>(
     for (r#loop, members, _) in view.boundary_by_loop() {
         let mut cycle = Vec::new();
         for member in members {
+            // loop-discard: unaudited — no arm that asks the same question of the same pair is
+            // named
             let BoundaryMember::Edge { edge, he, .. } = member else {
                 continue;
             };
@@ -4096,6 +4119,7 @@ fn loop_points<T: Decide>(
     body: &Body<T>,
     r#loop: crate::entity::LoopKey,
 ) -> Vec<geom_core::Point3<T>> {
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = proven(&body.loops, r#loop, EntityId::Loop).boundary else {
         return Vec::new();
     };
@@ -4185,6 +4209,7 @@ fn chart_read<T: Decide>(
                 // The step from the previous point, brought into (−π, π].
                 Some(&prev) => {
                     let (sin, cos) = (raw - prev).sin_cos();
+                    // atan2: turn — the angle between two directions, atan2(cross, dot)
                     prev + sin.atan2(cos)
                 }
                 None => raw,
@@ -4422,6 +4447,7 @@ fn loop_rekeyed<T: Decide>(
     dead: crate::geometry::SurfaceKey,
     live: crate::geometry::SurfaceKey,
 ) -> Vec<(crate::entity::EdgeKey, geom_brep::EdgeDescriptionSpec<T>)> {
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = proven(&body.loops, r#loop, EntityId::Loop).boundary else {
         return Vec::new();
     };
@@ -4450,7 +4476,7 @@ pub(crate) fn rechart_rekeyed<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     (face, r#loop): (FaceKey, crate::entity::LoopKey),
     (dead, live): (crate::geometry::SurfaceKey, crate::geometry::SurfaceKey),
-    sense: bool,
+    sense: geom_brep::FaceSense,
     tol: Tol,
 ) -> Result<(), EulerOpError> {
     let descriptions = loop_rekeyed(body, r#loop, dead, live);
@@ -5034,6 +5060,7 @@ fn walls_cross<T: Decide>(
     // names it): Positive is a crossing; Zero, a touch away from every
     // joint, is a contact and refuses too. A piece read in band refuses
     // only where no other piece crosses.
+    // any-climb: pin — a_piece_crossing_answers_past_a_piece_in_band
     climb(Answering::Any, pieces, |(lo, hi)| {
         let overlap = hi - lo;
         Rung::decide(
@@ -5529,7 +5556,7 @@ fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> boo
 /// read out of its walk.
 #[track_caller]
 fn inward<T: Real>(body: &Body<T>, face: FaceKey, thickness: T) -> T {
-    if proven(&body.faces, face, EntityId::Face).sense {
+    if (proven(&body.faces, face, EntityId::Face).sense).same_sense() {
         -thickness
     } else {
         thickness
@@ -6763,7 +6790,7 @@ mod tests {
     #[test]
     fn a_torn_operand_is_refused_at_the_gate_naming_the_record() {
         let tol = Tol::witness();
-        let mut body = crate::splitting::reassembly::quad_prism(
+        let mut body = crate::test_support_fixtures::quad_prism(
             &crate::test_support_fixtures::UNIT_SQUARE,
             1.0,
             tol,
@@ -6796,7 +6823,7 @@ mod tests {
     #[test]
     fn face_neighbours_panics_on_a_loop_its_face_does_not_list() {
         let tol = Tol::witness();
-        let mut body = crate::splitting::reassembly::quad_prism(
+        let mut body = crate::test_support_fixtures::quad_prism(
             &crate::test_support_fixtures::UNIT_SQUARE,
             1.0,
             tol,

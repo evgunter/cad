@@ -315,10 +315,10 @@
 use geom::SurfaceKind;
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
 use geom_brep::{ExtentBall, LeverBounds};
 use geom_core::UnitVec3;
 use geom_core::k_stats::decide;
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
 use geom_core::{
     Arc2, Band, Decide, Indeterminate, InfSpeed, Lever, Margin, Point3, Real, Sign, SpanLocate,
@@ -536,6 +536,9 @@ impl<T: Decide> Profile<T> {
 /// [`ReplaceFaceError`], the body untouched on every one: the whole
 /// plan is decided before anything is written, and the writes go to a
 /// clone that replaces `body` only on success.
+// pcurve-posture: Transfers — the axial spelling of `offset_planes_together`, on the same terms
+// tier1: survives — a pipeline of asserting operators: runs `offset_charts_together_staged`, whose
+// asserting door works on a staging clone that `join_edges` finishes before it is adopted
 pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],
@@ -1058,11 +1061,7 @@ fn meeting_lines_hold<T: geom_brep::ScalarLanes>(
         else {
             continue;
         };
-        let out = if body.proven_face(face).record().sense {
-            T::one()
-        } else {
-            -T::one()
-        };
+        let out = body.proven_face(face).record().sense.signed(T::one());
         caps.push((face, c, (m0, c0), (m, cn), moves, out));
     }
     // Each plane's support, read where a pair's cut first asks for it,
@@ -2065,14 +2064,14 @@ fn solve_corner<T: Decide>(
                 }
                 Err(source) => return Err(ReplaceFaceError::Escalated { source }),
             }
+            // atan2: harmonic — a harmonic's phase, read once
             let base = b_co.atan2(a_co);
             let delta = cos_d.acos();
             // The two roots are `separation` apart and that length has
             // just been decided positive, so which of them the offset
-            // keeps IS determined — and it is decided, not compared. Not
-            // the decided argmin (`scripts/gates/argmin-folds.tsv`, pair):
-            // two candidates read by one comparison, whose tie and whose
-            // undecided reading are each this site's own refusal.
+            // keeps IS determined — and it is decided, not compared.
+            // argmin-fold: pair — not the decided argmin: two candidates read by one comparison,
+            // whose tie and whose undecided reading are each this site's own refusal.
             let mut p = {
                 let (s, cph) = (base + delta).sin_cos();
                 frame.place(rho, h, e_old * cph + w * s)
@@ -3414,6 +3413,7 @@ fn param_on<T: Decide>(
             };
             let ray = |x: Point3<T>| axis_line.offset(x);
             let (a, b) = (ray(q), ray(p));
+            // atan2: turn — the angle between two directions, atan2(cross, dot)
             anchor + a.cross(b).dot(n.get()).atan2(a.dot(b))
         }
         _ => carrier.param_near(p, anchor).ok_or_else(unread)?,
@@ -3688,6 +3688,7 @@ fn reauthor<T: Decide>(
                             a,
                             b,
                             arc: Arc2 {
+                                // atan2: turn — the angle between two directions, atan2(cross, dot)
                                 centre,
                                 radius,
                                 sweep: keep_turn(
@@ -3855,6 +3856,7 @@ fn azimuth_turn_as<T: Decide>(
             let axis_line = geom::Line { origin, dir: a };
             let radial = |p: Point3<T>| axis_line.offset(p);
             let (from, to) = (radial(old), radial(moved));
+            // atan2: turn — the angle between two directions, atan2(cross, dot)
             Ok(Some(a.get().dot(from.cross(to)).atan2(from.dot(to))))
         }
         Err(source) => Err(ReplaceFaceError::Escalated { source }),
@@ -5155,7 +5157,10 @@ mod frame_extent_rows {
         for face in rest {
             body.set_face_surface(
                 face,
-                crate::construction::FaceSurface::Shared { key, sense: true },
+                crate::construction::FaceSurface::Shared {
+                    key,
+                    sense: geom_brep::FaceSense::ALONG,
+                },
             )
             .unwrap();
         }
@@ -5164,12 +5169,12 @@ mod frame_extent_rows {
             Surface::Sphere { frame, radius } => frame.origin() + Vec3::unit_z() * radius.get(),
             _ => unreachable!("the second solid is a sphere"),
         };
-        let seed = body.mvfs(top, true).unwrap();
+        let seed = body.mvfs(top, geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             crate::construction::FaceSurface::New {
                 surface: sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

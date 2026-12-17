@@ -114,6 +114,8 @@ pub(crate) fn status_ui(
             followed = followed.take().or(link);
         });
     };
+    // failure-read: admitted — the one drawer: the failure's words, carried refusals and site, and
+    // its badge
     if let RowStatus::Failed {
         failure,
         carried,
@@ -138,6 +140,7 @@ pub(crate) fn status_ui(
             AssertionVerdict::Unevaluated {
                 reason: reason @ UnevaluatedReason::Indeterminate { .. },
             } => {
+                // reads-at: at_rest — an assertion's measurement is read at rest
                 let reason = reason.render(pncad::geom_brep::recourse::Reading::AtRest);
                 pieces.add(ui, ("readout", String::new()), |ui| {
                     crate::widgets::message_toned(ui, reason, theme, frame::Tone::Advisory);
@@ -317,6 +320,8 @@ fn verdict(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) 
                 ui.label(detail);
             }
         }
+        // failure-read: admitted — the one drawer: the failure's words, carried refusals and site,
+        // and its badge
         RowStatus::Unevaluated | RowStatus::Poisoned { .. } | RowStatus::Failed { .. } => {
             ui.label(toned(row.status.badge(), theme, row.tone()));
         }
@@ -1368,6 +1373,8 @@ mod tests {
     impl MeasureFixture {
         /// What `id` evaluated to.
         fn payload(&self, id: RecipeNodeId) -> Option<&pncad::document::ValuePayload<f64>> {
+            // standing-read: admitted — a unit test's premise: reads the measure's payload to name
+            // the reason it expects, and draws nothing
             self.evaluation.usable(id).ok().map(|value| &value.payload)
         }
 
