@@ -494,6 +494,10 @@ mod straddle_rows {
         let at = Point3::new(1.0 + 20.0 * ZERO, 0.0, 0.0);
         let (q, d) = (at - Vec3::unit_y(), Vec3::unit_y());
         let through = EdgeSpan::of(ellipse.clone(), (-0.5, 0.5));
+        // 10.2ε is 2% past the band's edge (10ε): the straddle there is a
+        // conservative refusal of a ray that is in truth clear, never a
+        // wrong answer, and a tighter reading may yet clear it, which
+        // turns this half red and moves the pose, not the rule.
         let near = Point3::new(1.0 + 10.2 * ZERO, 0.0, 0.0);
         let q_near = near - Vec3::unit_y();
         assert!(
@@ -502,6 +506,16 @@ mod straddle_rows {
                 Passes::Inside(_, Err(diag)) if diag.predicate == Some("curve_carrier_straddle")
             ),
             "an arc through the vertex"
+        );
+        // At 20ε, twice the band, the same arc reads clear: the walk, each
+        // piece at its own speed, clears it before the closest approach
+        // is read, which is the true answer.
+        assert!(
+            matches!(
+                passes(&through, &geom::Ray::new(q, geom::stated_direction(d)), at, band),
+                Passes::Clear
+            ),
+            "the arc through the vertex reads clear of a ray 20ε off"
         );
         // An arc from just past the vertex: its middle's foot of the
         // closest approach is the vertex, read a straddle, so the span's

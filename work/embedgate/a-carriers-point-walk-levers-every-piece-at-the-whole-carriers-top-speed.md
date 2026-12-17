@@ -49,6 +49,10 @@ Pins:
 - `topo`'s `ArcPiece` (`crates/topo/src/shell.rs`), the moved-wall reading's halving arc pieces, gave every piece's ball a radius at the stored `speed_range(carrier).1`.
   - It now reads `speed_between` over the piece's own window, and the stored speed is gone.
   - This matters on a spiric. On a spline, `window_speed` is still the whole carrier's bound.
+- **Four more walks with the same overcharge**, found in PR 9532's review. Each now reads `speed_between` over its own piece:
+  - `topo`'s `boolean/carrier_touch.rs`, `off_face`'s piece ball and `Walk::walk`'s pieces (the stored carrier-wide speed is gone);
+  - `boolean/face_reading.rs`, `run_clear_of_boundary`'s ball over its run;
+  - `sweep`'s `blend/reach.rs`, `curve_in_core`, which now takes a speed per piece and is fed `speed_between` over each.
 - `curve_face::stretch`'s `reach_toward` (`crates/geom-brep/src/curve_face/stretch.rs`) now sizes its first probe step at the run's own top speed, not the carrier's. Every probe lies in the run, so a step is still at most `escalate/4` metres.
 
 **Read and left as they are; none is a piece walk.**
@@ -61,6 +65,9 @@ Pins:
   - `topo`'s `census.rs` `along` (`pm_census_arc_cut_order`);
   - `curve_face.rs`'s `window_gap` / `undecided_over`, which `topo`'s `stretch_reading.rs:254` feeds at `span.speeds().1`.
 
-  A local bound would make these smaller and so harder to decide. Neither change is this row's, but one question is worth raising: a gap metred at a sup overstates the arc between the two parameters, so "past the band by `gap · sup`" is read on an upper bound of the distance. That is noted here for the program, not ruled on.
+  A local bound would make these smaller and so harder to decide. **The band question is closed (2026-12-17, PR 9532's review).** A gap metred at a sup is an upper bound on the arc between the two parameters. So it can support "within the band" soundly, but never "apart", which would need a lower bound on the chord.
+  - Reviewer B read every such site: `cross.rs:2064`, `census.rs:13573`, `curve_face.rs:462`, `stretch_reading.rs:254`, `span.rs:1065`, `slit.rs:4011`, `emit_topo.rs:4184` and `pair_section.rs:4105`.
+  - Each reads only the gap's sign (an order), or concludes near or one point from a `Zero`.
+  - None concludes apart or clear from `gap · sup` past the band, so no row is filed.
 - **`pose.rs:1440`**: a `Graze`'s `speed` is "the carrier's speed there", which divides `bend` (`:897`). It is a pointwise reading where the carrier-wide sup is used. That is a different question from a piece's reach, and is noted here only.
-- **`speed_range` outside the walks:** the other readers in `topo` (`census/curved.rs`, `offset_axial.rs`, `boolean/*`), `step-import`, `sweep`, `editor-core` and `geom-brep` (`certify.rs`, `pair_section.rs`, `chart_singularity.rs`). These are listed by `grep -rn 'speed_range(' crates`, and none of them walks pieces against a point.
+- **`speed_range` outside the walks:** the remaining readers in `topo` (`census/curved.rs`, `offset_axial.rs`), `step-import`, `sweep`, `editor-core` and `geom-brep` (`certify.rs`, `pair_section.rs`, `chart_singularity.rs`). These are listed by `grep -rn 'speed_range(' crates`, and after the four walks above none of them gives a piece its reach.

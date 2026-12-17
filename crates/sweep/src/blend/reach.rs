@@ -2572,7 +2572,7 @@ fn certify<K: Ord, T: Real>(all: &mut BTreeMap<K, T>, k: K, deep: T) {
 /// exceeds an eighth of its depth, each half reading the lesser of its
 /// own bound and its parent's, both of which hold over it.
 fn curve_in_core<T: Bounds>(
-    speed: T,
+    speed: &dyn Fn(T, T) -> T,
     eval: &dyn Fn(T) -> Point3<T>,
     (t0, t1): (T, T),
     core: &[Bound<T>],
@@ -2585,7 +2585,7 @@ fn curve_in_core<T: Bounds>(
     // A piece's greatest core bound over its box, and the box's radius.
     let read = |a: T, b: T| {
         let m = eval((a + b) * half);
-        let r = Bounds::hi(speed * (b - a).abs() * half);
+        let r = Bounds::hi(speed(a, b) * (b - a).abs() * half);
         let cell = Cell::<T>::new(
             [m.x, m.y, m.z].map(|x| Bounds::lo(x) - r),
             [m.x, m.y, m.z].map(|x| Bounds::hi(x) + r),
@@ -3367,8 +3367,9 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 // exact triangle certifies it for its cap.
                 let convex = caps.iter().all(|r| r.on == RingOn::Cap { convex: true });
                 let depth_in = |core: &[Bound<T>], c: &Curve3<T>, span| {
-                    let speed = geom::carrier_speed::speed_range(c).1.get();
-                    curve_in_core(speed, &|t| c.eval(t), span, core, band)
+                    // Each piece at its own speed, not the carrier's.
+                    let speed = |a, b| geom::carrier_speed::speed_between(c, a, b).1.get();
+                    curve_in_core(&speed, &|t| c.eval(t), span, core, band)
                 };
                 let in_core = |c: &Curve3<T>, span| depth_in(&reach.core, c, span);
                 let by_boundary = match &surface {
@@ -4724,7 +4725,7 @@ mod tests {
         let tau = core::f64::consts::TAU;
         assert_eq!(
             super::curve_in_core(
-                1.0,
+                &|_, _| 1.0,
                 &|t| circle.eval(t),
                 (0.0, tau),
                 &core(1.0 - 1e-3),
@@ -4733,7 +4734,7 @@ mod tests {
             None,
             "a circle a hair out of the core at its seam is not certified"
         );
-        let deep = super::curve_in_core(1.0, &|t| circle.eval(t), (0.0, tau), &core(1.5), band())
+        let deep = super::curve_in_core(&|_, _| 1.0, &|t| circle.eval(t), (0.0, tau), &core(1.5), band())
             .expect("a circle half a unit inside the core certifies");
         assert!(
             (0.4..=0.5).contains(&deep),
