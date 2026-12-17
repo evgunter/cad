@@ -205,12 +205,10 @@ fn replay_counts(
     geom_core::sym::with_session_rules(budget, rules, || {
         let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
             evaluate(doc, None, &CancelToken::new(), &opts, tol);
-        ev.order
-            .iter()
-            .find_map(|id| match crate::fixture::own_failure(&ev, *id) {
-                Some(e) => Some(format!("node {} — {} — {:?}", id.0, e.kind, e.kind)),
-                _ => None,
-            })
+        ev.order.iter().find_map(|id| {
+            crate::fixture::own_failure(&ev, *id)
+                .map(|e| format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
+        })
     })
 }
 

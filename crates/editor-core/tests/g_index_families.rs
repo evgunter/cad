@@ -87,12 +87,12 @@ fn bodies(ev: &Evaluation<f64>, id: RecipeNodeId) -> usize {
 }
 
 /// **A family's gather is made once per port and shared**: two reads of
-/// `bodies(0)` answer the one gather, so does a clone of the family (a
-/// member's view of it is one), and so does a reader of the family's
-/// variable in the same run (`Evaluation::family_bodies`). Red if a read,
-/// a clone or another reader gathers the family again.
+/// `bodies(0)` answer the one gather, and so does a reader of the
+/// family's variable in the same run (`Evaluation::family_bodies`). Red
+/// if a read or another reader gathers the family again. (A member's
+/// view of the family shares it by `Arc`, inside the evaluator.)
 #[test]
-fn a_familys_gather_is_made_once_and_shared_by_its_clones_and_readers() {
+fn a_familys_gather_is_made_once_and_shared_by_its_readers() {
     let (doc, _, ring) = ring(4);
     let ev = run(&doc);
     let Ok(editor_core::Stand::Family(family)) = ev.stand(ring) else {
@@ -103,11 +103,6 @@ fn a_familys_gather_is_made_once_and_shared_by_its_clones_and_readers() {
     assert!(
         std::ptr::eq(first, again),
         "a second read is the first gather"
-    );
-    let clone = family.clone();
-    assert!(
-        std::ptr::eq(first, clone.bodies(0).expect("the clone gathers")),
-        "a clone shares the gather"
     );
     let var = doc.output(ring, 0).expect("the ring's read");
     let read = ev

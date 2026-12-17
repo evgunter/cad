@@ -207,7 +207,7 @@ fn a4_an_unresolvable_part_fails_its_instance_in_the_resolvers_voice() {
     let (doc, mate) = seat(doc, (ids[0], body), (lost, lost_body));
     assert_eq!(mate.placement, lost, "the mate is the lost instance's");
     let ev = run(&doc, &opts);
-    let part_fault = |ev: &Evaluation<f64>| match crate::fixture::own_failure(&ev, lost) {
+    let part_fault = |ev: &Evaluation<f64>| match crate::fixture::own_failure(ev, lost) {
         Some(e) => match &e.kind {
             NodeErrorKind::Part { fault, .. } => fault.clone(),
             other => panic!("expected the part's own refusal, got {other:?}"),

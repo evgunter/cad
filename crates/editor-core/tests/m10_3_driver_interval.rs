@@ -731,9 +731,9 @@ fn node_failures(doc: &editor_core::ProfileDoc, analyzed: &AnalyzedBox) -> Vec<S
             evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness());
         ev.order
             .iter()
-            .filter_map(|id| match crate::fixture::own_failure(&ev, *id) {
-                Some(e) => Some(format!("node {} — {} — {:?}", id.0, e.kind, e.kind)),
-                _ => None,
+            .filter_map(|id| {
+                crate::fixture::own_failure(&ev, *id)
+                    .map(|e| format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
             })
             .collect::<Vec<_>>()
     });
@@ -1242,19 +1242,20 @@ fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
             evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
         ev.order
             .iter()
-            .filter_map(|id| match crate::fixture::own_failure(&ev, *id) {
-                Some(e) => Some((
-                    matches!(
-                        e.kind,
-                        NodeErrorKind::ProfileLaneReplay {
-                            structure: None,
-                            ..
-                        }
-                    ),
-                    e.escalations.len(),
-                    format!("{:?}", e.kind),
-                )),
-                _ => None,
+            .filter_map(|id| {
+                crate::fixture::own_failure(&ev, *id).map(|e| {
+                    (
+                        matches!(
+                            e.kind,
+                            NodeErrorKind::ProfileLaneReplay {
+                                structure: None,
+                                ..
+                            }
+                        ),
+                        e.escalations.len(),
+                        format!("{:?}", e.kind),
+                    )
+                })
             })
             .collect::<Vec<_>>()
     };

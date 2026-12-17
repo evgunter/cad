@@ -346,7 +346,7 @@ fn two_faults_in_succession_on_one_placement_never_serve_a_stale_one() {
     common::asm::unpin(&mut session, bench.shelf_i);
     let fault = |session: &DocSession| {
         let ev = session.evaluation_arc().expect("a result landed");
-        match own_failure(&ev, bench.shelf_i) {
+        match own_failure(ev, bench.shelf_i) {
             Some(err) => format!("{:?}", err.kind),
             None => panic!("the shelf refuses, got {:?}", ev.stand(bench.shelf_i)),
         }
@@ -427,12 +427,12 @@ fn a_union_over_a_chained_copy_points_at_the_refused_placement() {
     // mate reads, and the union through the shelf too.
     let (_, ev) = session.landed_pair().expect("landed");
     assert_eq!(
-        poisoned_through(&ev, bench.post_b),
+        poisoned_through(ev, bench.post_b),
         Some(bench.shelf_i),
         "the evaluation poisons the chained copy through the refused shelf"
     );
     assert_eq!(
-        poisoned_through(&ev, boolean),
+        poisoned_through(ev, boolean),
         Some(bench.shelf_i),
         "and the union through its nearest failed input"
     );

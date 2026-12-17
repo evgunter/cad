@@ -227,7 +227,7 @@ fn log(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<geom_core::k_stats::Verd
 
 /// The mate fault a placement's row carries, panicking on any other.
 fn mate_fault(ev: &Evaluation<f64>, placement: RecipeNodeId) -> editor_core::MateFault {
-    match crate::fixture::own_failure(&ev, placement) {
+    match crate::fixture::own_failure(ev, placement) {
         Some(e) => match &e.kind {
             NodeErrorKind::Mate(fault) => (**fault).clone(),
             other => panic!("expected a mate refusal, got {other:?}"),

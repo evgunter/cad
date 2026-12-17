@@ -121,7 +121,7 @@ fn zeroed(mate: editor_core::Mate<Formula>) -> Vec<editor_core::Constraint<Formu
 
 /// The fault the evaluation refused `placement` with.
 fn mate_fault(ev: &editor_core::Evaluation<f64>, placement: RecipeNodeId) -> MateFault {
-    match crate::fixture::own_failure(&ev, placement) {
+    match crate::fixture::own_failure(ev, placement) {
         Some(e) => match &e.kind {
             NodeErrorKind::Mate(fault) => (**fault).clone(),
             other => panic!("a mate refusal, not {other:?}"),

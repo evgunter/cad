@@ -99,7 +99,7 @@ fn verdict(ev: &Evaluation<f64>, id: RecipeNodeId) -> AssertionVerdict<f64> {
 }
 
 fn failed_kind(ev: &Evaluation<f64>, id: RecipeNodeId) -> &NodeErrorKind {
-    match crate::fixture::own_failure(&ev, id) {
+    match crate::fixture::own_failure(ev, id) {
         Some(e) => &e.kind,
         None => panic!("node {id:?} was expected to fail, got {:?}", ev.stand(id)),
     }
