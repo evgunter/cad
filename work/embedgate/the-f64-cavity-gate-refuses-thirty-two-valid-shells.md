@@ -367,3 +367,20 @@ Each takes about a minute at opt-level 1. Both shell on main
 `adb627477f`. The window refusal of 2026-11-13 no longer stands, so
 "Window: 2" above is now 0, and these two join the out-of-pairs rows.
 Their pair has not been traced.
+
+## Measured on the gate with PR 9532 and PR 9539 (EMBEDGATE, 2026-12-17)
+
+**Setup.** This ran in scratch, never pushed: `origin/embedgate/gate` (with PR 9532, per-piece walks) merged with PR 9539 (the work bound in decisions). The switch was applied: `CavityGate::at` answers `Asks` at every scalar, and every ask's verdict and receipt was printed. The run covered every shell-family `sweep::all` module, plus `a_cone_cavitys_cap_holds_across_its_hyperbola`, `a_move_through_a_neighbour_inverts_the_body` and editor-core's `lib_g17_shell_node`: 331 tests, slow set included, at `--profile ci`.
+
+**No valid shell refuses at the cavity ask.** Of 609 asks, 601 are `Embedded` and 8 are `Crosses`. None refuses: no `Budget`, no `Decisions`, no `Uncertified`, no refused window.
+- The 8 crossings are the crossing rows: `shell_cavity_embedded`'s two crossing fixtures (7 asks), and `shell5_r2_probes::r2_a_thin_curved_wall_shells_silently_into_crossing_walls`. That one goes red as this row predicts: `CavityCrosses { 1v3, 3v1 }`, distance 5e-16. Its pin moves with the switch.
+- This row names 16 of its 32 rows in full. The 11 of those that still exist and ask a cavity are all `Embedded`, and `r1_drum_reverted_cavity_alone` passes asking none.
+- The rest it names by module: `shell10_r2_probes`' two e2e rows, `shell8_r2_probes`' two, six `shell_curved_mouth` rows, the three `torax_axial` sphere-lune rows, and `verbs_shell`'s three. All of those modules were run, and no ask in them refuses.
+- Four no longer exist on the gate: `a_two_arc_sphere_shells_to_its_closed_form`, `sphere_grafted_body_is_tier_3_valid_…`, `r2_e2e_two_arc_sphere_hollows_and_tessellates` and `a_collinear_cap_vertex_drum_shells_to_its_closed_form`.
+- The two cone rows (`sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges`, `shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows`) also ask `Embedded`. They fail later, at the at-rest gate on the assembled thin solid, `Budget { Pairs }`.
+
+**Six rows fail with the switch, and each fails the same way on the gate without it** (run there by name):
+- the three `a_cone_cavitys_cap_holds_across_its_hyperbola` hollows, the conical wedge and the three-quarter frustum, each at the at-rest gate's finish, `the question examined 65536 cell pairs, its budget`;
+- `shell_cavity_embedded::a_cavity_the_engine_cannot_certify_refuses_uncertified`: its cut is refused `Uncertified { Departure }` at the finish, before any cavity is asked.
+
+None of these is the cavity gate's, so the switch now waits only on its own pins: the f64 halves, the mutant, and the crossing pin re-pinned.
