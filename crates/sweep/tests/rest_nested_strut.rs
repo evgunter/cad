@@ -239,18 +239,18 @@ fn filleted_block<T: Scalar>(pose: Pose) -> AtRestBody<T> {
 }
 
 /// The union of [`filleted_block`] and [`resting`], the block first,
-/// each operand built in `pose`.
-fn union<T: Scalar>(pose: Pose) -> AtRestBody<T> {
-    let Ok(BooleanResult::Body(bb)) = topo::boolean_op_with(
+/// each operand built in `pose`; the boolean's refusal where it refuses.
+fn union<T: Scalar>(pose: Pose) -> Result<AtRestBody<T>, topo::BooleanError> {
+    match topo::boolean_op_with(
         topo::BooleanOp::Union,
         &filleted_block::<T>(pose),
         &posed_resting::<T>(pose),
         topo::SweepStrategy::Realized,
         tol(),
-    ) else {
-        panic!("{pose:?}: the union builds");
-    };
-    bb.body
+    )? {
+        BooleanResult::Body(bb) => Ok(bb.body),
+        _ => panic!("{pose:?}: the union is a body"),
+    }
 }
 
 /// The door's verdict on every face of `body`, at the document door's
@@ -270,15 +270,44 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
     .verdict
 }
 
-/// The door's verdict on [`union`] built in each pose at `T`.
-fn verdicts<T: Scalar>() -> Vec<(Pose, Embedding)> {
-    Pose::ALL
-        .into_iter()
-        .map(|pose| {
-            let what = format!("{pose:?}");
-            (pose, verdict(&what, &union::<T>(pose).into_body()))
-        })
-        .collect()
+/// What [`union`] built in `pose` at `T` came to: the door's verdict,
+/// or the boolean's refusal.
+fn cell<T: Scalar>(pose: Pose) -> Result<Embedding, topo::BooleanError> {
+    union::<T>(pose).map(|body| verdict(&format!("{pose:?}"), &body.into_body()))
+}
+
+/// What a cell of `a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose`
+/// is pinned at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pinned {
+    Embedded,
+    /// `Uncertified` by the departure at a vertex the pair shares.
+    AtVertex,
+    /// `Uncertified` by the departure across an edge the pair shares.
+    AcrossEdge,
+    /// The boolean refuses, a predicate escalated.
+    Escalated,
+}
+
+impl Pinned {
+    fn of(got: &Result<Embedding, topo::BooleanError>) -> Option<Self> {
+        use topo::clearance::{CertificateArm, EngineRefusal, SharedCell};
+        let uncertified = |shared: &SharedCell| match shared {
+            SharedCell::Vertex(_) => Some(Pinned::AtVertex),
+            SharedCell::Edge(_) => Some(Pinned::AcrossEdge),
+            _ => None,
+        };
+        match got {
+            Ok(Embedding::Embedded) => Some(Pinned::Embedded),
+            Ok(Embedding::Refused(EngineRefusal::Uncertified {
+                shared,
+                arm: CertificateArm::Departure,
+                ..
+            })) => uncertified(shared),
+            Err(topo::BooleanError::Escalated { .. }) => Some(Pinned::Escalated),
+            _ => None,
+        }
+    }
 }
 
 /// **Two coplanar faces meeting at a fillet's joint, a vertex alone, are
@@ -301,28 +330,32 @@ fn verdicts<T: Scalar>() -> Vec<(Pose, Embedding)> {
 /// the cut, made only with no far corner, is not: the pair refuses
 /// `Uncertified` at the joint by the departure, pinned here
 /// (`work/embedcorner/a-horns-line-read-from-both-ends-keeps-its-reach-past-a-vertex-alone.md`).
-/// Red on `8bb750d9d5` in every cell, where the horn is read as its
-/// line's whole face side through the joint, which the sector overlaps.
+/// At ε below 1e-9, at `Interval`, two cells more are pinned, neither
+/// this pair's: turned, the horn and a face across one of its edges
+/// refuse `Uncertified` across that edge
+/// (`work/embedcorner/a-turned-horn-and-a-face-across-its-edge-refuse-across-it-at-interval-at-1e-12.md`);
+/// mirrored, the union itself refuses `Escalated`, a containment
+/// predicate in band at that ε. Red on `8bb750d9d5` in every `f64` cell
+/// and every `Interval` cell pinned embedded, where the horn is read as
+/// its line's whole face side through the joint, which the sector
+/// overlaps.
 #[test]
 fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
-    use topo::clearance::{CertificateArm, EngineRefusal, SharedCell};
-    for (pose, got) in verdicts::<f64>() {
-        assert_eq!(got, Embedding::Embedded, "f64, {pose:?}");
-    }
-    for (pose, got) in verdicts::<Interval>() {
-        match pose {
-            Pose::AsBuilt | Pose::Out => assert!(
-                matches!(
-                    got,
-                    Embedding::Refused(EngineRefusal::Uncertified {
-                        shared: SharedCell::Vertex(_),
-                        arm: CertificateArm::Departure,
-                        ..
-                    })
-                ),
-                "Interval, {pose:?}: the far end in reach, pinned: {got:?}"
-            ),
-            _ => assert_eq!(got, Embedding::Embedded, "Interval, {pose:?}"),
-        }
+    let fine = tol().eps() < 1e-9;
+    for pose in Pose::ALL {
+        let got = cell::<f64>(pose);
+        assert_eq!(
+            Pinned::of(&got),
+            Some(Pinned::Embedded),
+            "f64, {pose:?}: {got:?}"
+        );
+        let want = match pose {
+            Pose::AsBuilt | Pose::Out => Pinned::AtVertex,
+            Pose::Turned if fine => Pinned::AcrossEdge,
+            Pose::Mirrored if fine => Pinned::Escalated,
+            Pose::Turned | Pose::NonDyadic | Pose::Mirrored => Pinned::Embedded,
+        };
+        let got = cell::<Interval>(pose);
+        assert_eq!(Pinned::of(&got), Some(want), "Interval, {pose:?}: {got:?}");
     }
 }
