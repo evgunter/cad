@@ -564,6 +564,8 @@ impl<T: Decide> CylinderCylinderPose<T> {
                 let off = normal * r1.abs();
                 vec![foot - off, foot + off]
             }
+            // copysign-mint: asked — the pinch node, on the side the fatter wall's axis stands,
+            // signed by gap·(r₁ − r₂), both clear of zero wherever the pose is the pinch
             CcNode::Pinch => vec![foot + normal * r1.copysign(gap * (r1 - r2))],
         }
     }

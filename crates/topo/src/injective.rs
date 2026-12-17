@@ -2652,6 +2652,8 @@ pub(crate) fn periodic<T: Real>(surface: &Surface<T>, axis: Axis) -> bool {
 }
 
 /// One turn of a periodic axis.
+// period: owed — should read its carrier's or chart's period; filed in
+// work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
 pub(crate) const TURN: f64 = core::f64::consts::TAU;
 
 /// **Whether a chart has no singular set** (no sphere's pole or cone's

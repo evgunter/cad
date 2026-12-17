@@ -267,6 +267,8 @@ pub(super) fn turn_past<T: geom_core::SpanLocate>(
     };
     let y = along * (from.x * toward.y - from.y * toward.x);
     let x = from.dot(toward);
+    // atan2: past-at-real — arc_past's (0, τ] read at T: Real, where Azimuth::near (Decide) does
+    // not apply
     let to_point = T::pi() + (T::zero() - y).atan2(T::zero() - x);
     to_point - arc.angle_swept(turn)
 }
@@ -360,6 +362,7 @@ impl<T: geom_core::SpanLocate> RadialReach<T> {
                     let toward = |toward: Vec2<T>| {
                         let p = arc.centre + toward * arc.radius;
                         let held = T::zero() - turn_past(s.start, arc, turn, toward);
+                        // copysign-mint: asked — the radial extent takes the held side's sign
                         (frame.r(p) - at).abs().copysign(held)
                     };
                     hi = hi.max(at + toward(e_r));

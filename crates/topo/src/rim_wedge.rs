@@ -839,6 +839,7 @@ fn locus_param<T: Decide>(locus: Locus<T>, p: Point3<T>) -> T {
         Locus::Line(line) => line.param(p),
         Locus::Rim(rim) => {
             let d = p - rim.center();
+            // atan2: awaits-6443 — topo::rim_wedge, rewritten by ONEDOOR PR 6443
             let th = d
                 .dot(rim.axis().get().cross(rim.u_ref()))
                 .atan2(d.dot(rim.u_ref()));
@@ -1200,6 +1201,7 @@ fn crossings<T: Decide>(
                     if maybe_nonzero(rr) {
                         let ratio = -qc / rr;
                         if maybe_not_positive(ratio.abs() - T::one()) {
+                            // atan2: awaits-6443 — topo::rim_wedge, rewritten by ONEDOOR PR 6443
                             let alpha = qb.atan2(qa);
                             let delta = ratio.max(-T::one()).min(T::one()).acos();
                             candidates.push(at(alpha + delta));
@@ -1231,6 +1233,7 @@ fn crossings<T: Decide>(
             let mut kept = Vec::new();
             for q in candidates {
                 let d = q - ce;
+                // atan2: awaits-6443 — topo::rim_wedge, rewritten by ONEDOOR PR 6443
                 let ang = ae.dot(e1.cross(d)).atan2(e1.dot(d));
                 let ang = ang - tau * (ang / tau).floor();
                 if inside(ang * re) && inside((span - ang) * re) && on_locus(locus, q, band)? {
@@ -1292,6 +1295,7 @@ pub(crate) fn face_boundary_arcs<T: Real>(
         return out;
     };
     for member in f.boundary() {
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let crate::live::BoundaryMember::Edge { he, edge, .. } = member else {
             continue;
         };
@@ -1341,6 +1345,10 @@ pub(crate) fn rim_edges_convex<T: crate::props::AtRestPolicy>(
     };
     let mut on_rim = 0usize;
     for member in f.boundary() {
+        // loop-discard: audited — a lone-vertex loop holds no edge, so it has none on the rim for
+        // the certificate to read; the rim itself was found among the face's edges (shared_rim),
+        // and an edge the walk meets that carries no certified curve answers false rather than
+        // passing over
         let crate::live::BoundaryMember::Edge { edge, .. } = member else {
             continue;
         };
@@ -1486,6 +1494,9 @@ pub(crate) fn rim_image<T: crate::props::AtRestPolicy>(
     view.surface().ok()?.spline_chart()?;
     let mut riding = None;
     for member in view.boundary() {
+        // loop-discard: audited — a lone-vertex loop holds no edge, so it cannot ride the rim; the
+        // image is the face's one closed edge riding it, and a face that rides it on no edge reads
+        // no image, so the station escalates at its normal rather than passing over
         let crate::live::BoundaryMember::Edge { he, edge, .. } = member else {
             continue;
         };

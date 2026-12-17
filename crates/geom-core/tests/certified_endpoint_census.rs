@@ -787,11 +787,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom/src/azimuth.rs", 3, 3, ""),
     (
         "crates/geom/src/curves/nurbs.rs",
-        3,
-        3,
-        "`restricted` asks only of its hull weight (`h[3]`). Its two knot clip ends are safe \
-         whatever the ask: they select a span and are re-admitted, clamped to the span's own \
-         knots, by the blossom door (`admit`), which refuses one outside it",
+        2,
+        0,
+        "the 2 are `restricted`'s knot clip ends, safe whatever the ask: they select a span and \
+         are re-admitted, clamped to the span's own knots, by the blossom door (`admit`), which \
+         refuses one outside it. Its hull weight (`h[3]`) is asked through \
+         `certainly_positive`, which reads no endpoint here",
     ),
     ("crates/geom/src/curves/second_derivative.rs", 1, 1, ""),
     (
@@ -851,12 +852,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        57,
-        14,
-        "the 14 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
-         winding (2) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
+        60,
+        18,
+        "the 18 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
+         winding (2), `extent_of` (6: the hull's 2, each end asked, and a joint's \
          met reading compared with the row's stored one, 4, both of values `certified_lift` \
-         crossed, the test whether the meet moved it). Of the other 43, `mid_of`'s 2 read an \
+         crossed, the test whether the meet moved it), and the share-nothing bracket's \
+         `lower_end` (4: the supports' gap's low end, behind its own `is_certified()`, and \
+         the boxes' separation's, which `poisoned` has passed). Of the other 42, `mid_of`'s 2 read an \
          enclosure's midpoint, the walk's one spelling of a selection: the `coincidence` and \
          `meeting_stations` seeds, `direction`'s chart line heading for the turn that chooses \
          `split_axis`'s halving axis and `support_separation`'s directions (each cell's \
@@ -869,7 +872,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 2 are a selection, \
          where the halves cover the cell on either axis, and so are `singular_lines`'s 2, a \
          sheet apex's latitude read only to choose that axis; `min_separation`'s admission (2), \
-         `pair`'s (2), `witness`'s (2) and `overflow`'s (1) read a separation `poisoned` has \
+         `Bracket::pair`'s (1), `witness`'s (2) and `overflow`'s (1) read a separation `poisoned` has \
          passed; `window_of`'s windows (6) and `row_at_interval`'s span (2, outward) read values `certified_lift` crossed, which refuses the face unless every crossing \
          certifies, and `window_of`'s two support ends (2) read the boundary's cover, which \
          `boundary_of` returns only where every lifted value certifies; `sheet_latitude`'s \

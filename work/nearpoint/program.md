@@ -2,7 +2,7 @@
 id: nearpoint
 kind: program
 title: NEARPOINT — the closed forms' reference point and frame: sums about a far origin, rim levels that cancel, and reads that depend on the frame
-status: ready
+status: active
 opened: 2026-10-27
 group: kernel/props
 prefix: nearpoint/

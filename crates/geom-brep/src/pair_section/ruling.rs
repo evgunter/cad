@@ -94,6 +94,8 @@ const BUDGET: usize = 1 << 15;
 /// cell's ends still differ by thousands of ulps of the angle, so its
 /// cosine and sine are read on two distinct points.
 #[allow(clippy::cast_precision_loss)]
+// period: owed — should read its carrier's or chart's period; filed in
+// work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
 const FLOOR: f64 = core::f64::consts::TAU / (1u64 << 40) as f64;
 /// The bisections that place a cut end in its isolating cell: 2⁻⁴⁸ of
 /// the cell, below the band at any lever the sweep reads before the
@@ -480,6 +482,8 @@ impl<T: Real> Cell<T> {
         let (sb, cb) = T::from_computed(hi).sin_cos();
         let (mut cos, mut sin) = (Iv::of(ca, cb), Iv::of(sa, sb));
         let holds = |e: f64| lo <= e && e <= hi;
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         if holds(0.0) || holds(TAU) {
             cos.hi = T::one();
         }
@@ -1288,10 +1292,16 @@ impl<T: Real> RuledCone<T> {
         let gradient = (w * kappa + d * (beta * d.dot(w))) * two;
         Crossing {
             point,
+            // copysign-mint: owed — the crossing's normal turned by the sign of κ; the nominal
+            // census not re-asked since it arrived;
+            // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
             normal: (gradient * kappa.unit_sign()).normalize(),
             lines: slopes.map(|m| (v * m + dv * t).normalize()),
             slopes,
             form: [a, b, c],
+            // copysign-mint: owed — the crossing's outward side, the sign of κ; the nominal census
+            // not re-asked since it arrived;
+            // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
             outward: kappa.unit_sign(),
         }
     }
@@ -1914,6 +1924,8 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     fn tiled(&mut self) -> Result<Vec<(Cell<T>, Disc)>, SweepRefusal> {
         let mut cells = Vec::new();
         #[allow(clippy::cast_precision_loss)]
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let width = core::f64::consts::TAU / START as f64;
         // Each first cut where `Δ`'s side decides ([`Self::decided_at`]),
         // the last the first's turn on, so the cells tile the turn. A cut
@@ -1937,6 +1949,8 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             ));
         };
         for (k, &lo) in cuts.iter().enumerate() {
+            // period: owed — should read its carrier's or chart's period; filed in
+            // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
             let hi = cuts
                 .get(k + 1)
                 .copied()
@@ -2958,6 +2972,8 @@ pub(crate) fn coverage(
 ) -> Result<Coverage, [f64; 2]> {
     use crate::ssi::enclose::Box3;
     use geom_core::{Bounds as _, Interval, SpanLocate as _};
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let unread = [0.0, core::f64::consts::TAU];
     // from_computed: owed(constants-spelled-through-from-computed) — coverage: exact f64 rulings
     //   lifted to concrete Interval, a constant embed spelled as computed
@@ -3074,6 +3090,8 @@ pub(crate) fn coverage(
     let mut hint = 0usize;
     let mut read = Coverage { cells: 0, depth: 0 };
     #[allow(clippy::cast_precision_loss)]
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let cut = |k: i32| core::f64::consts::TAU * f64::from(k) / f64::from(COVERAGE_START);
     // The last cut first, as the walk has always read them.
     let roots = (0..COVERAGE_START)

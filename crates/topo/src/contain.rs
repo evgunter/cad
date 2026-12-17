@@ -10,7 +10,7 @@
 //! point computed from shared geometry); the sliver band escalates
 //! typed (F6); definite margins walk on. Interior/exterior then comes
 //! from one walk over the outer loop and every ring, which reads each
-//! edge on its own CARRIER ([`crate::splitting::containment::carrier_loop_side`]): a line is its
+//! edge on its own CARRIER ([`crate::containment::carrier_loop_side`]): a line is its
 //! chord, a circle or ellipse arc is crossed on its conic, and a spiric
 //! or spline arc piece by piece on its own carrier.
 
@@ -19,15 +19,13 @@ use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
 
 use crate::body::Body;
+use crate::containment::placement_sized;
+use crate::containment::{BoundaryRows, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side};
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
 use crate::live::{AreaLoops, CycleLoop, proven};
 use crate::region::RegionRefusal;
-use crate::splitting::containment::placement_sized;
-use crate::splitting::containment::{
-    BoundaryRows, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side,
-};
-use crate::splitting::{Escalation, LoopDecision, Uncrossable};
 use crate::validate::decide;
+use crate::{Escalation, LoopDecision, Uncrossable};
 
 /// The typed `contfp` verdict.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,6 +179,7 @@ impl ContainDecision {
         LeverOnly {
             lever: placement_lever(Some(self)),
         }
+        // reads-at: build — the placement lever's ending, read at the build
         .recourse(escalation.arm(diag), Reading::Build)
     }
 }
@@ -271,7 +270,7 @@ pub enum ContainError {
     /// lone-loop standing (`live::LONE_LOOP_REFUSAL`).
     EmptyLoop(LoopKey),
     /// The in-plane walk refused a loop
-    /// ([`PointInLoopError::CorruptLoop`](crate::splitting::PointInLoopError::CorruptLoop), carried).
+    /// ([`PointInLoopError::CorruptLoop`](crate::PointInLoopError::CorruptLoop), carried).
     LoopUnreadable(LoopKey),
     /// The walk could not read a loop at this point: an edge of it it
     /// could not cross stood in the way of every ray.
@@ -782,7 +781,7 @@ pub(crate) fn placed_within_reach<V, E>(
 /// ([`crate::ray_walk::on_segment`]), a circle or an ellipse is asked its
 /// own conic and trim, and a spiric or a spline is read piece by piece
 /// on its own carrier — all through
-/// [`crate::splitting::containment::LoopEdge::contact`], the one
+/// [`crate::containment::LoopEdge::contact`], the one
 /// boundary reading the carrier walk runs too, so a point this pass
 /// places off an edge is off it for the walk. This is [`contfp`]'s ONE
 /// boundary pass: the walk after it trusts it and runs none of its own.
@@ -795,7 +794,7 @@ pub(crate) fn placed_within_reach<V, E>(
 /// consumers read the key), so a cell read in band may be the true
 /// holder and no later cell answers past it: a vertex's escalation
 /// refuses ahead of every edge, and one loop's ahead of every later loop,
-/// as [`crate::splitting::containment::CarrierLoop::place_off`] refuses ahead of a later edge.
+/// as [`crate::containment::CarrierLoop::place_off`] refuses ahead of a later edge.
 fn boundary_pre_pass<T: geom::StoresFoot>(
     loops: &AreaLoops<'_, T>,
     q: Point3<T>,
@@ -901,7 +900,7 @@ enum PrePass<T: geom_core::Real> {
 /// `bool_contact_spiric_end`, `bool_contact_spline_end`).
 const END_VERTEX: &str = "bool_contact_arc_end_vertex";
 
-/// The pre-pass's rows ([`crate::splitting::containment::LoopEdge::contact`]).
+/// The pre-pass's rows ([`crate::containment::LoopEdge::contact`]).
 const ROWS: BoundaryRows = crate::rows::CONTACT;
 
 /// **Point-in-face containment on a CURVED face** — the face-level
@@ -1772,7 +1771,7 @@ mod tests {
                 "{row}: the refusal renders its payload and the one ending"
             );
             if let Some(ContainDecision::Loop(decision)) = decision {
-                let walk = crate::splitting::PointInLoopError::Escalated {
+                let walk = crate::PointInLoopError::Escalated {
                     r#loop: LoopKey::default(),
                     decision,
                     escalation,
