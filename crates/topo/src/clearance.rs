@@ -13564,6 +13564,97 @@ mod one_chart_rows {
         );
     }
 
+    /// r1 probe: the chart against the door over a grid, on several
+    /// sphere fixtures. Always panics with its statistics.
+    #[test]
+    fn r1_chart_against_door_grid() {
+        let tol = geom_core::Tol::witness();
+        let mut fixtures: Vec<(String, crate::Body<f64>, Vec<crate::FaceKey>)> = Vec::new();
+        for tilt in [0.0, 1e-3, 0.05, 0.3, 0.5, 1.2] {
+            let (body, face, other) = lune_tilted(tilt);
+            fixtures.push((format!("lune tilt {tilt}"), body, vec![face, other]));
+        }
+        {
+            let (mut body, zone) =
+                crate::boxes::sphere_rect_rows::sphere_zone_sheet((0.3, 1.9), (-0.5, 0.5), tol);
+            let rest = body
+                .faces()
+                .map(|(k, _)| k)
+                .find(|&k| k != zone)
+                .expect("second");
+            body.set_face_sense(rest, false).unwrap();
+            crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+            fixtures.push(("zone".to_owned(), body, vec![zone, rest]));
+        }
+        {
+            let (body, cf) =
+                crate::boxes::sphere_rect_rows::sphere_pole_sheet((0.3, 1.9), 0.5, tol);
+            fixtures.push(("cap corner".to_owned(), body, vec![cf]));
+        }
+        let mut us: Vec<f64> = (-40..=40).map(|i| f64::from(i) * 0.1771).collect();
+        let mut vs: Vec<f64> = (-32..=32).map(|i| f64::from(i) * 0.0489).collect();
+        for k in 1..=12 {
+            let d = 10f64.powi(-k);
+            for m in [0.3, 1.9, 0.3 + TAU, 1.9 + TAU, 0.3 - TAU, 1.9 - TAU] {
+                us.push(m - d);
+                us.push(m + d);
+            }
+            vs.push(-FRAC_PI_2 + d);
+            vs.push(FRAC_PI_2 - d);
+            vs.push(-0.5 + d);
+            vs.push(-0.5 - d);
+            vs.push(0.5 + d);
+            vs.push(0.5 - d);
+        }
+        let mut lines = Vec::new();
+        let mut bad = Vec::new();
+        for (label, body, faces) in &fixtures {
+            for (i, &f) in faces.iter().enumerate() {
+                let Ok(w) = window_of(body, f, Which::First, None) else {
+                    lines.push(format!("{label} face {i}: no window"));
+                    continue;
+                };
+                let Some(chain) = crate::injective::sphere_chain(&w.boundary) else {
+                    lines.push(format!(
+                        "{label} face {i}: no chain (closes {}, outer {})",
+                        w.boundary.closes,
+                        w.boundary.outer.is_some()
+                    ));
+                    continue;
+                };
+                // [door kind][chart placed]
+                let mut n = [[0usize; 2]; 5];
+                for &u in &us {
+                    for &v in &vs {
+                        let d = door(body, f, (u, v));
+                        let c = chain.places_off(&w.boundary, (u, v));
+                        let k = match d {
+                            Some(FaceContainment::Out) => 0,
+                            Some(FaceContainment::In) => 1,
+                            Some(FaceContainment::OnEdge(_)) => 2,
+                            Some(FaceContainment::OnVertex(_)) => 3,
+                            None => 4,
+                        };
+                        n[k][usize::from(c)] += 1;
+                        if k == 1 && c {
+                            bad.push(format!("{label} face {i} at ({u:e}, {v:e})"));
+                        }
+                    }
+                }
+                lines.push(format!(
+                    "{label} face {i} sense {}: Out {:?} In {:?} OnEdge {:?} OnVertex {:?} None {:?} [not placed, placed]",
+                    w.boundary.sense, n[0], n[1], n[2], n[3], n[4]
+                ));
+            }
+        }
+        panic!(
+            "R1STATS\n{}\nBAD ({}):\n{}",
+            lines.join("\n"),
+            bad.len(),
+            bad.iter().take(40).cloned().collect::<Vec<_>>().join("\n")
+        );
+    }
+
     /// **Two faces of one carrier that overlap, or cells the chart folds,
     /// are not read.**
     /// - The rest of the sphere read as a second copy of the lune (its
