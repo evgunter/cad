@@ -200,7 +200,7 @@ pub(crate) fn fit_states<const M: usize, const N: usize, S: SectionSystem<M, N>>
 /// steps before it is one the cubic fit amplifies the states' settling
 /// residual across, and the march is a candidate generator, so which of
 /// its samples the fit reads is a selection, not a decision.
-fn close_at<const M: usize, const N: usize, S: LocalSystem<M, N>>(
+pub(crate) fn close_at<const M: usize, const N: usize, S: LocalSystem<M, N>>(
     sys: &S,
     states: &mut Vec<[f64; N]>,
     end: [f64; N],

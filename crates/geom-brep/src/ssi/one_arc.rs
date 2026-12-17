@@ -1158,18 +1158,37 @@ pub(crate) fn dominant_axis(e: [f64; 3]) -> usize {
     }
 }
 
+/// One end of an ℝ³ chain ([`one_arc_r3`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ChainEnd {
+    /// An arc's: the carrier's end point there, and the axis the carrier
+    /// runs most along there.
+    At(Box3, usize),
+    /// A node's (C2's node end): the chain's box at that end is the
+    /// node's cube, whose claim is the node's own reading, read before
+    /// the chain is (`super::certify`'s `apex_ends`): the node, a cone's
+    /// apex, is the cube's only tangency of the pair, within the band of
+    /// the carrier's end. What it waives there is bounded by the cube:
+    /// the transverse enclosure and the count of its boundary solutions
+    /// are not read, the node's arcs meeting in it.
+    Node,
+}
+
 /// **The ℝ³ chain's solution set is one arc, and it spans the
 /// carrier** (module docs).
 ///
 /// - **Hypothesis:** a zero-free `(∇f₁ × ∇f₂)·e` over every box, each
-///   cut to the searched `slab` where a search clips to one.
+///   cut to the searched `slab` where a search clips to one, but a
+///   node's cube at an end ([`ChainEnd::Node`]).
 /// - **Each box:** exactly two simple solutions on its boundary
-///   ([`face_roots`]).
+///   ([`face_roots`]), or it is a node's cube.
 /// - **Consecutive boxes:** they share their piece where a boundary
-///   solution of either lies in the other, which then holds it too.
+///   solution of either lies in the other, which then holds it too; a
+///   box beside a node's cube has a boundary solution in the cube.
 /// - **The carrier's ends:** the first box's piece reaches the carrier's
-///   start, the last box's its end ([`r3_reaches_end`]); `ends` holds
-///   each end's point and the axis the carrier runs most along there.
+///   start, the last box's its end ([`r3_reaches_end`]), where `ends`
+///   holds each end's point and the axis the carrier runs most along
+///   there; a node's cube holds the carrier's end, the node.
 ///
 /// # Errors
 ///
@@ -1179,7 +1198,7 @@ pub(crate) fn one_arc_r3<T: CertifiedBounds>(
     s1: &Surface<T>,
     s2: &Surface<T>,
     (boxes, slab): (&[Box3], Option<Box3>),
-    ends: [(Box3, usize); 2],
+    ends: [ChainEnd; 2],
     eps: f64,
 ) -> Result<(), Shortfall> {
     let cut = boxes
@@ -1187,8 +1206,19 @@ pub(crate) fn one_arc_r3<T: CertifiedBounds>(
         .map(|b| slab.map_or(Some(*b), |s| b.intersection(s)))
         .collect::<Option<Vec<Box3>>>()
         .ok_or(Shortfall::Undecided)?;
+    let Some(n) = cut.len().checked_sub(1) else {
+        return Err(Shortfall::Undecided);
+    };
+    let node = |k: usize| {
+        (k == 0 && matches!(ends[0], ChainEnd::Node))
+            || (k == n && matches!(ends[1], ChainEnd::Node))
+    };
     let mut roots = Vec::with_capacity(cut.len());
-    for r in &cut {
+    for (k, r) in cut.iter().enumerate() {
+        if node(k) {
+            roots.push(Vec::new());
+            continue;
+        }
         match face_roots(s1, s2, *r) {
             Some(v) if v.len() == 2 => roots.push(v),
             #[allow(clippy::cast_possible_truncation)]
@@ -1197,19 +1227,25 @@ pub(crate) fn one_arc_r3<T: CertifiedBounds>(
         }
     }
     (1..cut.len()).try_for_each(|k| {
-        let shared = roots[k - 1].iter().any(|q| q.contained_in(cut[k]))
-            || roots[k].iter().any(|q| q.contained_in(cut[k - 1]));
+        let into = |from: usize, to: usize| roots[from].iter().any(|q| q.contained_in(cut[to]));
+        let shared = match (node(k - 1), node(k)) {
+            (true, true) => false,
+            (false, true) => into(k - 1, k),
+            (true, false) => into(k, k - 1),
+            (false, false) => into(k - 1, k) || into(k, k - 1),
+        };
         if shared {
             Ok(())
         } else {
             Err(Shortfall::Unlinked)
         }
     })?;
-    let (Some(&first), Some(&last)) = (cut.first(), cut.last()) else {
-        return Err(Shortfall::Undecided);
+    let reaches = |r: Box3, end: ChainEnd| match end {
+        ChainEnd::Node => Ok(()),
+        ChainEnd::At(at, axis) => r3_reaches_end((s1, s2), r, (at, axis), eps),
     };
-    r3_reaches_end((s1, s2), first, ends[0], eps)?;
-    r3_reaches_end((s1, s2), last, ends[1], eps)
+    reaches(cut[0], ends[0])?;
+    reaches(cut[n], ends[1])
 }
 
 #[cfg(test)]
@@ -1227,8 +1263,8 @@ mod tests {
     use super::super::enclose::{Box3, ChartPhi, NurbsBoxes, UvWindow};
     use super::super::exhaust::UvRect;
     use super::{
-        Krawczyk, Shortfall, boundary_zeros, edge_runs, face_roots, krawczyk, one_arc, one_arc_r3,
-        pt,
+        ChainEnd, Krawczyk, Shortfall, boundary_zeros, edge_runs, face_roots, krawczyk, one_arc,
+        one_arc_r3, pt,
     };
     use geom_core::Bounds as _;
 
@@ -1672,7 +1708,7 @@ mod tests {
                 &cylinder,
                 &sphere,
                 (&[long, short], Some(slab)),
-                [(long, 1), (short, 1)],
+                [ChainEnd::At(long, 1), ChainEnd::At(short, 1)],
                 1e-9
             ),
             Err(Shortfall::Unlinked)
@@ -2192,7 +2228,7 @@ mod tests {
             Some(2),
             "FIXTURE: the box holds one piece"
         );
-        let at = |x: f64, y: f64| (bx((x, x), (y, y), (0.0, 0.0)), 0);
+        let at = |x: f64, y: f64| ChainEnd::At(bx((x, x), (y, y), (0.0, 0.0)), 0);
         let (entry, overrun) = (at(0.1, 0.05), at(0.9, 0.05));
         for ends in [[entry, overrun], [overrun, entry]] {
             assert_eq!(

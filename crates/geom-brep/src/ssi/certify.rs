@@ -148,7 +148,7 @@ use super::enclose::{
     graph_quantity, tube_margin, zero_free_lower_bound,
 };
 use super::exhaust::UvRect;
-use super::one_arc::{Shortfall, dominant_axis, one_arc, one_arc_r3};
+use super::one_arc::{ChainEnd, Shortfall, dominant_axis, one_arc, one_arc_r3};
 use super::refine::{RefusedResidual, RoundMargin};
 use super::section::BandVerdict;
 use super::{SsiError, SsiOperand};
@@ -228,6 +228,11 @@ pub enum SsiTube<T> {
         /// asked: on an edge certified at rest and on a search's branch
         /// nobody carries.
         narrow: Option<NarrowRung<T>>,
+        /// At each end of the carrier, start first, that is a node (C2's
+        /// node end, at a cone's apex): the half-width of the cube about
+        /// the carrier's end that the node's own reading holds, the
+        /// chain's last box ([`apex_ends`]); `None` at any other end.
+        nodes: CubeHalves,
     },
     /// The chart arm (plane × NURBS): a per-span window chain around
     /// the wall's pcurve, padded per axis in chart units. The rung is
@@ -279,12 +284,17 @@ impl<T> SsiTube<T> {
     /// The tube at another scalar, field by field.
     pub(crate) fn map<U>(self, f: impl Fn(T) -> U) -> SsiTube<U> {
         match self {
-            Self::Spatial { radius, narrow } => SsiTube::Spatial {
+            Self::Spatial {
+                radius,
+                narrow,
+                nodes,
+            } => SsiTube::Spatial {
                 radius: f(radius),
                 narrow: narrow.map(|n| NarrowRung {
                     rung: f(n.rung),
                     boxes: n.boxes,
                 }),
+                nodes,
             },
             Self::Chart {
                 rung,
@@ -1631,6 +1641,9 @@ fn is_graph(clearance: Option<Clearance>) -> bool {
 /// link is no graph.
 struct Cover<T: Real> {
     links: Vec<Link<T>>,
+    /// Each link's box as the chain proves it: its hull padded by its
+    /// own pad ([`NodeCubes::pad`]), or a node's cube.
+    padded: Vec<Box3>,
     /// The links' least [`Clearance`] ([`Clearance::least`]), a straddle
     /// where one is no graph; `None` where a link's enclosure is refused.
     clearance: Option<Clearance>,
@@ -1780,26 +1793,36 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
     /// It is a function of the carrier, the pair and the rung alone, so
     /// a reader of a certificate's rung re-derives the cover limb 3
     /// proved over ([`tube_chain`]).
-    fn at(&self, pair: (&Surface<T>, &Surface<T>), radius: f64) -> Cover<T> {
+    fn at(&self, pair: (&Surface<T>, &Surface<T>), radius: f64, nodes: CubeHalves) -> Cover<T> {
+        let cubes = self.cubes(nodes);
+        let pad = |raw: Box3| cubes.pad(raw, radius);
         let read = |link: Link<T>| {
-            let clearance = box_graph_margin(pair.0, pair.1, link.raw.pad(radius), link.e);
+            let clearance = box_graph_margin(pair.0, pair.1, link.raw.pad(pad(link.raw)), link.e);
             Read {
                 link,
                 clearance,
-                open: self.open(&link, clearance, pair, radius),
+                open: self.open(&link, clearance, pair, pad(link.raw)),
             }
         };
-        let mut links: Vec<Read<T>> = self.links.iter().map(|l| read(*l)).collect();
+        // A node end's first link is the node's cube, which is never read
+        // nor halved: the claim over it is the node's own (C2's node end).
+        let ends = cubes.ends(&self.links);
+        let Some(ordinary) = ends.and_then(|(from, to)| self.links.get(from..to)) else {
+            return Cover {
+                links: Vec::new(),
+                padded: Vec::new(),
+                clearance: None,
+                stop: None,
+            };
+        };
+        let mut links: Vec<Read<T>> = ordinary.iter().map(|l| read(*l)).collect();
         let mut work = Work::new(COVER_FLOOR.max(COVER_PER_BOX.saturating_mul(links.len())));
         let mut descent: Option<Descent<()>> = None;
         let stop = loop {
             let clearance = least_clearance(links.iter().map(|l| l.clearance));
             if clearance.is_none_or(|c| c.clear().is_some()) {
-                return Cover {
-                    links: links.into_iter().map(|l| l.link).collect(),
-                    clearance,
-                    stop: None,
-                };
+                let links = links.into_iter().map(|l| l.link).collect();
+                return cubes.close(&self.links, links, (clearance, None), radius);
             }
             let lost = links.iter().any(|l| !l.is_graph() && !l.open);
             let cost = links.iter().filter(|l| l.open).count();
@@ -1826,10 +1849,29 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
                 })
                 .collect();
         };
-        Cover {
-            clearance: least_clearance(links.iter().map(|l| l.clearance)),
-            links: links.into_iter().map(|l| l.link).collect(),
-            stop: Some(stop),
+        let clearance = least_clearance(links.iter().map(|l| l.clearance));
+        let links = links.into_iter().map(|l| l.link).collect();
+        cubes.close(&self.links, links, (clearance, Some(stop)), radius)
+    }
+
+    /// The cubes of the node ends `nodes` records, each about the
+    /// carrier's end ([`NodeCubes`]).
+    fn cubes(&self, nodes: CubeHalves) -> NodeCubes {
+        let end = |k: usize| -> Option<(Box3, f64)> {
+            let half = nodes[k]?;
+            let link = if k == 0 {
+                self.links.first()?
+            } else {
+                self.links.last()?
+            };
+            let t = if k == 0 { link.span.0 } else { link.span.1 };
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: the carrier's end, which its node's cube is about
+            let p = self.carrier.eval(T::from_f64(t));
+            Some((Box3::between(p, p), half))
+        };
+        NodeCubes {
+            at: [end(0), end(1)],
         }
     }
 
@@ -1855,6 +1897,8 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
         (s1, s2): (&Surface<T>, &Surface<T>),
         radius: f64,
     ) -> bool {
+        // `radius` is the link's own pad: the rung, narrowed toward a
+        // node end ([`NodeCubes::pad`]).
         let wider = link.raw.width().partial_cmp(&radius) == Some(core::cmp::Ordering::Greater);
         if is_graph(clearance) || !wider {
             return false;
@@ -1867,6 +1911,96 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
             .eval(T::from_f64(geom::mid_param(link.span.0, link.span.1)));
         let about = Box3::between(at, at).pad(radius);
         is_graph(box_graph_margin(s1, s2, about, link.e))
+    }
+}
+
+/// The half-width of the node cube at each end of an ℝ³ chain, start
+/// first, `None` at an end that is not a node ([`SsiTube::Spatial`]).
+pub(crate) type CubeHalves = [Option<f64>; 2];
+
+/// **The node cubes of an ℝ³ chain** (C2's node end): at each end that
+/// is a node, the carrier's end point as its scalar evaluates it, and
+/// the cube's half-width about it.
+struct NodeCubes {
+    at: [Option<(Box3, f64)>; 2],
+}
+
+impl NodeCubes {
+    /// The cube at end `k`.
+    fn cube(&self, k: usize) -> Option<Box3> {
+        self.at[k].map(|(p, half)| p.pad(half))
+    }
+
+    /// The range of the first cover's links that are not a node's: all
+    /// of them less a node end's link. `None` where a node end leaves
+    /// no link beside its cube: a chain of a node's cube alone holds no
+    /// arc the tube reads.
+    fn ends<L>(&self, links: &[L]) -> Option<(usize, usize)> {
+        let from = usize::from(self.at[0].is_some());
+        let to = links.len().checked_sub(usize::from(self.at[1].is_some()))?;
+        (from < to).then_some((from, to))
+    }
+
+    /// **A link's pad at the rung `radius`**: the rung, or less near a
+    /// node end. At most [`NODE_PAD_SHARE`] of the hull's distance from
+    /// the node ([`NODE_PAD_SHARE_NEAR`] within [`NODE_PAD_REACH`] of the
+    /// cube's half-widths), so the tube narrows box by box toward the
+    /// node, in proportion to its distance from it, as the chart chain's
+    /// does ([`chart_tube`]).
+    fn pad(&self, raw: Box3, radius: f64) -> f64 {
+        let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
+        let gap = |side: Interval, c: f64| (side.lo() - c).max(c - side.hi()).max(0.0);
+        self.at
+            .iter()
+            .flatten()
+            .map(|&(p, half)| {
+                let g = [(raw.x, p.x), (raw.y, p.y), (raw.z, p.z)].map(|(s, c)| gap(s, mid(c)));
+                let length = |v: [f64; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+                let near = length(g.map(|d| d / half)) < NODE_PAD_REACH;
+                let share = if near {
+                    NODE_PAD_SHARE_NEAR
+                } else {
+                    NODE_PAD_SHARE
+                };
+                share * length(g)
+            })
+            .fold(radius, f64::min)
+    }
+
+    /// The cover of the ordinary `links`, between the node ends' cubes
+    /// where `first` has them, each link's box padded by its pad.
+    fn close<T: Real>(
+        &self,
+        first: &[Link<T>],
+        links: Vec<Link<T>>,
+        (clearance, stop): (Option<Clearance>, Option<CoverStop>),
+        radius: f64,
+    ) -> Cover<T> {
+        let mut padded: Vec<Box3> = links
+            .iter()
+            .map(|l| l.raw.pad(self.pad(l.raw, radius)))
+            .collect();
+        let mut links = links;
+        let node = |k: usize, link: Option<&Link<T>>| {
+            Some(Link {
+                raw: self.cube(k)?,
+                ..*link?
+            })
+        };
+        if let Some(start) = node(0, first.first()) {
+            links.insert(0, start);
+            padded.insert(0, start.raw);
+        }
+        if let Some(end) = node(1, first.last()) {
+            links.push(end);
+            padded.push(end.raw);
+        }
+        Cover {
+            links,
+            padded,
+            clearance,
+            stop,
+        }
     }
 }
 
@@ -1947,15 +2081,16 @@ fn box_graph_margin<T: CertifiedBounds>(
 fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
     (s1, s2): (&Surface<T>, &Surface<T>),
-    radius: f64,
+    (radius, nodes): (f64, CubeHalves),
     (slab, ends, eps): (Option<Box3>, [Box3; 2], f64),
 ) -> Option<Rung> {
     let tube = SsiTube::Spatial {
         radius,
         narrow: None,
+        nodes,
     };
-    let cover = base.at((s1, s2), radius);
-    let padded: Vec<Box3> = cover.links.iter().map(|l| l.raw.pad(radius)).collect();
+    let cover = base.at((s1, s2), radius, nodes);
+    let padded = cover.padded;
     // The chain must actually be a chain: consecutive boxes share the
     // span endpoint the carrier passes through, so a definite separation
     // means the cover is not connected and the concatenation argument
@@ -1969,12 +2104,16 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     };
     let axis =
         |e: &Vec3<T>| dominant_axis([e.x, e.y, e.z].map(|c| geom::mid_param(c.lo(), c.hi())));
+    let end = |k: usize, at: Box3, e: &Vec3<T>| match nodes[k] {
+        Some(_) => ChainEnd::Node,
+        None => ChainEnd::At(at, axis(e)),
+    };
     let one_arc = worst.clear().map(|_| {
         one_arc_r3(
             s1,
             s2,
             (&padded, slab),
-            [(ends[0], axis(&first.e)), (ends[1], axis(&last.e))],
+            [end(0, ends[0], &first.e), end(1, ends[1], &last.e)],
             eps,
         )
     });
@@ -2634,16 +2773,29 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
 /// function of the carrier, the pair and the rung, and limb 3's probe
 /// reads this one, so a reader holding a certificate's rung holds the
 /// region it proved.
+#[cfg(test)]
 pub(crate) fn tube_chain(
     carrier: &NurbsCurve3<f64>,
     pair: (&Surface<f64>, &Surface<f64>),
     radius: f64,
 ) -> Vec<ChainBox<f64>> {
-    CoverBase::of(carrier)
-        .at(pair, radius)
+    noded_chain(carrier, pair, (radius, [None, None]))
+}
+
+/// [`tube_chain`] between the node cubes of the half-widths `nodes`
+/// ([`SsiTube::Spatial`]): each node end's box its cube, every other
+/// box padded by its own pad, narrowing toward the node.
+pub(crate) fn noded_chain(
+    carrier: &NurbsCurve3<f64>,
+    pair: (&Surface<f64>, &Surface<f64>),
+    (radius, nodes): (f64, CubeHalves),
+) -> Vec<ChainBox<f64>> {
+    let cover = CoverBase::of(carrier).at(pair, radius, nodes);
+    cover
         .links
         .into_iter()
-        .map(|l| (l.raw.pad(radius), l.e, l.span))
+        .zip(cover.padded)
+        .map(|(l, b)| (b, l.e, l.span))
         .collect()
 }
 
@@ -2656,8 +2808,9 @@ pub(crate) fn counted_chain(
     carrier: &NurbsCurve3<f64>,
     pair: (&Surface<f64>, &Surface<f64>),
     (rung, boxes): (f64, u32),
+    nodes: CubeHalves,
 ) -> Option<Vec<ChainBox<f64>>> {
-    let chain = tube_chain(carrier, pair, rung);
+    let chain = noded_chain(carrier, pair, (rung, nodes));
     (u32::try_from(chain.len()) == Ok(boxes)).then_some(chain)
 }
 
@@ -2666,12 +2819,14 @@ pub(crate) fn counted_chain(
 /// `carrier` is a graph and proved one arc, over the same slab, between
 /// the same ends and at the same ε as the tube was
 /// ([`narrowest_proving`]). `tube` is the certificate's rung and count,
-/// which is the answer where no narrower rung proves.
+/// which is the answer where no narrower rung proves, and `nodes` its
+/// node cubes, which every rung's chain ends at.
 pub(crate) fn narrow_rung(
     carrier: &NurbsCurve3<f64>,
     (s1, s2): (&Surface<f64>, &Surface<f64>),
     (slab, extent, band): (Box3, f64, Band),
     tube: (f64, u32),
+    nodes: CubeHalves,
 ) -> NarrowRung<f64> {
     let (t0, t1) = carrier.domain();
     let ends = [t0, t1].map(|t| {
@@ -2680,7 +2835,12 @@ pub(crate) fn narrow_rung(
     });
     let base = CoverBase::of(carrier);
     narrowest_proving((extent, band), tube, |radius| {
-        probe_tube_analytic(&base, (s1, s2), radius, (Some(slab), ends, band.zero()))
+        probe_tube_analytic(
+            &base,
+            (s1, s2),
+            (radius, nodes),
+            (Some(slab), ends, band.zero()),
+        )
     })
 }
 
@@ -3255,11 +3415,12 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                 });
             };
             let base = CoverBase::of(net);
+            let nodes = apex_ends(&base, (s1, s2), band);
             limb_three((widest, extent), band, |radius| {
                 Ok(probe_tube_analytic(
                     &base,
                     (s1, s2),
-                    radius,
+                    (radius, nodes),
                     (slab, ends, band.zero()),
                 ))
             })?
@@ -3340,6 +3501,81 @@ fn node_ends<T: CertifiedBounds>(
         let half = super::node::node_box(jets, form, (at, unit, domain, reach), band)?;
         let holds = |(lo, hi): (f64, f64), c: f64, h: f64| c - h < lo && hi < c + h;
         (holds(hull.u, at.0, half.0) && holds(hull.v, at.1, half.1)).then_some(half)
+    })
+}
+
+/// **Which ends of an ℝ³ chain are nodes at a cone's apex** (C2's node
+/// end), with each one's cube ([`SsiTube::Spatial`]'s `nodes`): an end is
+/// a node where it stands within [`NODE_END_SEED`] escalations of a cone
+/// operand's apex, and the cube of [`NODE_BOX_REACH`] times the end
+/// link's reach from the end, about the end, holds the apex and is the
+/// apex's: no other point of it is a tangency of the pair
+/// ([`apex_alone`], which also reads the apex a node, not a touch). The
+/// apex is the node's closed form: the cone's gradient has no value
+/// there, so no Krawczyk zero of `∇φ` can stand for it.
+///
+/// The reach is at most [`NODE_BOX_REACH`] of the ℝ³ settle reach,
+/// [`NODE_SETTLE_FLOOR`] escalations: the march's samples settle toward
+/// the node until their distance from it falls to that many times its
+/// tolerance (`super::march::NodeExit`), the ℝ³ residuals being metric,
+/// so the end span, its control hull and the link of its first cover lie
+/// within that reach, and the cube is never wider than
+/// [`NODE_BOX_REACH`]² settle reaches. A trace reads it so, and so does
+/// every reader of its tube: nothing of it is stored but the
+/// half-widths. Every other end is read as an arc's.
+///
+/// [`NODE_END_SEED`]: super::node::NODE_END_SEED
+/// [`NODE_SETTLE_FLOOR`]: super::ends::NODE_SETTLE_FLOOR
+/// [`apex_alone`]: super::enclose::apex_alone
+fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
+    base: &CoverBase<'_, T>,
+    (s1, s2): (&Surface<T>, &Surface<T>),
+    band: Band,
+) -> CubeHalves {
+    let seed = super::node::NODE_END_SEED * band.escalate();
+    let cap = NODE_BOX_REACH * super::ends::NODE_SETTLE_FLOOR * band.escalate();
+    let (Some(first), Some(last)) = (base.links.first(), base.links.last()) else {
+        return [None, None];
+    };
+    if base.links.len() < 2 {
+        return [None, None];
+    }
+    let far = |i: Interval, c: Interval| (c.hi() - i.lo()).max(i.hi() - c.lo());
+    core::array::from_fn(|k| {
+        let (link, t) = if k == 0 {
+            (first, first.span.0)
+        } else {
+            (last, last.span.1)
+        };
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+        //   the carrier's end, which its node's cube is about
+        let p = base.carrier.eval(T::from_f64(t));
+        let end = Box3::between(p, p);
+        let reach = [
+            (link.raw.x, end.x),
+            (link.raw.y, end.y),
+            (link.raw.z, end.z),
+        ]
+        .into_iter()
+        .map(|(i, c)| far(i, c))
+        .fold(0.0_f64, f64::max);
+        if !(reach > 0.0 && reach <= cap) {
+            return None;
+        }
+        let half = NODE_BOX_REACH * reach;
+        let cube = end.pad(half);
+        let noded = [(s1, s2), (s2, s1)].into_iter().any(|(cone, partner)| {
+            let Surface::Cone { frame, .. } = cone else {
+                return false;
+            };
+            let apex = frame.origin();
+            let apex = Box3::between(apex, apex);
+            let near = [(apex.x, end.x), (apex.y, end.y), (apex.z, end.z)]
+                .into_iter()
+                .all(|(a, c)| far(a, c) <= seed);
+            near && apex.contained_in(cube) && super::enclose::apex_alone(cone, partner, cube)
+        });
+        noded.then_some(half)
     })
 }
 
@@ -4815,6 +5051,7 @@ mod tests {
                 tube: SsiTube::Spatial {
                     radius,
                     narrow: None,
+                    nodes: [None, None],
                 },
                 clearance: Some(clearance),
                 boxes: 4,
@@ -5317,7 +5554,7 @@ mod tests {
             matches!(&got, Err(e) if e.tube_enclosure_undecided()),
             "an enclosure reaching into the escalation band escalates: {got:?}"
         );
-        let cover = CoverBase::of(&outer).at((&donut, &under_the_crest), narrowest);
+        let cover = CoverBase::of(&outer).at((&donut, &under_the_crest), narrowest, [None, None]);
         assert!(
             cover.links.len() == 2048 && cover.stop == Some(CoverStop::Work),
             "halved to the work bound: {} boxes, {:?}",
@@ -5329,7 +5566,14 @@ mod tests {
             2048,
             "a reader's chain is the cover the rung stopped on"
         );
-        let counted = |boxes| counted_chain(&outer, (&donut, &under_the_crest), (narrowest, boxes));
+        let counted = |boxes| {
+            counted_chain(
+                &outer,
+                (&donut, &under_the_crest),
+                (narrowest, boxes),
+                [None, None],
+            )
+        };
         assert!(
             counted(2048).is_some_and(|chain| chain.len() == 2048) && counted(2047).is_none(),
             "a reader takes a recorded rung's chain at its recorded count, or no chain"
@@ -5527,6 +5771,7 @@ mod tests {
                 tube: SsiTube::Spatial {
                     radius,
                     narrow: None,
+                    nodes: [None, None],
                 },
                 clearance: Some(if margin > 0.0 {
                     Clearance::Clear(i)

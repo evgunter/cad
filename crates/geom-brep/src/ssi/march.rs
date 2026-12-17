@@ -607,9 +607,10 @@ pub enum BranchEnd {
     /// Cut ends, on the ℝ³ lane: the trace reached the caller's slab at
     /// both ends, definitely or in the band.
     Cut,
-    /// Ends of which at least one is a node, on the 1×2 lane: the branch
-    /// runs from `from` to `to`, each a crossing of the wall's sides or
-    /// a node, entered at its box (C5's node end).
+    /// Ends of which at least one is a node, on the 1×2 lane or the ℝ³
+    /// lane: the branch runs from `from` to `to`, each a crossing of the
+    /// wall's sides, a cut at the ℝ³ lane's slab or ball, or a node,
+    /// entered at its box (C5's node end).
     Node {
         /// The tip it starts at.
         from: BranchTip,
@@ -626,6 +627,8 @@ pub enum BranchTip {
     /// A node, by its index among the nodes the reading was handed: the
     /// march ended on entering its box.
     Node(usize),
+    /// A cut at the ℝ³ lane's slab or ball, definitely or in the band.
+    Cut,
 }
 
 pub use super::boundary::BoundaryPoint;
@@ -943,14 +946,17 @@ pub(crate) enum SlabEnd {
     Closed,
     /// It reached the slab, definitely or in the band.
     Cut,
+    /// It entered the cube of the node of this index among its exit's
+    /// ([`NodeExit`]), and was carried on to the node.
+    Node(usize),
 }
 
 impl SlabEnd {
-    /// The branch end this march end is.
-    pub(crate) fn branch_end(self) -> BranchEnd {
+    /// The tip this end of an open march is: a node's, or a cut.
+    fn tip(self) -> BranchTip {
         match self {
-            Self::Closed => BranchEnd::Closed,
-            Self::Cut => BranchEnd::Cut,
+            Self::Node(k) => BranchTip::Node(k),
+            Self::Closed | Self::Cut => BranchTip::Cut,
         }
     }
 }
@@ -1122,6 +1128,184 @@ impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for BallExit {
         _ctx: &MarchContext<3>,
     ) -> Option<SlabEnd> {
         None
+    }
+}
+
+/// How many `√(ε·extent)` a node's cube reaches from the node,
+/// half-width (D9; [`NodeCube`]): a step's chord stands off its arc by
+/// about `√(ε/κ)` where the fit's rung binds it, so the arc passing
+/// through the node passes through a cube this many times wider, and
+/// the march does not step over the node onto the arc's far side.
+pub(crate) const NODE_CUBE_REACH: f64 = 16.0;
+
+/// **A node of the section an ℝ³ march ends at** (C2's node end): its
+/// point, and the half-width of the cube about it, along each axis, in
+/// metres. The march ends on entering the cube ([`NodeExit`]); no state
+/// inside it is in the domain.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct NodeCube {
+    /// The node.
+    pub(crate) point: Point3<f64>,
+    /// The cube's half-width.
+    pub(crate) half: f64,
+}
+
+impl NodeCube {
+    /// Whether `x` lies in the cube (closed).
+    fn holds(&self, x: &[f64; 3]) -> bool {
+        let p = self.point.to_array();
+        (0..3).all(|i| (x[i] - p[i]).abs() <= self.half)
+    }
+
+    /// Where the chord from `a` to `b` enters the cube (closed), if it
+    /// meets it: Liang–Barsky, as [`RectExit::entry`].
+    fn entry(&self, a: &[f64; 3], b: &[f64; 3]) -> Option<[f64; 3]> {
+        let p = self.point.to_array();
+        let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+        for k in 0..3 {
+            let (b0, b1) = (p[k] - self.half, p[k] + self.half);
+            let d = b[k] - a[k];
+            if d == 0.0 {
+                if a[k] < b0 || a[k] > b1 {
+                    return None;
+                }
+                continue;
+            }
+            let (t0, t1) = ((b0 - a[k]) / d, (b1 - a[k]) / d);
+            lo = lo.max(t0.min(t1));
+            hi = hi.min(t0.max(t1));
+        }
+        (lo <= hi).then(|| core::array::from_fn(|k| a[k] + (b[k] - a[k]) * lo))
+    }
+}
+
+/// **The ℝ³ lane's exit at the nodes of its section** (C2's node end):
+/// `inner`'s domain less each node's cube, a march ending on entering
+/// one ([`SlabEnd::Node`]). Its last states are the entry, settled onto
+/// the section, then samples settled toward the node, each about half
+/// the last one's distance from it, until that distance falls to
+/// [`NODE_SETTLE_FLOOR`](super::ends::NODE_SETTLE_FLOOR) times the
+/// march's tolerance, then the node itself: the arc is carried on to it.
+pub(crate) struct NodeExit<'a, E> {
+    /// The exit past the nodes: the slab, or a ball inside it.
+    pub(crate) inner: &'a E,
+    /// The nodes, by the index their ends name.
+    pub(crate) nodes: &'a [NodeCube],
+}
+
+impl<E> NodeExit<'_, E> {
+    /// The first node whose cube the chord from `a` to `b` meets, and
+    /// where it enters it.
+    fn entry(&self, a: &[f64; 3], b: &[f64; 3]) -> Option<(usize, [f64; 3])> {
+        self.nodes
+            .iter()
+            .enumerate()
+            .find_map(|(k, n)| n.entry(a, b).map(|at| (k, at)))
+    }
+
+    fn in_node(&self, x: &[f64; 3]) -> bool {
+        self.nodes.iter().any(|n| n.holds(x))
+    }
+
+    /// The march's last states into the cube of `node`, entered at `at`
+    /// ([`NodeExit`]).
+    fn enter<S: LocalSystem<2, 3>>(
+        &self,
+        sys: &S,
+        states: &mut Vec<[f64; 3]>,
+        node: NodeCube,
+        (inside, at): ([f64; 3], [f64; 3]),
+        ctx: &MarchContext<3>,
+    ) -> Result<(), SsiError> {
+        let x = newton_refine(sys, at, ctx.tol).ok_or_else(|| SsiError::StepRefinementFailed {
+            mode: StepperMode::Realized.name(),
+            step_meters: distance_meters(sys, &inside, &at),
+        })?;
+        super::ends::close_at(sys, states, x);
+        let centre = node.point.to_array();
+        let floor = super::ends::NODE_SETTLE_FLOOR * ctx.tol.meters();
+        let mut prev = x;
+        for _ in 0..super::ends::NODE_SETTLES {
+            let d = distance_meters(sys, &prev, &centre);
+            if d.partial_cmp(&floor) != Some(core::cmp::Ordering::Greater) {
+                break;
+            }
+            let aim = core::array::from_fn(|k| geom_core::bracket_mid((centre[k], prev[k])));
+            let Some(y) = newton_refine(sys, aim, ctx.tol) else {
+                break;
+            };
+            // A sample Newton carries off its halving, to the node or
+            // back out, is no settle of this arc's: the settling stops.
+            let dy = distance_meters(sys, &y, &centre);
+            if !(dy > 0.25 * d && dy < 0.75 * d) {
+                break;
+            }
+            states.push(y);
+            prev = y;
+        }
+        states.push(centre);
+        Ok(())
+    }
+}
+
+impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for NodeExit<'_, E> {
+    type End = SlabEnd;
+    const CLOSED: SlabEnd = SlabEnd::Closed;
+
+    /// The inner exit's seed, outside every node's cube.
+    fn seed(
+        &self,
+        sys: &S,
+        x: &[f64; 3],
+        ctx: &MarchContext<3>,
+        mode: StepperMode,
+        band: Band,
+    ) -> Result<(), SsiError> {
+        self.inner.seed(sys, x, ctx, mode, band)?;
+        if self.in_node(x) {
+            return Err(SsiError::SeedOffDomain {
+                mode: mode.name(),
+                margin: 0.0,
+            });
+        }
+        Ok(())
+    }
+
+    /// A step whose chord passes through a node's cube enters it, before
+    /// anything it reaches past the cube.
+    fn after_step(
+        &self,
+        sys: &S,
+        states: &mut Vec<[f64; 3]>,
+        inside: [f64; 3],
+        next: [f64; 3],
+        ctx: &MarchContext<3>,
+        band: Band,
+    ) -> Result<Option<SlabEnd>, SsiError> {
+        if let Some((k, at)) = self.entry(&inside, &next) {
+            self.enter(sys, states, self.nodes[k], (inside, at), ctx)?;
+            return Ok(Some(SlabEnd::Node(k)));
+        }
+        self.inner.after_step(sys, states, inside, next, ctx, band)
+    }
+
+    fn holds(&self, x: &[f64; 3], ctx: &MarchContext<3>) -> bool {
+        self.inner.holds(x, ctx) && !self.in_node(x)
+    }
+
+    /// The march halves to a node's cube, so the entry is read off a
+    /// short chord, and an arc through the node is not stepped over.
+    fn passes(&self, a: &[f64; 3], b: &[f64; 3]) -> bool {
+        self.inner.passes(a, b) || (self.entry(a, b).is_some() && !self.in_node(b))
+    }
+
+    fn unsettled(
+        &self,
+        inside: [f64; 3],
+        predicted: [f64; 3],
+        ctx: &MarchContext<3>,
+    ) -> Option<SlabEnd> {
+        self.inner.unsettled(inside, predicted, ctx)
     }
 }
 
@@ -1858,7 +2042,7 @@ pub(crate) fn march_both<S>(
     ctx: MarchContext<3>,
     mode: StepperMode,
     band: Band,
-) -> Result<Trace<3, SlabEnd>, SsiError>
+) -> Result<Trace<3, BranchEnd>, SsiError>
 where
     S: LocalSystem<2, 3> + TransversalityData<3>,
 {
@@ -1866,7 +2050,10 @@ where
 }
 
 /// [`march_both`] ending its open branches at `exit`: the caller's slab
-/// ([`SlabExit`]) or a ball inside it ([`BallExit`]).
+/// ([`SlabExit`]) or a ball inside it ([`BallExit`]), either less the
+/// cubes of the section's nodes ([`NodeExit`]). A branch with a node
+/// end runs from its backward half's end to its forward half's
+/// ([`BranchEnd::Node`]).
 ///
 /// # Errors
 ///
@@ -1878,14 +2065,20 @@ pub(crate) fn march_both_to<S, E>(
     ctx: MarchContext<3>,
     mode: StepperMode,
     band: Band,
-) -> Result<Trace<3, SlabEnd>, SsiError>
+) -> Result<Trace<3, BranchEnd>, SsiError>
 where
     S: LocalSystem<2, 3> + TransversalityData<3>,
     E: Exit<2, 3, S, End = SlabEnd>,
 {
     let fwd = march(sys, exit, seed, ctx, mode, 1.0, band)?;
     if fwd.end == SlabEnd::Closed {
-        return Ok(fwd);
+        return Ok(Trace {
+            states: fwd.states,
+            end: BranchEnd::Closed,
+            steps: fwd.steps,
+            longest_step: fwd.longest_step,
+            held: fwd.held,
+        });
     }
     let bwd = march(sys, exit, seed, ctx.rest(&fwd), mode, -1.0, band)?;
     let mut states = bwd.states;
@@ -1900,9 +2093,13 @@ where
             step: longest_step,
         });
     }
+    let end = match (bwd.end.tip(), fwd.end.tip()) {
+        (BranchTip::Cut, BranchTip::Cut) => BranchEnd::Cut,
+        (from, to) => BranchEnd::Node { from, to },
+    };
     Ok(Trace {
         states,
-        end: SlabEnd::Cut,
+        end,
         steps: fwd.steps + bwd.steps,
         longest_step,
         held: fwd.held.plus(bwd.held),

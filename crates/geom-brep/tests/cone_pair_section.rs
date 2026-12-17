@@ -1451,26 +1451,94 @@ fn the_degenerate_poses_refuse_typed() {
     ));
 }
 
-/// **A node's arcs are classified and not carried**, by name, and a
-/// section with no lane refuses the lane: the apex node of the wall
-/// through the apex, and of the sphere through it. A carry that marches
-/// toward the apex, or names another cause: red.
+/// **A node's arcs are carried to the apex** (C2's node end, C5): the
+/// apex node of the wall through the apex, and of the sphere through it.
+/// Each listed arc is carried one to one, its carrier on both surfaces,
+/// its span ending at the apex at each of its node ends, each end
+/// leaving the apex along the ray the section lists it at, read either
+/// way along the carrier, and its tube's box at each node end the apex's
+/// cube, holding the apex. A march that steps over the apex onto the
+/// arc's far side, a fit or a tube that stops short of the node, or an
+/// end that names another ray: red. A section with no lane refuses the
+/// lane.
 #[test]
-fn a_nodes_arcs_refuse_the_carry_by_name() {
+fn a_nodes_arcs_are_carried_to_the_apex() {
     let wall = cylinder(p(0.5, 0.0, 0.0), Vec3::unit_y(), 0.5);
     let through = sphere(p(0.5, 0.0, 0.0), 0.5);
-    for partner in [&wall, &through] {
+    for (what, partner) in [("the wall", &wall), ("the sphere", &through)] {
         let section = built(&unit_cone(), partner, region());
         assert!(
-            general(&section) && !section.nodes().is_empty(),
-            "the arcs are classified the general rung's, ending at the node"
+            general(&section) && section.nodes().len() == 1,
+            "FIXTURE: {what}'s section has the apex's node alone"
         );
-        assert!(matches!(
-            section.carry(Some(SsiLane::marched()), band()),
-            Err(CarryError::Refused(CarryRefusal::Unminted(
-                NoCarrier::ConeNode
-            )))
-        ));
+        let apex = section.nodes()[0].point;
+        assert!(
+            apex.to_array() == [0.0; 3],
+            "FIXTURE: {what}'s node is the apex"
+        );
+        let carried = section
+            .carry(Some(SsiLane::marched()), band())
+            .unwrap_or_else(|e| panic!("{what}: the carry refused: {e:?}"));
+        let listed = section.counted().unwrap();
+        assert_eq!(
+            carried.components().len(),
+            listed.len(),
+            "{what}: one to one"
+        );
+        let mut ends = 0;
+        for (c, l) in carried.components().iter().zip(listed) {
+            let (ComponentShape::Open { ends: got }, ComponentShape::Open { ends: want }) =
+                (c.shape, l.shape)
+            else {
+                panic!(
+                    "{what}: a node's arc is open: {:?} for {:?}",
+                    c.shape, l.shape
+                );
+            };
+            let (g, w) = (got.nodes.both(), want.nodes.both());
+            assert!(
+                g == w || g == [w[1], w[0]],
+                "{what}: the carried arc ends at {g:?}, the listed one at {w:?}"
+            );
+            let (t0, t1) = c.span;
+            for k in 0..=64 {
+                let x = c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
+                for s in [&unit_cone(), partner] {
+                    let r = geom_brep::implicit_residual(s, x);
+                    assert!(r.abs() <= 1e-7, "{what}: {x:?} stands {r:e} off {s:?}");
+                }
+            }
+            for (k, (end, t)) in g.into_iter().zip([t0, t1]).enumerate() {
+                let Some(end) = end else { continue };
+                ends += 1;
+                let at = c.carrier.eval(t);
+                assert!(
+                    (at - apex).norm() <= 1e-9,
+                    "{what}: the carrier's end {k} stands {:e} from the apex",
+                    (at - apex).norm()
+                );
+                let sense = if k == 0 { 1.0 } else { -1.0 };
+                let tangent = c.carrier.ders1(t).1 * sense;
+                let ray = section.nodes()[end.node].ray(end.line, end.sense);
+                assert!(
+                    tangent.dot(ray) / tangent.norm() > 0.99,
+                    "{what}: end {k} leaves the apex along {tangent:?}, not its ray {ray:?}"
+                );
+                let Some(ssi::SsiCertificate {
+                    tube: ssi::SsiTube::Spatial { nodes, .. },
+                    ..
+                }) = &c.certificate
+                else {
+                    panic!("{what}: a marched arc's spatial tube");
+                };
+                let half = nodes[k].unwrap_or_else(|| panic!("{what}: end {k} is a node end"));
+                assert!(
+                    (at - apex).to_array().iter().all(|d| d.abs() < half),
+                    "{what}: the cube of half-width {half:e} about end {k} holds the apex"
+                );
+            }
+        }
+        assert!(ends >= 2, "{what}: the arcs end at the apex ({ends} ends)");
     }
     let bite = cylinder(p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
     assert!(matches!(

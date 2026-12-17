@@ -2547,13 +2547,13 @@ impl FittedR3 {
 /// pass consumes. A branch with no spatial tube banks nothing, which
 /// only makes the accounting harder.
 pub(crate) fn branch_tubes(branch: &SsiBranch, pair: (&Surface<f64>, &Surface<f64>)) -> Vec<Box3> {
-    let (Some(Ok(c)), SsiTube::Spatial { radius, .. }) = (
+    let (Some(Ok(c)), SsiTube::Spatial { radius, nodes, .. }) = (
         branch.carrier.clamped_net(branch.params),
         branch.certificate.tube,
     ) else {
         return Vec::new();
     };
-    certify::counted_chain(&c, pair, (radius, branch.certificate.tube_boxes))
+    certify::counted_chain(&c, pair, (radius, branch.certificate.tube_boxes), nodes)
         .map(|chain| chain.into_iter().map(|(b, _, _)| b).collect())
         .unwrap_or_default()
 }
@@ -3761,10 +3761,14 @@ pub fn cone_ruled_ssi(
 /// ([`crate::pair_section::ConeRuledPose::region`]) for a cylinder or cone partner, and
 /// closes inside a sphere's own ball. No seeding or accounting sweep runs:
 /// the pose counted the section, and the carry matches these branches one
-/// to one to the count's cut ends and witnesses. The section value
-/// marches only a transverse pose clear of the apex (`tangency` the
-/// section's, a node arc or a touch classified and never carried), so
-/// anything else here is the caller's defect.
+/// to one to the count's cut ends and witnesses. Where the apex is a node
+/// of the section ([`ConeStance::Node`](crate::pair_section::ConeStance)),
+/// each branch through it ends at the apex's cube ([`march::NodeExit`],
+/// the node of index 0, as the section lists it): the apex is the node's
+/// closed form, where the cone's gradient has no value and no Krawczyk
+/// zero of `∇φ` could stand. The section value marches only a transverse
+/// pose (`tangency` the section's, a touch classified and never
+/// carried), so anything else here is the caller's defect.
 ///
 /// In a debug build the count is re-derived by the ruling angle's
 /// coverage ([`coverage`](crate::pair_section::ruling::coverage)).
@@ -3772,7 +3776,7 @@ pub fn cone_ruled_ssi(
 /// # Errors
 ///
 /// [`march_seeds`]'s; [`SsiError::WrongLane`] for a tangent pose or one
-/// whose apex lies on the partner.
+/// whose apex touches the partner.
 pub(crate) fn march_cone_ruled(
     pose: &crate::pair_section::ConeRuledPose<f64>,
     tangency: Option<crate::ZeroVerdict>,
@@ -3782,21 +3786,39 @@ pub(crate) fn march_cone_ruled(
 ) -> Result<Vec<SsiBranch>, SsiError> {
     let (a, b) = pose.operands();
     checked([("first operand", a), ("second operand", b)], domain)?;
-    if tangency.is_some() || !matches!(pose.stance(), crate::pair_section::ConeStance::Sheets) {
-        return Err(SsiError::WrongLane {
-            expected: "a transverse cone pair clear of the apex, whose tangent and apex poses \
-                       are never marched",
-        });
+    let wrong = SsiError::WrongLane {
+        expected: "a transverse cone pair, whose tangent and touching poses are never marched",
+    };
+    let noded = match pose.stance() {
+        crate::pair_section::ConeStance::Sheets => false,
+        crate::pair_section::ConeStance::Node { .. } => true,
+        crate::pair_section::ConeStance::Touch { .. } => return Err(wrong),
+    };
+    if tangency.is_some() {
+        return Err(wrong);
     }
     let tol = MarchTol::from_band(band, quadric_readout(a, b, domain.slab()))?;
     let ruled = match pose.ruled_side() {
         crate::PairSide::First => (a, b),
         crate::PairSide::Second => (b, a),
     };
+    let apex = match ruled.0 {
+        Surface::Cone { frame, .. } if noded => Some(march::NodeCube {
+            point: frame.origin(),
+            half: march::NODE_CUBE_REACH * (tol.meters() * domain.extent).sqrt(),
+        }),
+        _ if noded => return Err(wrong),
+        _ => None,
+    };
+    let nodes: Vec<march::NodeCube> = apex.into_iter().collect();
     let (branches, tubes, ball) = match pose.sphere() {
         Some(sphere) => {
             let ball = crate::pair_section::side_ball(sphere);
-            let (br, tu) = march_seeds(a, b, seeds, &march::SlabExit, domain, tol, band)?;
+            let exit = march::NodeExit {
+                inner: &march::SlabExit,
+                nodes: &nodes,
+            };
+            let (br, tu) = march_seeds(a, b, seeds, &exit, domain, tol, band)?;
             (br, tu, ball)
         }
         None => {
@@ -3804,6 +3826,10 @@ pub(crate) fn march_cone_ruled(
             let exit = march::BallExit {
                 center: ball.center(),
                 radius: ball.radius(),
+            };
+            let exit = march::NodeExit {
+                inner: &exit,
+                nodes: &nodes,
             };
             let (br, tu) = march_seeds(a, b, seeds, &exit, domain, tol, band)?;
             (br, tu, ball)
@@ -4064,7 +4090,7 @@ fn seam_tol(tol: MarchTol, band: Band) -> Result<f64, SsiError> {
 /// refuses it ([`refine::refine_by_certificate`]).
 fn finish_r3(
     sys: &ImplicitPairR3<'_>,
-    trace: &Trace<3, march::SlabEnd>,
+    trace: &Trace<3, BranchEnd>,
     a: &Surface<f64>,
     b: &Surface<f64>,
     domain: &SsiDomain,
@@ -4073,7 +4099,7 @@ fn finish_r3(
 ) -> Result<SsiBranch, SsiError> {
     use system::LocalSystem as _;
     let march_tol = seam_tol(ctx.tol, band)?;
-    let closed = trace.end == march::SlabEnd::Closed;
+    let closed = trace.end == BranchEnd::Closed;
     let (carrier, cert) =
         refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
@@ -4096,7 +4122,7 @@ fn finish_r3(
     Ok(SsiBranch {
         carrier,
         params,
-        end: trace.end.branch_end(),
+        end: trace.end,
         certificate: cert,
         witness,
         pcurve_a: None,
@@ -4418,7 +4444,7 @@ pub fn idealized_trace_r3(
     };
     let trace = march_both(&sys, seed.to_array(), ctx, StepperMode::Idealized, band)?;
     let pts = trace_points::<2, 3, _, _>(&sys, &trace);
-    Ok((pts, trace.end.branch_end()))
+    Ok((pts, trace.end))
 }
 
 #[cfg(test)]

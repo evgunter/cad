@@ -568,6 +568,49 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
     }
 }
 
+/// **The cone's apex is the only point of `cube` where the cone and
+/// `partner` meet tangentially** (C2's node end at a cone's apex): `true`
+/// where it is proved, `false` wherever it is not.
+///
+/// The double cone is `Q(q) = cos²α·|w|² − sin²α·h² = 0` of
+/// `q = p − apex`, with `h = â·q` and `w = q − âh` read off the stored
+/// axis `â` as every cone enclosure here reads it ([`ConeParts`]), so
+/// `Q = qᵀMq` with `M = cos²α·I − k·ââᵀ`, `k = cos²α·(2 − |â|²) + sin²α`
+/// (`k = 1` for a unit axis), and `∇Q = 2Mq` vanishes at the apex alone
+/// where `M` is invertible: its eigenvalues are `cos²α` across `â` and
+/// `d = cos²α − k|â|²` along it (`−sin²α` for a unit axis). At a point
+/// `q ≠ 0` of both surfaces where they are tangent, `Mq = λg` with `g`
+/// the partner's gradient there and `λ ≠ 0`, so `q = λM⁻¹g`, and
+/// `Q = λ²·gᵀM⁻¹g = 0`. By Sherman–Morrison
+/// `cos²α·d·gᵀM⁻¹g = d|g|² + k(â·g)²`, so where
+/// `t = k(â·g)² + d|g|²` is negative over the partner's gradient
+/// enclosure on the cube, with `cos²α > 0` and `d < 0`, no point of the
+/// cube but the apex is a tangency, and none is a singular point of
+/// either surface (`g = 0` makes `t` zero). At the apex itself `t < 0`
+/// is the cone's form indefinite on the partner's tangent plane: the
+/// apex is a node, not a touch.
+pub(crate) fn apex_alone<T: CertifiedBounds>(
+    cone: &Surface<T>,
+    partner: &Surface<T>,
+    cube: Box3,
+) -> bool {
+    let Surface::Cone {
+        frame, half_angle, ..
+    } = *cone
+    else {
+        return false;
+    };
+    let (sin, cos) = cone_angle(half_angle.get());
+    let axis = constv(frame.axis());
+    let a2 = norm_sq(&axis);
+    let c2 = cos.sqr();
+    let k = c2 * (Interval::point(2.0) - a2) + sin.sqr();
+    let d = c2 - k * a2;
+    let g = implicit_gradient_enclosure(partner, cube);
+    let t = k * dot(&axis, &g).sqr() + d * norm_sq(&g);
+    [c2, d, t].iter().all(|i| i.is_certified()) && c2.lo() > 0.0 && d.hi() < 0.0 && t.hi() < 0.0
+}
+
 /// A cone's `(sin α, cos α)` in certification arithmetic: the stored
 /// angle crossed first, then taken on the interval lane
 /// ([`crate::implicit::cone_sin_cos`]), so each brackets the stored
