@@ -31,7 +31,7 @@ use crate::common::{
     anchor_fit_at, anchor_fit_entries, arc_arc, close, grid_a, line_arc_grid, past_the_corner,
     past_the_corner_pin,
 };
-use geom_core::k_stats;
+use geom_core::scope;
 use profile::{FilletLeg, PathError, ProfileLoop};
 
 /// The corner's anchor fit is satisfied at this radius: the loop builds,
@@ -150,7 +150,7 @@ fn a_bit_equal_leg_margin_tie_names_the_incoming_leg() {
 /// later reports, and nothing escalates.
 #[test]
 fn every_candidate_is_classified_four_times_off_the_lattice() {
-    let ((), rec) = k_stats::detached(|| {
+    let ((), rec) = scope::detached(|| {
         let _ = arc_arc(OFF_LATTICE_PICK_CHANGES, OFF_LATTICE_PICK_CHANGES_R);
     });
     let r = rec.recorded();

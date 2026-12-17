@@ -9275,7 +9275,7 @@ const CONSISTENCY: [&str; 4] = [
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
 fn consistency_asked(run: impl FnOnce()) -> Vec<&'static str> {
-    let bracket = pncad::geom_core::k_stats::Bracket::open();
+    let bracket = pncad::geom_core::scope::Bracket::open();
     run();
     let recorded = bracket.finish();
     recorded

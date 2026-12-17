@@ -202,22 +202,22 @@ fn locus_of<T: Decide>(
     // (`crate::extent`'s module docs).
     let reach = &Reach::Ball(reach);
     let ((pending, read), log) =
-        geom_core::k_stats::detached(|| closed_form_locus(a, b, reach, band));
+        geom_core::scope::detached(|| closed_form_locus(a, b, reach, band));
     match (read, pending) {
         (Err(TangentLocusError::Escalated(diag)), Some(pending)) if extents.is_some() => {
             // The section is read only behind an escalation. Its own
             // readings decide the answer only through a face decided
             // clear, which is a verdict, so their escalations are never
             // what the outcome rests on.
-            let (clear, clear_log) = geom_core::k_stats::detached(|| {
+            let (clear, clear_log) = geom_core::scope::detached(|| {
                 extents
                     .zip(pending.section(reach, band))
                     .and_then(|(extents, section)| section.faces_clear(extents, band))
             });
-            geom_core::k_stats::splice_superseded(clear_log);
+            geom_core::scope::splice_superseded(clear_log);
             match clear {
                 Some(decided) => {
-                    geom_core::k_stats::splice_superseded(log);
+                    geom_core::scope::splice_superseded(log);
                     Err(TangentLocusError::NotTangent {
                         apart: true,
                         predicate: FACE_CLEAR,
@@ -225,13 +225,13 @@ fn locus_of<T: Decide>(
                     })
                 }
                 None => {
-                    geom_core::k_stats::splice(log);
+                    geom_core::scope::splice(log);
                     Err(TangentLocusError::Escalated(diag))
                 }
             }
         }
         (read, _) => {
-            geom_core::k_stats::splice(log);
+            geom_core::scope::splice(log);
             read
         }
     }
@@ -369,7 +369,7 @@ pub fn carriers_crossed<T: Decide>(
     let reach = &Reach::Ball(reach);
     // The lane's own readings, re-read here for what they decided: their
     // log stands with the reading that consumed it.
-    let ((pending, _), _) = geom_core::k_stats::detached(|| closed_form_locus(a, b, reach, band));
+    let ((pending, _), _) = geom_core::scope::detached(|| closed_form_locus(a, b, reach, band));
     let nonzero = |d: Result<Decided, Indeterminate>| d.ok().filter(|d| d.sign != Sign::Zero);
     match pending? {
         Pending::PlaneCylinder { frame, .. } => {
@@ -390,10 +390,10 @@ fn plane_cylinder_locus<T: Decide>(
     band: Band,
 ) -> Result<TangentLocus<T>, TangentLocusError> {
     let gap = "pc_parallel_gap";
-    let (parallel, axis_log) = geom_core::k_stats::detached(|| ruled_parallel(frame, band));
+    let (parallel, axis_log) = geom_core::scope::detached(|| ruled_parallel(frame, band));
     let parallel = match parallel {
         Ok(parallel) => {
-            geom_core::k_stats::splice(axis_log);
+            geom_core::scope::splice(axis_log);
             parallel
         }
         Err(diag) => {
@@ -444,17 +444,17 @@ fn cylinders_locus<T: Decide>(
     // Each tangency below is one only with the axes parallel, so its
     // margin stands for both.
     let (parallel, axis_log) =
-        geom_core::k_stats::detached(|| cylinder_axes_parallel_reported(reach, line1, line2, band));
+        geom_core::scope::detached(|| cylinder_axes_parallel_reported(reach, line1, line2, band));
     let parallel = match parallel {
         Ok(Decided {
             sign: Sign::Zero,
             margin,
         }) => {
-            geom_core::k_stats::splice(axis_log);
+            geom_core::scope::splice(axis_log);
             margin
         }
         Ok(Decided { .. }) => {
-            geom_core::k_stats::splice(axis_log);
+            geom_core::scope::splice(axis_log);
             return Err(TangentLocusError::Unsupported {
                 what: "cylinder×cylinder tangency is closed-form only for PARALLEL \
                        axes (the generator line); skew/crossing axes are outside \
@@ -730,14 +730,14 @@ const ACROSS: &str = "tangent_locus_across";
 /// gap reading it rests on nothing is dropped.
 fn definite_over_in_band(
     diag: Indeterminate,
-    axis_log: geom_core::k_stats::Detached,
+    axis_log: geom_core::scope::Detached,
     refute: impl FnOnce() -> Option<(bool, &'static str, Decided)>,
 ) -> TangentLocusError {
-    let (refuted, gap_log) = geom_core::k_stats::detached(refute);
+    let (refuted, gap_log) = geom_core::scope::detached(refute);
     match refuted {
         Some((apart, predicate, decided)) => {
-            geom_core::k_stats::splice_superseded(axis_log);
-            geom_core::k_stats::splice(gap_log);
+            geom_core::scope::splice_superseded(axis_log);
+            geom_core::scope::splice(gap_log);
             TangentLocusError::NotTangent {
                 apart,
                 predicate,
@@ -745,7 +745,7 @@ fn definite_over_in_band(
             }
         }
         None => {
-            geom_core::k_stats::splice(axis_log);
+            geom_core::scope::splice(axis_log);
             drop(gap_log);
             TangentLocusError::Escalated(diag)
         }
@@ -1359,7 +1359,7 @@ mod tests {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_z()),
             radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let out = tangent_locus(
             &along(Point3::origin(), 1.0),
             &along(Point3::new(0.0, 3.0 * band.zero(), 0.0), 0.5),
@@ -1384,7 +1384,7 @@ mod tests {
                 (-hi, -lo)
             }
         };
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let out = tangent_locus_of_faces(&plane, &lifted, reach, band, |d| {
             [Some(flip(d, (1e-6, 0.5))), Some(flip(d, (0.5, 1.0)))]
         });

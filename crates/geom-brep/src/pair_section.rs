@@ -3923,9 +3923,8 @@ impl<T: Decide> CarriedComponent<T> {
         use geom::carrier_speed::{curvature_hi_over, speed_range};
         let (t, reach) = self.polished(p, witness, band)?;
         use geom_core::SizedPass;
-        use geom_core::k_stats::{
-            decide_reported, detached, gate_rejection, splice, splice_superseded,
-        };
+        use geom_core::k_stats::{decide_reported, gate_rejection};
+        use geom_core::scope::{detached, splice, splice_superseded};
         let (at, d1) = self.carrier.ders1(t);
         let off = p - at;
         let along = d1.dot(off) / d1.norm();

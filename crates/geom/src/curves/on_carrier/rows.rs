@@ -299,7 +299,7 @@ fn boxed(p: Point3<f64>, r: f64) -> Point3<geom_core::Interval> {
 /// - ±1e-11: `On` at the near branch, `t ≈ 0.08`.
 #[test]
 fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
-    use geom_core::{Bounds, Interval, Real, k_stats::detached};
+    use geom_core::{Bounds, Interval, Real, scope::detached};
     let (c, p) = hairpin(0.2);
     let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
     let seed = Interval::from_f64(0.92);
@@ -993,11 +993,11 @@ fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
 /// then holds zero and goes unlogged at the box lane).
 #[test]
 fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar() {
-    use geom_core::{Bounds, Interval, Real, k_stats::detached};
+    use geom_core::{Bounds, Interval, Real, scope::detached};
     let c = circle();
     let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
     let centre = Point3::new(0.0, 0.0, 1.0);
-    let logged = |rec: &geom_core::k_stats::Detached| -> Vec<_> {
+    let logged = |rec: &geom_core::scope::Detached| -> Vec<_> {
         rec.recorded()
             .verdicts
             .iter()

@@ -38,7 +38,7 @@
 //! against itself in three): the bound question DECIDES each
 //! pair at a funnel site; the minimum question takes minima of
 //! enclosure endpoints. Both drop the cells decided outside their faces.
-//! Each entry point takes its readings in [`k_stats::unlogged`]'s scope
+//! Each entry point takes its readings in [`scope::unlogged`]'s scope
 //! itself (audit row F41): a cell reading answers the question, never a
 //! caller's log, so a caller keeps no scope of its own.
 //!
@@ -184,7 +184,8 @@ use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
 use geom_brep::{Channel, ChartAxis, Pcurve};
 use geom_core::interval::Interval;
-use geom_core::k_stats::{self, decide};
+use geom_core::k_stats::decide;
+use geom_core::scope;
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
 };
@@ -282,7 +283,7 @@ pub const GATE_MAX_CELL_PAIRS: usize = 65_536;
 /// ordinary but whose count grows without levelling off ends here, typed,
 /// rather than at a cell or pair count it reaches only slowly.
 ///
-/// The count is the walk's frame's ([`geom_core::k_stats::decisions`]):
+/// The count is the walk's frame's ([`geom_core::scope::decisions`]):
 /// every decision under it, whatever the frame keeps, so there is one
 /// meter and the walk reads it.
 ///
@@ -1940,7 +1941,7 @@ fn admitted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 }
 
 /// The clearance walk's query.
-const CLEARANCE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const CLEARANCE_PAIRS: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "clearance_face_pairs",
     "the face pairs of two scopes whose boxes come within reach",
 );
@@ -2019,7 +2020,7 @@ impl Sweep {
     ///
     /// **Its readings are its report's, not the caller's log** (audit
     /// row F41): every decision the walk and `verify` take runs in
-    /// [`k_stats::unlogged`]'s scope, so no caller has to keep one.
+    /// [`scope::unlogged`]'s scope, so no caller has to keep one.
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
     // (its own ledger paragraph in real.rs); no bracket of T is branched on
     pub fn run<T, W, F>(
@@ -2039,7 +2040,7 @@ impl Sweep {
             !same_body || wa.of.iter().chain(&wb.of).all(|w| w.placed.is_none()),
             "two sides of one body are read through no motion"
         );
-        k_stats::unlogged("F41", move || {
+        scope::unlogged("F41", move || {
             let asks = |x: FaceKey, y: FaceKey| wa.asks(x, y) && wb.asks(x, y);
             let (wa, wb) = (&wa.of[..], &wb.of[..]);
             let injective = same_body && matches!(self.bound, ClearanceBound::StrictlyPositive);
@@ -2320,7 +2321,7 @@ struct Walk {
     /// The next level.
     next: Vec<Task>,
     /// The question's frame's decision count the bound is read from
-    /// ([`geom_core::k_stats::decisions`]). The frame is the question's
+    /// ([`geom_core::scope::decisions`]). The frame is the question's
     /// own, opened where the question starts ([`Sweep::run`] and
     /// [`min_separation`] each open one around their whole body), so its
     /// count from zero is the question's: the roots' seeding and the
@@ -2332,7 +2333,7 @@ impl Walk {
     /// Whether the question has counted more decisions than its work
     /// bound ([`Budgets::max_decisions`]), read on its frame.
     fn spent_past_bound(&self) -> bool {
-        k_stats::decisions().saturating_sub(self.decisions_at_start) > self.budgets.max_decisions
+        scope::decisions().saturating_sub(self.decisions_at_start) > self.budgets.max_decisions
     }
 
     /// **Split one cell pair into the `N` children `cut` yields, or
@@ -3773,7 +3774,7 @@ impl MinSeparation {
     /// How many region readings the bracket rests on: cells decided
     /// `Inside` or `Outside`, and centre stations a point door placed.
     /// They chose which pairs fed the bracket, and are a receipt line
-    /// rather than a census row ([`k_stats::unlogged`]).
+    /// rather than a census row ([`scope::unlogged`]).
     pub fn decided(&self) -> usize {
         self.decided
     }
@@ -3903,7 +3904,7 @@ impl MinSeparation {
 /// station the door does not place stays out of the upper. They choose
 /// which pairs feed the bracket and decide nothing a census must see,
 /// and [`MinSeparation::decided`] counts them. Like [`Sweep::run`]'s,
-/// every reading runs in [`k_stats::unlogged`]'s scope (audit row F41).
+/// every reading runs in [`scope::unlogged`]'s scope (audit row F41).
 ///
 /// # Cost
 ///
@@ -3933,7 +3934,7 @@ pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
     band: Band,
     budgets: Budgets,
 ) -> Result<MinSeparation, MinSeparationRefusal> {
-    k_stats::unlogged("F41", || {
+    scope::unlogged("F41", || {
         for (side, which) in [(a, Which::First), (b, Which::Second)] {
             if side.faces.is_empty() {
                 return Err(MinSeparationRefusal::EmptyScope { side: which });
@@ -8264,7 +8265,7 @@ pub fn embedded_asking<
         body: of.body(),
         faces,
     };
-    let windows = match k_stats::unlogged("F41", || lane.windows_tied(&side, of)) {
+    let windows = match scope::unlogged("F41", || lane.windows_tied(&side, of)) {
         Ok(windows) => {
             let windows = match only {
                 Some(pairs) => windows.asking(pairs),

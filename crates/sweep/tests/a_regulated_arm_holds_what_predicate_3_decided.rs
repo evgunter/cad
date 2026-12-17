@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Band, Point3, Size, Tol, UnitVec3, Vec3};
 use sweep::blend::BlendKind;
 use sweep::blend::Convexity;

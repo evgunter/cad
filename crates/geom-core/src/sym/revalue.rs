@@ -50,10 +50,10 @@ pub struct Decision {
     /// value channel, or no sign at all.
     pub proven: bool,
     /// What the decision did where it was taken
-    /// ([`crate::k_stats::Role`]): a check can only make the build
+    /// ([`crate::scope::Role`]): a check can only make the build
     /// refuse, so a reader of this record may align the checks apart
     /// from the choices that steered the build.
-    pub role: crate::k_stats::Role,
+    pub role: crate::scope::Role,
 }
 
 thread_local! {
@@ -112,7 +112,7 @@ pub(super) fn note<T: Real>(node: SymId, value: T) -> Option<usize> {
                 value: format!("{value:?}").parse::<f64>().ok(),
                 sign: None,
                 proven: false,
-                role: crate::k_stats::current_role(),
+                role: crate::scope::current_role(),
             });
             v.len() - 1
         })

@@ -38,8 +38,8 @@ use bvh::{Bvh, RayCandidate};
 use test_utils::fuzz;
 
 /// The query site every call in this file marks under.
-const SITE: geom_core::k_stats::QuerySite =
-    geom_core::k_stats::QuerySite::new("bvh_test", "the test's query");
+const SITE: geom_core::scope::QuerySite =
+    geom_core::scope::QuerySite::new("bvh_test", "the test's query");
 
 /// A non-negative rational `num/den` with `den > 0`, plus `+∞`.
 #[derive(Clone, Copy, Debug)]

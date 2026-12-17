@@ -357,7 +357,7 @@ fn the_two_traversals_encode_opposite_material_sides() {
 
 /// The `(predicate, sign)` multiset one `curved_face` call records.
 fn verdict_multiset(edges: &[LoopEdge<f64>]) -> Vec<(String, usize)> {
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     let _ = curved_face(&cone(), edges, true, band());
     let log = bracket.finish();
     let mut got: Vec<(String, usize)> = Vec::new();
@@ -757,7 +757,7 @@ fn a_boundary_that_does_not_close_refuses_at_every_door() {
 #[test]
 fn the_cone_gate_reads_one_side_at_every_anchor() {
     let verdicts = |edges: &[LoopEdge<f64>]| {
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let side = boundary_material_sign(&cone(), edges, band());
         let mut got: Vec<String> = bracket
             .finish()

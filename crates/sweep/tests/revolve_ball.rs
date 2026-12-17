@@ -41,7 +41,7 @@ fn half_disc() -> ProfileLoop<f64> {
 #[test]
 fn a_revolved_sphere_mints_its_radius_under_the_conventions_row() {
     let vp = validated(vec![half_disc()]);
-    let log = geom_core::k_stats::Bracket::open();
+    let log = geom_core::scope::Bracket::open();
     let t = revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap();
     let recorded = log.finish();
     assert!(

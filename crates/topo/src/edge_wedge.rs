@@ -128,7 +128,7 @@ fn verdict_of<T: Decide>(
     read: &EdgeRead<'_, T>,
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
-    side: geom_core::k_stats::Role,
+    side: geom_core::scope::Role,
 ) -> geom_brep::WedgeVerdict {
     one_surface_seam(body, read.sides)
         .unwrap_or_else(|| geom_brep::edge_wedge_over_as(&read.walk, reach, band, side))
@@ -153,7 +153,7 @@ pub fn edge_wedge<T: crate::props::AtRestPolicy>(
         &read,
         reach,
         band,
-        geom_core::k_stats::Role::Choice,
+        geom_core::scope::Role::Choice,
     ))
 }
 
@@ -171,7 +171,7 @@ pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
         &read,
         reach,
         band,
-        geom_core::k_stats::Role::Choice,
+        geom_core::scope::Role::Choice,
     ))
 }
 
@@ -209,7 +209,7 @@ pub(crate) fn edge_wedge_read<T: crate::props::AtRestPolicy>(
         &read,
         reach_read.bounds(),
         band,
-        geom_core::k_stats::Role::Check,
+        geom_core::scope::Role::Check,
     );
     let pair = geom_brep::SurfacePair::new(read.sides.plus.surface, read.sides.minus.surface);
     let class = geom_brep::WedgeClass::from(verdict);

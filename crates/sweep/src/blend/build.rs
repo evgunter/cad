@@ -174,7 +174,7 @@ where
 /// **A blend door's one run, and a size it builds where that is refused**:
 /// `run` at the size asked, and where it is refused, the sizes
 /// [`bound_that_holds`] tries. Each try runs as a trial
-/// (`k_stats::trial`): its verdicts, escalations, marks and its whole
+/// (`scope::trial`): its verdicts, escalations, marks and its whole
 /// symbolic record are dropped, since the node's record is what its own
 /// size took (NAMING-DESIGN N5), and a try decides a size nobody asked
 /// for, which the refusal speaks for only through the number it states.
@@ -186,7 +186,7 @@ fn shown_at_the_door<T: geom_core::Real, R>(
     run(size)
         .map_err(|error| {
             bound_that_holds(error, |metres| {
-                geom_core::k_stats::trial(&[TRIAL, metres.to_bits()], || {
+                geom_core::scope::trial(&[TRIAL, metres.to_bits()], || {
                     // from_f64: owed(the-blend-doors-bound-retry-enters-its-size-at-f64) — the
                     // size tried is the f64 bound a refusal states, built back at T
                     run(T::from_f64(metres)).map(drop)

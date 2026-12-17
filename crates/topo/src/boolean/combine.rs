@@ -1193,12 +1193,12 @@ mod placed_rows {
         let (source, motion) = placed_source(tol);
         let finished = crate::finish(crate::Built::of(source.clone()), tol).unwrap();
         let mut today = cube(tol);
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         let moved = finished.moved(&motion, tol).unwrap();
         let today_keys = crate::graft_disjoint_all_keyed(&mut today, &moved).unwrap();
         let today_log = scope.finish();
         let mut placed = cube(tol);
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         let placed_keys = super::graft_placed(
             &mut placed,
             crate::Seat::at(&source, motion),
@@ -1227,7 +1227,7 @@ mod placed_rows {
         let tol = Tol::witness();
         let (source, motion) = placed_source(tol);
         let mut placed = cube(tol);
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         super::graft_placed(
             &mut placed,
             crate::Seat::at(&source, motion),
@@ -1235,9 +1235,9 @@ mod placed_rows {
             tol,
         )
         .unwrap();
-        assert_eq!(scope.finish(), geom_core::k_stats::Recorded::default());
+        assert_eq!(scope.finish(), geom_core::scope::Recorded::default());
         let far = geom_core::RigidMotion::translation(geom_core::Vec3::new(2e3, 0.0, 0.0)).unwrap();
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         let refused = super::graft_placed(
             &mut placed,
             crate::Seat::at(&source, far),

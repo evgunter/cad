@@ -5946,7 +5946,7 @@ pub(crate) mod winding_arm_tests {
                 tol,
             );
             let face = t.body.get_loop(t.r#loop).unwrap().face;
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let err = t
                 .body
                 .merged_outline_ring(face, tol)

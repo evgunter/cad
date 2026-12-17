@@ -4014,7 +4014,7 @@ the addenda above keep the old spellings.
 Not a sweep and not a threshold change. Two blend names go, and their
 populations **pool** into the names the wedge fold decides the same
 quantity under. The verdict log now records what a decision does where
-it is taken (a choice or a check, `geom_core::k_stats::Role`), so a
+it is taken (a choice or a check, `geom_core::scope::Role`), so a
 building reader no longer needs a name of its own to be told apart from
 tier 3's check of the same reading. The blend reads the fold through
 `topo::edge_wedge`, which decides each corner's sign in

@@ -1236,7 +1236,7 @@ mod tests {
                 SECTOR_STRAIGHT,
             ),
         ] {
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let got = shape(own, next, false);
             let recorded = bracket.finish();
             let Err(SectorFault::Rung { diag, .. }) = got else {

@@ -25,7 +25,7 @@ use crate::common::stations::cut_stations;
 use crate::common::torus_walls::{
     assert_hollow_volume, disc_cut_volume, klein_elbow, strip_cut_volume,
 };
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;

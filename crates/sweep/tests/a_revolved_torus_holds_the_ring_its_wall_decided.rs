@@ -36,7 +36,7 @@ fn a_revolved_torus_holds_the_ring_its_wall_decided() {
         dir: Vec2::new(0.0, 1.0),
     };
     let vp = ring_profile(2.0, 0.5, tol);
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     let built = sweep::revolve(&vp, axis, sweep::Revolution::Full, tol).unwrap();
     let verdicts = bracket.finish().verdicts;
     let rows: Vec<&str> = verdicts

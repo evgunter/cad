@@ -384,7 +384,7 @@ fn a_gap_swing_beside_a_level_conic_reads_one_answer_in_either_order() {
 /// `curve_pair_pose_across` in the escalation record on every run.
 #[test]
 fn a_tied_across_choice_records_no_escalation() {
-    use geom_core::{Interval, k_stats::Bracket};
+    use geom_core::{Interval, scope::Bracket};
     let i = |x: f64| Interval::from_bounds(x - 1e-15, x + 1e-15);
     let (s, c) = (0.25f64.sin(), 0.25f64.cos());
     let mk = |y: f64| {
