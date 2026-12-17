@@ -697,20 +697,17 @@ mod tests {
             (
                 "a dead `next`",
                 torn(&|b| b.get_half_edge_mut(e).unwrap().next = dead),
-                vec![format!("{e:?}'s next names"), format!("{dead:?}")],
+                vec![format!("half-edge {e}'s next names"), format!("{dead}")],
             ),
             (
                 "a half-edge on a dead edge",
                 torn(&|b| b.get_half_edge_mut(unanchored).unwrap().edge = EdgeKey::default()),
-                vec![
-                    format!("{unanchored:?}"),
-                    format!("{:?}", EdgeKey::default()),
-                ],
+                vec![format!("{unanchored}"), EdgeKey::default().to_string()],
             ),
             (
                 "a dead emanating half-edge",
                 torn(&|b| b.get_vertex_mut(v).unwrap().emanating = Some(dead)),
-                vec![format!("{v:?}'s emanating names"), format!("{dead:?}")],
+                vec![format!("vertex {v}'s emanating names"), format!("{dead}")],
             ),
             (
                 "a foreign `next`",
@@ -732,7 +729,7 @@ mod tests {
                         edge.he_minus = dead;
                     }
                 }),
-                vec![format!("{edge:?}")],
+                vec![format!("{edge}")],
             ),
             (
                 "an emanating half-edge that starts elsewhere",

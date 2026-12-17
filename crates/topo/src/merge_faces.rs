@@ -6046,8 +6046,8 @@ pub(crate) mod winding_arm_tests {
             .render(geom_brep::recourse::Reading::Build);
         assert_one_story(&text);
         assert!(
-            text.contains(&format!("{first:?}"))
-                && text.contains(&format!("{second:?}"))
+            text.contains(&format!("{first}"))
+                && text.contains(&format!("{second}"))
                 && text.contains(
                     "Recourse: reshape the merged faces so their union is one connected region"
                 ),

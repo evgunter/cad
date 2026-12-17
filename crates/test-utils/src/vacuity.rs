@@ -357,7 +357,7 @@ mod tests {
         // completed.
         let e = three();
         assert_eq!(e.count("b"), 0);
-        assert!(format!("{e}").contains("\"b\": 0"), "{e}");
+        assert!(format!("{e}").contains("b 0"), "{e}");
         assert!(!format!("{}", Exposure::new("row")).contains('b'));
     }
 

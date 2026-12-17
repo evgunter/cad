@@ -727,8 +727,10 @@ impl crate::spoken::Say for NamingError {
                 format_args!(
                     " (role path {}) was minted twice — names alias silently only over the \
                      kernel's dead body",
-                    serde_json::to_string(&name.path)
-                        .unwrap_or_else(|_| "that does not serialize".to_owned())
+                    serde_json::to_value(&name.path).map_or_else(
+                        |_| "that does not serialize".to_owned(),
+                        |path| spelled_path(&path)
+                    )
                 )
             ),
             // A held name that IS the offered one is a list that
@@ -971,6 +973,41 @@ pub(crate) enum Category {
     /// A verdict the band cannot give on a result that may be sound;
     /// each variant names its own lever ([`NamingError::lever`]).
     Limit,
+}
+
+/// A role path as a bug report reads it, from its serialized form: a
+/// variant as `Name(payload)`, a struct's fields as `field: value`, a
+/// list in brackets, with no brace (the binding refuses one).
+fn spelled_path(value: &serde_json::Value) -> String {
+    use serde_json::Value;
+    match value {
+        Value::Null => "none".to_owned(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => n.to_string(),
+        Value::String(s) => s.clone(),
+        Value::Array(items) => {
+            let inner: Vec<String> = items.iter().map(spelled_path).collect();
+            format!("[{}]", inner.join(", "))
+        }
+        Value::Object(fields) => {
+            if let [(name, payload)] = fields.iter().collect::<Vec<_>>()[..] {
+                let inner = match payload {
+                    Value::Array(items) => items
+                        .iter()
+                        .map(spelled_path)
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    other => spelled_path(other),
+                };
+                return format!("{name}({inner})");
+            }
+            let inner: Vec<String> = fields
+                .iter()
+                .map(|(name, payload)| format!("{name}: {}", spelled_path(payload)))
+                .collect();
+            format!("({})", inner.join(", "))
+        }
+    }
 }
 
 impl Category {
@@ -2062,17 +2099,17 @@ mod display_tests {
 
         let sa = carried(a);
         assert!(
-            sa.contains(&format!("{a:?}")),
+            sa.contains(&format!("{a}")),
             "the cycling edge is the only locator this failure has: {sa}"
         );
         let sb = carried(b);
-        assert!(sb.contains(&format!("{b:?}")), "{sb}");
+        assert!(sb.contains(&format!("{b}")), "{sb}");
         assert_ne!(
             sa, sb,
             "a refusal that reads the same for two edges has no locator"
         );
         assert!(
-            !sa.contains(&format!("{b:?}")),
+            !sa.contains(&format!("{b}")),
             "the refusal names the edge it caught, not another: {sa}"
         );
 
@@ -2114,7 +2151,7 @@ mod display_tests {
         // Locators the rows below sample by value, so a refusal that
         // renders a constant where its subject belongs fails here.
         let vtx = two_vertices().0;
-        let vtx_shown = format!("{vtx:?}");
+        let vtx_shown = format!("{vtx}");
         // Two DIFFERENTLY named partners, as the refusal's premise has
         // them: the same cap vertex of two different operands' sweeps.
         let partner = |node| StableName {
@@ -2663,7 +2700,7 @@ mod display_tests {
             .to_string()
         };
         let (sa, sb) = (carried(a), carried(b));
-        assert!(sa.contains(&format!("{a:?}")), "no locator: {sa}");
+        assert!(sa.contains(&format!("{a}")), "no locator: {sa}");
         assert_ne!(
             sa, sb,
             "a refusal that reads the same for two vertices has no locator"

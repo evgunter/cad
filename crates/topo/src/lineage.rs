@@ -1516,7 +1516,7 @@ mod tests {
         assert_eq!(
             row,
             format!(
-                "a face division row that mints a cell an earlier row already names ({:?})",
+                "a face division row that mints a cell an earlier row already names ({})",
                 Cell::Face(f[0])
             )
         );

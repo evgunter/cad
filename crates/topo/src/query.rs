@@ -749,20 +749,20 @@ mod tests {
         assert_eq!(
             text(Some(CurveKind::Line)),
             format!(
-                "edge {edge:?} carries a straight curve, and a rim is named by an arc of a circle"
+                "edge {edge} carries a straight curve, and a rim is named by an arc of a circle"
             )
         );
         assert_eq!(
             text(Some(CurveKind::Ellipse)),
             format!(
-                "edge {edge:?} carries an elliptical curve, and a rim is named by an arc of a \
+                "edge {edge} carries an elliptical curve, and a rim is named by an arc of a \
                  circle"
             )
         );
         assert_eq!(
             text(None),
             format!(
-                "edge {edge:?} carries no certified carrier, and a rim is named by an arc of a \
+                "edge {edge} carries no certified carrier, and a rim is named by an arc of a \
                  circle"
             )
         );

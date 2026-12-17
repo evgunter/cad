@@ -260,7 +260,7 @@ fn moving_a_body_mid_edit_asks_to_finish_the_edit() {
         unreachable!()
     };
     let stored = format!(
-        "edge {edge:?} carries a transient null-scaffold curve, which a body at rest never does. "
+        "edge {edge} carries a transient null-scaffold curve, which a body at rest never does. "
     );
     assert_eq!(
         err.render(geom_brep::recourse::Reading::AtRest),
