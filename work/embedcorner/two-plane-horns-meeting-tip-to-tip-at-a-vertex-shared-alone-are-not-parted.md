@@ -64,3 +64,21 @@ Two things are not yet traced:
   `14v1` the arc leaves it.
 
 This exit blocks the gate's landing, like the row it was found under.
+
+## Beside it in editor-core
+
+The same lane probed editor-core's `intent_s6_d_tangency` and
+`intent_s6_e_traced_on_a_face` through the gate (probe run 50005662779,
+measure branch `318e7949da`). After the fix, 9 unions still refuse.
+- Seven are `Departure` refusals, six of them at a vertex two faces share
+  alone:
+  - `5v5×11v1` at `10v1` (3) and at `11v1`;
+  - `10v1×11v1` at `11v1`;
+  - `10v1×12v1` at `10v1`;
+  - and `5v5×11v1` across `21v1`, which is across an edge.
+- `7v3×8v3` across `14v3` refuses too.
+- One more refuses `Crosses` at 1.4e-17 m. It refused the same way before
+  the fix.
+
+These were not traced, so it is not known whether they are the
+tip-to-tip shape.
