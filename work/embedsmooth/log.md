@@ -455,3 +455,9 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
     - the teapot's sphere–spline creases (margin ≈ −0.34; bisection should carry them).
   - **No off-row spline tangency, and no mixed analytic edge** (200 f64 samples per edge).
   - The count against Ev's threshold is taken by re-running the census on the reader's head before the refusal is built.
+- 2026-12-17 — **contact-reader: PR 9514 opened, not merged.**
+  - **Built:** the analytic closed form, the shared-row determinant (keyed on stored iso images with identical nets), a plane arm `(N × n)·B′` added on the census, and an adaptive turn bound. The consumers are routed to it, and `row_contact`'s harmonic reading is retired.
+  - **Stopped on a design gap:** a crease closing at an end of its edge (a spindle pole, a cone apex, a mitre corner). About 18 sweep rows per ε are red. The lane filed P1 design `a-crease-that-closes-at-an-end-of-its-edge-has-no-whole-edge-means`.
+  - **Dispatched concurrently:**
+    - two Opus designers on that gap (`~/.local/share/cad-work/end-fork/`; no fork-log row while Fable is out);
+    - the dual review of 9514: A on soundness, B on style and reach (`~/.local/share/cad-work/r9514/`).
