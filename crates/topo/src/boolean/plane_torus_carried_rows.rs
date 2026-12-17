@@ -121,7 +121,11 @@ fn the_table_holds_every_pose_through_the_production_path() {
             }
         }
     }
-    assert_eq!(seen, (true, true), "the run holds a closed pose and a tilted one");
+    assert_eq!(
+        seen,
+        (true, true),
+        "the run holds a closed pose and a tilted one"
+    );
 }
 
 /// **A plane×torus pair is never framed by its kinds**, at any extent,

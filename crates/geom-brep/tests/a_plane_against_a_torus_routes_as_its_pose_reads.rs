@@ -76,7 +76,8 @@ fn every_door_reads_the_pose_the_value_reads() {
                     .all(|c| matches!(c.carrier, ClassCarrier::Closed(_)))
         });
         assert_eq!(
-            whole, closed,
+            whole,
+            closed,
             "tilt {tilt:e}: the closed pose alone lists its circles whole, got {:?}",
             section.components()
         );

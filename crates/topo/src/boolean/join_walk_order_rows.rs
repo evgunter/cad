@@ -406,7 +406,12 @@ fn a_meridian_circle_on_a_torus_walks_one_order_in_both_lanes() {
         let (section, conic) = carried_of(&plane, &torus, region, 2, k);
         assert!(matches!(conic, Curve3::Circle(_)), "{conic:?}");
         let ts = sites_about_the_seam_of(&section, k, &conic, 0.4);
-        hold(&format!("meridian circle {k}"), (&torus, &section), &conic, &ts);
+        hold(
+            &format!("meridian circle {k}"),
+            (&torus, &section),
+            &conic,
+            &ts,
+        );
     }
 }
 
@@ -420,7 +425,12 @@ fn a_concentric_circle_on_a_torus_walks_one_order_in_both_lanes() {
         let (section, conic) = carried_of(&plane, &torus, region, 2, k);
         assert!(matches!(conic, Curve3::Circle(_)), "{conic:?}");
         let ts = sites_about_the_seam_of(&section, k, &conic, 0.4);
-        hold(&format!("concentric circle {k}"), (&torus, &section), &conic, &ts);
+        hold(
+            &format!("concentric circle {k}"),
+            (&torus, &section),
+            &conic,
+            &ts,
+        );
     }
 }
 

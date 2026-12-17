@@ -3523,12 +3523,14 @@ fn plane_torus_read<T: Decide>(
                 }
             }
         }
-        false => axis_normal_reported(&parts, band, class)?.ok_or(SectionError::RoutesToGeneralRung {
-            pair: "plane×torus",
-            why: "generic tilt cuts a spiric quartic — the bitangent \
+        false => {
+            axis_normal_reported(&parts, band, class)?.ok_or(SectionError::RoutesToGeneralRung {
+                pair: "plane×torus",
+                why: "generic tilt cuts a spiric quartic — the bitangent \
                   (Villarceau) two-circle configuration included — which is \
                   the general rung's pose (crate::PlaneTorusPose)",
-        }),
+            })
+        }
     }
 }
 

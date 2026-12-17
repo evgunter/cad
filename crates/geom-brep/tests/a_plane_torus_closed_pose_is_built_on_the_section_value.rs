@@ -53,21 +53,51 @@ fn every_closed_pose_lists_the_closed_forms_curves() {
     let b = band();
     let torus = torus();
     let rows = [
-        ("meridian circles", plane(Point3::origin(), Vec3::unit_y()), Listed::Whole),
-        ("concentric circles", plane(Point3::new(0.0, 0.0, 0.2), Vec3::unit_z()), Listed::Whole),
-        ("spiric ovals", plane(Point3::new(0.7, 0.0, 0.0), Vec3::unit_x()), Listed::Whole),
-        ("tangent circle", plane(Point3::new(0.0, 0.0, 0.5), Vec3::unit_z()), Listed::Tangent),
-        ("past the cap", plane(Point3::new(0.0, 0.0, 0.9), Vec3::unit_z()), Listed::Empty),
+        (
+            "meridian circles",
+            plane(Point3::origin(), Vec3::unit_y()),
+            Listed::Whole,
+        ),
+        (
+            "concentric circles",
+            plane(Point3::new(0.0, 0.0, 0.2), Vec3::unit_z()),
+            Listed::Whole,
+        ),
+        (
+            "spiric ovals",
+            plane(Point3::new(0.7, 0.0, 0.0), Vec3::unit_x()),
+            Listed::Whole,
+        ),
+        (
+            "tangent circle",
+            plane(Point3::new(0.0, 0.0, 0.5), Vec3::unit_z()),
+            Listed::Tangent,
+        ),
+        (
+            "past the cap",
+            plane(Point3::new(0.0, 0.0, 0.9), Vec3::unit_z()),
+            Listed::Empty,
+        ),
     ];
     for (what, cut, listed) in rows {
         for plane_first in [true, false] {
-            let (a, c) = if plane_first { (&cut, &torus) } else { (&torus, &cut) };
+            let (a, c) = if plane_first {
+                (&cut, &torus)
+            } else {
+                (&torus, &cut)
+            };
             let read = geom_brep::pair_section(a, c, None, None::<NoLane>, b);
             let Ok(SectionRead::Built(section)) = &read else {
                 panic!("{what}, plane first {plane_first}: the value builds, got {read:?}");
             };
-            let components = section.counted().expect("a closed pose counts its components");
-            let winds = if plane_first { [false, true] } else { [true, false] };
+            let components = section
+                .counted()
+                .expect("a closed pose counts its components");
+            let winds = if plane_first {
+                [false, true]
+            } else {
+                [true, false]
+            };
             let carriers: Vec<_> = components.iter().map(|c| &c.carrier).collect();
             match listed {
                 Listed::Whole => assert!(
@@ -113,8 +143,14 @@ fn a_closed_pose_carries_with_no_lane_and_seats_at_a_site() {
     let torus = torus();
     let rows = [
         ("meridian circles", plane(Point3::origin(), Vec3::unit_y())),
-        ("concentric circles", plane(Point3::new(0.0, 0.0, 0.2), Vec3::unit_z())),
-        ("spiric ovals", plane(Point3::new(0.7, 0.0, 0.0), Vec3::unit_x())),
+        (
+            "concentric circles",
+            plane(Point3::new(0.0, 0.0, 0.2), Vec3::unit_z()),
+        ),
+        (
+            "spiric ovals",
+            plane(Point3::new(0.7, 0.0, 0.0), Vec3::unit_x()),
+        ),
     ];
     for (what, cut) in rows {
         let Ok(SectionRead::Built(section)) =
@@ -125,7 +161,11 @@ fn a_closed_pose_carries_with_no_lane_and_seats_at_a_site() {
         let carried = section
             .carry(None::<NoLane>, b)
             .unwrap_or_else(|e| panic!("{what}: carried with no lane, got {e:?}"));
-        assert_eq!(carried.components().len(), 2, "{what}: two components carried");
+        assert_eq!(
+            carried.components().len(),
+            2,
+            "{what}: two components carried"
+        );
         for (k, component) in carried.components().iter().enumerate() {
             let (lo, hi) = component.span;
             let t = lo + 0.3 * (hi - lo);
