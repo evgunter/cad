@@ -4,7 +4,7 @@
 //! sampled densely against the box the clearance gate folds for them.
 
 test_utils::gated_to![
-    "crates/topo/src/splitting/containment.rs",
+    "crates/topo/src/containment.rs",
     "crates/geom/src/curves.rs",
     "crates/geom/src/curves/",
     "crates/geom-core/src/linalg/",

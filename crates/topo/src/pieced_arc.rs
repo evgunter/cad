@@ -20,8 +20,8 @@
 //! ([`super::containment::Uncrossable`]).
 
 pub(crate) use crate::rows::ArcRows;
-use geom_brep::ladder::{Answering, Climb, Evidence, Refusal, Rung, climb};
 use geom_core::bisect::{Step, bisect};
+use geom_core::ladder::{Answering, Climb, Evidence, Refusal, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
 use crate::validate::decide;
@@ -101,6 +101,7 @@ pub(crate) trait PiecedArc<T: Decide> {
     /// outlasts the depth or the piece budget before its ball is within
     /// the band.
     fn contact(&self, q: Point3<T>, rows: ArcRows, band: Band) -> Result<ArcHit, ArcRefusal> {
+        // any-climb: pin — an_end_in_band_blocks_the_walk_but_not_the_other_end
         let ends = climb(Answering::Any, self.ends(), |end| {
             match decide(rows.end(), Margin::norm3(q - end), band) {
                 Ok(Sign::Zero) => Rung::Answers(ArcHit::End),
@@ -177,9 +178,7 @@ pub(crate) trait PiecedArc<T: Decide> {
 
 /// **A pieced arc a ray's crossings are counted on, piece by piece**:
 /// a carrier with no closed-form ray intersection (a spline's).
-pub(in crate::splitting) trait PiecedCrossing<T: Decide>:
-    PiecedArc<T>
-{
+pub(crate) trait PiecedCrossing<T: Decide>: PiecedArc<T> {
     /// How many times `ray` crosses the piece, where the piece settles
     /// it: `None` halves it.
     fn cross(&self, piece: &Self::Piece, ray: Ray<T>, band: Band) -> Option<usize>;

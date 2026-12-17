@@ -5,7 +5,8 @@
 //! (`an_end_narrower_than_the_band_is_not_read`). These rows pin, by kind
 //! and at both scalars, what refuses the faces that end does not reach:
 //! tier 3, the door's distance between pieces that do not meet, or the
-//! pair budget. Red if that reading stops refusing it.
+//! bracket of two faces that share nothing. Red if that reading stops
+//! refusing it.
 #![allow(clippy::expect_used)]
 
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
@@ -153,19 +154,27 @@ macro_rules! narrow_faces_at {
                 ),
                 "{what}: a dip ε/2 over its base crosses it by their distance: {got:?}"
             );
-            // A dip to `3ε` and to `0.7Kε`, in the band: no reading
-            // decides the pair, and it spends the pair budget.
+            // A dip to `3ε` and to `0.7Kε`, in the band: the base's wall
+            // and the dip's, which share nothing, refuse by their
+            // bracket, its lower end in the band: turned, undecided at
+            // the bracket's own budget; as built and mirrored, at the band.
             for w in [3.0 * tol().eps(), 0.7 * k] {
                 let got = asked!($t, dip_to_the_base(w), pose, 4_096);
-                assert!(
-                    matches!(
-                        &got,
-                        Ok(Embedding::Refused(EngineRefusal::Budget {
-                            stop: crate::clearance::CellBudget::Pairs { .. },
-                            ..
-                        }))
-                    ),
-                    "{what}: a dip {w:e} over its base refuses on the pair budget: {got:?}"
+                let in_band = |lo: f64| band().zero() < lo && lo <= k;
+                let read = match &got {
+                    Ok(Embedding::Refused(EngineRefusal::BandGap { separation: (lo, _), .. }))
+                        if in_band(*lo) => Some(false),
+                    Ok(Embedding::Refused(EngineRefusal::BracketBudget {
+                        separation: (lo, _),
+                        ..
+                    })) if in_band(*lo) => Some(true),
+                    _ => None,
+                };
+                assert_eq!(
+                    read,
+                    Some(matches!(pose, Pose::Turned)),
+                    "{what}: a dip {w:e} over its base refuses by a bracket in the band, \
+                     at its budget where turned: {got:?}"
                 );
             }
         }
@@ -173,26 +182,26 @@ macro_rules! narrow_faces_at {
 }
 
 /// **A face narrower than the band is refused by tier 3, by a distance,
-/// or on the pair budget**, at both scalars, as built, turned and
+/// or by its bracket**, at both scalars, as built, turned and
 /// mirrored:
 /// - a spike whose far ends are `ε/2` apart, joined by no edge, opening
 ///   into a box ([`spike_into_a_box`]): tier 3 reads a lamina wedge;
 /// - a face whose cap dips to `ε/2` over its base ([`dip_to_the_base`]):
 ///   the door reads the base's wall and the dip's within the band, and
 ///   says they cross;
-/// - the same dip to `3ε` and to `0.7Kε`, in the band: no reading decides
-///   the pair, which runs on to the pair budget (asked at 4096 pairs).
-///   At the door's 65 536 pairs it refuses the same way: measured, not
-///   pinned, because the row takes about three minutes there. That was
-///   once for both dips in these three poses at both scalars (2026-12-13),
-///   and again for dips `3ε` and `0.5Kε` deep, built, turned `0.3` rad in
-///   plane and moved, and mirrored, turned `−1.1` rad and moved (the
-///   review's probe, 2026-12-13).
+/// - the same dip to `3ε` and to `0.7Kε`, in the band: the base's wall
+///   and the dip's share nothing, and their least distance is one
+///   bracket (`crate::clearance`'s `least_distance`), whose lower end
+///   reads in the band, so the door refuses them typed and spends none
+///   of the pair budget: as built and mirrored the bracket stalls with
+///   its lower end in the band, [`EngineRefusal::BandGap`]; turned, its
+///   upper end still narrows from above at its own budget,
+///   [`EngineRefusal::BracketBudget`], at every ε the rows run at.
 ///
 /// A spike `3ε` or `0.7Kε` wide is not built at all: the prism builder
 /// refuses its dihedral wedge (`WedgeEscalation`).
 #[test]
-fn a_face_narrower_than_the_band_is_refused_by_tier_3_a_distance_or_the_budget() {
+fn a_face_narrower_than_the_band_is_refused_by_tier_3_a_distance_or_its_bracket() {
     narrow_faces_at!(f64, "f64");
     narrow_faces_at!(geom_core::interval::Interval, "Interval");
 }

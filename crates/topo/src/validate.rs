@@ -672,15 +672,15 @@ pub enum EdgeTangentUnread {
     Unwalked(geom::PieceWalkRefusal),
 }
 
-use geom_brep::ladder::Ending;
+use geom_core::ladder::Ending;
 
 impl EdgeTangentUnread {
     /// What this reason is to a ladder, as each variant's docs state it.
     /// It never refuses the whole query.
     #[must_use]
-    pub const fn refusal(self) -> geom_brep::ladder::Refusal {
+    pub const fn refusal(self) -> geom_core::ladder::Refusal {
         match self {
-            Self::NoCurve | Self::NoReach | Self::NoLength => geom_brep::ladder::Refusal::Limit,
+            Self::NoCurve | Self::NoReach | Self::NoLength => geom_core::ladder::Refusal::Limit,
             Self::Unwalked(why) => why.refusal(),
         }
     }
@@ -743,9 +743,9 @@ impl EdgeTangentUnread {
     }
 
     /// The recourse its rendering ends with: its standing's
-    /// ([`geom_brep::ladder::Refusal::recourse`]).
+    /// ([`geom_core::ladder::Refusal::recourse`]).
     #[must_use]
-    pub const fn recourse(self) -> geom_brep::ladder::Ending {
+    pub const fn recourse(self) -> geom_core::ladder::Ending {
         self.refusal().recourse()
     }
 }
@@ -4642,7 +4642,7 @@ const GRAZED: &str = "a point the check read is off the boundary, but no test ra
 /// (`boolean::placement_ending`).
 fn close_to_boundary(
     decision: Option<crate::contain::ContainDecision>,
-    escalation: crate::splitting::Escalation,
+    escalation: crate::Escalation,
     diag: &Indeterminate,
 ) -> (Cow<'static, str>, Cow<'static, str>, Standing) {
     let end = crate::contain::placement_end(decision, escalation.arm(diag));
@@ -4660,7 +4660,7 @@ fn close_to_boundary(
 // The edge is whatever the body's producer made — a shell's or a
 // revolve's section of a torus as readily as a drawn spline — so the
 // cause is the check's, and no redrawing is prescribed.
-fn uncrossable(u: &crate::splitting::Uncrossable) -> Cow<'static, str> {
+fn uncrossable(u: &crate::Uncrossable) -> Cow<'static, str> {
     format!(
         "the check could not place a point it asked about against a {} edge of the \
          boundary: cutting the edge into pieces ran out before the point was clear of it",
@@ -4679,11 +4679,9 @@ pub(crate) fn classify_point_in_solid(
     e: &crate::solid_contain::PointInSolidError,
 ) -> (Cow<'static, str>, Cow<'static, str>, Standing) {
     use crate::solid_contain::PointInSolidError as S;
-    use crate::splitting::{OffPlaneCause, PointInLoopError as L};
+    use crate::{OffPlaneCause, PointInLoopError as L};
     match e {
-        S::Escalated { diag, .. } => {
-            close_to_boundary(None, crate::splitting::Escalation::Margin, diag)
-        }
+        S::Escalated { diag, .. } => close_to_boundary(None, crate::Escalation::Margin, diag),
         S::Loop(L::Escalated {
             decision,
             escalation,
@@ -6999,7 +6997,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   A planar face's NESTING half — a ring lying inside the outer
 ///   loop of its own face — is check 9's nesting arm, on every planar
 ///   face, through the parity walk that reads each outer edge on its
-///   own carrier ([`crate::splitting::containment::point_in_loop`]).
+///   own carrier ([`crate::containment::point_in_loop`]).
 ///   The **curved analytic** kinds' orientation half is covered by
 ///   check 6's curved arm (M6-6: boundary material side vs the sense
 ///   bit), and their NESTING half — each surface cycle on the face's side
@@ -9219,7 +9217,7 @@ pub(crate) fn tier3_local_checks_marked<
         // sense (DESIGN `[topology.tiers]`): there is nothing to read
         // against the bit. A refusal or escalation of the lane leaves
         // the face exempt, as a closed form's does (the posture above;
-        // registered in `scripts/gates/escalation-discards.counts`).
+        // the arm is outside `escalation-discards.sh`'s shape).
         let lane_side = || {
             if flat.is_empty() && matches!(surface, Surface::Sphere { .. }) {
                 return None;
@@ -11469,9 +11467,9 @@ fn window<T: geom::StoresFoot>(
 /// plane its edge-meeting arms ([`ring_outer_contact`]) and its nesting
 /// arm walk the face's loops in, or `None` where both are silent: there
 /// is otherwise no plane for the arms to run in. The outer loop's CLASS
-/// is not gated on: [`crate::splitting::containment::point_in_loop`]
+/// is not gated on: [`crate::containment::point_in_loop`]
 /// reads every edge on its own carrier and refuses itself where it
-/// cannot ([`crate::splitting::PointInLoopError::Uncrossable`]).
+/// cannot ([`crate::PointInLoopError::Uncrossable`]).
 fn plane_gate<T: Real>(
     body: &Body<T>,
     surface: crate::geometry::SurfaceKey,
@@ -11554,7 +11552,7 @@ enum RingNestingVerdict {
 /// outer edge on a spiric or
 /// spline carrier is read piece by piece, and where its pieces run out
 /// before the query is placed against it the walk refuses
-/// ([`crate::splitting::PointInLoopError::Uncrossable`]): that refusal
+/// ([`crate::PointInLoopError::Uncrossable`]): that refusal
 /// settles nothing at its vertex, and a ring no vertex of which was
 /// placed is [`RingNestingVerdict::Undecided`]. The one-circle class
 /// is held by `a_query_near_a_short_arcs_end_is_placed_not_escalated`
@@ -11592,7 +11590,7 @@ fn ring_nesting<T: geom_brep::ScalarLanes>(
     // in-plane precondition.
     match crate::loop_side::inside_at_every_vertex(&queries, |rv| {
         let Some(rp) = vertex_point(body, rv) else {
-            return geom_brep::ladder::Rung::Passes;
+            return geom_core::ladder::Rung::Passes;
         };
         let placed =
             crate::contain::loop_placement(body, outer, plane.axis(), rp, band).map(|at| {
@@ -14546,7 +14544,7 @@ mod tests {
     #[test]
     fn carried_curved_refusals_read_by_their_own_kind() {
         use crate::solid_contain::PointInSolidError as S;
-        use crate::splitting::{PointInLoopError as L, Uncrossable, UncrossableCarrier};
+        use crate::{PointInLoopError as L, Uncrossable, UncrossableCarrier};
         use geom_core::MarginDiag;
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
@@ -14572,20 +14570,20 @@ mod tests {
                 S::Escalated { face, diag },
                 ContainError::Escalated {
                     decision: None,
-                    escalation: crate::splitting::Escalation::Margin,
+                    escalation: crate::Escalation::Margin,
                     diag,
                 },
             ),
             (
                 S::Loop(L::Escalated {
                     r#loop,
-                    decision: crate::splitting::LoopDecision::Boundary,
-                    escalation: crate::splitting::Escalation::Margin,
+                    decision: crate::LoopDecision::Boundary,
+                    escalation: crate::Escalation::Margin,
                     diag,
                 }),
                 ContainError::Escalated {
-                    decision: Some(crate::splitting::LoopDecision::Boundary.into()),
-                    escalation: crate::splitting::Escalation::Margin,
+                    decision: Some(crate::LoopDecision::Boundary.into()),
+                    escalation: crate::Escalation::Margin,
                     diag,
                 },
             ),
@@ -14624,8 +14622,8 @@ mod tests {
             },
             S::Loop(L::Escalated {
                 r#loop,
-                decision: crate::splitting::LoopDecision::Ray,
-                escalation: crate::splitting::Escalation::Margin,
+                decision: crate::LoopDecision::Ray,
+                escalation: crate::Escalation::Margin,
                 diag: poisoned,
             }),
         ] {
@@ -14655,18 +14653,13 @@ mod tests {
         assert!(read(S::CorruptFace { face }).0.contains("broken"));
         // Each off-plane cause names what lies off the plane, and all
         // three are the kernel's or the file's.
-        let off_plane = |cause| {
-            read(S::Loop(L::OffPlane(crate::splitting::OffPlane {
-                r#loop,
-                cause,
-            })))
-        };
+        let off_plane = |cause| read(S::Loop(L::OffPlane(crate::OffPlane { r#loop, cause })));
         let [lp, query, normal] = [
-            crate::splitting::OffPlaneCause::Loop {
+            crate::OffPlaneCause::Loop {
                 edge: crate::entity::EdgeKey::default(),
             },
-            crate::splitting::OffPlaneCause::Query,
-            crate::splitting::OffPlaneCause::NormalNotUnit,
+            crate::OffPlaneCause::Query,
+            crate::OffPlaneCause::NormalNotUnit,
         ]
         .map(off_plane);
         for (cause, (why, recourse), names) in [
@@ -17660,7 +17653,7 @@ mod tests {
     /// outside the chord side, and the arc's apex.
     #[test]
     fn point_in_loop_is_blind_to_the_normals_sign_on_an_arc_bearing_loop() {
-        use crate::splitting::LoopContainment as C;
+        use crate::LoopContainment as C;
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the run's band");
         let (body, face) = bowed_square_with_ring(10.5, 11.5, tol);
@@ -17680,7 +17673,7 @@ mod tests {
         ] {
             let q = Point3::new(q.0, q.1, 0.0);
             let read = |n| {
-                crate::splitting::containment::point_in_loop(&body, outer, n, q, band)
+                crate::containment::point_in_loop(&body, outer, n, q, band)
                     .unwrap_or_else(|e| panic!("{name}: the walk refused: {e:?}"))
             };
             assert_eq!(read(up), want, "{name}: under +z");
@@ -17712,14 +17705,14 @@ mod tests {
             let first = loop_cycle_of(&body, ring_loop).unwrap()[0];
             let rp = vertex_point(&body, body.get_half_edge(first).unwrap().start).unwrap();
             assert_eq!(
-                crate::splitting::containment::point_in_vertex_polygon(
+                crate::containment::point_in_vertex_polygon(
                     body.cycle_loop(outer_loop).expect("a cycle"),
                     normal,
                     rp,
                     band
                 )
                 .unwrap(),
-                crate::splitting::LoopContainment::Out,
+                crate::LoopContainment::Out,
                 "{name}: the polygon through the vertices places the ring outside"
             );
             let got = nesting_words(&body, tol);
@@ -18102,10 +18095,9 @@ mod tests {
         let (body, outer_loop, normal, r) = split_circle(band);
         for delta in [2e-9, 5e-9, 9e-9] {
             let q = Point3::new(0.0, r * 0.01_f64.sin() - delta, 0.0);
-            let got =
-                crate::splitting::containment::point_in_loop(&body, outer_loop, normal, q, band);
+            let got = crate::containment::point_in_loop(&body, outer_loop, normal, q, band);
             assert!(
-                matches!(got, Ok(crate::splitting::LoopContainment::In)),
+                matches!(got, Ok(crate::LoopContainment::In)),
                 "δ = {delta:e}: a point ten metres inside the circle is In; got {got:?}"
             );
         }
@@ -18126,10 +18118,9 @@ mod tests {
         let (body, outer_loop, normal, r) = split_circle(band);
         for delta in [2e-7, 5e-7, 8e-7] {
             let q = Point3::new(0.0, r * 0.01_f64.sin() - delta, 0.0);
-            let got =
-                crate::splitting::containment::point_in_loop(&body, outer_loop, normal, q, band);
+            let got = crate::containment::point_in_loop(&body, outer_loop, normal, q, band);
             assert!(
-                matches!(got, Ok(crate::splitting::LoopContainment::In)),
+                matches!(got, Ok(crate::LoopContainment::In)),
                 "δ = {delta:e}: a point ten metres inside the circle is In; got {got:?}"
             );
         }

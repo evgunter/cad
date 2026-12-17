@@ -5,8 +5,8 @@
 // Gated to the code it tests: the row, the bounds it reads, the
 // carrier it evaluates, and the band and arithmetic it decides in.
 test_utils::gated_to![
-    "crates/topo/src/splitting/spiric_arc.rs",
-    "crates/topo/src/splitting/containment.rs",
+    "crates/topo/src/spiric_arc.rs",
+    "crates/topo/src/containment.rs",
     "crates/geom-brep/src/curve_face/spiric_plane.rs",
     "crates/geom-brep/src/curve_face/pose.rs",
     "crates/geom-core/src/bisect.rs",
@@ -19,7 +19,7 @@ test_utils::gated_to![
 ];
 
 use super::*;
-use crate::splitting::pieced_arc::{ArcHit, ArcRows};
+use crate::pieced_arc::{ArcHit, ArcRows};
 use geom_core::{Interval, Tol, Vec3};
 use test_utils::fuzz::Rng;
 

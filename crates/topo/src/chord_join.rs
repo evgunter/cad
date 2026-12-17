@@ -29,7 +29,7 @@
 //!   ([`JoinPlan`]) and minted on the segment's one curve
 //!   ([`SegmentCurve`]); if the first `mef` split a
 //!   face that still owns rings, the rings are re-homed by trilean
-//!   containment ([`crate::splitting::containment`] on a plane,
+//!   containment ([`crate::containment`] on a plane,
 //!   [`path_ring_side`] on a cylinder, a sphere, a cone, a torus or a
 //!   spline wall) +
 //!   [`Body::ring_move`](crate::construction::Construct::ring_move) — the `laringmv` step (lkemr/ring-placement
@@ -125,15 +125,16 @@
 //! ruling, which refuses.
 
 use geom::Conic;
-use geom_brep::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_brep::{EdgeCurveSpec, Pcurve};
 use geom_core::ladder::{Aborts, Refusal};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::{
     Band, BandError, Decide, Indeterminate, InfSpeed, Margin, Point3, Real, Sign, UnitVec3, Vec3,
 };
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
+use crate::containment::{LoopContainment, PointInLoopError, point_in_loop};
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::euler::{EulerOpError, FaceSurface, MefSite, NewCurve};
 use crate::euler_ring::MekrSite;
@@ -144,7 +145,6 @@ use crate::null::CurveGeom;
 #[cfg(test)]
 use crate::ring_path::path_parity;
 use crate::ring_path::{Carrier, CarrierPath, LoopArc, LoopSplit, PathRefusal, Quadric, SplineArc};
-use crate::splitting::containment::{LoopContainment, PointInLoopError, point_in_loop};
 use crate::unresolved::Unresolved;
 use crate::validate::decide;
 use geom_core::Tol;
@@ -4629,6 +4629,7 @@ impl<T: Decide> IslandReading<T> {
         mut read: impl FnMut(CarrierPath<T>) -> Result<Option<R>, PathRefusal>,
     ) -> Result<Result<Option<R>, Indeterminate>, JoinError> {
         let mut passed = false;
+        // any-climb: pin — a_path_escalating_by_a_corner_hands_the_winding_to_the_next
         let reading = climb_agreeing(
             references,
             |w| {
@@ -4732,6 +4733,7 @@ fn climb_paths<I: IntoIterator, A>(
     mut rung: impl FnMut(I::Item) -> Rung<A, PathRefusal>,
 ) -> Result<Option<A>, PathRefusal> {
     let mut passed = false;
+    // any-climb: pin — a_path_in_band_hands_the_rung_to_the_next_path
     let reading = climb(Answering::Any, items, |item| {
         let read = rung(item);
         passed |= matches!(read, Rung::Passes);
@@ -6402,7 +6404,7 @@ mod spline_loop_row {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod side_ladder_rows {
-    use geom_brep::ladder::{Answering, Rung, climb};
+    use geom_core::ladder::{Answering, Rung, climb};
     use geom_core::{Band, Margin, Sign};
 
     #[test]
@@ -7288,7 +7290,7 @@ mod tests {
     /// margin or a straddle, and no box to subdivide.
     #[test]
     fn ring_homing_ends_in_the_walks_decision() {
-        use crate::splitting::{Escalation, LoopDecision};
+        use crate::{Escalation, LoopDecision};
         use geom_core::{Decided, MarginDiag};
         let band = Band::new(1e-9, 1e-8).unwrap();
         let read = 3e-9_f64.sign_within(band).unwrap_err();

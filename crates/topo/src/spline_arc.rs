@@ -35,7 +35,7 @@ use geom_brep::pcurve_cache::projected::piece_controls;
 use geom_core::spline::ParamRange;
 use geom_core::{Band, Decide, Margin, Point3, Sign};
 
-use crate::splitting::pieced_arc::{PieceBall, PiecedArc, PiecedCrossing, Ray};
+use crate::pieced_arc::{PieceBall, PiecedArc, PiecedCrossing, Ray};
 use crate::validate::decide;
 
 /// The rows of a ray's crossing of a spline arc — the walk's alone.
@@ -203,7 +203,7 @@ fn all_as<T: Decide>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::splitting::pieced_arc::{ArcHit, ArcRows};
+    use crate::pieced_arc::{ArcHit, ArcRows};
     use geom_core::{Interval, Tol, Vec3};
 
     const ROWS: ArcRows = crate::rows::TEST_SPLINE_ARC;

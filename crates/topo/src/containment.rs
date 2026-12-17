@@ -128,8 +128,8 @@
 pub(crate) use crate::rows::BoundaryRows;
 use geom::cover::{Cover, Site};
 use geom_brep::ExtentBall;
-use geom_brep::ladder::{IdentityLadder, read_identity};
 use geom_brep::recourse::{LeverOnly, RefusedArm, RefusedSide, SizedDecision, SizedPass};
+use geom_core::ladder::{IdentityLadder, read_identity};
 use geom_core::period::{Exact, Extent, Turn, TurnRow, TurnRows, TurnUndecided, Within};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3};
 
@@ -138,11 +138,11 @@ use crate::entity::{EdgeKey, EntityId, LoopKey};
 use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::live::{CycleLoop, NoCycle};
+use crate::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
 use crate::ray_walk::{self, ParityRows, RayFault};
+use crate::spiric_arc::SpiricArc;
 use crate::spiric_oval::SpiricOval;
-use crate::splitting::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
-use crate::splitting::spiric_arc::SpiricArc;
-use crate::splitting::spline_arc::SplineArc;
+use crate::spline_arc::SplineArc;
 use crate::validate::decide;
 
 /// This consumer's K rows for the shared walk, and the greppable
@@ -369,16 +369,16 @@ pub enum PointInLoopError {
 
 impl PointInLoopError {
     /// What this refusal is to a ladder over several points
-    /// ([`geom_brep::ladder::Refusal`]): an escalation by its margin, a
+    /// ([`geom_core::ladder::Refusal`]): an escalation by its margin, a
     /// schedule no ray settled in band, an edge no ray crosses or a
     /// lone-vertex loop a limit, and a loop that does not walk or a point off its plane a refusal
-    /// of the whole query ([`geom_brep::ladder::Aborts`]).
+    /// of the whole query ([`geom_core::ladder::Aborts`]).
     ///
     /// # Errors
     ///
-    /// [`geom_brep::ladder::Aborts`], for a refusal of the whole query.
-    pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use geom_brep::ladder::{Aborts, Refusal};
+    /// [`geom_core::ladder::Aborts`], for a refusal of the whole query.
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated { diag, .. } => Ok(Refusal::Margin(*diag)),
             Self::RayExhausted { .. } => Ok(Refusal::InBand),
@@ -649,7 +649,7 @@ impl PointInLoopError {
 ///
 /// **The one table**, and no consumer owns it: this module's in-plane
 /// ray parity (which projects each triple into the loop plane and
-/// skips the near-parallel members), [`crate::splitting::order`]'s
+/// skips the near-parallel members), `splitting::order`'s
 /// point ordering (whose frame takes the three axes for an axis plane
 /// and the members after them for any other, so the axes stay first),
 /// [`crate::solid_contain`]'s containment sweep (which
@@ -1088,7 +1088,7 @@ impl<T: Decide> ConicArc<T> {
 pub(crate) enum LoopEdge<T: geom_core::Real> {
     /// A line — which IS its chord — or null scaffolding, a zero-length
     /// coincident copy.
-    Chord,
+    Chord, // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine (a variant, not the boolean's `Chord`)
     /// A circle or ellipse arc.
     Conic(ConicArc<T>),
     /// An arc of a spiric oval.
@@ -1259,6 +1259,7 @@ impl<T: Decide> CarrierLoop<T> {
         let mut off = Vec::with_capacity(n);
         let mut hit = None;
         for (i, edge) in self.edges.iter().enumerate() {
+            // question-mark: which — place_off names which edge holds the point (ruled, PR 6553).
             match edge
                 .contact((self.verts[i], self.verts[(i + 1) % n]), q, rows, band)?
                 .off()
@@ -2047,7 +2048,7 @@ fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> g
 ///
 /// The raw [`Indeterminate`] of an in-band margin on any of its rows,
 /// which sets the ray aside ([`ray_walk`]).
-pub(in crate::splitting) fn arc_crossings<T: geom_brep::ScalarLanes>(
+pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
     face: SurfaceKey,
     (carrier, span): (&geom::Curve3<T>, (T, T)),
     on_carrier: bool,
@@ -2104,6 +2105,7 @@ pub(in crate::splitting) fn arc_crossings<T: geom_brep::ScalarLanes>(
             unreachable!("an edge's crossing of the walk's ray's plane is a closed form")
         };
         let advance = Margin::of((point - q).dot(d));
+        // question-mark: not-a-search — arc_crossings is a crossing count, which needs every root.
         match decide("point_in_arc_loop_conic_advance", advance, band)? {
             Sign::Positive => {}
             Sign::Negative => continue,

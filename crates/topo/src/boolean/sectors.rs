@@ -82,8 +82,8 @@
 use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
-use geom_brep::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::{Band, Decide, Decided, Lever, Margin, Point3, Sign, Vec3};
 
 use super::refusal_routes::{BOUNDS_PARALLEL, Parallelism};
@@ -1090,6 +1090,7 @@ pub(super) fn tangent_lump<T: Decide>(
     // Both bounds are read, and every bound that shows a side must show
     // one side ([`climb_agreeing`]); an in-band bound is kept, refusing
     // only where neither shows one.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb_agreeing(
         bounds,
         |(dir, reached)| match tangent_relative_side(
@@ -1784,6 +1785,7 @@ pub(super) fn rays_within<T: geom_brep::ScalarLanes>(
     // [`Answering::Any`]); a sector in band is kept by its standing
     // ([`BooleanError::refusal`]), refusing only where every other holds.
     let holds = |d| -> Result<bool, BooleanError> {
+        // any-climb: pin — a_sector_not_holding_the_line_answers_past_one_in_band
         let outside = climb(Answering::Any, sectors, |s| {
             Rung::holds(
                 within(s, d, false, read, band).map(|w| !w),
@@ -1958,7 +1960,7 @@ pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
 
 /// The cell of a germ that runs along `edge` ([`super::Locus`]). The
 /// boolean spells that variant here alone: `scripts/gates/engine-leaves.sh`
-/// counts names, and `splitting::containment` declares an unrelated
+/// counts names, and `containment` declares an unrelated
 /// `OnEdge`, so each spelling of the variant elsewhere would read to it
 /// as this engine naming the other's item. Listing the name `ambiguous`
 /// instead needs a row retiring one of the two, which nothing schedules.
@@ -2234,9 +2236,11 @@ fn closed_reach<T: crate::props::AtRestPolicy>(
     let p = curve.mid_point();
     let (mut reach, mut unread) = (ClosedReach::Off, false);
     for &face in faces {
+        // question-mark: which — closed_reach names which face holds the reach.
         match super::slit::carrier_on_surface(body, curve.carrier(), curve.params(), face, band)? {
             super::slit::Placed::Unread(_) => unread = true,
             super::slit::Placed::Off => {}
+            // question-mark: which — closed_reach names which face holds the reach.
             super::slit::Placed::On(_) => match in_trim(body, face, p, band)? {
                 Some(PlaneRead::Inside) => {
                     return Ok(Some(ClosedReach::On(Touch::Face, Some(face))));
@@ -2682,6 +2686,7 @@ fn bounds_overlap<T: geom_brep::ScalarLanes>(
     };
     let (a_start, a_end) = ((a.start, a.start_reach), (a.end, a.end_reach));
     let (b_start, b_end) = ((b.start, b.start_reach), (b.end, b.end_reach));
+    // any-climb: pin — coplanar_sectors_overlap_past_a_bound_read_in_band
     let climbed = climb(Answering::Any, 0..readings.len() + 2, |k| {
         let held = match readings.get(k) {
             Some(&(s, bound, pairs)) => within_curve_signs(s, bound, band).map(|reads| {
@@ -2838,6 +2843,7 @@ fn crescent<T: Decide>(
         .into_iter()
         .flat_map(|x| bounds(b).map(|y| (x, y)))
         .filter(|((a_start, ..), (b_start, ..))| tied.contains(&(*a_start, *b_start)));
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     match climb(Answering::Any, pairs, |p| {
         Rung::holds(pair(p), (), BooleanError::refusal)
     }) {
@@ -2857,6 +2863,7 @@ fn crescent<T: Decide>(
 fn every_holds<const N: usize>(
     readings: [&dyn Fn() -> Result<bool, BooleanError>; N],
 ) -> Result<bool, BooleanError> {
+    // any-climb: pin — a_conjunction_answers_past_a_margin_and_never_past_a_fault
     let climbed = climb(Answering::Any, readings, |read| {
         Rung::holds(read().map(|held| !held), (), BooleanError::refusal)
     });
@@ -2873,6 +2880,7 @@ fn every_holds<const N: usize>(
 fn any_holds<const N: usize>(
     readings: [&dyn Fn() -> Result<bool, BooleanError>; N],
 ) -> Result<bool, BooleanError> {
+    // any-climb: pin — a_conjunction_answers_past_a_margin_and_never_past_a_fault
     let climbed = climb(Answering::Any, readings, |read| {
         Rung::holds(read(), (), BooleanError::refusal)
     });
