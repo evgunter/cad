@@ -1,6 +1,6 @@
 //! **A refused blend's record is what its own size took, at every
 //! channel and every scalar** (PR 9168, delta review 3). The door's
-//! tries run in a detached `k_stats` frame; these rows hold the verdict,
+//! tries run in a detached `scope` frame; these rows hold the verdict,
 //! escalation and mark logs of a point-stating refusal, and the
 //! symbolic session's record at `Sym<Interval>`, to the node's own run.
 

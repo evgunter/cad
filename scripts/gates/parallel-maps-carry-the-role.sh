@@ -10,7 +10,7 @@
 # thread in any role. `par_map` captures the role of the thread that
 # maps and SETS it in every job; a bare `par_iter` runs the job in the
 # stealing thread's role, which turns choices into checks on some
-# schedules (`geom-core/tests/k_stats_roles.rs`,
+# schedules (`geom-core/tests/scope_roles.rs`,
 # `a_stolen_job_runs_in_its_spawners_role`). So no source outside the
 # home spells a rayon map, a join, a scope or a spawn.
 #

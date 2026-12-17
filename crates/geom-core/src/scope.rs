@@ -85,9 +85,9 @@
 //! from another thread — as types, at the cost of one thread-local.
 //!
 //! **The frame stack is not part of the `probe` lane and must not be
-//! gated on it.** The K-telemetry sink is `SINK`, which *is*
-//! feature-gated; the frame stack merely shares this funnel because
-//! this is where decisions pass. Its consumer is production editor-core
+//! gated on it.** The K-telemetry sink is `k_stats`' `SINK`, which *is*
+//! feature-gated; the frame stack is written by the same funnel
+//! ([`crate::k_stats`]) because that is where decisions pass. Its consumer is production editor-core
 //! code — `resolve::vdiff` reads `NodeValue::verdicts` to find the
 //! first choice two runs of a node take differently, and
 //! `drive::classify` reads a node's escalations
@@ -102,7 +102,7 @@
 //!
 //! **What the escalation channel carries is every escalation the
 //! CERTIFICATION doors produce** — [`decide`](crate::k_stats::decide), [`decide_flagged`](crate::k_stats::decide_flagged)
-//! and the gate doors below. [`unlogged`] and its
+//! and `k_stats`' gate doors. [`unlogged`] and its
 //! one-margin case [`check_unlogged`](crate::k_stats::check_unlogged) are the deliberate exception: what
 //! they decide reaches neither channel of the caller's frame (their own
 //! docs say why), so "every escalation this funnel produces" would be
@@ -113,7 +113,7 @@
 //! ladder does not yet
 //! (`work/contacthold/contact-verify-logs-a-second-order-escalation-its-outcome-overruled.md`).
 //!
-//! A predicate's own indeterminacy is produced here too. A predicate
+//! A predicate's own indeterminacy is produced in `k_stats` too. A predicate
 //! whose question is only validly posed under a condition on the margin
 //! — a lever arm that must be definitely positive, a discriminant that
 //! must be definitely nonzero, an aggregate that must be a measurement
@@ -276,7 +276,7 @@ pub fn recorded_as<R>(role: Role, work: impl FnOnce() -> R) -> R {
 /// `collect` steals other work from the pool meanwhile, so the thread a
 /// job runs on can be in any role; the job's own decisions are its
 /// spawner's, so the job SETS that role, never combines it with the
-/// running thread's (`k_stats_roles::a_stolen_job_runs_in_its_spawners_role`).
+/// running thread's (`scope_roles::a_stolen_job_runs_in_its_spawners_role`).
 ///
 /// Frames are the caller's to keep, as for any map: a job that records
 /// wraps its work in [`detached`] ([`map_detached`]) or opens its own
@@ -1195,14 +1195,14 @@ pub fn map_detached<I: Sync, R: Send>(
 /// How many brackets are open on this thread — the tests' witness that
 /// every path closes its frame.
 #[cfg(test)]
-pub(crate) fn open_frames() -> usize {
+fn open_frames() -> usize {
     FRAMES.with(|f| f.borrow().len())
 }
 
 /// The innermost frame's verdict, escalation and mark counts — the
 /// tests' witness of what a frame keeps.
 #[cfg(test)]
-pub(crate) fn innermost_sizes() -> (usize, usize, usize) {
+fn innermost_sizes() -> (usize, usize, usize) {
     FRAMES.with(|f| {
         f.borrow().last().map_or((0, 0, 0), |top| {
             (
@@ -1212,4 +1212,723 @@ pub(crate) fn innermost_sizes() -> (usize, usize, usize) {
             )
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+
+    use super::*;
+    use crate::k_stats::*;
+    #[cfg(feature = "probe")]
+    use crate::predicate::Decide;
+    use crate::predicate::{Band, Margin, Sign};
+    use crate::tolerance::Tol;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn names(r: &Recorded) -> Vec<&'static str> {
+        r.verdicts.iter().map(|v| v.predicate).collect()
+    }
+
+    #[test]
+    fn verdict_log_records_definite_signs_in_decision_order() {
+        let b = band();
+        let bracket = Bracket::open();
+        assert_eq!(decide("vlog_a", Margin::of(1.0f64), b), Ok(Sign::Positive));
+        assert_eq!(decide("vlog_b", Margin::of(-1.0f64), b), Ok(Sign::Negative));
+        assert_eq!(decide("vlog_c", Margin::of(0.0f64), b), Ok(Sign::Zero));
+        let log = bracket.finish();
+        assert_eq!(
+            log.verdicts,
+            vec![
+                Verdict {
+                    predicate: "vlog_a",
+                    sign: Sign::Positive,
+                    role: Role::Choice,
+                },
+                Verdict {
+                    predicate: "vlog_b",
+                    sign: Sign::Negative,
+                    role: Role::Choice,
+                },
+                Verdict {
+                    predicate: "vlog_c",
+                    sign: Sign::Zero,
+                    role: Role::Choice,
+                },
+            ]
+        );
+        assert!(log.escalations.is_empty());
+    }
+
+    /// An indeterminate outcome is not a verdict; it is an escalation,
+    /// recorded in the same frame with the `Indeterminate` the
+    /// predicate produced, so a consumer reads it without matching on
+    /// whatever error the op wrapped it in. With no bracket open,
+    /// nothing records anywhere.
+    #[test]
+    fn indeterminate_outcomes_are_escalations_and_nothing_records_outside_a_bracket() {
+        let b = band();
+        assert_eq!(open_frames(), 0);
+        // No bracket: decisions record nothing, and the stack stays empty.
+        assert_eq!(decide("vlog_d", Margin::of(2.0f64), b), Ok(Sign::Positive));
+        assert_eq!(open_frames(), 0);
+        let bracket = Bracket::open();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let escalated = decide("vlog_e", Margin::of(mid), b).unwrap_err();
+        assert_eq!(decide("vlog_f", Margin::of(-1.0f64), b), Ok(Sign::Negative));
+        let log = bracket.finish();
+        assert_eq!(log.verdicts.len(), 1);
+        assert_eq!(log.verdicts[0].predicate, "vlog_f");
+        assert_eq!(log.escalations, vec![Escalation { source: escalated }]);
+        assert_eq!(log.escalations[0].predicate(), "vlog_e");
+        assert_eq!(log.escalations[0].source.predicate, Some("vlog_e"));
+        assert_eq!(open_frames(), 0);
+    }
+
+    /// **The unlogged scope reaches neither channel of the caller's
+    /// frame**: a verdict and an escalation taken inside it are gone,
+    /// the decisions on either side of it are kept in order, and the
+    /// scope's own frame is closed on the way out.
+    #[test]
+    fn an_unlogged_scope_discards_its_verdicts_and_escalations() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let bracket = Bracket::open();
+        assert_eq!(
+            decide("scope_before", Margin::of(1.0f64), b),
+            Ok(Sign::Positive)
+        );
+        let inside = unlogged("F41", || {
+            assert_eq!(open_frames(), 2, "the scope runs under a frame of its own");
+            (
+                decide("scope_verdict", Margin::of(-1.0f64), b),
+                decide("scope_escalation", Margin::of(mid), b).is_err(),
+                check_unlogged("scope_check", -1.0f64, b, "F41"),
+            )
+        });
+        assert_eq!(
+            inside,
+            (Ok(Sign::Negative), true, Ok(Sign::Negative)),
+            "the scope hands its readings back unchanged"
+        );
+        assert_eq!(
+            decide("scope_after", Margin::of(-1.0f64), b),
+            Ok(Sign::Negative)
+        );
+        let log = bracket.finish();
+        let names: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
+        assert_eq!(names, ["scope_before", "scope_after"]);
+        assert!(log.escalations.is_empty(), "{:?}", log.escalations);
+        assert_eq!(open_frames(), 0);
+    }
+
+    /// **The route scope forwards a refusal's escalations and nothing
+    /// else**: a verdict taken inside [`unlogged_but_escalations`] is
+    /// gone either way, and its escalation reaches the caller's frame
+    /// where the scope's outcome is a refusal and not where it decided.
+    /// Red where the scope drops a refusal's escalations ([`unlogged`]'s
+    /// rule), forwards a decision's, or keeps its verdicts.
+    #[test]
+    fn a_route_scope_forwards_a_refusals_escalations_and_drops_its_verdicts() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        for refused in [true, false] {
+            let bracket = Bracket::open();
+            assert_eq!(
+                decide("route_before", Margin::of(1.0f64), b),
+                Ok(Sign::Positive)
+            );
+            let inside = unlogged_but_escalations(
+                "F54",
+                || {
+                    assert_eq!(open_frames(), 2, "the scope runs under a frame of its own");
+                    (
+                        decide("route_verdict", Margin::of(-1.0f64), b),
+                        decide("route_escalation", Margin::of(mid), b).is_err(),
+                    )
+                },
+                |_| refused,
+            );
+            assert_eq!(
+                inside,
+                (Ok(Sign::Negative), true),
+                "the scope hands its readings back"
+            );
+            let log = bracket.finish();
+            let names: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
+            assert_eq!(names, ["route_before"], "refused {refused}");
+            let escalated: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
+            let want: &[Option<&str>] = if refused {
+                &[Some("route_escalation")]
+            } else {
+                &[]
+            };
+            assert_eq!(escalated, want, "refused {refused}");
+            assert_eq!(open_frames(), 0);
+        }
+    }
+
+    /// The K stream does not move across the scope: its samples reach
+    /// the caller's sink under their own predicate names.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn an_unlogged_scope_keeps_every_sample_under_its_name() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        start_recording();
+        unlogged("F41", || {
+            let _ = decide("scope_sample_a", Margin::of(Probe(1.0)), b);
+            let _ = check_unlogged("scope_sample_b", Probe(mid), b, "F41");
+        });
+        let got: Vec<_> = take_samples()
+            .iter()
+            .map(|s| (s.predicate, s.margin))
+            .collect();
+        assert_eq!(got, [("scope_sample_a", 1.0), ("scope_sample_b", mid)]);
+    }
+
+    /// **The nesting row**: an inner bracket records into its own
+    /// frame and leaves the outer one exactly as it was, and the outer
+    /// frame receives only the decisions made outside the inner one.
+    #[test]
+    fn a_nested_bracket_records_its_own_frame_and_leaves_the_outer_untouched() {
+        let b = band();
+        let outer = Bracket::open();
+        decide("vlog_g", Margin::of(1.0f64), b).unwrap();
+        let inner = Bracket::open();
+        assert_eq!(open_frames(), 2);
+        decide("vlog_h", Margin::of(1.0f64), b).unwrap();
+        let inner_log = inner.finish();
+        decide("vlog_i", Margin::of(-1.0f64), b).unwrap();
+        let outer_log = outer.finish();
+        assert_eq!(names(&inner_log), ["vlog_h"]);
+        assert_eq!(names(&outer_log), ["vlog_g", "vlog_i"]);
+        assert_eq!(open_frames(), 0);
+    }
+
+    /// A bracket dropped without `finish` still pops its frame: what it
+    /// recorded is gone, and the frame beneath it is the innermost
+    /// again.
+    #[test]
+    fn a_dropped_bracket_pops_its_frame() {
+        let b = band();
+        let outer = Bracket::open();
+        {
+            let _inner = Bracket::open();
+            decide("vlog_j", Margin::of(1.0f64), b).unwrap();
+            assert_eq!(open_frames(), 2);
+        }
+        assert_eq!(open_frames(), 1);
+        decide("vlog_k", Margin::of(1.0f64), b).unwrap();
+        let log = outer.finish();
+        assert_eq!(log.verdicts.len(), 1);
+        assert_eq!(log.verdicts[0].predicate, "vlog_k");
+        assert_eq!(open_frames(), 0);
+    }
+
+    /// A panic unwinding through a bracketed region pops the frame on
+    /// the way out (the guard's `Drop` runs during unwinding), so the
+    /// thread's stack is empty again once the panic is caught and the
+    /// next bracket starts from a clean stack.
+    #[test]
+    fn a_panic_unwinding_through_a_bracket_pops_its_frame() {
+        let b = band();
+        let unwound = std::panic::catch_unwind(|| {
+            let _bracket = Bracket::open();
+            decide("vlog_l", Margin::of(1.0f64), b).unwrap();
+            assert_eq!(open_frames(), 1);
+            panic!("unwinding through the bracket");
+        });
+        assert!(unwound.is_err());
+        assert_eq!(open_frames(), 0);
+        let after = Bracket::open();
+        decide("vlog_m", Margin::of(1.0f64), b).unwrap();
+        let log = after.finish();
+        assert_eq!(log.verdicts.len(), 1);
+        assert_eq!(log.verdicts[0].predicate, "vlog_m");
+    }
+
+    /// **Out-of-order closes are defined, in every profile.** The outer
+    /// bracket closed first takes its own frame and discards the open
+    /// inner one's; the inner guard, closed later on a stack that no
+    /// longer holds its frame, pops nothing and returns an empty record
+    /// — it never takes the frame beneath.
+    #[test]
+    fn an_outer_bracket_closed_first_discards_the_inner_frame_and_the_inner_pops_nothing() {
+        let b = band();
+        let base = Bracket::open();
+        decide("vlog_base", Margin::of(1.0f64), b).unwrap();
+        let outer = Bracket::open();
+        decide("vlog_p", Margin::of(1.0f64), b).unwrap();
+        let inner = Bracket::open();
+        decide("vlog_q", Margin::of(1.0f64), b).unwrap();
+        let got_outer = outer.finish();
+        assert_eq!(
+            names(&got_outer),
+            ["vlog_p"],
+            "the outer returns its own frame only"
+        );
+        assert_eq!(open_frames(), 1);
+        decide("vlog_after", Margin::of(1.0f64), b).unwrap();
+        let got_inner = inner.finish();
+        assert_eq!(got_inner, Recorded::default(), "the inner stole a frame");
+        assert_eq!(open_frames(), 1);
+        assert_eq!(names(&base.finish()), ["vlog_base", "vlog_after"]);
+        assert_eq!(open_frames(), 0);
+    }
+
+    /// The same rule through `Drop`: dropping the outer guard while the
+    /// inner is open truncates the inner away, and the inner finishes
+    /// empty.
+    #[test]
+    fn dropping_the_outer_first_truncates_the_inner() {
+        let b = band();
+        let outer = Bracket::open();
+        let inner = Bracket::open();
+        decide("vlog_r", Margin::of(1.0f64), b).unwrap();
+        drop(outer);
+        assert_eq!(open_frames(), 0);
+        assert_eq!(inner.finish(), Recorded::default());
+        assert_eq!(open_frames(), 0);
+    }
+
+    /// **A stale guard at a reused depth does not steal.** Close the
+    /// outer first, then open two fresh brackets so the stale guard's
+    /// depth is occupied again: the stale close finds a different frame
+    /// id there, returns empty, and the fresh brackets keep their own
+    /// decisions. The id, not the depth, is what a close compares.
+    #[test]
+    fn a_stale_guard_at_a_reused_depth_pops_nothing_and_the_later_bracket_keeps_its_decision() {
+        let b = band();
+        let a = Bracket::open();
+        let stale = Bracket::open();
+        decide("vlog_stale_own", Margin::of(1.0f64), b).unwrap();
+        let ra = a.finish();
+        assert!(ra.verdicts.is_empty(), "the outer recorded nothing itself");
+        let c = Bracket::open();
+        let d = Bracket::open();
+        decide("vlog_d_own", Margin::of(1.0f64), b).unwrap();
+        assert_eq!(stale.finish(), Recorded::default());
+        assert_eq!(open_frames(), 2, "the stale close moved the stack");
+        assert_eq!(names(&d.finish()), ["vlog_d_own"]);
+        assert!(names(&c.finish()).is_empty());
+        assert_eq!(open_frames(), 0);
+    }
+
+    /// Escalations recorded in an inner frame stay there; the outer
+    /// frame's escalation channel receives only its own.
+    #[test]
+    fn inner_escalations_do_not_leak_to_the_outer_frame() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let outer = Bracket::open();
+        decide("vlog_outer_esc", Margin::of(mid), b).unwrap_err();
+        let inner = Bracket::open();
+        decide("vlog_inner_esc", Margin::of(mid), b).unwrap_err();
+        decide("vlog_inner_ok", Margin::of(1.0f64), b).unwrap();
+        let inner_log = inner.finish();
+        decide("vlog_outer_ok", Margin::of(-1.0f64), b).unwrap();
+        let outer_log = outer.finish();
+        let esc = |r: &Recorded| {
+            r.escalations
+                .iter()
+                .map(Escalation::predicate)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(esc(&inner_log), ["vlog_inner_esc"]);
+        assert_eq!(names(&inner_log), ["vlog_inner_ok"]);
+        assert_eq!(esc(&outer_log), ["vlog_outer_esc"]);
+        assert_eq!(names(&outer_log), ["vlog_outer_ok"]);
+    }
+
+    /// The guard cannot cross a thread (the `compile_fail` block on
+    /// [`Bracket`]), but WORK can: a decision made on another thread
+    /// while this thread holds a bracket lands in no frame at all, the
+    /// stack being thread-local. This is the defect [`detached`] and
+    /// [`splice`] exist to close — a walk that runs its units on rayon
+    /// workers records nothing here unless each unit's recording is
+    /// handed back as a value — and the row below is what that loss
+    /// looks like with neither door used.
+    #[test]
+    fn work_on_another_thread_records_nowhere_while_this_thread_holds_a_bracket() {
+        let b = band();
+        let outer = Bracket::open();
+        decide("vlog_here", Margin::of(1.0f64), b).unwrap();
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                decide("vlog_elsewhere", Margin::of(1.0f64), b).unwrap();
+            });
+        });
+        assert_eq!(names(&outer.finish()), ["vlog_here"]);
+    }
+
+    /// An untouched bracket finishes to the default record.
+    #[test]
+    fn an_untouched_bracket_finishes_default() {
+        assert_eq!(Bracket::open().finish(), Recorded::default());
+    }
+
+    /// A second bracket opened beside the first is a NESTED one, not a
+    /// replacement: the first keeps everything it recorded.
+    #[test]
+    fn opening_a_second_bracket_does_not_drop_the_first_frame() {
+        let b = band();
+        let first = Bracket::open();
+        decide("vlog_n", Margin::of(1.0f64), b).unwrap();
+        let second = Bracket::open();
+        decide("vlog_o", Margin::of(1.0f64), b).unwrap();
+        assert_eq!(second.finish().verdicts.len(), 1);
+        let log = first.finish();
+        assert_eq!(log.verdicts.len(), 1);
+        assert_eq!(log.verdicts[0].predicate, "vlog_n");
+    }
+    /// **A detached run's recording survives the thread it was taken
+    /// on** — the composing door's whole reason. The decision is made
+    /// on another thread, where no frame of this one's stack exists;
+    /// the recording comes back as a value and [`splice`] puts it in
+    /// the caller's frame.
+    #[test]
+    fn a_detached_run_on_another_thread_splices_into_this_frame() {
+        let b = band();
+        let outer = Bracket::open();
+        decide("vlog_before", Margin::of(1.0f64), b).unwrap();
+        let recording = std::thread::scope(|s| {
+            s.spawn(|| detached(|| decide("vlog_on_a_worker", Margin::of(1.0f64), b)).1)
+                .join()
+                .unwrap()
+        });
+        assert_eq!(
+            names(recording.recorded()),
+            ["vlog_on_a_worker"],
+            "the detached frame did not capture the worker's decision"
+        );
+        splice(recording);
+        decide("vlog_after", Margin::of(1.0f64), b).unwrap();
+        assert_eq!(
+            names(&outer.finish()),
+            ["vlog_before", "vlog_on_a_worker", "vlog_after"],
+            "the spliced recording did not land in the caller's decision order"
+        );
+    }
+
+    /// **An unlogged scope holds no log, however long its walk.** A
+    /// hundred thousand decisions under [`unlogged`], definite and in
+    /// band, with marks and a parallel map of detached runs spliced back,
+    /// leave its frame empty all the way through. An outer bracket sees
+    /// none of them, as before. Red where the scope's frame keeps what it
+    /// drops (the at-rest gate on a near-tangent sliver ran its process
+    /// out of memory that way:
+    /// `work/embedgate/the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver.md`).
+    #[test]
+    fn an_unlogged_scope_holds_no_log_however_long_its_walk() {
+        let b = band();
+        let outer = Bracket::open();
+        let mid = (b.zero() + b.escalate()) / 2.0;
+        let most = unlogged("F41", || {
+            let mut most = (0, 0, 0);
+            for i in 0..100_000_u32 {
+                let _ = decide(
+                    "unlogged_long",
+                    Margin::of(if i % 7 == 0 { mid } else { 1.0f64 }),
+                    b,
+                );
+                mark_outcome(
+                    TestSite::new("unlogged_long_mark", "the test marks every other"),
+                    i % 2 == 0,
+                );
+                if i % 10_000 == 0 {
+                    for recording in map_detached(&[0_u32; 8], |_| {
+                        decide("unlogged_worker", Margin::of(1.0f64), b)
+                    })
+                    .into_iter()
+                    .map(|(_, r)| r)
+                    {
+                        splice(recording);
+                    }
+                }
+                let now = innermost_sizes();
+                most = (most.0.max(now.0), most.1.max(now.1), most.2.max(now.2));
+            }
+            most
+        });
+        assert_eq!(most, (0, 0, 0), "the unlogged frame kept a record");
+        assert!(
+            outer.finish().verdicts.is_empty(),
+            "the outer bracket saw the scope's verdicts"
+        );
+    }
+
+    /// **Every frame counts the decisions taken under it, whatever it
+    /// keeps**, and each count reaches the frame it was opened in once:
+    /// a nested bracket's as it closes or is dropped, a detached run's as
+    /// it is spliced (not before, so a run detached on this thread is not
+    /// counted twice), a trial's though its record is dropped. A relog
+    /// replays a record and takes no decision, so it counts none.
+    #[test]
+    fn a_frame_counts_its_decisions_whatever_it_keeps() {
+        let b = band();
+        let outer = Bracket::open();
+        assert_eq!(decisions(), 0);
+        let inside = unlogged("F41", || {
+            for _ in 0..10 {
+                let _ = decide("counted", Margin::of(1.0f64), b);
+            }
+            decisions()
+        });
+        assert_eq!(inside, 10, "an unlogged frame counts what it drops");
+        assert_eq!(
+            decisions(),
+            10,
+            "its count reaches the frame it was opened in"
+        );
+        {
+            let _dropped = Bracket::open();
+            let _ = decide("counted", Margin::of(1.0f64), b);
+        }
+        assert_eq!(decisions(), 11, "a dropped bracket's count arrives too");
+        let (_, run) = detached(|| {
+            let _ = decide("counted", Margin::of(1.0f64), b);
+            let _ = decide("counted", Margin::of(1.0f64), b);
+        });
+        assert_eq!(
+            decisions(),
+            11,
+            "a detached run's count waits for its splice"
+        );
+        splice(run);
+        assert_eq!(decisions(), 13, "and arrives with it, once");
+        for (_, run) in map_detached(&[0_u32; 4], |_| decide("counted", Margin::of(1.0f64), b)) {
+            splice(run);
+        }
+        assert_eq!(
+            decisions(),
+            17,
+            "each worker's count arrives with its splice"
+        );
+        trial(&[1], || {
+            let _ = decide("counted", Margin::of(1.0f64), b);
+        });
+        assert_eq!(
+            decisions(),
+            18,
+            "a trial's record is dropped, its work counted"
+        );
+        let (_, unspliced) = detached(|| {
+            let _ = decide("counted", Margin::of(1.0f64), b);
+        });
+        assert_eq!(
+            decisions(),
+            18,
+            "an unspliced run's count waits for its drop"
+        );
+        drop(unspliced);
+        assert_eq!(decisions(), 19, "and its drop charges it here");
+        let record = outer.finish();
+        let again = Bracket::open();
+        relog(&record);
+        assert_eq!(decisions(), 0, "a relog takes no decision");
+        drop(again.finish());
+        assert_eq!(decisions(), 0, "no frame open, nothing counted");
+    }
+
+    /// **A bracket opened under an unlogged scope still records**, its
+    /// detached runs too: a reader inside the scope reads its own log.
+    #[test]
+    fn a_bracket_inside_an_unlogged_scope_still_records() {
+        let b = band();
+        let got = unlogged("F41", || {
+            let inner = Bracket::open();
+            decide("inner_own", Margin::of(1.0f64), b).unwrap();
+            splice(detached(|| decide("inner_detached", Margin::of(1.0f64), b)).1);
+            names(&inner.finish())
+        });
+        assert_eq!(got, ["inner_own", "inner_detached"]);
+    }
+
+    /// **The escalations-only scope keeps its escalations, and no
+    /// verdict**: refused, it relogs them to the outer frame.
+    #[test]
+    fn an_escalations_scope_keeps_escalations_alone() {
+        let b = band();
+        let mid = (b.zero() + b.escalate()) / 2.0;
+        let outer = Bracket::open();
+        unlogged_but_escalations(
+            "F41",
+            || {
+                for _ in 0..1_000 {
+                    decide("esc_scope_ok", Margin::of(1.0f64), b).unwrap();
+                }
+                let _ = decide("esc_scope_band", Margin::of(mid), b);
+                let (v, e, m) = innermost_sizes();
+                assert_eq!((v, e, m), (0, 1, 0), "the scope kept a verdict or a mark");
+            },
+            |()| true,
+        );
+        let got = outer.finish();
+        assert!(got.verdicts.is_empty());
+        assert_eq!(
+            got.escalations.len(),
+            1,
+            "the refusal's escalation was relogged"
+        );
+    }
+
+    /// The order is the SPLICER's, not the schedule's: recordings
+    /// appended in the order the calls are made, whatever order they
+    /// were taken in. This is what makes an arena-order fold over
+    /// slots produce a serial walk's log.
+    #[test]
+    fn splice_appends_in_the_order_the_calls_are_made() {
+        let b = band();
+        let second = detached(|| decide("vlog_slot_1", Margin::of(1.0f64), b)).1;
+        let first = detached(|| decide("vlog_slot_0", Margin::of(1.0f64), b)).1;
+        let outer = Bracket::open();
+        splice(first);
+        splice(second);
+        assert_eq!(names(&outer.finish()), ["vlog_slot_0", "vlog_slot_1"]);
+    }
+
+    /// A detached run does not touch the frame it was opened under:
+    /// the caller's own decisions before and after are its own, and the
+    /// detached ones reach it only through [`splice`].
+    #[test]
+    fn a_detached_run_leaves_the_open_frame_alone() {
+        let b = band();
+        let outer = Bracket::open();
+        decide("vlog_mine", Margin::of(1.0f64), b).unwrap();
+        let (_, recording) = detached(|| decide("vlog_theirs", Margin::of(1.0f64), b));
+        let log = outer.finish();
+        assert_eq!(names(&log), ["vlog_mine"]);
+        assert_eq!(names(recording.recorded()), ["vlog_theirs"]);
+    }
+
+    /// Both channels travel: an indeterminate outcome taken inside a
+    /// detached run splices back as an escalation, not as a dropped
+    /// decision.
+    #[test]
+    fn a_detached_escalation_splices_as_an_escalation() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let (_, recording) = detached(|| decide("vlog_esc", Margin::of(mid), b));
+        let outer = Bracket::open();
+        splice(recording);
+        let log = outer.finish();
+        assert!(log.verdicts.is_empty(), "an escalation recorded a verdict");
+        assert_eq!(
+            log.escalations
+                .iter()
+                .map(Escalation::predicate)
+                .collect::<Vec<_>>(),
+            ["vlog_esc"]
+        );
+    }
+
+    /// **A superseded splice carries the verdicts and not the
+    /// escalations**, in the caller's decision order: the verdict
+    /// populations are what [`splice`] would have produced, and the
+    /// escalation log is what it would have produced less this run's.
+    #[test]
+    fn a_superseded_splice_drops_only_the_escalations() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let (_, recording) = detached(|| {
+            let _ = decide("vlog_superseded", Margin::of(mid), b);
+            decide("vlog_decided", Margin::of(1.0f64), b).unwrap();
+        });
+        let outer = Bracket::open();
+        let _ = decide("vlog_live", Margin::of(mid), b);
+        splice_superseded(recording);
+        decide("vlog_after", Margin::of(1.0f64), b).unwrap();
+        let log = outer.finish();
+        assert_eq!(names(&log), ["vlog_decided", "vlog_after"]);
+        assert_eq!(
+            log.escalations
+                .iter()
+                .map(Escalation::predicate)
+                .collect::<Vec<_>>(),
+            ["vlog_live"],
+            "the superseded escalation reached the frame, or the live one left it"
+        );
+    }
+
+    /// The K stream does not move across a superseded splice: its
+    /// samples, the escalated one included, reach the caller's sink.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_superseded_splice_keeps_every_sample() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let (_, recording) = detached(|| {
+            let _ = Probe(mid).sign_within(b);
+            let _ = Probe(1.0).sign_within(b);
+        });
+        start_recording();
+        splice_superseded(recording);
+        let got: Vec<f64> = take_samples().iter().map(|s| s.margin).collect();
+        assert_eq!(got, [mid, 1.0], "a superseded splice lost a sample");
+    }
+
+    /// A sample reads its sign alone exactly where it was decided at
+    /// `Band::least()`; at the run's linear band its margin has a scale.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_sample_decided_at_the_least_band_reads_sign_only() {
+        start_recording();
+        let _ = Probe(0.5).sign_within(Band::least());
+        let _ = Probe(0.5).sign_within(band());
+        let got: Vec<bool> = take_samples()
+            .iter()
+            .map(MarginSample::reads_sign_only)
+            .collect();
+        assert_eq!(
+            got,
+            [true, false],
+            "the least band and the linear band, in order"
+        );
+    }
+
+    /// **The sample population does not shrink**: a detached run's
+    /// samples reach the caller's sink, and the outer sink is back in
+    /// place while the run is going on — a run cannot record into it.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_detached_run_splices_its_samples_into_the_callers_sink() {
+        let b = band();
+        let (_, recording) = detached(|| Probe(1.0).sign_within(b));
+        assert_eq!(
+            recording.samples().len(),
+            1,
+            "the detached sink took no sample"
+        );
+        start_recording();
+        let _ = Probe(2.0).sign_within(b);
+        splice(recording);
+        let _ = Probe(3.0).sign_within(b);
+        let got: Vec<f64> = take_samples().iter().map(|s| s.margin).collect();
+        assert_eq!(
+            got,
+            [2.0, 1.0, 3.0],
+            "the spliced samples did not land in the caller's order"
+        );
+    }
+
+    /// A detached run taken with no sink installed on the caller's
+    /// thread still records its own samples — which is the worker's
+    /// case exactly.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_detached_run_records_samples_with_no_outer_sink() {
+        let b = band();
+        assert!(take_samples().is_empty(), "a sink was left installed");
+        let (_, recording) = detached(|| Probe(7.0).sign_within(b));
+        assert_eq!(recording.samples().len(), 1);
+        assert!(
+            take_samples().is_empty(),
+            "the detached sink was left installed on the caller"
+        );
+    }
 }

@@ -5,17 +5,19 @@
 //! rows and are not counted, and an in-file `#[cfg(test)]` module is
 //! counted (the safe direction; move such a fixture to `tests/`).
 //!
-//! **The doors are read off their home.** Every `pub` fn of
-//! `geom_core::k_stats` (methods and `pub(…)` included, `#[cfg(test)]`
-//! out, as the least-band gate reads it) that takes a row-like parameter,
-//! a text type beside `name` (`&str`, `String`, an alias the home gives
-//! one) or a name holding `row`, is a door, its row at
-//! that parameter's index, unless [`NON_ROW_DOORS`] names it
-//! ([`home_doors`]): `unlogged`, `check_unlogged`, `choose`,
-//! `decide_flagged` and its reporting form today, and a door added there
-//! tomorrow with no list here to update. A door of the home is that
-//! module's fn, not its verb: a call counts when it goes through
-//! `k_stats` (or an `as` name of it, or `self` in the home), or bare
+//! **The doors are read off their homes** ([`HOMES`]): `geom_core::k_stats`,
+//! the funnel's, and `geom_core::scope`, whose doors run work outside the
+//! log. Every `pub` fn of a home (methods and `pub(…)` included,
+//! `#[cfg(test)]` out, as the least-band gate reads it) that takes a
+//! row-like parameter, a text type beside `name` (`&str`, `String`, an
+//! alias the home gives one) or a name holding `row`, is a door, its row
+//! at that parameter's index, unless its home's entry in [`HOMES`] names
+//! it ([`home_doors`]): `check_unlogged`, `choose`, `decide_flagged` and
+//! its reporting form in `k_stats`, `unlogged` and
+//! `unlogged_but_escalations` in `scope` today, and a door added to
+//! either tomorrow with no list here to update. A door of a home is that
+//! module's fn, not its verb: a call counts when it goes through the
+//! home's module (or an `as` name of it, or `self` in the home), or bare
 //! where the name resolves to an import of it, in a group, by glob or
 //! renamed; a method door's `.m(` and `Type::m(` count too. A fn that
 //! forwards a `&'static str` parameter to a door's row is a door in its
@@ -44,7 +46,7 @@
 //! among them; a `pub use` re-export of a door or of the module under
 //! another name. Each is a
 //! site citing no row. A home fn with two row-like parameters, a stale
-//! [`NON_ROW_DOORS`] entry and a file that does not parse stop it.
+//! non-door entry in [`HOMES`] and a file that does not parse stop it.
 //!
 //! **Blind spots, stated:** a call a macro generates; a door whose row
 //! reaches it inside a struct argument, or as a type named for text
@@ -81,14 +83,28 @@ enum Cite {
     },
 }
 
-/// The home of the doors, under the crates directory, and the module a
-/// call reaches them through.
-const HOME: &str = "geom-core/src/k_stats.rs";
-const HOME_MODULE: &str = "k_stats";
+/// **The homes of the doors**, under the crates directory, each with the
+/// `pub` fns of it that take a row-like parameter and cite no ledger row
+/// (each must be one: [`home_doors_but`] refuses a stale entry). A home's
+/// module, the one a call reaches its doors through, is its file's stem
+/// ([`Door::module`]). The funnel's doors are `k_stats`'s; the scope
+/// doors that run work outside the log (`unlogged`,
+/// `unlogged_but_escalations`) are `scope`'s, whose `new` is the mark
+/// sites' constructors (`QuerySite`, `TestSite`), their `words` saying
+/// what a site asks.
+const HOMES: [(&str, &[&str]); 2] = [
+    ("geom-core/src/k_stats.rs", &["identity_pass_set"]),
+    ("geom-core/src/scope.rs", &["new"]),
+];
+
+/// The module a door of no home is read through ([`Door::module`]): a
+/// forwarding wrapper is keyed on its name alone, and the funnel's module
+/// is the one it forwards to.
+const FUNNEL_MODULE: &str = "k_stats";
 
 /// A door that cites a ledger row: its name, the row's argument index
 /// (from 0), and, for a door of the home, the file that defines it. A
-/// door of the home is reached through [`HOME_MODULE`] or an import of
+/// door of the home is reached through [`Door::module`] or an import of
 /// it ([`door_calls_in`]); a forwarding wrapper ([`forwarding_door`]) is
 /// keyed on its name alone, which reads every same-named call as one of
 /// its sites: the loud direction.
@@ -105,11 +121,18 @@ struct Door {
     receiver: bool,
 }
 
-/// The home's `pub` fns that take a row-like parameter and cite no
-/// ledger row: each must be one ([`home_doors`] refuses a stale entry).
-/// `new` is the mark sites' constructors (`QuerySite`, `TestSite`), whose
-/// `words` say what a site asks.
-const NON_ROW_DOORS: [&str; 2] = ["identity_pass_set", "new"];
+impl Door {
+    /// The module a call reaches this door through: its home file's stem
+    /// (`k_stats`, `scope`), or the funnel's for a wrapper of no home.
+    fn module(&self) -> String {
+        self.home
+            .as_deref()
+            .and_then(Path::file_stem)
+            .and_then(|s| s.to_str())
+            .unwrap_or(FUNNEL_MODULE)
+            .to_string()
+    }
+}
 
 /// Whether a parameter reads as a ledger row: a name holding `row`, or,
 /// under any name but the predicate's `name`, a type that names `str` or
@@ -165,12 +188,16 @@ fn parse(path: &Path, text: &str) -> Source {
 /// **The roster is the home's signatures**: every `pub` fn of `home`
 /// (outside `#[cfg(test)]`, methods included) that takes a row-like
 /// parameter ([`row_like`]) is a door, its row at that parameter's
-/// index, unless [`NON_ROW_DOORS`] names it. A door added to the home is
+/// index, unless the home's entry in [`HOMES`] names it. A door added to the home is
 /// read here the day it is written, whatever it calls its row, and no
 /// list beside it names it. A fn with two row-like parameters is one this
 /// census cannot classify, and stops it.
 fn home_doors(home: &Path, text: &str) -> Vec<Door> {
-    home_doors_but(home, text, &NON_ROW_DOORS)
+    let but = HOMES
+        .iter()
+        .find(|(h, _)| home.ends_with(h))
+        .map_or(&[][..], |(_, but)| *but);
+    home_doors_but(home, text, but)
 }
 
 /// [`home_doors`] with the non-doors `but`.
@@ -211,7 +238,7 @@ fn home_doors_but(home: &Path, text: &str, but: &[&str]) -> Vec<Door> {
     for nd in but {
         assert!(
             takers.iter().any(|t| t == nd),
-            "NON_ROW_DOORS names `{nd}`, which is no `pub` fn of {} with a row-like parameter: \
+            "HOMES names `{nd}` as a non-door, which is no `pub` fn of {} with a row-like parameter: \
              drop the stale entry",
             home.display()
         );
@@ -282,11 +309,15 @@ fn reach_bound(b: Option<&Bound>, ev: &Event, door: &Door, in_home: bool) -> Rea
     let own = ev.name == door.name;
     let called = ev.args.is_some();
     match b {
-        Some(Bound::Use { path, .. }) if ends(path, &[HOME_MODULE, &door.name]) => {
+        Some(Bound::Use { path, .. }) if ends(path, &[door.module().as_str(), &door.name]) => {
             Reach::Site(door.cite)
         }
         Some(Bound::Glob { paths, behind }) => {
-            if own && paths.iter().any(|g| ends(g, &[HOME_MODULE, "*"])) {
+            if own
+                && paths
+                    .iter()
+                    .any(|g| ends(g, &[door.module().as_str(), "*"]))
+            {
                 Reach::Site(door.cite)
             } else if behind.is_some() {
                 reach_bound(behind.as_deref(), ev, door, in_home)
@@ -378,15 +409,17 @@ fn reach(ev: &Event, door: &Door, quals: &[String], in_home: bool) -> Reach {
 fn door_calls_in(file: &Scanned, door: &Door) -> Vec<(usize, Cite)> {
     let in_home = door.home.as_deref() == Some(file.path);
     let mut out = Vec::new();
-    let mut quals = vec![HOME_MODULE.to_string()];
+    let home_module = door.module();
+    let home_module = home_module.as_str();
+    let mut quals = vec![home_module.to_string()];
     if in_home {
         quals.push("self".to_string());
     }
     if door.home.is_some() {
         for leaf in &file.src.uses {
-            let module = ends(&leaf.path, &[HOME_MODULE]);
-            let is_door = ends(&leaf.path, &[HOME_MODULE, &door.name]);
-            let glob = ends(&leaf.path, &[HOME_MODULE, "*"]);
+            let module = ends(&leaf.path, &[home_module]);
+            let is_door = ends(&leaf.path, &[home_module, &door.name]);
+            let glob = ends(&leaf.path, &[home_module, "*"]);
             if let (Some(a), true) = (&leaf.alias, module)
                 && a != "_"
             {
@@ -394,7 +427,7 @@ fn door_calls_in(file: &Scanned, door: &Door) -> Vec<(usize, Cite)> {
             }
             if !in_home && leaf.public && (is_door || glob || (module && leaf.alias.is_some())) {
                 let what = match (&leaf.alias, module) {
-                    (Some(a), true) => format!("the module `{HOME_MODULE}` as `{a}`"),
+                    (Some(a), true) => format!("the module `{home_module}` as `{a}`"),
                     _ => format!("`{}`", door.name),
                 };
                 out.push((
@@ -418,7 +451,7 @@ fn door_calls_in(file: &Scanned, door: &Door) -> Vec<(usize, Cite)> {
                     ev.line,
                     Cite::Row(format!(
                         "<calls `{name}` bare where nothing in this file resolves it: import \
-                         it from `{HOME_MODULE}`, or qualify it>"
+                         it from `{home_module}`, or qualify it>"
                     )),
                 ));
                 continue;
@@ -429,7 +462,7 @@ fn door_calls_in(file: &Scanned, door: &Door) -> Vec<(usize, Cite)> {
                     Cite::Row(format!(
                         "<reaches `{name}` by a `self::`/`super::` path, called or imported, \
                          that leaves this file's modules, so this census cannot follow it: \
-                         import it from `{HOME_MODULE}`, or qualify it>"
+                         import it from `{home_module}`, or qualify it>"
                     )),
                 ));
                 continue;
@@ -623,9 +656,14 @@ fn crates_root() -> PathBuf {
 
 /// The home's row-citing doors, read off its signatures.
 fn shipped_doors() -> Vec<Door> {
-    let home = crates_root().join(HOME);
-    let text = std::fs::read_to_string(&home).expect("readable k_stats home");
-    home_doors(&home, &text)
+    HOMES
+        .iter()
+        .flat_map(|(home, _)| {
+            let home = crates_root().join(home);
+            let text = std::fs::read_to_string(&home).expect("readable home of the doors");
+            home_doors(&home, &text)
+        })
+        .collect()
 }
 
 /// The shipped files, read and parsed once per process.
@@ -840,6 +878,51 @@ fn a_forwarding_wrapper_is_a_door_and_its_callers_cite_their_rows() {
         rows_of(&door_sites(&files, &roster)),
         want,
         "the exact site set"
+    );
+}
+
+/// **A door of `scope` is read through `scope`, as a door of `k_stats`
+/// through `k_stats`**: each home's module is its own file's stem. A
+/// call of `scope::unlogged` is a site of `scope.rs`'s `unlogged` and
+/// cites its row, a bad one included; the same verb through `k_stats` is
+/// not `scope`'s door. Red if the census reads one home's module for
+/// every door (a `scope::unlogged("F999", …)` site then drops out of the
+/// ledger check).
+#[test]
+fn a_door_of_scope_is_read_through_scope_and_cites_its_row() {
+    let home = "scope.rs";
+    let files = [
+        planted(
+            home,
+            "pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {\n    work()\n}\n",
+        ),
+        planted(
+            "caller.rs",
+            "fn a() { geom_core::scope::unlogged(\"F999\", || ()); }\n\
+             fn b() { geom_core::k_stats::unlogged(\"F1\", || ()); }\n",
+        ),
+    ];
+    let roster = home_doors_but(Path::new(home), &files[0].1, &[]);
+    assert_eq!(
+        rows_of(&door_sites(&files, &roster)),
+        [("caller.rs".to_string(), "F999".to_string())],
+        "the scope door's one site, its row as cited"
+    );
+}
+
+/// **Both homes are read**: the shipped roster holds `scope`'s doors
+/// beside `k_stats`'s, so a shipped `scope::unlogged` site is checked
+/// against the ledger.
+#[test]
+fn the_shipped_roster_reads_both_homes() {
+    let doors = shipped_doors();
+    let of =
+        |module: &str, name: &str| doors.iter().any(|d| d.module() == module && d.name == name);
+    assert!(of("k_stats", "decide_flagged"), "k_stats' funnel doors");
+    assert!(of("scope", "unlogged"), "scope's unlogged");
+    assert!(
+        of("scope", "unlogged_but_escalations"),
+        "scope's unlogged_but_escalations"
     );
 }
 

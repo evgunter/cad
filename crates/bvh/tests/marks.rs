@@ -1,5 +1,5 @@
 //! **Each query marks the candidates it hands on** in the open
-//! `k_stats` frame (`geom_core::scope::mark_candidates`), in the order
+//! `scope` frame (`geom_core::scope::mark_candidates`), in the order
 //! it hands them, then its end, under the site its caller names: the
 //! first-turn reading
 //! (`editor_core::resolve::vdiff`) reads these marks to tell two runs
@@ -7,7 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-test_utils::gated_to!["crates/bvh/src/", "crates/geom-core/src/k_stats.rs"];
+test_utils::gated_to!["crates/bvh/src/", "crates/geom-core/src/scope.rs"];
 
 use bvh::Bvh;
 use bvh::test_support::boxed;

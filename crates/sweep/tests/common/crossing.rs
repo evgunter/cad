@@ -1,6 +1,6 @@
 //! Which recorded predicates are the Boolean's **crossing pipeline**: the
 //! one question a "this verb runs no intersection machinery" row asks of
-//! a `k_stats` bracket, answered in one place.
+//! a `scope` bracket, answered in one place.
 //!
 //! A K name's prefix is the module that decides its margin
 //! (`[topo.homes]`, `crates/topo/README.md`), so the pipeline's names are

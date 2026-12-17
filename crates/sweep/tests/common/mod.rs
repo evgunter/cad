@@ -107,7 +107,7 @@
 //!   the check of the enclosing body against one member's `f64` loft:
 //!   a check of a body, so beside [`orient`];
 //! - [`crossing`] — which recorded predicates are the Boolean's
-//!   crossing pipeline: what a suite checks of a `k_stats` bracket, so
+//!   crossing pipeline: what a suite checks of a `scope` bracket, so
 //!   beside [`census`];
 //! - `revolve_common` — the revolve suites' own, and the place `eps`
 //!   presently lives despite belonging to no verb.

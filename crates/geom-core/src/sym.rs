@@ -3657,7 +3657,7 @@ impl Aside {
 /// For a run the caller makes to learn something it then states in its
 /// own words, at a size or a place nobody asked for (the blend door's
 /// tries of sizes under a refused one): its decisions are not the
-/// node's. The k_stats channels have their own frame
+/// node's. The `scope` channels have their own frame
 /// (`scope::trial` holds both).
 pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
     /// Closes a trial's node state on every way out, unwinding included.

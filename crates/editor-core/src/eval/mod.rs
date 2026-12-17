@@ -1453,7 +1453,7 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     pub verdicts: Arc<VerdictLog>,
     /// The node's escalation log: every INDETERMINATE predicate outcome
     /// met evaluating the node, in decision order, recorded in the same
-    /// `k_stats` frame as the verdicts. Non-empty on a value only when
+    /// `scope` frame as the verdicts. Non-empty on a value only when
     /// the node absorbed an escalation and built anyway — a leaf the
     /// subdivision driver must not certify (E6: every predicate
     /// definite), which is what it reads this for. Rides the value with
@@ -4159,7 +4159,7 @@ pub struct EvalOptions {
     /// compare both schedules in one test run; results land by node
     /// id either way — order is data, not schedule.
     ///
-    /// The `k_stats` recordings (verdicts, escalations, `probe`
+    /// The `scope` recordings (verdicts, escalations, `probe`
     /// samples) are the serial walk's at any thread count, in the
     /// serial walk's order.
     ///
