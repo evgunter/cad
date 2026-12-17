@@ -30090,7 +30090,8 @@ mod presentation_rows {
         const CASES: usize = 6_000;
         let k = band().escalate();
         let mut rng = test_utils::fuzz::start("review_probe_whole");
-        let (mut of, mut vac, mut loc, mut bad, mut past) = (0usize, 0usize, 0usize, 0usize, 0usize);
+        let (mut of, mut vac, mut loc, mut bad, mut past) =
+            (0usize, 0usize, 0usize, 0usize, 0usize);
         let (mut of_mirrored, mut of_real) = (0usize, 0usize);
         let cross = |a: (f64, f64), b: (f64, f64)| a.0 * b.1 - a.1 * b.0;
         let sub = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0, a.1 - b.1);
@@ -30102,7 +30103,10 @@ mod presentation_rows {
             let o = if rng.unit() < 0.3 {
                 (0.0, 0.0)
             } else {
-                ((rng.unit() - 0.5) * 6.0 / 0.9, (rng.unit() - 0.5) * 6.0 / 0.7)
+                (
+                    (rng.unit() - 0.5) * 6.0 / 0.9,
+                    (rng.unit() - 0.5) * 6.0 / 0.7,
+                )
             };
             let mut angles: Vec<f64> = (0..n)
                 .map(|_| rng.unit() * core::f64::consts::TAU)
@@ -30134,9 +30138,9 @@ mod presentation_rows {
                     })
                     .fold(f64::INFINITY, f64::min)
             };
-            let cen = pts
-                .iter()
-                .fold((0.0, 0.0), |a, p| (a.0 + p.0 / n as f64, a.1 + p.1 / n as f64));
+            let cen = pts.iter().fold((0.0, 0.0), |a, p| {
+                (a.0 + p.0 / n as f64, a.1 + p.1 / n as f64)
+            });
             for _ in 0..4 {
                 let (hu, hv) = (
                     rng.log_uniform(0.02 * w, 3.0 * l),
@@ -30242,7 +30246,9 @@ mod presentation_rows {
                         let missing = faced
                             .iter()
                             .find(|&&p| !pieces.iter().any(|q| rectangle_holds(q, p, slack)))
-                            .map(|p| format!("presented, its rectangle missing the face point {p:?}"));
+                            .map(|p| {
+                                format!("presented, its rectangle missing the face point {p:?}")
+                            });
                         // The zero of a single affine rectangle lies on
                         // what is shared.
                         let zero = match read {
@@ -30309,7 +30315,8 @@ mod presentation_rows {
                                         j.and_then(|j| {
                                             let d = sub(pts[j], o);
                                             (d.0.hypot(d.1) > slack).then(|| {
-                                                "the zero point is off the frame's corner".to_owned()
+                                                "the zero point is off the frame's corner"
+                                                    .to_owned()
                                             })
                                         })
                                     }
@@ -30340,7 +30347,10 @@ mod presentation_rows {
             "[probe] band K eps {k:e}: presented {of} (mirrored {of_mirrored}, off real balls {of_real}), sides past their edge {past}, vacuous {vac}, refused {loc}; FAILURES {bad}"
         );
         assert_eq!(bad, 0, "see the [probe] lines");
-        assert!(of > 200 && of_mirrored > 50 && vac > 20, "the probe reaches the reading: of {of} mirrored {of_mirrored} vac {vac}");
+        assert!(
+            of > 200 && of_mirrored > 50 && vac > 20,
+            "the probe reaches the reading: of {of} mirrored {of_mirrored} vac {vac}"
+        );
     }
 
     /// REVIEW PROBE (measurement only): the reading's far reach and its

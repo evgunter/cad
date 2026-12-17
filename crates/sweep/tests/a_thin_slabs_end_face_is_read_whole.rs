@@ -345,5 +345,8 @@ fn review_probe_widths_past_twice_the_band() {
     }
     let refused: Vec<&String> = rows.iter().filter(|r| !r.contains(": Embedded")).collect();
     println!("[probe] {rows:#?}");
-    assert!(refused.is_empty(), "[probe] not embedded: {refused:#?}\nall: {rows:#?}");
+    assert!(
+        refused.is_empty(),
+        "[probe] not embedded: {refused:#?}\nall: {rows:#?}"
+    );
 }
