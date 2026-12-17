@@ -1315,7 +1315,7 @@ impl MergeCoplanarError {
             } => {
                 write!(
                     f,
-                    "merge_coplanar_faces: group members {face:?} ({}) and {other:?} ({}) are \
+                    "merge_coplanar_faces: group members {face} ({}) and {other} ({}) are \
                      one group but not one surface kind — the run is neither planar nor \
                      curved; re-check the shared surface key that joined them",
                     kind.name(),
@@ -1370,7 +1370,7 @@ impl MergeCoplanarError {
                 concat!(
                     "merge_coplanar_faces: ",
                     crate::merge_faces::extent_unread!("a face's"),
-                    ", so face {:?}'s carrier is not compared with its neighbour's{}"
+                    ", so face {}'s carrier is not compared with its neighbour's{}"
                 ),
                 face,
                 at.map(|at| format!(
@@ -1382,16 +1382,17 @@ impl MergeCoplanarError {
             Self::MergedFaceRoleAmbiguous { face, verdict } => match verdict {
                 OutlineVerdict::SeveralPositive { loops } => write!(
                     f,
-                    "{} loops of the merged face {face:?} each wind counterclockwise about its \
-                     outward normal ({loops:?}), so each bounds a region of its own and one \
+                    "{} loops of the merged face {face} each wind counterclockwise about its \
+                     outward normal ({}), so each bounds a region of its own and one \
                      face cannot bound them all. Recourse: reshape the merged faces so their \
                      union is one connected region",
-                    loops.len()
+                    loops.len(),
+                    geom_core::prose::List(loops)
                 ),
                 OutlineVerdict::UnsupportedWinding { r#loop } => write!(
                     f,
-                    "no loop of the merged face {face:?} winds counterclockwise about its \
-                     outward normal, and the kernel does not read loop {loop:?}'s winding \
+                    "no loop of the merged face {face} winds counterclockwise about its \
+                     outward normal, and the kernel does not read loop {loop}'s winding \
                      (spiric edges pinched near a torus's inner equator, or a spline edge \
                      whose area it cannot enclose), so \
                      which loop is the outline is not known. Recourse: bound the merged faces \
@@ -1399,7 +1400,7 @@ impl MergeCoplanarError {
                 ),
                 OutlineVerdict::AllNegative => write!(
                     f,
-                    "every loop of the merged face {face:?} winds clockwise about its outward \
+                    "every loop of the merged face {face} winds clockwise about its outward \
                      normal or is a lone vertex, so none bounds the face; its sense disagrees \
                      with its boundary. Recourse: orient the faces being merged so each outline \
                      winds counterclockwise about its outward normal, as tier 3 requires at rest"
@@ -1433,7 +1434,7 @@ impl MergeCoplanarError {
             } => {
                 write!(
                     f,
-                    "merge_coplanar_faces: kept face {face:?}'s boundary edge {edge:?} cannot be \
+                    "merge_coplanar_faces: kept face {face}'s boundary edge {edge} cannot be \
                      re-described against the two faces it now lies between: {}",
                     failure.clause()
                 )?;
@@ -1478,8 +1479,8 @@ impl MergeCoplanarError {
                 };
                 write!(
                     f,
-                    "merge_coplanar_faces: re-describing kept face {face:?}'s boundary edge \
-                     {edge:?}, {}",
+                    "merge_coplanar_faces: re-describing kept face {face}'s boundary edge \
+                     {edge}, {}",
                     geom_brep::recourse::undecided_at(diag, question, ending)
                 )
             }
@@ -6055,8 +6056,8 @@ pub(crate) mod winding_arm_tests {
             .render(geom_brep::recourse::Reading::Build);
         assert_one_story(&text);
         assert!(
-            text.contains(&format!("{first:?}"))
-                && text.contains(&format!("{second:?}"))
+            text.contains(&format!("{first}"))
+                && text.contains(&format!("{second}"))
                 && text.contains(
                     "Recourse: reshape the merged faces so their union is one connected region"
                 ),

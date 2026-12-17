@@ -164,3 +164,5 @@ narrows what the census covers. A census that scans only `Display` bodies
 loses coverage exactly as fast as the code gets better factored.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+- 2026-12-17: `prose_census` is deleted (PR 9505 point 2). Its successor `scripts/gates/prose-no-debug.sh` reads no type, so the second half of this row (a `Debug` that spells an identifier) no longer arises at a renderer; the first half stands against the gate: a `Display` that hands its payload to a helper that formats with `Debug` is in the gate's BLIND SPOTS.

@@ -77,16 +77,16 @@ impl core::fmt::Display for CarveError {
             Self::Unresolved(unresolved) => write!(f, "{unresolved}"),
             Self::KeptStartsAtDropped { half_edge, vertex } => write!(
                 f,
-                "kept half-edge {half_edge:?} starts at vertex {vertex:?} of a dropped shell"
+                "kept half-edge {half_edge} starts at vertex {vertex} of a dropped shell"
             ),
             Self::KeptSharesEdge { half_edge, edge } => write!(
                 f,
-                "kept half-edge {half_edge:?} shares edge {edge:?} with a half-edge of a \
+                "kept half-edge {half_edge} shares edge {edge} with a half-edge of a \
                  dropped shell"
             ),
             Self::KeptLoopHoldsDropped { lone, vertex } => write!(
                 f,
-                "kept lone-vertex loop {lone:?} holds vertex {vertex:?} of a dropped shell"
+                "kept lone-vertex loop {lone} holds vertex {vertex} of a dropped shell"
             ),
         }
     }

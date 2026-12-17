@@ -135,6 +135,15 @@ pub enum BoundaryChart {
     Second,
 }
 
+impl core::fmt::Display for BoundaryChart {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::First => "first operand's",
+            Self::Second => "second operand's",
+        })
+    }
+}
+
 /// **The wall's chart on the plane × NURBS lane**: the lane's system is
 /// the partner's form over the wall's chart ([`super::system::ImplicitChartR2`]),
 /// the partner first and the wall second, so every point on the wall's

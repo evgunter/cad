@@ -212,7 +212,8 @@ impl core::fmt::Display for ParseError {
         match self {
             Self::UnexpectedChar { pos, ch } => write!(
                 f,
-                "parse: byte {pos}: {ch:?} is outside this grammar's alphabet"
+                "parse: byte {pos}: {ch} is outside this grammar's alphabet",
+                ch = geom_core::prose::Quoted(ch)
             ),
             Self::UnexpectedEnd { pos, expected } => write!(
                 f,
@@ -224,37 +225,44 @@ impl core::fmt::Display for ParseError {
                 expected,
             } => write!(
                 f,
-                "parse: byte {pos}: found {found:?} where {expected} was required"
+                "parse: byte {pos}: found {found} where {expected} was required",
+                found = geom_core::prose::Quoted(found)
             ),
             Self::TrailingInput { pos, found } => write!(
                 f,
-                "parse: byte {pos}: {found:?} follows a complete expression — the whole text \
-                 has to be one expression"
+                "parse: byte {pos}: {found} follows a complete expression — the whole text \
+                 has to be one expression",
+                found = geom_core::prose::Quoted(found)
             ),
             Self::MalformedNumber { pos, text } => write!(
                 f,
-                "parse: byte {pos}: the number {text:?} is malformed and does not read"
+                "parse: byte {pos}: the number {text} is malformed and does not read",
+                text = geom_core::prose::Quoted(text)
             ),
             Self::RatioPartNotInteger { pos, text } => write!(
                 f,
-                "parse: byte {pos}: {text:?} is a ratio, whose parts are integers. {}",
+                "parse: byte {pos}: {text} is a ratio, whose parts are integers. {}",
                 crate::sentence::Recourse(
                     "write the decimal it means, or space the slash to divide"
-                )
+                ),
+                text = geom_core::prose::Quoted(text)
             ),
             Self::IntegerOverflow { pos, text } => write!(
                 f,
-                "parse: byte {pos}: the count {text:?} does not fit a 64-bit integer — counts \
-                 are exact, so an unrepresentable one refuses rather than rounds"
+                "parse: byte {pos}: the count {text} does not fit a 64-bit integer — counts \
+                 are exact, so an unrepresentable one refuses rather than rounds",
+                text = geom_core::prose::Quoted(text)
             ),
             Self::UnknownUnit { pos, symbol } => write!(
                 f,
-                "parse: byte {pos}: {symbol:?} is not a unit symbol, and an identifier directly \
-                 after a number means nothing else in this grammar — the unit table is closed"
+                "parse: byte {pos}: {symbol} is not a unit symbol, and an identifier directly \
+                 after a number means nothing else in this grammar — the unit table is closed",
+                symbol = geom_core::prose::Quoted(symbol)
             ),
             Self::UnknownFunction { pos, name } => write!(
                 f,
-                "parse: byte {pos}: {name:?} is not a function this expression vocabulary has"
+                "parse: byte {pos}: {name} is not a function this expression vocabulary has",
+                name = geom_core::prose::Quoted(name)
             ),
             Self::WrongArity {
                 pos,
@@ -267,7 +275,8 @@ impl core::fmt::Display for ParseError {
             ),
             Self::UnknownParam { pos, name } => write!(
                 f,
-                "parse: byte {pos}: {name:?} is not a parameter this document declares"
+                "parse: byte {pos}: {name} is not a parameter this document declares",
+                name = geom_core::prose::Quoted(name)
             ),
             Self::Dimension { pos, error } => {
                 write!(f, "parse: byte {pos}: {error}")
@@ -469,7 +478,12 @@ impl core::fmt::Display for VarNameFault {
         // Quoted, because this is the one class of sentence that echoes
         // bytes an author typed rather than framing a name the document
         // holds — `ParseError`'s reason, at the constructor.
-        write!(f, "parameter name {:?} {}", self.offered, self.reason)
+        write!(
+            f,
+            "parameter name {} {}",
+            geom_core::prose::Quoted(&self.offered),
+            self.reason
+        )
     }
 }
 
@@ -521,18 +535,21 @@ impl core::fmt::Display for VarNameReason {
             Self::Blank => f.write_str("is blank — a parameter name is one identifier"),
             Self::OutsideAlphabet { pos, ch } => write!(
                 f,
-                "has {ch:?} at byte {pos}, outside the expression alphabet — no expression \
-                 could spell this name"
+                "has {ch} at byte {pos}, outside the expression alphabet — no expression \
+                 could spell this name",
+                ch = geom_core::prose::Quoted(ch)
             ),
             Self::NotAnIdentifier { pos, found } => write!(
                 f,
-                "opens with {found:?} at byte {pos}, which is not an identifier — a parameter \
-                 name is one identifier, so an expression can refer to it"
+                "opens with {found} at byte {pos}, which is not an identifier — a parameter \
+                 name is one identifier, so an expression can refer to it",
+                found = geom_core::prose::Quoted(found)
             ),
             Self::NotOneToken { pos, found } => write!(
                 f,
-                "carries {found:?} at byte {pos} after the identifier — a parameter name is \
-                 one identifier, so an expression can refer to it"
+                "carries {found} at byte {pos} after the identifier — a parameter name is \
+                 one identifier, so an expression can refer to it",
+                found = geom_core::prose::Quoted(found)
             ),
             Self::Padded => f.write_str(
                 "is padded with whitespace, which an expression would not read back as part \
