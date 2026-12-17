@@ -108,9 +108,12 @@ jobs:
           echo "cargo nextest run ${args[*]} ${run[*]}"
       - name: build
         run: |
+          sudo swapoff -a; sudo fallocate -l 16G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null && sudo swapon /swapfile2
           df -h; free -m; nproc
           ( while true; do echo "== $(date +%T) $(df -h / | tail -1) | $(free -m | awk '/Mem:/{print "mem used "$3" avail "$7}') | $(free -m | awk '/Swap:/{print "swap used "$3}')"; ps -eo rss,comm --sort=-rss | head -4 | tr '\n' ' '; echo; sleep 20; done ) &
+          start=$(date +%s)
           cargo nextest run --no-run --profile ci -p editor-core -p geom-brep -p sweep -p topo -p gate-features -p gate-features-app --lib --test all
+          echo "build took $(( $(date +%s) - start )) s"
           df -h; free -m; du -sh target
       - name: every integration binary built went through the opt-level-0 wrapper
         run: |
