@@ -4418,6 +4418,8 @@ impl ComputingTwist {
             self.axis
         };
         Self {
+            // period: angle — an angle by construction at f64, where Period::angle() would read the
+            // same τ
             axis,
             // An exact `fmod` into `[0, τ)` of any magnitude, read only as
             // a turn's angle: `Period::at_or_above` would name the same

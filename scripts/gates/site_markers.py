@@ -2,12 +2,13 @@
 
 Read by `from-f64-allowlist.sh`, `from-computed-sites.sh`,
 `cover-kind-match.sh`, `bounds-allowlist.sh`,
-`escalation-question-marks.sh` and `escalation-discards.sh`.
+`escalation-question-marks.sh`, `escalation-discards.sh` and
+`period-spelling.sh`.
 
     site_markers.py NAME SITES LINES FILES
 
 NAME is the marker's word (`from_f64`, `from_computed`,
-`cover-reader`, `bounds`, `question-mark`, `discard`). A marker is an
+`cover-reader`, `bounds`, `question-mark`, `discard`, `period`). A marker is an
 ordinary `//` comment line
 
     // NAME: CLASS — REASON
