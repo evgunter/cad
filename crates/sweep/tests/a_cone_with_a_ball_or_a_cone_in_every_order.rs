@@ -297,19 +297,19 @@ fn a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
             got.push(outcome(&format!("{name}, {op}"), r, tol).1);
         }
     }
+    // The refusal whole but its band, which is the run's ε.
     let pierce = |operand: &str| {
         format!(
             "CurvedPierceUnsupported {{ operand: {operand}, face: FaceKey(2v1), edge: EdgeKey(1v1), \
-             band: Band {{ zero: 1e-9, escalate: 1e-8 }} }}"
+             band: "
         )
     };
-    let pinned = [
-        pierce("A"),
-        pierce("A"),
-        pierce("A"),
-        pierce("B"),
-        pierce("B"),
-        pierce("B"),
-    ];
-    assert_eq!(got, pinned, "each run's outcome");
+    let pinned = ["A", "A", "A", "B", "B", "B"].map(pierce);
+    assert_eq!(got.len(), pinned.len());
+    for (got, pinned) in got.iter().zip(&pinned) {
+        assert!(
+            got.starts_with(pinned.as_str()),
+            "a run's outcome: {got}, not {pinned}…"
+        );
+    }
 }
