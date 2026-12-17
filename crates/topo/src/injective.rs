@@ -4890,7 +4890,8 @@ impl SphereChain {
                     if let Some(u) = run.take() {
                         let net = i32::from(s) - i32::from(last);
                         if net == 0 {
-                            return None;
+                            last = s;
+                            continue;
                         }
                         runs.push((u, net));
                     }
