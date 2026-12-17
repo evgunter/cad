@@ -2005,6 +2005,9 @@ pub(crate) enum FeetRefusal<T> {
     Poisoned(Indeterminate),
 }
 
+// sole-bounds: payload — `lane` folds a spline pair's transversality refusal into the lane's: the
+// lever's reach is read at its low end into the refusal's `PointLever` and stops there; the verdict
+// it travels with was decided before
 impl<T: Bounds> FeetRefusal<T> {
     /// The lane's refusal, its lever named by the reach's bracket.
     pub(crate) fn lane(self) -> PlaneNurbsRefusal {
@@ -3665,6 +3668,10 @@ type KnotLine = (usize, f64);
 /// at a run of multiplicity `m` in a degree-`p` direction, is below
 /// `C^degree`: the lines a degree-`degree` interpolant cannot follow the
 /// path across. Read off the held runs, at their midpoints.
+// sole-bounds: payload — each interior knot run's bracket midpoint becomes the f64 line at which
+// `general_chart_image`'s climb breaks its f64 path; the breaks are nodes of an image lifted back
+// through `from_computed`, evidence its certificate decides. Which runs are lines is read off the
+// held structure's multiplicities, never off the bracket
 fn knot_lines<T: Bounds>(wall: &NurbsSurface<T>, degree: usize) -> Vec<KnotLine> {
     [wall.knot_values_u(), wall.knot_values_v()]
         .into_iter()

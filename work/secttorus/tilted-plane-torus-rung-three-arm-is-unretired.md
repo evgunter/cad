@@ -2,11 +2,12 @@
 id: tilted-plane-torus-rung-three-arm-is-unretired
 kind: issue
 title: A tilted plane × torus pose routes to rung 3 and refuses: no ℝ³ door marches a plane against a torus
-status: open
+status: closed
 opened: 2026-10-27
 priority: P2
 cost: M
 refs: [torus-certificate-runs-root-free-through-its-quartic]
+closed: 2026-12-17
 ---
 
 Filed by SECT's `sect-toruscert` lane (branch `sect/torus-certificate`),
@@ -41,3 +42,7 @@ included), and the routing of those poses to it from
 `plane_torus_section`'s refusals.
 
 Moved from SECTRUNG to SECT on 2026-11-02, by `git mv`, when SECTRUNG merged back into SECT: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so SECT and the three tracks cut from it (SECTTAIL, SECTRUNG, SECTSITE) came in under one budget.
+
+## Closed (2026-12-17, SECTTORUS's c5 survey)
+
+The door this row asked for exists: ORBIT's PR 7713 marches a tilted plane against a torus (`ssi::plane_torus_ssi`) on the section value, and `route_pose` serves the pose. `plane_torus_section`'s `RoutesToGeneralRung` is now only the closed form saying the pose is not its own, which the join reads as a desync and the offset lane as the general rung. The one tilted pose the survey found refusing is `a-plane-tilted-45-degrees-against-a-torus-refuses-its-march-at-limb-three`.

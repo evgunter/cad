@@ -314,7 +314,11 @@ impl core::fmt::Display for DimensionError {
                 write!(f, "the constant {num}/{den} is not in lowest terms")
             }
             Self::UnknownDisplayUnit { symbol } => {
-                write!(f, "unknown display unit {symbol:?}")
+                write!(
+                    f,
+                    "unknown display unit {symbol}",
+                    symbol = geom_core::prose::Quoted(symbol)
+                )
             }
             Self::NestedTooDeep { bound } => write!(
                 f,

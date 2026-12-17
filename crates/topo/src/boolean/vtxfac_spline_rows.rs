@@ -40,7 +40,7 @@ fn bump() -> geom::NurbsSurface<f64> {
 }
 
 /// The unit cube with its top on [`bump`] at `sense`, and the top face.
-fn bumped_cube(sense: bool) -> (Body<f64>, FaceKey) {
+fn bumped_cube(sense: geom_brep::FaceSense) -> (Body<f64>, FaceKey) {
     let cube = crate::test_support_fixtures::prism::<f64>(
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         1.0,
@@ -139,7 +139,7 @@ fn minted<T: crate::props::AtRestPolicy>(
 #[test]
 fn a_vertex_piercing_a_nurbs_wall_reads_its_side_in_either_sense() {
     for sense in [true, false] {
-        let (cube, top) = bumped_cube(sense);
+        let (cube, top) = bumped_cube(geom_brep::FaceSense::of_same_sense(sense));
         for (toward, above) in [(-1.0, true), (1.0, false)] {
             let (mut prism, corner) = prism_at_the_bump(toward);
             let classes = classify(&mut prism, corner, (&cube, top), Some(UV))
@@ -167,10 +167,10 @@ fn a_vertex_piercing_a_nurbs_wall_reads_its_side_in_either_sense() {
 /// would read the reverted wall as the original and leave them.
 #[test]
 fn a_vertex_piercing_a_reverted_nurbs_wall_reads_every_edge_swapped() {
-    let (cube, top) = bumped_cube(true);
+    let (cube, top) = bumped_cube(geom_brep::FaceSense::ALONG);
     let reverted = cube.revert().unwrap();
     assert!(
-        !reverted.get_face(top).unwrap().sense,
+        reverted.get_face(top).unwrap().sense == geom_brep::FaceSense::AGAINST,
         "the reverted wall is the sense-false one"
     );
     for (toward, above) in [(-1.0, true), (1.0, false)] {
@@ -194,7 +194,7 @@ fn a_vertex_piercing_a_reverted_nurbs_wall_reads_every_edge_swapped() {
 /// face had an arm: the pass reads no foot of its own.
 #[test]
 fn a_pierce_of_a_spline_face_with_no_chart_point_refuses_the_kind() {
-    let (cube, top) = bumped_cube(true);
+    let (cube, top) = bumped_cube(geom_brep::FaceSense::ALONG);
     let (mut prism, corner) = prism_at_the_bump(-1.0);
     let got = classify(&mut prism, corner, (&cube, top), None);
     assert!(
@@ -224,12 +224,12 @@ fn a_pierce_on_a_crease_of_the_pierced_chart_refuses_by_name() {
         .flat_map(|&(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
         .collect();
     let ridge = geom::NurbsSurface::new(ku, kv, control, vec![1.0; 10]).unwrap();
-    let (mut cube, top) = bumped_cube(true);
+    let (mut cube, top) = bumped_cube(geom_brep::FaceSense::ALONG);
     cube.set_face_surface_unvouched_for_tests(
         top,
         crate::construction::FaceSurface::New {
             surface: geom::Surface::Nurbs(std::sync::Arc::new(ridge.clone())),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -287,7 +287,7 @@ fn pierce_at<T: crate::props::AtRestPolicy>(
             top,
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(chart.map_scalar(&constant))),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -485,7 +485,7 @@ fn a_ring_vertex_in_a_nurbs_wall_leaves_it_minted_in_either_sense() {
     let p = dome().eval(UV.0, UV.1);
     let reverted = cube.revert().unwrap();
     assert!(
-        !reverted.get_face(top).unwrap().sense,
+        reverted.get_face(top).unwrap().sense == geom_brep::FaceSense::AGAINST,
         "the reverted wall is the sense-false one"
     );
     rings_as_found(cube, top, p, "sense true");

@@ -71,7 +71,13 @@ fn lies_at(
         .collect();
     let images: Vec<Vec<LoopEdge<f64>>> = loops.iter().map(|l| hand_image(l)).collect();
     let images: Vec<&[LoopEdge<f64>]> = images.iter().map(Vec::as_slice).collect();
-    locate(surface, &views, &images, sense, band)
+    locate(
+        surface,
+        &views,
+        &images,
+        geom_brep::FaceSense::of_same_sense(sense),
+        band,
+    )
 }
 
 /// **A hand-built loop's chart image**, the structure a body's caller
@@ -371,7 +377,7 @@ fn the_cap_reads_alike_at_interval() {
             corners: &corners,
         }],
         &[&edges],
-        true,
+        geom_brep::FaceSense::ALONG,
         band(),
     );
     let got: Vec<_> = located
@@ -642,7 +648,13 @@ fn spurs_through_both_poles_leave_their_sides_to_the_rim() {
     for pole in [Singularity::North, Singularity::South] {
         let image = hand_image(&face);
         assert_eq!(image.len(), 1, "both spurs out, the rim left");
-        let got = holds(&unit_sphere(), &[image.as_slice()], true, pole, band());
+        let got = holds(
+            &unit_sphere(),
+            &[image.as_slice()],
+            geom_brep::FaceSense::ALONG,
+            pole,
+            band(),
+        );
         assert!(matches!(got, Ok(false)), "{pole:?}: {got:?}");
     }
     assert_eq!(
@@ -709,8 +721,15 @@ fn holds_refuses_on_the_first_limit_its_loops_kept() {
         0,
     )];
     let sliver = pole_sliver(1e-4);
-    let read =
-        |loops: &[&[LoopEdge<f64>]]| holds(&unit_sphere(), loops, true, Singularity::North, band());
+    let read = |loops: &[&[LoopEdge<f64>]]| {
+        holds(
+            &unit_sphere(),
+            loops,
+            geom_brep::FaceSense::ALONG,
+            Singularity::North,
+            band(),
+        )
+    };
     assert!(
         matches!(
             read(&[sliver.as_slice()]),

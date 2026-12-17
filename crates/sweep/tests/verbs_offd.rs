@@ -238,7 +238,7 @@ fn every_face_of_a_tube_offsets_in_turn() {
         let sense = body.get_face(face).unwrap().sense;
         // Inward is against the chart normal on a positively-sensed
         // face and with it on a reversed one.
-        let d = if sense { -0.02 } else { 0.02 };
+        let d = sense.signed(-0.02);
         topo::replace_face_offset(&mut body, face, d, Tol::witness()).unwrap_or_else(|e| {
             panic!(
                 "{face:?} at d = {d}: {e_at}",

@@ -47,7 +47,7 @@ fn cap(center: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>) -> Cap {
         Vec3::new(0.0, 0.0, 0.0),
         Tol::witness(),
     );
-    body.get_face_mut(face).unwrap().sense = false;
+    body.get_face_mut(face).unwrap().sense = geom_brep::FaceSense::AGAINST;
     let outward = crate::face_normal::face_outward_normal(&body, face)
         .expect("a planar face's outward normal")
         .vec();
@@ -374,7 +374,7 @@ fn sliver(chord_mid: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>, delta: f64)
         Vec3::new(0.0, 0.0, 0.0),
         Tol::witness(),
     );
-    body.get_face_mut(face).unwrap().sense = false;
+    body.get_face_mut(face).unwrap().sense = geom_brep::FaceSense::AGAINST;
     let outward = crate::face_normal::face_outward_normal(&body, face)
         .expect("a planar face's outward normal")
         .vec();

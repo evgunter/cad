@@ -2454,6 +2454,8 @@ impl ValidationError {
             | Self::EssentialCyclesUnpaired { .. }
             | Self::RingMeetsRing { .. }
             | Self::RingPairContactEscalated { .. }
+            | Self::RingInsideRing { .. }
+            | Self::RingPairNestingUndecided { .. }
             | Self::PinchCornerCrossed { .. }
             | Self::PinchCornerEscalated { .. } => F::FaceRegion,
             Self::NegativeVolume { .. }
@@ -2960,6 +2962,7 @@ pub(crate) mod standing_tests {
         ("RingMeetsOuter", "a hole decided touching its outline"),
         ("RingMeetsRing", "two holes decided touching"),
         ("RingOutsideOuter", "a hole decided outside its outline"),
+        ("RingInsideRing", "a hole decided inside another hole"),
         ("CycleOffFaceSide", "a loop decided off its face's region"),
         (
             "UnrecordedContact",

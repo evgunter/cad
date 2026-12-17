@@ -33,7 +33,9 @@ fn cylinder<T: Decide + AtRestPolicy>(radius: T, top: T, tol: Tol) -> (Body<T>, 
     let (zero, one) = (T::zero(), T::one());
     let (x, z) = (Vec3::new(one, zero, zero), Vec3::new(zero, zero, one));
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(Point3::new(radius, zero, zero), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(radius, zero, zero), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -41,7 +43,7 @@ fn cylinder<T: Decide + AtRestPolicy>(radius: T, top: T, tol: Tol) -> (Body<T>, 
                 frame: geom::Frame::new(Point3::origin(), z, x),
                 radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -58,7 +60,7 @@ fn cylinder<T: Decide + AtRestPolicy>(radius: T, top: T, tol: Tol) -> (Body<T>, 
         surface: Surface::Plane {
             frame: geom::Frame::new(Point3::new(zero, zero, at), normal, x),
         },
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let bottom = body
         .mef(
