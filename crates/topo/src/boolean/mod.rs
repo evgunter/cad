@@ -11181,8 +11181,11 @@ mod tests {
                     }
                     // Past half a turn the wall's far edge, at its own copy,
                     // stands on the bore's side: the run's far end reads
-                    // wider, and its two ends may decide apart.
-                    geom_brep::SharedRun::Straddles | geom_brep::SharedRun::InBand(_) => {}
+                    // wider, and its two ends may decide apart, there only.
+                    geom_brep::SharedRun::Straddles | geom_brep::SharedRun::InBand(_) => assert!(
+                        w > core::f64::consts::PI,
+                        "δ {bands} bands, wall to −{w}: short of half a turn the run is definite"
+                    ),
                     other => panic!("δ {bands} bands, wall to −{w}: the run read {other:?}"),
                 }
                 let read = bore_door(d, windows, 0.0);
@@ -11831,18 +11834,20 @@ mod tests {
         // increasing `u` and its far edge over `far` across it the other
         // way.
         let sheet = |far: (f64, f64), radius: f64| {
-            let step = |across, along, travel| ChartStep {
+            // Each step a straight run, its ends its box's along, in the
+            // loop's order.
+            let step = |across, along: (f64, f64), ends: (f64, f64)| ChartStep {
                 across,
                 along,
-                travel,
+                ends,
                 pieces: Vec::new(),
             };
             let boundary = ChartBoundary {
                 loops: vec![vec![
-                    step((-0.5, 0.01), (0.0, 0.0), 0.0),
-                    step((0.01, 0.01), (0.0, 1.0), 1.0),
-                    step((-0.5, 0.01), (1.0, 1.0), 0.0),
-                    step(far, (0.0, 1.0), -1.0),
+                    step((-0.5, 0.01), (0.0, 0.0), (0.0, 0.0)),
+                    step((0.01, 0.01), (0.0, 1.0), (0.0, 1.0)),
+                    step((-0.5, 0.01), (1.0, 1.0), (1.0, 1.0)),
+                    step(far, (0.0, 1.0), (1.0, 0.0)),
                 ]],
                 across_periodic: true,
                 along: AlongDomain::Hull,

@@ -231,27 +231,34 @@ impl<T: Decide> FaceRun<T> {
     ///
     /// - The quarter turn caps both ends: the circle across the locus turns
     ///   back there, and a sphere reaches its pole.
-    /// - Each box, step or piece alike, is read at every copy round the
-    ///   turn within the quarter turn of the locus, the nearest always
-    ///   (`copies_within`, through `Sides::enter`).
+    /// - **Cover is granted only by inner bounds, and `lo` reads only outer
+    ///   ones** (`SideRead`). Each box, step or piece alike, is an outer
+    ///   bound of its curve, read at every copy round the turn within the
+    ///   quarter turn of the locus, the nearest always (`copies_within`,
+    ///   placed by `placed`, read by `Sides`).
     /// - `lo` is the nearest any box on the side stands, Zero where a step's
     ///   box reaches the locus. A step reaching it only at a run's end is
     ///   read away from that end, on its pieces (`crossing`).
     /// - A stretch along the locus is covered on a side only where a box
-    ///   lying wholly on that side stands over it. A step whose box reaches
-    ///   the locus, or whose side is undecided, covers neither side; its
-    ///   pieces lying wholly on a side cover their own stretches there.
+    ///   lying wholly on that side (its box, an outer bound) stands over it
+    ///   (the curve between its two ends, an inner bound). A step whose box
+    ///   reaches the locus, or whose side is undecided, covers neither side;
+    ///   its pieces lying wholly on a side cover the stretches between their
+    ///   own ends. A step that turns back along the locus covers less than
+    ///   it reaches, and its side reads the cap there.
     /// - `hi` is the farthest any covering box reaches where the side's
     ///   covers stand over the whole locus, and the quarter turn wherever
-    ///   they do not: each point's first exit is at most the far edge of a
-    ///   box over it, so `hi` bounds it.
+    ///   they do not: each covered place's first exit is at most the far
+    ///   edge of a box over it, so `hi` bounds it.
     /// - A step on the locus is no exit. The face lies to its left under
-    ///   its sense; over its stretch the other side is a boundary at Zero,
+    ///   its sense; between its ends the other side is a boundary at Zero,
     ///   and a side such steps leave off along the whole locus reads Zero at
     ///   both ends. Where its travel is undecided, it is Zero to `lo` on
     ///   both sides and covers neither.
-    /// - A seam's two sides (`seam_sides`), and a step that is a point
-    ///   along the locus at an end of the boundary, bound no run.
+    /// - A seam's two sides (`seam_sides`), a step standing wholly off the
+    ///   locus's runs along it, and a step that is a point along the locus
+    ///   at an end of the boundary, bound no run. A pair that may be a
+    ///   seam's sides but is not matched bounds `lo` and covers nothing.
     /// - A face its boundary bounds, with the locus outside its hull, runs
     ///   nowhere beside it.
     ///
@@ -292,7 +299,7 @@ impl<T: Decide> FaceRun<T> {
                 && ((a_lo + tol - s.along.1).structure_positive()
                     || (s.along.0 - (a_hi - tol)).structure_positive())
         };
-        let seams = seam_sides(boundary, at, slack);
+        let seams = seam_sides(boundary, slack);
         // Where the run is read: the locus's runs, or, with none read,
         // where the face stands along it.
         let domains: Vec<Option<(T, T)>> = if boundary.locus_runs.is_empty() {
@@ -307,62 +314,71 @@ impl<T: Decide> FaceRun<T> {
                 .map(|&(r0, r1)| Some((r0.min(r1) + tol, r0.max(r1) - tol)))
                 .collect()
         };
+        // A step whose box stands along the locus wholly off its runs
+        // bounds no ray square to the locus from them: the run's first
+        // exit never reads it. Read on the box, an outer bound, so a step
+        // that might stand over a run is read.
+        let off_the_runs = |s: &ChartStep<T>| {
+            !boundary.locus_runs.is_empty()
+                && boundary.locus_runs.iter().all(|&(r0, r1)| {
+                    (s.along.0 - (r0.max(r1) + tol)).structure_positive()
+                        || ((r0.min(r1) - tol) - s.along.1).structure_positive()
+                })
+        };
         let covers_all =
             |stretches: &[(T, T)]| domains.iter().all(|&domain| covers(stretches, domain));
         let mut sides = Sides::default();
-        // Where along the locus the steps lying on it leave the face off
-        // each side.
-        let mut off_plus: Vec<(T, T)> = Vec::new();
-        let mut off_minus: Vec<(T, T)> = Vec::new();
+        // The face's boundary's hull across the locus, from `at`, and
+        // whether some box wraps the whole turn, which holds `at`.
         let mut across_hull: Option<(T, T)> = None;
+        let mut hull_wraps = false;
         let unplaced = || SharedRun::Unread(RunUnread::Boundary);
+        let turn_width =
+            |s: &ChartStep<T>| (s.across.1 - s.across.0 - T::tau()).structure_positive();
         for (i, lp) in boundary.loops.iter().enumerate() {
             for (j, step) in lp.iter().enumerate() {
+                let far_off = off_the_runs(step);
+                if far_off && boundary.across_periodic && turn_width(step) {
+                    hull_wraps = true;
+                    continue;
+                }
                 let copies = copies_within(step.across, at, boundary.across_periodic, quarter)
                     .ok_or_else(unplaced)?;
                 for &shift in &copies {
-                    let placed = (step.across.0 + shift, step.across.1 + shift);
-                    across_hull = Some(across_hull.map_or(placed, |(lo, hi): (T, T)| {
-                        (lo.min(placed.0), hi.max(placed.1))
-                    }));
+                    let (x0, x1) = placed(step.across, shift, at);
+                    across_hull = Some(
+                        across_hull.map_or((x0, x1), |(lo, hi): (T, T)| (lo.min(x0), hi.max(x1))),
+                    );
                 }
-                if at_an_end(step) || seams.contains(&(i, j)) {
+                if far_off || at_an_end(step) || seams.matched.contains(&(i, j)) {
                     continue;
                 }
-                let (x0, x1) = (
-                    step.across.0 + copies[0] - at,
-                    step.across.1 + copies[0] - at,
-                );
-                if (x0 + slack).structure_positive() && (slack - x1).structure_positive() {
+                if seams.unmatched.contains(&(i, j)) {
+                    // A pair that may be a seam's two sides, unmatched:
+                    // it may be no boundary, so it grants no cover, and
+                    // where it stands still bounds `lo`.
+                    for &shift in &copies {
+                        sides.near_only(placed(step.across, shift, at), slack);
+                    }
+                    continue;
+                }
+                let nearest = placed(step.across, copies[0], at);
+                if (nearest.0 + slack).structure_positive()
+                    && (slack - nearest.1).structure_positive()
+                {
                     // The face lies left of the step's travel: whether that
                     // is the plus side, `None` where the travel is
-                    // undecided. The side it does not hold has its boundary
-                    // here, at Zero; a step whose side is undecided stands
-                    // on neither wholly, and covers neither.
-                    let holds_plus = (step.travel.structure_positive()
-                        || (T::zero() - step.travel).structure_positive())
-                    .then(|| step.travel.structure_positive() == boundary.left_is_plus);
-                    match holds_plus {
-                        Some(true) => {
-                            off_minus.push(step.along);
-                            sides.minus.near(T::zero());
-                            sides.minus.far(T::zero(), step.along);
-                        }
-                        Some(false) => {
-                            off_plus.push(step.along);
-                            sides.plus.near(T::zero());
-                            sides.plus.far(T::zero(), step.along);
-                        }
-                        None => {
-                            sides.plus.near(T::zero());
-                            sides.minus.near(T::zero());
-                        }
-                    }
+                    // undecided.
+                    let travel = step.travel();
+                    let holds_plus = (travel.structure_positive()
+                        || (T::zero() - travel).structure_positive())
+                    .then(|| travel.structure_positive() == boundary.left_is_plus);
+                    sides.on_locus(holds_plus, step.ends);
                     continue;
                 }
                 let mut straddles = false;
                 for &shift in &copies {
-                    straddles |= sides.enter(step.across, shift, step.along, (at, slack));
+                    straddles |= sides.enter(placed(step.across, shift, at), step.ends, slack);
                 }
                 if straddles {
                     crossing(step, (at, slack, quarter), boundary, &mut sides)
@@ -372,8 +388,9 @@ impl<T: Decide> FaceRun<T> {
         }
         // A face its boundary bounds lies within its boundary's hull: a
         // locus outside it is off the face, which runs nowhere beside it.
-        if let (AlongDomain::Hull, Some((lo, hi))) = (boundary.along, across_hull)
-            && ((lo - at - slack).structure_positive() || (at - hi - slack).structure_positive())
+        if let (AlongDomain::Hull, Some((lo, hi)), false) =
+            (boundary.along, across_hull, hull_wraps)
+            && ((lo - slack).structure_positive() || (T::zero() - hi - slack).structure_positive())
         {
             return Ok(Self {
                 toward,
@@ -381,8 +398,8 @@ impl<T: Decide> FaceRun<T> {
                 pad: radius * slack,
             });
         }
-        let read = |side: SideRead<T>, off: &[(T, T)]| -> (T, T) {
-            if !off.is_empty() && covers_all(off) {
+        let read = |side: SideRead<T>| -> (T, T) {
+            if !side.off.is_empty() && covers_all(&side.off) {
                 return (T::zero(), T::zero());
             }
             let lo = side.lo.map_or(quarter, |lo| lo.min(quarter)).max(T::zero());
@@ -397,7 +414,7 @@ impl<T: Decide> FaceRun<T> {
         };
         Ok(Self {
             toward,
-            runs: (read(sides.plus, &off_plus), read(sides.minus, &off_minus)),
+            runs: (read(sides.plus), read(sides.minus)),
             pad: radius * slack,
         })
     }
@@ -406,20 +423,43 @@ impl<T: Decide> FaceRun<T> {
 /// **One boundary step of a face, boxed in its chart**
 /// (`Pcurve::chart_box`, conservative), as [`FaceRun::of_chart`] reads
 /// it: its box in the chart parameter across the locus and in the one
-/// along it, and its signed travel along it in its loop's order.
+/// along it, its two ends' places along it in its loop's order, and its
+/// pieces.
 #[derive(Clone, Debug)]
 pub struct ChartStep<T> {
-    /// The box in the parameter across the locus.
+    /// The box in the parameter across the locus: an outer bound.
     pub across: (T, T),
-    /// The box in the parameter along it.
+    /// The box in the parameter along it: an outer bound.
     pub along: (T, T),
+    /// Where along the locus the step starts and ends, in its loop's
+    /// order: the curve's own end points, so the step, a connected curve,
+    /// stands over every place between them (an inner bound).
+    pub ends: (T, T),
+    /// The step's pieces, its span cut in equal parts: where along the
+    /// locus the step crosses it. Empty where they are not read, and a
+    /// step that reaches the locus then reads Zero there.
+    pub pieces: Vec<ChartPiece<T>>,
+}
+
+impl<T: Real> ChartStep<T> {
     /// The travel along the locus, end less start in the loop's order.
-    pub travel: T,
-    /// The step's pieces, its span cut in equal parts, each boxed
-    /// `(across, along)`: where along the locus the step crosses it.
-    /// Empty where they are not read, and a step that reaches the locus
-    /// then reads Zero there.
-    pub pieces: Vec<((T, T), (T, T))>,
+    #[must_use]
+    pub fn travel(&self) -> T {
+        self.ends.1 - self.ends.0
+    }
+}
+
+/// **One piece of a [`ChartStep`]**: its box across the locus and along
+/// it, outer bounds, and its two ends' places along the locus, the
+/// curve's own end points over its part of the span.
+#[derive(Clone, Copy, Debug)]
+pub struct ChartPiece<T> {
+    /// The box in the parameter across the locus: an outer bound.
+    pub across: (T, T),
+    /// The box in the parameter along it: an outer bound.
+    pub along: (T, T),
+    /// Where along the locus the piece starts and ends.
+    pub ends: (T, T),
 }
 
 /// **Where a face stands along the locus**, as its boundary's steps
@@ -461,19 +501,27 @@ pub struct ChartBoundary<T> {
     pub locus_runs: Vec<(T, T)>,
 }
 
-/// One side's reading in [`FaceRun::of_chart`]: the nearest any box on
-/// it stands (`lo`), and its covers: each stretch along the locus that a
-/// box lying wholly on the side stands over (`along`), with the farthest
-/// any such box reaches (`hi`). A box lying wholly on the side over a
-/// stretch is a boundary the ray from each point of the stretch crosses
-/// by its far edge, so where covers stand over the whole locus, `hi`
-/// bounds the first exit there. A box reaching the locus feeds `lo` on
-/// each side it reaches and covers neither.
+/// One side's reading in [`FaceRun::of_chart`]. **Cover is granted only
+/// by inner bounds, and `lo` reads only outer ones**:
+///
+/// - `lo` is the nearest any box on the side, or reaching it, stands: the
+///   box is an outer bound, so nothing of the step stands nearer.
+/// - A cover is a stretch along the locus (`along`) that a box lying
+///   wholly on the side stands over, with the farthest any such box
+///   reaches (`hi`). "Wholly on the side" reads the box, an outer bound;
+///   "stands over" reads the curve's own ends' places along the locus, an
+///   inner bound: a connected curve stands over every place between its
+///   ends. So the ray from each covered place crosses the boundary by
+///   the box's far edge, and where covers stand over the whole locus,
+///   `hi` bounds the first exit there.
+/// - `off` are the stretches, read the same inner way, where a step lying
+///   on the locus leaves the face off the side.
 #[derive(Clone, Debug)]
 struct SideRead<T> {
     lo: Option<T>,
     hi: Option<T>,
     along: Vec<(T, T)>,
+    off: Vec<(T, T)>,
 }
 
 impl<T> Default for SideRead<T> {
@@ -482,6 +530,7 @@ impl<T> Default for SideRead<T> {
             lo: None,
             hi: None,
             along: Vec::new(),
+            off: Vec::new(),
         }
     }
 }
@@ -492,14 +541,29 @@ impl<T: Real> SideRead<T> {
         self.lo = Some(self.lo.map_or(x, |lo| lo.min(x)));
     }
 
-    /// A box lying wholly on the side over `along`, reaching `x`.
-    fn far(&mut self, x: T, along: (T, T)) {
+    /// A box lying wholly on the side, reaching `x`, whose curve's ends
+    /// stand at `ends` along the locus.
+    fn far(&mut self, x: T, ends: (T, T)) {
         self.hi = Some(self.hi.map_or(x, |hi| hi.max(x)));
-        self.along.push(along);
+        self.along.push(stretch(ends));
     }
 }
 
-/// Both sides' readings in [`FaceRun::of_chart`].
+/// The stretch along the locus between a curve's two ends, the lesser
+/// first: the places a connected curve between them stands over.
+fn stretch<T: Real>((a, b): (T, T)) -> (T, T) {
+    (a.min(b), a.max(b))
+}
+
+/// **A box across the locus at one copy round the turn**, from `at`:
+/// `across` shifted by `shift` whole turns, less `at`. The one placement
+/// every box of [`FaceRun::of_chart`] is read through.
+fn placed<T: Real>(across: (T, T), shift: T, at: T) -> (T, T) {
+    (across.0 + shift - at, across.1 + shift - at)
+}
+
+/// Both sides' readings in [`FaceRun::of_chart`], and the one site that
+/// says who covers what: a method per kind of box.
 #[derive(Clone, Debug)]
 struct Sides<T> {
     plus: SideRead<T>,
@@ -516,89 +580,164 @@ impl<T> Default for Sides<T> {
 }
 
 impl<T: Decide> Sides<T> {
-    /// **One box at one copy round the turn**, the one placement steps and
-    /// pieces alike are read through: `across` shifted by `shift` whole
-    /// turns, over `along`. A box lying wholly on a side, past the slack,
-    /// stands there from its near edge to its far, and covers its stretch;
-    /// one reaching the locus is entered nowhere here, and answers `true`,
-    /// for its caller to read where it crosses.
-    fn enter(&mut self, across: (T, T), shift: T, along: (T, T), (at, slack): (T, T)) -> bool {
-        let (x0, x1) = (across.0 + shift - at, across.1 + shift - at);
+    /// **A step's or a piece's box, placed** (`x0, x1`, from [`placed`]),
+    /// its curve's ends at `ends` along the locus. A box lying wholly on a
+    /// side, past the slack, stands there from its near edge to its far,
+    /// and covers the stretch between its ends. One reaching the locus is
+    /// entered nowhere here and answers `true`, for its caller to read
+    /// where it crosses.
+    fn enter(&mut self, (x0, x1): (T, T), ends: (T, T), slack: T) -> bool {
         if (x0 - slack).structure_positive() {
             self.plus.near(x0);
-            self.plus.far(x1, along);
+            self.plus.far(x1, ends);
             false
         } else if (T::zero() - x1 - slack).structure_positive() {
             self.minus.near(T::zero() - x1);
-            self.minus.far(T::zero() - x0, along);
+            self.minus.far(T::zero() - x0, ends);
             false
         } else {
             true
         }
     }
+
+    /// **A box that may be no boundary**, placed: where it stands bounds
+    /// `lo` on each side it reaches, and it covers nothing.
+    fn near_only(&mut self, (x0, x1): (T, T), slack: T) {
+        if (x0 - slack).structure_positive() {
+            self.plus.near(x0);
+        } else if (T::zero() - x1 - slack).structure_positive() {
+            self.minus.near(T::zero() - x1);
+        } else {
+            self.plus.near(T::zero());
+            self.minus.near(T::zero());
+        }
+    }
+
+    /// **A step lying on the locus**, its curve's ends at `ends` along
+    /// it, holding the plus side (`Some(true)`), the minus side, or one
+    /// undecided (`None`). The side it does not hold has its boundary
+    /// there, at Zero, over the stretch between its ends, and the face is
+    /// off that side there. One whose side is undecided stands wholly on
+    /// neither: Zero to `lo` on both sides, and it covers neither.
+    fn on_locus(&mut self, holds_plus: Option<bool>, ends: (T, T)) {
+        let off = match holds_plus {
+            Some(true) => &mut self.minus,
+            Some(false) => &mut self.plus,
+            None => {
+                self.plus.near(T::zero());
+                self.minus.near(T::zero());
+                return;
+            }
+        };
+        off.near(T::zero());
+        off.far(T::zero(), ends);
+        off.off.push(stretch(ends));
+    }
 }
 
-/// **The two sides of a seam the boundary holds as two steps**, as
-/// `(loop, step)` indices: across the locus each a point, at one place of
-/// a periodic chart a whole number of turns apart, travelling opposite
-/// ways over one stretch along it. The sheet runs on across a seam, so
-/// neither side bounds its run. Matched on the values' brackets, and only
-/// where the match is certain: a pair left unmatched reads as a boundary,
-/// which only reads the run shorter.
-fn seam_sides<T: Decide>(boundary: &ChartBoundary<T>, at: T, slack: T) -> Vec<(usize, usize)> {
-    let mut seams = Vec::new();
+/// **The steps that are, or may be, a seam's two sides**
+/// ([`seam_sides`]), as `(loop, step)` indices.
+struct Seams {
+    /// Pairs certainly a seam's two sides: the sheet runs on across them,
+    /// so neither bounds its run.
+    matched: Vec<(usize, usize)>,
+    /// Pairs that may be a seam's two sides but are not matched: each may
+    /// be no boundary, so it grants no cover, and where it stands bounds
+    /// `lo`.
+    unmatched: Vec<(usize, usize)>,
+}
+
+/// **The two sides of a seam the boundary holds as two steps**: on the
+/// stored lift, two steps a whole number of turns apart, but not none,
+/// travelling opposite ways over one stretch along the locus. Their
+/// places are read as stored, not at their copies nearest the locus:
+/// the turns between a seam's two sides are what say they are one place
+/// of the sheet, and at their nearest copies they stand together. A pair
+/// at one place on the lift is a slit, a boundary on both sides.
+///
+/// A pair is matched where that is certain on the values' brackets: each
+/// a point across, within the slack, apart under either end of the
+/// turn's bracket by less than the slack, over a stretch both stand over
+/// on their inner brackets. A pair whose boxes, outer bounds, might stand
+/// a nonzero whole number of turns apart within the slack, travelling
+/// opposite ways over a stretch both might stand over, is unmatched where
+/// it is not matched.
+fn seam_sides<T: Decide>(boundary: &ChartBoundary<T>, slack: T) -> Seams {
+    let mut seams = Seams {
+        matched: Vec::new(),
+        unmatched: Vec::new(),
+    };
     if !boundary.across_periodic {
         return seams;
     }
     let bracket = |x: T| x.structure_bracket();
-    let (Some((slack_lo, _)), Some((turn_lo, turn_hi))) = (bracket(slack), turn_bracket::<T>())
+    let (Some((slack_lo, slack_hi)), Some((turn_lo, turn_hi))) =
+        (bracket(slack), turn_bracket::<T>())
     else {
         return seams;
     };
-    // Each step a point across: its place, its stretch along, its way.
-    let mut points = Vec::new();
+    // Each step whose way is decided: its box across, outer; its stretch
+    // along, outer and inner; its way.
+    let mut sides = Vec::new();
     for (i, lp) in boundary.loops.iter().enumerate() {
         for (j, step) in lp.iter().enumerate() {
-            // A seam's two sides are matched by their places modulo the
-            // turn, which every copy of a side shares, so its nearest copy
-            // stands for them all: placed by the one reader the run's
-            // boxes are, though any copy would match alike.
-            let Some(shift) = nearest_copy(step.across, at, true) else {
+            let travel = step.travel();
+            let way = if travel.structure_positive() {
+                1
+            } else if (T::zero() - travel).structure_positive() {
+                -1
+            } else {
                 continue;
             };
-            let (Some((lo, _)), Some((_, hi)), Some((_, b0)), Some((b1, _))) = (
-                bracket(step.across.0 + shift),
-                bracket(step.across.1 + shift),
+            let (Some((lo, _)), Some((_, hi)), Some((o0, i0)), Some((i1, o1))) = (
+                bracket(step.across.0),
+                bracket(step.across.1),
                 bracket(step.along.0),
                 bracket(step.along.1),
             ) else {
                 continue;
             };
-            let way = if step.travel.structure_positive() {
-                1
-            } else if (T::zero() - step.travel).structure_positive() {
-                -1
-            } else {
-                continue;
-            };
-            if hi - lo < slack_lo {
-                points.push(((i, j), lo, (b0, b1), way));
-            }
+            sides.push(((i, j), (lo, hi), ((o0, o1), (i0, i1)), way));
         }
     }
-    for (n, &(a, x, (a0, a1), way)) in points.iter().enumerate() {
-        for &(b, y, (b0, b1), other) in &points[n + 1..] {
-            // Apart under either end of the turn's bracket, the greater:
-            // a match certain at the turn itself, wherever in its bracket
-            // it stands, since a false match drops a boundary.
-            let apart = |turn: f64| {
-                let turns = ((x - y) / turn).round();
-                (x - y - turns * turn).abs()
-            };
-            let apart = apart(turn_lo).max(apart(turn_hi));
-            if way != other && apart < slack_lo && a0.max(b0) < a1.min(b1) {
-                seams.extend([a, b]);
+    for (n, &(a, (alo, ahi), (a_out, a_in), way)) in sides.iter().enumerate() {
+        for &(b, (blo, bhi), (b_out, b_in), other) in &sides[n + 1..] {
+            if way == other || a_out.0.max(b_out.0) > a_out.1.min(b_out.1) {
+                continue;
             }
+            // The turns `k` that might put `a`'s box on `b`'s within the
+            // slack, on the turn's end that reaches farthest each way.
+            let near = slack_hi
+                + (alo.abs().max(ahi.abs()) + blo.abs().max(bhi.abs())) * (turn_hi - turn_lo)
+                    / turn_lo;
+            let first = ((blo - ahi - near) / turn_hi)
+                .min((blo - ahi - near) / turn_lo)
+                .ceil();
+            let last = ((bhi - alo + near) / turn_lo)
+                .max((bhi - alo + near) / turn_hi)
+                .floor();
+            if !(first <= last && (first != 0.0 || last != 0.0)) {
+                continue;
+            }
+            // Matched: each a point, apart under either end of the turn by
+            // less than the slack, a nonzero whole number of turns.
+            let points = ahi - alo < slack_lo && bhi - blo < slack_lo;
+            let apart = |turn: f64| {
+                let turns = ((alo - blo) / turn).round();
+                (turns, (alo - blo - turns * turn).abs())
+            };
+            let ((k_lo, apart_lo), (k_hi, apart_hi)) = (apart(turn_lo), apart(turn_hi));
+            let matched = points
+                && k_lo == k_hi
+                && k_lo != 0.0
+                && apart_lo.max(apart_hi) < slack_lo
+                && a_in.0.max(b_in.0) < a_in.1.min(b_in.1);
+            let into = if matched {
+                &mut seams.matched
+            } else {
+                &mut seams.unmatched
+            };
+            into.extend([a, b]);
         }
     }
     seams
@@ -607,7 +746,8 @@ fn seam_sides<T: Decide>(boundary: &ChartBoundary<T>, at: T, slack: T) -> Vec<(u
 /// **Where a step whose box reaches the locus crosses it**, read on its
 /// pieces ([`ChartStep::pieces`]), each placed as the steps are, at every
 /// copy round the turn within `reach` ([`Sides::enter`]). A piece lying
-/// wholly on a side stands there and covers its own stretch. Where every
+/// wholly on a side stands there and covers the stretch between its own
+/// ends. Where every
 /// piece reaching the locus runs, for each of the locus's runs
 /// ([`ChartBoundary::locus_runs`]), through one of its ends or wholly past
 /// it, the step meets no point inside a run, only an end: that crossing
@@ -655,12 +795,13 @@ fn crossing<T: Decide>(
         _ => false,
     };
     let mut inside = false;
-    for &(across, along) in &step.pieces {
-        for shift in copies_within(across, at, boundary.across_periodic, reach)? {
+    for piece in &step.pieces {
+        for shift in copies_within(piece.across, at, boundary.across_periodic, reach)? {
             // A piece reaching the locus at a run's end is left out:
             // beside the tip `lo` is read from above, which the end
             // vertex's own reading answers.
-            inside |= sides.enter(across, shift, along, (at, slack)) && !at_an_end(along);
+            inside |= sides.enter(placed(piece.across, shift, at), piece.ends, slack)
+                && !at_an_end(piece.along);
         }
     }
     if inside {
@@ -677,15 +818,12 @@ fn turn_bracket<T: Decide>() -> Option<(f64, f64)> {
     T::tau().structure_bracket()
 }
 
-/// **The whole turns a box is shifted by to its copy nearest `at`**
-/// ([`copies_within`]'s first).
-fn nearest_copy<T: Decide>(across: (T, T), at: T, periodic: bool) -> Option<T> {
-    copies_within(across, at, periodic, T::zero()).map(|copies| copies[0])
-}
-
-/// The most copies of one box [`copies_within`] reads: past them the
-/// box's span or the reach runs over more turns than any boundary here
-/// winds, and the reading fails loud.
+/// The most turns [`copies_within`] reads one box at: past them it
+/// refuses, and [`FaceRun::of_chart`] fails loud. It is asked only of a
+/// box that might stand over the locus's runs, or of any box where the
+/// run has none, since a box standing wholly off the runs along the
+/// locus bounds none of their first exits (a box that wraps the whole
+/// turn there only holds the locus in the face's hull).
 const MOST_COPIES: f64 = 64.0;
 
 /// **The copies of a box round a periodic chart that bound a run from
@@ -889,6 +1027,37 @@ mod tests {
         Band::linear(Tol::witness()).unwrap()
     }
 
+    /// A step boxed `across` and `along`, travelling `travel` along the
+    /// locus from the box's low end (or, travelling back, its high end):
+    /// a curve monotone along the locus, whose ends span its box there
+    /// where it travels its box's length. Its pieces are each read as
+    /// monotone too, their ends their boxes' ends along.
+    fn chart_step(
+        across: (f64, f64),
+        along: (f64, f64),
+        travel: f64,
+        pieces: Vec<((f64, f64), (f64, f64))>,
+    ) -> ChartStep<f64> {
+        let ends = if travel >= 0.0 {
+            (along.0, along.0 + travel)
+        } else {
+            (along.1, along.1 + travel)
+        };
+        ChartStep {
+            across,
+            along,
+            ends,
+            pieces: pieces
+                .into_iter()
+                .map(|(across, along)| ChartPiece {
+                    across,
+                    along,
+                    ends: along,
+                })
+                .collect(),
+        }
+    }
+
     fn slab(lo: [f64; 3], hi: [f64; 3]) -> Cover<f64> {
         Cover::points(vec![
             Point3::new(lo[0], lo[1], lo[2]),
@@ -902,12 +1071,7 @@ mod tests {
     /// counterclockwise in the chart and its face to the loop's left: the
     /// boundary a run across a parallel reads (`across` is `v`).
     fn patch_boundary((v0, v1): (f64, f64)) -> ChartBoundary<f64> {
-        let step = |across, along, travel| ChartStep {
-            across,
-            along,
-            travel,
-            pieces: Vec::new(),
-        };
+        let step = |across, along, travel| chart_step(across, along, travel, Vec::new());
         ChartBoundary {
             loops: vec![vec![
                 step((v0, v0), (-0.5, 0.5), 1.0),
@@ -928,12 +1092,7 @@ mod tests {
     /// boundary a run across a ruling reads (`across` is `u`, `along` is
     /// `v`, and left of a step up the wall is toward decreasing `u`).
     fn wall_boundary((u0, u1): (f64, f64), seamless: bool) -> ChartBoundary<f64> {
-        let step = |across, along, travel| ChartStep {
-            across,
-            along,
-            travel,
-            pieces: Vec::new(),
-        };
+        let step = |across, along, travel| chart_step(across, along, travel, Vec::new());
         let mut steps = vec![
             step((u0, u1), (0.0, 0.0), 0.0),
             step((u0, u1), (1.0, 1.0), 0.0),
@@ -990,12 +1149,7 @@ mod tests {
         let ((plus_lo, _), (minus_lo, _)) = read(&wall_boundary((-0.5, 0.5), false));
         assert!(near(plus_lo, 0.5) && near(minus_lo, 0.5));
         let mut leaning = wall_boundary((-0.5, 0.5), false);
-        leaning.loops[0][2] = ChartStep {
-            across: (0.2, 0.5),
-            along: (0.0, 1.0),
-            travel: 1.0,
-            pieces: Vec::new(),
-        };
+        leaning.loops[0][2] = chart_step((0.2, 0.5), (0.0, 1.0), 1.0, Vec::new());
         let ((plus_lo, plus_hi), _) = read(&leaning);
         assert!(
             near(plus_lo, 0.2) && near(plus_hi, 0.5),
@@ -1005,12 +1159,7 @@ mod tests {
         // locus's length: the run toward it reads from the ring to the
         // outer loop's far edge.
         let mut ringed = wall_boundary((-0.5, 0.5), false);
-        let step = |across, along, travel| ChartStep {
-            across,
-            along,
-            travel,
-            pieces: Vec::new(),
-        };
+        let step = |across, along, travel| chart_step(across, along, travel, Vec::new());
         ringed.loops.push(vec![
             step((0.1, 0.2), (0.4, 0.4), 0.0),
             step((0.1, 0.1), (0.4, 0.6), 1.0),
@@ -1054,12 +1203,7 @@ mod tests {
             })
             .collect::<Vec<_>>();
         let mut leaning = wall_boundary((-0.5, 0.5), false);
-        leaning.loops[0][0] = ChartStep {
-            across: (-0.5, 0.5),
-            along: (rim(-0.5), rim(0.5)),
-            travel: 0.6,
-            pieces,
-        };
+        leaning.loops[0][0] = chart_step((-0.5, 0.5), (rim(-0.5), rim(0.5)), 0.6, pieces);
         leaning.locus_runs = vec![(rim(0.0), 1.0)];
         let ((plus_lo, _), (minus_lo, _)) = read(&leaning);
         assert!(
@@ -1102,18 +1246,18 @@ mod tests {
             ((u0.min(u1), u0.max(u1)), (v0.min(v1), v0.max(v1)))
         };
         let mut touching = wall_boundary((-0.5, 0.5), false);
-        touching.loops[0][0] = ChartStep {
-            across: (-0.5, 0.0),
-            along: (0.5, 0.8),
-            travel: 0.0,
-            pieces: vec![piece(-0.5, -0.25, 0.8, 0.6), piece(-0.25, 0.0, 0.6, 0.5)],
-        };
-        touching.loops[0].push(ChartStep {
-            across: (0.0, 0.5),
-            along: (0.5, 0.8),
-            travel: 0.0,
-            pieces: vec![piece(0.0, 0.25, 0.5, 0.6), piece(0.25, 0.5, 0.6, 0.8)],
-        });
+        touching.loops[0][0] = chart_step(
+            (-0.5, 0.0),
+            (0.5, 0.8),
+            0.0,
+            vec![piece(-0.5, -0.25, 0.8, 0.6), piece(-0.25, 0.0, 0.6, 0.5)],
+        );
+        touching.loops[0].push(chart_step(
+            (0.0, 0.5),
+            (0.5, 0.8),
+            0.0,
+            vec![piece(0.0, 0.25, 0.5, 0.6), piece(0.25, 0.5, 0.6, 0.8)],
+        ));
         touching.locus_runs = vec![(0.0, 1.0)];
         let ((plus_lo, _), (minus_lo, _)) = read(&touching);
         assert_eq!(
@@ -1122,12 +1266,7 @@ mod tests {
             "a boundary touching the locus"
         );
         let mut along = wall_boundary((-0.5, 0.5), false);
-        along.loops[0].push(ChartStep {
-            across: (0.0, 0.0),
-            along: (0.4, 0.6),
-            travel: 0.2,
-            pieces: Vec::new(),
-        });
+        along.loops[0].push(chart_step((0.0, 0.0), (0.4, 0.6), 0.2, Vec::new()));
         along.locus_runs = vec![(0.0, 1.0)];
         let ((plus_lo, plus_hi), (minus_lo, _)) = read(&along);
         assert_eq!(plus_lo, 0.0, "the side it leaves over part of the run");
@@ -1152,12 +1291,7 @@ mod tests {
         let read = |b: &ChartBoundary<f64>| {
             FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap()
         };
-        let step = |across, along, travel| ChartStep {
-            across,
-            along,
-            travel,
-            pieces: Vec::new(),
-        };
+        let step = |across, along, travel| chart_step(across, along, travel, Vec::new());
         let mut notched = wall_boundary((-0.5, 0.5), false);
         notched.loops = vec![vec![
             step((-0.5, 0.5), (0.0, 0.0), 0.0),
@@ -1194,12 +1328,7 @@ mod tests {
     /// A whole-turn wall's boundary in the chart over `us`, seamless, its
     /// bottom rim rising in a bump over `bump` to `v = 0.8`.
     fn bumped_wall(us: (f64, f64), (b0, b1): (f64, f64)) -> ChartBoundary<f64> {
-        let step = |across, along, travel| ChartStep {
-            across,
-            along,
-            travel,
-            pieces: Vec::new(),
-        };
+        let step = |across, along, travel| chart_step(across, along, travel, Vec::new());
         let mut wall = wall_boundary(us, true);
         wall.loops = vec![
             vec![
@@ -1254,12 +1383,7 @@ mod tests {
     #[test]
     fn a_touch_from_the_far_side_does_not_cap_the_near_side() {
         let band = band();
-        let step = |across, along, travel| ChartStep {
-            across,
-            along,
-            travel,
-            pieces: Vec::new(),
-        };
+        let step = |across, along, travel| chart_step(across, along, travel, Vec::new());
         let mut b = wall_boundary((-0.5, 0.3), false);
         b.loops = vec![vec![
             step((-0.5, 0.3), (0.0, 0.0), 0.0),
@@ -1292,12 +1416,7 @@ mod tests {
     #[test]
     fn an_oblique_rim_at_the_runs_end_does_not_cap_the_far_side() {
         let band = band();
-        let step = |across, along, travel, pieces| ChartStep {
-            across,
-            along,
-            travel,
-            pieces,
-        };
+        let step = |across, along, travel, pieces| chart_step(across, along, travel, pieces);
         let oblique = vec![
             ((0.1, 0.2), (1.1, 1.2)),
             ((0.0, 0.1), (1.0, 1.1)),
@@ -1334,12 +1453,7 @@ mod tests {
     fn a_winding_steps_piece_past_the_seam_is_read_on_its_own_side() {
         use core::f64::consts::TAU;
         let band = band();
-        let step = |across, along, travel, pieces| ChartStep {
-            across,
-            along,
-            travel,
-            pieces,
-        };
+        let step = |across, along, travel, pieces| chart_step(across, along, travel, pieces);
         let far = TAU - 0.98;
         let winding = vec![
             ((-0.05, 0.05), (0.95, 1.05)),
@@ -1376,12 +1490,7 @@ mod tests {
     #[test]
     fn a_touch_from_below_over_the_run_reads_no_locus_only() {
         let band = band();
-        let step = |across, along, travel| ChartStep {
-            across,
-            along,
-            travel,
-            pieces: Vec::new(),
-        };
+        let step = |across, along, travel| chart_step(across, along, travel, Vec::new());
         let mut touched = wall_boundary((-0.5, 0.3), false);
         touched.loops = vec![vec![
             step((-0.5, 0.3), (0.0, 0.0), 0.0),
@@ -1429,12 +1538,7 @@ mod tests {
     fn a_step_round_the_back_of_the_turn_bounds_both_sides() {
         use core::f64::consts::{PI, TAU};
         let band = band();
-        let step = |across, along, travel| ChartStep {
-            across,
-            along,
-            travel,
-            pieces: Vec::new(),
-        };
+        let step = |across, along, travel| chart_step(across, along, travel, Vec::new());
         let mut back = wall_boundary((0.0, TAU), true);
         back.loops
             .push(vec![step((PI - 2.0, PI + 2.0), (0.4, 0.6), 0.0)]);
@@ -1477,18 +1581,13 @@ mod tests {
     /// everywhere else along the run.
     fn strip_cut(c1: ChartStep<f64>) -> ChartBoundary<f64> {
         use core::f64::consts::TAU;
-        let step = |across, along, travel| ChartStep {
-            across,
-            along,
-            travel,
-            pieces: Vec::new(),
-        };
-        let c2 = ChartStep {
-            across: (c1.across.0 + 0.2, c1.across.1 + 0.2),
-            along: c1.along,
-            travel: -c1.travel,
-            pieces: Vec::new(),
-        };
+        let step = |across, along, travel| chart_step(across, along, travel, Vec::new());
+        let c2 = chart_step(
+            (c1.across.0 + 0.2, c1.across.1 + 0.2),
+            c1.along,
+            -c1.travel(),
+            Vec::new(),
+        );
         ChartBoundary {
             loops: vec![
                 vec![
@@ -1532,24 +1631,14 @@ mod tests {
     #[test]
     fn a_step_not_wholly_on_a_side_covers_neither() {
         use core::f64::consts::{FRAC_PI_2, TAU};
-        let step = |across, along, travel| ChartStep {
-            across,
-            along,
-            travel,
-            pieces: Vec::new(),
-        };
+        let step = |across, along, travel| chart_step(across, along, travel, Vec::new());
         let pieces = (0..16)
             .map(|i| {
                 let (s0, s1) = (f64::from(i) / 16.0, f64::from(i + 1) / 16.0);
                 ((0.5 * s0, 0.5 * s1), (s0, s1))
             })
             .collect::<Vec<_>>();
-        let from_the_end = strip_cut(ChartStep {
-            across: (0.0, 0.5),
-            along: (0.0, 1.0),
-            travel: 1.0,
-            pieces,
-        });
+        let from_the_end = strip_cut(chart_step((0.0, 0.5), (0.0, 1.0), 1.0, pieces));
         let mut touching = strip_cut(step((0.0, 0.3), (0.0, 0.5), 0.5));
         touching.loops[0].insert(2, step((0.0, 0.3), (0.5, 1.0), 0.5));
         touching.loops[0][3] = step((0.7, TAU + 0.3), (1.0, 1.0), 0.0);
@@ -1585,12 +1674,12 @@ mod tests {
             ((TAU - 0.05, TAU + 0.05), (0.95, 1.0)),
         ];
         let b = ChartBoundary {
-            loops: vec![vec![ChartStep {
-                across: (-0.05, TAU + 0.05),
-                along: (0.0, 1.0),
-                travel: 1.0,
+            loops: vec![vec![chart_step(
+                (-0.05, TAU + 0.05),
+                (0.0, 1.0),
+                1.0,
                 pieces,
-            }]],
+            )]],
             across_periodic: true,
             along: AlongDomain::Turn,
             along_tol: 1e-9,
@@ -1602,6 +1691,213 @@ mod tests {
         assert!(
             plus_lo <= 0.04 + 1e-9 && minus_lo <= 0.04 + 1e-9,
             "the wide piece may bound either side at 0.04: {plus_lo} {minus_lo}"
+        );
+    }
+
+    /// A face's step off a NURBS image over its whole span, as topo's
+    /// `chart_boundary` boxes it across `u`: its box (`Pcurve::chart_box`,
+    /// the control hull) and its ends' places along the locus, the image's
+    /// own end points.
+    fn nurbs_step(points: &[(f64, f64)]) -> (ChartStep<f64>, f64) {
+        use crate::pcurve_cache::Pcurve;
+        use geom::NurbsCurve2;
+        use geom_core::Point2;
+        use geom_core::spline::KnotVector;
+        use std::sync::Arc;
+        let degree = points.len() - 1;
+        let knots = [vec![0.0; degree + 1], vec![1.0; degree + 1]].concat();
+        let image = Pcurve::General(Arc::new(
+            NurbsCurve2::new(
+                KnotVector::clamped(knots, degree).unwrap(),
+                points.iter().map(|&(u, v)| Point2::new(u, v)).collect(),
+                vec![1.0; points.len()],
+            )
+            .unwrap(),
+        ));
+        let b = image.chart_box(0.0, 1.0);
+        let (p, q) = (image.eval(0.0), image.eval(1.0));
+        // The image's farthest place along the locus, sampled: where its
+        // curve reaches, not its box.
+        let reach = (0..=1000)
+            .map(|i| image.eval(f64::from(i) / 1000.0).y)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let step = ChartStep {
+            across: (b.u_min, b.u_max),
+            along: (b.v_min, b.v_max),
+            ends: (p.y, q.y),
+            pieces: Vec::new(),
+        };
+        (step, reach)
+    }
+
+    /// The face of [`a_box_covers_only_between_its_curves_ends`]'s first
+    /// pose: a whole-turn band over `v ∈ [−1, 2]` with a strip cut out
+    /// over `u ∈ [0.3, 0.5]`, and two holes on the ruling's minus side,
+    /// over `u ∈ [−0.4, −0.3]`: one over `v ∈ [−0.5, ≈0.5]`, its top a
+    /// curve `top`, one over `v ∈ [0.55, 1.5]`.
+    fn two_holes(top: ChartStep<f64>) -> ChartBoundary<f64> {
+        use core::f64::consts::TAU;
+        let step = |across, along, travel| chart_step(across, along, travel, Vec::new());
+        ChartBoundary {
+            loops: vec![
+                vec![
+                    step((0.5, TAU + 0.3), (-1.0, -1.0), 0.0),
+                    step((0.3, 0.3), (-1.0, 2.0), 3.0),
+                    step((0.5, TAU + 0.3), (2.0, 2.0), 0.0),
+                    step((0.5, 0.5), (-1.0, 2.0), -3.0),
+                ],
+                vec![
+                    step((-0.4, -0.3), (-0.5, -0.5), 0.0),
+                    step((-0.3, -0.3), (-0.5, 0.5), 1.0),
+                    top,
+                    step((-0.4, -0.4), (-0.5, 0.5), -1.0),
+                ],
+                vec![
+                    step((-0.4, -0.3), (0.55, 0.55), 0.0),
+                    step((-0.3, -0.3), (0.55, 1.5), 0.95),
+                    step((-0.4, -0.3), (1.5, 1.5), 0.0),
+                    step((-0.4, -0.4), (0.55, 1.5), -0.95),
+                ],
+            ],
+            across_periodic: true,
+            along: AlongDomain::Hull,
+            along_tol: 1e-9,
+            left_is_plus: false,
+            locus_runs: vec![(0.0, 1.0)],
+        }
+    }
+
+    /// **A box covers only between its curve's ends** (delta review 6's
+    /// P1, and its twin on the locus). A box's extent along the locus is an
+    /// outer bound, the control hull, which over-states where the curve
+    /// stands wherever its control points reach past it.
+    ///
+    /// - Off the locus: a band whose minus side holds two holes, the first
+    ///   topped by a quadratic from `(−0.3, 0.5)` through `(−0.35, 0.56)` to
+    ///   `(−0.4, 0.5)`, which peaks at `v = 0.53` while its box reaches
+    ///   0.56. Over `v ∈ (0.53, 0.55)`, between the holes, nothing bounds
+    ///   the minus side within the quarter turn, so its `hi` reads the cap,
+    ///   and against a partner holding the minus side to 1.0 the pair's far
+    ///   end reaches 1.0.
+    /// - On the locus: a wall holding the plus side, whose edge on the
+    ///   ruling runs down from `v = 1` to 0.7, bows 0.05 onto the minus side
+    ///   to 0.6, and runs on down the ruling to 0 as a cubic, monotone along
+    ///   it, whose control points reach 0.7. Over `(0.6, 0.7)` the face
+    ///   stands on the minus side, so that side's `hi` reaches the bow.
+    ///
+    /// Red where a step covers its box's extent along the locus: the first
+    /// minus side reads the holes' 0.4, and the second reads Zero.
+    #[test]
+    fn a_box_covers_only_between_its_curves_ends() {
+        use core::f64::consts::FRAC_PI_2;
+        let band = band();
+        let read = |b: &ChartBoundary<f64>| {
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap()
+        };
+        let (top, peak) = nurbs_step(&[(-0.3, 0.5), (-0.35, 0.56), (-0.4, 0.5)]);
+        assert!(top.along.1 > peak + 0.02, "the box over-states the curve");
+        let holed = read(&two_holes(top));
+        let (_, (_, minus_hi)) = holed.runs();
+        assert!(
+            minus_hi >= FRAC_PI_2 - 1e-9,
+            "between the holes the minus side runs to the cap: {minus_hi}"
+        );
+        let mut half = wall_boundary((-1.0, 0.0), false);
+        half.locus_runs = vec![(0.0, 1.0)];
+        let locus = RunLocus {
+            across: Vec3::new(0.0, 1.0, 0.0),
+        };
+        match shared_run((holed, read(&half)), &locus, band) {
+            SharedRun::Arm(arm) => {
+                let (_, far) = arm.beside().expect("the pair runs beside the locus");
+                assert!(far.length() >= 1.0 - 1e-6, "the pair's far end: {far:?}");
+            }
+            SharedRun::Straddles | SharedRun::InBand(_) => {}
+            other => panic!("the pair's run: {other:?}"),
+        }
+        let (ruled, reach) = nurbs_step(&[(0.0, 0.6), (0.0, 0.55), (0.0, 0.7), (0.0, 0.0)]);
+        assert!(
+            ruled.along.1 > reach + 0.05 && ruled.across == (0.0, 0.0),
+            "the box on the ruling over-states the curve along it"
+        );
+        let step = |across, along, travel| chart_step(across, along, travel, Vec::new());
+        let mut bowed = wall_boundary((0.0, 0.3), false);
+        bowed.loops[0].pop();
+        bowed.loops[0].extend([
+            step((0.0, 0.0), (0.7, 1.0), -0.3),
+            step((-0.05, 0.0), (0.6, 0.7), -0.1),
+            ruled,
+        ]);
+        bowed.locus_runs = vec![(0.0, 1.0)];
+        let (_, (_, minus_hi)) = read(&bowed).runs();
+        assert!(
+            minus_hi >= 0.05,
+            "over (0.6, 0.7) the face bows onto the minus side: {minus_hi}"
+        );
+    }
+
+    /// **A pair that may be a seam's two sides, unmatched, covers nothing**
+    /// (delta review 6's P3): a whole-turn wall seamed on the ruling, whose
+    /// seam's two sides box a little wider than the slack, so they are not
+    /// matched. Each may be no boundary, so neither covers a side, and both
+    /// sides run to the cap; matched, they bound no run and read the same.
+    /// Red where an unmatched pair reads as two steps on the locus holding
+    /// opposite sides, and each side reads Zero.
+    #[test]
+    fn an_unmatched_seam_pair_covers_nothing() {
+        use core::f64::consts::{FRAC_PI_2, TAU};
+        let band = band();
+        let slack = chord_slack(band.zero(), 1.0).unwrap();
+        let w = 0.6 * slack;
+        let mut b = wall_boundary((0.0, TAU), false);
+        b.loops[0][2].across = (TAU - w, TAU + w);
+        b.loops[0][3].across = (-w, w);
+        b.locus_runs = vec![(0.0, 1.0)];
+        let mut matched = wall_boundary((0.0, TAU), false);
+        matched.locus_runs = vec![(0.0, 1.0)];
+        for (what, b) in [("unmatched", b), ("matched", matched)] {
+            let ((_, plus_hi), (_, minus_hi)) =
+                FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band)
+                    .unwrap()
+                    .runs();
+            assert!(
+                plus_hi >= FRAC_PI_2 - 1e-9 && minus_hi >= FRAC_PI_2 - 1e-9,
+                "{what}: both sides run to the cap: {plus_hi} {minus_hi}"
+            );
+        }
+    }
+
+    /// **A step wholly off the run along the locus is not read** (delta
+    /// review 6's P4): a helical step winding seventy turns, far along the
+    /// axis from the run, bounds none of its first exits, and the run's
+    /// far end reads as the wall's without it. Red where every box is placed round
+    /// the turn before its place along the locus is read, and the helix's
+    /// turns refuse the reading.
+    #[test]
+    fn a_step_wholly_off_the_run_along_the_locus_is_not_read() {
+        use core::f64::consts::TAU;
+        let band = band();
+        let mut b = wall_boundary((-0.5, 0.5), false);
+        b.locus_runs = vec![(0.0, 1.0)];
+        let plain = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band)
+            .unwrap()
+            .runs();
+        b.loops.push(vec![chart_step(
+            (0.0, 70.0 * TAU),
+            (5.0, 6.0),
+            1.0,
+            Vec::new(),
+        )]);
+        let read = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band);
+        // Its `hi` is the wall's. Its `lo` may read nearer: the helix
+        // moves the boundary's hull along the locus, so the wall's top rim
+        // is no longer a point at the hull's end, and reaching the locus,
+        // it reads Zero there, which only refuses.
+        let his = |r: ((f64, f64), (f64, f64))| (r.0.1, r.1.1);
+        assert!(
+            matches!(read, Ok(ref run) if his(run.runs()) == his(plain)),
+            "the helix far off bounds no run: {:?} against {plain:?}",
+            read.as_ref().map(FaceRun::runs)
         );
     }
 

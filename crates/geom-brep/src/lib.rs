@@ -325,8 +325,8 @@ pub use reach::{
 };
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
 pub use shared_run::{
-    AlongDomain, ChartBoundary, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm, SharedRun,
-    chord_slack, shared_run,
+    AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,
+    SharedRun, chord_slack, shared_run,
 };
 pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,

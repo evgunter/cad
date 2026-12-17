@@ -1884,7 +1884,10 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
 /// travelling toward increasing `u`, and toward decreasing `u` from one
 /// travelling toward increasing `v`.
 ///
-/// Each step is also boxed in [`PIECES`] equal pieces of its span, which
+/// Each step's two ends, and each piece's, are read at the image's own
+/// end points, the places along the locus the curve between them stands
+/// over (the run's cover reads these, never the box along). Each step is
+/// also boxed in [`PIECES`] equal pieces of its span, which
 /// say where along the locus it crosses it, and `locus_runs` are the
 /// locus's runs along it, each by its two ends, where it has ends
 /// (`geom_brep::FaceRun::of_chart` reads a step meeting the locus only
@@ -1915,8 +1918,13 @@ pub(crate) fn chart_boundary<T: Decide>(
             let ((t0, t1), image, forward) = step.as_ref()?;
             let b = image.chart_box(*t0, *t1);
             let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
-            let (p, q) = (image.eval(*t0), image.eval(*t1));
-            let along = if across_u { q.y - p.y } else { q.x - p.x };
+            // A place's coordinate along the locus, and a span's two ends'
+            // places in the loop's order: the image's own end points.
+            let along_of = |p: geom_core::Point2<T>| if across_u { p.y } else { p.x };
+            let ends = |(s0, s1): (T, T)| {
+                let (p, q) = (along_of(image.eval(s0)), along_of(image.eval(s1)));
+                if *forward { (p, q) } else { (q, p) }
+            };
             let (across, along_box) = if across_u { (u, v) } else { (v, u) };
             // The step's pieces, where along the locus it crosses it.
             let pieces = (0..PIECES)
@@ -1924,13 +1932,18 @@ pub(crate) fn chart_boundary<T: Decide>(
                     let at = |k: u32| *t0 + (*t1 - *t0) * T::integer(k) / T::integer(PIECES);
                     let b = image.chart_box(at(i), at(i + 1));
                     let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
-                    if across_u { (u, v) } else { (v, u) }
+                    let (across, along) = if across_u { (u, v) } else { (v, u) };
+                    geom_brep::ChartPiece {
+                        across,
+                        along,
+                        ends: ends((at(i), at(i + 1))),
+                    }
                 })
                 .collect();
             steps.push(geom_brep::ChartStep {
                 across,
                 along: along_box,
-                travel: if *forward { along } else { T::zero() - along },
+                ends: ends((*t0, *t1)),
                 pieces,
             });
         }
