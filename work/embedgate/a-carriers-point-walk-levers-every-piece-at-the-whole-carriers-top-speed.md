@@ -2,10 +2,12 @@
 id: a-carriers-point-walk-levers-every-piece-at-the-whole-carriers-top-speed
 kind: issue
 title: A carrier's point walk levers every piece at the whole carrier's top speed, so a fast stretch elsewhere overcharges every piece (140x on the sliver's ellipse)
-status: open
+status: closed
 opened: 2026-12-16
 priority: P1
 cost: M
+pr: 9532
+closed: 2026-12-17
 ---
 
 
@@ -71,3 +73,9 @@ Pins:
   - None concludes apart or clear from `gap · sup` past the band, so no row is filed.
 - **`pose.rs:1440`**: a `Graze`'s `speed` is "the carrier's speed there", which divides `bend` (`:897`). It is a pointwise reading where the carrier-wide sup is used. That is a different question from a piece's reach, and is noted here only.
 - **`speed_range` outside the walks:** the remaining readers in `topo` (`census/curved.rs`, `offset_axial.rs`), `step-import`, `sweep`, `editor-core` and `geom-brep` (`certify.rs`, `pair_section.rs`, `chart_singularity.rs`). These are listed by `grep -rn 'speed_range(' crates`, and after the four walks above none of them gives a piece its reach.
+
+## Closed (2026-12-17, PR 9532)
+
+Every piece walk the audit names now levers each piece at its own speed, pinned by `geom/tests/curves/point_walk_piece_speed.rs`. The 79 `arc_held_rows` poses that answered were taken off the refusing list. Nothing of this row stays open.
+- The band question is closed above.
+- The `pose.rs:1440` graze speed is a pointwise reading, noted in the audit, and not a piece's reach.
