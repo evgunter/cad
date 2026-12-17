@@ -12,8 +12,8 @@
 //!   `D: Decision`: the [`Indeterminate`] and the decision it was decided
 //!   under. Its fields are private and only the decide funnel mints one,
 //!   so a site can pass an escalation on but cannot re-key it. It is
-//!   erased into an [`Indeterminate`] by `From`, where it leaves the
-//!   family.
+//!   erased into an [`Indeterminate`] by [`Escalation::erased`], where it
+//!   leaves the family.
 //! - [`Names`] is what a decide door takes: a decision, or, while the
 //!   crates migrate, a `&'static str` (whose escalation is the bare
 //!   [`Indeterminate`] it always was). The string arm goes when the last
@@ -74,8 +74,8 @@ impl From<&'static str> for Predicate {
 /// Only the decide funnel mints one, and its fields are private, so the
 /// key an escalation carries is the one its decide call stated: a site
 /// can hand the escalation on with `?`, or erase it into an
-/// [`Indeterminate`] where it leaves its family, but cannot raise it
-/// under another decision.
+/// [`Indeterminate`] where it leaves its family
+/// ([`Escalation::erased`]), but cannot raise it under another decision.
 #[derive(Clone, Copy, PartialEq)]
 pub struct Escalation<D> {
     source: Indeterminate,
@@ -95,6 +95,16 @@ impl<D: Decision> Escalation<D> {
     pub fn source(&self) -> &Indeterminate {
         &self.source
     }
+
+    /// **The erasure**, where the escalation leaves its family: the
+    /// [`Indeterminate`] keeps the decision as its predicate. It is a
+    /// method, not a `From`, so that the one conversion an error type
+    /// has into `Indeterminate` (itself) stays the only one, and a `?`
+    /// whose error type is inferred keeps inferring it.
+    #[must_use]
+    pub fn erased(self) -> Indeterminate {
+        self.source
+    }
 }
 
 impl<D: Decision> fmt::Debug for Escalation<D> {
@@ -103,14 +113,6 @@ impl<D: Decision> fmt::Debug for Escalation<D> {
             .field("decision", &self.decision)
             .field("source", &self.source)
             .finish()
-    }
-}
-
-/// The erasure, where an escalation leaves its family: the
-/// [`Indeterminate`] keeps the decision as its [`Predicate`].
-impl<D: Decision> From<Escalation<D>> for Indeterminate {
-    fn from(escalation: Escalation<D>) -> Self {
-        escalation.source
     }
 }
 
@@ -244,7 +246,7 @@ mod tests {
         let escalation = k_stats::decide(Row::Order, Margin::of(in_band), band)
             .expect_err("a margin between the band's edges is undecided");
         assert_eq!(escalation.decision(), Row::Order);
-        let erased: Indeterminate = escalation.into();
+        let erased = escalation.erased();
         assert_eq!(erased.predicate, Some("geom_core::Row::Order"));
         assert_eq!(
             k_stats::decide(Row::Order, Margin::of(1.0), band),
