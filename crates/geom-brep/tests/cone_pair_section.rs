@@ -2264,3 +2264,214 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
         }
     }
 }
+
+// -------------------------------------------------------------------
+// REVIEW PROBES (reviewer c, PR 9527): not for merge
+// -------------------------------------------------------------------
+
+fn probe_outcome(what: &str, a: &Surface<f64>, b: &Surface<f64>) -> String {
+    let (a, b) = (a.clone(), b.clone());
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let section = match read(&a, &b, region()) {
+            Ok(SectionRead::Built(section)) => section,
+            other => {
+                let s = format!("{other:?}");
+                return format!("NOSECTION {}", &s[..s.len().min(160)]);
+            }
+        };
+        let nodes = section.nodes().len();
+        if !(general(&section) && nodes == 1) {
+            return format!(
+                "NOT-A-NODE-POSE general={} nodes={nodes}",
+                general(&section)
+            );
+        }
+        let apex = section.nodes()[0].point;
+        let carried = match section.carry(Some(SsiLane::marched()), band()) {
+            Ok(c) => c,
+            Err(e) => {
+                let s = format!("{e:?}");
+                return format!("REFUSED {}", &s[..s.len().min(260)]);
+            }
+        };
+        let listed = section.counted().unwrap();
+        let mut worst = 0.0_f64;
+        let mut ends = 0;
+        let mut far = 0.0_f64;
+        let mut halves = Vec::new();
+        let mut bad = Vec::new();
+        for (c, l) in carried.components().iter().zip(listed) {
+            let (ComponentShape::Open { ends: got }, ComponentShape::Open { ends: want }) =
+                (c.shape, l.shape)
+            else {
+                bad.push("shape".to_string());
+                continue;
+            };
+            let (g, w) = (got.nodes.both(), want.nodes.both());
+            if !(g == w || g == [w[1], w[0]]) {
+                bad.push("ends-differ".to_string());
+            }
+            let (t0, t1) = c.span;
+            for k in 0..=256 {
+                let x = c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 256.0);
+                for s in [&a, &b] {
+                    worst = worst.max(geom_brep::implicit_residual(s, x).abs());
+                }
+            }
+            let middle = c.carrier.eval(0.5 * (t0 + t1));
+            for (k, (end, t)) in g.into_iter().zip([t0, t1]).enumerate() {
+                let Some(end) = end else { continue };
+                ends += 1;
+                let at = c.carrier.eval(t);
+                far = far.max((at - apex).norm());
+                let sense = if k == 0 { 1.0 } else { -1.0 };
+                let tangent = c.carrier.ders1(t).1 * sense;
+                let ray = section.nodes()[end.node].ray(end.line, end.sense);
+                if tangent.dot(ray) / tangent.norm() <= 0.99 {
+                    bad.push(format!("ray{k}"));
+                }
+                if let Some(ssi::SsiCertificate {
+                    tube: ssi::SsiTube::Spatial { nodes, .. },
+                    ..
+                }) = &c.certificate
+                {
+                    let reach = (middle - at)
+                        .to_array()
+                        .iter()
+                        .fold(0.0_f64, |m, d| m.max(d.abs()));
+                    match nodes[k] {
+                        Some(h) => {
+                            halves.push(h);
+                            if h >= reach {
+                                bad.push(format!("cube-swallows{k}"));
+                            }
+                        }
+                        None => bad.push(format!("no-cube{k}")),
+                    }
+                } else {
+                    bad.push("no-cert".to_string());
+                }
+            }
+        }
+        let hmin = halves.iter().copied().fold(f64::INFINITY, f64::min);
+        let hmax = halves.iter().copied().fold(0.0, f64::max);
+        format!(
+            "CARRIED comps={}/{} node-ends={ends} resid/band={:.3} end-off={far:.1e} cube=[{hmin:.2e},{hmax:.2e}] bad={bad:?}",
+            carried.components().len(),
+            listed.len(),
+            worst / band().zero(),
+        )
+    }));
+    let line = match run {
+        Ok(s) => s,
+        Err(p) => {
+            let s = p
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| p.downcast_ref::<&str>().map(|s| (*s).to_string()))
+                .unwrap_or_default();
+            format!("PANIC {}", &s[..s.len().min(300)])
+        }
+    };
+    format!("PROBE-ROW | {what} | {line}")
+}
+
+fn probe_axis(name: &str, axis: Vec3<f64>) {
+    let axis = axis.normalize();
+    let side = axis.orthonormal_basis().0;
+    let third = axis.cross(side);
+    let mut rows = Vec::new();
+    let combos = [
+        (FRAC_PI_4, Point3::origin(), "a=pi/4 apex=O"),
+        (0.3, Point3::origin(), "a=0.3 apex=O"),
+        (1.1, p(0.3, -0.2, 0.7), "a=1.1 apex=off"),
+        (FRAC_PI_4, p(0.3, -0.2, 0.7), "a=pi/4 apex=off"),
+    ];
+    for (i, (alpha, apex, tag)) in combos.into_iter().enumerate() {
+        let cone = cone_about(apex, axis, alpha);
+        // A normal at the apex inside the node range: |n·â| < sin α.
+        let tau = 0.5 * alpha;
+        let tilted = side * tau.cos() + axis * tau.sin();
+        let turned = (third * 0.6_f64.cos() + side.cross(third) * 0.6_f64.sin()).normalize();
+        let partners: Vec<(&str, Surface<f64>)> = vec![
+            ("ball R.5 square", sphere(apex + side * 0.5, 0.5)),
+            ("wall R.5 square", cylinder(apex + side * 0.5, third, 0.5)),
+            ("ball R1.3 tilted", sphere(apex + tilted * 1.3, 1.3)),
+            ("wall R.7 turned", cylinder(apex + side * 0.7, turned, 0.7)),
+        ];
+        for (pn, partner) in &partners {
+            rows.push(probe_outcome(&format!("{name} {tag} {pn}"), &cone, partner));
+        }
+        if i == 0 {
+            for (pn, partner) in &partners[..2] {
+                rows.push(probe_outcome(
+                    &format!("{name} {tag} {pn} FIRST"),
+                    partner,
+                    &cone,
+                ));
+            }
+            // A second cone whose surface passes through the first's apex.
+            let b_axis = (axis - side).normalize();
+            let other = cone_about(apex + side, b_axis, FRAC_PI_4);
+            rows.push(probe_outcome(
+                &format!("{name} {tag} cone-thru-apex"),
+                &cone,
+                &other,
+            ));
+        }
+    }
+    panic!("\nPROBE eps={:e}\n{}\n", band().zero(), rows.join("\n"));
+}
+
+macro_rules! probe_axes {
+    ($($name:ident: $x:expr, $y:expr, $z:expr;)*) => {$(
+        #[test]
+        fn $name() {
+            probe_axis(stringify!($name), Vec3::new($x, $y, $z));
+        }
+    )*};
+}
+
+probe_axes! {
+    probe_axis_122: 1.0, 2.0, 2.0;
+    probe_axis_212: 2.0, 1.0, 2.0;
+    probe_axis_111: 1.0, 1.0, 1.0;
+    probe_axis_3m12: 3.0, -1.0, 2.0;
+    probe_axis_irr: 0.3, -0.8, 0.52;
+    probe_axis_101: 1.0, 0.0, 1.0;
+    probe_axis_m251: -2.0, 5.0, 1.0;
+    probe_axis_near_x: 1.0, 0.001, 0.001;
+    probe_axis_y: 0.0, 1.0, 0.0;
+}
+
+macro_rules! probe_mutants {
+    ($($apex:ident, $crit:ident: $m:expr;)*) => {$(
+        #[test]
+        fn $apex() {
+            geom_brep::PROBE_MUT.store($m, core::sync::atomic::Ordering::Relaxed);
+            a_nodes_arcs_are_carried_to_the_apex();
+        }
+        #[test]
+        fn $crit() {
+            geom_brep::PROBE_MUT.store($m, core::sync::atomic::Ordering::Relaxed);
+            a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node();
+        }
+    )*};
+}
+
+probe_mutants! {
+    mut00_apex, mut00_crit: 0;
+    mut01_pad_share_one_apex, mut01_pad_share_one_crit: 1;
+    mut02_no_trim_apex, mut02_no_trim_crit: 2;
+    mut03_no_halving_apex, mut03_no_halving_crit: 3;
+    mut04_grade_share_one_apex, mut04_grade_share_one_crit: 4;
+    mut14_no_grading_apex, mut14_no_grading_crit: 14;
+    mut05_reach_4_apex, mut05_reach_4_crit: 5;
+    mut15_reach_64_apex, mut15_reach_64_crit: 15;
+    mut06_no_on_partner_apex, mut06_no_on_partner_crit: 6;
+    mut07_apex_alone_true_apex, mut07_apex_alone_true_crit: 7;
+    mut08_unclaimed_as_node_apex, mut08_unclaimed_as_node_crit: 8;
+    mut18_unclaimed_as_arc_apex, mut18_unclaimed_as_arc_crit: 18;
+    mut11_settle_floor_4_apex, mut11_settle_floor_4_crit: 11;
+    mut21_settle_floor_4096_apex, mut21_settle_floor_4096_crit: 21;
+}

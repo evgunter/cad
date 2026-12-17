@@ -4199,9 +4199,17 @@ fn finish_r3(
             // pose the rows read certifies at a finer one where it does
             // not at this, so no climb is read (the chart lane's
             // `ends::Ends::finish` climbs).
-            let deep =
-                NODE_CUBE_GRADE_SHARE * march::node_cube_half(band.escalate(), domain.extent);
-            let carrier = fitted.graded(trace.end, (&points, deep))?;
+            let share = if crate::probe_mut() == 4 {
+                1.0
+            } else {
+                NODE_CUBE_GRADE_SHARE
+            };
+            let deep = share * march::node_cube_half(band.escalate(), domain.extent);
+            let carrier = if crate::probe_mut() == 14 {
+                fitted.clone()
+            } else {
+                fitted.graded(trace.end, (&points, deep))?
+            };
             let cert = certify::certify_located(
                 carrier.net(),
                 certify::Lane::Spatial {

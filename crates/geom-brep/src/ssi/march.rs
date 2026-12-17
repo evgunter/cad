@@ -1173,7 +1173,12 @@ pub(crate) const NODE_CUBE_REACH: f64 = 16.0;
 /// at the band's escalation (`super::certify`'s `apex_ends`), which holds
 /// the march's, and so every state the march settled toward the node.
 pub(crate) fn node_cube_half(scale: f64, extent: f64) -> f64 {
-    NODE_CUBE_REACH * (scale * extent).sqrt()
+    let reach = match crate::probe_mut() {
+        5 => 4.0,
+        15 => 64.0,
+        _ => NODE_CUBE_REACH,
+    };
+    reach * (scale * extent).sqrt()
 }
 
 /// How many times the march's tolerance, in metres, a sample's distance
@@ -1270,7 +1275,11 @@ impl<E> NodeExit<'_, E> {
         })?;
         super::ends::close_at(sys, states, x);
         let centre = node.point.to_array();
-        let floor = NODE_SETTLE_FLOOR_R3 * ctx.tol.meters();
+        let floor = match crate::probe_mut() {
+            11 => 4.0,
+            21 => 4096.0,
+            _ => NODE_SETTLE_FLOOR_R3,
+        } * ctx.tol.meters();
         let mut prev = x;
         for _ in 0..super::ends::NODE_SETTLES {
             let d = distance_meters(sys, &prev, &centre);

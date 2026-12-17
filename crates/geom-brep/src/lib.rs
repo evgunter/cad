@@ -54,6 +54,14 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+/// REVIEW PROBE ONLY: a runtime mutation switch (0 = the code as it is).
+#[doc(hidden)]
+pub static PROBE_MUT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+/// REVIEW PROBE ONLY.
+#[doc(hidden)]
+pub fn probe_mut() -> u32 {
+    PROBE_MUT.load(core::sync::atomic::Ordering::Relaxed)
+}
 pub mod carrier_eq;
 mod carrier_net;
 pub mod carrier_pose;

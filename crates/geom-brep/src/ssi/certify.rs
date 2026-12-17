@@ -1977,7 +1977,12 @@ impl NodeCubes {
                 } else {
                     NODE_PAD_SHARE
                 };
-                NODE_PAD_SHARE_R3 * share * length(g)
+                let r3 = if crate::probe_mut() == 1 {
+                    1.0
+                } else {
+                    NODE_PAD_SHARE_R3
+                };
+                r3 * share * length(g)
             })
             .fold(radius, f64::min)
     }
@@ -2006,6 +2011,9 @@ impl NodeCubes {
     /// The ordinary `links`, each `raw` its hull, less those a cube
     /// absorbs at the rung `radius` ([`Self::kept`]).
     fn trim<L>(&self, links: Vec<L>, raw: impl Fn(&L) -> Box3, radius: f64) -> Vec<L> {
+        if crate::probe_mut() == 2 {
+            return links;
+        }
         let padded: Vec<Box3> = links
             .iter()
             .map(|l| raw(l).pad(self.pad(raw(l), radius)))
@@ -3691,7 +3699,7 @@ fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
             .find_map(|(cone, partner)| {
                 let apex = super::enclose::cone_apex(cone)?;
                 let apex = Box3::between(apex, apex);
-                (reach(apex, end) <= seed && on_partner(partner, apex))
+                (reach(apex, end) <= seed && (crate::probe_mut() == 6 || on_partner(partner, apex)))
                     .then_some((cone, partner, apex))
             });
         let Some((cone, partner, apex)) = node else {
@@ -3704,10 +3712,21 @@ fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
         loop {
             let cube = end.pad(half);
             if !(link.raw.contained_in(cube) && apex.contained_in(cube)) {
-                return ApexEnd::Unclaimed(widest);
+                eprintln!("PROBE apex_ends end {k}: UNCLAIMED widest {widest:e} at half {half:e}");
+                return match crate::probe_mut() {
+                    8 => ApexEnd::Node(widest),
+                    18 => ApexEnd::Arc,
+                    _ => ApexEnd::Unclaimed(widest),
+                };
             }
-            if super::enclose::apex_alone(cone, partner, cube) {
+            if crate::probe_mut() == 7 || super::enclose::apex_alone(cone, partner, cube) {
+                if half < widest {
+                    eprintln!("PROBE apex_ends end {k}: narrowed {widest:e} -> {half:e}");
+                }
                 return ApexEnd::Node(half);
+            }
+            if crate::probe_mut() == 3 {
+                return ApexEnd::Unclaimed(widest);
             }
             half *= 0.5;
         }
