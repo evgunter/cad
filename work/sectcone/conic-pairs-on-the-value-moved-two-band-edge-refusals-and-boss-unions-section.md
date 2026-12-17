@@ -166,3 +166,19 @@ dumped at `5ea1ac0a70` and `4a94f7109b` (runs 49995586393, 49995589819).
   longer cite this row. Each still holds other rows' moves (onecopy,
   germ 8072, boxfinish 9108; GREEN's `main-red-the-interval-corpus-moved-after-6fac834e-with-f64-unmoved`),
   so their values stay. The revalue row's part is below.
+- **The revalue row's part: right.** `revalue_boss_union_apart_to_its_parting`
+  read `(2360, 3857)` at `5ea1ac0a70` and `(2390, 3856)` at `4a94f7109b`
+  (per-predicate tallies printed on runs 49998178889 and 49998183252).
+  The 30 added decisions before the parting are the region-read section:
+  `pc_axis_plane_parallel` +1 and `pc_rim_alignment` +1 for the pose;
+  `period_near_mark` +14, `azimuth_near_cut_side` +6 and
+  `curve_carrier_gap` +6 for the carried lane seating its sites on the
+  rim; and 2 unnamed. Nothing flipped, nothing was laundered, and the
+  parting predicate did not change. The unnamed pair is
+  `pair_section::cylinders::placement`, called from
+  `conic_pairs::plane_cylinder`'s `loop_of` (a backtrace taken at
+  `sym::revalue::note`, run 50004471692). It is a raw `sign_within`
+  under `NO-DECISION` that drops a loop only where the loop reads
+  definitely outside the region, which `raw-sign-within.sh` counts. It
+  is still on main: the head reads 2 unnamed of 2626. The pin's later
+  re-cuts carry their own reasons in the row's doc.
