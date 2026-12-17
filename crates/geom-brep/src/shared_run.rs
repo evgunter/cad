@@ -1208,7 +1208,10 @@ mod tests {
         eprintln!("shared {shared:?}");
         let ((_, plus_hi), _) = b.runs();
         if std::env::var("REVIEW_ASSERT").is_ok() {
-            assert!(plus_hi >= 0.5 - 1e-9, "hi must hold the run over [0, 0.4]: {plus_hi}");
+            assert!(
+                plus_hi >= 0.5 - 1e-9,
+                "hi must hold the run over [0, 0.4]: {plus_hi}"
+            );
             assert!(
                 !matches!(shared, SharedRun::Arm(arm) if arm.beside().is_none()),
                 "the pair shares a strip on the plus side: {shared:?}"
@@ -1216,4 +1219,79 @@ mod tests {
         }
     }
 
+    /// REVIEW PROBE D3-P2: a whole-turn wall, seam on the ruling at u = 0
+    /// (chart u over (0, 2π)), whose bottom rim rises in a bump over
+    /// u ∈ (2π − 0.3, 2π − 0.1) to v = 0.8: 0.1 to 0.3 rad on the minus
+    /// side of the ruling. Over v ∈ (0, 0.8) the first exit toward
+    /// decreasing u is the bump's near wall, 0.1. The enclosure's minus side
+    /// must hold 0.1.
+    #[test]
+    fn review_d3_p2_a_bump_just_across_the_seam_is_read_on_its_own_side() {
+        use core::f64::consts::TAU;
+        let band = band();
+        let step = |across, along, travel| ChartStep {
+            across,
+            along,
+            travel,
+            pieces: Vec::new(),
+        };
+        let mut wall = wall_boundary((0.0, TAU), true);
+        let (b0, b1) = (TAU - 0.3, TAU - 0.1);
+        wall.loops = vec![
+            vec![
+                step((0.0, b0), (0.0, 0.0), 0.0),
+                step((b0, b0), (0.0, 0.8), 0.8),
+                step((b0, b1), (0.8, 0.8), 0.0),
+                step((b1, b1), (0.0, 0.8), -0.8),
+                step((b1, TAU), (0.0, 0.0), 0.0),
+            ],
+            vec![step((0.0, TAU), (1.0, 1.0), 0.0)],
+        ];
+        wall.locus_runs = vec![(0.0, 1.0)];
+        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &wall, (0.0, 1.0), band).unwrap();
+        eprintln!("bumped wall runs {:?}", run.runs());
+        let (_, (minus_lo, _)) = run.runs();
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(
+                minus_lo <= 0.1 + 1e-9,
+                "the bump bounds the minus side at 0.1: {minus_lo}"
+            );
+        }
+    }
+
+    /// REVIEW PROBE D3-P3: P2's mirror, the bump over u ∈ (0.1, 0.3) on
+    /// the plus side of the seam at the ruling. The plus side must hold 0.1.
+    #[test]
+    fn review_d3_p3_a_bump_just_past_the_seam_is_read_on_its_own_side() {
+        use core::f64::consts::TAU;
+        let band = band();
+        let step = |across, along, travel| ChartStep {
+            across,
+            along,
+            travel,
+            pieces: Vec::new(),
+        };
+        let mut wall = wall_boundary((0.0, TAU), true);
+        let (b0, b1) = (0.1, 0.3);
+        wall.loops = vec![
+            vec![
+                step((0.0, b0), (0.0, 0.0), 0.0),
+                step((b0, b0), (0.0, 0.8), 0.8),
+                step((b0, b1), (0.8, 0.8), 0.0),
+                step((b1, b1), (0.0, 0.8), -0.8),
+                step((b1, TAU), (0.0, 0.0), 0.0),
+            ],
+            vec![step((0.0, TAU), (1.0, 1.0), 0.0)],
+        ];
+        wall.locus_runs = vec![(0.0, 1.0)];
+        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &wall, (0.0, 1.0), band).unwrap();
+        eprintln!("mirrored bumped wall runs {:?}", run.runs());
+        let ((plus_lo, _), _) = run.runs();
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(
+                plus_lo <= 0.1 + 1e-9,
+                "the bump bounds the plus side at 0.1: {plus_lo}"
+            );
+        }
+    }
 }
