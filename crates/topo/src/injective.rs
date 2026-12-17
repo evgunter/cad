@@ -4948,7 +4948,7 @@ impl SphereChain {
                     read.push((at, rect));
                     continue;
                 }
-                let p = l.piece.filter(|_| depth < CHAIN_HALVINGS)?;
+                let p = l.piece.filter(|_| depth < CHAIN_HALVINGS && depth > 99)?;
                 let c = b.edges.get(p.edge)?.uses.get(p.used)?.curve.as_ref()?;
                 let m = geom::mid_param(p.t.0, p.t.1);
                 if !(p.t.0 < m && m < p.t.1) {
