@@ -2677,6 +2677,8 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
             // comparison; a zero span is a degenerate chord site.
             let (carrier, s1, s2) = match decide(
                 "split_tangent_chord_forward",
+                // span-end-gap: exact-rate — the rate is the ruling's exact length, so inf and sup
+                // are one reading
                 Margin::metered(t2 - t1, InfSpeed::new(len)),
                 band,
             )
