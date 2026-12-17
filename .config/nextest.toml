@@ -990,7 +990,8 @@ failure-output = "immediate-final"
 # The coaxial and parallel walls against the unit cone, each pinned against
 # a dense ruling trace (PR 8639 renamed it; this box, alone, dev profile):
 #    0.285 s  geom-brep::all cone_pair_section::the_coaxial_and_parallel_poses_read_two_loops
-#    6.1 s  geom-brep::all cone_pair_section::a_nodes_arcs_are_carried_to_the_apex (hosted runner, default ε: two noded pairs marched and carried to the apex)
+#   87 s    geom-brep::all cone_pair_section::a_nodes_arcs_are_carried_to_the_apex (PR 9527's fix pass, this box, alone, debug, default ε: six noded pairs, two on the cone's axis and four on an oblique one, marched and carried to the apex)
+#   44 s    geom-brep::all cone_pair_section::a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node (same reading: two spheres and a wall near the critical tilt, each marched to the apex)
 # The walls' step to a place, checked against this file's own reading
 # (PR 7481's gate, hosted, alone; the diff respells the file's pose
 # patterns):
@@ -1463,7 +1464,7 @@ not (
   (binary_id(sweep::all) & test(=a_cone_on_a_torus_meridian_in_every_order::the_meridian_triangle_and_its_torus_build_in_every_order)) |
   (binary_id(sweep::all) & (test(=a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order) | test(=a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order))) |
   (binary_id(sweep::all) & (test(=cone_operand_rows::the_bite_rides_the_carried_cone_cylinder_section) | test(=a_cone_with_a_tilted_seam::a_cone_with_a_tilted_seam_builds_its_true_body_or_refuses_typed))) |
-  (binary_id(geom-brep::all) & (test(=cone_pair_section::a_cone_pairs_components_are_carried_on_both_surfaces) | test(=cone_pair_section::a_carried_loop_winds_as_its_claim_on_both_carriers) | test(=cone_pair_section::a_nodes_arcs_are_carried_to_the_apex))) |
+  (binary_id(geom-brep::all) & (test(=cone_pair_section::a_cone_pairs_components_are_carried_on_both_surfaces) | test(=cone_pair_section::a_carried_loop_winds_as_its_claim_on_both_carriers) | test(=cone_pair_section::a_nodes_arcs_are_carried_to_the_apex) | test(=cone_pair_section::a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node))) |
   (binary_id(sweep::all) & test(=a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size::a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size)) |
   (binary_id(topo) & (test(=chord_join::cone_ring_rows::a_cone_ring_run_winds_its_island_as_the_oracle_does) | test(=chord_join::cone_ring_rows::a_path_escalating_by_a_corner_hands_re_homing_to_the_next) | test(=chord_join::torus_ring_rows::a_ring_on_the_runs_planes_off_its_arcs_stays))) |
   (binary_id(geom-brep::all) & test(=cone_torus_pose::the_meridian_triangles_cone_crosses_its_torus_certified)) |

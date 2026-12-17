@@ -4218,6 +4218,7 @@ mod tests {
             OneArcRefusal::Undecided(undecided),
             OneArcRefusal::AlongSide { chart: 1 },
             OneArcRefusal::EndOnSides { sides: 4 },
+            OneArcRefusal::NodeUnclaimed,
         ] {
             let refusal = PlaneNurbsRefusal::TubeNotOneArc { rungs: 20, cause };
             for reading in [Reading::Build, Reading::AtRest] {

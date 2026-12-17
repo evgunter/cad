@@ -881,6 +881,10 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             rungs: 3,
             cause: geom_brep::ssi::OneArcRefusal::Short,
         },
+        A::TubeNotOneArc {
+            rungs: 20,
+            cause: geom_brep::ssi::OneArcRefusal::NodeUnclaimed,
+        },
         A::Unsupported {
             what: "the analytic rung-3 certificate reads two analytic operands",
         },

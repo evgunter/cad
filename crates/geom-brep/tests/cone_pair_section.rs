@@ -1452,21 +1452,46 @@ fn the_degenerate_poses_refuse_typed() {
 }
 
 /// **A node's arcs are carried to the apex** (C2's node end, C5): the
-/// apex node of the wall through the apex, and of the sphere through it.
-/// Each listed arc is carried one to one, its carrier on both surfaces,
-/// its span ending at the apex at each of its node ends, each end
-/// leaving the apex along the ray the section lists it at, read either
-/// way along the carrier, and its tube's box at each node end the apex's
-/// cube, holding the apex. A march that steps over the apex onto the
-/// arc's far side, a fit or a tube that stops short of the node, or an
+/// apex node of the wall through the apex, and of the sphere through it,
+/// about the cone's own `z` axis and about the oblique axis `(1, 1, 1)`,
+/// where the cone's enclosure over a box beside the apex is not exact,
+/// each oblique pose read in both orders. Each listed arc is carried one
+/// to one, its carrier on both surfaces within the band, its span ending
+/// at the apex at both of its ends, each end leaving the apex along the
+/// ray the section lists it at, read either way along the carrier, and
+/// its tube's box at each node end a cube about the apex, no wider than
+/// the certificate's widest and not holding the arc's middle. A march
+/// that steps over the apex onto the arc's far side, a fit or a tube
+/// that stops short of the node, a cube that swallows the arc, or an
 /// end that names another ray: red. A section with no lane refuses the
 /// lane.
 #[test]
 fn a_nodes_arcs_are_carried_to_the_apex() {
-    let wall = cylinder(p(0.5, 0.0, 0.0), Vec3::unit_y(), 0.5);
-    let through = sphere(p(0.5, 0.0, 0.0), 0.5);
-    for (what, partner) in [("the wall", &wall), ("the sphere", &through)] {
-        let section = built(&unit_cone(), partner, region());
+    let z = unit_cone();
+    let axis = Vec3::new(1.0, 1.0, 1.0).normalize();
+    let side = axis.orthonormal_basis().0;
+    let oblique = cone_about(Point3::origin(), axis, FRAC_PI_4);
+    let (ball, wall) = (
+        sphere(Point3::origin() + side * 0.5, 0.5),
+        cylinder(Point3::origin() + side * 0.5, axis.cross(side), 0.5),
+    );
+    let poses = [
+        (
+            "the wall",
+            &z,
+            &cylinder(p(0.5, 0.0, 0.0), Vec3::unit_y(), 0.5),
+        ),
+        ("the sphere", &z, &sphere(p(0.5, 0.0, 0.0), 0.5)),
+        ("the oblique sphere", &oblique, &ball),
+        ("the oblique sphere first", &ball, &oblique),
+        ("the oblique wall", &oblique, &wall),
+        ("the oblique wall first", &wall, &oblique),
+    ];
+    // The certificate's widest cube, `16·√(ε′·extent)` about the
+    // carrier's end, at the region's diameter, the widest extent here.
+    let widest = 16.0 * (band().escalate() * 10.0).sqrt();
+    for (what, a, b) in poses {
+        let section = built(a, b, region());
         assert!(
             general(&section) && section.nodes().len() == 1,
             "FIXTURE: {what}'s section has the apex's node alone"
@@ -1503,11 +1528,15 @@ fn a_nodes_arcs_are_carried_to_the_apex() {
             let (t0, t1) = c.span;
             for k in 0..=64 {
                 let x = c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
-                for s in [&unit_cone(), partner] {
+                for s in [a, b] {
                     let r = geom_brep::implicit_residual(s, x);
-                    assert!(r.abs() <= 1e-7, "{what}: {x:?} stands {r:e} off {s:?}");
+                    assert!(
+                        r.abs() <= band().zero(),
+                        "{what}: {x:?} stands {r:e} off {s:?}"
+                    );
                 }
             }
+            let middle = c.carrier.eval(0.5 * (t0 + t1));
             for (k, (end, t)) in g.into_iter().zip([t0, t1]).enumerate() {
                 let Some(end) = end else { continue };
                 ends += 1;
@@ -1532,19 +1561,119 @@ fn a_nodes_arcs_are_carried_to_the_apex() {
                     panic!("{what}: a marched arc's spatial tube");
                 };
                 let half = nodes[k].unwrap_or_else(|| panic!("{what}: end {k} is a node end"));
+                let reach = (middle - at)
+                    .to_array()
+                    .iter()
+                    .fold(0.0_f64, |m, d| m.max(d.abs()));
                 assert!(
-                    (at - apex).to_array().iter().all(|d| d.abs() < half),
-                    "{what}: the cube of half-width {half:e} about end {k} holds the apex"
+                    half > 0.0 && half <= widest && half < reach,
+                    "{what}: the cube about end {k}, of half-width {half:e}, is no wider than \
+                     {widest:e} and stops short of the arc's middle, {reach:e} off"
                 );
             }
         }
-        assert!(ends >= 2, "{what}: the arcs end at the apex ({ends} ends)");
+        assert_eq!(ends, 4, "{what}: both arcs end at the apex at both ends");
     }
     let bite = cylinder(p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
     assert!(matches!(
         built(&unit_cone(), &bite, region()).carry(None::<geom_core::NoLane>, band()),
         Err(CarryError::Refused(CarryRefusal::NoLane { .. }))
     ));
+}
+
+/// **A partner through the apex near the cone's critical tilt**: a
+/// sphere whose normal at the apex stands at `cos 0.70` to the axis, one
+/// at `sin 0.78`, and a wall whose tangent plane at the apex holds the
+/// rulings at azimuth `π/2 ± 0.2`, its normal at `0.700` to the axis, the
+/// critical `cos π/4` about `0.7071`. The tangent plane cuts both nappes
+/// in rulings close together, so beside the upper nappe's arcs the lower
+/// nappe holds an arc through the apex a hundredth or so across, and the
+/// partner's gradient turns across the certificate's widest cube far
+/// enough that the cube's claim needs a narrower one. Where the march's
+/// node cube, `16·√(ε·extent)` about the apex, holds that arc's seed,
+/// the seed refuses naming the node, a component the march cannot follow
+/// (`SsiError::SeedInNode`), and never a missed branch; where it does
+/// not, every arc is carried, the cube narrowed until its claim holds. A
+/// march that skips the seed, a cube grown or shrunk past the arc at
+/// these ε, a cube not narrowed, or one claimed without its reading
+/// (whose tube then swallows the other seed): red.
+#[test]
+fn a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node() {
+    let tilt = 0.70_f64.acos();
+    let ruling = |phi: f64| Vec3::new(phi.cos(), phi.sin(), 1.0).normalize();
+    let (r0, r1) = (
+        ruling(core::f64::consts::FRAC_PI_2 - 0.2),
+        ruling(core::f64::consts::FRAC_PI_2 + 0.2),
+    );
+    let normal = r0.cross(r1).normalize();
+    // Each partner, the extent its march reads (a sphere's diameter, the
+    // region's for a wall) and the components it carries.
+    let poses = [
+        (
+            "the sphere at cos 0.70",
+            sphere(p(0.5 * tilt.sin(), 0.0, 0.5 * tilt.cos()), 0.5),
+            1.0,
+            2,
+        ),
+        (
+            "the sphere at sin 0.78",
+            sphere(p(0.5 * 0.78_f64.cos(), 0.0, 0.5 * 0.78_f64.sin()), 0.5),
+            1.0,
+            2,
+        ),
+        (
+            "the wall at 0.700",
+            cylinder(Point3::origin() + normal * 0.5, (r0 + r1).normalize(), 0.5),
+            10.0,
+            3,
+        ),
+    ];
+    for (what, partner, extent, count) in poses {
+        let section = match read(&unit_cone(), &partner, region()) {
+            Ok(SectionRead::Built(section)) => section,
+            // At ε 1e-12 the wall's sweep reads a meeting's side of the
+            // region's ball undecided (`ruling_cut_straddle`) before any
+            // march: the pose's limit, filed at
+            // `work/sectcone/a-wall-near-the-critical-tilt-escalates-its-ruling-cut-at-the-finest-band.md`.
+            Err(SectionError::Escalated(ref d))
+                if extent > 1.0
+                    && band().zero() < 1e-10
+                    && d.predicate == Some("ruling_cut_straddle") =>
+            {
+                continue;
+            }
+            other => panic!("{what}: expected the section, got {other:?}"),
+        };
+        assert!(
+            general(&section) && section.nodes().len() == 1,
+            "FIXTURE: {what}: the section has the apex's node alone"
+        );
+        let cube = 16.0 * (band().zero() * extent).sqrt();
+        let got = section.carry(Some(SsiLane::marched()), band());
+        if cube > 1e-2 {
+            assert!(
+                matches!(
+                    got,
+                    Err(CarryError::Refused(CarryRefusal::March(
+                        SsiError::SeedInNode { node: 0, .. }
+                    )))
+                ),
+                "{what}: a seed in the cube of half-width {cube:e}: {got:?}"
+            );
+        } else {
+            assert!(
+                cube < 2e-3,
+                "FIXTURE: an ε the row reads, not {:e}",
+                band().zero()
+            );
+            let carried = got.unwrap_or_else(|e| panic!("{what}: the carry refused: {e:?}"));
+            assert_eq!(
+                carried.components().len(),
+                count,
+                "{what}: every arc is carried"
+            );
+        }
+    }
 }
 
 // -------------------------------------------------------------------

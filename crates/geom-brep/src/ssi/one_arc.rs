@@ -1,6 +1,9 @@
 //! **Limb 3's one-arc proof**: a tube's chain holds one arc of the locus,
-//! spanning the carrier, and nothing else (C2). The proof is the same at
-//! every door, a search's and an edge's at rest.
+//! spanning the carrier, and nothing else (C2), but at an end that is a
+//! node (C2's node end): the chain's box there is the node's own, whose
+//! claim is the node's reading, and the node's other arcs meet the arc in
+//! it. The proof is the same at every door, a search's and an edge's at
+//! rest.
 //!
 //! Limb 3's enclosure, zero-free over a box, makes the solution set in
 //! the box a graph over the slices transverse to the carrier: at most one
@@ -130,6 +133,10 @@ pub(crate) enum Shortfall {
     /// domains at once, each within the end box: its root may sit on
     /// their shared edge or corner, which no face's walk isolates.
     EndOnSides(u32),
+    /// The chain ends at a node, a cone's apex on the partner, whose
+    /// reading claims no cube about the carrier's end there
+    /// (`super::certify`'s `apex_ends`).
+    NodeUnclaimed,
 }
 
 /// The point interval at `x`.
@@ -1213,6 +1220,12 @@ pub(crate) fn one_arc_r3<T: CertifiedBounds>(
         (k == 0 && matches!(ends[0], ChainEnd::Node))
             || (k == n && matches!(ends[1], ChainEnd::Node))
     };
+    // A chain of node cubes alone reads no arc: the cover keeps a box
+    // beside every cube (`super::certify`'s `NodeCubes::kept`), so this
+    // is a chain no tube builds.
+    if (0..=n).all(node) {
+        return Err(Shortfall::Undecided);
+    }
     let mut roots = Vec::with_capacity(cut.len());
     for (k, r) in cut.iter().enumerate() {
         if node(k) {
@@ -2250,8 +2263,10 @@ mod tests {
     /// at `x = 0.05`. The cube `[−0.1, 0.1]³` about the origin holds that
     /// entry, so a chain from the cube, its other end on the locus, is
     /// one arc, either way round; a box clear of the line's entry holds
-    /// none, and the chain refuses unlinked. Red under the link to a
-    /// node's cube taken without a solution it holds.
+    /// none, and the chain refuses unlinked; and a chain of the cube
+    /// alone, a node at each end or one, reads no arc. Red under the link
+    /// to a node's cube taken without a solution it holds, and under a
+    /// lone cube read as an arc.
     #[test]
     fn a_box_beside_a_nodes_cube_links_only_through_a_solution_it_holds() {
         let n = Vec3::new(-0.5, 1.0, 0.0);
@@ -2273,6 +2288,12 @@ mod tests {
             one_arc_r3(&p1, &p2, (&[away, b], None), [ChainEnd::Node, end], 1e-9),
             Err(Shortfall::Unlinked)
         );
+        for ends in [[ChainEnd::Node, ChainEnd::Node], [ChainEnd::Node, end]] {
+            assert_eq!(
+                one_arc_r3(&p1, &p2, (&[cube], None), ends, 1e-9),
+                Err(Shortfall::Undecided)
+            );
+        }
     }
 
     /// **A side within the band holds the side's piece only where its

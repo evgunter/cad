@@ -995,8 +995,9 @@ pub enum NoCarrier {
     /// on its tangent plane there: an isolated point of the section.
     ApexTouch,
     /// An arc of a cone pair's section ends at a crossing tangency, a
-    /// node the ℝ³ march ends no branch at: limb 3 has no reading of its
-    /// box. The apex's node is the march's (C2's node end).
+    /// node off the apex, which the ℝ³ march ends no branch at: limb 3
+    /// has no reading of its box. The apex's node is the march's (C2's
+    /// node end).
     ConeNode,
 }
 
@@ -1038,8 +1039,8 @@ impl NoCarrier {
                  section, and no carrier is minted for it"
             }
             Self::ConeNode => {
-                "an arc of a cone pair's section ends at a crossing tangency, a node the ℝ³ \
-                 march ends no branch at"
+                "an arc of a cone pair's section ends at a crossing tangency off the cone's \
+                 apex, a node the ℝ³ march ends no branch at"
             }
         }
     }
@@ -2994,7 +2995,7 @@ fn march_over_the_ball(
                 [Winding::default(); 2]
             };
             let nodes = match (br.end, lever) {
-                (BranchEnd::Node { from, to }, Some(lever)) => node_ends(
+                (BranchEnd::Node { from, to }, Some(lever)) => carried_node_ends(
                     (&br.carrier, br.params),
                     (a, b),
                     &certificate,
@@ -3052,7 +3053,7 @@ fn same_node_ends(listed: ComponentShape, marched: ComponentShape) -> bool {
 /// no node end of the certificate's, or the end names another ray than
 /// its tube's sector; [`CarryError::Escalated`] where the end tangent's
 /// lead reads in the band.
-fn node_ends(
+fn carried_node_ends(
     (carrier, span): (&Curve3<f64>, (f64, f64)),
     pair: (&Surface<f64>, &Surface<f64>),
     certificate: &SsiCertificate<f64>,
@@ -3176,8 +3177,9 @@ fn narrow_asked(
 ///
 /// - **the tube**, the widest rung's chain: the cover the march's
 ///   exhaustiveness accounts the section to. Every point of the section
-///   in it is on this arc, so its boxes are the runs a site's foot is
-///   sought over ([`CarriedComponent::runs`]);
+///   in it is on this arc, but in a node's cube at an end (C2's node
+///   end), where the node's other arcs meet it, so its boxes are the runs
+///   a site's foot is sought over ([`CarriedComponent::runs`]);
 /// - **the narrow chain**, the narrowest proving rung's: the same arc,
 ///   a piece of it in every box, from one end of the carrier to the
 ///   other. The witness's reach ([`CarriedComponent::reach`]) is read
@@ -3798,7 +3800,9 @@ pub struct CarriedComponent<T: Real> {
     ///   the carrier's distance from the surfaces, not on the section's
     ///   from the carrier): a cell reads the larger of the two.
     /// - **Uniqueness**: limb 3's tube holds this component's arc alone,
-    ///   but a point is read on an arc by its cells, not by its tube. Two
+    ///   but in a node's cube at an end, which the node's other arcs meet
+    ///   (C2's node end), and a point is read on an arc by its cells, not
+    ///   by its tube. Two
     ///   fitted spline × implicit arcs' cells are refined until they
     ///   stand apart by more than the band they are read within, or the
     ///   arcs carry neither ([`CarryRefusal::PadsMeet`]); a point read

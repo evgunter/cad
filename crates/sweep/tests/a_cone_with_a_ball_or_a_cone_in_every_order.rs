@@ -287,29 +287,28 @@ fn a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
         ball_poled_z(0.4, Vec3::new(0.4, 2.0, 0.0), tol),
         tol,
     );
-    let mut got = Vec::new();
-    for (name, a, b) in [("the cone first", &k, &ball), ("the ball first", &ball, &k)] {
+    // The refusal by its variant and the operand whose edge pierces, the
+    // cone's: its face and edge keys are the arenas', not the geometry's.
+    for (name, a, b, seam) in [
+        ("the cone first", &k, &ball, topo::Operand::A),
+        ("the ball first", &ball, &k, topo::Operand::B),
+    ] {
         for (op, r) in [
             ("∪", topo::union(a, b, tol)),
             ("∩", topo::intersect(a, b, tol)),
             ("∖", topo::subtract(a, b, tol)),
         ] {
-            got.push(outcome(&format!("{name}, {op}"), r, tol).1);
+            let label = format!("{name}, {op}");
+            match r {
+                Err(topo::BooleanError::CurvedPierceUnsupported { operand, .. }) => assert_eq!(
+                    operand, seam,
+                    "{label}: the cone's seam pierces the ball's face"
+                ),
+                other => {
+                    let (_, shown) = outcome(&label, other, tol);
+                    panic!("{label}: {shown}, not the cone's pierce of the ball's face");
+                }
+            }
         }
-    }
-    // The refusal whole but its band, which is the run's ε.
-    let pierce = |operand: &str| {
-        format!(
-            "CurvedPierceUnsupported {{ operand: {operand}, face: FaceKey(2v1), edge: EdgeKey(1v1), \
-             band: "
-        )
-    };
-    let pinned = ["A", "A", "A", "B", "B", "B"].map(pierce);
-    assert_eq!(got.len(), pinned.len());
-    for (got, pinned) in got.iter().zip(&pinned) {
-        assert!(
-            got.starts_with(pinned.as_str()),
-            "a run's outcome: {got}, not {pinned}…"
-        );
     }
 }

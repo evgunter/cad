@@ -47,27 +47,60 @@ of the same gap is `work/ssiedge/an-r3-tube-chain-has-no-node-end.md`.
 ## The apex node's march half (built on `sectcone/r3-node-exit`)
 
 The apex node's arcs are carried. `march::NodeExit` wraps the slab or
-ball exit with the apex's cube: a branch entering it settles toward the
-apex (`ends::close_at`, halving the distance down to `NODE_SETTLE_FLOOR`
-times the march tolerance) and ends there, the apex its last sample, a
-`BranchEnd::Node`. `finish_r3` grades the carrier into the cube
-(`ends::node_grades`, reaching `ends::NODE_CUBE_GRADE_SHARE` of the
-cube's half-width) and climbs the grade where limb 3 straddles or its
-walk of a box's boundary resolves no count. Limb 3's chain ends in the
-node's cube (`certify::apex_ends`): `certify::node_cube_half` wide about
-the carrier's end, holding the end link's hull and the apex, claimed by
-`enclose::apex_alone` (the partner's gradient keeps
+ball exit with the apex's cube, `march::node_cube_half` at the march's
+tolerance: a branch entering it, or a step that will not settle whose
+chord meets it, settles toward the apex (halving the distance down to
+`march::NODE_SETTLE_FLOOR_R3` times the march tolerance) and ends
+there, the apex its last sample, a `BranchEnd::Node`. A seed settled in
+the cube refuses, naming the node (`SsiError::SeedInNode`), where it
+used to be skipped and the count's component left without its branch.
+`finish_r3` grades the carrier into the cube (`ends::node_grades`,
+reaching `NODE_CUBE_GRADE_SHARE` of the certificate's cube) at the
+coarsest grade, `ends::NODE_GRADES`: no pose the rows read, at ε 1e-6,
+1e-9 or 1e-12, certifies at a finer grade where it does not at the
+coarsest, so it climbs none, where the chart lane's `ends::Ends::finish`
+climbs. Limb 3's chain ends in the node's cube
+(`certify::apex_ends`): the same `node_cube_half` at the band's
+escalation about the carrier's end, the end at the node where a cone's
+apex stands within the seed reach of it and the partner's value there
+is decided Zero, the cube holding the end link's hull and the apex and
+claimed by `enclose::apex_alone` (the partner's gradient keeps
 `k(â·g)² + d|g|²` negative over the cube, so the apex is its only
-tangency and a node, not a touch); the cube absorbs the boxes it holds
-(`NodeCubes::close`), the boxes beside it pad at `NODE_PAD_SHARE_R3` of
-the chart's share, and `one_arc_r3` reads a box beside the cube linked
-only through a boundary solution the cube holds (`ChainEnd::Node`). The
-carry names each node end's ray from the box before the cube and the
-end tangent (`pair_section.rs` `node_ends`, `spline_implicit::named_ray`)
-and checks the marched ends against the listed ones. The debug coverage
-reads a ruling's root by both its forms where both divisors stand off
-zero, so the root at the apex is read without cancellation.
-Witness: `cone_pair_section.rs` `a_nodes_arcs_are_carried_to_the_apex`.
+tangency and a node, not a touch), halved while the claim fails and it
+still holds the end link, and refused, naming the node, where none is
+claimed (`OneArcRefusal::NodeUnclaimed`). The cube absorbs the links it
+holds before the cover's clearance is read or its boxes halved
+(`NodeCubes::trim`, `NodeCubes::close`): over a box hugging the apex on
+an oblique axis the cone's enclosure is refused, which had left every
+rung unmeasured (`TubeProbeSilent`). The boxes beside the cube pad at
+a quarter of the chart chain's share of their distance from the apex
+(`certify::NODE_PAD_SHARE_R3`), a measurement: at the chart's share the
+witness at ε 1e-12 leaves meetings beside the apex in no branch's tube,
+and no pose tells the two apart at 1e-6 or 1e-9, and `one_arc_r3` reads a box beside the cube linked only
+through a boundary solution the cube holds (`ChainEnd::Node`), and a
+chain of cubes alone as no arc. The carry names each node end's ray
+from the box before the cube and the end tangent (`pair_section.rs`
+`carried_node_ends`, `spline_implicit::named_ray`) and checks the
+marched ends against the listed ones. The debug coverage reads a
+ruling's root by both its forms where both divisors stand off zero, in
+their meet (`Iv::meet`), an empty meet a debug assertion; no row pins
+the meet, since on every pose the rows read each form alone already
+holds the root in one cell, so the meet changes no cell the check
+reads, and the empty meet's assertion is what a wrong form would trip.
+Witnesses: `cone_pair_section.rs` `a_nodes_arcs_are_carried_to_the_apex`
+(the `z` axis and the oblique `(1, 1, 1)`, a ball and a wall, both
+orders; the oblique poses pin the grading and its depth, and at ε
+1e-12 the poses pin the pad's share) and
+`a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node`
+(two spheres and a wall near the critical tilt: the seed refusal and
+the march cube's size at ε 1e-6, the cube's narrowing at 1e-9, and,
+through the debug coverage, the cube's claim at 1e-6; at 1e-12 the
+wall's pose escalates its ruling cut before any march, and the row
+skips it there, filed at
+`a-wall-near-the-critical-tilt-escalates-its-ruling-cut-at-the-finest-band`);
+`march.rs`'s `NodeExit` rows pin the seed refusal, the settle loop and
+the unsettled step. `NodeExit::passes` is an accuracy guard no row can
+tell is there, as `RectExit`'s is.
 
 Still open here: the crossing tangency (`ruling::Crossing`), whose
 section still refuses `NoCarrier::ConeNode`: its node is a Krawczyk

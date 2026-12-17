@@ -479,6 +479,22 @@ pub enum SsiError {
         /// (negative: outside).
         margin: f64,
     },
+    /// Newton refinement settled a seed of the ℝ³ march inside the cube
+    /// about a node of the section, the cone's apex on its partner, which
+    /// the march ends on entering and never steps in (C2's node end,
+    /// [`march::NodeExit`]). The component the seed witnesses lies, or is
+    /// witnessed, within the cube's reach of the node at this tolerance,
+    /// and is not marched: a refusal, where marching on past the seed
+    /// would leave the count's component without its branch.
+    SeedInNode {
+        /// Which stepper.
+        mode: &'static str,
+        /// The node, by the index its ends name.
+        node: usize,
+        /// How far inside the cube the settled state stands, along the
+        /// axis that comes nearest its face, in metres.
+        depth: f64,
+    },
     /// A step from a state already on the locus would not settle back
     /// onto the surface pair, so the march lost the branch it was
     /// tracing.
@@ -1005,6 +1021,12 @@ impl core::fmt::Display for SsiError {
                 "ssi: Newton refinement settled a {mode} seed onto the surface pair \
                  {:e} m outside the march domain",
                 -margin
+            ),
+            Self::SeedInNode { mode, node, depth } => write!(
+                f,
+                "ssi: Newton refinement settled a {mode} seed onto the surface pair {depth:e} m \
+                 inside the cube about node {node} of the section, where the march takes no \
+                 step, so the component it witnesses is not marched"
             ),
             Self::StepRefinementFailed { mode, step_meters } => write!(
                 f,
@@ -1713,6 +1735,9 @@ impl SsiError {
             // certifying doors read it as no branch, so only a door seeded
             // by its caller reports it.
             Self::SeedOffDomain { .. } => End::lever(SEED_OFF_DOMAIN_RECOURSE),
+            // The cube is the march tolerance's (`march::node_cube_half`),
+            // sign-certain on the settled seed's coordinates.
+            Self::SeedInNode { .. } => End::lever(SEED_IN_NODE_RECOURSE),
             // Settling a coordinate scale cannot resolve refuses first
             // (`SettlingUnresolvable`), so a step that still will not
             // settle is the march's own limit.
@@ -2433,6 +2458,12 @@ const SEED_RECOURSE: &str = "Recourse: seed the trace at a point nearer where th
 const SEED_OFF_DOMAIN_RECOURSE: &str = "Recourse: seed the trace at a point that settles inside \
      the domain, or name a domain that holds where it settles";
 
+/// [`SsiError::SeedInNode`]'s ending: the node's cube is the march
+/// tolerance's ([`march::node_cube_half`]), so a tighter one shrinks it.
+const SEED_IN_NODE_RECOURSE: &str = "Recourse: tighten the tolerance, which shrinks the cube \
+     about the cone's apex until the seed settles outside it, or move the surfaces so the \
+     component reaches farther from the apex";
+
 /// [`SsiError::WrongLane`]'s and
 /// [`crate::intersect::SectionError::WrongLane`]'s ending: each door
 /// traces one pairing of kinds, and the routing table
@@ -2506,6 +2537,13 @@ fn fit_loop(points: &[Point3<f64>]) -> Result<geom::PeriodicNurbs3<f64>, SsiErro
     Ok(geom::PeriodicNurbs3::interpolate(open)?)
 }
 
+/// How deep into its node's cube an ℝ³ arc's grading reaches, as a
+/// share of the certificate's cube's half-width (D9;
+/// [`march::node_cube_half`]): past the cube's face, so the control hull
+/// of every span the cube does not absorb reads graded spans only, not
+/// the long span the fit leaves at the node.
+const NODE_CUBE_GRADE_SHARE: f64 = 1.0 / 4.0;
+
 /// An ℝ³ branch's fitted carrier: a clamped cubic where the march left
 /// the domain, a periodic one where it closed.
 #[derive(Clone)]
@@ -2538,15 +2576,16 @@ impl FittedR3 {
         &self.net
     }
 
-    /// An open branch's carrier graded toward its node ends at `level`,
-    /// knots inserted ([`ends::node_grades`] over the fitted `points`'
-    /// chords): the same curve, its spans shrinking toward the node, so
-    /// each box of limb 3's chain there stands a share of its distance
-    /// from the node across. Any other branch as it is.
+    /// An open branch's carrier graded toward its node ends at the
+    /// coarsest grade, knots inserted ([`ends::node_grades`] over the
+    /// fitted `points`' chords, at most the chart lane's
+    /// [`ends::NODE_GRADES`] an end): the same curve, its spans shrinking
+    /// toward the node down to `deep` inside the cube, so each box of
+    /// limb 3's chain there stands a share of its distance from the node
+    /// across. Any other branch as it is.
     fn graded(
         &self,
         end: BranchEnd,
-        level: u32,
         (points, deep): (&[Point3<f64>], f64),
     ) -> Result<Self, SsiError> {
         let (BranchEnd::Node { from, to }, None, Some(&[a0, a1]), Some(&[b0, b1])) = (
@@ -2560,13 +2599,13 @@ impl FittedR3 {
         let length: f64 = points.windows(2).map(|w| (w[1] - w[0]).norm()).sum();
         let add = ends::node_grades(
             (from, to),
-            level,
+            0,
             self.net.domain(),
             (
                 [(a1 - a0).norm().max(deep), (b1 - b0).norm().max(deep)],
                 length,
             ),
-            ends::NODE_GRADES_R3,
+            ends::NODE_GRADES,
         );
         if add.is_empty() {
             return Ok(self.clone());
@@ -2982,7 +3021,8 @@ impl OneArcRefusal {
             | Self::Unlinked
             | Self::Short
             | Self::AlongSide { .. }
-            | Self::EndOnSides { .. } => RefusedArm::SignCertain(None),
+            | Self::EndOnSides { .. }
+            | Self::NodeUnclaimed => RefusedArm::SignCertain(None),
         };
         (decision, arm)
     }
@@ -3705,7 +3745,8 @@ pub fn cone_torus_ssi(
 /// [`cone_torus_ssi`]'s, but the pose's own; [`SsiError::WrongLane`] for
 /// a coaxial pose, the closed form's ([`crate::cone_torus_section`]);
 /// [`SsiError::UnsupportedCertificate`] for an apex on the torus, a
-/// node or a touch, at which the march ends no branch.
+/// node or a touch, which the pose classifies and no sweep counts arcs
+/// through for the march to end at.
 pub fn march_cone_torus(
     pose: &crate::ConeTorusPose<f64>,
     domain: SsiDomain,
@@ -3782,7 +3823,8 @@ pub fn cone_ruled_ssi(
     if !matches!(pose.stance(), ConeStance::Sheets) {
         return Err(SsiError::UnsupportedCertificate {
             what: "the cone's apex lies on the other surface, a node or an isolated point of \
-                   the section, at which the ℝ³ march ends no branch",
+                   the section, which this door marches without the count's witnesses and so \
+                   does not end a branch at",
         });
     }
     // A sphere's tangency is the pose's own, decided before any sweep;
@@ -3853,7 +3895,7 @@ pub(crate) fn march_cone_ruled(
     let apex = match (noded, enclose::cone_apex(ruled.0)) {
         (true, Some(point)) => Some(march::NodeCube {
             point,
-            half: march::NODE_CUBE_REACH * (tol.meters() * domain.extent).sqrt(),
+            half: march::node_cube_half(tol.meters(), domain.extent),
         }),
         (true, None) => return Err(wrong),
         (false, _) => None,
@@ -4152,44 +4194,25 @@ fn finish_r3(
         refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
             let fitted = FittedR3::of(&points, closed)?;
-            let deep = ends::NODE_CUBE_GRADE_SHARE * certify::node_cube_half(band, domain.extent);
             // A node end's carrier is graded toward the node as the chart
-            // lane's is (`ends::node_grades`), climbing while the tube's
-            // transversality enclosure straddles there, or its walk of a
-            // box's boundary resolves no count (a box too wide for its
-            // distance from the node, where the cone's gradient turns
-            // across it); every other refusal stands at once.
-            let mut level = 0;
-            loop {
-                let carrier = fitted.graded(trace.end, level, (&points, deep))?;
-                match certify::certify_located(
-                    carrier.net(),
-                    certify::Lane::Spatial {
-                        pair: (a, b),
-                        slab: domain.slab(),
-                    },
-                    domain.extent,
-                    band,
-                    limbs,
-                ) {
-                    Ok(cert) => return Ok((carrier, cert)),
-                    Err(certify::Located { error, .. })
-                        if (ends::grades_on(&error)
-                            || matches!(
-                                error,
-                                SsiError::TubeNotOneArc {
-                                    cause: certify::OneArcRefusal::Undecided(_),
-                                    ..
-                                }
-                            ))
-                            && matches!(trace.end, BranchEnd::Node { .. })
-                            && level + 1 < ends::NODE_GRADE_LEVELS =>
-                    {
-                        level += 1;
-                    }
-                    Err(refused) => return Err(refused),
-                }
-            }
+            // lane's is (`ends::node_grades`), at the coarsest grade: no
+            // pose the rows read certifies at a finer one where it does
+            // not at this, so no climb is read (the chart lane's
+            // `ends::Ends::finish` climbs).
+            let deep =
+                NODE_CUBE_GRADE_SHARE * march::node_cube_half(band.escalate(), domain.extent);
+            let carrier = fitted.graded(trace.end, (&points, deep))?;
+            let cert = certify::certify_located(
+                carrier.net(),
+                certify::Lane::Spatial {
+                    pair: (a, b),
+                    slab: domain.slab(),
+                },
+                domain.extent,
+                band,
+                limbs,
+            )?;
+            Ok((carrier, cert))
         })?;
     let params = carrier.net().domain();
     let carrier = carrier.carrier();
@@ -5186,6 +5209,11 @@ mod ending_tests {
                 super::SEED_OFF_DOMAIN_RECOURSE,
             ),
             (
+                "seed in node",
+                super::SEED_IN_NODE_RECOURSE,
+                super::SEED_IN_NODE_RECOURSE,
+            ),
+            (
                 "step refinement",
                 KERNEL_LIMIT_RECOURSE,
                 KERNEL_OR_FILE_DEFECT_ENDING,
@@ -5340,7 +5368,7 @@ mod ending_tests {
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
-    const ARMS: usize = 49;
+    const ARMS: usize = 50;
 
     /// Each arm's number. No wildcard: a new arm does not compile until
     /// it is numbered, and [`each_ssi_ending_is_its_decisions`] then
@@ -5396,6 +5424,7 @@ mod ending_tests {
             SsiError::PairRowTangent => 46,
             SsiError::DegenerateCone { .. } => 47,
             SsiError::SideCoincidence { .. } => 48,
+            SsiError::SeedInNode { .. } => 49,
         }
     }
 
@@ -5619,6 +5648,14 @@ mod ending_tests {
                 SsiError::SeedOffDomain {
                     mode: super::StepperMode::Realized.name(),
                     margin: -1.15e-3,
+                },
+            ),
+            (
+                "seed in node",
+                SsiError::SeedInNode {
+                    mode: super::StepperMode::Realized.name(),
+                    node: 0,
+                    depth: 1.05e-2,
                 },
             ),
             (

@@ -720,13 +720,20 @@ pub(crate) trait Exit<const M: usize, const N: usize, S: LocalSystem<M, N>> {
     }
     /// The end of a march whose predicted step to `predicted` would not
     /// settle back onto the locus, or `None` when that is the march
-    /// losing its branch.
+    /// losing its branch. May push the branch's last states, as
+    /// [`Self::after_step`] does.
+    ///
+    /// # Errors
+    ///
+    /// The lane's refusal to settle that end.
     fn unsettled(
         &self,
+        sys: &S,
+        states: &mut Vec<[f64; N]>,
         inside: [f64; N],
         predicted: [f64; N],
         ctx: &MarchContext<N>,
-    ) -> Option<Self::End>;
+    ) -> Result<Option<Self::End>, SsiError>;
 }
 
 /// A chart lane's exit: the knot rectangles of the state's chart
@@ -776,6 +783,35 @@ impl RectExit<'static> {
     };
 }
 
+/// The parameter at which the chord from `a` to `b` enters the box
+/// whose closed bounds along each named coordinate `bounds` gives, if it
+/// meets it: Liang–Barsky, the chord's parameter interval inside the box.
+fn chord_entry<const N: usize>(
+    a: &[f64; N],
+    b: &[f64; N],
+    bounds: impl IntoIterator<Item = (usize, (f64, f64))>,
+) -> Option<f64> {
+    let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+    for (k, (b0, b1)) in bounds {
+        let d = b[k] - a[k];
+        if d == 0.0 {
+            if a[k] < b0 || a[k] > b1 {
+                return None;
+            }
+            continue;
+        }
+        let (t0, t1) = ((b0 - a[k]) / d, (b1 - a[k]) / d);
+        lo = lo.max(t0.min(t1));
+        hi = hi.min(t0.max(t1));
+    }
+    (lo <= hi).then_some(lo)
+}
+
+/// The chord from `a` to `b`'s point at the parameter `t`.
+fn chord_at<const N: usize>(a: &[f64; N], b: &[f64; N], t: f64) -> [f64; N] {
+    core::array::from_fn(|k| a[k] + (b[k] - a[k]) * t)
+}
+
 impl<'a> RectExit<'a> {
     /// The 1×2 residual × chart lane's exit: the wall's rectangle, the
     /// state's only two coordinates, and the node boxes `nodes`.
@@ -812,23 +848,8 @@ impl<'a> RectExit<'a> {
             return None;
         }
         let (i, j) = (self.first, self.first + 1);
-        let at = |t: f64| core::array::from_fn::<f64, N, _>(|k| a[k] + (b[k] - a[k]) * t);
         self.nodes.iter().enumerate().find_map(|(n, r)| {
-            // Liang–Barsky: the chord's parameter interval inside the box.
-            let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
-            for (k, (b0, b1)) in [(i, r.u), (j, r.v)] {
-                let d = b[k] - a[k];
-                if d == 0.0 {
-                    if a[k] < b0 || a[k] > b1 {
-                        return None;
-                    }
-                    continue;
-                }
-                let (t0, t1) = ((b0 - a[k]) / d, (b1 - a[k]) / d);
-                lo = lo.max(t0.min(t1));
-                hi = hi.min(t0.max(t1));
-            }
-            (lo <= hi).then(|| (n, at(lo)))
+            chord_entry(a, b, [(i, r.u), (j, r.v)]).map(|t| (n, chord_at(a, b, t)))
         })
     }
 
@@ -917,21 +938,23 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Exit<M, N, S> for R
 
     fn unsettled(
         &self,
+        _sys: &S,
+        _states: &mut Vec<[f64; N]>,
         inside: [f64; N],
         predicted: [f64; N],
         ctx: &MarchContext<N>,
-    ) -> Option<RectEnd<N>> {
+    ) -> Result<Option<RectEnd<N>>, SsiError> {
         if let Some(node) = self.node_on(&inside, &predicted) {
-            return Some(RectEnd::Node {
+            return Ok(Some(RectEnd::Node {
                 node,
                 inside,
                 outside: predicted,
-            });
+            }));
         }
-        (!self.inside(&predicted, ctx)).then_some(RectEnd::Left {
+        Ok((!self.inside(&predicted, ctx)).then_some(RectEnd::Left {
             inside,
             outside: predicted,
-        })
+        }))
     }
 }
 
@@ -1053,11 +1076,13 @@ impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for SlabExit {
 
     fn unsettled(
         &self,
+        _sys: &S,
+        _states: &mut Vec<[f64; 3]>,
         _inside: [f64; 3],
         _predicted: [f64; 3],
         _ctx: &MarchContext<3>,
-    ) -> Option<SlabEnd> {
-        None
+    ) -> Result<Option<SlabEnd>, SsiError> {
+        Ok(None)
     }
 }
 
@@ -1123,20 +1148,45 @@ impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for BallExit {
 
     fn unsettled(
         &self,
+        _sys: &S,
+        _states: &mut Vec<[f64; 3]>,
         _inside: [f64; 3],
         _predicted: [f64; 3],
         _ctx: &MarchContext<3>,
-    ) -> Option<SlabEnd> {
-        None
+    ) -> Result<Option<SlabEnd>, SsiError> {
+        Ok(None)
     }
 }
 
 /// How many `√(ε·extent)` a node's cube reaches from the node,
-/// half-width (D9; [`NodeCube`]): a step's chord stands off its arc by
-/// about `√(ε/κ)` where the fit's rung binds it, so the arc passing
-/// through the node passes through a cube this many times wider, and
-/// the march does not step over the node onto the arc's far side.
+/// half-width (D9; [`node_cube_half`]): a step's chord stands off its
+/// arc by about `√(ε/κ)` where the fit's rung binds it, so the arc
+/// passing through the node passes through a cube this many times
+/// wider, and the march does not step over the node onto the arc's far
+/// side.
 pub(crate) const NODE_CUBE_REACH: f64 = 16.0;
+
+/// **The half-width of a node's cube at the scale `scale`** in metres,
+/// over a domain `extent` across (C2's node end, D9):
+/// [`NODE_CUBE_REACH`]` · √(scale·extent)`. The march ends at the cube of
+/// its own tolerance ([`NodeExit`]); the certificate's cube is the one
+/// at the band's escalation (`super::certify`'s `apex_ends`), which holds
+/// the march's, and so every state the march settled toward the node.
+pub(crate) fn node_cube_half(scale: f64, extent: f64) -> f64 {
+    NODE_CUBE_REACH * (scale * extent).sqrt()
+}
+
+/// How many times the march's tolerance, in metres, a sample's distance
+/// from the node stays above for [`NodeExit`] to settle the next one
+/// nearer (D9): the chart lane's [`NODE_SETTLE_FLOOR`] is the section's
+/// reach across a sample, `|∇φ|` times that distance, and this the
+/// distance itself, at the same count. It is the current means, not a
+/// principle: the fit's knots stand at the samples, so the arc's last
+/// span ends this near the node, and a span that short is the one the
+/// cube absorbs.
+///
+/// [`NODE_SETTLE_FLOOR`]: super::ends::NODE_SETTLE_FLOOR
+pub(crate) const NODE_SETTLE_FLOOR_R3: f64 = 64.0;
 
 /// **A node of the section an ℝ³ march ends at** (C2's node end): its
 /// point, and the half-width of the cube about it, along each axis, in
@@ -1157,25 +1207,19 @@ impl NodeCube {
         (0..3).all(|i| (x[i] - p[i]).abs() <= self.half)
     }
 
+    /// How far inside the cube `x` stands, along the axis that comes
+    /// nearest a face, in metres: negative outside.
+    fn depth(&self, x: &[f64; 3]) -> f64 {
+        let p = self.point.to_array();
+        self.half - (0..3).map(|i| (x[i] - p[i]).abs()).fold(0.0, f64::max)
+    }
+
     /// Where the chord from `a` to `b` enters the cube (closed), if it
-    /// meets it: Liang–Barsky, as [`RectExit::entry`].
+    /// meets it ([`chord_entry`], as [`RectExit::entry`]).
     fn entry(&self, a: &[f64; 3], b: &[f64; 3]) -> Option<[f64; 3]> {
         let p = self.point.to_array();
-        let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
-        for k in 0..3 {
-            let (b0, b1) = (p[k] - self.half, p[k] + self.half);
-            let d = b[k] - a[k];
-            if d == 0.0 {
-                if a[k] < b0 || a[k] > b1 {
-                    return None;
-                }
-                continue;
-            }
-            let (t0, t1) = ((b0 - a[k]) / d, (b1 - a[k]) / d);
-            lo = lo.max(t0.min(t1));
-            hi = hi.min(t0.max(t1));
-        }
-        (lo <= hi).then(|| core::array::from_fn(|k| a[k] + (b[k] - a[k]) * lo))
+        let bounds = (0..3).map(|k| (k, (p[k] - self.half, p[k] + self.half)));
+        chord_entry(a, b, bounds).map(|t| chord_at(a, b, t))
     }
 }
 
@@ -1184,7 +1228,7 @@ impl NodeCube {
 /// one ([`SlabEnd::Node`]). Its last states are the entry, settled onto
 /// the section, then samples settled toward the node, each about half
 /// the last one's distance from it, until that distance falls to
-/// [`NODE_SETTLE_FLOOR`](super::ends::NODE_SETTLE_FLOOR) times the
+/// [`NODE_SETTLE_FLOOR_R3`] times the
 /// march's tolerance, then the node itself: the arc is carried on to it.
 pub(crate) struct NodeExit<'a, E> {
     /// The exit past the nodes: the slab, or a ball inside it.
@@ -1208,7 +1252,10 @@ impl<E> NodeExit<'_, E> {
     }
 
     /// The march's last states into the cube of `node`, entered at `at`
-    /// ([`NodeExit`]).
+    /// ([`NodeExit`]): a copy of the chart lane's `super::ends::Ends::enter`,
+    /// kept apart because that one settles toward a node read off the
+    /// chart's state and stops on `|∇φ|·d`, this one toward the apex in
+    /// space and on the distance itself ([`NODE_SETTLE_FLOOR_R3`]).
     fn enter<S: LocalSystem<2, 3>>(
         &self,
         sys: &S,
@@ -1223,7 +1270,7 @@ impl<E> NodeExit<'_, E> {
         })?;
         super::ends::close_at(sys, states, x);
         let centre = node.point.to_array();
-        let floor = super::ends::NODE_SETTLE_FLOOR * ctx.tol.meters();
+        let floor = NODE_SETTLE_FLOOR_R3 * ctx.tol.meters();
         let mut prev = x;
         for _ in 0..super::ends::NODE_SETTLES {
             let d = distance_meters(sys, &prev, &centre);
@@ -1252,7 +1299,10 @@ impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for No
     type End = SlabEnd;
     const CLOSED: SlabEnd = SlabEnd::Closed;
 
-    /// The inner exit's seed, outside every node's cube.
+    /// The inner exit's seed, outside every node's cube: a seed settled
+    /// in one is refused ([`SsiError::SeedInNode`]), which no march
+    /// skips, since the count's component it witnesses would be left
+    /// without its branch.
     fn seed(
         &self,
         sys: &S,
@@ -1262,13 +1312,14 @@ impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for No
         band: Band,
     ) -> Result<(), SsiError> {
         self.inner.seed(sys, x, ctx, mode, band)?;
-        if self.in_node(x) {
-            return Err(SsiError::SeedOffDomain {
+        match self.nodes.iter().position(|n| n.holds(x)) {
+            Some(node) => Err(SsiError::SeedInNode {
                 mode: mode.name(),
-                margin: 0.0,
-            });
+                node,
+                depth: self.nodes[node].depth(x),
+            }),
+            None => Ok(()),
         }
-        Ok(())
     }
 
     /// A step whose chord passes through a node's cube enters it, before
@@ -1293,19 +1344,32 @@ impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for No
         self.inner.holds(x, ctx) && !self.in_node(x)
     }
 
-    /// The march halves to a node's cube, so the entry is read off a
-    /// short chord, and an arc through the node is not stepped over.
+    /// An accuracy guard, as [`RectExit`]'s is, and nothing depends on
+    /// it, so no row can tell it is there: without it the same step's
+    /// chord still meets the cube in [`Self::after_step`], and the march
+    /// ends there. With it the march halves to the cube, so the entry is
+    /// read off a short chord rather than a long one.
     fn passes(&self, a: &[f64; 3], b: &[f64; 3]) -> bool {
         self.inner.passes(a, b) || (self.entry(a, b).is_some() && !self.in_node(b))
     }
 
+    /// A predicted step that will not settle, whose chord meets a
+    /// node's cube, enters the cube as [`Self::after_step`]'s does: near
+    /// the apex, where the cone's gradient vanishes, Newton may fail
+    /// where the march ends anyway.
     fn unsettled(
         &self,
+        sys: &S,
+        states: &mut Vec<[f64; 3]>,
         inside: [f64; 3],
         predicted: [f64; 3],
         ctx: &MarchContext<3>,
-    ) -> Option<SlabEnd> {
-        self.inner.unsettled(inside, predicted, ctx)
+    ) -> Result<Option<SlabEnd>, SsiError> {
+        if let Some((k, at)) = self.entry(&inside, &predicted) {
+            self.enter(sys, states, self.nodes[k], (inside, at), ctx)?;
+            return Ok(Some(SlabEnd::Node(k)));
+        }
+        self.inner.unsettled(sys, states, inside, predicted, ctx)
     }
 }
 
@@ -1674,7 +1738,7 @@ where
             // A step that will not settle is a step into nothing:
             // refuse rather than record a bad sample, unless it left
             // the lane's domain, which is where the branch ends.
-            if let Some(end) = exit.unsettled(x, next, &ctx) {
+            if let Some(end) = exit.unsettled(sys, &mut states, x, next, &ctx)? {
                 return Ok(Trace {
                     states,
                     end,
@@ -3005,5 +3069,131 @@ pub(crate) mod tests {
             "the loop takes {} steps",
             trace.steps
         );
+    }
+
+    /// The `x` axis, the locus `y = 0`, `z = 0` ([`GraphR3`]).
+    fn straight(_x: f64) -> [f64; 3] {
+        [0.0; 3]
+    }
+
+    /// The cube the node rows march into: about `(½, 0, 0)` on the `x`
+    /// axis, `0.05` across each way.
+    fn node() -> super::NodeCube {
+        super::NodeCube {
+            point: Point3::new(0.5, 0.0, 0.0),
+            half: 0.05,
+        }
+    }
+
+    /// **A seed settled inside a node's cube is refused, naming the
+    /// node and how deep in it the seed stands**, and one outside every
+    /// cube is the inner exit's: the march takes no step in a cube, so
+    /// a seed there is a component it cannot follow, which no caller
+    /// may read as no branch ([`SsiError::SeedInNode`]).
+    #[test]
+    fn a_seed_in_a_nodes_cube_is_refused_naming_the_node() {
+        use super::{Exit, NodeExit, SlabExit};
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let ctx = unit_ctx(band);
+        let sys = GraphR3(straight);
+        let nodes = [node()];
+        let exit = NodeExit {
+            inner: &SlabExit,
+            nodes: &nodes,
+        };
+        let mode = StepperMode::Realized;
+        match exit.seed(&sys, &[0.52, 0.0, 0.0], &ctx, mode, band) {
+            Err(SsiError::SeedInNode { node: 0, depth, .. }) => {
+                assert!(
+                    (depth - 0.03).abs() < 1e-15,
+                    "the seed stands {depth:e} m in"
+                );
+            }
+            other => panic!("a seed in the cube: {other:?}"),
+        }
+        assert!(exit.seed(&sys, &[0.0; 3], &ctx, mode, band).is_ok());
+    }
+
+    /// **A march into a node's cube ends at the node, on the cube's
+    /// face, then settles toward the node, each sample about half the
+    /// last one's distance from it, then the node itself**
+    /// ([`super::NodeExit`]): the arc is carried on to the node, so the
+    /// fit's last span is short.
+    #[test]
+    fn a_march_into_a_nodes_cube_ends_at_the_node_settling_toward_it() {
+        use super::{NodeExit, SlabEnd, SlabExit};
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let ctx = unit_ctx(band);
+        let sys = GraphR3(straight);
+        // A cube on each side of the start, whichever way it leaves.
+        let back = super::NodeCube {
+            point: Point3::new(-0.5, 0.0, 0.0),
+            ..node()
+        };
+        let nodes = [node(), back];
+        let exit = NodeExit {
+            inner: &SlabExit,
+            nodes: &nodes,
+        };
+        let trace = march(&sys, &exit, [0.0; 3], ctx, StepperMode::Realized, 1.0, band).unwrap();
+        let SlabEnd::Node(k) = trace.end else {
+            panic!("the march ends at {:?}", trace.end);
+        };
+        let (centre, half) = (nodes[k].point.to_array(), nodes[k].half);
+        let from = |x: &[f64; 3]| (0..3).map(|k| (x[k] - centre[k]).abs()).fold(0.0, f64::max);
+        let entry = trace
+            .states
+            .iter()
+            .position(|x| from(x) <= half * (1.0 + 1e-9))
+            .unwrap();
+        assert!(
+            (from(&trace.states[entry]) - half).abs() < 1e-9,
+            "the march enters at the cube's face: {:?}",
+            trace.states[entry]
+        );
+        let settled = &trace.states[entry..];
+        assert_eq!(settled.last(), Some(&centre), "the trace ends at the node");
+        let samples = &settled[..settled.len() - 1];
+        assert!(
+            samples.len() > 8,
+            "{} samples settle toward the node",
+            samples.len()
+        );
+        for w in samples.windows(2) {
+            let (d0, d1) = (from(&w[0]), from(&w[1]));
+            assert!(
+                d1 > 0.25 * d0 && d1 < 0.75 * d0,
+                "a settle from {d0:e} to {d1:e}"
+            );
+        }
+        let floor = super::NODE_SETTLE_FLOOR_R3 * ctx.tol.meters();
+        assert!(from(samples.last().unwrap()) <= floor);
+    }
+
+    /// **A predicted step that will not settle, whose chord meets a
+    /// node's cube, ends at the node** as a settled one does, rather
+    /// than losing the branch: near a cone's apex the cone's gradient
+    /// vanishes, and Newton may fail where the march ends anyway. A
+    /// step whose chord meets no cube is the inner exit's to end.
+    #[test]
+    fn an_unsettled_step_into_a_nodes_cube_ends_at_the_node() {
+        use super::{Exit, NodeExit, SlabEnd, SlabExit};
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let ctx = unit_ctx(band);
+        let sys = GraphR3(straight);
+        let nodes = [node()];
+        let exit = NodeExit {
+            inner: &SlabExit,
+            nodes: &nodes,
+        };
+        let inside = [0.4, 0.0, 0.0];
+        let mut states = vec![inside];
+        let end = exit.unsettled(&sys, &mut states, inside, [0.6, 0.01, 0.0], &ctx);
+        assert_eq!(end.unwrap(), Some(SlabEnd::Node(0)));
+        assert_eq!(states.last(), Some(&node().point.to_array()));
+        let mut states = vec![inside];
+        let end = exit.unsettled(&sys, &mut states, inside, [0.4, 0.5, 0.0], &ctx);
+        assert_eq!(end.unwrap(), None);
+        assert_eq!(states, vec![inside]);
     }
 }

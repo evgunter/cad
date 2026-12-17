@@ -57,21 +57,6 @@ use super::{
 /// The most knots [`Ends::graded`] inserts toward one node end (D9).
 pub(crate) const NODE_GRADES: usize = 512;
 
-/// The most knots an ℝ³ arc's grading inserts toward one node end (D9;
-/// [`node_grades`]): the grades run from the arc's length down into its
-/// node's cube ([`NODE_CUBE_GRADE_SHARE`]), some `10⁻⁵` of it across at
-/// ε = 10⁻¹², over six hundred knots at the finest grade, which
-/// [`NODE_GRADES`] would stop short of.
-pub(crate) const NODE_GRADES_R3: usize = 2048;
-
-/// How deep into its node's cube an ℝ³ arc's grading reaches, as a
-/// share of the cube's half-width (D9;
-/// [`super::certify::node_cube_half`]): three spans of the coarsest
-/// grade past the cube's face, so the control hull of every span the
-/// cube does not absorb reads graded spans only, not the long span the
-/// fit leaves at the node.
-pub(crate) const NODE_CUBE_GRADE_SHARE: f64 = 1.0 / 4.0;
-
 /// The most samples [`Ends::enter`] settles inside a node's box, each
 /// half the last one's distance from the node (D9): from a box a
 /// sixteenth of a unit chart wide, past `√(εR)` at ε = 1e-12.
@@ -1011,7 +996,7 @@ pub(crate) fn node_grades(
 /// ([`Ends::finish`]): the tube's transversality enclosure decided a
 /// sliver or left undecided across the band. Every other refusal, an
 /// in-band clearance's escalation among them, stands at once.
-pub(crate) fn grades_on(error: &SsiError) -> bool {
+fn grades_on(error: &SsiError) -> bool {
     matches!(error, SsiError::TubeStraddles { .. }) || error.tube_enclosure_undecided()
 }
 

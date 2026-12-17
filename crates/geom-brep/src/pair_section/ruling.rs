@@ -3132,16 +3132,28 @@ pub(crate) fn coverage(
                     let root = disc.sqrt().scale(sign);
                     let (wide, narrow) = (qb.neg().plus(root), qb.neg().plus(root.neg()));
                     let t = if apart(big_a) && apart(narrow) {
-                        let (one, other) = (hull(wide.quotient(big_a)), hull(qc.quotient(narrow)));
-                        let (lo, hi) = (one.lo().max(other.lo()), one.hi().min(other.hi()));
-                        if lo <= hi {
+                        // Each form's hull, its ends as points: the
+                        // meet of two enclosures of one root, which
+                        // `Iv::meet` reads exactly where its ends are.
+                        let flat = |i: Iv<Interval>| {
+                            let h = hull(i);
                             Iv {
-                                lo: Interval::from_bounds(lo, lo),
-                                hi: Interval::from_bounds(hi, hi),
+                                lo: Interval::from_bounds(h.lo(), h.lo()),
+                                hi: Interval::from_bounds(h.hi(), h.hi()),
                             }
-                        } else {
-                            wide.quotient(big_a)
-                        }
+                        };
+                        let (one, other) = (flat(wide.quotient(big_a)), flat(qc.quotient(narrow)));
+                        // Both enclose the same root, so they share a
+                        // value: an empty meet is a wrong enclosure, not
+                        // a cell to read (`Iv::meet` would read their
+                        // hull).
+                        debug_assert!(
+                            !(hull(one).is_certified() && hull(other).is_certified())
+                                || one.lo.lo() <= other.hi.hi() && other.lo.lo() <= one.hi.hi(),
+                            "the ruling's two forms of one root enclose no common value \
+                             over the cell [{lo}, {hi}]: {one:?} and {other:?}"
+                        );
+                        one.meet(other)
                     } else if apart(big_a) {
                         wide.quotient(big_a)
                     } else if apart(narrow) {
