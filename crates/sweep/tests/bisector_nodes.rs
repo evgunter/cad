@@ -1237,7 +1237,7 @@ fn the_near_node_poses_at_the_witness_band() {
     // (`work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-9],
+        &[],
         "the near-node poses",
         &[
             "A's cap δ = 1e-8, direct (B, A), ∪: the rim's placement in band, got \

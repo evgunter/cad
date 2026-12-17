@@ -3265,6 +3265,7 @@ impl FrameError {
     /// A section predicate's in-band reading: where the two faces'
     /// surfaces meet, undecided, which no declaration settles.
     fn section(diag: geom_core::Indeterminate) -> Self {
+        geom_core::probe7354("FrameError::section", &diag);
         Self::Escalated {
             decision: BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
             diag,
@@ -3985,6 +3986,7 @@ pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
 
 /// Where two faces' surfaces meet, undecided: no declaration settles it.
 fn section_undecided(diag: geom_core::Indeterminate) -> BooleanError {
+    geom_core::probe7354("section_undecided", &diag);
     BooleanError::Escalated {
         decision: BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
         diag,

@@ -322,7 +322,7 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_l
         .collect();
     test_utils::pinned_red::row(
         eps,
-        &[1e-9, 1e-6],
+        &[],
         "the section end's Boolean poses",
         &says.iter().map(String::as_str).collect::<Vec<_>>(),
         a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds_row,

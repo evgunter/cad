@@ -2492,11 +2492,14 @@ fn section_pin_refusal<T: Decide>(
                         resolution,
                     },
                 },
-                (Ok(()), Some(reading)) => JoinError::SectionEndEscalated {
-                    face,
-                    reading,
-                    diag: cause,
-                },
+                (Ok(()), Some(reading)) => {
+                    geom_core::probe7354("section_pin_refusal", &(reading, check, &cause, face));
+                    JoinError::SectionEndEscalated {
+                        face,
+                        reading,
+                        diag: cause,
+                    }
+                }
                 (Ok(()), None) => refusal.into(),
             }
         }

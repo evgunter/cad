@@ -1322,7 +1322,19 @@ fn at_wedge<T: Decide>(
         return escalation;
     }
     match decide_positive("dihedral_arm_wedge", Margin::of(wedge.value().abs()), band) {
-        Err(diag) => escalation.quoting_reading(diag),
+        Err(diag) => {
+            geom_core::probe7354(
+                "at_wedge",
+                &format!(
+                    "arm {:?} sin_theta {:?} wedge {:?} escalation {:?}",
+                    arm.length(),
+                    sin_theta,
+                    wedge.value(),
+                    escalation.diag()
+                ),
+            );
+            escalation.quoting_reading(diag)
+        }
         // Only where `sin θ`'s in-band excess over one carries the wedge
         // past the band: the arm keeps its own margin, whose tolerance
         // decides that wedge too.

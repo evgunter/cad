@@ -5838,7 +5838,10 @@ impl From<EulerOpError> for BooleanError {
     fn from(e: EulerOpError) -> Self {
         match crate::chord_join::rebased_arc_tangent(&e) {
             Some(tangent) => tangent.into(),
-            None => Self::Euler(e.from_driver()),
+            None => {
+                geom_core::probe7354("From<EulerOpError>", &e);
+                Self::Euler(e.from_driver())
+            }
         }
     }
 }

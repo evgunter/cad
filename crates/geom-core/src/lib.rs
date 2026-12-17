@@ -123,3 +123,24 @@ pub use tolerance::{
     ToleranceReport,
 };
 pub use value_view::{OverScalar, ValueView};
+
+/// PROBE (judge-7354-moves, not for merge): print a tagged value with the
+/// crate frames of the current backtrace, at most 60 times per process.
+#[doc(hidden)]
+pub fn probe7354(tag: &str, what: &dyn core::fmt::Debug) {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    static N: AtomicUsize = AtomicUsize::new(0);
+    if N.fetch_add(1, Ordering::Relaxed) >= 60 {
+        return;
+    }
+    let bt = std::backtrace::Backtrace::force_capture().to_string();
+    let lines: Vec<&str> = bt.lines().collect();
+    let mut out = Vec::new();
+    for w in lines.windows(2) {
+        if w[1].contains("at ") && w[1].contains("crates/") && !w[1].contains("geom-core/src/lib.rs") {
+            out.push(format!("{} {}", w[0].trim(), w[1].trim()));
+        }
+    }
+    out.truncate(28);
+    eprintln!("PROBE7354 {tag}: {what:?}\n  {}", out.join("\n  "));
+}
