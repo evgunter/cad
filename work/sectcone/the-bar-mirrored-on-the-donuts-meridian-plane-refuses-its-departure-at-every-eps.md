@@ -157,7 +157,10 @@ run-on.
 **Rows.** `the_bar_on_the_meridian_plane_at_interval` pins the mirrored
 `T ∪ P` and `T − P` at 1e-12 alone again (`mirrored_and_tight`): both
 embed at the default ε and at 1e-6. At 1e-12 they still refuse as the
-1e-12 item says; this fix does not reach it. New unit rows in
+1e-12 item says. The same reading frees the notched half donut's four
+unmirrored poses at every ε and six coaxial-seam bodies at 1e-12
+(their pins narrowed in the same file; notes on EMBEDSMOOTH's joint
+row and on the 1e-12 item). New unit rows in
 `topo` `injective::presentation_rows`:
 `a_cell_beside_a_convex_corner_its_other_edge_is_stored_into_is_vacuous`
 and `an_edge_leaving_a_reflex_corner_into_a_cell_keeps_its_range`.
