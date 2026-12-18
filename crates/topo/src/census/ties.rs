@@ -1099,13 +1099,13 @@ mod kind_rows {
             "three ends named"
         );
         // A circle bounding a plane and a cylinder, on which it is a
-        // coordinate line, is cut: the vertex record ties (its sides do not
-        // read here, the vertex being off the circle). A circle bounding a
-        // sphere is not.
+        // coordinate line, is cut: the vertex record ties, and its sides
+        // refuse, the vertex being off the circle. A circle bounding a
+        // sphere or a cone is not.
         let read = self_ties(&drum, &curved, false, band);
         assert!(
-            read.unread.is_empty() && read.ties.on_edges.len() == 1,
-            "a vertex on a drum's rim circle: {read:?}"
+            read.unread.is_empty() && read.ties.on_edges.len() == 1 && !read.sides.is_empty(),
+            "a vertex off a drum's rim circle ties, and its sides refuse: {read:?}"
         );
         assert!(
             super::cuttable(&drum, high),
@@ -1116,6 +1116,12 @@ mod kind_rows {
         assert!(
             !rim.is_empty() && rim.iter().all(|&e| !super::cuttable(&cap, e)),
             "a circle bounding a sphere is not cuttable"
+        );
+        let (cone, _) = crate::test_support_fixtures::cone_cap(0.5, 1.0, Tol::witness());
+        let rim: Vec<_> = cone.edges().map(|(e, _)| e).collect();
+        assert!(
+            !rim.is_empty() && rim.iter().all(|&e| !super::cuttable(&cone, e)),
+            "a circle bounding a cone is not cuttable"
         );
         let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
         let opposite = faces
