@@ -1258,6 +1258,17 @@ fn over_anchor<T: Real>(amp: T, k: T, cross: T) -> T {
 }
 
 impl<T: Real> Circle<T> {
+    /// **The lengths this circle stores** ([`crate::StoredLengths`]): its
+    /// centre's distance from the box's centre and its radius.
+    #[must_use]
+    pub fn stored_lengths(&self) -> crate::StoredLengths<T> {
+        use crate::StoredLength::{Centre, Radius};
+        crate::StoredLengths::of(&[
+            (Centre, crate::stored_lengths::from_centre(self.at.origin())),
+            (Radius, self.radius.get()),
+        ])
+    }
+
     /// The circle of `radius` placed by `frame`.
     #[must_use]
     pub fn new(frame: Frame<T>, radius: Size<T>) -> Self {

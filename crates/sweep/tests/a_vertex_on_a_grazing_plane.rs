@@ -145,7 +145,7 @@ fn the_split_reads_a_grazing_vertex_against_its_section() {
     let eps = tol().eps();
     let (stops_at, what, says): (&[f64], &str, &[&str]) = match eps {
         1e-12 | 1e-9 | 1e-6 => (
-            &[1e-12, 1e-9, 1e-6],
+            &[test_utils::least_eps(), 1e-9, 1e-6],
             "the ψ 3° straddle",
             &["φ 0.9 ψ 3° δ +0.900ε: refused: 2 section ends found no partner"],
         ),
@@ -330,7 +330,7 @@ fn the_boolean_reads_a_grazing_vertex_against_its_section() {
     // `work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`.
     test_utils::pinned_red::row(
         tol().eps(),
-        &[1e-12, 1e-9, 1e-6],
+        &[test_utils::least_eps(), 1e-9, 1e-6],
         "the boolean's ψ 3° straddle",
         &[
             "ψ 3° δ +0.900ε: Some(ClassificationInvariant { what: \"a line whose ends straddle \

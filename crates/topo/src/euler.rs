@@ -5906,7 +5906,7 @@ mod tests {
         // (`work/pcert/main-red-a-fan-mev-plane-x-nurbs-row-escalates-its-general-lane-at-1e-12`).
         test_utils::pinned_red::row(
             Tol::witness().eps(),
-            &[1e-12],
+            &[test_utils::least_eps()],
             "the fan mev split",
             &[
                 "Escalated { check: GeneralLane",
@@ -6046,7 +6046,7 @@ mod tests {
         // general-lane-at-1e-12`), so the fold stops at the image
         // (`WedgeCheck::Image`) before any station is read.
         let mut found = crate::validate::validate_geometric(&body, tol).unwrap_err();
-        let third = if Tol::witness().eps() <= 1e-12 {
+        let third = if Tol::witness().eps() <= test_utils::least_eps() {
             crate::validate::WedgeCheck::Image
         } else {
             crate::validate::WedgeCheck::Sign

@@ -1690,7 +1690,7 @@ pub(crate) mod tests {
         #[allow(clippy::float_cmp)]
         let refused = if d <= 1e-6 && at_row(eps, &[1e-6]) {
             Some("bool_vertex_face_side")
-        } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-12]) {
+        } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[test_utils::least_eps()]) {
             Some("pcurve_azimuth_period")
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {
             Some("curve_face_departure")

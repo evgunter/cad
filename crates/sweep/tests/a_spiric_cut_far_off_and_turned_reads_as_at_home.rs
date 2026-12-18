@@ -885,7 +885,7 @@ fn every_door_reads_a_carried_region_about_its_own_point() {
                 .filter(|f| d.reads.iter().any(|(r, _)| r == *f))
                 .count()
         });
-    if tol.eps() == 1e-12 {
+    if tol.eps() == test_utils::least_eps() {
         assert_eq!(
             resumed,
             Some(0),
@@ -923,14 +923,14 @@ fn every_door_reads_a_carried_region_about_its_own_point() {
 #[test]
 fn a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for_bit() {
     let tol = Tol::witness();
-    let stop = if tol.eps() == 1e-12 {
+    let stop = if tol.eps() == test_utils::least_eps() {
         "T ∪ P: the walk's pad 9.60e-8, the one-point reading's 8.28e-9"
     } else {
         "P ∪ T: the walk's pad 3.01e-5, the one-point reading's 1.40e-5"
     };
     test_utils::pinned_red::row(
         tol.eps(),
-        &[1e-9, 1e-12],
+        &[1e-9, test_utils::least_eps()],
         "a shell whose regions all lie near its point, bit for bit",
         &["assertion `left == right` failed", stop],
         regions_all_near_their_point_read_as_one_point,
@@ -992,11 +992,11 @@ fn regions_all_near_their_point_read_as_one_point() {
 fn a_region_near_its_shells_point_is_read_about_it_bit_for_bit() {
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-9, 1e-12],
+        &[1e-9, test_utils::least_eps()],
         "a region near its shell's point, bit for bit",
         &[
             "assertion `left == right` failed",
-            if Tol::witness().eps() == 1e-12 {
+            if Tol::witness().eps() == test_utils::least_eps() {
                 "the walk's pad 1.57e-7, the one-point reading's 5.96e-9"
             } else {
                 "the walk's pad 4.25e-6, the one-point reading's 4.21e-6"

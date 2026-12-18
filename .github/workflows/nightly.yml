@@ -382,7 +382,7 @@ jobs:
           set -uo pipefail
           cd demos/tour
           red=""
-          for eps in 1e-6 1e-12; do
+          for eps in 1e-6 "$(cat ../../.config/least-eps)"; do
             echo "== demo-tour certified at eps = $eps"
             CAD_TOLERANCE_EPS=$eps cargo run --release -- certified || red="$red $eps"
           done
@@ -399,7 +399,7 @@ jobs:
           set -uo pipefail
           cd demos/tour
           red=""
-          for eps in 1e-6 1e-12; do
+          for eps in 1e-6 "$(cat ../../.config/least-eps)"; do
             echo "== wall_3_stops_where_it_does_with_the_spout_first at eps = $eps"
             CAD_TOLERANCE_EPS=$eps cargo nextest run --release --no-fail-fast \
               -E 'test(=teapot::wall_probes_run_here::wall_3_stops_where_it_does_with_the_spout_first)' \
@@ -540,7 +540,7 @@ jobs:
           cargo run -- \
             ../../target/k-fresh/k-eps-1e-6.csv \
             ../../target/k-fresh/k-eps-1e-9.csv \
-            ../../target/k-fresh/k-eps-1e-12.csv \
+            "../../target/k-fresh/k-eps-$(cat ../../.config/least-eps).csv" \
             2>&1 | tee ../../k-lint-large.out
           status=${PIPESTATUS[0]}
           counts=$(grep -oE 'k-eps-[0-9e-]+\.csv: [0-9]+ samples \([^)]*\), [0-9]+ flagged — rule 1 \(undecided/invalid\): [0-9]+, rule 2 \(near a threshold\): [0-9]+, rule 3 \(below a floor\): [0-9]+' ../../k-lint-large.out \
@@ -568,7 +568,7 @@ jobs:
           cargo run -- --gate-rule-1-only \
             ../../target/k-fresh/driver/k-eps-1e-6.csv \
             ../../target/k-fresh/driver/k-eps-1e-9.csv \
-            ../../target/k-fresh/driver/k-eps-1e-12.csv \
+            "../../target/k-fresh/driver/k-eps-$(cat ../../.config/least-eps).csv" \
             2>&1 | tee ../../k-lint-driver.out
           status=${PIPESTATUS[0]}
           {
@@ -773,7 +773,8 @@ jobs:
     timeout-minutes: 120
     # A row with more test time than one runner gets through in its budget
     # runs as `--partition hash:k/n` shards: the default row (about 7.5 hours
-    # of test time on 2026-12-05) in three, the 1e-12 row in five.
+    # of test time on 2026-12-05) in three, the least-ε row in five (`least`,
+    # the value `.config/least-eps` names).
     # `full-suite-coverage` lists the legs too.
     strategy:
       fail-fast: false
@@ -783,11 +784,11 @@ jobs:
           - {eps: default, partition: 'hash:2/3', part: 2of3}
           - {eps: default, partition: 'hash:3/3', part: 3of3}
           - eps: 1e-6
-          - {eps: 1e-12, partition: 'hash:1/5', part: 1of5}
-          - {eps: 1e-12, partition: 'hash:2/5', part: 2of5}
-          - {eps: 1e-12, partition: 'hash:3/5', part: 3of5}
-          - {eps: 1e-12, partition: 'hash:4/5', part: 4of5}
-          - {eps: 1e-12, partition: 'hash:5/5', part: 5of5}
+          - {eps: least, partition: 'hash:1/5', part: 1of5}
+          - {eps: least, partition: 'hash:2/5', part: 2of5}
+          - {eps: least, partition: 'hash:3/5', part: 3of5}
+          - {eps: least, partition: 'hash:4/5', part: 4of5}
+          - {eps: least, partition: 'hash:5/5', part: 5of5}
     steps:
       # The archive holds the test binaries only; `--workspace-remap` points
       # them at this checkout for `.config/nextest.toml`, each test's cwd and
@@ -809,7 +810,7 @@ jobs:
         with:
           name: full-suite-archive
           path: ${{ runner.temp }}/archive
-      # The 1e-12 legs' runners were shut down mid-suite on every night from
+      # The least-ε legs' runners (then at 1e-12) were shut down mid-suite on every night from
       # 2026-11-28 to 2026-12-05, each leg at a reproducible point in its
       # order; the build job's swap is for the same kind of peak.
       - name: add 12 GB of swap
@@ -833,6 +834,7 @@ jobs:
           BUDGET_MIN: 105
           GRACE_MIN: 5
         run: |
+          [ "$EPS" = least ] && EPS="$(cat .config/least-eps)"
           [ "$EPS" = default ] || export CAD_TOLERANCE_EPS="$EPS"
           scripts/ci-resource-sampler.sh 120 &
           sampler=$!

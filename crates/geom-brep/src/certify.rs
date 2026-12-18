@@ -6006,19 +6006,16 @@ impl<T: Real> ReadSpec<T> {
     }
 }
 
-/// **Check 0**: the lengths `spec`'s carrier stores against the run's
-/// rounding reach ([`crate::session_box::stored_past_reach`]), then the
-/// session box of the carrier over its stated span with its two ends
-/// ([`crate::session_box::edge_in_box`]).
+/// **Check 0**: the session box of `spec`'s carrier over its stated span
+/// with its two ends ([`crate::session_box::edge_in_box`]), then the
+/// lengths the carrier stores against the run's rounding reach
+/// ([`crate::session_box::stored_past_reach`]).
 fn in_the_box<T: Decide>(
     spec: &EdgeCurveSpec<T>,
     ends: (Point3<T>, Point3<T>),
     band: Band,
 ) -> Result<(), CertifyError> {
     use crate::session_box::BoxRefusal;
-    if let Some(past) = crate::session_box::stored_past_reach(spec.carrier.stored_lengths(), band) {
-        return Err(CertifyError::PastRoundingReach { past });
-    }
     crate::session_box::edge_in_box(
         &spec.carrier,
         (spec.param_start, spec.param_end),
@@ -6029,7 +6026,11 @@ fn in_the_box<T: Decide>(
         BoxRefusal::Point { margin } => CertifyError::OutsideSessionBox { margin },
         BoxRefusal::Unshown { margin } => CertifyError::SessionBoxUnshown { margin },
         BoxRefusal::Uncovered(why) => CertifyError::SessionBoxUncovered { why: why.cause() },
-    })
+    })?;
+    if let Some(past) = crate::session_box::stored_past_reach(spec.carrier.stored_lengths(), band) {
+        return Err(CertifyError::PastRoundingReach { past });
+    }
+    Ok(())
 }
 
 /// The certification engine (check sequence documented on

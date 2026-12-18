@@ -1425,10 +1425,10 @@ fn child_grid_a_anchor_fits() {
 /// run's ε row, pinned per row so a fillet answer cannot slide into
 /// that bucket unnoticed. A row CI does not gate has no pin.
 pub fn past_the_corner_pin() -> Option<usize> {
-    match format!("{:e}", tol().eps()).as_str() {
+    match test_utils::eps_row(tol().eps()).as_str() {
         "1e-6" => Some(16),
         "1e-9" => Some(4),
-        "1e-12" => Some(0),
+        "least" => Some(0),
         _ => None,
     }
 }

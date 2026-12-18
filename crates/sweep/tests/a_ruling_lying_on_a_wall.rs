@@ -905,7 +905,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     (80, true) => escalated(&res, coincidence(Coincide::SectorSide), "conic_bend"),
                     // At ε 1e-12 the coplanar walk reads a's rim at a point
                     // 1.5525e-12 from b's, clear inside the band: in band.
-                    (80, false) if tol.eps() == 1e-12 => {
+                    (80, false) if tol.eps() == test_utils::least_eps() => {
                         meeting(&res, "curve_pair_coplanar_sub_side");
                     }
                     // The walk's clear reading decides zero there: main's frontier.

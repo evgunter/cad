@@ -95,7 +95,7 @@ pub mod source;
 pub mod tightness;
 pub mod vacuity;
 
-pub use least_eps::least_eps;
+pub use least_eps::{eps_row, least_eps};
 
 /// **A test's parameter id, from the text it names the parameter by.**
 /// A document mints its variables' ids; a test of the symbolic tier has

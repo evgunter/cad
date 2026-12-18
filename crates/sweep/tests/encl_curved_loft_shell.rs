@@ -1203,7 +1203,7 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies() {
     // (`work/shell/a-curved-fitted-cap-rows-sample-cap-grid-pin-is-red-at-1e-12-on-main`).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the moved curved fitted cap",
         &[
             "eps 1e-12, d = 0.05: the cap's fit stopped at",

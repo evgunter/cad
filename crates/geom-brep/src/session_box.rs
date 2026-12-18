@@ -115,26 +115,31 @@ impl core::fmt::Display for PastReach {
 /// rounding reach**, read through the run's one door
 /// ([`geom_core::Tol::rounding_reach`]): `None` where each is within it,
 /// or within the band of it. A carrier held about a point of the piece it
-/// serves lists only that point ([`geom::StoredLengths`]).
+/// serves lists only that point ([`geom::StoredLengths`]). A length that
+/// is no finite number is no reading of a place: the datum checks refuse
+/// it by name, so it is not asked here.
 pub fn stored_past_reach<T: Decide>(
     lengths: geom::StoredLengths<T>,
     band: Band,
 ) -> Option<PastReach> {
     let reach = geom_core::Tol::witness().rounding_reach();
-    lengths.iter().find_map(|(what, length)| {
-        let margin = Margin::of(T::from_f64(reach) - length);
-        match geom_core::k_stats::decide_reported(SESSION_BOX_STORED_REACH, margin, band) {
-            Ok(geom_core::Decided {
-                sign: Sign::Negative,
-                margin,
-            }) => Some(PastReach {
-                what,
-                margin,
-                reach,
-            }),
-            _ => None,
-        }
-    })
+    lengths
+        .iter()
+        .filter(|&(_, length)| geom_core::is_finite_length(length))
+        .find_map(|(what, length)| {
+            let margin = Margin::of(T::from_f64(reach) - length);
+            match geom_core::k_stats::decide_reported(SESSION_BOX_STORED_REACH, margin, band) {
+                Ok(geom_core::Decided {
+                    sign: Sign::Negative,
+                    margin,
+                }) => Some(PastReach {
+                    what,
+                    margin,
+                    reach,
+                }),
+                _ => None,
+            }
+        })
 }
 
 /// **A reach the box decides**: one largest `|coordinate|` (any

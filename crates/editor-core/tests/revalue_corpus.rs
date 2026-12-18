@@ -724,7 +724,7 @@ fn revalue_cut_cylinder() {
 fn revalue_boss_union() {
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-6, 1e-12],
+        &[1e-6, test_utils::least_eps()],
         "boss_union in step",
         &[
             "boss_union: the decisions the builds answered with different signs are not the owed ones",
@@ -746,7 +746,7 @@ fn revalue_boss_union() {
 fn revalue_loft_prism() {
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "loft_prism under the apart move",
         &[
             "loft_prism: the row compared under another move than its pin",
@@ -766,7 +766,7 @@ fn revalue_loft_prism() {
 fn revalue_heat_sink_fins() {
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "heat_sink_fins under the apart move",
         &[
             "heat_sink_fins: the row compared under another move than its pin",

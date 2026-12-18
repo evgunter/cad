@@ -2218,7 +2218,7 @@ fn a_rod_glued_in_its_bore_answers_alike_in_either_order() {
     // (`work/sectarms/a-glued-rod-escalates-a-section-straddle-at-1e-12-since-the-cylinder-node-listing`).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the glued rod",
         &[
             "Coincidence(Section, Moot)",
@@ -2420,7 +2420,7 @@ fn a_seam_builds_from_twice_root_band_off_a_node() {
 #[test]
 fn at_1e_12_the_glued_rod_escalates_its_section_straddle_in_both_orders() {
     let tol = Tol::witness();
-    if tol.eps() != 1e-12 {
+    if tol.eps() != test_utils::least_eps() {
         test_utils::vacuity::stood_down(
             "ε 1e-12 only",
             "what stands behind the glued rod's 1e-12 pin; the row holds every other ε",

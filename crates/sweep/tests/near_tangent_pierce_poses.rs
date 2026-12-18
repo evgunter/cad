@@ -460,10 +460,10 @@ fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row() {
         .map(String::as_str)
         .filter(|l| l.starts_with(UNREAD))
         .collect();
-    let want = UNREADS
-        .iter()
-        .find(|(eps, _)| (tol.eps() - eps).abs() <= eps * 1e-9)
-        .map_or(0, |&(_, n)| n);
+    let want = unreads()
+        .into_iter()
+        .find(|&(eps, _)| (tol.eps() - eps).abs() <= eps * 1e-9)
+        .map_or(0, |(_, n)| n);
     assert_eq!(
         got.len(),
         want,
@@ -478,12 +478,14 @@ fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row() {
 /// `BoundaryCrossesItselfUndecided` in band with no `CensusEscalated`
 /// beside it: the side of a solid's touch with itself, along an edge
 /// lying in its face or at a point, is the one reading in band. It is no pass: the poses'
-/// test counts them ([`UNREADS`]), and the witness tests accept them.
+/// test counts them ([`unreads`]), and the witness tests accept them.
 const UNREAD: &str = "UNREAD ";
 
 /// How many runs of the poses' test read [`UNREAD`], by ε; none at any
 /// ε not listed.
-const UNREADS: &[(f64, usize)] = &[(1e-9, 2), (1e-6, 2), (1e-12, 3)];
+fn unreads() -> [(f64, usize); 3] {
+    [(1e-9, 2), (1e-6, 2), (test_utils::least_eps(), 3)]
+}
 
 /// A pose: `(prism, edge, sixteenths, tilt)`.
 type Pose = (&'static str, usize, f64, f64);

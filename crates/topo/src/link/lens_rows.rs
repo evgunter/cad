@@ -1658,7 +1658,7 @@ fn a_sheet_on_a_planar_face_along_a_line_is_the_void_its_bend_opens<T: Decide>(i
         // (`work/censusread/a-turned-link-a-kilometre-off-reads-its-own-rays-in-band-on-interval.md`).
         // Taken only by the readings that reach that leg: a turned ridge
         // that rests, and the four refusals named below.
-        let fine = interval && at == 1 && Tol::witness().eps() <= 1e-12;
+        let fine = interval && at == 1 && Tol::witness().eps() <= test_utils::least_eps();
         let turned_in_band = |got: &TouchVerdict, turn: f64| fine && turn != 0.0 && *got == in_band;
         for turn in [0.0, 0.3, 2.0, 5.0] {
             for (what, how) in [

@@ -364,7 +364,7 @@ fn each_point_of_two_close_rim_arcs_reads_on_its_own_arc_alone() {
                 Ok(section) => section,
                 Err(unread) => {
                     assert!(
-                        s == 100.0 && Tol::witness().eps() == 1e-12,
+                        s == 100.0 && Tol::witness().eps() == test_utils::least_eps(),
                         "s = {s}, r = {r}: the pair reads whole: {unread:?}"
                     );
                     println!("s = {s}, r = {r}: not read at this ε, before any carry: {unread:?}");
@@ -471,7 +471,7 @@ fn two_arcs_a_ninth_of_a_rung_apart_on_a_quickening_wall_are_carried() {
             Err(unread) => {
                 let eps = Tol::witness().eps();
                 assert!(
-                    (s == 1e-2 && eps == 1e-6) || (s == 100.0 && eps == 1e-12),
+                    (s == 1e-2 && eps == 1e-6) || (s == 100.0 && eps == test_utils::least_eps()),
                     "s = {s}: the pair reads whole: {unread:?}"
                 );
                 println!("s = {s}: not read at this ε, before any carry: {unread:?}");

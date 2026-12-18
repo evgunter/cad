@@ -15755,7 +15755,7 @@ mod tests {
             // the point decided on the arc's end vertex (1e-12) or on the
             // arc (1e-6): a decided reading, sound, with no defect.
             let eps = tol.eps();
-            let pinned = if eps <= 1e-12 {
+            let pinned = if eps <= test_utils::least_eps() {
                 matches!(&read, Ok(crate::contain::FaceContainment::OnVertex(_)))
             } else if eps >= 1e-6 {
                 // On the arc: neither side and no vertex (the variant is

@@ -106,7 +106,7 @@ fn the_shallow_arc_grid_census_is_mains_at_every_eps_row() {
             ],
         ),
         1e-12 => (
-            &[1e-12],
+            &[test_utils::least_eps()],
             &[
                 "the shallow-arc grid's census moved at eps=1e-12",
                 "left: (28, 21, 11, 0)",

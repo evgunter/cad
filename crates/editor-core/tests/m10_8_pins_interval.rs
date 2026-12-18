@@ -182,7 +182,9 @@ fn a0_alone() -> SymRules {
 /// Then each edge's certification asks the session box of the edge first
 /// (`session_box_reach`, one numeric decision per certification of the
 /// slab's 12 edges, at its mint and its re-certification): plain and
-/// shipped 440/496 → 440/520.
+/// shipped 440/496 → 440/520. After its box, each certification asks
+/// the one length the edge's line carrier stores against the rounding
+/// reach (`session_box_stored_reach`): 440/520 → 440/544.
 #[test]
 fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     use crate::m10_3_driver_interval::slab;
@@ -213,12 +215,12 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     };
     assert_eq!(
         line(&plain),
-        "decisions symbolic=440 numeric=520 frozen=0",
+        "decisions symbolic=440 numeric=544 frozen=0",
         "the plain tier on straight geometry"
     );
     assert_eq!(
         line(&shipped),
-        "decisions symbolic=440 numeric=520 frozen=0",
+        "decisions symbolic=440 numeric=544 frozen=0",
         "the shipped tier on straight geometry: no numeric refusal is a comparison of two \
          rational constants for A0 to decide"
     );

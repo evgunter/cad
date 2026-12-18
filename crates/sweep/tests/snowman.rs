@@ -396,7 +396,7 @@ fn assert_pierces_on_the_section(label: &str, body: &Body<f64>, d: f64) {
 /// (`work/germ/f64-cannot-place-a-shallow-crossing-within-the-finest-band.md`).
 #[test]
 fn the_near_tangent_family_stops_at_1e_7_at_eps_1e_12() {
-    if Tol::witness().get().eps != 1e-12 {
+    if Tol::witness().get().eps != test_utils::least_eps() {
         test_utils::vacuity::stood_down(
             "eps other than 1e-12",
             "the f64 placement frontier is measured at the finest band only",

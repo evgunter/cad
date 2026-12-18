@@ -1437,7 +1437,7 @@ fn a_tangent_cusp_on_near_concentric_carriers_validates_its_long_stretch() {
 fn a_cusp_on_crossing_carriers_95_eps_apart_validates() {
     use geom_core::Arc2;
     use profile::{ProfileLoop, RawLoop, Segment};
-    if format!("{:e}", tol().eps()) != "1e-12" {
+    if test_utils::eps_row(tol().eps()) != "least" {
         test_utils::vacuity::stood_down(
             "the 95ε witness",
             "its numbers are 1e-12's; at a wider ε its carriers are one, so no turn is read",
@@ -1519,11 +1519,11 @@ fn crossing_loop(
 #[test]
 fn a_joint_at_a_crossing_of_near_concentric_carriers_is_a_corner() {
     let eps = tol().eps();
-    let row = format!("{eps:e}");
+    let row = test_utils::eps_row(eps);
     let ds: &[f64] = match row.as_str() {
         "1e-9" => &[0.1, 0.3, 0.01, 1e-4],
         "1e-6" => &[0.1, 0.3, 0.01],
-        "1e-12" => &[0.01, 1e-4],
+        "least" => &[0.01, 1e-4],
         _ => &[0.01],
     };
     for &d in ds {

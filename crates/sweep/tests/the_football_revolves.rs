@@ -1039,7 +1039,7 @@ fn a_thin_lemon_drawn_as_two_arcs_meshes_closed_and_wound() {
 fn a_thin_lemons_lune_and_half_take_no_row() {
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "a thin lemon's lune and half",
         &[
             "the lune, R -0.99999, r 1: an Euler operation refused: edge EdgeKey(3v1)",

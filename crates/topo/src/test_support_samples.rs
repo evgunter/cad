@@ -2682,6 +2682,17 @@ fn session_box_uncovered_causes() -> Vec<(
     ]
 }
 
+/// A stored length past the reach: a cone's apex 1e7 m out against the
+/// default run's reach.
+fn past_reach() -> geom_brep::session_box::PastReach {
+    let reach = geom_core::Tolerance::with_eps(geom_core::tolerance::DEFAULT_EPS).rounding_reach();
+    geom_brep::session_box::PastReach {
+        what: geom::StoredLength::Apex,
+        margin: geom_core::MarginDiag::value(reach - 1e7),
+        reach,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use geom_brep::recourse::DoorCheck as _;
@@ -3444,16 +3455,5 @@ mod tests {
             wrong.push(format!("no refusal ends by the table's {kind:?}"));
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    }
-}
-
-/// A stored length past the reach: a cone's apex 1e7 m out against the
-/// default run's reach.
-fn past_reach() -> geom_brep::session_box::PastReach {
-    let reach = geom_core::Tolerance::with_eps(geom_core::tolerance::DEFAULT_EPS).rounding_reach();
-    geom_brep::session_box::PastReach {
-        what: geom::StoredLength::Apex,
-        margin: geom_core::MarginDiag::value(reach - 1e7),
-        reach,
     }
 }

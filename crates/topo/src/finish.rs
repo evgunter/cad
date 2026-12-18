@@ -2652,7 +2652,7 @@ mod tests {
             assert_eq!(finding.family(), want, "{label}");
             assert_eq!(finding.family().up_to_isometry(), !is_boxed, "{label}");
         }
-        assert_eq!(boxed, 5, "the samples hold each box refusal and cause");
+        assert_eq!(boxed, 6, "the samples hold each box refusal and cause");
     }
 
     /// **Only the session box is asked again of a moved body**.

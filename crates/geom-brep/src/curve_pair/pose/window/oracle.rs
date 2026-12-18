@@ -328,7 +328,7 @@ const CONTRADICTED_SEED: u64 = 0x4071_461b_4c68_8a45;
 fn a_window_reading_the_dense_distance_contradicts_is_pinned_red() {
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the window oracle on its contradicted seed",
         &CONTRADICTED,
         || {

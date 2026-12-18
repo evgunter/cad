@@ -25,6 +25,19 @@ pub fn least_eps() -> f64 {
         .unwrap_or_else(|e| panic!(".config/least-eps holds {TEXT:?}, not a number: {e}"))
 }
 
+/// **The ε row `eps` reads as**: `"least"` at [`least_eps`], and `eps`
+/// in `{:e}` otherwise (`"1e-6"`, `"1e-9"`), the key a row's pins are
+/// tabled under.
+#[must_use]
+pub fn eps_row(eps: f64) -> String {
+    #[allow(clippy::float_cmp)] // the row is the file's own number, bit for bit
+    if eps == least_eps() {
+        "least".to_owned()
+    } else {
+        format!("{eps:e}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     /// The file holds one positive number.
@@ -32,5 +45,7 @@ mod tests {
     fn the_least_eps_is_one_positive_number() {
         let eps = super::least_eps();
         assert!(eps.is_finite() && eps > 0.0, "{eps:e}");
+        assert_eq!(super::eps_row(eps), "least");
+        assert_eq!(super::eps_row(1e-6), "1e-6");
     }
 }

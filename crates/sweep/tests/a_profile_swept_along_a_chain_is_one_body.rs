@@ -327,7 +327,7 @@ fn a_corner_refuses_a_section_across_or_inside_its_axis() {
 fn a_chain_whose_legs_meet_refuses_at_its_finish() {
     test_utils::pinned_red::row(
         tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "a chain whose legs meet",
         &["legs that meet do not finish: Ok(PathSwept"],
         || match path_sweep::<f64>(
@@ -600,7 +600,7 @@ fn the_unbuilt_cases_refuse_typed() {
 fn an_l_of_a_bowed_square_states_its_joints_at_interval() {
     test_utils::pinned_red::row(
         tol().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the bowed square's L at Interval",
         &["Interval: the L of the bowed square builds: "],
         bowed_l_at_interval,

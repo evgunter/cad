@@ -144,7 +144,7 @@ fn dump_corpus_k_samples() {
     // (`work/onecopy/the-pair-section-placement-records-unnamed-samples-at-probe.md`).
     test_utils::pinned_red::row(
         eps,
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the corpus dump's unnamed samples",
         &["<unnamed> must be unreachable from shipped decide paths"],
         move || {
@@ -356,7 +356,7 @@ fn probe_agrees_with_f64_bit_for_bit_save_the_lane_pass_keys() {
     // (`work/tally/probe-lane-content-and-naming-keys-split-from-f64-on-every-corpus-document.md`).
     test_utils::pinned_red::row(
         Tol::witness().get().eps,
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the Probe-vs-f64 differential",
         &[
             "axis_projection: node RecipeNodeId(MintId { ordinal: 44,",

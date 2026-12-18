@@ -44,7 +44,7 @@ fn a_hole_on_a_tilted_axis_sphere_imports_at_its_closed_form() {
     let tol = Tol::witness();
     test_utils::pinned_red::row(
         tol.eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the tilted-axis sphere's cap cut",
         &["the distance NaN m (step_built_sense)"],
         || {
@@ -68,7 +68,7 @@ fn a_cone_with_two_struts_to_its_apex_refuses_typed() {
     let tol = Tol::witness();
     test_utils::pinned_red::row(
         tol.eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the two-strut cone",
         &["internal: a built vertex with no built fan anchor"],
         || match import_step(

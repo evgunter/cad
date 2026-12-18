@@ -290,7 +290,7 @@ fn image_holds(eps: f64, partner: &Surface<f64>, s: f64) -> bool {
         true
     } else if eps == 1e-9 {
         s <= 1.0
-    } else if eps == 1e-12 {
+    } else if eps == test_utils::least_eps() {
         false
     } else {
         panic!("the image's miss was measured at ε = 1e-6, 1e-9 and 1e-12, not at {eps:e}")

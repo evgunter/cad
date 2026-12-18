@@ -898,7 +898,7 @@ fn the_torus_square_lever_off_its_centre_builds_at_its_volumes() {
     });
     test_utils::pinned_red::row(
         eps,
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the torus square lever off its centre",
         &says.iter().map(String::as_str).collect::<Vec<_>>(),
         || {

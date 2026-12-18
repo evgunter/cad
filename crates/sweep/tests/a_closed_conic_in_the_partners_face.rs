@@ -1269,7 +1269,7 @@ fn a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends() {
 /// budget itself.
 fn ellipse_pad_ceiling() -> f64 {
     match tol().eps() {
-        eps if eps <= 1e-12 => VOLUME_PAD_BUDGET,
+        eps if eps <= test_utils::least_eps() => VOLUME_PAD_BUDGET,
         eps if eps <= 1e-9 => 1e-6,
         _ => 5e-5,
     }

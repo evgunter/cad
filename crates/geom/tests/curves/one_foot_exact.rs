@@ -464,7 +464,7 @@ fn the_speed_bound_is_never_below_a_sampled_speed() {
 /// of semi-axes 800 m and 400 m about the origin, its own points read at
 /// five parameters. Its lever (up to 1600 m) passes the session box, so
 /// a caller holding only a band poses it shallow; read through the run's
-/// `R` ([`geom_core::Tol::rounding_reach`], about 5e6 m at the witness
+/// `R` ([`geom_core::Tol::rounding_reach`], about 2.5e6 m at the witness
 /// tolerance) it is steep, and its reach is the adjacent floats', well
 /// inside the 1e-12 zero.
 #[test]

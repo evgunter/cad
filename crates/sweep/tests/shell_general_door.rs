@@ -138,7 +138,7 @@ fn a_curved_spline_cap_moves_with_its_sides_where_its_certificates_hold() {
     // (`work/shell/a-curved-fitted-cap-rows-sample-cap-grid-pin-is-red-at-1e-12-on-main`).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the curved spline cap",
         &["eps 1e-12: the cap's fit stopped at", "on (48, 48)"],
         a_curved_spline_cap_moves_with_its_sides_where_its_certificates_hold_row,

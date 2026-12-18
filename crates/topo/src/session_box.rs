@@ -44,10 +44,12 @@
 //! extent, which only this module's own decisions read. Every datum they
 //! read lies in the face's stage-1 region, so a verdict among them is
 //! sound wherever that region's reach is within the run's rounding reach
-//! (`Tolerance::rounding_reach`, at least the box). A face whose carrier
-//! datum stands farther (a cone's apex past the rounding reach, which is
-//! 5 km at ε = 1e-12) is read past the premise; that residue is
-//! `work/oneround/the-session-boxs-undecided-margins-admit.md`'s.
+//! (`Tolerance::rounding_reach`, at least the box's diagonal). A face
+//! whose carrier stores a length past the rounding reach (a cone's apex,
+//! which is 3.5 km out at the least ε) is refused by name
+//! ([`faces_past_reach`]; the geom-core README, "Stored lengths"), unless
+//! the carrier is held about a point of its piece. The rest of the
+//! residue is `work/oneround/the-session-boxs-undecided-margins-admit.md`'s.
 
 use geom::Surface;
 use geom::cover::{BoxAxes, Cover};
@@ -549,7 +551,9 @@ fn points_only<T: Decide>(body: &Body<T>, place: impl Fn(Point3<T>) -> Point3<T>
 pub(crate) use geom_brep::session_box::{SESSION_BOX_POINT, SESSION_BOX_REACH};
 
 /// **`session_box_reach`**: whether `body` lies in the session box
-/// ([`reach_of`] unmoved, then [`past_its_carriers`]). Only a definitely
+/// ([`reach_of`] unmoved, then [`past_its_carriers`]), and then whether
+/// its faces' carriers store a length past the rounding reach
+/// ([`faces_past_reach`]). Only a definitely
 /// negative margin refuses: geometry within the band of the box's edge
 /// is in it.
 ///
@@ -558,21 +562,20 @@ pub(crate) use geom_brep::session_box::{SESSION_BOX_POINT, SESSION_BOX_REACH};
 /// [`ValidationError::OutsideSessionBox`], naming each face of the box
 /// a point on the body is definitely past and its margin there, or a
 /// limit: [`ValidationError::SessionBoxUnshown`], naming each face the
-/// cover is definitely past, or [`ValidationError::SessionBoxUncovered`].
+/// cover is definitely past, or [`ValidationError::SessionBoxUncovered`];
+/// for a body in the box, [`ValidationError::PastRoundingReach`] naming
+/// each face whose carrier stores a length past the reach.
 pub(crate) fn in_session_box<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
 ) -> Result<(), Vec<ValidationError>> {
+    let reads = unmoved_reads(body, edge_cover_where);
+    if !within(&reads.cover, band) {
+        past_its_carriers(body, reads.points, band)?;
+    }
     let past = faces_past_reach(body, |_| Ok::<_, core::convert::Infallible>(None), band)
         .unwrap_or_else(|never| match never {});
-    if !past.is_empty() {
-        return Err(past);
-    }
-    let reads = unmoved_reads(body, edge_cover_where);
-    if within(&reads.cover, band) {
-        return Ok(());
-    }
-    past_its_carriers(body, reads.points, band)
+    if past.is_empty() { Ok(()) } else { Err(past) }
 }
 
 /// **`session_box_reach` of `body` where it stands under `motion`**:
@@ -589,31 +592,33 @@ pub(crate) fn in_session_box_at<T: geom_brep::ScalarLanes>(
     motion: &geom_core::RigidMotion<T>,
     band: Band,
 ) -> Result<(), crate::MoveError> {
+    let reads = reads_at(body, motion).map_err(crate::MoveError::Map)?;
+    if !within(&reads.cover, band) {
+        let image = crate::transform::map_isometry(body, &crate::Isometry::Proper(*motion))
+            .map_err(crate::MoveError::Map)?
+            .body;
+        past_its_carriers(&image, reads.points, band)
+            .map_err(|findings| crate::MoveError::NotFinished(crate::NotFinished::new(findings)))?;
+    }
     let past = faces_past_reach(
         body,
         |surface| crate::transform::surface_at(motion, surface).map(Some),
         band,
     )
     .map_err(crate::MoveError::Map)?;
-    if !past.is_empty() {
-        return Err(crate::MoveError::NotFinished(crate::NotFinished::new(past)));
+    if past.is_empty() {
+        Ok(())
+    } else {
+        Err(crate::MoveError::NotFinished(crate::NotFinished::new(past)))
     }
-    let reads = reads_at(body, motion).map_err(crate::MoveError::Map)?;
-    if within(&reads.cover, band) {
-        return Ok(());
-    }
-    let image = crate::transform::map_isometry(body, &crate::Isometry::Proper(*motion))
-        .map_err(crate::MoveError::Map)?
-        .body;
-    past_its_carriers(&image, reads.points, band)
-        .map_err(|findings| crate::MoveError::NotFinished(crate::NotFinished::new(findings)))
 }
 
 /// **Each face whose carrier, where `surface_of` places it, stores a
 /// length past the run's rounding reach**
 /// ([`geom_brep::session_box::stored_past_reach`]; the geom-core README,
-/// "Stored lengths"), asked before the box reads the body's region. An
-/// edge's carrier is asked at its certification.
+/// "Stored lengths"), asked once the box holds the body's region: a body
+/// past the box has the box's finding. An edge's carrier is asked at its
+/// certification, after its own box.
 ///
 /// # Errors
 ///

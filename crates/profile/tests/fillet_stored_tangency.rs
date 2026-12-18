@@ -490,10 +490,10 @@ fn corpus() -> Vec<(String, ConstructedLoop<f64>)> {
     // still satisfy "more than none". The three ε rows CI gates give
     // three counts because the window they read moves with ε; a row
     // outside them says so rather than guessing.
-    let expected = match format!("{:e}", tol().eps()).as_str() {
+    let expected = match test_utils::eps_row(tol().eps()).as_str() {
         "1e-9" => Some(36),
         "1e-6" => Some(45),
-        "1e-12" => Some(28),
+        "least" => Some(28),
         _ => None,
     };
     if let Some(expected) = expected {
@@ -694,10 +694,10 @@ fn the_corpus_stored_loops_dump_to_the_bit() {
     for byte in dump.join("\n").bytes() {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
     }
-    let expected = match format!("{:e}", tol().eps()).as_str() {
+    let expected = match test_utils::eps_row(tol().eps()).as_str() {
         "1e-9" => Some(GOLDEN_DEFAULT),
         "1e-6" => Some(GOLDEN_1E6),
-        "1e-12" => Some(GOLDEN_1E12),
+        "least" => Some(GOLDEN_1E12),
         _ => None,
     };
     if let Some(expected) = expected {

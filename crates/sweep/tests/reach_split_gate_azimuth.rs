@@ -566,7 +566,7 @@ fn every_cut_clear_of_a_partial_turn_sphere_face_splits() {
     // row passes.
     test_utils::kernel_limit::pinned_row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the partial-turn sphere faces",
         every_cut_clear_of_a_partial_turn_sphere_face_splits_row,
     );

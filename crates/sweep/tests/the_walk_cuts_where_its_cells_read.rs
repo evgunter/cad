@@ -211,7 +211,7 @@ fn a_needle_cone_cut_near_its_apex_is_embedded_below_the_cut() {
             .below
             .body()
             .unwrap_or_else(|| panic!("{what}: a body"));
-        if spin == 0.0 && tol().eps() == 1e-12 {
+        if spin == 0.0 && tol().eps() == test_utils::least_eps() {
             let report = report(below);
             assert!(
                 matches!(

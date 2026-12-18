@@ -1103,6 +1103,10 @@ fn a_thin_wedge_whose_hinge_ends_at_an_acute_corner_is_embedded() {
         120.0 * band(),
         [[0.1022, 0.0628], [0.0242, 0.0451], [0.0054, 0.0303]],
         false,
-        &[("Interval", 1e-12, &[("mirrored", "carrier_on_surface")])],
+        &[(
+            "Interval",
+            test_utils::least_eps(),
+            &[("mirrored", "carrier_on_surface")],
+        )],
     );
 }

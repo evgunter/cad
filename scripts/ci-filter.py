@@ -59,7 +59,7 @@ Usage:
   ci-filter.py --base <ref>        classify `git diff --name-only <ref>...HEAD`
   ci-filter.py --files <path|->    classify an explicit newline-separated list
   ci-filter.py --selftest          run the fixture battery below and exit
-  ci-filter.py ... --config eps=1e-12 klint=dev-probe
+  ci-filter.py ... --config eps=least klint=dev-probe
                                    NARROW the run to those points (below)
   ci-filter.py ... --config-from-message <file>
                                    read that same request out of a commit message
@@ -302,7 +302,7 @@ the draws went, and reduced to ONE SPELLING on 2026-09-04). While the draws
 existed, this was how someone ASKED for the point a draw kept missing. There is
 now exactly one way to say it:
 
-  --config eps=1e-12 klint=dev-probe   THE INVOCATION says it,
+  --config eps=least klint=dev-probe   THE INVOCATION says it,
       and it MAY NARROW. ci.yml's `workflow_dispatch` inputs land here, so a
       run can be aimed at a configuration with no commit and no push — typed
       by whoever is standing there now, which is what a deliberate narrowing
@@ -338,7 +338,7 @@ the trailer's one advantage over it died with the values that made it a no-op.
 PRECEDENCE is the invocation over the default, PER DIMENSION. A dimension
 nobody names keeps its default, and every default is now the WHOLE dimension —
 every eps row and every k-lint unification — so `--config
-eps=1e-12` narrows one axis and leaves the rest whole.
+eps=least` narrows one axis and leaves the rest whole.
 
 A REQUEST THAT NAMES NO REAL POINT IS A HARD FAILURE, not a fallback to the
 default: an unknown key, an unknown value, a repeated key, a token that is not
@@ -1998,12 +1998,12 @@ def pncad_py_seeds(root: str) -> frozenset[str]:
 # (RING-4), and the one archive holds every test, so every leg runs the WHOLE
 # suite.
 
-# EPS rows straddle the compiled default (DEFAULT_EPS = 1e-9) three orders
-# either side, and `default` means the variable genuinely UNSET — an empty
+# EPS rows straddle the compiled default (DEFAULT_EPS = 1e-9): 1e-6 above it
+# and `least`, the least ε a run admits as `.config/least-eps` names it, below; and `default` means the variable genuinely UNSET — an empty
 # CAD_TOLERANCE_EPS is a parse error by design (geom-core/src/tolerance.rs).
 # All three run on every hosted run, as three matrix legs over ONE archive:
 # eps is runtime env, so they execute bit-identical binaries.
-EPS_ROWS: tuple[str, ...] = ("default", "1e-6", "1e-12")
+EPS_ROWS: tuple[str, ...] = ("default", "1e-6", "least")
 
 # `k-lint (gate)`'s FIVE FEATURE UNIFICATIONS. ALL FIVE RUN ON EVERY RUN
 # (2026-09-04); until that day one was drawn per run from the head SHA. ci.yml
@@ -2637,7 +2637,7 @@ def gated_filter(
 
 # ------------------------------------------------- the extra eps rows (EPS_EXTRA)
 #
-# The nextest expression ci.yml's `test (eps 1e-6, 1e-12 …)` step runs at each
+# The nextest expression ci.yml's `test (eps 1e-6 and the least eps …)` step runs at each
 # of the two non-default tolerances, ANDed with TEST_FILTER. Every row runs at
 # every eps nightly; this is what a pull request pays for before merge. Two
 # halves, each keyed to the diff:
@@ -2760,7 +2760,7 @@ def _slow_notice(
     )
     return (
         f"eps rows: {f}: {len(mine)} of its rows are in ci's slow set and skip this step; "
-        f"{every}they run at 1e-6/1e-12 nightly"
+        f"{every}they run at 1e-6 and the least ε nightly"
     )
 
 
@@ -2796,7 +2796,7 @@ def _changed_file_term(
         if mod is None:
             return None, [
                 f"eps rows: {f} is a helper no `#[path]` line in tests/all.rs includes; "
-                "the suites that use it run at 1e-6/1e-12 nightly"
+                "the suites that use it run at 1e-6 and the least ε nightly"
             ]
         term, problem = _suite_term(root, f, dir_of)
         if term is None:
@@ -2807,7 +2807,7 @@ def _changed_file_term(
         if _DEFINES_TEST_RE.search(_gated_code_only(text)):
             return None, [
                 f"eps rows: {f} is under src/bin/, its own binary target; "
-                "its rows run at 1e-6/1e-12 nightly"
+                "its rows run at 1e-6 and the least ε nightly"
             ]
         return None, []
     children, own = _file_test_layout(text)
@@ -2816,10 +2816,10 @@ def _changed_file_term(
     if f in mounts:
         return None, [
             f"eps rows: {f} is mounted by `#[path]` at {mounts[f]}, so its test-id prefix "
-            "is not derived; its rows run at 1e-6/1e-12 nightly"
+            "is not derived; its rows run at 1e-6 and the least ε nightly"
         ]
     if parts[3:] in (["lib.rs"], ["main.rs"]):
-        return None, [f"eps rows: {f} is a crate root; its own rows run at 1e-6/1e-12 nightly"]
+        return None, [f"eps rows: {f} is a crate root; its own rows run at 1e-6 and the least ε nightly"]
     term, problem = _suite_term(root, f, dir_of)
     if term is None:
         return None, [f"eps rows: {f}: {problem}"]
@@ -2864,7 +2864,7 @@ def eps_rows_filter(
                 terms.append(term)
         return " | ".join(terms), notices
     except Exception as exc:  # noqa: BLE001 — fail toward running more
-        return "all()", [f"eps rows: every row runs at 1e-6/1e-12 — the derivation failed ({exc})"]
+        return "all()", [f"eps rows: every row runs at 1e-6 and the least ε — the derivation failed ({exc})"]
 
 
 def gated_set(root: str) -> int:
@@ -3075,7 +3075,7 @@ CONFIG_DIMENSIONS: dict[str, tuple[str, tuple[str, ...]]] = {
 
 
 def parse_config(tokens: list[str], source: str) -> dict[str, tuple[str, str]]:
-    """`["eps=1e-12", ...]` -> `{"EPS": ("1e-12", source)}`, or raise.
+    """`["eps=least", ...]` -> `{"EPS": ("least", source)}`, or raise.
 
     Raises rather than skipping: see the docstring's REQUEST section — an
     input error is the one failure here that must not fail open.
@@ -4308,9 +4308,9 @@ def selftest() -> None:
         _plant_fixture(t)
         _expect("a requested point must reach the output through the flag",
                 _selftest_invoke(t, ["--files", "-",
-                                     "--config", "eps=1e-12", "klint=dev-probe"],
+                                     "--config", "eps=least", "klint=dev-probe"],
                                  "crates/geom-core/src/lib.rs\n"),
-                {"EPS": "1e-12", "KLINT_ROW": "dev-probe",
+                {"EPS": "least", "KLINT_ROW": "dev-probe",
                  "CONFIG_SOURCE": "eps:requested klint:requested"})
         # `lane` IS AN ERROR NOW: the axis is gone with the `interval`
         # feature, and a dispatch or a brief that still names it must red
@@ -5080,9 +5080,9 @@ def _selftest_eps_requested(t: str) -> None:
     # THE EPS ROW. Nothing else in this file would notice a draw returning to
     # it; `_selftest_unsampled` walks the file lists for that, and this is the
     # request half — narrowing works, and says it was a request.
-    one_row = _selftest_run(t, ["--files", "-", "--config", "eps=1e-12"],
+    one_row = _selftest_run(t, ["--files", "-", "--config", "eps=least"],
                             "crates/topo/src/lib.rs\n")
-    if "EPS=1e-12" not in one_row.stdout.splitlines() or "eps:requested" not in one_row.stdout:
+    if "EPS=least" not in one_row.stdout.splitlines() or "eps:requested" not in one_row.stdout:
         raise SystemExit("SELFTEST FAILED: a requested eps row did not narrow the run, or did not "
                          f"say it was requested\n{one_row.stdout}")
     every_row = _selftest_run(t, ["--files", "-", "--config", "eps=all"],
@@ -5149,7 +5149,7 @@ def _selftest_config() -> None:
     # when the hosted half started expanding it into three matrix legs. What
     # replaces it here is `eps=every`, a value that is still not one.
     for bad in (["eps"], ["eps="], ["=1e-12"], ["mode=1e-12"], ["eps=fast"],
-                ["eps=every"], ["eps=default", "eps=1e-12"], ["lane=interval"], ["lane=both"]):
+                ["eps=every"], ["eps=default", "eps=least"], ["lane=interval"], ["lane=both"]):
         try:
             parse_config(bad, "requested")
         except ConfigError:
@@ -5288,7 +5288,7 @@ def main() -> int:
         nargs="+",
         metavar="KEY=VALUE",
         help="narrow this run to a named point, e.g. "
-        "`--config eps=1e-12 klint=dev-probe`; unnamed "
+        "`--config eps=least klint=dev-probe`; unnamed "
         "dimensions keep their default, which is the WHOLE dimension (every "
         "eps row, every k-lint unification)",
     )

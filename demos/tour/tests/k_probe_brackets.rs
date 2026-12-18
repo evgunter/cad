@@ -162,7 +162,7 @@ fn k_probe_brackets_the_lofted_leaf_and_the_sepals_at_eps_1e_12() {
     // (`work/quad/the-lilys-leaves-and-sepals-read-no-bracket-at-1e-12.md`).
     test_utils::pinned_red::row(
         1e-12,
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the lily's brackets at 1e-12",
         &["bracketed bodies at eps 1e-12"],
         || {

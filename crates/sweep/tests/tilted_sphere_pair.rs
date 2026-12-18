@@ -639,7 +639,7 @@ fn a_section_passing_near_a_pole_or_through_it_builds() {
     // δ 1e-4 runs last, so every other δ still runs at that ε.
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the section enclosing the pole at δ 1e-4",
         &["δ 0.0001: the section refused", "AzimuthPeriod"],
         || {

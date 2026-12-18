@@ -408,9 +408,12 @@ fn a_stem_window_reaching_over_a_loop_does_not_glue() {
         STEM_TUBE,
         Tol::witness(),
     );
-    let Some(long) =
-        test_utils::kernel_limit::pinned(long, Tol::witness().eps(), &[1e-12], "the long stem")
-    else {
+    let Some(long) = test_utils::kernel_limit::pinned(
+        long,
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "the long stem",
+    ) else {
         return;
     };
     let (long, a) = (finished("the long stem", long.body, Tol::witness()), arch());
@@ -519,8 +522,8 @@ fn the_lilys_tori_exhaust_the_doors_cell_budget() {
     let eps = Tol::witness().eps();
     assert!(
         match &got {
-            Err(geom_brep::SsiError::RefinementExhausted { .. }) => eps == 1e-12,
-            Err(geom_brep::SsiError::CellBudget { .. }) => eps != 1e-12,
+            Err(geom_brep::SsiError::RefinementExhausted { .. }) => eps == test_utils::least_eps(),
+            Err(geom_brep::SsiError::CellBudget { .. }) => eps != test_utils::least_eps(),
             _ => false,
         },
         "the door's stop on the lily's pair: {:?}",

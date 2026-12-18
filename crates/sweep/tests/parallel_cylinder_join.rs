@@ -684,9 +684,10 @@ fn cut_and_tipped(
 /// `ulp(far) ≈ far·2⁻⁵²`, so a residual between two points evaluated
 /// there can read a whole ulp of rounding, and past `far ≈ 2⁵²·zero` no
 /// stored datum certifies within the zero band. At 1 km that ceiling is
-/// `2.2e-13` m, above the least ε a run admits
-/// (`geom_core::tolerance::EPS_MIN`, ≈ 2.0e-13 at K = 10), so at an
-/// admitted ε below it the 1 km pose stands down.
+/// `2.2e-13` m, below the least ε a run admits
+/// (`geom_core::tolerance::EPS_MIN`, ≈ 1.37e-12 at K = 10), so every
+/// admitted ε runs the 1 km pose; the filter stands a pose down only past
+/// that ceiling.
 #[test]
 fn a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings() {
     const R: f64 = 0.5;
@@ -738,7 +739,7 @@ fn a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures() {
     // (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12.md`).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the rod tipped 30°",
         &[
             "the tipped rod is not a finished body",

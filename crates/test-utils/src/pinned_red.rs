@@ -10,10 +10,14 @@
 #![allow(clippy::panic)]
 
 /// Every ε row CI draws from: the default (`geom_core::DEFAULT_EPS`),
-/// 1e-6 and 1e-12, as the nightly's full-suite loop spells them
-/// (`.github/workflows/nightly.yml`, `for eps in default 1e-6 1e-12`).
-/// This crate depends on no crate of the tree, so it cannot read them from there.
-pub const EVERY_ROW: [f64; 3] = [1e-9, 1e-6, 1e-12];
+/// 1e-6 and the least ε ([`crate::least_eps`]), as the nightly's
+/// full-suite loop spells them (`.github/workflows/nightly.yml`).
+/// This crate depends on no crate of the tree, so it cannot read the
+/// default from there.
+#[must_use]
+pub fn every_row() -> [f64; 3] {
+    [1e-9, 1e-6, crate::least_eps()]
+}
 
 /// **A whole row pinned to stop**: at an ε in `stops_at` the row `f`
 /// must panic with a message containing every piece of `says`. Name

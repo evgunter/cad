@@ -386,7 +386,7 @@ const PINS: &[(&str, &str, Pin)] = &[
 fn ladder(arcs: &[usize], bands: bool, pinned: impl Fn(&str) -> bool) {
     fn rows<T: Decide + Mid>(arcs: &[usize], bands: bool, scalar: &str, seen: &mut Vec<String>) {
         let mut check = |got: Result<f64, PropsError>, want: f64, what: String| {
-            let pin = (eps() <= 1e-12)
+            let pin = (eps() <= test_utils::least_eps())
                 .then(|| PINS.iter().find(|(w, s, _)| *w == what && *s == scalar))
                 .flatten();
             seen.push(format!("{what} at {scalar}"));

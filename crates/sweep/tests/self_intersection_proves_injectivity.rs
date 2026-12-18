@@ -3906,7 +3906,7 @@ fn a_flush_union_at_the_session_boxs_wall_holds() {
     // (`work/censusread/a-flush-union-at-the-session-boxs-wall-does-not-build-at-interval-at-the-tightest-eps.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the flush union at the wall",
         &[
             "the op builds: Err(CrossingInsertion { operand: A, edge: EdgeKey(11v1)",
@@ -8026,7 +8026,7 @@ fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
             "990 units out on each axis"
         ),
         Err(e)
-            if tol().eps().to_bits() == 1e-12_f64.to_bits()
+            if tol().eps() == test_utils::least_eps()
                 && !e.as_slice().is_empty()
                 && e.as_slice().iter().all(|f| {
                     let read = format!("{f:?}");

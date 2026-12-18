@@ -24,10 +24,11 @@ workspace = true
 # and `k_stats::margin_watch`, the funnel's reading of a margin a row
 # names, bit for bit, with no branch in the funnel when this is off;
 # and `sym::NodeRecord::read`, the reach of a record's `over` that
-# editor-core's node-store rows read.
+# editor-core's node-store rows read. The `test_support` module reads
+# the least ε a run admits from `test-utils` (`least_eps`).
 # Enabled by `topo`'s, `profile`'s, `sweep`'s and `editor-core`'s
 # `test-support` and by geom-brep's and editor-core's dev-dependencies.
-test-support = ["dep:strum"]
+test-support = ["dep:strum", "dep:test-utils"]
 # K-telemetry recording scalar (`k_stats::Probe`), opt-in. Probe is a
 # `Real` instantiation like `Interval`, so every generic-over-`Real` body
 # monomorphizes at it — measured 2026-08-12 at 20.0% of geom-brep's LLVM
@@ -99,6 +100,7 @@ sym-revalue-testing = []
 scalar-map-derive = { path = "../scalar-map-derive" }
 # Optional: `test-support` above.
 strum = { version = "0.28", features = ["derive"], optional = true }
+test-utils = { path = "../test-utils", optional = true }
 libm = { workspace = true }
 # The symbolic tier's exact coefficient ring (`sym::Rat`, M10-8): see
 # the workspace table for why an `i128` was not enough.

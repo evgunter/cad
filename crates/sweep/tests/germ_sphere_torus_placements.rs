@@ -260,7 +260,7 @@ fn every_op_meets_once(ops: &[Op], o: &AtRestBody<f64>, b: &AtRestBody<f64>) {
 /// unreported there.
 #[test]
 fn the_spline_edge_placement_under_every_op() {
-    if Tol::witness().eps() == 1e-12 {
+    if Tol::witness().eps() == test_utils::least_eps() {
         // The operands only: the ops are the ignored sibling's.
         let o = placed(&donut(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
         operands_at_their_closed_forms(&o, &moved_ball());

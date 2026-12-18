@@ -99,7 +99,7 @@ fn a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume() {
     // (`work/splice/the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12.md`).
     let eps = Tol::witness().eps();
     // The pins hold `A ∪ B`'s stop alone.
-    let says: &[&str] = if test_utils::kernel_limit::at_row(eps, &[1e-12]) {
+    let says: &[&str] = if test_utils::kernel_limit::at_row(eps, &[test_utils::least_eps()]) {
         &[
             "A ∪ B: ERR CurvedSectorSideUnsupported",
             "MarginDiag(Value(1.04999999",
@@ -109,7 +109,7 @@ fn a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume() {
     };
     test_utils::pinned_red::row(
         eps,
-        &[1e-6, 1e-12],
+        &[1e-6, test_utils::least_eps()],
         "a microradian short of square",
         says,
         || sound(FRAC_PI_2 - 1e-6),
@@ -124,7 +124,7 @@ fn a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume() {
 #[test]
 fn the_filed_turn_builds_at_its_sliced_volume_at_the_default_band() {
     let eps = Tol::witness().eps();
-    if test_utils::kernel_limit::at_row(eps, &[1e-12]) {
+    if test_utils::kernel_limit::at_row(eps, &[test_utils::least_eps()]) {
         println!(
             "SKIPPED at ε {eps:e} for its cost alone (878 s, probe 48283270613): both orders \
              build SOUND at the closed form there, and no other row stands in for it"
@@ -162,7 +162,7 @@ fn the_unions_ask_refuses_where_the_stuck_wall_meets_the_row() {
     // The pin holds `A ∪ B`'s stop alone.
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the microradian union's ask",
         &["A ∪ B: builds, got CurvedSectorSideUnsupported"],
         unions_ask_refuses_early,

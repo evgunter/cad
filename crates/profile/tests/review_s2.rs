@@ -986,7 +986,7 @@ fn line_into_circle(frame: Frame, radius: f64, r: f64, margin: f64) -> Lens {
 #[test]
 fn near_half_turn_and_extreme_sweep_fillets_meet_the_oracle_at_both_scalars() {
     let (eps, k) = (tol().eps(), tol().k());
-    let fine = eps <= 1e-12;
+    let fine = eps <= test_utils::least_eps();
     let past_band = 20.0 * k * eps;
     let mut margins: Vec<f64> = [-0.9, -0.5, -0.1, 0.0, 0.1, 0.5, 0.9]
         .iter()

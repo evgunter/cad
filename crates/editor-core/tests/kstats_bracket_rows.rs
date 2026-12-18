@@ -105,8 +105,11 @@ const PRE_PASS: usize = 56;
 /// `cap_plane_orientation` and the six planes' four corners each of
 /// `newell_plane_residual`. Each certification of the 12 edges, at its
 /// mint and at the gate's re-certification, asks the session box of the
-/// edge first (`session_box_reach`): 24 more.
-const EXTRUDE_LOG: usize = 905;
+/// edge first (`session_box_reach`): 24 more. After its box, each of
+/// those certifications asks the one length a line carrier stores, its
+/// axis point's distance from the box's centre, against the rounding
+/// reach (`session_box_stored_reach`): 24 more.
+const EXTRUDE_LOG: usize = 929;
 /// The one-solid part's second pass: the op's own guided replay and
 /// validation, after the pre-pass in the Profile node's log.
 const LANE_OP: usize = 51;
@@ -117,9 +120,12 @@ const PLACEMENT_LOG: usize = 0;
 /// Each instance's own op: its pin, values on the world's axes composed
 /// as a motion (reading no pose and deciding no margin). The copy shares
 /// the part's product body under that motion, so it builds nothing, and
-/// it decides one thing: the placing door's ask of where the copy stands
-/// in its space (`session_box_reach`, `topo::session_box_at`).
-const INSTANCE_LOG: usize = 1;
+/// it decides seven things: the placing door's ask of where the copy
+/// stands in its space (`session_box_reach`, `topo::session_box_at`), and
+/// then of the one length each of the box's six plane carriers stores,
+/// its origin's distance from the box's centre, against the rounding
+/// reach (`session_box_stored_reach`).
+const INSTANCE_LOG: usize = 7;
 
 /// Two instances, both pinned to the world, so both ops do the same
 /// work. `o` reaches the part they copy.

@@ -285,7 +285,7 @@ fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>(interval:
         twice.push(whole(p, up));
         // Two rulings on one ray read apart Zero; a kilometre off on
         // `Interval` at the finest band that reading is in band.
-        let fine = interval && i == 1 && Tol::witness().eps() <= 1e-12;
+        let fine = interval && i == 1 && Tol::witness().eps() <= test_utils::least_eps();
         let got = read(p, twice);
         assert_eq!(
             got,

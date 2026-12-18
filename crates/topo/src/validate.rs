@@ -5185,9 +5185,9 @@ impl ValidationError {
                 "{}. {SESSION_BOX}",
                 crate::BoxFinding::Unshown(walls.clone())
             ),
-            Self::PastRoundingReach { face, past } => write!(
+            Self::PastRoundingReach { past, .. } => write!(
                 f,
-                "face {face:?} cannot be read: {past}. {}",
+                "a face cannot be read: {past}. {}",
                 geom_brep::session_box::STORED_REACH_RECOURSE
             ),
             Self::SessionBoxUncovered { cause, .. } => {

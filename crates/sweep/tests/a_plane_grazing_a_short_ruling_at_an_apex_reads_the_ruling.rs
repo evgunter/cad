@@ -143,14 +143,14 @@ fn reads_its_table(
 ) {
     let tol = Tol::witness();
     let eps = Band::linear(tol).unwrap().zero();
-    if eps != 1e-9 && eps != 1e-12 {
+    if eps != 1e-9 && eps != test_utils::least_eps() {
         println!("SKIPPED at ε {eps:e}: the table holds the poses' arms at 1e-9 and 1e-12");
         return;
     }
     let body = match body {
         Ok(body) => body,
         // The pit's own oblique cut does not finish at 1e-12.
-        Err(why) if name == "pit" && eps == 1e-12 => {
+        Err(why) if name == "pit" && eps == test_utils::least_eps() => {
             println!("SKIPPED at ε {eps:e}: the pit's oblique cut refuses: {why:.200}");
             return;
         }

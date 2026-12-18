@@ -382,7 +382,7 @@ fn at_interval(
 /// Whether the run's ε is the 1e-12 row, where the torus's carrier parts
 /// fewer pairs than at the default ε and at 1e-6.
 fn tight() -> bool {
-    tol().eps() <= 1e-12
+    tol().eps() <= test_utils::least_eps()
 }
 
 /// Every pose but the mirrored one, and that too at 1e-12.

@@ -114,10 +114,7 @@ impl<T: Real> Curve3<T> {
         use StoredLength::{AxisPoint, Centre, Offset, Radius};
         match self {
             Self::Line(line) => StoredLengths::of(&[(AxisPoint, from_centre(line.origin))]),
-            Self::Circle(c) => StoredLengths::of(&[
-                (Centre, from_centre(c.centre().coordinates())),
-                (Radius, c.radius()),
-            ]),
+            Self::Circle(c) => c.stored_lengths(),
             Self::Ellipse(e) => e.stored_lengths(),
             Self::Spiric {
                 frame,

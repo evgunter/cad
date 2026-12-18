@@ -44,7 +44,7 @@ pub fn upper(margin: MarginDiag) -> f64 {
 /// and the mutants that turn its pin red.
 #[must_use]
 pub fn at_the_frame_cost_band(tol: Tol) -> bool {
-    tol.eps() <= 1e-12
+    tol.eps() <= test_utils::least_eps()
 }
 
 /// **Whether `cause` escalated `predicate` with its margin's upper end in

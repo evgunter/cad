@@ -435,7 +435,7 @@ fn arcs(list: &[(P, f64, f64, f64)]) -> Outline {
 /// refuses with exactly that escalation ([`assert_touch_escalation`]),
 /// and anywhere else it builds.
 pub(crate) fn tightest_interval<T>() -> bool {
-    core::any::type_name::<T>().contains("Interval") && tol().eps().to_bits() == 1e-12_f64.to_bits()
+    core::any::type_name::<T>().contains("Interval") && tol().eps() == test_utils::least_eps()
 }
 
 /// The refusal [`tightest_interval`] pins: the description pass's
@@ -1393,7 +1393,7 @@ fn rounded_outlines_at_their_limits_chamfer_whole() {
     let gap = 1e-7;
     let in_band = tol().eps() >= gap;
     let what = "s = R − 1e-7";
-    let tightest = tol().eps() <= 1e-12;
+    let tightest = tol().eps() <= test_utils::least_eps();
     if in_band {
         assert_screen_refuses(what, &o, 0.3 - gap);
     } else if tightest {
