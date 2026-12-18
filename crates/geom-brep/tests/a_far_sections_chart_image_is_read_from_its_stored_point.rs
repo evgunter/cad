@@ -365,7 +365,9 @@ fn the_plane_envelope_holds_the_carriers_distance_off_its_plane() {
 /// - At `f64` the stored axes are read as the rotation they hold
 ///   (`geom_core`'s mint invariant), so nothing stands between that zero
 ///   and the envelope: at `L = 1e3` it certifies, the envelope under the
-///   band's zero.
+///   frame's own distance from its rotation levered by `L` (measured
+///   exactly, `polar_distance`), the term an envelope that charged the
+///   frame's rounding at the offset would carry.
 /// - At `Interval` the jets' own widths carry the heights' rounding at
 ///   `L`'s scale: at `L = 1e9` the envelope passes ε and does not
 ///   certify.
@@ -403,9 +405,15 @@ fn a_far_chart_origin_is_read_on_the_rotation_its_frame_holds() {
         geom_brep::PcurveCache::certify(image_on(&plane), m - w, m + w, &carrier, &plane, band())
             .map(|c| c.certificate().envelope)
             .unwrap_or_else(|e| panic!("L = {far:e}: certifies at f64: {e:?}"));
+    let Surface::Plane { frame } = plane else {
+        unreachable!("a plane")
+    };
+    let (d_axis, d_seam) = geom_core::test_support::polar_distance(&frame.motion());
+    let levered = (d_axis + d_seam) * far;
     assert!(
-        envelope < band().zero(),
-        "L = {far:e}: the envelope {envelope:e} is under the band's zero"
+        levered > 0.0 && envelope < levered,
+        "L = {far:e}: the envelope {envelope:e} carries no frame rounding at the offset, \
+         {levered:e}"
     );
     let plane = far_plane(1e9);
     let got = envelope_at_interval(&image_on(&plane), &carrier, &plane, (m, w));

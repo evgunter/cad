@@ -18,19 +18,16 @@
 //! as narrow as one ulp
 //! (`work/sym/pcurve-certificate-checks-widen-past-the-band-over-a-parameter-box.md`).
 //!
-//! **Since check 4 meters the chart's frame** (the frame term,
-//! PCERT's PR 3812 fix pass), the three `l = 50, b = 1e-4` cells (a wall
-//! radius of `6.25e4` m) refuse at the extrude again at 1e-9, one at
-//! each offset, and five cells refuse there at 1e-12. Their wall
-//! cylinder's `u_ref` is the rim normalised at `Interval`, whose
-//! `u_ref·u_ref − 1` encloses a few ulps; times the radius that is
-//! about `6e-10` m, and the envelope's sum (`[0, 1.37e-9]`) no longer
-//! decides inside the band. The true defect of a rounded unit vector is
-//! `R·2⁻⁵³` (`7e-12` m here); the enclosure is what the interval scalar
-//! can certify of it, and since the envelope is the whole certified
-//! statement over a box the premise is metered rather than assumed
-//! (`work/pcert/pcurve-envelope-escalates-at-interval-on-a-wide-arc.md`,
-//! reopened).
+//! **The three `l = 50, b = 1e-4` cells** (a wall radius of `6.25e4` m)
+//! are the pinned census's three extrude refusals at 1e-9, one at each
+//! offset. Their wall cylinder's `u_ref` is the rim normalised at
+//! `Interval`; check 4 once charged that frame's distance from its
+//! Gram–Schmidt twin, levered by the radius, and the envelope escalated.
+//! No term charges it now: the chart's frame is read as the rotation it
+//! holds, at `Interval` the enclosure of it (`geom::Frame::map_scalar`).
+//! The cells certify, so the grid reads 54 certifying at 1e-9 where the
+//! census pins 51: the move this row pins red while STRUT's row stays open
+//! (`work/pcert/pcurve-envelope-escalates-at-interval-on-a-wide-arc.md`).
 //!
 //! At 1e-12 the `off = 600, l = 0.1, b = 1e-4` cell passes validation:
 //! the arc and its neighbour's crossing is their shared vertex, which

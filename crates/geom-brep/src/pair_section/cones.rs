@@ -237,6 +237,8 @@ pub const CONES_UNCLASSIFIED: &str = "two cones through one apex, or of one aper
 struct Carrier<T: Real> {
     apex: Point3<T>,
     axis: Vec3<T>,
+    /// The axis as the frame holds it, a witness.
+    axis_unit: geom_core::UnitVec3<T>,
     /// The cone's own seam, square to its axis by its frame.
     seam: Vec3<T>,
     sc: (T, T),
@@ -300,6 +302,7 @@ fn carrier<T: Decide>(
     Ok(Some(Carrier {
         apex,
         axis: frame.axis(),
+        axis_unit: frame.axis_unit(),
         seam: frame.u_ref(),
         sc,
     }))
@@ -658,8 +661,8 @@ impl<T: Decide> ConeRuledPose<T> {
             Form::cone(
                 geom::Line {
                     origin: c.apex,
-                    // The cone's frame axis, a witness already.
-                    dir: geom_core::UnitVec3::checked(c.axis),
+                    // The cone's frame axis, its witness.
+                    dir: c.axis_unit,
                 },
                 c.sc.1,
             )

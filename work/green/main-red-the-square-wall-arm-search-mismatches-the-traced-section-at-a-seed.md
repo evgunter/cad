@@ -101,3 +101,5 @@ HELDRECORDS' `heldrecords/bridge-touch-end` ran its merge base locally (default 
 Another seed red on main (2026-12-12, ONEROUND PR 9031's slow set, run 48920018932): `CAD_FUZZ_SEED=0x293b127ea9deabc7`, one mismatch, a strip crossing at a tube circle's top (R 0.2413, r 0.0944, tilt 0), `Tangent("section_torus_square_wall_fold_half")`. Replayed red on `origin/main` `f4e31c25f8` and on PR 9006's head with that seed.
 
 And `CAD_FUZZ_SEED=0xe4ca0d63dceee613` (2026-12-12, PR 9031's second slow set, run 48922818001): one mismatch, a strip crossing at a tube circle's top (R 27.88, r 6.071, tilt 0), `Tangent("section_torus_square_wall_fold_half")`. Replayed red on `origin/main` `f4e31c25f8`.
+
+Two more seeds, 2026-12-18 (ONEROUND, PR 9031 at `d54f9ad9a9`): `CAD_FUZZ_SEED=0x093f7c988ee751b3 CAD_FUZZ_EFFORT=1` (the hosted slow set, run 50363150550) gives 1 mismatch, and `CAD_FUZZ_SEED=0x6fc8b8c8b6deab1e CAD_FUZZ_EFFORT=1` (a local slow-job run) gives 2. Each replays red on clean main `71ff35a37c` with the same count.

@@ -2331,8 +2331,9 @@ pub enum PlaneConeSection<T: Real> {
     /// Apex on the plane, plane cutting inside the cone, and the real
     /// plane's section starting within the zero band of the apex on both
     /// nappes: two generator lines through the apex, each along a ruling
-    /// over the cone's squared frame, unit to rounding and never the zero
-    /// vector, so a reader needs no decision that it has a direction.
+    /// over the cone's stored frame read as its rotation, unit to rounding
+    /// and never the zero vector, so a reader needs no decision that it
+    /// has a direction.
     ApexLinePair {
         /// The generator at azimuth `φ + δ`.
         l1: Curve3<T>,
@@ -2420,9 +2421,11 @@ impl<T: Real> ApexFan<T> {
     /// [`PlaneConeSection::ApexTangentLine`]'s readers rely on it.
     fn ruling(&self, phi: T) -> UnitVec3<T> {
         let (s, c) = phi.sin_cos();
-        // Over the squared frame's `a`, `u` (Gram–Schmidt in interval
-        // arithmetic) and `v = a × u`, weighted by one angle's sine and
-        // cosine: an enclosure of a unit vector by that construction.
+        // Over the stored frame's `a`, `u` and `v = a × u`, read as the
+        // rotation they hold (each within the mint invariant of its
+        // column; at `Interval` the enclosure of it, `Frame::map_scalar`),
+        // weighted by one angle's sine and cosine: unit to rounding, and
+        // at `Interval` an enclosure of a unit vector.
         UnitVec3::checked(self.a * self.cos_a + (self.u * c + self.v * s) * self.sin_a)
     }
 }
@@ -2861,7 +2864,7 @@ pub fn plane_cone_section<T: Decide>(
                 PN_APEX_PAIR_REACH,
                 pair_bound(
                     reach,
-                    (apex, a, half_angle.get()),
+                    (apex, frame.axis_unit(), half_angle.get()),
                     (discr, steep, s),
                     (apex_gap, c),
                 ),
@@ -3078,7 +3081,10 @@ pub fn plane_cone_section<T: Decide>(
 ///    rounding, so a body shows it only on a knife edge built for it.
 /// 5. *The lines' own rounding*, which near tangency amplifies, read
 ///    with `u` per operation on unit vectors. The frame's axis is
-///    charged `u` and its seam a tilt `τ = 6u` off square to it.
+///    charged `u` and its stored seam a tilt `τ = 65u` off square to it:
+///    each stored axis stands within the mint invariant's 32 u of its
+///    rotation's (`geom_core::RigidMotion`), so with `e_w`, `e_u` those
+///    distances `w·u = R̂z·e_u + e_w·R̂x + e_w·e_u ≤ 64u + 1024u²`.
 ///    `ĉ` is `3u` off and `s` `4u` off, each a further `u` for the axis,
 ///    so `cos γ` is `4u·cot α/s + (5u/s + 6u)·|cos γ|` off; `acos` turns
 ///    that by `s/σ` (`sin γ = σ/s`) and adds `2u`. `φ`, the `atan2` of
@@ -3112,7 +3118,7 @@ pub fn plane_cone_section<T: Decide>(
 #[allow(clippy::many_single_char_names)] // the derivation's own symbols
 fn pair_bound<T: geom_core::spline::SpanLocate>(
     reach: &Reach<T>,
-    (apex, a, half_angle): (Point3<T>, Vec3<T>, T),
+    (apex, a, half_angle): (Point3<T>, UnitVec3<T>, T),
     (d, m, s): (T, T, T),
     (gap, c): (T, T),
 ) -> Margin<T> {
@@ -3127,8 +3133,8 @@ fn pair_bound<T: geom_core::spline::SpanLocate>(
     } = reach.generator_lever(
         geom::Line {
             origin: apex,
-            // The cone's frame axis, a witness already.
-            dir: UnitVec3::checked(a),
+            // The cone's frame axis, its witness.
+            dir: a,
         },
         half_angle,
     );
@@ -3149,8 +3155,8 @@ fn pair_bound<T: geom_core::spline::SpanLocate>(
     let floor = T::from_f64(f64::MIN_POSITIVE);
     let lean = T::from_f64(2.0) * s * size / (sin_a * rho.max(floor));
     let offset = T::from_f64(2.0) * size / (sigma_sq.sqrt() + (sigma_sq - lean).max(zero).sqrt());
-    // The seam's tilt `τ/u` (step 5).
-    let tau = T::from_f64(6.0);
+    // The stored seam's tilt `τ/u` off square to the stored axis (step 5).
+    let tau = T::from_f64(65.0);
     let turn = (T::from_f64(4.0) * cos_a + T::from_f64(5.0) * sin_a + T::from_f64(6.0) * s * sin_a)
         / sigma_sq.sqrt()
         + (T::from_f64(6.0) + tau) * sin_a / s

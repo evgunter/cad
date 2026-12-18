@@ -3632,8 +3632,7 @@ pub(super) fn projected_envelope<T: Decide>(
             chart: surface.kind(),
         });
     }
-    let twin = surface.clone();
-    let Some((o, e)) = chart_frame(&twin) else {
+    let Some((o, e)) = chart_frame(surface) else {
         unreachable!("an analytic chart has a frame")
     };
     let reach = |x: T| {
@@ -3661,12 +3660,19 @@ pub(super) fn projected_envelope<T: Decide>(
             let twin_net = framed_net(c, o, &e);
             let d = net_fidelity(net, &twin_net);
             let lane = lane.ok_or(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME })?;
-            let hull = lane.projected_hull(image, &twin_net, &twin, parts, &[])?;
+            let hull = lane.projected_hull(image, &twin_net, surface, parts, &[])?;
             for &k in &met {
                 hull_sector::<T>(&hull.pieces[k], k, &image.chart, band)?;
             }
-            let (incidence, rho_floor) =
-                net_incidence(&hull, (t0, t1), image.chart.locus(), &twin, d, band, false)?;
+            let (incidence, rho_floor) = net_incidence(
+                &hull,
+                (t0, t1),
+                image.chart.locus(),
+                surface,
+                d,
+                band,
+                false,
+            )?;
             (incidence, d, rho_floor)
         }
         (FramedCarrier::Conic { centre, a, b, .. }, Curve3::Circle(..) | Curve3::Ellipse(..)) => {
@@ -3674,9 +3680,9 @@ pub(super) fn projected_envelope<T: Decide>(
                 unreachable!("a conic has a harmonic form")
             };
             let (Some(Lane::Conic), Some(conic), Some(meters)) = (
-                lane_of(carrier, &twin),
+                lane_of(carrier, surface),
                 carrier.conic(),
-                Meters::of(&twin, image.chart.locus(), |x| x),
+                Meters::of(surface, image.chart.locus(), |x| x),
             ) else {
                 return Err(refuse(
                     "a conic's projected image is written for a sphere, cylinder, cone or torus",
@@ -3699,14 +3705,14 @@ pub(super) fn projected_envelope<T: Decide>(
                 conic,
                 geom::Line {
                     origin: o,
-                    // `e[2]`, the twin's frame axis, as the witness it is.
-                    dir: twin
+                    // `e[2]`, the chart's frame axis, as the witness it is.
+                    dir: surface
                         .frame()
                         .map_or_else(|| UnitVec3::squared(e[2]), |f| f.axis_unit()),
                 },
             ));
             let rho_floor = (rho_twin - d).max(T::zero());
-            let Some(f) = crate::implicit::conic_form_sup(&twin, conic) else {
+            let Some(f) = crate::implicit::conic_form_sup(surface, conic) else {
                 return Err(refuse("the conic's chart has no form along it"));
             };
             // The sphere's conversion reads `|ξ|`, which the axis floor
@@ -3733,7 +3739,7 @@ pub(super) fn projected_envelope<T: Decide>(
                 dir: along,
             }),
         ) => {
-            let Some(Lane::Line(chart)) = lane_of(carrier, &twin) else {
+            let Some(Lane::Line(chart)) = lane_of(carrier, surface) else {
                 return Err(refuse(
                     "a line's projected image is written for a cylinder or a cone",
                 ));
@@ -3755,7 +3761,7 @@ pub(super) fn projected_envelope<T: Decide>(
                 // its box.
                 LineChart::Cone { sin, cos } => {
                     let Some(meters @ Meters::Cone { .. }) =
-                        Meters::of(&twin, image.chart.locus(), |x| x)
+                        Meters::of(surface, image.chart.locus(), |x| x)
                     else {
                         return Err(refuse(
                             "the image's inverse is written for another chart kind",
@@ -3849,7 +3855,7 @@ pub(super) fn projected_envelope<T: Decide>(
         Ok(Sign::Negative) if matches!(surface, Surface::Sphere { .. }) => true,
         Ok(_) => {
             return Err(refuse(
-                "a reflected image on a curved chart is no deck map of it (only the sphere's twin is)",
+                "a reflected image on a curved chart is no deck map of it (only the sphere's surface is)",
             ));
         }
         Err(cause) => {
@@ -3888,7 +3894,7 @@ pub(super) fn projected_envelope<T: Decide>(
         EnvelopeTerm::FidelityV,
         v_arm.to_meters(v_off + (image.v_sign - sign).abs() * v_reach),
     );
-    match (image.chart, &twin) {
+    match (image.chart, surface) {
         (ProjectedChart::Cone { sin, cos, .. }, Surface::Cone { half_angle, .. }) => {
             let (s, c) = half_angle.sin_cos();
             // The slant direction's radial and axial components moved.

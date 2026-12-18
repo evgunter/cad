@@ -33,3 +33,15 @@ It stays sound. PR 7323's `Frame::rounding` measures the stored frame's defect a
 ## Shape
 
 A second orthogonalization pass in the squaring door ("twice is enough"): re-square `u` against `w` once more after the first normalize. Where the first pass is already square to rounding, the second keeps its bits. A row then states a near-axis reference (tilt −0.999999) and asserts the minted frame within that 16ε floor, with the second pass mutated away to red it.
+
+## 2026-12-18 — the soundness sentence above no longer holds (ONEROUND, PR 9031)
+
+`Frame::rounding` is deleted, and nothing charges a stored frame's
+distance from its rotation: a frame is read as that rotation. What holds
+the defect now is the mint invariant (`geom_core::RigidMotion`, "The
+mint invariant"): every mint stores axes within 32 u of their polar
+factor. PR 9006 squares the seam as `a × (u × a)` and pins every
+squaring mint against that bound at every width
+(`mint_rows::the_squaring_mints_store_a_rotation_at_every_width`), which
+the 400ε case above would fail. Whether that closes this row is for
+ONEHOME to judge on a re-measure of its table.

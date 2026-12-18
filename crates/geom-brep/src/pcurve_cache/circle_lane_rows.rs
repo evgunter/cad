@@ -1315,9 +1315,9 @@ fn ends_not_yet(e: &PcurveCertifyError) -> bool {
 ///   reaches the band, where it ends "not yet";
 /// - a crest circle on a near-horn torus (`r = R − 1e-5`, at an ε whose
 ///   band reads it a ring), whose fidelity
-///   reads the tube's core `1e-5` away: at `Interval` it certifies, its
-///   envelope over the residual (9.4e-10 at ε 1e-9), or its envelope lands
-///   in band, the lane's escalation (`GeneralLane`);
+///   reads the tube's core `1e-5` away: at `Interval` it certifies at ε
+///   1e-9, its envelope over the residual (9.4e-10), and at ε 1e-12 its
+///   envelope lands in band, the lane's escalation (`GeneralLane`);
 /// - a chord of a cylinder dipping `0.6·zero` inside the wall (a line
 ///   shown off its rulings, so the general lane), whose Bernstein bound
 ///   reads the dip twice over: its envelope refuses or lands in band at
@@ -1381,13 +1381,14 @@ fn a_lane_choices_envelope_refusal_ends_not_yet() {
             .unwrap_or_else(|e| panic!("the crest circle mints: {e:?}"));
         let sup = sampled_residual(&image, (0.0, TAU), &crest, &horn, 4096);
         let [_, at_interval] = minted_and_certified(&crest, (0.0, TAU), &horn);
-        match at_interval {
-            Ok(envelope) => assert!(
+        // At ε 1e-12 the envelope lands in band; at a wider ε it certifies.
+        match (at_interval, zero() <= 1e-12) {
+            (Ok(envelope), false) => assert!(
                 envelope >= sup && envelope < zero(),
                 "near-horn crest circle, Interval: the envelope {envelope:e} covers the \
                  residual {sup:e}"
             ),
-            Err(e) => assert!(
+            (Err(e), true) => assert!(
                 matches!(
                     e,
                     PcurveCertifyError::Escalated {
@@ -1395,7 +1396,11 @@ fn a_lane_choices_envelope_refusal_ends_not_yet() {
                         ..
                     }
                 ) && ends_not_yet(&e),
-                "near-horn crest circle, Interval: certifies, or ends not yet: {e:?}"
+                "near-horn crest circle, Interval: ends not yet: {e:?}"
+            ),
+            (got, tightest) => panic!(
+                "near-horn crest circle, Interval: certifies at a wider ε and ends not yet at \
+                 1e-12 (tightest {tightest}): {got:?}"
             ),
         }
     }

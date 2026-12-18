@@ -111,7 +111,7 @@ impl Harmonic {
                 let m = Interval::from_f64(geom::mid_param(a, b));
                 // At `Interval` each value encloses the jet of the curve
                 // the frame means, the polar factor of its stored axes
-                // (`Frame::rounding`); the first-order `error` beside it
+                // (`geom::Frame::map_scalar`); the first-order `error` beside it
                 // carries the stored axes' skew from it, which a frame
                 // does not mean, so it is read nowhere here.
                 let jets = coords.map(|c| c.jet_at(m));

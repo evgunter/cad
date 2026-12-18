@@ -450,6 +450,50 @@ mod tests {
     /// by a boxed angle, a composition, an inverse, the turn helpers and a
     /// reversal. Red where the polar read is replaced by the stated
     /// entries as points, which a frame rounded at `f64` is not.
+    /// **The second axis is `axis × u_ref`, never the stored `v`.** A
+    /// composed frame's stored `v` is its own rounded column; the frame
+    /// means the rotation, whose second column is the cross of the other
+    /// two, and every reader reads it so. Over a chain of compositions
+    /// each step's `v_ref` is that cross bit for bit, and at least one
+    /// step's stored `v` differs from it, so a `v_ref` read off the stored
+    /// `v` goes red here.
+    #[test]
+    fn the_second_axis_is_the_cross_of_the_axis_and_the_seam() {
+        let mut m = RigidMotion::<f64>::world();
+        let mut differs = 0;
+        for k in 0..64 {
+            let k = f64::from(k);
+            let axis = UnitVec3::new(
+                Vec3::new(1.0 + k.sin(), 0.3 * k - 2.0, (0.7 * k).cos()),
+                "v_ref_row_axis",
+                Band::linear(Tol::witness()).unwrap(),
+            )
+            .unwrap();
+            m = RigidMotion::rotation(axis, 0.37 * k + 0.11)
+                .unwrap()
+                .compose(m)
+                .unwrap();
+            let frame = Frame::of_motion(&m);
+            let cross = frame.axis().cross(frame.u_ref());
+            let v_ref = frame.v_ref();
+            assert!(
+                [v_ref.x, v_ref.y, v_ref.z]
+                    .iter()
+                    .zip([cross.x, cross.y, cross.z])
+                    .all(|(a, b)| a.to_bits() == b.to_bits()),
+                "step {k}: v_ref {v_ref:?} is axis × u_ref {cross:?}"
+            );
+            let stored = m.v().get();
+            if [stored.x, stored.y, stored.z] != [cross.x, cross.y, cross.z] {
+                differs += 1;
+            }
+        }
+        assert!(
+            differs > 0,
+            "some composed frame's stored v differs from axis × u_ref, so the row can tell them apart"
+        );
+    }
+
     #[test]
     fn every_enclosure_mint_encloses_the_rotation_it_stands_for() {
         use geom_core::{Interval, Real};

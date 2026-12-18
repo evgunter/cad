@@ -2992,8 +2992,9 @@ pub(crate) fn coverage(
     // from_computed: owed(constants-spelled-through-from-computed) — coverage: exact f64 rulings
     //   lifted to concrete Interval, a constant embed spelled as computed
     let lift = Interval::from_computed;
-    let p3 = |p: Point3<f64>| Point3::new(lift(p.x), lift(p.y), lift(p.z));
-    let v3 = |v: Vec3<f64>| Vec3::new(lift(v.x), lift(v.y), lift(v.z));
+    // A frame at `Interval` is the enclosure of the rotation it holds
+    // (`geom::Frame::map_scalar`), the one lift; its axes are read off that.
+    let frame_at = |frame: geom::Frame<f64>| frame.map_scalar(lift);
     let along = |k: Vec3<Interval>| V3::along(k, Iv::point(Interval::one()));
     // The rulings over a cell, `p + t·a`: a cylinder's round its wall
     // along its axis, from its own frame; a cone's from its apex along its
@@ -3004,13 +3005,8 @@ pub(crate) fn coverage(
             frame: carrier_frame,
             radius: rho,
         } => {
-            let (u, v) = (carrier_frame.u_ref(), carrier_frame.v_ref());
-            let (o, a, u, v) = (
-                p3(carrier_frame.origin()),
-                v3(carrier_frame.axis()),
-                v3(u),
-                v3(v),
-            );
+            let frame = frame_at(carrier_frame);
+            let (o, a, u, v) = (frame.origin(), frame.axis(), frame.u_ref(), frame.v_ref());
             let rho = lift(rho.get());
             Box::new(move |cell| {
                 let p = V3::at(o)
@@ -3020,8 +3016,8 @@ pub(crate) fn coverage(
             })
         }
         geom::Surface::Cone { frame, half_angle } => {
-            let (axis, n, m) = (frame.axis(), frame.u_ref(), frame.v_ref());
-            let (apex, axis, n, m) = (p3(frame.origin()), v3(axis), v3(n), v3(m));
+            let frame = frame_at(frame);
+            let (apex, axis, n, m) = (frame.origin(), frame.axis(), frame.u_ref(), frame.v_ref());
             let (s, c) = lift(half_angle.get()).sin_cos();
             Box::new(move |cell| {
                 let a = along(axis * c)
@@ -3038,7 +3034,8 @@ pub(crate) fn coverage(
         geom::Surface::Cylinder {
             frame, radius: r, ..
         } => {
-            let (q, b, r) = (p3(frame.origin()), v3(frame.axis()), lift(r.get()));
+            let frame = frame_at(frame);
+            let (q, b, r) = (frame.origin(), frame.axis(), lift(r.get()));
             Box::new(move |p, a| {
                 let (wb, ab) = (p.less(q).cross(b), a.cross(b));
                 let qc = wb.dot(wb).shift(Interval::zero() - r.powi(2));
@@ -3050,7 +3047,7 @@ pub(crate) fn coverage(
             radius: big_r,
             ..
         } => {
-            let (c, big_r) = (p3(frame.origin()), lift(big_r.get()));
+            let (c, big_r) = (frame_at(frame).origin(), lift(big_r.get()));
             Box::new(move |p, a| {
                 let w = p.less(c);
                 let qc = w.dot(w).shift(Interval::zero() - big_r.powi(2));
@@ -3059,7 +3056,8 @@ pub(crate) fn coverage(
         }
         // `q = (d·w)² − cos²α|w|²`.
         geom::Surface::Cone { frame, half_angle } => {
-            let (k, d) = (p3(frame.origin()), v3(frame.axis()));
+            let frame = frame_at(frame);
+            let (k, d) = (frame.origin(), frame.axis());
             let c2 = lift(half_angle.get()).cos().powi(2);
             Box::new(move |p, a| {
                 let w = p.less(k);

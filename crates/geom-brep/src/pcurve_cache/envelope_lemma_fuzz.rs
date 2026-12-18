@@ -451,7 +451,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
 /// respect at a time or all three (the axis lengthened, `u_ref`
 /// lengthened, `u_ref` tilted toward the axis), squared again: a chart
 /// turned by about `delta`, a genuine miss the incidence terms meter.
-fn frame_moved(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface<f64> {
+fn chart_turned(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface<f64> {
     let which = s.below(4);
     let off = |s: &mut fuzz::Rng, axis: Vec3<f64>, u_ref: Vec3<f64>| {
         let mut nudge = |field: usize| {
@@ -908,7 +908,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     let mode = s.below(5);
     let delta = magnitude(s);
     let surface = if mode == 4 {
-        frame_moved(s, &chart, delta)
+        chart_turned(s, &chart, delta)
     } else {
         chart
     };
@@ -1023,8 +1023,8 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     // tolerance and no term can see it; at the door check 2 refuses such
     // a circle's span before check 4
     // (`work/pcert/a-lifted-copy-of-a-circle-whose-turn-is-within-the-band-certifies.md`).
-    // The arm is the term's own: `fidelity`'s, over the orthonormalised
-    // chart, at the nearer of the two images' slant reaches (on a cone
+    // The arm is the term's own: `fidelity`'s, over the stored chart, at
+    // the nearer of the two images' slant reaches (on a cone
     // the nearer slant levers the azimuth).
     let reach_of = |image: &Pcurve<f64>| {
         let (u, v) = channels_of(image);
@@ -2261,7 +2261,7 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
             exact.clone()
         };
         let surface = if mode == 2 {
-            frame_moved(&mut s, &chart, delta)
+            chart_turned(&mut s, &chart, delta)
         } else {
             chart
         };

@@ -3641,8 +3641,10 @@ pub enum EnvelopeStatement {
     /// polar factor of its stored axes, and check 4 applies the lemma, and
     /// derives `P_d`, on the stored chart. At `f64` the stored axes are
     /// read as that rotation, as every reader reads them (they are within
-    /// a few units of roundoff of it by their mint, `geom_core`'s mint
-    /// invariant, which nothing charges). At an enclosure scalar the frame
+    /// 32 units of roundoff of it by their mint, `geom_core`'s mint
+    /// invariant, which nothing charges; what that leaves out of an `f64`
+    /// envelope is stated at `periodic_envelope_shown`). At an enclosure
+    /// scalar the frame
     /// is the enclosure of the rotation ([`geom::Frame::map_scalar`]), so
     /// each arm and meter, evaluated over it, encloses its value on the
     /// rotation's chart.
@@ -4892,8 +4894,8 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
 /// metres per part) keyed by exactly what it reads.
 ///
 /// **What the key holds, and why that is all.** The round reads the
-/// carrier, the operand surface (its orthonormal twin, the frame and the
-/// chart are derived from it, the chart also from the carrier's middle
+/// carrier, the operand surface (the frame and the chart are derived
+/// from it, the chart also from the carrier's middle
 /// over the window and from the band), the window, the band and the
 /// cuts, and nothing else: no decision is taken in a round (the
 /// composite is certification arithmetic; the chart's decisions are
@@ -8290,6 +8292,19 @@ fn periodic_envelope<T: Decide>(
 /// image's fidelity to the image it derives. An incidence read the
 /// certification already took on the stored chart (`shown`) is
 /// carried to the re-derivation rather than read again.
+///
+/// **What the terms leave out at `f64`.** They read the chart's and the
+/// carrier's stored axes as the rotations they hold, so an `f64`
+/// envelope can stand under the carrier's true distance from the
+/// surface by each frame's distance from its rotation times the lever it
+/// acts over: at most the mint invariant's 32 u
+/// (`geom_core::RigidMotion`'s "The mint invariant") times the point's
+/// offset from the frame's origin, about `3.5e-12` m at the session
+/// box's edge. It is rounding of the stored numbers, which the admission
+/// floor ([`geom_core::tolerance::ADMISSION_FLOOR`], the one statement
+/// about `f64` rounding) has to cover; no term charges it. At `Interval`
+/// each frame is the enclosure of its rotation, and the envelope is not
+/// under (`pcurve_frame_premise_rows`).
 #[allow(clippy::too_many_arguments)]
 fn periodic_envelope_shown<T: Decide>(
     stored: (Channel<T>, Channel<T>),
@@ -11977,8 +11992,8 @@ impl<T: Decide> Placement<T> {
     }
 
     /// This placement carrying the carrier's incidence read already
-    /// taken on the chart, so a re-derivation (check 4's, on the chart's
-    /// orthonormalised twin) takes the class arms behind that read rather
+    /// taken on the chart, so a re-derivation (check 4's, on the stored
+    /// chart) takes the class arms behind that read rather
     /// than reading the carrier a second time.
     fn shown(self, read: incidence::Incident) -> Self {
         Self {
