@@ -818,3 +818,93 @@ fn r1m_6_no_touch_check() {
 fn r1m_9_the_arcs_other_ray_as_the_germ() {
     r1_mutant(9);
 }
+
+/// D2: K's apex on the torus where its tangent plane cuts K in two rulings.
+#[test]
+fn r2p_d_torus_node() {
+    use profile::{Profile, SketchPlane, test_support::bulge_loop};
+    let tol = Tol::witness();
+    let lp = bulge_loop(vec![
+        (Point2::new(2.0, -1.0), 1.0),
+        (Point2::new(2.0, 1.0), 1.0),
+    ]);
+    let vp = Profile::new(SketchPlane::xy(), vec![lp])
+        .validate(tol)
+        .unwrap();
+    let torus: AtRestBody<f64> = revolve(&vp, axis_y(), Revolution::Full, tol).unwrap().body;
+    let (psi, theta) = (0.3_f64, 0.5_f64);
+    let p = Point3::new(
+        (2.0 + psi.cos()) * theta.cos(),
+        psi.sin(),
+        (2.0 + psi.cos()) * theta.sin(),
+    );
+    let pose = Affine3::translation(p - r1_apex())
+        * Affine3::rotation_about_axis(r1_apex(), Vec3::new(1.0, 0.4, -0.7).normalize(), -0.2);
+    let k = cone(pose, tol);
+    let mut out = Vec::new();
+    r1_runs("D2 torus node", &k, &torus, &R1_ALL, tol, &mut out);
+    panic!("PROBE-REPORT\n{}", out.join("\n"));
+}
+
+/// H2: the apex on the ball's meridian in y = 0 (either side), K spun about its axis.
+#[test]
+fn r2p_h_ball_meridian() {
+    let tol = Tol::witness();
+    let spin = Affine3::rotation_about_axis(r1_apex(), Vec3::unit_y(), 0.7);
+    let k = cone(spin, tol);
+    let mut out = Vec::new();
+    let (c, s) = (0.3_f64.cos(), 0.3_f64.sin());
+    for (what, n) in [
+        ("H2 apex at the ball's +x meridian", Vec3::new(-c, 0.0, -s)),
+        ("H2 apex at the ball's -x meridian", Vec3::new(c, 0.0, s)),
+    ] {
+        r1_runs(
+            what,
+            &k,
+            &r1_ball(0.4, r1_apex(), n, tol),
+            &R1_ALL,
+            tol,
+            &mut out,
+        );
+    }
+    panic!("PROBE-REPORT\n{}", out.join("\n"));
+}
+
+/// E2: a rod along z whose wall runs through the apex of K moved off every axis.
+#[test]
+fn r2p_e_rod_skew() {
+    let tol = Tol::witness();
+    let moved = Affine3::translation(Vec3::new(0.3, -0.2, 0.5))
+        * Affine3::rotation_about_axis(r1_apex(), Vec3::new(1.0, 0.4, -0.7).normalize(), 0.9);
+    let k = cone(moved, tol);
+    let at = moved.transform_point(r1_apex());
+    let (phi, rho) = (-0.5_f64, 0.4);
+    let rod = finished(
+        "the rod",
+        crate::common::cavity::rod(
+            Point2::new(at.x + rho * phi.cos(), at.y + rho * phi.sin()),
+            rho,
+            -1.5,
+            2.5,
+        ),
+        tol,
+    );
+    let mut out = Vec::new();
+    out.push(format!("R1| E2 apex at {at:?}"));
+    r1_runs("E2 rod skew", &k, &rod, &R1_ALL, tol, &mut out);
+    panic!("PROBE-REPORT\n{}", out.join("\n"));
+}
+
+/// C2: two cones, each apex on the other's side (they share a ruling's line).
+#[test]
+fn r2p_c_mutual_apexes() {
+    let tol = Tol::witness();
+    let k = cone(Affine3::identity(), tol);
+    let s5 = 5.0_f64.sqrt();
+    let u = Vec3::new(2.0 / s5, 1.0 / s5, 1.0).normalize();
+    let half = Affine3::rotation_about_axis(Point3::new(0.25, 1.5, 0.0), u, PI);
+    let k2 = cone(half, tol);
+    let mut out = Vec::new();
+    r1_runs("C2 mutual apexes", &k, &k2, &R1_ALL, tol, &mut out);
+    panic!("PROBE-REPORT\n{}", out.join("\n"));
+}
