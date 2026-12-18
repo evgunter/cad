@@ -1095,7 +1095,6 @@ const INDIRECT: &[(&str, &str)] = &[
         "boolean/factored_crossing.rs: plane_reads: Vec::new()",
         SAME_NAMED_STRADDLE,
     ),
-    ("boolean/join.rs: plane_torus_frame: sa", NOT_A_NAME),
     (
         "boolean/ops/interior_cuts.rs: closing_meridians: name",
         CLOSURE_FORWARDS,
@@ -1105,7 +1104,7 @@ const INDIRECT: &[(&str, &str)] = &[
         CLOSURE_FORWARDS,
     ),
     (
-        "boolean/torus_frame_rows.rs: the_frame_takes_the_section_tables_answer_through_the_production_path: &sp",
+        "boolean/plane_torus_carried_rows.rs: the_table_holds_every_pose_through_the_production_path: &sp",
         NOT_A_NAME,
     ),
     ("cell_region.rs: clear_of_arc_as: ARC_ROWS", ROW_FIELD),

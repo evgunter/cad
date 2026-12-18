@@ -609,6 +609,13 @@ impl ExtentBall<f64> {
     }
 }
 
+/// **How far two faces both run off a shared locus, as a lever**
+/// ([`crate::shared_run()`]): the run read from above off the faces' covers
+/// or meridian windows, a consumed extent of the pair.
+pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
+    Lever::of_consumed_extent(run)
+}
+
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
 /// `pivot`**: its cover's far distance ([`Cover::distance_range`]),
 /// poison where the carrier has no cover over the span.

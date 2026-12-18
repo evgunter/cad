@@ -449,7 +449,7 @@ embedding. The proof covers M by the sweep's cells and calls two cells
 every touching pair, f is injective on their union, and (2) every
 non-touching pair has images at strictly positive distance. (2) is
 the interval distance test, except between two faces that share an
-edge: there distance only clears, and a pair of their cells it does
+edge or a vertex: there distance only clears, and a pair of their cells it does
 not clear is read by a certificate of (1), which puts their images
 apart off the cells the faces share. (1) is a local certificate:
 - a strongly monotone projection within one face;
@@ -459,8 +459,8 @@ apart off the cells the faces share. (1) is a local certificate:
 
 A face on an analytic carrier is injective by its kind; a torus needs
 R > r decided first. A pair is a violation, with a witness, in two
-ways: a non-touching pair at distance 0 whose faces share no edge (a
-*coincidence*: two points decided within ε), or a pair shown to cross
+ways: a non-touching pair at distance 0 whose faces share no edge or
+vertex (a *coincidence*: two points decided within ε), or a pair shown to cross
 by a change of side (a *side change*: a path in one cell from one side of
 the other face's carrier to the other, each side decided past the
 band, the path inside its face and every point where it can meet
