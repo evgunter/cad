@@ -15,8 +15,8 @@ red row this leaves.
 ## Measured
 
 `sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row`
-(`crates/sweep/tests/the_football_revolves.rs`, the panic in
-`thin_lemon`'s `revolve(..).unwrap_or_else`), on main `5e043ae29` by
+(`crates/sweep/tests/the_football_revolves.rs:1039`; the panic is in
+`thin_lemon`'s `revolve(..).unwrap_or_else`, `:857`, `thin_lemon` at `:848`), on main `5e043ae29` by
 hosted `probe.yml` at ε 1e-12 (run 49999283007):
 
 ```
@@ -32,7 +32,8 @@ The message is byte-identical to the one first seen on 2026-12-14.
 first-parent history, green at `0e0cb6989` and red at `7536705cc`
 (GREEN's row `main-red-a-thin-lemons-lune-refuses-at-1e-12-after-poly-torus`).
 PR 9167 touched `crates/geom-brep/src/carrier_net.rs`, an input to limb
-2's bound. PR 9253 (ENCL, `ssi/enclose.rs`) touched limb 2's inputs in
+2's bound (the limb is `HullSup`, named at
+`crates/geom-brep/src/ssi/certify.rs:409`). PR 9253 (ENCL, `ssi/enclose.rs`) touched limb 2's inputs in
 the same window but merged after 9167, and its own head, without 9167,
 passes.
 
