@@ -390,11 +390,6 @@ fn unmirrored_or_tight(pose: &str) -> bool {
     pose != "mirrored across a generic plane" || tight()
 }
 
-/// The mirrored pose, at every ε.
-fn mirrored_pose(pose: &str) -> bool {
-    pose == "mirrored across a generic plane"
-}
-
 /// The mirrored pose, at 1e-12 alone.
 fn mirrored_and_tight(pose: &str) -> bool {
     pose == "mirrored across a generic plane" && tight()
@@ -454,17 +449,24 @@ fn the_bar_on_the_meridian_plane_at_f64() {
 }
 
 /// [`the_bar_on_the_meridian_plane_at_f64`], at `Interval`: every op is
-/// embedded in the five poses but the mirrored `T ∪ P` and `T − P`,
-/// which refuse on a plane and a torus across the meridian they share
-/// ([`at_interval`]) at every ε. At 1e-12 the refusal is at the torus
-/// cell beside the notch's reflex corner on the meridian `u = 2π`,
-/// where the torus's carrier reads the plane's curve within `±6.2e-12`,
-/// past the band
+/// embedded in the five poses but, at 1e-12, the mirrored `T ∪ P` and
+/// `T − P`, which refuse on a plane and a torus across the meridian they
+/// share ([`at_interval`]). The refusal is at the torus cell beside the
+/// notch's reflex corner on the meridian `u = 2π`, where the torus's
+/// carrier reads the plane's curve within `±6.2e-12`, past the band
 /// (`work/embed/the-torus-carriers-value-on-a-planes-shared-curve-is-enclosed-past-the-band-at-1e-12.md`).
-/// At the default ε and at 1e-6 it is a regression, which main embeds:
-/// the torus face's chart window at the meridian's vertex on its top
-/// seam reaches past the meridian, so no torus cell there is presented
-/// and the pair splits to the depth floor
+///
+/// At the default ε and at 1e-6 the mirrored two are embedded with the
+/// meridian `u = π` enclosed a few ulps wide: the walk cuts the band's
+/// window at the reflex corner's line, on that enclosure's far bound
+/// (`topo::clearance`'s `corner_cut`), and the off-face half beside the
+/// convex vertex where the meridian meets the band's parallel `v = π/2`
+/// holds the parallel's edge stored starting a rounding inside it. Read
+/// from the meridian's bound, where it leaves their shared vertex, that
+/// edge reaches none of the cell, which holds none of the face
+/// (`topo::injective`'s `reaching_ranges`). Red if the edge is read
+/// from its own end: no cell there presents, and the pair splits to the
+/// depth floor
 /// (`work/sectcone/the-bar-mirrored-on-the-donuts-meridian-plane-refuses-its-departure-at-every-eps.md`).
 ///
 /// The cell that refused before is the torus cell at the convex vertex
@@ -482,7 +484,7 @@ fn the_bar_on_the_meridian_plane_at_interval() {
         "the bar",
         "Interval",
         bar_ops::<Interval>(),
-        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS, mirrored_pose),
+        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS, mirrored_and_tight),
     );
 }
 
