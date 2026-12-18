@@ -1,0 +1,94 @@
+N1-turned-unsigned-sweep eps 1e-9: 0 red
+N1-turned-unsigned-sweep eps 1e-12: 0 red
+N2-zero-fit-on-the-incoming-side-keeps-the-crossing-centre eps 1e-9: 0 red
+N2-zero-fit-on-the-incoming-side-keeps-the-crossing-centre eps 1e-12: 0 red
+N3-a-centre-past-the-corner-still-decides eps 1e-9: 41 red
+      profile::all arc_fillet::bracket_with_an_arc_leg_validates_and_declares
+      profile::all blend7_review_probes::p3_unbracketed_other_crossing_build_decoded
+      profile::all fillet_centre::a_candidate_past_the_corner_does_not_decide_the_fillet
+      profile::all fillet_centre::a_design_reads_the_same_verdict_moved_and_rotated
+      profile::all fillet_centre::a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep
+      profile::all fillet_centre::a_nested_run_shorter_than_its_window_ends_the_fillet_at_the_anchor
+      profile::all fillet_centre::a_zero_fit_lands_on_the_incoming_anchor_too
+      profile::all fillet_overrun_nearest_fit::grid_a_census_of_the_reports_that_changed
+      profile::all fillet_radius_at_anchor::authoring_3608_names_the_radius_that_ends_at_its_anchor
+      profile::all fillet_radius_at_anchor::grid_a_bounds_are_the_anchor_fit_boundary
+      profile::all fillet_recourse_followability::the_turn_in_band_recourse_names_both_of_its_situations
+      profile::all fillet_refusal_envelope::both_refusing_crossings_are_reported_each_with_its_own_reason
+      profile::all fillet_refusal_envelope::every_corner_reason_arm_is_reachable_from_an_authored_profile
+      profile::all fillet_refusal_envelope::the_envelope_replays_and_its_order_follows_the_anchors
+      profile::all fillet_run_fit::an_arc_extension_run_below_the_band_is_a_zero_fit
+      profile::all fillet_stored_tangency::a_fillet_the_stored_form_carries_builds_and_validates
+      profile::all fillet_stored_tangency::the_corpus_stored_loops_dump_to_the_bit
+      profile::all onarc_probe::mismatched_radius_continuation
+      profile::all onarc_probe::sharp_after_arc_arrival
+      profile::all path_program::the_fused_family_records_and_replays_bit_identically
+      profile::all path_program::the_mid_chain_radius_row_records_and_replays
+      profile::all path_property::fused_point_incomings_author_their_anchor_on_path
+      profile::all path_property::radius_and_via_arrivals_complete_via_their_binders
+      profile::all review_fillet_attr_r2_probes::c1_a_window_discarded_crossing_that_really_refused_is_dropped
+      profile::all review_fillet_attr_r2_probes::c2_the_order_rule_holds_over_the_whole_grid
+N3-a-centre-past-the-corner-still-decides eps 1e-12: 40 red
+      profile::all arc_fillet::bracket_with_an_arc_leg_validates_and_declares
+      profile::all blend7_review_probes::p2c_line_arc_enclosing_refuses_typed
+      profile::all blend7_review_probes::p3_unbracketed_other_crossing_build_decoded
+      profile::all fillet_centre::a_design_reads_the_same_verdict_moved_and_rotated
+      profile::all fillet_centre::a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep
+      profile::all fillet_centre::a_nested_run_shorter_than_its_window_ends_the_fillet_at_the_anchor
+      profile::all fillet_centre::a_zero_fit_lands_on_the_incoming_anchor_too
+      profile::all fillet_overrun_nearest_fit::grid_a_census_of_the_reports_that_changed
+      profile::all fillet_radius_at_anchor::authoring_3608_names_the_radius_that_ends_at_its_anchor
+      profile::all fillet_radius_at_anchor::grid_a_bounds_are_the_anchor_fit_boundary
+      profile::all fillet_refusal_envelope::both_refusing_crossings_are_reported_each_with_its_own_reason
+      profile::all fillet_refusal_envelope::every_corner_reason_arm_is_reachable_from_an_authored_profile
+      profile::all fillet_refusal_envelope::the_envelope_replays_and_its_order_follows_the_anchors
+      profile::all fillet_run_fit::an_arc_extension_run_below_the_band_is_a_zero_fit
+      profile::all fillet_stored_tangency::a_fillet_the_stored_form_carries_builds_and_validates
+      profile::all fillet_stored_tangency::no_door_output_is_refused_for_its_constructed_tangency
+      profile::all fillet_stored_tangency::the_corpus_stored_loops_dump_to_the_bit
+      profile::all onarc_probe::mismatched_radius_continuation
+      profile::all onarc_probe::sharp_after_arc_arrival
+      profile::all path_program::the_fused_family_records_and_replays_bit_identically
+      profile::all path_program::the_mid_chain_radius_row_records_and_replays
+      profile::all path_property::fused_point_incomings_author_their_anchor_on_path
+      profile::all path_property::radius_and_via_arrivals_complete_via_their_binders
+      profile::all review_fillet_attr_r2_probes::c1_a_window_discarded_crossing_that_really_refused_is_dropped
+      profile::all review_fillet_attr_r2_probes::c2_the_order_rule_holds_over_the_whole_grid
+N4-straight-leg-ignores-its-authored-ray eps 1e-9: 1 red
+      profile::all fillet_run_fit::a_run_just_past_the_band_builds_and_then_escalates_a_span
+N4-straight-leg-ignores-its-authored-ray eps 1e-12: 1 red
+      profile::all fillet_centre::a_short_straight_leg_reads_the_same_fit_in_any_frame
+N5-quarter-turn-pick-inverted eps 1e-9: 8 red
+      profile::all fillet_centre::a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep
+      profile::all fillet_overrun_nearest_fit::a_single_candidate_carries_both_legs_on_the_line_arc_channel
+      profile::all fillet_overrun_nearest_fit::the_verdict_sequence_is_unchanged_by_the_pick
+      profile::all fillet_radius_at_anchor::grid_a_bounds_are_the_anchor_fit_boundary
+      profile::all fillet_radius_at_anchor::line_arc_bounds_are_the_anchor_fit_boundary
+      profile::all review_fillet_overrun_nearest_fit_r2_probes::line_arc_grid_side_census_under_the_leg_rule
+      profile::all review_s2::drawn_decided_tangencies_meet_the_oracle_at_both_scalars
+      profile::all review_s2::near_half_turn_and_extreme_sweep_fillets_meet_the_oracle_at_both_scalars
+N5-quarter-turn-pick-inverted eps 1e-12: 9 red
+      profile::all fillet_centre::a_fillet_that_turns_a_little_reads_one_verdict_in_every_frame
+      profile::all fillet_centre::a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep
+      profile::all fillet_overrun_nearest_fit::a_single_candidate_carries_both_legs_on_the_line_arc_channel
+      profile::all fillet_overrun_nearest_fit::the_verdict_sequence_is_unchanged_by_the_pick
+      profile::all fillet_radius_at_anchor::grid_a_bounds_are_the_anchor_fit_boundary
+      profile::all fillet_radius_at_anchor::line_arc_bounds_are_the_anchor_fit_boundary
+      profile::all review_fillet_overrun_nearest_fit_r2_probes::line_arc_grid_side_census_under_the_leg_rule
+      profile::all review_s2::drawn_decided_tangencies_meet_the_oracle_at_both_scalars
+      profile::all review_s2::near_half_turn_and_extreme_sweep_fillets_meet_the_oracle_at_both_scalars
+N6-clearance-read-only-to-half-the-crossings-distance eps 1e-9: 0 red
+N6-clearance-read-only-to-half-the-crossings-distance eps 1e-12: 0 red
+N7-half-turn-margin-one-arm eps 1e-9: 2 red
+      profile::all fillet_centre::a_fillet_that_turns_nearly_a_half_turn_refuses_on_both_doors
+      profile::all fillet_centre::the_half_turn_refusals_largest_radius_builds
+N7-half-turn-margin-one-arm eps 1e-12: 8 red
+      profile::all fillet_centre::a_fillet_that_turns_nearly_a_half_turn_refuses_on_both_doors
+      profile::all fillet_overrun_nearest_fit::grid_a_census_of_the_reports_that_changed
+      profile::all fillet_radius_at_anchor::grid_a_bounds_are_the_anchor_fit_boundary
+      profile::all fillet_radius_at_anchor::line_arc_bounds_are_the_anchor_fit_boundary
+      profile::all review_fillet_attr_r2_probes::p1_grid_a_re_taken_at_the_head
+      profile::all review_fillet_overrun_nearest_fit_r1_probes::every_anchor_fit_report_names_a_leg_whose_setback_outruns_its_extent
+      profile::all review_fillet_overrun_nearest_fit_r1_probes::the_grid_a_recourse_census_says_which_way_the_reported_deficit_errs
+      profile::all review_fillet_overrun_nearest_fit_r2_probes::the_recourse_census_on_grid_a
+ALL DONE

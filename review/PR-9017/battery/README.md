@@ -21,3 +21,16 @@ The scripts name `/home/user/review-scratch` and two target
 directories; change the paths at their heads. A stem's files are
 `<stem>.bodies`, `<stem>.jsonl` (design and oracle), `<stem>.head`,
 `<stem>.base`.
+
+## Added for `../delta-report.md`
+
+- `run3.sh <stem> <eps>`: a stem's bodies through three trees (head,
+  the no-state, main's base) into `<stem>.y`, `.n`, `.b`.
+- `batM.py`: legs ending near the offset curves' other crossing.
+  `batS.py`: sweeps from 3e-5 rad to nearly a half turn, six frames.
+- `anaD.py <eps> <stem> y|n`: base against a state, with the designed
+  candidate's pointwise fit computed exactly. `allc2.py`: the exact
+  replica of the head's per-candidate pass for an arc × arc pair.
+  `anaS.py`, `arcdev.py`: fit verdicts against the exact margin;
+  emitted arcs against the asked loop.
+- `mutants2.py`, `mutants2.log`: the seven mutants planted on the head.
