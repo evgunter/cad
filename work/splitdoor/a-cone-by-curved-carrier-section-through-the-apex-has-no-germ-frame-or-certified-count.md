@@ -8,7 +8,7 @@ priority: P1
 cost: H
 design: true
 parent: a-cone-with-its-apex-against-its-copy-refuses-normal-at-cone-apex
-blocked_on: [the-join-reads-no-cone-apex-node-that-the-carry-marches]
+blocked_on: [a-fitted-section-arc-ending-at-a-cones-apex-has-no-image-on-the-cone-chart]
 ---
 
 
@@ -84,3 +84,11 @@ Retiring `apex_section_ruling` touches both of its callers, the pierce and the s
 
 ## Re-parked (2026-12-17, SECTCONE)
 PR 9527 closed `the-r3-march-ends-no-branch-at-a-cone-node`: the carry now marches and certifies a cone pair's arcs at its apex node (within `a-narrow-oblique-cone-against-a-wall-exhausts-its-node-grades-at-the-widest-band`). The join still never reaches the node: its node pass reads cylinder walls only, and a ball through a cone body's apex refuses first at the seam meridian's curved pierce. That is now `the-join-reads-no-cone-apex-node-that-the-carry-marches` (P1, SECTCONE), which gates this row.
+
+## Re-parked (2026-12-17, SECTCONE, PR 9560)
+`the-join-reads-no-cone-apex-node-that-the-carry-marches` closed with PR 9560, which builds the first of this row's four follow-ons. Where a cone's apex lies on an analytic curved face and the pair's carried section lists it as a node, the pierce mints each apex germ from the node's arc end, along its ray (`topo` `boolean/node.rs` `apex_arc`). The join and the zip read that arc's two ends at the node. The other three are not built:
+- `vtxfac`'s curved-apex gate narrows, not retires. It still refuses a spline pierced face and an apex the section lists as a touch (`node::apex_node`).
+- `apex_section_ruling` still reads the tangent-plane ruling, which now only picks the node's ray.
+- The split's caller (`splitting/insert.rs`) is untouched, so the apex incidence has no one home yet.
+
+The cone × ball and rod poses pinned through the apex now stop at the finish, on the cone chart's image of the arc's fitted carrier at the apex (no general lane for the azimuth, or its sector check in band). Other poses stop earlier: a rod through the moved cone escalates the section's ruling read before the pierce, and near-critical tilts refuse in the section. That image is the trigger this row now waits on: until it is built, no pose through a curved apex builds, so a witness row for the remaining follow-ons cannot read a body.

@@ -780,6 +780,10 @@ BOUND_AS = {
     "ClearanceRefusal": "Verdict.refusal",
     "Witness": "Verdict.pair",
     "GeometryWitness": "ClearancePair",
+    # What decided it is a pair on `Verdict.pair`, or a point of one
+    # seat in the other's material on `Verdict.buried`.
+    "Evidence": "Verdict.buried",
+    "BuriedWitness": "Verdict.buried",
     # A crossing told by a change of side reads on `Verdict.side_change`.
     "SideChangeWitness": "Verdict.side_change",
     "DocumentId": "Doc.id",

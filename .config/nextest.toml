@@ -995,6 +995,19 @@ failure-output = "immediate-final"
 #   44 s    geom-brep::all cone_pair_section::a_narrow_cones_node_is_carried_by_climbing_its_grades (PR 9527's second fix pass, same reading: three narrow cones on oblique axes, each graded finer into the apex's cube until its tube is read)
 #   17 s    geom-brep::all cone_pair_section::a_narrow_oblique_cone_against_a_wall_exhausts_its_grades_at_the_widest_band (same reading: one narrow oblique cone against a wall, carried at the default ε after climbing)
 #   47 s    geom-brep::all cone_pair_section::a_partner_near_the_critical_tilt_on_an_oblique_axis_is_covered (same reading: two spheres near the critical tilt on an oblique axis, each marched to the apex under the debug coverage)
+#   36 s    geom-brep::all cone_pair_section::a_crossing_tangencys_arcs_are_carried_to_it (sectcone/crossing-tangency, this box, alone, debug, default ε: the graze, two crossings, in both orders, each marched to the crossings' cubes)
+#   32 s    geom-brep::all cone_pair_section::a_crossings_lobes_are_carried_to_it (same reading: one crossing's two lobes, both orders)
+#   40 s    geom-brep::all cone_pair_section::a_moved_crossing_is_carried_to_it (same reading: the lobes off the cone's frame, both orders)
+#   66 s    geom-brep::all cone_pair_section::a_crossing_near_the_generator_is_carried_to_it (same reading: a rod at 60° to x, both orders)
+#   42 s    geom-brep::all cone_pair_section::a_cone_pairs_crossing_is_carried_to_it (same reading: a narrow cone's crossing, both orders)
+#  143 s    sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_a_cones_side_refuses_its_node_unbuilt_in_every_order (same reading: six booleans of a cone body and a rod crossing-tangent to its side, each refused at the chord join; PR 9559's fix pass refuses each NodeUnbuilt at the node pass instead, 29.8 s in the gate's slow set at the default ε, run 50225655221)
+# Three rows of PR 9559's fix pass, rigid motions of the crossing poses, each
+# carried or refused in both orders (the gate's slow set at the default ε,
+# run 50225655221; at 1e-12 each runs its first motion alone, the whole rows
+# having read 2 257, 938 and 2 778 s on probe 50225216657):
+#  121.5 s  geom-brep::all cone_pair_section::moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node (four motions of the graze and the lobes)
+#    5.6 s  geom-brep::all cone_pair_section::a_turned_graze_carries_or_refuses_its_seed_in_a_node (two motions of the graze, each refusing its seed at the default ε)
+#   54.0 s  geom-brep::all cone_pair_section::a_moved_cone_pairs_crossing_is_carried_to_it (two motions of the narrow cone pair; escalated at 1e-6)
 # The walls' step to a place, checked against this file's own reading
 # (PR 7481's gate, hosted, alone; the diff respells the file's pose
 # patterns):
@@ -1321,6 +1334,29 @@ failure-output = "immediate-final"
 # Interval, each asked whole at the doors' pair budget (hosted, PR 9513's
 # kernel job, alone, the fastest of three):
 #    4.26 s  sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose
+# The buried-body rows (a body seat selects its material): each builds
+# its blocks or its loft and asks the clearance at `Interval`, the
+# nested ones reading the containment door on the `f64` rebuild (local
+# dev, alone, a 4-vCPU box under another lane's build):
+#    1.33 s  editor-core::all a_buried_body_violates_a_clearance_interval::a_block_in_a_free_form_body_is_buried_in_it
+#    0.83 s  editor-core::all a_buried_body_violates_a_clearance_interval::a_core_in_a_cavity_holds
+#    0.50 s  editor-core::all a_buried_body_violates_a_clearance_interval::a_block_buried_in_a_block_violates_a_lower_bound
+#    0.32 s  editor-core::all a_buried_body_violates_a_clearance_interval::a_buried_block_proves_an_upper_bound_from_either_seat
+#    0.31 s  editor-core::all a_buried_body_violates_a_clearance_interval::a_face_seat_reads_its_face_in_the_other_seats_material
+# Two old rows whose witness reads this change re-spelled, past the bar
+# for an edited row on its gate (alone, a runner at 1.090x the median one):
+#    0.370 s  editor-core::all m10_5_r1_probes_interval::a_block_with_a_rounded_bump_certifies_strictly_positive
+#    0.266 s  editor-core::all trim_3_windows_interval::a_scallop_band_is_violated_at_its_built_approach_on_its_arc
+# And four more in those files on the next gate (alone, a runner at 0.825x
+# the median one):
+#    0.267 s  editor-core::all m10_5_r2_probes_interval::self_intersection_over_a_sound_body_examines_every_face_pair
+#    0.262 s  editor-core::all m10_5_r2_probes_interval::the_unsupported_arm_names_its_carrier_class_when_it_fires
+#    0.258 s  editor-core::all m10_5_r2_probes_interval::self_intersection_ends_at_its_first_refusal
+#    0.258 s  editor-core::all m10_5_r1_probes_interval::what_the_sound_prism_rows_hand_to_the_funnel
+# A clearance per family member against a far body, asked at `Interval`
+# at both bounds (local dev, alone, a 4-vCPU box under another lane's
+# build):
+#    0.31 s  editor-core::all member_read_key::a_clearance_per_member_holds_against_a_far_body_with_no_rebuild
 # One pose of the family, every solid of its four operations asked the
 # injectivity question alone, and its B ∖ A in five poses at both scalars
 # (local dev, opt-level 1, alone):
@@ -1340,6 +1376,7 @@ failure-output = "immediate-final"
 #   36.9 s  sweep::all a_slit_tip_on_a_curved_face_reads_its_full_turn::the_keel_at_the_tip_keeps_no_tie_and_refuses_nothing_there
 default-filter = """
 not (
+  (binary_id(editor-core::all) & (test(=a_buried_body_violates_a_clearance_interval::a_block_in_a_free_form_body_is_buried_in_it) | test(=a_buried_body_violates_a_clearance_interval::a_core_in_a_cavity_holds) | test(=a_buried_body_violates_a_clearance_interval::a_block_buried_in_a_block_violates_a_lower_bound) | test(=a_buried_body_violates_a_clearance_interval::a_buried_block_proves_an_upper_bound_from_either_seat) | test(=a_buried_body_violates_a_clearance_interval::a_face_seat_reads_its_face_in_the_other_seats_material) | test(=m10_5_r1_probes_interval::a_block_with_a_rounded_bump_certifies_strictly_positive) | test(=trim_3_windows_interval::a_scallop_band_is_violated_at_its_built_approach_on_its_arc) | test(=m10_5_r2_probes_interval::self_intersection_over_a_sound_body_examines_every_face_pair) | test(=m10_5_r2_probes_interval::the_unsupported_arm_names_its_carrier_class_when_it_fires) | test(=m10_5_r2_probes_interval::self_intersection_ends_at_its_first_refusal) | test(=m10_5_r1_probes_interval::what_the_sound_prism_rows_hand_to_the_funnel) | test(=member_read_key::a_clearance_per_member_holds_against_a_far_body_with_no_rebuild))) |
   (binary_id(sweep::all) & (test(=verbs_germarms2::a_lens_cell_whose_plane_side_is_undecided_is_split_not_refused) | test(=a_lens_cell_wide_past_its_ball::a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_f64) | test(=a_lens_cell_wide_past_its_ball::a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_interval))) |
   (binary_id(sweep::all) & test(=a_notch_beside_a_tangent_ruling_reads_its_run::a_rod_seamed_on_the_ruling_reads_a_rim_notch_on_its_own_side)) |
   (binary_id(sweep::all) & test(=near_tangent_pierce_poses::the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face)) |
@@ -1491,9 +1528,10 @@ not (
   (binary_id(sweep::all) & (test(=snowman::a_hemisphere_against_a_ball_crossing_its_cap_and_dome_builds) | test(=snowman::a_slab_tilted_across_the_lens_seams_builds) | test(=snowman::the_near_tangent_family_builds_to_1e_6_at_the_finer_bands) | test(=snowman::a_corner_at_a_caps_conventional_vertex_reads_the_circles_interior))) |
   (binary_id(sweep::all) & (test(=a_rest_on_a_cut_in_piece_lands_on_it::a_rest_on_either_piece_of_a_cut_in_face_lands_on_that_piece) | test(=a_rest_on_a_cut_in_piece_lands_on_it::a_rest_on_either_piece_of_a_cut_in_rim_arc_lands_on_that_piece))) |
   (binary_id(sweep::all) & test(=a_cone_on_a_torus_meridian_in_every_order::the_meridian_triangle_and_its_torus_build_in_every_order)) |
-  (binary_id(sweep::all) & (test(=a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order) | test(=a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order))) |
+  (binary_id(sweep::all) & (test(=a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order) | test(=a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_or_a_rod_through_the_cones_apex_reads_its_node_in_every_order) | test(=a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order) | test(=a_cone_with_a_ball_or_a_cone_in_every_order::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order) | test(=a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order))) |
+  (binary_id(sweep::all) & test(=a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_a_cones_side_refuses_its_node_unbuilt_in_every_order)) |
   (binary_id(sweep::all) & (test(=cone_operand_rows::the_bite_rides_the_carried_cone_cylinder_section) | test(=a_cone_with_a_tilted_seam::a_cone_with_a_tilted_seam_builds_its_true_body_or_refuses_typed))) |
-  (binary_id(geom-brep::all) & (test(=cone_pair_section::a_cone_pairs_components_are_carried_on_both_surfaces) | test(=cone_pair_section::a_carried_loop_winds_as_its_claim_on_both_carriers) | test(=cone_pair_section::a_nodes_arcs_are_carried_to_the_apex) | test(=cone_pair_section::a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node) | test(=cone_pair_section::a_narrow_cones_node_is_carried_by_climbing_its_grades) | test(=cone_pair_section::a_narrow_oblique_cone_against_a_wall_exhausts_its_grades_at_the_widest_band) | test(=cone_pair_section::a_partner_near_the_critical_tilt_on_an_oblique_axis_is_covered))) |
+  (binary_id(geom-brep::all) & (test(=cone_pair_section::a_cone_pairs_components_are_carried_on_both_surfaces) | test(=cone_pair_section::a_carried_loop_winds_as_its_claim_on_both_carriers) | test(=cone_pair_section::a_nodes_arcs_are_carried_to_the_apex) | test(=cone_pair_section::a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node) | test(=cone_pair_section::a_narrow_cones_node_is_carried_by_climbing_its_grades) | test(=cone_pair_section::a_narrow_oblique_cone_against_a_wall_exhausts_its_grades_at_the_widest_band) | test(=cone_pair_section::a_partner_near_the_critical_tilt_on_an_oblique_axis_is_covered) | test(=cone_pair_section::a_crossing_tangencys_arcs_are_carried_to_it) | test(=cone_pair_section::a_crossings_lobes_are_carried_to_it) | test(=cone_pair_section::a_moved_crossing_is_carried_to_it) | test(=cone_pair_section::a_crossing_near_the_generator_is_carried_to_it) | test(=cone_pair_section::a_cone_pairs_crossing_is_carried_to_it) | test(=cone_pair_section::a_moved_cone_pairs_crossing_is_carried_to_it) | test(=cone_pair_section::a_turned_graze_carries_or_refuses_its_seed_in_a_node) | test(=cone_pair_section::moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node))) |
   (binary_id(sweep::all) & test(=a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size::a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size)) |
   (binary_id(topo) & (test(=chord_join::cone_ring_rows::a_cone_ring_run_winds_its_island_as_the_oracle_does) | test(=chord_join::cone_ring_rows::a_path_escalating_by_a_corner_hands_re_homing_to_the_next) | test(=chord_join::torus_ring_rows::a_ring_on_the_runs_planes_off_its_arcs_stays))) |
   (binary_id(geom-brep::all) & test(=cone_torus_pose::the_meridian_triangles_cone_crosses_its_torus_certified)) |
@@ -1891,7 +1929,7 @@ not (
   (binary_id(sweep::all) & (test(=wedge_end_doors::a_box_over_the_cusp_line_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_off_the_grid_at_both_scalars) | test(=wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt) | test(=self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm) | test(=wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image) | test(=a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order) | test(=a_tied_vertex_is_kept_as_a_fact::a_bore_rims_cap_and_wall_asked_alone_are_embedded_at_their_touch))) |
   (binary_id(sweep::all) & (test(=a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it) | test(=a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses))) |
   (binary_id(topo::all) & test(=contact9_side_codes::a_sector_sliver_two_bands_deep_is_certified_in_every_pose_that_builds)) |
-  (binary_id(topo) & (test(=tongue_rows::at_f64::rows::the_control_tongue_is_never_told_it_crosses) | test(=tongue_rows::at_interval::rows::the_control_tongue_is_never_told_it_crosses) | test(=tongue_rows::at_f64::rows::a_face_through_its_neighbour_past_their_edge_is_told_it_crosses) | test(=tongue_rows::at_interval::rows::a_face_through_its_neighbour_past_their_edge_is_told_it_crosses) | test(=tongue_rows::at_f64::rows::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded) | test(=tongue_rows::at_interval::rows::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded) | test(=tongue_rows::at_f64::rows::a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses) | test(=tongue_rows::at_interval::rows::a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses) | test(=tongue_rows::at_f64::rows::a_dip_no_deeper_than_the_band_is_never_told_it_crosses) | test(=tongue_rows::at_interval::rows::a_dip_no_deeper_than_the_band_is_never_told_it_crosses))) |
+  (binary_id(topo) & (test(=tongue_rows::at_f64::rows::the_control_tongue_is_never_told_it_crosses) | test(=tongue_rows::at_interval::rows::the_control_tongue_is_never_told_it_crosses) | test(=tongue_rows::at_f64::rows::a_face_through_its_neighbour_past_their_edge_is_told_it_crosses) | test(=tongue_rows::at_interval::rows::a_face_through_its_neighbour_past_their_edge_is_told_it_crosses) | test(=tongue_rows::at_f64::rows::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded) | test(=tongue_rows::at_interval::rows::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded) | test(=tongue_rows::at_f64::rows::a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses) | test(=tongue_rows::at_interval::rows::a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses) | test(=tongue_rows::at_f64::rows::a_dip_no_deeper_than_the_band_is_never_told_it_crosses) | test(=tongue_rows::at_interval::rows::a_dip_no_deeper_than_the_band_is_never_told_it_crosses) | test(=tongue_rows::at_f64::rows::the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds))) |
   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::the_carvetail_fold_is_refused_at_its_seam_or_the_pair_budget_and_never_holds) | test(=self_intersection_proves_injectivity::a_flat_cone_on_its_base_is_never_told_it_crosses) | test(=self_intersection_proves_injectivity::a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds))) |
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |

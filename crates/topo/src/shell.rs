@@ -905,6 +905,11 @@ fn cavity_refusal_said(
             arm.name()
         )
         .into(),
+        R::OpensWithinBand { .. } => {
+            "two walls meet at a corner where they open within the ambiguity band of each \
+             other, and the certificate cannot part them there"
+                .into()
+        }
         R::CollapsedChart { .. } => "a wall's chart collapses a side to a point".into(),
         R::TurnContradicted { .. } => {
             "two walls leave an edge they share the other way than the validity check read \
@@ -915,6 +920,11 @@ fn cavity_refusal_said(
         R::BoxDependent { .. } => {
             "an upper bound's pair was confirmed at one point only, which the cavity's \
              question never asks"
+                .into()
+        }
+        R::MaterialUnread { .. } => {
+            "a part of one side was not read against the other's material, which the \
+             cavity's question never asks"
                 .into()
         }
     }
@@ -935,14 +945,16 @@ fn cavity_refusal_ending(
         | R::BracketBudget { .. }
         | R::Budget { .. }
         | R::WitnessUnverified { .. } => format!("Recourse: {WALL_OR_GEOMETRY}").into(),
-        R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
-            NOT_YET_ENDING.into()
-        }
+        R::Unsupported { .. }
+        | R::Uncertified { .. }
+        | R::OpensWithinBand { .. }
+        | R::CollapsedChart { .. } => NOT_YET_ENDING.into(),
         // The cavity asks the strict question, which has no upper bound
         // to prove, so a pointwise-only proof is the engine's defect.
         R::PoisonEnclosure { .. }
         | R::EmptyScope { .. }
         | R::BoxDependent { .. }
+        | R::MaterialUnread { .. }
         | R::TurnContradicted { .. } => KERNEL_DEFECT_ENDING.into(),
     }
 }
