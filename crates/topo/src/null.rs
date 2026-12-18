@@ -13,20 +13,43 @@
 //!
 //! # The null-edge representation (ratified shape)
 //!
-//! A null edge is a **distinct scaffolding representation, not a
-//! relaxed certification**: its curve-arena entry is
-//! [`CurveGeom::NullScaffold`] — carrying the F9 attribute and *no
-//! carrier at all* — rather than a certified
-//! [`geom_brep::EdgeCurve`] with a degenerate interval. The
-//! forward-span certification gate (M2 PR 3: a certified interval's
-//! arc length is definitely positive) is untouched; zero length is
-//! representable only *by type*, and the type is transient:
+//! An edge with no locus of its own has **no carrier**: a distinct
+//! scaffolding representation, not a relaxed certification. Its
+//! curve-arena entry is [`CurveGeom::NoCarrier`], *no carrier at
+//! all*, rather than a certified [`geom_brep::EdgeCurve`] on a
+//! degenerate interval or on a made-up curve. Three edges are of this
+//! kind:
+//!
+//! - a **null edge** of the splitting and Boolean pipelines, which
+//!   carries the F9 attribute ([`NullEdge`]): which side it faces;
+//! - a **null joint**: an edge between two vertices on one stored point
+//!   (one `PointKey`), minted to be killed,
+//!   which merges them. That they share the stored point is structure:
+//!   its mint refuses two vertices on two stored points, and its kill
+//!   moves nothing;
+//! - a **self-loop whose curve has not arrived**, which takes its
+//!   first description later.
+//!
+//! A joint and a self-loop carry no side attribute. Certification, and
+//! the session box with it, is asked of an edge that has a locus and
+//! never of these: nothing is decided on a region no body occupies.
+//!
+//! Two vertices on two stored points are never joined by a null joint.
+//! That they are one point is a coincidence, which its margin decides
+//! whatever their bits: zero joins them, apart refuses, and in the band
+//! it escalates. Joining them is a **move** of one vertex onto the
+//! other's stored point, a step of its own made before any joint, and
+//! every edge ending at the moved vertex is certified again there.
+//!
+//! The forward-span certification gate (M2 PR 3: a certified
+//! interval's arc length is definitely positive) is untouched; zero
+//! length is representable only *by type*, and the type is transient:
 //!
 //! - **Tier 1 accepts** null entities (mid-op states are legal, as for
 //!   every other scaffolding shape — empty loops, struts), checking
 //!   only that a null-face record's loops are live and its face's own.
 //! - **Tier 2 refuses** them at rest, by name
-//!   ([`crate::ValidationError::NullEdgeAtRest`] /
+//!   ([`crate::ValidationError::NoCarrierAtRest`] /
 //!   [`crate::ValidationError::NullFaceAtRest`]): a body carrying null
 //!   entities is mid-surgery and never crosses an API boundary at rest.
 //! - Every consumer that needs a real carrier meets the sum type
@@ -78,7 +101,7 @@ use crate::provenance::Provenance;
 /// documented at the PR 4 call sites).
 ///
 /// Stored inside the edge's curve-arena entry
-/// ([`CurveGeom::NullScaffold`]) — a null edge has no carrier, and the
+/// ([`CurveGeom::NoCarrier`]) — a null edge has no carrier, and the
 /// attribute is what it has instead. Coherence contract (deliberately
 /// *not* a tier-1 check: Euler surgery on a neighborhood legitimately
 /// rewires half-edge starts mid-sequence, and the minting/consuming
@@ -153,41 +176,62 @@ pub enum NewVertexSide {
     Below,
 }
 
-/// A curve-arena element: a certified carrier, or the typed null-edge
-/// scaffolding state (module docs — the F9/forward-span design point).
+/// A curve-arena element: a certified carrier, or no carrier (module
+/// docs, "The null-edge representation").
 ///
 /// The sum lives at the arena so that *no carrier at all* is
 /// representable without weakening [`EdgeCurve`]'s
 /// certified-only-constructible invariant: consumers that need real
-/// geometry match on this type and handle the scaffolding variant
+/// geometry match on this type and handle the carrier-less variant
 /// explicitly (typically by refusing with a typed error — tier 2 has
-/// already banned null entities from every at-rest body they should
-/// legitimately see).
+/// already banned it from every at-rest body they should legitimately
+/// see).
 #[derive(Clone, Debug)]
 pub enum CurveGeom<T: Real> {
     /// A certified edge carrier (the only at-rest state; D4 ¶2).
     Certified(EdgeCurve<T>),
-    /// M3 null-edge scaffolding: no carrier **by type**; the payload is
-    /// the F9 side attribute. Transient — tier 2 refuses it at rest.
-    NullScaffold(NullEdge),
+    /// An edge with no locus of its own: no carrier **by type**.
+    /// Transient — tier 2 refuses it at rest.
+    NoCarrier(NoCarrier),
+}
+
+/// **Which edge with no carrier an entry is** (module docs): what the
+/// edge has instead of a carrier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoCarrier {
+    /// A null edge of the splitting and Boolean pipelines, with its F9
+    /// side attribute.
+    Null(NullEdge),
+    /// A null joint: an edge between two vertices on one stored point,
+    /// minted to be killed.
+    Joint,
+    /// A self-loop whose curve has not been described.
+    SelfLoop,
 }
 
 impl<T: Real> CurveGeom<T> {
-    /// The certified carrier, if this entry is one (`None` for null
-    /// scaffolding — callers decide loudly what that means for them).
+    /// The certified carrier, if this entry is one (`None` for an edge
+    /// with no carrier — callers decide loudly what that means for
+    /// them).
     pub fn certified(&self) -> Option<&EdgeCurve<T>> {
         match self {
             Self::Certified(curve) => Some(curve),
-            Self::NullScaffold(_) => None,
+            Self::NoCarrier(_) => None,
         }
     }
 
-    /// The null-edge attribute, if this entry is scaffolding.
+    /// The F9 null-edge attribute, if this entry is a null edge of the
+    /// splitting and Boolean pipelines.
     pub fn null_scaffold(&self) -> Option<&NullEdge> {
         match self {
-            Self::Certified(_) => None,
-            Self::NullScaffold(attr) => Some(attr),
+            Self::NoCarrier(NoCarrier::Null(attr)) => Some(attr),
+            Self::Certified(_) | Self::NoCarrier(NoCarrier::Joint | NoCarrier::SelfLoop) => None,
         }
+    }
+
+    /// Whether this entry has no carrier, of whichever kind.
+    pub fn has_no_carrier(&self) -> bool {
+        matches!(self, Self::NoCarrier(_))
     }
 }
 
@@ -205,7 +249,7 @@ pub(crate) enum Scaffolding {
 }
 
 /// **Whether `edge` is a placeholder**: null scaffolding
-/// ([`CurveGeom::NullScaffold`]) whose two ends sit on one point. The
+/// ([`CurveGeom::NoCarrier`]) whose two ends sit on one point. The
 /// one predicate every boundary reader that skips one reads (the region
 /// gather, `region::boundary`, always; the loop lift under
 /// [`Scaffolding::Skipped`]); a null edge whose ends have parted is a
@@ -219,7 +263,7 @@ pub(crate) enum Scaffolding {
 #[track_caller]
 pub(crate) fn is_placeholder<T: Real>(body: &Body<T>, edge: crate::entity::EdgeKey) -> bool {
     let view = body.proven_edge(edge);
-    if view.curve().null_scaffold().is_none() {
+    if !view.curve().has_no_carrier() {
         return false;
     }
     let point = |he| {
@@ -375,7 +419,7 @@ mod tests {
         // Tier 1 accepts; tier 2 refuses by name (strut + null edge).
         assert_eq!(validate(&body), Ok(()));
         let errs = validate_closed(&body).unwrap_err();
-        assert!(errs.contains(&ValidationError::NullEdgeAtRest { edge: created.edge }));
+        assert!(errs.contains(&ValidationError::NoCarrierAtRest { edge: created.edge }));
         assert!(errs.contains(&ValidationError::ScaffoldingStrutVertex {
             vertex: created.vertex
         }));

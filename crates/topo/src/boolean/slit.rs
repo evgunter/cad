@@ -127,7 +127,7 @@
 //! between them; `kfmrh` makes that face a ring of the floor, or, at an
 //! end on the floor's boundary, a `mev_null` parts the end and `kef`
 //! merges the two-edge face's loop into the floor's, as the zip parts a
-//! pinch (`zip::split_cones`). At a joined end a zero-length joint fuses
+//! pinch (`zip::split_cones`). At a joined end a null joint (`crate::null::NoCarrier::Joint`) fuses
 //! the end into the vertex of the floor's loop (`zip::fuse_by_joint`):
 //! `mekr` where the two lie on two loops, `mef` where on one, which
 //! divides the floor. An end a record puts inside an edge of the floor's
@@ -3302,11 +3302,10 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
         {
             return Err(refused(EdgeInFaceGap::Pocket));
         }
-        let p = crate::readback::vertex_point(body, w).map_err(|_| desync())?;
         fused.push(super::zip::fuse_by_joint(
             body,
             joint,
-            (p, w),
+            w,
             joint_desync,
             tol,
         )?)?;

@@ -61,7 +61,7 @@ impl<T: Decide> Departure<T> {
     ///
     /// # Errors
     ///
-    /// [`StarFault::NullEdge`]: the edge has no certified curve.
+    /// [`StarFault::NoCarrier`]: the edge has no certified curve.
     pub(crate) fn of(
         body: &Body<T>,
         vertex: VertexKey,
@@ -72,7 +72,7 @@ impl<T: Decide> Departure<T> {
         let p_far = body.resolve_vertex_point(far, Proven);
         let he_data = proven(&body.half_edges, he, EntityId::HalfEdge);
         let edge = body.linked_edge(he_data.edge, EntityId::HalfEdge(he), "edge");
-        let curve = edge.certified().ok_or(StarFault::NullEdge(he_data.edge))?;
+        let curve = edge.certified().ok_or(StarFault::NoCarrier(he_data.edge))?;
         // cover-reader: two-sided — the one door of a departure: its reach from the vertex, which every corner predicate takes through the corner's arm and decides at both bounds where it is known only from both sides (a bigger cover then only turns agreement into a straddle, which refuses); on a line or a circle arc it is the cover's far distance itself, exact, where a looser cover lengthens the arm and reads a definite sign sooner
         let reach = crate::cover::departure_reach(body, edge, base)
             .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified, so its reach is read"));

@@ -10,8 +10,10 @@ the `ci` profile and the caller's cargo scope and env, up to RUNS passes,
 and the fastest reading is the test's cost. A pass runs only the tests
 still at or over their bar on every pass so far: a reading under it is
 already the test's cost under it, since noise only makes a reading slower,
-and a test that failed a pass alone has no cost to read. So a cheap test
-costs one pass and a slow one RUNS. Each pass is one nextest invocation per
+and a test that failed a pass alone has no cost to read. Nor does a pass
+run a test already at CLEAR times its bar or more: no later pass reads it
+under its bar. So a cheap test costs one pass, a test far over its bar one,
+and a test near its bar RUNS. Each pass is one nextest invocation per
 chunk of names (split where the text would pass EXPR_LIMIT), costing the
 tests' own time plus one cargo freshness check and one listing of the
 binaries it names.
@@ -57,6 +59,13 @@ PROFILE = "ci"
 CONFIG = ".config/nextest.toml"
 RUNS = 3
 BAR = 0.25
+# A test whose cost reads at CLEAR times its bar or more is over its bar
+# without another pass. Over the 847 tests that the kernel jobs of runs
+# 50218972011 and 50244822523 (2026-12-18) timed alone more than once, a
+# first reading was never more than 1.15x the test's fastest, and a later pass
+# can only lower the runner's factor, which raises a cost. Those two jobs
+# spent 4376 s and 3770 s re-timing tests already at CLEAR.
+CLEAR = 2.0
 
 Pair = tuple[str, str]
 
@@ -191,8 +200,9 @@ def retime(
     """(each pair's readings alone, in pass order, `None` for a pass that
     failed it; the runner's factor). One pass over every pair, then passes
     2..`runs` over the pairs whose cost so far (`scaled` by the factor so
-    far) is still at or over `bar(pair)`. Every pass also runs REFERENCE, in
-    its first chunk, and the factor is `factor_of` its readings. Raises
+    far) is still at or over `bar(pair)` and under CLEAR times it. Every
+    pass also runs REFERENCE, in its first chunk, and the factor is
+    `factor_of` its readings. Raises
     RetimeError when a pass's report lacks a pair it was asked for (a test
     the re-run did not time is never read as cheap), and as `factor_of`
     does."""
@@ -211,7 +221,9 @@ def retime(
             for p in chunk:
                 (ref if i == 0 and p == REFERENCE else out[p]).append(got[p])
         factor = factor_of(ref)
-        todo = [p for p in todo if (c := scaled(out[p], factor)) is not None and c >= bar(p)]
+        todo = [
+            p for p in todo if (c := scaled(out[p], factor)) is not None and bar(p) <= c < CLEAR * bar(p)
+        ]
         if not todo:
             break
     print(
@@ -259,6 +271,8 @@ def selftest() -> int:
             ("geom::all", "a::x"): [0.30, 0.28, 0.31],  # over on every pass: three passes
             ("geom::all", "a::dips"): [0.40, 0.20, 0.50],  # under on its second: two
             ("geom::all", "a::cheap"): [0.10, 0.50, 0.50],  # under on its first: one
+            # at CLEAR x BAR on its first (0.51 s over the pass-1 factor 1.02): one
+            ("geom::all", "a::far"): [0.51, 0.10, 0.10],
             ("topo", "b::y"): [None, 0.10, 0.10],  # fails alone: one, and no cost
         }
         tests = [p for p in table if p != REFERENCE]
@@ -286,6 +300,7 @@ def selftest() -> int:
             ("geom::all", "a::x"): [0.30, 0.28, 0.31],
             ("geom::all", "a::dips"): [0.40, 0.20],
             ("geom::all", "a::cheap"): [0.10],
+            ("geom::all", "a::far"): [0.51],
             ("topo", "b::y"): [None],
         }, got
         assert REFERENCE not in got, "the reference is the runner's reading, not a test's"
@@ -293,6 +308,7 @@ def selftest() -> int:
         assert "runner factor 1.000 on " in log, f"the factor is logged with the CPU model: {log}"
         assert cost(got[("geom::all", "a::x")]) == 0.28, "the fastest of the runs"
         assert cost(got[("geom::all", "a::dips")]) == 0.20
+        assert cost(got[("geom::all", "a::far")]) == 0.51, "over its bar on one pass"
         assert cost(got[("topo", "b::y")]) is None, "a pass that failed it gives no cost"
         assert cost([0.30, None]) is None, "a failed pass is never outweighed by a passing one"
 
