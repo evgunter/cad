@@ -8,3 +8,8 @@ The unit building the agreed state (`oneround/corner-readings-wip` @ `069093baf`
 - Asked: what the body is evidence of; whether the agreed state stands, changes or gives way, with any new bullet text; and what refuses under each answer.
 - B's round-4 report arrived 2026-12-18 21:26:23Z and is recorded verbatim in `round-4/B.md`. Not shown to A until A's report is in.
 - At 21:27Z I asked the lane for two read-only checks that would decide between the accounts: the joint enclosure in u at the seam vertex of face 5v1, and the tally split by whether a corner's joint enclosure holds the window's seam, with each face's window.
+- A's round-4 report arrived 2026-12-18 21:47:33Z, recorded verbatim in `round-4/A.md`.
+- **Round 4 outcome:** both say the bullet stands as written and the fault is in how the build applies it. Both also flag the face's window as an independent defect: the face takes the canonical turn and not its own span. They differ on the fix:
+  - **A:** the seam row is stored three ulps past the period. The mint must hold one value per line at rest, so a seam row lies exactly on the domain's end. Also, the walk must never cut strictly inside a one-value enclosure. A rejects widening a line to its joints' hull.
+  - **B:** the extent's end at a corner is the joint's one enclosure, `[…586, …588]`, which holds the window's start when moved a turn back. PR 9588's body must say that this end concedes the joint concession's bound along a line.
+- Round 5 follows, each designer shown the other's round-4 report whole.
