@@ -1187,12 +1187,12 @@ mod interval_lane {
     }
 
     /// FIXED (was `finding_interval_lane_refuses_self_loop_scaffolding`,
-    /// B1's scaffolding side): the self-loop sugar — `mef_chord` on a
-    /// self-loop site attaches the canonical circle — was refused at
-    /// Interval even on fully dyadic coordinates (the full-period
-    /// endpoint at tau is inexact). It now certifies: interval REPLAY
-    /// of f64 histories that used self-loop scaffolding works, keeping
-    /// Q1's replay-shares-topology story intact.
+    /// B1's self-loop side): a self-loop's whole-turn circle was refused
+    /// at Interval even on fully dyadic coordinates (the full-period
+    /// endpoint at tau is inexact). A stated circle at a self-loop site
+    /// now certifies at Interval: interval REPLAY of f64 histories that
+    /// state a self-loop's circle works, keeping Q1's
+    /// replay-shares-topology story intact.
     #[test]
     fn fixed_interval_lane_certifies_self_loop_scaffolding() {
         let mut body = Body::<Interval>::new();
@@ -1202,37 +1202,44 @@ mod interval_lane {
                 geom_brep::FaceSense::ALONG,
             )
             .unwrap();
+        let at = common::identity_map(1.0, 0.0, 0.0);
         let seg = body
             .mev_line(
                 MevSite::Lone {
                     r#loop: seed.r#loop,
                 },
-                common::identity_map(1.0, 0.0, 0.0),
+                at,
                 Tol::witness(),
             )
             .unwrap(); // axis-aligned dyadic: certifies
-        let split = body
-            .mef_chord(
-                MefSite::Chords {
-                    he1: seg.he_plus,
-                    he2: seg.he_minus,
-                },
-                Tol::witness(),
-            )
-            .unwrap(); // dyadic digon chord: certifies
-        // The self-loop site: the sugar's scaffolding circle now
-        // certifies at Interval (tight squares ⇒ clean [0, hi]
-        // residual enclosures ⇒ Zero, decoration intact).
+        body.mef_chord(
+            MefSite::Chords {
+                he1: seg.he_plus,
+                he2: seg.he_minus,
+            },
+            Tol::witness(),
+        )
+        .unwrap(); // dyadic digon chord: certifies
+        // The self-loop site, with its whole-turn circle stated: it
+        // certifies at Interval (tight squares give clean [0, hi]
+        // residual enclosures, so Zero, decoration intact).
         let circ = body
-            .mef_chord(
+            .mef(
                 MefSite::Chords {
                     he1: seg.he_minus,
                     he2: seg.he_minus,
                 },
+                topo::test_support::unit_circle_from(at),
+                FaceSurface::Inherit,
                 Tol::witness(),
             )
             .unwrap();
+        let edge = body.get_half_edge(circ.he_plus).unwrap().edge;
+        let curve = body.get_edge(edge).unwrap().curve;
+        assert!(
+            body.get_curve_geom(curve).unwrap().certified().is_some(),
+            "the self-loop's circle is certified at Interval"
+        );
         assert_eq!(validate(&body), Ok(()));
-        let _ = (split, circ);
     }
 }

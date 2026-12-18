@@ -933,7 +933,7 @@ fn a_free_move_of_a_body_in_the_box_refuses_by_its_faces_region() {
 }
 
 /// **A full revolve inside the session box builds with its rim on the
-/// box's face**: the cone `(0, 0)`, `(1000·tan 45°, 0)`, `(0, 1000)`
+/// box's face, tier-3 valid**: the cone `(0, 0)`, `(1000·tan 45°, 0)`, `(0, 1000)`
 /// revolved whole about `y` lies wholly inside the box, its rim vertex
 /// at `(1000, 0, 0)`. The revolve's seam joints have no carrier, so the
 /// box is asked of no region the cone does not occupy. At ε 1e-12 the
@@ -959,5 +959,7 @@ fn a_full_revolved_cone_with_its_rim_on_the_boxs_face_builds() {
         Revolution::Full,
         Tol::witness(),
     );
-    assert!(got.is_ok(), "the cone builds: {:?}", got.err());
+    let body = got.unwrap_or_else(|e| panic!("the cone builds: {e:?}"));
+    topo::validate_geometric(&body, Tol::witness())
+        .unwrap_or_else(|e| panic!("the cone is tier-3 valid: {e:?}"));
 }

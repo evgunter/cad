@@ -976,7 +976,7 @@ pub enum EulerOpError {
     },
     /// [`Body::mev`](crate::construction::Construct::mev)'s fan site, or either kill door's fan merge
     /// ([`Body::kev`](crate::construction::Construct::kev), [`Body::kev_describing`](crate::construction::Construct::kev_describing)), would move one end of
-    /// a **null edge**
+    /// an **edge with no carrier**
     /// ([`crate::CurveGeom::NoCarrier`]) onto another vertex and not
     /// the other: the moved run holds exactly one of its half-edges.
     /// The re-basing gate refuses it because it cannot ask whether the
@@ -990,11 +990,11 @@ pub enum EulerOpError {
     ///
     /// Not [`EulerOpError::NoCarrierCurve`], which is an operation
     /// that needs a carrier meeting an edge that has none: this arm is
-    /// about the run's shape, one half of a null edge in it and the
-    /// other not, and no operation here asks the null edge for a
+    /// about the run's shape, one half of a carrier-less edge in it and
+    /// the other not, and no operation here asks that edge for a
     /// carrier.
     RebasedNoCarrier {
-        /// The null edge the run would re-base.
+        /// The carrier-less edge the run would re-base.
         edge: EdgeKey,
     },
     /// [`Body::kev`](crate::construction::Construct::kev)'s fan merge would re-base these certified edges —
@@ -1325,16 +1325,17 @@ pub enum EulerOpError {
         /// How many faces it has (≠ 1).
         faces: usize,
     },
-    /// An operation requiring a certified carrier met M3 null-edge
-    /// scaffolding ([`crate::null`]): the referenced curve entry is
-    /// [`crate::CurveGeom::NoCarrier`], which has no carrier by
+    /// An operation requiring a certified carrier met an edge with no
+    /// carrier ([`crate::null`]): the referenced curve entry is
+    /// [`crate::CurveGeom::NoCarrier`] (a null edge, a null joint or a
+    /// self-loop with no circle stated), which has no carrier by
     /// type. Fired by [`Body::split_edge`](crate::construction::Construct::split_edge) (nothing to split), by
     /// the sweep upgrade paths (nothing to upgrade), and by
-    /// [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing) on a listed null edge (a
-    /// null edge's first description mints its rows, which is
+    /// [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing) on a listed carrier-less edge
+    /// (its first description mints its rows, which is
     /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s).
     NoCarrierCurve {
-        /// The scaffolding curve entry.
+        /// The carrier-less curve entry.
         curve: CurveKey,
     },
     /// [`Body::split_edge`](crate::construction::Construct::split_edge)'s parameter is **definitely not interior**
@@ -1587,7 +1588,7 @@ impl EulerOpError {
                 read_at(error, at)
             ),
             Self::RebasedNoCarrier { edge } => format!(
-                "the moved run re-bases one end of null edge {edge:?} and not the other, \
+                "the moved run re-bases one end of carrier-less edge {edge:?} and not the other, \
                  and the re-basing gate cannot ask whether the moved end lands on the \
                  other's point (the split that moves nothing is mev_null; the merge that \
                  moves nothing is a kill of the null edge itself)"
@@ -1732,8 +1733,8 @@ impl EulerOpError {
                  single face"
             ),
             Self::NoCarrierCurve { curve } => format!(
-                "curve {curve:?} is null-edge scaffolding (no carrier by \
-                 type); the operation requires a certified carrier"
+                "curve {curve:?} has no carrier (by type); the operation \
+                 requires a certified carrier"
             ),
             // The split's two interiority arms are one decision, so both
             // end in its one ending; every door that splits an edge at a
@@ -2486,6 +2487,16 @@ impl<T: Decide> Body<T> {
         Ok(created)
     }
 
+    /// The stored point `mev`'s new vertex sits on: a new one at
+    /// [`NewVertexAt::Point`], or `old`, the old vertex's, at
+    /// [`NewVertexAt::Copy`].
+    fn new_vertex_point(&mut self, at: NewVertexAt<T>, old: PointKey) -> PointKey {
+        match at {
+            NewVertexAt::Point(point) => self.add_point(point),
+            NewVertexAt::Copy => old,
+        }
+    }
+
     /// [`Body::mev`](crate::construction::Construct::mev)'s plan and surgery, with its curve as a
     /// [`NewCurve`], which the chord sugar derives inside the plan. The
     /// door that calls it declares the postcondition.
@@ -2761,10 +2772,7 @@ impl<T: Decide> Body<T> {
             tol,
         )?;
         // ---- Mutation (infallible from here on). ----
-        let point_key = match at {
-            NewVertexAt::Point(_) => self.add_point(point),
-            NewVertexAt::Copy => plan.point,
-        };
+        let point_key = self.new_vertex_point(at, plan.point);
         Ok(self.mev_fan_execute(
             plan,
             point_key,
@@ -3025,10 +3033,7 @@ impl<T: Decide> Body<T> {
             tol,
         )?;
         // ---- Mutation (infallible from here on). ----
-        let point_key = match at {
-            NewVertexAt::Point(_) => self.add_point(point),
-            NewVertexAt::Copy => old_key,
-        };
+        let point_key = self.new_vertex_point(at, old_key);
         Ok(self.mev_lone_execute(
             loop_key,
             v,

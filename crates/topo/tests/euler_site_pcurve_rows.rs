@@ -861,7 +861,7 @@ fn a_null_edges_first_description_completes_the_wall() {
 }
 
 /// **A carrier off the chart leaves the wall rowless, never
-/// half-minted.** Described by the scaffolding circle through the tip,
+/// half-minted.** Described by a unit circle through the tip,
 /// which leaves the cylinder, the wall has no closed-form row set, and
 /// the description gives it the answer an Euler operator gives it: it
 /// stores nothing.

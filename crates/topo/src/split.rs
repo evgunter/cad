@@ -687,7 +687,7 @@ mod tests {
         ));
     }
 
-    /// A full-period self-loop (scaffolding circle, revolved-point
+    /// A full-period self-loop (a stated unit circle, revolved-point
     /// description): splitting at π yields a two-edge digon loop —
     /// the coincidence-heavy splice cases land correctly.
     #[test]

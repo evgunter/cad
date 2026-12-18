@@ -204,7 +204,9 @@ pub(super) fn point_classes<T: geom_core::Real>(
 /// vertices keep. Each rebind is the move
 /// ([`Body::join_vertices_onto`]): every moved vertex's distance to the
 /// kept point decided in the band, and every edge ending at it certified
-/// again there, before anything is written. The classes come from the seams, after
+/// again there, before anything of that class is written. The classes
+/// are joined one at a time, in order, and a refusal stops at its class
+/// with the classes before it joined. The classes come from the seams, after
 /// the zips ([`point_classes`]), and from the result's vertex-vertex
 /// records, at the output stage (`ops::record_classes`). The census's
 /// same-point rung and the join then read the point from its keys.

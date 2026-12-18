@@ -906,7 +906,7 @@ fn fixed_reversed_interval_refused() {
 /// degenerate span is indistinguishable from a reversed one at the
 /// gate, and no M2 construction needs zero-length edges — seed states
 /// are edge-free `mvfs` products, coincident-endpoint chords already
-/// refused as poison, self-loop scaffolding carries the full period).
+/// refused as poison, a self-loop's circle carries the full period).
 #[test]
 fn fixed_zero_length_edge_refused() {
     let p = Point3::new(2.0, -1.0, 5.0);
