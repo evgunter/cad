@@ -228,7 +228,7 @@ fn a_nested_run_shorter_than_its_window_ends_the_fillet_at_the_anchor() {
     let eps = tol().eps();
     let short = nested(rho_in, rho_out, r, 100.0 * eps);
     let lp = short.built.expect("a run within the window builds");
-    let (i, _) = fillet(&lp, r);
+    let (i, centre) = fillet(&lp, r);
     let n = lp.vertices().len();
     let end = lp.vertices()[(i + 1) % n];
     assert_eq!(
@@ -237,6 +237,18 @@ fn a_nested_run_shorter_than_its_window_ends_the_fillet_at_the_anchor() {
         "the fillet ends at the authored anchor, not at its joint {end:?}"
     );
     assert_eq!(n, 3, "no leg piece follows the fillet");
+    // The fillet emitted is the one tangent at the anchor: its centre is
+    // the anchor pushed in along its spoke to the offset circle, not the
+    // offset circles' crossing a run away.
+    let (o, a) = (short.centres[1], short.anchors[1]);
+    let landed = Point2::new(
+        o.x + (a.x - o.x) * rho_out / (rho_out + r),
+        o.y + (a.y - o.y) * rho_out / (rho_out + r),
+    );
+    assert!(
+        dist(centre, landed) <= 8.0 * f64::EPSILON,
+        "the centre is the anchor's landed centre: {centre:?} against {landed:?}"
+    );
     let long = nested(rho_in, rho_out, r, 3e5 * eps);
     let lp = long.built.expect("a run past the window builds");
     assert_eq!(
