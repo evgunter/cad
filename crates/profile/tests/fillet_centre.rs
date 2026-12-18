@@ -1015,7 +1015,11 @@ fn behind_a_built_fillet_an_undecided_candidate_decides_nothing() {
     };
     let lp = body_hex(line, None)
         .unwrap_or_else(|e| panic!("the asked fillet ranks first and builds: got {e}"));
-    assert_eq!(lp.vertices().len(), 4, "two arcs, the fillet, the closing line");
+    assert_eq!(
+        lp.vertices().len(),
+        4,
+        "two arcs, the fillet, the closing line"
+    );
 }
 
 /// A body of the review's random battery, `AA` form: hex `f64`s for
