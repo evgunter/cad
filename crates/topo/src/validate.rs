@@ -13270,13 +13270,13 @@ where
 {
     use crate::clearance::{
         BlockingWidth, Crossing, Embedding, EngineRefusal, GATE_BUDGETS, SELF_INTERSECTION_GAP,
-        blocking_width, embedded_asking,
+        blocking_width, embedded_at_rest,
     };
     if faces.is_empty() {
         return None;
     }
     let body = of.body();
-    let crossing = match embedded_asking(of, faces, asked, band, GATE_BUDGETS).verdict {
+    let crossing = match embedded_at_rest(of, faces, asked, band, GATE_BUDGETS).verdict {
         Embedding::Embedded => return None,
         Embedding::Refused(refusal) => {
             return Some(ValidationError::EmbeddingUncertified {
@@ -13381,8 +13381,8 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
         }
         R::BoxDependent { .. } => "the parameter box does not decide a near pair".into(),
         R::BandGap { .. } => {
-            "two faces that share nothing may stand within the band of each other, which the \
-             band does not decide"
+            "two faces that share nothing stand within the band of each other, which the band \
+             does not decide"
                 .into()
         }
         R::BracketBudget {

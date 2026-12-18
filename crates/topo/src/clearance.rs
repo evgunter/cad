@@ -1664,6 +1664,29 @@ pub struct Sweep {
     pub budgets: Budgets,
 }
 
+/// **What a share-nothing pair's bracket that stalls in the band does**
+/// in the injectivity question. The bracket of two faces that share
+/// nothing is refined against the band (`least_distance`). Wholly in the
+/// band, it refuses [`EngineRefusal::BandGap`] under either policy. With
+/// only its lower end in the band when its refinement stalls, its upper
+/// end past it, the question's policy decides.
+///
+/// Two rules for one bracket, each kept from the side of the gate's merge
+/// of main it came from: main's callers refuse at the stall, and the
+/// at-rest gate and the shell's cavity question walk on, as they did
+/// before the merge. Whether they should be one rule is
+/// `work/embedgate/main-s-share-nothing-bracket-refuses-band-gap-inside-the-gates-at-rest-question-on-two-valid-bodies.md`'s.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AtStall {
+    /// The stall refuses [`EngineRefusal::BandGap`], carrying the
+    /// bracket: main's callers (`share_nothing_rows`).
+    Refuses,
+    /// The stall hands the pair back to the walk, whose own proof and
+    /// budgets decide it: the at-rest gate's ([`embedded_at_rest`]) and
+    /// the shell's cavity question's.
+    Walks,
+}
+
 /// What [`Sweep::run`] answers: the verdict, its receipt, and the
 /// measured limit.
 #[derive(Debug, Clone, PartialEq)]
@@ -2135,6 +2158,24 @@ impl Sweep {
         T: geom_brep::ScalarLanes + CertifiedBounds,
         F: FnMut(Candidate<'_, '_, T>) -> Result<W, String>,
     {
+        self.run_at(AtStall::Refuses, wa, wb, same_body, verify)
+    }
+
+    /// [`Self::run`] under the stall policy `at_stall` ([`AtStall`]).
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
+    pub(crate) fn run_at<T, W, F>(
+        &self,
+        at_stall: AtStall,
+        wa: &Windows<'_, T>,
+        wb: &Windows<'_, T>,
+        same_body: bool,
+        verify: F,
+    ) -> BoundReport<W>
+    where
+        T: geom_brep::ScalarLanes + CertifiedBounds,
+        F: FnMut(Candidate<'_, '_, T>) -> Result<W, String>,
+    {
         // Two sides of one body are in one frame: the same-body arms read
         // each window's boundary beside its carrier, both in that frame.
         debug_assert!(
@@ -2196,6 +2237,7 @@ impl Sweep {
             };
             let mut q = Bound {
                 sweep: self,
+                at_stall,
                 injective,
                 shared: &shared,
                 at_refusal: if injective {
@@ -2611,6 +2653,8 @@ impl WindowFaces {
 /// across its walk.
 struct Bound<'q, W, F> {
     sweep: &'q Sweep,
+    /// What a share-nothing pair's stalled bracket does ([`AtStall`]).
+    at_stall: AtStall,
     /// Whether the question is injectivity: the strict bound over one
     /// body. Every other question is metric.
     injective: bool,
@@ -3348,12 +3392,22 @@ where
                     },
                 ) {
                     Least::Parted => None,
-                    Least::AtBand(separation) => Some(EngineRefusal::BandGap {
-                        predicate: bound.predicate(),
-                        a: x.face,
-                        b: y.face,
-                        separation,
-                    }),
+                    Least::AtBand { separation, wholly }
+                        if wholly || self.at_stall == AtStall::Refuses =>
+                    {
+                        Some(EngineRefusal::BandGap {
+                            predicate: bound.predicate(),
+                            a: x.face,
+                            b: y.face,
+                            separation,
+                        })
+                    }
+                    // A stall whose upper end is past the band, under a
+                    // policy that walks on: the walk reads the pair.
+                    Least::AtBand { .. } => {
+                        split.below = true;
+                        None
+                    }
                     Least::Undecided(separation, CellBudget::Pairs { .. }) => {
                         Some(EngineRefusal::BracketBudget {
                             predicate: bound.predicate(),
@@ -4541,7 +4595,13 @@ enum Least {
     /// that did not narrow it, each halving one cell of one pair on one
     /// axis, or no pair left to halve. A stall is weak evidence that the
     /// bracket would not narrow further ([`geom_brep::descent`]).
-    AtBand((f64, f64)),
+    AtBand {
+        /// The bracket `(lo, hi)`.
+        separation: (f64, f64),
+        /// Whether it sits wholly in the band; `false` for a stall with
+        /// its upper end past it ([`AtStall`] decides that one).
+        wholly: bool,
+    },
     /// The bracket `(lo, hi)` still straddles the band's edge, its lower
     /// end in the band, when a budget runs out: undecided at that budget,
     /// the bound that stopped it beside it (the bracket's pair budget, or
@@ -4744,7 +4804,10 @@ impl Against {
         let decided = match self.read(lower, hi) {
             Ok(Sign::Positive) => Some(Least::Parted),
             Ok(_) => Some(Least::Open),
-            Err(e) if e.terminal_sliver => Some(Least::AtBand((lower, hi))),
+            Err(e) if e.terminal_sliver => Some(Least::AtBand {
+                separation: (lower, hi),
+                wholly: true,
+            }),
             Err(e) if e.margin.is_invalid() => Some(Least::Open),
             // Straddling the band's edge: read on, unless refinement has
             // stopped paying or the budget is spent.
@@ -4758,7 +4821,10 @@ impl Against {
         // the question's decisions) is that budget's, and names it.
         let rounds = Descent::after(self.descent.take(), hi - lower, ());
         match rounds.stop(exhausted && self.spent.is_none(), self.spent) {
-            Some(Stop::Stall) if self.in_band(lower) => Some(Least::AtBand((lower, hi))),
+            Some(Stop::Stall) if self.in_band(lower) => Some(Least::AtBand {
+                separation: (lower, hi),
+                wholly: false,
+            }),
             Some(Stop::Stall) => Some(Least::Open),
             Some(Stop::Wall(stop)) => Some(self.at_budget(Some(hi), stop)),
             None => {
@@ -8303,6 +8369,7 @@ pub struct ClearanceLane<T: geom_core::Certifies> {
     /// ([`ClearanceLane::sweep`]).
     bound_sweep: fn(
         &Sweep,
+        AtStall,
         &Windows<'_, T>,
         &Windows<'_, T>,
         bool,
@@ -8373,6 +8440,7 @@ impl<
 
     fn sweep_of(
         sweep: &Sweep,
+        at_stall: AtStall,
         wa: &Windows<'_, T>,
         wb: &Windows<'_, T>,
         same_body: bool,
@@ -8381,7 +8449,7 @@ impl<
     where
         T: geom_brep::ScalarLanes,
     {
-        sweep.run(wa, wb, same_body, verify)
+        sweep.run_at(at_stall, wa, wb, same_body, verify)
     }
 
     fn stations_of(candidate: Candidate<'_, '_, T>) -> (Stations, Stations)
@@ -8400,7 +8468,9 @@ impl<
 ///
 /// ```compile_fail,E0277
 /// use geom_core::RigidMotion;
-/// use topo::clearance::{BoundReport, Candidate, EngineRefusal, Side, Stations, Sweep, Which, Windows};
+/// use topo::clearance::{
+///     AtStall, BoundReport, Candidate, EngineRefusal, Side, Stations, Sweep, Which, Windows,
+/// };
 /// #[derive(Clone, Copy)]
 /// struct Mine;
 /// impl topo::ClearanceLaneOf<f64> for Mine {
@@ -8415,9 +8485,10 @@ impl<
 ///     ) -> Result<Windows<'b, f64>, EngineRefusal> {
 ///         unimplemented!()
 ///     }
-///     fn sweep<W>(
+///     fn sweep_at<W>(
 ///         self,
 ///         _sweep: &Sweep,
+///         _at_stall: AtStall,
 ///         _wa: &Windows<'_, f64>,
 ///         _wb: &Windows<'_, f64>,
 ///         _same_body: bool,
@@ -8464,10 +8535,24 @@ pub trait ClearanceLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + S
     ) -> Result<Windows<'b, T>, EngineRefusal>;
 
     /// The bound sweep of two sides' windows, `verify` asked of each
-    /// candidate; the first `Ok` per question is kept.
+    /// candidate; the first `Ok` per question is kept. A share-nothing
+    /// pair's stalled bracket refuses ([`AtStall::Refuses`]).
     fn sweep<W>(
         self,
         sweep: &Sweep,
+        wa: &Windows<'_, T>,
+        wb: &Windows<'_, T>,
+        same_body: bool,
+        verify: impl FnMut(Candidate<'_, '_, T>) -> Result<W, String>,
+    ) -> BoundReport<W> {
+        self.sweep_at(sweep, AtStall::Refuses, wa, wb, same_body, verify)
+    }
+
+    /// [`Self::sweep`] under the stall policy `at_stall`.
+    fn sweep_at<W>(
+        self,
+        sweep: &Sweep,
+        at_stall: AtStall,
         wa: &Windows<'_, T>,
         wb: &Windows<'_, T>,
         same_body: bool,
@@ -8516,9 +8601,10 @@ impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
         (self.windows)(side, which, at, &PointTies::of(side.body))
     }
 
-    fn sweep<W>(
+    fn sweep_at<W>(
         self,
         sweep: &Sweep,
+        at_stall: AtStall,
         wa: &Windows<'_, T>,
         wb: &Windows<'_, T>,
         same_body: bool,
@@ -8527,7 +8613,7 @@ impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
         // The sweep keeps the first `Ok` per question, so the two
         // questions' witnesses are kept apart here.
         let (mut violation, mut within) = (None, None);
-        let report = (self.bound_sweep)(sweep, wa, wb, same_body, &mut |candidate| {
+        let report = (self.bound_sweep)(sweep, at_stall, wa, wb, same_body, &mut |candidate| {
             let ask = candidate.ask();
             verify(candidate).map(|w| match ask {
                 Ask::Below { .. } => violation = Some(w),
@@ -8595,9 +8681,10 @@ impl<T: Decide> ClearanceLaneOf<T> for geom_core::NoLane {
         match self {}
     }
 
-    fn sweep<W>(
+    fn sweep_at<W>(
         self,
         _sweep: &Sweep,
+        _at_stall: AtStall,
         _wa: &Windows<'_, T>,
         _wb: &Windows<'_, T>,
         _same_body: bool,
@@ -8841,10 +8928,44 @@ pub fn embedded_asking<
     T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
 >(
     of: &crate::Geometric<'_, T>,
+    faces: Vec<FaceKey>,
+    asked: Asked,
+    band: Band,
+    budgets: Budgets,
+) -> EmbeddingReport {
+    asked_at_stall(of, faces, asked, band, budgets, AtStall::Refuses)
+}
+
+/// **[`embedded_asking`] as the at-rest gate and the shell's cavity ask
+/// it**: a share-nothing pair whose bracket stalls with its upper end past
+/// the band is handed back to the walk ([`AtStall::Walks`]) rather than
+/// refused; a bracket wholly in the band refuses as it does everywhere.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the verdict door at rest, the same
+// Side::windows and Sweep::run as embedded_asking; reads no bracket of T
+pub fn embedded_at_rest<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    of: &crate::Geometric<'_, T>,
+    faces: Vec<FaceKey>,
+    asked: Asked,
+    band: Band,
+    budgets: Budgets,
+) -> EmbeddingReport {
+    asked_at_stall(of, faces, asked, band, budgets, AtStall::Walks)
+}
+
+/// [`embedded_asking`] under the stall policy `at_stall`.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the verdict door's one body,
+// asking Side::windows and Sweep::run through ClearanceLane::certified; reads no bracket of T
+fn asked_at_stall<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    of: &crate::Geometric<'_, T>,
     mut faces: Vec<FaceKey>,
     asked: Asked,
     band: Band,
     budgets: Budgets,
+    at_stall: AtStall,
 ) -> EmbeddingReport {
     let lane = ClearanceLane::<T>::certified();
     let only = match asked {
@@ -8886,7 +9007,7 @@ pub fn embedded_asking<
         band,
         budgets,
     };
-    let report = lane.sweep(&sweep, &windows, &windows, true, |candidate| {
+    let report = lane.sweep_at(&sweep, at_stall, &windows, &windows, true, |candidate| {
         let (faces, ask, over) = (candidate.faces(), candidate.ask(), candidate.enclosure());
         let (la, lb) = lane.on_face_stations(candidate);
         let mut pairs: Vec<([(f64, f64); 2], Interval)> = la
@@ -9181,7 +9302,7 @@ mod wiring_rows {
         }
         if !std::ptr::fn_addr_eq(
             lane.bound_sweep,
-            ClearanceLane::<T>::sweep_of as fn(_, _, _, _, _) -> _,
+            ClearanceLane::<T>::sweep_of as fn(_, _, _, _, _, _) -> _,
         ) {
             return Err("bound_sweep is not `Sweep::run`");
         }
@@ -13002,7 +13123,7 @@ mod bracket_rows {
     use std::collections::BTreeMap;
 
     use super::{
-        AtRefusal, Bound, Budgets, Candidate, Cell, CellBudget, CellPair, CellReceipt,
+        AtRefusal, AtStall, Bound, Budgets, Candidate, Cell, CellBudget, CellPair, CellReceipt,
         ClearanceBound, DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH, DischargeWidths,
         EngineRefusal, Hull, Least, LocalMemo, Open, Question, RegionMemo, Shared, Side, Sweep,
         Task, Walk, Which, Window, WindowFaces, Windows, least_distance, lower_end, separation,
@@ -13125,6 +13246,7 @@ mod bracket_rows {
                 max_decisions: 0,
                 ..budgets(DEFAULT_MAX_CELL_DEPTH, 65_536)
             },
+            AtStall::Refuses,
         );
         drop(frame.finish());
         assert_eq!(
@@ -13138,6 +13260,66 @@ mod bracket_rows {
         );
     }
 
+    /// **A stalled bracket refuses or walks on as the question's policy
+    /// says; a bracket wholly in the band refuses under both.** The
+    /// facing faces `K·ε/2` apart, read by the injectivity question's own
+    /// `pair` at its root:
+    /// - set `0.3` along `y`, the bracket stalls with its lower end in
+    ///   the band and its upper end past it ([`Least::AtBand`], not
+    ///   wholly). Under [`AtStall::Refuses`] the pair refuses
+    ///   [`EngineRefusal::BandGap`] carrying that bracket; under
+    ///   [`AtStall::Walks`] it refuses nothing and the walk splits the
+    ///   pair;
+    /// - aligned, the bracket sits wholly in the band: it refuses
+    ///   `BandGap` under both policies, and nothing is split.
+    ///
+    /// Red if the at-rest policy refuses a stall, if main's policy walks
+    /// one on, or if a bracket wholly in the band is walked on.
+    #[test]
+    fn a_stalled_bracket_refuses_or_walks_by_the_question_and_a_wholly_in_band_one_refuses() {
+        let (zero, k) = (band().zero(), band().escalate());
+        let at = |shift: f64, at_stall: AtStall| {
+            let (a, [_, _, far]) = brick(0.0, 0.0);
+            let (b, [_, near, _]) = brick(1.0 + 0.5 * k, shift);
+            let (wa, wb) = (window_of_face(&a, far), window_of_face(&b, near));
+            let (refusal, _, split) = root_pair_within(
+                &wa.of[0],
+                &wb.of[0],
+                budgets(DEFAULT_MAX_CELL_DEPTH, 65_536),
+                at_stall,
+            );
+            (refusal, split)
+        };
+        let (refusal, split) = at(0.3, AtStall::Refuses);
+        assert!(
+            matches!(
+                refusal,
+                Some(EngineRefusal::BandGap { separation: (lo, hi), .. })
+                    if zero < lo && lo <= k && k < hi
+            ),
+            "stalled, main's policy: refused at the band: {refusal:?}"
+        );
+        assert_eq!(split, 0, "stalled, main's policy: nothing is split");
+        let (refusal, split) = at(0.3, AtStall::Walks);
+        assert_eq!(refusal, None, "stalled, at rest: no refusal");
+        assert!(split > 0, "stalled, at rest: the walk splits the pair");
+        for at_stall in [AtStall::Refuses, AtStall::Walks] {
+            let (refusal, split) = at(0.0, at_stall);
+            assert!(
+                matches!(
+                    refusal,
+                    Some(EngineRefusal::BandGap { separation: (lo, hi), .. })
+                        if zero < lo && hi <= k
+                ),
+                "wholly in the band, {at_stall:?}: refused at the band: {refusal:?}"
+            );
+            assert_eq!(
+                split, 0,
+                "wholly in the band, {at_stall:?}: nothing is split"
+            );
+        }
+    }
+
     /// **The injectivity question's own `pair` on a root pair of two
     /// faces that share nothing**, with a verifier that confirms nothing,
     /// at the depth floor `depth`: the lower bound's refusal, the receipt,
@@ -13147,14 +13329,15 @@ mod bracket_rows {
         y: &Window<'_, f64>,
         depth: u32,
     ) -> (Option<EngineRefusal>, CellReceipt, usize) {
-        root_pair_within(x, y, budgets(depth, 65_536))
+        root_pair_within(x, y, budgets(depth, 65_536), AtStall::Refuses)
     }
 
-    /// [`root_pair`] within `budgets`.
+    /// [`root_pair`] within `budgets`, under the stall policy `at_stall`.
     fn root_pair_within(
         x: &Window<'_, f64>,
         y: &Window<'_, f64>,
         budgets: Budgets,
+        at_stall: AtStall,
     ) -> (Option<EngineRefusal>, CellReceipt, usize) {
         let sweep = Sweep {
             bound: ClearanceBound::StrictlyPositive,
@@ -13164,6 +13347,7 @@ mod bracket_rows {
         let shared = [Shared::default()];
         let mut q = Bound {
             sweep: &sweep,
+            at_stall,
             injective: true,
             shared: &shared,
             at_refusal: AtRefusal::End,
@@ -13233,7 +13417,7 @@ mod bracket_rows {
         let half = 0.5 * k;
         let got = bracket(half, 0.0, DEFAULT_MAX_BRACKET_PAIRS);
         assert!(
-            matches!(got, Least::AtBand((lo, hi)) if zero < lo && hi <= k),
+            matches!(got, Least::AtBand { separation: (lo, hi), wholly: true } if zero < lo && hi <= k),
             "aligned, K·ε/2 apart: wholly in the band: {got:?}"
         );
         let got = bracket(half, 0.3, 1);
@@ -13247,7 +13431,11 @@ mod bracket_rows {
         );
         let got = bracket(half, 0.3, DEFAULT_MAX_BRACKET_PAIRS);
         assert!(
-            matches!(got, Least::AtBand((lo, hi)) if zero < lo && lo <= k && k < hi),
+            matches!(
+                got,
+                Least::AtBand { separation: (lo, hi), wholly: false }
+                    if zero < lo && lo <= k && k < hi
+            ),
             "offset, K·ε/2 apart: in the band at its edge when it stalls: {got:?}"
         );
         for shift in [0.0, 0.3] {
@@ -13610,6 +13798,7 @@ mod first_finding_rows {
         ] {
             let mut q = Bound {
                 sweep: &sweep,
+                at_stall: crate::clearance::AtStall::Refuses,
                 injective: true,
                 shared: &[],
                 at_refusal,
@@ -13678,6 +13867,7 @@ mod first_finding_rows {
         let shared = [Shared::default()];
         let mut q = Bound {
             sweep: &sweep,
+            at_stall: crate::clearance::AtStall::Refuses,
             injective: true,
             shared: &shared,
             at_refusal: AtRefusal::End,
@@ -15152,6 +15342,7 @@ mod pole_part_rows {
         let shared = [Shared::of(&x.boundary, &y.boundary, false)];
         let mut q = Bound {
             sweep: &sweep,
+            at_stall: crate::clearance::AtStall::Refuses,
             injective: true,
             shared: &shared,
             at_refusal: AtRefusal::End,

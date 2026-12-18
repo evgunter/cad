@@ -4637,13 +4637,21 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    use crate::clearance::{Embedding, GATE_BUDGETS, embedded};
+    use crate::clearance::{Asked, Embedding, GATE_BUDGETS, embedded_at_rest};
     let geometric = crate::geometric(cavity, tol).map_err(|findings| ShellError::NotValid {
         findings: crate::NotFinished::new(findings),
     })?;
     for &solid in solids {
         scope.re_scope(cavity, &[solid]);
-        match embedded(&geometric, scope.faces_in_scope(), band, GATE_BUDGETS).verdict {
+        match embedded_at_rest(
+            &geometric,
+            scope.faces_in_scope(),
+            Asked::Every,
+            band,
+            GATE_BUDGETS,
+        )
+        .verdict
+        {
             Embedding::Embedded => {}
             Embedding::Crosses(crossing) => {
                 let (face, other) = crossing.faces();
