@@ -2706,3 +2706,9 @@ Times in this entry are clock readings where given. The first three items happen
   - The 18 rows are restated through `conic_oracle::settled`. One slack-end row, refused before, is now answered by C5's end rule.
   - `-wip` is at `44b9c1db39`. The lane opens the unit's PR once the workspace suite is green. It merges with PR 9001 after a dual review.
 - **PR 8333 (link-departure): the third fix pass is in** (report 20:01:42Z; head `ed3e5edbdd`, `gate ok` success). It merged main twice, fixed the stale citation, argued the parity arc's mutants at their sites, added the torus row, and took or declined the style items with reasons. The class figures in the body read 15 of 15,552 and 4 of 12,360. The second-reviewer row (`docs/second-reviewer-log/rows/PR-8333.md`) is the PR's last commit, `a8c1a0e112`, pushed at 20:04Z. It merges on `gate ok` at that head.
+- **PR 9032 (sphere-cusp): review in at 20:01:38Z** (Fable; `oneround/review-sphere-cusp-1ed478fa` @ `dd22daa80f`). Verdict NOT-MERGEABLE-AS-IS on two MAJORs, plus 6 MINOR. No side changed over 8,449 bodies, and import is unchanged (0 of 306 moved between imported and refused).
+  - **M1:** in-band lenses are read where the gate skips the census number. The base read them too.
+  - **M2:** four mutants survive.
+  - **m5:** class 2 is every exactly tangent junction at `locate` (644 of 1,740 pole readings), not "1 in 1,500". Tangent trims are drawn on purpose.
+  - **Fix list sent at 20:05Z** to `session_01EdpJs8UW6zYKQfHzqoUGJB`, with item 0 first: measure which public operations newly refuse an exactly tangent junction on a sphere. If an operation that builds today refuses, the class goes to Ev on PR 9032 before it lands (PR 8299's condition).
+  - The rest of the list: M1 (refuse in band), M2 (rows from the reviewer's pin bodies), m1, m3, m4, m6, the body, three green rows, and the `Interval` path. A delta read by the same reviewer follows.
