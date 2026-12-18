@@ -79,6 +79,18 @@ impl<T: Real> Rim<T> {
         self.circle.frame().origin()
     }
 
+    /// The rim as the site a region's range is read about
+    /// ([`geom::cover::Cover::range_about`]): its core circle.
+    pub(crate) fn around(&self) -> geom::cover::Around<T> {
+        geom::cover::Around::Circle(geom::cover::Core {
+            axis: geom::Line {
+                origin: self.center(),
+                dir: self.axis(),
+            },
+            radius: self.radius(),
+        })
+    }
+
     /// The unit axis.
     pub(crate) fn axis(&self) -> UnitVec3<T> {
         self.circle.axis_unit()
