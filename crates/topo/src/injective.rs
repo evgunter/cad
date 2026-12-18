@@ -1160,6 +1160,11 @@ impl Shared {
     /// vertex, where they share an edge, the edges the pair may part
     /// along; else the shared vertices, the cells a pair of faces that
     /// share a vertex alone may part from.
+    /// MEASUREMENT ONLY: main's route condition, for `TMP_NOROUTE`.
+    pub(crate) fn shares_edge_tmp(&self) -> bool {
+        !self.edges.is_empty()
+    }
+
     pub(crate) fn as_near(&self) -> Near {
         Near {
             edges: self.edges.clone(),
