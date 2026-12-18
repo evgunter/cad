@@ -3220,3 +3220,15 @@ fn review_diag_graze() {
     }
     panic!("DIAG done: printed for the log");
 }
+
+#[test]
+fn review_m14_narrow_0() {
+    geom_brep::review_mutant_set(14);
+    review_narrow(0, 0.2);
+}
+
+#[test]
+fn review_m14_narrow_1() {
+    geom_brep::review_mutant_set(14);
+    review_narrow(1, 0.3);
+}
