@@ -596,14 +596,13 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
     let branches = survivors
         .iter()
         .zip(&loci)
-        .zip(&dirs)
-        .map(|((r, &l), dir)| {
+        .map(|(r, &l)| {
             super::join::germ_branch(
                 &declared.sections,
                 (a_body, a_sectors[r.a].face),
                 (b_body, b_sectors[r.b].face),
                 l,
-                (site, dir.dir.map(geom_core::Real::without_tangent)),
+                site,
                 band,
             )
         })

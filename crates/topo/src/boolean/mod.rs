@@ -134,8 +134,6 @@ fn pierces_refused(
 }
 
 #[cfg(test)]
-mod cone_frame_rows;
-#[cfg(test)]
 mod cone_fuzz;
 pub mod contact_verify;
 mod discard;
@@ -176,6 +174,8 @@ pub(crate) use ops::{
 mod material;
 #[cfg(test)]
 mod node_probe_rows;
+#[cfg(test)]
+mod plane_cone_carried_rows;
 #[cfg(test)]
 mod plane_torus_carried_rows;
 #[cfg(test)]
@@ -4498,8 +4498,8 @@ pub enum BooleanError {
     ///   surfaces — wires only the pairs `meeting_recourse` names: a
     ///   plane against a plane, cylinder, sphere or cone; a pair the
     ///   section table carries (two cylinders, a cylinder or a plane
-    ///   and a sphere, two spheres, a plane and a cylinder) rides its
-    ///   carried components. Its catch-all raises
+    ///   and a sphere, two spheres, a plane and a cylinder or a cone)
+    ///   rides its carried components. Its catch-all raises
     ///   [`BooleanError::CurvedBooleanUnsupported`], not this error,
     ///   and a torus germ the table does not carry lands there too; a
     ///   cone against a curved face refuses one door earlier, at its
@@ -4507,9 +4507,10 @@ pub enum BooleanError {
     ///
     ///   **A wider dispatch sits beside it and must not be confused
     ///   with it.** `join::pair_section_frame` — the pair-general
-    ///   SECTION-FRAME dispatch — names the plane×torus and plane×cone
-    ///   frames; every pair the section value builds is matched on its
-    ///   section (`boolean::section_table`), not on a frame. But neither a frame nor a section is a join arm: they
+    ///   SECTION-FRAME dispatch — names the plane×plane and the two
+    ///   cones through one apex; every pair the section value builds is
+    ///   matched on its section (`boolean::section_table`), not on a
+    ///   frame. But neither a frame nor a section is a join arm: they
     ///   place the germs for the matcher, which is a strictly smaller
     ///   thing than a seam lane, and do not move this refusal.
     ///
@@ -4672,8 +4673,10 @@ pub enum BooleanError {
     /// cone face in a parabola (parallel to a generator) or a hyperbola
     /// (meeting both nappes). The section table serves either in closed
     /// form, its arcs minted per window as rational-quadratic NURBS
-    /// (`geom_brep`'s C1), and the Boolean has no crossing layer for a
-    /// NURBS carrier, so the pair is refused at its frame.
+    /// (`geom_brep`'s C1), which carry no certificate of lying on both
+    /// surfaces: the section value lists each branch with no carrier, so
+    /// the pair is refused where its section is carried
+    /// (`join::section_unbuilt`).
     ///
     /// A limit: a section not built (row 2).
     GermSectionOpenConic {

@@ -871,7 +871,9 @@ fn nearest<T: geom::StoresFoot>(
 /// (the plane pair's crossing); the coaxial cone × sphere and cone ×
 /// torus doors take both bounds ([`geom_brep::LeverBounds`]) and act only
 /// where they agree. A coaxial cone × cylinder's circles are the value's,
-/// its pose read at `region`'s ball from the apex.
+/// its pose read at `region`'s ball from the apex, and so is every plane
+/// × cone pose, read over that ball and taken as its closed form states
+/// it ([`plane_cone_carriers`]).
 pub(crate) fn section_closed<T: geom::StoresFoot>(
     new: &Surface<T>,
     held: &Surface<T>,
@@ -910,9 +912,10 @@ fn closed_candidates<T: Decide>(
     use geom_brep::intersect as c5;
     use geom_brep::{ClosedDoor, ClosedSection, SectionRead};
     // `region` is the ball the moved edge can occupy (`replace_face`'s
-    // `moved_region`), which the plane×cone door reads its pose over. A
-    // line pair through a cone's apex is read again over the new edge's
-    // span once its ends are known (`replace_face`'s `pair_over_its_span`).
+    // `moved_region`), which the value reads a plane × cone pose over (its
+    // ball). A line pair through a cone's apex is read again over the new
+    // edge's span once its ends are known (`replace_face`'s
+    // `pair_over_its_span`).
     let lever = geom_brep::LeverBounds::Between {
         below: extent,
         above: geom_brep::edge_extent_sup(old, span.0, span.1),
@@ -924,7 +927,16 @@ fn closed_candidates<T: Decide>(
         None::<geom_core::NoLane>,
         band,
     )? {
-        SectionRead::Built(section) => return Ok(listed(&section)),
+        // A plane × cone section lists a generator through the apex as
+        // two rays where its region holds the apex: the pose's closed
+        // form names each generator once, and its touchings and open
+        // conics by name.
+        SectionRead::Built(section) => {
+            return Ok(match section.pose() {
+                geom_brep::PairPose::PlaneCone(pose) => plane_cone_carriers(pose.section()),
+                _ => listed(&section),
+            });
+        }
         SectionRead::Elsewhere(ClosedDoor::Unclassified { why, .. }) => {
             return Ok(Err(SectionVerdict::Unclassified {
                 kinds: (new.kind(), held.kind()),
@@ -934,7 +946,6 @@ fn closed_candidates<T: Decide>(
         SectionRead::Elsewhere(door) => door,
     };
     let reach = geom_brep::DoorReach::Edge {
-        region,
         lever,
         at: old.mid_point(span.0, span.1),
     };
@@ -945,17 +956,6 @@ fn closed_candidates<T: Decide>(
                 what: "the two planes are parallel",
             })
         }
-        ClosedSection::PlaneCone(section) => match section {
-            c5::PlaneConeSection::ApexLinePair { l1, l2 } => Ok(vec![l1, l2]),
-            c5::PlaneConeSection::AxisNormalCircle(c) | c5::PlaneConeSection::TiltedEllipse(c) => {
-                Ok(vec![c])
-            }
-            c5::PlaneConeSection::ApexTangentLine(_) => Err(SectionVerdict::Tangent),
-            c5::PlaneConeSection::ApexPoint(_) => Err(SectionVerdict::NoBranch),
-            c5::PlaneConeSection::OpenConic(section) => Err(SectionVerdict::OpenConic {
-                conic: section.conic(),
-            }),
-        },
         ClosedSection::ConeSphere(section) => match section {
             c5::ConeSphereSection::CoaxialCircles(circles) => Ok(circles),
             c5::ConeSphereSection::TangentCircle(_) => Err(SectionVerdict::Tangent),
@@ -971,6 +971,26 @@ fn closed_candidates<T: Decide>(
             }
         }
     })
+}
+
+/// **The carriers a plane × cone pose's closed form states**: the two
+/// generators through the apex, each once, or the conic loop; a tangent
+/// generator is [`SectionVerdict::Tangent`], the apex alone
+/// [`SectionVerdict::NoBranch`], and a parabola or a hyperbola
+/// [`SectionVerdict::OpenConic`].
+fn plane_cone_carriers<T: Real>(
+    section: &geom_brep::PlaneConeSection<T>,
+) -> Result<Vec<Curve3<T>>, SectionVerdict> {
+    use geom_brep::PlaneConeSection as Pk;
+    match section {
+        Pk::ApexLinePair { l1, l2 } => Ok(vec![l1.clone(), l2.clone()]),
+        Pk::AxisNormalCircle(c) | Pk::TiltedEllipse(c) => Ok(vec![c.clone()]),
+        Pk::ApexTangentLine(_) => Err(SectionVerdict::Tangent),
+        Pk::ApexPoint(_) => Err(SectionVerdict::NoBranch),
+        Pk::OpenConic(section) => Err(SectionVerdict::OpenConic {
+            conic: section.conic(),
+        }),
+    }
 }
 
 /// **The carriers a built section lists**: every component a closed

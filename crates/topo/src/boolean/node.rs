@@ -275,13 +275,13 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             super::sectors::germ_along(mints.root(operand, e))
         })
     };
-    let trace = |(fa, fb), (la, lb), at, dir| {
+    let trace = |(fa, fb), (la, lb), at| {
         super::join::germ_branch(
             sections,
             (a_operand, fa),
             (b_operand, fb),
             (root(Operand::A, la), root(Operand::B, lb)),
-            (at, dir),
+            at,
             band,
         )
     };

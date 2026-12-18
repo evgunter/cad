@@ -283,7 +283,7 @@ pub use pair_section::{
     ConeTorusRefusal, CsDecision, CsStance, CtStance, CylinderCylinderPose, CylinderSpherePose,
     CylinderTorusPose, DoorReach, FittedCarrier, Gap, KnownPair, KnownRow, KtQuestion, KtStance,
     LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox, PadsStop, PairPose,
-    PairSection, PairSide, PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut, PtPinch,
+    PairSection, PairSide, PlaneConePose, PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut, PtPinch,
     PtStance, RaySense, Reached, RegionPlacement, Ring, SectionComponent, SectionDecision,
     SectionNode, SectionPick, SectionRead, SiteFoot, SiteReading, SiteRefusal, SpanEnd,
     SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance,

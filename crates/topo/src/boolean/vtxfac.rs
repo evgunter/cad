@@ -1410,7 +1410,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             (orbit_body, pierced_body),
             piercing,
             cells,
-            (p, dir.dir),
+            p,
             band,
         )?;
         if on_wall[t].is_none() && !tangent[t] && s.apex().is_some() {
@@ -2073,7 +2073,6 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
             (crate::entity::FaceKey, crate::entity::FaceKey),
             (super::Locus, super::Locus),
             Point3<T>,
-            Vec3<T::Value>,
         ) -> Result<SectionPick, BooleanError>,
         (&super::reduce::LineSides, &super::Mints),
     ),
@@ -2340,7 +2339,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 (
                     cells(faces),
                     Leaned::upright(dir),
-                    trace(faces, (la, lb), point, dir)?,
+                    trace(faces, (la, lb), point)?,
                 )
             }
             NodeGerm::CapLine => {
@@ -3809,7 +3808,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 (piercing_body, pierced_body),
                 piercing,
                 cells,
-                (p, Leaned::of_line(int).dir),
+                p,
                 band,
             )?,
             on,
@@ -4325,8 +4324,7 @@ type Germ<T> = (
 );
 
 /// A pierce germ's branch ([`super::join::germ_branch`]), read at the
-/// pierce point `p` along the germ's direction `dir`, with the piercing
-/// and pierced bodies in that order.
+/// pierce point `p`, with the piercing and pierced bodies in that order.
 fn germ_branch<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (piercing_body, pierced_body): (&Body<T>, &Body<T>),
@@ -4335,14 +4333,14 @@ fn germ_branch<T: crate::props::AtRestPolicy>(
         (crate::entity::FaceKey, crate::entity::FaceKey),
         (super::Locus, super::Locus),
     ),
-    (p, dir): (geom_core::Point3<T>, Vec3<T::Value>),
+    p: geom_core::Point3<T>,
     band: Band,
 ) -> Result<SectionPick, BooleanError> {
     let (a, b) = match piercing {
         Operand::A => (piercing_body, pierced_body),
         Operand::B => (pierced_body, piercing_body),
     };
-    super::join::germ_branch(sections, (a, faces.0), (b, faces.1), loci, (p, dir), band)
+    super::join::germ_branch(sections, (a, faces.0), (b, faces.1), loci, p, band)
 }
 
 /// A germ as the join reads it: its unit direction alone. Its lean

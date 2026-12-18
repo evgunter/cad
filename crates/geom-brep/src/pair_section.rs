@@ -116,6 +116,7 @@ pub mod cones;
 pub mod conic_pairs;
 pub mod cylinders;
 pub mod gap;
+pub mod plane_cone;
 pub mod plane_torus;
 pub(crate) mod ruling;
 pub mod spline_implicit;
@@ -131,6 +132,7 @@ pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
 pub use conic_pairs::{PlaneCylinderPose, PlaneSpherePose, SphereSpherePose};
 pub use cylinders::{CcDecision, CcNode, CcStance, CylinderCylinderPose, RegionPlacement};
 pub use gap::Gap;
+pub use plane_cone::PlaneConePose;
 pub use plane_torus::{
     PlaneTorusMeridian, PlaneTorusPose, PtCut, PtPinch, PtStance, plane_torus_closed_form,
 };
@@ -994,6 +996,12 @@ pub enum NoCarrier {
     /// A cone's apex touches the other surface, the cone's form definite
     /// on its tangent plane there: an isolated point of the section.
     ApexTouch,
+    /// A plane cuts a cone parallel to a generator, in a parabola, which
+    /// no curve kind holds (C1).
+    Parabola,
+    /// A plane cuts both nappes of a cone, in a hyperbola, which no curve
+    /// kind holds (C1).
+    Hyperbola,
 }
 
 impl NoCarrier {
@@ -1033,6 +1041,32 @@ impl NoCarrier {
                 "a cone's apex touches the other surface at one point, an isolated point of the \
                  section, and no carrier is minted for it"
             }
+            Self::Parabola => {
+                "a plane cuts a cone in a parabola, which no curve kind holds, and no carrier is \
+                 minted for it"
+            }
+            Self::Hyperbola => {
+                "a plane cuts a cone in a hyperbola, which no curve kind holds, and no carrier is \
+                 minted for it"
+            }
+        }
+    }
+
+    /// **The open conic a plane × cone component is**, where it is one
+    /// ([`Self::Parabola`], [`Self::Hyperbola`]).
+    #[must_use]
+    pub const fn open_conic(self) -> Option<crate::OpenConic> {
+        match self {
+            Self::Parabola => Some(crate::OpenConic::Parabola),
+            Self::Hyperbola => Some(crate::OpenConic::Hyperbola),
+            Self::Tangent
+            | Self::Pinch
+            | Self::Touch
+            | Self::WallRegion
+            | Self::RowRegion
+            | Self::ChartLoop
+            | Self::SplinePairWhole
+            | Self::ApexTouch => None,
         }
     }
 
@@ -1042,8 +1076,8 @@ impl NoCarrier {
     /// only to part.
     /// A loop on a chart and a spline pair's section are components the
     /// kernel does not carry yet, and a section leaving a wall at its
-    /// corner or along a handed-in row is one it mints no carrier for
-    /// yet.
+    /// corner or along a handed-in row, or a plane × cone parabola or
+    /// hyperbola, is one it mints no carrier for yet.
     #[must_use]
     pub const fn recourse(self) -> &'static str {
         match self {
@@ -1054,9 +1088,12 @@ impl NoCarrier {
             // which is not carried (`ChartLoop`), so parting is the one
             // way through.
             Self::Touch => geom_core::move_recourse!("so the surfaces clearly part"),
-            Self::WallRegion | Self::RowRegion | Self::ChartLoop | Self::SplinePairWhole => {
-                geom_core::NOT_YET_ENDING
-            }
+            Self::WallRegion
+            | Self::RowRegion
+            | Self::ChartLoop
+            | Self::SplinePairWhole
+            | Self::Parabola
+            | Self::Hyperbola => geom_core::NOT_YET_ENDING,
         }
     }
 }
@@ -1225,6 +1262,8 @@ pub enum PairPose<T: Real> {
     SphereSphere(SphereSpherePose<T>),
     /// Plane × cylinder.
     PlaneCylinder(PlaneCylinderPose<T>),
+    /// Plane × cone.
+    PlaneCone(PlaneConePose<T>),
 }
 
 impl<T: Real> PairPose<T> {
@@ -1245,7 +1284,8 @@ impl<T: Real> PairPose<T> {
             | Self::SplinePair(_)
             | Self::PlaneSphere(_)
             | Self::SphereSphere(_)
-            | Self::PlaneCylinder(_) => None,
+            | Self::PlaneCylinder(_)
+            | Self::PlaneCone(_) => None,
         }
     }
 }
@@ -1287,6 +1327,7 @@ impl<T: Decide> PairPose<T> {
             Self::PlaneSphere(p) => p.operands(),
             Self::SphereSphere(p) => p.operands(),
             Self::PlaneCylinder(p) => p.operands(),
+            Self::PlaneCone(p) => p.operands(),
         }
     }
 
@@ -1321,6 +1362,7 @@ impl<T: Decide> PairPose<T> {
             Self::PlaneSphere(p) => p.ball(),
             Self::SphereSphere(p) => p.ball(),
             Self::PlaneCylinder(p) => p.region(),
+            Self::PlaneCone(p) => p.region(),
         }
     }
 
@@ -1343,7 +1385,8 @@ impl<T: Decide> PairPose<T> {
             | Self::SplinePair(_)
             | Self::PlaneSphere(_)
             | Self::SphereSphere(_)
-            | Self::PlaneCylinder(_) => false,
+            | Self::PlaneCylinder(_)
+            | Self::PlaneCone(_) => false,
         }
     }
 }
@@ -1570,7 +1613,13 @@ pub fn pair_section<T: Decide>(
                 .map(SectionRead::Built)
         }
         Arm::PlanePlane => Ok(SectionRead::Elsewhere(ClosedDoor::PlanePlane)),
-        Arm::PlaneCone(plane) => Ok(SectionRead::Elsewhere(ClosedDoor::PlaneCone { plane })),
+        Arm::PlaneCone => {
+            let region = region_of("plane×cone")?;
+            match PlaneConePose::decide(a, b, region, band) {
+                Some(pose) => plane_cone::plane_cone(pose?, band).map(SectionRead::Built),
+                None => wrong("a plane and a cone"),
+            }
+        }
         Arm::Unlaned(which) => Ok(SectionRead::Elsewhere(ClosedDoor::Unclassified {
             which,
             why: route(ka, kb).note,
@@ -1607,9 +1656,7 @@ enum Arm {
     SplinePair,
     /// Two planes, the value's door elsewhere ([`ClosedDoor::PlanePlane`]).
     PlanePlane,
-    /// A plane and a cone, the plane on the side named
-    /// ([`ClosedDoor::PlaneCone`]).
-    PlaneCone(PairSide),
+    PlaneCone,
     /// A pair no section lane reads, named ([`ClosedDoor::Unclassified`]).
     Unlaned(&'static str),
 }
@@ -1635,8 +1682,7 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
         | (Nurbs | Approx, Plane | Cylinder | Sphere | Torus) => Arm::SplineImplicit,
         (Nurbs | Approx, Nurbs | Approx) => Arm::SplinePair,
         (Plane, Plane) => Arm::PlanePlane,
-        (Plane, Cone) => Arm::PlaneCone(PairSide::First),
-        (Cone, Plane) => Arm::PlaneCone(PairSide::Second),
+        (Plane, Cone) | (Cone, Plane) => Arm::PlaneCone,
         (Cone, Nurbs | Approx) | (Nurbs | Approx, Cone) => Arm::Unlaned("cone×spline"),
         (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)
         | (Plane | Cylinder | Cone | Sphere | Torus | Nurbs | Approx, Spindle) => {
@@ -1688,21 +1734,17 @@ pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
         | Arm::PlaneSphere
         | Arm::SphereSphere
         | Arm::PlaneCylinder
+        | Arm::PlaneCone
         | Arm::ConeRuled
         | Arm::ConeSphere => true,
-        Arm::SplineImplicit
-        | Arm::SplinePair
-        | Arm::PlanePlane
-        | Arm::PlaneCone(_)
-        | Arm::Unlaned(_) => false,
+        Arm::SplineImplicit | Arm::SplinePair | Arm::PlanePlane | Arm::Unlaned(_) => false,
     }
 }
 
 /// **Whether the section of kinds `a` and `b` is read across the region
 /// its reader hands**, read off the one dispatch ([`arm`]): a pair with no
 /// bounded side, a plane, cylinder or cone against another (the value's
-/// two cylinders, plane and cylinder and cone pairs, and the plane × cone
-/// door, [`ClosedDoor::PlaneCone`]). A pair with a sphere or a torus side
+/// two cylinders, plane and cylinder, plane and cone, and cone pairs). A pair with a sphere or a torus side
 /// is read over that side's own ball, plane × plane over its line, and a
 /// spline pair over its knot rectangle, none of them across the region.
 #[must_use]
@@ -1710,10 +1752,9 @@ pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
     match arm(a, b) {
         // Kept by hand beside the dispatch it mirrors: the arms that ask
         // `region_of` in `pair_section` (cylinder×cylinder, a cone against
-        // a cylinder or a cone, plane×cylinder) and the plane × cone door,
-        // which reads `DoorReach::region` (`ClosedDoor::read`). An arm that
+        // a cylinder or a cone, plane×cylinder, plane×cone). An arm that
         // starts or stops reading the region changes its row here.
-        Arm::CylinderCylinder | Arm::ConeRuled | Arm::PlaneCylinder | Arm::PlaneCone(_) => true,
+        Arm::CylinderCylinder | Arm::ConeRuled | Arm::PlaneCylinder | Arm::PlaneCone => true,
         Arm::CylinderSphere
         | Arm::SphereTorus
         | Arm::CylinderTorus
@@ -2931,7 +2972,10 @@ fn march_over_the_ball(
             )));
         }
         // Every component is a closed form, so none asks the march.
-        PairPose::PlaneSphere(_) | PairPose::SphereSphere(_) | PairPose::PlaneCylinder(_) => {
+        PairPose::PlaneSphere(_)
+        | PairPose::SphereSphere(_)
+        | PairPose::PlaneCylinder(_)
+        | PairPose::PlaneCone(_) => {
             return Err(CarryError::Desync(
                 "a conic pair's march asked past its closed forms",
             ));
@@ -4543,15 +4587,15 @@ pub enum SiteReading<T: Real> {
     OnArc(SiteFoot<T>),
 }
 
-/// **A pick of one branch of a face pair's section**: which loop,
-/// component or line a site rides. It selects and holds no geometry:
-/// the branch itself is a [`CarriedComponent`], or the loop or line the
-/// reader's own reading of the pair returns.
+/// **A pick of one branch of a face pair's section**: which loop or
+/// component a site rides. It selects and holds no geometry: the branch
+/// itself is a [`CarriedComponent`], or the loop the reader's own
+/// reading of the pair returns.
 ///
 /// It is decided once, at the site, and every reader of that site
 /// selects by the value rather than deciding again. So a reader selects
 /// with the reading the pick was made with: the same carried section,
-/// the same margin, or the same list of lines.
+/// or the same margin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SectionPick {
     /// Nothing to choose: the section is one loop, loops that one frame
@@ -4563,11 +4607,6 @@ pub enum SectionPick {
     /// node, which is on several, the arc whose end the site was read
     /// from.
     Component(usize),
-    /// Of a section that is two lines through one point (a plane
-    /// through a cone's apex): the line with this index, `0` or `1`,
-    /// in the order the pair's reading lists its two lines. The site
-    /// lies on that line, or at the common point runs along it.
-    Line(usize),
 }
 
 /// **One end of a component's span**: its first parameter or its last
