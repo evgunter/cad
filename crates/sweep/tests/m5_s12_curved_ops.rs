@@ -134,7 +134,7 @@ fn notched() -> Body<f64> {
 const NOTCH: f64 = PI * 0.25 / 2.0;
 
 /// A body's face senses in arena order.
-fn senses(body: &Body<f64>) -> Vec<bool> {
+fn senses(body: &Body<f64>) -> Vec<geom_brep::FaceSense> {
     body.faces().map(|(_, f)| f.sense).collect()
 }
 
@@ -179,7 +179,7 @@ fn both_lanes(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
 /// face: the boss's planar caps negate their stored plane normal (the
 /// M3 arm, untouched) and its cylindrical wall segments flip
 /// `Face::sense` (the S12 arm). No face is flipped twice — pinned by
-/// metering the volume, which is negated (to rounding) rather than
+/// metering the volume, which is exactly negated rather than
 /// unchanged.
 #[test]
 fn revert_uses_the_plane_normal_for_planes_and_the_sense_bit_for_charts() {
@@ -245,17 +245,7 @@ fn revert_uses_the_plane_normal_for_planes_and_the_sense_bit_for_charts() {
     .met()
     .expect("the pinned resolution is met")
     .volume;
-    // Negated to rounding, not to the bit: the shell is read about its
-    // first face's first half-edge's start vertex, and revert swaps that
-    // half-edge's ends, so the two bodies sum their faces about two
-    // different points. Each face's term is the same in ℝ about either
-    // point (its loops close through their vertices,
-    // `[geom-brep.face-anchored.closed]`), and the sums round apart. A
-    // face flipped twice would leave the volume positive, far past this.
-    assert!(
-        (rev_v + v).abs() <= 4.0 * f64::EPSILON * v.abs(),
-        "volume is negated: {rev_v} against {v}"
-    );
+    assert_eq!(rev_v.to_bits(), (-v).to_bits(), "volume is bit-negated");
 }
 
 /// Involution and determinism on a curved body, both BITWISE — the D1
@@ -288,7 +278,8 @@ fn revert_flips_a_mixed_sense_body_face_by_face() {
     let body = notched();
     let before = senses(&body);
     assert!(
-        before.contains(&false) && before.contains(&true),
+        before.contains(&geom_brep::FaceSense::AGAINST)
+            && before.contains(&geom_brep::FaceSense::ALONG),
         "the S11 notch fixture must carry MIXED bits, got {before:?}"
     );
     let rev = body.revert().unwrap();
@@ -444,7 +435,7 @@ fn a_boolean_that_splits_a_reversed_wall_inherits_the_parent_bit() {
         let reversed_curved = out
             .faces()
             .filter(|(fk, _)| !matches!(out.face_surface(*fk), Ok(Surface::Plane { .. })))
-            .filter(|(_, f)| !f.sense)
+            .filter(|(_, f)| !f.sense.same_sense())
             .count();
         assert!(
             reversed_curved > 0,
@@ -498,7 +489,10 @@ fn the_die_pip_sphere_shape_now_cuts_at_the_opened_door() {
     assert_eq!(cut.shells().count(), 1, "the barrel tunnel is one shell");
     let reversed_sphere = cut
         .faces()
-        .filter(|(fk, f)| matches!(cut.face_surface(*fk), Ok(Surface::Sphere { .. })) && !f.sense)
+        .filter(|(fk, f)| {
+            matches!(cut.face_surface(*fk), Ok(Surface::Sphere { .. }))
+                && f.sense == geom_brep::FaceSense::AGAINST
+        })
         .count();
     assert!(
         reversed_sphere > 0,

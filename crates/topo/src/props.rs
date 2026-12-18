@@ -5288,6 +5288,38 @@ fn face_start<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
     body.linked_vertex_point(vertex, holder, field)
 }
 
+/// **The vertex a shell or region is read about**, on the face `face`:
+/// of the two ends of its outer loop's first half-edge, the one with the
+/// lesser key (a lone outer loop's vertex where the loop has no edge). A
+/// boundary point of the face, as [`face_start`] is, and one `revert`
+/// leaves in place: revert keeps every loop's `first` and swaps that
+/// half-edge's ends, so a body and its reverse are read about one point
+/// and their volumes negate bit for bit where each face's term does. The
+/// choice reads keys alone, no scalar.
+fn face_reference<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
+    use crate::entity::EntityId;
+    let (outer, l) = body.proven_face(face).outer();
+    let (vertex, holder, field) = match l.boundary {
+        LoopBoundary::Empty { vertex } => (vertex, EntityId::Loop(outer), "boundary"),
+        LoopBoundary::Cycle { first } => {
+            let half = crate::live::linked(
+                &body.half_edges,
+                first,
+                EntityId::HalfEdge,
+                EntityId::Loop(outer),
+                "boundary",
+            );
+            let end = body.proven_half_edge_end(first);
+            if end < half.start {
+                (end, EntityId::HalfEdge(half.next), "start")
+            } else {
+                (half.start, EntityId::HalfEdge(first), "start")
+            }
+        }
+    };
+    body.linked_vertex_point(vertex, holder, field)
+}
+
 /// **Whether a face of a shell takes the quadrature**, as the shell's
 /// reference and its regions read it: its loops flattened, where they
 /// flatten and its surface and carriers take the quadrature
@@ -5354,7 +5386,7 @@ fn quadrature_regions<T: Decide>(body: &Body<T>, shell: ShellKey) -> Vec<Vec<Fac
 
 /// **The point a shell's faces are read about** — its reference, and its
 /// first quadrature region's point:
-/// the stored start vertex of the outer loop of the shell's first face, in
+/// the reference vertex ([`face_reference`]) of the shell's first face, in
 /// its stored order, that takes the quadrature ([`quadrature_loops`]), or
 /// of its first face where none does (the world origin for a shell of no
 /// face, which sums nothing). A shell's sum does not depend on the point;
@@ -5380,7 +5412,7 @@ fn reference_of<T: Decide>(body: &Body<T>, shell: ShellKey, regions: &[Vec<FaceK
         let shell = crate::live::proven(&body.shells, shell, EntityId::Shell);
         shell.faces.first().copied()
     });
-    first.map_or_else(Point3::origin, |face| face_start(body, face))
+    first.map_or_else(Point3::origin, |face| face_reference(body, face))
 }
 
 /// **The points a door call reads its faces about**, found once per door
@@ -5440,7 +5472,7 @@ fn reference_of<T: Decide>(body: &Body<T>, shell: ShellKey, regions: &[Vec<FaceK
 /// ends, 83×
 /// (`a-shells-pad-still-depends-on-face-order-where-one-quadrature-region-spans-the-lever`, closed by PR 5801).
 ///
-/// **Its point** is the stored start of a curved face of it ([`region_point`]),
+/// **Its point** is the reference vertex of a curved face of it ([`region_point`]),
 /// not of a plane: a curved face's width is levered by its distance from
 /// the point, and the long top face's own start may lie a bar's length
 /// from the torus it carries. Measured, that choice is what matters: read
@@ -5665,9 +5697,9 @@ fn region_carries<T: geom_core::Certifies>(
     out
 }
 
-/// **The point a region is read about** ([`References`]): the stored
-/// start vertex of its first face, in the shell's stored order, that is
-/// not a plane, or of its first face where every face is one. A curved
+/// **The point a region is read about** ([`References`]): the reference
+/// vertex ([`face_reference`]) of its first face, in the shell's stored
+/// order, that is not a plane, or of its first face where every face is one. A curved
 /// face's width is levered by its distance from the point, a plane's only
 /// by the point's distance off its plane.
 fn region_point<T: Decide>(body: &Body<T>, faces: &[FaceKey]) -> Point3<T> {
@@ -5675,7 +5707,7 @@ fn region_point<T: Decide>(body: &Body<T>, faces: &[FaceKey]) -> Point3<T> {
         .iter()
         .copied()
         .find(|&f| !matches!(body.proven_face(f).surface(), Ok(Surface::Plane { .. })));
-    face_start(body, curved.unwrap_or(faces[0]))
+    face_reference(body, curved.unwrap_or(faces[0]))
 }
 
 /// **Whether a region lies far enough from its shell's point `c` to be
@@ -10926,25 +10958,29 @@ mod shell_reference_rows {
     }
 
     /// **A shell with no quadrature face is read about its first face's
-    /// start**, the point every face was read about before the reference
-    /// moved to the first quadrature face: the reference is that vertex,
-    /// and the volume and area read the same bits as a walk about it.
+    /// reference vertex** ([`face_reference`]), the point every face was
+    /// read about before the reference moved to the first quadrature
+    /// face: the reference is that vertex, and the volume and area read
+    /// the same bits as a walk about it.
     #[test]
-    fn a_shell_of_no_quadrature_face_reads_about_its_first_faces_start() {
+    fn a_shell_of_no_quadrature_face_reads_about_its_first_faces_reference_vertex() {
         let tol = Tol::witness();
         for (name, body) in &closed_form_corpus(tol) {
             for (key, shell) in body.shells() {
                 let first = body.get_face(shell.faces[0]).unwrap();
                 let start = match body.get_loop(first.outer).unwrap().boundary {
                     LoopBoundary::Empty { vertex } => vertex,
-                    LoopBoundary::Cycle { first } => body.get_half_edge(first).unwrap().start,
+                    LoopBoundary::Cycle { first } => {
+                        let start = body.get_half_edge(first).unwrap().start;
+                        start.min(body.half_edge_end(first).unwrap())
+                    }
                 };
                 let want = body.vertex_points().find(|(v, _)| *v == start).unwrap().1;
                 let got = shell_reference(body, key);
                 assert_eq!(
                     [got.x, got.y, got.z].map(f64::to_bits),
                     [want.x, want.y, want.z].map(f64::to_bits),
-                    "{name}: the reference is the first face's start"
+                    "{name}: the reference is the first face's reference vertex"
                 );
             }
             let first_start = |f: FaceKey| {
@@ -10954,7 +10990,10 @@ mod shell_reference_rows {
                     .unwrap();
                 let start = match body.get_loop(first.outer).unwrap().boundary {
                     LoopBoundary::Empty { vertex } => vertex,
-                    LoopBoundary::Cycle { first } => body.get_half_edge(first).unwrap().start,
+                    LoopBoundary::Cycle { first } => {
+                        let start = body.get_half_edge(first).unwrap().start;
+                        start.min(body.half_edge_end(first).unwrap())
+                    }
                 };
                 body.vertex_points().find(|(v, _)| *v == start).unwrap().1
             };
@@ -11014,7 +11053,7 @@ mod shell_reference_rows {
                     about_first.volume.to_bits(),
                     about_first.surface_area.to_bits()
                 ),
-                "{name}: the walk reads the bits it reads about the first face's start"
+                "{name}: the walk reads the bits it reads about the first face's reference vertex"
             );
         }
     }

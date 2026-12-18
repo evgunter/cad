@@ -1050,7 +1050,8 @@ pub fn face_anchor<T: Real>(
 
 /// [`face_anchor`] of a face's loops: the point each edge starts at,
 /// read from its loop's stored vertex points ([`VertexPoints`]), or, for
-/// a loop stated without them, from its carrier's traversal start.
+/// a loop stated without them, from its carrier's traversal start, with a
+/// vertex that only splits one carrier left out ([`anchor_points`]).
 pub fn loops_anchor<T: SpanLocate>(loops: &[Vec<LoopEdge<T>>]) -> Option<FaceAnchor<T>> {
     face_anchor(loops.iter().flat_map(|lp| anchor_points(lp)))
 }
@@ -1060,15 +1061,35 @@ pub fn loops_anchor<T: SpanLocate>(loops: &[Vec<LoopEdge<T>>]) -> Option<FaceAnc
 /// vertex points, its carrier's traversal start ([`loops_anchor`]). A
 /// vertex two edges leave (a seam's) counts twice, as the traversal
 /// passes it twice.
+///
+/// A vertex that only splits a carrier is left out: where an edge
+/// continues the one before it in the loop, a piece of the same body
+/// edge ([`CarrierId`]) run the same way, the vertex between them is a
+/// split's, and the loop reads as the edge it was, so a split moves no
+/// anchor and no reading taken about it. A loop that is all one carrier's
+/// pieces keeps its first edge's start. Hand-built loops carry no id and
+/// leave nothing out.
 #[must_use]
 pub fn anchor_points<T: SpanLocate>(edges: &[LoopEdge<T>]) -> Vec<Point3<T>> {
-    edges
+    let continues = |before: &LoopEdge<T>, e: &LoopEdge<T>| {
+        before.forward == e.forward
+            && matches!((before.carrier_id, e.carrier_id), (Some(x), Some(y)) if x == y)
+    };
+    let start = |e: &LoopEdge<T>| {
+        e.vertex_points()
+            .map_or_else(|| e.traversal_start(), |(s, _)| s)
+    };
+    let n = edges.len();
+    let points: Vec<Point3<T>> = edges
         .iter()
-        .map(|e| {
-            e.vertex_points()
-                .map_or_else(|| e.traversal_start(), |(start, _)| start)
-        })
-        .collect()
+        .enumerate()
+        .filter(|&(i, e)| !continues(&edges[(i + n - 1) % n], e))
+        .map(|(_, e)| start(e))
+        .collect();
+    match (points.is_empty(), edges.first()) {
+        (true, Some(first)) => vec![start(first)],
+        _ => points,
+    }
 }
 
 /// The flux and area of a **planar** face from its loops (outer +
