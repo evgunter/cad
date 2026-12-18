@@ -342,7 +342,7 @@ fn a_shells_pad_reads_alike_whichever_quadrature_face_it_stores_first() {
     let tol = Tol::witness();
     let (pin, turned, turned_pin) = match tol.eps() {
         1e-6 | 1e-9 => (4.52e-6, 3.8, 3.2e-5),
-        1e-12 => (4.52e-6, 2.9, 2.6e-7),
+        1e-12 => (4.52e-6, 2.2, 2.6e-7),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -460,8 +460,7 @@ fn a_torus_midway_on_the_top_face() -> topo::Body<f64> {
 fn a_shell_joined_along_a_long_face_reads_alike_whichever_face_it_stores_first() {
     let tol = Tol::witness();
     let (r1, r2) = match tol.eps() {
-        1e-6 | 1e-9 => (8.20e-6, 8.21e-6),
-        1e-12 => (8.20e-6, 8.21e-6),
+        1e-6 | 1e-9 | 1e-12 => (8.20e-6, 8.21e-6),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -567,10 +566,12 @@ const TWO_TORI_ON_A_BAR: f64 = 129_690.866_149_077_57;
 /// The far torus's region is read about its own point and carried to the
 /// shell's by `(c_g − c)·A⃗(∂g)`, `∂g` the far end cap's square: about
 /// `−900.6 × −144 ≈ 1.3e5`, the bar's whole volume. The carried reading
-/// holds the body's exact volume within its own pad, 4.1e-6 at 1e-9 and
-/// 1e-6 and 3.7e-9 at 1e-12, off it by 8.7e-8 and 2.9e-11: a carry one
-/// part in 2e9 off (6.5e-5) cannot hold it at any ε, and one of the wrong
-/// sign moves the volume by two thirds of it.
+/// holds the body's exact volume within its own pad, 4.1e-6 at every ε
+/// row, off it by 8.7e-8 at 1e-9 and 1e-6: a carry one part in 2e9 off
+/// (6.5e-5) cannot hold it at any ε, and one of the wrong sign moves the
+/// volume by two thirds of it. (Read per face, before PR 7884 read the
+/// pinned resolution over the whole surface, the 1e-12 pad was 3.7e-9,
+/// off by 2.9e-11.)
 #[test]
 fn a_regions_carry_moves_the_volume_by_what_it_says_with_its_sign() {
     use geom_core::Bounds as _;
@@ -911,16 +912,16 @@ fn every_door_reads_a_carried_region_about_its_own_point() {
 #[test]
 fn a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for_bit() {
     let tol = Tol::witness();
-    let first = if tol.eps() == 1e-12 {
-        "T ∪ P"
+    let stop = if tol.eps() == 1e-12 {
+        "T ∪ P: the walk's pad 9.60e-8, the one-point reading's 8.28e-9"
     } else {
-        "P ∪ T"
+        "P ∪ T: the walk's pad 3.01e-5, the one-point reading's 1.40e-5"
     };
     test_utils::pinned_red::row(
         tol.eps(),
         &[1e-9, 1e-12],
         "a shell whose regions all lie near its point, bit for bit",
-        &["assertion `left == right` failed", first],
+        &["assertion `left == right` failed", stop],
         regions_all_near_their_point_read_as_one_point,
     );
 }
@@ -955,7 +956,9 @@ fn regions_all_near_their_point_read_as_one_point() {
         assert_eq!(
             [carried.enclosure.volume, carried.enclosure.volume_pad].map(f64::to_bits),
             [one.volume, one.volume_pad].map(f64::to_bits),
-            "{label}"
+            "{label}: the walk's pad {:.2e}, the one-point reading's {:.2e}",
+            carried.enclosure.volume_pad,
+            one.volume_pad
         );
     }
 }
@@ -968,7 +971,7 @@ fn regions_all_near_their_point_read_as_one_point() {
 /// point's distance off its plane, which is nothing: at 10.6 m the region
 /// is carried, and narrows the pad from the one-point reading's 4.32e-6,
 /// 1.04e-8 and 4.54e-6 to 4.10e-6, 3.68e-9 and 4.10e-6 at 1e-9, 1e-12
-/// and 1e-6. So here it is read about the shell's point, and the body
+/// and 1e-6, each read per face, before PR 7884. So here it is read about the shell's point, and the body
 /// measures to the bits the one-point reading gives.
 ///
 /// Pinned red at 1e-9 and 1e-12 since PR 7884, for the reason the row
@@ -980,7 +983,14 @@ fn a_region_near_its_shells_point_is_read_about_it_bit_for_bit() {
         Tol::witness().eps(),
         &[1e-9, 1e-12],
         "a region near its shell's point, bit for bit",
-        &["assertion `left == right` failed"],
+        &[
+            "assertion `left == right` failed",
+            if Tol::witness().eps() == 1e-12 {
+                "the walk's pad 1.57e-7, the one-point reading's 5.96e-9"
+            } else {
+                "the walk's pad 4.25e-6, the one-point reading's 4.21e-6"
+            },
+        ],
         a_region_near_its_shells_point_reads_as_one_point,
     );
 }
@@ -1037,6 +1047,9 @@ fn a_region_near_its_shells_point_reads_as_one_point() {
     assert_eq!(
         [carried.enclosure.volume, carried.enclosure.volume_pad].map(f64::to_bits),
         [one.volume, one.volume_pad].map(f64::to_bits),
+        "the walk's pad {:.2e}, the one-point reading's {:.2e}",
+        carried.enclosure.volume_pad,
+        one.volume_pad
     );
 }
 
