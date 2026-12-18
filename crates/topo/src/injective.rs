@@ -20970,7 +20970,7 @@ fn pencil<'p>(
             )
         });
         if !within {
-            tmp_pen_add(&format!("residual-not-within ball={ball_tmp:?};"));
+            tmp_pen_add(&format!("residual-not-within;"));
             continue;
         }
         let side = match (mu > 0.0, side_e == side_f) {
