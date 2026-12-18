@@ -2793,3 +2793,4 @@ Times in this entry are clock readings where given. The first three items happen
     - The pass took two pushes: the second fixed a rustdoc link only.
   - **`gate ok`** was red only on main's slow-set row `every_withdrawn_tolerance_stays_withdrawn` (GREEN's open row). This is annotated on the PR.
   - The unit row is closed, and PR 8277 was already closed unmerged.
+- 2026-12-18, 21:38Z — (ONEROUND orchestrator) **Correction:** PR 8277 was not closed unmerged. GitHub recorded it as merged at 21:37Z, because its head is in PR 9413's history, which landed. The unit row now says so.

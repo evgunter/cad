@@ -52,7 +52,7 @@ past the box); this unit turns that row into the cone's build.
 
 Merged as PR 9413 on 2026-12-18 at 21:37:14Z (merge `69ded2eee4`, head
 `af65c92d02`). It had one FULL review on Fable 5.2 (APPROVE-WITH-FIXES, no
-MAJOR) and one fix pass, and it carried PR 8277's approved text. PR 8277 is
-closed unmerged. `gate ok` was red only on main's slow-set row
+MAJOR) and one fix pass, and it carried PR 8277's approved text; GitHub records PR 8277 as merged with
+it, since its head is in 9413's history. `gate ok` was red only on main's slow-set row
 `every_withdrawn_tolerance_stays_withdrawn` (GREEN's open row), as noted on
 the PR.
