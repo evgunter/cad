@@ -12866,6 +12866,30 @@ mod lens_pencil_rows {
         );
     }
 
+    /// **The same across the wall's chart seam**: the mirror image of
+    /// [`a_routed_lens_pair_parting_in_the_band_beside_its_arc_certifies_on_the_strip`]
+    /// in `y`, beside the arc `y = −z`, where the wall's cell lies just
+    /// under `u = 2π` and the arc's chart image runs from the node at
+    /// `u = 0`. The run read is the arc's copy a turn up, the one nearest
+    /// the cell on the chart's cover. Red if the run is read on one copy
+    /// only.
+    #[test]
+    fn a_routed_lens_pair_beside_its_arc_across_the_walls_chart_seam_certifies_on_the_strip() {
+        let tau = core::f64::consts::TAU;
+        let wall = ((tau - 3.03e-4, tau - 3e-4), (3.3e-4, 3.33e-4));
+        let lune = (LUNE_BESIDE.0, (-3.03e-4, -3e-4));
+        let (routed_pair, alone, strip) = lens_cells(wall, lune, |_| {}, routed_and_strip);
+        assert!(routed_pair, "the cells hold no shared feature in common");
+        assert!(
+            matches!(alone, Outcome::Split { .. }),
+            "on its own cells the pair is read by value in the band: {alone:?}"
+        );
+        assert!(
+            matches!(strip, Some(Outcome::Certified { .. })),
+            "on the strip it certifies: {strip:?}"
+        );
+    }
+
     /// The lune carried across `y = −z`: its arc there is no wall of it
     /// (no carrier) and shared with nothing (a fresh key), so the two
     /// faces share the arc `y = z` alone.
