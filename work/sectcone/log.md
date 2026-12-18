@@ -223,3 +223,12 @@ Dual tier, letter H; draw byte 244 → arm FO (record on `analysis/second-review
 - **Decided (orchestrator):** the motion rows run only their first motion at ε 1e-12 (run whole they took 2778, 2257 and 938 s); the other bands run every motion. The apex's seed guard stays at the march's cube (filed P3, `an-apex-nodes-seeds-are-guarded-at-the-marchs-cube-only`).
 - `gate ok` on `cc354d3924` (50234031049): red only on the filed main-red `offer_rows::every_withdrawn_tolerance_stays_withdrawn`.
 Seam: `ssi/*` is SSIARITH and SSIEDGE ground; the seam note is on SSIEDGE's log. `topo` `boolean/node.rs` gains one block in `mint_nodes` (shared ground; PR 9560 edits the apex readers in the same file). (SECTCONE orchestrator)
+
+
+## 2026-12-18 — PR 9560 (the join reads a cone's apex node): dual review, fix pass, merge
+Dual tier, letter H; draw byte 86 → arm FO (record on `analysis/second-reviewer/sectcone-join-apex-node`). The row is `docs/second-reviewer-log/rows/PR-9560.md`, this PR's last commit.
+- The pair on `0422a04154`: APPROVE-WITH-FIXES and NOT-MERGEABLE-AS-IS. One MAJOR: a ball centred on the cone's axis through its apex, which main refuses typed, ended in `JoinDesync`, because a coaxial pair is read at the closed-form door and the carried table does not hold it.
+- Fix pass (Opus 5.5) on the adjudicated union, all TAKEN but `place_leaving`'s callback (argued in the body): pairs read elsewhere are recorded in `SectionTable` and reach the gate's typed refusal; the coaxial ball and the parallel equal-aperture cone are rows in every order; the row's predicate takes both outcomes of the pcurve wall; a decided Zero at a node's seam refuses `NodeUnbuilt { SeamRaysUnparted }`, not an abort; one home for the decided ray (`SectionNode::ray_running`); unit rows for the four new readers; the 1e-12 red on main filed under GREEN.
+- **Decided (orchestrator):** a face pair at the gate that no door read at all stays a `JoinDesync`: every pair reaching the gate has been read by some door, so its absence is an invariant break, not a limit.
+- `gate ok` on the fix pass's head `91c5a83874` (50222852409): red only on the filed main-red `offer_rows::every_withdrawn_tolerance_stays_withdrawn`.
+Seam: `topo` `boolean/{node,vtxfac,zip,join}.rs` and `chord_join.rs` (HONEJOIN; seam note on its log); PR 9559 added one block to `mint_nodes` in the same file, merged before this. (SECTCONE orchestrator)
