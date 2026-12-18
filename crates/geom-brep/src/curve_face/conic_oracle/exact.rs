@@ -309,6 +309,77 @@ impl Truth {
         let p: V3 = core::array::from_fn(|i| w[i].add(big_a[i].mul(cos)).add(big_b[i].mul(sin)));
         signed(self.form, p).0.to_f64()
     }
+
+    /// **The torus's quartic's true `Σ k⁴·|Aₖ|`** over its harmonics up
+    /// to `degree` along the carrier, `F = (|p|² + R² − r²)² −
+    /// 4R²(|p|² − h²)`: each amplitude interpolated from `F` at the
+    /// sixteen angles `j·π/8`, every value and sum in double-double and
+    /// each angle's sine and cosine exact ([`sixteenth`]), so it is the
+    /// true function's to about `1e-30` relative (the walk's own reading
+    /// is `crate::conic_distance`'s `step_fourth`, at `f64`).
+    ///
+    /// # Panics
+    ///
+    /// Off a torus.
+    #[allow(clippy::panic)]
+    pub fn step_fourth(&self, degree: u8) -> f64 {
+        let Form::Torus { axis, big, small } = self.form else {
+            panic!("the quartic is a torus's")
+        };
+        let (w, big_a, big_b) = self.along;
+        let lift = big.mul(big).sub(small.mul(small));
+        let values: Vec<Dd> = (0..16)
+            .map(|j| {
+                let (sin, cos) = sixteenth(j);
+                let p: V3 =
+                    core::array::from_fn(|i| w[i].add(big_a[i].mul(cos)).add(big_b[i].mul(sin)));
+                let s = dot(p, p);
+                let h = dot(p, axis);
+                let first = s.add(lift);
+                first
+                    .mul(first)
+                    .sub(big.mul(big).scale(4.0).mul(s.sub(h.mul(h))))
+            })
+            .collect();
+        (1..=usize::from(degree))
+            .map(|k| {
+                let (c, s) =
+                    values
+                        .iter()
+                        .enumerate()
+                        .fold((Dd::ZERO, Dd::ZERO), |(c, s), (j, &f)| {
+                            let (sin, cos) = sixteenth(k * j);
+                            (c.add(f.mul(cos)), s.add(f.mul(sin)))
+                        });
+                let amplitude = c.mul(c).add(s.mul(s)).sqrt().scale(2.0 / 16.0);
+                amplitude.scale((k * k * k * k) as f64)
+            })
+            .fold(Dd::ZERO, Dd::add)
+            .to_f64()
+    }
+}
+
+/// `(sin, cos)` of `j·π/8`, in double-double from the half-angle values
+/// of the sixteenth turn.
+fn sixteenth(j: usize) -> (Dd, Dd) {
+    let half = Dd::of(0.5);
+    let r2 = Dd::of(2.0).sqrt();
+    let c1 = Dd::of(2.0).add(r2).sqrt().mul(half);
+    let s1 = Dd::of(2.0).sub(r2).sqrt().mul(half);
+    let c2 = r2.mul(half);
+    let j = j % 16;
+    let (c, s) = match j % 4 {
+        0 => (Dd::of(1.0), Dd::ZERO),
+        1 => (c1, s1),
+        2 => (c2, c2),
+        _ => (s1, c1),
+    };
+    match j / 4 {
+        0 => (s, c),
+        1 => (c, s.neg()),
+        2 => (s.neg(), c.neg()),
+        _ => (c.neg(), s),
+    }
 }
 
 /// `(sin θ, cos θ)` in double-double: `θ` reduced by the nearest
@@ -334,24 +405,7 @@ fn sin_cos(theta: f64) -> (Dd, Dd) {
         sn = sn.add(term_s);
         cs = cs.add(term_c);
     }
-    let half = Dd::of(0.5);
-    let r2 = Dd::of(2.0).sqrt();
-    let c1 = Dd::of(2.0).add(r2).sqrt().mul(half);
-    let s1 = Dd::of(2.0).sub(r2).sqrt().mul(half);
-    let c2 = r2.mul(half);
-    let j = (k as i64).rem_euclid(16) as usize;
-    let (c, s) = match j % 4 {
-        0 => (Dd::of(1.0), Dd::ZERO),
-        1 => (c1, s1),
-        2 => (c2, c2),
-        _ => (s1, c1),
-    };
-    let (ck, sk) = match j / 4 {
-        0 => (c, s),
-        1 => (s.neg(), c),
-        2 => (c.neg(), s.neg()),
-        _ => (s, c.neg()),
-    };
+    let (sk, ck) = sixteenth((k as i64).rem_euclid(16) as usize);
     (sk.mul(cs).add(ck.mul(sn)), ck.mul(cs).sub(sk.mul(sn)))
 }
 
