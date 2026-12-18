@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# known-point-fence.sh — the fence on points known on a reach. ONE home;
+# ci.yml's `lint` job runs every gate in this directory.
+#
+# THE RULE (`crates/geom-core/README.md`, "Float rounding", the consumed
+# extent): a point is known on a reach only where its construction places
+# it. A reader cannot make a `geom_brep::KnownPoint` (it is built only in
+# `extent.rs`); what the type cannot hold is the geometry a caller hands
+# the constructors that place points. `clippy.toml` lists them in
+# `disallowed-methods`, so clippy reds a production call that carries no
+# `#[expect(clippy::disallowed_methods, …)]` (the census rule's first
+# form, scripts/gates/README.md). One lint carries several families of
+# hazard, and clippy reads no reason, so this gate holds the two things
+# clippy cannot (`known_point_fence.py`):
+#
+#  1. the list is complete: every `pub fn` of `extent.rs` whose body names
+#     `KnownPoint(` or `points_in_span(` is listed, and every listed name
+#     is one;
+#  2. every production call of a listed constructor outside `extent.rs`
+#     sits under an attribute whose reason begins `known-point:`.
+#
+# WHAT IT CANNOT SEE: a constructor that places points through another
+# private helper than `points_in_span` (none today: `KnownPoint`'s tuple
+# constructor is private to `extent.rs`, and a new helper would name it,
+# which a `pub fn` calling the helper does not); a call through an alias
+# whose path does not end `::<name>(`; a reason on an attribute more than
+# one fn header away. Test code places points freely, as clippy's `deny`
+# is `cfg_attr(not(test), …)`.
+set -euo pipefail
+# shellcheck source=scripts/gates/lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+READER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/known_point_fence.py"
+CLIPPY=clippy.toml
+
+gate() {
+  gate_require_file "$CLIPPY"
+  gate_require_crate_sources
+  local report code
+  # The test-only modules leave the file set, as `#[cfg(test)]` code
+  # inside a file leaves the view: test code places points freely.
+  gate_production_sources
+  code=$GATE_VIEW_FILE.code
+  if ! (gate_rust_code --skip-cfg-test --keep-literals "${GATE_PRODUCTION_FILES[@]}") > "$code"; then
+    gate_error "$(gate_name): could not read the sources under $PWD — the gate could not read its subject, which is not a pass"
+    exit 1
+  fi
+  if ! report=$(python3 "$READER" "$CLIPPY" < "$code"); then
+    if grep -qE '^(UNLISTED|STALE|UNREASONED) ' <<<"$report"; then
+      grep -E '^(UNLISTED|STALE|UNREASONED) ' <<<"$report"
+      gate_error "the known-point fence does not hold (above): list every point-placing constructor of extent.rs in clippy.toml's disallowed-methods, and give each production call a \`reason = \"known-point: …\"\` saying why its geometry is the reach's own"
+    else
+      gate_error "$(gate_name): the reader failed under $PWD — the gate could not read its subject, which is not a pass"
+    fi
+    exit 1
+  fi
+  gate_ok "the known-point constructors are listed whole and every production call gives a known-point reason ($(sed -n 's/^TOTAL //p' <<<"$report"))"
+}
+
+gate_plant_clean() {
+  gate_plant_clean_sources "$1"
+  mkdir -p "$1/crates/geom-brep/src" "$1/crates/user/src"
+  printf 'disallowed-methods = [\n    { path = "geom_brep::extent::Reach::of_span", reason = "r" },\n]\n' > "$1/$CLIPPY"
+  printf 'impl R {\n    pub fn of_span(c: C) -> Self {\n        let k: Vec<_> = points_in_span(c).collect();\n        Self(k)\n    }\n    pub fn of_cover(c: C) -> Self {\n        Self(Vec::new())\n    }\n}\n' \
+    > "$1/crates/geom-brep/src/extent.rs"
+  printf 'pub fn f(c: C) -> R {\n    #[expect(\n        clippy::disallowed_methods,\n        reason = "known-point: the edge'"'"'s own carrier"\n    )]\n    let r = geom_brep::Reach::of_span(c);\n    r\n}\n' \
+    > "$1/crates/user/src/lib.rs"
+}
+
+plant_new_constructor() {
+  printf 'impl R {\n    pub fn of_points(p: P) -> Self {\n        Self(vec![KnownPoint(p)])\n    }\n}\n' >> "$1/crates/geom-brep/src/extent.rs"
+}
+
+plant_stale_entry() {
+  printf 'disallowed-methods = [\n    { path = "geom_brep::extent::Reach::of_span", reason = "r" },\n    { path = "geom_brep::extent::Reach::of_gone", reason = "r" },\n]\n' > "$1/$CLIPPY"
+}
+
+plant_wrong_reason() {
+  printf 'pub fn g(c: C) -> R {\n    #[expect(clippy::disallowed_methods, reason = "because")]\n    let r = geom_brep::Reach::of_span(c);\n    r\n}\n' >> "$1/crates/user/src/lib.rs"
+}
+
+plant_reason_on_the_fn() {
+  printf '#[expect(clippy::disallowed_methods, reason = "known-point: the edge'"'"'s own")]\npub fn h(c: C) -> R {\n    geom_brep::Reach::of_span(c)\n}\n' >> "$1/crates/user/src/lib.rs"
+}
+
+plant_test_call() {
+  printf '#[cfg(test)]\nmod rows {\n    fn t(c: C) { let _ = geom_brep::Reach::of_span(c); }\n}\n#[cfg(test)]\nmod mounted;\n' >> "$1/crates/user/src/lib.rs"
+  printf 'fn u(c: C) { let _ = geom_brep::Reach::of_span(c); }\n' > "$1/crates/user/src/mounted.rs"
+}
+
+gate_selftest() {
+  gate_selftest_clean
+  gate_selftest_without_tool python3 "the reader failed"
+  gate_selftest_passes "a reason on the fn" plant_reason_on_the_fn
+  gate_selftest_passes "a call in test code, in a module and in a test-only file" plant_test_call
+  gate_selftest_case "fence does not hold" plant_new_constructor
+  gate_selftest_case "fence does not hold" plant_stale_entry
+  gate_selftest_case "fence does not hold" plant_wrong_reason
+  printf '%s selftest OK: passes a clean tree, a reason on the fn and a call in test code (a module, and a file mounted under cfg(test)); fires on a new point-placing constructor left off the list, a listed name that places nothing, and a call whose reason is for another family; diagnoses a reader that cannot run\n' "$(gate_name)"
+}
+
+gate_parse_args "$@"
+gate_main

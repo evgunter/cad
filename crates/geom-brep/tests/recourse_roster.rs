@@ -307,6 +307,13 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("signs_as"),
     NameCarrier::Call("require_on_loop"),
     NameCarrier::Call("data_beneath_sum"),
+    // `pair_section.rs` and `ssi/crossing.rs` decide under these constants.
+    NameCarrier::Const("NODE_RAY_SENSE"),
+    NameCarrier::Const("OFF_PARTNER"),
+    NameCarrier::Const("ON_PARTNER"),
+    // The claims' doors (`claim.rs`) decide as the rows their callers name.
+    NameCarrier::Call("all_points_as"),
+    NameCarrier::Call("some_point_as"),
 ];
 
 /// **The census meets the harness every roster shares**: no spelling it

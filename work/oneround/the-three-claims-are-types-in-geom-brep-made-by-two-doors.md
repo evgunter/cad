@@ -23,14 +23,18 @@ types and their doors and **converts no site**: no decision moves.
    concrete, fields private, no constructor outside the module. Each
    holds what proves it (the two All claims their reach and the margin
    that decided them; `SomeNonzero` its known point, its side and a bound
-   from below on that point's stand-off).
+   from below on that point's stand-off), and each the carrier it was
+   read against and the band it was decided at.
 2. `geom_brep::Reach` holds its known points, placed only by its own
-   constructors from the geometry they consume; a gate counts the
-   constructors' callers.
-3. The All door: handed a reach, what it is held against and the band;
-   it works out its bound itself (the cover's own range of the stand-off
-   first, a datum plus a first-order tilt times the cover's far distance
-   second) and no caller hands it a length, a lever or a `Margin`.
+   constructors from the geometry they consume; each production caller
+   of a point-placing constructor carries its reason at the call
+   (`clippy.toml` `disallowed-methods`).
+3. The All door: handed a reach, the carrier it is held against and the
+   band; its one bound is the cover's own range of the stand-off, and no
+   caller hands it a length, a lever, a tilt or a `Margin`. The second
+   bound of the approved text (a datum plus a tilt times the cover's far
+   distance) waits for a tilt a door mints from two carriers
+   (`a-tilt-over-an-extent-is-a-value-a-door-mints-from-two-carriers`).
 4. The Some door: one known point's stand-off from the carrier as a
    distance, past the band.
 5. `AllNonzero::at(point)` for one of the claim's own known points; an
