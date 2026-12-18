@@ -1,0 +1,36 @@
+[package]
+name = "rv-battery"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[workspace]
+[features]
+base = []
+[[test]]
+name = "direct"
+harness = false
+[[test]]
+name = "contain"
+harness = false
+[[test]]
+name = "cone"
+harness = false
+[[test]]
+name = "ival"
+harness = false
+[[test]]
+name = "boxhole"
+harness = false
+[[test]]
+name = "pair"
+harness = false
+[[test]]
+name = "wedge"
+harness = false
+[dev-dependencies]
+geom-core = { path = "/home/user/cad/crates/geom-core", features = ["test-support"] }
+geom = { path = "/home/user/cad/crates/geom", features = ["test-support"] }
+geom-brep = { path = "/home/user/cad/crates/geom-brep" }
+topo = { path = "/home/user/cad/crates/topo" }
+sweep = { path = "/home/user/cad/crates/sweep", features = ["test-support"] }
+profile = { path = "/home/user/cad/crates/profile", features = ["test-support"] }
