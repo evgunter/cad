@@ -970,13 +970,6 @@ fn closed_candidates<T: Decide>(
                 (_, false) => Err(SectionVerdict::Tangent),
             }
         }
-        ClosedSection::PlaneTorus(section) => match section {
-            c5::PlaneTorusSection::MeridianCircles { c1, c2 }
-            | c5::PlaneTorusSection::ConcentricCircles { c1, c2 }
-            | c5::PlaneTorusSection::SpiricOvals { s1: c1, s2: c2 } => Ok(vec![c1, c2]),
-            c5::PlaneTorusSection::TangentCircle(_) => Err(SectionVerdict::Tangent),
-            c5::PlaneTorusSection::Empty => Err(SectionVerdict::NoBranch),
-        },
     })
 }
 

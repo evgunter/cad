@@ -5924,11 +5924,18 @@ struct ChartHull {
 /// meridians at a pole, and is not met.
 ///
 /// A row that is no coordinate line, or reads an axis by its box, may
-/// be a superset or wind (a helix-shaped harmonic read at its ends), so
-/// a hull with one spanning a whole turn on an axis `periodic` marks is
-/// not taken: a reader would read it as a loop that wraps. A row whose
-/// box or end does not certify (`None` as an item) is `None`, and no
-/// reader may take the face's extent as known.
+/// wind (a helix-shaped harmonic read at its ends), so a hull wrapping
+/// an axis `periodic` marks is not taken where such a row's own hull
+/// spans a whole turn of it. Where none does, no row winds by itself (a
+/// box holds its row's continuous lift, and an end-read row moves
+/// monotonically between its ends), so the hull is a true bound of the
+/// loop's lift. Rows that wind only together make a loop that does not
+/// close, and `injective::face_extent` leaves its periodic axes free
+/// ([`Boundary::closes`]; its row
+/// `a_torus_faces_axis_is_free_where_its_loop_winds_or_spans_a_turn`).
+/// A row whose box or end does not certify
+/// (`None` as an item) is `None`, and no reader may take the face's
+/// extent as known.
 fn extent_of(
     periodic: [bool; 2],
     meet: Meet,
@@ -5984,11 +5991,17 @@ fn extent_of(
         }
         hull.iter().all(|h| h.0 <= h.1).then_some(hull)
     };
-    let wide = unmet
-        .iter()
-        .any(|r| r.held.is_none() || r.axes.iter().any(|a| matches!(a, AxisRead::Box(_))));
+    // Each row is read unmet, as its own reads stand before a corner
+    // narrows its end: a meet only shrinks a row, so the unmet read is
+    // the wider.
+    let may_wind = unmet.iter().any(|r| {
+        let wide = r.held.is_none() || r.axes.iter().any(|a| matches!(a, AxisRead::Box(_)));
+        wide && hull(core::slice::from_ref(r)).is_some_and(|h| injective::wraps(periodic, h))
+    });
     let (met, unmet) = (hull(&rows)?, hull(&unmet)?);
-    if wide && injective::wraps(periodic, unmet) {
+    // The wrap is read on the unmet hull, which holds the met one, so a
+    // loop wraps here wherever its met hull does.
+    if may_wind && injective::wraps(periodic, unmet) {
         return None;
     }
     Some(ChartHull {
@@ -8580,11 +8593,11 @@ mod extent_rows {
         }
     }
 
-    /// **A superset extent a whole turn wide is not taken on a periodic
-    /// axis**: it would read as a loop that wraps it, which bounds
-    /// nothing. On an axis that is not periodic it is taken. Red if the
-    /// whole-turn check on a bulging hull is dropped, or read on every
-    /// axis.
+    /// **A bulging row a whole turn wide gives no extent on a periodic
+    /// axis**: its own box spans the turn, so it may wind, and its hull
+    /// is a loop that wraps, which bounds nothing. On an axis that is not
+    /// periodic it is taken. Red if the per-row whole-turn check is
+    /// dropped, or read on every axis.
     #[test]
     fn a_bulging_extent_a_whole_turn_wide_is_unknown() {
         assert!(
@@ -8962,6 +8975,136 @@ mod extent_rows {
         assert!(
             hull(CYLINDER, [row].into_iter()).is_none(),
             "a turn wide: no extent"
+        );
+    }
+
+    /// A torus's two periodic axes.
+    const TORUS: [bool; 2] = [true, true];
+
+    /// A row read by its box on both axes, `ends` in chain order.
+    fn boxed(ends: [[f64; 2]; 2], u: (f64, f64), v: (f64, f64)) -> Option<Row> {
+        let at = |x: f64| Interval::from_f64(x);
+        Some(Row {
+            ends: ends.map(|p| p.map(at)),
+            axes: [
+                AxisRead::Box(Interval::from_bounds(u.0, u.1)),
+                AxisRead::Box(Interval::from_bounds(v.0, v.1)),
+            ],
+            held: None,
+            joint: None,
+            meets: true,
+        })
+    }
+
+    /// A torus face's outer loop through its seam's two uses, `u = 0` and
+    /// `u = 2π`, between the parallels `v = 0` and `v = π`, the parallel
+    /// `v = π` notched from `u = a` to `u = b` by `notch`.
+    fn seamed_loop(a: f64, b: f64, notch: Option<Row>) -> Vec<Option<Row>> {
+        let x = |u: f64| (u, u);
+        vec![
+            stated([[x(0.0), x(PI)], [x(a), x(PI)]], Some(Axis::V), None),
+            notch,
+            stated([[x(b), x(PI)], [x(TAU), x(PI)]], Some(Axis::V), None),
+            stated([[x(TAU), x(PI)], [x(TAU), x(0.0)]], Some(Axis::U), None),
+            stated([[x(TAU), x(0.0)], [x(0.0), x(0.0)]], Some(Axis::V), None),
+            stated([[x(0.0), x(0.0)], [x(0.0), x(PI)]], Some(Axis::U), None),
+        ]
+    }
+
+    /// **A loop through a seam's two uses, notched by a curve, keeps its
+    /// extent**: the hull spans a turn of `u` on the seam's lines, read
+    /// exactly, and the notch's box spans `0.1` of it, so no row winds and
+    /// the hull bounds `v` to `[0, π]`. Red if any row that is no
+    /// coordinate line drops a hull that wraps.
+    #[test]
+    fn a_seamed_loop_notched_by_a_curve_keeps_its_extent() {
+        let notch = boxed([[1.3, PI], [1.4, PI]], (1.3, 1.4), (2.97, PI));
+        let got = hull(TORUS, seamed_loop(1.3, 1.4, notch).into_iter());
+        assert_eq!(
+            got,
+            Some([(0.0, TAU), (0.0, PI)]),
+            "the seam's turn of u, and v from parallel to parallel"
+        );
+    }
+
+    /// **A notch whose own box spans a turn drops the extent**: the box
+    /// is `[0, 2π]` on `u` (the turn test's own end), so the row may wind
+    /// and the hull is a loop that wraps. Red if the guard reads the
+    /// loop's hull alone, or a row's turn strictly past `2π`.
+    #[test]
+    fn a_notch_whose_box_spans_a_turn_drops_the_extent() {
+        let notch = boxed([[1.3, PI], [1.4, PI]], (0.0, TAU), (2.97, PI));
+        assert_eq!(
+            hull(TORUS, seamed_loop(1.3, 1.4, notch).into_iter()),
+            None,
+            "a row a turn wide: no extent"
+        );
+    }
+
+    /// **Rows that each span less than a turn but wind one together**:
+    /// two half-turn helices `u = v = t`, the loop's closing joint not met
+    /// (a loop that winds). Each row is narrower than a turn, so the hull
+    /// is taken across the turn; [`crate::injective`]'s `face_extent`
+    /// leaves a periodic axis free where the loop does not close
+    /// ([`Boundary::closes`]). Red if a hull with a row that is no
+    /// coordinate line is dropped for its wrap alone.
+    #[test]
+    fn two_half_turn_helices_winding_together_give_the_turns_hull() {
+        let half = |t0: f64, t1: f64, meets: bool| {
+            let at = |t: f64| [Interval::from_f64(t), Interval::from_f64(t)];
+            Some(Row {
+                ends: [at(t0), at(t1)],
+                axes: [AxisRead::Ends; 2],
+                held: None,
+                joint: None,
+                meets,
+            })
+        };
+        assert_eq!(
+            hull(
+                CYLINDER,
+                [half(0.0, PI, true), half(PI, TAU, false)].into_iter()
+            ),
+            Some([(0.0, TAU), (0.0, TAU)]),
+            "the two halves' hull"
+        );
+    }
+
+    /// **A notch taller than a turn on an axis with no period keeps the
+    /// extent**: a cylinder loop through its seam's two uses, notched by a
+    /// row whose box spans `0.1` of the azimuth and more than a turn of
+    /// the height. No row winds a periodic axis, so the hull is taken.
+    /// Red if the per-row turn test reads every axis, not the periodic
+    /// ones.
+    #[test]
+    fn a_notch_taller_than_a_turn_on_a_cylinder_keeps_its_extent() {
+        let notch = boxed([[1.3, PI], [1.4, PI]], (1.3, 1.4), (PI, PI + 7.0));
+        assert_eq!(
+            hull(CYLINDER, seamed_loop(1.3, 1.4, notch).into_iter()),
+            Some([(0.0, TAU), (0.0, PI + 7.0)]),
+            "the seam's turn of u, and v to the notch's top"
+        );
+    }
+
+    /// **A wrap on box rows alone is taken**: a closing loop whose turn of
+    /// `u` is spanned by two box rows, each under a turn, with no
+    /// coordinate line across the wrap. No row winds by its own hull, so
+    /// the hull is taken. Red if the wrap is dropped unless it lies on
+    /// coordinate lines.
+    #[test]
+    fn a_wrap_on_box_rows_alone_is_taken() {
+        let x = |u: f64| (u, u);
+        let rows = vec![
+            boxed([[0.0, 0.0], [3.5, 0.0]], (0.0, 3.5), (-0.1, 0.1)),
+            boxed([[3.5, 0.0], [6.4, 0.0]], (3.5, 6.4), (-0.1, 0.1)),
+            stated([[x(6.4), x(0.0)], [x(6.4), x(1.0)]], Some(Axis::U), None),
+            stated([[x(6.4), x(1.0)], [x(0.0), x(1.0)]], Some(Axis::V), None),
+            stated([[x(0.0), x(1.0)], [x(0.0), x(0.0)]], Some(Axis::U), None),
+        ];
+        assert_eq!(
+            hull(TORUS, rows.into_iter()),
+            Some([(0.0, 6.4), (-0.1, 1.0)]),
+            "the rows' hull"
         );
     }
 
@@ -12478,11 +12621,38 @@ mod lens_pencil_rows {
         runs: Option<f64>,
         read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near, (&FacePoses, &FacePoses)) -> R,
     ) -> R {
+        let h = 1e-3;
+        let node = Point3::new(r, 0.0, 0.0);
+        on_node_in(
+            done,
+            r,
+            node,
+            band,
+            runs,
+            [[-h, h], [-h, h]],
+            [[-h, h], [-h, h]],
+            read,
+        )
+    }
+
+    /// [`on_node`] on cells reaching `a` and `b` of `r` off the node's
+    /// chart point, `[[u below, u above], [v below, v above]]` on the
+    /// wall about `z` and on the other face, clamped to each window.
+    #[allow(clippy::too_many_arguments)]
+    fn on_node_in<R>(
+        done: &crate::AtRestBody<f64>,
+        r: f64,
+        node: Point3<f64>,
+        band: Band,
+        runs: Option<f64>,
+        a: [[f64; 2]; 2],
+        b: [[f64; 2]; 2],
+        read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near, (&FacePoses, &FacePoses)) -> R,
+    ) -> R {
         let of = done.geometric();
         let body = of.body();
         let faces = body.faces().map(|(k, _)| k).collect();
         let mut windows = Side::windows_of(&of, faces, Which::First).unwrap();
-        let node = Point3::new(r, 0.0, 0.0);
         let gap = |w: &super::Window<'_, f64>, u: f64, v: f64| {
             let p = w.surface.point_eval(u, v);
             let m = |c: geom_core::interval::Interval| geom::mid_param(c.lo(), c.hi());
@@ -12541,13 +12711,16 @@ mod lens_pencil_rows {
                     .with_stated_runs(&keys, metres);
             }
         }
-        let h = 1e-3 * r;
-        let cell = |w: &super::Window<'_, f64>, u: f64, v: f64| {
+        let cell = |w: &super::Window<'_, f64>, u: f64, v: f64, d: [[f64; 2]; 2]| {
             let clamp = |(lo, hi): (f64, f64), (a, b): (f64, f64)| (lo.max(a), hi.min(b));
-            Cell::on(w, clamp((u - h, u + h), w.u), clamp((v - h, v + h), w.v))
+            Cell::on(
+                w,
+                clamp((u + d[0][0] * r, u + d[0][1] * r), w.u),
+                clamp((v + d[1][0] * r, v + d[1][1] * r), w.v),
+            )
         };
         let (wa, wb) = (&windows.of[i], &windows.of[j]);
-        let (ca, cb) = (cell(wa, ui, vi), cell(wb, uj, vj));
+        let (ca, cb) = (cell(wa, ui, vi, a), cell(wb, uj, vj, b));
         let la = Local::of(&wa.boundary, ball_of(&wa.surface, ca), band);
         let lb = Local::of(&wb.boundary, ball_of(&wb.surface, cb), band);
         let near = Near::of(&Shared::of(&wa.boundary, &wb.boundary, false), &la, &lb);
@@ -12563,6 +12736,85 @@ mod lens_pencil_rows {
         on_node(done, r, band, runs, |x, y, near, poses| {
             injective::certify_pair_in(x, y, near, band, poses)
         })
+    }
+
+    /// The lens at `θ = 0.5`, radius 1, re-posed by `verbs_germarms2`'s
+    /// rigid motion, and where its node `(1, 0, 0)` went.
+    fn re_posed_lens() -> (crate::AtRestBody<f64>, Point3<f64>) {
+        let turn = geom_core::Affine3::rotation_about_axis(
+            Point3::new(0.0, 0.0, 0.0),
+            geom_core::Vec3::new(1.0, 2.0, 3.0).normalize(),
+            0.7,
+        );
+        let place = geom_core::Affine3::from_parts(
+            turn.linear,
+            turn.translation + geom_core::Vec3::new(0.3, -0.45, 0.6),
+        );
+        let motion = geom_core::test_support::rigid(&place, Tol::witness());
+        let done = crate::test_support::finished(
+            "the lens, re-posed",
+            crate::transform_rigid(&node_lens(1.0, 0.5, 0.0), &motion).unwrap(),
+            Tol::witness(),
+        );
+        (done, place.transform_point(Point3::new(1.0, 0.0, 0.0)))
+    }
+
+    /// **A plane's side undecided over a wide cell splits the lens, and is
+    /// never refused at once**: the lens at `θ = 0.5`, radius 1, re-posed
+    /// by a generic rigid motion (`verbs_germarms2`'s re-pose), its wall
+    /// asked over the cell reaching `1.5` up both its chart axes from the
+    /// node, and the other face over the cell reaching `1.5` down `u` and
+    /// up `v`. The pose is what widens the rate's enclosure: as built the
+    /// same cells read the side. Neither cell reaches boundary other than the node's arcs, and
+    /// both reach far past the ball the pencil concedes. Over that wide a
+    /// rectangle the rate of arc 0's plane across the arc straddles zero,
+    /// so its side is undecided. A smaller cell holding the node decides
+    /// it: over the cells reaching `0.75` the side is read. So the pair
+    /// splits `SecondOrder` at the node. Red if an undecided side is read
+    /// as a presentation no smaller cell changes, or if the pencil answers
+    /// it `Unread`: the pair is then refused at once.
+    #[test]
+    fn a_plane_side_undecided_over_a_wide_cell_splits_the_lens() {
+        let (done, node) = re_posed_lens();
+        let ask = |s: f64| {
+            on_node_in(
+                &done,
+                1.0,
+                node,
+                band(),
+                None,
+                [[0.0, s], [0.0, s]],
+                [[-s, 0.0], [0.0, s]],
+                |x, y, near, poses| {
+                    (
+                        injective::pencil_plane_read(x, y, near, 0, band(), poses.0),
+                        injective::certify_pair_in(x, y, near, band(), poses),
+                    )
+                },
+            )
+        };
+        let (side, got) = ask(1.5);
+        assert_eq!(
+            side,
+            Some(Err(injective::Unsided::Undecided)),
+            "over the wide cells, arc 0's side is undecided"
+        );
+        assert!(
+            matches!(
+                got,
+                Outcome::Split {
+                    arm: CertificateArm::SecondOrder,
+                    shared: SharedCell::Vertex(_),
+                    ..
+                }
+            ),
+            "the wide pair splits SecondOrder at the node: {got:?}"
+        );
+        let (side, _) = ask(0.75);
+        assert!(
+            matches!(side, Some(Ok(_))),
+            "over the cells half as wide, arc 0's side is read: {side:?}"
+        );
     }
 
     fn certified(what: &str, o: &Outcome) {
