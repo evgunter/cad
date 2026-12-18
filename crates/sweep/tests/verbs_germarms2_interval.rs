@@ -194,9 +194,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
             let tail = at
                 .map(|i| &text[i..])
                 .unwrap_or_else(|| panic!("{what}: no `{key}` in {text}"));
-            let end = tail
-                .find(|c: char| c == ',' || c == ' ' || c == '}')
-                .unwrap_or(tail.len());
+            let end = tail.find([',', ' ', '}']).unwrap_or(tail.len());
             tail[..end]
                 .parse()
                 .unwrap_or_else(|e| panic!("{what}: `{key}` in {text}: {e}"))
