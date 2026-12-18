@@ -587,7 +587,9 @@ fn the_join_dispatchs_refusal_says_what_it_actually_wires() {
     // Lifts RechartStrandsDescriptions: the relabelled face is the join dispatch's input.
     b.set_face_surface_unvouched_for_tests(
         face,
-        topo::construction::FaceSurface::Pending { sense: true },
+        topo::construction::FaceSurface::Pending {
+            sense: geom_brep::FaceSense::ALONG,
+        },
     )
     .unwrap();
     let errors = topo::finish(topo::Built::of(b), Tol::witness())

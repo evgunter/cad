@@ -725,10 +725,12 @@ fn embedding(body: &topo::Body<f64>, faces: Vec<topo::FaceKey>) -> topo::clearan
 /// The torus's carrier parts the pairs across the meridian arcs the
 /// box's face `x = 0` shares with the torus, and the walk's other
 /// separators part them without it too. Red if any of
-/// the eighteen bodies refuses, or either pair the census door once
-/// refused does: the torus `7v3` against the plane `10v1` across the
-/// arc `17v1` in `T ∪ P`, and `10v7` against `11v3` across `25v1` in
-/// `P ∪ T` and `P ∖ T`, at each `h`.
+/// the eighteen bodies refuses, or if in `T ∪ P`, `P ∪ T` or `P ∖ T`,
+/// where the census door once refused a torus face against the face on
+/// `x = 0` across their meridian arc, any torus face against any face
+/// on `x = 0` refuses, or there is no such pair, at each `h`. The pairs
+/// are read by their surfaces, not by their keys, which follow the
+/// section's build.
 #[test]
 fn the_box_edge_piercing_a_one_face_torus_is_embedded_with_its_meridian_pairs() {
     let (big_r, r) = (2.0, 0.5);
@@ -745,29 +747,36 @@ fn the_box_edge_piercing_a_one_face_torus_is_embedded_with_its_meridian_pairs() 
             );
             let body: &topo::Body<f64> = &b;
             let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
-            let named = |name: &str| {
-                *faces
-                    .iter()
-                    .find(|k| format!("{k:?}") == format!("FaceKey({name})"))
-                    .unwrap_or_else(|| panic!("{what}: no face {name}"))
-            };
-            let pair = match label {
-                "T ∪ P" => Some(("7v3", "10v1")),
-                "P ∪ T" | "P ∖ T" => Some(("10v7", "11v3")),
-                _ => None,
-            };
-            if let Some((torus, plane)) = pair {
-                let (t, p) = (named(torus), named(plane));
+            if matches!(label, "T ∪ P" | "P ∪ T" | "P ∖ T") {
+                let of = |torus: bool| -> Vec<topo::FaceKey> {
+                    faces
+                        .iter()
+                        .copied()
+                        .filter(|&k| match body.face_surface(k) {
+                            Ok(geom::Surface::Torus { .. }) => torus,
+                            Ok(geom::Surface::Plane { frame }) => {
+                                !torus
+                                    && frame.axis().x.abs() > 0.5
+                                    && frame.origin().x.abs() < 1e-9
+                            }
+                            _ => false,
+                        })
+                        .collect()
+                };
+                let (tori, on) = (of(true), of(false));
                 assert!(
-                    matches!(body.face_surface(t), Ok(geom::Surface::Torus { .. }))
-                        && matches!(body.face_surface(p), Ok(geom::Surface::Plane { .. })),
-                    "{what}: {torus} is the torus and {plane} the plane"
+                    !tori.is_empty() && !on.is_empty(),
+                    "{what}: a torus face and a face on x = 0: {tori:?}, {on:?}"
                 );
-                assert_eq!(
-                    embedding(body, vec![t, p]),
-                    topo::clearance::Embedding::Embedded,
-                    "{what}: the pair {torus}, {plane}"
-                );
+                for &t in &tori {
+                    for &p in &on {
+                        assert_eq!(
+                            embedding(body, vec![t, p]),
+                            topo::clearance::Embedding::Embedded,
+                            "{what}: the torus {t:?} against {p:?} on x = 0"
+                        );
+                    }
+                }
             }
             assert_eq!(
                 embedding(body, faces),

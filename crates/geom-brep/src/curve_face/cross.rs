@@ -9,8 +9,9 @@
 //! meetings it decided are exact outside its windows, and it says
 //! nothing inside them. Each window is the pose's or the method's own
 //! ([`super::pose::PoseRefusal`]'s rung list, [`Walked`]); one that
-//! misses the span is dropped, overlapping ones are one ([`merged_tracked`]), and
-//! no found meeting lies in one.
+//! misses the span is dropped, but for a located root's slack, which the
+//! end rule reads ([`place_past`]); overlapping ones are one
+//! ([`merged_tracked`]), and no found meeting lies in one.
 
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
@@ -159,6 +160,15 @@ pub(crate) enum Held<T> {
     /// The line's parameters a crossing's region on a spline chart spans.
     /// A line's parameter is its length, its direction being a unit.
     Advance(super::line_patch::Advance<T>),
+    /// The slack a conic's root was located to and not settled within
+    /// the band ([`crate::half_angle::Located`]), held only where the root
+    /// and both ends of its slack are one span end's meeting by their runs
+    /// ([`place_past`]). The storing door takes no slack: a reader that
+    /// stores a joined meeting's root (a face's trim reading the run's root
+    /// inside the face) is refused `StoreRefusal::Desync`, whose words name
+    /// another cause
+    /// (`work/splice/a-joined-meetings-searched-root-stored-by-a-face-reading-refuses-in-anothers-words.md`).
+    Located(crate::half_angle::Located<T>),
 }
 
 /// **A dual's proof on its value channel**, for the storing door's dual
@@ -172,6 +182,7 @@ where
             Self::Composite(bracket) => Held::Composite(bracket.on_value_channel()),
             Self::Bisected(bracket) => Held::Bisected(bracket.on_value_channel()),
             Self::Advance(region) => Held::Advance(region.on_value_channel()),
+            Self::Located(located) => Held::Located(located.on_value_channel()),
         }
     }
 }
@@ -183,6 +194,7 @@ impl<T: Real> Held<T> {
             Self::Composite(bracket) => bracket.ends(),
             Self::Bisected(bracket) => bracket.ends(),
             Self::Advance(advance) => advance.ends(),
+            Self::Located(located) => located.ends(),
         }
     }
 
@@ -192,7 +204,7 @@ impl<T: Real> Held<T> {
     pub(crate) fn reach(&self) -> Option<T> {
         match self {
             Self::Composite(bracket) => bracket.reach(),
-            Self::Bisected(_) | Self::Advance(_) => Some(self.along().arc),
+            Self::Bisected(_) | Self::Advance(_) | Self::Located(_) => Some(self.along().arc),
         }
     }
 
@@ -201,6 +213,7 @@ impl<T: Real> Held<T> {
         match self {
             Self::Composite(bracket) => Along::whole(bracket.length(), bracket.ends()),
             Self::Bisected(bracket) => Along::whole(bracket.length(), bracket.ends()),
+            Self::Located(located) => Along::whole(located.length(), located.ends()),
             Self::Advance(advance) => {
                 let (lo, hi) = advance.ends();
                 Along::whole(hi - lo, (lo, hi))
@@ -1253,8 +1266,18 @@ pub(super) struct Walked<T> {
     /// What holds each root where a search found the roots, in their
     /// order ([`Held`]); empty where they are closed forms.
     pub(super) held: Vec<Held<T>>,
-    pub(super) windows: Vec<((T, T), MeetFault)>,
+    /// Each window with its fault, and the root it holds where it is that
+    /// root's slack ([`crate::half_angle::Located`]).
+    pub(super) windows: Vec<WalkWindow<T>>,
 }
+
+/// A window of [`Walked`]: where its meetings lie, what refused it, and
+/// the root it holds where it is one root's slack.
+pub(super) type WalkWindow<T> = ((T, T), MeetFault, Option<crate::half_angle::Located<T>>);
+
+/// A located root whose slack misses the span, with its window's fault,
+/// for [`place`] to read against the span's ends ([`Walked::past_ends`]).
+pub(super) type PastEnd<T> = (crate::half_angle::Located<T>, MeetFault);
 
 impl<T: Decide> Walked<T> {
     /// Closed-form roots, every one read.
@@ -1264,6 +1287,11 @@ impl<T: Decide> Walked<T> {
             held: Vec::new(),
             windows: Vec::new(),
         }
+    }
+
+    /// A window the method refused, holding no located root.
+    pub(super) fn push_window(&mut self, (window, fault): ((T, T), MeetFault)) {
+        self.windows.push((window, fault, None));
     }
 
     /// No root yet of a search: its roots are pushed each with its
@@ -1294,7 +1322,7 @@ impl<T: Decide> Walked<T> {
         Self {
             roots: Vec::new(),
             held: Vec::new(),
-            windows: vec![(super::ascending(params), fault)],
+            windows: vec![(super::ascending(params), fault, None)],
         }
     }
 
@@ -1333,9 +1361,9 @@ impl<T: Decide> Walked<T> {
                 windows: walk
                     .refused
                     .into_iter()
-                    .map(|(window, why)| match why {
+                    .map(|(window, why, located)| match why {
                         RootRefusal::Fault(fault) => Err(fault.readings()),
-                        why => Ok((window, why.into())),
+                        why => Ok((window, why.into(), located)),
                     })
                     .collect::<Result<_, _>>()?,
             }),
@@ -1351,7 +1379,26 @@ impl<T: Decide> Walked<T> {
         let reach = super::escalation_reach(span, band);
         self.windows
             .iter()
-            .map(move |&((lo, hi), fault)| ((lo - reach, hi + reach), fault))
+            .map(move |&((lo, hi), fault, _)| ((lo - reach, hi + reach), fault))
+    }
+
+    /// **The located roots whose slack misses the span**, taken out of
+    /// the windows for [`place`] to read against the span's ends: a window
+    /// past an end, which [`super::on_span`] holds to nothing, may hold a
+    /// root a run on the surface joins to that end, the end's meeting. Every
+    /// other window stays as the walk made it.
+    fn past_ends(mut self, span: &Span<'_, T>, band: Band) -> (Self, Vec<PastEnd<T>>) {
+        let reach = super::escalation_reach(span, band);
+        let mut past = Vec::new();
+        self.windows
+            .retain(|&((lo, hi), fault, located)| match located {
+                Some(root) if super::on_span(span, (lo - reach, hi + reach), band).is_empty() => {
+                    past.push((root, fault));
+                    false
+                }
+                _ => true,
+            });
+        (self, past)
     }
 
     /// **The windows that meet the span**, widened, each piece of each
@@ -1495,6 +1542,7 @@ pub fn cross<T: crate::ScalarLanes>(
             Door::Spiric | Door::Sheet => desync(),
         },
     };
+    let (walked, past) = walked.past_ends(span, band);
     let windows = walked
         .widened(span, band)
         .map(|(window, fault)| Undecided {
@@ -1502,7 +1550,7 @@ pub fn cross<T: crate::ScalarLanes>(
             why: CrossWhy::Method { door, fault },
         })
         .collect::<Vec<_>>();
-    let placed = place(span, &walked.roots, &walked.reaches(), &on, band);
+    let placed = place_past(span, (&walked.roots, &walked.reaches()), &past, &on, band);
     let beside = placed.beside_ends(door, &walked.held, windows.len());
     let (meetings, placed) = placed.read(door, None, &walked.held);
     finish_tracked(
@@ -1780,6 +1828,9 @@ pub(super) enum PlaceWhy<T> {
     Apart(Indeterminate),
     /// Readings that contradict: a kernel fault.
     Contradiction(&'static str),
+    /// A located root past the span whose three readings by the end rule
+    /// do not agree ([`place_past`]): the walk's own fault on its slack.
+    Located(MeetFault),
 }
 
 /// Two roots apart past the band by their chord read level along the span.
@@ -1813,6 +1864,9 @@ pub(super) struct Placed<T: Real> {
     /// index in [`Self::refused`], the root's index among the roots
     /// placed, and its parameter and point.
     end_roots: Vec<(usize, usize, T, Point3<T>)>,
+    /// Each located root [`place_past`] read as an end's meeting, by its
+    /// index among the roots placed: its holder ([`Held::Located`]).
+    located: Vec<(usize, crate::half_angle::Located<T>)>,
 }
 
 impl<T: Decide> Placed<T> {
@@ -1866,8 +1920,13 @@ impl<T: Decide> Placed<T> {
             .zip(self.roots)
             .map(|((t, on_span), (root, at, point))| {
                 let chart = charts.get(root).copied();
-                let place = match held.get(root) {
-                    Some(&held) => Place::Proposed(Proposal {
+                let joined = self.located.iter().find(|&&(i, _)| i == root);
+                let place = match held
+                    .get(root)
+                    .copied()
+                    .or(joined.map(|&(_, l)| Held::Located(l)))
+                {
+                    Some(held) => Place::Proposed(Proposal {
                         t: at,
                         held,
                         point,
@@ -1896,6 +1955,7 @@ impl<T: Decide> Placed<T> {
                     door,
                     fault: match why {
                         PlaceWhy::End(diag) => MeetFault::Escalated(diag),
+                        PlaceWhy::Located(fault) => fault,
                         PlaceWhy::Reach => MeetFault::Unsettled(Unsettled::Reach),
                         PlaceWhy::Apart(diag) => MeetFault::Touch(diag),
                         PlaceWhy::Together(_) => MeetFault::Unsettled(Unsettled::Tangency),
@@ -1946,6 +2006,37 @@ pub(super) fn place<T: Decide>(
     on: &dyn Fn((T, T)) -> bool,
     band: Band,
 ) -> Placed<T> {
+    place_past(span, (roots, reaches), &[], on, band)
+}
+
+/// **[`place`], and the located roots whose slack misses the span**
+/// (`past`, [`Walked::past_ends`]), each indexed after `roots`.
+///
+/// A located root is read by the end rule at its root and at both ends of
+/// its slack ([`crate::half_angle::Located`]), each named about the span's
+/// middle as a root is:
+///
+/// - joined, all three, to the same end or ends: the root is that end's
+///   meeting, its slack its reach ([`Held::Located`]). The runs from both
+///   ends of the slack are certified, so every candidate is joined; the
+///   certificate from the proposed parameter alone, which a joined root
+///   of another door rests on, is
+///   `work/splice/a-joined-ends-run-is-certified-from-the-proposed-root-on-a-torus.md`'s;
+/// - past, all three: no meeting of the span's, as for any root past it;
+/// - otherwise (some reading joined and another not, past and joined to
+///   different ends, or one at an end by its chord or undecided): the
+///   slack, reaching along the carrier to each end some reading joined it
+///   to, or where none did to the start ahead of it and the stop behind
+///   it, refused on the walk's own fault ([`PlaceWhy::Located`]). A
+///   refusal reaching an end a run joins another root to is dropped: that
+///   end's meeting stands whatever else is there (the end rule).
+pub(super) fn place_past<T: Decide>(
+    span: &Span<'_, T>,
+    (roots, reaches): (&[T], &[Along<T>]),
+    past: &[PastEnd<T>],
+    on: &dyn Fn((T, T)) -> bool,
+    band: Band,
+) -> Placed<T> {
     let carrier = span.carrier();
     let (t0, t1) = span.params();
     let mid = geom::mid_param(t0, t1);
@@ -1960,16 +2051,47 @@ pub(super) fn place<T: Decide>(
     let mut joined: [Option<JoinedRun<T>>; 2] = [None, None];
     // A candidate's parameter on the copy of the root's naming `at`.
     let on_copy = |x: T, at: T| period.map_or(x, |p| p.near(x, at));
-    for (index, &root) in roots.iter().enumerate() {
+    let read = |x: T| span.place_root(on_copy(x, mid), |_, run| on(run), band);
+    let mut located = Vec::new();
+    // Each located root's refusal, by the end it reaches.
+    let mut beside: Vec<(SpanEnd, (T, T), MeetFault)> = Vec::new();
+    let found = roots.iter().map(|&root| (root, None));
+    let past_ends = past.iter().map(|&(l, fault)| (l.root(), Some((l, fault))));
+    for (index, (root, past_end)) in found.chain(past_ends).enumerate() {
         let t = on_copy(root, mid);
-        let stated = reaches.get(index).copied();
-        let placed = span
-            .place_root(t, |_, run| on(run), band)
-            .map_err(PlaceWhy::End)
-            .and_then(|at| match stated {
-                Some(along) => every_candidates(span, (t, at), along, band),
-                None => Ok(at),
-            });
+        let stated = match past_end {
+            Some((l, _)) => Some(Along::whole(l.length(), l.ends())),
+            None => reaches.get(index).copied(),
+        };
+        let placed = match past_end {
+            Some((l, fault)) => {
+                let (lo, hi) = l.ends();
+                match located_place(span, [read(root), read(lo), read(hi)], (lo, hi)) {
+                    Ok(at) => {
+                        if matches!(at, RootPlace::Joined(_)) {
+                            located.push((index, l));
+                        }
+                        Ok(at)
+                    }
+                    Err(windows) => {
+                        // Named on the turn from the start, each moved whole.
+                        let a = span.on_turn(t);
+                        for (end, (lo, hi)) in windows {
+                            let by = on_copy(lo, a) - lo;
+                            beside.push((end, (lo + by - reach, hi + by + reach), fault));
+                        }
+                        continue;
+                    }
+                }
+            }
+            None => span
+                .place_root(t, |_, run| on(run), band)
+                .map_err(PlaceWhy::End)
+                .and_then(|at| match stated {
+                    Some(along) => every_candidates(span, (t, at), along, band),
+                    None => Ok(at),
+                }),
+        };
         // The parameters every candidate of the root lies in.
         let (lo, hi) = stated.map_or((t, t), Along::over);
         match placed {
@@ -2007,6 +2129,15 @@ pub(super) fn place<T: Decide>(
     // stands there: a root its chord put at the same end is within the
     // band of the end's point, a point of the run, and is the same
     // meeting, so the run is never dropped for it.
+    // An end a run joins a root to holds its meeting whatever else stands
+    // there: a located root's refusal reaching that end is not owed.
+    let held = joined.map(|run| run.is_some());
+    refused.extend(
+        beside
+            .into_iter()
+            .filter(|&(end, ..)| !held[usize::from(end == SpanEnd::Stop)])
+            .map(|(_, window, fault)| (window, PlaceWhy::Located(fault))),
+    );
     for ((end, (at, point)), run) in [SpanEnd::Start, SpanEnd::Stop]
         .into_iter()
         .zip(span.ends())
@@ -2113,7 +2244,72 @@ pub(super) fn place<T: Decide>(
         refused,
         roots,
         end_roots,
+        located,
     }
+}
+
+/// A refusal's stretch of a located root, by the end it reaches.
+type EndWindow<T> = (SpanEnd, (T, T));
+
+/// **A located root's place from its three readings** ([`place_past`]):
+/// the root's, and its slack's two ends' (`lo`, `hi`). The place where all
+/// three are joined to the same ends, or all three are past; otherwise
+/// the stretches the refusal stands on, each the slack reaching to an end
+/// and named by it: to the start's copy ahead of the slack, and back to
+/// the stop's behind it, since a slack past a closed carrier's span stands
+/// in its gap.
+fn located_place<T: Decide>(
+    span: &Span<'_, T>,
+    readings: [Result<RootPlace<T>, Indeterminate>; 3],
+    (lo, hi): (T, T),
+) -> Result<RootPlace<T>, Vec<EndWindow<T>>> {
+    let ends = |at: &Result<RootPlace<T>, Indeterminate>| match at {
+        Ok(RootPlace::Joined(joins)) => joins.ends().map(|(end, _)| end).collect(),
+        _ => Vec::new(),
+    };
+    match readings {
+        [
+            Ok(at @ RootPlace::Joined(_)),
+            a @ Ok(RootPlace::Joined(_)),
+            b @ Ok(RootPlace::Joined(_)),
+        ] if ends(&Ok(at)) == ends(&a) && ends(&a) == ends(&b) => {
+            return Ok(at);
+        }
+        [
+            Ok(RootPlace::Past),
+            Ok(RootPlace::Past),
+            Ok(RootPlace::Past),
+        ] => {
+            return Ok(RootPlace::Past);
+        }
+        _ => {}
+    }
+    // Each end a reading joined the slack to, or both where none did.
+    let mut reached: Vec<SpanEnd> = readings.iter().flat_map(ends).collect();
+    if reached.is_empty() {
+        reached = vec![SpanEnd::Start, SpanEnd::Stop];
+    }
+    let (t0, t1) = span.params();
+    let period = span.carrier().period();
+    let mut windows = Vec::new();
+    // The slack stands in the span's gap on a closed carrier: the start's
+    // copy ahead of it, the stop's behind it. An open carrier's slack (no
+    // door locates one there) reaches the end as their hull.
+    if reached.contains(&SpanEnd::Start) {
+        windows.push((
+            SpanEnd::Start,
+            period.map_or((lo.min(t0), hi.max(t0)), |p| (lo, p.at_or_above(t0, hi))),
+        ));
+    }
+    if reached.contains(&SpanEnd::Stop) {
+        windows.push((
+            SpanEnd::Stop,
+            period.map_or((lo.min(t1), hi.max(t1)), |p| {
+                (p.at_or_above(t1, lo - p.length()), hi)
+            }),
+        ));
+    }
+    Err(windows)
 }
 
 /// A searched root's chord to a span end, decided for every candidate.
@@ -2243,6 +2439,7 @@ mod beside_end_index_rows {
             refused: vec![((lo, hi), PlaceWhy::End(diag))],
             roots: Vec::new(),
             end_roots: vec![(0, 0, t, line.eval(t))],
+            located: Vec::new(),
         }
     }
 

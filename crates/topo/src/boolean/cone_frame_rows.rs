@@ -354,12 +354,14 @@ fn far_cone() -> geom::Surface<f64> {
 /// a hundred metres short of the apex.
 fn far_generator_wall() -> (crate::Body<f64>, FaceKey) {
     let mut body = crate::Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         crate::construction::FaceSurface::New {
             surface: far_cone(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -751,7 +753,11 @@ fn apex_pair() -> (crate::body::Body<f64>, crate::body::Body<f64>) {
     let twin = wall.faces().map(|(k, _)| k).find(|&k| k != face).unwrap();
     wall.lifting_rechart_refusals_for_tests(|b| {
         b.set_face_surfaces_describing(
-            vec![crate::construction::Rechart::new(carrier, twin, true)],
+            vec![crate::construction::Rechart::new(
+                carrier,
+                twin,
+                geom_brep::FaceSense::ALONG,
+            )],
             &[],
             tol,
         )

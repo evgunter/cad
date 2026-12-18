@@ -2622,3 +2622,76 @@ No re-review, since F2 is not a bug fix. My merge was refused: the PR conflicts 
 - P3 M `a-places-proposal-value-is-read-outside-the-storing-door`: latent unsoundness, a number leaving the storing door. It is an audit of six readers.
 - P3 M `the-spline-face-and-carrier-walks-cut-the-widest-side-whatever-holds-the-box-open`: wasted splits, and possibly a needless escalation at a crease. Not measured.
 - P4 E `a-walk-reading-past-is-a-sign-its-one-constructor-keeps-off-zero`: type hygiene, with the fix written.
+
+2026-12-17 06:57Z — PR 9503 merged (d8decdb03a), so the 7 rows are banded on main.
+
+**Lane I's interim on the torus-arc P0:**
+- **Reproduced:** on main fd40c16e2, with counts exact to the row.
+- **Mechanism:** one, on all 98 rows plus the 17 gap rows. A located root's slack window (`circle_torus_sub_root_slack`) lies wholly before the start, and `on_span` drops it.
+- **Fix:** `cross` now reads each window that misses the span by the end rule. A located slack joined to an end becomes that end's Joined meeting; any other joined window is extended to the end and refuses. Result: 85 of the 98 answer the start's meeting, and no answer moved to a refusal.
+- **The 13 left:** all at ε 1e-12 on thin tori. `run_within` exhausts RUN_BUDGET (64 pieces; the curl needs about 140).
+
+**Ruled (c):** land the 85, and file the 13 as their own P0. The new row names (a) a larger budget, with its cost measured, and (b) a three-state run that refuses when uncertified. (b) also moves the open gap rows, so it may be a design question.
+
+2026-12-17 08:44Z — PR 9508 (lane I) has been stable at 99058cbac4 for 47 min. Dispatched a FULL dual review on Opus: R1 session_01BJC3B2Fec1CkFopiqLxWEV and R2 session_01BJC3B2qQ81euxtANvp4LLT. The brief covers the soundness of `Held::Located`, the extend-and-refuse arm, the Tangent/line_patch blind spot, channels and special cases, and whether `past_ends` is a second statement of the end rule. Lane I is told to freeze the head unless demo-tour goes red.
+
+2026-12-17 09:20Z — Lane I sent its gates for 9508.
+- Green: geom-brep, topo (with live::tests) and sweep ci; the slow rows.
+- Tour ci: one known held red (lily).
+- Sweep slow: one red, `a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region` (B5 pads 8.55e-5 against a pin of 3.35e-5). It is identical on main and held by no row, so I will file it as a GREEN main-red.
+- Demo-tour: 9 of 15 read; the other 6 were stopped unread. I asked lane I to finish them before merge.
+
+2026-12-17 09:28Z — 9508 R2: APPROVE-WITH-FIXES, no false meeting found.
+- MAJOR: the residue row understates its scope. At ε 1e-9, a run past about 3e-4 m on R100/r0.01 reads "no meeting", and the row is filed at P2 when it is P0. I already ruled it P0.
+- MINOR: no row distinguishes the soundness claims (M3/M3b/M4/M5 stay green), so near-edge-only, Stop-side and non-located-joined rows are needed. admit_stored's Located arm is unreachable. "Is every candidate joined" now has two homes (past_ends and every_candidates' Joined arm). past_ends has silent drops (Indeterminate read as not-joined). The extend arm may turn a meeting into a refusal.
+- STYLE: the index side-table, Located duplicating Bisected, row 2 unable to fail, and the conic_quadric claim in the body.
+Waiting for R1 before adjudicating.
+
+2026-12-17 09:40Z — 9508 R1: APPROVE-WITH-FIXES, no MAJOR.
+- It reproduced the table exactly. On a 17,640-arc battery of its own it found zero moves to a refusal, and the extend arm never fired.
+- MINORs: the edge check and the admit_stored arm are unguarded. place re-reads the root, so a disagreement drops silently (m2). Indeterminate is read as not joined. The residue row is under-scoped (28 more at 1e-12, thin300).
+
+**Adjudication** (the union of R1 and R2). One fix pass, sent to lane I:
+- (1) The residue row goes to P0 and is re-scoped (R2's ε 1e-9 / 3e-4 m instance, R1's 28).
+- (2) `place` becomes the single home for reading a Located window: the root and both edges must read Joined to the same ends, any disagreement or Indeterminate keeps the window (a typed refusal), and the hull copy is removed.
+- (3) The extend arm is removed: it is dead, unpinned, and speculative.
+- (4) admit_stored's Located arm is removed: it is unreachable, and Desync is loud.
+- (5) A per-window Option<Located> replaces the index side-table, and Located is built on Bisected.
+- (6) Rows that redden: near-edge only, the Stop side, conic_quadric and ellipse×torus Located, and the disagreement arm if it can be built.
+
+Reasons: Ev's standing "no weird information flow / special cases" and C5's fail-loud. Code with no row is removed rather than kept on speculation. The reviewers are archived once the fix pass is reviewed.
+
+2026-12-17 11:31Z — Lane I's 9508 fix pass is at 0b090d33d.
+- All six items are done. place_past is now the one home for reading a Located slack; the extend arm and admit_stored's Located arm are gone; each window carries Option<Located>.
+- The new rows redden under the named mutants. The residue row is P0 and re-scoped. A new P2 row covers closed-form slacks that are still dropped unread.
+- The battery holds at 169/13/160/45. Gates are green apart from the held lily main red. The 15/15 demo-tour on 99058cbac stands, since the fix pass touches geom-brep internals only.
+Sent R1 and R2 a delta review.
+
+2026-12-17 11:40Z — 9508 R2 delta: APPROVE.
+- Mutants A, B and C each redden the intended rows.
+- MINOR 1: the P0 residue also hits the fat R1/r0.25 torus (no meeting from about 1.2e-3 m past at ε 1e-9). The row's "thin-torus" framing understates it.
+- MINOR 2: an end already holding a Joined meeting can be pulled into a refusal by a disagreeing located slack past the same end. That refusal is sound but not owed; the fix is to drop that window when joined[end] already holds the end.
+- Style: the "both ends" fallback can cover the whole span on a short arc; probably unreachable.
+Waiting for R1 so the fixes go in one push.
+
+2026-12-17 11:45Z — 9508 R1 delta: APPROVE.
+- Both batteries are identical to the first head.
+- One mutant is green: root Past with edges Joined being dropped.
+- MINOR: the Held::Located doc is contradicted by topo's face_reading store path. Desync is loud but misnames the case.
+With both delta reviews at APPROVE, I sent lane I one last small pass instead of filing everything as rows, because each item is cheap:
+- (1) a joined end's meeting is not pulled into a Located refusal;
+- (2) a row for root-Past with edges Joined;
+- (3) fix the doc, and a P3 row for face_reading's mistyped refusal;
+- (4) the residue row is renamed with the fat-torus instance;
+- (5) the fallback arithmetic and doc agree;
+- (6) one spelling of the push.
+I merge on the lane's report; there is no third review, since these are small and each is pinned or doc-only.
+
+2026-12-17 12:30Z — **Merged PR 9508** at ed0165e70 (merge 2d1af1c2cb).
+- Lane I's final pass covered all six items. The 864 battery is unchanged at 169/13/160/45, and geom-brep ci, the slow curve rows and lint are green.
+- Item 1 has no row: the pose wasn't found in about 4,500 spans, and the PR body says so.
+- Closure was still running at merge, outside the gate. It was green on 0b090d33d, and the final pass touched geom-brep internals only.
+
+Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-past-its-pin`. It has been red since at least 2026-12-06 and no row held it.
+
+**Program set to `ready`** at Ev's ask. Open P0 `an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out` (option (a) is dispatchable; (b) is a possible [ev] fork), plus open P1–P4 rows. Orchestrator stood down; lanes archived.
