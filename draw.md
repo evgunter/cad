@@ -14,3 +14,15 @@ The unit building the agreed state (`oneround/corner-readings-wip` @ `069093baf`
   - **B:** the extent's end at a corner is the joint's one enclosure, `[…586, …588]`, which holds the window's start when moved a turn back. PR 9588's body must say that this end concedes the joint concession's bound along a line.
 - Round 5 follows, each designer shown the other's round-4 report whole.
 - Round 5 dispatched at 21:48Z by message to both sessions; briefs `briefs/corner-r5-to-{A,B}.md` @ `9af179c85f0`, each with the other's round-4 report whole. Asked: whether the two fixes are rivals or both needed; the walk inside one enclosure; the window; what refuses; and PR 9588's body.
+- Round 5 reports: A at 21:49:48Z and B at 21:50:09Z, recorded verbatim in `round-5/{A,B}.md`.
+- **Round 5 outcome: agreed.**
+  - **The bullet:** unchanged.
+  - **The unit:** the extent's ends are the uses' joint enclosures, for the held row and the moving row alike. The walk cuts on an enclosure's bounds and never inside one. A records the second point as an open item in the unit; B says the unit owes it.
+  - **Moved:** A took B's extent end and withdrew the mint as a prerequisite.
+  - **Rows of their own, none blocking:**
+    - one value per line at rest, the seam row stored on its domain end (P3);
+    - the face's own span as its window where it is known and under a turn (design, P2; it cannot serve faces that reach a singular point);
+    - the turn count, with new evidence.
+  - **Production stores the `…588`:** the finished body's `mirrored` re-mints the rows. B read `mirror.rs` and `finish.rs`; A read `test_support::completed`'s doc.
+  - **PR 9588's body:** the sentence on the extent's end is replaced (both wordings given), and the two filed defects are named as not blocking.
+  - **Before the PR goes back to Ev:** B's one run, the extent end as the joint enclosure on the lane's branch, with the mirrored union re-run.
