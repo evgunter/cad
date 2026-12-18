@@ -1003,6 +1003,11 @@ fn at_departure<T: Decide>(
     }
 }
 
+/// A tangent sector's two bounds, each with its own reach, and the arm
+/// its pair's second order is levered at, or the arm's refusal
+/// ([`tangent_lump`]).
+pub(super) type LumpBounds<T> = ([(Vec3<T>, Lever<T>); 2], Result<SecondArm<T>, BooleanError>);
+
 /// The **second-order lump** of a declared-`Tangent` sector pair
 /// (CONTACT-DESIGN C7/C12.2 at the boolean lump sites): first-order
 /// data ties along a tangency by definition, so the side a
@@ -1048,7 +1053,7 @@ pub(super) fn tangent_lump<T: Decide>(
     op: super::BooleanOp,
     on_side: Operand,
     sector_face: FaceKey,
-    (bounds, second): ([(Vec3<T>, Lever<T>); 2], Result<SecondArm<T>, BooleanError>),
+    (bounds, second): LumpBounds<T>,
     arm: Lever<T>,
     glued: Option<geom::Curve3<T>>,
     read: DeclarationRead,
@@ -6035,12 +6040,7 @@ mod tests {
 
     /// A sector's two bounds at the fixtures' touch, both reaching
     /// `reach`: one along the shared ruling (y), one across it (x).
-    fn fixture_bounds(
-        reach: f64,
-    ) -> (
-        [(Vec3<f64>, geom_core::Lever<f64>); 2],
-        Result<SecondArm<f64>, BooleanError>,
-    ) {
+    fn fixture_bounds(reach: f64) -> LumpBounds<f64> {
         let lever = geom_core::test_support::fixture_lever(reach);
         (
             [
