@@ -2728,3 +2728,367 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
         }
     }
 }
+
+#[test]
+fn review_m01_c1() {
+    geom_brep::ssi::REVIEW_MUTANT.store(1, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+#[test]
+fn review_m01_c2() {
+    geom_brep::ssi::REVIEW_MUTANT.store(1, core::sync::atomic::Ordering::Relaxed);
+    a_crossings_lobes_are_carried_to_it();
+}
+#[test]
+fn review_m01_c3() {
+    geom_brep::ssi::REVIEW_MUTANT.store(1, core::sync::atomic::Ordering::Relaxed);
+    a_moved_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m01_c4() {
+    geom_brep::ssi::REVIEW_MUTANT.store(1, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_near_the_generator_is_carried_to_it();
+}
+#[test]
+fn review_m01_c5() {
+    geom_brep::ssi::REVIEW_MUTANT.store(1, core::sync::atomic::Ordering::Relaxed);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m02_c1() {
+    geom_brep::ssi::REVIEW_MUTANT.store(2, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+#[test]
+fn review_m02_c2() {
+    geom_brep::ssi::REVIEW_MUTANT.store(2, core::sync::atomic::Ordering::Relaxed);
+    a_crossings_lobes_are_carried_to_it();
+}
+#[test]
+fn review_m02_c3() {
+    geom_brep::ssi::REVIEW_MUTANT.store(2, core::sync::atomic::Ordering::Relaxed);
+    a_moved_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m02_c4() {
+    geom_brep::ssi::REVIEW_MUTANT.store(2, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_near_the_generator_is_carried_to_it();
+}
+#[test]
+fn review_m02_c5() {
+    geom_brep::ssi::REVIEW_MUTANT.store(2, core::sync::atomic::Ordering::Relaxed);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m03_c1() {
+    geom_brep::ssi::REVIEW_MUTANT.store(3, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+#[test]
+fn review_m03_c2() {
+    geom_brep::ssi::REVIEW_MUTANT.store(3, core::sync::atomic::Ordering::Relaxed);
+    a_crossings_lobes_are_carried_to_it();
+}
+#[test]
+fn review_m03_c3() {
+    geom_brep::ssi::REVIEW_MUTANT.store(3, core::sync::atomic::Ordering::Relaxed);
+    a_moved_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m03_c4() {
+    geom_brep::ssi::REVIEW_MUTANT.store(3, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_near_the_generator_is_carried_to_it();
+}
+#[test]
+fn review_m03_c5() {
+    geom_brep::ssi::REVIEW_MUTANT.store(3, core::sync::atomic::Ordering::Relaxed);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m04_c1() {
+    geom_brep::ssi::REVIEW_MUTANT.store(4, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+#[test]
+fn review_m04_c2() {
+    geom_brep::ssi::REVIEW_MUTANT.store(4, core::sync::atomic::Ordering::Relaxed);
+    a_crossings_lobes_are_carried_to_it();
+}
+#[test]
+fn review_m04_c3() {
+    geom_brep::ssi::REVIEW_MUTANT.store(4, core::sync::atomic::Ordering::Relaxed);
+    a_moved_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m04_c4() {
+    geom_brep::ssi::REVIEW_MUTANT.store(4, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_near_the_generator_is_carried_to_it();
+}
+#[test]
+fn review_m04_c5() {
+    geom_brep::ssi::REVIEW_MUTANT.store(4, core::sync::atomic::Ordering::Relaxed);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m05_c1() {
+    geom_brep::ssi::REVIEW_MUTANT.store(5, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+#[test]
+fn review_m05_c2() {
+    geom_brep::ssi::REVIEW_MUTANT.store(5, core::sync::atomic::Ordering::Relaxed);
+    a_crossings_lobes_are_carried_to_it();
+}
+#[test]
+fn review_m05_c3() {
+    geom_brep::ssi::REVIEW_MUTANT.store(5, core::sync::atomic::Ordering::Relaxed);
+    a_moved_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m05_c4() {
+    geom_brep::ssi::REVIEW_MUTANT.store(5, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_near_the_generator_is_carried_to_it();
+}
+#[test]
+fn review_m05_c5() {
+    geom_brep::ssi::REVIEW_MUTANT.store(5, core::sync::atomic::Ordering::Relaxed);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m06_c1() {
+    geom_brep::ssi::REVIEW_MUTANT.store(6, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+#[test]
+fn review_m06_c2() {
+    geom_brep::ssi::REVIEW_MUTANT.store(6, core::sync::atomic::Ordering::Relaxed);
+    a_crossings_lobes_are_carried_to_it();
+}
+#[test]
+fn review_m06_c3() {
+    geom_brep::ssi::REVIEW_MUTANT.store(6, core::sync::atomic::Ordering::Relaxed);
+    a_moved_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m06_c4() {
+    geom_brep::ssi::REVIEW_MUTANT.store(6, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_near_the_generator_is_carried_to_it();
+}
+#[test]
+fn review_m06_c5() {
+    geom_brep::ssi::REVIEW_MUTANT.store(6, core::sync::atomic::Ordering::Relaxed);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m11_c1() {
+    geom_brep::ssi::REVIEW_MUTANT.store(11, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+#[test]
+fn review_m11_c2() {
+    geom_brep::ssi::REVIEW_MUTANT.store(11, core::sync::atomic::Ordering::Relaxed);
+    a_crossings_lobes_are_carried_to_it();
+}
+#[test]
+fn review_m11_c3() {
+    geom_brep::ssi::REVIEW_MUTANT.store(11, core::sync::atomic::Ordering::Relaxed);
+    a_moved_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m11_c4() {
+    geom_brep::ssi::REVIEW_MUTANT.store(11, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_near_the_generator_is_carried_to_it();
+}
+#[test]
+fn review_m11_c5() {
+    geom_brep::ssi::REVIEW_MUTANT.store(11, core::sync::atomic::Ordering::Relaxed);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m12_c1() {
+    geom_brep::ssi::REVIEW_MUTANT.store(12, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+#[test]
+fn review_m12_c2() {
+    geom_brep::ssi::REVIEW_MUTANT.store(12, core::sync::atomic::Ordering::Relaxed);
+    a_crossings_lobes_are_carried_to_it();
+}
+#[test]
+fn review_m12_c3() {
+    geom_brep::ssi::REVIEW_MUTANT.store(12, core::sync::atomic::Ordering::Relaxed);
+    a_moved_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m12_c4() {
+    geom_brep::ssi::REVIEW_MUTANT.store(12, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_near_the_generator_is_carried_to_it();
+}
+#[test]
+fn review_m12_c5() {
+    geom_brep::ssi::REVIEW_MUTANT.store(12, core::sync::atomic::Ordering::Relaxed);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m14_c1() {
+    geom_brep::ssi::REVIEW_MUTANT.store(14, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+#[test]
+fn review_m14_c2() {
+    geom_brep::ssi::REVIEW_MUTANT.store(14, core::sync::atomic::Ordering::Relaxed);
+    a_crossings_lobes_are_carried_to_it();
+}
+#[test]
+fn review_m14_c3() {
+    geom_brep::ssi::REVIEW_MUTANT.store(14, core::sync::atomic::Ordering::Relaxed);
+    a_moved_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m14_c4() {
+    geom_brep::ssi::REVIEW_MUTANT.store(14, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_near_the_generator_is_carried_to_it();
+}
+#[test]
+fn review_m14_c5() {
+    geom_brep::ssi::REVIEW_MUTANT.store(14, core::sync::atomic::Ordering::Relaxed);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m15_c1() {
+    geom_brep::ssi::REVIEW_MUTANT.store(15, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+#[test]
+fn review_m15_c2() {
+    geom_brep::ssi::REVIEW_MUTANT.store(15, core::sync::atomic::Ordering::Relaxed);
+    a_crossings_lobes_are_carried_to_it();
+}
+#[test]
+fn review_m15_c3() {
+    geom_brep::ssi::REVIEW_MUTANT.store(15, core::sync::atomic::Ordering::Relaxed);
+    a_moved_crossing_is_carried_to_it();
+}
+#[test]
+fn review_m15_c4() {
+    geom_brep::ssi::REVIEW_MUTANT.store(15, core::sync::atomic::Ordering::Relaxed);
+    a_crossing_near_the_generator_is_carried_to_it();
+}
+#[test]
+fn review_m15_c5() {
+    geom_brep::ssi::REVIEW_MUTANT.store(15, core::sync::atomic::Ordering::Relaxed);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+
+// -------------------------------------------------------------------
+// Review probe: generic crossing poses (not for merge)
+// -------------------------------------------------------------------
+
+/// A rigid motion: `e3` the image of `z`, `o` the image of the origin.
+fn review_motion(k: usize) -> (Point3<f64>, Vec3<f64>) {
+    match k {
+        0 => (p(0.3, -0.2, 0.1), Vec3::new(1.0, 2.0, 3.0).normalize()),
+        1 => (p(-0.4, 0.3, 0.2), Vec3::new(-2.0, 1.0, 0.5).normalize()),
+        _ => (p(0.1, 0.2, -0.3), Vec3::new(0.3, -1.0, 0.2).normalize()),
+    }
+}
+
+fn review_turn(k: usize, v: Vec3<f64>) -> Vec3<f64> {
+    let e3 = review_motion(k).1;
+    let (e1, e2) = e3.orthonormal_basis();
+    e1 * v.x + e2 * v.y + e3 * v.z
+}
+
+fn review_move(k: usize, x: Point3<f64>) -> Point3<f64> {
+    review_motion(k).0 + review_turn(k, x - Point3::origin())
+}
+
+/// A cone of half-angle `alpha` and a rod of radius `r` tangent to it
+/// from inside where the cone's radius is `rho`, the rod's axis at
+/// `theta` from the circumferential direction toward the generator,
+/// moved by motion `k`.
+fn review_rod_pose(
+    alpha: f64,
+    rho: f64,
+    theta: f64,
+    r: f64,
+    k: usize,
+) -> (Surface<f64>, Surface<f64>) {
+    let at = p(0.0, rho, rho / alpha.tan());
+    let n = Vec3::new(0.0, -alpha.cos(), alpha.sin());
+    let g = Vec3::new(0.0, alpha.sin(), alpha.cos());
+    let axis = Vec3::unit_x() * theta.cos() + g * theta.sin();
+    (
+        cone_about(
+            review_move(k, Point3::origin()),
+            review_turn(k, Vec3::unit_z()),
+            alpha,
+        ),
+        cylinder(review_move(k, at + n * r), review_turn(k, axis), r),
+    )
+}
+
+fn review_one_order(what: &str, (a, b): (&Surface<f64>, &Surface<f64>), nodes: usize) {
+    let (carried, ends) = carried_to_the_crossings(what, (a, b), nodes);
+    assert!(
+        ends >= 4 * nodes,
+        "{what}: each crossing is four arcs' end, {ends} ends read of {} arcs",
+        carried.components().len()
+    );
+}
+
+macro_rules! review_generic {
+    ($($fwd:ident, $rev:ident: $pose:expr, $nodes:expr;)*) => {$(
+        #[test]
+        fn $fwd() {
+            let (a, b) = $pose;
+            review_one_order(stringify!($fwd), (&a, &b), $nodes);
+        }
+        #[test]
+        fn $rev() {
+            let (a, b) = $pose;
+            review_one_order(stringify!($rev), (&b, &a), $nodes);
+        }
+    )*};
+}
+
+fn review_graze(k: usize) -> (Surface<f64>, Surface<f64>) {
+    (
+        cone_about(
+            review_move(k, Point3::origin()),
+            review_turn(k, Vec3::unit_z()),
+            FRAC_PI_4,
+        ),
+        cylinder(
+            review_move(k, p(0.0, 0.0, 1.0)),
+            review_turn(k, Vec3::unit_x()),
+            FRAC_1_SQRT_2,
+        ),
+    )
+}
+
+fn review_cone_pair(psi: f64, beta: f64, k: usize) -> (Surface<f64>, Surface<f64>) {
+    let (at, n, g) = crossing_point();
+    let d = Vec3::unit_x() * psi.cos() + g * psi.sin();
+    (
+        cone_about(
+            review_move(k, Point3::origin()),
+            review_turn(k, Vec3::unit_z()),
+            FRAC_PI_4,
+        ),
+        cone_about(
+            review_move(k, at - d * 1.5),
+            review_turn(k, d * beta.cos() + n * beta.sin()),
+            beta,
+        ),
+    )
+}
+
+review_generic! {
+    review_generic_p1_cone_first, review_generic_p1_rod_first: review_rod_pose(0.6, 0.6, 0.3, 0.4, 0), 1;
+    review_generic_p2_cone_first, review_generic_p2_rod_first: review_rod_pose(1.0, 0.8, -0.4, 0.3, 1), 1;
+    review_generic_p3_cone_first, review_generic_p3_rod_first: review_rod_pose(0.45, 0.4, 0.8, 0.25, 2), 1;
+    review_generic_p4_cone_first, review_generic_p4_rod_first: review_graze(1), 2;
+    review_generic_p5_cone_first, review_generic_p5_cone2_first: review_cone_pair(0.4, 0.3, 0), 1;
+    review_generic_p6_cone_first, review_generic_p6_rod_first: review_rod_pose(FRAC_PI_4, 0.5, 0.35, 0.5, 2), 1;
+}

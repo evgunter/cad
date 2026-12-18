@@ -106,6 +106,14 @@ pub mod boundary;
 pub mod certify;
 mod compensated;
 pub(crate) mod crossing;
+
+/// Review probe (not for merge): which mutant is live, `0` none.
+pub static REVIEW_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+/// Review probe (not for merge): whether mutant `n` is live.
+pub(crate) fn mutant(n: u8) -> bool {
+    REVIEW_MUTANT.load(core::sync::atomic::Ordering::Relaxed) == n
+}
 pub mod enclose;
 mod ends;
 pub mod exhaust;
@@ -3959,6 +3967,11 @@ pub(crate) fn march_cone_ruled(
             .collect::<Result<_, _>>()?,
         _ => return Err(wrong),
     };
+    let nodes = if mutant(6) && tangency.is_some() {
+        Vec::new()
+    } else {
+        nodes
+    };
     let (branches, tubes, ball) = match pose.sphere() {
         Some(sphere) => {
             let ball = crate::pair_section::side_ball(sphere);
@@ -4028,7 +4041,7 @@ fn crossing_cube(
     while reach >= seed {
         if let crossing::Reading::Node(zero) = crossing::tangency_in(a, b, about.pad(reach), band) {
             return Ok(march::NodeCube {
-                point: zero.center(),
+                point: if mutant(4) { listed } else { zero.center() },
                 half,
             });
         }
@@ -6398,5 +6411,56 @@ mod crossing_cube_tests {
             matches!(refused, Err(SsiError::NodeUnisolated { node: 3, half: h }) if h == half),
             "{refused:?}"
         );
+    }
+
+    #[test]
+    fn review_m01_u3() {
+        crate::ssi::REVIEW_MUTANT.store(1, core::sync::atomic::Ordering::Relaxed);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m02_u3() {
+        crate::ssi::REVIEW_MUTANT.store(2, core::sync::atomic::Ordering::Relaxed);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m03_u3() {
+        crate::ssi::REVIEW_MUTANT.store(3, core::sync::atomic::Ordering::Relaxed);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m04_u3() {
+        crate::ssi::REVIEW_MUTANT.store(4, core::sync::atomic::Ordering::Relaxed);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m05_u3() {
+        crate::ssi::REVIEW_MUTANT.store(5, core::sync::atomic::Ordering::Relaxed);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m06_u3() {
+        crate::ssi::REVIEW_MUTANT.store(6, core::sync::atomic::Ordering::Relaxed);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m11_u3() {
+        crate::ssi::REVIEW_MUTANT.store(11, core::sync::atomic::Ordering::Relaxed);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m12_u3() {
+        crate::ssi::REVIEW_MUTANT.store(12, core::sync::atomic::Ordering::Relaxed);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m14_u3() {
+        crate::ssi::REVIEW_MUTANT.store(14, core::sync::atomic::Ordering::Relaxed);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m15_u3() {
+        crate::ssi::REVIEW_MUTANT.store(15, core::sync::atomic::Ordering::Relaxed);
+        a_crossings_cube_is_about_its_zero();
     }
 }

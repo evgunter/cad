@@ -271,7 +271,8 @@ fn krawczyk(sys: &System, z: [Interval; 4]) -> Option<Step> {
     if !k.iter().all(certified) {
         return None;
     }
-    let inside = (0..4).all(|i| z[i].lo() < k[i].lo() && k[i].hi() < z[i].hi());
+    let dims = if super::mutant(12) { 3 } else { 4 };
+    let inside = (0..dims).all(|i| z[i].lo() < k[i].lo() && k[i].hi() < z[i].hi());
     let meet = |i: usize| (z[i].lo().max(k[i].lo()), z[i].hi().min(k[i].hi()));
     if (0..4).any(|i| meet(i).0 > meet(i).1) {
         return Some(Step::Empty);
@@ -300,7 +301,7 @@ enum Isolated {
 /// [`KRAWCZYK_ROUNDS`] times, each cut keeping every zero of `z`, so a
 /// zero proved alone in a cut box is `z`'s only one.
 fn isolate(sys: &System, mut z: [Interval; 4]) -> Isolated {
-    let mut proved = false;
+    let mut proved = super::mutant(3);
     for _ in 0..KRAWCZYK_ROUNDS {
         let (next, inside) = match krawczyk(sys, z) {
             None => break,
@@ -399,10 +400,17 @@ pub(crate) fn tangency_in<T: CertifiedBounds>(
         band,
     ) {
         Ok(Magnitude::Zero) => {}
+        Ok(Magnitude::Positive) if super::mutant(2) => {}
         Ok(Magnitude::Positive) => return Reading::OffPartner,
+        Err(_) if super::mutant(14) => {}
         Err(_) => return Reading::Undecided,
     }
     let det = sys.tangent_determinant(&z);
+    let det = if super::mutant(1) {
+        Interval::point(0.0) - det
+    } else {
+        det
+    };
     if !det.is_certified() {
         Reading::Undecided
     } else if det.hi() < 0.0 {
@@ -542,6 +550,192 @@ mod tests {
         assert!(
             !matches!(read, Reading::Node(_) | Reading::Touch),
             "{read:?}"
+        );
+    }
+
+    #[test]
+    fn review_m01_u1() {
+        crate::ssi::REVIEW_MUTANT.store(1, core::sync::atomic::Ordering::Relaxed);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m01_u2() {
+        crate::ssi::REVIEW_MUTANT.store(1, core::sync::atomic::Ordering::Relaxed);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m02_u1() {
+        crate::ssi::REVIEW_MUTANT.store(2, core::sync::atomic::Ordering::Relaxed);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m02_u2() {
+        crate::ssi::REVIEW_MUTANT.store(2, core::sync::atomic::Ordering::Relaxed);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m03_u1() {
+        crate::ssi::REVIEW_MUTANT.store(3, core::sync::atomic::Ordering::Relaxed);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m03_u2() {
+        crate::ssi::REVIEW_MUTANT.store(3, core::sync::atomic::Ordering::Relaxed);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m04_u1() {
+        crate::ssi::REVIEW_MUTANT.store(4, core::sync::atomic::Ordering::Relaxed);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m04_u2() {
+        crate::ssi::REVIEW_MUTANT.store(4, core::sync::atomic::Ordering::Relaxed);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m05_u1() {
+        crate::ssi::REVIEW_MUTANT.store(5, core::sync::atomic::Ordering::Relaxed);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m05_u2() {
+        crate::ssi::REVIEW_MUTANT.store(5, core::sync::atomic::Ordering::Relaxed);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m06_u1() {
+        crate::ssi::REVIEW_MUTANT.store(6, core::sync::atomic::Ordering::Relaxed);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m06_u2() {
+        crate::ssi::REVIEW_MUTANT.store(6, core::sync::atomic::Ordering::Relaxed);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m11_u1() {
+        crate::ssi::REVIEW_MUTANT.store(11, core::sync::atomic::Ordering::Relaxed);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m11_u2() {
+        crate::ssi::REVIEW_MUTANT.store(11, core::sync::atomic::Ordering::Relaxed);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m12_u1() {
+        crate::ssi::REVIEW_MUTANT.store(12, core::sync::atomic::Ordering::Relaxed);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m12_u2() {
+        crate::ssi::REVIEW_MUTANT.store(12, core::sync::atomic::Ordering::Relaxed);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m14_u1() {
+        crate::ssi::REVIEW_MUTANT.store(14, core::sync::atomic::Ordering::Relaxed);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m14_u2() {
+        crate::ssi::REVIEW_MUTANT.store(14, core::sync::atomic::Ordering::Relaxed);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m15_u1() {
+        crate::ssi::REVIEW_MUTANT.store(15, core::sync::atomic::Ordering::Relaxed);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m15_u2() {
+        crate::ssi::REVIEW_MUTANT.store(15, core::sync::atomic::Ordering::Relaxed);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+
+    fn review_lcg(state: &mut u64) -> f64 {
+        *state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((*state >> 11) as f64) / ((1u64 << 53) as f64)
+    }
+
+    fn review_kind(r: &Reading) -> usize {
+        match r {
+            Reading::NoTangency => 0,
+            Reading::Unproved => 1,
+            Reading::OffPartner => 2,
+            Reading::Undecided => 3,
+            Reading::Touch => 4,
+            Reading::Node(_) => 5,
+        }
+    }
+
+    /// Review probe: random generic cone x rod tangencies, crossing (rod
+    /// inside) and touch (rod outside), read at four cube widths in both
+    /// orders. Always red: the panic carries the tallies.
+    #[test]
+    fn review_measure_random_poses() {
+        let mut s = 0x9559_u64;
+        let halves = [4e-8, 1e-5, 1.6e-3, 0.05];
+        // [crossing/touch][half][reading]
+        let mut tally = [[[0usize; 6]; 4]; 2];
+        let mut wrong: Vec<String> = Vec::new();
+        for i in 0..400 {
+            let mut u = |lo: f64, hi: f64| lo + (hi - lo) * review_lcg(&mut s);
+            let e3 = Vec3::new(u(-1.0, 1.0), u(-1.0, 1.0), u(-1.0, 1.0) + 1e-3).normalize();
+            let (e1, e2) = e3.orthonormal_basis();
+            let turn = |v: Vec3<f64>| e1 * v.x + e2 * v.y + e3 * v.z;
+            let apex = Point3::new(u(-1.0, 1.0), u(-1.0, 1.0), u(-1.0, 1.0));
+            let alpha = u(0.15, 1.2);
+            let rho = u(0.2, 1.5);
+            let theta = u(-1.3, 1.3);
+            let r = u(0.05, 1.5);
+            let phi = u(0.0, 6.28);
+            let off = [u(-0.3, 0.3), u(-0.3, 0.3), u(-0.3, 0.3)];
+            let radial = Vec3::new(phi.cos(), phi.sin(), 0.0);
+            let tang = Vec3::new(-phi.sin(), phi.cos(), 0.0);
+            let at_local = radial * rho + Vec3::unit_z() * (rho / alpha.tan());
+            let n = radial * (-alpha.cos()) + Vec3::unit_z() * alpha.sin();
+            let g = radial * alpha.sin() + Vec3::unit_z() * alpha.cos();
+            let axis = tang * theta.cos() + g * theta.sin();
+            let k = Surface::Cone {
+                frame: geom::Frame::new(apex, e3, e1),
+                half_angle: geom::HalfAngle::fixture(alpha),
+            };
+            let at = apex + turn(at_local);
+            for (kind, sign) in [(0usize, 1.0), (1usize, -1.0)] {
+                let partner = rod(apex + turn(at_local + n * (r * sign)), turn(axis), r);
+                for (h, half) in halves.into_iter().enumerate() {
+                    let centre = at + Vec3::new(off[0], off[1], off[2]) * half;
+                    for (order, (a, b)) in [(&k, &partner), (&partner, &k)].into_iter().enumerate()
+                    {
+                        let read = tangency_in(a, b, cube(centre, half), band());
+                        let j = review_kind(&read);
+                        tally[kind][h][j] += 1;
+                        let bad = match (kind, &read) {
+                            (0, Reading::Node(held)) => !held.contained_in(cube(at, 1e-8)),
+                            (0, Reading::NoTangency | Reading::OffPartner | Reading::Touch) => true,
+                            (1, Reading::NoTangency | Reading::OffPartner | Reading::Node(_)) => {
+                                true
+                            }
+                            _ => false,
+                        };
+                        if bad && wrong.len() < 12 {
+                            wrong.push(format!(
+                                "pose {i} kind {kind} half {half:e} order {order}: {read:?} \
+                                 (alpha {alpha:.3} rho {rho:.3} theta {theta:.3} r {r:.3})"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        panic!(
+            "MEASURE readings [NoTangency, Unproved, OffPartner, Undecided, Touch, Node] per half \
+             {halves:?}: crossing {:?}; touch {:?}; wrong: {wrong:#?}",
+            tally[0], tally[1]
         );
     }
 }

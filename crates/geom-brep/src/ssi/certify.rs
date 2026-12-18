@@ -3763,7 +3763,8 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
                 Ok(geom_core::k_stats::Magnitude::Zero)
             )
     };
-    let crossings = [s1, s2].iter().all(|s| super::crossing::is_quadric(*s))
+    let crossings = !super::mutant(5)
+        && [s1, s2].iter().all(|s| super::crossing::is_quadric(*s))
         && [s1, s2].iter().any(|s| matches!(s, Surface::Cone { .. }));
     let crossing = |cube: Box3| match super::crossing::tangency_in(s1, s2, cube, band) {
         super::crossing::Reading::Node(zero) => Some(zero),
@@ -3792,7 +3793,7 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
         };
         let claims = |cube: Box3| match apex {
             Some((cone, partner, _)) => super::enclose::apex_alone(cone, partner, cube),
-            None => crossing(cube).is_some(),
+            None => super::mutant(11) || crossing(cube).is_some(),
         };
         if !(reach(link.raw, end) > 0.0 && link.raw.contained_in(end.pad(widest))) {
             return CubeEnd::Arc;
@@ -3800,7 +3801,7 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
         let mut half = widest;
         loop {
             let cube = end.pad(half);
-            if !(link.raw.contained_in(cube) && held.contained_in(cube)) {
+            if !(link.raw.contained_in(cube) && (super::mutant(15) || held.contained_in(cube))) {
                 return CubeEnd::Unclaimed(node, widest);
             }
             if claims(cube) {
@@ -7353,6 +7354,57 @@ mod node_cube_rows {
             ],
             "against a plane touching the cone at its apex alone"
         );
+    }
+
+    #[test]
+    fn review_m01_u4() {
+        crate::ssi::REVIEW_MUTANT.store(1, core::sync::atomic::Ordering::Relaxed);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m02_u4() {
+        crate::ssi::REVIEW_MUTANT.store(2, core::sync::atomic::Ordering::Relaxed);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m03_u4() {
+        crate::ssi::REVIEW_MUTANT.store(3, core::sync::atomic::Ordering::Relaxed);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m04_u4() {
+        crate::ssi::REVIEW_MUTANT.store(4, core::sync::atomic::Ordering::Relaxed);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m05_u4() {
+        crate::ssi::REVIEW_MUTANT.store(5, core::sync::atomic::Ordering::Relaxed);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m06_u4() {
+        crate::ssi::REVIEW_MUTANT.store(6, core::sync::atomic::Ordering::Relaxed);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m11_u4() {
+        crate::ssi::REVIEW_MUTANT.store(11, core::sync::atomic::Ordering::Relaxed);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m12_u4() {
+        crate::ssi::REVIEW_MUTANT.store(12, core::sync::atomic::Ordering::Relaxed);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m14_u4() {
+        crate::ssi::REVIEW_MUTANT.store(14, core::sync::atomic::Ordering::Relaxed);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m15_u4() {
+        crate::ssi::REVIEW_MUTANT.store(15, core::sync::atomic::Ordering::Relaxed);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
     }
 
     /// **A chain's end at a crossing tangency is the node's only where
