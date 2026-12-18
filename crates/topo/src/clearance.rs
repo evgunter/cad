@@ -8090,9 +8090,10 @@ pub struct Buried {
 /// **Whether a piece of one side lies in the material the other side
 /// selects** (ERROR-DESIGN E3), asked of two sides whose faces the sweep
 /// has certified apart: every face pair of the two scopes clear of each
-/// other by more than 0. A piece is a shell of a side that selects
-/// [`Selects::Material`], or one face in scope of a side that selects
-/// [`Selects::Faces`]; the first piece found inside is the answer.
+/// other by more than 0, at every realization of `lane`. A piece is a
+/// shell of a side that selects [`Selects::Material`], or one face in
+/// scope of a side that selects [`Selects::Faces`]; the first piece
+/// found inside is the answer.
 ///
 /// **Why the pieces decide it.** Two point sets that share a point share
 /// one on a boundary: their intersection is compact, and its boundary
@@ -8102,21 +8103,22 @@ pub struct Buried {
 /// a side selecting its material has. So the sets meet exactly where a
 /// piece of one side meets the other side's material.
 ///
-/// **Why one point decides a piece.** A piece is connected (a shell
-/// that is not one component across its edges refuses), and it misses
-/// the other side's boundary, so it lies wholly inside or wholly outside
-/// that material. One of its vertices is read, by the containment door
-/// ([`point_in_solid_faces`](crate::point_in_solid_faces)) at `f64`, and
-/// a piece any of whose vertices is outside the box of the other side's
-/// face covers is outside without a reading: the material lies in that
-/// box. So only a piece nested in the other's box reaches the door, and
-/// a wall the door has no arm for refuses there alone.
+/// **Why one point decides a piece.** A piece is connected, and it
+/// misses the other side's boundary, so it lies wholly inside or wholly
+/// outside that material. A piece a vertex of which lies past the
+/// other's face reaches ([`FaceReach`](crate::solid_contain::FaceReach)) is
+/// outside it; this gate reads `lane`, so it holds at every realization
+/// and asks for no rebuild. A shell that is not one component is
+/// outside only where every face of it has a vertex and every vertex is
+/// past: then each component has one.
 ///
-/// **Why one reading decides a certified leaf.** Over a parameter box
-/// the sweep certifies the faces apart at every point of it, and the box
-/// is connected: a piece's side of the other's boundary cannot change
-/// across it without the piece meeting that boundary. So the reading at
-/// one point of the box, the `f64` rebuild's, holds at every point.
+/// **The door.** A piece the gate leaves nested has one vertex read by
+/// the containment door ([`point_in_solid_faces`](crate::point_in_solid_faces))
+/// on `rebuild`, the `f64` body at one realization of `lane`; the faces
+/// being apart at every realization, a piece's side of the other's
+/// boundary is the same at each, so that one reading holds for all.
+/// `rebuild` is asked only once a piece is nested, and the pieces are
+/// matched across the two by their faces' keys.
 ///
 /// The two sides are seated in one frame. Two seats of one body are
 /// the self-clearance, whose material is not asked; a caller does not
@@ -8124,80 +8126,143 @@ pub struct Buried {
 ///
 /// # Errors
 ///
-/// [`EngineRefusal::MaterialUnread`]: a piece with no vertex, a shell
-/// that is not one component, a point the motion between the seats does
-/// not map, a vertex the door reads on the other's boundary (which the
-/// certificate excludes), and the door's own refusal.
-pub fn buried(
-    sides: [(crate::Seat<'_, f64>, &[FaceKey], Selects); 2],
+/// [`EngineRefusal::MaterialUnread`], naming the side and face of a
+/// nested piece, and only where no piece is buried: `rebuild`'s own
+/// refusal, a piece the rebuild does not hold, a piece with no vertex,
+/// a shell that is not one component, a point the motion between the
+/// seats does not map, a vertex the door reads on the other's boundary
+/// (which the certificate excludes), and the door's own refusal. A face
+/// of a scope that is not in its body refuses wherever it stands.
+pub fn buried<'r, T: geom_brep::ScalarLanes>(
+    lane: [(crate::Seat<'_, T>, &[FaceKey], Selects); 2],
+    rebuild: impl FnOnce() -> Result<[crate::Seat<'r, f64>; 2], String>,
     band: Band,
     tol: geom_core::Tol,
 ) -> Result<Option<Buried>, EngineRefusal> {
-    for (x, y) in [(Which::First, Which::Second), (Which::Second, Which::First)] {
-        let (into, _, selects) = y.of(sides);
-        if selects != Selects::Material {
-            continue;
-        }
-        let (from, scope, pieces_of) = x.of(sides);
-        let unread = |face, what: String| EngineRefusal::MaterialUnread {
+    let nested = nested_pieces(lane, band)?;
+    let Some(&(side, first)) = nested.first() else {
+        return Ok(None);
+    };
+    let [rx, ry] = rebuild().map_err(|what| EngineRefusal::MaterialUnread {
+        side,
+        face: Some(first),
+        what,
+    })?;
+    let read = [(rx, lane[0].1, lane[0].2), (ry, lane[1].1, lane[1].2)];
+    let mut unread = None;
+    let mut material = [None, None];
+    for (x, first) in nested {
+        let y = x.other();
+        let refused = |face, what: String| EngineRefusal::MaterialUnread {
             side: x,
             face,
             what,
         };
+        let ((from, scope, selects), (into, ..)) = (x.of(read), y.of(read));
         let held = into.body();
-        let hull = held
-            .faces()
-            // cover-reader: examines — a looser box sends more vertices to the containment door, never past it
-            .map(|(f, _)| crate::boxes::face_box(held, f, crate::boxes::sweep_pad(band), band))
-            .reduce(|a, b| a.hull(&b))
-            .unwrap_or_else(Aabb::poison);
-        // Read only once a piece reaches the door: a side whose every
-        // piece lies outside the hull never asks for its selection.
-        let selected = std::cell::OnceCell::new();
-        for piece in pieces(from.body(), scope, pieces_of) {
-            let piece = piece.map_err(|what| unread(None, what.to_owned()))?;
-            let mut at = Vec::with_capacity(piece.len());
-            for (face, p) in piece {
-                let q = into
-                    .into_own(from.point(p))
-                    .map_err(|e| unread(Some(face), format!("{e:?}")))?;
-                at.push((face, p, q));
-            }
-            let Some(&(face, p, q)) = at.first() else {
-                return Err(unread(None, "the piece has no vertex to read".to_owned()));
+        let piece = pieces(from.body(), scope, selects)
+            .into_iter()
+            .find(|p| p.as_ref().is_ok_and(|p| p.faces.contains(&first)));
+        let answer = (|| {
+            let Some(Ok(piece)) = piece else {
+                return Err(refused(
+                    Some(first),
+                    "the f64 rebuild holds no such piece".to_owned(),
+                ));
             };
-            if at.iter().any(|&(.., q)| outside(&hull, q)) {
-                continue;
+            if !piece.connected {
+                return Err(refused(
+                    Some(first),
+                    "a shell of it is not one component across its edges".to_owned(),
+                ));
             }
-            let material = match selected.get() {
-                Some(material) => material,
-                None => {
-                    let read = crate::SolidFaces::of_body(held)
-                        .map_err(|e| unread(Some(face), e.to_string()))?;
-                    selected.get_or_init(|| read)
-                }
+            let Some(&(face, p)) = piece.vertices.first() else {
+                return Err(refused(
+                    Some(first),
+                    "the piece has no vertex to read".to_owned(),
+                ));
             };
+            let q = into
+                .into_own(from.point(p))
+                .map_err(|e| refused(Some(face), format!("{e:?}")))?;
+            let at = &mut material[usize::from(y == Which::Second)];
+            if at.is_none() {
+                *at = Some(
+                    crate::SolidFaces::of_body(held)
+                        .map_err(|e| refused(Some(face), e.to_string()))?,
+                );
+            }
+            let material = at.as_ref().unwrap_or_else(|| unreachable!("read above"));
             match crate::point_in_solid_faces(held, material, q, band, tol) {
-                Ok(crate::SolidContainment::In) => {
-                    return Ok(Some(Buried {
-                        side: x,
-                        face,
-                        point: from.point(p),
-                    }));
-                }
-                Ok(crate::SolidContainment::Out) => {}
-                Ok(crate::SolidContainment::OnBoundary) => {
-                    return Err(unread(
-                        Some(face),
-                        "its vertex reads on the boundary the sweep certified it clear of"
-                            .to_owned(),
-                    ));
-                }
-                Err(e) => return Err(unread(Some(face), e.to_string())),
+                Ok(crate::SolidContainment::In) => Ok(Some(Buried {
+                    side: x,
+                    face,
+                    point: from.point(p),
+                })),
+                Ok(crate::SolidContainment::Out) => Ok(None),
+                Ok(crate::SolidContainment::OnBoundary) => Err(refused(
+                    Some(face),
+                    "its vertex reads on the boundary the sweep certified it clear of".to_owned(),
+                )),
+                Err(e) => Err(refused(Some(face), e.to_string())),
+            }
+        })();
+        match answer {
+            Ok(Some(buried)) => return Ok(Some(buried)),
+            Ok(None) => {}
+            Err(refusal) => {
+                unread.get_or_insert(refusal);
             }
         }
     }
-    Ok(None)
+    unread.map_or(Ok(None), Err)
+}
+
+/// **The pieces [`buried`]'s gate leaves nested**, read on the lane:
+/// each as its side and its first face, in the order [`pieces`] gives
+/// them, for each side the other of which selects its material.
+///
+/// # Errors
+///
+/// [`EngineRefusal::MaterialUnread`] for a face of a scope that is not
+/// in its body.
+fn nested_pieces<T: geom_brep::ScalarLanes>(
+    sides: [(crate::Seat<'_, T>, &[FaceKey], Selects); 2],
+    band: Band,
+) -> Result<Vec<(Which, FaceKey)>, EngineRefusal> {
+    let mut nested = Vec::new();
+    for x in [Which::First, Which::Second] {
+        let (into, _, selects) = x.other().of(sides);
+        if selects != Selects::Material {
+            continue;
+        }
+        let (from, scope, pieces_of) = x.of(sides);
+        let held: Vec<FaceKey> = into.body().faces().map(|(k, _)| k).collect();
+        let reach = crate::solid_contain::FaceReach::of(into.body(), &held, band);
+        let past = |(_, p): &(FaceKey, Point3<T>)| {
+            into.into_own(from.point(*p)).is_ok_and(|q| reach.past(q))
+        };
+        for piece in pieces(from.body(), scope, pieces_of) {
+            let piece = piece.map_err(|what| EngineRefusal::MaterialUnread {
+                side: x,
+                face: None,
+                what: what.to_owned(),
+            })?;
+            let outside = if piece.connected {
+                piece.vertices.iter().any(past)
+            } else {
+                piece
+                    .faces
+                    .iter()
+                    .all(|f| piece.vertices.iter().any(|(g, _)| g == f))
+                    && piece.vertices.iter().all(past)
+            };
+            if !outside && let Some(&first) = piece.faces.first() {
+                nested.push((x, first));
+            }
+        }
+    }
+    Ok(nested)
 }
 
 /// **The sweep's verdict with the two sides' material read**
@@ -8259,25 +8324,31 @@ pub fn with_material<W>(
         Some(hi) => match (Ask::Within { bound: hi }).reading(zero, band) {
             Reading::Answers => BoundVerdict::Within(witness(buried)),
             Reading::Undecided(source) => undecided(hi, source),
+            // An upper bound below 0, which no separation meets: every
+            // pair exceeded it, and the shared material does too.
             Reading::Clear => verdict,
         },
         None => verdict,
     }
 }
 
-/// A piece [`buried`] reads: its vertices, each with the face it is a
-/// vertex of.
-type PieceVertices = Vec<(FaceKey, Point3<f64>)>;
+/// A piece [`buried`] reads: its faces, its vertices (each with the face
+/// it is a vertex of), and whether it is one component across its edges.
+struct MaterialPiece<T: geom_core::Real> {
+    faces: Vec<FaceKey>,
+    vertices: Vec<(FaceKey, Point3<T>)>,
+    connected: bool,
+}
 
-/// **The pieces [`buried`] reads of one side**, each as its vertices,
-/// with the face each is a vertex of, in face order: every shell of the
-/// body for [`Selects::Material`], each face of `scope` alone for
-/// [`Selects::Faces`]. A shell that is not one component is refused.
-fn pieces<'a>(
-    body: &'a Body<f64>,
-    scope: &'a [FaceKey],
+/// **The pieces [`buried`] reads of one side**, in face order: every
+/// shell of the body for [`Selects::Material`], each face of `scope`
+/// alone for [`Selects::Faces`]. A face of the scope the body does not
+/// hold is refused.
+fn pieces<T: geom_core::Real>(
+    body: &Body<T>,
+    scope: &[FaceKey],
     selects: Selects,
-) -> Vec<Result<PieceVertices, &'static str>> {
+) -> Vec<Result<MaterialPiece<T>, &'static str>> {
     let vertices = |faces: &[FaceKey]| {
         faces
             .iter()
@@ -8298,26 +8369,25 @@ fn pieces<'a>(
         Selects::Material => body
             .shells()
             .map(|(key, shell)| {
-                if crate::validate::shell_connected(body, key) {
-                    Ok(vertices(&shell.faces))
-                } else {
-                    Err("a shell of it is not one component across its edges")
-                }
+                Ok(MaterialPiece {
+                    faces: shell.faces.clone(),
+                    vertices: vertices(&shell.faces),
+                    connected: crate::validate::shell_connected(body, key),
+                })
             })
             .collect(),
         Selects::Faces => scope
             .iter()
             .map(|&f| match body.face(f) {
-                Some(_) => Ok(vertices(&[f])),
+                Some(_) => Ok(MaterialPiece {
+                    faces: vec![f],
+                    vertices: vertices(&[f]),
+                    connected: true,
+                }),
                 None => Err("a face of its scope is not in the body read"),
             })
             .collect(),
     }
-}
-
-/// Whether `p` lies definitely outside `hull`.
-fn outside(hull: &Aabb, p: Point3<f64>) -> bool {
-    Aabb::from_points([p]).is_some_and(|at| !hull.overlaps(&at))
 }
 
 #[cfg(test)]
@@ -8364,10 +8434,10 @@ mod material_rows {
     /// **A buried piece answers each bound at separation 0**
     /// ([`with_material`]): a lower bound above 0 that held is violated,
     /// an upper bound every pair exceeded is proved, a band above 0 is
-    /// broken either way, and the strict bound between two bodies is
-    /// violated, each with the piece as witness. Red if the material
-    /// read is skipped (the sweep's verdict stands) or its sign table
-    /// is turned (an upper bound violated).
+    /// broken either way, a band from 0 is met, and the strict bound
+    /// between two bodies is violated, each with the piece as witness.
+    /// Red if the material read is skipped (the sweep's verdict stands)
+    /// or its sign table is turned (an upper bound violated).
     #[test]
     fn a_buried_piece_answers_each_bound_at_zero() {
         let (lo, hi) = (Interval::from_f64(0.001), Interval::from_f64(2.0));
@@ -8395,6 +8465,15 @@ mod material_rows {
                 BoundVerdict::Within(Which::First),
                 ClearanceBound::Within { lo, hi },
                 BoundVerdict::Violated(Which::Second),
+            ),
+            (
+                "a band from 0 exceeded",
+                BoundVerdict::Exceeded,
+                ClearanceBound::Within {
+                    lo: Interval::from_f64(0.0),
+                    hi: lo,
+                },
+                BoundVerdict::Within(Which::Second),
             ),
             (
                 "> 0 held",
@@ -8470,6 +8549,164 @@ mod material_rows {
             BoundVerdict::Holds,
             "no piece buried: the verdict stands"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod buried_rows {
+    //! [`buried`] itself: its gate, the door it reads a nested piece
+    //! by, and the piece each refusal names.
+    use super::{Band, Buried, EngineRefusal, FaceKey, Selects, Which, buried, pieces};
+    use crate::{Body, Seat};
+    use geom_core::{Point3, Tol, Vec3};
+    use std::cell::Cell;
+
+    fn tol() -> Tol {
+        Tol::witness()
+    }
+
+    fn band() -> Band {
+        Band::linear(tol()).expect("the witness tolerance has a band")
+    }
+
+    fn brick(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
+        crate::test_support_fixtures::brick::<f64>(x, y, z, tol())
+    }
+
+    fn cube(lo: f64, hi: f64) -> Body<f64> {
+        brick((lo, hi), (lo, hi), (lo, hi))
+    }
+
+    fn faces(body: &Body<f64>) -> Vec<FaceKey> {
+        body.faces().map(|(k, _)| k).collect()
+    }
+
+    /// The 2 m cube at the origin, one face of which carries a spindle
+    /// sheet: the containment door has no arm for that kind, so it
+    /// refuses every point that is not past the cube's reach.
+    fn spindled() -> Body<f64> {
+        let mut body = cube(0.0, 2.0);
+        let face = faces(&body)[0];
+        let key = body.get_face(face).unwrap().surface;
+        *body.surfaces.get_mut(key).unwrap() = crate::SurfaceSlot::plain(geom::Surface::Spindle {
+            frame: geom::Frame::new(
+                Point3::new(1.0, 1.0, 1.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            sheet: geom::SpindleSheet::fixture(-0.3, 0.5, tol()),
+        })
+        .unwrap();
+        body
+    }
+
+    /// [`buried`] of `a`'s pieces against `b`'s material and back, both
+    /// body seats in one frame, with `rebuild` as the rebuild; and
+    /// whether the rebuild was asked for.
+    fn read<'b>(
+        a: &'b Body<f64>,
+        b: &'b Body<f64>,
+        rebuild: Result<[Seat<'b, f64>; 2], String>,
+    ) -> (Result<Option<Buried>, EngineRefusal>, bool) {
+        let (fa, fb) = (faces(a), faces(b));
+        let asked = Cell::new(false);
+        let out = buried(
+            [
+                (Seat::own(a), &fa, Selects::Material),
+                (Seat::own(b), &fb, Selects::Material),
+            ],
+            || {
+                asked.set(true);
+                rebuild
+            },
+            band(),
+            tol(),
+        );
+        (out, asked.get())
+    }
+
+    /// The side a refusal names, and its `what`.
+    fn unread(out: Result<Option<Buried>, EngineRefusal>) -> (Which, Option<FaceKey>, String) {
+        match out {
+            Err(EngineRefusal::MaterialUnread { side, face, what }) => (side, face, what),
+            other => panic!("a material_unread refusal, got {other:?}"),
+        }
+    }
+
+    /// **The gate runs before the door, on the lane**: a cube 3 m past
+    /// a holder whose spindle face the door refuses is outside it with
+    /// no rebuild asked for, so a missing rebuild does not refuse it.
+    /// Red if the rebuild or the door is reached first: the row then
+    /// refuses `material_unread`.
+    #[test]
+    fn a_piece_past_the_reach_is_outside_with_no_rebuild() {
+        let (holder, far) = (spindled(), cube(5.0, 6.0));
+        let (out, asked) = read(&far, &holder, Err("no rebuild".to_owned()));
+        assert!(matches!(out, Ok(None)), "outside: {out:?}");
+        assert!(!asked, "the rebuild is not asked for");
+    }
+
+    /// **A nested piece reaches the door, and a refusal names it**: a
+    /// cube in a plain holder is buried, with the point of its own
+    /// side; in the spindled holder the door refuses, and the refusal
+    /// names the cube's side and a face of it, whichever seat it is.
+    /// With no rebuild it refuses on the cube's side too. Red if a
+    /// refusal names a fixed seat (the first), or a refused door reads
+    /// as outside.
+    #[test]
+    fn a_nested_piece_reaches_the_door_and_its_refusal_names_it() {
+        let (plain, holder, core) = (cube(0.0, 2.0), spindled(), cube(0.5, 1.5));
+        let (out, _) = read(&plain, &core, Ok([Seat::own(&plain), Seat::own(&core)]));
+        let found = out.expect("read").expect("buried");
+        assert_eq!(found.side, Which::Second, "the cube's own point");
+        for (a, b, side) in [
+            (&core, &holder, Which::First),
+            (&holder, &core, Which::Second),
+        ] {
+            let (out, asked) = read(a, b, Ok([Seat::own(a), Seat::own(b)]));
+            assert!(asked, "a nested piece asks for the rebuild");
+            let (named, face, what) = unread(out);
+            assert_eq!(named, side, "the refusal names the cube's side: {what}");
+            assert!(face.is_some(), "and a face of it: {what}");
+        }
+        let (out, _) = read(&holder, &core, Err("no rebuild".to_owned()));
+        let (named, face, what) = unread(out);
+        assert_eq!(
+            (named, face.is_some(), what.as_str()),
+            (Which::Second, true, "no rebuild"),
+            "a missing rebuild names the nested piece"
+        );
+    }
+
+    /// **A vertex the door reads on the boundary refuses**: a face seat
+    /// whose face lies in a face of the holder's, which the sweep's
+    /// certificate excludes, is not read as either side. Red if it is
+    /// read as inside or outside.
+    #[test]
+    fn a_vertex_on_the_boundary_refuses() {
+        let holder = cube(0.0, 2.0);
+        let slab = brick((0.5, 1.5), (0.5, 1.5), (0.0, 1.0));
+        let all = faces(&slab);
+        let floor: Vec<FaceKey> = pieces(&slab, &all, Selects::Faces)
+            .into_iter()
+            .map(|p| p.expect("a face of the slab"))
+            .find(|p| p.vertices.iter().all(|(_, v)| v.z == 0.0))
+            .map(|p| p.faces)
+            .expect("the slab's floor");
+        let hf = faces(&holder);
+        let out = buried(
+            [
+                (Seat::own(&slab), &floor, Selects::Faces),
+                (Seat::own(&holder), &hf, Selects::Material),
+            ],
+            || Ok([Seat::own(&slab), Seat::own(&holder)]),
+            band(),
+            tol(),
+        );
+        let (side, _, what) = unread(out);
+        assert_eq!(side, Which::First, "the floor's side");
+        assert!(what.contains("boundary"), "read on the boundary: {what}");
     }
 }
 

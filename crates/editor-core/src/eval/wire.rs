@@ -3578,10 +3578,14 @@ where
     }
     // **The seats' material** (ERROR-DESIGN E3): a body seat selects
     // its material, a face seat its face. Past a verdict that certified
-    // every face pair apart, the `f64` rebuild reads whether a part of
-    // one seat lies in the other's material (`topo::clearance::buried`);
-    // one seat read twice is the self-clearance, whose material is not
-    // asked.
+    // every face pair apart, `topo::clearance::buried` reads whether a
+    // part of one seat lies in the other's material: on this lane's
+    // bodies where a part stands past the other's reach, and on the
+    // `f64` rebuild only for a part nested in it. Over a drive leaf the
+    // rebuild stands at the box's midpoint, and the faces apart at every
+    // point of the box, a part's side of the other's boundary is the
+    // same at each, so the midpoint's reading is the box's. One seat
+    // read twice is the self-clearance, whose material is not asked.
     let selects = |i: usize| match read[i].1.key {
         names::EntityKey::Body => topo::clearance::Selects::Material,
         _ => topo::clearance::Selects::Faces,
@@ -3594,16 +3598,15 @@ where
             evidence,
             (sweep.bound, b),
             || {
-                verified.set(true);
-                let [bx, by] = bodies.as_ref().map_err(|what| {
-                    topo::clearance::EngineRefusal::MaterialUnread {
-                        side: topo::clearance::Which::First,
-                        face: None,
-                        what: what.clone(),
-                    }
-                })?;
                 topo::clearance::buried(
-                    [(*bx, &sa.faces, selects(0)), (*by, &sb.faces, selects(1))],
+                    [
+                        (sa.read, &sa.faces, selects(0)),
+                        (sb.read, &sb.faces, selects(1)),
+                    ],
+                    || {
+                        verified.set(true);
+                        bodies.clone()
+                    },
                     b,
                     tol,
                 )

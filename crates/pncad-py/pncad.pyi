@@ -6184,8 +6184,9 @@ class Verdict:
     def pair(self) -> Optional[ClearancePair]:
         """The pair that decided a clearance: closer than its lower
         bound (`"Violated"`), or within its upper bound (`"Holds"`).
-        None for a value claim, a refusal, and a clearance decided over
-        every pair at once."""
+        None for a value claim, a refusal, a clearance decided over
+        every pair at once, and one decided by the seats sharing
+        material (`buried`)."""
     @property
     def buried(self) -> Optional[tuple[Length, Length, Length]]:
         """A point of one seat that lies in the other seat's material,

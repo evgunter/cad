@@ -1638,14 +1638,15 @@ mod tests {
 
     /// **A certified clearance row paints its equation, then its
     /// answer**: a violated requirement's state loud and the pair that
-    /// violates it beside it, a passing one quiet, an owed one
+    /// violates it beside it, or the material its seats share, a passing
+    /// one quiet, an owed one
     /// `certifying…` — and no refusal line under any of them.
     ///
     /// Red if `verdict` drops the equation or the pair's distance, or
     /// `Cleared::tone` reads a violation as advisory.
     #[test]
     fn a_certified_clearance_row_paints_its_equation_and_its_answer() {
-        use pncad::analysis::{ClearanceEvidence, ClearanceOutcome, PairOfPoints};
+        use pncad::analysis::{BuriedPoint, ClearanceEvidence, ClearanceOutcome, PairOfPoints};
         use pncad::document::ClearanceBounds;
         use tree::{Bound, Certified, Cleared};
         let id = RecipeNodeId::new(0, test_utils::refusal::tagged(9));
@@ -1674,12 +1675,26 @@ mod tests {
                 bodies: [(id, 0); 2],
             },
         )));
+        let buried = Certified::Answered(ClearanceOutcome::Violated(ClearanceEvidence::Buried(
+            BuriedPoint {
+                at: [0.02, 0.0, 0.0],
+                seat: pncad::analysis::Which::First,
+                face: pncad::topo::FaceKey::default(),
+                bodies: [(id, 0); 2],
+            },
+        )));
         let equation = "clearance(\"left\" (0009), \"right\" (000a)) ≥ 0.02 m";
         for (answer, state, detail, loud) in [
             (
                 violated,
                 "Violated",
                 Some("a violating pair 0.01 m apart"),
+                true,
+            ),
+            (
+                buried,
+                "Violated",
+                Some("the two share material, 0 apart"),
                 true,
             ),
             (

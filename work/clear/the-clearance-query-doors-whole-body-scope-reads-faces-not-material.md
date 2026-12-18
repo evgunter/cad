@@ -12,7 +12,11 @@ cost: E
 ## Finding
 
 Found by the sweep of `a-body-buried-in-another-bodys-material-passes-a-clearance-bound`.
-It has not been run.
+Probed on that row's nested blocks (a 1 m block 1 m inside a 3 m one,
+`a_buried_body_violates_a_clearance_interval`'s fixture):
+`clearance_at_dials` over its leaf, two `Selection::body_of`, holds
+`≥ 1 mm` and is `Exceeded` for `≤ 1 mm`, where the assertion is
+violated and proved.
 
 The clearance assertion reads a body seat as its material (E3), past
 `wire_clearance` in `crates/editor-core/src/eval/wire.rs`, through

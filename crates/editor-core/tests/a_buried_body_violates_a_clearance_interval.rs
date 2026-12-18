@@ -15,8 +15,7 @@
 //!    two face seats read their faces alone.
 //! 4. A core in a cavity holds: the cavity's wall is a shell of the
 //!    hollow block's, and the core lies outside the material it bounds.
-//! 5. Blocks side by side are not read at all: neither lies in the
-//!    other's box.
+//! 5. Blocks side by side hold `≥ 1 mm` and exceed `≤ 1 mm`.
 //! 6. A block inside a twisted spline loft is buried in it: the
 //!    containment door reads the loft's spline walls. One beside it
 //!    holds.
@@ -331,8 +330,8 @@ fn a_core_in_a_cavity_holds() {
     );
 }
 
-/// **Row 5**: two blocks side by side hold, and the material question is
-/// answered by their boxes: no refusal, whatever the walls.
+/// **Row 5**: two blocks side by side hold, and exceed an upper bound:
+/// neither is in the other's material.
 #[test]
 fn blocks_side_by_side_hold() {
     let mut r = Recorder::new();

@@ -85,12 +85,14 @@
 //! reports a COINCIDENCE, and that is the witness intended: a violating
 //! pair, never a penetration depth (ERROR-DESIGN E3).
 //!
-//! A body seat selects its material (E3). Past a verdict that certified
-//! every face pair apart, the `f64` rebuild reads whether a part of one
-//! seat lies in the other's material ([`topo::clearance::buried`]), and
-//! a part that does is the witness ([`Evidence::Buried`]): the two seats
-//! are at separation 0, which violates a lower bound above it and
-//! proves any upper bound.
+//! In the assertion, a body seat selects its material (E3); the query
+//! doors ([`clearance_at_dials`], [`clearance_over_at_dials`]) read
+//! every seat's faces. Past a verdict that certified every face pair
+//! apart, the assertion reads whether a part of one seat lies in the
+//! other's material ([`topo::clearance::buried`]), and a part that does
+//! is the witness ([`Evidence::Buried`]): the two seats are at
+//! separation 0, which violates a lower bound above it and proves any
+//! upper bound.
 //!
 //! [`ClearanceVerdict::Refused`] is typed, never a poisoned node: the
 //! engine's own refusals ([`EngineRefusal`], carried as

@@ -1197,8 +1197,9 @@ pub(crate) struct Verdict {
     refusal: Option<&'static str>,
     /// The pair that decided a clearance: closer than its lower bound
     /// (`Violated`), or within its upper bound (`Holds`). `None` for a
-    /// value claim, a refusal, and a clearance decided over every pair
-    /// at once (a lower bound holding, an upper bound exceeded).
+    /// value claim, a refusal, a clearance decided over every pair at
+    /// once (a lower bound holding, an upper bound exceeded), and one
+    /// decided by the seats sharing material (`buried`).
     #[pyo3(get)]
     pair: Option<ClearancePair>,
     /// A point of one seat that lies in the other seat's material, when
