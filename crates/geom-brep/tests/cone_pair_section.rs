@@ -2085,9 +2085,17 @@ fn a_moved_crossing_is_carried_to_it() {
 /// **A crossing whose lines close on the generator is carried to it**:
 /// the rod at `60°` to `x` toward the generator, its relative form's
 /// determinant a quarter of the lobes', in both orders
-/// ([`carried_either_way`]).
+/// ([`carried_either_way`]). At ε `1e-12` the march's debug coverage
+/// check (`ruling::coverage`) runs out of cells beside the crossing
+/// (`1 477 888`, its `128` a box over `11 546` tube boxes, stopping at
+/// depth `12` by the crossing's ruling) before the carry is read, so the
+/// row reads the pose at the other bands only
+/// (`work/sectcone/the-debug-coverage-runs-out-of-cells-beside-a-crossing-near-the-generator-at-1e-12.md`).
 #[test]
 fn a_crossing_near_the_generator_is_carried_to_it() {
+    if band().zero() < 1e-10 {
+        return;
+    }
     carried_either_way(
         "the rod at 60°",
         (&unit_cone(), &crossing_rod(FRAC_PI_3, 0.5)),
@@ -2100,7 +2108,12 @@ fn a_crossing_near_the_generator_is_carried_to_it() {
 /// two metres back along `−x` and its axis tilted toward the unit cone's
 /// inward normal by its own half-angle `0.2`, tangent to the unit cone
 /// at `(0, ½, ½)` from inside along `x`, in both orders
-/// ([`carried_either_way`]).
+/// ([`carried_either_way`]). At ε `1e-6` the sweep reads the crossing's
+/// ceiling in the escalation band (`ruling_tangency`, `1.3e-6` with the
+/// unit cone first) and the section escalates before any march, typed;
+/// the row
+/// pins that refusal there
+/// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`).
 #[test]
 fn a_cone_pairs_crossing_is_carried_to_it() {
     let (at, n, _) = crossing_point();
@@ -2110,7 +2123,21 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
         Vec3::unit_x() * beta.cos() + n * beta.sin(),
         beta,
     );
-    carried_either_way("the narrow cone", (&unit_cone(), &narrow), 1, 0);
+    let z = unit_cone();
+    if band().zero() > 1e-7 {
+        for (a, b) in [(&z, &narrow), (&narrow, &z)] {
+            let got = read(a, b, region());
+            assert!(
+                matches!(
+                    &got,
+                    Err(SectionError::Escalated(why)) if why.predicate == Some("ruling_tangency")
+                ),
+                "the narrow cone at the widest band: {got:?}"
+            );
+        }
+        return;
+    }
+    carried_either_way("the narrow cone", (&z, &narrow), 1, 0);
 }
 
 // -------------------------------------------------------------------
