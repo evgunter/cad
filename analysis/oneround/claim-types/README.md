@@ -9,3 +9,11 @@ pinned. `tally.py <dir>` compares `<dir>/base/<run>` against
 compares per test, against a second base run in `<dir>/base2/<run>` as
 the control. `mutants.py` plants the claim doors' mutants and runs
 `claim::rows`.
+
+What the meter cannot see: it hooks `k_stats::classify_quoting`, so it
+counts every decision that goes through a named `k_stats` door and none
+that do not: a raw `sign_within` (every `NO-DECISION` site, the claim
+module's exact order among them), a margin whose value moved under an
+unchanged sign, and two decisions of one name trading outcomes inside
+one test. `apply_meter.py` refuses a checkout that is not a linked
+(scratch) worktree.

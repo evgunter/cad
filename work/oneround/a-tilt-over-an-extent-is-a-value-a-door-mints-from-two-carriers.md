@@ -27,12 +27,8 @@ caller's closure returning a datum and a rate, and is not a door:
   tangent point answered `AllZero` over a face standing 0.118 off a
   cylinder.
 - **`over` moved a tilt-proved claim off the extent**: it checked a
-  ball about the site, where the rate holds only on the cover
-  (`probes-one.rs`, `rp1`: a ruling of a cone, then a stick 0.9 off the
-  cone, accepted).
-
-The reviewers' probes: `briefs/claim-types-review/probes-one.rs` (`rp1`,
-`rp2`) and `probes-two.rs` on `oneround/briefs`.
+  ball about the site, where the rate holds only on the cover (a ruling
+  of a cone, then a stick 0.9 off the cone, accepted).
 
 ## What the door is
 

@@ -3,8 +3,15 @@ named decision through `geom_core::k_stats::classify_quoting` is counted
 per (predicate, outcome) and, where `CT_METER` names a directory, written
 there at process exit, one file per process headed by the test it ran.
 Usage: apply_meter.py <checkout>"""
+import os
 import sys
-root=sys.argv[1]
+root = sys.argv[1]
+# A scratch checkout only: a linked worktree holds a `.git` FILE. The
+# patch turns `unsafe_code` to `allow` and edits `k_stats.rs`, which no
+# checkout that is worked in should carry.
+if not os.path.isfile(os.path.join(root, '.git')):
+    sys.exit(f"apply_meter.py: {root} is not a linked worktree (its .git is not a file); "
+             "make a scratch one with `git worktree add --detach <dir> <commit>`")
 p = root + '/Cargo.toml'
 s = open(p).read()
 assert 'unsafe_code = "forbid"' in s

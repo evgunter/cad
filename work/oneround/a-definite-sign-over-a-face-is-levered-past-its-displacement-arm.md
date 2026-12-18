@@ -100,3 +100,11 @@ Both questions on this row are answered by Ev: what a definite sign over an exte
 
 The reports: the scoping, the disposition and every designer reply are in the orchestrator's working directory (`~/.local/share/cad-work/oneround-forks/dsu/`), and the designers' on `analysis/design-fork/the-three-claim-types-in-code`. Recorded at 20:13Z.
 
+## For the face-pair door's unit (2026-12-18, from the claim types' review)
+
+Each claim holds a clone of the carrier it was read against
+(`geom_brep::claim`, `AllZero::against`), and `AllNonzero::at` clones it
+again into the `SomeNonzero` it makes. That is small for the analytic
+kinds and an `Arc` for a spline, and nothing reads claims at scale yet.
+A face-pair door that mints one claim per face pair should weigh it:
+the carrier shared (an `Arc` in the claim) or named by key.

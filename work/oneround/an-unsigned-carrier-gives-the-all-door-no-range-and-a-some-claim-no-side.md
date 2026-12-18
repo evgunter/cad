@@ -36,6 +36,11 @@ unit of `a-definite-sign-over-a-face-is-levered-past-its-displacement-arm`).
   on carriers no closed face lies on. The unit that first holds a closed
   face (a whole sphere, a torus, a periodic spline) builds it, and
   places a spline's point inside its knots' window.
+  `crates/geom-core/README.md`'s consumed-extent bullet (PR 7948's
+  text) names three kinds of known point (a vertex, a point of an edge's
+  carrier inside its span, a point of the whole carrier of a face with no
+  boundary); the tree builds the first two (`Reach::of_span`,
+  `Reach::of_face_region`), and the third waits for that unit.
 
 Owed by the spline lanes' unit (the parent row's scoping): what a
 spline face's stand-off claim reads, and whether a sideless
