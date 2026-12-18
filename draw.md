@@ -26,3 +26,8 @@ The unit building the agreed state (`oneround/corner-readings-wip` @ `069093baf`
   - **Production stores the `…588`:** the finished body's `mirrored` re-mints the rows. B read `mirror.rs` and `finish.rs`; A read `test_support::completed`'s doc.
   - **PR 9588's body:** the sentence on the extent's end is replaced (both wordings given), and the two filed defects are named as not blocking.
   - **Before the PR goes back to Ev:** B's one run, the extent end as the joint enclosure on the lane's branch, with the mirrored union re-run.
+
+## Round 6 (dispatched 22:38Z on 2026-12-18)
+
+- Cause: the lane (report 22:37:37Z) traced two more newly refusing mirrored `f64` bodies to single sites: the notched T−P (the vacuous touch's `few_ulps`, ε 1e-12 and 2e-13) and the coaxial seam B−A (the cover's `inward`, ε 2e-13). The round-5 build's run is not yet reported; asked of the lane at the same time.
+- Briefs `briefs/corner-r6-to-{A,B}.md` @ `5c083e33cee` on `oneround/briefs`, identical but for the label; sent to both designers' sessions at 22:38Z.
