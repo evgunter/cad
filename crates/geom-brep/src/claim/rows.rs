@@ -135,8 +135,9 @@ fn slab(k: f64) -> (Arc<Reach<f64>>, Surface<f64>) {
 /// within the band, `AllZero`, held against the turned plane at the band;
 /// at `k = 50` the far vertices stand `50ε` off, a `SomeNonzero` at one
 /// with its side, while the All door refuses (the near side is on the
-/// hinge) and the hinge's vertex reads Zero; at `k = 5` both doors refuse
-/// in band.
+/// hinge) and the hinge's vertex reads Zero; at `k = 1.5` the All door
+/// refuses (its far row stands past the band's zero), and at `k = 5` both
+/// doors refuse in band.
 #[test]
 fn the_hinged_slab_answers_at_the_doors() {
     let band = band();
@@ -179,6 +180,11 @@ fn the_hinged_slab_answers_at_the_doors() {
     assert!(
         matches!(some(&face, near, &turned, band), Err(SomeRefused::Zero(_))),
         "k = 50: the hinge's vertex stands on the plane"
+    );
+    let (face, turned) = slab(1.5);
+    assert!(
+        matches!(all(&face, &turned, band), Err(AllRefused::InBand(_))),
+        "k = 1.5: the far vertices 1.5ε off are past the band's zero, so the far row is no Zero"
     );
     let (face, turned) = slab(5.0);
     assert!(
