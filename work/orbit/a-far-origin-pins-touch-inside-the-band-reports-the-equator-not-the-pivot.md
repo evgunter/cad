@@ -16,7 +16,7 @@ at ε 1e-6 (`work/green/main-red-a-far-origin-moves-a-pins-touch-off-the-pivot-a
 ## Measured
 
 `topo boolean::section_cert::section_cert_rows::a_far_origin_does_not_move_a_pins_offset`
-(`crates/topo/src/boolean/section_cert_rows.rs`), at `CAD_TOLERANCE_EPS=1e-6`:
+(`crates/topo/src/boolean/section_cert_rows.rs:1734`; its `1e-9` bound at `:1762`), at `CAD_TOLERANCE_EPS=1e-6`:
 
 ```
 the touch is read off the pivot: Touch { name: "ct_critical_gap", at: Point3 { x: 2.5, y: 0.0, z: -9.500972523989054e-11 }, apex: false }
@@ -30,7 +30,7 @@ the touch is read off the pivot: Touch { name: "ct_critical_gap", at: Point3 { x
   2026-12-17).
 - Green at the default ε.
 
-The row asks the touch within `1e-9` of the pivot's reading
+The touch is named at `geom_brep::rows` (`crates/geom-brep/src/rows.rs:421`, `gap: "ct_critical_gap"`). The row asks the touch within `1e-9` of the pivot's reading
 `(2.5 − 8e-8, 0, 0)`. Since 7611 the touch reads at the outer equator,
 `x = 2.5`: `8e-8` from the pivot's reading and `1.1e-7` from the origin's.
 
