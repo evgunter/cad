@@ -1665,6 +1665,10 @@ impl<T: geom_core::Decide> Spread<T> {
                 ..self
             })
         } else if w.point_value() == Some(0.0) {
+            // A weight of exactly zero adds nothing to the sum, whatever
+            // the reach it weighs: both bounds are zero and agree, so the
+            // term is exact even where the reach was known only between
+            // two bounds.
             Some(Self {
                 most: zero,
                 least: zero,

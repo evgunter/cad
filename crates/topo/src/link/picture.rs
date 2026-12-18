@@ -403,6 +403,17 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// The chord between the two ends' far points, each end at its own
     /// extent and the chord read at each bound, as the base read the
     /// segment between its two points.
+    ///
+    /// Read at both bounds, the clearance is decided by its bound from
+    /// below alone, and no row can tell the two apart: the chord's
+    /// distance from the point does not fall as either far point moves out
+    /// along its ray ([`Distance::of_chord`]), so the reading from above is
+    /// never less than the one from below, and only a decided `Positive`
+    /// passes. A `Positive` from below is then a `Positive` from above; a
+    /// `Zero` or an in-band reading from below fails under either (as a
+    /// straddle or as a `Zero`, both refusals). Reading from below at both
+    /// sides is an equivalent mutant of this site, argued here rather than
+    /// rowed.
     fn clears(
         self,
         _: Point3<T>,

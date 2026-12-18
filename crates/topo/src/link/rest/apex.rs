@@ -281,27 +281,8 @@ fn nappe_centre<T: Decide>(
     )
 }
 
-/// **A nappe's centre is drawn among its rulings, `l·cos α` deep**: a
-/// nappe of half-angle 60° about `+z`, its rulings at `l = 2`, from below
-/// and above `[2, 3]`: the centre runs along the axis at `2·cos 60° = 1`
-/// and `1.5`. Red where the centre is the axis at `l` itself.
 #[cfg(test)]
-#[test]
-#[allow(clippy::expect_used)]
-fn a_nappes_centre_is_its_rulings_circle_centre() {
-    use geom_core::test_support::fixture_lever;
-    let axis = super::super::Vec3::new(0.0, 0.0, 1.0);
-    let ruling = super::super::Vec3::new(3f64.sqrt() / 2.0, 0.0, 0.5);
-    let l = geom_brep::LeverBounds::Between {
-        below: fixture_lever(2.0),
-        above: fixture_lever(3.0),
-    };
-    let c = nappe_centre(axis, ruling, l).expect("two rulings across the axis");
-    assert!((c.unit().get() - axis).norm() < 1e-12, "along the axis");
-    let arm = c.arm();
-    assert!((arm.below().length() - 1.0).abs() < 1e-12, "{arm:?}");
-    assert!((arm.above().length() - 1.5).abs() < 1e-12, "{arm:?}");
-}
+mod centre_rows;
 
 /// Where one nappe's rulings stand against another's cone
 /// ([`rulings_against`]).

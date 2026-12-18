@@ -26,7 +26,12 @@ pub(crate) struct Dir<T: Real> {
     /// `Σ(wᵢ / lᵢ)`, from both sides.
     spread: geom_brep::Spread<T>,
     /// The far side along `v`, from both sides: positive by construction
-    /// ([`geom_brep::Spread::far_side`]).
+    /// ([`geom_brep::Spread::far_side`]). It is `|v| / spread` at each
+    /// bound, written by the two places a `Dir` is made: [`Dir::one`]
+    /// (a ray's reach itself, not re-divided) and [`Dir::drawn`]. Held
+    /// beside the spread so a ray's extent is its reach exactly; the row
+    /// `dir_rows::a_directions_extent_is_its_sum_over_its_spread_at_each_bound`
+    /// holds the two together.
     extent: geom_brep::LeverBounds<T>,
     /// A line edge's far vertex, where the direction is one.
     far: Option<Point3<T>>,

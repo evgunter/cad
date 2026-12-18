@@ -22,6 +22,45 @@ fn unit(x: f64, y: f64, z: f64) -> UnitVec3<f64> {
 
 const NAMES: (&str, &str) = (super::LINK_PLANE, super::LINK_PLANE_STRADDLE);
 
+/// **A direction's extent is its sum over its spread, at each bound**:
+/// the far side [`Dir`] holds beside its spread agrees with `|v| /
+/// Σ(wᵢ / lᵢ)` from below and from above, for a ray at its reach and for
+/// directions drawn among rays of unequal reaches, with weights of either
+/// sign. Red where a mint writes one of the two without the other.
+#[test]
+fn a_directions_extent_is_its_sum_over_its_spread_at_each_bound() {
+    use geom_brep::LeverSide;
+    let agree = |d: Dir<f64>, what: &str| {
+        let arm = d.arm();
+        for (side, bound) in [
+            (LeverSide::Below, arm.below().length()),
+            (LeverSide::Above, arm.above().length()),
+        ] {
+            let ratio = d.sum_norm() / d.spread(side);
+            assert!(
+                (ratio - bound).abs() <= 1e-12 * bound,
+                "{what}, {side:?}: |v| / spread {ratio}, extent {bound}"
+            );
+        }
+    };
+    let a = Dir::on_face(unit(1.0, 0.0, 0.0), between(1.0, 2.0));
+    let b = Dir::on_face(unit(0.0, 1.0, 0.0), between(3.0, 5.0));
+    let c = Dir::at(unit(0.0, 0.0, 1.0), LeverBounds::Exact(fixture_lever(0.5)));
+    agree(a, "a ray between two bounds");
+    agree(c, "a ray at an exact reach");
+    agree(
+        Dir::drawn(a, 1.0, b, 1.0).unwrap(),
+        "two rays drawn together",
+    );
+    agree(Dir::drawn(a, 2.0, c, 0.5).unwrap(), "unequal weights");
+    let ab = Dir::drawn(a, 1.0, b, 1.0).unwrap();
+    agree(
+        Dir::drawn(ab, 1.0, c, 3.0).unwrap(),
+        "a drawn direction drawn again",
+    );
+    agree(Dir::drawn(b, 2.0, a, -0.1).unwrap(), "a negative weight");
+}
+
 /// **A direction's side of a plane is read at both bounds of its arm,
 /// and only where they agree.** A tilt `t` off the plane at an arm
 /// known within `[1, 2]`: definite at both bounds reads its sign;
