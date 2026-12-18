@@ -597,7 +597,7 @@ pub(crate) struct SiteFace<T: Real> {
     pub(crate) surface: SurfaceSlot<T>,
     /// The face's sense after the surgery: the side of its loops the
     /// joints on its chart's singular set are decided on.
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
     /// Whether a door moves a loop or run onto this face whose rows do
     /// not stand on it: stated in another chart, or missing
     /// ([`crate::Body::drop_rows`]). Such a loop is a rewired loop like
@@ -1070,6 +1070,7 @@ pub(crate) fn site_rows<T: Decide>(
                             ),
                         },
                     };
+                    // question-mark: not-a-search — site_rows reads every half's pcurve.
                     let pcurve = chart_pcurve_over_ends(&carrier, t0, t1, ends, surface, band)?;
                     Ok(WalkItem {
                         image: SiteImage::Derived((carrier, ChartImage::Image { pcurve, t0, t1 })),

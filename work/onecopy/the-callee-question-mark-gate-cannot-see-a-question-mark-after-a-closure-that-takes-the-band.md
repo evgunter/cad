@@ -10,7 +10,7 @@ priority: P2
 
 Found by the two reviews of PR 7746 (SCALAR's crossing-parameter unit), their m5 and F6; filed by that PR's fix pass on the gate's owner, 2026-12-03.
 
-`scripts/gates/escalation-question-marks.sh` counts, per file, each `?` that returns an escalation from a callee that decides (`escalation-question-marks-callee.counts`). PR 7746 moved two containment readings behind `topo::contain::placed_within_reach(candidates, band, |band| read(.., band), ..)`: the callee that decides is called inside the closure, at the band the reach moved, and the `?` that returns its escalation stands after `placed_within_reach(..)`.
+`scripts/gates/escalation-question-marks.sh` holds each `?` that returns an escalation from a callee that decides (its callee shape; until the census conversion each was counted per file in `escalation-question-marks-callee.counts`, now each carries a `// question-mark:` marker). PR 7746 moved two containment readings behind `topo::contain::placed_within_reach(candidates, band, |band| read(.., band), ..)`: the callee that decides is called inside the closure, at the band the reach moved, and the `?` that returns its escalation stands after `placed_within_reach(..)`.
 
 - `crates/topo/src/boolean/face_reading.rs`, `face_crossings`: `placed_within_reach(.., |band| place_meeting(.., band), ..)?`. The count went 4 → 3.
 - `crates/topo/src/boolean/reduce.rs`, `spline_interior`: the same shape, now through `meeting_on_rim(..).map_err(esc_y)?`. The count went 5 → 4.

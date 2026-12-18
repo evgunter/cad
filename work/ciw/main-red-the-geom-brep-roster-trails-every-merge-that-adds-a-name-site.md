@@ -26,3 +26,18 @@ The fix is the gate's, not a roster's. Two options:
 - or move the walk out of the slow set: it takes about 2–3 s on CI (`FAIL [ 2.781s]`), above the 0.5 s line, so this would need a cheaper census.
 
 Main has since rewritten the roster (`b8ca8a4118`'s line): it no longer lists indirect sites. What remains is the const-carrier check. A merge that adds a `decide*` through an undeclared const still reds the roster unseen, since it runs only in the slow set.
+
+## 2026-12-12: another instance (BOXFINISH pose-rate, merging main `6de718b296`)
+
+`recourse_roster::every_decided_name_is_read` is red on main: "a site
+names the const `WALL_FRAME`, not declared a carrier:
+curve_face/carrier_distance.rs". The const came in with `8759fd0227`
+(splice: a curve's side of a bound's wall), and main's
+`crates/geom-brep/tests/recourse_roster.rs` does not list it.
+
+- 2026-12-15 (ONEROUND, PR 7272's last merge of main): another instance on
+  clean `origin/main` `e31ee4e302`: geom-brep's
+  `recourse_roster::every_decided_name_is_read` reads "a forwarder no
+  carrier declares: `unread` hands its parameter `name` to a decide site"
+  (`crates/geom-brep/src/dihedral_side.rs`). `WALL_FRAME`, the instance
+  of 2026-12-11, no longer reds there.

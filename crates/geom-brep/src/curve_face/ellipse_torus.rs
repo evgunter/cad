@@ -1,32 +1,54 @@
 //! **The ellipse × torus root door**: the certified crossings of an
-//! ELLIPSE carrier with a torus. It owns no root machinery: it walks the
-//! carrier's distance from the tube with the shared certified
-//! subdivision (`crate::conic_distance::walk`), whose answer it gives.
+//! ELLIPSE carrier with a torus. Like the conic × quadric door
+//! ([`super::conic_quadric`]) it
+//! owns no root machinery: it reads the
+//! residual's polynomial along the conic from its one home and hands it
+//! to the shared
+//! certified subdivision ([`super::circle_roots`]), whose answer it gives.
 //!
-//! # Against a torus, the zero set is of degree four
+//! # Against a torus, the residual is of degree four
 //!
 //! The torus's implicit `F = (S + R² − r²)² − 4R²(S − h²)` has
 //! `S = |C − c|²` of degree two along an ellipse (on a circle its second
 //! harmonic vanishes) and `h = (C − c)·â` of degree one, so `F` is a
-//! trigonometric polynomial of degree FOUR — up to eight crossings per
-//! turn. The walk reads not `F` but the distance from the tube,
-//! `δ = hypot(ρ − R, h) − r` at the point, whose zero set is `F`'s, under
-//! the `ellipse_torus_sub_*` rows. Its answers are `Certified` or `Miss`,
-//! or an [`Unsettled`](crate::roots::Unsettled) refusal, never an
-//! escalation.
+//! polynomial of degree FOUR along the conic, formed by the polynomial's
+//! products about the point the conic stores — an octic in the tangent
+//! half-angle, up to eight crossings per turn
+//! ([`crate::ConicTorusForm`]). No half-angle ladder runs: its
+//! octic has no certified solver, and the quartic ladder's only part in
+//! the degree-2 doors is its escalations. The shared certified
+//! subdivision answers alone ([`crate::half_angle::certified_subdivision`],
+//! at degree four), under the `ellipse_torus_sub_*` rows, with the
+//! circle × torus door's metering: `F` and its derivatives read at the
+//! carrier point with the bound that holds there
+//! ([`crate::conic_torus_jet`]), `|F⁗|` bounded by the form over the turn,
+//! read in residual metres through the floor
+//! `2r(R² − r²)` on `|F|` per metre of residual. Its answers are
+//! `Certified` or `Miss`, or a refusal: an [`Unsettled`](crate::roots::Unsettled) limit,
+//! or an escalation where a sign the walk reads is in the band's gap (at
+//! an enclosure scalar, the residual's sign at a root's bisection under
+//! `ellipse_torus_sub_side`, its enclosure wider than the zero band).
 //!
-//! **Every root is posed** (`crate::conic_distance`, "A root's pose"):
-//! placed where its crossing is decided transversal at the run's
-//! rounding reach, and otherwise refused as a tangency over the
-//! narrowest bracket about it whose ends read `δ` definite and opposite
-//! on the carrier and the torus as stored, else over its monotone
-//! piece.
+//! **Every root's slack is charged from the computation's own running
+//! bound** (`ellipse_torus_root_slack`): the residual at the root,
+//! evaluated with a first-order bound on its rounding
+//! ([`crate::conic_torus_residual`]), plus its own magnitude, over
+//! the residual's least slope near the root — `F`'s least slope over the
+//! smaller of the carrier's and the surface's ceilings on `|F|` per
+//! metre of residual — at the carrier's top speed, must be definitely
+//! inside the band ([`crate::half_angle::RootSlack`]). A shallow
+//! crossing whose root the representation cannot place refuses
+//! [`Unsettled::Meter`](crate::roots::Unsettled::Meter) there.
+//!
+//! A piece is read CLEAR in residual metres through the surface's
+//! ceiling `2r((2R + 2r)² + 3r²)`, capped at `r/2` — the bound
+//! `|res| ≥ min(r/2, |F| / f_surface)` holds everywhere — so a carrier
+//! within the band of the torus never reads clear.
 
-use geom_core::Band;
+use geom_core::{Band, Decide};
 
 #[cfg(test)]
 use super::circle_roots::{CircleRoots, DoorRefusal};
-use crate::conic_distance::Surface;
 use crate::half_angle::SubdivisionRows;
 #[cfg(test)]
 use crate::roots::Unsettled;
@@ -66,39 +88,33 @@ pub fn ellipse_torus_roots<T: crate::ScalarLanes>(
 }
 
 /// **A conic's walk against a torus on its distance from the surface**
-/// (`crate::conic_distance::walk`), its zero set of `degree`, under
-/// `rows`, each root posed where `posed` (module docs, "A root's pose";
-/// unposed only in this module's rows, which show the pose is what
-/// decides): at the run's rounding reach, its refusal's bracket read on
-/// the carrier and the torus as stored
-/// ([`crate::ScalarLanes::enclosed_distance_sign`]).
-pub(super) fn distance_walk<T: crate::ScalarLanes>(
-    carrier: &geom::Curve3<T>,
-    torus: &geom::Surface<T>,
+/// (`crate::conic_distance::walk`): the step `F` formed at the point from
+/// the distance, its zero set of `degree`, under `rows`, every value and
+/// sign the distance's; a root is admitted on its monotone piece alone,
+/// with no slack meter (module docs).
+pub(super) fn distance_walk<T: Decide>(
+    conic: &dyn geom::Conic<T>,
+    (center, axis, major_radius, minor_radius): (
+        geom_core::Point3<T>,
+        geom_core::UnitVec3<T>,
+        T,
+        T,
+    ),
     (t0, t1): (T, T),
     (degree, rows): (u8, &SubdivisionRows),
-    posed: bool,
     band: Band,
 ) -> Result<super::cross::Walked<T>, &'static str> {
-    const DESYNC: &str = "the conic × torus walk was handed a carrier that is no conic or a \
-                          surface that is no torus";
-    let conic = carrier.conic().ok_or(DESYNC)?;
-    let surface = match Surface::of(torus) {
-        Some(surface @ Surface::Torus(..)) => surface,
-        _ => return Err(DESYNC),
+    let line = geom::Line {
+        origin: center,
+        dir: axis,
     };
-    let posed = posed.then(|| crate::conic_distance::Posed {
-        reach: crate::conic_distance::rounding_reach(band),
-        enclosed: T::enclosed_distance_sign(carrier, torus),
-    });
     super::cross::Walked::of_walk(
         (t0, t1),
         crate::conic_distance::walk(
             conic,
-            surface,
+            crate::conic_distance::Surface::Torus(line, major_radius, minor_radius),
             (t0, t1),
             (degree, rows),
-            posed.as_ref(),
             band,
         ),
     )
@@ -163,7 +179,7 @@ mod tests {
     /// - the answer is never a `Miss`, and a certified one has the true
     ///   count, every root on the torus and at its true crossing;
     /// - it MUST be certified where the band resolves the pose: where the
-    ///   door's own noise in metres of residual (its harmonics' rounding
+    ///   door's own noise in metres of residual (its form's rounding
     ///   charge over the floor on `|F|/|res|`), carried along the arc at
     ///   the least true crossing slope, is two orders inside the zero
     ///   band. Past that (the off-axis pose at ε 1e-12, whose noise places
@@ -219,25 +235,19 @@ mod tests {
                 let minor_radius = ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 let conic = e.conic().unwrap();
-                let line = geom::Line {
-                    origin: center,
-                    dir: geom::stated_direction(axis),
-                };
-                // The root slack's own reading at the true crossings: its
-                // rounding, in metres of the distance.
-                let noise = truth
-                    .iter()
-                    .map(|&r| {
-                        2.0 * crate::conic_torus_residual(
-                            &conic,
-                            line,
-                            major_radius,
-                            minor_radius,
-                            r,
-                        )
-                        .error
-                    })
-                    .fold(0.0, f64::max);
+                let h = crate::conic_torus_form(
+                    &conic,
+                    geom::Line {
+                        origin: center,
+                        dir: geom::stated_direction(axis),
+                    },
+                    major_radius,
+                    minor_radius,
+                );
+                let noise = h.f.noise()
+                    / crate::ring_floor(
+                        geom::RingTorus::new(major_radius, minor_radius, band).unwrap(),
+                    );
                 let slope = truth
                     .iter()
                     .map(|&r| {
@@ -576,11 +586,18 @@ mod torus_rows {
         /// The door's answer, and the walk's with no slack meter.
         fn answers(&self, band: Band) -> (Answer, Answer) {
             let (e, s) = self.build();
+            let conic = e.conic().unwrap();
+            let torus = (
+                Point3::from_array(self.hub),
+                geom_core::UnitVec3::squared(Vec3::from_array(self.t_axis)),
+                self.radii[0],
+                self.radii[1],
+            );
             let [t0, t1] = self.arc;
             (
                 door_answer(ellipse_torus_roots(&e, t0, t1, &s, band)),
                 door_answer(
-                    distance_walk(&e, &s, (t0, t1), (4, &TORUS_ROWS), false, band)
+                    distance_walk(&conic, torus, (t0, t1), (4, &TORUS_ROWS), band)
                         .map_err(DoorRefusal::Invariant)
                         .and_then(|walked| {
                             crate::curve_face::circle_roots::door_shape(
@@ -602,10 +619,13 @@ mod torus_rows {
     /// mpmath finds on the stored frames' polar factor (decision 1, PR
     /// 7131), as the exact oracle reads them. The door refuses both, and never a `Miss`
     /// (they cross); any root it certified would have to lie within the
-    /// zero band, as arc length, of a true one. Where the walk with no
-    /// slack meter certifies the pose, its graze pair is tens of bands
-    /// off, which the row checks too so it cannot pass on a pose the band
-    /// can place.
+    /// zero band, as arc length, of a true one. On the first the meter is
+    /// what decides: with no slack meter the walk certifies all four of its
+    /// roots, the graze pair tens of bands off, which the row checks too so
+    /// it cannot pass on a pose the meter does not decide. On the second
+    /// the walk itself declines: its clear margin reads the CEILING on
+    /// `|F|/|res|`, and the graze's pieces stop clearing before a root
+    /// reaches the meter.
     #[test]
     fn a_root_the_band_cannot_place_is_not_certified() {
         let band = Band::new(1e-12, 1e-11).unwrap();
@@ -694,6 +714,7 @@ mod torus_rows {
         };
         for (k, (pose, truth)) in cases.iter().enumerate() {
             let (door, bare) = pose.answers(band);
+            let meter_decides = k == 0;
             match door {
                 Err(_) => {}
                 Ok(CircleRoots::Certified(found)) => {
@@ -703,17 +724,23 @@ mod torus_rows {
                 }
                 other => panic!("case {k}: {other:?} for a carrier crossing four times"),
             }
-            // The pose is one the band cannot place: the walk with no
-            // meter refuses it, or places a root past the band.
-            if let Ok(CircleRoots::Certified(found)) = bare {
-                let (count, thetas) = (found.count(), found.roots());
-                let off = worst(pose, &thetas[..count], truth);
+            if !meter_decides {
                 assert!(
-                    off > 10.0 * band.zero(),
-                    "case {k}: the unmetered walk's worst root is {off:e} m of arc off — not a \
-                     pose the meter decides"
+                    bare.is_err(),
+                    "case {k}: the walk declines on its own, got {bare:?}"
                 );
+                continue;
             }
+            let Ok(CircleRoots::Certified(found)) = bare else {
+                panic!("case {k}: the unmetered walk certifies, got {bare:?}");
+            };
+            let (count, thetas) = (found.count(), found.roots());
+            let off = worst(pose, &thetas[..count], truth);
+            assert!(
+                off > 10.0 * band.zero(),
+                "case {k}: the unmetered walk's worst root is {off:e} m of arc off — not a pose \
+                 the meter decides"
+            );
         }
     }
 
@@ -840,16 +867,26 @@ mod torus_rows {
         }
     }
 
-    /// **Grazes at ε = 1e-12 whose roots sit near what the slack meter
-    /// can place**: each refused, or certified with every root within the
-    /// zero band, as arc, of a true crossing (the exact oracle). Drawn
-    /// where one term of the meter's slack, `speed_hi · f_hi · (|res| +
-    /// δres) / L`, was the share its decision turned on: the running
-    /// error alone (the residual at the root reads zero), the top speed,
-    /// the ceiling, the `sin`/`cos` ulp, and a slack hundreds of bands
-    /// wide.
+    /// **The slack meter charges every term of its slack.** Each pose is a
+    /// graze at ε = 1e-12 that the unmetered walk certifies and the door
+    /// refuses on the slack alone, chosen (from 5,594 such draws) where
+    /// one term of `speed_hi · f_hi · (|res| + δres) / L` is a share of the
+    /// slack the decision turns on — so each of these leaves its pose
+    /// certified, and this row red:
+    ///
+    /// - **the running error `δres`**: the residual at the root reads
+    ///   exactly zero, so the slack is the error alone (56 bands);
+    /// - **the top speed**: 1.90 m/rad, the slack 1.13 bands — 0.59
+    ///   without it;
+    /// - **the ceiling `f_hi`**: the near-surface one, at least four times
+    ///   the floor `2r(R² − r²)`, the slack 3.30 bands;
+    /// - **the `sin`/`cos` ulp** in the running error: the slack 1.21
+    ///   bands, under one without it;
+    /// - **the scale**: 344 bands, refused by a meter even a thousand times
+    ///   too lenient would still refuse at the band, and certified by one
+    ///   lenient past that.
     #[test]
-    fn a_graze_near_the_meters_reach_is_refused_or_placed_truly() {
+    fn the_slack_meter_charges_every_term() {
         let band = Band::new(1e-12, 1e-11).unwrap();
         let poses = [
             (
@@ -994,27 +1031,15 @@ mod torus_rows {
             ),
         ];
         for (term, pose) in &poses {
-            let (door, _) = pose.answers(band);
-            let Ok(CircleRoots::Certified(found)) = door else {
-                assert!(door.is_err(), "{term}: {door:?} on a carrier that crosses");
-                continue;
-            };
-            let (e, s) = pose.build();
-            let truth = exact::truth(&e, &s).roots;
-            let speed = e.conic().unwrap().speed_hi();
-            for &t in &found.roots()[..found.count()] {
-                let off = truth
-                    .iter()
-                    .map(|&r| {
-                        let d = (t - r).rem_euclid(core::f64::consts::TAU);
-                        d.min(core::f64::consts::TAU - d) * speed
-                    })
-                    .fold(f64::INFINITY, f64::min);
-                assert!(
-                    off <= band.zero(),
-                    "{term}: a root {off:e} m of arc from the nearest true crossing"
-                );
-            }
+            let (door, bare) = pose.answers(band);
+            assert!(
+                matches!(bare, Ok(CircleRoots::Certified(_))),
+                "{term}: the unmetered walk certifies the pose, got {bare:?}"
+            );
+            assert!(
+                door.is_err(),
+                "{term}: the meter refuses the root it cannot place, got {door:?}"
+            );
         }
     }
 
@@ -1189,6 +1214,177 @@ mod torus_rows {
                 },
                 "a ring, {pose}: {got:?}"
             );
+        }
+    }
+
+    /// One pose of [`beside_the_vertex`]: the ellipse, the torus, and the
+    /// torus's centre and axis.
+    type VertexPose = (
+        geom::Curve3<f64>,
+        geom::Surface<f64>,
+        Point3<f64>,
+        Vec3<f64>,
+    );
+
+    /// The poses of [`a_large_ellipse_beside_its_stored_point_is_answered_truly`]
+    /// and [`a_torus_form_held_on_its_arc_reads_to_the_stored_points_scale`]:
+    /// an ellipse of semi-axes `a` and `ratio·a` with its vertex at the point
+    /// `(3, −2, 1)`, held there (on its arc) or at its centre, against a
+    /// torus `R = 1`, `r = 0.2` whose tube it crosses beside the vertex,
+    /// its axis tilted two ways.
+    fn beside_the_vertex(a: f64, ratio: f64, arc_held: bool) -> Vec<VertexPose> {
+        let anchor = Point3::new(3.0, -2.0, 1.0);
+        let (n, u) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+        let size = geom_core::Size::fixture;
+        let e = if arc_held {
+            geom::Curve3::ellipse_anchored(anchor, n, u, (size(a), size(ratio * a))).unwrap()
+        } else {
+            geom::Curve3::ellipse(anchor - u * a, n, size(a), size(ratio * a), u).unwrap()
+        };
+        [Vec3::new(0.1, 1.0, 0.2), Vec3::new(-0.3, 1.0, 0.5)]
+            .map(Vec3::normalize)
+            .into_iter()
+            .map(|w| {
+                let radial = (u - w * u.dot(w)).normalize();
+                let c = anchor - radial * 1.0 - w * 0.1;
+                let s = crate::curve_face::conic_oracle::torus(
+                    c,
+                    w,
+                    1.0,
+                    0.2,
+                    geom_core::Tol::witness(),
+                );
+                (e.clone(), s, c, w)
+            })
+            .collect()
+    }
+
+    /// **A large ellipse crossing a torus beside its stored point is
+    /// answered truly**, at semi-axes `1e4` to the edge certificate's size
+    /// limit (`b = 0.3a`, and `b = a` held on its arc: the circle's shape,
+    /// which a circle, held at its centre, cannot be held as) and at ε
+    /// `1e-9` and `1e-12`, against the exact oracle's
+    /// crossings on the arc `±4(R + r)/b` about the vertex
+    /// ([`conic_oracle::exact::truth`], [`conic_oracle::holds_on_arc`]).
+    /// Held on its arc, every pose is certified. Held at its centre, it is
+    /// certified at `1e4` and `1e5` at ε `1e-9`; elsewhere the root slack
+    /// refuses, its point read at `u·a`, and nothing else does. The door
+    /// reads `F` at the point through the conic's position
+    /// ([`crate::conic_torus_jet`]): read from the derived centre, every
+    /// arc-held pose exhausted the walk's budget, and read off the form's
+    /// coefficients, every centre-held one did. Red where either
+    /// placement's jet is read about the centre or off the coefficients.
+    #[test]
+    fn a_large_ellipse_beside_its_stored_point_is_answered_truly() {
+        use crate::curve_face::conic_oracle::{arc_truth, exact, holds_on_arc};
+        for eps in [1e-9, 1e-12] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            for a in [1e4, 1e5, 1e6, 1.7e6] {
+                for (ratio, arc_held) in [(0.3, true), (1.0, true), (0.3, false)] {
+                    for (e, s, _, _) in beside_the_vertex(a, ratio, arc_held) {
+                        let wa = 4.0 * 1.2 / (ratio * a);
+                        let truth = exact::truth(&e, &s);
+                        let conic = e.conic().unwrap();
+                        let res = |t: f64| crate::implicit_residual(&s, conic.point_at(t));
+                        let on_arc = arc_truth(res, (-wa, wa), &truth.roots, band.escalate());
+                        let what =
+                            format!("a {a:e}, b/a {ratio}, held on its arc {arc_held}, ε {eps:e}");
+                        let got = ellipse_torus_roots(&e, -wa, wa, &s, band);
+                        // Held at its centre, its point rounds at `u·a`:
+                        // past `1e5` or at the fine band the walk may
+                        // refuse it, a typed refusal.
+                        let must = arc_held || (a <= 1e5 && eps == 1e-9);
+                        let found = match got {
+                            Ok(Ok(CircleRoots::Certified(found))) => found,
+                            Ok(Err(_)) if !must => {
+                                continue;
+                            }
+                            other => panic!("{what}: {other:?}"),
+                        };
+                        assert_eq!(
+                            holds_on_arc(found.roots(), &on_arc, (-wa, wa), band.zero()),
+                            Some(true),
+                            "{what}: {:?} against the oracle's {:?}",
+                            found.roots(),
+                            on_arc.roots
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **An arc-held torus form and its jet read to the stored point's
+    /// scale**: for an ellipse held at its vertex, at semi-axes `1e2` to
+    /// `1.7e6` (`b = 0.3a`, and `b = a`, the circle's shape), the form's value ([`geom::ConicPoly::value_at`]) and the
+    /// jet's ([`crate::conic_torus_jet`]) at nine parameters beside the
+    /// vertex differ from the exact `F` of the stored numbers by at most
+    /// their own bounds and by at most `2e-13` m of residual (over the
+    /// floor `2r(R² − r²)`; measured at most `1.2e-13`, at `b = a`), their
+    /// bounds at most `1e-11` m, at every size: neither grows with `a`.
+    /// The exact
+    /// `F` reads the scalar's `sin θ` and `cos θ − 1 = −2·sin²(θ/2)` as
+    /// exact on the evaluator's own `u`, `v`. Red where either is read
+    /// about the derived centre, whose rounding grows with `a`.
+    #[test]
+    fn a_torus_form_held_on_its_arc_reads_to_the_stored_points_scale() {
+        use crate::exact_q::Q;
+        let q3 = |v: Vec3<f64>| [Q::of(v.x), Q::of(v.y), Q::of(v.z)];
+        let dot =
+            |x: &[Q; 3], y: &[Q; 3]| x[0].mul(&y[0]).add(&x[1].mul(&y[1])).add(&x[2].mul(&y[2]));
+        let (big, small) = (1.0, 0.2);
+        let floor = 2.0 * small * (big * big - small * small);
+        let sizes = [1e2, 1e4, 1e6, 1.7e6].into_iter();
+        for (a, ratio) in sizes.flat_map(|a| [(a, 0.3), (a, 1.0)]) {
+            let b = ratio * a;
+            for (e, _, c, w) in beside_the_vertex(a, ratio, true) {
+                let conic = e.conic().unwrap();
+                let line = geom::Line {
+                    origin: c,
+                    dir: geom::stated_direction(w),
+                };
+                let form = crate::conic_torus_form(conic, line, big, small);
+                let (uq, vq, wq) = (q3(conic.plane_basis().0), q3(conic.plane_basis().1), q3(w));
+                let anchor = q3(Point3::new(3.0, -2.0, 1.0) - c);
+                let (rr, k) = (
+                    Q::of(big).mul(&Q::of(big)),
+                    Q::of(big)
+                        .mul(&Q::of(big))
+                        .sub(&Q::of(small).mul(&Q::of(small))),
+                );
+                for j in -4i32..=4 {
+                    let t = f64::from(j) * (big + small) / b / 2.0;
+                    let half = Q::of((0.5 * t).sin());
+                    let kappa = Q::of(-2.0).mul(&half).mul(&half);
+                    let sigma = Q::of(t.sin());
+                    let q: [Q; 3] = core::array::from_fn(|i| {
+                        anchor[i]
+                            .add(&Q::of(a).mul(&uq[i]).mul(&kappa))
+                            .add(&Q::of(b).mul(&vq[i]).mul(&sigma))
+                    });
+                    let (sq, hq) = (dot(&q, &q), dot(&q, &wq));
+                    let p = sq.add(&k);
+                    let exact = p
+                        .mul(&p)
+                        .sub(&Q::of(4.0).mul(&rr).mul(&sq.sub(&hq.mul(&hq))));
+                    let jet = crate::conic_torus_jet(conic, line, big, small, t);
+                    for (what, got) in [("form", form.f.value_at(t)), ("jet", jet[0])] {
+                        let off = Q::of(got.value).sub(&exact).abs();
+                        assert!(
+                            off.le(&Q::of(got.error)),
+                            "a {a:e}, {what} at {t:e}: off by {:e} past its bound {:e}",
+                            off.ratio(&Q::of(1.0)),
+                            got.error
+                        );
+                        assert!(
+                            off.ratio(&Q::of(floor)) <= 2e-13 && got.error / floor <= 1e-11,
+                            "a {a:e}, {what} at {t:e}: off by {:e} m, bound {:e} m",
+                            off.ratio(&Q::of(floor)),
+                            got.error / floor
+                        );
+                    }
+                }
+            }
         }
     }
 }

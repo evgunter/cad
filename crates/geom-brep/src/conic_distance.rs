@@ -119,16 +119,12 @@
 //! hands the walk with it bounds the roots round the turn.
 
 use crate::half_angle::{
-    Fourth, Local, ReadPast, RootPose, SubdivisionFrame, SubdivisionRows, Terms,
-    certified_subdivision_posed,
+    Local, PerCell, ReadPast, SubdivisionFrame, SubdivisionRows, Terms, certified_subdivision_past,
 };
 use crate::roots::RootRefusal;
 use geom::Conic;
 use geom_core::k_stats::decide;
-use geom_core::lift::Certified;
-use geom_core::{
-    Band, CertifiedBounds, Decide, Interval, Margin, Point3, Sign, UnitVec3, Vec3,
-};
+use geom_core::{Band, Decide, Margin, Point3, Rounded, Sign, UnitVec3, Vec3};
 
 /// The row a cell's least distance from the spine (the axis, the centre,
 /// the core circle) is decided positive under, so that its fourth
@@ -180,11 +176,6 @@ pub(crate) struct ConicDistance<'a, T: geom_core::Real> {
     /// A bound on `|X⁽ᵏ⁾|`, `k ≥ 1`: the speed of the point's part off
     /// the axis.
     sigma: T,
-    /// The centre's offset from the anchor, `C₀ − o`, and the semi-axis
-    /// vectors `a·û` and `b·v̂`: the point is read about the anchor as
-    /// `C₀ − o + a·û cos θ + b·v̂ sin θ`.
-    centre: Vec3<T>,
-    semi: (Vec3<T>, Vec3<T>),
 }
 
 impl<'a, T: Decide> ConicDistance<'a, T> {
@@ -193,11 +184,12 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     pub(crate) fn new(conic: &'a dyn Conic<T>, surface: Surface<T>) -> Self {
         let axis = surface.axis();
         let perp = |x: Vec3<T>| axis.map_or(x, |a| x - a.get() * x.dot(a.get()));
-        let (big_a, big_b) = conic.semi_axis_vectors();
+        // The conjugate semi-diameters at the parameter's zero and a quarter
+        // turn on: the conic is `C₀ + cos θ·first + sin θ·second`.
+        let (big_a, big_b) = conic.semi_diameters();
         // The centre's offset, read off the conic's point at `θ = 0`,
-        // `C₀ + a·û`.
-        let centre = conic.point_at(T::zero()) - surface.anchor() - big_a;
-        let e = perp(centre);
+        // `C₀ + first`.
+        let e = perp(conic.point_at(T::zero()) - surface.anchor() - big_a);
         let (alpha, beta) = (perp(big_a), perp(big_b));
         let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
         let (na, nb) = (alpha.norm(), beta.norm());
@@ -218,19 +210,18 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             a2,
             z1,
             sigma,
-            centre,
-            semi: (big_a, big_b),
         }
     }
 
     /// The point's offset from the anchor and its first two derivatives
-    /// at `theta`, read about the anchor (module docs, "The jet at a
+    /// at `theta`: the conic's own readings (module docs, "The jet at a
     /// point").
     fn offset(&self, theta: T) -> (Vec3<T>, Vec3<T>, Vec3<T>) {
-        let (a, b) = self.semi;
-        let (sin, cos) = theta.sin_cos();
-        let along = a * cos + b * sin;
-        (self.centre + along, b * cos - a * sin, -along)
+        (
+            self.conic.point_at(theta) - self.surface.anchor(),
+            self.conic.derivative_at(theta),
+            self.conic.second_derivative_at(theta),
+        )
     }
 
     /// A bound on `|δ′|` everywhere: the conic's top speed.
@@ -362,19 +353,6 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         )
     }
 
-    /// **The lever a root's pose is read at**: the centre's distance from
-    /// the anchor, the larger semi-axis and, on a torus, its major
-    /// radius, the lengths the point read about the anchor is formed from
-    /// (module docs, "A root's pose").
-    #[must_use]
-    fn lever(&self) -> T {
-        let tube = match self.surface {
-            Surface::Torus(_, big, _) => big,
-            Surface::Sphere(..) | Surface::Wall(..) => T::zero(),
-        };
-        self.centre.norm() + self.conic.speed_hi() + tube
-    }
-
     /// **The torus's step `F = G(G + 4Rρ)`, `G = δ(δ + 2r)`, and its
     /// jet** at `theta` (module docs, "The step on a torus"), by the
     /// product rule on the distance's jet and `ρ`'s; zero off a torus.
@@ -486,194 +464,64 @@ impl<T: geom_core::Real> Surface<T> {
     }
 }
 
-/// **`δ` read in outward-rounded arithmetic on the carrier and the
-/// surface as stored**: both crossed into `Interval` through their
-/// certified enclosures ([`geom_core::lift::Certified`]), so a frame
-/// stated at `f64` reads as the enclosure of its polar factor
-/// ([`geom::Frame::map_scalar`]), and [`ConicDistance::value`] read
-/// there. A parameter whose enclosure has a definite sign has that sign
-/// on the curve the carrier names, so two parameters of opposite
-/// definite signs bracket a root of `δ` between them.
-pub(crate) struct Enclosed {
-    carrier: geom::Curve3<Interval>,
-    surface: Surface<Interval>,
-}
-
-impl Enclosed {
-    /// `carrier`'s distance from `surface`, both lifted; `None` where the
-    /// carrier is no conic or the surface no torus, sphere or cylinder.
-    #[must_use]
-    pub(crate) fn new<T: CertifiedBounds>(
-        carrier: &geom::Curve3<T>,
-        surface: &geom::Surface<T>,
-    ) -> Option<Self> {
-        let lifted = carrier.map_scalar(Certified);
-        lifted.conic()?;
-        Some(Self {
-            carrier: lifted,
-            surface: Surface::of(&surface.map_scalar(Certified))?,
-        })
-    }
-
-    /// The enclosure of `δ` at `theta`.
-    #[must_use]
-    pub(crate) fn value(&self, theta: Interval) -> Interval {
-        match self.carrier.conic() {
-            Some(conic) => ConicDistance::new(conic, self.surface).value(theta),
-            None => geom_core::poison(),
-        }
-    }
-
-    /// `δ`'s sign at `theta` where its enclosure decides one off zero,
-    /// else `None`.
-    #[must_use]
-    pub(crate) fn sign(&self, theta: Interval) -> Option<Sign> {
-        match decide(
-            STORED_SIGN,
-            Margin::sign_of(self.value(theta)),
-            Band::enclosure_sign(),
-        ) {
-            Ok(sign @ (Sign::Positive | Sign::Negative)) => Some(sign),
-            Ok(Sign::Zero) | Err(_) => None,
-        }
-    }
-}
-
-/// The row `δ`'s sign is decided under on the carrier and the surface as
-/// stored ([`Enclosed::sign`]).
-const STORED_SIGN: &str = "conic_distance_stored_sign";
-
-/// The row a root's pose is decided under ([`walk`]).
-const NEAR_TANGENT: &str = "conic_distance_near_tangent";
-
-/// The row a bracket's end is decided inside its root's piece under
-/// ([`walk`]).
-const IN_PIECE: &str = "conic_distance_bracket_in_piece";
-
-/// **The rounding reach a root's pose is decided at**, read through the
-/// one `Tolerance` door ([`geom_core::Tolerance::rounding_reach`]) at the
-/// band's `ε` and `K`.
-#[must_use]
-pub(crate) fn rounding_reach<T: geom_core::Real>(band: Band) -> T {
-    let reach = geom_core::Tolerance {
-        eps: band.zero(),
-        k: band.k(),
-    }
-    .rounding_reach();
-    // from_computed: owed(conic-distance-walk-reach-handed-down) — the pose's reach, read at the band
-    T::from_computed(reach)
-}
-
-/// **What poses each root the walk places** ([`walk`]): the rounding
-/// reach the pose is decided at, and `δ`'s sign on the carrier and the
-/// surface as stored, where the scalar reads one.
-pub(crate) struct Posed<T> {
-    /// The rounding reach.
-    pub(crate) reach: T,
-    /// `δ`'s enclosed sign, or `None` where the scalar has no such read.
-    pub(crate) enclosed: Option<crate::within_band::EnclosedSign<T>>,
-}
-
 /// **The certified subdivision on a conic's distance from `surface`**
 /// over the whole turn, read past what it refuses
-/// ([`crate::half_angle::certified_subdivision_posed`]): on a torus the
+/// ([`crate::half_angle::certified_subdivision_past`]): on a torus the
 /// step `F` (module docs, "The step on a torus"), its fourth derivative
 /// bounded everywhere by its harmonics and its ceiling per metre per
 /// piece; on a sphere or a wall `δ` itself, its fourth derivative
 /// bounded per piece; `δ` read for every value and sign; its zero set of
-/// `degree`, under `rows`.
-///
-/// Each root is posed where `posed` is given (module docs, "A root's
-/// pose"): it is placed where the margin `R·|δ′|/|C′| − L` is decided
-/// positive, `R` the rounding reach and `L` the lever, and otherwise
-/// refuses as a tangency over the narrowest bracket about it whose two
-/// ends read definite opposite signs as stored (half-widths of `ε/2` of
-/// arc, doubled), failing that over its monotone piece.
+/// `degree`, under `rows`. A root is admitted on its monotone piece alone
+/// (module docs, "A root"): no slack meter, no test of its steepness.
 ///
 /// # Errors
 ///
-/// What [`crate::half_angle::certified_subdivision_posed`] refuses for
+/// What [`crate::half_angle::certified_subdivision_past`] refuses for
 /// the turn as a whole.
 pub(crate) fn walk<T: Decide>(
     conic: &dyn Conic<T>,
     surface: Surface<T>,
     (t0, t1): (T, T),
     (degree, rows): (u8, &SubdivisionRows),
-    posed: Option<&Posed<T>>,
     band: Band,
 ) -> Result<ReadPast<T>, RootRefusal> {
     let distance = ConicDistance::new(conic, surface);
-    let two = T::from_f64(2.0);
-    let positive = |row, x: T| {
-        matches!(
-            decide(row, Margin::sign_of(x), Band::enclosure_sign()),
-            Ok(Sign::Positive)
-        )
-    };
-    let lever = distance.lever();
-    let clears = |theta: T| {
-        posed.is_some_and(|posed| {
-            let speed = distance.offset(theta).1.norm();
-            let slope = distance.jet(theta)[1].abs();
-            positive(NEAR_TANGENT, posed.reach * slope / speed - lever)
-        })
-    };
-    let half = band.zero_width().at::<T>() / two;
-    let bracket = |root: T, (l, r): (T, T)| -> Option<(T, T)> {
-        let enclosed = posed?.enclosed.as_ref()?;
-        let mut h = half / distance.offset(root).1.norm();
-        loop {
-            let (a, b) = (root - h, root + h);
-            if !(positive(IN_PIECE, a - l) && positive(IN_PIECE, r - b)) {
-                return None;
-            }
-            if let (Some(sa), Some(sb)) = (enclosed(a), enclosed(b))
-                && sa != sb
-            {
-                return Some((a, b));
-            }
-            h = h * two;
-        }
-    };
-    let pose = RootPose {
-        clears: &clears,
-        bracket: &bracket,
-    };
-    let jet = |theta: T| distance.jet(theta);
+    let jet = |theta: T| distance.jet(theta).map(Rounded::exact);
     let over = |m: T, w: T| distance.fourth(m, w);
-    let step_jet = |theta: T| distance.step_jet(theta);
+    let step_jet = |theta: T| distance.step_jet(theta).map(Rounded::exact);
     let per_metre = |m: T, w: T| distance.step_per_metre(m, w);
     let local = match surface {
         Surface::Torus(..) => Local {
             at: &step_jet,
-            fourth: Fourth::Everywhere(distance.step_fourth(degree)),
+            fourth: distance.step_fourth(degree),
             degree,
+            per_cell: None,
             per_metre: Some(&per_metre),
         },
         Surface::Sphere(..) | Surface::Wall(..) => Local {
             at: &jet,
-            fourth: Fourth::PerCell {
+            fourth: distance.slope_hi(),
+            degree,
+            per_cell: Some(PerCell {
                 over: &over,
                 slope_hi: distance.slope_hi(),
-            },
-            degree,
+            }),
             per_metre: None,
         },
     };
-    certified_subdivision_posed(
+    certified_subdivision_past(
         Terms::Local(local),
         &|theta| distance.value(theta),
         &SubdivisionFrame {
             t0,
             t1,
             speed_hi: conic.speed_hi(),
-            noise: T::zero(),
             f_per_metre: T::one(),
             f_per_metre_hi: T::one(),
             residual_reach: None,
         },
         rows,
-        posed.map(|_| &pose),
+        None,
         band,
     )
 }
@@ -734,7 +582,7 @@ mod tests {
 
     /// The conic's offset from `o` along `θ₀ + t`, as series.
     fn offset(conic: &dyn Conic<f64>, o: Point3<f64>, theta: f64) -> V {
-        let (a, b) = conic.semi_axis_vectors();
+        let (a, b) = conic.semi_diameters();
         let c = conic.point_at(0.0) - o - a;
         let (s, k) = geom_core::Real::sin_cos(theta);
         let even = [1.0, 0.0, -0.5, 0.0, 1.0 / 24.0];
@@ -774,26 +622,6 @@ mod tests {
         let n = Vec3::from_array(n);
         let frame = geom::Frame::new(Point3::from_array(c), n, n.orthonormal_basis().0);
         geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(radius)))
-    }
-
-    /// The face surface a row's distance is read against.
-    fn face(surface: Surface<f64>) -> geom::Surface<f64> {
-        let frame = |o: Point3<f64>, n: Vec3<f64>| geom::Frame::new(o, n, n.orthonormal_basis().0);
-        let tol = geom_core::Tol::witness();
-        match surface {
-            Surface::Sphere(o, r) => geom::Surface::Sphere {
-                frame: frame(o, Vec3::new(0.0, 0.0, 1.0)),
-                radius: geom::Radius::fixture(r, tol),
-            },
-            Surface::Wall(l, r) => geom::Surface::Cylinder {
-                frame: frame(l.origin, l.dir.get()),
-                radius: geom::Radius::fixture(r, tol),
-            },
-            Surface::Torus(l, big, r) => geom::Surface::Torus {
-                frame: frame(l.origin, l.dir.get()),
-                ring: geom::RingTorus::fixture(big, r, tol),
-            },
-        }
     }
 
     fn torus(big: f64, r: f64) -> Surface<f64> {
@@ -1011,113 +839,4 @@ mod tests {
         }
         eprintln!("{report}");
     }
-
-    /// **The enclosed read has the series' sign wherever `δ` is clear of
-    /// zero** ([`Enclosed`]): on every row, at 64 places round the turn,
-    /// the enclosure of `δ` on the lifted carrier is certified, and where
-    /// the series (read on the stored frame) is at least `1e-9` from zero
-    /// the enclosure's sign is definite and the series'. Where the series
-    /// changes sign between two places, the enclosures there are definite
-    /// and opposite: they bracket the crossing.
-    #[test]
-    fn the_enclosed_read_brackets_what_the_series_crosses() {
-        use geom_core::lift::Lift;
-        use geom_core::{Bounds, Interval};
-        let sign = |x: Interval| {
-            if x.lo() > 0.0 {
-                1
-            } else if x.hi() < 0.0 {
-                -1
-            } else {
-                0
-            }
-        };
-        let mut brackets = 0;
-        for (label, carrier, surface) in rows() {
-            let conic = carrier.conic().unwrap();
-            let d = ConicDistance::new(&conic, surface);
-            let enclosed = Enclosed::new(&carrier, &face(surface)).unwrap();
-            let n = 64;
-            let reads: Vec<(f64, Interval)> = (0..n)
-                .map(|i| {
-                    let t = f64::from(i) * core::f64::consts::TAU / f64::from(n) + 0.0123;
-                    let got = enclosed.value(geom_core::lift::Certified.of(t));
-                    assert!(got.is_certified(), "{label} at {t}: {got:?}");
-                    (delta(&d, t).derivative(0), got)
-                })
-                .collect();
-            for &(want, got) in &reads {
-                if want.abs() >= 1e-9 {
-                    let s = if want > 0.0 { 1 } else { -1 };
-                    assert_eq!(sign(got), s, "{label}: series {want}, enclosure {got:?}");
-                }
-            }
-            for k in 0..reads.len() {
-                let ((a, ga), (b, gb)) = (reads[k], reads[(k + 1) % reads.len()]);
-                if a.abs() >= 1e-9 && b.abs() >= 1e-9 && (a > 0.0) != (b > 0.0) {
-                    assert_eq!(sign(ga) * sign(gb), -1, "{label}: {ga:?} to {gb:?}");
-                    brackets += 1;
-                }
-            }
-        }
-        assert!(brackets > 0, "no row crosses at the places read");
-    }
-
-    /// **A root whose pose does not clear refuses over the narrowest
-    /// bracket its ends' enclosed signs show, and over its monotone piece
-    /// where the scalar reads no enclosed sign** ([`walk`], [`Posed`]):
-    /// at a reach of zero no pose clears, so every root on every row
-    /// refuses. With the enclosed sign each refusal is a bracket inside
-    /// the refusal read without it (the piece), and the series of `δ`
-    /// changes sign across it; without, the piece alone, which holds it.
-    #[test]
-    fn an_uncleared_root_refuses_over_its_bracket_or_else_its_piece() {
-        use geom_core::lift::Lift;
-        let band = Band::new(1e-9, 1e-8).unwrap();
-        let turn = core::f64::consts::TAU;
-        let near = |x: f64, to: f64| x + ((to - x) / turn).round() * turn;
-        let (mut brackets, mut pieces) = (0, 0);
-        for (label, carrier, surface) in rows() {
-            let conic = carrier.conic().unwrap();
-            let d = ConicDistance::new(&conic, surface);
-            let degree = match (&carrier, surface) {
-                (geom::Curve3::Ellipse(..), Surface::Torus(..)) => 4,
-                _ => 2,
-            };
-            let enclosed = Enclosed::new(&carrier, &face(surface)).unwrap();
-            let with = Posed {
-                reach: 0.0,
-                enclosed: Some(Box::new(move |t: f64| {
-                    enclosed.sign(geom_core::lift::Certified.of(t))
-                })),
-            };
-            let without = Posed {
-                reach: 0.0,
-                enclosed: None,
-            };
-            let rows = &crate::rows::ELLIPSE_TORUS;
-            let read = |posed: &Posed<f64>| {
-                walk(&conic, surface, (-1.0, 1.0), (degree, rows), Some(posed), band)
-            };
-            let (Ok(a), Ok(b)) = (read(&with), read(&without)) else {
-                continue;
-            };
-            assert!(a.roots.is_empty() && b.roots.is_empty(), "{label}: a root placed at reach zero");
-            assert_eq!(a.refused.len(), b.refused.len(), "{label}");
-            for (&((alo, ahi), _), &((blo, bhi), _)) in a.refused.iter().zip(&b.refused) {
-                let (blo, bhi) = (near(blo, alo), near(bhi, ahi));
-                assert!(blo <= alo && ahi <= bhi, "{label}: [{alo}, {ahi}] outside [{blo}, {bhi}]");
-                if (alo, ahi) == (blo, bhi) {
-                    pieces += 1;
-                } else {
-                    let (sl, sr) = (delta(&d, alo).derivative(0), delta(&d, ahi).derivative(0));
-                    assert!(sl * sr < 0.0, "{label}: no crossing across [{alo}, {ahi}]");
-                    brackets += 1;
-                }
-            }
-        }
-        assert!(brackets > 0, "no refusal read a bracket");
-        eprintln!("{brackets} brackets, {pieces} pieces");
-    }
-
 }

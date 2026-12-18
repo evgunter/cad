@@ -22,16 +22,16 @@
 //! [`unmirrored_select_tag`] over [`UnmirroredSelect`]. Two more key
 //! off a binding enum that CARRIES the kernel value — [`stl_refusal_tag`]
 //! and [`boundary_edit_tag`] — so the arms with a kernel refusal behind
-//! them forward it to its own map and only the boundary's own word is
+//! them forward it to its own map and only the binding's own word is
 //! minted. Every one of those enums is declared in `crate::errors`,
 //! because this file's recogniser admits no `enum`, and its map lives
-//! here so the words are inventoried with the rest.
+//! here with the rest.
 //!
 //! **A map is how a word stops being spellable; a [`STEP_IMPORT_WIREFRAME`]
 //! is not.** Reaching a word through an exhaustive `match` means naming
 //! a variant, so a raise site cannot invent one and a new arm stops the
-//! build until a word is written here. The `pub const` form pins the
-//! TEXT in the inventory and does nothing about the next literal at the
+//! build until a word is written here. The `pub const` form spells the
+//! TEXT once and does nothing about the next literal at the
 //! next call site; it is what is left for a word with no enum to hang
 //! off, and the one instance says at its own site why it has none.
 //!
@@ -74,16 +74,9 @@
 //! **The scope of that rule, said plainly.** It was decided over the
 //! seven pairs one unit was dispatched at and is asserted over the
 //! rest: **dozens of this file's words are minted by two or more
-//! maps**, and nobody has read most of them. The number is not
-//! written here, because a count in prose goes stale the first time a
-//! map grows and this one already had; the population is
-//! `src/tests.rs`'s `SHARED_TAG_WORDS`, which is derived from
-//! `TAG_INVENTORY` and is therefore the measurement. What holds the
-//! claim to the tree is not this paragraph but
-//! `every_word_two_tag_maps_share_is_on_the_committed_roster`, which
-//! reds when a word starts or stops colliding. That row does not
-//! decide a new pair — it asks, which is the part prose here could
-//! not do. `work/census/` carries the undispositioned remainder.
+//! maps**, and nobody has read most of them. `work/bind/`'s
+//! `sixty-one-tag-words-are-minted-by-two-or-more-maps-and-seven-are-read`
+//! carries the undispositioned remainder.
 //!
 //! **What does need saying is the opposite case**: two maps a caller
 //! reads ONE fact from, which must therefore agree word for word.
@@ -102,12 +95,10 @@
 //!
 //! **This file is READ as data.** The exhaustive matches guard the
 //! existence of a tag; nothing in the compiler guards its VALUE, and
-//! the values are the Python-facing contract. So
-//! `src/tests.rs`'s `the_whole_tag_table_matches_its_committed_inventory`
-//! parses this source at test time and compares every function's
-//! literals against an inventory committed there — a rename, an
-//! addition, a deletion or a new tag function reds on the default
-//! no-interpreter row. Its reader ENUMERATES rather than approximates:
+//! the values are the Python-facing contract. `src/tests.rs`'s
+//! `read_tag_table` parses this source at test time, and a test that
+//! needs a map's word roster reads it from there rather than restating
+//! it. The reader ENUMERATES rather than approximates:
 //! every top-level line here must be a comment or blank, a `use`
 //! item, a `pub fn NAME(..) -> &'static str {` or
 //! `pub fn NAME(..) -> Option<&'static str> {` closed by a `}` in
@@ -115,7 +106,7 @@
 //! arm's body must be a literal, a nested `match`, a block around one
 //! of those, a call to another tag function, or — in the partial maps
 //! — a bare `None` or a `Some(..)` around one of the rest. Anything
-//! else fails that test with
+//! else fails the reader with
 //! *I do not understand this* rather than being skipped — so an
 //! attribute, a helper, or a cleverer arm added here is a deliberate
 //! diff that teaches the reader too, never a silent hole.
@@ -124,7 +115,7 @@ use crate::errors::{BoundaryEdit, EvalReason, StlRefusal, UnmirroredSelect, Vali
 use pncad::analysis::range::Step as RangeStep;
 use pncad::analysis::{
     AnalysisPolicyError, BudgetKind, DifferenceKind, DriveRefusal, McRefusal, MeasureUnavailable,
-    ParamBoxError, RangeRefusal, RefusalReason, SeedError, Unproven,
+    ParamBoxError, RangeRefusal, RefusalReason, SeedError, SpanRefusal, Unproven,
 };
 use pncad::document::{
     AtRestEvidence, AttrKind, Axis3, BoundEnd, CheckEvidence, ChecksError, Coord, DimensionError,
@@ -335,7 +326,7 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
 /// twice is what let the query door's wildcard and the contact-class
 /// crossing drift apart with nothing to red on it.
 ///
-/// This map is why the word is inventoried. What it does NOT do is
+/// This map is why the word is spelled once. What it does NOT do is
 /// close the class — a third crossing can still write a literal at its
 /// own raise site, because `SelectRefusal.reason`'s other words come
 /// from [`select_refusal_tag`] over a kernel enum, so there is no type
@@ -360,9 +351,8 @@ pub fn unmirrored_select_tag(which: UnmirroredSelect) -> &'static str {
 /// [`ValidationRefusal::Validate`]'s word is also
 /// [`program_refusal_tag`]'s `Validate` arm's, and the two are
 /// unrelated — a profile program that failed its own validator against
-/// a Python method name. Coincidence, held by
-/// `tests::every_word_two_tag_maps_share_is_on_the_committed_roster`
-/// rather than by a pin between the maps.
+/// a Python method name. A coincidence, so no pin holds the two maps
+/// together.
 pub fn validation_refusal_tag(refusal: ValidationRefusal) -> &'static str {
     match refusal {
         ValidationRefusal::Validate => "validate",
@@ -399,8 +389,7 @@ pub fn mass_props_error_tag(err: &pncad::topo::MassPropsError) -> &'static str {
 /// Exhaustive over that enum, so the boundary's set of refusals is
 /// closed: another needs a variant there and an arm here before it can
 /// be raised. Two arms FORWARD the kernel value whole rather than
-/// restating its word, so the delegation is the real one the inventory
-/// reads — the whole of each delegate's vocabulary is reachable
+/// restating its word, so the delegation is a real one — the whole of each delegate's vocabulary is reachable
 /// through this map, because the refusal a caller meets through the
 /// other door is the same value.
 pub fn boundary_edit_tag(refusal: BoundaryEdit<'_>) -> &'static str {
@@ -438,12 +427,13 @@ pub fn label_fault_tag(fault: &LabelFault) -> &'static str {
 /// The `StlError.variant` of everything that can refuse a `to_stl_*`
 /// call, over the [`StlRefusal`] its raise takes.
 ///
-/// Three arms forward a kernel refusal to its own map; the fourth is
-/// the boundary's own residue and is the one word this map mints. The
+/// Four arms forward a kernel refusal to its own map; the fifth is
+/// the binding's own residue and is the one word this map mints. The
 /// export door has a single raise site and it takes a [`StlRefusal`],
 /// so every word that reaches `StlError.variant` passes through here.
 pub fn stl_refusal_tag(refusal: StlRefusal<'_>) -> &'static str {
     match refusal {
+        StlRefusal::Bounds(err) => boundary_failure_tag(err),
         StlRefusal::Write(err) => stl_error_tag(err),
         StlRefusal::Name(err) => solid_name_error_tag(err),
         StlRefusal::Header(err) => binary_header_error_tag(err),
@@ -465,9 +455,8 @@ pub fn stl_refusal_tag(refusal: StlRefusal<'_>) -> &'static str {
 /// `StepImportError.variant` — and a binding mirror of its arms would
 /// be a second spelling of them.
 ///
-/// So this pins the TEXT and does not close the class: it puts the word
-/// where the inventory reads it, and a raise site can still spell a new
-/// one. What stands against a third arm of that kernel enum arriving
+/// So this spells the TEXT once and does not close the class: a raise
+/// site can still spell a new one. What stands against a third arm of that kernel enum arriving
 /// untagged is the compiler — the enum is not `#[non_exhaustive]` and
 /// the import door matches it exhaustively — which forces a decision,
 /// not a word in this file.
@@ -476,8 +465,8 @@ pub const STEP_IMPORT_WIREFRAME: &str = "wireframe";
 /// The `measure_refusal` of `MassMeasurement.met()` where the
 /// measurement stopped short of its resolution: no kernel refusal, but
 /// the typed answer of `topo::MassMeasurement::met`, `topo::Unmet`, a
-/// one-field struct whose word this is. Spelled here, beside the
-/// inventory's other constant, for the reason
+/// one-field struct whose word this is. Spelled here, beside this
+/// file's other constant, for the reason
 /// [`STEP_IMPORT_WIREFRAME`] gives.
 pub const MEASUREMENT_UNMET: &str = "unmet";
 
@@ -611,6 +600,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::ProfileProgramRefused { .. } => "profile_program_refused",
         EditError::UnresolvedInput { .. } => "unresolved_input",
         EditError::WouldCycle { .. } => "would_cycle",
+        EditError::ReadsItsReader { .. } => "reads_its_reader",
         EditError::SelectionShape { .. } => "selection_shape",
         EditError::SelectionNameKind { .. } => "selection_name_kind",
         EditError::PoseShape { .. } => "pose_shape",
@@ -620,6 +610,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::LoftShape { .. } => "loft_shape",
         EditError::LoftSectionsSpelled { .. } => "loft_sections_spelled",
         EditError::SetProgramOnNonProfile { .. } => "set_program_on_non_profile",
+        EditError::SetDrawnOnNonProfile { .. } => "set_drawn_on_non_profile",
         EditError::LoftSectionCount { .. } => "loft_section_count",
         EditError::StepIdsRefused { .. } => "step_ids_refused",
         EditError::SectionIdsRefused { .. } => "section_ids_refused",
@@ -839,7 +830,6 @@ pub fn unproven_tag(reason: &Unproven) -> &'static str {
         Unproven::Unfinished { .. } => "unfinished",
         Unproven::Stalled { .. } => "stalled",
         Unproven::Floor(reason) => refusal_reason_tag(reason),
-        Unproven::FlipUnfounded => "flip_unfounded",
     }
 }
 
@@ -859,6 +849,7 @@ pub fn refusal_reason_tag(reason: &RefusalReason) -> &'static str {
     match reason {
         RefusalReason::SliverTerminal { .. } => "sliver_terminal",
         RefusalReason::FlipCrossing { .. } => "flip_crossing",
+        RefusalReason::Parted { .. } => "parted",
         RefusalReason::Bifurcation(_) => "bifurcation",
         RefusalReason::Infeasible => "infeasible",
         RefusalReason::ReadsNoVariable { .. } => "reads_no_variable",
@@ -1265,6 +1256,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::UnknownNode { .. } => None,
         EditError::UnresolvedInput { .. } => None,
         EditError::WouldCycle { .. } => None,
+        EditError::ReadsItsReader { .. } => None,
         EditError::SelectionShape { fault, .. } => Some(selection_fault_tag(fault)),
         EditError::SelectionNameKind { .. } => None,
         EditError::PoseShape { fault, .. } => Some(pose_fault_tag(fault)),
@@ -1275,6 +1267,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::LoftShape { fault, .. } => Some(loft_fault_tag(fault)),
         EditError::LoftSectionsSpelled { .. } => None,
         EditError::SetProgramOnNonProfile { .. } => None,
+        EditError::SetDrawnOnNonProfile { .. } => None,
         EditError::LoftSectionCount { .. } => None,
         // What is wrong with the ids is the arm.
         EditError::StepIdsRefused { fault, .. } => Some(step_id_fault_tag(fault)),
@@ -1605,7 +1598,9 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::ChamferArmUnsupported { .. } => "chamfer_arm_unsupported",
         BlendError::WedgeUnsettled { .. } => "wedge_unsettled",
         BlendError::Escalated { .. } => "escalated",
-        BlendError::RepeatedEdge { .. } => "repeated_edge",
+        // The tag Python already reads; a contact named twice raises it too.
+        BlendError::Repeated { .. } => "repeated_edge",
+        BlendError::ContactUnbuilt { .. } => "contact_unbuilt",
         BlendError::Size { .. } => "size",
         BlendError::ComputedSize { .. } => "computed_size",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
@@ -1699,7 +1694,6 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::ClassificationInvariant => "classification_invariant",
         BooleanErrorKind::CrossingInsertion => "crossing_insertion",
         BooleanErrorKind::CurvedPairUnsupported => "curved_pair_unsupported",
-        BooleanErrorKind::NurbsExtentUnsupported => "nurbs_extent_unsupported",
         BooleanErrorKind::FallbackExtentUnsupported => "fallback_extent_unsupported",
         BooleanErrorKind::SpheresMeet => "spheres_meet",
         BooleanErrorKind::GermFrameUnsupported => "germ_frame_unsupported",
@@ -1731,6 +1725,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::ResultInvalid => "result_invalid",
         BooleanErrorKind::UnrepresentableResult => "unrepresentable_result",
         BooleanErrorKind::GraftRecertify => "graft_recertify",
+        BooleanErrorKind::KnownRowUncertified => "known_row_uncertified",
         BooleanErrorKind::Pieces => "pieces",
         BooleanErrorKind::Revert => "revert",
         BooleanErrorKind::EdgeInFace => "edge_in_face",
@@ -1749,6 +1744,7 @@ pub fn transform_error_tag(err: &TransformError) -> &'static str {
     match err {
         TransformError::NullScaffold { .. } => "null_scaffold",
         TransformError::Corrupt { .. } => "corrupt",
+        TransformError::Unrestated { .. } => "unrestated",
     }
 }
 
@@ -2151,7 +2147,14 @@ pub fn trace_step_fault_tag(fault: &pncad::document::TraceStepFault) -> &'static
 pub fn param_box_error_tag(err: &ParamBoxError) -> &'static str {
     match err {
         ParamBoxError::UnknownParam { .. } => "unknown_param",
-        ParamBoxError::AxisUnrepresentable { .. } => "axis_unrepresentable",
+        ParamBoxError::AxisUnbound {
+            why: SpanRefusal::Unrepresentable,
+            ..
+        } => "axis_unrepresentable",
+        ParamBoxError::AxisUnbound {
+            why: SpanRefusal::NeedsSession,
+            ..
+        } => "axis_needs_session",
         ParamBoxError::SymbolsOverABox => "symbols_over_a_box",
     }
 }
@@ -2164,6 +2167,7 @@ pub fn seed_error_tag(err: &SeedError) -> &'static str {
         SeedError::CountVar { .. } => "count_param",
         SeedError::SeedOnNonFreeVar { .. } => "seed_on_non_free_var",
         SeedError::TangentUnrepresentable { .. } => "tangent_unrepresentable",
+        SeedError::SlotUnrepresentable { .. } => "slot_unrepresentable",
     }
 }
 /// The stable tag for a mate-solve refusal. Each arm is
@@ -2406,8 +2410,7 @@ pub fn workspace_error_tag(err: &WorkspaceError) -> &'static str {
 /// — a caller distinguishing a malformed file from an unsupported
 /// entity from a tier refusal has no other way to do it, because the
 /// id and line live in prose. The arm COUNT is not
-/// written here: it is `TAG_INVENTORY`'s row for this function, which
-/// is derived from this file rather than remembered.
+/// written here: it is this function's own arm list.
 ///
 /// The nested arms keep their own tag rather than carrying the inner
 /// refusal's through: what the caller branches on is which STAGE of
@@ -2749,25 +2752,24 @@ pub fn eval_error_tag(err: &EvalError) -> &'static str {
 pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
     match err {
         TessellateError::InvalidChordalTolerance { .. } => "invalid_chordal_tolerance",
-        TessellateError::UnsupportedSurface { .. } => "unsupported_surface",
         TessellateError::UnsupportedNurbsFace { .. } => "unsupported_nurbs_face",
         TessellateError::UnsupportedCurve { .. } => "unsupported_curve",
-        TessellateError::NullScaffoldEdge { .. } => "null_scaffold_edge",
         TessellateError::DomainUnread { .. } => "domain_unread",
-        TessellateError::EmptyLoop { .. } => "empty_loop",
         TessellateError::MissingEntity { .. } => "missing_entity",
         TessellateError::ResolutionOverflow { .. } => "resolution_overflow",
         TessellateError::StepNotPositive { .. } => "step_not_positive",
         TessellateError::CertificateExceeded { .. } => "certificate_exceeded",
-        TessellateError::RoundingUnresolved { .. } => "rounding_unresolved",
         TessellateError::Triangulation { .. } => "triangulation",
         TessellateError::SelfTouchingTrimLoop { .. } => "self_touching_trim_loop",
         TessellateError::PinchWedge { .. } => "pinch_wedge",
         TessellateError::BoundaryBoundsNoRegion { .. } => "boundary_bounds_no_region",
         TessellateError::ChordedLoopsDoNotBoundFace { .. } => "chorded_loops_do_not_bound_face",
+        TessellateError::OuterLoopEnclosesNoArea { .. } => "outer_loop_encloses_no_area",
         TessellateError::Band { .. } => "tolerance_band_unformable",
         TessellateError::TrimLoopOrientation { .. } => "trim_loop_orientation",
         TessellateError::FoldedTriangle { .. } => "folded_triangle",
+        TessellateError::ChordLensUncut { .. } => "chord_lens_uncut",
+        TessellateError::TieChainsApart { .. } => "tie_chains_apart",
         TessellateError::UnresolvedWinding { .. } => "unresolved_winding",
         TessellateError::SphereTrimShape { .. } => "sphere_trim_shape",
     }
@@ -2777,9 +2779,22 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
 pub fn stl_error_tag(err: &StlError) -> &'static str {
     match err {
         StlError::DegenerateTriangle { .. } => "degenerate_triangle",
-        StlError::IndexOutOfRange { .. } => "index_out_of_range",
         StlError::TooManyTriangles { .. } => "too_many_triangles",
         StlError::Io(_) => "io",
+    }
+}
+
+/// The stable tag for a mesh the STL writers' door refuses
+/// (`mesh::read_bounds`): what failed in the first solid that bounds no
+/// region. One namespace with [`stl_error_tag`]'s, on the same class.
+pub fn boundary_failure_tag(err: &pncad::mesh::Unbounded) -> &'static str {
+    use pncad::mesh::BoundaryFailure as F;
+    match err.failure {
+        F::IndexOutOfRange { .. } => "index_out_of_range",
+        F::NotFinite { .. } => "not_finite",
+        F::Edge { .. } => "unbalanced_edge",
+        F::Winding { .. } => "winding",
+        F::Side { .. } => "triangle_side",
     }
 }
 
@@ -2974,9 +2989,7 @@ pub fn interrogate_error_tag(err: &InterrogateError) -> &'static str {
 /// does not forbid is a site that ALSO passes a `reason` field of its
 /// own; the minted word is attached last and wins, and a
 /// `debug_assert` in `py::typed_err` names the site. So every word
-/// the door can put on the wire is a literal on this page — where
-/// `tests::the_whole_tag_table_matches_its_committed_inventory` reds
-/// on an addition and on a rename.
+/// the door can put on the wire is a literal on this page.
 ///
 /// A node with no value answers through [`node_standing_tag`], except
 /// the two words this door shipped before the ladder had one:
@@ -3303,6 +3316,7 @@ pub fn decision_site_tag(site: pncad::document::coincidence::DecisionSite) -> &'
         S::BatteryJoint => "battery_joint",
         S::BatterySupportAxis => "battery_support_axis",
         S::VertexFusion => "vertex_fusion",
+        S::MintedEdgesMeet => "minted_edges_meet",
         S::CarrierJoin => "carrier_join",
         S::CensusAtRest => "census_at_rest",
         S::ProfileJunction => "profile_junction",
@@ -3423,6 +3437,8 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::RingOutsideOuter { .. } => "ring_outside_outer",
         ValidationError::RingMeetsRing { .. } => "ring_meets_ring",
         ValidationError::RingPairContactEscalated { .. } => "ring_pair_contact_escalated",
+        ValidationError::RingInsideRing { .. } => "ring_inside_ring",
+        ValidationError::RingPairNestingUndecided { .. } => "ring_pair_nesting_undecided",
         ValidationError::PinchCornerCrossed { .. } => "pinch_corner_crossed",
         ValidationError::PinchCornerEscalated { .. } => "pinch_corner_escalated",
         ValidationError::TiedVertexUnread { .. } => "tied_vertex_unread",
@@ -3767,11 +3783,9 @@ pub fn selection_fault_tag(fault: &pncad::document::SelectionFault) -> &'static 
         F::Count { .. } => "name_count",
         F::NotCanonical { .. } => "not_canonical",
         // Not `kind`: that word is `pose_fault_tag`'s (a pose read
-        // through a role of another kind), an unrelated fact, and the
-        // shared-word roster (`tests::every_word_two_tag_maps_share_is_on_the_committed_roster`)
-        // would have to carry the coincidence. The edit door raises
-        // this fault as its own arm, `selection_name_kind`; the load
-        // door raises it here.
+        // through a role of another kind), an unrelated fact. The edit
+        // door raises this fault as its own arm, `selection_name_kind`;
+        // the load door raises it here.
         F::Kind { .. } => "name_kind",
         F::Repeated { .. } => "repeated",
         F::OtherBody => "other_body",

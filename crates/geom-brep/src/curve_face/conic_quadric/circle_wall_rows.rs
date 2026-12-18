@@ -267,7 +267,7 @@ fn the_second_harmonic_band_reaches_past_the_tilt_band() {
                 rho: r,
             };
             assert!(tilt > band.escalate(), "{label}: the tilt is definite");
-            let h = crate::conic_cylinder_harmonics(
+            let h = crate::conic_cylinder_form(
                 pose.carrier::<f64>().conic().unwrap(),
                 geom::Line {
                     origin: Point3::origin(),
@@ -275,10 +275,10 @@ fn the_second_harmonic_band_reaches_past_the_tilt_band() {
                 },
                 r,
             );
-            let a2 = h.c2.hypot(h.s2);
+            let a2 = h.f.split_second().1;
             let closed = tilt.powi(2) / (4.0 * r);
             assert!(
-                (a2 - closed).abs() <= 1e-3 * closed + rounding_charge(h.terms) / (2.0 * r),
+                (a2 - closed).abs() <= 1e-3 * closed + h.f.noise(),
                 "{label}: A₂ {a2:e} is (ρ·sin α)²/4r = {closed:e}, to within its rounding"
             );
             let (lo, hi) = extremes(|t| off_wall(pose, t, 0.0, 0.0, r), 0.0, TAU);
@@ -333,7 +333,7 @@ fn a_near_square_circle_inside_the_band_by_its_second_harmonic_is_not_on_the_wal
             u: [1.0, 0.0, 0.0],
             rho: r,
         };
-        let h = crate::conic_cylinder_harmonics(
+        let h = crate::conic_cylinder_form(
             pose.carrier::<f64>().conic().unwrap(),
             geom::Line {
                 origin: Point3::origin(),
@@ -342,7 +342,7 @@ fn a_near_square_circle_inside_the_band_by_its_second_harmonic_is_not_on_the_wal
             r,
         );
         assert!(
-            h.c2.hypot(h.s2) < band.zero(),
+            h.f.split_second().1 < band.zero(),
             "{label}: the second harmonic is in the zero band, so the arm decides"
         );
         let (lo, hi) = extremes(|t| off_wall(pose, t, 0.0, 0.0, r), 0.0, TAU);

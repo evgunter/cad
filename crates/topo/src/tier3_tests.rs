@@ -32,7 +32,9 @@ use geom_core::Tol;
 /// checks 1–6 pass clean, and the coplanar-split smooth-dihedral case.
 pub(crate) fn coplanar_pillow(tol: Tol) -> (Body<f64>, crate::construction::MefCreated) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -54,7 +56,7 @@ pub(crate) fn coplanar_pillow(tol: Tol) -> (Body<f64>, crate::construction::MefC
             EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)),
             FaceSurface::New {
                 surface: plane.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -67,7 +69,7 @@ pub(crate) fn coplanar_pillow(tol: Tol) -> (Body<f64>, crate::construction::MefC
         seed.face,
         FaceSurface::New {
             surface: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -162,7 +164,9 @@ fn a_scaffold_at_rest_is_refused_and_the_chart_description_is_not() {
 fn the_scaffolding_door_still_passes_mid_construction() {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.mev_line(
         MevSite::Lone {
             r#loop: seed.r#loop,
@@ -238,7 +242,7 @@ fn pillow_on(surface: Surface<f64>, tol: Tol) -> (Vec<ValidationError>, crate::e
         split.face,
         FaceSurface::New {
             surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -696,7 +700,7 @@ fn datums_inside_their_conventions_draw_no_datum_verdict() {
             split.face,
             FaceSurface::New {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1484,7 +1488,11 @@ fn a_section_rechart_of_an_arc_past_a_turn_is_a_kernel_bug() {
     let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
     let other = other_face(&body, &split);
     let onto = body.get_face(other).unwrap().surface;
-    let charts = vec![crate::attach::Rechart::shared(onto, split.face, true)];
+    let charts = vec![crate::attach::Rechart::shared(
+        onto,
+        split.face,
+        geom_brep::FaceSense::ALONG,
+    )];
     let stranded = body.stranded_by(&charts).unwrap();
     let restated =
         crate::splitting::finish::section_plane_restatements(&body, split.face, &stranded);
@@ -1509,8 +1517,13 @@ fn a_rim_rechart_of_an_arc_past_a_turn_is_a_kernel_bug() {
     let live = body.get_face(other).unwrap().surface;
     let outer = body.get_face(split.face).unwrap().outer;
     panics_as_a_kernel_bug_at(KernelSite::RimRechart, || {
-        let _ =
-            crate::shell::rechart_rekeyed(&mut body, (split.face, outer), (dead, live), true, tol);
+        let _ = crate::shell::rechart_rekeyed(
+            &mut body,
+            (split.face, outer),
+            (dead, live),
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
     });
 }
 
@@ -1773,7 +1786,7 @@ fn description_references_keep_a_surface_alive() {
             surface: Surface::Plane {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_x()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -1865,7 +1878,7 @@ fn cusp_prism_of(r: f64, phi: f64, tol: Tol) -> crate::fixtures::RawPrism {
                 face,
                 FaceSurface::New {
                     surface,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -1874,7 +1887,9 @@ fn cusp_prism_of(r: f64, phi: f64, tol: Tol) -> crate::fixtures::RawPrism {
     // normal is the chart normal reversed — the one sense bit this
     // body needs, and the reason the kissing edge is a cusp rather
     // than a seam.
-    p.body.set_face_sense(p.face_side[2], false).unwrap();
+    p.body
+        .set_face_sense(p.face_side[2], geom_brep::FaceSense::AGAINST)
+        .unwrap();
     for (e, kind) in [
         (p.et[0], Carrier::Arc(r)),
         (p.et[1], Carrier::Segment),
@@ -2601,7 +2616,9 @@ fn kissing_cylinder_pillow(
     r2: f64,
 ) -> (Vec<ValidationError>, [crate::entity::EdgeKey; 2]) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -2628,7 +2645,7 @@ fn kissing_cylinder_pillow(
             EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0)),
             FaceSurface::New {
                 surface: cylinder(r2),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -2637,7 +2654,7 @@ fn kissing_cylinder_pillow(
         seed.face,
         FaceSurface::New {
             surface: cylinder(1.0),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -2855,7 +2872,7 @@ fn material_reads_stop_with_their_decided_margin_and_end_as_their_decision() {
         let axis = geom::Curve3::line(origin, geom_core::UnitVec3::exact_y());
         let side = |surface| geom_brep::SideFace {
             surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         };
         let walk = geom_brep::WedgeWalk::along_edge(side(&floor), side(&wall), &axis, 0.0, 1.0);
         let geom_brep::WedgeVerdict::InBand(stop) = geom_brep::edge_wedge_over(
@@ -3447,14 +3464,20 @@ fn check_10_reads_past_a_witness_where_two_shells_touch() {
 /// about `far` metres along themselves (and `0.37·far` across): the
 /// same planes, and so the same body, but each face's closed form sums
 /// its vector area about an origin that far from the face.
-fn far_anchored_slab(x0: f64, w: f64, t: f64, far: f64, tol: Tol) -> Body<f64> {
-    let mut body = crate::test_support::brick::<f64>((x0, x0 + w), (0.0, w), (0.0, t), tol);
+pub(crate) fn far_anchored_slab<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    x0: f64,
+    w: f64,
+    t: f64,
+    far: f64,
+    tol: Tol,
+) -> Body<T> {
+    let mut body = crate::test_support::brick::<T>((x0, x0 + w), (0.0, w), (0.0, t), tol);
     let surfaces: Vec<_> = body.faces().map(|(_, f)| f.surface).collect();
     for key in surfaces {
         let surface = body.surface_mut(key).unwrap();
         let Surface::Plane {
             frame: carrier_frame,
-        } = *surface
+        } = surface.clone()
         else {
             panic!("a brick's faces are planes");
         };
@@ -3463,7 +3486,7 @@ fn far_anchored_slab(x0: f64, w: f64, t: f64, far: f64, tol: Tol) -> Body<f64> {
             carrier_frame.axis(),
             carrier_frame.u_ref(),
         );
-        let along = (u_ref + normal.cross(u_ref) * 0.37) * far;
+        let along = (u_ref + normal.cross(u_ref) * T::from_f64(0.37)) * T::from_f64(far);
         *surface = Surface::Plane {
             frame: geom::Frame::new(origin + along, normal, u_ref),
         };
@@ -3502,7 +3525,7 @@ fn a_sign_is_read_off_the_exact_volume_not_its_rounding() {
         );
         return;
     }
-    let upright = far_anchored_slab(0.0, 1e-3, 1e-7, 5e3, tol);
+    let upright = far_anchored_slab::<f64>(0.0, 1e-3, 1e-7, 5e3, tol);
     let exact = 1e-3 * 1e-3 * 1e-7;
     let read = crate::mass_properties(
         &crate::test_support::finished("the measured body", upright.clone(), tol),
@@ -3570,11 +3593,11 @@ fn a_sign_is_read_off_the_exact_volume_not_its_rounding() {
 }
 
 /// **The census's void screen reads a shell's role as the rest of the
-/// crate does.** The far-anchored slab of the row above: a lane-free
-/// volume read once called the upright slab a `Void`, its sum taken
-/// about the records' far origins, and a cross-solid gate holding no
-/// lane dropped it as one. Each face is read at the face now, so a
-/// lane-free read takes the slab's own sign, `Outer` (asserted), and the
+/// crate does.** The far-anchored slab of the row above: a volume read
+/// once called the upright slab a `Void`, its sum taken about the
+/// records' far origins, and a cross-solid gate dropped it as one. Each
+/// face is read at the face now, and a read measured in closed form
+/// certifies the slab's own sign, `Outer` (asserted), and the
 /// gate reads what the shell classification reads, both ways round: a
 /// lone shell is outer by arity.
 #[test]
@@ -3589,12 +3612,12 @@ fn the_census_gate_reads_a_shell_role_as_the_classification_does() {
         return;
     }
     let band = geom_core::Band::linear(tol).expect("a band");
-    let upright = far_anchored_slab(0.0, 1e-3, 1e-7, 5e3, tol);
+    let upright = far_anchored_slab::<f64>(0.0, 1e-3, 1e-7, 5e3, tol);
     let shell = upright.shells.iter().next().expect("one shell").0;
     assert_eq!(
         crate::props::shell_volume_role(&upright, shell, band, tol, None),
         Ok(Outer),
-        "read with no lane, the upright slab's sum, read at its faces, is outer"
+        "measured in closed form, the upright slab is outer"
     );
     let inverted = upright.revert().unwrap();
     for (body, want, finishes) in [(&upright, Outer, true), (&inverted, Outer, false)] {
@@ -3630,7 +3653,9 @@ fn an_inside_out_slab_just_past_the_band_is_refused() {
     let band = geom_core::Band::linear(tol).expect("a band");
     let t = 4.0 * band.escalate();
     for far in [0.0, 1e3, 5e3] {
-        let inverted = far_anchored_slab(0.0, 1e-3, t, far, tol).revert().unwrap();
+        let inverted = far_anchored_slab::<f64>(0.0, 1e-3, t, far, tol)
+            .revert()
+            .unwrap();
         let solid = inverted.solids().next().expect("one solid").0;
         assert_eq!(
             validate_geometric(&inverted, tol),
@@ -3701,7 +3726,7 @@ pub(crate) fn half_disc(
                 face,
                 FaceSurface::New {
                     surface,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -4016,7 +4041,7 @@ fn check_10_reads_every_shell_s_role_or_refuses_the_solid() {
     let solid_with = |t: f64, inside_out: bool| {
         let mut body = Body::<f64>::new();
         cube_solid(&mut body, (0.0, 0.0, 0.0), 1.0, false, tol);
-        let mut slab = far_anchored_slab(3.0, 1e-3, t, 1e3, tol);
+        let mut slab = far_anchored_slab::<f64>(3.0, 1e-3, t, 1e3, tol);
         if inside_out {
             slab = slab.revert().unwrap();
         }
@@ -4061,11 +4086,12 @@ fn check_10_reads_every_shell_s_role_or_refuses_the_solid() {
 /// **The census's cross-solid gate keeps an `Outer` its rounded sum
 /// calls a cavity**, end to end. The far-anchored slab, filed under one
 /// solid with a true cavity beside it, stands wholly inside a second
-/// solid's material. Read with no lane both its shells read `Void`, so
-/// the gate holds none of that solid's hulls and clears the pair unprobed
-/// (no finding at all). Read through the scalar's lane the slab is an
-/// `Outer`, its hull is inside the other's reach, and its vertices probe
-/// inside: interference.
+/// solid's material. Read off a sum about its records' far origins both
+/// its shells once read `Void`, so the gate held none of that solid's
+/// hulls and cleared the pair unprobed (no finding at all). Its role is
+/// certified through the scalar's lane: the slab is an `Outer`, its hull
+/// is inside the other's reach, and its vertices probe inside:
+/// interference.
 #[test]
 fn the_census_gate_finds_a_far_slab_nested_in_another_solid() {
     let tol = Tol::witness();
@@ -4077,7 +4103,7 @@ fn the_census_gate_finds_a_far_slab_nested_in_another_solid() {
         return;
     }
     let band = geom_core::Band::linear(tol).expect("a band");
-    let mut body = far_anchored_slab(0.0, 1e-3, 1e-7, 5e3, tol);
+    let mut body = far_anchored_slab::<f64>(0.0, 1e-3, 1e-7, 5e3, tol);
     let cavity = crate::test_support::brick::<f64>((5e-3, 6e-3), (0.0, 1e-3), (0.0, 1e-3), tol)
         .revert()
         .unwrap();
@@ -4178,17 +4204,14 @@ mod a_tangent_record_off_the_cusp {
     }
 }
 
-/// **A lane-free read takes the volume's own sign**
-/// (`work/tally/lane-free-volume-sign-reads-decide-on-a-rounded-sum.md`):
-/// with no lane its volume is read as `[V − b, V + b]`, `b` the stated
-/// bound on the sum's rounding (`props::rounding_bound`). The far-anchored
-/// slab's faces and that bound are read at the faces, whatever the
-/// records' origins, so the sum reads the +1e-13 m³ slab outside its
-/// rounding: its shell's role is `Outer` upright and `Void` inside out;
-/// and the structural door, which reads the same walk, never refuses the
-/// upright slab `NegativeVolume`.
+/// **A role measured in closed form is certified through the scalar's
+/// own lane**: the far-anchored slab's volume role, read with no
+/// quadrature lane, is the role the certified lane reads, `Outer`
+/// upright and `Void` inside out, its sign read off the faces'
+/// interval re-derivation and never off the walk's sum; and the
+/// structural door gives the certified door's verdict both ways round.
 #[test]
-fn a_lane_free_read_never_takes_the_rounded_sums_sign() {
+fn a_closed_form_role_is_certified_through_the_scalars_lane() {
     let tol = Tol::witness();
     if tol.eps() > 1e-9 {
         test_utils::vacuity::stood_down(
@@ -4198,7 +4221,8 @@ fn a_lane_free_read_never_takes_the_rounded_sums_sign() {
         return;
     }
     let band = geom_core::Band::linear(tol).expect("the witness band");
-    let upright = far_anchored_slab(0.0, 1e-3, 1e-7, 5e3, tol);
+    let upright = far_anchored_slab::<f64>(0.0, 1e-3, 1e-7, 5e3, tol);
+    let lane = Some(crate::props::QuadLane::certified());
     for (what, body, role) in [
         ("upright", upright.clone(), crate::ShellRole::Outer),
         (
@@ -4211,15 +4235,19 @@ fn a_lane_free_read_never_takes_the_rounded_sums_sign() {
         assert_eq!(
             crate::props::shell_volume_role(&body, shell, band, tol, None),
             Ok(role),
-            "{what}: the lane-free volume role"
+            "{what}: the closed-form volume role"
+        );
+        assert_eq!(
+            crate::props::shell_volume_role(&body, shell, band, tol, lane),
+            Ok(role),
+            "{what}: the certified volume role"
+        );
+        assert_eq!(
+            crate::validate::validate_geometric_structural(&body, tol),
+            crate::validate_geometric(&body, tol),
+            "{what}: the structural door is the certified door's"
         );
     }
-    let solid = upright.solids().next().expect("one solid").0;
-    let read = crate::validate::validate_geometric_structural(&upright, tol);
-    assert!(
-        !matches!(&read, Err(e) if e.contains(&ValidationError::NegativeVolume { solid })),
-        "upright through the structural door: {read:?}"
-    );
 }
 
 /// **Check 4's door reads each corner's sign by the kernel's convention**
@@ -4310,6 +4338,90 @@ fn tier_three_and_tier_two_record_every_decision_as_a_check() {
     }
 }
 
+/// **The gate confirms a body's records as checks**: a bolt on a plate,
+/// its seat recorded, finished with those records, and grafted as one
+/// arrival of a `⊔`. Each gate's census confirms the records
+/// ([`crate::census::confirm_only`]: the finish's own, and the `⊔`'s of
+/// what its arrival carried) as checks, as tier 3 does, so a confirm
+/// read at another sign refuses the body and is never read as a turn
+/// that built it. The `⊔`'s census of the touches between arrivals is
+/// its deciding operation, a choice, and is not this row's.
+///
+/// Red where either confirm runs outside `k_stats::checking`: the
+/// finish's records its confirm as choices, and the `⊔`'s records no
+/// check more with its arrival's records than without them.
+#[test]
+fn the_gate_confirms_a_bodys_records_as_checks() {
+    use crate::test_support_meeting::{Pose, posed_boxes};
+    use geom_core::k_stats::{Bracket, Recorded, Role};
+    let tol = Tol::witness();
+    let body = crate::AtRestBody::into_body(posed_boxes(
+        "a bolt on a plate",
+        &[
+            [(-0.2, 0.2), (-0.2, 0.2), (0.2, 1.2)],
+            [(-1.0, 1.0), (-1.0, 1.0), (0.0, 0.2)],
+        ],
+        &Pose::rest(),
+        tol,
+    ));
+    let groups: std::collections::BTreeMap<crate::SolidKey, u32> =
+        body.solids().map(|(s, _)| s).zip(0..).collect();
+    let recorded = crate::record_at_rest(
+        &body,
+        &Default::default(),
+        |records| {
+            crate::validate_pseudomanifold(&body, records, tol)
+                .err()
+                .unwrap_or_default()
+        },
+        &|s| groups.get(&s).copied(),
+    );
+    assert!(
+        recorded.findings.is_empty() && !recorded.records.is_empty(),
+        "the premise: the seat is recorded: {:?}",
+        recorded.findings
+    );
+    let finished = |records| {
+        let bracket = Bracket::open();
+        let built = crate::Built::of(body.clone()).recording(records);
+        let finished = crate::AtRestBody::validate(built, tol).expect("the gate finishes the seat");
+        (finished, bracket.finish())
+    };
+    let checks = |log: &Recorded| {
+        log.verdicts
+            .iter()
+            .filter(|v| v.role == Role::Check)
+            .count()
+    };
+    let (bare, bare_log) = finished(Default::default());
+    let (held, log) = finished(recorded.records);
+    assert!(
+        log.verdicts.len() > bare_log.verdicts.len(),
+        "confirming the records decided nothing"
+    );
+    let choices: Vec<_> = log
+        .verdicts
+        .iter()
+        .filter(|v| v.role == Role::Choice)
+        .map(|v| v.predicate)
+        .collect();
+    assert!(choices.is_empty(), "the gate recorded choices: {choices:?}");
+    let assembled = |arrival: &crate::AtRestBody<f64>| {
+        let mut graft = crate::Assembled::<f64>::new();
+        graft
+            .graft_finished(arrival, None, tol)
+            .expect("the seat grafts");
+        let bracket = Bracket::open();
+        let censused = <f64 as crate::AtRestPolicy>::finish_assembled(graft, tol);
+        assert!(censused.is_ok(), "the ⊔ finishes the seat");
+        checks(&bracket.finish())
+    };
+    assert!(
+        assembled(&held) > assembled(&bare),
+        "the ⊔ recorded no check confirming its arrival's records"
+    );
+}
+
 /// **Check 1 names a described net carrying poison at the interval
 /// scalar, and not as a pending face**, read off the checks: at the gate
 /// the session box refuses the face first, its net bounding no region
@@ -4354,7 +4466,7 @@ fn check_1_names_a_described_net_carrying_poison_at_interval() {
         face,
         FaceSurface::New {
             surface: Surface::Nurbs(std::sync::Arc::new(net)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -4387,8 +4499,13 @@ fn a_pending_wall_draws_its_surface_and_its_four_edges() {
         crate::test_support_fixtures::brick::<f64>((0.5, 1.5), (0.0, 1.0), (0.0, 1.0), tol);
     let face = body.faces().next().unwrap().0;
     // Lifts RechartStrandsDescriptions: the pending wall is the checks' input; its edges are the row.
-    body.set_face_surface_unvouched_for_tests(face, FaceSurface::Pending { sense: true })
-        .unwrap();
+    body.set_face_surface_unvouched_for_tests(
+        face,
+        FaceSurface::Pending {
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .unwrap();
     let mut edges: Vec<_> = body
         .proven_face(face)
         .boundary()

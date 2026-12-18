@@ -97,6 +97,7 @@ impl crate::spoken::Say for AtRestEvidence {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::NoLane(error) | Self::Malformed(error) | Self::InsideArrival(error) => {
+                // reads-at: at_rest — the at-rest check's evidence, read at its door
                 write!(f, "{}", error.render(geom_brep::recourse::Reading::AtRest))
             }
             Self::NotGathered(refusal) => say!(
@@ -316,10 +317,8 @@ where
     let said = saying(row)?;
     let band = Band::linear(tol).ok()?;
     let kinds = if said.poses {
-        said.pose_kinds(
-            &said.read(doc, &crate::eval::Results::of(&evaluation.nodes))?,
-            band,
-        )?
+        let whole = crate::eval::View::of_evaluation(evaluation);
+        said.pose_kinds(&said.read(doc, evaluation, &whole)?, band)?
     } else {
         [None, None]
     };
@@ -470,13 +469,14 @@ struct ReadCells<'e, T: topo::AtRestPolicy + Decide> {
 }
 
 impl Saying {
-    /// The row's entity cells read ([`ReadCells`]); `None` where a name
-    /// does not resolve or a frame refuses to read, which is no
-    /// assertion either.
+    /// The row's entity cells read ([`ReadCells`]), each name resolved
+    /// in `whole`, `evaluation`'s view; `None` where a name does not
+    /// resolve or a frame refuses to read, which is no assertion either.
     fn read<'e, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
         &self,
         doc: &Doc<P>,
-        results: &'e crate::eval::Results<'_, T>,
+        evaluation: &'e Evaluation<T>,
+        whole: &crate::eval::View<'_, T>,
     ) -> Option<ReadCells<'e, T>> {
         let mut framed = Vec::with_capacity(2);
         for (i, cell) in self.cells.iter().enumerate() {
@@ -484,7 +484,7 @@ impl Saying {
                 continue;
             };
             let slot = crate::OperandSlot::Measured(self.verbs[0].kind(), u8::try_from(i).ok()?);
-            let at = crate::eval::resolve_name(doc, results, slot, *read, name, |error| {
+            let at = crate::eval::resolve_name(doc, whole, slot, *read, name, |error| {
                 crate::eval::NodeErrorKind::SelectResolve {
                     slot,
                     var: *read,
@@ -493,7 +493,7 @@ impl Saying {
                 }
             })
             .ok()?;
-            let body = crate::eval::reference_body(doc, results, slot, *read, at).ok()?;
+            let body = crate::eval::reference_body_in(doc, evaluation, slot, *read, at).ok()?;
             framed.push((body, at.1));
         }
         let computing = crate::eval::Framed::computing_among(framed.iter().map(|(f, _)| *f))?;
@@ -584,8 +584,8 @@ impl Saying {
         T: crate::mate::SolveScalar + topo::AtRestPolicy,
     {
         use crate::eval::measure::{Carrier, Pose};
-        let results = crate::eval::Results::of(&evaluation.nodes);
-        let read = self.read(doc, &results)?;
+        let whole = crate::eval::View::of_evaluation(evaluation);
+        let read = self.read(doc, evaluation, &whole)?;
         let tool = self.cells.iter().enumerate().find_map(|(i, c)| match c {
             RowCell::Tool(tool) => Some((i, *tool)),
             RowCell::Entity(..) => None,
@@ -617,8 +617,7 @@ impl Saying {
                 read: tool,
                 role: self.tool_role,
             };
-            let plane =
-                crate::eval::read_pose(P::evaluable(doc)?, &results, roled, env, tol).ok()?;
+            let plane = crate::eval::read_pose(P::evaluable(doc)?, &whole, roled, env, tol).ok()?;
             let plane = Carrier::Pose {
                 pose: Pose::of(&plane)?,
                 reach: None,
@@ -861,6 +860,7 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// | `PlaneLadder`, `CarrierLadder` | `SameOpposite` (glue), `SameOriented` (flush) | `Gap` over the two faces |
 /// | `CensusAtRest` | `SameOpposite`, `SameOriented`, `OnCarrier` | `Gap` over the two cells |
 /// | `VertexFusion` | `OnCarrier`, `Meet` of two cells | `Gap` over the two cells |
+/// | `MintedEdgesMeet` | `Meet` of two cells | `Gap` over the two cells: the record's two faces, which meet where the edges minted on them meet |
 /// | `TangentWitness` | `SurfaceTangent` | `Gap` over the two faces: an opposed tangency is a contact, an aligned one a continuation |
 /// | `RimJunction` | `RimJunction` | `Gap` over the two faces: they meet on the rim both end on, and nowhere near it |
 /// | `CoaxialSphere`, `SphereOnTorusAxis` | `OnCarrier` | `Distance` between the poses read off the two cells |
@@ -882,6 +882,7 @@ fn saying(row: &crate::coincide::NamedCoincidence) -> Option<Saying> {
         (Site::PlaneLadder | Site::CarrierLadder, R::SameOpposite | R::SameOriented)
         | (Site::CensusAtRest, R::SameOpposite | R::SameOriented | R::OnCarrier)
         | (Site::VertexFusion, R::OnCarrier | R::Meet)
+        | (Site::MintedEdgesMeet, R::Meet)
         | (Site::TangentWitness, _)
         | (Site::RimJunction, R::RimJunction) => (&[M::Gap], false, false),
         (Site::SplitOn, _) => (&[M::Gap, M::Distance], false, false),
@@ -1536,8 +1537,8 @@ impl LocalizeLane for geom_core::Probe {}
 
 impl LocalizeLane for geom_core::Interval {}
 
-impl<T> LocalizeLane for geom_core::Dual<T> where
-    geom_core::Dual<T>: Decide + AtRestPolicy + crate::mate::SolveScalar
+impl<T, D> LocalizeLane for geom_core::Dual<T, D> where
+    geom_core::Dual<T, D>: Decide + AtRestPolicy + crate::mate::SolveScalar
 {
 }
 
@@ -1860,6 +1861,7 @@ fn intersection(
             })
         }
         Err(topo::PlacedBooleanError::Boolean(refusal)) => Err(Unlocalized::Refused {
+            // reads-at: build — the Boolean the check runs to place the copy is a build
             refusal: refusal.render(geom_brep::recourse::Reading::Build),
         }),
     }
@@ -2197,6 +2199,7 @@ fn crossing(
     let kept = match topo::intersect(&result.body, &beyond, tol) {
         Ok(topo::BooleanResult::Empty) => return Ok(BTreeSet::new()),
         Ok(topo::BooleanResult::Body(kept)) => kept,
+        // reads-at: build — the intersection the check runs is a build
         Err(refusal) => return Err(refusal.render(geom_brep::recourse::Reading::Build)),
     };
     let descent = topo::FaceDescent::of(&kept.naming);
@@ -2304,7 +2307,7 @@ fn beyond(
             // A concave face (a bore) has its material outside the
             // carrier, so the region past it is the solid cylinder; a
             // convex one (a pin) the tube around it.
-            let loops = if sense {
+            let loops = if sense.same_sense() {
                 vec![circle(radius + 2.0 * span), circle(radius)]
             } else {
                 vec![circle(radius)]
@@ -2341,6 +2344,7 @@ fn beyond(
         },
         tol,
     )
+    // reads-at: build — the extrusion the check runs is a build
     .map_err(|e| e.render(geom_brep::recourse::Reading::Build))?;
     Ok(swept.body)
 }

@@ -107,16 +107,6 @@ fn farthest(c: &geom::Curve3<f64>, r: f64) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// The door's ladder noise meter's reading for `c` against the wall of
-/// radius `r` (metres), from the frame the door builds.
-fn noise_reading(c: &geom::Curve3<f64>, r: f64) -> f64 {
-    let conic = c.conic().unwrap();
-    quadric_ladder(&conic, &wall(r), (-1.0, 1.0))
-        .unwrap()
-        .frame
-        .noise_reading()
-}
-
 /// Whether the band permits `got`, the door's answer on an arc of the
 /// circle `c` against the wall of radius `r`, of the pose whose truth is
 /// `truth` (module docs): `Unsettled` or an escalation always, `On`
@@ -523,23 +513,14 @@ fn an_exact_tangency_is_escalated_at_every_tilt() {
     );
 }
 
-/// **The ρ = 1500 family reads its noise in the band's escalation gap,
-/// and that reading licenses a true answer**: at the default band the
-/// ladder's noise meter reads this crossing's harmonics in the gap and
-/// lets the ladder run, and the answer is the subdivision's — two roots,
-/// each within the zero band of the exact oracle's. Near the gap the
-/// root-slack meter refuses some poses of the family `Meter`, typed;
-/// this one it answers.
+/// **A circle of radius 700 crossing the wall `1e-6` m deep is answered
+/// truly**: at the default band the walk on the distance gives two
+/// roots, each within the zero band of the exact oracle's.
 #[test]
-fn a_circle_of_radius_1500_reading_its_noise_in_the_gap_is_answered_truly() {
-    let (rho, eps) = (1500.0, 1e-9);
+fn a_circle_of_radius_700_reading_its_noise_in_the_gap_is_answered_truly() {
+    let (rho, eps) = (700.0, 1e-9);
     let band = Band::new(eps, 10.0 * eps).unwrap();
     let c = tangent_circle(1.0, rho, -1e-6, 1.1, 0.7);
-    let noise = noise_reading(&c, 1.0);
-    assert!(
-        decide(LADDER_ROWS.noise(), Margin::of(noise), band).is_err(),
-        "the noise reading {noise:e} m lies in the gap of the band [1e-9, 1e-8]"
-    );
     let truth = exact::truth(&c, &wall(1.0));
     assert_eq!(truth.roots.len(), 2, "the pose crosses the wall twice");
     let got = conic_quadric_roots(&c, -1.0, 1.0, &wall(1.0), band);

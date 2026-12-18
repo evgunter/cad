@@ -67,9 +67,9 @@ impl core::fmt::Display for TraceWordError {
             if i > 0 {
                 f.write_str(" or ")?;
             }
-            write!(f, "{word:?}")?;
+            write!(f, "{}", geom_core::prose::Quoted(*word))?;
         }
-        write!(f, ", not {:?}", self.word)
+        write!(f, ", not {}", geom_core::prose::Quoted(&self.word))
     }
 }
 
@@ -305,14 +305,25 @@ pub enum SketchTraceError {
     Band(geom_core::BandError),
 }
 
-impl core::fmt::Display for SketchTraceError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl editor_core::Say for SketchTraceError {
+    fn say(
+        &self,
+        f: &mut editor_core::Sentence,
+        by: editor_core::Speaker<'_>,
+    ) -> core::fmt::Result {
         match self {
-            Self::Lower(e) => write!(f, "{e}"),
-            Self::Read(e) => write!(f, "{e}"),
+            Self::Lower(e) => editor_core::say!(f, editor_core::Said(&**e, by)),
+            Self::Read(e) => editor_core::say!(f, editor_core::Said(&**e, by)),
             Self::Trace(e) => write!(f, "{e}"),
             Self::Band(e) => write!(f, "{e}"),
         }
+    }
+}
+
+/// Its sentence, each node by its tag ([`editor_core::Speaker::TAG`]).
+impl core::fmt::Display for SketchTraceError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        editor_core::display_said(self, editor_core::Speaker::TAG, f)
     }
 }
 

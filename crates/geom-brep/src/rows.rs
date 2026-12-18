@@ -436,6 +436,14 @@ geom_core::row_registry! {
         straddle: "kt_critical_gap_straddle",
     };
 
+    /// A span's whole turn, as the end rule reads it (`curve_pair::Span`'s
+    /// `place_root`): its extent against its carrier's period, and the
+    /// straddle of a bounded channel's two readings.
+    pub const CURVE_PAIR_SPAN_WHOLE_TURN: PeriodRows = PeriodRows::bounded(
+        "curve_pair_span_whole_turn",
+        "curve_pair_span_whole_turn_straddle",
+    );
+
     /// Check 2's interval-span winding (`certify`): a periodic span's
     /// turn, and the straddle of a bounded channel's two readings.
     pub const INTERVAL_SPAN_WINDING: PeriodRows =

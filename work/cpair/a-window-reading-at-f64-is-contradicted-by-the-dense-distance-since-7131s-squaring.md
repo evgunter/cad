@@ -123,3 +123,32 @@ what the PR's head draws instead):
   after: `draw 34 f64: Recedes on (1.677585821052264e-8, 2.6621070871732315e-8) ring None: a Ellipse(Ellipse { at: Frame { origin: Point3 { x: 602.4292560893632, y: -486.4329152900221, z: -1.783177591301531e-5 }, axis: Vec3 { x: 1.220787418830171e-8, y: -1.8226067260805966e-8, z: 0.9999999999999998 }, u_ref: Vec3 { x: -0.785174878093021, y: 0.6192740999037578, z: 2.0872247525295697e-8 } }, held: Centre, semi_u: Size(854.3294441882035), semi_v: Size(471.18029679853066) }) b (83.50501528380322, 74.24878217946392)`
 - `0xb0b8f23e852c2ff1` at default, before: `draw 17 f64: Recedes on (-4.428749733424251e-8, -4.3102197854495696e-8) ring None: a Ellipse(Ellipse { at: Frame { origin: Point3 { x: 202.05269192809396, y: -13.243226428202531, z: -1.4859569135050482e-10 }, axis: Vec3 { x: 4.723773518056451e-13, y: -1.3181218593464998e-12, z: 1.0 }, u_ref: Vec3 { x: -0.9978607217761606, y: 0.065375683066105, z: 5.575399221426342e-13 } }, held: Centre, semi_u: Size(267.8699079314072), semi_v: Size(527.8471721592031) }) b (65.38386017676014, 65.34121082433343)`
   after: `draw 17 f64: Recedes on (-4.428749733424251e-8, -4.3102197854495696e-8) ring None: a Ellipse(Ellipse { at: Frame { origin: Point3 { x: 202.05269192809396, y: -13.243226428202531, z: -1.4859569135050482e-10 }, axis: Vec3 { x: 4.723773518056451e-13, y: -1.3181218593464996e-12, z: 1.0 }, u_ref: Vec3 { x: -0.9978607217761606, y: 0.065375683066105, z: 5.575399221426342e-13 } }, held: Centre, semi_u: Size(267.8699079314072), semi_v: Size(527.8471721592031) }) b (65.38386017676014, 65.34121082433343)`
+
+## 2026-12-12: a second seed, red on main (BOXFINISH pose-rate)
+
+`curve_pair::pose::window::oracle::each_window_reading_holds_on_a_dense_distance`
+drew `CAD_FUZZ_SEED=0xb02c0d8217228265` on PR 8458's gate (run
+49026263049). At the 1e-12 band, draw 52 reads `Recedes` at `f64` on
+(−6.46e-8, −5.15e-8) of a circle of radius 583 centred about 460 m out,
+where the dense distance does not recede. The same seed reproduces on
+`origin/main` `6de718b296` with the same one contradiction, so it is
+this row's shape and not the PR's.
+
+## 2026-12-13: five more seeds, red on main (CONIC `conic/level-jet`)
+
+`each_window_reading_holds_on_a_dense_distance` was run alone 30 times
+locally: 4 runs were red, all at the 1e-12 band, each one `Recedes`
+contradiction. The seeds were `0xf1f8403aa2285e24`, `0xdbc92f7c20736b91`,
+`0xebd6575527dfaa0f` and `0x5d79680e0a97d144`, plus `0x7e5364b5dc0113cc`
+from a fifth run (draw 55, a circle of radius 660 against `b`
+(109.9, 109.9)). Each reproduces on `origin/main` 3220734c9 with the same
+contradiction text, so about one seed in eight is red on main. `b`'s
+aspect is at most 13 across them (four of the six contradictions read
+`b` round), so they are not the thin-level exposure of
+`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`.
+
+- 2026-12-11 (ONEROUND U1, PR 9010's slow set): seed `0x33c22a3d5023314b` at ε 1e-12 finds three `Recedes` readings the dense distance contradicts (draw 44, an ellipse of semi-axes 843 and 2408 held at its centre about 750 m out), identical on `origin/main` at `2c357c9f08` and on PR 9010's head.
+
+## 2026-12-17: the rate on main, and seven more seeds red at every eps (GREEN lane C)
+
+On main `5e043ae29`, the sweep run alone at fresh random seeds is red at 15 of 200 with `CAD_TOLERANCE_EPS=1e-12` and 9 of 100 at the default ε, about 8%, every red an `f64` `Recedes` at the needle band. CONIC's seven seeds from PR 9157's review (`0x7e480d85753c24d8`, `0x8fbd8293ee15d987`, `0x07a98f9a09176d41`, `0xf4b64c49cc3b7770`, `0x391f23e391179275`, `0x3dacc4b93ae01457`, `0xfe80e90576b45ebf`) and the 12-15 nightly's `0xd4ec372cfe800e10` are each red at the default ε and at 1e-12 with the same count of contradictions: the band is the sweep's own, so the eps row does not matter. GREEN leaves the sweep enabled under Ev's 20% rule (`work/green/main-red-the-window-oracle-fuzzer-reads-recedes-contradicted-at-seven-of-32-seeds-at-eps-1e-12.md`, closed).

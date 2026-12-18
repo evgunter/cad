@@ -361,7 +361,7 @@ fn sf2b_head_measurement() {
             let _ = k;
             println!(
                 "  chart sense={}: {:?}",
-                f.sense,
+                f.sense.same_sense(),
                 body.face_surface(k).expect("surface")
             );
         }

@@ -36,8 +36,10 @@
 //! closed-form count of its components: they are the march's
 //! ([`Components::Marched`]), the general rung's, marched over the
 //! torus's ball, which holds the whole section. An apex on the torus is
-//! classified and not built: the ℝ³ march ends no branch at a node and
-//! accounts no isolated point.
+//! classified and not built: the ℝ³ march ends a branch at a cone's apex
+//! only where a ruling sweep counts the section's arcs through it (the
+//! cone against a cylinder, a cone or a sphere, `ssi::march_cone_ruled`),
+//! which no sweep does here, and it accounts no isolated point.
 
 use geom::Surface;
 use geom_core::k_stats::{decide, decide_across_reported};
@@ -314,7 +316,7 @@ impl<T: Decide> ConeTorusPose<T> {
             )),
             KtStance::Apex(ApexContact::Node) => Some(Unmarched::Apex(
                 "the cone's apex lies on the torus with its form there indefinite, a node of the \
-                 section, and the ℝ³ march ends no branch at a node",
+                 section, and no sweep counts the arcs through it for the ℝ³ march to end at",
             )),
             KtStance::Apex(ApexContact::Touch) => Some(Unmarched::Apex(
                 "the cone's apex touches the torus with its form there definite, an isolated \
@@ -395,6 +397,7 @@ fn apex_on_torus<T: Decide>(
     let (perp, s) = square_part(q, ring.axis());
     let h = q.dot(ring.axis());
     let off = Vec2::new(s - big_r, h).norm() - r;
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let (sign, _) = decide_across_reported(
         APEX_ON_TORUS,
         off,

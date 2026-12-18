@@ -229,7 +229,9 @@ fn a_corner_in_the_gap_is_undecided_over_a_window_holding_it() {
         .collect();
     let span = Span::new(&grazing, (-1.0, 1.0));
     let located = super::located(&span, &edges, &[], band());
-    let foot = grazing.nearest(Point3::new(0.0, 1.0, 0.0), 0.0).unwrap();
+    let geom::Nearest::At(foot) = grazing.nearest(Point3::new(0.0, 1.0, 0.0), 0.0) else {
+        unreachable!("a line's foot is its projection")
+    };
     assert!(!located.undecided.is_empty(), "the corner is refused");
     for u in &located.undecided {
         let (lo, hi) = u.window;
@@ -260,7 +262,8 @@ fn a_corner_in_the_gap_is_undecided_over_a_window_holding_it() {
 }
 
 /// **A boundary vertex within the band of a thin ellipse meets it.** An
-/// ellipse of semi-axes `a/b` from 100 to 1000, and a boundary edge
+/// ellipse of semi-axes `a/b` from 100 to 999 (inside the session box),
+/// and a boundary edge
 /// starting half the band's zero off it along its in-plane normal, at
 /// three parameters across the span, and leaving along that normal: the
 /// pass reads a meeting there, at the vertex's own parameter. Both of its
@@ -272,7 +275,7 @@ fn a_corner_in_the_gap_is_undecided_over_a_window_holding_it() {
 fn a_vertex_in_the_band_of_a_thin_ellipse_is_on_it() {
     let band = Band::linear(geom_core::Tol::witness()).unwrap();
     let z = band.zero();
-    for ratio in [100.0, 1e3] {
+    for ratio in [100.0, 999.0] {
         let thin = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(0.2, -0.1, 0.4), Vec3::unit_z(), Vec3::unit_x()),
             geom_core::Size::fixture(ratio),
@@ -300,6 +303,40 @@ fn a_vertex_in_the_band_of_a_thin_ellipse_is_on_it() {
             }
         }
     }
+}
+
+/// **A thin ellipse past the session box reads a vertex in its band
+/// conservatively**: the row above's ellipse at `a/b = 1000` reaches
+/// 1000.2 m from the origin, so its foot, on the pass's band-only path,
+/// is posed against the box standing in for the run's rounding reach
+/// `R`, and shallow (`geom::one_foot`): its reach is about twice the
+/// escalation, and the vertex half a zero off is read as the straddle of
+/// gap and reach, not met. Posed against `R` it is steep and met; `R` is
+/// owed to this path
+/// (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`).
+#[test]
+fn a_vertex_in_the_band_of_a_thin_ellipse_past_the_box_is_read_conservatively() {
+    let band = Band::linear(geom_core::Tol::witness()).unwrap();
+    let z = band.zero();
+    let thin = Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(Point3::new(0.2, -0.1, 0.4), Vec3::unit_z(), Vec3::unit_x()),
+        geom_core::Size::fixture(1e3),
+        geom_core::Size::fixture(1.0),
+    ));
+    let swept = Span::new(&thin, (0.5, 2.5));
+    let (p, d) = thin.ders1(1.3);
+    let normal = Vec3::unit_z().cross(d).normalize();
+    let vertex = p + normal * (0.5 * z);
+    let leaving = Curve3::Line(geom::Line {
+        origin: vertex,
+        dir: geom::stated_direction(normal),
+    });
+    let edges = [(vertex, Span::new(&leaving, (0.0, 1.0)))];
+    let read = boundary(&swept, &edges, &[], band);
+    assert!(
+        !matches!(read, Ok(Boundary::Meets { .. })),
+        "past the box, the band-only pass does not meet it: {read:?}"
+    );
 }
 
 /// Review r2: zero-length-overlap poses are not runs.
@@ -556,7 +593,7 @@ fn every_door_name_carries_a_listed_prefix() {
         indirect,
         [
             "circle_roots.rs: harmonic_roots_as: root_slack",
-            "conic_quadric/in_band_sweep.rs: a_circle_of_radius_1500_reading_its_noise_in_the_gap_is_answered_truly: LADDER_ROWS.noise()",
+            "conic_quadric/in_band_sweep.rs: a_circle_of_radius_700_reading_its_noise_in_the_gap_is_answered_truly: LADDER_ROWS.noise()",
             "cross.rs: decide_every: row",
             "line_patch.rs: one_side_as: name",
             "line_patch.rs: side_as: name",
@@ -580,6 +617,7 @@ fn every_door_name_carries_a_listed_prefix() {
         census.consts.iter().map(String::as_str).collect::<Vec<_>>(),
         [
             "composite/walk.rs: AT_CREASE",
+            "composite/walk.rs: BRACKET_BAND",
             "composite/walk.rs: PAST_THE_BAND",
             "composite/walk.rs: ROOT_ON",
             "composite/walk.rs: STRETCH",

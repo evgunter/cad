@@ -26,7 +26,7 @@ use std::collections::HashMap;
 use pncad::authoring::{p2, p3, polygon, validated};
 use pncad::profile::{SketchPlane, circle_split};
 use pncad::sweep::{Extrusion, extrude};
-use pncad::topo::{AtRestBody, Body, BooleanBody, BooleanResult, Curve3};
+use pncad::topo::{AtRestBody, BooleanBody, BooleanResult, Curve3};
 
 use crate::booleans::finished;
 
@@ -95,7 +95,7 @@ pub fn build<S: Scalar>(tol: Tol) -> BooleanBody<S> {
 /// segment of every seam arc (the z = 1, r = 0.5 circles) is an edge
 /// of exactly TWO triangles — the curved wall's and the ringed top
 /// face's — through the SAME mesh vertex ids.
-fn assert_seam_chords_shared(body: &Body<f64>, delta: f64, tol: Tol) -> usize {
+fn assert_seam_chords_shared(body: &AtRestBody<f64>, delta: f64, tol: Tol) -> usize {
     let mesh = pncad::mesh::tessellate(body, delta, tol).expect("boss∪plate tessellates");
     pncad::mesh::validate::check_mesh(&mesh).expect("watertight");
     let mut uses: HashMap<(u32, u32), u32> = HashMap::new();

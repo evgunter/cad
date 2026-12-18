@@ -30,7 +30,7 @@ pub fn minted(mut body: Body<f64>) -> Body<f64> {
 
 /// **The keyway**: the unit cylinder about +Z carrying ONE face whose
 /// loop is the U-shaped iso domain below, and a second face (the
-/// complement, on the same surface) closing the two-manifold. Vertices
+/// complement, on the same surface) closing the cylinder. Vertices
 /// in `(u, v)`:
 ///
 /// ```text
@@ -77,7 +77,7 @@ pub fn keyway() -> (Body<f64>, FaceKey) {
         on(0.0, 1.0),
     );
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(v0, true).unwrap();
+    let seed = body.mvfs(v0, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -89,7 +89,7 @@ pub fn keyway() -> (Body<f64>, FaceKey) {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -156,7 +156,7 @@ pub fn oblique_lens() -> (Body<f64>, FaceKey) {
     let n_a = Vec3::new(a.sin(), 0.0, a.cos());
     let n_b = Vec3::new(-a.sin(), 0.0, a.cos());
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p, true).unwrap();
+    let seed = body.mvfs(p, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -168,7 +168,7 @@ pub fn oblique_lens() -> (Body<f64>, FaceKey) {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -224,7 +224,7 @@ pub fn slit() -> (Body<f64>, FaceKey) {
         on(0.75, 0.5),
     );
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(v0, true).unwrap();
+    let seed = body.mvfs(v0, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -236,7 +236,7 @@ pub fn slit() -> (Body<f64>, FaceKey) {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -322,7 +322,7 @@ pub fn pole_crossing_half_cap() -> (Body<f64>, FaceKey, FaceKey) {
         "the over-the-pole arc spans 120 degrees, got {t_end}"
     );
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -334,7 +334,7 @@ pub fn pole_crossing_half_cap() -> (Body<f64>, FaceKey, FaceKey) {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -391,7 +391,7 @@ pub fn apex_crossing_bowtie() -> (Body<f64>, FaceKey, FaceKey) {
     };
     let line = EdgeCurveSpec::line_between;
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -403,7 +403,7 @@ pub fn apex_crossing_bowtie() -> (Body<f64>, FaceKey, FaceKey) {
                 ),
                 half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -462,12 +462,14 @@ pub fn one_circle_cut(
     use core::f64::consts::{FRAC_PI_2, PI, TAU};
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
-    let start = body.mvfs(circle.eval(0.0), true).unwrap();
+    let start = body
+        .mvfs(circle.eval(0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         start.face,
         FaceSurface::New {
             surface: seed,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -491,7 +493,7 @@ pub fn one_circle_cut(
             arc(circle.clone(), PI, TAU),
             made.map_or(FaceSurface::Inherit, |surface| FaceSurface::New {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             }),
             tol,
         )

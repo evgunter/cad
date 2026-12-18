@@ -1010,13 +1010,15 @@ enum Grazed {
 }
 
 /// Tier 3′'s findings on a built body: what the census cannot yet
-/// decide of two lumps' curved faces, and the line contacts an
-/// intersection or a subtraction leaves unrecorded
-/// (`a-carried-line-contact-an-op-cuts-is-dropped`). Nothing else.
+/// decide of two lumps' curved faces, the line contacts an intersection
+/// or a subtraction leaves unrecorded
+/// (`a-carried-line-contact-an-op-cuts-is-dropped`), and the census
+/// readings that escalate in band. Nothing else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Findings {
     undecidable: usize,
     dropped_lines: usize,
+    escalated: usize,
 }
 
 /// Whether `got` is the refusal `want` names.
@@ -1058,11 +1060,12 @@ type Outcomes = [[[Grazed; 2]; 3]; 4];
 fn grazed_at(eps: f64) -> Option<Outcomes> {
     use Grazed::{
         Built, Decided, DescriptionUncertified, PierceEscalated, PierceUnsupported,
-        SectionEscalated, Unread, VolumeUncomputable,
+        SectionEscalated, Unread,
     };
     let f = |undecidable, dropped_lines| Findings {
         undecidable,
         dropped_lines,
+        escalated: 0,
     };
     let clear = Built(f(0, 0));
     let first = [[clear; 2], [Decided(f(4, 1)); 2], [Decided(f(4, 1)), clear]];
@@ -1083,9 +1086,21 @@ fn grazed_at(eps: f64) -> Option<Outcomes> {
             all(PierceEscalated),
         ])
     } else if eps == 1e-12 {
+        // The 0.14° pose builds every op; its census reads the wall's
+        // pose against the grazed face in band where the result keeps
+        // both (`curve_pair_pose_one_curve`).
+        let escalating = |undecidable, escalated| Findings {
+            undecidable,
+            dropped_lines: 0,
+            escalated,
+        };
         Some([
             first,
-            all(VolumeUncomputable),
+            [
+                [Built(escalating(0, 2)); 2],
+                [Decided(f(6, 1)); 2],
+                [Decided(f(4, 2)), Built(escalating(10, 2))],
+            ],
             all(DescriptionUncertified),
             all(SectionEscalated),
         ])
@@ -1199,9 +1214,12 @@ fn a_tool_face_grazing_the_holding_face_decides_or_refuses_and_never_ships_a_wro
                             }
                         )
                     }),
+                    escalated: count(|e| {
+                        matches!(e, topo::ValidationError::CensusEscalated { .. })
+                    }),
                 };
                 assert_eq!(
-                    got.undecidable + got.dropped_lines,
+                    got.undecidable + got.dropped_lines + got.escalated,
                     findings.len(),
                     "{what}: tier 3′ finds only its pinned kinds: {findings:?}"
                 );

@@ -116,6 +116,12 @@ pub trait Ended: core::fmt::Display {
     fn ended(&self, at: ReadAt) -> String;
 }
 
+impl<E: Ended + ?Sized> Ended for &E {
+    fn ended(&self, at: ReadAt) -> String {
+        (**self).ended(at)
+    }
+}
+
 /// **A nested refusal as its holder writes it**: ended at `at`, or its
 /// payload alone where `at` is `None` (the holder's own `Display`).
 pub fn read_at<E: Ended + ?Sized>(refusal: &E, at: Option<ReadAt>) -> impl core::fmt::Display + '_ {
@@ -964,15 +970,9 @@ pub(crate) enum Decision<'a, C> {
     /// A lane choice or a lane's capability gap (D3): "not yet", never a
     /// defect and never a tolerance.
     NotYet,
-    /// Limb 2's kernel limit, whose story is read off its own data.
-    KernelLimit {
-        /// The certified bound.
-        bound: f64,
-        /// The carrier's own enclosure width there.
-        width: f64,
-        /// The edge's extent.
-        extent: f64,
-    },
+    /// Limb 2's kernel limit, whose story names the stop that ended its
+    /// rounds.
+    KernelLimit(HullStop),
 }
 
 impl<C: DoorCheck> Decision<'_, C> {
@@ -990,11 +990,7 @@ impl<C: DoorCheck> Decision<'_, C> {
             Self::Lever(lever) => lever.standing(),
             Self::Unsized(decision) => decision.standing(definite, at),
             Self::NotYet => not_yet_standing(),
-            Self::KernelLimit {
-                bound,
-                width,
-                extent,
-            } => kernel_limit_end(bound, width, extent).standing(at),
+            Self::KernelLimit(stop) => kernel_limit_end(stop).standing(at),
         }
     }
 
@@ -1010,11 +1006,7 @@ impl<C: DoorCheck> Decision<'_, C> {
             Self::Lever(lever) => lever.recourse(at),
             Self::Unsized(decision) => decision.recourse(definite, at),
             Self::NotYet => not_yet(definite, at),
-            Self::KernelLimit {
-                bound,
-                width,
-                extent,
-            } => kernel_limit_end(bound, width, extent).render(at),
+            Self::KernelLimit(stop) => kernel_limit_end(stop).render(at),
         }
     }
 }
@@ -1111,6 +1103,8 @@ pub(crate) enum Lever {
     Tolerance,
     /// A band its caller built is refused: its own recourse.
     Band(&'static str),
+    /// A surface's stored frame read past the rounding's reach.
+    PastReach,
 }
 
 impl Lever {
@@ -1118,11 +1112,15 @@ impl Lever {
     /// parameter range is the geometry's, in band; a door only another
     /// scalar holds is a lane this one does not run (row 2); a band that
     /// cannot form, and an image handed to the wrong door, are the
-    /// caller's invalid input (row 1(a)).
+    /// caller's invalid input (row 1(a)); a frame read past its reach is
+    /// the kernel's band-dependent limit.
     pub(crate) const fn standing(self) -> Standing {
         match self {
             Self::CarrierDomain => Ok(Refusal::InBand),
             Self::FittedDoor => Ok(Refusal::Limit),
+            // The reach grows with the tolerance: a band-dependent limit,
+            // as the kernel's own.
+            Self::PastReach => Ok(Refusal::Unsettled),
             Self::FittedGradeDoor | Self::Tolerance | Self::Band(_) => Err(Aborts),
         }
     }
@@ -1134,6 +1132,7 @@ impl Lever {
             Self::FittedGradeDoor => FITTED_GRADE_DOOR_RECOURSE.to_owned(),
             Self::Tolerance => BAND_TOLERANCE_RECOURSE.to_owned(),
             Self::Band(recourse) => recourse.to_owned(),
+            Self::PastReach => PAST_REACH_RECOURSE.to_owned(),
         }
     }
 }
@@ -1160,10 +1159,14 @@ pub fn fitted_door_recourse(at: impl Into<ReadAt>) -> String {
     }
 }
 
+/// The recourse for a surface whose stored frame a reading reaches past
+/// the rounding's reach ([`crate::AnalyticRung3Refusal::PastReach`]).
+pub const PAST_REACH_RECOURSE: &str = geom_core::kernel_limit_recourse!();
+
 /// The recourse for a fitted-grade image handed to the closed-form door
 /// ([`crate::PcurveCertifyError::FittedGradeAtClosedFormDoor`]).
 pub const FITTED_GRADE_DOOR_RECOURSE: &str =
-    "Recourse: hand a Fitted or General image to certify_fitted or certify_general";
+    "Recourse: hand a Fitted or General image to certify_fitted or certify_stated_image";
 
 /// The recourse for a face whose surface is still pending
 /// ([`crate::SurfaceMiss::Pending`]).
@@ -1175,47 +1178,41 @@ pub const PLACEHOLDER_RECOURSE: &str = "Recourse: describe the surface first, th
 pub const CARRIER_DOMAIN_RECOURSE: &str = "Recourse: give the curve a parameter range of moderate \
      width near zero, such as 0 to 1; an affine reparameterization moves no point of it";
 
-/// How far above the carrier's own enclosure width limb 2's bound may lie
-/// and still read as that width ([`crate::AnalyticRung3Refusal::KernelLimit`]'s
-/// ending). An order of magnitude: the composite's arithmetic adds a few
-/// roundings at the net's scale to the net's own.
-pub const KERNEL_LIMIT_ROUNDING_FACTOR: f64 = 16.0;
-
-/// How far above `extent · 2⁻⁵²` the carrier's own enclosure width may
-/// lie and still be its extent's rounding
-/// ([`crate::AnalyticRung3Refusal::KernelLimit`]'s ending): past it the width
-/// is set by something other than the edge's length — its distance from
-/// the operand's origin, or the width of its inputs' own enclosures —
-/// and the story does not say which.
-pub const KERNEL_LIMIT_EXTENT_FACTOR: f64 = 64.0;
+/// **What ended limb 2's rounds** (`ssi::certify::subdivide`): the
+/// stop a refusal on its bound names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HullStop {
+    /// A round's bound cleared the band's zero.
+    Cleared,
+    /// The rounds stopped lowering the bound: two rounds in a row left
+    /// the lowest bound where it was, no span was left to halve, or a
+    /// round's bound was refused.
+    Stall,
+    /// The rounds' work ran out before they stalled: the next round
+    /// would pass `SSI_HULL_WORK` spans recomputed, or `SSI_HULL_CUTS`
+    /// breaks added.
+    Work,
+}
 
 /// **The one story of limb 2's kernel limit** ([tolerance.recourse] (i),
-/// (iv)), its recourse read off the data: a bound within
-/// [`KERNEL_LIMIT_ROUNDING_FACTOR`] of the carrier's own rounding `width`
-/// is that width; where that width is the edge's own extent's rounding
-/// (within [`KERNEL_LIMIT_EXTENT_FACTOR`] of `extent · 2⁻⁵²`), the extent
-/// is the limit at this tolerance and shorter edges are the lever. A
-/// wider enclosure, or a bound far above it, has a cause the story
-/// cannot know from these numbers, so it claims none: it names
-/// loosening as the last resort and the kernel bug it may be.
-pub(crate) fn kernel_limit_end(bound: f64, width: f64, extent: f64) -> End<'static> {
-    let rounding = bound <= KERNEL_LIMIT_ROUNDING_FACTOR * width;
-    if rounding && width <= KERNEL_LIMIT_EXTENT_FACTOR * extent * f64::EPSILON {
-        End::lever(
-            "The bound is the curve's own rounding at its length, too long to certify at this \
-             tolerance. Recourse: split the edge into shorter edges",
-        )
-    } else if rounding {
-        End::last_resort(concat!(
-            "The bound is the curve's own enclosure width, wider than its length's rounding. ",
+/// (iv)): the stop that ended the rounds, then loosening as the last
+/// resort and the kernel bug it may be. An upper bound shows no miss and
+/// the stop shows no cause, so it claims none.
+pub(crate) fn kernel_limit_end(stop: HullStop) -> End<'static> {
+    End::last_resort(match stop {
+        HullStop::Stall => concat!(
+            "Halving the curve's spans stopped lowering the bound. ",
             geom_core::kernel_limit_recourse!()
-        ))
-    } else {
-        End::last_resort(concat!(
-            "The bound lies far above the curve's own enclosure width. ",
+        ),
+        HullStop::Work => concat!(
+            "The rounds that halve the curve's spans ran out of work before they stalled. ",
             geom_core::kernel_limit_recourse!()
-        ))
-    }
+        ),
+        HullStop::Cleared => concat!(
+            "The bound cleared on the curve's spans but not as read over the edge. ",
+            geom_core::kernel_limit_recourse!()
+        ),
+    })
 }
 
 /// The content words `text` says more than once, for the payload pins:

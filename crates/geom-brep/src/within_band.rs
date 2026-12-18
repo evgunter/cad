@@ -22,14 +22,17 @@
 //!    ([`crate::pcurve_cache::limb2_offset_sup`]) decided as the edge
 //!    certificate decides them ([`crate::edge_nurbs::limb2`]).
 //!
-//! No scalar comes back: *within* carries only the margin the deciding
-//! stage read, for the row a caller mints of it. A scalar reaches the
-//! reader through its value channel, by [`ScalarLanes::within_band`].
+//! The reader returns no scalar: *within* carries only the margin the
+//! deciding stage read, for the row a caller mints of it. A scalar
+//! reaches the reader through its value channel, by
+//! [`ScalarLanes::within_band`]. The same per-scalar trait carries a
+//! spline chart's certified arm ([`ScalarLanes::chart_arm`]), which
+//! does come back as a number of the value scalar.
 
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{
-    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Indeterminate, Interval, Margin, MarginDiag, Real,
+    Band, Bounds, CertifiedEnclosure, Decide, Indeterminate, Interval, Margin, MarginDiag, Real,
 };
 
 use crate::AnalyticRung3Refusal;
@@ -82,6 +85,8 @@ pub enum BandRefusal {
 /// [`BandRefusal::Gap`]: the enclosure's measured distance in the
 /// band's gap. [`BandRefusal::Limit`]: anything else no stage decides,
 /// a spline operand included.
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
+// certifying scalars with both bracket doors; necessity in geom-core real.rs
 pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -119,6 +124,8 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// The reader's stages in order ([`read`]), each answering only the
 /// side it proves.
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader: read's body run detached so
+// only its answer is logged; read's own bound split off it
 fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -254,8 +261,8 @@ fn closed_form_lies<T: Decide>(
         | geom::Surface::Cone { .. } => {
             let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {
                 pose::QuadricHarmonics::First(first) => (first, None),
-                pose::QuadricHarmonics::Lane { h, noise, cone } => {
-                    match pose::lane_first_as("within_band_second_harmonic", (&h, noise), band) {
+                pose::QuadricHarmonics::Lane { h, cone } => {
+                    match pose::lane_first_as("within_band_second_harmonic", &h, band) {
                         Ok(Some(first)) => (first, cone),
                         Ok(None) | Err(_) => return None,
                     }
@@ -296,6 +303,8 @@ pub(crate) struct MissMeter<T> {
     scalar: core::marker::PhantomData<fn(T)>,
 }
 
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
+// certifying scalars with both bracket doors; necessity in geom-core real.rs
 impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
     /// The meter of `surface`, or `None` where it has no composite chart
     /// (a spline operand, a spindle sheet) or its frame does not read.
@@ -332,11 +341,10 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
         let pose = chart
             .form
             .pose([&[mid(q.x)], &[mid(q.y)], &[mid(q.z)]], &[1.0], mid);
-        let (num, den) =
-            chart
-                .form
-                .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()], pose)?;
-        let value = *num.first()? / *den.first()?;
+        let rows = chart
+            .form
+            .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()], pose)?;
+        let value = *rows.num.first()? / *rows.den.first()?;
         Some(crate::pcurve_cache::projected::distance_floor(
             chart.meters,
             value,
@@ -379,8 +387,10 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
 /// per-scalar trait of geom-brep. Its implementors are the kernel's
 /// scalars; a lane a scalar holds is read off the scalar, and code
 /// generic over a deciding scalar reaches a certified reading through
-/// its methods, typed at the scalar's value channel ([`Real::Value`]),
-/// with no scalar in what comes back.
+/// its methods, typed at the scalar's value channel ([`Real::Value`]).
+/// What comes back is a reading, except [`ScalarLanes::chart_arm`]'s
+/// arm, a bound held at the value scalar: its entry there is owed
+/// (`work/scalar/lever-arms-read-as-f64-bounds-still-enter-lever-t.md`).
 ///
 /// At `f64`, `Interval`, the probe and `Sym` over them a method is the
 /// certified reading; at `Dual<T>` it forwards to `T`'s, on the dual's
@@ -390,7 +400,19 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
 ///
 /// Sealed by the lane traits' seal ([`crate::NurbsLaneOf`]'s): the
 /// kernel's scalars are its only implementors.
-pub trait ScalarLanes: Decide + crate::lane_seal::Sealed {
+pub trait ScalarLanes:
+    Decide<Value: geom::StoresFoot> + geom::StoresFoot + crate::lane_seal::Sealed
+{
+    /// **Whether this scalar's signs are rounded readings**: `true` where
+    /// a value is one float computed in rounded arithmetic and read as a
+    /// real number (DESIGN `[simple.conditioned]`): `f64`, the probe,
+    /// and `Sym` and a dual over them, on their value channel. `false`
+    /// where a sign is proved over an enclosure, which holds its own
+    /// rounding: `Interval`, and `Sym` and a dual over it. A pose that
+    /// governs a rounded sign (the ring composite's, `curve_face::composite`)
+    /// reads this; an enclosure's proved sign needs none.
+    const ROUNDED: bool;
+
     /// **The within-band reader** on this scalar's value channel, as
     /// `reader` takes it: whether `carrier` over `params` stays within
     /// `band` of `surface` ([`Reader`]).
@@ -406,50 +428,19 @@ pub trait ScalarLanes: Decide + crate::lane_seal::Sealed {
         band: Band,
     ) -> Result<BandReading, BandRefusal>;
 
-    /// **The enclosed sign of a conic's distance from a torus, a sphere
-    /// or a wall**: a reader of the sign the enclosure of the distance
-    /// shows at a parameter (`crate::conic_distance::Enclosed`),
-    /// answering `None` where that enclosure does not decide one off
-    /// zero; `None` for a carrier that is no conic or a surface of
-    /// another kind. What the answer is at each scalar:
+    /// **A spline chart's certified arm at `p` over `reach`, on this
+    /// scalar's value channel** ([`crate::NurbsLane::chart_arm`]): a
+    /// bound to decide against (`geom-core` README, DL5.2's bound row),
+    /// held at the value scalar, which carries no tangent.
     ///
-    /// - at `f64` and at `Interval`, the sign the enclosure of the
-    ///   distance shows at that parameter, read on the carrier and the
-    ///   surface lifted through their certified enclosures, so that a
-    ///   frame stored at `f64` is read as the enclosure of its polar
-    ///   factor ([`geom_core::RigidMotion::map_scalar`]);
-    /// - at `Sym<T>`, none: a sign read off the brackets of one valuation
-    ///   holds at that valuation only, and a decision at the symbolic
-    ///   scalar is one that holds at every valuation of the document's
-    ///   unknowns;
-    /// - at `Dual<T>`, none: a dual's frame crosses into an enclosure by
-    ///   no read ([`geom_core::RigidMotion::map_scalar`]), and a sign read
-    ///   on its value part alone would be a selection its tangent does
-    ///   not follow;
-    /// - at the probe, none: the probe's census counts the decisions the
-    ///   walk takes at its own scalar, and a sign decided in a lane it
-    ///   does not see would be taken outside that census.
+    /// # Errors
     ///
-    /// Where there is none, a root whose pose does not clear refuses over
-    /// its monotone piece, a wider window and a sound one.
-    fn enclosed_distance_sign(
-        carrier: &Curve3<Self>,
-        surface: &Surface<Self>,
-    ) -> Option<EnclosedSign<Self>>;
-}
-
-/// [`ScalarLanes::enclosed_distance_sign`]'s reader.
-pub type EnclosedSign<T> = Box<dyn Fn(T) -> Option<geom_core::Sign>>;
-
-/// The enclosed-sign reader at a scalar that crosses into `Interval`
-/// through its certified enclosure.
-fn enclosed_sign<T: CertifiedBounds>(
-    carrier: &Curve3<T>,
-    surface: &Surface<T>,
-) -> Option<EnclosedSign<T>> {
-    use geom_core::lift::{Certified, Lift};
-    let enclosed = crate::conic_distance::Enclosed::new(carrier, surface)?;
-    Some(Box::new(move |theta: T| enclosed.sign(Certified.of(theta))))
+    /// [`crate::ChartArmRefusal`], the lane's own.
+    fn chart_arm(
+        chart: &geom::NurbsSurface<Self::Value>,
+        p: geom_core::Point3<Self::Value>,
+        reach: Self::Value,
+    ) -> Result<Self::Value, crate::ChartArmRefusal>;
 }
 
 /// **Which reading of the within-band reader** ([`read`]) a
@@ -474,6 +465,9 @@ pub enum Reader {
 /// # Errors
 ///
 /// [`BandRefusal`].
+// bounds: within-band — PR 8924 (2026-12-11), under PR 7898 (2026-11-30), the within-band reader:
+// the edge certificate's entry to the same reader at the face locus, whose two bounds are the
+// reader's own
 pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -493,11 +487,12 @@ impl Reader {
     }
 }
 
-/// The scalars whose method is the reader; `enclosed` names the
-/// enclosed-sign reader at each.
+/// The scalars whose method is the reader.
 macro_rules! the_reader {
-    ($enclosed:expr; $($scalar:ty),*) => {$(
+    ($($scalar:ty, $rounded:expr => $embed:expr),*) => {$(
         impl ScalarLanes for $scalar {
+            const ROUNDED: bool = $rounded;
+
             fn within_band(
                 reader: Reader,
                 carrier: &Curve3<Self>,
@@ -508,32 +503,37 @@ macro_rules! the_reader {
                 read(carrier, params, surface, reader.locus(), band)
             }
 
-            fn enclosed_distance_sign(
-                carrier: &Curve3<Self>,
-                surface: &Surface<Self>,
-            ) -> Option<EnclosedSign<Self>> {
-                $enclosed(carrier, surface)
+            fn chart_arm(
+                chart: &geom::NurbsSurface<Self>,
+                p: geom_core::Point3<Self>,
+                reach: Self,
+            ) -> Result<Self, crate::ChartArmRefusal> {
+                crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach).map($embed)
             }
         }
     )*};
 }
 
-/// No enclosed-sign reader ([`ScalarLanes::enclosed_distance_sign`]).
-fn no_enclosed_sign<T>(_: &Curve3<T>, _: &Surface<T>) -> Option<EnclosedSign<T>>
-where
-    T: Real,
-{
-    None
-}
-
-the_reader!(enclosed_sign; f64, geom_core::Interval);
+the_reader!(f64, true => |arm| arm);
+the_reader!(geom_core::Interval, false =>
+    // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm:
+    //   the arm, an f64 bound, entered as the scalar the sector charges compute in
+    <geom_core::Interval as Real>::from_computed);
 #[cfg(feature = "probe")]
-the_reader!(no_enclosed_sign; geom_core::Probe);
+the_reader!(geom_core::Probe, true =>
+    // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm:
+    //   the arm, an f64 bound, entered as the scalar the sector charges compute in
+    <geom_core::Probe as Real>::from_computed);
 
-impl<T: Real> ScalarLanes for geom_core::Sym<T>
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
+// certifying scalars with both bracket doors; necessity in geom-core real.rs
+impl<T: ScalarLanes> ScalarLanes for geom_core::Sym<T>
 where
-    geom_core::Sym<T>: Decide<Value = geom_core::Sym<T>> + Bounds + CertifiedEnclosure,
+    geom_core::Sym<T>:
+        Decide<Value = geom_core::Sym<T>> + Bounds + CertifiedEnclosure + geom_core::Certifies,
 {
+    const ROUNDED: bool = T::ROUNDED;
+
     fn within_band(
         reader: Reader,
         carrier: &Curve3<Self>,
@@ -544,18 +544,28 @@ where
         read(carrier, params, surface, reader.locus(), band)
     }
 
-    fn enclosed_distance_sign(
-        carrier: &Curve3<Self>,
-        surface: &Surface<Self>,
-    ) -> Option<EnclosedSign<Self>> {
-        no_enclosed_sign(carrier, surface)
+    fn chart_arm(
+        chart: &geom::NurbsSurface<Self>,
+        p: geom_core::Point3<Self>,
+        reach: Self,
+    ) -> Result<Self, crate::ChartArmRefusal> {
+        crate::NurbsLane::<Self>::certified()
+            .chart_arm(chart, p, reach)
+            // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm:
+            //   the arm, an f64 bound, entered as Sym's opaque unknown for the sector charges
+            .map(<Self as Real>::from_computed)
     }
 }
 
 /// A dual's method is its base scalar's, on its value part.
 macro_rules! the_base {
     ($($base:ty),*) => {$(
-        impl ScalarLanes for geom_core::Dual<$base> {
+        impl<D: geom_core::Tangent<$base>> ScalarLanes for geom_core::Dual<$base, D>
+        where
+            Self: Decide<Value = $base>,
+        {
+            const ROUNDED: bool = <$base as ScalarLanes>::ROUNDED;
+
             fn within_band(
                 reader: Reader,
                 carrier: &Curve3<$base>,
@@ -566,11 +576,12 @@ macro_rules! the_base {
                 <$base as ScalarLanes>::within_band(reader, carrier, params, surface, band)
             }
 
-            fn enclosed_distance_sign(
-                carrier: &Curve3<Self>,
-                surface: &Surface<Self>,
-            ) -> Option<EnclosedSign<Self>> {
-                no_enclosed_sign(carrier, surface)
+            fn chart_arm(
+                chart: &geom::NurbsSurface<$base>,
+                p: geom_core::Point3<$base>,
+                reach: $base,
+            ) -> Result<$base, crate::ChartArmRefusal> {
+                <$base as ScalarLanes>::chart_arm(chart, p, reach)
             }
         }
     )*};

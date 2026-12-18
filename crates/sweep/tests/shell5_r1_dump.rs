@@ -77,7 +77,7 @@ fn dump(label: &str, out: &Result<topo::Shelled<f64>, topo::ShellError<f64>>) {
                 println!(
                     "[dump] {label}: face {k:?} shell={:?} sense={} rings={} surface={:?}",
                     f.shell,
-                    f.sense,
+                    f.sense.same_sense(),
                     f.rings.len(),
                     b.face_surface(k)
                 );
