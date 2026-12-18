@@ -3084,7 +3084,19 @@ fn review_cone_pair(psi: f64, beta: f64, k: usize) -> (Surface<f64>, Surface<f64
     )
 }
 
+/// A needle cone of half-angle `alpha` about `z` and the rod along `x`
+/// about `(0, 0, 0.5)` grazing both its sides: two crossings
+/// `2·0.5·cos α·sin α` apart.
+fn review_needle(alpha: f64) -> (Surface<f64>, Surface<f64>) {
+    (
+        cone_about(Point3::origin(), Vec3::unit_z(), alpha),
+        cylinder(p(0.0, 0.0, 0.5), Vec3::unit_x(), 0.5 * alpha.sin()),
+    )
+}
+
 review_generic! {
+    review_generic_p7_cone_first, review_generic_p7_rod_first: review_needle(0.005), 2;
+    review_generic_p8_cone_first, review_generic_p8_rod_first: review_needle(0.02), 2;
     review_generic_p1_cone_first, review_generic_p1_rod_first: review_rod_pose(0.6, 0.6, 0.3, 0.4, 0), 1;
     review_generic_p2_cone_first, review_generic_p2_rod_first: review_rod_pose(1.0, 0.8, -0.4, 0.3, 1), 1;
     review_generic_p3_cone_first, review_generic_p3_rod_first: review_rod_pose(0.45, 0.4, 0.8, 0.25, 2), 1;

@@ -130,3 +130,86 @@ fn a_rod_crossing_a_cones_side_refuses_at_the_chord_join_in_every_order() {
     ];
     assert_eq!(got.iter().collect::<Vec<_>>(), pinned, "each run's outcome");
 }
+
+// -------------------------------------------------------------------
+// Review probe (not for merge): other crossing poses through the join
+// -------------------------------------------------------------------
+
+/// A rod of radius `r` and length `2`, laid along `z` about `centre`,
+/// then moved by `after`.
+fn review_rod(r: f64, centre: Point3<f64>, after: Affine3<f64>, tol: Tol) -> AtRestBody<f64> {
+    let rect = ProfileLoop::polygon([
+        Point2::new(0.0, -1.0),
+        Point2::new(r, -1.0),
+        Point2::new(r, 1.0),
+        Point2::new(0.0, 1.0),
+    ]);
+    let body = revolve(&validated(vec![rect]), axis_y(), Revolution::Full, tol)
+        .unwrap()
+        .body;
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), 1.2);
+    let lay = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), FRAC_PI_2);
+    let to = Affine3::translation(centre - Point3::origin());
+    finished(
+        "the rod",
+        topo::transform_rigid(
+            &body,
+            &geom_core::test_support::rigid(&(after * to * lay * turn), tol),
+        )
+        .unwrap(),
+        tol,
+    )
+}
+
+fn review_outcomes(k: &AtRestBody<f64>, r: &AtRestBody<f64>, tol: Tol) -> Vec<String> {
+    let mut got = Vec::new();
+    for (name, a, b) in [("cone first", k, r), ("rod first", r, k)] {
+        for (op, run) in [
+            ("union", topo::union(a, b, tol)),
+            ("intersect", topo::intersect(a, b, tol)),
+            ("subtract", topo::subtract(a, b, tol)),
+        ] {
+            let out = match run {
+                Ok(res) => match res.body() {
+                    Some(b) => match topo::validate_geometric(&b.body, tol) {
+                        Ok(_) => "built, valid at tier 3".to_owned(),
+                        Err(e) => format!("BUILT INVALID: {e:?}"),
+                    },
+                    None => "built, no body".to_owned(),
+                },
+                Err(e) => format!("{e:?}"),
+            };
+            got.push(format!("{name}, {op}: {out}"));
+        }
+    }
+    got
+}
+
+/// Review probe: the rod grazing both sides of the cone, two crossings
+/// at `(±0.4, 1.2, 0)`. Always red: the panic carries the outcomes.
+#[test]
+fn review_measure_a_rod_grazing_both_sides() {
+    let tol = Tol::witness();
+    let r = 1.0 / 5.0_f64.sqrt();
+    let rod = review_rod(r, Point3::new(0.0, 1.0, 0.0), Affine3::identity(), tol);
+    let got = review_outcomes(&cone(tol), &rod, tol);
+    panic!("MEASURE {got:#?}");
+}
+
+/// Review probe: the pinned pose's rod turned `0.5` about the cone's
+/// normal at the tangency, its axis oblique to the generator. Always
+/// red: the panic carries the outcomes.
+#[test]
+fn review_measure_an_oblique_rod_crossing_the_side() {
+    let tol = Tol::witness();
+    let at = Point3::new(0.5, 1.0, 0.0);
+    let out = Vec3::new(1.0, 0.5, 0.0).normalize();
+    let rod = review_rod(
+        0.2,
+        at - out * 0.2,
+        Affine3::rotation_about_axis(at, out, 0.5),
+        tol,
+    );
+    let got = review_outcomes(&cone(tol), &rod, tol);
+    panic!("MEASURE {got:#?}");
+}

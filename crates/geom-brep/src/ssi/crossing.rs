@@ -722,7 +722,36 @@ mod tests {
                             }
                             _ => false,
                         };
-                        if bad && wrong.len() < 12 {
+                        if bad && wrong.len() < 16 {
+                            // What the operator held, and the partner's value over it.
+                            let (qa, qb) = (Quadric::of(a).unwrap(), Quadric::of(b).unwrap());
+                            let c = cube(centre, half);
+                            let p = [c.x, c.y, c.z];
+                            let (sys, partner_s, lambda) = match multiplier(&qa, &qb, &p) {
+                                Some(l) => (System { f: qa, g: qb }, b, l),
+                                None => (
+                                    System { f: qb, g: qa },
+                                    a,
+                                    multiplier(&qb, &qa, &p).unwrap(),
+                                ),
+                            };
+                            if let Isolated::Alone(z) = isolate(&sys, [p[0], p[1], p[2], lambda]) {
+                                let held = Box3 {
+                                    x: z[0],
+                                    y: z[1],
+                                    z: z[2],
+                                };
+                                let v = super::implicit_enclosure(partner_s, held);
+                                wrong.push(format!(
+                                    "  held widths {:e} {:e} {:e} lambda {:e}; partner value [{:e}, {:e}]",
+                                    z[0].hi() - z[0].lo(),
+                                    z[1].hi() - z[1].lo(),
+                                    z[2].hi() - z[2].lo(),
+                                    z[3].hi() - z[3].lo(),
+                                    v.lo(),
+                                    v.hi()
+                                ));
+                            }
                             wrong.push(format!(
                                 "pose {i} kind {kind} half {half:e} order {order}: {read:?} \
                                  (alpha {alpha:.3} rho {rho:.3} theta {theta:.3} r {r:.3})"
