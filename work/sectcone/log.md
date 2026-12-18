@@ -160,6 +160,7 @@ Adaptations, logged once: lanes build and verify on hosted CI (the hand-back's p
 
 Coupling: the lantern weld (cone × torus at the interior-loop guard) and the ℝ³ node exit (`cone_torus`'s noded sections) may meet in `pair_section/cone_torus.rs`; U2 and the node exit's join half both read `join.rs`. Each lane is told of the others. (SECTCONE orchestrator)
 
+- 2026-12-17 — (GREEN, lane A, PR 9523) Filed here at P1: `the-cone-pair-rows-cut-end-bound-is-the-band-or-the-branchs-pad` (red at 1e-6 since PR 7457 added the row). The row is pinned red at ε 1e-6 alone; the pin comes off with the answer.
 ## 2026-12-17 — PR 9526 (judge-7354-moves): review, fix pass, merge
 Single FULL review (Fable 5.2) on `ba0f63707`: APPROVE-WITH-FIXES, 1 MAJOR, 3 MINOR, 5 NOTE. Adjudication (unblinded, orchestrator): every finding TAKEN except two NOTED (the unreachable `chord_arm_refused` arm, recorded in the row; the pre-merge evidence runs, re-taken).
 - MAJOR, DEMONSTRATED from the author's dumps: "each enclosure inside the one it had" was false for two `param_start` enclosures at the −2π/3 junction (an ulp wider). Restated; the judgement "right" stands.
@@ -191,3 +192,19 @@ Dual tier, letter H; draw byte 255 → arm FF (record on `analysis/second-review
 - **Design text:** the ℝ³ node end's claim extends C2 in `crates/geom-brep/README.md`. Decided (orchestrator): an elaboration under C2's principle, not a change to it. C2's sentence is unchanged; the ℝ³ case has its own paragraph, principle first, its constants marked as the current means. Ev may review it retroactively.
 - Residue: the crossing tangency and the join's half are their own P1 items (`the-r3-march-ends-no-branch-at-a-crossing-tangency`, `the-join-reads-no-cone-apex-node-that-the-carry-marches`); the narrow oblique cone against a wall at ε 1e-6 exhausts its grades (P3, filed). SPLITDOOR's apex germ row is re-parked on the join's item.
 Seam: `ssi/*` is SSIARITH and SSIEDGE ground; note on SSIEDGE's log. (SECTCONE orchestrator)
+
+## 2026-12-17 — PR 9559 (crossing tangency): the ℝ³ march ends a cone pair's arcs at a crossing
+Lane `sectcone/crossing-tangency`, row `the-r3-march-ends-no-branch-at-a-crossing-tangency` (closed by this PR).
+- **Claim.** A crossing's cube is claimed by a Krawczyk proof on the pair's tangency system in the point and the multiplier (`ssi/crossing.rs`). The march's cube is centred on the proved zero (`crossing_cube`, refusing `SsiError::NodeUnisolated`), and limb 3's `cube_ends` takes the crossing.
+- **Carry.** `NoCarrier::ConeNode` is retired. Five poses carry in both orders.
+- **Mutants.** Six named mutants were run; each turns a row red (PR body).
+- **Filed.** `the-join-mints-no-node-at-a-cone-faces-crossing-tangency` (P1): the boolean now refuses at the chord join, an abort-class `SectionInvariant` where it was a limit at the carry, pinned by sweep `a_rod_crossing_a_cones_side_at_a_tangency.rs`; its fix home is `mint_nodes`, the join-apex-node lane's file. Also `a-cone-sphere-tangency-beside-a-crossing-refuses-at-the-pose`, `a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band` (the narrow cone at 1e-6) and `the-debug-coverage-runs-out-of-cells-beside-a-crossing-near-the-generator-at-1e-12` (the 60° rod at 1e-12), each P3.
+Seam: `ssi/*` is SSIARITH and SSIEDGE ground; note on SSIEDGE's log. (SECTCONE crossing-tangency lane)
+
+## 2026-12-18 — PR 9559 (crossing tangency): dual review, fix pass, merge
+Dual tier, letter H; draw byte 244 → arm FO (record on `analysis/second-reviewer/sectcone-crossing-tangency`). The row is `docs/second-reviewer-log/rows/PR-9559.md`, this PR's last commit.
+- The pair on `babc3841b0`: APPROVE-WITH-FIXES and NOT-MERGEABLE-AS-IS. No wrong answer and no unsound certificate. Both found the join's refusal moving from a limit to an abort; one found a generic rigid motion of the graze desyncing at the default ε (the march's cube and the certificate's cube were two reaches of one node), the other `OffPartner` read for tangencies on the partner.
+- Fix pass (Opus 5.5) on the adjudicated union, all TAKEN but caching `tangency_in` (NOTED) and the 4-D Krawczyk staying its own operator (its doc says why): the march refuses `SeedInNode` for a seed the certificate's widest cube would hold; off-partner is read on the least magnitude; `mint_nodes` refuses `NodeUnbuilt { ConeCrossing }` (a limit) before the chord join; `NodeTouches` split from `NodeUnisolated`; coverage cells 128 → 1024 a box; rows for every mechanism the reviews found unpinned; moved poses pinned per ε.
+- **Decided (orchestrator):** the motion rows run only their first motion at ε 1e-12 (run whole they took 2778, 2257 and 938 s); the other bands run every motion. The apex's seed guard stays at the march's cube (filed P3, `an-apex-nodes-seeds-are-guarded-at-the-marchs-cube-only`).
+- `gate ok` on `cc354d3924` (50234031049): red only on the filed main-red `offer_rows::every_withdrawn_tolerance_stays_withdrawn`.
+Seam: `ssi/*` is SSIARITH and SSIEDGE ground; the seam note is on SSIEDGE's log. `topo` `boolean/node.rs` gains one block in `mint_nodes` (shared ground; PR 9560 edits the apex readers in the same file). (SECTCONE orchestrator)

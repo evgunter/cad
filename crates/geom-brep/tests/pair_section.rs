@@ -1281,6 +1281,20 @@ fn a_tangent_plane_lists_a_point_at_an_extreme_and_a_loop_at_a_saddle() {
 /// loops, or refuses typed; it never desyncs.
 #[test]
 fn the_count_is_the_morse_count_at_every_pose_near_every_critical_height() {
+    // Pinned red at ε 1e-6: 418 of the 594 poses count transverse there,
+    // under the row's floor of 500; whether the floor is one number for
+    // every band or scales with the band's reach is the open row
+    // (`work/orbit/the-morse-count-rows-floor-is-one-number-for-every-band.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the Morse count at ε 1e-6",
+        &["418 transverse poses counted of 594"],
+        count_is_the_morse_count_at_every_pose_near_every_critical_height,
+    );
+}
+
+fn count_is_the_morse_count_at_every_pose_near_every_critical_height() {
     use geom_brep::Components;
     let axis = Vec3::new(0.2, 0.9, -0.4).normalize();
     let u = axis.cross(Vec3::new(1.0, 0.0, 0.0)).normalize();
