@@ -3404,8 +3404,11 @@ impl SlitFaceGap {
     }
 }
 
-/// **Why a node of an equal cylinder pair, or a cone face's crossing
-/// tangency, is not built** ([`BooleanError::NodeUnbuilt`]).
+/// **Why a node of a pair's section is not built**
+/// ([`BooleanError::NodeUnbuilt`]): an equal cylinder pair's, or a cone
+/// face's crossing tangency, for every reason but
+/// [`Self::SeamRaysUnparted`], which any node with an arc leaving and
+/// returning to it can reach.
 ///
 /// **NOT carried to the façade's curated list, and that is a decision
 /// rather than an omission** (`scripts/payload-rung-sweep.py` names
@@ -3462,6 +3465,12 @@ pub enum NodeWhy {
     /// An edge of the operand leaves the node along one of the section's
     /// two ellipses.
     EdgeAlongBranch(Operand),
+    /// A seam of the result closes at the node along an arc that leaves
+    /// it and comes back along two rays the band does not part, so which
+    /// way the seam runs is not read (`zip::one_vertex_sense`): a node
+    /// whose two lines all but coincide, as at a cone's apex on a curved
+    /// face near the tilt where the face's tangent plane leaves the cone.
+    SeamRaysUnparted,
     /// The node is a crossing tangency of a cone face with a cylinder,
     /// cone or sphere face, inside both: the node pass mints nodes on
     /// two cylinder walls only.
@@ -6423,6 +6432,15 @@ impl BooleanError {
                         "move or turn the parts so that no edge of either part runs along \
                          the other's wall from a crossing point",
                     ),
+                    NodeWhy::SeamRaysUnparted => {
+                        return write!(
+                            f,
+                            "two faces meet along a curve that crosses itself at a point where \
+                             its two branches all but touch, and the Boolean cannot yet tell \
+                             which way the seam closing there runs. Recourse: move or turn the \
+                             parts so that the branches cross at a clearer angle"
+                        );
+                    }
                     // Not an equal cylinder pair's node: its own sentence.
                     NodeWhy::ConeCrossing => {
                         return write!(

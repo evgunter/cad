@@ -684,6 +684,15 @@ pub struct NodeEnd {
     pub sense: RaySense,
 }
 
+impl NodeEnd {
+    /// The ray it leaves along, by its place in the node's turn
+    /// ([`SectionNode::ray_index`]).
+    #[must_use]
+    pub fn ray(self) -> usize {
+        SectionNode::<f64>::ray_index(self.line, self.sense)
+    }
+}
+
 /// One of a node's two tangent lines ([`SectionNode::lines`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeLine {
@@ -797,8 +806,9 @@ impl<T: Real> SectionNode<T> {
 
     /// **The ray nearest a direction**, by index in [`Self::RAYS`], from
     /// its dots with the four rays: the largest, the first of equals
-    /// (D9). The one home of the rule; what decides its lead is the
-    /// caller's.
+    /// (D9). The one home of that undecided rule, what decides its lead
+    /// the caller's; a direction the reader must hold to one ray exactly
+    /// is [`Self::ray_running`]'s.
     #[must_use]
     pub fn nearest_ray(dots: [f64; 4]) -> usize {
         (1..4).fold(0, |best, i| if dots[i] > dots[best] { i } else { best })
@@ -821,6 +831,55 @@ impl<T: Real> SectionNode<T> {
         }
     }
 }
+
+impl<T: Decide> SectionNode<T> {
+    /// **The ray a direction runs along, decided**, by index in
+    /// [`Self::RAYS`]: the one whose sine with `dir` is decided Zero at
+    /// `lever` (`section_node_ray`) and whose dot is decided Positive
+    /// (`section_node_ray_sense`): its line's other ray runs the other
+    /// way. `None` where no ray does. The one home of the decided rule,
+    /// read where a germ or a chord leaving a node must name the arc end
+    /// it leaves from (C5).
+    ///
+    /// # Errors
+    ///
+    /// [`SiteRefusal::Escalated`] where a reading is in band;
+    /// [`SiteRefusal::Desync`] where two rays run along `dir`.
+    pub fn ray_running(
+        &self,
+        dir: Vec3<T::Value>,
+        lever: geom_core::Lever<T::Value>,
+        band: Band,
+    ) -> Result<Option<usize>, SiteRefusal> {
+        use geom_core::k_stats::decide;
+        let mut along = None;
+        for (j, ray) in self.rays().into_iter().enumerate() {
+            let ray = ray.map(Real::without_tangent);
+            let sine = decide(
+                NODE_RAY,
+                Margin::levered(dir.cross(ray).norm(), lever),
+                band,
+            )
+            .map_err(SiteRefusal::Escalated)?;
+            if sine != Sign::Zero {
+                continue;
+            }
+            let sense = decide(NODE_RAY_SENSE, Margin::levered(dir.dot(ray), lever), band)
+                .map_err(SiteRefusal::Escalated)?;
+            if sense == Sign::Positive && along.replace(j).is_some() {
+                return Err(SiteRefusal::Desync(
+                    "a direction leaving a node runs along two of its rays",
+                ));
+            }
+        }
+        Ok(along)
+    }
+}
+
+/// [`SectionNode::ray_running`]'s sine.
+const NODE_RAY: &str = "section_node_ray";
+/// [`SectionNode::ray_running`]'s sense.
+const NODE_RAY_SENSE: &str = "section_node_ray_sense";
 
 /// **The sides of a surface's parameter rectangle a component reaches**,
 /// each named by the parameter it holds fixed and the end it holds it
@@ -4478,8 +4537,28 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
+        self.place_leaving(nodes, p, |_, _| Ok(None), band)
+    }
+
+    /// [`Self::place`], where a site at a node is read as the end `ray`
+    /// names there ([`Self::end_at`]): `ray` is asked of the node and its
+    /// index, and names the ray the reader leaves or arrives along.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::place`]'s, and `ray`'s.
+    pub fn place_leaving(
+        &self,
+        nodes: &[SectionNode<T>],
+        p: Point3<T>,
+        ray: impl FnOnce(usize, &SectionNode<T>) -> Result<Option<(NodeLine, RaySense)>, SiteRefusal>,
+        band: Band,
+    ) -> Result<ArcPlace<T>, SiteRefusal>
+    where
+        T: geom::StoresFoot,
+    {
         if let (Some(n), _) = at_node(nodes, p, band)? {
-            return self.end_at(n, None);
+            return self.end_at(n, ray(n, &nodes[n])?);
         }
         self.reads(p, band)?
             .map(ArcPlace::At)
@@ -6640,8 +6719,24 @@ mod end_at_rows {
 
     use super::{
         ArcPlace, CarriedComponent, ComponentEnds, ComponentShape, NodeEnd, NodeEnds, NodeLine,
-        RaySense, SiteRefusal, SpanEnd,
+        PairSide, RaySense, SectionNode, SiteRefusal, SpanEnd,
     };
+    use geom_core::{Band, Tol};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The node at the origin whose lines are `x` and `y`, its normal `z`:
+    /// its rays in their turn `+x`, `+y`, `−x`, `−y`.
+    fn node() -> SectionNode<f64> {
+        SectionNode {
+            point: Point3::new(0.0, 0.0, 0.0),
+            normal: Vec3::new(0.0, 0.0, 1.0),
+            lines: [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)],
+            above: PairSide::First,
+        }
+    }
 
     /// An arc over `[0, 1]` with both ends at node 0: it starts along
     /// `+lines[0]` and ends along `+lines[1]`.
@@ -6756,5 +6851,124 @@ mod end_at_rows {
                 "{ray:?}"
             );
         }
+    }
+
+    /// **A site at a node is read as the end the reader's ray names**
+    /// ([`CarriedComponent::place_leaving`]): the ray is asked of the node
+    /// the site stands at, by its index and itself, and `end_at` reads
+    /// the end it names; its refusal is the placing's; a site at no node
+    /// never asks it. Red against a `place_leaving` that hands `end_at`
+    /// no ray (the arc with both ends there then refuses), against one
+    /// that asks with another node, and against one that drops the
+    /// ray's refusal.
+    #[test]
+    fn a_site_at_a_node_is_placed_by_the_ray_its_reader_names() {
+        let c = loop_at_node();
+        let nodes = [node()];
+        let at = Point3::new(0.0, 0.0, 0.0);
+        let asked = |want: (NodeLine, RaySense)| {
+            move |n: usize, node: &SectionNode<f64>| {
+                assert_eq!(n, 0, "the ray is asked of the node the site stands at");
+                assert!(
+                    node.point.x == 0.0 && node.point.y == 0.0,
+                    "and of that node"
+                );
+                Ok(Some(want))
+            }
+        };
+        assert!(matches!(
+            c.place_leaving(
+                &nodes,
+                at,
+                asked((NodeLine::First, RaySense::Along)),
+                band()
+            ),
+            Ok(ArcPlace::AtEnd {
+                end: SpanEnd::Start,
+                ..
+            })
+        ));
+        assert!(matches!(
+            c.place_leaving(
+                &nodes,
+                at,
+                asked((NodeLine::Second, RaySense::Along)),
+                band()
+            ),
+            Ok(ArcPlace::AtEnd {
+                end: SpanEnd::End,
+                ..
+            })
+        ));
+        assert!(matches!(
+            c.place_leaving(
+                &nodes,
+                at,
+                |_, _| Err(SiteRefusal::Desync("the reader's own refusal")),
+                band()
+            ),
+            Err(SiteRefusal::Desync("the reader's own refusal"))
+        ));
+        // `place` names no ray: the arc with both ends at the node refuses.
+        assert!(matches!(
+            c.place(&nodes, at, band()),
+            Err(SiteRefusal::Desync(_))
+        ));
+        // A site off the node never asks.
+        let off = c.place_leaving(
+            &nodes,
+            Point3::new(0.5, 0.0, 0.0),
+            |_, _| panic!("a site at no node asks no ray"),
+            band(),
+        );
+        assert!(!matches!(off, Ok(ArcPlace::AtEnd { .. })), "{off:?}");
+    }
+
+    /// **The ray a direction runs along, decided**
+    /// ([`SectionNode::ray_running`]): the ray whose sine with it is
+    /// decided Zero and whose dot is Positive, `None` where none runs
+    /// along it; a sine in band escalates, and two rays along it are a
+    /// desync. Red against a reading that drops the sense (`−x` would name
+    /// `+x`'s ray), against the nearest ray in place of a decided one (the
+    /// bisector would name one), and against a sine read past its band.
+    #[test]
+    fn a_direction_names_the_ray_it_runs_along_decided() {
+        let n = node();
+        let lever = geom_core::test_support::fixture_lever(1.0);
+        let reads = |d: Vec3<f64>| n.ray_running(d, lever, band());
+        for (i, d) in [
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(-1.0, 0.0, 0.0),
+            Vec3::new(0.0, -1.0, 0.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(reads(d).unwrap(), Some(i), "ray {i}");
+        }
+        // The offsets are read off the run's band, so the row holds at
+        // every ε: far inside its zero, and between its zero and its
+        // escalation.
+        let (zero, escalate) = (
+            band().zero_width().at::<f64>(),
+            band().escalate_width().at::<f64>(),
+        );
+        // Off a ray by far less than the band at the lever: that ray.
+        assert_eq!(reads(Vec3::new(1.0, 1e-3 * zero, 0.0)).unwrap(), Some(0));
+        // Between the rays: none.
+        assert_eq!(reads(Vec3::new(1.0, 1.0, 0.0).normalize()).unwrap(), None);
+        // Off a ray by a sine in the band's sliver: escalated.
+        assert!(matches!(
+            reads(Vec3::new(1.0, (zero * escalate).sqrt(), 0.0)),
+            Err(SiteRefusal::Escalated(_))
+        ));
+        // Two lines one: two rays along `+x`.
+        let mut one = node();
+        one.lines[1] = one.lines[0];
+        assert!(matches!(
+            one.ray_running(Vec3::new(1.0, 0.0, 0.0), lever, band()),
+            Err(SiteRefusal::Desync(_))
+        ));
     }
 }

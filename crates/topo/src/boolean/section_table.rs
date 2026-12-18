@@ -21,6 +21,11 @@
 //!   once per germ ([`SectionTable::germ_foot`]), keyed by the germ's
 //!   operand, its half-edge and the pair it was read on.
 //!
+//! A pair the value reads elsewhere in its pose (a closed form, or
+//! none) is held among neither its sections nor its refusals, and only
+//! its key is kept ([`SectionTable::read_elsewhere`]), so a reader can
+//! tell it from a pair no door read.
+//!
 //! A pair the value classifies without a march is classified when the
 //! table is built; a spline wall against an implicit partner is held
 //! unread and classified on its first read ([`SectionReader::hold`]). A
@@ -37,7 +42,7 @@
 //! sweep-only door's.
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use geom_brep::{
     CarriedComponent, CarriedSection, CarryError, ExtentBall, PairSection, SectionError, SiteFoot,
@@ -171,6 +176,10 @@ pub(crate) struct SectionTable<T: crate::props::AtRestPolicy> {
     /// Whether a glue door read the table ([`Self::reader`]), not a
     /// sweep-only door's empty one (`Default`).
     at_a_door: bool,
+    /// The pairs the reader asked whose section the value reads
+    /// elsewhere ([`geom_brep::SectionRead::Elsewhere`]): held nowhere
+    /// above, and no desync ([`Self::read_elsewhere`]).
+    elsewhere: BTreeSet<PairKey>,
 }
 
 /// **The table's one reader**: it reads pairs into a table at the band
@@ -190,6 +199,7 @@ impl<T: crate::props::AtRestPolicy> Default for SectionTable<T> {
             region: None,
             feet: RefCell::new(BTreeMap::new()),
             at_a_door: false,
+            elsewhere: BTreeSet::new(),
         }
     }
 }
@@ -218,7 +228,10 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
             Entry::Occupied(held) => Some(held.into_mut().read(lane)),
             Entry::Vacant(slot) => {
                 let read = match geom_brep::pair_section(sa, sb, region, lane, band) {
-                    Ok(geom_brep::SectionRead::Elsewhere(_)) => return None,
+                    Ok(geom_brep::SectionRead::Elsewhere(_)) => {
+                        self.table.elsewhere.insert(key);
+                        return None;
+                    }
                     Ok(geom_brep::SectionRead::Built(section)) => Ok(section),
                     Err(e) => Err(e),
                 };
@@ -301,6 +314,14 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// the routes that read their surfaces.
     pub(crate) fn unheld_is_desync(&self) -> bool {
         self.at_a_door
+    }
+
+    /// **Whether the reader asked A's face `fa` against B's `fb` and the
+    /// value reads their section elsewhere** ([`geom_brep::ClosedDoor`]):
+    /// a pair the table holds no section of and no desync, which a reader
+    /// needing the value's section refuses typed.
+    pub(super) fn read_elsewhere(&self, a: (&Body<T>, FaceKey), b: (&Body<T>, FaceKey)) -> bool {
+        self.elsewhere.contains(&Self::key(a, b))
     }
 
     /// The section held for A's face `fa` against B's `fb`, by their
