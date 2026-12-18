@@ -3180,7 +3180,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
         }
         // A plane × cone open conic carries no component
         // ([`open_conic_pose`]).
-        (None, None) if held_open_conic(sections, (body_a, face_a), (body_b, face_b)) => {
+        (None, None) if false && held_open_conic(sections, (body_a, face_a), (body_b, face_b)) => {
             return Ok(SectionPick::Only);
         }
         (None, None) => {}
