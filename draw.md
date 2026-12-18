@@ -13,3 +13,4 @@ The unit building the agreed state (`oneround/corner-readings-wip` @ `069093baf`
   - **A:** the seam row is stored three ulps past the period. The mint must hold one value per line at rest, so a seam row lies exactly on the domain's end. Also, the walk must never cut strictly inside a one-value enclosure. A rejects widening a line to its joints' hull.
   - **B:** the extent's end at a corner is the joint's one enclosure, `[…586, …588]`, which holds the window's start when moved a turn back. PR 9588's body must say that this end concedes the joint concession's bound along a line.
 - Round 5 follows, each designer shown the other's round-4 report whole.
+- Round 5 dispatched at 21:48Z by message to both sessions; briefs `briefs/corner-r5-to-{A,B}.md` @ `9af179c85f0`, each with the other's round-4 report whole. Asked: whether the two fixes are rivals or both needed; the walk inside one enclosure; the window; what refuses; and PR 9588's body.
