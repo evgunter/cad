@@ -12760,6 +12760,174 @@ mod lens_pencil_rows {
         (done, place.transform_point(Point3::new(1.0, 0.0, 0.0)))
     }
 
+    /// A chart cell, `u × v`.
+    type Uv = ((f64, f64), (f64, f64));
+
+    /// `read` asked of [`node_lens`] at radius 1 and right angles over
+    /// the wall's cell `wall` and the lune's `lune` (absolute chart
+    /// rectangles), each with its own [`Local`], the lune's boundary
+    /// passed through `doctor` first.
+    fn lens_cells<R>(
+        wall: Uv,
+        lune: Uv,
+        doctor: impl FnOnce(&mut injective::Boundary),
+        read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near, &Shared, (&FacePoses, &FacePoses)) -> R,
+    ) -> R {
+        let done = node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
+        let of = done.geometric();
+        let faces = of.body().faces().map(|(k, _)| k).collect();
+        let mut windows = Side::windows_of(&of, faces, Which::First).unwrap();
+        // The wall about `z` holds `(1, 0, ½)` at its chart's `(0, ½)`;
+        // the lune about `y` is the other cylinder.
+        let height = |w: &super::Window<'_, f64>| {
+            let p = w.surface.point_eval(0.0, 0.5);
+            geom::mid_param(p.z.lo(), p.z.hi())
+        };
+        let cylinders: Vec<usize> = (0..windows.of.len())
+            .filter(|&i| matches!(windows.of[i].surface, Surface::Cylinder { .. }))
+            .collect();
+        let (Some(&i), Some(&j)) = (
+            cylinders
+                .iter()
+                .find(|&&i| (height(&windows.of[i]) - 0.5).abs() < 1e-9),
+            cylinders
+                .iter()
+                .find(|&&i| (height(&windows.of[i]) - 0.5).abs() >= 1e-9),
+        ) else {
+            panic!("the lens holds a wall and a lune");
+        };
+        doctor(&mut windows.of[j].boundary);
+        let (wa, wb) = (&windows.of[i], &windows.of[j]);
+        let (ca, cb) = (Cell::on(wa, wall.0, wall.1), Cell::on(wb, lune.0, lune.1));
+        let la = Local::of(&wa.boundary, ball_of(&wa.surface, ca), band());
+        let lb = Local::of(&wb.boundary, ball_of(&wb.surface, cb), band());
+        let shared = Shared::of(&wa.boundary, &wb.boundary, false);
+        let near = Near::of(&shared, &la, &lb);
+        read(
+            &piece_of(wa, ca, &la),
+            &piece_of(wb, cb, &lb),
+            &near,
+            &shared,
+            (&wa.poses, &wb.poses),
+        )
+    }
+
+    /// The wall's cell beside the arc `y = z`, `3e-4` along it from the
+    /// node and `3e-5` off it, `3e-6` wide, and the lune's cell beside it.
+    const WALL_BESIDE: Uv = ((3e-4, 3.03e-4), (3.3e-4, 3.33e-4));
+    const LUNE_BESIDE: Uv = (
+        (
+            core::f64::consts::FRAC_PI_2 - 3.3e-4,
+            core::f64::consts::FRAC_PI_2 - 3.27e-4,
+        ),
+        (3e-4, 3.03e-4),
+    );
+
+    /// The routed pair asked both ways: on its own cells near every
+    /// shared edge, as the walk asks it after the strip, and on the strip.
+    fn routed_and_strip(
+        x: &Piece<'_>,
+        y: &Piece<'_>,
+        near: &Near,
+        shared: &Shared,
+        poses: (&FacePoses, &FacePoses),
+    ) -> (bool, Outcome, Option<Outcome>) {
+        (
+            near.is_empty(),
+            injective::certify_pair_in(x, y, &shared.as_near(), band(), poses),
+            injective::strip(x, y, shared, band(), poses),
+        )
+    }
+
+    /// **A routed lens pair parting within the band beside the arc it
+    /// shares certifies on the strip**: [`node_lens`]'s wall and lune at
+    /// right angles, over cells `3e-4` along the arc `y = z` from the
+    /// node and `3e-5` off it, which hold neither arc nor the node. The
+    /// walls open at a sine of about `3e-4` there, so the faces are about
+    /// `9e-9` apart, inside the band: on their own cells, presented with
+    /// no zero and read by value, the pair splits. Presented toward the
+    /// arc, each grows to the part of it beside its cell and the pair
+    /// certifies by the arc's rate. This is the witness shape of the seam
+    /// test's refusals (`bisector_nodes`, the wall `6v3` against `7v3`).
+    /// Red if the strip skips a curved shared edge, or presents a piece
+    /// toward it without reading it as a wall.
+    #[test]
+    fn a_routed_lens_pair_parting_in_the_band_beside_its_arc_certifies_on_the_strip() {
+        let (routed_pair, alone, strip) =
+            lens_cells(WALL_BESIDE, LUNE_BESIDE, |_| {}, routed_and_strip);
+        assert!(routed_pair, "the cells hold no shared feature in common");
+        assert!(
+            matches!(alone, Outcome::Split { .. }),
+            "on its own cells the pair is read by value in the band: {alone:?}"
+        );
+        assert!(
+            matches!(strip, Some(Outcome::Certified { .. })),
+            "on the strip it certifies: {strip:?}"
+        );
+    }
+
+    /// The lune carried across `y = −z`: its arc there is no wall of it
+    /// (no carrier) and shared with nothing (a fresh key), so the two
+    /// faces share the arc `y = z` alone.
+    fn carried_across(b: &mut injective::Boundary) {
+        let below: Vec<usize> = (0..b.edges.len())
+            .filter(|&k| {
+                b.edges[k].arc.as_ref().is_some_and(|(c, (t0, t1))| {
+                    let m = c.eval(geom_core::interval::Interval::from_bounds(
+                        geom::mid_param(t0.lo(), t1.hi()),
+                        geom::mid_param(t0.lo(), t1.hi()),
+                    ));
+                    m.y.hi() < 0.0
+                })
+            })
+            .collect();
+        let &[k] = below.as_slice() else {
+            panic!("the lune has one arc at y < 0: {below:?}");
+        };
+        b.edges[k].arc = None;
+        b.edges[k].key = crate::EdgeKey::default();
+    }
+
+    /// **A lune carried across the arc it no longer shares is never
+    /// certified on the strip**: [`carried_across`]'s lune, so the
+    /// faces cross where the lune passes through the wall's arc on
+    /// `y = −z`. Over cells straddling that arc `3e-4` from the node, the
+    /// pair is routed and presented toward `y = z`, and the lune's region
+    /// grown to it spans `y = −z`, where the wall's carrier changes sign
+    /// over it. Neither the strip nor the pair's own cells certify it.
+    /// The control: beside `y = z`, the same lune certifies on the strip
+    /// as [`a_routed_lens_pair_parting_in_the_band_beside_its_arc_certifies_on_the_strip`]'s
+    /// does. Red if the strip keeps a grown pair that is not certified,
+    /// or certifies a region it did not sign whole.
+    #[test]
+    fn a_lune_carried_across_the_arc_it_no_longer_shares_never_certifies_on_the_strip() {
+        let (_, _, beside) = lens_cells(WALL_BESIDE, LUNE_BESIDE, carried_across, routed_and_strip);
+        assert!(
+            matches!(beside, Some(Outcome::Certified { .. })),
+            "the control certifies beside y = z: {beside:?}"
+        );
+        let tau = core::f64::consts::TAU;
+        let h = 1.5e-6;
+        let wall = ((tau - 3e-4 - h, tau - 3e-4 + h), (3e-4 - h, 3e-4 + h));
+        let lune = (
+            (
+                core::f64::consts::FRAC_PI_2 - 3e-4 - h,
+                core::f64::consts::FRAC_PI_2 - 3e-4 + h,
+            ),
+            (-3e-4 - h, -3e-4 + h),
+        );
+        let (routed_pair, alone, strip) = lens_cells(wall, lune, carried_across, routed_and_strip);
+        assert!(routed_pair, "the cells hold no shared feature in common");
+        assert!(
+            strip.is_none(),
+            "across y = −z the strip is none: {strip:?}"
+        );
+        assert!(
+            !matches!(alone, Outcome::Certified { .. }),
+            "across y = −z the pair's own cells do not certify: {alone:?}"
+        );
+    }
+
     /// **A plane's side undecided over a wide cell splits the lens, and is
     /// never refused at once**: the lens at `θ = 0.5`, radius 1, re-posed
     /// by a generic rigid motion (`verbs_germarms2`'s re-pose), its wall

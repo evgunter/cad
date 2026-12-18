@@ -45882,6 +45882,123 @@ mod presentation_rows {
         );
     }
 
+    /// **A cylinder face over `u ∈ [−1, 1]` above the curve
+    /// `v = 0.2·sin u`** (edge 0, vertices 1 and 2), with the wall
+    /// `v = c + k·cos u` (edge 1, vertices 3 and 4, over `u ∈ [0, 0.6]`).
+    /// Each is a plane's section of [`cylinder`], an ellipse carried as
+    /// itself, so a ball reads its distance from either.
+    fn toward_face(c: f64, k: f64) -> Boundary {
+        let size = |a: f64| geom_core::Size::fixture(iv0(a));
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let n = 1.04_f64.sqrt();
+        let over =
+            |key: u64, ends: [u64; 2], h: Harmonic, carrier: Curve3<Interval>, t: (f64, f64)| Rim {
+                arc: Some((carrier, (iv0(t.0), iv0(t.1)))),
+                ..harmonic_rim(key, ends, h, t)
+            };
+        let curve = over(
+            10,
+            [1, 2],
+            harmonic([0.0, 0.0], 1.0, (0.0, 0.2, 0.0)),
+            Curve3::ellipse(
+                origin(),
+                v3(0.0, -0.2 / n, 1.0 / n),
+                size(1.0),
+                size(n),
+                v3(1.0, 0.0, 0.0),
+            )
+            .unwrap(),
+            (-1.0, 1.0),
+        );
+        let m = (1.0 + k * k).sqrt();
+        let wall = over(
+            11,
+            [3, 4],
+            harmonic([0.0, c], 1.0, (k, 0.0, 0.0)),
+            Curve3::ellipse(
+                Point3::new(iv0(0.0), iv0(0.0), iv0(c)),
+                v3(-k / m, 0.0, 1.0 / m),
+                size(m),
+                size(1.0),
+                v3(1.0 / m, 0.0, k / m),
+            )
+            .unwrap(),
+            (0.0, 0.6),
+        );
+        Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![curve, wall],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cyl(-1.0, 0.2 * (-1.0_f64).sin())),
+                (vertex(2), on_cyl(1.0, 0.2 * 1.0_f64.sin())),
+                (vertex(3), on_cyl(0.0, c + k)),
+                (vertex(4), on_cyl(0.6, c + k * 0.6_f64.cos())),
+            ]),
+            extent: Some([(-1.2, 1.2), (-0.5, 1.0)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+    }
+
+    /// [`toward_face`]'s cell `(0.25, 0.35) × (0.12, 0.15)`, which reaches
+    /// neither edge, presented toward edge 0.
+    fn presented_toward_curve(b: &Boundary) -> Read {
+        let s = cylinder();
+        let local = Local::default();
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: b,
+            u: (0.25, 0.35),
+            v: (0.12, 0.15),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+            toward: Some(0),
+        };
+        let got = present_chart(&piece, &[0], &[], band());
+        let curve = matches!(&got, Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Curve(..)));
+        let read = read(got);
+        assert!(
+            curve || !matches!(read, Read::Of(..)),
+            "presented toward the curve, a rectangle has it for its zero: {read:?}"
+        );
+        read
+    }
+
+    /// **A wall crossing the curve a piece is presented toward, inside
+    /// the region grown to it, is never presented**: [`toward_face`]'s
+    /// wall `v = cos 0.3 + 0.2·sin 0.3 − cos u` crosses the curve at
+    /// `u = 0.3`, inside the columns of a cell above the curve that
+    /// reaches neither, and lies under it in `R` short of the crossing.
+    /// Presented toward the curve, the cell grows to `R` over its columns
+    /// down to the curve, which holds the crossing, so the face's side of
+    /// the curve in `R` is not known and nothing is presented. The
+    /// control, the wall `v = 0.5 − 0.3·cos u` clear above `R`, is
+    /// presented by the curve over `R`. Red if `R`'s boundary is not read
+    /// afresh when `R` grew past the cell, whose own local boundary holds
+    /// neither edge.
+    #[test]
+    fn a_wall_crossing_the_curve_inside_the_region_grown_toward_it_is_never_presented() {
+        let clear = presented_toward_curve(&toward_face(0.5, -0.3));
+        assert!(
+            matches!(clear, Read::Of((u0, u1), (v0, v1))
+                if u0 <= 0.25 && 0.35 <= u1 && v0 < 0.06 && 0.15 <= v1),
+            "the control is presented over R, the cell grown down to the curve: {clear:?}"
+        );
+        let crossing = 0.3_f64.cos() + 0.2 * 0.3_f64.sin();
+        let crossed = presented_toward_curve(&toward_face(crossing, -1.0));
+        assert!(
+            !matches!(crossed, Read::Of(..) | Read::Pair(..) | Read::Vacuous),
+            "a wall crossing the curve in R leaves the cell unpresented: {crossed:?}"
+        );
+    }
+
     /// **The same, on a plane, is one run**: the quarter disc's line
     /// runs from `(1, 0)` toward `(0.98, −1)`, inside the continued
     /// circle at first, and crosses back out at `y ≈ −0.04`, inside the
