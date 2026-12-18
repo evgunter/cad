@@ -45,3 +45,39 @@ decided as a margin (`crates/topo/README.md`, tier 3′, as `[ev]` PR 9384
 states it). The injective second-order arm (`injective::extent_of`) moves
 to the same reading on its own row, if one is filed. Neither moves in
 PR 9314.
+
+## 2026-12-18 — levered at the shared run (`heldrecords/tangent-lump-shared-run`)
+
+The glued-pair index reads each glued tangency's shared run off the
+locus the door kept, at rest, over the span both faces' extents share
+along it (`boolean::tangent_extent`, through `touch_reach_of`, the reader
+the glue door and the at-rest table call), and hands it to the sector
+readings as `sectors::SecondArm` (`GluedPairs::shared_run`,
+`GluedPairs::touch`). `sectors::tangent_relative_side` levers its second
+order there by the three-arm rule: a definite run at both ends of its
+enclosure, answering only where the two agree; a Zero run reads no
+second order and the bound holds its first-order tie (`On`); a run in
+the sliver band escalates `Coincidence(TangentSide)`; a run that does
+not read or straddles, and a pair with no kept locus, refuse
+`TangencyUnsupported`, as the glue door refuses a run it cannot read.
+
+The readers it reaches: the tangent lump at its three callers (`recl.rs`
+edge–edge flank and edge–sector flanker, `vtxfac.rs` flat sector); the
+coincident-record descent (`recl.rs`, `recl_sectors`), the reader the
+rods row actually refused at; and the first-order bound reading against
+a face glued `Tangent`, where a bound tied at first order reads the
+touch's second order instead of its own curve's departure
+(`sectors::touch_side`, at `pair_search`, `flank_keys` and the line
+cone's membership). The pierce lane, and the descent of a bound the
+touch holds on first order, are filed as
+`the-pierce-lane-reads-a-glued-tangent-sectors-second-order-at-its-bounds-own-reach`.
+
+Witness: topo
+`boolean::tests::a_bound_past_the_other_face_reads_the_sliver_escalation_at_the_shared_run`,
+the near-equal bore at δ ten thousand bands, the wall running half a
+radian off the ruling and the bore's sheet ±s: at the shared run s the
+side reads the sliver escalation (`tangent_sector_order2`); at the
+wall's bound's own half-radian reach, the old arm, it reads a side. No
+whole-operation pose reaches the old reading with the run in band: the
+glue door's table levers its own second order at the same run and
+refuses first.

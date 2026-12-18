@@ -54,3 +54,28 @@ Lever the sector lump's second order at the faces' shared run
 (`the-tangent-lump-levers-its-second-order-at-a-bounds-own-reach`). Then
 pin the h = 3e-5 phases (0, 0) and (0, π/2) building as the others do,
 and measure.
+
+## 2026-12-18 — every phase builds (`heldrecords/tangent-lump-shared-run`)
+
+With the sector readings levered at the shared run
+(`the-tangent-lump-levers-its-second-order-at-a-bounds-own-reach`),
+the h = 3e-5 rods build at (0, 0), (0, π/2), (π/2, 0) and (π/2, π/2),
+as at h = 1, each two solids of volume π/4·(1 + h), confirmed at
+`Bar::Tier3Prime`. Face–face records: one at (π/2, π/2), at either
+height, and none where a rod's seam lies on the ruling.
+
+Two readers refused, one after the other once the first was levered.
+At (0, 0) and (0, π/2) the coincident-record descent (`recl.rs`,
+`recl_sectors`) read the short rod's top-corner bisector, 3e-5 long; the
+pair's run is a quarter turn of either wall. Then the line cone's
+membership read a divider's section (A's z = 3e-5 circle, 3e-5 of arc)
+against the opposite half-wall of B, whose run with A's is Zero: by the
+three-arm rule no second order is read there, and the bound holds its
+first-order reading. At (0, π/2) the edge–sector flank keys read the
+same section through `side_read`.
+
+Pinned: editor-core
+`union_fold_face_face_touch::two_rods_touching_along_a_ruling_build_at_every_seam_phase`,
+at every ε row. At 1e-6 the (0, 0) pose, which refused
+`ClassificationInvariant`, builds as well
+(`a-short-rod-touching-along-a-ruling-refuses-classification-invariant-at-1e-6`).
