@@ -1016,9 +1016,11 @@ pub(super) type LumpBounds<T> = ([(Vec3<T>, Lever<T>); 2], Result<SecondArm<T>, 
 /// material?
 ///
 /// The reading is [`tangent_relative_side`] along each of the
-/// sector's two `bounds`, levered at `second`, how far the two faces
-/// both run off the locus ([`SecondArm`]), whose refusal stands once the
-/// locus gates the descent. The relative curvature of every pair the
+/// sector's two `bounds`, levered by `second` ([`SecondArm`]): at how far
+/// the two faces both run off the locus where they run beside each other,
+/// and at each bound's own reach where they meet only on the locus or the
+/// door kept no locus. The arm's refusal stands once the locus gates the
+/// descent. The relative curvature of every pair the
 /// DEV-1 closed-form locus ([`geom_brep::tangent_locus`], the same rows
 /// the door's witness derivation runs) admits is transverse only,
 /// one-signed off the locus, so every bound off the locus reads the same
@@ -1311,8 +1313,9 @@ pub(super) fn junction_bound_side<T: Decide>(
 /// run off the locus ([`SecondArm`]), and answers only where both ends
 /// of that run read one side. Where the faces meet only on the locus no
 /// touch's second order is read: the direction's side is the other
-/// carrier's, at the bound's own `reach`, and in band it holds its
-/// first-order tie, `On`.
+/// carrier's, at the bound's own `reach`, and a reading in band holds
+/// its first-order tie, `On`. Where the door kept no locus, it is read
+/// at the bound's own `reach` and refuses in band.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tangent_relative_side<T: Decide>(
     sector_surface: &geom::Surface<T>,
@@ -1328,24 +1331,36 @@ pub(super) fn tangent_relative_side<T: Decide>(
     let d_hat = d.normalize();
     let graph_accel = |s| geom_brep::implicit_graph_acceleration(s, p, d_hat, n_ref);
     let accel = n_ref * (graph_accel(sector_surface) - graph_accel(other_surface));
-    let side = |arm| match geom_brep::parting_side(
-        accel,
-        geom_brep::ReferenceNormal::of_face_outward(other_outward),
-        arm,
-        band,
-    ) {
-        Ok(EntersMaterial::Enters) => Ok(SideCode::In),
-        Ok(EntersMaterial::Exits) => Ok(SideCode::Out),
-        Ok(EntersMaterial::Tangent) => Ok(SideCode::On),
-        Err(escalation) => Err(BooleanError::of_lever(
-            LeverArm::SectorCurving,
-            read,
-            escalation,
-        )),
+    let parting = |arm| {
+        geom_brep::parting_side(
+            accel,
+            geom_brep::ReferenceNormal::of_face_outward(other_outward),
+            arm,
+            band,
+        )
+        .map(|enters| match enters {
+            EntersMaterial::Enters => SideCode::In,
+            EntersMaterial::Exits => SideCode::Out,
+            EntersMaterial::Tangent => SideCode::On,
+        })
     };
+    let refused = |escalation| BooleanError::of_lever(LeverArm::SectorCurving, read, escalation);
+    let side = |arm| parting(arm).map_err(refused);
     let (near, far) = match second {
         SecondArm::Beside { near, far } => (near, far),
-        SecondArm::LocusOnly => return Ok(side(reach).unwrap_or(SideCode::On)),
+        // A reading in band holds the tie; an arm the gate refuses, or a
+        // margin that does not read, refuses.
+        SecondArm::LocusOnly => {
+            return match parting(reach) {
+                Err(escalation)
+                    if escalation.rung() == geom_brep::LeverRung::Reading
+                        && !escalation.diag().margin.is_invalid() =>
+                {
+                    Ok(SideCode::On)
+                }
+                read => read.map_err(refused),
+            };
+        }
         SecondArm::Unkept => return side(reach),
     };
     let at_near = side(near)?;
@@ -1361,9 +1376,12 @@ pub(super) fn tangent_relative_side<T: Decide>(
 /// **The arm a declared-`Tangent` sector pair's second order is levered
 /// at** (`crates/topo/README.md`, tier 3′): how far the two faces both
 /// run off the locus the glue door kept ([`geom_brep::shared_run()`],
-/// read at rest, [`super::GluedPairs::shared_run`]). Not a bound's own
-/// reach: a bound that runs past the other face would read a sagitta
-/// definite that the region both faces hold leaves in band.
+/// read at rest, [`super::GluedPairs::shared_run`]). Where the faces run
+/// beside each other it is that run, not a bound's own reach: a bound
+/// that runs past the other face would read a sagitta definite that the
+/// region both faces hold leaves in band. Where they meet only on the
+/// locus, and where the door kept none, a bound is read at its own reach
+/// ([`tangent_relative_side`]).
 #[derive(Clone, Copy, Debug)]
 pub(super) enum SecondArm<T: geom_core::Real> {
     /// The faces run beside each other at least `near` and at most `far`
@@ -3345,15 +3363,10 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
         Which::Start => (s.start, s.start_reach),
         Which::End => (s.end, s.end_reach),
     };
-    let in_band = match touch {
-        Some(touch) => match touch_side(s, which, other, touch, band)? {
-            TouchSide::Second(read) => return Ok(read),
-            TouchSide::FirstOrder => InBandDeparture::Holds,
-            TouchSide::Untied => InBandDeparture::Refuses,
-        },
-        None => InBandDeparture::Refuses,
+    let departure = match touch_or_departure(s, which, other, touch, band)? {
+        Departed::Touch(read) => return Ok(read),
+        Departed::Curve(departure) => departure,
     };
-    let departure = departure_side(s, which, other, in_band, band)?;
     match departure {
         // Where the bound goes is the departure's; whether its direction
         // lies in the face's tangent plane is the first order's, which a
@@ -3467,6 +3480,43 @@ pub(super) fn charge_clears<T: Decide>(
         ) => Err(refused),
         _ => Ok(()),
     }
+}
+
+/// **What a bound against a face reads one order down** ([`touch_or_departure`]).
+pub(super) enum Departed {
+    /// The glued touch's second order set it off the face
+    /// ([`TouchSide::Second`]).
+    Touch(BoundRead),
+    /// Its curve's departure, where one reads.
+    Curve(Option<SideCode>),
+}
+
+/// **A bound's reading past first order against another sector's face,
+/// the one rule** ([`side_read`] and the line cone's membership): across
+/// a glued touch (`touch`), a bound tied at first order reads the touch's
+/// second order ([`touch_side`]); where the touch reads none, its curve's
+/// departure, which then holds in band rather than refusing
+/// ([`InBandDeparture::Holds`]). Any other bound reads its departure.
+///
+/// # Errors
+///
+/// The touch's refusal and the departure's.
+pub(super) fn touch_or_departure<T: geom_brep::ScalarLanes>(
+    s: &BoolSector<T>,
+    which: Which,
+    other: &BoolSector<T>,
+    touch: Option<TangentTouch<T>>,
+    band: Band,
+) -> Result<Departed, BooleanError> {
+    let in_band = match touch {
+        Some(touch) => match touch_side(s, which, other, touch, band)? {
+            TouchSide::Second(read) => return Ok(Departed::Touch(read)),
+            TouchSide::FirstOrder => InBandDeparture::Holds,
+            TouchSide::Untied => InBandDeparture::Refuses,
+        },
+        None => InBandDeparture::Refuses,
+    };
+    departure_side(s, which, other, in_band, band).map(Departed::Curve)
 }
 
 /// **A glued tangency between a bound's face and the face it is read

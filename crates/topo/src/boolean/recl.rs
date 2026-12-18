@@ -172,10 +172,12 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         // ([`super::sectors::tangent_relative_side`]): a bound along
         // the locus honestly stays `On` (the recl edge engine
         // adjudicates it, exactly as a first-order On), other bounds
-        // take the side their carrier curves to over how far both faces
-        // run off the locus ([`super::sectors::SecondArm`]). No Eq. 15.3 lump:
-        // nothing here is a coincident-sector identity. Neighbours
-        // take each shared bound's own code below.
+        // take the side their carrier curves to, levered by the pair's
+        // arm ([`super::sectors::SecondArm`]): how far both faces run off
+        // the locus where they run beside each other, each bound's own
+        // reach where they meet only on it or the door kept none. No
+        // Eq. 15.3 lump: nothing here is a coincident-sector identity.
+        // Neighbours take each shared bound's own code below.
         let read = declared.read(
             &[(super::Operand::A, sa.face, super::Operand::B, sb.face)],
             Coincide::TangentSide,
@@ -1857,36 +1859,20 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 Sheet::Sector(oi) => {
                     let sheet = &secs_of(other)[*oi];
                     let own_sec = &secs_of(own)[own_idx];
-                    // A bound tied with a sheet its face is glued
-                    // `Tangent` to reads the touch's second order, not its
-                    // own curve's departure ([`super::sectors::touch_side`]).
-                    use super::sectors::TouchSide;
+                    // The one rule past first order, across a glued
+                    // touch where there is one
+                    // ([`super::sectors::touch_or_departure`]).
                     let touch = declared.touch(
                         operand_of(own),
                         own_sec.face,
                         operand_of(other),
                         sheet.face,
                     );
-                    use super::sectors::InBandDeparture;
-                    let departure = match touch
-                        .map(|touch| super::sectors::touch_side(own_sec, which, sheet, touch, band))
-                        .transpose()?
-                    {
-                        Some(TouchSide::Second(read)) => Some(read.code),
-                        Some(TouchSide::FirstOrder) => super::sectors::departure_side(
-                            own_sec,
-                            which,
-                            sheet,
-                            InBandDeparture::Holds,
-                            band,
-                        )?,
-                        Some(TouchSide::Untied) | None => super::sectors::departure_side(
-                            own_sec,
-                            which,
-                            sheet,
-                            InBandDeparture::Refuses,
-                            band,
-                        )?,
+                    let departure = match super::sectors::touch_or_departure(
+                        own_sec, which, sheet, touch, band,
+                    )? {
+                        super::sectors::Departed::Touch(read) => Some(read.code),
+                        super::sectors::Departed::Curve(departure) => departure,
                     };
                     match departure {
                         Some(code) if code != SideCode::On => {
