@@ -24,8 +24,9 @@ red on main `2c4601fa37`. Found by EMBEDGATE while merging that main into
 | `crates/geom-brep/src/ssi/enclose.rs` | (51, 40) | (48, 37) |
 
 Why this is main's red, not the merge's:
-- the three files and the census file are byte-identical to main's on
-  the merge branch;
+- the three files are byte-identical to main's on the merge branch, and
+  their census pins are untouched there (the branch re-pins only
+  `topo/src/clearance.rs`);
 - the census counts reads from source text alone.
 
 So main's own tree reads these counts.

@@ -3354,12 +3354,22 @@ where
                         b: y.face,
                         separation,
                     }),
-                    Least::Undecided(separation) => Some(EngineRefusal::BracketBudget {
-                        predicate: bound.predicate(),
+                    Least::Undecided(separation, CellBudget::Pairs { .. }) => {
+                        Some(EngineRefusal::BracketBudget {
+                            predicate: bound.predicate(),
+                            a: x.face,
+                            b: y.face,
+                            max_bracket_pairs: DEFAULT_MAX_BRACKET_PAIRS,
+                            separation,
+                        })
+                    }
+                    // Any other bound is the question's own, the work
+                    // bound the bracket inherits from the walk: it names
+                    // that bound as the walk's refusal does.
+                    Least::Undecided(_, stop) => Some(EngineRefusal::Budget {
+                        stop,
                         a: x.face,
                         b: y.face,
-                        max_bracket_pairs: DEFAULT_MAX_BRACKET_PAIRS,
-                        separation,
                     }),
                     Least::Open => {
                         split.below = true;
@@ -4433,8 +4443,13 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
             }
             Err(stop) => {
                 self.floor = self.floor.min(lo);
-                if let Some(against) = &mut self.against {
-                    against.spent |= matches!(stop, CellBudget::Pairs { .. });
+                if let Some(against) = &mut self.against
+                    && matches!(
+                        stop,
+                        CellBudget::Pairs { .. } | CellBudget::Decisions { .. }
+                    )
+                {
+                    against.spent.get_or_insert(stop);
                 }
             }
         }
@@ -4468,13 +4483,15 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
     /// level halved, and their parents' lower bounds are already in the
     /// bracket's lower end ([`Against::after_level`]), so it is read as
     /// it stands: undecided at the budget ([`Against::at_budget`]).
-    fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>, _stop: CellBudget) {
+    fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>, stop: CellBudget) {
         // The minimum's bracket is honest at any width, so a walk the work
         // bound stops reads its floor off the cells it holds, as one the
-        // pair budget stops does; against the band, it reads as it stands.
+        // pair budget stops does; against the band, it reads as it stands,
+        // undecided at the bound that stopped it.
         if let Some(against) = &mut self.against {
             receipt.abandoned += frontier.len();
-            against.verdict = Some(against.at_budget(self.hi));
+            let stop = *against.spent.get_or_insert(stop);
+            against.verdict = Some(against.at_budget(self.hi, stop));
             return;
         }
         for task in frontier {
@@ -4526,9 +4543,10 @@ enum Least {
     /// bracket would not narrow further ([`geom_brep::descent`]).
     AtBand((f64, f64)),
     /// The bracket `(lo, hi)` still straddles the band's edge, its lower
-    /// end in the band, when its budget runs out: undecided at the
-    /// budget.
-    Undecided((f64, f64)),
+    /// end in the band, when a budget runs out: undecided at that budget,
+    /// the bound that stopped it beside it (the bracket's pair budget, or
+    /// the question's work bound in decisions).
+    Undecided((f64, f64), CellBudget),
     /// None of these, and the bound question's walk reads the pair. The
     /// commonest is a stall with the lower end still at zero: two
     /// curved faces' cells over a whole turn (two coaxial walls, say)
@@ -4570,8 +4588,9 @@ enum Least {
 ///   [`Least::AtBand`];
 /// - **straddling the edge, its lower end in the band, when a level
 ///   would take it past `budgets.max_cell_pairs`** (the question's is
-///   [`DEFAULT_MAX_BRACKET_PAIRS`]): undecided at the budget,
-///   [`Least::Undecided`];
+///   [`DEFAULT_MAX_BRACKET_PAIRS`]), **or once the question's work bound
+///   (`budgets.max_decisions`, the walk's) is spent**: undecided at that
+///   budget, which it names, [`Least::Undecided`];
 /// - **anything else** ([`Least::Open`]): the walk reads the pair.
 ///
 /// The faces are parted on the lower end alone: each pair's lower bound
@@ -4608,7 +4627,7 @@ fn least_distance<T: geom_brep::ScalarLanes + CertifiedBounds>(
             lower: f64::NEG_INFINITY,
             halved: f64::INFINITY,
             descent: None,
-            spent: false,
+            spent: None,
             verdict: None,
         }),
     };
@@ -4661,8 +4680,11 @@ struct Against {
     halved: f64,
     /// Whether the bracket is still narrowing ([`geom_brep::descent`]).
     descent: Option<Descent<()>>,
-    /// Whether a split was refused for the pair budget.
-    spent: bool,
+    /// The budget a split was refused for, the first: the pair budget or
+    /// the question's work bound. A split refused at the depth floor or on
+    /// the `f64` grid is no budget's: that pair is refined as far as it
+    /// goes, and a level it empties is exhausted.
+    spent: Option<CellBudget>,
     /// What the bracket says, once a level or the budget decides it.
     verdict: Option<Least>,
 }
@@ -4687,11 +4709,12 @@ impl Against {
         matches!(self.read(lo, lo), Err(e) if e.terminal_sliver)
     }
 
-    /// The bracket read at its budget: undecided where its lower end is
-    /// in the band and an upper end is witnessed, open otherwise.
-    fn at_budget(&self, hi: Option<f64>) -> Least {
+    /// The bracket read at the budget `stop`: undecided there where its
+    /// lower end is in the band and an upper end is witnessed, open
+    /// otherwise.
+    fn at_budget(&self, hi: Option<f64>, stop: CellBudget) -> Least {
         match hi {
-            Some(hi) if self.in_band(self.lower) => Least::Undecided((self.lower, hi)),
+            Some(hi) if self.in_band(self.lower) => Least::Undecided((self.lower, hi), stop),
             _ => Least::Open,
         }
     }
@@ -4712,7 +4735,7 @@ impl Against {
         let Some(hi) = hi else {
             return if self.parts(lower) {
                 Some(Least::Parted)
-            } else if self.spent || exhausted {
+            } else if self.spent.is_some() || exhausted {
                 Some(Least::Open)
             } else {
                 None
@@ -4731,12 +4754,13 @@ impl Against {
             return decided;
         }
         // No pair left to halve is exhaustion only where none was refused
-        // for the budget: a level the budget emptied is the budget's.
+        // for a budget: a level a budget emptied (the bracket's pairs or
+        // the question's decisions) is that budget's, and names it.
         let rounds = Descent::after(self.descent.take(), hi - lower, ());
-        match rounds.stop(exhausted && !self.spent, self.spent.then_some(())) {
+        match rounds.stop(exhausted && self.spent.is_none(), self.spent) {
             Some(Stop::Stall) if self.in_band(lower) => Some(Least::AtBand((lower, hi))),
             Some(Stop::Stall) => Some(Least::Open),
-            Some(Stop::Wall(())) => Some(self.at_budget(Some(hi))),
+            Some(Stop::Wall(stop)) => Some(self.at_budget(Some(hi), stop)),
             None => {
                 self.descent = Some(rounds);
                 None
@@ -12978,11 +13002,11 @@ mod bracket_rows {
     use std::collections::BTreeMap;
 
     use super::{
-        AtRefusal, Bound, Budgets, Candidate, Cell, CellPair, CellReceipt, ClearanceBound,
-        DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH, DischargeWidths, EngineRefusal, Hull,
-        Least, LocalMemo, Open, Question, RegionMemo, Shared, Side, Sweep, Task, Walk, Which,
-        Window, WindowFaces, Windows, least_distance, lower_end, separation, split,
-        support_separation, window_of,
+        AtRefusal, Bound, Budgets, Candidate, Cell, CellBudget, CellPair, CellReceipt,
+        ClearanceBound, DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH, DischargeWidths,
+        EngineRefusal, Hull, Least, LocalMemo, Open, Question, RegionMemo, Shared, Side, Sweep,
+        Task, Walk, Which, Window, WindowFaces, Windows, least_distance, lower_end, separation,
+        split, support_separation, window_of,
     };
     use crate::test_support_fixtures::{CylFrame, cone_cap, cyl_wall_sheet, prism_z};
     use crate::{Body, FaceKey};
@@ -13055,6 +13079,65 @@ mod bracket_rows {
         )
     }
 
+    /// **A bracket the work bound stops names the work bound.** The
+    /// offset facing faces `K·ε/2` apart, whose bracket straddles the
+    /// band's edge and is refined, read at the question's pair budget
+    /// with a work bound of no decisions, inside a frame of its own so
+    /// the count starts at zero. The first split past the bound is
+    /// refused for it, so the bracket is undecided at the work bound
+    /// ([`Least::Undecided`] naming [`CellBudget::Decisions`]), and the
+    /// bound question refuses [`EngineRefusal::Budget`] naming it.
+    ///
+    /// Red if a split the work bound refuses leaves the bracket unspent:
+    /// the level reads exhausted, it stalls, and a budget stop is read in
+    /// the band ([`Least::AtBand`], [`EngineRefusal::BandGap`]); or if
+    /// the bound is named as the bracket's pair budget
+    /// ([`EngineRefusal::BracketBudget`]).
+    #[test]
+    fn a_bracket_the_work_bound_stops_names_the_work_bound() {
+        let (zero, k) = (band().zero(), band().escalate());
+        let (a, [_, _, far]) = brick(0.0, 0.0);
+        let (b, [_, near, _]) = brick(1.0 + 0.5 * k, 0.3);
+        let (wa, wb) = (window_of_face(&a, far), window_of_face(&b, near));
+        let frame = geom_core::scope::Bracket::open();
+        let got = read(
+            &wa.of[0],
+            &wb.of[0],
+            Budgets {
+                max_decisions: 0,
+                ..budgets(DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_BRACKET_PAIRS)
+            },
+        );
+        drop(frame.finish());
+        assert!(
+            matches!(
+                got,
+                Least::Undecided((lo, hi), CellBudget::Decisions { max_decisions: 0 })
+                    if zero < lo && lo <= k && k < hi
+            ),
+            "offset, K·ε/2 apart, no decisions: undecided at the work bound: {got:?}"
+        );
+        let frame = geom_core::scope::Bracket::open();
+        let (refusal, _, _) = root_pair_within(
+            &wa.of[0],
+            &wb.of[0],
+            Budgets {
+                max_decisions: 0,
+                ..budgets(DEFAULT_MAX_CELL_DEPTH, 65_536)
+            },
+        );
+        drop(frame.finish());
+        assert_eq!(
+            refusal,
+            Some(EngineRefusal::Budget {
+                stop: CellBudget::Decisions { max_decisions: 0 },
+                a: far,
+                b: near,
+            }),
+            "the bound question names the work bound"
+        );
+    }
+
     /// **The injectivity question's own `pair` on a root pair of two
     /// faces that share nothing**, with a verifier that confirms nothing,
     /// at the depth floor `depth`: the lower bound's refusal, the receipt,
@@ -13064,10 +13147,19 @@ mod bracket_rows {
         y: &Window<'_, f64>,
         depth: u32,
     ) -> (Option<EngineRefusal>, CellReceipt, usize) {
+        root_pair_within(x, y, budgets(depth, 65_536))
+    }
+
+    /// [`root_pair`] within `budgets`.
+    fn root_pair_within(
+        x: &Window<'_, f64>,
+        y: &Window<'_, f64>,
+        budgets: Budgets,
+    ) -> (Option<EngineRefusal>, CellReceipt, usize) {
         let sweep = Sweep {
             bound: ClearanceBound::StrictlyPositive,
             band: band(),
-            budgets: budgets(depth, 65_536),
+            budgets,
         };
         let shared = [Shared::default()];
         let mut q = Bound {
@@ -13146,7 +13238,11 @@ mod bracket_rows {
         );
         let got = bracket(half, 0.3, 1);
         assert!(
-            matches!(got, Least::Undecided((lo, hi)) if zero < lo && lo <= k && k < hi),
+            matches!(
+                got,
+                Least::Undecided((lo, hi), CellBudget::Pairs { .. })
+                    if zero < lo && lo <= k && k < hi
+            ),
             "offset, K·ε/2 apart, one pair: undecided at the budget: {got:?}"
         );
         let got = bracket(half, 0.3, DEFAULT_MAX_BRACKET_PAIRS);

@@ -13381,8 +13381,8 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
         }
         R::BoxDependent { .. } => "the parameter box does not decide a near pair".into(),
         R::BandGap { .. } => {
-            "two faces that share nothing stand within the band of each other, which the band \
-             does not decide"
+            "two faces that share nothing may stand within the band of each other, which the \
+             band does not decide"
                 .into()
         }
         R::BracketBudget {

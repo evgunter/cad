@@ -480,7 +480,7 @@ fn every_pose_unfinished(bands: f64) -> Vec<(String, Body<T>, BTreeMap<&'static 
 /// refused in every pose, each ask on what it reads**: `T`'s rim 0.03
 /// bands over `P`, and the control's five, as built, turned, a hundred
 /// units out, at non-dyadic coordinates and mirrored, and the 0.3 band
-/// as built, `P` against `T` alone and every face, at every ε. The 0.03
+/// in the same five poses, `P` against `T` alone and every face, at every ε. The 0.03
 /// band's `P`, `T` crosses, and its whole body crosses at `P` against `stepR`, whose
 /// corner `N1` stands the same gap over `P`, or under an ε of `1e-10` at
 /// `P` against `T` first; the 0.3 band's refuses on both by a bracket of
@@ -503,16 +503,11 @@ fn every_pose_unfinished(bands: f64) -> Vec<(String, Body<T>, BTreeMap<&'static 
 /// (65,536 pairs, `P` against `T`), after about twenty minutes on a lane
 /// box at opt-level 0.
 ///
-/// **The 0.3 band is asked as built alone**, because each of its asks
-/// spends the whole pair budget. Measured once on a lane box at opt-level
-/// 0 (2026-12-15), its `P` against `T` ask over the unfinished body took
-/// 1,669 s on the gate's branch, refused `Budget(Pairs)` at `P` against
-/// `T`; on main at `adb627477f` the same ask ran past a 1,800 s cap. So
-/// the cost is the question's own, not the gate's. Turned, a hundred
-/// units out, at non-dyadic coordinates and mirrored, the band is not
-/// asked here; it read `Pairs` on `P` in every pose while each ask cost
-/// minutes. That price is
-/// `work/embedwalk/a-refusing-departure-ask-spends-minutes-before-it-refuses`'s.
+/// **The 0.3 band is asked in every pose.** Its share-nothing pair is
+/// one bracket refined against the band, so each ask refuses within a
+/// second (measured on the gate's merge of main `2c4601fa37`, opt-level
+/// 1, default ε: 0.01 to 0.58 s an ask), where it once spent the whole
+/// pair budget for minutes.
 /// Red if the distance arm's support along a direction reads a gap the
 /// cells do not have, by about two bands or more at ε `1e-12` (a pull
 /// of half a band stays green there): pulled in by `2e-8` at each end,
@@ -535,14 +530,7 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
             }
     };
     for (bands, which) in [(0.03, 0), (0.3, 1), (5.0, 2)] {
-        // The 0.3 band is asked as built alone: its asks are the price
-        // the doc records.
-        let poses = if which == 1 { 1 } else { usize::MAX };
-        for (pose, (what, body, faces)) in every_pose_unfinished(bands)
-            .into_iter()
-            .take(poses)
-            .enumerate()
-        {
+        for (pose, (what, body, faces)) in every_pose_unfinished(bands).into_iter().enumerate() {
             let (pair, whole) = match which {
                 0 => (
                     Reads::Crosses(["P", "T"]),
