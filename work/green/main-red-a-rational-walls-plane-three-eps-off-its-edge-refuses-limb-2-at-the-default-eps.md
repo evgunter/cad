@@ -2,10 +2,13 @@
 id: main-red-a-rational-walls-plane-three-eps-off-its-edge-refuses-limb-2-at-the-default-eps
 kind: issue
 title: main red at the default eps and 1e-6: m5_pr7_ssi's rational-wall row refuses limb 2 where it asks a branch, and blocks the gate of any PR that edits its file
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
+closed: 2026-12-17
+pr: 9519
+branch: green/sweep-pins-1217
 ---
 
 
@@ -46,3 +49,12 @@ file (a certificate's tube read by `radius`).
 The ssiedge row's fix; or, until it lands, the row pinned red to this
 stop (`test_utils::pinned_red`) so that a PR editing its file is gated
 on what it changed.
+
+## Closed (2026-12-17, PR 9519)
+
+Green on main, so not pinned. The ssiedge row this was the main red of
+closed on 2026-12-10 (PR 8920). Hosted probes on main `5e043ae29` pass
+`a_rational_walls_plane_three_eps_off_its_edge_certifies_as_mid_wall`
+at the default ε (run 49999290986), 1e-6 (49999287567) and 1e-12
+(49999283007), and the 12-16 nightly (49857756573) passes it at the
+default ε and 1e-12.

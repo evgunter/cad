@@ -1986,12 +1986,14 @@ impl crate::Say for InlineError {
             ),
             Self::PartCarriesMetadata { key } => write!(
                 f,
-                "inline: the referenced document carries metadata ({key:?}) the edit vocabulary \
+                "inline: the referenced document carries metadata ({key}) the edit vocabulary \
                  cannot splice. {}",
                 Recourse(&format!(
-                    "delete {key:?} from the referenced document's file, point this instance at \
-                     that version (UpdateReference), then inline"
-                ))
+                    "delete {key} from the referenced document's file, point this instance at \
+                     that version (UpdateReference), then inline",
+                    key = geom_core::prose::Quoted(key)
+                )),
+                key = geom_core::prose::Quoted(key)
             ),
             Self::VarNameConflict { name } => write!(
                 f,

@@ -574,6 +574,8 @@ mod trimmed_sphere_aims;
 mod tube_rim_touch_rows;
 #[path = "two_rims_review_probes.rs"]
 mod two_rims_review_probes;
+#[path = "two_rods_one_tilted_union.rs"]
+mod two_rods_one_tilted_union;
 #[path = "two_tubes_in_the_zero_band.rs"]
 mod two_tubes_in_the_zero_band;
 #[path = "two_walls_hinged_on_a_short_edge_are_an_operand_whatever_the_edges_length.rs"]
@@ -1000,6 +1002,8 @@ mod shell_general_door;
 #[path = "tangent_cover_on_cylinder_pairs.rs"]
 mod tangent_cover_on_cylinder_pairs;
 
+#[path = "a_lens_cell_wide_past_its_ball.rs"]
+mod a_lens_cell_wide_past_its_ball;
 #[path = "run_walls_built.rs"]
 mod run_walls_built;
 #[path = "section_ellipse_seam_poses.rs"]
@@ -1614,6 +1618,8 @@ mod a_ball_with_no_room_at_its_rim_refuses_typed;
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
 mod a_loops_lift_runs_through_its_poles;
+#[path = "a_notch_beside_a_tangent_ruling_reads_its_run.rs"]
+mod a_notch_beside_a_tangent_ruling_reads_its_run;
 #[path = "a_partner_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
 mod a_partner_across_a_lofted_wall_is_joined_on_its_section_value;
 #[path = "a_peg_in_a_two_segment_bore_moves_only_its_wall.rs"]

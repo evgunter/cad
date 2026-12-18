@@ -121,7 +121,7 @@ fn nappe_adversaries() {
             .filter_map(|(k, f)| match body.face_surface(k) {
                 Ok(&Surface::Cone { frame, .. }) => {
                     let (apex, axis) = (frame.origin(), frame.axis());
-                    Some((k, f.sense, apex, axis))
+                    Some((k, f.sense.same_sense(), apex, axis))
                 }
                 _ => None,
             })
@@ -177,7 +177,8 @@ fn conic_trimmed_wall_flip_probe() {
     let walls: Vec<(FaceKey, bool)> = body
         .faces()
         .filter_map(|(k, f)| {
-            matches!(body.face_surface(k), Ok(Surface::Cylinder { .. })).then_some((k, f.sense))
+            matches!(body.face_surface(k), Ok(Surface::Cylinder { .. }))
+                .then_some((k, f.sense.same_sense()))
         })
         .collect();
     println!("CONIC walls={walls:?}");
