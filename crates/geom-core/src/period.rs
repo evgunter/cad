@@ -67,6 +67,7 @@
 //! ```
 
 use crate::NonzeroSign;
+use crate::decision::Names;
 use crate::k_stats::{decide, decide_nonzero_reported, decide_reported, straddle};
 use crate::predicate::{
     Band, Decide, Decided, Indeterminate, InfSpeed, Margin, MarginDiag, Sign, SupSpeed,
@@ -348,9 +349,9 @@ impl<T: Decide> Period<T> {
     ///
     /// [`WalkStop`]: a mark undecided, or the gap on a mark, each with
     /// the branches astride it.
-    pub fn decide(
+    pub fn decide<N: Names>(
         self,
-        name: &'static str,
+        name: N,
         gap: T,
         meter: impl Fn(T) -> Margin<T>,
         band: Band,
@@ -363,7 +364,7 @@ impl<T: Decide> Period<T> {
         let unnamed = || WalkStop {
             miss: BranchMiss::Undecided(
                 match decide(name, Margin::of(T::from_f64(f64::NAN)), band) {
-                    Err(cause) => cause,
+                    Err(cause) => N::erase(cause),
                     Ok(sign) => unreachable!("an unreadable margin classified {sign:?}"),
                 },
             ),
@@ -384,7 +385,8 @@ impl<T: Decide> Period<T> {
             } else {
                 T::integer(-i) + (T::zero() - half)
             };
-            let sign = decide_reported(name, meter(gap - at * self.length()), band);
+            let sign =
+                decide_reported(name, meter(gap - at * self.length()), band).map_err(N::erase);
             let cleared = matches!(
                 (&sign, up),
                 (
@@ -785,8 +787,8 @@ impl<T: Decide> Extent<T> {
     ///
     /// [`NotForward`] for a span in the band, within the zero band, or
     /// reversed.
-    pub fn forward(
-        name: &'static str,
+    pub fn forward<N: Names>(
+        name: N,
         t0: T,
         t1: T,
         rate: InfSpeed<T>,
@@ -810,7 +812,7 @@ impl<T: Decide> Extent<T> {
                 sign: Sign::Negative,
                 margin,
             }) => Err(NotForward::Reversed(margin)),
-            Err(cause) => Err(NotForward::Undecided(cause)),
+            Err(cause) => Err(NotForward::Undecided(N::erase(cause))),
         }
     }
 
@@ -833,7 +835,7 @@ impl<T: Decide> Extent<T> {
     ///
     /// [`Extent::forward`]'s, where neither reading settles it.
     pub fn forward_by_arc(
-        (name, chord_name, sense_name): (&'static str, &'static str, &'static str),
+        (name, chord_name, sense_name): (impl Names, impl Names, impl Names),
         t0: T,
         t1: T,
         (inf, sup): (InfSpeed<T>, SupSpeed<T>),
@@ -878,13 +880,14 @@ impl<T: Decide> Extent<T> {
     /// # Errors
     ///
     /// [`decide_nonzero_reported`]'s: in the band, or definitely zero.
-    pub fn decide_signed(
-        name: &'static str,
+    pub fn decide_signed<N: Names>(
+        name: N,
         net: T,
         rate: InfSpeed<T>,
         band: Band,
     ) -> Result<(NonzeroSign, Self), Indeterminate> {
-        let (sign, _) = decide_nonzero_reported(name, Margin::metered(net, rate), band)?;
+        let (sign, _) =
+            decide_nonzero_reported(name, Margin::metered(net, rate), band).map_err(N::erase)?;
         Ok(match sign {
             NonzeroSign::Positive => (sign, Self(net)),
             NonzeroSign::Negative => (sign, Self(-net)),

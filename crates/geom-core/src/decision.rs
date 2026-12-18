@@ -141,6 +141,16 @@ pub trait Names: Copy {
     /// crate can call it.
     #[doc(hidden)]
     fn escalation(self, source: Indeterminate, mint: Mint) -> Self::Escalation;
+
+    /// **The erasure**, for a door generic over what it is handed whose
+    /// own error leaves the family ([`Escalation::erased`]).
+    fn erase(escalation: Self::Escalation) -> Indeterminate;
+}
+
+/// [`Names::erase`] by a value of the door's argument type, for a door
+/// that takes `impl Names` (and so names no type to call it on).
+pub(crate) fn erased_as<N: Names>(_: N, escalation: N::Escalation) -> Indeterminate {
+    N::erase(escalation)
 }
 
 impl<D: Decision> Names for D {
@@ -156,6 +166,10 @@ impl<D: Decision> Names for D {
             decision: self,
         }
     }
+
+    fn erase(escalation: Escalation<D>) -> Indeterminate {
+        escalation.erased()
+    }
 }
 
 impl Names for &'static str {
@@ -167,6 +181,10 @@ impl Names for &'static str {
 
     fn escalation(self, source: Indeterminate, _: Mint) -> Indeterminate {
         source
+    }
+
+    fn erase(escalation: Indeterminate) -> Indeterminate {
+        escalation
     }
 }
 
