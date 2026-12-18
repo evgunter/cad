@@ -2881,3 +2881,9 @@ Times in this entry are clock readings where given. The first three items happen
   - D-5: re-measure item 0's probes;
   - `CuspRefused::kind` stops comparing strings.
   I read the diff and merge; the reviewer is released.
+- 23:55Z PR 9031's delta read 2 is in: APPROVE, no MAJOR or MINOR (report @ 8bbbcec4f1a). d1 to d4 are confirmed:
+  - the pin row is red on main at 1e-12 and green on head;
+  - d3's f64 moves all lie at the band's edges; the Interval moves off the edges are all refusal→decided;
+  - the merge resolution and lever-doors are clean;
+  - all four reds of the run are main's.
+  The reviewer is released. The lane adds n2 (the pin's 1.6× margin) to the body and holds. **PR 9031 is ready, and merges after the admission-floor unit.**
