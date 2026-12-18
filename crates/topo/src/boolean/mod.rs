@@ -9155,6 +9155,8 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
 /// does not (a reach past overflow), no one face is at fault and the
 /// second is named, as [`carrier_pair::pair_extent`] names it: the
 /// refusal ([`unreadable_extent`]) names a face, not a pair.
+thread_local! { static PROBE_NO_RUN: core::cell::Cell<bool> = const { core::cell::Cell::new(false) }; }
+
 fn tangent_extent<T: geom_brep::ScalarLanes>(
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),
@@ -9164,7 +9166,12 @@ fn tangent_extent<T: geom_brep::ScalarLanes>(
     let faces = faces_meet((a, fa), (b, fb), band)?;
     let reach = meet_ball(&faces.meet)?;
     let across = match kept {
-        Some((locus, span)) => Some(touch_reach_of(&faces, (&locus, span), band)?.across),
+        Some((locus, span)) => {
+            PROBE_NO_RUN.with(|c| c.set(false));
+            let across = touch_reach_of(&faces, (&locus, span), band)?.across;
+            let no_run = PROBE_NO_RUN.with(|c| c.replace(false));
+            if no_run && std::env::var_os("PROBE_SPLIT").is_some() { None } else { Some(across) }
+        }
         None => None,
     };
     Ok(carrier_pair::PairExtent { reach, across })
@@ -9312,7 +9319,10 @@ pub(in crate::boolean) fn touch_reach_of<T: geom_brep::ScalarLanes>(
                 // A line the two faces hold no run of: they meet along no
                 // length of it, and there is no second order.
                 Ok(runs) if runs.is_empty() && locus.as_line().is_some() => {
-                    geom_brep::SharedRun::on_no_run()
+                    {
+                        PROBE_NO_RUN.with(|c| c.set(true));
+                        geom_brep::SharedRun::on_no_run()
+                    }
                 }
                 Ok(runs) => {
                     let read = |face, cover| {

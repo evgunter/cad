@@ -1345,8 +1345,14 @@ pub(super) fn tangent_relative_side<T: Decide>(
     };
     let (near, far) = match second {
         SecondArm::Beside { near, far } => (near, far),
-        SecondArm::LocusOnly => return Ok(side(reach).unwrap_or(SideCode::On)),
-        SecondArm::Unkept => return side(reach),
+        SecondArm::LocusOnly => {
+            if std::env::var_os("PROBE_SPLIT").is_some() {
+                eprintln!("PROBE: true Zero run -> On");
+                return Ok(SideCode::On);
+            }
+            return Ok(side(reach).unwrap_or(SideCode::On));
+        }
+        SecondArm::Unkept => { if std::env::var_os("PROBE_SPLIT").is_some() { eprintln!("PROBE: unkept/no-run -> own reach"); } return side(reach) }
     };
     let at_near = side(near)?;
     if side(far)? == at_near {
