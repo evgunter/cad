@@ -193,6 +193,21 @@ Dual tier, letter H; draw byte 255 → arm FF (record on `analysis/second-review
 - Residue: the crossing tangency and the join's half are their own P1 items (`the-r3-march-ends-no-branch-at-a-crossing-tangency`, `the-join-reads-no-cone-apex-node-that-the-carry-marches`); the narrow oblique cone against a wall at ε 1e-6 exhausts its grades (P3, filed). SPLITDOOR's apex germ row is re-parked on the join's item.
 Seam: `ssi/*` is SSIARITH and SSIEDGE ground; note on SSIEDGE's log. (SECTCONE orchestrator)
 
+## 2026-12-17 — PR 9560 (join-apex-node): a cone's apex on a curved face reads the section node
+Lane `sectcone/join-apex-node` (Opus 5.5), item `the-join-reads-no-cone-apex-node-that-the-carry-marches`, closed by this PR.
+- Measure first: on main, every general cone × ball pose through the apex refused at `vtxfac`'s curved-apex gate (`CurvedBooleanUnsupported`). The item's pinned pose, the ball's normal square to the seams, refused earlier, at the seam's unsettled touch on the ball.
+- Built: the pierce reads the node where the pierced face is analytic and the pair's section lists the apex as a node. The germ is the node's arc end along its ray (`node::apex_arc`). The join reads an arc with both ends at the node by the ray its chord leaves along (`chord_join::leaving_ray`, `CarriedComponent::place_leaving`). The zip's one-vertex seam check reads a node arc (`e − a`). A spline face, and an apex listed as a touch, still refuse at the gate. `mint_nodes` is unchanged: the apex is a vertex of the cone body, so the node is never inside the cone face.
+- Next wall: the pinned poses (the ball within one face and across a seam, in place and moved off every axis, and a rod) stop at the finish on the cone chart's missing image of the arc's fitted carrier at the apex. Pinned by `a_ball_or_a_rod_through_the_cones_apex_reads_its_node_in_every_order` (slow set). Not every pose: a rod through the moved cone escalates the section's ruling read first (pinned), and some poses read the same wall as the sector check in band.
+- Filed: `a-fitted-section-arc-ending-at-a-cones-apex-has-no-image-on-the-cone-chart` (P1; PCERT's code) and `a-cone-seam-along-a-node-ray-on-a-curved-face-is-an-unsettled-touch` (P2). SPLITDOOR's apex germ row is re-parked on the first.
+- Mutants, each red on the rows: the old gate; the other nappe's arc; no ray at the chord's start; no ray at its end; the old zip cosine; no touch check (the resting cylinder goes `FallbackExtentUnsupported`).
+Seam: `topo/src/boolean/*` and `chord_join.rs` are shared ground (notes on HONEJOIN's and SPLITDOOR's logs); the next wall is in PCERT's code (note on PCERT's log); `pair_section.rs` gains one method. (SECTCONE implementer, join-apex-node)
+
+## 2026-12-18 — PR 9560 fix pass (dual review)
+- A ball centred on `K`'s axis through its apex desynced (the pair is read elsewhere, so the table held none). The table now keeps the keys of pairs read elsewhere; `apex_node` reads such a pair, and a sweep-only door's, as no node, so the gate refuses `CurvedBooleanUnsupported`. Pinned in every order, with a parallel cone (it refuses at the shared ruling's pierce, before the apex).
+- The decided ray rule has one home, `geom_brep::SectionNode::ray_running` (`section_node_ray`, `_sense`), read by `apex_arc` and the carried chord; `chord_join::leaving_ray` is gone.
+- The zip's one-vertex reading decided Zero with the node's rays unparted refuses `NodeUnbuilt(SeamRaysUnparted)`, not `SeamOrientation`.
+- The "every general pose stops at the finish" claim is narrowed: the apex row accepts both readings of the cone chart's wall, and a rod through the moved cone, which escalates `ruling_branch_cut_straddle` first, is pinned on its own.
+- Filed: GREEN `main-red-the-spinning-top-lands-248-of-272-apex-planes-at-1e-12`. (SECTCONE implementer, join-apex-node fix pass)
 ## 2026-12-17 — PR 9559 (crossing tangency): the ℝ³ march ends a cone pair's arcs at a crossing
 Lane `sectcone/crossing-tangency`, row `the-r3-march-ends-no-branch-at-a-crossing-tangency` (closed by this PR).
 - **Claim.** A crossing's cube is claimed by a Krawczyk proof on the pair's tangency system in the point and the multiplier (`ssi/crossing.rs`). The march's cube is centred on the proved zero (`crossing_cube`, refusing `SsiError::NodeUnisolated`), and limb 3's `cube_ends` takes the crossing.
@@ -208,3 +223,12 @@ Dual tier, letter H; draw byte 244 → arm FO (record on `analysis/second-review
 - **Decided (orchestrator):** the motion rows run only their first motion at ε 1e-12 (run whole they took 2778, 2257 and 938 s); the other bands run every motion. The apex's seed guard stays at the march's cube (filed P3, `an-apex-nodes-seeds-are-guarded-at-the-marchs-cube-only`).
 - `gate ok` on `cc354d3924` (50234031049): red only on the filed main-red `offer_rows::every_withdrawn_tolerance_stays_withdrawn`.
 Seam: `ssi/*` is SSIARITH and SSIEDGE ground; the seam note is on SSIEDGE's log. `topo` `boolean/node.rs` gains one block in `mint_nodes` (shared ground; PR 9560 edits the apex readers in the same file). (SECTCONE orchestrator)
+
+
+## 2026-12-18 — PR 9560 (the join reads a cone's apex node): dual review, fix pass, merge
+Dual tier, letter H; draw byte 86 → arm FO (record on `analysis/second-reviewer/sectcone-join-apex-node`). The row is `docs/second-reviewer-log/rows/PR-9560.md`, this PR's last commit.
+- The pair on `0422a04154`: APPROVE-WITH-FIXES and NOT-MERGEABLE-AS-IS. One MAJOR: a ball centred on the cone's axis through its apex, which main refuses typed, ended in `JoinDesync`, because a coaxial pair is read at the closed-form door and the carried table does not hold it.
+- Fix pass (Opus 5.5) on the adjudicated union, all TAKEN but `place_leaving`'s callback (argued in the body): pairs read elsewhere are recorded in `SectionTable` and reach the gate's typed refusal; the coaxial ball and the parallel equal-aperture cone are rows in every order; the row's predicate takes both outcomes of the pcurve wall; a decided Zero at a node's seam refuses `NodeUnbuilt { SeamRaysUnparted }`, not an abort; one home for the decided ray (`SectionNode::ray_running`); unit rows for the four new readers; the 1e-12 red on main filed under GREEN.
+- **Decided (orchestrator):** a face pair at the gate that no door read at all stays a `JoinDesync`: every pair reaching the gate has been read by some door, so its absence is an invariant break, not a limit.
+- `gate ok` on the fix pass's head `91c5a83874` (50222852409): red only on the filed main-red `offer_rows::every_withdrawn_tolerance_stays_withdrawn`.
+Seam: `topo` `boolean/{node,vtxfac,zip,join}.rs` and `chord_join.rs` (HONEJOIN; seam note on its log); PR 9559 added one block to `mint_nodes` in the same file, merged before this. (SECTCONE orchestrator)

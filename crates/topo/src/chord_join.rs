@@ -3229,6 +3229,17 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     }))
 }
 
+/// The ray a site at node `n` is read leaving or arriving along, where
+/// one is named, by its line and sense
+/// ([`geom_brep::CarriedComponent::place_leaving`]).
+type NodeRayOf<'r, T> = &'r dyn Fn(
+    usize,
+    &geom_brep::SectionNode<T>,
+) -> Result<
+    Option<(geom_brep::NodeLine, geom_brep::RaySense)>,
+    geom_brep::SiteRefusal,
+>;
+
 /// **A carried chord** ([`JoinLane::Carried`]): the arc of the
 /// component's carrier from `u1`'s site to `u2`'s, the way the section
 /// leaves `u1` (`chord_carried_leave`, levered at the section's scale),
@@ -3314,16 +3325,17 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     // The section's reading of a site, asked of this component: at a
     // node, its arc's end there, which fixes the way it leaves; off every
     // node, its foot.
-    let place = |p: Point3<T>| -> Result<geom_brep::ArcPlace<T>, JoinError> {
-        match component.place(&ctx.nodes, p, band) {
-            Ok(geom_brep::ArcPlace::At(t)) => Ok(geom_brep::ArcPlace::At(match turn {
-                Some(turn) => turn.at_or_above(t, lo),
-                None => t,
-            })),
-            Ok(end) => Ok(end),
-            Err(refused) => Err((face, refused).into()),
-        }
-    };
+    let place =
+        |p: Point3<T>, ray: NodeRayOf<'_, T>| -> Result<geom_brep::ArcPlace<T>, JoinError> {
+            match component.place_leaving(&ctx.nodes, p, ray, band) {
+                Ok(geom_brep::ArcPlace::At(t)) => Ok(geom_brep::ArcPlace::At(match turn {
+                    Some(turn) => turn.at_or_above(t, lo),
+                    None => t,
+                })),
+                Ok(end) => Ok(end),
+                Err(refused) => Err((face, refused).into()),
+            }
+        };
     if leave.datum != Datum::Germ {
         return Err(invariant(
             "a carried chord's departure is not a germ's direction",
@@ -3337,7 +3349,17 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     let (from, at_end) = if seat1 {
         (lo, None)
     } else {
-        match place(p1)? {
+        // At a node the chord leaves from the arc's end it leaves along,
+        // which an arc with both ends there names by its ray.
+        let leaving = |n: usize, node: &geom_brep::SectionNode<T>| match component.shape {
+            geom_brep::ComponentShape::Open { ends } if ends.nodes.nodes() == [Some(n); 2] => {
+                Ok(node
+                    .ray_running(leave.dir, ctx.lever.without_tangent(), band)?
+                    .map(|j| geom_brep::SectionNode::<T>::RAYS[j]))
+            }
+            _ => Ok(None),
+        };
+        match place(p1, &leaving)? {
             geom_brep::ArcPlace::AtEnd { t, end } => (t, Some(end == geom_brep::SpanEnd::Start)),
             geom_brep::ArcPlace::At(t) => (t, None),
         }
@@ -3371,7 +3393,16 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     let t2 = if at_seat(p2)? {
         stop
     } else {
-        match place(p2)? {
+        // At a node the chord arrives at the arc's end it does not leave
+        // from, which an arc with both ends there names by its ray.
+        let arriving = |n: usize, _: &geom_brep::SectionNode<T>| {
+            let geom_brep::ComponentShape::Open { ends } = component.shape else {
+                return Ok(None);
+            };
+            let far = if up { ends.nodes.end } else { ends.nodes.start };
+            Ok(far.filter(|e| e.node == n).map(|e| (e.line, e.sense)))
+        };
+        match place(p2, &arriving)? {
             geom_brep::ArcPlace::AtEnd { t, .. } | geom_brep::ArcPlace::At(t) => t,
         }
     };
