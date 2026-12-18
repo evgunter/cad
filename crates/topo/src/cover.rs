@@ -1249,7 +1249,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
     let ((outer, _), held) = match crate::props::image_with_tips(body, &area.outer().cycle()) {
         Ok(((outer, _), _)) if outer.is_empty() => return None,
         Ok(image) => image,
-        Err(LoopEdgesError::NullScaffoldEdge { .. }) => return None,
+        Err(LoopEdgesError::NoCarrierEdge { .. }) => return None,
         Err(refusal @ LoopEdgesError::Corrupt { .. }) => torn_outer_loop(body, f, refusal),
     };
     let side = if f.sense().same_sense() {
