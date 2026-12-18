@@ -2636,3 +2636,23 @@ Times in this entry are clock readings where given. The first three items happen
   - Both designers' round-16 reports agree the PR is Ev's to sign for that reason alone, with no fork in it.
   - The fork-log row's rounds 15 and 16 and the restated question are committed (`7054600135f`).
   - A stale staged hunk in the `oneround-ev-walk` worktree (the withdrawn double-double sentence) is stashed, not dropped.
+- **PR 9413 (no-carrier-edge): single FULL review on Fable dispatched at 18:26:55Z**, `session_01EdpJs78VYwyXsJQsgBKy7d`, frozen `7f5f15e5a2`. The lane merged main (eleven conflicted files). Its hosted run 50354851620 is green but for one slow-set row, `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, which is main's red (GREEN's open row; the lane's probe run 49591309512 is red on main). Two changes went beyond conflict resolution, and each is a claim (C12) in the brief:
+  - main's `check_9_reads_a_whole_turn_disc_ring_against_another_ring` is restated, because the scaffold arm it pinned is deleted. The ring beside the triangle is now decided valid, where it was `RingPairNestingUndecided`.
+  - `mutation-doors.sh` markers are on three new doors.
+- **PR 9004 (claim-types), dual delta reads adjudicated (R2 queued 18:46:09Z): both APPROVE-WITH-FIXES, no MAJOR.** R2 `session_01EdpJs6jd9FcA3eBJB4V4ZS` (report `oneround/review-claim-types-1ad76b3f` @ `7e9fac39c9`); R1's was logged earlier.
+  - Both confirm every pass-1 fix and find the reds main's.
+  - Both tally no decision moved on the frozen head: geom-brep and step-import identical, and topo identical but for four proptest rows that also differ between two runs of main.
+  - The two reports overlap on four findings: the floor's round trip, the margin's second read, a NaN known point, and fields no row reads back.
+  - All eight items are taken in `briefs/claim-types-fix-2.md` @ `a35c7e4f093`, sent to the lane `session_01EdpJs4tGEkthEUDp99A1SY`. Only R1 S10 is not taken; it becomes a line on the face-pair row.
+  - **Class for this log:** "a field a claim holds that no row reads back" (R1 S4) is the class left after the lane swept "an enum arm no row reaches". A unit sweeping for unpinned behaviour checks both.
+  - Blind coding and the second-reviewer rows are recorded at merge.
+- **Ev on PR 9001 (18:46Z): "the plan looks good!"** That approves question 2, the walk's sentence replacing PR 7523's third decision.
+  - `[ev]` is off, the body is rewritten in place to say so, and comment 7850146111 confirms it.
+  - The fork-log row's second half is committed on the PR (`1ac8a1e34f1`): the decision, a match with both designers on the round-16 state and neither first report, and bytes 165, 54 (A = Opus 5.5, B = Fable 5.2).
+  - The PR merges together with the walk's unit after the unit's dual review. The 16-value sum's measurement comes first.
+- **Ev on PR 9580 (18:49Z): "this plan sounds good!"** That approves question 1, the admission floor as a distance budget at the box's diagonal.
+  - `[ev]` is off and the body leads with the decision. Comment 7850236081 confirms it.
+  - The fork-log row's second half is committed on the PR (`7406e990d10`): a match with both designers on the round-5 text and with B's first report nearly whole; bytes 252, 64 (A = Opus 5.5, B = Fable 5.2).
+  - **The unit is dispatched** (18:51:57Z): `the-admission-floor-is-a-distance-budget-at-the-box-diagonal`, building on PR 9580's branch, implementer `session_01EdpJs4u2dbk4DiZ5NB1vpa` (Opus 5.5). It sets the constant, adds the family interval tests and the reach refusal at the session-box doors, counts what newly refuses, and moves CI's least ε. **Tier: dual review**, because the change is broad: every admitted run's least ε and every session-box door. Classes past the reach that are natural geometry go back to Ev before landing.
+  - The two-chain argument is filed as `a-stored-number-is-held-to-the-construction-that-made-it` (P3, design).
+  - **Merge order to watch:** the walk lane now measures its `f64` sum against both floors. If the walk's unit is ready before the floor's unit lands, it lands only where its sum fits the floor on main at that time.
