@@ -3090,14 +3090,17 @@ impl PcurveCertifyError {
             ),
             Self::ChannelKindMismatch { chart } => write!(
                 f,
-                "pcurve certification: the image's channels are not the {chart:?} chart's \
+                "pcurve certification: the image's channels are not the {} chart's \
                  — an angle is stored where the chart's coordinate has no period, or the \
-                 other way round"
+                 other way round",
+                chart.word()
             ),
             Self::WindingMismatch { stored, derived } => write!(
                 f,
-                "pcurve certification: the row winds {stored:?} times, and its carrier \
-                 winds {derived:?} times on this chart"
+                "pcurve certification: the row winds {} times, and its carrier winds {} \
+                 times on this chart",
+                Windings(stored),
+                Windings(derived)
             ),
             Self::SectorRefused { piece, channel } => write!(
                 f,
@@ -3128,6 +3131,17 @@ impl PcurveCertifyError {
 
 /// The payload alone: the ending is read at the door that reports the
 /// refusal ([`PcurveCertifyError::render`]).
+/// A pair of per-channel winding counts as a sentence reads them,
+/// `(1, unwound)`: a channel with no count reads `unwound`.
+struct Windings<'a>(&'a [Option<i32>; 2]);
+
+impl core::fmt::Display for Windings<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let one = |w: Option<i32>| w.map_or_else(|| "unwound".to_owned(), |n| n.to_string());
+        write!(f, "({}, {})", one(self.0[0]), one(self.0[1]))
+    }
+}
+
 impl core::fmt::Display for PcurveCertifyError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         self.write_payload(f)
@@ -5646,6 +5660,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::FootPointInconclusive { .. }
         | E::TubeLadderEmpty { .. }
         | E::TubeProbeSilent { .. }
+        | E::NodeGradesExhausted { .. }
         | E::ChartSpeed(_)
         | E::TubeDegenerate(_)
         | E::TubeNotOneArc { .. }
@@ -5662,6 +5677,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::StepUnusable { .. }
         | E::SeedRefinementFailed { .. }
         | E::SeedOffDomain { .. }
+        | E::SeedInNode { .. }
         | E::StepRefinementFailed { .. }
         | E::SelfCrossingLocus { .. }
         | E::Fit(_)
@@ -8405,6 +8421,10 @@ fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surfa
 /// the axis is. The reference is the coordinate axis least along the
 /// surface's, read on the axis's value channel (a selection of a basis,
 /// no decision), its part normal to the axis formed in the scalar.
+// sole-bounds: selection — limb 2's twin frame takes its reference direction as the coordinate axis
+// least along the surface's axis, compared on the axis's bracket midpoints: a selection of a basis,
+// no decision, and the frame it builds reads only the chart's canonical form, so which axis is
+// chosen moves the frame's rounding, never what the chart is
 pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<T> {
     let Some(stated) = surface.frame() else {
         unreachable!("limb2_twin: a spline chart has no frame")

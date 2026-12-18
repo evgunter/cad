@@ -133,8 +133,11 @@ fn a_concave_chain_rolls_the_ball_on_the_other_side_and_reverses_sense() {
     let oc = cylinder_frame_2.origin();
     let ok = cylinder_frame.origin();
     assert!((oc.x - r).abs() < 1e-15 && (ok.x + r).abs() < 1e-15);
-    assert!(blend_sense(Convexity::Convex));
-    assert!(!blend_sense(Convexity::Concave));
+    assert_eq!(blend_sense(Convexity::Convex), geom_brep::FaceSense::ALONG);
+    assert_eq!(
+        blend_sense(Convexity::Concave),
+        geom_brep::FaceSense::AGAINST
+    );
 }
 
 /// The corner ball of the box corner at the origin (solid `x,y,z > 0`)
@@ -235,7 +238,7 @@ fn plane_sphere_blend_is_the_rim_torus_and_it_widens_the_flat_face() {
         big_r,
         geom_core::Size::fixture(r),
         // The pip's dimple: material OUTSIDE the ball.
-        false,
+        geom_brep::FaceSense::AGAINST,
         // A CONVEX chain: the ball rests on the material side of both.
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
@@ -305,7 +308,7 @@ fn plane_sphere_blend_takes_the_inner_offset_against_a_convex_sphere() {
         Point3::new(0.0, 0.0, 0.0),
         big_r,
         geom_core::Size::fixture(r),
-        true,
+        geom_brep::FaceSense::ALONG,
         // A CONVEX chain: the ball rests on the material side of both.
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
@@ -381,7 +384,7 @@ fn plane_sphere_blend_radii_hold_near_the_pole() {
         Point3::new(0.0, 0.0, c),
         big_r,
         geom_core::Size::fixture(r),
-        false,
+        geom_brep::FaceSense::AGAINST,
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -437,7 +440,7 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
         big_r,
         geom_core::Size::fixture(r),
         // The pip's dimple: material OUTSIDE the ball.
-        false,
+        geom_brep::FaceSense::AGAINST,
         // A CONVEX chain: the ball rests on the material side of both.
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
@@ -541,7 +544,7 @@ fn a_torus_mints_only_from_its_own_records_token() {
             Point3::new(0.3, -0.2, -0.05),
             0.09,
             geom_core::Size::fixture(r),
-            false,
+            geom_brep::FaceSense::AGAINST,
             Convexity::Convex,
             band,
         )

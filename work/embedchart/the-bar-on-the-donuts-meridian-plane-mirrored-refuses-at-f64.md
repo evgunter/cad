@@ -2,7 +2,8 @@
 id: the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64
 kind: issue
 title: The bar on the donut's meridian plane, mirrored across a generic plane, refuses its union and difference at f64 on main and with the reflex corner presented
-status: open
+status: closed
+closed: 2026-12-17
 opened: 2026-12-05
 priority: P2
 cost: M
@@ -75,3 +76,14 @@ face-side half); a wider one halves the cell as before. With it the
 mirrored `T ∪ P` and `T − P` read `Embedded` at `f64`, and
 `the_bar_on_the_meridian_plane_at_f64` pins every op embedded in all
 five poses. Yours to close.
+
+## 2026-12-17 — closed (lane `embedchart/torus-seam`)
+
+Closed on PR 8898's evidence above. On main `ea522803a2`,
+`sweep::all a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_at_f64`
+pins every op `Embedded` in all five poses, the mirrored `T ∪ P` and
+`T − P` included. The seamed fat torus's pair across its equator
+(`two-torus-faces-across-a-seam-in-the-seamed-fat-torus-are-both-unpresented-at-the-seam`)
+is not this row's cause. There the faces' extent is lost to
+`clearance::extent_of`'s whole-turn guard, and here the cell at a
+reflex corner was cut.

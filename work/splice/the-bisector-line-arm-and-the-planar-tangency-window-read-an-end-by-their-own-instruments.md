@@ -4,6 +4,9 @@ kind: issue
 title: factored_crossing's line arm and the planar lane's end_owned_tangencies each read what an end owns by an instrument of their own
 status: open
 opened: 2026-12-02
+priority: P1
+cost: M
+design: true
 ---
 
 

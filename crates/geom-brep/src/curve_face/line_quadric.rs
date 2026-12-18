@@ -199,6 +199,7 @@ pub(super) fn line_method<T: Decide>(
                         MeetFault::Unsettled(Unsettled::Meter {
                             row: "line_quadric_cone_root_slack",
                         }),
+                        None,
                     ));
                 }
             }

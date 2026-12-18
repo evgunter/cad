@@ -59,23 +59,23 @@ fn build(
     };
     let mut body = Body::<f64>::new();
     let (p0, p1) = (c.eval(0.0), c.eval(1.0));
-    let seed = body.mvfs(p0, true).unwrap();
+    let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let ck = body
         .set_face_surface(
             seed.face,
             topo::construction::FaceSurface::New {
                 surface: cylinder,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
-    let anchor = body.mvfs(p1, true).unwrap();
+    let anchor = body.mvfs(p1, geom_brep::FaceSense::ALONG).unwrap();
     let pk = body
         .set_face_surface(
             anchor.face,
             topo::construction::FaceSurface::New {
                 surface: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
