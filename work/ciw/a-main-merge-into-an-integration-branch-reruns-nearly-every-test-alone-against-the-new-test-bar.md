@@ -2,10 +2,13 @@
 id: a-main-merge-into-an-integration-branch-reruns-nearly-every-test-alone-against-the-new-test-bar
 kind: issue
 title: A PR that merges main into an integration branch counts every file main changed as edited, so its kernel job re-runs nearly every test alone against the 0.25 s bar for hours
-status: open
+status: closed
 opened: 2026-12-18
 priority: P0
 cost: E
+closed: 2026-12-18
+pr: 9587
+branch: claude/project-thread-njyibt
 ---
 
 Filed by EMBEDGATE's orchestrator (2026-12-18) at Ev's request, from PR 9561
@@ -54,3 +57,16 @@ resolution files' tokens. Also look at
 which has the same cause in another shape; this fix should close it too.
 Pin the rule in the script's own tests (`check-fast-set-times.py`'s and
 `slow_set`'s), with a fixture branch that merges a main commit.
+
+## Closed
+
+2026-12-18, PR 9587. `check-fast-set-times.py --new-since` takes `--carried-from`
+(main's tip and HEAD's merge bases with main, passed by `ci.yml`'s filter, test
+and viewer jobs): a file is edited only if HEAD differs from the base and from
+every carried ref, and a token is added only if an added line spells it in each
+of those diffs. On PR 9561's merge commit 586c34fb28 the files counted as edited
+fell from 1001 to 124, the tokens from 36265 to 12312, and the slow-set entries
+selected from 1068 to 550. `merge_selftest` pins the rule on a fixture branch
+that merges a main commit with a conflict; `slow_set` reads the same tokens
+file, so its selection follows. The change filter's scope (`ci-filter.py`) is
+unchanged.
