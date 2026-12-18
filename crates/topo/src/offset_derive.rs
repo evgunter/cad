@@ -871,9 +871,9 @@ fn nearest<T: geom::StoresFoot>(
 /// (the plane pair's crossing); the coaxial cone × sphere and cone ×
 /// torus doors take both bounds ([`geom_brep::LeverBounds`]) and act only
 /// where they agree. A coaxial cone × cylinder's circles are the value's,
-/// its pose read at `region`'s ball from the apex, and so is every plane
-/// × cone pose, read over that ball and taken as its closed form states
-/// it ([`plane_cone_carriers`]).
+/// its pose read at `region`'s ball from the apex. Plane × cone is read
+/// at `region` from the apex and taken as its closed form states it
+/// ([`plane_cone_carriers`]).
 pub(crate) fn section_closed<T: geom::StoresFoot>(
     new: &Surface<T>,
     held: &Surface<T>,
@@ -912,14 +912,26 @@ fn closed_candidates<T: Decide>(
     use geom_brep::intersect as c5;
     use geom_brep::{ClosedDoor, ClosedSection, SectionRead};
     // `region` is the ball the moved edge can occupy (`replace_face`'s
-    // `moved_region`), which the value reads a plane × cone pose over (its
-    // ball). A line pair through a cone's apex is read again over the new
-    // edge's span once its ends are known (`replace_face`'s
-    // `pair_over_its_span`).
+    // `moved_region`), which plane × cone reads its pose over. A line
+    // pair through a cone's apex is read again over the new edge's span
+    // once its ends are known (`replace_face`'s `pair_over_its_span`).
     let lever = geom_brep::LeverBounds::Between {
         below: extent,
         above: geom_brep::edge_extent_sup(old, span.0, span.1),
     };
+    // Plane × cone is read at `region` levered from the apex, as
+    // `route_pose` reads it, not over the value's ball of it.
+    match (new.kind(), held.kind()) {
+        (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone) => {
+            return c5::plane_cone_section(new, held, region, band)
+                .map(|section| plane_cone_carriers(&section));
+        }
+        (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane) => {
+            return c5::plane_cone_section(held, new, region, band)
+                .map(|section| plane_cone_carriers(&section));
+        }
+        _ => {}
+    }
     let door = match geom_brep::pair_section(
         new,
         held,
@@ -927,16 +939,7 @@ fn closed_candidates<T: Decide>(
         None::<geom_core::NoLane>,
         band,
     )? {
-        // A plane × cone section lists a generator through the apex as
-        // two rays where its region holds the apex: the pose's closed
-        // form names each generator once, and its touchings and open
-        // conics by name.
-        SectionRead::Built(section) => {
-            return Ok(match section.pose() {
-                geom_brep::PairPose::PlaneCone(pose) => plane_cone_carriers(pose.section()),
-                _ => listed(&section),
-            });
-        }
+        SectionRead::Built(section) => return Ok(listed(&section)),
         SectionRead::Elsewhere(ClosedDoor::Unclassified { why, .. }) => {
             return Ok(Err(SectionVerdict::Unclassified {
                 kinds: (new.kind(), held.kind()),

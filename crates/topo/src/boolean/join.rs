@@ -3518,8 +3518,16 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             | P::SplinePair(_)
             | P::PlaneSphere(_)
             | P::SphereSphere(_)
-            | P::PlaneCylinder(_)
-            | P::PlaneCone(_) => true,
+            | P::PlaneCylinder(_) => true,
+            // A parabola or a hyperbola has no carrier on the value
+            // (`NoCarrier::Parabola`, `Hyperbola`): a germ along a
+            // straight edge on it rides that edge's own curve, the plane
+            // wall lane's, as it did before plane × cone was on the
+            // value, and a germ inside both faces refuses at its branch
+            // ([`germ_branch`], [`section_unbuilt`]'s open conic).
+            P::PlaneCone(pose) => {
+                !matches!(pose.section(), geom_brep::PlaneConeSection::OpenConic(_))
+            }
             P::CylinderCylinder(_) => {
                 return Err(BooleanError::JoinDesync {
                     what: "a cylinder pair's pose read past its cylinder reading",

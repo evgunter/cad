@@ -234,10 +234,36 @@ fn plane_at(at: Point3<f64>, normal: Vec3<f64>) -> geom::Surface<f64> {
     }
 }
 
-/// Two faces of bodies of their own, and the table that read `sa` of the
-/// first against `sb` of the second over the ball of radius 3 about the
-/// origin: the table is keyed by the faces' surfaces, which this hands
-/// it.
+/// A lone face on `surface`, of a body of its own: a vertex on the
+/// surface and an edge from it to another, enough to key the face and
+/// read its surface.
+fn face_on(surface: &geom::Surface<f64>) -> (Body<f64>, FaceKey) {
+    let mut body = Body::<f64>::new();
+    let seed = body
+        .mvfs(surface.eval(0.5, 1.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
+    body.set_face_surface(
+        seed.face,
+        crate::construction::FaceSurface::New {
+            surface: surface.clone(),
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .unwrap();
+    body.mev_line(
+        crate::construction::MevSite::Lone {
+            r#loop: seed.r#loop,
+        },
+        surface.eval(0.5, 1.5),
+        Tol::witness(),
+    )
+    .unwrap();
+    (body, seed.face)
+}
+
+/// Two lone faces on `sa` and `sb` ([`face_on`]), and the table that read
+/// the first against the second over the ball of radius 3 about the
+/// origin.
 fn read_pair(
     sa: &geom::Surface<f64>,
     sb: &geom::Surface<f64>,
@@ -246,12 +272,7 @@ fn read_pair(
     (Body<f64>, FaceKey),
     SectionTable<f64>,
 ) {
-    let face = || {
-        let body = crate::fixtures::ops_genus2(Tol::witness());
-        let f = body.faces().map(|(k, _)| k).next().unwrap();
-        (body, f)
-    };
-    let ((a, fa), (b, fb)) = (face(), face());
+    let ((a, fa), (b, fb)) = (face_on(sa), face_on(sb));
     let region = geom_brep::ExtentBall::fixture(Point3::origin(), 3.0);
     let mut reader = SectionTable::reader(None, Some(region), band());
     let key = |body: &Body<f64>, f| body.get_face(f).unwrap().surface;

@@ -4348,7 +4348,9 @@ impl<T: Decide> CarriedComponent<T> {
 
     /// **Whether the foot parameter `t` lies within the span**, where
     /// that is a question: on an open arc of a circle or an ellipse,
-    /// whose carrier runs on past the span's ends round the whole conic.
+    /// whose carrier runs on past the span's ends round the whole conic,
+    /// and on an open component on a line, whose carrier runs on past
+    /// both ends (read at each end as below, [`clear_of`]).
     /// `t` is read in the turn the span starts, and decided under its
     /// last end by its gap from that end in metres
     /// ([`Span::end_gap`](crate::curve_pair::Span::end_gap), at the inf of
@@ -4387,6 +4389,17 @@ impl<T: Decide> CarriedComponent<T> {
     /// inside by its own gap, outside by its reach
     /// (`section_site_in_span_past_straddle`).
     fn within_span(&self, t: T, along: f64, band: Band) -> Result<Option<T>, SiteRefusal> {
+        use crate::curve_pair::{Span, SpanEnd};
+        // An open component on a line, read against both ends: a ray
+        // from a node (plane × cone's apex) shares its line with the ray
+        // leaving the node the other way, so the line alone does not
+        // say which a site is on.
+        if matches!(self.carrier, Curve3::Line(_)) && !self.closed() {
+            let span = Span::new(&self.carrier, self.span);
+            let clear = clear_of(&span, t, SpanEnd::Start, along, band)?
+                && clear_of(&span, t, SpanEnd::Stop, along, band)?;
+            return Ok(clear.then_some(t));
+        }
         // An open conic component, read in its carrier's own period.
         let (Some(_), Some(turn), false) =
             (self.carrier.conic(), self.carrier.period(), self.closed())
@@ -4399,9 +4412,9 @@ impl<T: Decide> CarriedComponent<T> {
             ));
         }
         let t = turn.at_or_above(t, self.span.0);
-        use crate::curve_pair::{GapMeter, Span, SpanEnd};
-        use geom_core::k_stats::{decide_nonzero, decide_nonzero_reported, straddle};
-        use geom_core::{Decided, NonzeroSign, Sign};
+        use crate::curve_pair::GapMeter;
+        use geom_core::NonzeroSign;
+        use geom_core::k_stats::{decide_nonzero_reported, straddle};
         // The gap to the last end, metered over the gap itself
         // (`Span::end_gap`). Each acted-on side is read under the meter
         // that makes it sound: inside, and past by more than twice the
@@ -4412,13 +4425,6 @@ impl<T: Decide> CarriedComponent<T> {
             0.0
         } else {
             along
-        };
-        let decided = |(sign, margin): (NonzeroSign, _)| Decided {
-            sign: match sign {
-                NonzeroSign::Positive => Sign::Positive,
-                NonzeroSign::Negative => Sign::Negative,
-            },
-            margin,
         };
         if along > 0.0 {
             let within = |by: f64| span.end_gap(t, SpanEnd::Start, GapMeter::Clear).less(by);
@@ -4431,40 +4437,13 @@ impl<T: Decide> CarriedComponent<T> {
                     .map_err(SiteRefusal::Escalated)?;
                 return Err(SiteRefusal::Escalated(straddle(
                     SITE_PAST_SPAN_STRADDLE,
-                    decided(past_start),
-                    decided(own),
+                    decided_of(past_start),
+                    decided_of(own),
                     band,
                 )));
             }
         }
-        let inside = span.end_gap(t, SpanEnd::Stop, GapMeter::Clear).less(along);
-        match decide_nonzero(SITE_IN_SPAN, inside, band) {
-            Ok(NonzeroSign::Positive) => return Ok(Some(t)),
-            Ok(NonzeroSign::Negative) => {}
-            Err(diag) => return Err(SiteRefusal::Escalated(diag)),
-        }
-        let reach = 2.0 * band.zero() + along;
-        let past = |meter| span.end_gap(t, SpanEnd::Stop, meter).less(-reach);
-        let far = decide_nonzero_reported(SITE_PAST_SPAN, past(GapMeter::Clear), band)
-            .map_err(SiteRefusal::Escalated)?;
-        if far.0 == NonzeroSign::Negative {
-            return Ok(None);
-        }
-        let near = decide_nonzero_reported(SITE_PAST_SPAN_NEAR, past(GapMeter::Within), band)
-            .map_err(SiteRefusal::Escalated)?;
-        match near.0 {
-            NonzeroSign::Positive => Err(SiteRefusal::Desync(
-                "a witness read past the span reads inside it nearer by twice the zero",
-            )),
-            // Past by more than the reach at the sup, nearer at the inf:
-            // the carrier's speed over the gap leaves the site undecided.
-            NonzeroSign::Negative => Err(SiteRefusal::Escalated(straddle(
-                SITE_PAST_SPAN_STRADDLE,
-                decided(near),
-                decided(far),
-                band,
-            ))),
-        }
+        Ok(clear_of(&span, t, SpanEnd::Stop, along, band)?.then_some(t))
     }
 
     /// **This component's end at the node `n`** ([`ArcPlace::AtEnd`]),
@@ -4752,6 +4731,66 @@ const SITE_PAST_SPAN_NEAR: &str = "section_site_in_span_past_near";
 /// The witness past by more than the reach at the sup and by less at the
 /// inf: the two bounds of one undecided overshoot.
 const SITE_PAST_SPAN_STRADDLE: &str = "section_site_in_span_past_straddle";
+
+/// `sign` as a [`Decided`]'s sign, with its margin.
+fn decided_of(
+    (sign, margin): (geom_core::NonzeroSign, geom_core::MarginDiag),
+) -> geom_core::Decided {
+    geom_core::Decided {
+        sign: match sign {
+            geom_core::NonzeroSign::Positive => Sign::Positive,
+            geom_core::NonzeroSign::Negative => Sign::Negative,
+        },
+        margin,
+    }
+}
+
+/// **Whether the witness `t` stands clear inside `span` from its `end`**
+/// ([`CarriedComponent::within_span`]): `true` where its gap from the end,
+/// widened by the foot's reach `along`, is decided inside
+/// (`section_site_in_span`); `false` where it stands past the end by more
+/// than twice the zero and `along` (`section_site_in_span_past`). Past by
+/// less is a desync (`section_site_in_span_past_near`), and the two
+/// meters disagreeing escalates on both bounds.
+fn clear_of<T: Decide>(
+    span: &crate::curve_pair::Span<'_, T>,
+    t: T,
+    end: crate::curve_pair::SpanEnd,
+    along: f64,
+    band: Band,
+) -> Result<bool, SiteRefusal> {
+    use crate::curve_pair::GapMeter;
+    use geom_core::NonzeroSign;
+    use geom_core::k_stats::{decide_nonzero, decide_nonzero_reported, straddle};
+    let inside = span.end_gap(t, end, GapMeter::Clear).less(along);
+    match decide_nonzero(SITE_IN_SPAN, inside, band) {
+        Ok(NonzeroSign::Positive) => return Ok(true),
+        Ok(NonzeroSign::Negative) => {}
+        Err(diag) => return Err(SiteRefusal::Escalated(diag)),
+    }
+    let reach = 2.0 * band.zero() + along;
+    let past = |meter| span.end_gap(t, end, meter).less(-reach);
+    let far = decide_nonzero_reported(SITE_PAST_SPAN, past(GapMeter::Clear), band)
+        .map_err(SiteRefusal::Escalated)?;
+    if far.0 == NonzeroSign::Negative {
+        return Ok(false);
+    }
+    let near = decide_nonzero_reported(SITE_PAST_SPAN_NEAR, past(GapMeter::Within), band)
+        .map_err(SiteRefusal::Escalated)?;
+    match near.0 {
+        NonzeroSign::Positive => Err(SiteRefusal::Desync(
+            "a witness read past the span reads inside it nearer by twice the zero",
+        )),
+        // Past by more than the reach at the sup, nearer at the inf:
+        // the carrier's speed over the gap leaves the site undecided.
+        NonzeroSign::Negative => Err(SiteRefusal::Escalated(straddle(
+            SITE_PAST_SPAN_STRADDLE,
+            decided_of(near),
+            decided_of(far),
+            band,
+        ))),
+    }
+}
 
 /// **The node `p` stands at**, among `nodes`, the first test of every
 /// reading of a site (C5): `p`'s distance from each node against the

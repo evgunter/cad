@@ -504,8 +504,11 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// admit what it cannot classify. `note` is then the guard's own text,
 /// or this function's statement where the arm's refusal carries none.
 ///
-/// Plane×cylinder, plane×sphere and sphere×sphere read their closed
-/// forms, which classify every pose they do not escalate; cylinder×sphere
+/// Plane×cylinder, plane×sphere, sphere×sphere and plane×cone read
+/// their closed forms, which classify every pose they do not escalate:
+/// plane×cone at `reach` levered from the apex, not over the section
+/// value's ball, which overstates an edge's reach (the value serves the
+/// Boolean, which reads over its operation's region); cylinder×sphere
 /// and sphere×torus read their decided poses. Plane×NURBS with
 /// plane×Approx over its fit, and NURBS×NURBS with every Approx pairing
 /// over its fits, serve every pose: their section is read whole through
@@ -586,8 +589,10 @@ pub fn route_pose<T: Decide>(
         (Sphere, Plane) => plane_sphere_section(b, a, band).map(drop),
         (Sphere, Sphere) => sphere_sphere_section(a, b, band).map(drop),
         (Plane, Torus) | (Torus, Plane) => torus_pose(crate::PlaneTorusPose::decide(a, b, band)),
-        (Plane, Plane | Cone)
-        | (Cone, Plane | Cylinder | Cone | Sphere | Torus | Nurbs | Approx | Spindle)
+        (Plane, Cone) => plane_cone_section(a, b, reach, band).map(drop),
+        (Cone, Plane) => plane_cone_section(b, a, reach, band).map(drop),
+        (Plane, Plane)
+        | (Cone, Cylinder | Cone | Sphere | Torus | Nurbs | Approx | Spindle)
         | (Cylinder | Sphere | Torus | Nurbs | Approx, Cone)
         | (Cylinder, Torus)
         | (Torus, Cylinder | Torus)

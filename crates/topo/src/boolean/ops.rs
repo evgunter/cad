@@ -2552,7 +2552,20 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         return Ok(Err(SectionRefusal::LoneVertex));
     }
     let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
-    let held = sections.held((a, fa.face), (b, fb.face));
+    // Plane × cone is held for the join (its germs ride the carried
+    // lane), and certified on the certificate's own cone × plane
+    // classifier as before it was held, which reads no apex offset
+    // (`section_cert::cone_pair`): the value's touch at an apex in band of
+    // the plane is no component count the certificate can clear with no
+    // crossing event.
+    let plane_cone = matches!(
+        (fa.surface.kind(), fb.surface.kind()),
+        (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone)
+            | (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane)
+    );
+    let held = sections
+        .held((a, fa.face), (b, fb.face))
+        .filter(|_| !plane_cone);
     // A spline pair is read here, with the rows and corners its faces
     // share handed in; the glue door's table never holds one
     // (`glue::section_door`), and one held would be read with none of
