@@ -32,3 +32,4 @@ The unit building the agreed state (`oneround/corner-readings-wip` @ `069093baf`
 - Cause: the lane (report 22:37:37Z) traced two more newly refusing mirrored `f64` bodies to single sites: the notched T−P (the vacuous touch's `few_ulps`, ε 1e-12 and 2e-13) and the coaxial seam B−A (the cover's `inward`, ε 2e-13). The round-5 build's run is not yet reported; asked of the lane at the same time.
 - Briefs `briefs/corner-r6-to-{A,B}.md` @ `5c083e33cee` on `oneround/briefs`, identical but for the label; sent to both designers' sessions at 22:38Z.
 - B's round-6 report in at 22:56:58Z: `round-6/B.md` (verbatim). Its measurements forwarded to the lane at 22:57Z without its recommendation.
+- A's round-6 report in at 23:05:50Z: `round-6/A.md` (verbatim).
