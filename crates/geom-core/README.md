@@ -669,16 +669,13 @@ consumed over exists (a trace read through a face chart's turn before
 the profile's loops resolve, a datum's turn before its readers) is a selection: its pose is decided over the
 session box, and its conditioning by the carriage that consumes it. A formula that loses digits where its
   result is decided (a squared residual over a small `2r`) is re-posed
-  (as a distance). Along a conic against a torus, a sphere or a wall,
-  what a reader reads at a point is the distance to the surface; on a
-  torus the walk steps the surface's polynomial formed from it, bounded
-  from amplitudes interpolated from values at points round the turn,
-  the values and their sum computed in double-double and rounded once
-  because the sum cancels, never from an expansion about a centre. A
-  root is
-  placed on the definite arm of its crossing's pose at the rounding
-  reach; an unplaced root refuses, as a tangency, over the narrowest
-  bracket `Interval` shows. A stored form that loses digits is re-minted in a
+  (as a distance). What a walk along a conic reads at a point is the
+  conic's own position against the surface, as a distance, and the
+  store and every reader take the same read. On a torus the walk steps
+  the surface's polynomial, formed at the point from that distance;
+  today its fourth-derivative bound comes from 16 values round the
+  turn. Its roots are crossings' roots, and nothing tests their
+  steepness. A stored form that loses digits is re-minted in a
   well-conditioned form: a conic is one of a family of placements
   behind the one `Conic` reading, held about its centre or about a
   point of the arc it serves with its parameter zero there; its
