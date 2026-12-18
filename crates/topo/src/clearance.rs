@@ -9919,6 +9919,50 @@ mod extent_rows {
         );
     }
 
+    /// **An extent's end is the enclosure of its greatest value, not its
+    /// outward bound**: the coaxial seams' chain reaches `v` up to the
+    /// held line, whose stored value has width, and the extent's `v` end
+    /// is that one value's enclosure, which a cell side it holds reads
+    /// as the same ([`crate::injective::Enclosed`]). A row read by its
+    /// box ends the extent in a hull of many. Red if an end is flattened
+    /// to its outward `f64`.
+    #[test]
+    fn an_extents_end_is_its_greatest_values_enclosure() {
+        use crate::injective::Enclosed;
+        let held = (-0.523_598_775_598_302_8, -0.523_598_775_598_293);
+        let entry = (-0.523_598_775_598_318_7, -0.523_598_775_598_314_6);
+        let (q, p) = (core::f64::consts::FRAC_PI_4, (-PI, -PI));
+        let chain = [
+            stated([[(q, q), held], [(0.0, 0.0), held]], Some(Axis::V), None),
+            stated([[(0.0, 0.0), entry], [(0.0, 0.0), p]], Some(Axis::U), None),
+            stated([[(0.0, 0.0), p], [(q, q), p]], Some(Axis::V), None),
+            stated([[(q, q), p], [(q, q), held]], Some(Axis::U), None),
+        ];
+        let h = extent_of(
+            [true, true],
+            super::Meet::Enclosed,
+            chain.clone().into_iter(),
+        )
+        .expect("an extent");
+        assert!(
+            h.met[1].hi == Enclosed::one(Interval::from_bounds(held.0, held.1)),
+            "v ends at the held line's one value: {:?}",
+            h.met[1]
+        );
+        let boxed = (-0.6, -0.5);
+        let mut chain = chain;
+        if let Some(r) = chain[0].as_mut() {
+            r.axes[1] = AxisRead::Box(Interval::from_bounds(boxed.0, boxed.1));
+        }
+        let h =
+            extent_of([true, true], super::Meet::Enclosed, chain.into_iter()).expect("an extent");
+        assert!(
+            matches!(h.met[1].hi, Enclosed::Many(_)),
+            "v ends in the box, a hull: {:?}",
+            h.met[1]
+        );
+    }
+
     /// **On a chart with a singular set a pair that does not overlap is
     /// read as it is, and a corner the meet narrows is recorded by its
     /// vertex**, with the hull of the rows' own ends beside it, for the

@@ -40907,11 +40907,7 @@ mod presentation_rows {
             vertex(3),
             Point3::new(iv0(0.0), iv0(1.5_f64.cos()), iv0(1.5_f64.sin())),
         );
-        assert_eq!(
-            v_of(&s, &b),
-            Some((0.0, 1.5)),
-            "the cut octant's extent"
-        );
+        assert_eq!(v_of(&s, &b), Some((0.0, 1.5)), "the cut octant's extent");
         let local = Local {
             edges: vec![1, 2],
             vertices: vec![vertex(3)],
