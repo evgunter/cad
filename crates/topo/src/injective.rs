@@ -6392,7 +6392,10 @@ fn present_chart_in<'a>(
             "TMPDET face {:?} cell {cell:?} rect {:?} outside {outside:?} beside {beside:?} merged {:?} sides {:?}",
             piece.face,
             (x, y),
-            merged.iter().map(|c| (c.side, c.at, c.edges.clone())).collect::<Vec<_>>(),
+            merged
+                .iter()
+                .map(|c| (c.side, c.at, c.edges.clone()))
+                .collect::<Vec<_>>(),
             (!piece.whole).then(|| sides_are_the_faces(b, lines, &merged, (x, y), cell))
         );
     }
