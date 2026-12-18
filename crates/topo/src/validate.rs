@@ -2996,11 +2996,13 @@ impl fmt::Display for CensusContact {
 /// has no reading for yet, each retiring as it gets one, or a record the
 /// census holds on its citation alone. The question reads two vertices
 /// at one point as one shared vertex, a vertex inside a planar face, or
-/// inside a line edge between planar faces, as one shared vertex with the
-/// point it rests on, two line edges end to end on one segment as one
-/// shared edge, two line edges between planar faces along part of one
-/// line as one shared edge over the span they share, and two such edges
-/// crossing at a point a decision names as one shared vertex there.
+/// inside an edge it can cut (a line or a circle whose faces are planes,
+/// or cylinders on which it is a coordinate line), as one shared vertex
+/// with the point it rests on, two line edges end to end on one segment
+/// as one shared edge, two line edges between planar faces along part of
+/// one line as one shared edge over the span they share, and two edges
+/// it can cut, meeting at a point a record names and crossing there at
+/// first order, as one shared vertex there.
 ///
 /// **Not carried to the façade's curated list, by decision**
 /// (`scripts/payload-rung-sweep.py` names this rung, and its
@@ -3016,8 +3018,9 @@ pub enum UnreadTie {
     /// The census has no lane that reads the record: held on its
     /// citation, it states no tie.
     Held,
-    /// A vertex on the interior of an edge that is no line between two
-    /// planar faces: the question cuts only such an edge's rim.
+    /// A vertex on the interior of an edge the question cannot cut: one
+    /// that is neither a line nor a circle, or bounds a face that is
+    /// neither a plane nor a cylinder on which it is a coordinate line.
     VertexEdgeOffPlanes,
     /// A vertex on a curved face's interior: the question punctures only
     /// a planar face.
@@ -3026,15 +3029,22 @@ pub enum UnreadTie {
     /// end to another: the edge is read as one with the other, and is
     /// not cut.
     VertexTiedEdge,
-    /// A point meeting of two edge interiors where either edge is
-    /// no line between two planar faces: the question cuts only such an
-    /// edge's rim at the point.
+    /// A point meeting of two edge interiors where the question
+    /// cannot cut either edge (as for [`Self::VertexEdgeOffPlanes`]).
     EdgePointOffPlanes,
     /// A point meeting of two edge interiors the census's reading
     /// finds more than once, or cannot show is its only meeting (a curved
     /// pair whose walk does not settle): no one point to name. A kernel
     /// limit of the reading, not a stale decision.
     EdgeMeetingNotOne,
+    /// A point meeting of two edge interiors, either of them curved,
+    /// that the census cannot show crosses at first order: the two
+    /// edges' tangents there are not certified apart over their extents
+    /// (a line tangent to a rim circle, say). The question reads a shared
+    /// vertex by its first order, where two faces meeting along a line of
+    /// both tangent cones do not part, so it would name a crossing that
+    /// is not there; the tie refuses instead.
+    EdgeMeetingTangent,
     /// A point meeting of two line edges where either is tied end
     /// to end, along a span or as a slit: the edge is read as pieces of a
     /// class, and is not cut at the point.
@@ -3097,14 +3107,17 @@ impl UnreadTie {
     pub const fn words(self) -> &'static str {
         match self {
             Self::Held => "a contact no census lane reads, held on its citation",
-            Self::VertexEdgeOffPlanes => "a vertex on an edge that is no line between planar faces",
+            Self::VertexEdgeOffPlanes => "a vertex on an edge the question cannot cut",
             Self::VertexCurvedFace => "a vertex on a curved face",
             Self::VertexTiedEdge => "a vertex on an edge tied end to end to another",
             Self::EdgePointOffPlanes => {
-                "a point meeting of two edges where an edge is no line between planar faces"
+                "a point meeting of two edges where an edge is one the question cannot cut"
             }
             Self::EdgeMeetingNotOne => {
                 "a point meeting of two edges the census does not read at exactly one point"
+            }
+            Self::EdgeMeetingTangent => {
+                "a point meeting of two edges not shown to cross at first order"
             }
             Self::EdgeMeetingOnTiedEdge => {
                 "a point meeting of two edges where an edge is already tied to another"

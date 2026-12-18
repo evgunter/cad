@@ -56,13 +56,14 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   Edges tied pairwise are named by one class, and every pair of a
 ///   class must be a record of its own: a pair no record states is no
 ///   tie ([`UnreadTie::EdgeUnrecordedPair`]).
-/// - **A vertex** a record ties to a point inside a line edge is one
-///   shared vertex with that point: the question cuts the edge's rim
-///   there on each of its faces (`clearance::PointTies::cuts`). The
+/// - **A vertex** a record ties to a point inside an edge the question
+///   can cut ([`cuttable`]: a line or a circle, read in pieces on each of
+///   its faces, a plane or a cylinder on which it is a coordinate line)
+///   is one shared vertex with that point: the question cuts the edge's
+///   rim there on each of its faces (`clearance::PointTies::cuts`). The
 ///   census reads the solid's whole link at the point, the edge's wedge
 ///   with the vertex's cone, for one material, as at two tied vertices.
-///   An edge that is no line between two planar faces refuses
-///   ([`UnreadTie::VertexEdgeOffPlanes`]), and so does one tied end to end
+///   An edge it cannot cut refuses ([`UnreadTie::VertexEdgeOffPlanes`]), and so does one tied end to end
 ///   to another ([`UnreadTie::VertexTiedEdge`]).
 /// - **A vertex** a record ties to a point inside a planar face is one
 ///   shared vertex with that point: the question reads the face punctured
@@ -83,7 +84,7 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   settle refuses
 ///   ([`UnreadTie::EdgeMeetingNotOne`]), one it does not read at one
 ///   point inside both ([`UnreadTie::EdgeMeetingUnread`]), edges that are
-///   no lines between planar faces ([`UnreadTie::EdgePointOffPlanes`]),
+///   the question cannot cut ([`UnreadTie::EdgePointOffPlanes`]),
 ///   and an edge another tie already reads as pieces
 ///   ([`UnreadTie::EdgeMeetingOnTiedEdge`]).
 /// - Every other kind refuses, named ([`UnreadTie`]).
@@ -206,7 +207,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                 },
                 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::VertexEdge(v, e) => {
-                    if line_between_planes(body, e) {
+                    if cuttable(body, e) {
                         on_edges.push((solid, record.cells(), v, e));
                         pointwise.push(row.clone());
                         None
@@ -349,7 +350,10 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
 ///   along a run, or does not decide: the decision the record cites is
 ///   not the edges' meeting now;
 /// - [`UnreadTie::EdgePointOffPlanes`] where the meeting reads at one
-///   point and either edge is no line between planar faces.
+///   point and the question cannot cut either edge there ([`cuttable`]);
+/// - [`UnreadTie::EdgeMeetingTangent`] where either edge is curved and
+///   the two are not shown to cross at first order there
+///   ([`crosses_at_first_order`]).
 fn meeting_of<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &super::Geo<T>,
@@ -363,14 +367,61 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
     let super::EdgesMeeting::Point(met) = read.meeting else {
         return Err(UnreadTie::EdgeMeetingUnread);
     };
-    if !read.edges.iter().all(|&e| line_between_planes(body, e)) {
+    if !read.edges.iter().all(|&e| cuttable(body, e)) {
         return Err(UnreadTie::EdgePointOffPlanes);
+    }
+    if crosses_at_first_order(body, read.edges, met.params, band) != Some(true) {
+        return Err(UnreadTie::EdgeMeetingTangent);
     }
     Ok(MeetingTie {
         edges: read.edges,
         at: met.point,
         params: met.params,
     })
+}
+
+/// **Whether two edges meeting at a point cross there at first order**
+/// ([`meeting_of`]): the sine of their tangents' angle at their
+/// parameters, levered by the shorter edge's extent, is decided against
+/// the band (`pm_census_ee_meeting_transversal`). `Some(true)` where it
+/// clears the band, `Some(false)` where it is zero (tangent), `None`
+/// where it escalates or a tangent does not read.
+///
+/// Two lines that meet at one point are read apart by the census's
+/// reading already (`pm_census_ee_parallel`), so the pair reads `true`
+/// without a second decision. A curved edge can meet another tangent
+/// to it, the two faces then parting only to second order, which the
+/// question's shared-vertex departure does not read.
+fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edges: [EdgeKey; 2],
+    params: [T; 2],
+    band: Band,
+) -> Option<bool> {
+    let read = |e: EdgeKey, t: T| {
+        let curve = body.edge(e)?.certified()?;
+        let line = curve.carrier().as_line().is_some();
+        let (dir, _) = curve.carrier().deriv(t).checked_direction().ok()?;
+        let (t0, t1) = curve.params();
+        Some((
+            line,
+            dir,
+            geom_brep::edge_extent_inf(curve.carrier(), t0, t1),
+        ))
+    };
+    let (la, da, xa) = read(edges[0], params[0])?;
+    let (lb, db, xb) = read(edges[1], params[1])?;
+    if la && lb {
+        return Some(true);
+    }
+    let mut escalated = Vec::new();
+    super::gap_is_zero_as(
+        "pm_census_ee_meeting_transversal",
+        geom_core::Margin::levered(da.cross(db).norm(), xa.min(xb)),
+        band,
+        &mut escalated,
+    )
+    .map(|zero| !zero)
 }
 
 /// **The one cell of line edge `e` in planar face `f`'s interior, and the
@@ -442,9 +493,66 @@ fn tied_point_sides<T: crate::props::AtRestPolicy>(
     errors
 }
 
-/// **Whether `e` is a line between planar faces**: the edge the question
-/// cuts at a vertex resting inside it, where each piece is read off its
-/// carrier and span alone (`clearance::boundary_of`).
+/// **Whether the question can cut edge `e`'s rim at a tied point**: the
+/// edge's certified carrier is a line or a circle, and on each of its
+/// faces the rim is read in pieces. A plane reads a piece off its carrier
+/// and span alone; a cylinder reads it by the rim's own row over the
+/// piece's span, so its row must be one of the cylinder's coordinate
+/// lines (a ruling, or a circle about its axis,
+/// [`crate::pcurves::LiftedRow::coordinate_line`]). The one spelling tier
+/// 3′ and the question (`clearance::boundary_of`) read.
+pub(crate) fn cuttable<T: geom_core::Decide>(body: &Body<T>, e: EdgeKey) -> bool {
+    let Some(edge) = body.edges.get(e) else {
+        return false;
+    };
+    let Some(curve) = body.edge(e).and_then(|view| view.certified()) else {
+        return false;
+    };
+    if !cut_carrier(curve.carrier()) {
+        return false;
+    }
+    [edge.he_plus, edge.he_minus]
+        .iter()
+        .all(|&he| cut_on_its_face(body, he))
+}
+
+/// **Whether the question cuts a rim on carrier `c`** ([`cuttable`],
+/// `clearance::PointTies::cuts`): a line or a circle, whose cut it
+/// places at a parameter (a projection, or an angle).
+pub(crate) fn cut_carrier<S: geom_core::Real>(c: &geom::Curve3<S>) -> bool {
+    c.as_line().is_some() || c.as_circle().is_some()
+}
+
+/// **Whether half-edge `he`'s face reads its rim in pieces**
+/// ([`cuttable`]): a plane, or a cylinder on which its row is a
+/// coordinate line.
+pub(crate) fn cut_on_its_face<T: geom_core::Decide>(
+    body: &Body<T>,
+    he: crate::HalfEdgeKey,
+) -> bool {
+    let Some(f) = body.face_of_half_edge(he) else {
+        return false;
+    };
+    if planar(body, f) {
+        return true;
+    }
+    let cylinder = body
+        .face(f)
+        .is_some_and(|f| matches!(f.surface(), Ok(geom::Surface::Cylinder { .. })));
+    cylinder
+        && body
+            .get_half_edge(he)
+            .and_then(|h| crate::pcurves::Lift::read(body, h.parent_loop).ok())
+            .is_some_and(|rows| {
+                rows.rows()
+                    .iter()
+                    .any(|r| r.half_edge == he && r.coordinate_line().is_some())
+            })
+}
+
+/// **Whether `e` is a line between planar faces**: the edge a span or a
+/// slit is read on, where each piece is read off its carrier and span
+/// alone (`clearance::boundary_of`).
 fn line_between_planes<T: crate::props::AtRestPolicy>(body: &Body<T>, e: EdgeKey) -> bool {
     edge_is_line(body, e)
         && body.edges.get(e).is_some_and(|edge| {
@@ -742,7 +850,8 @@ mod kind_rows {
     /// at a point are a meeting tie whose sides are read there, the record
     /// decided or carried in alike; two faces refuse
     /// naming their kind; on a drum, a vertex on its other rim, a
-    /// circle, refuses `VertexEdgeOffPlanes`; two lines bounding a
+    /// circle bounding a plane and a cylinder, is a tie, and a circle on a
+    /// sphere is not cuttable; two lines bounding a
     /// cylinder sheet refuse `EdgeSpanOffPlanes`, and a line on it as a
     /// slit `EdgeFaceOffPlanes`; two arcs of one circle overlapping
     /// along it refuse `EdgeCurve`; an edge on a face with no end named
@@ -993,11 +1102,30 @@ mod kind_rows {
             Err(UnreadTie::EdgeFace),
             "three ends named"
         );
+        // A circle bounding a plane and a cylinder, on which it is a
+        // coordinate line, is cut: the vertex record ties, and its sides
+        // refuse, the vertex being off the circle. A circle bounding a
+        // sphere or a cone is not.
         let read = self_ties(&drum, &curved, false, band);
-        assert_eq!(
-            read.unread.first().map(|&(_, _, kind)| kind),
-            Some(UnreadTie::VertexEdgeOffPlanes),
-            "a vertex on a circle: {read:?}"
+        assert!(
+            read.unread.is_empty() && read.ties.on_edges.len() == 1 && !read.sides.is_empty(),
+            "a vertex off a drum's rim circle ties, and its sides refuse: {read:?}"
+        );
+        assert!(
+            super::cuttable(&drum, high),
+            "a drum's rim circle is cuttable"
+        );
+        let (cap, _) = crate::test_support_fixtures::sphere_cap(0.5, Tol::witness());
+        let rim: Vec<_> = cap.edges().map(|(e, _)| e).collect();
+        assert!(
+            !rim.is_empty() && rim.iter().all(|&e| !super::cuttable(&cap, e)),
+            "a circle bounding a sphere is not cuttable"
+        );
+        let (cone, _) = crate::test_support_fixtures::cone_cap(0.5, 1.0, Tol::witness());
+        let rim: Vec<_> = cone.edges().map(|(e, _)| e).collect();
+        assert!(
+            !rim.is_empty() && rim.iter().all(|&e| !super::cuttable(&cone, e)),
+            "a circle bounding a cone is not cuttable"
         );
         let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
         let opposite = faces
