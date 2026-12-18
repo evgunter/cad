@@ -368,7 +368,7 @@ fn apex_node<T: Decide>(
         let end = |along: bool| NodeEnd {
             node: 0,
             line: line_of,
-            sense: if along != reversed {
+            sense: if along == reversed {
                 RaySense::Along
             } else {
                 RaySense::Against
