@@ -2662,3 +2662,7 @@ Times in this entry are clock readings where given. The first three items happen
   - The record sentence takes main's "read from below and from above" and its converse, and PR 8315's sentence follows it as on main.
 
   No meaning is dropped from either side. PR 7948's body must say this when it goes to merge. The lane merges the base and pushes its pass once.
+- **Walk lane, two gate rulings (18:59Z).**
+  - (1) bare-rounding-allowlist reds at `conic_distance.rs` 486 and 488 (`jet.map(Rounded::exact)`): `half_angle::Local` gains a plain `[T; 4]` jet. `Rounded::exact` on an `f64` jet claims zero error, which is false; the settled state claims nothing about the jet's rounding; a `pose` marker would be false too. If `Local`'s `Rounded` arm keeps callers, they are listed against the re-posing row, and if it has none it is deleted.
+  - (2) The cover-kind-match ratchet (0 → 3 arms) is cleared by putting the kind match in the walk's own `Surface` type (a `steps_the_quartic()` predicate, with the radii passed in), per the gate's "Move the code; do not raise the count" and `[one-way.readings]`. The lane checks whether `speed_hi()` reads a region outside the cover. If it judges the gate's pattern wrong to count δ (an arm naming "distance") as a region, it files that on the gate's program.
+  - The lane's `-wip` is at `b51daaf73f`. The 32 restated rows pass under a new judge, `conic_oracle::settled` (count, which root, the exact |δ|).
