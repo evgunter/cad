@@ -76,7 +76,7 @@
 //! # The boundary first
 //!
 //! Before any path, `p` is read against every edge on its own carrier
-//! ([`ConicArc::hit`](crate::splitting::containment::ConicArc::hit) for a circle, [`PiecedArc::contact`](crate::splitting::pieced_arc::PiecedArc::contact) for an oval or a spline):
+//! ([`ConicArc::hit`](crate::containment::ConicArc::hit) for a circle, [`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact) for an oval or a spline):
 //! on an edge, or within the band of one of its ends, is the point on
 //! the boundary ([`None`]); in the band of one refuses.
 //!
@@ -138,18 +138,18 @@ use geom_core::{Band, Decide, Margin, Point3, Vec3};
 
 use geom_brep::curve_pair::on_surface::{Charted, SurfaceCurve};
 
+use crate::UncrossableCarrier;
 use crate::body::Body;
+use crate::containment::ConicRows;
 use crate::entity::FaceKey;
+use crate::pieced_arc::ArcRows;
 use crate::region::{
     self, End, Fault, Legs, Paths, QueryFoot, Region, RegionEdge, RegionRefusal, Round,
     circle_edge_hit, pieced_edge_hit, spline_edge_hit,
 };
 use crate::solid_contain::PointInSolidError;
+use crate::spiric_arc::SpiricArc;
 use crate::spiric_oval::SpiricOval;
-use crate::splitting::UncrossableCarrier;
-use crate::splitting::containment::ConicRows;
-use crate::splitting::pieced_arc::ArcRows;
-use crate::splitting::spiric_arc::SpiricArc;
 
 /// The row a point's distance from the axis is read on.
 const FRAME_RADIUS: &str = "bool_torus_frame_radius";
@@ -182,7 +182,7 @@ pub(crate) struct TorusFaceRegion<T: geom_core::Real> {
     apex: Option<T>,
     /// The face's sense bit: `false` points its outward normal into the
     /// tube.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     edges: Vec<Edge<T>>,
 }
 
@@ -252,7 +252,7 @@ impl<T: Decide> TorusFaceRegion<T> {
     ///
     /// Where `charted` is not a torus or a spindle sheet: the caller reads
     /// the record first.
-    fn on(charted: Charted<T>, sense: bool, edges: Vec<Edge<T>>) -> Self {
+    fn on(charted: Charted<T>, sense: geom_brep::FaceSense, edges: Vec<Edge<T>>) -> Self {
         let (frame, minor, apex) = match *charted.surface() {
             geom::Surface::Torus { frame, ring } => (frame, ring.minor_radius(), None),
             geom::Surface::Spindle { frame, sheet, .. } => {
@@ -379,7 +379,7 @@ impl<T: geom::StoresFoot> Region<T> for TorusFaceRegion<T> {
     }
 
     /// A circle on its own carrier, an oval or a spline by its contact
-    /// ([`PiecedArc::contact`](crate::splitting::pieced_arc::PiecedArc::contact)).
+    /// ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)).
     fn on_edge(&self, edge: &Edge<T>, p: Point3<T>, band: Band) -> Result<bool, RegionRefusal> {
         match edge.carrier {
             geom::Curve3::Circle(..) => {
@@ -588,7 +588,11 @@ mod tests {
             ),
             ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         };
-        TorusFaceRegion::on(Charted::record(Default::default(), &torus), true, edges)
+        TorusFaceRegion::on(
+            Charted::record(Default::default(), &torus),
+            geom_brep::FaceSense::ALONG,
+            edges,
+        )
     }
 
     /// The band of the torus between the minor angles `v0 < v1`, every
@@ -691,7 +695,11 @@ mod tests {
                 frame: self.frame,
                 sheet: geom::SpindleSheet::fixture(self.big, 1.0, geom_core::Tol::witness()),
             };
-            TorusFaceRegion::on(Charted::record(Default::default(), &sheet), true, edges)
+            TorusFaceRegion::on(
+                Charted::record(Default::default(), &sheet),
+                geom_brep::FaceSense::ALONG,
+                edges,
+            )
         }
     }
 
@@ -1616,7 +1624,7 @@ mod tests {
                 };
                 TorusFaceRegion::on(
                     Charted::record(Default::default(), &torus),
-                    true,
+                    geom_brep::FaceSense::ALONG,
                     vec![
                         parallel_arc(vs.0, us, true, 1),
                         meridian(us.1, true, 2),
@@ -1676,7 +1684,11 @@ mod tests {
             .map(crate::region::fixture_spline_of_arc)
             .collect();
         let torus = circles.charted.surface().clone();
-        let splines = TorusFaceRegion::on(Charted::record(Default::default(), &torus), true, edges);
+        let splines = TorusFaceRegion::on(
+            Charted::record(Default::default(), &torus),
+            geom_brep::FaceSense::ALONG,
+            edges,
+        );
         let clear = |x: f64, ends: (f64, f64)| {
             let gap = |e: f64| (x - e).rem_euclid(TAU).min((e - x).rem_euclid(TAU));
             gap(ends.0) > 0.05 && gap(ends.1) > 0.05
@@ -1739,7 +1751,7 @@ mod tests {
         ];
         TorusFaceRegion::on(
             Charted::record(Default::default(), &torus),
-            true,
+            geom_brep::FaceSense::ALONG,
             circles
                 .iter()
                 .map(crate::region::fixture_spline_of_arc)

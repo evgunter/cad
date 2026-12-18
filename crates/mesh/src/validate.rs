@@ -333,6 +333,7 @@ pub const ROUNDING_ULPS: f64 = 8.0;
 
 /// [`ROUNDING_ULPS`] epsilons of `scale`.
 pub(crate) fn rounding_allowance(scale: f64) -> f64 {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     ROUNDING_ULPS * f64::EPSILON * scale
 }
 
@@ -434,7 +435,7 @@ pub(crate) fn normal_bound(tri: [Point3<f64>; 3]) -> f64 {
 /// a dot of −0.008.
 pub(crate) fn folded(
     surface: &Surface<f64>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     normal: Vec3<f64>,
     tri: [Point3<f64>; 3],
     no_normal: [bool; 3],
@@ -811,7 +812,12 @@ mod tests {
                             .iter()
                             .any(|&d| if sense { d <= 0.0 } else { d >= 0.0 });
                         assert_eq!(
-                            row.folded(sense, normal, tri, singular),
+                            row.folded(
+                                geom_brep::FaceSense::of_same_sense(sense),
+                                normal,
+                                tri,
+                                singular
+                            ),
                             against,
                             "{name}, {which}, sense {sense}, chart corners {uv:?}: folded exactly \
                              when wound against the face at a corner read"
@@ -822,7 +828,12 @@ mod tests {
                         (tri[0].y + tri[1].y + tri[2].y) / 3.0,
                         (tri[0].z + tri[1].z + tri[2].z) / 3.0,
                     );
-                    let carrier = geom_brep::implicit_outward_normal(surface, true, flat).vec();
+                    let carrier = geom_brep::implicit_outward_normal(
+                        surface,
+                        geom_brep::FaceSense::ALONG,
+                        flat,
+                    )
+                    .vec();
                     let outward = dots.iter().all(|&d| d > 0.0);
                     flat_misreads += usize::from(outward && normal.dot(carrier) <= 0.0);
                 }
@@ -916,7 +927,12 @@ mod tests {
             let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
             for (sense, verdict) in [true, false].into_iter().zip(verdicts) {
                 assert_eq!(
-                    row.folded(sense, normal, tri, singular),
+                    row.folded(
+                        geom_brep::FaceSense::of_same_sense(sense),
+                        normal,
+                        tri,
+                        singular
+                    ),
                     verdict,
                     "{name}, sense {sense}"
                 );
@@ -953,19 +969,25 @@ mod tests {
         };
         let row = crate::chart_table::AnalyticRow::new(&cone, 1.0).expect("an analytic row");
         let (narrow, n) = at(fan(PI - 0.5));
-        let sense = !row.folded(true, n, narrow, apex);
+        let sense = !row.folded(geom_brep::FaceSense::ALONG, n, narrow, apex);
         assert_ne!(
-            row.folded(true, n, narrow, apex),
-            row.folded(false, n, narrow, apex),
+            row.folded(geom_brep::FaceSense::ALONG, n, narrow, apex),
+            row.folded(geom_brep::FaceSense::AGAINST, n, narrow, apex),
             "below π: wound with the face under exactly one sense"
         );
         assert!(
-            folded(&cone, sense, n, narrow, [false; 3]),
+            folded(
+                &cone,
+                geom_brep::FaceSense::of_same_sense(sense),
+                n,
+                narrow,
+                [false; 3]
+            ),
             "below π, the apex read: its poison normal is a fold"
         );
         let (wide, n) = at(fan(PI + 0.5));
         assert!(
-            row.folded(sense, n, wide, apex),
+            row.folded(geom_brep::FaceSense::of_same_sense(sense), n, wide, apex),
             "past π, wound alike: folded at its rim corners"
         );
     }
@@ -982,7 +1004,13 @@ mod tests {
         let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
         for sense in [true, false] {
             assert!(
-                folded(&cone, sense, normal, tri, [true; 3]),
+                folded(
+                    &cone,
+                    geom_brep::FaceSense::of_same_sense(sense),
+                    normal,
+                    tri,
+                    [true; 3]
+                ),
                 "sense {sense}"
             );
         }

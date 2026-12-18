@@ -325,7 +325,7 @@ impl<'b> KeyFree<'b> {
         rings.sort();
         format!(
             "{} {} outer {outer} rings {rings:?}",
-            if record.sense { '+' } else { '-' },
+            if record.sense.same_sense() { '+' } else { '-' },
             canonical(&self.resolved(format!("{surface:?}")))
         )
     }

@@ -964,6 +964,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     let mut stored = jittered(&derived, jitter);
     // A whole turn of the window either way, or none.
     let k = [-1, 0, 1][s.below(3)];
+    // chart-branch: mover — the envelope lemma's fuzz, moving an image it then certifies
     stored = stored.shift_branch(k, Period::new(TAU));
     if matches!(surface, Surface::Sphere { .. }) && s.below(2) == 0 {
         stored = twin(&stored, 0.0);
@@ -1631,6 +1632,7 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
         matches!(derivation, Derivation::ConeRim { beta: 0, .. }),
         "a rim of radius {small:e} winds zero: {derivation:?}"
     );
+    // chart-branch: mover — the envelope lemma's fuzz, moving an image it then certifies
     let lifted = derived.shift_branch(-1, Period::new(TAU));
     let terms = periodic_envelope(
         channels_of(&lifted),
@@ -1660,6 +1662,7 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
     }
     let wide = 1e3 * band().zero();
     let (cone, carrier, derived, _) = rim(wide);
+    // chart-branch: mover — the envelope lemma's fuzz, moving an image it then certifies
     let lifted = derived.shift_branch(-1, Period::new(TAU));
     for got in certify(&lifted, &carrier, &cone) {
         assert!(

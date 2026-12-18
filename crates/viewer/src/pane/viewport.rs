@@ -936,6 +936,8 @@ fn push_circle(
     radius: f64,
 ) {
     let at = |k: u32| {
+        // period: angle — an angle by construction at f64, where Period::angle() would read the
+        // same τ
         let turn = std::f64::consts::TAU * f64::from(k) / f64::from(CONSTRUCTION_LEGS_PER_TURN);
         [
             centre.x + radius * pncad::geom_core::Real::cos(turn),
@@ -1757,6 +1759,8 @@ impl ViewerBehavior<'_> {
                 // segment the pick chose, or not at all: the editor
                 // brings that step's row into view
                 // ([`crate::drafts::Drafts::step_focus`]).
+                // select-pick: admitted — reads the viewport's own deselect, to say a miss; and
+                // reads a pick of a profile, to open the step clicked
                 if let (input::PickAction::Select(cursor), Ok(SessionOp::Select(selection))) =
                     (action, &op)
                     && let Some(node) = selection.node()
@@ -1783,6 +1787,8 @@ impl ViewerBehavior<'_> {
                         // Said here, where the click is known to be a
                         // viewport pick; a deselect in the graph is
                         // no attempt to seat anything and stays quiet.
+                        // select-pick: admitted — reads the viewport's own deselect, to say a miss;
+                        // and reads a pick of a profile, to open the step clicked
                         if matches!(op, SessionOp::Select(crate::session::Selection::None))
                             && let Some(kind) = self.tools.open_kind()
                         {
@@ -2203,6 +2209,10 @@ impl ViewerBehavior<'_> {
         )> = Vec::new();
         let mut wanted: Vec<CalloutWanted> = Vec::new();
         for (node, row) in self.failed_rows {
+            // failure-read: admitted — `failure_callouts` draws the failure value's title and
+            // headline and the row's offers at the site (GUI-DESIGN G6), never words of its own;
+            // what this count cannot see there is the title's and the caption's words
+            // (`stand_in_captions` reads the pick index, not a failure)
             let crate::tree::RowStatus::Failed { failure, .. } = &row.status else {
                 continue;
             };

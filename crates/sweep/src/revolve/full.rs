@@ -426,7 +426,7 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
     // so a refusal on the way closes the scope by dropping it.
     let mut built = Body::<T>::new();
     let mut body = built.begin_surgery();
-    let seed = body.mvfs(qs[0], true)?;
+    let seed = body.mvfs(qs[0], geom_brep::FaceSense::ALONG)?;
     let lamina = crate::swept::build_chain(
         &mut body,
         frame.motion,
@@ -436,7 +436,9 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
         &qs,
         // A pending face has no chart normal to state a side against;
         // the bit is provisional, and the disc is killed by the zip.
-        FaceSurface::Pending { sense: true },
+        FaceSurface::Pending {
+            sense: geom_brep::FaceSense::ALONG,
+        },
         tol,
     )?;
     let hes = lamina.hes;
@@ -622,7 +624,7 @@ fn build_turn_lamina<T: Decide + topo::AtRestPolicy>(
     let q = frame.world(seg.a);
     let mut built = Body::<T>::new();
     let mut body = built.begin_surgery();
-    let seed = body.mvfs(q, true)?;
+    let seed = body.mvfs(q, geom_brep::FaceSense::ALONG)?;
     let (turn, swept) = sweep_turn(
         &mut body,
         frame,
@@ -637,7 +639,9 @@ fn build_turn_lamina<T: Decide + topo::AtRestPolicy>(
         theta,
         ArcSweep::Ccw,
         // A transient disc, killed by the closure, like the lamina's.
-        FaceSurface::Pending { sense: true },
+        FaceSurface::Pending {
+            sense: geom_brep::FaceSense::ALONG,
+        },
         tol,
     )?;
     body.kfmrh(turn.near_face, seed.face)?;
@@ -765,7 +769,7 @@ fn build_wire<T: Decide + topo::AtRestPolicy>(
     // One surgery scope for the whole build — see `build_lamina`.
     let mut built = Body::<T>::new();
     let mut body = built.begin_surgery();
-    let seed = body.mvfs(qw[0], true)?;
+    let seed = body.mvfs(qw[0], geom_brep::FaceSense::ALONG)?;
     let mut hes = Vec::with_capacity(k);
     let first = body.mev(
         MevSite::Lone {

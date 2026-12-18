@@ -99,9 +99,9 @@
 //! row of the net, certified on the chart lane with the side's own line
 //! as its pcurve ([`crate::ImplicitSection::region_rows`]), limb 3
 //! holding it by its side arm, and read on its cells as an open branch
-//! is ([`Whole`]). A row limb 3 does not hold (a stretch of it within ε
-//! of the plane on the side the wall rises away from, where the wall
-//! meets the plane nowhere) carries its certificate's refusal
+//! is ([`Whole`]): a row within ε of the plane on either side of it, the
+//! wall meeting the plane beside it within ε of it or nowhere. A row
+//! whose certificate refuses carries that refusal
 //! ([`super::CarryRefusal::SideRow`]). A `Corner` region ([`super::NoCarrier::WallRegion`])
 //! and a loop on the chart ([`super::NoCarrier::ChartLoop`]) are listed
 //! with no carrier.
@@ -1157,7 +1157,7 @@ fn listed(
     let (decided, witnesses) = listing.map_or((&[][..], &[][..]), |l| (l.decided, l.witnesses));
     let side = |tip: BranchTip| match tip {
         BranchTip::Rim(at) => ChartReach::side(at.side),
-        BranchTip::Node(_) => ChartReach::default(),
+        BranchTip::Node(_) | BranchTip::Cut => ChartReach::default(),
     };
     let open = |on_wall: ChartReach| ComponentShape::Open {
         ends: ComponentEnds {
@@ -1415,6 +1415,34 @@ fn ray_at(
     let image = UvWindow::new(last.rect.u.0, last.rect.u.1, last.rect.v.0, last.rect.v.1)
         .map(|r| NurbsBoxes::new(net).rect_box(r))
         .ok_or_else(pinched)?;
+    // The end tangent, leaving the node.
+    let (t, sense) = if end == 0 {
+        (b.params.0, 1.0)
+    } else {
+        (b.params.1, -1.0)
+    };
+    let tangent = b.carrier.ders1(t).1 * sense;
+    named_ray(image, tangent, node, extent, band)
+}
+
+/// **The ray an arc end names at its node** (C5), by index in
+/// [`SectionNode::RAYS`], from `image`, a box holding the last box of the
+/// arc's tube before the node's, and `tangent`, the carrier's end tangent
+/// leaving the node ([`ray_at`]'s rule, on any lane's tube).
+///
+/// # Errors
+///
+/// As [`ray_at`], but for an unread tube.
+pub(super) fn named_ray(
+    image: Box3,
+    tangent: Vec3<f64>,
+    node: &SectionNode<f64>,
+    extent: geom_core::Lever<Interval>,
+    band: Band,
+) -> Result<usize, SectionError> {
+    let pinched = || SectionError::Pinched {
+        predicate: NODE_RAY,
+    };
     let rays = node.rays();
     let off = |c: Interval, p: f64| c - Interval::from_certified(p);
     let q = [
@@ -1434,13 +1462,6 @@ fn ray_at(
                 .all(|j| lead(i, j).is_certified() && lead(i, j).lo() > 0.0)
         })
         .ok_or_else(pinched)?;
-    // The end tangent, leaving the node.
-    let (t, sense) = if end == 0 {
-        (b.params.0, 1.0)
-    } else {
-        (b.params.1, -1.0)
-    };
-    let tangent = b.carrier.ders1(t).1 * sense;
     let dots = rays.map(|r| tangent.dot(r) / tangent.norm());
     let best = SectionNode::<f64>::nearest_ray(dots);
     let next = SectionNode::<f64>::nearest_ray(core::array::from_fn(|i| {

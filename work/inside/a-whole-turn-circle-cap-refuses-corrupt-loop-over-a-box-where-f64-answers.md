@@ -47,3 +47,18 @@ not compare.
 **Where to look:** `crates/topo/src/splitting/containment.rs`
 `loop_points`; the review's probes, `crates/topo/tests/review_curved_straddle_probes.rs`
 on branch `boxfinish/review-curved-straddle` (commit `ec9035f4`).
+
+## Evidence from check 9's ring-pair arm (RESTFRONT, PR 9509's fix pass, 2026-12-17)
+
+The same refusal stands at `f64` on a plane, through tier 3's check 9.
+`contain::loop_placement` against a ring that is one whole-turn circle
+on one vertex (what `test_support_fixtures::plant_disc_face` mints)
+refuses `ContainError::LoopUnreadable` (the in-plane walk's
+`CorruptLoop`). Check 9's ring-pair nesting arm (`validate.rs`
+`ring_pair_nesting`) reads each ring against the other, so a valid
+pair whose boxes meet, a triangle ring and such a disc beside it,
+refuses `RingPairNestingUndecided` at `validate`:
+`validate::tests::check_9_reads_a_whole_turn_disc_ring_against_another_ring`
+pins it. A disc nested in the triangle is still refused definitely,
+from the disc's own vertex. Lifting the refusal for such a loop turns
+that row's second half from an undecided refusal into a pass.

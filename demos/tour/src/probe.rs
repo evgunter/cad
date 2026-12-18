@@ -405,8 +405,10 @@ pub fn run(out: Option<String>, tol: Tol) {
         Vec::new()
     };
     // At `Probe` wall 2's lantern weld refuses at the interior-loop
-    // guard at every row, where `f64` welds
-    // (`work/sectcone/the-lily-lanterns-weld-still-refuses-at-the-interior-loop-guard-at-1e-6.md`).
+    // guard at every row, where `f64` welds: the neck cone × arch torus
+    // section is the march's, and the recording scalar has none
+    // (`NoLane { scalar: "telemetry probe" }`,
+    // `work/sect/the-recording-scalar-has-no-ssi-lane.md`).
     pinned_stop(
         "lily_walls",
         eps,

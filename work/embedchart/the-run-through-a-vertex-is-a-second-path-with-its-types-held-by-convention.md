@@ -52,3 +52,7 @@ convention in their head.
 
 The items above, as one change with no behaviour in it: the 14 mutants
 of PR 7320's body red on the same or finer rows afterwards.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+Shape only, not re-measured: structure items with no behaviour.

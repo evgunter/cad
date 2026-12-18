@@ -168,7 +168,7 @@ fn build_cube(tol: Tol) -> Cube {
         let surface = body.add_pending_surface();
         body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer,
                 rings: vec![],
@@ -405,7 +405,7 @@ fn ring_face_body_validates() {
         let surface = body.add_pending_surface();
         body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer,
                 rings,
@@ -532,7 +532,7 @@ fn add_strut_solid(body: &mut Body<f64>, offset: f64, tol: Tol) -> SolidKey {
     let surface = body.add_pending_surface();
     let f = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface,
             outer: lp,
             rings: vec![],
@@ -583,7 +583,7 @@ fn mvfs_skeletal_state_validates_externally() {
     );
     let f = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface,
             outer: lp,
             rings: vec![],
@@ -700,7 +700,7 @@ fn antiparallelism_preserving_mate_swap_is_caught_by_orbits() {
         let surface = body.add_pending_surface();
         body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer,
                 rings: vec![],
@@ -775,7 +775,7 @@ fn empty_loop_vertex_with_incidence_is_caught() {
     );
     let f = c.body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface,
             outer: lp,
             rings: vec![],
@@ -931,7 +931,7 @@ fn long_corrupted_chain_terminates() {
         let surface = body.add_pending_surface();
         body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer,
                 rings: vec![],

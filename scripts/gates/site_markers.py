@@ -1,10 +1,11 @@
 """Each census site's marker: the class and reason written where it stands.
 
-Read by `from-f64-allowlist.sh` and `from-computed-sites.sh`.
+Read by every census gate in this directory that calls it
+(`git grep -l site_markers.py scripts/gates`).
 
     site_markers.py NAME SITES LINES FILES
 
-NAME is the marker's word (`from_f64`, `from_computed`). A marker is an
+NAME is the marker's word, which the calling gate names. A marker is an
 ordinary `//` comment line
 
     // NAME: CLASS — REASON
@@ -71,12 +72,18 @@ def site_line(path, start, word, ordinal, text):
         return start
     first = lines[0][1]
     head = collapse(text)
-    skip = 0
-    for cut in [0] + [i + 1 for i, ch in enumerate(first) if ch in '{};']:
+    cuts = [0] + [i + 1 for i, ch in enumerate(first) if ch in '{};']
+    skip = None
+    for cut in cuts:
         rest = collapse(first[cut:])
         if rest and (head.startswith(rest) or rest.startswith(head)):
             skip = len(hit.findall(first[:cut]))
             break
+    # Nothing follows START's last cut but blanked text (a trailing
+    # comment after a `}`): the record's text begins on a later line,
+    # and every match on START is the statement before it.
+    if skip is None:
+        skip = len(hit.findall(first)) if not collapse(first[cuts[-1]:]) else 0
     seen = -skip
     for ln, c in lines:
         seen += len(hit.findall(c))

@@ -467,6 +467,8 @@ impl ViewerBehavior<'_> {
             && field.clicked()
             && *self.session.selection() != Selection::Variable(var)
         {
+            // select-pick: admitted — a variable row clicked: the variables list's row pick, how
+            // split and mirror take a plane
             self.ops.push(SessionOp::Select(Selection::Variable(var)));
         }
         bring.apply(ui, row.response.rect, row.inner, &said, self.notices);

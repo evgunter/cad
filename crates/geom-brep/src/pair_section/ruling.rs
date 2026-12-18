@@ -94,6 +94,8 @@ const BUDGET: usize = 1 << 15;
 /// cell's ends still differ by thousands of ulps of the angle, so its
 /// cosine and sine are read on two distinct points.
 #[allow(clippy::cast_precision_loss)]
+// period: owed — should read its carrier's or chart's period; filed in
+// work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
 const FLOOR: f64 = core::f64::consts::TAU / (1u64 << 40) as f64;
 /// The bisections that place a cut end in its isolating cell: 2⁻⁴⁸ of
 /// the cell, below the band at any lever the sweep reads before the
@@ -480,6 +482,8 @@ impl<T: Real> Cell<T> {
         let (sb, cb) = T::from_computed(hi).sin_cos();
         let (mut cos, mut sin) = (Iv::of(ca, cb), Iv::of(sa, sb));
         let holds = |e: f64| lo <= e && e <= hi;
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         if holds(0.0) || holds(TAU) {
             cos.hi = T::one();
         }
@@ -610,6 +614,7 @@ impl<T: Real> RuledCylinders<T> {
     fn root(&self, cell: &Cell<T>) -> Iv<T> {
         let x = self.x(cell);
         let reach = self.rho + self.gap.abs();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         x.square()
             .from(self.r.powi(2))
             .widen(rounding_charge(self.r.powi(2) + reach.powi(2)))
@@ -628,7 +633,9 @@ impl<T: Real> RuledCylinders<T> {
     fn charge(&self) -> (T, T) {
         let size =
             (self.frame.origin() - Point3::origin()).norm() + self.rho + self.r + self.gap.abs();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let t = rounding_charge(size + self.rho + self.r) * self.tilt().abs();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         (rounding_charge(size), t)
     }
 }
@@ -639,6 +646,7 @@ impl<T: Real> Ruled<T> for RuledCylinders<T> {
     }
 
     fn discriminant(&self, cell: &Cell<T>) -> Iv<T> {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         self.x(cell)
             .abs()
             .from(self.r)
@@ -646,6 +654,7 @@ impl<T: Real> Ruled<T> for RuledCylinders<T> {
     }
 
     fn discriminant_slope(&self, cell: &Cell<T>) -> Iv<T> {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         self.x(cell)
             .times(cell.sin)
             .widen(rounding_charge(self.rho + self.gap.abs()))
@@ -967,6 +976,7 @@ impl<T: Real> RuledCone<T> {
         // `4|u|` times it, and `E` by `2|p₁|` and `4|p₂|` times those.
         let slack = self.partner.slack;
         let (m1, m0) = (four * slack, four * big_u * slack);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         (
             rounding_charge(two),
             rounding_charge(s1) + m1,
@@ -1037,6 +1047,7 @@ impl<T: Real> RuledCone<T> {
         // The quotient's rounding: the numerator's, of size `|u|`, and the
         // divisor's relative one, both levered by `1/|v × d|`, which a
         // ruling near the axis's direction makes large.
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let charge = den
             .lo
             .select_le_zero(T::zero(), rounding_charge(reach + reach) / den.lo);
@@ -1050,6 +1061,7 @@ impl<T: Real> RuledCone<T> {
         // Its rounding: the numerator's, of size `|u|`, through the
         // quotient by `|v × d|²`, which a ruling near the axis's direction
         // levers as it levers `δ`'s.
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let slope_charge = den.lo.select_le_zero(
             T::zero(),
             rounding_charge(reach + reach) * (T::one() + reach / den.lo) / den.lo.powi(2),
@@ -1080,6 +1092,7 @@ impl<T: Real> RuledCone<T> {
         let u = self.u();
         let wide = T::from_f64(WIDE);
         let reach = self.reach();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let charge = rounding_charge(reach + reach);
         let w = self.dir(cell).cross(u);
         let dw = self.turn(cell).cross(u);
@@ -1112,6 +1125,7 @@ impl<T: Real> RuledCone<T> {
     /// The point `apex + t·v` over the cell, `t` the enclosure given.
     fn point(&self, cell: &Cell<T>, t: Iv<T>) -> V3<T> {
         let size = (self.apex - Point3::origin()).norm() + t.size();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         V3::at(self.apex)
             .plus(self.dir(cell).times(t))
             .widen(rounding_charge(size))
@@ -1228,6 +1242,7 @@ impl<T: Real> RuledCone<T> {
         let half = T::from_computed(0.5 * cell.width());
         let e = mid.e.size() + q.de.size() * half;
         let value = e / (T::from_f64(4.0) * q.p2.abs().lo);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let value = value + rounding_charge(value);
         let t = q.p1.quotient(q.p2.scale(two)).neg();
         let w = self.point(cell, t).less(at);
@@ -1235,6 +1250,7 @@ impl<T: Real> RuledCone<T> {
         let gv = w
             .times(Iv::point(two * kappa))
             .plus(V3::along(d, dw.scale(two * beta)));
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let g = gv.norm().lo - rounding_charge(two * w.norm().hi);
         let k = T::one() + T::one() / q.p2.abs().lo;
         let room = T::from_f64(4.0) * k * value - g.powi(2);
@@ -1276,10 +1292,16 @@ impl<T: Real> RuledCone<T> {
         let gradient = (w * kappa + d * (beta * d.dot(w))) * two;
         Crossing {
             point,
+            // copysign-mint: owed — the crossing's normal turned by the sign of κ; the nominal
+            // census not re-asked since it arrived;
+            // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
             normal: (gradient * kappa.unit_sign()).normalize(),
             lines: slopes.map(|m| (v * m + dv * t).normalize()),
             slopes,
             form: [a, b, c],
+            // copysign-mint: owed — the crossing's outward side, the sign of κ; the nominal census
+            // not re-asked since it arrived;
+            // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
             outward: kappa.unit_sign(),
         }
     }
@@ -1902,6 +1924,8 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     fn tiled(&mut self) -> Result<Vec<(Cell<T>, Disc)>, SweepRefusal> {
         let mut cells = Vec::new();
         #[allow(clippy::cast_precision_loss)]
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let width = core::f64::consts::TAU / START as f64;
         // Each first cut where `Δ`'s side decides ([`Self::decided_at`]),
         // the last the first's turn on, so the cells tile the turn. A cut
@@ -1925,6 +1949,8 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             ));
         };
         for (k, &lo) in cuts.iter().enumerate() {
+            // period: owed — should read its carrier's or chart's period; filed in
+            // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
             let hi = cuts
                 .get(k + 1)
                 .copied()
@@ -2906,8 +2932,21 @@ const COVERAGE_START: i32 = 64;
 /// The halvings of the first cut's cells [`coverage`] takes before it
 /// gives up on a cell.
 pub(crate) const COVERAGE_DEPTH: u32 = 30;
-/// The cells [`coverage`] reads before it gives up.
+/// The cells [`coverage`] reads before it gives up, at the least.
 pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
+/// The cells [`coverage`] reads per tube box before it gives up, where
+/// that is more than [`COVERAGE_CELLS`]: a cell is covered where its
+/// meetings' enclosure fits one box, so a chain of more boxes takes more
+/// cells, the more the narrower the tube. A measurement: a cone pair's
+/// two arcs through its apex at ε `1e-12` (cone axis `(1, 1, 1)`, a
+/// sphere through the apex tilted near the critical, `8 426` and `12 189`
+/// boxes) close within 34 cells a box and run past `COVERAGE_CELLS`; a
+/// cone's crossing tangency whose lines close on the generator, and a
+/// narrow cone pair's crossing moved off the frames, at ε `1e-12`, run
+/// past 128 a box beside the crossing and close within 1 024 (hosted
+/// probe, run 50225216657: the first row `728` s in debug, a row that
+/// never ran past 128 no slower than at 128).
+pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
 
 /// **The ruling angle's coverage of a pair with a ruled cylinder or cone**, a
 /// second reading of the count the sweep closed exhaustiveness on (C3):
@@ -2936,8 +2975,9 @@ pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// # Errors
 ///
 /// The first cell it could not cover within [`COVERAGE_DEPTH`] halvings
-/// and [`COVERAGE_CELLS`] cells, `[lo, hi]`; the whole turn for a pair it
-/// does not read.
+/// and [`COVERAGE_CELLS`] cells, or [`COVERAGE_CELLS_PER_BOX`] a tube box
+/// where that is more, `[lo, hi]`; the whole turn for a pair it does not
+/// read.
 pub(crate) fn coverage(
     ruled: &geom::Surface<f64>,
     partner: &geom::Surface<f64>,
@@ -2946,6 +2986,8 @@ pub(crate) fn coverage(
 ) -> Result<Coverage, [f64; 2]> {
     use crate::ssi::enclose::Box3;
     use geom_core::{Bounds as _, Interval, SpanLocate as _};
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let unread = [0.0, core::f64::consts::TAU];
     // from_computed: owed(constants-spelled-through-from-computed) — coverage: exact f64 rulings
     //   lifted to concrete Interval, a constant embed spelled as computed
@@ -3056,17 +3098,20 @@ pub(crate) fn coverage(
     let mut hint = 0usize;
     let mut read = Coverage { cells: 0, depth: 0 };
     #[allow(clippy::cast_precision_loss)]
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let cut = |k: i32| core::f64::consts::TAU * f64::from(k) / f64::from(COVERAGE_START);
     // The last cut first, as the walk has always read them.
     let roots = (0..COVERAGE_START)
         .rev()
         .map(|k| (cut(k), cut(k + 1), 0u32));
-    // `COVERAGE_CELLS` is a wall in cells read, but it stays in the visit
+    // The cell wall is a wall in cells read, but it stays in the visit
     // (`read.cells`) rather than being the walk's `Budget`: its refusal
     // names the cell it stopped in (`[lo, hi]`), which an `Exhausted`
     // cannot. The walk halves only while it has cells left, so the reads
     // that implies never bind first.
-    let mut reads = Budget::implied_by_halvings(COVERAGE_START as usize, COVERAGE_CELLS);
+    let most = COVERAGE_CELLS.max(COVERAGE_CELLS_PER_BOX.saturating_mul(tubes.len()));
+    let mut reads = Budget::implied_by_halvings(COVERAGE_START as usize, most);
     let walked = bisect_within(roots, &mut reads, |(lo, hi, depth)| {
         read.cells += 1;
         read.depth = read.depth.max(depth);
@@ -3085,13 +3130,40 @@ pub(crate) fn coverage(
                 .all(|sign| {
                     // Each root by the form whose divisor stands off zero:
                     // `(−B + σ√D)/A`, or `C/(−B − σ√D)` where `A` reaches
-                    // zero (a ruling along an asymptotic direction). Where
+                    // zero (a ruling along an asymptotic direction), and
+                    // by both where both do, the root in each, so in
+                    // their meet: the first form cancels where the root
+                    // nears the ruling's base, a cone's apex on its
+                    // partner, which the second reads without. Where
                     // neither does, the root stands at least
                     // `|−B + σ√D|/|A|` along the ruling, and is clear where
                     // that puts it past the ball.
                     let root = disc.sqrt().scale(sign);
                     let (wide, narrow) = (qb.neg().plus(root), qb.neg().plus(root.neg()));
-                    let t = if apart(big_a) {
+                    let t = if apart(big_a) && apart(narrow) {
+                        // Each form's hull, its ends as points: the
+                        // meet of two enclosures of one root, which
+                        // `Iv::meet` reads exactly where its ends are.
+                        let flat = |i: Iv<Interval>| {
+                            let h = hull(i);
+                            Iv {
+                                lo: Interval::from_bounds(h.lo(), h.lo()),
+                                hi: Interval::from_bounds(h.hi(), h.hi()),
+                            }
+                        };
+                        let (one, other) = (flat(wide.quotient(big_a)), flat(qc.quotient(narrow)));
+                        // Both enclose the same root, so they share a
+                        // value: an empty meet is a wrong enclosure, not
+                        // a cell to read (`Iv::meet` would read their
+                        // hull).
+                        debug_assert!(
+                            !(hull(one).is_certified() && hull(other).is_certified())
+                                || one.lo.lo() <= other.hi.hi() && other.lo.lo() <= one.hi.hi(),
+                            "the ruling's two forms of one root enclose no common value \
+                             over the cell [{lo}, {hi}]: {one:?} and {other:?}"
+                        );
+                        one.meet(other)
+                    } else if apart(big_a) {
                         wide.quotient(big_a)
                     } else if apart(narrow) {
                         qc.quotient(narrow)
@@ -3120,7 +3192,7 @@ pub(crate) fn coverage(
         if covered {
             return Step::Settled;
         }
-        if depth >= COVERAGE_DEPTH || read.cells >= COVERAGE_CELLS {
+        if depth >= COVERAGE_DEPTH || read.cells >= most {
             return Step::Stop([lo, hi]);
         }
         let mid = geom::mid_param(lo, hi);

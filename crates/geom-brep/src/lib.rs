@@ -65,7 +65,7 @@ pub mod conic_bend;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
-pub(crate) mod descent;
+pub mod descent;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
@@ -108,6 +108,7 @@ mod lane_seal {
     impl<T: geom_core::Certifies> Sealed for crate::OffsetFitLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SsiLane<T> {}
 }
+pub mod face_sense;
 #[cfg(test)]
 mod grid_offsets;
 pub mod half_angle;
@@ -116,14 +117,6 @@ pub mod implicit;
 pub mod intersect;
 pub mod keys;
 mod krawczyk;
-pub mod polygon_orientation;
-/// Transitional: the ladder lives at [`geom_core::ladder`]; this path
-/// stays only until the callers move
-/// (`work/onecopy/geom-brep-ladder-re-export-awaits-its-callers.md`).
-#[doc(hidden)]
-pub mod ladder {
-    pub use geom_core::ladder::*;
-}
 pub mod locus;
 pub mod locus_certificate;
 pub mod mapped;
@@ -144,6 +137,7 @@ pub mod pcurve_cache;
 pub(crate) mod piece;
 pub mod plane_eq;
 pub mod plane_gap;
+pub mod polygon_orientation;
 pub mod props;
 pub mod quartic;
 pub mod recourse;
@@ -151,7 +145,9 @@ pub mod roots;
 pub mod row_contact;
 pub mod rows;
 pub mod sector_shape;
+pub mod session_box;
 pub(crate) mod shape_operator;
+pub mod shared_run;
 pub mod span_height;
 pub mod ssi;
 pub mod tangent;
@@ -221,12 +217,13 @@ pub use enters::{
 };
 pub use extent::{
     AnchorPlace, BoundaryStations, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
-    PlacedReach, Reach, SideLength, SpanPiece, anchored_at, centre_line, cover_diameter,
+    PlacedReach, Reach, SideLength, SpanPiece, anchored_at, box_reach, centre_line, cover_diameter,
     decide_at_lever, decide_at_lever_off, decide_at_levers, edge_coordinate_along_below,
     edge_extent_inf, edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance,
     points_diameter, points_lever_from, span_pieced, span_pieces, span_reach_bounds,
     surface_anchored_at,
 };
+pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 pub use implicit::{
     CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, TorusDegreeTwo,
@@ -329,6 +326,10 @@ pub use reach::{
     TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
+pub use shared_run::{
+    AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,
+    SharedRun, chord_slack, loop_ends, shared_run,
+};
 pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
     ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane, Exhaustiveness,

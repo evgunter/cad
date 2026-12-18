@@ -733,6 +733,7 @@ pub(crate) struct FrameBox<T> {
 /// are exact for a box clear of the cut; a box reaching `x ≤ 0` answers
 /// the whole period, through the selection rather than a branch.
 fn atan2_range<T: Real>(x: (T, T), y: (T, T)) -> (T, T) {
+    // atan2: chart — the chart's own closed form
     let corners = [
         y.0.atan2(x.0),
         y.0.atan2(x.1),
@@ -1163,6 +1164,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
                         add(scale(b.z, cos), scale(scale(rho, self.chart.sigma()), sin))
                     }
                     ProjectedChart::Sphere => {
+                        // atan2: chart — the chart's own closed form
                         let c = [
                             b.z.0.atan2(rho.0),
                             b.z.0.atan2(rho.1),
@@ -3346,6 +3348,7 @@ fn segment_form_sup<T: Real>(f0: T, f1: T, chord: T, terms: T) -> T {
     let big = f0.abs().max(f1.abs()).max(middle.abs());
     #[cfg(test)]
     let big = super::mutants::segment_form_ends(f0, f1, middle).unwrap_or(big);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     big + geom_core::rounding_charge(terms)
 }
 

@@ -2,8 +2,10 @@
 id: a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out
 kind: issue
 title: A curved face's cell at a corner of two walls has no part reading with nothing held out; its lone vertex held out, the corner reads
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-16
+pr: 9474
 priority: P1
 cost: M
 ---
@@ -56,3 +58,36 @@ question
 (`embedwalk/the-box-test-and-curved-faces-read-a-cells-carrier-where-its-faces-part-is-asked`,
 `## Tried`): whether a curved face's part, with its ε concessions, is
 read on the distance path at all.
+
+## Resolution (2026-12-16, EMBEDWALK lane `curved-remeasure`)
+
+EMBED is out of usage, and EMBEDWALK has taken over its work; this
+row was re-measured and closed by EMBEDWALK.
+
+**The witness embeds at every ε.**
+`band_turn_overrun_fillet::the_sweep_builds_every_convex_overrun_at_the_probes_closed_forms`
+asks the gate (depth 40, 65,536 pairs) 1,134 times, and all 1,134 read
+`Embedded`. That holds on main `3ca3f2c139` at the default ε (1e-9),
+at 1e-6, at 1e-9 and at 1e-12. The gate's ask was logged and passed
+(`embedwalk/budget-remeasure-instrument`'s hook). Hosted probe runs:
+49874311384, 49874379425, 49874426253 and 49874476301.
+
+**What moved it: PR 8930** (`embedcone/cell-floor`, "the walk's depth
+floor is read off each cell's own area, not one count per pair"). This
+was bisected at the default ε on first-parent merges, running the
+overrun row alone:
+- These refuse 2 asks `Budget(Depth)` at Cylinder `5v3` / Plane `8v1`:
+  `d43464bdf1` (PR 8945's merge, run 49903030918), `1ca93cd852`
+  (49902985771), and `571c1221c3` (49906318061). Only a STATUS render
+  lies between `571c1221c3` and PR 8930's merge.
+- These embed all 1,134: PR 8930's merge `c0cad4b55b` (49906614907),
+  then `e191cbd4b1`, `e8d6a1a8bd`, `b1a1945e26` and `8fca561f30`
+  (49903058661, 49903084256, 49898464722 and 49898520779).
+
+So the cell is parted below the old per-pair floor by the walk's
+depth. No part reading of the corner parts it. Whether
+`present_chart` with nothing held out reads that corner cell was not
+re-measured. No witness needs it now, so the question above has no
+body. The posture question it was paired with (PR 8923) stays where it
+was filed.
+

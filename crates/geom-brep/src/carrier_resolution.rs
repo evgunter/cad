@@ -64,6 +64,7 @@ pub fn resolution<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> Option<T>
     let reach = carrier
         .conic()
         .map_or(tau, |conic| conic.summand_reach((t0, t1)));
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     Some(T::from_f64(UNIT_ROUNDOFF) * speed * (T::from_f64(RESOLUTION_ROUNDINGS) * reach + tau))
 }
 

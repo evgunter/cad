@@ -94,25 +94,6 @@ pub(crate) struct CompletedSection {
     pub(crate) below_loop: LoopKey,
     /// Whether the polygon bounds area or is a slit trace.
     pub(crate) kind: SectionKind,
-    /// The coincident edge pairs its slits hold, in tree order.
-    pub(in crate::splitting) coincident: Vec<CoincidentPair>,
-}
-
-/// **Two coincident edges a slit holds** ([`Tree::slit`]): distinct
-/// edges over one edge of the operand lying in the plane, between copies
-/// of its vertices. The side holding them touches itself along them, so
-/// they are owed an edge–edge record, which cites the operand edge ON
-/// the plane.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::splitting) struct CoincidentPair {
-    /// The operand's edge in the plane, in the operand's keys.
-    pub(in crate::splitting) on: EdgeKey,
-    /// Its two ends, in the operand's keys.
-    pub(in crate::splitting) ends: [crate::entity::VertexKey; 2],
-    /// Whether it is a line.
-    pub(in crate::splitting) line: bool,
-    /// The slit's two edges over it.
-    pub(in crate::splitting) edges: [EdgeKey; 2],
 }
 
 /// What a completed section polygon is, read from its topology before
@@ -139,7 +120,7 @@ pub(crate) enum SectionKind {
 /// The joining sweep (module docs). Mutates `red.body` in place;
 /// returns the completed section polygons in completion order, with
 /// the F9 `NullFacePair::Split` records set on the body, and the
-/// chord-mef fragment rows the core logged.
+/// fragment and copy rows the core logged ([`JoinRows`]).
 ///
 /// # Errors
 ///
@@ -149,7 +130,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
     red: &mut SplitReduction<T>,
     band: Band,
     tol: Tol,
-) -> Result<(Vec<CompletedSection>, FragmentRows), JoinError> {
+) -> Result<(Vec<CompletedSection>, JoinRows), JoinError> {
     let exact = order::exact_band().map_err(JoinError::Band)?;
 
     // The null edges' above ends (role resolution is key membership).
@@ -187,7 +168,6 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
             origin: red.plane.origin,
             normal: red.plane.normal,
             plane_key: None,
-            branch: None,
         },
     };
 
@@ -282,8 +262,30 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         });
     }
     st.joiner.finish(&red.body)?;
-    let fragments = st.joiner.take_fragments();
-    Ok((st.completed, fragments))
+    let rows = JoinRows {
+        fragments: st.joiner.take_fragments(),
+        absorbed: st.joiner.take_absorbed(),
+        copies: st.joiner.take_copies(),
+        chords: st.joiner.take_chords(),
+    };
+    Ok((st.completed, rows))
+}
+
+/// **What the split's join logged of what it minted**: each face its
+/// chords divided off another, each such face it killed again, each
+/// section chord with the face it divided, and each chord it minted as a copy of an
+/// edge lying in the plane ([`ChordJoiner`]'s rows).
+pub(in crate::splitting) struct JoinRows {
+    /// `(new face, divided-from face)`, in mint order.
+    pub(in crate::splitting) fragments: FragmentRows,
+    /// `(killed face, face holding its region)`: each fragment the join
+    /// unmade again.
+    pub(in crate::splitting) absorbed: crate::lineage::Substitutions<FaceKey>,
+    /// `(copy, edge it copies)`, in mint order.
+    pub(in crate::splitting) copies: crate::lineage::EdgeCopies,
+    /// `(section chord, face it divided)` for every other chord, in mint
+    /// order.
+    pub(in crate::splitting) chords: crate::lineage::SectionChords,
 }
 
 /// The edge of a half-edge.
@@ -451,7 +453,7 @@ fn leave_on<T: Decide>(
     plane_normal: geom_core::UnitVec3<T>,
     above_set: &SecondaryMap<VertexKey, ()>,
     half: HalfEdgeKey,
-    (wall, sense): (&geom::Surface<T>, bool),
+    (wall, sense): (&geom::Surface<T>, geom_brep::FaceSense),
 ) -> Result<geom_core::Vec3<T>, JoinError> {
     let start = body
         .get_half_edge(half)
@@ -794,13 +796,15 @@ fn conic_pairs<T: Decide>(
         == Sign::Zero
     {
         // WHICH, not a search a later gap may answer past
-        // ([`geom_brep::ladder::Answering::First`]'s rule, several rungs may answer): the cut
+        // ([`geom_core::ladder::Answering::First`]'s rule, several rungs may answer): the cut
         // `k` rotates the walk, and the pairing below reads which crossings it put past the
         // seam, so a gap in band ahead of a later one decided apart may be the true cut, and
         // its escalation refuses.
         let mut cut = None;
         for k in 1..n {
             let step = gap(&walk, order[k], order[k - 1]);
+            // question-mark: which — the first cut rotates the pairing (PR 6553's place_off ruling;
+            // the comment above the loop says so).
             if decide("split_join_line_gap", Margin::of(step), band).map_err(escalate)?
                 != Sign::Zero
             {
@@ -992,10 +996,8 @@ impl<T: Decide> Sweep<T> {
             CutOutcome::Completed { face, ring } => {
                 let outer_loop = body.get_face(face).ok_or_else(|| corrupt_face(face))?.outer;
                 let (above_loop, below_loop) = self.resolve_roles(body, face, outer_loop, ring)?;
-                let (kind, coincident) = match self
-                    .section_kind(body, face, above_loop, below_loop)?
-                {
-                    Shape::Slit { strut, coincident } => (SectionKind::Slit { strut }, coincident),
+                let kind = match self.section_kind(body, face, above_loop, below_loop)? {
+                    Shape::Slit { strut } => SectionKind::Slit { strut },
                     Shape::Area { above, below } => {
                         self.certify_section_area(body, face, below_loop)?;
                         self.strip_spurs(body, face, [(above, above_loop), (below, below_loop)])?
@@ -1013,7 +1015,6 @@ impl<T: Decide> Sweep<T> {
                     above_loop,
                     below_loop,
                     kind,
-                    coincident,
                 });
                 Ok(())
             }
@@ -1061,12 +1062,12 @@ impl<T: Decide> Sweep<T> {
     ///
     /// # Errors
     ///
-    /// Corruption on a torn loop.
+    /// Corruption on a torn loop; [`Tree::slit`]'s refusal.
     ///
     /// # Panics
     ///
-    /// Where the other loop is not the tree's slit, which the two
-    /// coincident loops of one trace cannot fail to be ([`Tree::slit`]).
+    /// Where the other loop runs over more than the tree's slit, which the
+    /// two coincident loops of one trace cannot.
     fn section_kind(
         &self,
         body: &Body<T>,
@@ -1080,21 +1081,17 @@ impl<T: Decide> Sweep<T> {
             (false, true) => (below_loop, below, above_loop),
             _ => return Ok(Shape::Area { above, below }),
         };
-        let coincident: Vec<CoincidentPair> = tree
-            .slit(body, face, slit_loop)?
-            .into_iter()
-            .map(|(pair, _)| pair)
-            .collect();
+        let slit = tree.slit(body, face, slit_loop, self.joiner.copies())?;
         let cycle = loop_halves(body, slit_loop)?;
-        if 2 * coincident.len() != cycle.len() {
+        if 2 * slit.len() != cycle.len() {
             unreachable!(
                 "section polygon {face:?}: loop {strut:?} walks round the tree {:?}, and its \
                  coincident loop {slit_loop:?} runs along {cycle:?}, more than the tree's slit \
-                 {coincident:?}: the two loops of one trace trace one tree",
+                 {slit:?}: the two loops of one trace trace one tree",
                 tree.edges
             );
         }
-        Ok(Shape::Slit { strut, coincident })
+        Ok(Shape::Slit { strut })
     }
 
     /// Certify the completed polygon's area definitely positive
@@ -1136,6 +1133,7 @@ impl<T: Decide> Sweep<T> {
             perimeter = perimeter + (b - a).norm();
         }
         // The conic excess pass (adds nothing for all-planar loops).
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let LoopBoundary::Cycle { first } = body
             .get_loop(below_loop)
             .ok_or_else(|| corrupt_loop(below_loop))?
@@ -1257,27 +1255,26 @@ impl<T: Decide> Sweep<T> {
     ///
     /// # Errors
     ///
-    /// The strut kill's refusal; corruption on a torn loop.
+    /// The strut kill's refusal; corruption on a torn loop;
+    /// [`Tree::slit`]'s refusal.
     ///
     /// # Panics
     ///
-    /// Where a tree has no slit on the other loop ([`Tree::slit`]), or a
-    /// tree edge left has no free end: a tree pruned from its free ends
-    /// ends at the loop's cycle.
+    /// Where a tree edge left has no free end: a tree pruned from its free
+    /// ends ends at the loop's cycle.
     fn strip_spurs(
         &self,
         body: &mut Body<T>,
         face: FaceKey,
         [above, below]: [(Tree, LoopKey); 2],
-    ) -> Result<(SectionKind, Vec<CoincidentPair>), JoinError> {
-        let mut over = above.0.slit(body, face, below.1)?;
-        over.extend(below.0.slit(body, face, above.1)?);
-        let (coincident, halves): (Vec<CoincidentPair>, Vec<[HalfEdgeKey; 2]>) =
-            over.into_iter().unzip();
-        let mut slit: Vec<HalfEdgeKey> = halves.into_iter().flatten().collect();
+    ) -> Result<SectionKind, JoinError> {
+        let copies = self.joiner.copies();
+        let mut over = above.0.slit(body, face, below.1, copies)?;
+        over.extend(below.0.slit(body, face, above.1, copies)?);
+        let mut slit: Vec<HalfEdgeKey> = over.into_iter().flatten().collect();
         slit.extend(above.0.closed.iter().chain(&below.0.closed));
         let mut left: Vec<EdgeKey> = (above.0.edges.iter().chain(&below.0.edges))
-            .map(|&(edge, _)| edge)
+            .copied()
             .collect();
         while !left.is_empty() {
             let Some((i, toward)) = left
@@ -1293,18 +1290,14 @@ impl<T: Decide> Sweep<T> {
             body.kev(toward)?;
             left.remove(i);
         }
-        Ok((SectionKind::Area { slit }, coincident))
+        Ok(SectionKind::Area { slit })
     }
 }
 
 /// What [`Sweep::section_kind`] reads a completed polygon as.
 enum Shape {
-    /// A slit trace: the loop `strut` is a tree, and `coincident` its
-    /// slit's pairs.
-    Slit {
-        strut: LoopKey,
-        coincident: Vec<CoincidentPair>,
-    },
+    /// A slit trace: the loop `strut` is a tree.
+    Slit { strut: LoopKey },
     /// An area polygon, with its loops' trees.
     Area { above: Tree, below: Tree },
 }
@@ -1325,9 +1318,8 @@ enum Shape {
 /// it, which the join passes through and the section query takes out of
 /// the outline (`closed`).
 struct Tree {
-    /// The tree's edges, each with its segment key
-    /// ([`crate::census::segment_key`]), in loop order.
-    edges: Vec<(EdgeKey, [crate::PointKey; 2])>,
+    /// The tree's edges, in loop order.
+    edges: Vec<EdgeKey>,
     /// The halves of each edge closed on one vertex that the loop runs
     /// out along and back.
     closed: Vec<HalfEdgeKey>,
@@ -1359,64 +1351,57 @@ impl Tree {
                 tree.closed.push(he);
                 continue;
             }
-            if tree.edges.iter().any(|&(e, _)| e == edge) {
+            if tree.edges.contains(&edge) {
                 continue;
             }
-            tree.edges.push((edge, key));
+            tree.edges.push(edge);
         }
         Ok(tree)
     }
 
     /// **The tree's slit**: the halves of loop `l`, the polygon's other
-    /// loop, over this tree, two distinct edges on each tree edge's
-    /// segment by structure ([`crate::census::segment_key`]: copies of a
-    /// vertex share its point key), in the order of the tree's edges,
-    /// each pair with the tree edge it lies over.
+    /// loop, over this tree, two distinct edges over each tree edge, each
+    /// a copy the join minted of it with the tree edge standing in for
+    /// its segment's other chord (`copies`, read through their roots, so
+    /// a copy of a copy is over its root's edges), in the order of the
+    /// tree's edges.
     ///
     /// # Errors
     ///
-    /// Corruption on a torn loop.
-    ///
-    /// # Panics
-    ///
-    /// Where `l` does not run over a tree edge in exactly two distinct
-    /// edges: the two coincident loops of one polygon trace one tree, the
-    /// side holding it in its edges and the other in its slit, and a
-    /// contact the plane only touches mints no null edge to trace one
-    /// without the other ([`Sweep::strip_spurs`]).
+    /// Corruption on a torn loop; [`JoinError::SectionInvariant`] where
+    /// the copy rows state other than two distinct copies of a tree edge
+    /// on `l` (fewer, more, or two halves on one edge): the two coincident loops of one polygon trace one tree, the
+    /// side holding it in its edges and the other in its slit, each slit
+    /// edge a chord whose segment the tree edge already lay on, so a
+    /// shortfall is a copy the join minted and did not state.
     fn slit<T: Decide>(
         &self,
         body: &Body<T>,
         face: FaceKey,
         l: LoopKey,
-    ) -> Result<Vec<(CoincidentPair, [HalfEdgeKey; 2])>, JoinError> {
+        copies: &crate::lineage::EdgeCopies,
+    ) -> Result<Vec<[HalfEdgeKey; 2]>, JoinError> {
         let mut halves = Vec::new();
         for he in loop_halves(body, l)? {
-            halves.push((he, edge_ends(body, he)?));
+            halves.push((he, he_edge(body, he)?));
         }
         let mut slit = Vec::with_capacity(self.edges.len());
-        for &(edge, key) in &self.edges {
-            let over: Vec<(HalfEdgeKey, (EdgeKey, [crate::PointKey; 2]))> = halves
+        for &edge in &self.edges {
+            let root = copies.root(edge);
+            let over: Vec<(HalfEdgeKey, EdgeKey)> = halves
                 .iter()
                 .copied()
-                .filter(|&(_, (_, k))| k == key)
+                .filter(|&(_, e)| e != edge && copies.root(e) == root)
                 .collect();
             match over.as_slice() {
-                [(a, (ea, _)), (b, (eb, _))] if ea != eb => {
-                    let (from, to) = body.edge_vertices(edge).ok_or_else(|| corrupt_edge(edge))?;
-                    let pair = CoincidentPair {
-                        on: edge,
-                        ends: [from, to],
-                        line: crate::census::edge_is_line(body, edge),
-                        edges: [*ea, *eb],
-                    };
-                    slit.push((pair, [*a, *b]));
+                [(a, ea), (b, eb)] if ea != eb => slit.push([*a, *b]),
+                _ => {
+                    return Err(JoinError::SectionInvariant {
+                        face,
+                        what: "a tree edge of a section loop has other than two distinct copies \
+                               of it stated over it on the coincident loop",
+                    });
                 }
-                _ => unreachable!(
-                    "section polygon {face:?}: tree edge {edge:?} on segment {key:?} has \
-                     {over:?} over it on the coincident loop {l:?}, not two distinct edges: \
-                     the two loops of one polygon trace one tree"
-                ),
             }
         }
         Ok(slit)
@@ -1471,6 +1456,7 @@ impl From<LoopStartsFault> for JoinError {
 fn loop_starts<T: Decide>(body: &Body<T>, l: LoopKey) -> Result<Vec<VertexKey>, LoopStartsFault> {
     let record = |entity| LoopStartsFault::Unresolved(Unresolved::Record(entity));
     let loop_data = body.get_loop(l).ok_or(record(EntityId::Loop(l)))?;
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = loop_data.boundary else {
         return Err(LoopStartsFault::LoneVertex {
             face: loop_data.face,
@@ -1655,7 +1641,6 @@ mod torn_hop_rows {
                         rows: Vec::new(),
                         on_margins: SecondaryMap::new(),
                         lies: std::collections::BTreeMap::new(),
-                        on_lines: Vec::new(),
                         one_run: Vec::new(),
                     },
                     edge_pieces: crate::lineage::SplitEdgeDivisions::new(
@@ -1715,7 +1700,6 @@ mod torn_hop_rows {
                 origin: red.plane.origin,
                 normal: red.plane.normal,
                 plane_key: None,
-                branch: None,
             },
         };
         let certify =
@@ -1758,7 +1742,9 @@ mod placeholder_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let lone = body
             .mef_chord(
                 crate::euler::MefSite::Lone {
@@ -1782,7 +1768,6 @@ mod placeholder_rows {
                     origin: plane.origin,
                     normal: plane.normal,
                     plane_key: None,
-                    branch: None,
                 },
             };
             for (face, lp) in [(seed.face, seed.r#loop), (lone.face, lone.r#loop)] {
@@ -1877,7 +1862,6 @@ mod curved_section_rows {
                 origin: red.plane.origin,
                 normal: red.plane.normal,
                 plane_key: None,
-                branch: None,
             },
         };
         let certify =
@@ -1917,7 +1901,7 @@ mod curved_section_rows {
         use geom_brep::EdgeCurveSpec;
         let (p0, p1) = (carrier.eval(span.0), carrier.eval(span.1));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p0, true).unwrap();
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
         let arc = body
             .mev(
                 crate::euler::MevSite::Lone {
@@ -1957,7 +1941,6 @@ mod curved_section_rows {
                 origin: plane.origin,
                 normal: plane.normal,
                 plane_key: None,
-                branch: None,
             },
         }
     }

@@ -378,7 +378,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                     windows: refused
                         .roots
                         .iter()
-                        .map(|&t| ((t - slack, t + slack), fault))
+                        .map(|&t| ((t - slack, t + slack), fault, None))
                         .collect(),
                 }
             }
@@ -585,6 +585,7 @@ const CONE_DEFLATED_CLEAR: &str = "conic_quadric_cone_deflated_clear";
 /// off the coefficients' own bounds ([`geom::ConicPoly::half_angle_rounded`]).
 fn deflated<T: Decide>(h: &crate::ConicForm<T>, theta_a: T) -> (T, T, (T, T), T, T) {
     let a = h.f.half_angle_rounded(theta_a);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let zero = Rounded::exact(T::zero());
     let k = (zero - (a[2] + a[4])).div_exact(T::from_f64(4.0));
     let (rc, rs) = (
@@ -616,6 +617,7 @@ pub(super) fn apex_spread<T: Decide>(
     let two = T::from_f64(2.0);
     let off_apex = conic.point_at(theta_a) - apex;
     // The point is formed at the carrier's reach from the apex, `per`.
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let delta = off_apex.norm() + geom_core::running::direction_rounding(h.per);
     let (e0, e1) = (
         delta.powi(2) / h.per,
@@ -682,6 +684,7 @@ fn deflated_roots<T: Decide>(
     let theta_a = apex.at;
     let spread_phi = apex.spread.1 - theta_a;
     let (k, r, (rc, rs), _, rounding) = deflated(&h, theta_a);
+    // atan2: harmonic — a harmonic's phase, read once
     let beta = rs.atan2(rc);
     // `G`'s own roots: none where `|k| − R` is definite, two where it is
     // definitely negative, a tangency between.

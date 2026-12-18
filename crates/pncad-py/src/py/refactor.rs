@@ -85,8 +85,7 @@ impl InterfaceCrossing {
     /// The stable tag: `mate`, the one word today — a crossing is
     /// whatever KIND of edge crossed the cut, and a mate is the only
     /// kind that can.
-    // The map is `crate::tags::interface_crossing_tag`, whose words
-    // `TAG_INVENTORY` pins.
+    // The map is `crate::tags::interface_crossing_tag`.
     #[getter]
     fn variant(&self) -> &'static str {
         interface_crossing_tag(&self.0)

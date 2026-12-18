@@ -1,5 +1,5 @@
 //! **The plane × torus pose** ([`super`]'s module docs): a plane against
-//! a ring torus, decided once, and the section built over a tilted pose.
+//! a ring torus, decided once, and its section built.
 //!
 //! # The readings, in order
 //!
@@ -8,8 +8,7 @@
 //! 1. The C5 table's own axis rows ([`crate::plane_torus_section`]),
 //!    levered from the torus's centre over its ball: a plane holding the
 //!    axis, square to it, or parallel to it short of the inner equator
-//!    is the closed form's, and the section value reads it elsewhere.
-//!    Every other pose is the general rung's.
+//!    is the closed form's pose. Every other pose is the general rung's.
 //! 2. **The critical gap, in closed form.** With `n` the plane's unit
 //!    normal, `a` the torus's axis, `s = ‖n − (n·a)a‖` and `h` the
 //!    plane's height over the torus's centre along `n`, the core circle's
@@ -24,7 +23,18 @@
 //!
 //! # The section
 //!
-//! The rows count the loops (the section certificate's `PlaneCut`, read
+//! **A closed pose** lists the closed form's curves, each one loop, the
+//! whole of its closed curve ([`ClassCarrier::Closed`]): a plane holding
+//! the axis its two meridian circles, one square to it cutting the tube
+//! its two concentric circles, one parallel to it short of the inner
+//! equator its two spiric ovals. Each winds about the torus, the
+//! meridians and the ovals about its core circle and the concentric
+//! circles about its axis. A plane square to the axis on the tube's top
+//! or bottom is tangent along the circle there, which the component
+//! carries as the tangency's locus ([`ClassCarrier::Tangent`]), the cap
+//! row `pt_cap_gap` its decided tangency; past it the plane misses.
+//!
+//! **A tilted pose**: the rows count the loops (the section certificate's `PlaneCut`, read
 //! on this pose): a plane cutting both tube circles of the meridian
 //! plane through `n` crosses every meridian, two loops round the axis; a
 //! plane passing between them (`s·R − r − |h|` positive,
@@ -38,7 +48,7 @@
 //! touches the tube's outer half, an extreme of the height, and a loop,
 //! classification only, at a saddle on the inner half.
 
-use geom::Surface;
+use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 
@@ -55,6 +65,9 @@ const NEAR: &str = "pt_near_tube";
 const FAR: &str = "pt_far_tube";
 /// The between row: the plane passes between the two tube circles.
 const BETWEEN: &str = "pt_between_tubes";
+/// The cap row: a plane square to the axis against the tube's top or
+/// bottom ([`crate::plane_torus_section`]).
+const CAP: &str = "pt_cap_gap";
 
 /// **How the plane cuts the torus**, decided over a transverse gap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,7 +89,7 @@ pub enum PtCut {
 #[derive(Clone, Copy, Debug)]
 pub enum PtStance {
     /// Holding the axis, square to it, or parallel to it short of the
-    /// inner equator: the closed form's pose, read elsewhere.
+    /// inner equator: the closed form's pose, its curves listed whole.
     Closed,
     /// Every other pose, its loops counted over a transverse gap; `None`
     /// over a tangent one.
@@ -116,7 +129,7 @@ impl<T: Decide> PlaneTorusPose<T> {
         let site = crate::intersect::SectionPlane::site(plane)?;
         let ring = Ring::of(torus)?;
         Some((|| {
-            let read = plane_torus_closed_form(plane, torus, band);
+            let read = closed_form_read(plane, (torus, ring), band);
             let closed = match &read {
                 Err(SectionError::RoutesToGeneralRung { .. }) => false,
                 Err(SectionError::Escalated(diag)) => {
@@ -147,10 +160,17 @@ impl<T: Decide> PlaneTorusPose<T> {
                      and raised {e:?}"
                 ),
             };
-            let (stance, gap) = if closed {
-                (PtStance::Closed, TorusGap::Transverse)
-            } else {
-                tilted(ring, site, band)?
+            let (stance, gap) = match &read {
+                _ if !closed => tilted(ring, site, band)?,
+                Ok((_, Some(margin))) => (
+                    PtStance::Closed,
+                    TorusGap::Tangent {
+                        row: CAP,
+                        margin: *margin,
+                        at: None,
+                    },
+                ),
+                _ => (PtStance::Closed, TorusGap::Transverse),
             };
             Ok(Self {
                 plane: plane.clone(),
@@ -159,7 +179,7 @@ impl<T: Decide> PlaneTorusPose<T> {
                 ring,
                 stance,
                 gap,
-                closed: closed.then_some(read),
+                closed: closed.then(|| read.map(|(section, _)| section)),
             })
         })())
     }
@@ -258,7 +278,22 @@ pub fn plane_torus_closed_form<T: Decide>(
             });
         }
     };
-    crate::intersect::plane_torus_section(plane, torus, lever(ring.center(), ring.ball()), band)
+    closed_form_read(plane, (torus, ring), band).map(|(section, _)| section)
+}
+
+/// [`plane_torus_closed_form`] on the guarded torus, with the cap gap's
+/// `Zero` margin where it decided the tangent circle.
+fn closed_form_read<T: Decide>(
+    plane: &impl crate::intersect::SectionPlane<T>,
+    (torus, ring): (&Surface<T>, Ring<T>),
+    band: Band,
+) -> Result<(PlaneTorusSection<T>, Option<MarginDiag>), SectionError> {
+    crate::intersect::plane_torus_section_read(
+        plane,
+        torus,
+        lever(ring.center(), ring.ball()),
+        band,
+    )
 }
 
 /// **A plane against a ring torus in the meridian half-plane `Π`
@@ -438,8 +473,8 @@ fn meridian_of<T: Decide>(pose: &PlaneTorusPose<T>) -> Option<PlaneTorusMeridian
         .map(|site| PlaneTorusMeridian::new((ring.center(), ring.axis(), ring.radii()), site))
 }
 
-/// **The plane × torus section over its tilted pose** (module docs, the
-/// section); a closed pose is read elsewhere and never reaches it.
+/// **The plane × torus section over its decided pose** (module docs, the
+/// section).
 pub(super) fn plane_torus<T: Decide>(
     pose: PlaneTorusPose<T>,
 ) -> Result<PairSection<T>, SectionError> {
@@ -467,9 +502,19 @@ pub(super) fn plane_torus<T: Decide>(
     };
     let components = match pose.stance {
         PtStance::Closed => {
-            return Err(SectionError::WrongLane {
-                expected: "a plane tilted against the torus's axis",
-            });
+            let closed = |carrier| {
+                SectionComponent::closed_form(ComponentShape::Loop, order(true), None, carrier)
+            };
+            let ring = |curve: &Curve3<T>| closed(ClassCarrier::Closed(curve.clone()));
+            Components::Counted(match pose.closed_form()? {
+                PlaneTorusSection::MeridianCircles { c1, c2 }
+                | PlaneTorusSection::ConcentricCircles { c1, c2 }
+                | PlaneTorusSection::SpiricOvals { s1: c1, s2: c2 } => vec![ring(c1), ring(c2)],
+                PlaneTorusSection::TangentCircle(c) => {
+                    vec![closed(ClassCarrier::Tangent(c.clone()))]
+                }
+                PlaneTorusSection::Empty => Vec::new(),
+            })
         }
         PtStance::Tilted(Some(PtCut::AroundAxis | PtCut::AroundTube)) => loops(2, true),
         PtStance::Tilted(Some(PtCut::Null { near })) => {

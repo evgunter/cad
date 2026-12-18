@@ -565,8 +565,10 @@ impl core::fmt::Display for CarrierEnclosureRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "the {:?} carrier has no certified enclosure over [{}, {}]",
-            self.kind, self.span.0, self.span.1
+            "the {} carrier has no certified enclosure over [{}, {}]",
+            self.kind.name(),
+            self.span.0,
+            self.span.1
         )
     }
 }
@@ -896,6 +898,8 @@ pub(crate) fn carrier_span<T: CertifiedBounds>(
 /// scalar, in either order of its ends. The one spelling of that rule:
 /// [`carrier_span`]'s closed-form span, the fitted row's coverage gate
 /// and the analytic rung-3 tube's piece all read it here.
+// sole-bounds: payload — an edge interval's outer bracket ends, returned as the f64 pair every span
+// and coverage gate of the certificate reads; nothing branches on them here
 pub(crate) fn outer_ends<T: Bounds>((t0, t1): (T, T)) -> (f64, f64) {
     (t0.lo().min(t1.lo()), t0.hi().max(t1.hi()))
 }
@@ -1600,12 +1604,13 @@ mod stored_curve_rows {
     //! A conic's net against the exact curve its stored numbers state,
     //! read in exact dyadics ([`crate::exact_dyadic`]).
 
-    use crate::exact_dyadic::{Dy, cross, sin_cos};
+    use crate::exact_dyadic::{Dy, of, sin_cos};
+    use geom_core::exact::cross;
     use geom_core::{Bounds, Interval, Point3, Real, Vec3};
     use test_utils::fuzz;
 
     fn d3(v: Vec3<f64>) -> [Dy; 3] {
-        [Dy::of(v.x), Dy::of(v.y), Dy::of(v.z)]
+        [of(v.x), of(v.y), of(v.z)]
     }
 
     fn unit(s: &mut fuzz::Rng) -> Vec3<f64> {
@@ -1691,11 +1696,11 @@ mod stored_curve_rows {
                         let stored = d3(at - Point3::origin());
                         let truth = |t: f64| -> [Dy; 3] {
                             let (sn, cs) = sin_cos(t);
-                            let k = cs.sub(&Dy::of(phase));
+                            let k = cs.minus(&of(phase));
                             core::array::from_fn(|i| {
                                 stored[i]
-                                    .add(&u[i].mul(&Dy::of(a)).mul(&k))
-                                    .add(&v[i].mul(&Dy::of(b)).mul(&sn))
+                                    .plus(&u[i].times(&of(a)).times(&k))
+                                    .plus(&v[i].times(&of(b)).times(&sn))
                             })
                         };
                         let mid = if held == "arc" {
@@ -1736,7 +1741,7 @@ mod stored_curve_rows {
                                     for d in 0..3 {
                                         let want = if framed {
                                             (0..3).fold(Dy::zero(), |acc, i| {
-                                                acc.add(&c[i].sub(&od[i]).mul(&axes[d][i]))
+                                                acc.plus(&c[i].minus(&od[i]).times(&axes[d][i]))
                                             })
                                         } else {
                                             c[d].clone()
@@ -1754,14 +1759,14 @@ mod stored_curve_rows {
                                         );
                                         let slack = skew(t);
                                         let held_in = value.is_certified()
-                                            && Dy::of(value.lo()).sub(&Dy::of(slack)).le(&want)
-                                            && want.le(&Dy::of(value.hi()).add(&Dy::of(slack)));
+                                            && of(value.lo()).minus(&of(slack)).le(&want)
+                                            && want.le(&of(value.hi()).plus(&of(slack)));
                                         if !held_in {
                                             misses.push(format!(
                                                 "{held} a {a:e} w {w:e} framed {framed} span {k} t {t} channel {d}: [{:e}, {:e}] against {:e}",
                                                 value.lo(),
                                                 value.hi(),
-                                                want.to_f64()
+                                                want.bounds().0
                                             ));
                                         }
                                     }

@@ -2,11 +2,11 @@
 id: the-inflection-ruling-box-refuses-budget-on-26-asks-untraced
 kind: issue
 title: The box along an inflection ruling refuses Budget(Depth) on 26 gate asks once a lone curve's part is cut, untraced
-status: parked
+status: closed
+closed: 2026-12-16
 opened: 2026-12-10
 priority: P1
 cost: M
-blocked_on: [curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented]
 ---
 
 
@@ -108,3 +108,39 @@ On EMBED's `embed/corner-order-up` (`42d8d1c18d`), with EMBEDWALK's gate log che
 - 24 `Departure` at a vertex.
 
 The unit `a-plane-corner-is-read-whatever-the-pair-shares` stacked on it gives the same, ask for ask. Whether main still refuses Budget here is not measured.
+
+## Re-measured on main (2026-12-16, lane `curved-remeasure`)
+
+The 26 `Budget` asks are gone at the default ε. On main `3ca3f2c139`,
+with the gate's ask logged and passed (hosted probe runs 49874311384,
+49874426253 and 49874476301, slow set), the 454 asks read:
+- at the default ε, which is 1e-9: 394 `Embedded`, 40 `Departure` at a
+  vertex, 20 `Crosses` at the cylinder `6v1` (`d ≈ 5.7e-11`), and no
+  `Budget`;
+- at 1e-12: 394 `Embedded`, 44 `Departure`, 12 `Crosses`, and 4
+  `Budget(Depth)` at Cylinder `6v1` / Plane `14v5` and `6v1` / `10v5`.
+  These are the umbrella's "pair beside a shared vertex" class: 158
+  splits at the shared vertex and 64 on the distance path, down to
+  cells of `5e-7` to `1e-6` m (trace run 49893784802).
+
+At 1e-6 the test times out at 1800 s after 255 asks, none refusing a
+budget (run 49893740649). The `Crosses` are EMBEDCORNER's
+`valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`.
+The row stays parked on its umbrella, which carries the 1e-12 four.
+
+## Closed (2026-12-16, lane `curved-traces`)
+
+The four `Budget(Depth)` asks at `1e-12` are traced; see the umbrella's
+closing section and the dated evidence on EMBEDCORNER's
+`valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`
+(run 49920515548).
+- They are `6v1` against `14v5` and `10v5` beside the vertex `25v1`,
+  shared alone. Each pair is on the distance path because one cell's
+  ball clears the vertex at the band. Its boxes' separation stays under
+  Kε to the floor.
+- The same pairs read `Crosses` at `d ≈ 2.2e-13` in other asks.
+- The fix is the crosses row's: EMBED's three-distances unit, PR 8408.
+- The `Departure` at a vertex asks are EMBEDCORNER's parked
+  `a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path`.
+
+No budget refusal is left untraced here, so the row closes.

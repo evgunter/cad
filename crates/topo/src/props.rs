@@ -342,6 +342,8 @@ impl MassPropsError {
             Self::Face { source, .. } => write!(
                 f,
                 "a face's share of the volume and surface area cannot be computed: {}",
+                // reads-at: at_rest — a face's share of mass properties is read at rest at every
+                // door
                 geom_brep::recourse::read_at(source, geom_brep::recourse::at_rest(at))
             ),
             Self::RingOnCurvedFace { .. } => write!(
@@ -371,7 +373,7 @@ impl MassPropsError {
             ),
             Self::PendingFace { face } => write!(
                 f,
-                "face {face:?} has no surface yet, which a body at rest never carries. {}",
+                "face {face} has no surface yet, which a body at rest never carries. {}",
                 crate::pcurves::PLACEHOLDER_RECOURSE
             ),
             Self::ResolutionFinerThanEps { resolution, eps } => write!(
@@ -478,6 +480,7 @@ impl std::error::Error for MassPropsError {}
 /// resolves. A test whose subject is the walk on a body tier 3 refuses
 /// measures through `topo::test_support::measure_unvalidated`, and says
 /// why.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 pub fn mass_properties<F: crate::FinishedBody>(
     body: &F,
     tol: Tol,
@@ -513,6 +516,7 @@ pub(crate) mod raw_door {
     /// # Errors
     ///
     /// As [`mass_properties`].
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     #[cfg_attr(not(any(test, feature = "test-support")), allow(unreachable_pub))]
     pub fn measure_body<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         body: &Body<T>,
@@ -547,6 +551,7 @@ pub(crate) mod raw_door {
     /// # Errors
     ///
     /// As [`classify_shells`].
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     #[cfg_attr(not(any(test, feature = "test-support")), allow(unreachable_pub))]
     pub fn classify_body<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         body: &Body<T>,
@@ -562,6 +567,7 @@ pub(crate) mod raw_door {
     /// # Errors
     ///
     /// As [`classify_shells_of`].
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     #[cfg_attr(not(any(test, feature = "test-support")), allow(unreachable_pub))]
     pub fn classify_body_of<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         body: &Body<T>,
@@ -629,6 +635,7 @@ fn resolution_len(len: Length, tol: Tol) -> Result<f64, MassPropsError> {
 /// over three times their summed area (`[tolerance.measure]`: a
 /// resolution is read over the measured surface as a whole, so a face
 /// cut into tiles meets it exactly where the whole face does).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 fn whole_width_len<T: Decide + geom_core::Bounds>(runs: &[FaceRun<T>]) -> Result<f64, PropsError> {
     let whole = fold_runs(runs);
     let flux = (Interval::from_bounds(whole.volume_pad, whole.volume_pad)
@@ -649,6 +656,7 @@ fn whole_width_len<T: Decide + geom_core::Bounds>(runs: &[FaceRun<T>]) -> Result
 /// outright, or whose kept enclosure has no width to meter
 /// ([`FaceRun::width_len`]), is the refusal, and otherwise why the walk
 /// stopped ([`SignCertificate::ran_out`]). `None` while it can refine.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 fn resolution_stop<T: AtRestPolicy + geom_core::Bounds>(
     certificate: &SignCertificate<'_, T>,
     len: f64,
@@ -677,6 +685,7 @@ fn resolution_stop<T: AtRestPolicy + geom_core::Bounds>(
 /// **A resolution's walk**: the question's faces refined widest first
 /// ([`walk_set`]) until the measured surface as a whole meets `len`, or
 /// the question can refine no further ([`resolution_stop`]).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 fn resolution_walk<T: AtRestPolicy + geom_core::Bounds>(
     certificate: &mut SignCertificate<'_, T>,
     len: f64,
@@ -719,7 +728,7 @@ fn round_hook<T: AtRestPolicy>(
 ) -> impl for<'r> Fn(
     &Body<T>,
     &Surface<T>,
-    bool,
+    geom_brep::FaceSense,
     &[FlatLoop<T>],
     Band,
     Tol,
@@ -794,6 +803,7 @@ fn round_hook<T: AtRestPolicy>(
 /// [`MassPropsError`] where a face has no enclosure at all, a
 /// predicate's margin is poisoned, a resolution is finer than ε, which
 /// the model defines no measure to, or the budget is under one reading.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
     body: &'b Body<T>,
     faces: &[FaceKey],
@@ -1929,6 +1939,7 @@ fn rounding_bound<T: Decide>(
             bound = bound + terms * reach * spread.powi(2);
         }
     }
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     Ok(bound * T::from_f64(ROUNDING_TERMS * f64::EPSILON * 0.5))
 }
 
@@ -1945,7 +1956,7 @@ type ClosedFormAt<T> = fn(
     &Surface<T>,
     &[Vec<LoopEdge<T>>],
     &[Point3<T>],
-    bool,
+    geom_brep::FaceSense,
     Band,
     Point3<Interval>,
     Option<((Interval, Interval), Point3<Interval>)>,
@@ -1965,7 +1976,7 @@ fn closed_form_or_carried<T: Decide>(
         &Surface<T>,
         &[Vec<LoopEdge<T>>],
         &[Point3<T>],
-        bool,
+        geom_brep::FaceSense,
         Band,
         Point3<Interval>,
         Option<((Interval, Interval), Point3<Interval>)>,
@@ -1973,7 +1984,7 @@ fn closed_form_or_carried<T: Decide>(
     surface: &Surface<T>,
     loops: &[Vec<LoopEdge<T>>],
     held: &[Point3<T>],
-    sense: bool,
+    sense: geom_brep::FaceSense,
     band: Band,
     from: Point3<Interval>,
 ) -> Result<(FaceContribution<Interval>, bool), PropsError> {
@@ -2579,6 +2590,8 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     }
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: SignCertificate::measure, whose
+// refusal REPORTS the enclosure's ends and never branches on them
 impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     /// The faces walked on under `settle` from where they stand: refined
     /// widest first until the measured surface meets a resolution, or a
@@ -2836,7 +2849,7 @@ pub(crate) fn mass_properties_closed_form_of<T: AtRestPolicy>(
 type QuadHook<'h, T> = dyn for<'r> Fn(
         &Body<T>,
         &Surface<T>,
-        bool,
+        geom_brep::FaceSense,
         &[FlatLoop<T>],
         Band,
         Tol,
@@ -3665,7 +3678,7 @@ mod continuation_refusal_order_tests {
     fn refusal_at(threads: usize) -> MassPropsError {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let early = FaceKey::null();
@@ -3729,7 +3742,7 @@ mod continuation_refusal_order_tests {
         };
         let mut body = Body::<f64>::new();
         let face = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("a face key")
             .face;
         let mut runs = vec![run_of(face, LaneStop::Refinable)];
@@ -3784,7 +3797,7 @@ mod continuation_refusal_order_tests {
     fn a_later_rounds_outright_refusal_keeps_the_held_enclosure() {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let held = run_of(skeletal, LaneStop::Refinable);
@@ -3865,7 +3878,7 @@ mod continuation_refusal_order_tests {
     fn a_face_that_cannot_refine_answers_its_bracket_without_resuming() {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let resolution = Settle::Resolution(Length::from_meters(crate::test_support::pinned_len(
@@ -3915,7 +3928,7 @@ mod measure_door_rows {
     use super::*;
 
     fn unit_cube() -> Body<f64> {
-        crate::splitting::reassembly::quad_prism(
+        crate::test_support_fixtures::quad_prism(
             &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
             1.0,
             Tol::witness(),
@@ -4052,6 +4065,7 @@ pub type FaceTerm = (FaceKey, f64, f64);
 #[doc(hidden)]
 #[must_use]
 pub fn fold_order_bound(terms: &[FaceTerm]) -> (f64, f64) {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let u = f64::EPSILON / 2.0;
     #[allow(clippy::cast_precision_loss)]
     let k = terms.len().saturating_sub(1) as f64;
@@ -4355,6 +4369,7 @@ pub struct ClosedFormRead {
 /// # Errors
 ///
 /// The walk's refusal of a face.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -4401,6 +4416,7 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
 /// # Errors
 ///
 /// The walk's refusal of a face, at round 0 or in the re-derivation.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub fn volume_role_reading<T: CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -5152,7 +5168,7 @@ fn closed_form_of<U: Decide>(
     surface: &Surface<U>,
     loops: &[Vec<LoopEdge<U>>],
     held: &[Point3<U>],
-    sense: bool,
+    sense: geom_brep::FaceSense,
     band: Band,
     place: Option<geom_brep::AnchorPlace<U>>,
 ) -> Result<FaceContribution<U>, PropsError> {
@@ -5187,7 +5203,7 @@ fn closed_form_about<U: Decide>(
     surface: &Surface<U>,
     loops: &[Vec<LoopEdge<U>>],
     held: &[Point3<U>],
-    sense: bool,
+    sense: geom_brep::FaceSense,
     band: Band,
     about: Point3<U>,
     place: Option<geom_brep::AnchorPlace<U>>,
@@ -5991,7 +6007,7 @@ pub(crate) fn seam_region<T: Decide>(
             loops.push(edges);
             half_edges.extend(hes);
         }
-        claims.push((view.sense(), first..loops.len()));
+        claims.push((view.sense().same_sense(), first..loops.len()));
         i += 1;
     }
     let mut inside_of = Vec::with_capacity(half_edges.len());
@@ -7035,6 +7051,7 @@ impl std::error::Error for ShellClassifyError {}
 /// a sign it reads is walked within the kernel's fixed constant
 /// (`geom_brep::props::quad::KERNEL_QUESTION_WORK`), as the validity gate
 /// walks check 7's, not within a budget the caller states.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 pub fn classify_shells<F: crate::FinishedBody>(
     body: &F,
     tol: Tol,
@@ -7091,6 +7108,7 @@ pub fn classify_shells_structural<F: crate::FinishedBody>(
 ///
 /// A kernel question, as [`classify_shells`] is: its signs are walked
 /// within the kernel's fixed constant.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 pub fn classify_shells_of<F: crate::FinishedBody>(
     body: &F,
     shells: &[ShellKey],
@@ -7549,7 +7567,7 @@ pub struct QuadLane<T: geom_core::Certifies> {
     cut_face_rounds: fn(
         &Body<T>,
         &Surface<T>,
-        bool,
+        geom_brep::FaceSense,
         &[FlatLoop<T>],
         Band,
         Tol,
@@ -7562,7 +7580,7 @@ pub struct QuadLane<T: geom_core::Certifies> {
     cut_face_cells: fn(
         &Body<T>,
         &Surface<T>,
-        bool,
+        geom_brep::FaceSense,
         &[FlatLoop<T>],
         Band,
         Tol,
@@ -7599,6 +7617,8 @@ pub struct QuadLane<T: geom_core::Certifies> {
     ) -> Result<geom_brep::props::MaterialSign, PropsError>,
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: QuadLane::certified, the
+// certification right the lane value stands for
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
     /// The certified quadrature — the whole inventory of this door, and
     /// the only constructor there is. Its body is
@@ -7650,7 +7670,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7666,7 +7686,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7724,7 +7744,7 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7741,7 +7761,7 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7804,7 +7824,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         self,
         _body: &Body<T>,
         _surface: &Surface<T>,
-        _same_sense: bool,
+        _same_sense: geom_brep::FaceSense,
         _loops: &[FlatLoop<T>],
         _band: Band,
         _tol: Tol,
@@ -7819,7 +7839,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         self,
         _body: &Body<T>,
         _surface: &Surface<T>,
-        _same_sense: bool,
+        _same_sense: geom_brep::FaceSense,
         _loops: &[FlatLoop<T>],
         _band: Band,
         _tol: Tol,
@@ -7907,6 +7927,8 @@ pub struct ShellDoor<T: geom_core::Certifies + AtRestPolicy> {
     open: fn(&T::Finished, T, &[FaceKey], Tol) -> Result<Shelled<T>, ShellError<T>>,
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: ShellDoor's constructor,
+// QuadLane::certified's header for the same reason; reads no bracket
 impl<T: CertifiedPolicy + geom_core::CertifiedBounds> ShellDoor<T> {
     /// The certified hollowing door — the whole inventory of this
     /// door, and the only constructor there is. Its body is
@@ -8012,6 +8034,7 @@ mod wiring_rows {
     /// `quad_lane::cut_face_rounds`, `quad_lane::closed_form` and
     /// `quad_lane::material_sign`;
     /// otherwise the name of the field that moved.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     fn holds_the_certified_quadrature<T: geom_core::Certifies + geom_core::CertifiedBounds>()
     -> Result<(), &'static str> {
         if !std::ptr::fn_addr_eq(
@@ -8055,6 +8078,7 @@ mod wiring_rows {
 
     /// `Ok(())` when the shell door holds `shell_open`; otherwise the
     /// name of the field that moved.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     fn holds_the_certified_shell_door<
         T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
     >() -> Result<(), &'static str> {
@@ -9279,6 +9303,8 @@ impl AtRestPolicy for geom_core::interval::Interval {
 /// validated at rest exactly as it was before the tier existed —
 /// demoting to the dual's replay here would quietly drop the validator
 /// from the one replay that certifies.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing (SYMCLEAR): the symbolic arm
+// answers where its base scalar's does; asks the base's policy and reads no bracket
 impl<T> AtRestPolicy for geom_core::Sym<T>
 where
     geom_core::Sym<T>: Decide<Value = geom_core::Sym<T>> + geom_core::Bounds,
@@ -9860,11 +9886,15 @@ mod at_rest_policy_tests {
     /// scalar-generic refusing subject.
     fn refusing_body<T: Decide>() -> Body<T> {
         let mut b = Body::new();
-        b.mvfs(Point3::new(T::zero(), T::zero(), T::zero()), true)
-            .expect("mvfs has no preconditions");
+        b.mvfs(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            geom_brep::FaceSense::ALONG,
+        )
+        .expect("mvfs has no preconditions");
         b
     }
 
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     fn certifying_arms_are_the_doors<
         T: super::CertifiedPolicy
             + AtRestPolicy<Finished = AtRestBody<T>, ShellDoor = super::ShellDoor<T>>
@@ -10102,7 +10132,7 @@ mod face_list_door_tests {
     /// arenas (the census's subject), all planar so the closed form
     /// answers at every scalar.
     fn corpus() -> Vec<(&'static str, Body<f64>)> {
-        use crate::splitting::reassembly::quad_prism;
+        use crate::test_support_fixtures::quad_prism;
         let tol = Tol::witness();
         let unit = quad_prism(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], 1.0, tol);
         let skew = quad_prism(&[(0.0, 0.0), (2.0, 0.3), (1.7, 1.9), (-0.4, 1.2)], 0.7, tol);
@@ -10536,67 +10566,24 @@ mod exact_enclosure_rows {
     //! compared with the interval's ends exactly.
 
     use super::*;
+    use geom_core::exact::Dyadic;
     use geom_core::{Bounds, Tol};
-    use num_bigint::BigInt;
 
-    /// `x` as `(m, e)` with `x = m·2ᵉ` exactly.
-    fn split(x: f64) -> (BigInt, i32) {
-        if x == 0.0 {
-            return (BigInt::from(0), 0);
-        }
-        let bits = x.to_bits();
-        let sign = if bits >> 63 == 1 { -1i64 } else { 1 };
-        let exp = ((bits >> 52) & 0x7ff) as i32;
-        let frac = bits & ((1u64 << 52) - 1);
-        let (m, e) = if exp == 0 {
-            (frac, -1074)
-        } else {
-            (frac | (1u64 << 52), exp - 1075)
-        };
-        (BigInt::from(sign) * BigInt::from(m), e)
-    }
-
-    /// An exact dyadic rational `m·2ᵉ`.
-    #[derive(Clone, Debug)]
-    struct Dyadic(BigInt, i32);
-
-    impl Dyadic {
-        fn of(x: f64) -> Self {
-            let (m, e) = split(x);
-            Self(m, e)
-        }
-        fn mul(&self, o: &Self) -> Self {
-            Self(&self.0 * &o.0, self.1 + o.1)
-        }
-        fn add(&self, o: &Self) -> Self {
-            let e = self.1.min(o.1);
-            let a = &self.0 << (self.1 - e) as usize;
-            let b = &o.0 << (o.1 - e) as usize;
-            Self(a + b, e)
-        }
-        fn neg(&self) -> Self {
-            Self(-&self.0, self.1)
-        }
-        /// `self ≤ o`, exactly.
-        fn le(&self, o: &Self) -> bool {
-            let d = o.add(&self.neg());
-            d.0 >= BigInt::from(0)
-        }
-    }
+    use geom_core::test_support::exact as d;
 
     /// Six times the exact volume of the polyhedron the rings span.
     fn six_volume(polygons: &[Vec<Vec<[f64; 3]>>]) -> Dyadic {
-        let mut sum = Dyadic::of(0.0);
+        let mut sum = d(0.0);
         for rings in polygons {
             for ring in rings {
                 let r0 = ring[0];
                 for pair in ring[1..].windows(2) {
                     let (q, r) = (pair[0], pair[1]);
                     for (i, j, k) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
-                        let p = Dyadic::of(r0[i]);
-                        let plus = Dyadic::of(q[j]).mul(&Dyadic::of(r[k])).mul(&p);
-                        let minus = Dyadic::of(q[k]).mul(&Dyadic::of(r[j])).mul(&p);
-                        sum = sum.add(&plus).add(&minus.neg());
+                        let p = d(r0[i]);
+                        let plus = d(q[j]).times(&d(r[k])).times(&p);
+                        let minus = d(q[k]).times(&d(r[j])).times(&p);
+                        sum = sum.plus(&plus).plus(&minus.negated());
                     }
                 }
             }
@@ -10634,7 +10621,12 @@ mod exact_enclosure_rows {
     /// **The enclosure holds the vertex polyhedron's exact volume, and
     /// decides its sign**, on turned needles `10.5ε` and `30ε` across in
     /// four poses, at the origin, at `(37, −21, 13)` and at
-    /// `(1234.5, −987.25, 3333)`, either way out.
+    /// `(734.5, −587.25, 933)`, either way out: every one of the 48
+    /// readings is taken at ε 1e-9 and 1e-6, and 12 at 1e-12, where the
+    /// fixture cannot build most needles that thin planar. The far centre stands inside the session box,
+    /// which refuses an edge past it at its certification; it stood at
+    /// `(1234.5, −987.25, 3333)` before, whose needles that refusal left
+    /// unbuilt.
     #[test]
     fn the_enclosure_holds_the_vertex_polyhedrons_exact_volume() {
         let tol = Tol::witness();
@@ -10652,7 +10644,7 @@ mod exact_enclosure_rows {
         let centres = [
             [0.0, 0.0, 0.0],
             [37.0, -21.0, 13.0],
-            [1234.5, -987.25, 3333.0],
+            [734.5, -587.25, 933.0],
         ];
         let mut read = 0;
         for m in [10.5, 30.0] {
@@ -10714,10 +10706,9 @@ mod exact_enclosure_rows {
                         let what =
                             format!("needle {m}ε, axis {axis:?}, at {c:?}, inverted {inverted}");
                         let (lo, hi) = (got.volume.lo(), got.volume.hi());
-                        let six = Dyadic::of(6.0);
+                        let six = d(6.0);
                         assert!(
-                            Dyadic::of(lo).mul(&six).le(&exact)
-                                && exact.le(&Dyadic::of(hi).mul(&six)),
+                            d(lo).times(&six).le(&exact) && exact.le(&d(hi).times(&six)),
                             "{what}: [{lo:e}, {hi:e}] holds the exact volume"
                         );
                         assert!(
@@ -10729,7 +10720,16 @@ mod exact_enclosure_rows {
                 }
             }
         }
-        assert!(read > 0, "a needle built");
+        // At ε 1e-12 a needle `10.5ε` across is not planar once its
+        // corners round, at most poses and centres (`NotPlanar`, the
+        // fixture's own refusal, which the box does not reach): 12 of the
+        // 48 readings are taken there, measured. At the coarser rows every
+        // one of the 48 is.
+        let owed = if e <= 1e-12 { 12 } else { 48 };
+        assert!(
+            read >= owed,
+            "{read} of 48 readings taken, {owed} owed at ε {e:e}"
+        );
     }
 }
 
@@ -10938,7 +10938,7 @@ mod shell_reference_rows {
         surface: &Surface<f64>,
         loops: &[Vec<LoopEdge<f64>>],
         held: &[Point3<f64>],
-        sense: bool,
+        sense: geom_brep::FaceSense,
         band: Band,
         centre: Point3<Interval>,
         measured: Option<((Interval, Interval), Point3<Interval>)>,
@@ -11150,7 +11150,7 @@ mod lifted_pass_rows {
         surface: &Surface<f64>,
         loops: &[Vec<LoopEdge<f64>>],
         held: &[Point3<f64>],
-        sense: bool,
+        sense: geom_brep::FaceSense,
         band: Band,
         centre: Point3<Interval>,
         measured: Option<((Interval, Interval), Point3<Interval>)>,

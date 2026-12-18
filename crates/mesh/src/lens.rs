@@ -91,6 +91,7 @@ pub(crate) fn reads(surface: &Surface<f64>) -> bool {
 /// parameters (ends included, `he_plus`-forward) and their points (the
 /// ends the topology vertices' own, bitwise; every other the carrier's at
 /// its parameter, the point the chord pass mints).
+#[derive(Clone)]
 pub(crate) struct Chain<'a> {
     carrier: &'a Curve3<f64>,
     ends: (VertexKey, VertexKey),
@@ -123,6 +124,31 @@ impl<'a> Chain<'a> {
             ts,
             points,
         }
+    }
+
+    /// The same edge's chain at the interior parameters `interior`, in
+    /// order, its ends kept.
+    pub(crate) fn at(&self, interior: impl IntoIterator<Item = f64>) -> Self {
+        let last = self.ts.len() - 1;
+        let mut ts = vec![self.ts[0]];
+        ts.extend(interior);
+        ts.push(self.ts[last]);
+        Self::new(
+            self.carrier,
+            self.ends,
+            ts,
+            (self.points[0], self.points[last]),
+        )
+    }
+
+    /// The parameters, ends included, in order.
+    pub(crate) fn ts(&self) -> &[f64] {
+        &self.ts
+    }
+
+    /// The points, ends included, in order.
+    pub(crate) fn points(&self) -> &[Point3<f64>] {
+        &self.points
     }
 
     /// The interior points with their parameters, in order.
@@ -220,7 +246,7 @@ pub(crate) fn cut(
 struct Face<'a> {
     key: FaceKey,
     surface: &'a Surface<f64>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     row: Option<AnalyticRow<'a>>,
     band: Band,
     walk: Vec<(EdgeKey, bool)>,
