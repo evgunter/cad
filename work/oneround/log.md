@@ -2810,3 +2810,14 @@ Times in this entry are clock readings where given. The first three items happen
     - one designer: one value per line at rest, so the mint puts a seam row exactly on the domain's end, and the walk never cuts inside a one-value enclosure;
     - the other: the extent's end at a corner is the joint's one enclosure.
   - **Round 5 out at 21:50Z**, each designer shown the other's report.
+- 2026-12-18, 21:47Z — (ONEROUND orchestrator) **PR 9017 (fillet-centre): delta read in, NOT-MERGEABLE-AS-IS in both states** (`review/PR-9017/delta-report.md` on `oneround/review-fillet-centre-01744600` @ `080c0b4c5f`; head `b98d73433a`).
+  - **MAJOR 1 (demonstrated):** fit's clearance is read all the way to the offset curves' other crossing, where it falls back to zero.
+    - Decided runs of 0.12 to 3 m refuse (18 of 18; main builds 16).
+    - On a Zero reading the door returns the other crossing's fillet, 1.9 mm to 0.60 m off. That is a wrong answer, and its loop is non-simple.
+    - Frames split.
+    - The reviewer's bound reads to half the crossings' distance; with it, all 108 bodies build.
+  - **MAJOR 2 (demonstrated):** a candidate at the pair's other corner still aborts (16 structured bodies at 1e-6). Fix 1's "anything else is 0" did not hold.
+  - **MINOR:** the half-turn recourse names a radius larger than the one asked, and it refuses when followed (400 of 400). Two mutants survive without a row.
+  - **Confirmed:** the window formula against exact arithmetic; the half-turn boundary; one verdict in six frames on the small-sweep rows; the lens typed under "yes"; no `f64` bound. Nine of the downstream 1e-12 reds are on main (run on `7effffffc7`).
+  - **Natural geometry:** the other-crossing case is likely natural in one form, a line×circle pair whose first corner already carries a same-radius fillet. It is a wrong answer and is fixed by MAJOR 1, so it is not a class for Ev.
+  - **Fix pass 3 out at 21:52Z** (`briefs/fillet-centre-fix-3.md` @ `5317919ac63`). MAJOR 1's domain is derived from fit's principle: past the midpoint, the arc moves by at least |P_A − P|. MAJOR 2 gets one rule: only the asked corner's candidates can refuse. A second delta read by the same reviewer follows.
