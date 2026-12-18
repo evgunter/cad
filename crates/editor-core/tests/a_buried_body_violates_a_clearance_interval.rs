@@ -25,9 +25,7 @@
 use crate::fixture;
 
 use editor_core::analysis::{BoxAxis, ParamBox};
-use editor_core::clearance::{
-    ClearanceReport, ClearanceVerdict, Evidence, Selection, Which,
-};
+use editor_core::clearance::{ClearanceReport, ClearanceVerdict, Evidence, Selection, Which};
 use editor_core::{
     ClearanceBounds, Dimension, Distribution, DocEdit, Formula, FreeVar, Node, ProfileDoc,
     RecipeNodeId, UnitSym, VarName,
@@ -230,13 +228,21 @@ fn a_buried_block_proves_an_upper_bound_from_either_seat() {
     let Nested {
         doc, large, small, ..
     } = nested();
-    let report = at_interval(&doc, (large.into(), small.into()), ClearanceBounds::AtMost(C));
+    let report = at_interval(
+        &doc,
+        (large.into(), small.into()),
+        ClearanceBounds::AtMost(C),
+    );
     assert!(
         matches!(report.verdict(), ClearanceVerdict::Within(_)),
         "a buried block is within any upper bound: {}",
         report.render()
     );
-    assert_eq!(buried(&report).0, Which::Second, "the small block is the second seat");
+    assert_eq!(
+        buried(&report).0,
+        Which::Second,
+        "the small block is the second seat"
+    );
     let band = at_interval(
         &doc,
         (large.into(), small.into()),
@@ -403,8 +409,7 @@ fn a_free_form_wall_refuses_only_a_nested_part() {
         ClearanceVerdict::Refused(ClearanceRefusal::Engine {
             refusal:
                 EngineRefusal::MaterialUnread {
-                    side: Which::First,
-                    ..
+                    side: Which::First, ..
                 },
             ..
         }) => {}

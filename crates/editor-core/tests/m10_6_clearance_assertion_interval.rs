@@ -335,7 +335,8 @@ fn a_lower_bound_the_neck_breaks_is_violated_by_a_verified_pair() {
         (d - NECK_GAP).abs() < 1e-9,
         "two points of parallel walls 0.4 apart are 0.4 apart: {d}"
     );
-    let span = w.pair().expect("a pair of face points").b_point - w.pair().expect("a pair of face points").a_point;
+    let span = w.pair().expect("a pair of face points").b_point
+        - w.pair().expect("a pair of face points").a_point;
     assert!(
         (span.norm() - d).abs() < 1e-12,
         "the distance is the points' own: {span:?} against {d}"
@@ -675,7 +676,11 @@ fn an_upper_bound_over_a_box_is_proved_at_every_point_or_not_at_all() {
             wide.render()
         );
     };
-    assert!(w.pair().expect("a pair of face points").distance <= 0.46, "{}", wide.render());
+    assert!(
+        w.pair().expect("a pair of face points").distance <= 0.46,
+        "{}",
+        wide.render()
+    );
     let pointwise = over(-SPREAD, SPREAD, ClearanceBounds::AtMost(0.42));
     let ClearanceVerdict::Refused(ClearanceRefusal::Engine {
         refusal: EngineRefusal::BoxDependent { separation, .. },
@@ -804,7 +809,11 @@ fn the_fold_keeps_an_upper_bounds_proving_pair() {
     let ClearanceVerdict::Within(w) = &fold.verdict else {
         panic!("every leaf proves ≤ 0.46: {:?}", fold.verdict.label());
     };
-    assert!(w.pair().expect("a pair of face points").distance <= 0.46, "{:?}", w.pair().expect("a pair of face points"));
+    assert!(
+        w.pair().expect("a pair of face points").distance <= 0.46,
+        "{:?}",
+        w.pair().expect("a pair of face points")
+    );
 }
 
 /// **Row 10**: a file saved before the clearance assertion, holding the

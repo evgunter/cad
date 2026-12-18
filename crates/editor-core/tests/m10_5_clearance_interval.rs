@@ -475,7 +475,10 @@ fn witness_distance(report: &ClearanceReport) -> f64 {
     let ClearanceVerdict::Violated(v) = report.verdict() else {
         panic!("expected a violation, got {}", report.verdict().label());
     };
-    let (a, b) = (v.pair().expect("a pair of face points").a_point, v.pair().expect("a pair of face points").b_point);
+    let (a, b) = (
+        v.pair().expect("a pair of face points").a_point,
+        v.pair().expect("a pair of face points").b_point,
+    );
     let (dx, dy, dz) = (a.x - b.x, a.y - b.y, a.z - b.z);
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
@@ -576,7 +579,10 @@ fn the_bound_the_neck_breaks_is_violated_with_a_verified_witness() {
         recomputed >= 0.4 - 1e-9,
         "and no closer than the geometry allows: {recomputed}"
     );
-    assert!(v.pair().expect("a pair of face points").a != v.pair().expect("a pair of face points").b, "a pair of distinct faces");
+    assert!(
+        v.pair().expect("a pair of face points").a != v.pair().expect("a pair of face points").b,
+        "a pair of distinct faces"
+    );
     let r = report.receipt();
     assert!(r.holds(), "receipt identity under a violation: {r:?}");
     assert!(r.violated > 0);

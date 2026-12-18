@@ -136,7 +136,10 @@ fn recomputed_distance(report: &ClearanceReport) -> f64 {
     let ClearanceVerdict::Violated(v) = report.verdict() else {
         panic!("expected a violation, got {}", report.serialize());
     };
-    let (a, b) = (v.pair().expect("a pair of face points").a_point, v.pair().expect("a pair of face points").b_point);
+    let (a, b) = (
+        v.pair().expect("a pair of face points").a_point,
+        v.pair().expect("a pair of face points").b_point,
+    );
     let (dx, dy, dz) = (a.x - b.x, a.y - b.y, a.z - b.z);
     (dx * dx + dy * dy + dz * dz).sqrt()
 }

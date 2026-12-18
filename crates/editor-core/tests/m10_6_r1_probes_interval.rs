@@ -297,7 +297,10 @@ fn an_upper_bound_over_a_notch_is_proved_only_by_face_points() {
     let editor_core::clearance::ClearanceVerdict::Within(w) = report.verdict() else {
         panic!("the faces are within 0.3: {}", report.render());
     };
-    let (d, truth) = (w.pair().expect("a pair of face points").distance, true_notch_clearance());
+    let (d, truth) = (
+        w.pair().expect("a pair of face points").distance,
+        true_notch_clearance(),
+    );
     assert!(
         truth - band().zero() <= d && d <= 0.3,
         "the proving pair is two face points, no closer than the faces' {truth}: {d}"

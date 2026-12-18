@@ -308,7 +308,10 @@ fn witness_distance(report: &ClearanceReport) -> f64 {
     let ClearanceVerdict::Violated(v) = report.verdict() else {
         panic!("expected a violation, got {}", report.verdict().label());
     };
-    let (a, b) = (v.pair().expect("a pair of face points").a_point, v.pair().expect("a pair of face points").b_point);
+    let (a, b) = (
+        v.pair().expect("a pair of face points").a_point,
+        v.pair().expect("a pair of face points").b_point,
+    );
     let (dx, dy, dz) = (a.x - b.x, a.y - b.y, a.z - b.z);
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
@@ -454,7 +457,8 @@ fn the_combs_violation_witness_re_verifies_from_its_own_points() {
     };
     let mine = witness_distance(&report);
     assert_eq!(
-        mine, v.pair().expect("a pair of face points").distance,
+        mine,
+        v.pair().expect("a pair of face points").distance,
         "the reported distance IS the distance between the reported points"
     );
     assert!(
@@ -902,8 +906,17 @@ fn a_single_face_against_itself_meets_itself_and_reads_zero() {
     let ClearanceVerdict::Violated(v) = report.verdict() else {
         panic!("a face against itself is 0 apart: {}", report.serialize());
     };
-    assert_eq!(v.pair().expect("a pair of face points").distance, 0.0, "{}", report.serialize());
-    assert_eq!(v.pair().expect("a pair of face points").a, v.pair().expect("a pair of face points").b, "on the face itself");
+    assert_eq!(
+        v.pair().expect("a pair of face points").distance,
+        0.0,
+        "{}",
+        report.serialize()
+    );
+    assert_eq!(
+        v.pair().expect("a pair of face points").a,
+        v.pair().expect("a pair of face points").b,
+        "on the face itself"
+    );
     assert!(report.receipt().holds());
     assert_eq!(report.receipt().splits, 0, "decided at the root");
 }

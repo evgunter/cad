@@ -215,7 +215,10 @@ fn witness_distance(report: &ClearanceReport) -> f64 {
     let ClearanceVerdict::Violated(v) = report.verdict() else {
         panic!("expected a violation, got {}", report.verdict().label());
     };
-    let (a, b) = (v.pair().expect("a pair of face points").a_point, v.pair().expect("a pair of face points").b_point);
+    let (a, b) = (
+        v.pair().expect("a pair of face points").a_point,
+        v.pair().expect("a pair of face points").b_point,
+    );
     let (dx, dy, dz) = (a.x - b.x, a.y - b.y, a.z - b.z);
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
@@ -465,7 +468,9 @@ fn a_scallop_band_is_violated_at_its_built_approach_on_its_arc() {
     // that is left is the one below about `u` being an azimuth.
     println!(
         "[E7] witness uv = {:?} {:?} -> {:?} d = {d}",
-        v.pair().expect("a pair of face points").a_uv, v.pair().expect("a pair of face points").a_point, v.pair().expect("a pair of face points").b_point
+        v.pair().expect("a pair of face points").a_uv,
+        v.pair().expect("a pair of face points").a_point,
+        v.pair().expect("a pair of face points").b_point
     );
 }
 
@@ -601,7 +606,9 @@ fn a_negative_band_is_not_intersected_with_the_canonical_turn() {
     );
     println!(
         "[E7b] witness uv = {:?} {:?} -> {:?} d = {d}",
-        v.pair().expect("a pair of face points").a_uv, v.pair().expect("a pair of face points").a_point, v.pair().expect("a pair of face points").b_point
+        v.pair().expect("a pair of face points").a_uv,
+        v.pair().expect("a pair of face points").a_point,
+        v.pair().expect("a pair of face points").b_point
     );
 }
 
