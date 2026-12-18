@@ -291,6 +291,7 @@ mod tests {
     /// enumerated first).
     #[test]
     fn an_undecided_candidate_answers_only_where_it_ranks_first() {
+        use crate::gate::{Gate, decide};
         use crate::sugar::{ArcFilletCandidate, UndecidedCandidate};
         use geom_core::{Point2, Sign};
         let mk = |sb: [f64; 2]| ArcFilletCandidate {
@@ -307,8 +308,8 @@ mod tests {
         let tol = geom_core::Tol::witness();
         let band = geom_core::Band::linear(tol).expect("the run's band");
         let pending = |sb: [f64; 2]| UndecidedCandidate {
-            escalation: crate::gate::decide(
-                crate::gate::Gate::FilletLegFit,
+            escalation: decide(
+                Gate::FilletLegFit,
                 geom_core::Margin::of(3.0 * tol.eps()),
                 band,
             )
