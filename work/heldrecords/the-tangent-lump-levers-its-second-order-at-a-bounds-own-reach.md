@@ -88,3 +88,23 @@ wall's bound's own half-radian reach, the old arm, it reads a side. No
 whole-operation pose reaches the old reading with the run in band: the
 glue door's table levers its own second order at the same run and
 refuses first.
+
+## 2026-12-18 — no whole-operation witness red on the old code (PR 9565 review, MINOR 3)
+
+No whole operation can reach the old reading with the sagitta at the
+shared run in band. The glue door's table reads the touch's second order
+across the locus at the same run, κ_rel·run²/2, and refuses in band before
+any sector reads. So every glued pair the sectors see has that sagitta
+definite.
+
+The diagonal bound does not change this in the fix's favour. A bound at
+an angle θ to the locus, levered at the run, reads κ_rel·sin²θ·run²/2,
+which can fall in band where the door's reading across did not. There the
+new reading refuses a pose the door glued and the old one, at the bound's
+own longer reach, built. That is evidence that an oblique bound is
+levered short at the bare run: the region both faces hold reaches
+run/|sin θ| along it. It is no witness for the fix. The witness stays at
+the reading's level: topo
+`boolean::tests::a_bound_past_the_other_face_reads_the_sliver_escalation_at_the_shared_run`.
+Whether an oblique bound should lever at run/|sin θ| is the review's
+question to weigh. No pose was built.
