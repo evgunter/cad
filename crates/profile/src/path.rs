@@ -790,25 +790,6 @@ pub enum CornerReason {
         /// Its signed offset radius ρ = R − σ·τ·r, the margin decided.
         offset_radius: Told,
     },
-    /// The fillet turns so nearly a half turn that its legs do not place
-    /// it: its centre is where the offset curves cross nearly
-    /// tangentially, and a rounding of either leg moves the arc's middle
-    /// along its own normal by that rounding over `2·cos(sweep/2)`,
-    /// which the run's rounding reach does not cover (the least turn's
-    /// pole, geom-core's "Float rounding"). The recourse is the largest
-    /// radius that fits, whose offset curves touch and which builds, or
-    /// a radius well below it.
-    NearHalfTurn {
-        /// `|u₁ + u₂| = 2·cos(sweep/2)`, u the unit directions from the
-        /// centre to the joints: the margin's factor, decided against
-        /// twice the session box over the reach.
-        chord: Told,
-        /// The run's rounding reach.
-        reach: Told,
-        /// The largest radius that fits this corner, where the corner's
-        /// carriers fix one and it is positive.
-        largest_radius: Option<Told>,
-    },
 }
 
 /// One leg of the candidate an anchor-fit refusal reports
@@ -936,20 +917,6 @@ impl Tell for CornerReason {
                     )
                 }
             },
-            Self::NearHalfTurn { largest_radius, .. } => {
-                write!(
-                    f,
-                    "the fillet turns so nearly a half turn that its legs do not place it"
-                )?;
-                match largest_radius {
-                    Some(r) => write!(
-                        f,
-                        "; the largest radius that fits is {r}",
-                        r = r.told_in(notation)
-                    ),
-                    None => Ok(()),
-                }
-            }
             // The offset radius rho that decides it rides the payload; it
             // is within ε of zero, so the sentence names the carrier's
             // own radius and says the two are equal.
@@ -1087,7 +1054,6 @@ impl CornerReason {
             }),
             Self::EnclosesLegCarrier { .. }
             | Self::CoincidesWithLegCarrier { .. }
-            | Self::NearHalfTurn { .. }
             | Self::NoTangentCircle(NoCornerReason::OffsetCarriersDisjoint) => {
                 Some(Recourse::Radius)
             }
