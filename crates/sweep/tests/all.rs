@@ -220,6 +220,8 @@ mod a_rim_in_a_face_beside_a_resting_ridge;
 mod a_ring_on_a_cone_face;
 #[path = "a_ring_on_a_sphere_face.rs"]
 mod a_ring_on_a_sphere_face;
+#[path = "a_rod_crossing_a_cones_side_at_a_tangency.rs"]
+mod a_rod_crossing_a_cones_side_at_a_tangency;
 #[path = "a_rod_unions_with_what_ends_on_its_rim.rs"]
 mod a_rod_unions_with_what_ends_on_its_rim;
 #[path = "a_ruling_lying_on_a_wall.rs"]

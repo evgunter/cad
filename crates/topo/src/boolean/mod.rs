@@ -3405,9 +3405,10 @@ impl SlitFaceGap {
 }
 
 /// **Why a node of a pair's section is not built**
-/// ([`BooleanError::NodeUnbuilt`]): an equal cylinder pair's, for every
-/// reason but [`Self::SeamRaysUnparted`], which any node with an arc
-/// leaving and returning to it can reach.
+/// ([`BooleanError::NodeUnbuilt`]): an equal cylinder pair's, or a cone
+/// face's crossing tangency, for every reason but
+/// [`Self::SeamRaysUnparted`], which any node with an arc leaving and
+/// returning to it can reach.
 ///
 /// **NOT carried to the façade's curated list, and that is a decision
 /// rather than an omission** (`scripts/payload-rung-sweep.py` names
@@ -3470,6 +3471,10 @@ pub enum NodeWhy {
     /// whose two lines all but coincide, as at a cone's apex on a curved
     /// face near the tilt where the face's tangent plane leaves the cone.
     SeamRaysUnparted,
+    /// The node is a crossing tangency of a cone face with a cylinder,
+    /// cone or sphere face, inside both: the node pass mints nodes on
+    /// two cylinder walls only.
+    ConeCrossing,
 }
 
 thread_local! {
@@ -6431,6 +6436,16 @@ impl BooleanError {
                              its two branches all but touch, and the Boolean cannot yet tell \
                              which way the seam closing there runs. Recourse: move or turn the \
                              parts so that the branches cross at a clearer angle"
+                        );
+                    }
+                    // Not an equal cylinder pair's node: its own sentence.
+                    NodeWhy::ConeCrossing => {
+                        return write!(
+                            f,
+                            "a cone face of one part is tangent to a curved face of the other \
+                             at a point where the two faces cross, and the Boolean cannot yet \
+                             build that point. Recourse: move or turn the parts so that the \
+                             curved face cuts the cone's side rather than resting tangent on it"
                         );
                     }
                 };

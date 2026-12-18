@@ -252,7 +252,8 @@ pub(super) fn claims(
 /// [`BooleanError::NodeUnbuilt`] for a node on the boundary of a face
 /// that holds it with no vertex the sweep recorded there, or that a
 /// face's trim cannot place, unless the other face holds it definitely
-/// outside; a desync for a node whose arc ends are other than one along
+/// outside, and for a crossing tangency of a cone face's pair
+/// (`NodeWhy::ConeCrossing`) inside both faces; a desync for a node whose arc ends are other than one along
 /// each of its four rays, or whose recorded vertices name faces no one
 /// section holds; the containment door's refusals;
 /// [`super::vtxfac::mint_node`]'s. A pair whose reading refuses is
@@ -442,6 +443,65 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
                 band,
                 tol,
             )?);
+        }
+    }
+    // A cone face's crossing tangency (C5) is a node of its pair the
+    // pass mints none of: one inside both faces refuses here, a limit,
+    // before the chord join meets the arcs ending at it. The apex's node
+    // is the pierce pass's.
+    let cones = |body: &Body<T>| -> Vec<(crate::entity::FaceKey, bool)> {
+        body.face_views()
+            .filter_map(|f| {
+                let s = f.surface().ok()?;
+                let quadric = matches!(
+                    s,
+                    geom::Surface::Cone { .. }
+                        | geom::Surface::Cylinder { .. }
+                        | geom::Surface::Sphere { .. }
+                );
+                quadric.then_some((f.key(), matches!(s, geom::Surface::Cone { .. })))
+            })
+            .collect()
+    };
+    let b_faces = cones(b_operand);
+    for (fa, a_cone) in cones(a_operand) {
+        for &(fb, b_cone) in &b_faces {
+            if !(a_cone || b_cone) {
+                continue;
+            }
+            let Some(Ok(held)) = sections.held((a_operand, fa), (b_operand, fb)) else {
+                continue;
+            };
+            let crossings = match held.pose() {
+                geom_brep::PairPose::ConeCylinder(pose)
+                | geom_brep::PairPose::ConeCone(pose)
+                | geom_brep::PairPose::ConeSphere(pose) => {
+                    matches!(pose.stance(), geom_brep::pair_section::ConeStance::Sheets)
+                }
+                _ => false,
+            };
+            if !crossings {
+                continue;
+            }
+            for node in held.nodes() {
+                let unbuilt = |why| BooleanError::NodeUnbuilt {
+                    a_face: fa,
+                    b_face: fb,
+                    why,
+                };
+                match (
+                    placed((Operand::A, a_operand), fa, node.point, band)?,
+                    placed((Operand::B, b_operand), fb, node.point, band)?,
+                ) {
+                    (Placed::Out, _) | (_, Placed::Out) => {}
+                    (Placed::In, Placed::In) => {
+                        return Err(unbuilt(super::NodeWhy::ConeCrossing));
+                    }
+                    (Placed::Unbuilt(why), _) | (_, Placed::Unbuilt(why)) => {
+                        return Err(unbuilt(why));
+                    }
+                }
+            }
         }
     }
     Ok(out)
