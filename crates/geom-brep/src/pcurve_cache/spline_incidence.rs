@@ -808,14 +808,12 @@ impl<T: Decide> Cell<T> {
             let (r0, r1) = (cell.rect[at], cell.rect[at + 1]);
             let (w0, w1) = (rect[at], rect[at + 1]);
             if w0 > r0 {
-                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 cell = cell
                     .split_at(pu, pv, along_u, Fraction::At((w0 - r0) / (r1 - r0)))
                     .1;
             }
             let (r0, r1) = (cell.rect[at], cell.rect[at + 1]);
             if w1 < r1 {
-                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 cell = cell
                     .split_at(pu, pv, along_u, Fraction::At((w1 - r0) / (r1 - r0)))
                     .0;
