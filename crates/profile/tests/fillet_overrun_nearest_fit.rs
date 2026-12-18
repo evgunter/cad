@@ -132,10 +132,6 @@ fn two_overrunning_candidates_report_the_least_deficit_one() {
 #[test]
 fn both_overrunning_legs_ride_the_payload() {
     let err = arc_arc(CASE_11131, R_11131).expect_err("r = 0.15 refuses");
-    if crate::common::half_turn_radius(&err).is_some() {
-        test_utils::vacuity::stood_down("11131", "its corner turns within the half-turn class");
-        return;
-    }
     let (legs, overrun, _) = anchor_fit_payload_at(&err, CORNER_11131);
     assert_eq!(overrun, OverrunLegs::Both, "{legs:?}");
     assert!(
@@ -366,15 +362,6 @@ fn grid_a_census_of_the_reports_that_changed() {
         }
         if let Some(row) = CHANGED.iter().find(|row| row.authoring == n) {
             hits += 1;
-            // Within the half-turn class at this ε the corner refuses in
-            // its own words, and there is no pick to read.
-            if corners.iter().any(|c| {
-                (c.at.x - row.at.0).abs() < 1e-9
-                    && (c.at.y - row.at.1).abs() < 1e-9
-                    && matches!(c.reason, CornerReason::NearHalfTurn { .. })
-            }) {
-                return;
-            }
             let (got_side, _, setback, got_available) = anchor_fit_at(e, row.at);
             assert_eq!(got_side, row.side, "authoring {n}");
             assert!(
@@ -394,17 +381,15 @@ fn grid_a_census_of_the_reports_that_changed() {
     assert_eq!(hits, 19, "every changed authoring is visited");
     // At an ε row whose band holds some of the grid's overruns, those
     // anchor fits are Zero or in band rather than refused.
-    // At 1e-12 the half-turn class takes some as well.
     let (inside_in, inside_out, _) = crate::common::grid_a_overruns_inside_the_band();
-    let (half_in, half_out, _) = crate::common::grid_a_half_turn();
     assert_eq!(
         entries,
-        3_185 - inside_in - inside_out - half_in - half_out,
+        3_185 - inside_in - inside_out,
         "grid A's anchor-fit entries"
     );
     assert_eq!(
         (incoming, outgoing),
-        (1_564 - inside_in - half_in, 1_621 - inside_out - half_out),
+        (1_564 - inside_in, 1_621 - inside_out),
         "the worse-leg side census"
     );
 }
@@ -445,12 +430,10 @@ fn the_verdict_sequence_is_unchanged_by_the_pick() {
             ("fillet_offset_circles_internal", Positive),
             ("fillet_leg_reach", Positive),
             ("fillet_leg_reach", Positive),
-            ("fillet_half_turn", Positive),
             ("fillet_leg_fit", fits[0]),
             ("fillet_leg_fit", fits[1]),
             ("fillet_leg_reach", Positive),
             ("fillet_leg_reach", Positive),
-            ("fillet_half_turn", Positive),
             ("fillet_leg_fit", fits[2]),
             ("fillet_leg_fit", fits[3]),
         ]
@@ -476,7 +459,7 @@ fn the_verdict_sequence_is_unchanged_by_the_pick() {
         [Negative, Positive, Negative, Positive],
     ));
     assert_eq!(seq, expect, "authoring 674's verdict log");
-    assert_eq!(seq.len(), 42);
+    assert_eq!(seq.len(), 38);
 
     let (seq, esc) = sequence(|| {
         let _ = arc_arc(CASE_11131, R_11131);
@@ -506,19 +489,7 @@ fn the_verdict_sequence_is_unchanged_by_the_pick() {
         Positive,
         [Negative, Negative, Negative, Negative],
     ));
-    // Within the half-turn class at this ε the corner's first candidate
-    // refuses on `fillet_half_turn`, and the log stops there.
-    let half_turn = arc_arc(CASE_11131, R_11131)
-        .err()
-        .is_some_and(|e| crate::common::half_turn_radius(&e).is_some());
-    if half_turn {
-        test_utils::vacuity::stood_down(
-            "11131's log",
-            "its corner turns within the half-turn class",
-        );
-    } else {
-        assert_eq!(seq, expect, "authoring 11131's verdict log");
-    }
+    assert_eq!(seq, expect, "authoring 11131's verdict log");
 
     let (seq, esc) = sequence(|| {
         let _ = line_arc_both_legs_overrun();

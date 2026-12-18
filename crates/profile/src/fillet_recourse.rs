@@ -77,23 +77,6 @@ pub const FILLET_ANCHOR_TURN_RECOURSE: &str = "if the angle is real, move both a
 pub const FILLET_NO_CORNER_RECOURSE: &str =
     "use a smaller radius, or move the legs so a circle of that radius can sit in the corner";
 
-/// The lever where a fillet turns so nearly a half turn that its legs
-/// do not place it (`fillet_half_turn`): the radius whose offset curves
-/// touch builds through the decided-tangent arm, and a radius well
-/// below it turns the fillet clear of the half turn. Followed to a
-/// build by `the_half_turn_refusals_largest_radius_builds`.
-/// Gates: `fillet_half_turn`.
-#[cfg_attr(
-    not(any(test, feature = "test-support")),
-    allow(
-        unreachable_pub,
-        reason = "re-exported by the crate root only under \
-     `test-support`; interior in every other build"
-    )
-)]
-pub const FILLET_HALF_TURN_RECOURSE: &str =
-    "use the largest radius that fits the corner, or one well below it";
-
 /// The lever where the fillet radius sits within the band of a leg's
 /// own carrier radius (`fillet_enclosing_carrier`): the sign of ρ, and
 /// with it whether the fillet would swallow that carrier, is below the
