@@ -2,11 +2,12 @@
 id: the-bar-mirrored-on-the-donuts-meridian-plane-refuses-its-departure-at-every-eps
 kind: issue
 title: Regression from plane × torus on the section value — the bar on the donut's meridian plane, mirrored, refuses its departure across the shared meridian at Interval at the default ε and 1e-6, where main embeds it
-status: open
+status: dispatched
 opened: 2026-12-17
 priority: P1
 cost: M
 refs: [the-torus-carriers-value-on-a-planes-shared-curve-is-enclosed-past-the-band-at-1e-12, the-plane-torus-conic-pairs-on-the-section-value]
+branch: sectcone/mirrored-bar
 ---
 
 
