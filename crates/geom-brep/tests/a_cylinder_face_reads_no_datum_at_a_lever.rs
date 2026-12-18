@@ -98,7 +98,9 @@ fn split_strip(
     let o = p3(0.0, 0.0, 0.0) + at - x * r - a * lift;
     let surface = Surface::Cylinder {
         frame: geom::Frame::new(o, a, x),
-        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        // Decided on the band the rows read in, not the run's: a
+        // micrometre band's radius is under an ε of `1e-6`.
+        radius: geom::Radius::new(r, band()).expect("positive on the rows' band"),
     };
     let w = width.arc(r);
     let (u0, u1) = (-0.5 * w / r, 0.5 * w / r);
