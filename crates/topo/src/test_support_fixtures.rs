@@ -2153,6 +2153,85 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body
 }
 
+/// **A solid cylinder whose wall is seamed**: [`seamless_drum`] with its
+/// strut up the wall kept, a seam edge both of whose uses bound the wall,
+/// and the top cap closed from the strut's tip.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+#[cfg(test)]
+pub(crate) fn seamed_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    radius: f64,
+    height: f64,
+    tol: Tol,
+) -> Body<T> {
+    let c = geom_core::test_support::fixture::<T>;
+    let at = |x: f64, z: f64| Point3::new(c(x), c(0.0), c(z));
+    let (x, z) = (Vec3::unit_x().map(c), Vec3::unit_z().map(c));
+    let mut body = Body::<T>::new();
+    let seed = body
+        .mvfs(at(radius, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
+    let cap = |body: &mut Body<T>, h: f64| {
+        body.add_surface(Surface::Plane {
+            frame: geom::Frame::new(at(0.0, h), z, x),
+        })
+    };
+    let circle = |wall, plane, h: f64| EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Intersection {
+            pair: SurfacePair::new(wall, plane),
+            selector: geom_brep::CurveSelector::Witness(at(-radius, h)),
+        },
+        carrier: Curve3::circle(at(0.0, h), -z, geom_core::Size::fixture(c(radius)), x),
+        param_start: c(0.0),
+        param_end: c(core::f64::consts::TAU),
+    };
+    let on = |key, sense| FaceSurface::Shared { key, sense };
+    // Each surface is added just before the op that gives it a face.
+    let bottom = cap(&mut body, 0.0);
+    body.set_face_surface(seed.face, on(bottom, geom_brep::FaceSense::AGAINST))
+        .unwrap();
+    let wall = body.add_surface(Surface::Cylinder {
+        frame: geom::Frame::new(at(0.0, 0.0), z, x),
+        radius: geom::Radius::fixture(c(radius), tol),
+    });
+    let rim = body
+        .mef(
+            MefSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            circle(wall, bottom, 0.0),
+            on(wall, geom_brep::FaceSense::ALONG),
+            tol,
+        )
+        .unwrap();
+    let strut = body
+        .mev_line(
+            MevSite::Fan {
+                he1: rim.he_minus,
+                he2: rim.he_minus,
+            },
+            at(radius, height),
+            tol,
+        )
+        .unwrap();
+    let top = cap(&mut body, height);
+    // The strut's half leaving its tip, round which the cap is cut.
+    body.mef(
+        MefSite::Chords {
+            he1: strut.he_minus,
+            he2: strut.he_minus,
+        },
+        circle(wall, top, height),
+        on(top, geom_brep::FaceSense::ALONG),
+        tol,
+    )
+    .unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    body
+}
+
 /// Which arena a scalar [`restate_geometry`] hands its map is stored in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stored {

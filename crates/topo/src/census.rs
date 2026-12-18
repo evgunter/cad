@@ -7858,8 +7858,12 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
     errors: &mut Vec<ValidationError>,
 ) {
     use crate::contact::TangentVerdict;
-    let (carrier, overlap) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
-        Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) => (carrier, overlap),
+    let (carrier, overlap, reach) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
+        Ok(crate::boolean::RestTangent::Locus {
+            carrier,
+            overlap,
+            reach,
+        }) => (carrier, overlap, reach),
         Ok(_) => return,
         Err(refusal) => {
             errors.push(pair_lane_refused(a, b, refusal));
@@ -7870,8 +7874,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
     let line = match crate::boolean::rest_line_in_both_faces(
         body,
         [a, b],
-        carrier,
-        overlap,
+        (carrier, overlap, reach),
         band,
         line_unread(a, b),
     ) {
@@ -11926,12 +11929,16 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         },
         verdict,
     };
-    let (carrier, overlap) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
+    let (carrier, overlap, reach) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
         Ok(crate::boolean::RestTangent::Apart) => {
             errors.push(stale);
             return;
         }
-        Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) => (carrier, overlap),
+        Ok(crate::boolean::RestTangent::Locus {
+            carrier,
+            overlap,
+            reach,
+        }) => (carrier, overlap, reach),
         Ok(crate::boolean::RestTangent::NotTangent(verdict)) => {
             errors.push(contradicted(verdict));
             return;
@@ -11966,8 +11973,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     let through = crate::boolean::rest_line_in_both_faces(
         body,
         [a, b],
-        carrier,
-        overlap,
+        (carrier, overlap, reach),
         band,
         line_unread(a, b),
     );
@@ -12891,7 +12897,7 @@ const FLUSH_UNREAD: &str = "they lie on one surface facing the same way with the
 ///   finding ([`planar_face_pairs`]'s in-band arm, or arm 1 of
 ///   [`sweep_cross_solid_backstop`] for a curved pair), not this door's.
 /// - **The witness**: an edge of each face's boundary sharing a run
-///   ([`shared_run`], the one meeting reading for every edge kind).
+///   ([`shared_edge_run`], the one meeting reading for every edge kind).
 /// - **Door 2**, two planes: the declared-pair overlap door, on Door 1's
 ///   verdict, finds no area both interiors hold (`Empty`). A pair whose
 ///   trims share a boundary is refused `TouchingBoundary` by the region
@@ -12990,7 +12996,7 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
                 reason,
             };
             let (ea, eb) = (&edges[i], &edges[j]);
-            match shared_run(body, ea, eb, band) {
+            match shared_edge_run(body, ea, eb, band) {
                 Ok(true) => {}
                 Ok(false) => continue,
                 Err(InteriorsUnread::Undecided) => {
@@ -13075,7 +13081,7 @@ fn exact_curved_face<T: Real>(body: &Body<T>, f: FaceKey) -> bool {
 /// `Ok(false)` where no pair does; unread where none does and a reading
 /// escalated ([`InteriorsUnread::Undecided`]) or refused
 /// ([`InteriorsUnread::Unbuilt`]).
-fn shared_run<T: geom::StoresFoot>(
+fn shared_edge_run<T: geom::StoresFoot>(
     body: &Body<T>,
     ea: &BTreeSet<EdgeKey>,
     eb: &BTreeSet<EdgeKey>,
@@ -13152,7 +13158,7 @@ fn meeting_rung(
     Rung::holds(reading, true, |why| why.refusal())
 }
 
-/// **The search for a meeting**, the one ladder [`shared_run`],
+/// **The search for a meeting**, the one ladder [`shared_edge_run`],
 /// [`planar_interiors_meet`] and [`shared_interior_witness`] read their
 /// probes through: any probe that meets answers, past a probe kept ahead
 /// of it ([`climb`], [`Answering::Any`]: one meeting is a meeting), and
@@ -21700,7 +21706,10 @@ mod two_carrier_records {
             let r = rig(&outline, (-1.0, 5.0), (-0.5, 0.5));
             let b = Band::linear(Tol::witness()).unwrap();
             let line = crate::boolean::tangent_pair_at_rest(&r.body, r.wall, r.top, b);
-            let Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) = line else {
+            let Ok(crate::boolean::RestTangent::Locus {
+                carrier, overlap, ..
+            }) = line
+            else {
                 unreachable!("the sheet and the plate derive their tangent line");
             };
             let held = core::cell::Cell::new(0);
@@ -21736,7 +21745,10 @@ mod two_carrier_records {
             );
             let b = Band::linear(Tol::witness()).unwrap();
             let line = crate::boolean::tangent_pair_at_rest(&r.body, r.wall, r.top, b);
-            let Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) = line else {
+            let Ok(crate::boolean::RestTangent::Locus {
+                carrier, overlap, ..
+            }) = line
+            else {
                 unreachable!("the sheet and the plate derive their tangent line");
             };
             let read = crate::boolean::line_through_both_faces(
@@ -23417,14 +23429,40 @@ mod same_solid_tangent_lines {
     /// walls are the only faces on the lane. The census with no
     /// record, and what it says of the two walls.
     fn walls(
+        a: (CylFrame, bool, f64),
+        b: (CylFrame, bool, f64),
+        one_solid: bool,
+    ) -> (Vec<ValidationError>, Vec<String>) {
+        walls_of(a, (b, (0.2, 0.8)), one_solid)
+    }
+
+    /// [`walls`] with the second sheet over heights `zb` along the axis.
+    fn walls_of(
         (a, sense_a, ua): (CylFrame, bool, f64),
-        (b, sense_b, ub): (CylFrame, bool, f64),
+        ((b, sense_b, ub), zb): ((CylFrame, bool, f64), (f64, f64)),
+        one_solid: bool,
+    ) -> (Vec<ValidationError>, Vec<String>) {
+        walls_over(
+            (a, sense_a, (-ua, ua)),
+            ((b, sense_b, (-ub, ub)), zb),
+            one_solid,
+        )
+    }
+
+    /// A sheet of [`walls_over`]: its frame, its sense, and its window of
+    /// angles.
+    type Sheet = (CylFrame, bool, (f64, f64));
+
+    /// [`walls_of`] with each sheet over its own window of angles.
+    fn walls_over(
+        (a, sense_a, wa): Sheet,
+        ((b, sense_b, wb), zb): (Sheet, (f64, f64)),
         one_solid: bool,
     ) -> (Vec<ValidationError>, Vec<String>) {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let (fa, _) = cyl_wall_sheet_keyed(&mut body, a, CylKey::Bare, (-ua, ua), (0.0, 1.0), tol);
-        let (fb, _) = cyl_wall_sheet_keyed(&mut body, b, CylKey::Bare, (-ub, ub), (0.2, 0.8), tol);
+        let (fa, _) = cyl_wall_sheet_keyed(&mut body, a, CylKey::Bare, wa, (0.0, 1.0), tol);
+        let (fb, _) = cyl_wall_sheet_keyed(&mut body, b, CylKey::Bare, wb, zb, tol);
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         crate::test_support_fixtures::set_sheet_sense(
             &mut body,
@@ -23551,29 +23589,112 @@ mod same_solid_tangent_lines {
         }
     }
 
-    /// A unit cylinder holding a bore of radius 1 − δ tangent to it from
-    /// inside, δ three escalation bands: κ_rel = δ / (1 − δ) reads in
-    /// band, and the pass escalates on the second order and finds
-    /// nothing. The bore's two line edges lie in band of the cylinder's
-    /// carrier, so whether each lies in it escalates too
-    /// ([`sweep_edge_in_curved_face`]). Red when the pass reads the
-    /// residue into a touch.
+    /// **Two sheets meeting only on the ruling read no touch at rest**
+    /// (`[ev]` PR 9384; the delta review's P2): the unit wall and a bore
+    /// of radius 1 − δ, each ending on the ruling and running off it on
+    /// opposite sides, at δ a hundred bands and at δ = 0.5, in one solid
+    /// and on two. Their shared run is Zero, so the census reads no second
+    /// order and no crescent between them, and reads neither a touch nor
+    /// a cusp. Red where a contact claim may not read a run that is Zero
+    /// (it panicked there).
     #[test]
-    fn a_near_equal_bore_in_one_solid_escalates_on_its_second_order() {
-        let d = 3.0 * Band::linear(Tol::witness()).unwrap().escalate();
-        let (errors, said) = walls(
-            (frame(0.0, 1.0, 1.0), true, 0.5),
-            (frame(d, 1.0 - d, 1.0), false, 0.3),
-            true,
+    fn two_sheets_meeting_only_on_the_ruling_read_no_touch_at_rest() {
+        let escalate = Band::linear(Tol::witness()).unwrap().escalate();
+        for (what, d) in [("δ a hundred bands", 100.0 * escalate), ("δ 0.5", 0.5)] {
+            for one_solid in [true, false] {
+                for (wa, wb) in [((-0.5, 0.0), (0.0, 0.3)), ((0.0, 0.5), (-0.3, 0.0))] {
+                    let (_, said) = walls_over(
+                        (frame(0.0, 1.0, 1.0), true, wa),
+                        ((frame(d, 1.0 - d, 1.0), false, wb), (0.2, 0.8)),
+                        one_solid,
+                    );
+                    assert!(
+                        said.is_empty(),
+                        "{what}, one solid {one_solid}, {wa:?} and {wb:?}: no touch: {said:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// A unit cylinder holding a bore of radius 1 − δ tangent to it from
+    /// inside, in one solid with no record: each a sheet over a window of
+    /// angles, the bore over heights `zb`. Where both sheets are, they part
+    /// by at most δ(1 − cos u) at the angle u farthest from the ruling.
+    /// Along the ruling the two walls do not part, so the second order,
+    /// κ_rel = δ / (1 − δ), is a sagitta levered at how far both sheets
+    /// run off the ruling (`geom_brep::shared_run()`), not at its length
+    /// along it nor at either sheet's own reach (`crates/topo/README.md`,
+    /// tier 3′). Each pose below parts by under a band where both sheets are:
+    /// the pass escalates (on the second order, or nearer the band on the
+    /// locus's own reading first), never reading the residue into a touch,
+    /// whatever the bore's height. Red where the arm is the meet's diameter
+    /// (δ three bands over ±0.3 and δ thirty bands over ±0.02 read the
+    /// touch's cusp edges missing), and where it is either sheet's own
+    /// reach (the offset windows, δ a hundred bands where the sheets share
+    /// only ±0.001 rad, ±0.01 or ±0.1, read the same). A bore parting by
+    /// four bands over what both share reads definite, and the body lacks
+    /// the cusp edges a touch in one solid needs: a defect. The bore's line
+    /// edges lie in band of the wall's carrier, so whether each lies in it
+    /// escalates too ([`sweep_edge_in_curved_face`]), or, far inside the
+    /// band, their wedge in the wall is undecided.
+    #[test]
+    fn a_near_equal_bore_in_one_solid_reads_its_second_order_across_the_ruling() {
+        let escalate = Band::linear(Tol::witness()).unwrap().escalate();
+        let bore = |bands: f64, ub: f64, zb: (f64, f64)| {
+            let d = bands * escalate;
+            walls_of(
+                (frame(0.0, 1.0, 1.0), true, 0.5),
+                ((frame(d, 1.0 - d, 1.0), false, ub), zb),
+                true,
+            )
+        };
+        let reads_no_touch = |said: &[String]| {
+            !said
+                .iter()
+                .any(|s| s == "cusp edges missing" || s == "touch")
+        };
+        for (what, bands, ub, zb) in [
+            ("δ three bands over ±0.3", 3.0, 0.3, (0.2, 0.8)),
+            (
+                "δ three bands over ±0.3, a tenth as tall",
+                3.0,
+                0.3,
+                (0.45, 0.55),
+            ),
+            ("δ thirty bands over ±0.02", 30.0, 0.02, (0.2, 0.8)),
+        ] {
+            let (errors, said) = bore(bands, ub, zb);
+            assert!(
+                said.last().map(String::as_str) == Some("escalated contact_tangent_second_order")
+                    && reads_no_touch(&said),
+                "{what}: the second order escalates and reads no touch: {said:?} {errors:?}"
+            );
+        }
+        // Nearer still, the locus's own reading may escalate first.
+        let (errors, said) = bore(1.0, 0.3, (0.2, 0.8));
+        assert!(
+            said.last().is_some_and(|s| s.starts_with("escalated ")) && reads_no_touch(&said),
+            "δ one band over ±0.3: the residue escalates and reads no touch: {said:?} {errors:?}"
         );
+        for shared in [1e-3, 1e-2, 0.1] {
+            let d = 100.0 * escalate;
+            let (errors, said) = walls_over(
+                (frame(0.0, 1.0, 1.0), true, (-0.5, shared)),
+                ((frame(d, 1.0 - d, 1.0), false, (-shared, 0.3)), (0.2, 0.8)),
+                true,
+            );
+            assert!(
+                said.last().is_some_and(|s| s.starts_with("escalated ")) && reads_no_touch(&said),
+                "δ a hundred bands, the sheets sharing ±{shared} rad: the residue escalates and \
+                 reads no touch: {said:?} {errors:?}"
+            );
+        }
+        let (errors, said) = bore(100.0, 0.3, (0.2, 0.8));
         assert_eq!(
             said,
-            [
-                "escalated pm_census_ef_curved_residual",
-                "escalated pm_census_ef_curved_residual",
-                "escalated contact_tangent_second_order"
-            ],
-            "δ = {d}: {errors:?}"
+            ["cusp edges missing"],
+            "δ a hundred bands over ±0.3: {errors:?}"
         );
     }
 }

@@ -148,3 +148,7 @@ aspect is at most 13 across them (four of the six contradictions read
 `work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`.
 
 - 2026-12-11 (ONEROUND U1, PR 9010's slow set): seed `0x33c22a3d5023314b` at ε 1e-12 finds three `Recedes` readings the dense distance contradicts (draw 44, an ellipse of semi-axes 843 and 2408 held at its centre about 750 m out), identical on `origin/main` at `2c357c9f08` and on PR 9010's head.
+
+## 2026-12-17: the rate on main, and seven more seeds red at every eps (GREEN lane C)
+
+On main `5e043ae29`, the sweep run alone at fresh random seeds is red at 15 of 200 with `CAD_TOLERANCE_EPS=1e-12` and 9 of 100 at the default ε, about 8%, every red an `f64` `Recedes` at the needle band. CONIC's seven seeds from PR 9157's review (`0x7e480d85753c24d8`, `0x8fbd8293ee15d987`, `0x07a98f9a09176d41`, `0xf4b64c49cc3b7770`, `0x391f23e391179275`, `0x3dacc4b93ae01457`, `0xfe80e90576b45ebf`) and the 12-15 nightly's `0xd4ec372cfe800e10` are each red at the default ε and at 1e-12 with the same count of contradictions: the band is the sweep's own, so the eps row does not matter. GREEN leaves the sweep enabled under Ev's 20% rule (`work/green/main-red-the-window-oracle-fuzzer-reads-recedes-contradicted-at-seven-of-32-seeds-at-eps-1e-12.md`, closed).

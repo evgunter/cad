@@ -160,6 +160,7 @@ Adaptations, logged once: lanes build and verify on hosted CI (the hand-back's p
 
 Coupling: the lantern weld (cone × torus at the interior-loop guard) and the ℝ³ node exit (`cone_torus`'s noded sections) may meet in `pair_section/cone_torus.rs`; U2 and the node exit's join half both read `join.rs`. Each lane is told of the others. (SECTCONE orchestrator)
 
+- 2026-12-17 — (GREEN, lane A, PR 9523) Filed here at P1: `the-cone-pair-rows-cut-end-bound-is-the-band-or-the-branchs-pad` (red at 1e-6 since PR 7457 added the row). The row is pinned red at ε 1e-6 alone; the pin comes off with the answer.
 ## 2026-12-17 — PR 9526 (judge-7354-moves): review, fix pass, merge
 Single FULL review (Fable 5.2) on `ba0f63707`: APPROVE-WITH-FIXES, 1 MAJOR, 3 MINOR, 5 NOTE. Adjudication (unblinded, orchestrator): every finding TAKEN except two NOTED (the unreachable `chord_arm_refused` arm, recorded in the row; the pre-merge evidence runs, re-taken).
 - MAJOR, DEMONSTRATED from the author's dumps: "each enclosure inside the one it had" was false for two `param_start` enclosures at the −2π/3 junction (an ulp wider). Restated; the judgement "right" stands.
@@ -175,6 +176,13 @@ Single FULL review (Fable 5.2) on `ec3aac4d6`: APPROVE-WITH-FIXES, no MAJOR. The
 Seam: `ssi.rs`/`ssi/march.rs` are SSIARITH and SSIEDGE ground, `lily.rs` OVOID's; notes on their logs.
 Fix pass (Opus 5.5): 8 files, +110/−31. `gate ok` red only on `finding_13_tessellation_table_reproduces`, filed main-red `main-red-the-lily-lanterns-tessellation-table-reads-1166-and-2692-against-826-and-1860`. Merged by the orchestrator on that judgement. (SECTCONE orchestrator)
 
+## 2026-12-17 — PR 9507 (U2, plane × torus on the section value): review, fix pass, merge
+Single FULL review (Fable 5.2) on `701250450`: APPROVE-WITH-FIXES, 1 MAJOR, 4 MINOR, 3 NOTE. The production change held under every probe (30 planes, both normal senses, both orders, 64 sites each; the "spiric refused its seat" mutant turns the carry row red). Adjudication (unblinded): all TAKEN.
+- MAJOR, DEMONSTRATED: the torus-square row's containment pin masked every other half of the row. It is now three rows; the h = 0.2 square read is plain again.
+- The mirrored bar on the donut's meridian plane is a regression of this PR at the default ε (main certifies it `Embedded`): the torus cell at the meridian's corner with the top seam is never presented, so the pair splits to the depth floor. Traced to a wider chart window there, not to its cause. Item raised to P1. **Decided (orchestrator): it does not block this PR** — the refusal is typed, and the PR moves every plane × torus pose onto the value. It heads SECTCONE's next batch.
+- Pins added for the tangent circle's winding, both member orders, and the carried lane's successors to the deleted frame rows; the guard's reader change (`pair_verdict` through `of_pair_section`) disclosed and argued unreachable on a ring torus; stale prose fixed; `docs/GERM-TORUS-PLANE-FRAME-SPEC.md` (not ratified) notes which parts are retired.
+- Followed PR 9526 (merged): `stood_in_circle_plane` names the torus's concentric circles, so the band-edge square read refuses `SectionEndEscalated { SquareToAxis }` with its lever again; `the-plane-torus-square-read-at-the-band-edge-stops-at-the-sections-coincidence` closed.
+Fix and finishing passes (Opus 5.5): +635/−233 and +105/−54. `gate ok` red only on two filed main-reds (`offer_rows::every_withdrawn_tolerance_stays_withdrawn`, `square_search::the_square_wall_arm_agrees_with_the_traced_section`). Merged by the orchestrator. U3 (plane × cone, the turn lane's deletion, the edge germs' foot ordering) is next on the conic-germ row. (SECTCONE orchestrator)
 ## 2026-12-17 — PR 9527 (ℝ³ node exit, apex half): dual review, two fix passes, merge
 Dual tier, letter H; draw byte 255 → arm FF (record on `analysis/second-reviewer/sectcone-r3-node-exit`). The row is `docs/second-reviewer-log/rows/PR-9527.md`, this PR's last commit.
 - The pair (both Fable 5.2) on `3a0cca50d`: NOT-MERGEABLE-AS-IS and APPROVE-WITH-FIXES. No wrong answer and no unsound certificate; every failure was a typed refusal. The adjudicated union (unblinded) was TAKEN whole but for duplication, NOTED.
