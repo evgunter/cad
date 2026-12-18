@@ -101,3 +101,16 @@ per-channel enclosures (`Trim::origin`, `Piece::bbox` the hull of the
 nodes' enclosures). What is still written twice is the walk itself:
 `Control`, `blend`, `refined`, the cell split and the floor; the caps'
 drift stands as above.
+
+## The copies moved together again (2026-12-18, PR 9012's fix pass)
+
+PR 9012 edited both copies by hand in parallel (`Patch::split`,
+`restricted`, `bezier_cells`, `refined`, `refined_by_plans` against
+`Cell::split_at`, `restricted`, `Cut::of`, `refined`,
+`refined_by_scan`), and its review found the weight guard ("a weight not
+shown positive is the poison") unpinned in both copies at once
+(`Patch::floor` and `bezier_cells`; `Net::floor`). The fix pass pins it
+with one row per copy
+(`spline_region::rows::a_cell_with_a_weight_not_shown_positive_has_no_floor_and_its_chart_no_cells`,
+`spline_incidence::rows::a_cell_with_a_weight_not_shown_positive_has_no_floor`):
+two rows for one guard, which one home would make one.
