@@ -1286,6 +1286,76 @@ mod tests {
     use crate::entity::VertexKey;
     use slotmap::SlotMap;
 
+    /// **A class's rebind is the move, which certifies again every edge
+    /// ending at a moved vertex**: `b` and `c` lie 0.6 ε apart, each on
+    /// a strut ending 0.6 ε beyond it away from the other, so moving
+    /// either onto the other leaves its strut 1.2 ε short of its end.
+    /// Whichever key the class keeps, [`super::share_points`] refuses the
+    /// strut and writes nothing; a bare rebind of the key would pass.
+    #[test]
+    fn a_zip_class_refuses_an_edge_its_moved_vertex_would_leave() {
+        use geom_brep::EdgeCurveSpec;
+        use geom_core::{Point3, Tol, Vec3};
+
+        use crate::body::Body;
+        use crate::euler::{EulerOpError, MevSite};
+
+        let tol = Tol::witness();
+        let eps = geom_core::Band::linear(tol).unwrap().zero();
+        let mut body = Body::<f64>::new();
+        let origin = Point3::new(0.0, 0.0, 0.0);
+        let seed = body.mvfs(origin, geom_brep::FaceSense::ALONG).unwrap();
+        let b = Point3::new(1.0, 0.0, 0.0);
+        let c = b + Vec3::new(0.6 * eps, 0.0, 0.0);
+        let to_b = body
+            .mev(
+                MevSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                b,
+                EdgeCurveSpec::line_between(origin, b - Vec3::new(0.6 * eps, 0.0, 0.0)),
+                tol,
+            )
+            .unwrap();
+        let to_c = body
+            .mev(
+                MevSite::Fan {
+                    he1: to_b.he_plus,
+                    he2: to_b.he_plus,
+                },
+                c,
+                EdgeCurveSpec::line_between(origin, c + Vec3::new(0.6 * eps, 0.0, 0.0)),
+                tol,
+            )
+            .unwrap();
+        let point = |v: VertexKey| body.get_vertex(v).unwrap().point;
+        let class = super::PointClass {
+            keys: [point(to_b.vertex), point(to_c.vertex)].into(),
+            #[cfg(feature = "sweep-testing")]
+            margins: Vec::new(),
+        };
+        let owners = super::super::ops::PointOwners::of([
+            &super::super::ops::KeyView::Absent,
+            &super::super::ops::KeyView::Absent,
+        ]);
+        let before = crate::fixtures::deep_snapshot(&body);
+        let got = super::share_points(&mut body, &[class], &owners, tol);
+        assert!(
+            matches!(
+                got,
+                Err(super::BooleanError::Euler(
+                    EulerOpError::RebasedCarrier { .. }
+                ))
+            ),
+            "the moved vertex's strut is certified again: {got:?}"
+        );
+        assert_eq!(
+            crate::fixtures::deep_snapshot(&body),
+            before,
+            "the refused class wrote nothing"
+        );
+    }
+
     /// **A vertex's cones peel one group at a time, read before any is
     /// written** ([`peel`]), runs as pair indices round the vertex, each
     /// run's cone given:

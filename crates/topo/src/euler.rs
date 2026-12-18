@@ -1906,6 +1906,14 @@ pub enum BadArgument {
         /// The second half-edge.
         he2: HalfEdgeKey,
     },
+    /// [`Body::fuse`](crate::construction::Construct::fuse)'s `keep` is
+    /// neither end of its joint.
+    NotAJointEnd {
+        /// The vertex the caller named to keep.
+        keep: VertexKey,
+        /// The joint's two ends.
+        ends: [VertexKey; 2],
+    },
 }
 
 impl fmt::Display for BadArgument {
@@ -1926,6 +1934,13 @@ impl fmt::Display for BadArgument {
             Self::NotMates { he1, he2 } => write!(
                 f,
                 "half-edges {he1} and {he2} are not the two halves of one edge"
+            ),
+            Self::NotAJointEnd {
+                keep,
+                ends: [from, to],
+            } => write!(
+                f,
+                "vertex {keep} is neither end of the joint from {from} to {to}"
             ),
         }
     }
@@ -3135,6 +3150,30 @@ impl<T: Decide> Body<T> {
     // mef implementation
     // ------------------------------------------------------------------
 
+    /// [`MefSite::Chords`]' refusals of its site, read and written
+    /// nowhere: both half-edges resolve, in one loop.
+    ///
+    /// # Errors
+    ///
+    /// [`BadArgument::Stale`], [`EulerOpError::NotSameLoop`].
+    pub(crate) fn chords_site(
+        &self,
+        he1: HalfEdgeKey,
+        he2: HalfEdgeKey,
+    ) -> Result<ChordsSite, EulerOpError> {
+        let (he1_live, he1_data) = self.resolve_half_edge_live(he1, Arg("he1"))?;
+        let (he2_live, he2_data) = self.resolve_half_edge_live(he2, Arg("he2"))?;
+        let r#loop =
+            shared_loop(&he1_data, &he2_data).ok_or(EulerOpError::NotSameLoop { he1, he2 })?;
+        Ok(ChordsSite {
+            he1_live,
+            he1_data,
+            he2_live,
+            he2_data,
+            r#loop,
+        })
+    }
+
     /// [`MefSite::Chords`] — precondition block, then the loop-split
     /// surgery.
     fn mef_chords(
@@ -3150,12 +3189,15 @@ impl<T: Decide> Body<T> {
         T: crate::props::AtRestPolicy,
     {
         // ---- Preconditions. ----
-        let (he1_live, he1_data) = self.resolve_half_edge_live(he1, Arg("he1"))?;
+        let ChordsSite {
+            he1_live,
+            he1_data,
+            he2_live,
+            he2_data,
+            r#loop: loop_key,
+        } = self.chords_site(he1, he2)?;
         let (u1, he1_prev) = (he1_data.start, he1_data.prev);
-        let (he2_live, he2_data) = self.resolve_half_edge_live(he2, Arg("he2"))?;
         let (u2, he2_prev) = (he2_data.start, he2_data.prev);
-        let loop_key =
-            shared_loop(&he1_data, &he2_data).ok_or(EulerOpError::NotSameLoop { he1, he2 })?;
         let loop_data = linked(
             &self.loops,
             loop_key,
@@ -5212,6 +5254,16 @@ impl KillAnchor {
 /// loops' halves as adjacent panics).
 pub(crate) fn shared_loop(a: &HalfEdge, b: &HalfEdge) -> Option<LoopKey> {
     (a.parent_loop == b.parent_loop).then_some(a.parent_loop)
+}
+
+/// What [`Body::chords_site`] proves of a [`MefSite::Chords`]: its two
+/// half-edges, live, and the one loop they share.
+pub(crate) struct ChordsSite {
+    he1_live: Live,
+    he1_data: HalfEdge,
+    he2_live: Live,
+    he2_data: HalfEdge,
+    r#loop: LoopKey,
 }
 
 /// A half-edge, its edge and its mate, as [`Body::proven_mate`] proves

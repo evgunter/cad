@@ -239,9 +239,14 @@ pub trait Construct<T: geom_core::Real> {
     /// # Errors
     ///
     /// [`EulerOpError::Argument`] where a half-edge of `joint` does not
-    /// resolve; the move's refusals above; `mef`'s, `mekr`'s or
-    /// `kev_describing`'s. A refusal before the joint is minted leaves
-    /// the body untouched.
+    /// resolve or `keep` is neither of its ends
+    /// ([`BadArgument::NotAJointEnd`](crate::BadArgument::NotAJointEnd));
+    /// the joint's refusals of its site (`mef`'s
+    /// [`EulerOpError::NotSameLoop`]; `mekr`'s
+    /// [`EulerOpError::SameLoop`], [`EulerOpError::NotSameFace`] and
+    /// [`EulerOpError::RingIsOuter`]), decided before the move; the
+    /// move's refusals above; `kev_describing`'s. A refusal before the
+    /// joint is minted leaves the body untouched.
     fn fuse(
         &mut self,
         joint: crate::Joint,

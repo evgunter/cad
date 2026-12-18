@@ -92,10 +92,15 @@ pub struct Fused {
 /// vertices had in it then runs from one's leaving side to the other's
 /// arriving side; a joint across two loops joins them into one.
 ///
+/// Every refusal of the joint's site, and `keep` not one of its ends,
+/// is decided before the move writes; past the move the joint's two ends
+/// sit on one stored point, which its gate admits.
+///
 /// # Errors
 ///
-/// The move's, `mef`'s, `mekr`'s or `kev`'s refusal; `desync` of the
-/// key where a half-edge of the joint, or its end, no longer resolves.
+/// [`crate::BadArgument::NotAJointEnd`]; the joint's site refusals
+/// (`mef`'s or `mekr`'s); the move's; `kev`'s; `desync` of the key where
+/// a half-edge of the joint, or its end, no longer resolves.
 pub(crate) fn fuse<T: Decide + crate::props::AtRestPolicy, E: From<EulerOpError>>(
     body: &mut Body<T>,
     joint: Joint,
@@ -113,7 +118,23 @@ pub(crate) fn fuse<T: Decide + crate::props::AtRestPolicy, E: From<EulerOpError>
         Joint::Chord { he1, he2 } => [he1, he2],
     };
     let [a, b] = [start(body, ends[0])?, start(body, ends[1])?];
-    let dead = if a == keep { b } else { a };
+    let dead = match keep {
+        k if k == a => b,
+        k if k == b => a,
+        _ => {
+            return Err(EulerOpError::Argument(crate::BadArgument::NotAJointEnd {
+                keep,
+                ends: [a, b],
+            })
+            .into());
+        }
+    };
+    // The joint's refusals of its site come before the move writes; past
+    // the move its two ends sit on one stored point, so its gate admits it.
+    match joint {
+        Joint::Loops { target, ring } => body.cycles_site(target, ring).map(drop)?,
+        Joint::Chord { he1, he2 } => body.chords_site(he1, he2).map(drop)?,
+    }
     body.join_vertices_onto(&[dead], keep, tol)?;
     let (plus, minus, divided) = match joint {
         Joint::Loops { target, ring } => {
@@ -301,7 +322,6 @@ mod tests {
     fn a_null_joint_is_refused_across_two_stored_points() {
         let tol = Tol::witness();
         let (mut body, [_, b, _, d], _) = three_struts(0.0, 0.3 * eps());
-        let from = |body: &Body<f64>, v: VertexKey| body.get_vertex(v).unwrap().emanating.unwrap();
         let (hb, hd) = (from(&body, b), from(&body, d));
         let before = deep_snapshot(&body);
         let got = body.mef(
@@ -328,7 +348,6 @@ mod tests {
     fn a_fusion_moves_first_then_joins_and_kills_at_one_point() {
         let tol = Tol::witness();
         let (mut body, [_, b, c, _], _) = three_struts(0.0, 0.3 * eps());
-        let from = |body: &Body<f64>, v: VertexKey| body.get_vertex(v).unwrap().emanating.unwrap();
         let (hb, hc) = (from(&body, b), from(&body, c));
         let kept_point = key(&body, c);
         let joint = super::Joint::between(&body, hc, hb).unwrap();
@@ -337,5 +356,230 @@ mod tests {
         assert!(body.get_vertex(b).is_none(), "b is killed");
         assert_eq!(key(&body, c), kept_point, "c keeps its stored point");
         assert_eq!(crate::validate::validate(&body), Ok(()));
+    }
+
+    /// The half-edge leaving `v`.
+    fn from(body: &Body<f64>, v: VertexKey) -> HalfEdgeKey {
+        body.get_vertex(v).unwrap().emanating.unwrap()
+    }
+
+    /// A strut from the vertex `at` leaves to `to`, on the line from
+    /// `at`'s point displaced by `d` along `x̂`; returns its edge.
+    fn strut_from(
+        body: &mut Body<f64>,
+        at: HalfEdgeKey,
+        to: Point3<f64>,
+        d: f64,
+    ) -> crate::entity::EdgeKey {
+        let start = body.get_half_edge(at).unwrap().start;
+        let p = *body.get_point(key(body, start)).unwrap();
+        let made = body
+            .mev(
+                MevSite::Fan { he1: at, he2: at },
+                to,
+                EdgeCurveSpec::line_between(p + Vec3::new(d, 0.0, 0.0), to),
+                Tol::witness(),
+            )
+            .unwrap();
+        body.get_half_edge(made.he_plus).unwrap().edge
+    }
+
+    /// **A fusion whose joint is refused leaves the body as it found
+    /// it**: `keep` neither end of the joint, and a joint across two
+    /// loops named on one, are each refused before the move writes.
+    #[test]
+    fn a_fusion_whose_joint_is_refused_leaves_the_body_untouched() {
+        let tol = Tol::witness();
+        let (mut body, [_, b, c, d], _) = three_struts(0.0, 0.3 * eps());
+        let (hb, hd) = (from(&body, b), from(&body, d));
+        let before = deep_snapshot(&body);
+        let got = body.fuse(super::Joint::Chord { he1: hb, he2: hd }, c, tol);
+        assert_eq!(
+            got,
+            Err(EulerOpError::Argument(crate::BadArgument::NotAJointEnd {
+                keep: c,
+                ends: [b, d],
+            }))
+        );
+        assert_eq!(
+            deep_snapshot(&body),
+            before,
+            "c is neither end: nothing moved"
+        );
+        let (mut body, [_, b, c, _], _) = three_struts(0.0, 0.3 * eps());
+        let (hb, hc) = (from(&body, b), from(&body, c));
+        let before = deep_snapshot(&body);
+        let got = body.fuse(
+            super::Joint::Loops {
+                target: hc,
+                ring: hb,
+            },
+            c,
+            tol,
+        );
+        assert!(
+            matches!(got, Err(EulerOpError::SameLoop { .. })),
+            "two loops named on one: {got:?}"
+        );
+        assert_eq!(deep_snapshot(&body), before, "one loop: nothing moved");
+    }
+
+    /// **Every edge at the moved vertex is certified again, not only
+    /// the first its fan reaches**: `b` holds two struts, one of them
+    /// ending 0.6 ε short of `b`, and `c` lies 0.6 ε past `b`. Whichever
+    /// of the two is the short one, the move refuses it and writes
+    /// nothing.
+    #[test]
+    fn a_move_refuses_either_of_two_struts_its_moved_end_would_leave() {
+        for short_first in [true, false] {
+            let (d_first, d_second) = if short_first {
+                (-0.6 * eps(), 0.0)
+            } else {
+                (0.0, -0.6 * eps())
+            };
+            let (mut body, [_, b, c, _], from_b) = three_struts(d_first, 0.6 * eps());
+            let first = body.get_half_edge(from_b).unwrap().edge;
+            let second = strut_from(&mut body, from_b, Point3::new(1.0, 1.0, 0.0), d_second);
+            let short = if short_first { first } else { second };
+            let before = deep_snapshot(&body);
+            let got = body.join_vertices_onto(&[b], c, Tol::witness());
+            assert!(
+                matches!(got, Err(EulerOpError::RebasedCarrier { edge, .. }) if edge == short),
+                "short first = {short_first}: {got:?}"
+            );
+            assert_eq!(deep_snapshot(&body), before, "short first = {short_first}");
+        }
+    }
+
+    /// **Every moved vertex's edges are certified again, not only the
+    /// first's**: `b` and `x` move onto `c`; `b`'s strut meets `c`, and
+    /// `x`'s ends 0.6 ε short of `x`, which lies 0.6 ε short of `c`. The
+    /// move refuses `x`'s strut and writes nothing.
+    #[test]
+    fn a_move_of_two_vertices_refuses_the_second_ones_strut() {
+        let (mut body, [_, b, c, d], _) = three_struts(0.0, 0.3 * eps());
+        let x_at = Point3::new(1.0 - 0.3 * eps(), 0.0, 0.0);
+        let to_x = body
+            .mev(
+                MevSite::Fan {
+                    he1: from(&body, d),
+                    he2: from(&body, d),
+                },
+                x_at,
+                EdgeCurveSpec::line_between(
+                    Point3::new(0.0, 1.0, 0.0),
+                    x_at - Vec3::new(0.6 * eps(), 0.0, 0.0),
+                ),
+                Tol::witness(),
+            )
+            .unwrap();
+        let x_strut = body.get_half_edge(to_x.he_plus).unwrap().edge;
+        let before = deep_snapshot(&body);
+        let got = body.join_vertices_onto(&[b, to_x.vertex], c, Tol::witness());
+        assert!(
+            matches!(got, Err(EulerOpError::RebasedCarrier { edge, .. }) if edge == x_strut),
+            "x's strut is certified again at c: {got:?}"
+        );
+        assert_eq!(
+            deep_snapshot(&body),
+            before,
+            "the refused move wrote nothing"
+        );
+    }
+
+    /// **A self-loop at the moved vertex is certified again, both ends
+    /// at the new point**: a whole-turn circle from `b`'s point 0.6 ε
+    /// short of `b`, with `c` 0.6 ε past `b`, would miss by 1.2 ε; the
+    /// move refuses it and writes nothing.
+    #[test]
+    fn a_move_refuses_a_self_loop_its_moved_vertex_would_leave() {
+        let tol = Tol::witness();
+        let (mut body, [_, b, c, _], from_b) = three_struts(0.0, 0.6 * eps());
+        let at = Point3::new(1.0 - 0.6 * eps(), 0.0, 0.0);
+        let made = crate::test_support_fixtures::mef_unit_circle(
+            &mut body,
+            MefSite::Chords {
+                he1: from_b,
+                he2: from_b,
+            },
+            at,
+            tol,
+        );
+        let circle = body.get_half_edge(made.he_plus).unwrap().edge;
+        let before = deep_snapshot(&body);
+        let got = body.join_vertices_onto(&[b], c, tol);
+        assert!(
+            matches!(got, Err(EulerOpError::RebasedCarrier { edge, .. }) if edge == circle),
+            "the self-loop is certified again at c: {got:?}"
+        );
+        assert_eq!(
+            deep_snapshot(&body),
+            before,
+            "the refused move wrote nothing"
+        );
+    }
+
+    /// **A null joint's rule is one stored point, not two equal ones**:
+    /// `c` sits at `b`'s very bits on a key of its own, and the joint
+    /// between them is refused.
+    #[test]
+    fn a_null_joint_is_refused_across_two_keys_holding_equal_points() {
+        let (mut body, [_, b, c, _], _) = three_struts(0.0, 0.0);
+        assert_ne!(key(&body, b), key(&body, c));
+        let (hb, hc) = (from(&body, b), from(&body, c));
+        let before = deep_snapshot(&body);
+        let got = body.mef(
+            MefSite::Chords { he1: hb, he2: hc },
+            NewCurve::Joint,
+            FaceSurface::Inherit,
+            Tol::witness(),
+        );
+        assert!(
+            matches!(got, Err(EulerOpError::JointAcrossPoints { from, to }) if (from, to) == (b, c)),
+            "a joint from b to c: {got:?}"
+        );
+        assert_eq!(
+            deep_snapshot(&body),
+            before,
+            "the refused joint wrote nothing"
+        );
+    }
+
+    /// **A copy sits on its original's stored point**: `mev_copy` at a
+    /// lone vertex and at a fan binds the new vertex to the old one's
+    /// key, minting none.
+    #[test]
+    fn a_copy_sits_on_its_originals_stored_point() {
+        let tol = Tol::witness();
+        let (mut body, [_, b, _, _], from_b) = three_struts(0.0, 0.3 * eps());
+        let at_b = *body.get_point(key(&body, b)).unwrap();
+        let copy = body
+            .mev_copy(
+                MevSite::Fan {
+                    he1: from_b,
+                    he2: from_b,
+                },
+                crate::test_support_fixtures::unit_circle_from(at_b),
+                tol,
+            )
+            .unwrap();
+        assert_eq!(key(&body, copy.vertex), key(&body, b), "the fan's copy");
+        let mut body = Body::<f64>::new();
+        let origin = Point3::new(0.0, 0.0, 0.0);
+        let seed = body.mvfs(origin, geom_brep::FaceSense::ALONG).unwrap();
+        let copy = body
+            .mev_copy(
+                MevSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                crate::test_support_fixtures::unit_circle_from(origin),
+                tol,
+            )
+            .unwrap();
+        assert_eq!(
+            key(&body, copy.vertex),
+            key(&body, seed.vertex),
+            "the lone vertex's copy"
+        );
     }
 }

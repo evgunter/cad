@@ -397,6 +397,16 @@ const KEMR_DELTA: ArenaDelta = ArenaDelta {
     ..ArenaDelta::ZERO
 };
 
+/// What [`Body::cycles_site`] proves of a [`MekrSite::Cycles`]: its two
+/// half-edges, live, and the one face their two loops bound.
+pub(crate) struct CyclesSite {
+    target_live: Live,
+    target_data: crate::entity::HalfEdge,
+    ring_live: Live,
+    ring_data: crate::entity::HalfEdge,
+    face: FaceKey,
+}
+
 /// What [`Body::kfmrh`](crate::construction::Construct::kfmrh)'s precondition phase proved and decided, for
 /// its surgery to write.
 struct KfmrhPlan<T: geom_core::Real> {
@@ -1506,24 +1516,14 @@ impl<T: Decide> Body<T> {
         T: crate::props::AtRestPolicy,
     {
         // ---- Preconditions. ----
-        let (target_live, target_data) = self.resolve_half_edge_live(target, Arg("target"))?;
-        let (ring_live, ring_data) = self.resolve_half_edge_live(ring, Arg("ring"))?;
-        let target_loop = target_data.parent_loop;
-        let ring_loop = ring_data.parent_loop;
-        if target_loop == ring_loop {
-            return Err(EulerOpError::SameLoop {
-                r#loop: target_loop,
-            });
-        }
-        let face_key = self.claimed_cycle(target, target_loop).face;
-        let ring_loop_data = self.claimed_cycle(ring, ring_loop);
-        if ring_loop_data.face != face_key {
-            return Err(EulerOpError::NotSameFace {
-                target: target_loop,
-                ring: ring_loop,
-            });
-        }
-        self.check_ring_not_outer(face_key, ring_loop)?;
+        let CyclesSite {
+            target_live,
+            target_data,
+            ring_live,
+            ring_data,
+            face: face_key,
+        } = self.cycles_site(target, ring)?;
+        let (target_loop, ring_loop) = (target_data.parent_loop, ring_data.parent_loop);
         // The ring's full cycle (bounded, D9): reparented wholesale, and
         // its last member (= prev(ring)) is a splice point.
         let (ring_members, ring_last) = self.ring_cycle(ring);
@@ -1847,6 +1847,46 @@ impl<T: Decide> Body<T> {
     // ------------------------------------------------------------------
     // Shared mekr internals
     // ------------------------------------------------------------------
+
+    /// [`MekrSite::Cycles`]' refusals of its site, read and written
+    /// nowhere: both half-edges resolve, in two loops of one face, the
+    /// ring's not its outer.
+    ///
+    /// # Errors
+    ///
+    /// [`BadArgument::Stale`](crate::BadArgument::Stale),
+    /// [`EulerOpError::SameLoop`], [`EulerOpError::NotSameFace`],
+    /// [`EulerOpError::RingIsOuter`].
+    pub(crate) fn cycles_site(
+        &self,
+        target: HalfEdgeKey,
+        ring: HalfEdgeKey,
+    ) -> Result<CyclesSite, EulerOpError> {
+        let (target_live, target_data) = self.resolve_half_edge_live(target, Arg("target"))?;
+        let (ring_live, ring_data) = self.resolve_half_edge_live(ring, Arg("ring"))?;
+        let target_loop = target_data.parent_loop;
+        let ring_loop = ring_data.parent_loop;
+        if target_loop == ring_loop {
+            return Err(EulerOpError::SameLoop {
+                r#loop: target_loop,
+            });
+        }
+        let face = self.claimed_cycle(target, target_loop).face;
+        if self.claimed_cycle(ring, ring_loop).face != face {
+            return Err(EulerOpError::NotSameFace {
+                target: target_loop,
+                ring: ring_loop,
+            });
+        }
+        self.check_ring_not_outer(face, ring_loop)?;
+        Ok(CyclesSite {
+            target_live,
+            target_data,
+            ring_live,
+            ring_data,
+            face,
+        })
+    }
 
     /// The shared face-side precondition: the loop named as the ring
     /// must not be `face`'s outer loop. `face` is the one `ring`'s
