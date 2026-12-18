@@ -562,6 +562,19 @@ fn map_refusal<T: Bounds>(
             carrier_radius: length(carrier_radius),
             offset_radius: length(offset_radius),
         }),
+        // Near a half turn the crossing does not place the fillet: a fact
+        // about this corner's own crossing, so an entry like the classes
+        // beside it. The largest radius that fits is named where it is a
+        // radius, read off the diagnostic channel.
+        ArcTrimRefusal::NearHalfTurn {
+            chord,
+            reach,
+            largest_radius,
+        } => CornerOutcome::Reason(CornerReason::NearHalfTurn {
+            chord: ratio(chord),
+            reach: length(reach),
+            largest_radius: largest_radius.filter(|r| r.lo() > 0.0).map(length),
+        }),
         // The enclosing class, refused in its own words. It is
         // deliberately NOT laundered into a "no corner" reason: the
         // corner exists and the author can see it — what does not

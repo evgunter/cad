@@ -733,3 +733,140 @@ fn a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep() {
         "2Kε/s is a leg piece"
     );
 }
+
+/// A lens of two circles of radius 60 whose fillet at its top corner is
+/// the largest inscribed circle less `g/2`, so its offset circles cross
+/// with external clearance `g` and the fillet turns nearly a half turn
+/// (the review's body, r = ρ = 30). Both legs counter-clockwise, their
+/// anchors 0.3 rad past the joints.
+fn lens(r_less: f64, g: f64) -> Result<ProfileLoop<f64>, PathError<f64>> {
+    let (big, r) = (60.0_f64, 30.0 - r_less);
+    let d = 2.0 * (big - 30.0) - g;
+    let (c1, c2) = (Point2::new(-d / 2.0, 0.0), Point2::new(d / 2.0, 0.0));
+    let w = tol();
+    (|| {
+        Ok(Open
+            .arc_fillet_arc(
+                Center {
+                    c: c1,
+                    winding: ArcSweep::Ccw,
+                    p: on(c1, big, -0.3),
+                },
+                r,
+                Center {
+                    c: c2,
+                    winding: ArcSweep::Ccw,
+                    p: on(c2, big, core::f64::consts::PI + 0.3),
+                },
+                w,
+            )?
+            .line_to(Start, w)?
+            .loop_
+            .into_loop())
+    })()
+    .map_err(|e: PathError<f64>| e.refusal().clone())
+}
+
+/// A cap of the circle of radius 60 cut by the chord `y = 20`, its
+/// fillet at the chord's east end the largest inscribed circle (radius
+/// 20) less `r_less`: the ray east along the chord, the arc
+/// counter-clockwise over the top, its anchor 0.3 rad past the top.
+fn cap(r_less: f64) -> Result<ProfileLoop<f64>, PathError<f64>> {
+    let (big, h) = (60.0_f64, 20.0_f64);
+    let r = (big - h) / 2.0 - r_less;
+    let w = tol();
+    (|| {
+        Ok(Open
+            .at(Point2::new(-10.0, h))
+            .toward(1.0, 0.0, w)?
+            .fillet_arc(
+                r,
+                Center {
+                    c: Point2::new(0.0, 0.0),
+                    winding: ArcSweep::Ccw,
+                    p: on(
+                        Point2::new(0.0, 0.0),
+                        big,
+                        core::f64::consts::FRAC_PI_2 + 0.3,
+                    ),
+                },
+                w,
+            )?
+            .line_to(Start, w)?
+            .loop_
+            .into_loop())
+    })()
+    .map_err(|e: PathError<f64>| e.refusal().clone())
+}
+
+/// The largest radius a half-turn refusal names, where it is one.
+fn half_turn(built: &Result<ProfileLoop<f64>, PathError<f64>>) -> Option<Option<f64>> {
+    crate::common::half_turn_radius(built.as_ref().err()?)
+}
+
+/// **A fillet that turns nearly a half turn refuses in its own words,
+/// on both doors.** The lens's fillet (arc × arc) and the cap's (line ×
+/// arc) just under their largest inscribed circles: the offset curves
+/// cross nearly tangentially, a rounding of either leg moves the arc's
+/// middle along its normal by that rounding over 2·cos(sweep/2), past
+/// the run's rounding reach at ε = 1e-12 and 1e-9, and each refuses
+/// naming the largest radius that fits. A radius a third smaller turns
+/// clear of the half turn and builds.
+#[test]
+fn a_fillet_that_turns_nearly_a_half_turn_refuses_on_both_doors() {
+    let eps = tol().eps();
+    if eps > 1e-9 {
+        test_utils::vacuity::stood_down(
+            "half turn",
+            "at ε = 1e-6 the rounding reach covers these fillets' lever",
+        );
+        return;
+    }
+    let k = tol().k();
+    let lens_near = lens(0.0, 3.0 * k * eps);
+    assert!(
+        matches!(half_turn(&lens_near), Some(Some(r)) if (r - 30.0).abs() < 1e-6),
+        "the lens refuses near the half turn naming about 30 m: {lens_near:?}"
+    );
+    let cap_near = cap(1e3 * eps);
+    assert!(
+        matches!(half_turn(&cap_near), Some(Some(r)) if (r - 20.0).abs() < 1e-9),
+        "the cap refuses near the half turn naming 20 m: {cap_near:?}"
+    );
+    assert!(
+        lens(10.0, 3.0 * k * eps).is_ok(),
+        "a lens fillet of 20 m builds"
+    );
+    assert!(cap(7.0).is_ok(), "a cap fillet of 13 m builds");
+}
+
+/// **The half-turn refusal's largest radius builds.** Followed, the
+/// radius the lens's and the cap's refusals name makes their offset
+/// curves touch: the decided-tangent arm places one centre, reads no
+/// crossing, and the fillet builds.
+#[test]
+fn the_half_turn_refusals_largest_radius_builds() {
+    let eps = tol().eps();
+    if eps > 1e-9 {
+        test_utils::vacuity::stood_down("half turn", "no half-turn refusal at ε = 1e-6");
+        return;
+    }
+    let k = tol().k();
+    let g = 3.0 * k * eps;
+    let Some(Some(largest)) = half_turn(&lens(0.0, g)) else {
+        panic!("the lens refuses near the half turn")
+    };
+    let followed = lens(30.0 - largest, g);
+    assert!(
+        followed.is_ok(),
+        "the lens at {largest} m builds: {followed:?}"
+    );
+    let Some(Some(largest)) = half_turn(&cap(1e3 * eps)) else {
+        panic!("the cap refuses near the half turn")
+    };
+    let followed = cap(20.0 - largest);
+    assert!(
+        followed.is_ok(),
+        "the cap at {largest} m builds: {followed:?}"
+    );
+}
