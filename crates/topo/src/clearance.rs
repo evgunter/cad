@@ -5325,7 +5325,7 @@ impl<T: Real> PointTies<T> {
             return None;
         }
         let inside = |t: Interval| t.is_certified() && span.0.hi() < t.lo() && t.hi() < span.1.lo();
-        let middle = (span.0 + span.1) * Interval::from_certified(0.5);
+        let middle = geom::mid_param(span.0, span.1);
         let resting = vs.into_iter().flatten().map(|&own| {
             let at = point(body.points.get(body.vertices.get(own)?.point)?);
             let t = carrier.param_near(at, middle)?;
