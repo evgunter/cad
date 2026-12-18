@@ -602,7 +602,8 @@ mod tests {
             1.024_085_246_171_264_2,
             1.698_601_990_778_681_3,
         );
-        let reads = [(&k, &wide), (&wide, &k)].map(|(a, b)| tangency_in(a, b, cube(at, 0.05), band()));
+        let reads =
+            [(&k, &wide), (&wide, &k)].map(|(a, b)| tangency_in(a, b, cube(at, 0.05), band()));
         assert!(
             reads
                 .iter()
@@ -617,7 +618,10 @@ mod tests {
              {reads:?}"
         );
         assert!(
-            matches!(tangency_in(&k, &wide, cube(at, 1e-3), band()), Reading::Node(_)),
+            matches!(
+                tangency_in(&k, &wide, cube(at, 1e-3), band()),
+                Reading::Node(_)
+            ),
             "FIXTURE: the pose is a crossing"
         );
     }

@@ -52,9 +52,7 @@ pub(crate) fn midpoint<const N: usize>(v: &[Interval; N]) -> [f64; N] {
 }
 
 /// The midpoint of each enclosure of `m`.
-pub(crate) fn midpoints<const R: usize, const C: usize>(
-    m: &[[Interval; C]; R],
-) -> [[f64; C]; R] {
+pub(crate) fn midpoints<const R: usize, const C: usize>(m: &[[Interval; C]; R]) -> [[f64; C]; R] {
     m.map(|row| midpoint(&row))
 }
 

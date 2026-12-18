@@ -10,15 +10,15 @@
 //! used to refuse the carry, `NoCarrier::ConeNode`.
 //!
 //! The join's node pass mints nodes only on cylinder walls
-//! (`topo::boolean::node::mint_nodes`, `is_wall`), so no vertex stands at
-//! this node, and the chord join refuses the lobes' chords as crossing
-//! their components' seats, in every run, naming one face
-//! (`JoinError::SectionInvariant`, which a ladder reads as an abort).
+//! (`topo::boolean::node::mint_nodes`, `is_wall`), so it refuses this
+//! node, inside both faces, as unbuilt (`NodeUnbuilt`, `NodeWhy::ConeCrossing`,
+//! a limit) before the chord join meets the lobes' arcs ending there.
 //! Each run's outcome is pinned, so the row goes red the day the join
 //! reads a cone face's crossing node
 //! (`work/sectcone/the-join-mints-no-node-at-a-cone-faces-crossing-tangency.md`).
-//! A desync or a broken invariant other than that one is red whatever the
-//! pin says, and a run that builds must be valid at tier 3.
+//! A refusal that names a broken kernel (`common::op_census::kernel_invariant`)
+//! is red whatever the pin says, and a run that builds must be valid at
+//! tier 3.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -29,6 +29,7 @@ use sweep::test_support::finished;
 use sweep::{Revolution, revolve};
 use topo::AtRestBody;
 
+use crate::common::op_census::kernel_invariant;
 use crate::revolve_common::{axis_y, validated};
 
 /// The cone `K`, its seams turned onto `±z`.
@@ -79,54 +80,41 @@ fn rod(r: f64, tol: Tol) -> AtRestBody<f64> {
     )
 }
 
-/// The chord join's refusal, naming the face `2v1` with the cone first
-/// and `3v1` with the rod first.
-fn refused_on(face: &str) -> String {
-    format!(
-        "Join(BooleanJoin(SectionInvariant {{ face: FaceKey({face}), what: \"a carried chord \
-         would cross its component's seat\" }}))"
-    )
-}
-
-/// **The crossing's lobes refuse at the chord join, typed, in every run**
+/// **The crossing refuses at the node pass, a limit, in every run**
 /// (module docs). Red the day any run builds or refuses otherwise; a
-/// built body invalid at tier 3 is red whatever the pin says.
+/// built body invalid at tier 3, or a refusal naming a broken kernel, is
+/// red whatever the pin says.
 #[test]
-fn a_rod_crossing_a_cones_side_refuses_at_the_chord_join_in_every_order() {
+fn a_rod_crossing_a_cones_side_refuses_its_node_unbuilt_in_every_order() {
     let tol = Tol::witness();
     let (k, r) = (cone(tol), rod(0.2, tol));
-    let mut got = Vec::new();
     for (name, a, b) in [("the cone first", &k, &r), ("the rod first", &r, &k)] {
         for (op, run) in [
             ("∪", topo::union(a, b, tol)),
             ("∩", topo::intersect(a, b, tol)),
             ("∖", topo::subtract(a, b, tol)),
         ] {
-            got.push(match run {
+            match run {
                 Ok(res) => {
                     if let Some(b) = res.body() {
                         topo::validate_geometric(&b.body, tol).unwrap_or_else(|e| {
                             panic!("{name}, {op}: the built body is invalid: {e:?}")
                         });
                     }
-                    "built".to_owned()
+                    panic!("{name}, {op}: built, where the pin reads the node unbuilt");
                 }
-                Err(
-                    e @ (topo::BooleanError::JoinDesync { .. }
-                    | topo::BooleanError::ClassificationInvariant { .. }),
-                ) => panic!("{name}, {op}: a defect: {e:?}"),
-                Err(e) => format!("{e:?}"),
-            });
+                Err(e) if kernel_invariant(&e) => panic!("{name}, {op}: a defect: {e:?}"),
+                Err(e) => assert!(
+                    matches!(
+                        e,
+                        topo::BooleanError::NodeUnbuilt {
+                            why: topo::NodeWhy::ConeCrossing,
+                            ..
+                        }
+                    ),
+                    "{name}, {op}: {e:?}"
+                ),
+            }
         }
     }
-    let (cone_first, rod_first) = (refused_on("2v1"), refused_on("3v1"));
-    let pinned = [
-        &cone_first,
-        &cone_first,
-        &cone_first,
-        &rod_first,
-        &rod_first,
-        &rod_first,
-    ];
-    assert_eq!(got.iter().collect::<Vec<_>>(), pinned, "each run's outcome");
 }

@@ -3177,7 +3177,10 @@ pub(crate) mod tests {
         };
         match exit.seed(&sys, &[0.52, 0.0, 0.0], &ctx, mode, band) {
             Err(SsiError::SeedInNode { node: 0, depth, .. }) => {
-                assert!((depth - 0.03).abs() < 1e-15, "the seed stands {depth:e} m in");
+                assert!(
+                    (depth - 0.03).abs() < 1e-15,
+                    "the seed stands {depth:e} m in"
+                );
             }
             other => panic!("a seed past the cube in its guard: {other:?}"),
         }
