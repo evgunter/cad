@@ -944,14 +944,18 @@ fn by_the_other_crossing_a_design_reads_one_verdict_in_every_frame() {
     );
 }
 
-/// **A candidate the selection ranks behind the pick decides nothing.**
-/// The review's body 536 at ε = 1e-6: the asked fillet fits (a landing
-/// and 747ε), and the pair's other corner holds a candidate on its own
-/// corner's side whose fit is in band (−8.087ε on its outgoing leg).
-/// The selection ranks it behind the asked fillet, so the fillet builds,
-/// as on main.
+/// **An undecided candidate the selection ranks first refuses.** The
+/// review's body 536 at ε = 1e-6: the asked fillet fits (a landing and
+/// 747ε), and the pair's other corner holds a candidate on its own
+/// corner's side whose fit is in band (−8.087ε on its outgoing leg) and
+/// whose total setback is the smaller. The S8 ladder ranks every
+/// candidate whose fit was read and not decided Negative, so that one
+/// ranks first: decided positive it would be the fillet built, so
+/// whether the asked fillet is the answer is itself undecided, and the
+/// door refuses on its fit. (Main decided it Negative in its old
+/// currency and built the asked fillet.)
 #[test]
-fn a_candidate_ranked_behind_the_pick_decides_nothing() {
+fn an_undecided_candidate_the_selection_ranks_first_refuses() {
     if tol().eps().to_bits() != 1e-6_f64.to_bits() {
         test_utils::vacuity::stood_down("body 536", "the body is built about ε = 1e-6");
         return;
@@ -978,5 +982,97 @@ fn a_candidate_ranked_behind_the_pick_decides_nothing() {
             .into_loop())
     })()
     .map_err(|e: PathError<f64>| e.refusal().clone());
-    built.unwrap_or_else(|e| panic!("the asked fillet builds, got {e}"));
+    match built {
+        Err(PathError::Escalated { source, .. }) => {
+            assert_eq!(source.predicate, Some("fillet_leg_fit"));
+            let shown = format!("{source:?}");
+            assert!(
+                shown.contains("-8.0867"),
+                "the margin is the rival corner's, −8.087ε: {shown}"
+            );
+        }
+        other => panic!("the rival ranked first refuses on its fit, got {other:?}"),
+    }
+}
+
+/// A body of the review's random battery, `AA` form: hex `f64`s for
+/// the incoming carrier's centre, its winding (`1` counter-clockwise),
+/// its anchor, the radius, then the arrival carrier's centre, winding
+/// and anchor.
+fn arc_arc_hex(line: &str) -> Result<ProfileLoop<f64>, PathError<f64>> {
+    let t: Vec<&str> = line.split_whitespace().collect();
+    let f = |i: usize| f64::from_bits(u64::from_str_radix(t[i], 16).expect("hex"));
+    let p = |i: usize| Point2::new(f(i), f(i + 1));
+    let w = |i: usize| {
+        if t[i] == "1" {
+            ArcSweep::Ccw
+        } else {
+            ArcSweep::Cw
+        }
+    };
+    let tol = tol();
+    (|| {
+        Ok(Open
+            .arc_fillet_arc(
+                Center {
+                    c: p(1),
+                    winding: w(3),
+                    p: p(4),
+                },
+                f(6),
+                Center {
+                    c: p(7),
+                    winding: w(9),
+                    p: p(10),
+                },
+                tol,
+            )?
+            .line_to(Start, tol)?
+            .loop_
+            .into_loop())
+    })()
+    .map_err(|e: PathError<f64>| e.refusal().clone())
+}
+
+/// **Between two decided fillets the selection reads setbacks only.**
+/// The review's random body 1097 at ε = 1e-6, about (853, −515): the
+/// asked corner's fillet fits with a run, and the pair's other corner
+/// holds a 0.01 rad sliver whose incoming leg ends where ending the
+/// fillet would move its arc by 0.97ε. Pointwise it fits, a landing on
+/// the incoming anchor, and the S8 ladder ranks it first by total
+/// setback, so the door builds the sliver. Both are fillets of the
+/// authored legs; the author reaches the other by authoring its corner.
+/// (Main read the sliver's run along the leg, an overrun by 102ε, and
+/// built the asked corner's fillet.)
+#[test]
+fn between_two_decided_fillets_the_selection_reads_setbacks_only() {
+    if tol().eps().to_bits() != 1e-6_f64.to_bits() {
+        test_utils::vacuity::stood_down("body 1097", "the body is built about ε = 1e-6");
+        return;
+    }
+    let lp = arc_arc_hex(
+        "AA 408a7d5efd79ab06 c07f5d62ec82c445 0 408aa93d6a8cccc2 c0801833263b1326 \
+         3ff0000000000000 408aac297c278c43 c0801fa72444c781 1 408aa494adc837cc c0801d1588a0e783",
+    )
+    .unwrap_or_else(|e| panic!("builds, got {e}"));
+    assert_eq!(
+        lp.vertices().len(),
+        3,
+        "the sliver lands on the incoming anchor"
+    );
+    let (i, centre) = fillet(&lp, 1.0);
+    let start = lp.vertices()[i];
+    assert_eq!(
+        (start.x.to_bits(), start.y.to_bits()),
+        (0x408a_a93d_6a8c_ccc2, 0xc080_1833_263b_1326),
+        "the fillet starts at the incoming anchor"
+    );
+    let sliver_centre = Point2::new(
+        f64::from_bits(0x408a_a62b_21f4_6892),
+        f64::from_bits(0xc080_10d0_19f8_432e),
+    );
+    assert!(
+        dist(centre, sliver_centre) < 1e-6,
+        "the sliver about the other corner, centred at {centre:?}"
+    );
 }
