@@ -823,7 +823,7 @@ impl StepImportError {
                 )
             }
             Self::SingularitySideUndecided { id, side, file } => {
-                use geom_brep::chart_singularity::{SideUnread, Undecided};
+                use geom_brep::chart_singularity::{CuspKind, SideUnread, Undecided};
                 let ending = door(file).map(|at| Undecided::Side(*side).recourse(at));
                 match side {
                     SideUnread::Banded(cause) => write!(
@@ -837,11 +837,18 @@ impl StepImportError {
                          the reading lies within its own error bound{}",
                         ending.map(|e| format!(". {e}")).unwrap_or_default()
                     ),
-                    SideUnread::Cusp(_) => write!(
+                    SideUnread::Cusp(CuspKind::Tangent, _) => write!(
                         f,
                         "step import: face #{id}: {SINGULARITY_SIDE_SUBJECT} cannot be read: \
                          two of the loop's edges leave a vertex along one direction within the \
                          tolerance{}",
+                        ending.map(|e| format!(". {e}")).unwrap_or_default()
+                    ),
+                    SideUnread::Cusp(CuspKind::Sliver, _) => write!(
+                        f,
+                        "step import: face #{id}: {SINGULARITY_SIDE_SUBJECT} cannot be read: \
+                         two of the loop's edges lie within the tolerance of each other past \
+                         the vertex they share{}",
                         ending.map(|e| format!(". {e}")).unwrap_or_default()
                     ),
                 }

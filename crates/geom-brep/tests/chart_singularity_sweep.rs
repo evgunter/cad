@@ -483,7 +483,7 @@ mod sampled_and_fuzzed {
     use core::f64::consts::{FRAC_PI_2, TAU};
 
     use geom::{Curve3, Surface};
-    use geom_brep::chart_singularity::{Lies, Located, SideUnread, Singularity, Unread};
+    use geom_brep::chart_singularity::{CuspKind, Lies, Located, SideUnread, Singularity, Unread};
     use geom_brep::props::LoopEdge;
     use geom_core::{Band, Point3, Vec3};
 
@@ -696,7 +696,7 @@ mod sampled_and_fuzzed {
                             matches!(
                                 l.lies,
                                 Err(Unread::Side {
-                                    why: SideUnread::Banded(_) | SideUnread::Cusp(_),
+                                    why: SideUnread::Banded(_) | SideUnread::Cusp(..),
                                     ..
                                 })
                             )
@@ -713,12 +713,13 @@ mod sampled_and_fuzzed {
                             centre + out * rho
                         };
                         let wide = (mid(n1, d) - mid(n2, d2)).norm();
-                        let ok = if wide > 1.1 * esc {
+                        // The census number, read from below, lands on the
+                        // same side of the escalation as the midpoints'
+                        // width on every lens of this family.
+                        let ok = if wide > esc {
                             outs == 2 || ins == 2
-                        } else if wide < 0.9 * esc {
-                            refused
                         } else {
-                            outs == 2 || ins == 2 || refused
+                            refused
                         };
                         if !ok {
                             bad.push(format!(
@@ -807,7 +808,7 @@ mod sampled_and_fuzzed {
                     matches!(
                         l.lies,
                         Err(Unread::Side {
-                            why: SideUnread::Banded(_) | SideUnread::Cusp(_),
+                            why: SideUnread::Banded(_) | SideUnread::Cusp(..),
                             ..
                         })
                     )
@@ -837,9 +838,10 @@ mod sampled_and_fuzzed {
 
     /// **A lens the band reads as one curve ends with a lever the user
     /// holds** (`[tolerance.recourse]`): its tips' cusp premise decides
-    /// Zero, the side is unread as [`SideUnread::Cusp`], and the refusal
-    /// ends with [`geom_brep::chart_singularity::LOOP_SIDE`]'s lever and
-    /// the tolerance that would read it.
+    /// Zero, the side is unread as a sliver ([`SideUnread::Cusp`],
+    /// [`CuspKind::Sliver`]), and the refusal ends with
+    /// [`geom_brep::chart_singularity::SLIVER_JUNCTION`]'s lever, which
+    /// widens the lens, and the tolerance that would read it.
     #[test]
     fn a_lens_within_the_zero_band_ends_with_widening_or_a_tighter_tolerance() {
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -875,19 +877,20 @@ mod sampled_and_fuzzed {
         for l in &got {
             let Err(
                 why @ Unread::Side {
-                    why: SideUnread::Cusp(_),
+                    why: SideUnread::Cusp(CuspKind::Sliver, _),
                     ..
                 },
             ) = &l.lies
             else {
-                panic!("{:?}: a cusp the band holds, {:?}", l.singularity, l.lies);
+                panic!("{:?}: a sliver the band holds, {:?}", l.singularity, l.lies);
             };
             let text = geom_brep::chart_singularity::Undecided::of(why)
                 .expect("a side is no exempt reading")
                 .recourse(geom_brep::recourse::Reading::AtRest);
             assert!(
-                text.contains("widen the face where its boundary passes it")
-                    && text.contains("tighten the tolerance below"),
+                text.contains("widen the sliver the two edges bound there")
+                    && text.contains("tighten the tolerance below")
+                    && !text.contains("clear of that point"),
                 "{:?}: {text}",
                 l.singularity
             );
@@ -1475,6 +1478,16 @@ mod small_arc_fuzz {
         assert!(
             undecided * 50 < t.right,
             "the closed form decides nearly every side the band does not hold: {t:?}"
+        );
+        // `banded` is 608 of 4,108 read at this seed: 72 a band decision
+        // of the base's reading in band, and 536 slivers whose census
+        // number, checked against a dense oracle of each junction when the
+        // premise was measured, is at most the band's escalation. A
+        // premise refusing many stars the band does not hold passes no
+        // sixth of what is read.
+        assert!(
+            t.banded * 6 < t.right,
+            "the cusp premise refuses only the slivers the band holds: {t:?}"
         );
     }
 

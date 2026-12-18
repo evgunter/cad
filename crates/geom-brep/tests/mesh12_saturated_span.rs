@@ -482,13 +482,17 @@ fn the_parse_decide_matches_certifications_arithmetic_at_the_interval_scalar() {
 /// direction antipodal to its midpoint, across `±1.5·zero/2R` of the
 /// start and far inside: the span test reads every direction in a span
 /// past τ (the gap's half-chord is negative), so the pole folds wherever
-/// it is, the flux lane admits the span (and refuses the pair at its
-/// junctions, one circle run twice), and the branch door's answer is its
-/// own (the arc contains a pole).
+/// it is. The span is one great-circle arc closing on itself, a loop of
+/// one arc with no junction for the cusp premise to read, so the flux
+/// lane reaches the fold and measures the hemisphere it bounds; and the
+/// branch door's answer is its own (the arc contains a pole). A pair of
+/// arcs on one circle refuses at its junctions before any pole is folded
+/// ([`is_admitted_then_one_curve`]), so it would not reach the fold.
 #[test]
 fn an_admitted_span_folds_every_pole() {
     let bd = band();
     let z = bd.zero() / RS;
+    let exact = 2.0 * PI * RS * RS;
     for eta in [0.5 * z, 0.99 * z] {
         let places = [
             ("antipode", eta / 2.0),
@@ -504,11 +508,13 @@ fn an_admitted_span_folds_every_pole() {
         ];
         for (label, s) in places {
             let t0 = PI / 2.0 - s;
-            let edges = pair::<f64>(t0, TAU + eta);
-            let fc = curved_face(&sphere::<f64>(), &edges, geom_brep::FaceSense::ALONG, bd);
+            let edges = [great::<f64>(0.0, t0, t0 + TAU + eta, 0, 0)];
+            let fc = curved_face(&sphere::<f64>(), &edges, geom_brep::FaceSense::ALONG, bd)
+                .unwrap_or_else(|e| panic!("eta/z={:.2} pole@{label}: {e:?}", eta / z));
+            let rel = (fc.area - exact).abs() / exact;
             assert!(
-                is_admitted_then_one_curve(&fc),
-                "eta/z={:.2} pole@{label}: the flux lane admits the span: {fc:?}",
+                rel < 1e-12,
+                "eta/z={:.2} pole@{label}: area rel {rel:e}",
                 eta / z
             );
             let door = require_one_chart_branch(&sphere::<f64>(), &edges, bd);
@@ -559,6 +565,20 @@ fn the_span_decide_holds_at_the_interval_scalar() {
     assert_eq!(
         require_iso_rectangle(&sphere::<Interval>(), &inside, bd),
         Ok(())
+    );
+    // The same span as one arc closing on itself has no junction for the
+    // cusp premise, so the flux lane folds its poles and measures it.
+    let one = [great::<Interval>(
+        0.0,
+        0.3,
+        0.3 + TAU + 0.5 * bd.zero() / RS,
+        0,
+        0,
+    )];
+    let fc = curved_face(&sphere::<Interval>(), &one, geom_brep::FaceSense::ALONG, bd);
+    assert!(
+        fc.is_ok(),
+        "a span inside the coincidence band above τ is measured at interval: {fc:?}"
     );
 
     let mid = pair::<Interval>(0.3, TAU + 0.5 * (bd.zero() + bd.escalate()) / RS);

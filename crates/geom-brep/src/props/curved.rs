@@ -4484,9 +4484,7 @@ fn sphere_loop<T: Decide>(
             cause,
             check: PropsCheck::Exact,
         },
-        CuspRefused::Zero(_) => PropsError::SphereLoop {
-            what: "props_sphere_loop_cusp",
-        },
+        CuspRefused::Zero { what, .. } => PropsError::SphereLoop { what },
     })?;
     Ok(lp)
 }
@@ -4620,10 +4618,30 @@ fn require_on_loop<T: Decide>(
 enum CuspRefused {
     /// A premise of the junction is in band.
     Banded(Indeterminate),
-    /// A premise of the junction decided zero: its two arcs are one to
-    /// within the band beyond the vertex they share, or leave it along
-    /// one direction.
-    Zero(crate::recourse::Classified),
+    /// A premise of the junction decided zero, `what` naming it: its two
+    /// arcs lie within the band of each other's ends
+    /// (`props_sphere_loop_cusp_reach`) or of each other beyond the vertex
+    /// they share (`props_sphere_loop_cusp`), a sliver; or they leave the
+    /// vertex along one direction (`props_sphere_loop_turn`), a tangent
+    /// junction.
+    Zero {
+        /// The premise that decided zero.
+        what: &'static str,
+        /// Its margin and band.
+        zero: crate::recourse::Classified,
+    },
+}
+
+impl CuspRefused {
+    /// What the chart-singularity reading calls a zero premise
+    /// ([`crate::chart_singularity::CuspKind`]).
+    fn kind(what: &'static str) -> crate::chart_singularity::CuspKind {
+        if what == "props_sphere_loop_turn" {
+            crate::chart_singularity::CuspKind::Tangent
+        } else {
+            crate::chart_singularity::CuspKind::Sliver
+        }
+    }
 }
 
 /// **No junction of the loop is a cusp**: a junction whose arriving and
@@ -4641,9 +4659,12 @@ enum CuspRefused {
 ///   and the census reads no number there. A pair narrower than the band
 ///   is within it of its mirror image, which runs the other way round, so
 ///   a lens the census refuses has no side to read: Zero or in band
-///   refuses. Where an arc lies within the band of the other's ends
-///   (`props_sphere_loop_cusp_reach`), there is no such number and only
-///   the turn below reads the junction.
+///   refuses. An arc that lies within the band's escalation of the
+///   other's ends has no sample the census reads, so it gives no reading
+///   (`props_sphere_loop_cusp_reach`, its farthest sample from those
+///   ends): the number is the other arc's reading alone, and where
+///   neither arc reaches past the band the two are a sliver the band
+///   holds, under twice its escalation across, and refuse.
 /// * **`props_sphere_loop_turn`**, the chord between the departing
 ///   tangent and the reversed arriving one, levered at the lesser of the
 ///   two arcs' reaches from the junction: a turn whose first-order angle
@@ -4652,15 +4673,15 @@ enum CuspRefused {
 ///
 /// A loop of one arc joins it to itself, a turn of nothing.
 fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), CuspRefused> {
-    let passes = |read: Result<Decided, Indeterminate>| match read {
+    let passes = |what: &'static str, margin: Margin<T>| match decide_reported(what, margin, band) {
         Ok(Decided {
             sign: Sign::Positive,
             ..
         }) => Ok(()),
-        Ok(Decided { margin, .. }) => Err(CuspRefused::Zero(crate::recourse::Classified {
-            margin,
-            band,
-        })),
+        Ok(Decided { margin, .. }) => Err(CuspRefused::Zero {
+            what,
+            zero: crate::recourse::Classified { margin, band },
+        }),
         Err(cause) => Err(CuspRefused::Banded(cause)),
     };
     if lp.arcs.len() < 2 {
@@ -4678,28 +4699,34 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
             )
         };
         let (ab, ba) = (gap(arc, next), gap(next, arc));
-        // An arc within the band of what the two share reaches no point
-        // the census reads, and leaves the junction to its turn.
-        if decide(
+        // Neither arc reaching past the band from the other's ends is a
+        // sliver the band holds.
+        passes(
             "props_sphere_loop_cusp_reach",
-            Margin::of(ab.past_ends.min(ba.past_ends)),
-            band,
-        ) == Ok(Sign::Positive)
-        {
-            passes(decide_reported(
-                "props_sphere_loop_cusp",
-                Margin::of(ab.gap.min(ba.gap)),
+            Margin::of(ab.past_ends.max(ba.past_ends)),
+        )?;
+        // An arc within the band of the other's ends gives no reading;
+        // at least one does, past the check above.
+        let reads = |g: &crate::SpanGap<T>| {
+            decide(
+                "props_sphere_loop_cusp_reach",
+                Margin::of(g.past_ends),
                 band,
-            ))?;
-        }
-        passes(decide_reported(
+            ) == Ok(Sign::Positive)
+        };
+        let number = match (reads(&ab), reads(&ba)) {
+            (true, true) => ab.gap.min(ba.gap),
+            (true, false) => ab.gap,
+            (false, _) => ba.gap,
+        };
+        passes("props_sphere_loop_cusp", Margin::of(number))?;
+        passes(
             "props_sphere_loop_turn",
             Margin::levered(
                 (next.depart + arc.arrive).norm(),
                 arc.reach_at.min(next.reach_from),
             ),
-            band,
-        ))?;
+        )?;
     }
     Ok(())
 }
@@ -5409,19 +5436,24 @@ pub(crate) enum PoleLeft {
     Read(bool),
     /// The loop is not one this closed form reads: an edge that is not
     /// a circle on the sphere, or an open loop ([`sphere_loop`]'s
-    /// premises short of the cusp, refused or in band).
+    /// premises short of the cusp, refused past the band).
     NoClosedForm,
     /// The turning does not clear its own bound: an arc whose
     /// circulation is unread sweeping half a turn or more, or a turning
     /// that is no whole turn.
     Straddle,
-    /// A band decision of the reading is in band: a junction's cusp
-    /// premise, the pole's distance to an arc's circle over the arc, or a
-    /// span within the band of a whole turn ([`pole_arc_full`]).
+    /// A band decision of the reading is in band: a premise of
+    /// [`sphere_loop`], a junction's cusp premise, the pole's distance to
+    /// an arc's circle over the arc, or a span within the band of a whole
+    /// turn ([`pole_arc_full`]).
     Banded(Indeterminate),
-    /// A junction's cusp premise decided zero: two arcs leave it along one
-    /// direction to within the band, so its turn has no sign.
-    Cusp(crate::recourse::Classified),
+    /// A junction's cusp premise decided zero: two arcs form a sliver the
+    /// band holds, or leave the junction along one direction to within
+    /// the band, so its turn has no sign.
+    Cusp(
+        crate::chart_singularity::CuspKind,
+        crate::recourse::Classified,
+    ),
 }
 
 /// **Whether the left side of one sphere loop holds the pole `p`**, for
@@ -5429,10 +5461,11 @@ pub(crate) enum PoleLeft {
 /// (`crate::chart_singularity`, on the pole's distance to each vertex and
 /// edge): [`pole_side`]'s turning with no on-loop test, on [`sphere_loop`]'s
 /// premises with each arc's circulation read as [`pole_against_arc`]
-/// reads it. A junction whose cusp premise is in band or Zero, and a pole
-/// in band of an arc, are this reading's answer ([`PoleLeft::Banded`],
-/// [`PoleLeft::Cusp`]); only a loop that is not one of circle arcs on the
-/// sphere ([`PoleLeft::NoClosedForm`]) is left to another reading. The
+/// reads it. A premise of the loop in band, a junction whose cusp
+/// premise is in band or Zero, and a pole in band of an arc, are this
+/// reading's answer ([`PoleLeft::Banded`], [`PoleLeft::Cusp`]); only a
+/// loop that is not one of circle arcs on the sphere, or is refused past
+/// the band ([`PoleLeft::NoClosedForm`]), is left to another reading. The
 /// turning, a whole turn, is read against half a turn: positive leaves
 /// the pole right of the loop.
 pub(crate) fn sphere_pole_left<T: Decide>(
@@ -5442,13 +5475,19 @@ pub(crate) fn sphere_pole_left<T: Decide>(
     edges: &[LoopEdge<T>],
     band: Band,
 ) -> PoleLeft {
-    let Ok(lp) = sphere_loop_uncusped(center, radius, edges, band) else {
-        return PoleLeft::NoClosedForm;
+    let lp = match sphere_loop_uncusped(center, radius, edges, band) {
+        Ok(lp) => lp,
+        // A premise in band holds a reading this one cannot take, and the
+        // walk would read past it.
+        Err(PropsError::Escalated { cause, .. }) => return PoleLeft::Banded(cause),
+        Err(_) => return PoleLeft::NoClosedForm,
     };
     match require_cusps_free(&lp, band) {
         Ok(()) => {}
         Err(CuspRefused::Banded(cause)) => return PoleLeft::Banded(cause),
-        Err(CuspRefused::Zero(zero)) => return PoleLeft::Cusp(zero),
+        Err(CuspRefused::Zero { what, zero }) => {
+            return PoleLeft::Cusp(CuspRefused::kind(what), zero);
+        }
     }
     let mut circulations = Vec::with_capacity(lp.arcs.len());
     for arc in &lp.arcs {

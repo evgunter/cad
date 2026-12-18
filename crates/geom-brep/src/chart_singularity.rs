@@ -51,10 +51,10 @@
 //! - **A sphere loop of circle arcs** is read in closed form, by the
 //!   turning of its stereographic image from the pole
 //!   (`crate::props`' pole reading, on the premises props reads a sphere
-//!   face's side on): a whole turn, its sign the side. A junction whose
-//!   cusp premise is Zero or in band, or a pole in band of an arc, leaves
-//!   the side unread ([`SideUnread::Cusp`], [`SideUnread::Banded`]); it
-//!   is not walked.
+//!   face's side on): a whole turn, its sign the side. A premise of the
+//!   loop in band, a junction whose cusp premise is Zero or in band, or a
+//!   pole in band of an arc, leaves the side unread ([`SideUnread::Cusp`],
+//!   [`SideUnread::Banded`]); it is not walked.
 //! - **Any other loop** is walked through the chart ([`walk_loop`]):
 //!   its winding about the surface axis, and the signed metric area of
 //!   its chart image with a certified bound on the walk's error, from
@@ -114,11 +114,37 @@ pub const WRAP_TIP: SizedDecision = SizedDecision {
 /// distance a tolerance is held against: it refuses where the reading
 /// does not clear its own error bound ([`SideUnread::Straddle`], no
 /// tolerance decides it) or a band decision of it is in band
-/// ([`SideUnread::Banded`]). The one ending of every refusal of it, at
-/// import and at rest.
+/// ([`SideUnread::Banded`]). The one ending of those refusals, at import
+/// and at rest; a cusp premise read zero ends as its kind does
+/// ([`SLIVER_JUNCTION`], [`TANGENT_JUNCTION`]).
 pub const LOOP_SIDE: SizedDecision = SizedDecision {
     lever: "move the face's boundary clear of that point, or widen the face where its \
             boundary passes it",
+    size: "distance",
+    passes: SizedPass::NonZero,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// **A sliver the band holds at a junction of a face's loop**, the
+/// closed form's cusp premise read zero on the two arcs' distance
+/// ([`CuspKind::Sliver`]): a sized decision on that distance, which
+/// passes only clear of zero, and whose lever is the sliver itself.
+pub const SLIVER_JUNCTION: SizedDecision = SizedDecision {
+    lever: "widen the sliver the two edges bound there past the tolerance, or remove it",
+    size: "distance",
+    passes: SizedPass::NonZero,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// **A tangent junction of a face's loop**, the closed form's cusp
+/// premise read zero on the two arcs' turn ([`CuspKind::Tangent`]): its
+/// lever reshapes the corner, the recourse the Boolean names for the same
+/// junction, since the point whose side is asked is not near it.
+pub const TANGENT_JUNCTION: SizedDecision = SizedDecision {
+    lever: "reshape the corner so its edges are clearly not in line, or move a face off the \
+            line they are tangent along",
     size: "distance",
     passes: SizedPass::NonZero,
     side: RefusedSide::Lever,
@@ -327,9 +353,8 @@ pub enum Lies<T> {
 pub enum SideUnread {
     /// The reading does not clear its own error bound: a winding-free
     /// loop's chart area within the bound on its walk's error, or a
-    /// sphere loop's closed-form turning or an arc's circulation within
-    /// its rounding. No single margin states it, and no tolerance
-    /// decides it.
+    /// sphere loop's closed-form turning that is no whole turn past its
+    /// rounding. No single margin states it, and no tolerance decides it.
     Straddle,
     /// A band decision of the reading is in band: by the closed form, a
     /// junction's cusp premise, the point's distance to an arc's circle
@@ -338,11 +363,23 @@ pub enum SideUnread {
     /// band. Carried with its escalation.
     Banded(Indeterminate),
     /// The closed form's cusp premise decided zero at a junction of the
-    /// loop: two of its arcs leave a vertex along one direction to within
-    /// the band, so the turning that reads the side has no sign there.
-    /// Carried with its margin and band; a tolerance below the margin
-    /// reads it.
-    Cusp(Classified),
+    /// loop, so the turning that reads the side has no sign there: which
+    /// premise, and its margin and band. A tolerance below the margin
+    /// reads it, where one is admitted; an exact tangency's margin is its
+    /// tangents' rounding, which none is.
+    Cusp(CuspKind, Classified),
+}
+
+/// Which cusp premise of a loop's junction decided zero
+/// ([`SideUnread::Cusp`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CuspKind {
+    /// Two arcs lie within the band of each other past the vertex they
+    /// share: a sliver the band holds ([`SLIVER_JUNCTION`]).
+    Sliver,
+    /// Two arcs leave the vertex along one direction to within the band:
+    /// a tangent junction ([`TANGENT_JUNCTION`]).
+    Tangent,
 }
 
 /// A reading that does not place the point ([`locate`]).
@@ -425,7 +462,7 @@ impl<T> Unread<T> {
                 ..
             } => Refusal::Margin(*cause),
             Self::Side {
-                why: SideUnread::Cusp(_),
+                why: SideUnread::Cusp(..),
                 ..
             } => Refusal::InBand,
             Self::Side {
@@ -486,7 +523,7 @@ impl Undecided {
     pub fn cause(&self) -> Option<&Indeterminate> {
         match self {
             Self::Boundary(cause) | Self::Side(SideUnread::Banded(cause)) => Some(cause),
-            Self::Side(SideUnread::Straddle | SideUnread::Cusp(_))
+            Self::Side(SideUnread::Straddle | SideUnread::Cusp(..))
             | Self::SplineSide
             | Self::EveryPoint => None,
         }
@@ -514,7 +551,12 @@ impl Undecided {
                 End::Sized(LOOP_SIDE, RefusedArm::Undecided(cause))
             }
             Self::Side(SideUnread::Straddle) => End::Sized(LOOP_SIDE, RefusedArm::Straddle),
-            Self::Side(SideUnread::Cusp(zero)) => End::Sized(LOOP_SIDE, RefusedArm::Zero(*zero)),
+            Self::Side(SideUnread::Cusp(CuspKind::Sliver, zero)) => {
+                End::Sized(SLIVER_JUNCTION, RefusedArm::Zero(*zero))
+            }
+            Self::Side(SideUnread::Cusp(CuspKind::Tangent, zero)) => {
+                End::Sized(TANGENT_JUNCTION, RefusedArm::Zero(*zero))
+            }
             Self::SplineSide => End::Text(SPLINE_SIDE_RECOURSE.into(), Ok(Refusal::Limit)),
             Self::EveryPoint => End::Text(EVERY_POINT_RECOURSE.into(), Ok(Refusal::Unsettled)),
         }
@@ -972,7 +1014,7 @@ impl<'a, T: Decide> Sides<'a, T> {
                 PoleLeft::Read(left) => return Ok(left),
                 PoleLeft::Straddle => return Err(side(SideUnread::Straddle)),
                 PoleLeft::Banded(cause) => return Err(side(SideUnread::Banded(cause))),
-                PoleLeft::Cusp(zero) => return Err(side(SideUnread::Cusp(zero))),
+                PoleLeft::Cusp(kind, zero) => return Err(side(SideUnread::Cusp(kind, zero))),
                 PoleLeft::NoClosedForm => {}
             }
         }
