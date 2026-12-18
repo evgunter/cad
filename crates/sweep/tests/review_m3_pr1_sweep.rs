@@ -463,7 +463,7 @@ fn split_then_null_lifecycle_on_prism() {
             topo::test_support::pinned_resolution(Tol::witness())
         )
         .unwrap_err(),
-        topo::MassPropsError::NullScaffoldEdge { .. }
+        topo::MassPropsError::NoCarrierEdge { .. }
     ));
     assert!(validate_closed(&body).is_err());
     body.kev(created.he_plus).unwrap();

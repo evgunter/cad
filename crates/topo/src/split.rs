@@ -687,7 +687,7 @@ mod tests {
         ));
     }
 
-    /// A full-period self-loop (scaffolding circle, revolved-point
+    /// A full-period self-loop (a stated unit circle, revolved-point
     /// description): splitting at π yields a two-edge digon loop —
     /// the coincidence-heavy splice cases land correctly.
     #[test]
@@ -705,21 +705,23 @@ mod tests {
                 Tol::witness(),
             )
             .unwrap();
-        // One-edge circular face at the far vertex (self-loop edge with
-        // the canonical scaffolding circle).
+        // One-edge circular face at the far vertex p: a self-loop edge on
+        // the unit circle about p + x̂ (u_ref = −x̂).
+        let p_far = Point3::new(1.0, 0.0, 0.0);
         let circ = body
-            .mef_chord(
+            .mef(
                 MefSite::Chords {
                     he1: seg.he_minus,
                     he2: seg.he_minus,
                 },
+                crate::test_support_fixtures::unit_circle_from(p_far),
+                crate::euler::FaceSurface::Inherit,
                 Tol::witness(),
             )
             .unwrap();
         let created = body.split_edge(circ.edge, PI, Tol::witness()).unwrap();
         assert_eq!(validate(&body), Ok(()));
-        // The split vertex sits diametrically across the unit
-        // scaffolding circle (center p + x̂, u_ref = −x̂).
+        // The split vertex sits diametrically across that circle.
         let p = body.get_point(created.point).unwrap();
         assert!((p.x - 3.0).abs() < 1e-12 && p.y.abs() < 1e-12);
         // The circular face's loop is now the two-edge digon.
@@ -808,7 +810,7 @@ mod tests {
             )
             .unwrap();
         let err = body.split_edge(null.edge, 0.5, Tol::witness()).unwrap_err();
-        assert_eq!(err, EulerOpError::NullScaffoldCurve { curve: null.curve });
+        assert_eq!(err, EulerOpError::NoCarrierCurve { curve: null.curve });
     }
 
     /// Determinism (D9): identical histories (including the split) are

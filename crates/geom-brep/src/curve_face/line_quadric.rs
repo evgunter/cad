@@ -2,9 +2,10 @@
 //! of a line against a cylinder wall, a cone, a sphere or a torus — the
 //! roots of the surface's residual along the line, once the pose
 //! (`super::pose`) has decided the class: a wall's and a sphere's
-//! quadratic roots, the cone's quadratic read about the line's nearest
-//! point to its apex, each root metered, and the torus's quartic ladder
-//! ([`line_torus_roots`]).
+//! quadratic roots and the cone's, each read about the line's closest
+//! approach to the quadric's axis, apex or centre ([`Centred`]), and the
+//! torus's quartic ladder ([`line_torus_roots`]), whose formation is its
+//! own.
 //!
 //! Its older entries read the pose and then the method, deciding
 //! nothing of their own: the sweep's `line_quadric_roots` (the door rows' reader), in the root
@@ -249,30 +250,9 @@ pub enum WallRoots<T> {
     Tangent,
     /// A definitely negative discriminant: no real root.
     Miss,
-    /// Two definite roots of the carrier's own parameter, ascending,
-    /// and a bound on either's rounding in that parameter
+    /// Two definite roots of the carrier's own parameter, ascending
     /// ([`Centred::roots`]).
-    Two([T; 2], T),
-}
-
-/// **Where a line × quadric quadratic is read from** ([`Centred`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum About {
-    /// The line's own origin, for a line given at the body's own scale
-    /// (an edge's carrier line): its residual there is already of that
-    /// scale, and the move buys nothing. It costs: at `Interval` the
-    /// shift is itself an enclosure, and the root `s + shift` carries its
-    /// width, as does the root's charge (through `|shift|`), so a root
-    /// read about the shift is wider than one read where the line starts.
-    /// The edge door reads a wall and a sphere from here.
-    Start,
-    /// The line's closest approach to the quadric's axis, apex or
-    /// centre, clamped to the run its caller reads where it names one (a
-    /// wall's run either side of the start, a cone's span): where the
-    /// residual over the run is read at the run's own scale, for a ray
-    /// whose line's origin may lie far from the quadric and for every
-    /// reading of a cone ([`line_cone_roots`]).
-    Nearest,
+    Two([T; 2]),
 }
 
 /// The certified roots of the LINE `q + d·t` against the INFINITE
@@ -306,21 +286,22 @@ pub enum About {
 /// [`WallRootFault`] — an in-band axis-parallel test or an in-band
 /// discriminant, with the rung that escalated. The caller wraps it in
 /// its own error type.
-#[allow(clippy::too_many_arguments)] // the line, the wall, the run and the band, each named
 pub fn line_wall_roots<T: Decide>(
     line: geom::Line<T>,
     wall: geom::Line<T>,
     radius: T,
     span: T,
     band: Band,
-    about: About,
 ) -> Result<WallRoots<T>, WallRootFault> {
     use super::pose::LineQuadric;
-    match super::pose::line_wall_read(line, (wall, radius), (T::zero(), span), about, band) {
+    // The roots are read over the run, the datum held either side of the
+    // start by as much.
+    let clamp = (T::zero() - span, span);
+    match super::pose::line_wall_read(line, (wall, radius), (T::zero(), span), clamp, band) {
         Ok(LineQuadric::Parallel { .. }) => Ok(WallRoots::AxisParallel),
         Ok(LineQuadric::Apart) => Ok(WallRoots::Miss),
         Ok(LineQuadric::Graze { .. }) => Ok(WallRoots::Tangent),
-        Ok(LineQuadric::Two(roots, slack)) => Ok(WallRoots::Two(roots, slack)),
+        Ok(LineQuadric::Two(roots)) => Ok(WallRoots::Two(roots)),
         Ok(LineQuadric::Undecided { diag, .. }) => Err(WallRootFault {
             rung: WallRung::Discriminant,
             diag,
@@ -333,13 +314,12 @@ pub fn line_wall_roots<T: Decide>(
 }
 
 /// **The line × wall quadratic** `|d⊥|²s² + 2(w⊥·d⊥)s + (|w⊥|² − r²)`,
-/// read `about` the line's start or its closest approach to the axis,
-/// clamped to the run `span` ([`Centred`]).
+/// read from the line's datum, its closest approach to the axis clamped
+/// to the run `(t0, t1)` ([`Moved`], [`Centred`]).
 pub(super) fn wall_quadratic<T: Decide>(
     line: geom::Line<T>,
     (wall, radius): (geom::Line<T>, T),
-    span: T,
-    about: About,
+    run: (T, T),
 ) -> Centred<T> {
     let geom::Line { origin: q, dir: d } = line;
     let geom::Line { origin, dir: axis } = wall;
@@ -347,20 +327,15 @@ pub(super) fn wall_quadratic<T: Decide>(
     let w0p = wall.offset(q);
     let dp = d.get() - axis.get() * d.get().dot(axis.get());
     let a2 = dp.norm_squared();
-    let moved = match about {
-        About::Start => Moved::at_start(w0p, dp),
-        // `w₀⊥` is `w₀`'s part across the axis, a difference that reads
-        // `w₀` twice; `w₀⊥·d⊥ = w₀·d⊥` and `w₀⊥ × d⊥ = ((w₀ × d)·â)·â` read
-        // it once.
-        About::Nearest => Moved::nearest_read(w0p, dp, Some((T::zero() - span, span)), || {
-            (w0.dot(dp), w0.cross(d.get()).dot(axis.get()).powi(2))
-        }),
-    };
-    Centred::new(
-        (w0, d.get(), moved.shift, moved.square),
-        [a2, moved.slope, moved.square - radius.powi(2)],
-        radius,
-    )
+    // `w₀⊥` is `w₀`'s part across the axis, a difference that reads `w₀`
+    // twice; `w₀⊥·d⊥ = w₀·d⊥` and `w₀⊥ × d⊥ = ((w₀ × d)·â)·â` read it once.
+    let moved = Moved::nearest_read(w0p, dp, Some(super::ascending(run)), || {
+        (w0.dot(dp), w0.cross(d.get()).dot(axis.get()).powi(2))
+    });
+    Centred {
+        shift: moved.shift,
+        coeffs: [a2, moved.slope, moved.square - radius.powi(2)],
+    }
 }
 
 /// **An offset `w₀` moved along `d` by `shift`**, as a quadratic read
@@ -377,17 +352,6 @@ struct Moved<T: geom_core::Real> {
 }
 
 impl<T: Decide> Moved<T> {
-    /// Not moved: each read off `w₀` itself.
-    fn at_start(w0: Vec3<T>, d: Vec3<T>) -> Self {
-        Self {
-            w0,
-            d,
-            shift: T::zero(),
-            slope: w0.dot(d),
-            square: w0.norm_squared(),
-        }
-    }
-
     /// **Moved to the closest approach to `w₀`'s origin, clamped to `run`**
     /// where there is one, `excess` being how far the clamp moves it along
     /// `d`: `w = w_free + d·excess`, with `w_free` the approach, square to
@@ -475,143 +439,56 @@ impl<T: Decide> Moved<T> {
 }
 
 /// **The line × sphere quadratic** `|d|²s² + 2(w·d)s + (|w|² − r²)`,
-/// read `about` the line's start or its closest approach to the centre
-/// ([`Centred`]).
+/// read from the line's datum, its closest approach to the centre
+/// ([`Moved`], [`Centred`]).
 pub(super) fn sphere_quadratic<T: Decide>(
     line: geom::Line<T>,
     (center, radius): (Point3<T>, T),
-    about: About,
 ) -> Centred<T> {
     let geom::Line { origin: q, dir: d } = line;
     let w0 = q - center;
-    let a2 = d.get().norm_squared();
-    let moved = match about {
-        About::Start => Moved::at_start(w0, d.get()),
-        About::Nearest => Moved::nearest(w0, d.get(), None),
-    };
-    Centred::new(
-        (w0, d.get(), moved.shift, moved.square),
-        [a2, moved.slope, moved.square - radius.powi(2)],
-        radius,
-    )
+    let moved = Moved::nearest(w0, d.get(), None);
+    Centred {
+        shift: moved.shift,
+        coeffs: [
+            d.get().norm_squared(),
+            moved.slope,
+            moved.square - radius.powi(2),
+        ],
+    }
 }
 
-/// **A line × quadric quadratic read where the line passes the
-/// quadric**: `a·s² + 2b·s + c` in `s = t − shift`, the line's parameter
-/// moved to `shift` ([`About`]). Read about the line's start, `c` is the
-/// residual there, the square of the start's distance less the body's
-/// own squares: a start `D` out loses `u·D²` of it, which moves a root by
-/// about `u·D²/(2√disc)`, the body's scale squared over a root's
-/// sensitivity (`D = 4·10⁵` m and a unit wall: `10⁻⁵` m). About the
-/// closest approach, `c` is read at the body's own scale, and what the
-/// start's distance leaves is the rounding of the shift itself, linear
-/// in `D` ([`Self::roots`], [`Self::charged`]). The discriminant and the
-/// lead are the same quantities either way, so each margin metered on
-/// them is.
+/// **A line × quadric quadratic read from the line's datum**:
+/// `a·s² + 2b·s + c` in `s = t − shift`, `shift` the line's closest
+/// approach to the quadric's axis, centre or apex, clamped to the run
+/// where the caller reads one. Its coefficients are read off the moved
+/// offset `w₀ + d·shift` ([`Moved`]), `w₀` the line's point of statement
+/// less the quadric's (across the axis, for a wall): a difference of the
+/// line and the body, so the coordinates' size is in none of them, and
+/// at the box scalars the moved offset's two readings are met, so a
+/// start a box slides along the line moves the shift and not the
+/// offset.
 #[derive(Clone, Copy, Debug)]
 pub struct Centred<T> {
-    /// Where the parameter is read from.
+    /// The datum's parameter on the line.
     pub shift: T,
     /// `[a, b, c]`.
     pub coeffs: [T; 3],
-    /// A bound on the lengths the moved residual was formed from:
-    /// `|w₀| + |d|·|shift|`, `w₀` the start's offset from the quadric.
-    far: T,
-    /// The moved offset's length, with the quadric's radius where it
-    /// has one: the residual's gradient against the offset is at most
-    /// `2·near`, for a wall, a sphere and a cone alike (the cone's,
-    /// `2((w·â)â − cos²α·w)`, is at most `2|w|·max(sin²α, cos²α)`).
-    near: T,
-    /// `|d|`.
-    speed: T,
 }
 
 impl<T: Decide> Centred<T> {
-    /// The quadratic `coeffs`, read `shift` along `d` from a start
-    /// offset `w0` from the quadric, at a moved offset whose square is
-    /// `square` (across the axis, for a wall), of a quadric of `radius`
-    /// (`0` for a cone).
-    fn new((w0, d, shift, square): (Vec3<T>, Vec3<T>, T, T), coeffs: [T; 3], radius: T) -> Self {
-        Self {
-            shift,
-            coeffs,
-            far: w0.norm() + d.norm() * shift.abs(),
-            near: square.max(T::zero()).sqrt() + radius,
-            speed: d.norm(),
-        }
-    }
-
     /// `b² − a·c`.
     pub fn disc(&self) -> T {
         let [a, b, c] = self.coeffs;
         b.powi(2) - a * c
     }
 
-    /// **`disc` held to its rounding from the shift**, for a decision
-    /// on it: moved toward zero by that rounding, and zero within it,
-    /// where the line passes too near tangency for its sign to be read.
-    /// The residual `c` read about the shift is off by
-    /// [`geom_core::rounding_charge`] of `far·near` (as at a
-    /// root, [`Self::roots`]), and `b` by that of `far·|d|`, so `disc` by
-    /// `|a|` and `2|b|` times them. Read about the start
-    /// ([`About::Start`]) it is the plain `disc`.
-    pub fn charged(&self, disc: T, about: About) -> T {
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        geom_core::Rounded {
-            value: disc,
-            error: self.disc_error(about),
-        }
-        .toward_zero()
-    }
-
-    /// **`|disc|` with its rounding from the shift added**, a bound above
-    /// it ([`Self::charged`]'s charge, the other way).
-    pub fn disc_bound(&self, disc: T, about: About) -> T {
-        disc.abs() + self.disc_error(about)
-    }
-
-    /// The rounding [`Self::charged`] holds `disc` to.
-    fn disc_error(&self, about: About) -> T {
-        if about == About::Start {
-            return T::zero();
-        }
-        let [a, b, _] = self.coeffs;
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        a.abs() * geom_core::rounding_charge(self.far * self.near)
-            + T::from_f64(2.0) * b.abs() * geom_core::rounding_charge(self.far * self.speed)
-    }
-
-    /// **Both roots in the line's own parameter, and a bound on either's
-    /// rounding there**, for a definitely positive `disc`. The residual
-    /// at a root `s` is read off offsets of length at most `far + |d|·|s|`
-    /// (each rounded by `u` of that), against a gradient of at most
-    /// `2·(near + |d|·|s|)`: so it is off by at most
-    /// [`geom_core::rounding_charge`] of their product, and the root by
-    /// that over the residual's slope there ([`over_root_slope`]).
-    /// Moving the root back by `shift` rounds it once more.
-    pub fn roots(&self, disc: T) -> ([T; 2], T) {
+    /// **Both roots in the line's own parameter**, for a `disc` decided
+    /// definitely positive.
+    pub fn roots(&self, disc: T) -> [T; 2] {
         let [a, b, c] = self.coeffs;
-        let roots = quadratic_roots(a, b, c, disc);
-        let slack = self.slack_at(roots[0].abs().max(roots[1].abs()), disc);
-        (roots.map(|r| r + self.shift), slack)
+        quadratic_roots(a, b, c, disc).map(|r| r + self.shift)
     }
-
-    /// **The rounding of a root `s` from the shift**, in the line's
-    /// parameter: [`Self::roots`]' bound read at that root alone.
-    fn slack_at(&self, s: T, disc: T) -> T {
-        let run = self.speed * s.abs();
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        let residual = geom_core::rounding_charge((self.far + run) * (self.near + run));
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        over_root_slope(residual, disc) + geom_core::rounding_charge(self.shift.abs() + s.abs())
-    }
-}
-
-/// **A quadratic's root moved by a residual's error**: `error` over the
-/// residual's slope at the root, `2√disc` for `a·s² + 2b·s + c`. The one
-/// home of a line × quadric root's sensitivity ([`Centred::roots`]).
-pub fn over_root_slope<T: Decide>(error: T, disc: T) -> T {
-    error / (T::from_f64(2.0) * disc.sqrt())
 }
 
 /// **Which rung of [`line_wall_roots`] escalated**: the two questions
@@ -642,10 +519,9 @@ pub struct WallRootFault {
 /// **The line × cone quadratic**: the cone's quadric form along the
 /// line `q + d·t`, negated, `(w·â)² − |w|²·cos²α = A s² + 2B s + C` with
 /// `w = q + d·t − apex`, `s = t − shift` — `A` in `d`'s units squared,
-/// `B` in metres times them, `C` in m² — read about the line's closest
-/// approach to the apex clamped to the run `(lo, hi)` ([`About::Nearest`],
-/// [`Centred`]), where it is well-conditioned over the run whatever the
-/// line's start. Its zero set is the DOUBLE cone; which nappe a root
+/// `B` in metres times them, `C` in m² — read from the line's datum
+/// ([`Centred`]), its closest approach to the apex clamped to the run
+/// `(lo, hi)`. Its zero set is the DOUBLE cone; which nappe a root
 /// lands on is the caller's question.
 /// `A = (d·â)² − |d|²cos²α` vanishes exactly when the line runs parallel
 /// to a generator. Each square straddling zero is a `powi(2)`, the tight
@@ -654,23 +530,92 @@ pub(super) fn line_cone_quadratic<T: Decide>(
     line: geom::Line<T>,
     cone: geom::Line<T>,
     half_angle: T,
-    run: (T, T),
-) -> Centred<T> {
-    let geom::Line { origin: q, dir: d } = line;
+    (lo, hi): (T, T),
+) -> (Centred<T>, ConeCharge<T>) {
+    let d = line.dir.get();
     let geom::Line {
         origin: apex,
         dir: axis,
     } = cone;
-    let w0 = q - apex;
-    let moved = Moved::nearest(w0, d.get(), Some(run));
+    let w0 = line.origin - apex;
+    let moved = Moved::nearest(w0, d, Some((lo, hi)));
     let cos2 = half_angle.cos().powi(2);
-    let (da, wa) = (d.get().dot(axis.get()), moved.along(axis.get()));
+    let (da, wa) = (d.dot(axis.get()), moved.along(axis.get()));
     let coeffs = [
-        da.powi(2) - d.get().norm_squared() * cos2,
+        da.powi(2) - d.norm_squared() * cos2,
         da * wa - moved.slope * cos2,
         wa.powi(2) - moved.square * cos2,
     ];
-    Centred::new((w0, d.get(), moved.shift, moved.square), coeffs, T::zero())
+    (
+        Centred {
+            shift: moved.shift,
+            coeffs,
+        },
+        ConeCharge {
+            far: w0.norm() + d.norm() * moved.shift.abs(),
+            near: moved.square.max(T::zero()).sqrt(),
+            speed: d.norm(),
+        },
+    )
+}
+
+/// **The line × cone quadratic's rounding charge**: the cone's
+/// quadratic is formed from the line's offset from the APEX, which
+/// stands as far from the run as the cone is narrow (a cone of
+/// half-angle `α` and radius `ρ` at the run has its apex `ρ/tan α`
+/// off), so its coefficients round at that distance and no point of the
+/// line read as datum removes it. Owed a re-posing (the cone read about a
+/// point of its own beside the run); until then held to this charge.
+/// `far` bounds the lengths the moved offset was formed from,
+/// `|w₀| + |d|·|shift|`, `w₀` the line's point of statement less the
+/// apex; `near` is the moved offset's length (the residual's gradient is
+/// at most `2·near·max(sin²α, cos²α)`); `speed` is `|d|`. It holds `B`'s
+/// and `C`'s rounding alone: `A`'s and `cos²α`'s are charged nowhere
+/// (`work/germ/the-line-cone-depth-charge-leaves-the-lead-and-cos2-rounding-uncharged.md`).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ConeCharge<T> {
+    far: T,
+    near: T,
+    speed: T,
+}
+
+impl<T: Decide> ConeCharge<T> {
+    /// The rounding `disc` is held to: `C` off by
+    /// [`geom_core::rounding_charge`] of `far·near`, `B` by that of
+    /// `far·|d|`, so `disc` by `|A|` and `2|B|` times them.
+    fn disc_error(&self, [a, b, _]: [T; 3]) -> T {
+        // bare-rounding: re-pose — the cone's quadratic formed at the apex's distance (work/oneround/a-line-against-a-cone-forms-its-quadratic-from-the-apex.md).
+        a.abs() * geom_core::rounding_charge(self.far * self.near)
+            + T::from_f64(2.0) * b.abs() * geom_core::rounding_charge(self.far * self.speed)
+    }
+
+    /// **`disc` held to its rounding**, moved toward zero by it.
+    pub(super) fn charged(&self, centred: &Centred<T>, disc: T) -> T {
+        // bare-rounding: re-pose — the cone's quadratic formed at the apex's distance (work/oneround/a-line-against-a-cone-forms-its-quadratic-from-the-apex.md).
+        geom_core::Rounded {
+            value: disc,
+            error: self.disc_error(centred.coeffs),
+        }
+        .toward_zero()
+    }
+
+    /// **`|disc|` with its rounding added**, a bound above it.
+    pub(super) fn disc_bound(&self, centred: &Centred<T>, disc: T) -> T {
+        disc.abs() + self.disc_error(centred.coeffs)
+    }
+
+    /// **The rounding of a root `s` from the shift**, in the line's
+    /// parameter: the residual there off by the charge of
+    /// `(far + |d||s|)(near + |d||s|)`, over the residual's slope
+    /// `2√disc`, and the moving back by the shift.
+    fn slack_at(&self, shift: T, s: T, disc: T) -> T {
+        let run = self.speed * s.abs();
+        // bare-rounding: re-pose — the cone's quadratic formed at the apex's distance (work/oneround/a-line-against-a-cone-forms-its-quadratic-from-the-apex.md).
+        let residual = geom_core::rounding_charge((self.far + run) * (self.near + run));
+        // bare-rounding: re-pose — the cone's quadratic formed at the apex's distance (work/oneround/a-line-against-a-cone-forms-its-quadratic-from-the-apex.md).
+        residual / (T::from_f64(2.0) * disc.sqrt())
+            + geom_core::rounding_charge(shift.abs() + s.abs())
+    }
 }
 
 /// The certified roots of the LINE `q + d·t` against the sphere
@@ -696,13 +641,16 @@ pub fn line_sphere_roots<T: Decide>(
     center: Point3<T>,
     radius: T,
     band: Band,
-    about: About,
 ) -> Result<WallRoots<T>, geom_core::Indeterminate> {
     use super::pose::LineQuadric;
-    match super::pose::line_sphere_read(line, (center, radius), about, band) {
-        LineQuadric::Apart | LineQuadric::Parallel { .. } => Ok(WallRoots::Miss),
+    match super::pose::line_sphere_read(line, (center, radius), band) {
+        LineQuadric::Apart => Ok(WallRoots::Miss),
+        // The sphere's read decides no axis-parallel rung.
+        LineQuadric::Parallel { .. } => {
+            unreachable!("the line × sphere read answered the wall's axis-parallel rung")
+        }
         LineQuadric::Graze { .. } => Ok(WallRoots::Tangent),
-        LineQuadric::Two(roots, slack) => Ok(WallRoots::Two(roots, slack)),
+        LineQuadric::Two(roots) => Ok(WallRoots::Two(roots)),
         LineQuadric::Undecided { diag, .. } => Err(diag),
     }
 }
@@ -881,7 +829,7 @@ pub(super) fn apex_root_spread<T: Decide>(
 pub enum ConeRoots<T> {
     /// Two definite roots of the line's own parameter, unordered (`A`
     /// may be negative), each with a bound on its rounding in that
-    /// parameter ([`Centred::roots`]' bound, read at that root).
+    /// parameter ([`ConeCharge`], read at that root).
     Two([(T, T); 2]),
     /// The run reaches the apex, where the cone has no tangent plane: the
     /// line's one root, a double one, at the end the apex is decided at,
@@ -912,8 +860,8 @@ impl<T: geom_core::Real> ConeRoots<T> {
 /// the run of its line inside the ball holding the face. The cone's
 /// quadric form along it is the quadratic [`line_cone_quadratic`]
 /// `G = A s² + 2B s + C` (`G = −Q`, `Q = cos²α·ρ² − sin²α·h²`), read
-/// about the line's closest approach to the apex clamped to the run
-/// ([`About::Nearest`]), whose zero set is the double cone. Its
+/// from the line's datum, its closest approach to the apex clamped to
+/// the run ([`Centred`]), whose zero set is the double cone. Its
 /// rungs, each a length:
 ///
 /// - **`curve_face_pose_cone_apex`** — the run's distance from the apex.
@@ -939,19 +887,14 @@ impl<T: geom_core::Real> ConeRoots<T> {
 ///   reaches: `G(t*) = −disc/A`, and on the near nappe
 ///   `Q = res·(ρ cos α + |h| sin α)` with that factor at most `|q|`, so
 ///   `disc/(|A|·R)`, `R ≥ |q(t*)|`, is a lower bound on the residual's
-///   magnitude there, signed as the crossing count; `disc` held to the
-///   rounding the shift brings into `B` and `C` ([`Centred::charged`]),
-///   while that of `A` itself and of `cos²α` is charged nowhere
-///   (`work/germ/the-line-cone-depth-charge-leaves-the-lead-and-cos2-rounding-uncharged.md`).
-///   Positive: two roots; Zero: a tangency, [`Unsettled::Tangency`];
-///   Negative: a miss.
+///   magnitude there, signed as the crossing count; `disc` held to its
+///   rounding from the apex's distance ([`ConeCharge`]). Positive: two
+///   roots, read on that arm alone; Zero: a tangency,
+///   [`Unsettled::Tangency`]; Negative: a miss.
 /// - **`line_quadric_cone_root_slack`** — each root's slack along the
-///   line ([`Centred::roots`]' bound read at that root, at the line's
-///   speed), less the root's
-///   distance outside the run. Not definitely inside the band:
-///   [`Unsettled::Meter`]. A root inside the run is placed within the
-///   band; one outside it is placed no nearer the run than the band,
-///   which is all a reader of the run reads of it.
+///   line ([`ConeCharge`], read at that root, at the line's speed), less
+///   the root's distance outside the run. Not definitely inside the band:
+///   [`Unsettled::Meter`].
 ///
 /// # Errors
 ///
@@ -1027,14 +970,14 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
 }
 
 /// **The line × cone method**: a crossing line's two roots, from the
-/// quadratic about its closest approach to the apex clamped to the run,
-/// each metered (`line_quadric_cone_root_slack`): its slack along the
-/// line ([`Centred::roots`]' bound read at that root, in metres, the
-/// line's parameter being arc length), less the root's distance outside
-/// the run, must be definitely
-/// inside the band. A root inside the run is placed within the band; one
-/// outside it is placed no nearer the run than the band, which is all a
-/// reader of the run reads of it.
+/// quadratic read from the line's datum, its closest approach to the
+/// apex clamped to the run, on the depth's definitely positive arm, each
+/// metered (`line_quadric_cone_root_slack`): its slack along the line
+/// ([`ConeCharge`], read at that root, in metres, the line's parameter
+/// being arc length), less the root's distance outside the run, must be
+/// definitely inside the band. A root inside the run is placed within
+/// the band; one outside it is placed no nearer the run than the band,
+/// which is all a reader of the run reads of it.
 ///
 /// # Errors
 ///
@@ -1065,11 +1008,10 @@ fn cone_roots_read<T: Decide>(
     band: Band,
 ) -> [(T, T, bool); 2] {
     let (lo, hi) = super::ascending((t0, t1));
-    let centred = line_cone_quadratic(line, cone, half_angle, (lo, hi));
+    let (centred, charge) = line_cone_quadratic(line, cone, half_angle, (lo, hi));
     let disc = centred.disc();
-    let (roots, _) = centred.roots(disc);
-    roots.map(|t| {
-        let slack = centred.slack_at(t - centred.shift, disc);
+    centred.roots(disc).map(|t| {
+        let slack = charge.slack_at(centred.shift, t - centred.shift, disc);
         let outside = (lo - t).max(t - hi).max(T::zero());
         let held = matches!(
             decide(
@@ -1113,7 +1055,6 @@ mod wall_root_rows {
             r,
             span,
             band(),
-            About::Start,
         )
         .unwrap_or_else(|f| panic!("the rungs decide: {f:?}"))
     }
@@ -1132,7 +1073,7 @@ mod wall_root_rows {
             r,
             4.0 * r,
         );
-        let WallRoots::Two([t0, t1], _) = got else {
+        let WallRoots::Two([t0, t1]) = got else {
             panic!("both roots: {got:?}");
         };
         assert!(
@@ -1170,31 +1111,28 @@ mod wall_root_rows {
             let band =
                 Band::linear_at(tol, eps).unwrap_or_else(|e| panic!("the band at {eps}: {e:?}"));
             let d = Vec3::new(dx, dy, (1.0 - dx * dx - dy * dy).sqrt());
-            for about in [About::Start, About::Nearest] {
-                let got = line_wall_roots(
-                    geom::Line {
-                        origin: Point3::new(qx, qy, 0.0),
-                        dir: geom::stated_direction(d),
-                    },
-                    geom::Line {
-                        origin: Point3::new(0.0, 0.0, 0.0),
-                        dir: geom::stated_direction(z),
-                    },
-                    r,
-                    span,
-                    band,
-                    about,
-                )
-                .unwrap_or_else(|f| panic!("the rungs decide at {eps}: {f:?}"));
-                let WallRoots::Two([_, t1], _) = got else {
-                    panic!("both roots at {eps}, {about:?}: {got:?}");
-                };
-                if (t1 - exit).abs() > eps {
-                    off.push(format!(
-                        "at ε = {eps}, {about:?}: {t1} against {exit}, off by {:e}",
-                        (t1 - exit).abs()
-                    ));
-                }
+            let got = line_wall_roots(
+                geom::Line {
+                    origin: Point3::new(qx, qy, 0.0),
+                    dir: geom::stated_direction(d),
+                },
+                geom::Line {
+                    origin: Point3::new(0.0, 0.0, 0.0),
+                    dir: geom::stated_direction(z),
+                },
+                r,
+                span,
+                band,
+            )
+            .unwrap_or_else(|f| panic!("the rungs decide at {eps}: {f:?}"));
+            let WallRoots::Two([_, t1]) = got else {
+                panic!("both roots at {eps}: {got:?}");
+            };
+            if (t1 - exit).abs() > eps {
+                off.push(format!(
+                    "at ε = {eps}: {t1} against {exit}, off by {:e}",
+                    (t1 - exit).abs()
+                ));
             }
         }
         assert!(off.is_empty(), "the exit roots: {off:?}");
@@ -1202,63 +1140,49 @@ mod wall_root_rows {
 
     /// **A ray started far from a thin wall keeps its roots.** A ray
     /// `D` out from the axis of a wall of radius `r`, across it `x0` off
-    /// the axis, crosses it at `D ∓ √(r² − x0²)`. Read about the ray's
-    /// start, the residual `D² + x0² − r²` loses `u·D²` against `r²`:
-    /// the duplicate row's unit wall `4·10⁵` m out lost `10⁻⁵` m of its
-    /// root, and a 1 mm wall 2 km out loses `10⁻⁷` m. Read about the
-    /// closest approach, each is right to `10⁻¹²` m, and the slack holds
-    /// the error that is left, linear in the start's distance.
+    /// the axis, crosses it at `D ∓ √(r² − x0²)`, `D = 900` m, inside the
+    /// session box. Read from where the ray is stated, the residual
+    /// `D² + x0² − r²` loses `u·D²` against `r²`: a unit wall loses about
+    /// `10⁻¹⁰` m of its root, a 1 mm wall about `10⁻⁷` m. Read about the
+    /// ray's closest approach to the axis, each is right to `10⁻¹²` m.
     #[test]
     fn a_ray_from_far_keeps_a_walls_roots() {
-        for (big, r, x0) in [(4e5, 1.0_f64, 0.6), (2e3, 1e-3, 6e-4)] {
+        for (big, r, x0) in [(900.0, 1.0_f64, 0.6), (900.0, 1e-3, 6e-4)] {
             let half = (r * r - x0 * x0).sqrt();
             let (q, d) = (Point3::new(x0, -big, 0.3), Vec3::new(0.0, 1.0, 0.0));
             let z = Vec3::new(0.0, 0.0, 1.0);
-            let o = Point3::new(0.0, 0.0, 0.0);
-            let read = |about| {
-                line_wall_roots(
-                    geom::Line {
-                        origin: q,
-                        dir: geom::stated_direction(d),
-                    },
-                    geom::Line {
-                        origin: o,
-                        dir: geom::stated_direction(z),
-                    },
-                    r,
-                    4.0 * big,
-                    band(),
-                    about,
-                )
-            };
-            let Ok(WallRoots::Two([s0, s1], _)) = read(About::Start) else {
-                panic!("both roots {big} out, read about the start");
-            };
-            let start_off = (s0 - (big - half)).abs().max((s1 - (big + half)).abs());
-            assert!(
-                start_off > 1e-8,
-                "{big} out, read about the start, the roots lose {start_off:e}"
+            let got = line_wall_roots(
+                geom::Line {
+                    origin: q,
+                    dir: geom::stated_direction(d),
+                },
+                geom::Line {
+                    origin: Point3::new(0.0, 0.0, 0.0),
+                    dir: geom::stated_direction(z),
+                },
+                r,
+                4.0 * big,
+                band(),
             );
-            let got = read(About::Nearest);
-            let Ok(WallRoots::Two([t0, t1], slack)) = got else {
+            let Ok(WallRoots::Two([t0, t1])) = got else {
                 panic!("both roots {big} out: {got:?}");
             };
             let off = (t0 - (big - half)).abs().max((t1 - (big + half)).abs());
             assert!(
-                off <= 1e-12 && off <= slack && slack <= 1e-13 * big,
-                "{big} out: the roots {t0}, {t1} are off by {off:e}, the slack {slack:e}"
+                off <= 1e-12,
+                "{big} out: the roots {t0}, {t1} are off by {off:e}"
             );
         }
     }
 
     /// **The sphere's and the cone's quadratics keep their roots from
-    /// far too**: a 1 mm ball 2 km out, and the right cone about `z`
+    /// far too**: a 1 mm ball 900 m out, and the right cone about `z`
     /// (`x² + y² = z²`) crossed at height 1, `x0 = 0.6` off its axis,
-    /// `4·10⁵` m out.
+    /// 900 m out, each inside the session box.
     #[test]
     fn a_ray_from_far_keeps_a_spheres_and_a_cones_roots() {
         let d = Vec3::new(0.0, 1.0, 0.0);
-        let (big, r, x0) = (2e3, 1e-3_f64, 6e-4);
+        let (big, r, x0) = (900.0, 1e-3_f64, 6e-4);
         let half = (r * r - x0 * x0).sqrt();
         let got = line_sphere_roots(
             geom::Line {
@@ -1268,20 +1192,19 @@ mod wall_root_rows {
             Point3::new(0.0, 0.0, 0.0),
             r,
             band(),
-            About::Nearest,
         )
         .unwrap_or_else(|e| panic!("the sphere's disc decides: {e:?}"));
-        let WallRoots::Two([t0, t1], slack) = got else {
+        let WallRoots::Two([t0, t1]) = got else {
             panic!("both of the sphere's roots: {got:?}");
         };
         let off = (t0 - (big - half)).abs().max((t1 - (big + half)).abs());
         assert!(
-            off <= 1e-12 && off <= slack && slack <= 1e-13 * big,
-            "the sphere's roots {t0}, {t1} are off by {off:e}, the slack {slack:e}"
+            off <= 1e-12,
+            "the sphere's roots {t0}, {t1} are off by {off:e}"
         );
-        let big = 4e5;
+        let big = 900.0;
         let half = (1.0 - 0.36_f64).sqrt();
-        let cone = line_cone_quadratic(
+        let (cone, _) = line_cone_quadratic(
             geom::Line {
                 origin: Point3::new(0.6, -big, 1.0),
                 dir: geom::stated_direction(d),
@@ -1293,12 +1216,135 @@ mod wall_root_rows {
             core::f64::consts::FRAC_PI_4,
             (0.0, 2.0 * big),
         );
-        let (ts, slack) = cone.roots(cone.disc());
+        let ts = cone.roots(cone.disc());
         let (t0, t1) = (ts[0].min(ts[1]), ts[0].max(ts[1]));
         let off = (t0 - (big - half)).abs().max((t1 - (big + half)).abs());
         assert!(
-            off <= 1e-12 && off <= slack && slack <= 1e-13 * big,
-            "the cone's roots {t0}, {t1} are off by {off:e}, the slack {slack:e}"
+            off <= 1e-12,
+            "the cone's roots {t0}, {t1} are off by {off:e}"
+        );
+    }
+
+    /// **A body far from the origin is read at its own scale.** A wall
+    /// and a ball of radius 0.3 centred at `(990.12…, −985.43…, 970.56…)`,
+    /// near the session box's corner, each crossed by lines stated at
+    /// their own foot, 0.21 from the axis or the centre, turned through
+    /// the full circle: every root's point lies within `2·10⁻¹⁴` m of
+    /// the surface, judged in exact rationals on the stored data. The
+    /// offset is `(q − centre) + d·shift`, whose rounding is the line's
+    /// distance from the body; formed as `(q + d·shift) − centre` it
+    /// rounds at the coordinates', and the points stand `8·10⁻¹⁴` m off.
+    #[test]
+    fn a_body_far_from_the_origin_is_read_at_its_own_scale() {
+        use crate::exact_q::Q;
+        let c = Point3::new(990.123_456_7, -985.432_1, 970.567_8);
+        let r = 0.3;
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        let mut worst: f64 = 0.0;
+        for k in 0..24 {
+            let th = core::f64::consts::TAU * f64::from(k) / 24.0 + 0.1;
+            let n = Vec3::new(th.cos(), th.sin(), 0.0);
+            let along = Vec3::new(-th.sin(), th.cos(), 0.0);
+            for kind in ["wall", "ball"] {
+                let lift = if kind == "wall" {
+                    0.01 * f64::from(k)
+                } else {
+                    0.0
+                };
+                let q = c + n * (0.7 * r) + z * lift;
+                let d = (along + z * 0.3).normalize();
+                let line = geom::Line {
+                    origin: q,
+                    dir: geom::stated_direction(d),
+                };
+                let got = if kind == "wall" {
+                    line_wall_roots(
+                        line,
+                        geom::Line {
+                            origin: c,
+                            dir: geom::stated_direction(z),
+                        },
+                        r,
+                        2.0,
+                        band(),
+                    )
+                    .map_err(|f| format!("{f:?}"))
+                } else {
+                    line_sphere_roots(line, c, r, band()).map_err(|f| format!("{f:?}"))
+                };
+                let Ok(WallRoots::Two(ts)) = got else {
+                    panic!("{kind} {k}: two roots, got {got:?}");
+                };
+                let dir = line.dir.get();
+                for t in ts {
+                    let p = [q.x, q.y, q.z]
+                        .iter()
+                        .zip([dir.x, dir.y, dir.z])
+                        .map(|(&qi, di)| Q::of(qi).add(&Q::of(di).mul(&Q::of(t))))
+                        .collect::<Vec<_>>();
+                    let cs = [c.x, c.y, c.z];
+                    let axes = if kind == "wall" { 2 } else { 3 };
+                    let mut rho2 = Q::of(0.0);
+                    for i in 0..axes {
+                        let o = p[i].sub(&Q::of(cs[i]));
+                        rho2 = rho2.add(&o.mul(&o));
+                    }
+                    let residual = rho2.sub(&Q::of(r).mul(&Q::of(r)));
+                    worst = worst.max(residual.ratio(&Q::of(2.0 * r)).abs());
+                }
+            }
+        }
+        assert!(worst <= 2e-14, "a root stands {worst:e} m off its surface");
+    }
+
+    /// **A ball read from a line stated far along itself keeps its roots
+    /// on the ball to the parameter's own spacing.** A ball of radius 0.3
+    /// at `(0.123, −0.456, 0.789)`, crossed 0.21 from its centre by lines
+    /// stated 700 m and more back along themselves at inexact distances:
+    /// every root's point lies within three quarters of a floor of the
+    /// ball, the floor `2·10⁻¹⁴` m plus one spacing of the root's own `f64`
+    /// (about `10⁻¹³` m at 700), judged in exact rationals; measured, half
+    /// a floor. The quadratic's `b`, read at the rounded shift, carries the
+    /// shift's rounding back into the roots: taken as zero because the
+    /// foot makes it zero in the reals, the roots stand nine tenths of a
+    /// floor off.
+    #[test]
+    fn a_ball_read_from_a_line_stated_far_along_itself_keeps_its_roots() {
+        use crate::exact_q::Q;
+        let c = Point3::new(0.123, -0.456, 0.789);
+        let r = 0.3;
+        let mut worst: f64 = 0.0;
+        for k in 0..24 {
+            let th = core::f64::consts::TAU * f64::from(k) / 24.0 + 0.3;
+            let n = Vec3::new(th.cos(), th.sin(), 0.0);
+            let d = Vec3::new(-th.sin(), th.cos(), 0.37).normalize();
+            let n = (n - d * n.dot(d)).normalize();
+            let foot = c + n * (0.7 * r);
+            let q = foot - d * (700.0 + 7.31 * f64::from(k));
+            let line = geom::Line {
+                origin: q,
+                dir: geom::stated_direction(d),
+            };
+            let got = line_sphere_roots(line, c, r, band());
+            let Ok(WallRoots::Two(ts)) = got else {
+                panic!("{k}: two roots, got {got:?}");
+            };
+            let dir = line.dir.get();
+            for t in ts {
+                let mut rho2 = Q::of(0.0);
+                for (qi, di, ci) in [(q.x, dir.x, c.x), (q.y, dir.y, c.y), (q.z, dir.z, c.z)] {
+                    let o = Q::of(qi).add(&Q::of(di).mul(&Q::of(t))).sub(&Q::of(ci));
+                    rho2 = rho2.add(&o.mul(&o));
+                }
+                let residual = rho2.sub(&Q::of(r).mul(&Q::of(r)));
+                let off = residual.ratio(&Q::of(2.0 * r)).abs();
+                let spacing = f64::EPSILON * t.abs();
+                worst = worst.max(off / (2e-14 + spacing));
+            }
+        }
+        assert!(
+            worst <= 0.75,
+            "a root stands {worst} times its floor off the ball"
         );
     }
 
@@ -1318,7 +1364,7 @@ mod wall_root_rows {
             "a drift of ε/4 over the run: {near:?}"
         );
         let clear = roots(q, ray(4.0 * tol.k() * tol.eps()), 1.0, 1.0);
-        let WallRoots::Two([t0, t1], _) = clear else {
+        let WallRoots::Two([t0, t1]) = clear else {
             panic!("a drift of 4Kε over the run has roots: {clear:?}");
         };
         assert!(
@@ -1979,6 +2025,11 @@ mod nearest_rows {
     //! the approach back.
 
     use super::*;
+
+    /// The run `(−span, span)` either side of the start.
+    fn run<T: Real>(span: T) -> (T, T) {
+        (T::zero() - span, span)
+    }
     use geom_core::sym::{ParamSymbol, with_session};
     use geom_core::{Bounds, Interval, Real, Sym, SymBudget};
 
@@ -2013,10 +2064,10 @@ mod nearest_rows {
     #[test]
     fn the_nearest_points_b_is_zero_over_the_box() {
         let span = 0.1;
-        let point = wall_quadratic(boxed(0.0).0, boxed(0.0).1, span, About::Nearest);
+        let point = wall_quadratic(boxed(0.0).0, boxed(0.0).1, run(span));
         let over = |u: Interval| {
             let (ray, wall) = boxed(u);
-            wall_quadratic(ray, wall, Interval::from_f64(span), About::Nearest).coeffs[1]
+            wall_quadratic(ray, wall, run(Interval::from_f64(span))).coeffs[1]
         };
         let interval = over(Interval::from_bounds(-1.0, 1.0));
         let budget = SymBudget {
@@ -2031,7 +2082,7 @@ mod nearest_rows {
                 1.0,
             );
             let (ray, wall) = boxed(u);
-            wall_quadratic(ray, wall, Sym::from_f64(span), About::Nearest).coeffs[1].value()
+            wall_quadratic(ray, wall, run(Sym::from_f64(span))).coeffs[1].value()
         });
         let mut off = Vec::new();
         if point.coeffs[1].abs() > 1e-19 {
@@ -2073,10 +2124,10 @@ mod nearest_rows {
     fn the_nearest_points_c_is_the_lines_distance_over_the_box() {
         let span = 0.1;
         let want = 1.2e-4f64.powi(2) - 1.2e-3f64.powi(2);
-        let point = wall_quadratic(along(0.0).0, along(0.0).1, span, About::Nearest);
+        let point = wall_quadratic(along(0.0).0, along(0.0).1, run(span));
         let interval = {
             let (ray, wall) = along(Interval::from_bounds(-1.0, 1.0));
-            wall_quadratic(ray, wall, Interval::from_f64(span), About::Nearest).coeffs[2]
+            wall_quadratic(ray, wall, run(Interval::from_f64(span))).coeffs[2]
         };
         let budget = SymBudget {
             max_terms: 64,
@@ -2090,7 +2141,7 @@ mod nearest_rows {
                 1.0,
             );
             let (ray, wall) = along(u);
-            wall_quadratic(ray, wall, Sym::from_f64(span), About::Nearest).coeffs[2].value()
+            wall_quadratic(ray, wall, run(Sym::from_f64(span))).coeffs[2].value()
         });
         let mut off = Vec::new();
         let near = 1e-9 * want.abs();
@@ -2117,13 +2168,13 @@ mod nearest_rows {
         let span = 1e-4;
         let enclosure = {
             let (ray, wall) = boxed(Interval::from_bounds(-1.0, 1.0));
-            wall_quadratic(ray, wall, Interval::from_f64(span), About::Nearest)
+            wall_quadratic(ray, wall, run(Interval::from_f64(span)))
         };
         let mut off = Vec::new();
         for i in 0..=8 {
             let u = -1.0 + f64::from(i) / 4.0;
             let (ray, (wall, radius)) = boxed(u);
-            let got = wall_quadratic(ray, (wall, radius), span, About::Nearest);
+            let got = wall_quadratic(ray, (wall, radius), run(span));
             let w0p = wall.offset(ray.origin);
             let axis = wall.dir.get();
             let dp = ray.dir.get() - axis * ray.dir.get().dot(axis);
@@ -2156,6 +2207,74 @@ mod nearest_rows {
         assert!(off.is_empty(), "the clamped approach's b and c: {off:#?}");
     }
 
+    /// **A start the box slides along `d⊥` widens the crossings no more
+    /// than the line's own spread does.** A 1.2 mm wall about `z` and a
+    /// ray 10° off its axis whose start a box parameter moves ±1 cm
+    /// across it, `(−0.05 + 0.01·u, 0, 0)`, over boxes `u ∈ [−h, h]`: the
+    /// moved offset's two readings met ([`Moved`]) keep each root's
+    /// enclosure within the members' own spread, `0.1152·h`. Read off one
+    /// point of the box instead, the start enters the offset at full
+    /// width and the widest box refuses its discriminant. Each ceiling is
+    /// the width measured on main, where `Moved` landed.
+    #[test]
+    fn a_start_sliding_across_the_wall_widens_no_root_past_its_spread() {
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let sliding = |u: Interval| {
+            let tilt = 10f64.to_radians();
+            let d = Vec3::new(tilt.sin(), 0.0, tilt.cos()).map(Interval::from_f64);
+            geom::Line {
+                origin: Point3::new(
+                    Interval::from_f64(-0.05) + Interval::from_f64(0.01) * u,
+                    Interval::from_f64(0.0),
+                    Interval::from_f64(0.0),
+                ),
+                dir: geom_core::UnitVec3::squared(d),
+            }
+        };
+        let wall = geom::Line {
+            origin: Point3::new(0.0, 0.0, 0.0).map(Interval::from_f64),
+            dir: geom_core::UnitVec3::exact_z(),
+        };
+        let mut off = Vec::new();
+        for (h, ceiling) in [
+            (
+                1.0,
+                [1.151_754_096_628_738_5e-1, 1.151_754_096_628_738_8e-1],
+            ),
+            (
+                0.1,
+                [1.151_754_096_628_848_7e-2, 1.151_754_096_628_848_7e-2],
+            ),
+            (
+                1e-3,
+                [1.151_754_096_641_033_4e-4, 1.151_754_096_641_033_4e-4],
+            ),
+            (
+                1e-6,
+                [1.151_754_109_307_567_8e-7, 1.151_754_109_307_567_8e-7],
+            ),
+        ] {
+            let got = line_wall_roots(
+                sliding(Interval::from_bounds(-h, h)),
+                wall,
+                Interval::from_f64(1.2e-3),
+                Interval::from_f64(2.0),
+                band,
+            );
+            let Ok(WallRoots::Two(ts)) = got else {
+                off.push(format!("h {h}: two roots, got {got:?}"));
+                continue;
+            };
+            for (k, (t, c)) in ts.iter().zip(ceiling).enumerate() {
+                let width = t.hi() - t.lo();
+                if width > c {
+                    off.push(format!("h {h}: root {k} is {width:e} wide, past {c:e}"));
+                }
+            }
+        }
+        assert!(off.is_empty(), "the sliding start's roots: {off:#?}");
+    }
+
     /// **The wall's crossings of the boxed ray are bounded and hold every
     /// sampled member's**, over `u ∈ [−0.7, 0.7]`: a hole's aimed ray
     /// over a box, at the door. Recomputed from the moved offset, `b`
@@ -2166,17 +2285,10 @@ mod nearest_rows {
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let read = |u: Interval| {
             let (ray, (wall, radius)) = boxed(u);
-            line_wall_roots(
-                ray,
-                wall,
-                radius,
-                Interval::from_f64(0.1),
-                band,
-                About::Nearest,
-            )
+            line_wall_roots(ray, wall, radius, Interval::from_f64(0.1), band)
         };
         let got = read(Interval::from_bounds(-0.7, 0.7));
-        let Ok(WallRoots::Two([t0, t1], slack)) = got else {
+        let Ok(WallRoots::Two([t0, t1])) = got else {
             panic!("two crossings over the box: {got:?}");
         };
         println!(
@@ -2188,13 +2300,8 @@ mod nearest_rows {
         );
         let mut off = Vec::new();
         for (k, t) in [t0, t1].iter().enumerate() {
-            if !(t.lo().is_finite() && t.hi().is_finite() && slack.hi().is_finite()) {
-                off.push(format!(
-                    "root {k}: [{:e}, {:e}], slack {:e}",
-                    t.lo(),
-                    t.hi(),
-                    slack.hi()
-                ));
+            if !(t.lo().is_finite() && t.hi().is_finite()) {
+                off.push(format!("root {k}: [{:e}, {:e}]", t.lo(), t.hi()));
             }
         }
         // Each member's crossings in closed form, `q + d·t` on the circle
@@ -2237,6 +2344,11 @@ mod nearest_fuzz {
     test_utils::gated_to!["crates/geom-brep/src/curve_face/line_quadric.rs"];
 
     use super::*;
+
+    /// The run `(−span, span)` either side of the start.
+    fn run<T: Real>(span: T) -> (T, T) {
+        (T::zero() - span, span)
+    }
     use geom_core::{Bounds, Interval, Real, UnitVec3};
     use test_utils::fuzz;
 
@@ -2306,7 +2418,7 @@ mod nearest_fuzz {
                 origin: q,
                 dir: UnitVec3::squared(d.map(lift)),
             };
-            let got = wall_quadratic(line, (wall, lift(r)), lift(span), About::Nearest).coeffs[2];
+            let got = wall_quadratic(line, (wall, lift(r)), run(lift(span))).coeffs[2];
             let base = moved_c(line, r, span);
             let (gw, bw) = (got.hi() - got.lo(), base.hi() - base.lo());
             if gw > bw {
@@ -2333,8 +2445,7 @@ mod nearest_fuzz {
                         },
                         r,
                     ),
-                    span,
-                    About::Nearest,
+                    run(span),
                 )
                 .coeffs[2];
                 let slack = 1e-9 * (at.abs() + r * r);
@@ -2358,7 +2469,7 @@ mod nearest_fuzz {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod cone_charge_fuzz {
     //! **The cone's coefficients about its clamped approach at `f64` are
-    //! within the charge `Centred` carries for them**: a counterexample
+    //! within the charge `ConeCharge` carries for them**: a counterexample
     //! search against their exact values at the shift the reading took.
 
     use super::*;
@@ -2367,7 +2478,7 @@ mod cone_charge_fuzz {
     use test_utils::fuzz;
 
     /// **`C` is within `rounding_charge(far·near)` of its exact value, and
-    /// `B` within that of `far·|d|`** ([`Centred::charged`]'s charges), over lines across a cone, held
+    /// `B` within that of `far·|d|`** ([`ConeCharge`]'s charges), over lines across a cone, held
     /// back at either end of their run, on a run of zero length, and all
     /// but parallel to its axis, each started up to `10⁶` radii out along
     /// itself. Exact means the quadric form's coefficient at the very
@@ -2409,7 +2520,7 @@ mod cone_charge_fuzz {
                 origin: q,
                 dir: UnitVec3::squared(d),
             };
-            let got = line_cone_quadratic(line, cone, half, (-span, span));
+            let (got, charge) = line_cone_quadratic(line, cone, half, (-span, span));
             let dir = line.dir.get();
             let at = |o: f64, a: f64, di: f64| {
                 Q::of(o)
@@ -2428,8 +2539,8 @@ mod cone_charge_fuzz {
             let cos2 = Q::of(half.cos().powi(2));
             let exact_c = w[2].mul(&w[2]).sub(&dot(&w, &w).mul(&cos2));
             let exact_b = dq[2].mul(&w[2]).sub(&dot(&w, &dq).mul(&cos2));
-            let charge_c = Q::of(geom_core::rounding_charge(got.far * got.near));
-            let charge_b = Q::of(geom_core::rounding_charge(got.far * got.speed));
+            let charge_c = Q::of(geom_core::rounding_charge(charge.far * charge.near));
+            let charge_b = Q::of(geom_core::rounding_charge(charge.far * charge.speed));
             let dc = exact_c.sub(&Q::of(got.coeffs[2])).abs();
             let db = exact_b.sub(&Q::of(got.coeffs[1])).abs();
             worst_c = worst_c.max(dc.ratio(&charge_c));

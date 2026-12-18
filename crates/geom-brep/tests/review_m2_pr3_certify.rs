@@ -906,7 +906,7 @@ fn fixed_reversed_interval_refused() {
 /// degenerate span is indistinguishable from a reversed one at the
 /// gate, and no M2 construction needs zero-length edges — seed states
 /// are edge-free `mvfs` products, coincident-endpoint chords already
-/// refused as poison, self-loop scaffolding carries the full period).
+/// refused as poison, a self-loop's circle carries the full period).
 #[test]
 fn fixed_zero_length_edge_refused() {
     let p = Point3::new(2.0, -1.0, 5.0);
@@ -944,13 +944,26 @@ fn fixed_zero_length_edge_refused() {
     );
 }
 
+/// The unit circle about `p + x̂`, normal `ẑ`, as a whole turn from `p`
+/// round to it.
+fn unit_circle_from<T: geom_core::Decide>(p: Point3<T>) -> EdgeCurveSpec<T> {
+    let circle = geom::Circle::new(
+        geom::Frame::of_motion(
+            &geom_core::RigidMotion::half_turn_z().with_origin(p + geom_core::Vec3::unit_x()),
+        ),
+        geom_core::Size::one(),
+    );
+    let turn = circle.period().length();
+    EdgeCurveSpec::arc_of_circle(Curve3::Circle(circle), T::zero(), turn).unwrap()
+}
+
 /// SURVIVES: full-period MAPPED edges are total and certify with their
-/// stored (0, tau) interval (the scaffolding convention), and a
+/// stored (0, tau) interval, and a
 /// vertices-disagreeing interval fails loudly at endpoint pinning.
 #[test]
 fn survives_full_period_mapped_and_endpoint_pinning() {
     let p = Point3::new(-2.0, 0.5, 7.0);
-    let spec = EdgeCurveSpec::self_loop_circle_at(p);
+    let spec = unit_circle_from(p);
     EdgeCurve::certify(
         spec,
         p,
@@ -963,7 +976,7 @@ fn survives_full_period_mapped_and_endpoint_pinning() {
     .unwrap();
     // Same spec, but the edge's vertices sit elsewhere: pinning fires.
     let q = Point3::new(-2.0, 0.5, 8.0);
-    let spec = EdgeCurveSpec::self_loop_circle_at(p);
+    let spec = unit_circle_from(p);
     assert!(matches!(
         EdgeCurve::certify(
             spec,
@@ -1188,8 +1201,7 @@ mod interval_lane {
 
     /// FIXED (was
     /// `finding_interval_scaffolding_self_loop_circle_uncertifiable`,
-    /// BLOCKER B1): the canonical SCAFFOLDING SELF-LOOP CIRCLE — the
-    /// spec the sugar attaches at every self-loop site — was
+    /// BLOCKER B1): a whole-turn circle closing at its start was
     /// uncertifiable at the interval scalar: `carrier(tau)` does not
     /// reproduce the anchor's singleton exactly, the difference
     /// enclosure straddles zero, and `norm`'s old `sqrt(dot(v, v))`
@@ -1200,16 +1212,16 @@ mod interval_lane {
     /// backend's dedicated integer power),
     /// whose enclosures are `[0, hi]` with decoration preserved, so
     /// the sqrt never clamps and the endpoint residual classifies
-    /// Zero through a clean enclosure. The scaffolding convention now
-    /// certifies at Interval.
+    /// Zero through a clean enclosure. A whole turn now certifies at
+    /// Interval.
     #[test]
-    fn fixed_interval_scaffolding_self_loop_circle_certifies() {
+    fn fixed_interval_whole_turn_circle_certifies() {
         let p = Point3::new(
             Interval::from_f64(7.0),
             Interval::from_f64(7.0),
             Interval::from_f64(7.0),
         );
-        let spec = EdgeCurveSpec::self_loop_circle_at(p);
+        let spec = unit_circle_from(p);
         let curve = EdgeCurve::certify(
             spec,
             p,
