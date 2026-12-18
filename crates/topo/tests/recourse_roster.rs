@@ -316,6 +316,20 @@ const CARRIERS: &[NameCarrier] = &[
     // The forwarders a `FORWARDS` line names, declared so their callers'
     // names are read (`roster_violations` holds each line to one).
     NameCarrier::Call("advance_as"),
+    // The link's readings of a cone of directions at both bounds of an
+    // arm, which hand their callers' names and straddle rows on to
+    // `geom_brep::settle_at_bounds` (`link::metric`).
+    NameCarrier::Call("settle_at_arm"),
+    NameCarrier::Call("settle_charged_at_arm"),
+    NameCarrier::Call("settle_at_sides"),
+    NameCarrier::Call("rise_sign"),
+    // Their straddle rows, each declared once (`link.rs`).
+    NameCarrier::Const("LINK_PLANE_STRADDLE"),
+    NameCarrier::Const("LINK_WEDGE_STRADDLE"),
+    NameCarrier::Const("LINK_AHEAD_STRADDLE"),
+    NameCarrier::Const("LINK_ARC_STRADDLE"),
+    NameCarrier::Const("LINK_SECOND_ORDER_STRADDLE"),
+    NameCarrier::Const("LINK_NAPPE_STRADDLE"),
     NameCarrier::Call("all_as"),
     NameCarrier::Call("apart_as"),
     NameCarrier::Call("arc_leaving_as"),
@@ -545,6 +559,13 @@ const CLOSED_TYPE: &str = "a closed type's `predicate()`, whose names the census
 const CARRIER_CALL: &str = "a declared carrier's call holding no literal name: the name comes from \
                             its enclosing function's caller or a binding, named here by the call's \
                             first argument";
+const DIR_READER: &str = "a cone of directions' reading (`Dir::side`, `Dir::against` in \
+                          `link/dir.rs`), handing its caller's pair of `link_` names on to the \
+                          declared `settle_at_sides`; its token is too common to declare \
+                          crate-wide, and its callers pass the declared consts";
+const ARC_ROW: &str = "`ArcReach::name()`, the parity arc's row by its variant (`LINK_ARC` or \
+                       `LINK_ARC_REACH`), handed with its straddle row to the declared \
+                       `settle_at_sides` as `clears_as` hands it to its own carrier";
 const NOT_A_NAME: &str = "another type's `decide*` method, whose first argument is not a name";
 const SAME_NAMED: &str = "census.rs's point filter `bounded`, which shares the declared \
                           `ConicRows::bounded` carrier's token and takes no name";
@@ -842,8 +863,23 @@ const INDIRECT: &[(&str, &str)] = &[
     ("link.rs: sign_over: name", FORWARDS),
     ("link.rs: touches: name", CLOSURE_FORWARDS),
     ("link.rs: why_as: name", FORWARDS),
-    ("link.rs: winds: p", CARRIER_CALL),
     ("link.rs: zero_refused: name", FORWARDS),
+    ("link.rs: rise_sign: names", FORWARDS),
+    ("link.rs: settle_at_arm: names", FORWARDS),
+    ("link.rs: settle_at_sides: names.0", FORWARDS),
+    ("link.rs: settle_charged_at_arm: names.0", FORWARDS),
+    ("link/picture.rs: clears: p", CARRIER_CALL),
+    (
+        "link/picture.rs: clears: (name, LINK_ARC_STRADDLE)",
+        ARC_ROW,
+    ),
+    ("link.rs: settle_at_sides: names.1", FORWARDS),
+    ("link/dir.rs: side: names", DIR_READER),
+    ("link/dir.rs: against: names", DIR_READER),
+    (
+        "link/rest/apex.rs: rise_sign: (name, super::super::LINK_NAPPE_STRADDLE)",
+        FORWARDS,
+    ),
     ("offset_axial.rs: azimuth_turn_as: name", FORWARDS),
     ("offset_axial.rs: classify: names", CLOSURE_FORWARDS),
     ("offset_axial.rs: reauthor: name", CLOSURE_FORWARDS),
@@ -1107,7 +1143,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ("solid_contain.rs: ray_crossings: ray", NOT_FIRST),
     ("torus_region.rs: aimed: apex.place - end.place", NOT_FIRST),
     ("injective.rs: enclosure_sign_as: row", FORWARDS),
-    ("link.rs: reads_given_departed: p", CARRIER_CALL),
     ("one_record.rs: read_as: name", FORWARDS),
     ("order_two.rs: depth_within: site", FORWARDS),
     ("region.rs: spread: (radius * s).abs()", LOCAL_DECIDE),

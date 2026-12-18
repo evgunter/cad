@@ -56,6 +56,12 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("EXTERNAL"),
     NameCarrier::Const("INTERNAL"),
     NameCarrier::Const("TANGENCY"),
+    // A section node's ray sense (`pair_section.rs`) and the crossing
+    // reader's two partner decisions (`ssi/crossing.rs`), each a `const`
+    // its `decide` call names.
+    NameCarrier::Const("NODE_RAY_SENSE"),
+    NameCarrier::Const("ON_PARTNER"),
+    NameCarrier::Const("OFF_PARTNER"),
     // The closed decision types' name tables (`fn name/floor/straddle/
     // row/predicate`), read as the census reads them. A type whose
     // `fn name` spells a label (`PcurveKind`, `SsiLimb`, `FloorKind`) is
@@ -139,6 +145,12 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("past_the_box_as"),
     NameCarrier::Call("past_the_box"),
     NameCarrier::Call("agreed"),
+    NameCarrier::Call("settle_at_bounds"),
+    NameCarrier::Call("settle_at_sides"),
+    // The frame a wall surface is minted on (`curve_face::carrier_distance`),
+    // handed to `RigidMotion::from_axis_and_reference` and
+    // `from_aim_and_reference` by its const.
+    NameCarrier::Const("WALL_FRAME"),
     NameCarrier::Call("stops"),
     NameCarrier::Call("probe_pick"),
     NameCarrier::Call("span_incidence_as"),
