@@ -245,7 +245,7 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
             body,
             &self.cols[li],
             hes,
-            rq,
+            (rq, crate::swept::Far::Placed),
             &self.frame,
             self.theta,
             ArcSweep::Cw,

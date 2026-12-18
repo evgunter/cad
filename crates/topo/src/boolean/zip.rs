@@ -2,8 +2,8 @@
 //! `kfmrh(a_face, b_face)` — the cross-shell fusion (or same-shell
 //! genus form once a previous polygon already fused the shells) that
 //! ch. 12's `loopglue` was promised as a second consumer for — then
-//! the loopglue zip itself: per coincident vertex pair one scaffolding
-//! `mekr`/`mef` + `kev`, per doubled seam edge a `kef`; the section
+//! the loopglue zip itself: per coincident vertex pair one fusion
+//! ([`crate::fuse::fuse`]), per doubled seam edge a `kef`; the section
 //! faces die and the seam becomes ordinary edges of the result.
 //!
 //! **Correspondence is record data** (F9): the ring half-edge matched
@@ -23,13 +23,11 @@
 //! any surgery
 //! ([`BooleanError::SeamOrientation`]) rather than zipped.
 //!
-//! Scaffolding carriers use the canonical full-period self-loop spec
-//! ([`EdgeCurveSpec::self_loop_circle_at`](geom_brep::EdgeCurveSpec::self_loop_circle_at)),
-//! whose endpoint-pin certification *requires* the zipped vertex
-//! pairs to be bitwise coincident — the pipeline's coincidences are (crossing points are
-//! computed once and inserted into both bodies; ring vertices copy the
-//! pierce point bitwise); anything less refuses loudly at
-//! certification, never zips approximately.
+//! Each pair's two vertices are decided coincident by their margin,
+//! the one moved onto the other's stored point, and every edge the move
+//! touches certified again there ([`crate::fuse::fuse`]); the joint
+//! between them then has no carrier and its kill moves nothing. A pair
+//! decided apart refuses, and one in the band escalates.
 //!
 //! **A pinch is one vertex per cone** ([`split_cones`]): before any
 //! zip, each operand vertex whose section corners lead into several
@@ -73,7 +71,7 @@ pub(super) use crate::fuse::Joint;
 pub(super) fn fuse_by_joint<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     joint: Joint,
-    at: (geom_core::Point3<T>, VertexKey),
+    keep: VertexKey,
     desync: fn(&'static str) -> BooleanError,
     tol: Tol,
 ) -> Result<(VertexKey, VertexKey), BooleanError> {
@@ -85,7 +83,7 @@ pub(super) fn fuse_by_joint<T: Decide + crate::props::AtRestPolicy>(
             }
         })
     };
-    crate::fuse::fuse(body, joint, at, lost, tol).map(|f| (f.dead, f.kept))
+    crate::fuse::fuse(body, joint, keep, lost, tol).map(|f| (f.dead, f.kept))
 }
 
 /// What one seam zip did to the arena — the F9-style record the op
@@ -200,22 +198,29 @@ pub(super) fn point_classes<T: geom_core::Real>(
 /// class's live vertices sit on several of its keys, they move onto
 /// the smallest live key holding the first-written side's point
 /// (`ops::PointOwners`, [`super::glue::FIRST_WRITTEN`]), or the smallest live
-/// key where the class holds none of that side's ([`Body::share_point`]);
-/// elsewhere nothing moves. Either way the class keeps one of its keys'
-/// points, and those may differ inside the band, so the choice is which
-/// point the glued vertices keep. The classes come from the seams, after
+/// key where the class holds none of that side's; elsewhere nothing
+/// moves. Either way the class keeps one of its keys' points, and those
+/// may differ inside the band, so the choice is which point the glued
+/// vertices keep. Each rebind is the move
+/// ([`Body::join_vertices_onto`]): every moved vertex's distance to the
+/// kept point decided in the band, and every edge ending at it certified
+/// again there, before anything of that class is written. The classes
+/// are joined one at a time, in order, and a refusal stops at its class
+/// with the classes before it joined. The classes come from the seams, after
 /// the zips ([`point_classes`]), and from the result's vertex-vertex
 /// records, at the output stage (`ops::record_classes`). The census's
 /// same-point rung and the join then read the point from its keys.
 ///
 /// # Errors
 ///
-/// [`BooleanError::ZipCorrespondence`] where a vertex no longer
-/// resolves, which the index built just before rules out.
-pub(super) fn share_points<T: geom_core::Real>(
+/// The move's refusal ([`BooleanError::Euler`]): a vertex decided apart
+/// from the kept point or in the band of it, or an edge ending at it
+/// that does not certify there.
+pub(super) fn share_points<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     classes: &[PointClass],
     owners: &super::ops::PointOwners,
+    tol: Tol,
 ) -> Result<(), BooleanError> {
     // The classes are disjoint (each caller builds them as a
     // partition), so one index serves them all.
@@ -249,11 +254,10 @@ pub(super) fn share_points<T: geom_core::Real>(
             let margins = class.margins.iter().map(|m| format!("{m:e}")).collect();
             SHARED.with(|s| s.borrow_mut().push((at, margins)));
         }
-        // Unreachable: `on_key` holds live vertices and live keys only.
-        body.share_point(&vertices, onto)
-            .ok_or(BooleanError::ZipCorrespondence {
-                what: "a pinch vertex no longer resolves",
-            })?;
+        let Some(&onto) = on_key[&onto].first() else {
+            unreachable!("`on_key` holds only keys some vertex sits on");
+        };
+        body.join_vertices_onto(&vertices, onto, tol)?;
     }
     Ok(())
 }
@@ -912,11 +916,7 @@ fn glue<T: Decide + crate::props::AtRestPolicy>(
         let joint = Joint::between(body, he1, he2)
             .ok_or_else(|| corr("a seam joint's half-edge has no face"))?;
         let keep = he(body, super::glue::written_first((lead, he1), he2).0).start;
-        let p = body
-            .get_vertex(keep)
-            .and_then(|vd| body.get_point(vd.point).copied())
-            .ok_or_else(|| corr("seam vertex has no point"))?;
-        let merge = fuse_by_joint(body, joint, (p, keep), corr, tol)?;
+        let merge = fuse_by_joint(body, joint, keep, corr, tol)?;
         report.vertex_merges.push(merge)?;
         // The pairs this joint can have closed: `o`'s, then those of the
         // two half-edges it handed new successors.
@@ -1287,6 +1287,76 @@ mod tests {
     use super::{Fusions, peel};
     use crate::entity::VertexKey;
     use slotmap::SlotMap;
+
+    /// **A class's rebind is the move, which certifies again every edge
+    /// ending at a moved vertex**: `b` and `c` lie 0.6 ε apart, each on
+    /// a strut ending 0.6 ε beyond it away from the other, so moving
+    /// either onto the other leaves its strut 1.2 ε short of its end.
+    /// Whichever key the class keeps, [`super::share_points`] refuses the
+    /// strut and writes nothing; a bare rebind of the key would pass.
+    #[test]
+    fn a_zip_class_refuses_an_edge_its_moved_vertex_would_leave() {
+        use geom_brep::EdgeCurveSpec;
+        use geom_core::{Point3, Tol, Vec3};
+
+        use crate::body::Body;
+        use crate::euler::{EulerOpError, MevSite};
+
+        let tol = Tol::witness();
+        let eps = geom_core::Band::linear(tol).unwrap().zero();
+        let mut body = Body::<f64>::new();
+        let origin = Point3::new(0.0, 0.0, 0.0);
+        let seed = body.mvfs(origin, geom_brep::FaceSense::ALONG).unwrap();
+        let b = Point3::new(1.0, 0.0, 0.0);
+        let c = b + Vec3::new(0.6 * eps, 0.0, 0.0);
+        let to_b = body
+            .mev(
+                MevSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                b,
+                EdgeCurveSpec::line_between(origin, b - Vec3::new(0.6 * eps, 0.0, 0.0)),
+                tol,
+            )
+            .unwrap();
+        let to_c = body
+            .mev(
+                MevSite::Fan {
+                    he1: to_b.he_plus,
+                    he2: to_b.he_plus,
+                },
+                c,
+                EdgeCurveSpec::line_between(origin, c + Vec3::new(0.6 * eps, 0.0, 0.0)),
+                tol,
+            )
+            .unwrap();
+        let point = |v: VertexKey| body.get_vertex(v).unwrap().point;
+        let class = super::PointClass {
+            keys: [point(to_b.vertex), point(to_c.vertex)].into(),
+            #[cfg(feature = "sweep-testing")]
+            margins: Vec::new(),
+        };
+        let owners = super::super::ops::PointOwners::of([
+            &super::super::ops::KeyView::Absent,
+            &super::super::ops::KeyView::Absent,
+        ]);
+        let before = crate::fixtures::deep_snapshot(&body);
+        let got = super::share_points(&mut body, &[class], &owners, tol);
+        assert!(
+            matches!(
+                got,
+                Err(super::BooleanError::Euler(
+                    EulerOpError::RebasedCarrier { .. }
+                ))
+            ),
+            "the moved vertex's strut is certified again: {got:?}"
+        );
+        assert_eq!(
+            crate::fixtures::deep_snapshot(&body),
+            before,
+            "the refused class wrote nothing"
+        );
+    }
 
     /// **A vertex's cones peel one group at a time, read before any is
     /// written** ([`peel`]), runs as pair indices round the vertex, each
