@@ -43,18 +43,27 @@ well conditioned where the arm decides, measured by a far-origin row
 (a wall stored `far` along its axis from the line, ε 1e-12, read
 against an exact oracle), and `Centred`'s charge is gone.
 
-## 2026-12-11: the shift's charge is gone (`oneround/line-foot`)
+## The shift's charge is gone (`oneround/line-foot`, PR 9015)
 
-Every line × wall, sphere, cone and torus quadratic is now read from the
-line's datum, its closest approach to the axis, centre or apex (clamped
-to the run the caller reads), taken at one point of its value
-(`geom_core::Real::chosen_point`): `w⊥ = wall.offset(p)` at that point,
-coefficients formed from it and the direction. `Centred::charged`,
-`disc_bound` and the root slack are deleted, not moved. What is left of
-this row is its first half: `wall.offset` and `geom::Line::distance`
-still form `p − origin` about the wall's stored origin, so a wall whose
-origin stands far along its axis rounds the offset at that origin's ulp.
-For an origin inside the session box (1 km) that rounding is the
-coordinates' floor, which the run's admission rule covers; for one past
-the box it is a stored form owed a re-mint (the origin moved along its
-axis to the face's stretch), not a charge.
+The line × wall and line × sphere quadratics charge nothing now: both
+are read about the line's closest approach to the axis or the centre,
+clamped to the run, off the moved offset `w₀ + d·shift` with
+`w₀ = q − origin` (`line_quadric::Moved`, its two readings met at the
+box scalars), and their roots are read on the discriminant's definitely
+positive arm as exact. `Centred::charged`, `disc_bound` and the root
+slack are deleted for the wall and the sphere; the cone keeps its charge
+(`line_quadric::ConeCharge`; its re-posing is
+`work/oneround/a-line-against-a-cone-forms-its-quadratic-from-the-apex.md`).
+The edge door reads the wall and the sphere about the closest approach
+too, where it read the line's start.
+
+What is left of this row is its first half: `wall.offset` and
+`geom::Line::distance` still form `p − origin` about the wall's stored
+origin, so a wall whose origin stands far along its axis rounds the
+offset at that origin's ulp. For an origin inside the session box (1 km)
+that rounding is the coordinates' floor, which the run's admission rule
+covers; for one past the box it is a stored form owed a re-mint (the
+origin moved along its axis to the face's stretch), not a charge.
+`oneround/apex-gap` is moving `geom_brep::intersect`'s hand-spelled
+plane offsets onto `geom::plane_offset`, the reading two designers agreed
+on for this shape.

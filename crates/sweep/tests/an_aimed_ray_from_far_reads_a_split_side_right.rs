@@ -340,7 +340,9 @@ fn the_side_readers_reach_bounds_a_section_arc_not_its_ellipse() {
 /// data, from 60-digit arithmetic). Read from the ray's datum, its
 /// closest approach to the axis, each wall crossing is a point within
 /// the band's zero of its true root; read from where the ray starts, the
-/// residual loses `u·10⁶` against the radius's square.
+/// residual loses `u·10⁶` against the radius's square. Read either way
+/// the roots are off the true ones by their rounding, so the fixture
+/// reads a root the rounding moves.
 #[test]
 fn a_far_rays_wall_crossings_lie_within_the_band_of_their_true_roots() {
     let tol = Tol::witness();
@@ -361,13 +363,16 @@ fn a_far_rays_wall_crossings_lie_within_the_band_of_their_true_roots() {
     .expect("the ray reads its crossings");
     let walls: Vec<_> = crossings.iter().filter(|c| c.2 != 0).collect();
     assert_eq!(walls.len(), 2, "two wall crossings: {crossings:?}");
+    let mut off_any = false;
     for (&(from, to, _, _), truth) in walls.iter().zip(exact) {
         let (lo, hi) = (from - big, to - big);
+        off_any |= (lo + hi) * 0.5 != truth;
         assert!(
             (lo - truth).abs() <= band.zero() && (hi - truth).abs() <= band.zero(),
             "the crossing [{lo}, {hi}] (less 10³) lies within the band of {truth}"
         );
     }
+    assert!(off_any, "the roots read from 10³ m are off the true ones");
 }
 
 /// **A seam split at a grazing tilt refuses its vertex as the kernel's

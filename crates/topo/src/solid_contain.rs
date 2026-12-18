@@ -3001,7 +3001,16 @@ impl<T: Copy> RayHit<T> {
             return Ok(());
         }
         // Signed: the gap less both slacks is negative where the two lie
-        // within each other's rounding, which is no gap at all.
+        // within each other's rounding, which is no gap at all. A wall's
+        // or a sphere's root carries no slack, though a shallow one is
+        // placed along the ray only to its residual's rounding over the
+        // sine of incidence. What keeps two faces' crossings ordered past
+        // that: a crossing the shallow root could be mis-ordered against
+        // lies within the rounding of the wall's carrier, so the ray
+        // reaches it across the wall's own boundary in band of an edge,
+        // which the edge reading owns (`edge_meets`, `curved_edges`).
+        // That is argued, not proved here; rim, edge and seam families
+        // move no verdict on it.
         let along = decide(
             order,
             Margin::of((self.at - other.at).abs() - self.slack - other.slack),

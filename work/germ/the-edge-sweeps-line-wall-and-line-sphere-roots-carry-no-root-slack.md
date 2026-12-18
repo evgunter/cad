@@ -51,14 +51,15 @@ NoLane`, re-posed twin `CrossingInsertion … carrier_matches_mapped_source`
 at `[0, 1.06e-12]`), since its operands have no cone face. The wall and
 sphere arms are unchanged and still owe what this row says.
 
-## Closed (`oneround/line-foot`, 2026-12-11)
+## Closed (`oneround/line-foot`, PR 9015)
 
 The wall and sphere roots carry no slack on either door now: both read
-their quadratic from the line's datum and their roots on the
-discriminant's definite arm, as exact (`[simple.conditioned]`, Ev on
-PR 8299). The edge door reads them from the datum too; the `Interval`
-widening this row measured came from an enclosure-valued shift, and the
-datum is taken at one point of its value
-(`geom_core::Real::chosen_point`), so no shift width enters a root. The
-cone keeps its meter, for its own reason (`line_quadric::ConeCharge`:
-the apex's distance), not the asymmetry this row describes.
+their quadratic about the line's closest approach (`Moved::nearest`, as
+the rays did) and their roots on the discriminant's definitely positive
+arm, as exact (`[simple.conditioned]`, Ev on PR 8299). The edge door
+reads them about the closest approach too, where it read the line's
+start; at `Interval` the root `s + shift` carries the shift's width, the
+cost this row measured, and `verbs_germarms2_interval`'s skew pair at
+ε 1e-12 is the witness PR 9015 re-ran. The cone keeps its meter, for its
+own reason (`line_quadric::ConeCharge`: the apex's distance), not the
+asymmetry this row describes.

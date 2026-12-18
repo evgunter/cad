@@ -2,11 +2,10 @@
 id: the-curve-pair-line-line-crossing-is-read-from-the-carriers-origins-uncharged
 kind: issue
 title: curve_pair's line_line places a crossing by the closed form from the two carriers' origins, with no rounding charge: its f64 error is about |o2 − o1|·u / sin φ
-status: closed
+status: open
 opened: 2026-10-18
 priority: P3
 cost: E
-closed: 2026-12-11
 ---
 
 
@@ -83,10 +82,19 @@ So this is a refusal cost, not a silent error: priority P3, from P2.
   crossing's own: the curves are within the band of each other over
   about `z/s`.
 
-## Closed (`oneround/line-foot`, 2026-12-11)
+## 2026-12-18: the carrier-origin half done (`oneround/line-foot`, PR 9015)
 
-`line_line`'s crossing is read from the two spans' starts, never from
-the carriers' origins: `along = (b₀ − a₀) × û₂ · n / s²`, the point
-`a₀ + û₁·along`. The spans' ends are the datums the router's
-projections read too (`on_one_line` from `a₀`, with no charge for how
-the ends were evaluated).
+`line_line`'s crossing is placed from `a`'s span start, its offset to
+`b`'s span start formed as the stored origins' difference first and then
+the two parameter terms, `w = (o₂ − o₁) + (d₂·t_b0 − d₁·t_a0)`,
+`along = (w × û₂)·n / s²`, the point `o₁ + (d₁·t_a0 + û₁·along)`: its
+rounding is the carriers' separation and the spans', never the
+coordinates'.
+
+Not done, and what this row now asks:
+- the crossing placed from the span ends NEAREST it (the census's
+  `ee_lines_closest` shape), not from the spans' starts;
+- the router's offset `off = unit2.distance(mid)` and `one_line`'s
+  readings still read the carriers' stored origins;
+- a row that counts the `curve_carrier_gap` escalations of the scan
+  above away.
