@@ -72,7 +72,7 @@ fn projection_onto_a_circle_matches_the_closed_form() {
         let n = (dx * dx + dy * dy).sqrt();
         let (ux, uy) = (dx / n, dy / n);
         let p = Point3::new(c.x + ux * off, c.y + uy * off, c.z);
-        let proj = curve.project(p).unwrap();
+        let proj = curve.project(p).best.unwrap();
         // Closed form: distance = |off − R|, foot = c + û·R.
         assert!(
             (proj.distance - (off - RADIUS).abs()).abs() < 1e-9,
@@ -82,7 +82,7 @@ fn projection_onto_a_circle_matches_the_closed_form() {
         );
         let foot_expect = Point3::new(c.x + ux * RADIUS, c.y + uy * RADIUS, c.z);
         assert!(proj.foot.distance(foot_expect) < 1e-8);
-        // An interior foot converged on the cosine condition.
+        // The best iterate of an interior foot is stationary.
         let (_, d1, _) = curve.ders(proj.t);
         let orthogonality = d1.dot(proj.foot - p).abs();
         assert!(
@@ -99,7 +99,7 @@ fn projection_onto_a_line_is_exact_and_2d_rides_the_same_machinery() {
     let knots = KnotVector::clamped(vec![0.0, 0.0, 4.0, 4.0], 1).unwrap();
     let control = vec![Point2::new(0.0, 1.0), Point2::new(4.0, 1.0)];
     let curve = NurbsCurve2::new(knots, control, vec![1.0, 1.0]).unwrap();
-    let proj = curve.project(Point2::new(1.5, 3.0)).unwrap();
+    let proj = curve.project(Point2::new(1.5, 3.0)).best.unwrap();
     assert!((proj.distance - 2.0).abs() < 1e-12);
     assert!((proj.foot.x - 1.5).abs() < 1e-12 && (proj.foot.y - 1.0).abs() < 1e-12);
 }
@@ -108,11 +108,11 @@ fn projection_onto_a_line_is_exact_and_2d_rides_the_same_machinery() {
 fn projection_is_deterministic_bit_for_bit() {
     let curve = nurbs_circle();
     let p = Point3::new(1.7, 2.9, 1.25);
-    let a = curve.project(p).unwrap();
-    let b = curve.project(p).unwrap();
+    let (ra, rb) = (curve.project(p), curve.project(p));
+    let (a, b) = (ra.best.unwrap(), rb.best.unwrap());
     assert_eq!(a.t.to_bits(), b.t.to_bits());
     assert_eq!(a.distance.to_bits(), b.distance.to_bits());
-    assert_eq!(a.iterations, b.iterations);
+    assert_eq!((ra.stop, ra.iterations), (rb.stop, rb.iterations));
 }
 
 /// THE planted wrong-branch fixture (spec §b, required): a
@@ -129,13 +129,13 @@ fn planted_wrong_branch_fixture_fails_the_band_through_the_carried_distance() {
     let c = center();
     // P just outside the circle near θ = 0 (t ≈ 0): true distance 0.5.
     let p = Point3::new(c.x + RADIUS + 0.5, c.y, c.z);
-    let honest = curve.project(p).unwrap();
+    let honest = curve.project(p).best.unwrap();
     assert!((honest.distance - 0.5).abs() < 1e-9);
 
     // Mis-seed at the antipode (t = 0.5, θ = π): Newton stays on the
     // far branch — a stationary point, so it CONVERGES, with a tiny
     // orthogonality residual and a distance of 2R + 0.5.
-    let wrong = curve.project_from_seed(p, 0.5).unwrap();
+    let wrong = curve.project_from_seed(p, 0.5).best.unwrap();
     assert!(
         (wrong.distance - (2.0 * RADIUS + 0.5)).abs() < 1e-9,
         "wrong-branch distance {}",
@@ -154,15 +154,8 @@ fn planted_wrong_branch_fixture_fails_the_band_through_the_carried_distance() {
 fn poisoned_input_is_a_typed_refusal_never_a_foot_point() {
     let curve = nurbs_circle();
     let p = Point3::new(f64::NAN, 0.0, 0.0);
-    match curve.project(p) {
-        Err(e) => {
-            assert!(
-                e.best_distance.is_nan() && curve.stopped_at(p, &e).is_none(),
-                "poison holds no best iterate: {e:?}"
-            );
-        }
-        Ok(pr) => panic!("NaN point projected to t = {}", pr.t),
-    }
+    let run = curve.project(p);
+    assert!(run.best.is_none(), "poison holds no best iterate: {run:?}");
 }
 
 /// **The form is the home's, by name.** `geom::bracket_mid` is
@@ -187,9 +180,8 @@ fn bracket_mid_is_nan_at_an_infinite_point_where_mid_param_is_not() {
 /// at the origin overflows to `+∞`, and the Newton loop reads that
 /// residual through `crate::projection_policy::mid`, which reads its
 /// bracket through [`geom::bracket_mid`] — `x + ½(x − x)`, which is NaN
-/// at `±∞`. NaN loses every acceptance comparison, so the
-/// iteration falls out to the typed refusal instead of reporting a
-/// converged foot at infinite distance.
+/// at `±∞`. A NaN distance is never held, so the run hands back no
+/// iterate instead of a foot at infinite distance.
 ///
 /// That is the intended posture (an overflowed residual is not an
 /// honest answer) and it is a **behaviour change** against the
@@ -226,15 +218,11 @@ fn an_overflowing_residual_refuses_rather_than_reporting_an_infinite_foot() {
     let d = curve.eval(0.0) - p;
     assert!(d.dot(d).is_infinite(), "the fixture must overflow");
 
-    match curve.project(p) {
-        Err(e) => {
-            assert!(
-                e.best_distance.is_nan() && curve.stopped_at(p, &e).is_none(),
-                "an overflowed residual holds no best iterate: {e:?}"
-            );
-        }
-        Ok(pr) => panic!("an overflowed residual was reported as a foot point: {pr:?}"),
-    }
+    let run = curve.project(p);
+    assert!(
+        run.best.is_none(),
+        "an overflowed residual holds no best iterate: {run:?}"
+    );
 }
 
 /// The foot is a function of the query point only through the selected
@@ -242,7 +230,7 @@ fn an_overflowing_residual_refuses_rather_than_reporting_an_infinite_foot() {
 /// the query point's `x` a parameter, the foot and its distance carry
 /// that parameter as an unknown and so re-value to no claim at all,
 /// never to the foot of the stale parameter. The interior query takes
-/// the cosine exit and the one past the end the stagnation exit.
+/// an interior run and the one past the end a clamped one.
 ///
 /// The carrier is built inside the session: `revalue` answers `None`
 /// for a node the session never interned, so a carrier built outside it
@@ -271,7 +259,7 @@ fn a_selected_parameter_enters_the_foot_as_an_unknown() {
                 S::from_f64(c.y + by),
                 S::from_f64(c.z),
             );
-            let proj = arc.project(p).unwrap();
+            let proj = arc.project(p).best.unwrap();
             let at = |_: ParamSymbol| Some(0.25);
             (
                 revalue(arc.eval(S::from_f64(0.5)).x.node(), &at),

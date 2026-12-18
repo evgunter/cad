@@ -3408,10 +3408,7 @@ where
             i,
             PXN_FIT_SAMPLES,
         ));
-        let proj = placed_foot(wall, p).map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
-            sample: i,
-            last_distance: e.best_distance,
-        })?;
+        let proj = placed_foot(wall, p).map_err(|_| no_foot(i))?;
         let foot = Point2::new(proj.u, proj.v);
         uv.push(foot);
         params.push(frac);
@@ -3422,19 +3419,29 @@ where
     image.on_domain(t0, t1).map_err(domain_refusal)
 }
 
-/// **Where the mint places a point's foot on a wall**: the projection's
-/// foot, or the best iterate of one that stopped short. A placed foot
-/// is structure: the image fitted through it is read by the certificate,
-/// whose limb 1 reads a stopped foot at its band (`ssi::certify`).
+/// **Where the mint places a point's foot on a wall**: the projection
+/// run's best iterate, whatever stopped the run. A placed foot is
+/// structure: the image fitted through it is read by the certificate,
+/// whose limb 1 reads each sample's foot at its band (`ssi::certify`),
+/// and whose limb 2 encloses the image against ε.
 fn placed_foot<T: geom_core::CertifiedBounds>(
     wall: &NurbsSurface<T>,
     p: Point3<T>,
-) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive> {
-    wall.project(p)
-        .or_else(|short| wall.stopped_at(p, &short).ok_or(short))
+) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>> {
+    let run = wall.project(p);
+    run.best.ok_or(run)
 }
 
-/// **The certified foot of ONE point** on a NURBS wall, in the wall's
+/// A placed foot's refusal as the mint reports it: the run held no
+/// iterate.
+const fn no_foot(sample: u32) -> PlaneNurbsRefusal {
+    PlaneNurbsRefusal::FootPointInconclusive {
+        sample,
+        last_distance: f64::NAN,
+    }
+}
+
+/// **The placed foot of ONE point** on a NURBS wall, in the wall's
 /// own chart coordinates — [`chart_image`]'s single-sample sibling,
 /// with the same producer (`NurbsSurface::project`, D9-fixed) and the
 /// same `f64` structure lane.
@@ -3452,8 +3459,8 @@ fn placed_foot<T: geom_core::CertifiedBounds>(
 /// # Errors
 ///
 /// [`PlaneNurbsRefusal::FootPointInconclusive`] when the projection
-/// holds no iterate (never a best-effort foot); one that stopped short
-/// places the foot at its best iterate ([`placed_foot`]).
+/// holds no iterate; otherwise the foot is placed at the run's best
+/// iterate ([`placed_foot`]), which the caller's certification reads.
 // bounds: edge-lane — M7-8, the declare-and-check edge lane; necessity in geom-core real.rs
 pub(crate) fn chart_foot<T>(
     point: Point3<T>,
@@ -3462,10 +3469,7 @@ pub(crate) fn chart_foot<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let proj = placed_foot(wall, point).map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
-        sample: 0,
-        last_distance: e.best_distance,
-    })?;
+    let proj = placed_foot(wall, point).map_err(|_| no_foot(0))?;
     Ok(Point2::new(proj.u, proj.v))
 }
 
@@ -3581,10 +3585,7 @@ where
         let p = (schedule.eval)(schedule.station(at));
         placed_foot(wall, p)
             .map(|p| Point2::new(p.u, p.v))
-            .map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
-                sample: first_rung_sample(at),
-                last_distance: e.best_distance,
-            })
+            .map_err(|_| no_foot(first_rung_sample(at)))
     };
     let climb = || -> Option<NurbsCurve2<f64>> {
         let breaks = crossings(&foot, &first, &knot_lines(wall, GENERAL_IMAGE_DEGREE)).ok()?;

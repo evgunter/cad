@@ -190,9 +190,10 @@ fn carrier_foot_sup<T: geom_core::CertifiedBounds + geom_core::SpanLocate>(
     (0..=256)
         .map(|i| {
             let t = t0 + (t1 - t0) * f64::from(i) / 256.0;
-            let foot = wall
-                .project(carrier.eval(T::from_f64(t)))
-                .unwrap_or_else(|e| panic!("the carrier's foot at {t}: {e:?}"));
+            let run = wall.project(carrier.eval(T::from_f64(t)));
+            let foot = run
+                .best
+                .unwrap_or_else(|| panic!("the carrier's foot at {t}: {run:?}"));
             foot.distance.hi()
         })
         .fold(0.0, f64::max)

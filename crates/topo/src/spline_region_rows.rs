@@ -359,7 +359,7 @@ fn a_hairpin_carriers_upper_foot_is_out_of_a_lower_half_face() {
     let (body, face) = sheet(&chart, &rect((0.1, 0.9), (1.0 / 14.0, 2.0 / 7.0)));
     let b = band();
     let p = Point3::new(1.0 / 7.0, 3.0 / 7.0, 3.0 * h / 7.0);
-    let foot = chart.project(p).unwrap();
+    let foot = chart.project(p).best.unwrap();
     assert!(
         foot.v > 0.5,
         "the projection's foot is the upper half's: {foot:?}"

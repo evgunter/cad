@@ -74,25 +74,19 @@ impl TubeCell<2> for UvRect {
 ///
 /// # Errors
 ///
-/// [`SsiError::FootPointInconclusive`] when the projection stops short
-/// with its best iterate not shown within the band of `seed`.
+/// [`SsiError::FootPointInconclusive`] when the run's best iterate
+/// does not read as a foot at `band`.
 pub(crate) fn foot(
     s: &NurbsSurface<f64>,
     seed: Point3<f64>,
     band: Band,
 ) -> Result<(f64, f64), SsiError> {
-    crate::stopped_foot::read_stopped(
-        s.project(seed),
-        |short| s.stopped_at(seed, short),
-        |foot| foot.distance,
-        band,
-        "ssi_seed_foot",
-    )
-    .map(|f| (f.u, f.v))
-    .map_err(|e| SsiError::FootPointInconclusive {
-        t: f64::NAN,
-        last_distance: e.best_distance,
-    })
+    crate::stopped_foot::foot(s.project(seed), band, "ssi_seed_foot")
+        .map(|f| (f.iterate().u, f.iterate().v))
+        .map_err(|run| SsiError::FootPointInconclusive {
+            t: f64::NAN,
+            last_distance: crate::stopped_foot::best_distance(&run),
+        })
 }
 
 /// The boundary pass held in `cell`, run by `pass` if no reading has

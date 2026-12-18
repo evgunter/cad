@@ -727,29 +727,34 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         // makes a disagreement visible rather than hidden by a global
         // seeding sweep landing somewhere else. The seed is a
         // parameter — `f64` structure on both sides of the M6-2 lift.
-        // A run that stopped short is read at its best iterate, whose
-        // distance can show the sample on the surface and nothing else
-        // (`crate::stopped_foot`): undecided otherwise, never a miss.
+        // The run is read through the one door (`crate::stopped_foot`):
+        // a foot's distance is the sample's, decided either way; a best
+        // iterate that is no foot can show the sample on the surface and
+        // nothing else, so it is undecided otherwise, never a miss.
         let p = pcurve.eval(th);
-        let (proj, short) = match surface.project_from_seed(c, p.x.lo(), p.y.lo()) {
-            Ok(foot) => (foot, None),
-            Err(short) => match surface.stopped_at(c, &short) {
-                Some(foot) => (foot, Some(short)),
+        let (proj, short) = match crate::stopped_foot::foot(
+            surface.project_from_seed(c, p.x.lo(), p.y.lo()),
+            band,
+            "ssi_on_locus_foot",
+        ) {
+            Ok(foot) => (foot.into_iterate(), false),
+            Err(run) => match run.best {
+                Some(best) => (best, true),
                 None => {
                     return Err(SsiError::FootPointInconclusive {
                         t,
-                        last_distance: short.best_distance,
+                        last_distance: f64::NAN,
                     });
                 }
             },
         };
         let decided = decide_reported("ssi_on_locus_foot", Margin::of(proj.distance), band);
-        // A stopped foot bounds the sample's distance from the surface
-        // between zero and its own: past the zero that straddles the
-        // band, so it shows no miss and ends as its undecided sibling
-        // does, a located refusal.
+        // A best iterate that is no foot bounds the sample's distance
+        // from the surface between zero and its own: past the zero that
+        // straddles the band, so it shows no miss and ends as its
+        // undecided sibling does, a located refusal.
         let decided = match (short, decided) {
-            (Some(_), Ok(upper)) if upper.sign != Sign::Zero => {
+            (true, Ok(upper)) if upper.sign != Sign::Zero => {
                 match decide_reported("ssi_on_locus_foot", Margin::of(T::zero()), band) {
                     Ok(lower) => Err(geom_core::k_stats::straddle(
                         "ssi_on_locus_stopped_foot",
@@ -801,12 +806,10 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         };
         let p = pcurve.eval(th);
         let c = carrier.eval(th);
-        // A run that stopped short is read at its best iterate, which
-        // can show the foot on the surface and nothing else.
-        let foot = surface
-            .project_from_seed(c, p.x.lo(), p.y.lo())
-            .or_else(|short| surface.stopped_at(c, &short).ok_or(short));
-        foot.is_ok_and(|proj| {
+        // The run's best iterate, whatever stopped it: its distance can
+        // show the carrier on the surface and nothing else.
+        let foot = surface.project_from_seed(c, p.x.lo(), p.y.lo()).best;
+        foot.is_some_and(|proj| {
             matches!(
                 geom_core::k_stats::check_unlogged(
                     "ssi_image_miss_tell",

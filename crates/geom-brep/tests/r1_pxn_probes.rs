@@ -70,14 +70,18 @@ fn dense_true_sup(c: &NurbsCurve3<f64>, wall: &NurbsSurface<f64>) -> (f64, usize
         let t = f64::from(i) / 4096.0;
         let p = c.eval(t);
         let plane_res = p.y.abs();
-        let wall_res = match wall.project(p) {
-            Ok(pr) => {
+        let run = wall.project(p);
+        let wall_res = match run.best {
+            Some(pr) => {
+                if run.stop == geom::ProjectionStop::Budget {
+                    unconverged += 1;
+                }
                 let q = wall.eval(pr.u, pr.v);
                 p.distance(q)
             }
-            Err(e) => {
+            None => {
                 unconverged += 1;
-                e.best_distance
+                f64::NAN
             }
         };
         sup = sup.max(plane_res.max(wall_res));

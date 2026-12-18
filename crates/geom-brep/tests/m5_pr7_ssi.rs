@@ -149,9 +149,9 @@ fn distance_to_carrier(carrier: &NurbsCurve3<f64>, p: Point3<f64>) -> f64 {
             best = (t, d);
         }
     }
-    match carrier.project_from_seed(p, best.0) {
-        Ok(pr) => pr.distance.min(best.1),
-        Err(_) => best.1,
+    match carrier.project_from_seed(p, best.0).best {
+        Some(pr) => pr.distance.min(best.1),
+        None => best.1,
     }
 }
 
@@ -541,7 +541,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     // span hull padded by exactly `radius`, so nothing contains this.
     let off = out.branches[0].witness + Vec3::new(0.0, 0.0, 3.0 * radius);
     assert!(
-        carrier.project(off).unwrap().distance > radius,
+        carrier.project(off).best.unwrap().distance > radius,
         "DEDUP: the probe must start outside every tube or the row proves nothing"
     );
     // Marched from there, it re-traces the branch that already exists:
@@ -558,7 +558,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     );
     for (i, p) in pts.iter().enumerate() {
         assert!(
-            carrier.project(*p).unwrap().distance <= radius,
+            carrier.project(*p).best.unwrap().distance <= radius,
             "DEDUP: sample {i} of the duplicate trace left the found branch's tube"
         );
     }

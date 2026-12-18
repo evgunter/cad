@@ -10,8 +10,8 @@
 //! once: neither half restates it, and neither may hold a private
 //! copy of a constant. Each half's module docs give this policy's
 //! dimension-specific *reading* — what "a seed per span" means over a
-//! span versus over a span cell, which quantities the acceptance
-//! conditions test, and which residuals ride the result.
+//! span versus over a span cell, how an edge is stepped, and which
+//! residuals ride the result.
 //!
 //! # This is C6's f64 lane — structure machinery, with a lifted payload
 //!
@@ -55,46 +55,53 @@
 //!
 //! Newton converges to *stationary points* of the distance, so a
 //! deliberately bad seed can converge to a far branch or sheet with a
-//! tiny orthogonality residual and a large distance; and at a
+//! tiny along-curve residual and a large distance; and at a
 //! degenerate parameterization point (a vanishing partial — a cusp, a
-//! collapsed row of control points) the cosine condition is met with a
-//! trivially-zero orthogonality residual. **The distance rides the
-//! result**, and it is the residual a consumer bands: a foot is a point
-//! of the curve or surface at every exit, boundary clamps included, so
+//! collapsed row of control points) the along-curve residual divides by
+//! a vanishing speed. **The distance rides the result** beside it: the
+//! best iterate is a point of the curve or surface at every stop,
+//! boundary clamps included, so
 //! its distance bounds the query point's true distance above. A wrong
 //! branch or sheet fails the band; nothing reads smaller than the
 //! truth. Neither half decides anything; both report. Each half's docs
 //! name its own residual set and its planted-fixture rows.
 //!
+//! # The residual is formed locally
+//!
+//! Both halves form `S − P` from the control net with `P` subtracted
+//! first: they project the origin onto the net translated by `−P`, and
+//! never subtract world coordinates. Where a part sits then drops out of
+//! the residual: a point a micron off a surface 300 m from the origin
+//! reads the same residual, to the net's own rounding, as one beside
+//! the origin (the fix PR 9181 made for a crossing's root).
+//!
 //! # Where Newton stops
 //!
-//! An iteration **settles** on the cosine condition, or where its
-//! iterates repeat: Newton in `f64` is a deterministic map, so an iterate
-//! it has held before is a cycle no further step leaves, and the run has
-//! gone as far as the arithmetic takes it. An exact zero step is the
-//! cycle of one (a clamp at the domain's edge pins the parameter, or the
-//! iterate is Newton's fixed point), and the foot is that iterate; on a
-//! longer cycle it is the cycle's iterate whose step is shortest
-//! (`Held`). No length is compared
-//! with a threshold, so a point off a surface by less than the
-//! coordinates can resolve settles where its iterates circle, as a point
-//! near the origin does.
+//! The projector holds no tolerance. A run stops on its own progress
+//! ([`ProjectionStop`]): an exact zero step (a clamp at the domain's
+//! edge pins the parameter, or the iterate is Newton's fixed point), an
+//! iterate it has held before, its budget, or degenerate arithmetic. A
+//! stop says why the run ended and establishes nothing about where: a
+//! repeat closes Newton's 2-cycle as readily as a cycle of adjacent
+//! floats about a foot, and a zero step pins a clamped edge whether or
+//! not the distance is stationary along it.
 //!
-//! Otherwise it **stops short** ([`ProjectionStop`]): its arithmetic
-//! degenerates, or its budget runs out before an iterate repeats. A run
-//! a kilometre out may wander within its rounding for the whole budget
-//! without repeating, and cannot tell that from a run still on its way.
+//! # What a run hands back
 //!
-//! # Stopping short
-//!
-//! Never a best-effort answer: each half returns its own typed refusal,
-//! naming the stop and carrying the **best iterate** it held, the one
-//! whose step is shortest (`Held`). That iterate is a point of
-//! the curve or surface, so its distance bounds the query point's
-//! distance from the curve or surface above, and nothing tighter: a
-//! consumer that reads it ([`crate::NurbsSurface::stopped_at`],
-//! `NurbsCurve3::stopped_at`) can show the point within its band of the
-//! curve or surface, and nothing else. A larger distance is no miss.
+//! Its **best iterate** at the consumer's scalar (`T`), the held
+//! iterate whose along-curve residual is least, with two residuals:
+//! the distance `|r|`, and the residual's component along the curve,
+//! `C′·r/|C′|`, taken on a surface per free coordinate and divided by
+//! that coordinate's speed ([`Along`]). A coordinate at an end of its
+//! domain is not free there: its residual says how fast the distance
+//! falls moving into the domain, and a foot needs it not to fall.
+//! Nothing here reads either residual against a band; a consumer does,
+//! through one reading door (`geom_brep::stopped_foot`), and a foot
+//! exists only where the along-curve residual is within its band. The
+//! best iterate is a point of the curve or surface, so its distance
+//! bounds the query point's distance above whatever the run did, and
+//! `|r_tan| ≤ |r|`: a point within the band of the curve reads within
+//! the band along it too.
 //!
 //! # Scalars
 //!
@@ -147,6 +154,53 @@
 
 use geom_core::Bounds;
 
+/// The site `PROJECT_MUTANT` names at compile time, which then takes
+/// the reading the projection's rows hold it against ([`mutant`]).
+/// `option_env!` because `scripts/gates/no-ambient-env.sh` forbids a
+/// runtime read in `crates/*/src`.
+const MUTANT: Option<&str> = option_env!("PROJECT_MUTANT");
+
+/// **The projection's guarantees read wrong again, one site at a
+/// time**: each site keeps a one-line hook that asks whether it is
+/// named, and answers nothing unless it is. The rows that each one reds
+/// name it in their docs (`geom-brep`'s `stopped_foot_rows`, and this
+/// module's tests).
+pub const MUTANT_SITES: [&str; 9] = [
+    // The residual formed in world coordinates, `S − P` subtracted at
+    // the point, as before local forming.
+    "world-residual",
+    // A surface edge clamps the coupled step instead of taking the
+    // active-set step.
+    "clamped-edge-step",
+    // The along-curve residual read as Newton's step, `|C′|·g/g′`.
+    "along-is-step",
+    // The best iterate is the last held.
+    "best-last",
+    // The best iterate is the least distance.
+    "best-least-distance",
+    // No repeat ends a run.
+    "no-repeat-stop",
+    // No zero step ends a run.
+    "no-zero-stop",
+    // The reading door takes a run stopped on a repeat as a foot.
+    "repeat-settles",
+    // The reading door takes an end as a foot whatever its sign.
+    "edge-unsigned",
+];
+
+/// Whether `site` is the one `PROJECT_MUTANT` names (module docs'
+/// [`MUTANT_SITES`]). Public so the reading door's hooks in
+/// `geom-brep` ask the same name.
+#[doc(hidden)]
+#[must_use]
+pub fn mutant(site: &str) -> bool {
+    debug_assert!(
+        MUTANT_SITES.contains(&site),
+        "an unlisted mutant site: {site}"
+    );
+    MUTANT == Some(site)
+}
+
 /// Fixed Newton iteration cap (D9 — never data-dependent).
 pub const PROJECT_MAX_ITERS: usize = 32;
 
@@ -155,38 +209,102 @@ pub const PROJECT_MAX_ITERS: usize = 32;
 /// seeds, a surface span cell gets this many squared.
 pub const PROJECT_SEEDS_PER_SPAN: usize = 8;
 
-/// **Why an iteration stopped short of a foot** (module docs, "Where
-/// Newton stops").
+/// **Why a run stopped** (module docs, "Where Newton stops"). It says
+/// nothing about the iterate the run hands back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProjectionStop {
+    /// Newton's step was exactly zero: a clamp at the domain's edge, or
+    /// a fixed point.
+    Zero,
+    /// An iterate the run had held came round again.
+    Repeat,
+    /// The budget, [`PROJECT_MAX_ITERS`] steps, ran out.
+    Budget,
     /// The arithmetic degenerated: an iterate with no span, or a step
     /// that is not a number.
     Degenerate,
-    /// The budget, [`PROJECT_MAX_ITERS`] steps, ran out.
-    Budget,
 }
 
 impl core::fmt::Display for ProjectionStop {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(match self {
-            Self::Degenerate => "its arithmetic degenerated",
+            Self::Zero => "its step was zero",
+            Self::Repeat => "an iterate repeated",
             Self::Budget => "its budget ran out",
+            Self::Degenerate => "its arithmetic degenerated",
         })
     }
 }
 
-/// **The iterates a run has held** (module docs, "Where Newton stops"):
-/// each with its distance from the query point and the length of the
-/// step taken from it, at most [`PROJECT_MAX_ITERS`], one a step. An
-/// iterate whose distance or step is not a number is not held.
-///
-/// Among held iterates, the foot is the one whose step is shortest:
-/// Newton's step is its own first-order reading of how far an iterate
-/// stands from the foot along the curve or surface, where the distance
-/// from the query point moves only to second order.
+/// **The residual along one parameter of a run's best iterate**, a
+/// length at the consumer's scalar (module docs, "What a run hands
+/// back").
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Along<T> {
+    /// The parameter is free (inside its domain): `C′·r/|C′|`, signed.
+    /// A foot reads it as zero.
+    Free(T),
+    /// The parameter sits at an end of its domain: how fast the
+    /// distance falls moving into the domain, `∓C′·r/|C′|` (negative
+    /// where it rises). A foot reads it as zero or negative.
+    Edge(T),
+}
+
+impl<T> Along<T> {
+    /// This parameter's role at `at` in the domain `(lo, hi)`, from the
+    /// signed residual `tang = C′·r/|C′|`.
+    pub(crate) fn at(at: f64, (lo, hi): (f64, f64), tang: T) -> Self
+    where
+        T: core::ops::Neg<Output = T>,
+    {
+        if at == lo {
+            Self::Edge(-tang)
+        } else if at == hi {
+            Self::Edge(tang)
+        } else {
+            Self::Free(tang)
+        }
+    }
+
+    /// The residual, whatever the role.
+    pub fn value(&self) -> &T {
+        match self {
+            Self::Free(t) | Self::Edge(t) => t,
+        }
+    }
+}
+
+impl Along<f64> {
+    /// How far from a foot this parameter reads, for ranking held
+    /// iterates: the free residual's size, or an edge's fall where the
+    /// distance falls inward (zero where it rises). NaN stays NaN.
+    pub(crate) fn off(self) -> f64 {
+        match self {
+            Self::Free(t) => t.abs(),
+            Self::Edge(t) => {
+                if t > 0.0 {
+                    t
+                } else if t.is_nan() {
+                    t
+                } else {
+                    0.0
+                }
+            }
+        }
+    }
+}
+
+/// **The iterates a run has held** (module docs, "What a run hands
+/// back"): each with how far from a foot it reads along the curve or
+/// surface ([`Along::off`], the larger over a surface's two
+/// parameters), at most [`PROJECT_MAX_ITERS`]. An iterate whose
+/// distance is not a number is not held; one whose residual is not (a
+/// vanishing speed) is held and ranks last.
 pub(crate) struct Held<P: Copy + PartialEq> {
     held: [Option<(P, f64, f64)>; PROJECT_MAX_ITERS],
     count: usize,
+    seen: [Option<P>; PROJECT_MAX_ITERS],
+    visited: usize,
 }
 
 impl<P: Copy + PartialEq> Held<P> {
@@ -194,48 +312,56 @@ impl<P: Copy + PartialEq> Held<P> {
         Self {
             held: [None; PROJECT_MAX_ITERS],
             count: 0,
+            seen: [None; PROJECT_MAX_ITERS],
+            visited: 0,
         }
     }
 
-    /// Holds `at`, standing `distance` from the query point, whose step
-    /// is `step` long.
-    pub(crate) fn hold(&mut self, at: P, distance: f64, step: f64) {
-        if distance.is_nan() || step.is_nan() {
+    /// Holds `at`, reading `off` from a foot along the curve or surface,
+    /// `distance` from the point (read only by a mutant). Every iterate
+    /// counts as visited for [`Self::visited`], held or not.
+    pub(crate) fn hold(&mut self, at: P, off: f64, distance: f64) {
+        if let Some(slot) = self.seen.get_mut(self.visited) {
+            *slot = Some(at);
+            self.visited += 1;
+        }
+        if distance.is_nan() {
             return;
         }
+        // A residual that is not a number (a vanishing speed) ranks last.
+        let off = if off.is_nan() { f64::INFINITY } else { off };
         if let Some(slot) = self.held.get_mut(self.count) {
-            *slot = Some((at, distance, step));
+            *slot = Some((at, off, distance));
             self.count += 1;
         }
     }
 
-    /// Where `next` is an iterate already held, the foot of the cycle it
-    /// closes: its iterate with the shortest step, from that iterate on.
-    pub(crate) fn cycle(&self, next: P) -> Option<P> {
-        let held = &self.held[..self.count];
-        let first = held
-            .iter()
-            .position(|h| h.is_some_and(|(p, ..)| p == next))?;
-        Self::shortest_of(&held[first..]).map(|(at, _)| at)
+    /// Whether `next` is an iterate the run has visited.
+    pub(crate) fn visited(&self, next: P) -> bool {
+        !mutant("no-repeat-stop") && self.seen[..self.visited].contains(&Some(next))
     }
 
-    /// The held iterate with the shortest step, and its distance.
-    pub(crate) fn shortest(&self) -> Option<(P, f64)> {
-        Self::shortest_of(&self.held[..self.count])
-    }
-
-    fn shortest_of(held: &[Option<(P, f64, f64)>]) -> Option<(P, f64)> {
-        held.iter()
-            .flatten()
-            .min_by(|a, b| a.2.total_cmp(&b.2))
-            .map(|&(at, distance, _)| (at, distance))
+    /// The held iterate reading least far from a foot; the earliest on
+    /// a tie.
+    pub(crate) fn least(&self) -> Option<P> {
+        let held = self.held[..self.count].iter().flatten();
+        if mutant("best-last") {
+            return held.last().map(|&(at, ..)| at);
+        }
+        let by = |&(_, off, distance): &(P, f64, f64)| {
+            if mutant("best-least-distance") {
+                distance
+            } else {
+                off
+            }
+        };
+        held.fold(None, |best: Option<(P, f64, f64)>, h| match best {
+            Some(b) if by(&b) <= by(h) => best,
+            _ => Some(*h),
+        })
+        .map(|(at, ..)| at)
     }
 }
-
-/// Cosine-zero threshold, dimensionless (the Book's ε₂ role):
-/// `|g| ≤ ε₂·|C′|·|C − P|` is `|cos ∠(C′, C − P)| ≤ ε₂`, and the
-/// surface half tests the same quantity in both parameter directions.
-pub const PROJECT_EPS_COSINE: f64 = 1e-12;
 
 /// The bracket midpoint of a scalar — the **structure read** both
 /// seeding sweeps and both Newton iterations run on.
@@ -246,10 +372,8 @@ pub const PROJECT_EPS_COSINE: f64 = 1e-12;
 ///
 /// **It is not the identity on a non-finite one, and that is
 /// load-bearing.** At `x = ±∞` the form is `∞ + 0.5·(∞ − ∞)` = NaN, so
-/// an overflowed residual reaches the acceptance tests as NaN, loses
-/// every comparison, and falls out to the typed inconclusive refusal
-/// rather than being reported as a converged foot at infinite
-/// distance. Poison behaves the same way and for the same reason:
+/// an overflowed distance reaches the run as NaN and is never held: the
+/// run hands back no iterate rather than one at infinite distance. Poison behaves the same way and for the same reason:
 /// poison never selects. `crates/geom/tests/curves/projection.rs`'s
 /// overflow row pins that exit through the public door, with finite
 /// control points.
@@ -282,4 +406,34 @@ pub const PROJECT_EPS_COSINE: f64 = 1e-12;
 // DL5(b) turns on (#874)
 pub(crate) fn mid<T: Bounds>(v: T) -> f64 {
     geom_core::bracket_mid((v.lo(), v.hi()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// **The best iterate is the one reading least far from a foot**,
+    /// the earliest on a tie, and not the last held nor the nearest:
+    /// red under `PROJECT_MUTANT=best-last` and `best-least-distance`.
+    #[test]
+    fn the_best_iterate_reads_least_far_from_a_foot() {
+        let mut held = Held::new();
+        held.hold(1.0, 3e-3, 1e-6);
+        held.hold(2.0, 1e-9, 2e-3);
+        held.hold(3.0, 1e-9, 3e-3);
+        held.hold(4.0, 5e-2, 4e-3);
+        held.hold(5.0, f64::NAN, 0.0);
+        held.hold(6.0, 1e-12, f64::NAN);
+        assert_eq!(held.least(), Some(2.0));
+        assert!(held.visited(6.0) && held.visited(1.0) && !held.visited(7.0));
+    }
+
+    /// Every named mutant is a listed site.
+    #[test]
+    fn the_named_mutant_is_a_site() {
+        assert!(
+            MUTANT.is_none_or(|n| MUTANT_SITES.contains(&n)),
+            "{MUTANT:?}"
+        );
+    }
 }

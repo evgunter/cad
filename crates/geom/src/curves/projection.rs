@@ -24,15 +24,18 @@
 //!   `t ← t − g(t)/g′(t)`, `g′ = C″·(C − P) + |C′|²`, each step
 //!   clamped to the knot domain (clamped-v1 curves; periodic
 //!   wraparound is a designed absence until the periodic form exists).
-//! - **Settling**: the Book's *cosine* condition
-//!   `|g| ≤` [`PROJECT_EPS_COSINE`]`·|C′|·|C − P|`, an exact zero step
-//!   along the curve, `|Δt|·|C′| = 0` (a domain-end foot settles there:
-//!   the clamp pins `t`), or an iterate repeated, at the best iterate
-//!   of the cycle it closes.
-//! - **Stopping short** (`crate::projection_policy`, "Where Newton
-//!   stops"): degenerate arithmetic or the budget end the run in the typed [`ProjectionInconclusive`], which carries
-//!   the best iterate, a distance bound from above and nothing
-//!   tighter — never a foot.
+//! - **The residual** is formed locally, on the net translated by
+//!   `−P` (`crate::projection_policy`, "The residual is formed
+//!   locally").
+//! - **Stops** (`crate::projection_policy`, "Where Newton stops"): an
+//!   exact zero step, a repeated iterate, the budget, or a degenerate
+//!   step. None of them is a foot.
+//! - **What it hands back**: a [`ProjectionRun3`] (or
+//!   [`ProjectionRun2`]) naming the stop and carrying the best iterate,
+//!   the held one whose along-curve residual is least, with its
+//!   distance and that residual ([`crate::Along`]) at the consumer's
+//!   scalar. An end of the domain is a foot only where the distance
+//!   rises moving into the domain; the residual there says which.
 //!
 //! # Honesty, in one parameter
 //!
@@ -48,83 +51,60 @@
 //! [`NurbsCurve3::project_from_seed`], the raw-Newton entry that exists
 //! for exactly such fixtures and for warm-started consumers.
 
-use geom_core::{Bounds, CertifiedBounds, Point2, Point3, Readable, Real};
+use geom_core::{Bounds, CertifiedBounds, Point2, Point3, Real};
 
 use crate::curves::{NurbsCurve2, NurbsCurve3};
 use crate::projection_policy::{
-    Held, PROJECT_EPS_COSINE, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, ProjectionStop, mid,
+    Along, Held, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, ProjectionStop, mid, mutant,
 };
 
-/// **The typed refusal of a run that stopped short of a foot**
-/// (`crate::projection_policy`, "Stopping short"): the stop, and the
-/// best iterate the run held, whose distance bounds the query
-/// point's distance from the curve above and nothing tighter (each
-/// curve's `stopped_at`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ProjectionInconclusive {
-    /// Newton steps consumed.
-    pub iterations: usize,
-    /// What stopped the run.
-    pub stop: ProjectionStop,
-    /// The best iterate's parameter (NaN where the run held none).
-    pub best_t: f64,
-    /// `|C(best_t) − P|`, read at `f64` (NaN where the run held none).
-    pub best_distance: f64,
-}
-
-impl core::fmt::Display for ProjectionInconclusive {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(
-            f,
-            "projection stopped short after {} iterations, as {}: its best iterate is \
-             t = {}, at distance {}",
-            self.iterations,
-            self.stop,
-            Readable(self.best_t),
-            Readable(self.best_distance)
-        )
-    }
-}
-
-impl core::error::Error for ProjectionInconclusive {}
-
 macro_rules! nurbs_project {
-    ($Curve:ident, $Point:ident, $Projection:ident) => {
-        /// A converged foot point with its certified distance (C2.1;
-        /// the module docs' honesty section).
+    ($Curve:ident, $Point:ident, $Projection:ident, $Run:ident) => {
+        /// **A run's best iterate** (module docs): its parameter, the
+        /// curve's point there, and its two residuals at the consumer's
+        /// scalar. It is no foot until a reader has read its along-curve
+        /// residual at a band (`geom_brep::stopped_foot`).
         ///
         /// **At `T = Dual` every `T`-valued field here carries a partial
         /// derivative rather than a total one — issue #874.** `t` is
         /// selected as `f64` and frozen (`crate::projection_policy::mid`), so
         /// each field is differentiated at fixed `t*` and each is short
         /// by its own `∂/∂t × dt*/dp` term: the coefficient is `C′(t*)`
-        /// for `foot` and `C′·(C − P)/|C − P|` for `distance`.
-        ///
-        /// **The iteration bounds `distance`'s dropped term on ONE of
-        /// its two exits.** Its coefficient is the
-        /// cosine acceptance quantity itself, so on the *cosine* exit
-        /// the dropped term is at most `ε₂·|C′|·|dt*/dp|` — small, not
-        /// zero. The *cycle* exit (a zero step its cycle of one) fires at
-        /// any foot whose iterates repeat — domain-end feet land there,
-        /// and are not the only ones that do — and holds no
-        /// orthogonality condition, so there
-        /// the coefficient is bounded only by `|C′|`. Every VALUE channel is
-        /// the plain-`T` run's bit-identically (D9); only the tangents
-        /// are at stake, and `geom/tests/dual_foot_tangent.rs` pins both
+        /// for `foot` and `C′·(C − P)/|C − P|` for `distance`, which is
+        /// `|C′|·r_tan/|r|` with `r_tan` the along-curve residual this
+        /// type carries. The run bounds nothing; where a reader has read
+        /// `r_tan` within its band, the dropped term of `distance` is at
+        /// most `|C′|·ε/|r|·|dt*/dp|` there. Every VALUE channel is the
+        /// plain-`T` run's bit-identically (D9); only the tangents are
+        /// at stake, and `geom/tests/dual_foot_tangent.rs` pins both
         /// halves of that so this paragraph cannot quietly go stale.
         #[derive(Clone, Copy, Debug)]
         pub struct $Projection<T: Real> {
-            /// The foot parameter `t*` (inside the knot domain) —
+            /// The iterate's parameter (inside the knot domain) —
             /// **`f64` structure**: a selected parameter, not a
             /// certified quantity.
             pub t: f64,
-            /// The curve point `C(t*)`, evaluated at the consumer's
+            /// The curve point `C(t)`, evaluated at the consumer's
             /// scalar.
             pub foot: $Point<T>,
-            /// `|C(t*) − P|` in meters — the nearness residual, at `T`.
+            /// `|C(t) − P|` in meters, formed locally, at `T`.
             pub distance: T,
+            /// The residual along the curve there ([`Along`]), in meters,
+            /// at `T`.
+            pub along: Along<T>,
+        }
+
+        /// **A projection run** (module docs): why it stopped, its
+        /// steps, and its best iterate, `None` where it held none (a NaN
+        /// point or seed, a poisoned net).
+        #[derive(Clone, Copy, Debug)]
+        pub struct $Run<T: Real> {
+            /// What stopped the run.
+            pub stop: ProjectionStop,
             /// Newton steps consumed (diagnostic structure).
             pub iterations: usize,
+            /// The best iterate, at the consumer's scalar.
+            pub best: Option<$Projection<T>>,
         }
 
         /// The seeding sweep is not a certification door and keeps the
@@ -169,33 +149,29 @@ macro_rules! nurbs_project {
             /// Projects `p` onto the curve: the fixed seeding sweep
             /// (module docs) followed by [`Self::project_from_seed`].
             /// Deterministic bit-for-bit per D9.
-            ///
-            /// # Errors
-            ///
-            /// [`ProjectionInconclusive`] when Newton's fixed budget
-            /// expires without meeting an acceptance condition (a NaN
-            /// input point lands here too — poison converges nowhere).
-            pub fn project(&self, p: $Point<T>) -> Result<$Projection<T>, ProjectionInconclusive> {
+            #[must_use]
+            pub fn project(&self, p: $Point<T>) -> $Run<T> {
                 self.project_from_seed(p, self.project_seed(p))
             }
 
             /// Newton on the orthogonality condition from an explicit
             /// seed — the raw entry behind [`Self::project`] (module
-            /// docs: iteration policy, acceptance conditions, clamping,
-            /// honesty). A bad seed converges to whatever stationary
-            /// point it converges to; the carried distance stays
-            /// honest, which is the point.
-            ///
-            /// # Errors
-            ///
-            /// [`ProjectionInconclusive`] on budget expiry or
-            /// degenerate/poisoned Newton arithmetic.
-            pub fn project_from_seed(
-                &self,
-                p: $Point<T>,
-                seed: f64,
-            ) -> Result<$Projection<T>, ProjectionInconclusive> {
-                let (lo, hi) = self.domain();
+            /// docs). A bad seed ends wherever it ends; the run's best
+            /// iterate carries its residuals, which is the point.
+            #[must_use]
+            pub fn project_from_seed(&self, p: $Point<T>, seed: f64) -> $Run<T> {
+                // The net translated by −P, so the residual is formed
+                // locally (module docs).
+                let (local, from) = if mutant("world-residual") {
+                    (self.clone(), p)
+                } else {
+                    (
+                        self.map_points(|q| $Point::origin() + (q - p)),
+                        $Point::origin(),
+                    )
+                };
+                let domain = self.domain();
+                let (lo, hi) = domain;
                 let mut t = seed.clamp(lo, hi);
                 let mut iterations = 0usize;
                 let mut held = Held::new();
@@ -204,96 +180,73 @@ macro_rules! nurbs_project {
                         break ProjectionStop::Budget;
                     }
                     // A NaN seed has no span.
-                    let Some(span) = self.span_at(t) else {
+                    let Some(span) = local.span_at(t) else {
                         break ProjectionStop::Degenerate;
                     };
                     // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
                     //   Newton's iterate, the foot project returns
                     let (c, c1, c2) = span.ders_in_span(T::from_computed(t));
-                    let d = c - p;
+                    let r = c - from;
                     // The iteration reads structure through the
-                    // brackets; the T-valued jet above is what the
-                    // accepted payload is built from (module docs:
-                    // f64 structure, T payload).
-                    let dist = mid(d.norm());
-                    let g = mid(c1.dot(d));
+                    // brackets; the T-valued jet is what the best
+                    // iterate is built from (module docs: f64
+                    // structure, T payload).
+                    let g = mid(c1.dot(r));
                     let speed = mid(c1.norm());
-                    let settled = $Projection {
-                        t,
-                        foot: c,
-                        distance: d.norm(),
-                        iterations,
-                    };
-                    // Settled: the cosine.
-                    if g.abs() <= PROJECT_EPS_COSINE * speed * dist {
-                        return Ok(settled);
-                    }
-                    let gp = mid(c2.dot(d)) + mid(c1.dot(c1));
+                    // A vanishing speed (a cusp) leaves the product, the
+                    // distance's gradient along the curve, exactly zero.
+                    let tang = if speed == 0.0 { g } else { g / speed };
+                    held.hold(t, Along::at(t, domain, tang).off(), mid(r.norm()));
+                    let gp = mid(c2.dot(r)) + mid(c1.dot(c1));
                     let step = g / gp;
                     if !step.is_finite() {
                         break ProjectionStop::Degenerate;
                     }
                     let tn = (t - step).clamp(lo, hi);
                     iterations += 1;
-                    // Settled: an exact zero step along the curve
-                    // (domain-end feet land here — module docs).
-                    if (tn - t) * speed == 0.0 {
-                        return Ok($Projection {
-                            iterations,
-                            ..settled
-                        });
+                    if tn == t && !mutant("no-zero-stop") {
+                        break ProjectionStop::Zero;
                     }
-                    held.hold(t, dist, ((tn - t) * speed).abs());
-                    if let Some(ct) = held.cycle(tn) {
-                        if let Some(foot) = self.foot_at(p, ct, iterations) {
-                            return Ok(foot);
-                        }
-                        break ProjectionStop::Degenerate;
+                    if held.visited(tn) {
+                        break ProjectionStop::Repeat;
                     }
                     t = tn;
                 };
-                let (best_t, best_distance) = held.shortest().unwrap_or((f64::NAN, f64::NAN));
-                Err(ProjectionInconclusive {
-                    iterations,
+                $Run {
                     stop,
-                    best_t,
-                    best_distance,
-                })
+                    iterations,
+                    best: held.least().and_then(|t| self.iterate_at(&local, from, t)),
+                }
             }
 
-            /// **The best iterate of a run that stopped short**,
-            /// evaluated at the consumer's scalar
-            /// (`crate::projection_policy`, "Stopping short"): a point of
-            /// the curve and its distance from `p`, which bounds `p`'s
-            /// distance from the curve above and nothing tighter. `None`
-            /// where the run held no iterate. `short` is the refusal of a
-            /// projection of this `p` onto this curve.
-            #[must_use]
-            pub fn stopped_at(
-                &self,
-                p: $Point<T>,
-                short: &ProjectionInconclusive,
-            ) -> Option<$Projection<T>> {
-                self.foot_at(p, short.best_t, short.iterations)
-            }
-
-            /// The curve's point at the iterate `t` as a foot of `p`, at
-            /// the consumer's scalar; `None` where `t` has no span.
-            fn foot_at(&self, p: $Point<T>, t: f64, iterations: usize) -> Option<$Projection<T>> {
-                let span = self.span_at(t)?;
-                // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — foot_at:
-                //   an iterate a run held, the foot it returns
-                let foot = span.eval_in_span(T::from_computed(t));
+            /// The iterate `t` at the consumer's scalar: the curve's
+            /// point, the distance and the along-curve residual, both
+            /// formed on `local` (this net translated by the query
+            /// point's negative); `None`
+            /// where `t` has no span.
+            fn iterate_at(&self, local: &Self, from: $Point<T>, t: f64) -> Option<$Projection<T>> {
+                // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — iterate_at:
+                //   an iterate a run held, the best one it returns
+                let at = T::from_computed(t);
+                let (c, c1, c2) = local.span_at(t)?.ders_in_span(at);
+                let r = c - from;
+                let tang = if mutant("along-is-step") {
+                    c1.norm() * c1.dot(r) / (c2.dot(r) + c1.dot(c1))
+                } else if mid(c1.norm()) == 0.0 {
+                    c1.dot(r)
+                } else {
+                    c1.dot(r) / c1.norm()
+                };
                 Some($Projection {
                     t,
-                    foot,
-                    distance: (foot - p).norm(),
-                    iterations,
+                    foot: self.span_at(t)?.eval_in_span(at),
+                    distance: r.norm(),
+                    along: Along::at(t, self.domain(), tang),
                 })
             }
         }
     };
 }
 
-nurbs_project!(NurbsCurve2, Point2, Projection2);
-nurbs_project!(NurbsCurve3, Point3, Projection3);
+nurbs_project!(NurbsCurve2, Point2, Projection2, ProjectionRun2);
+nurbs_project!(NurbsCurve3, Point3, Projection3, ProjectionRun3);

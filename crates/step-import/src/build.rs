@@ -1458,18 +1458,14 @@ fn spline_end_param(
             return Ok(end);
         }
     }
-    geom_brep::stopped_foot::read_stopped(
-        n.project_from_seed(p, seed),
-        |short| n.stopped_at(p, short),
-        |foot| foot.distance,
-        band,
-        "step_spline_end",
-    )
-    .map(|f| f.t)
-    .map_err(|_| StepImportError::Topology {
-        id,
-        what: "a built spline carrier whose end does not project onto it",
-    })
+    // The end is cut at its foot's parameter, so the foot is read on
+    // the point: its distance decides zero at the file's band too.
+    geom_brep::stopped_foot::foot_on(n.project_from_seed(p, seed), band, "step_spline_end")
+        .map(|f| f.iterate().t)
+        .map_err(|_| StepImportError::Topology {
+            id,
+            what: "a built spline carrier whose end does not project onto it",
+        })
 }
 
 /// Whether a built spline carrier's end stands at one of its domain's
@@ -1486,27 +1482,20 @@ fn param_at(c: &Curve3<f64>, p: Point3<f64>, band: geom_core::Band) -> Option<f6
     }
 }
 
-/// Whether a spline foot's best iterate, where its projection stopped
-/// short, stands within the file's band of the point, so that its
-/// parameter is read as the foot's.
+/// Whether a spline projection's best iterate reads as a foot on the
+/// point at the file's band, so that its parameter is read as the
+/// foot's.
 pub(crate) const STEP_SPLINE_FOOT: &str = "step_spline_foot";
 
-/// **The parameter of `p`'s foot on a spline carrier**, read at `band`:
-/// the projection's settled foot, or the best iterate of one that
-/// stopped short where it stands within the band's zero of `p`
-/// ([`geom_brep::stopped_foot::read_stopped`]). A parameter is
-/// structure later reads build on (a sense, a span, a root's seed), so
-/// an iterate the band does not place on the point is no foot.
+/// **The parameter of `p`'s foot on a spline carrier**, read at `band`
+/// as a foot on the point ([`geom_brep::stopped_foot::foot_on`]). A
+/// parameter is structure later reads build on (a sense, a span, a
+/// root's seed), so an iterate the band does not place on the point is
+/// no foot.
 fn spline_param(n: &geom::NurbsCurve3<f64>, p: Point3<f64>, band: geom_core::Band) -> Option<f64> {
-    geom_brep::stopped_foot::read_stopped(
-        n.project(p),
-        |short| n.stopped_at(p, short),
-        |foot| foot.distance,
-        band,
-        STEP_SPLINE_FOOT,
-    )
-    .ok()
-    .map(|f| f.t)
+    geom_brep::stopped_foot::foot_on(n.project(p), band, STEP_SPLINE_FOOT)
+        .ok()
+        .map(|f| f.iterate().t)
 }
 
 /// **The printed edge, `printed` over `(t0, t1)`, as a span of
@@ -1546,17 +1535,14 @@ fn gap_to(c: &Curve3<f64>, p: Point3<f64>) -> f64 {
     }
 }
 
-/// **`p`'s distance from a spline carrier**, at its foot: the
-/// projection ([`geom::NurbsCurve3::project`]), or the best iterate of
-/// one that stopped short, whose distance bounds `p`'s from above. Every
+/// **`p`'s distance from a spline carrier**: the projection run's best
+/// iterate's ([`geom::NurbsCurve3::project`]), whatever stopped it, a
+/// point of the carrier, so it bounds `p`'s distance from above. Every
 /// caller decides it at the file's band, where a Zero is sound on an
 /// upper bound and any other reading refuses, as a run with no iterate
 /// does.
 fn spline_gap(n: &geom::NurbsCurve3<f64>, p: Point3<f64>) -> Option<f64> {
-    n.project(p)
-        .or_else(|short| n.stopped_at(p, &short).ok_or(short))
-        .ok()
-        .map(|f| f.distance)
+    n.project(p).best.map(|f| f.distance)
 }
 
 /// The farthest of the printed carrier's ends, quarters and middle from

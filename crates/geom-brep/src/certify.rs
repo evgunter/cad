@@ -3244,8 +3244,7 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         &geom::NurbsSurface<T>,
         Point3<T>,
         Band,
-    )
-        -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive>,
+    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>>,
     /// [`NurbsLane::chart_arm`] at `T`.
     chart_arm: fn(&geom::NurbsSurface<T>, Point3<T>, T) -> Result<f64, crate::ChartArmRefusal>,
     /// [`NurbsLane::window_normal_turn`] at `T`.
@@ -3288,14 +3287,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         surface: &geom::NurbsSurface<T>,
         point: Point3<T>,
         band: Band,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive> {
-        crate::stopped_foot::read_stopped(
-            surface.project(point),
-            |short| surface.stopped_at(point, short),
-            |foot| foot.distance,
-            band,
-            "nurbs_lane_surface_foot",
-        )
+    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>> {
+        crate::stopped_foot::foot(surface.project(point), band, "nurbs_lane_surface_foot")
+            .map(crate::stopped_foot::Foot::into_iterate)
     }
 
     /// [`crate::offset_meters::chart_arm`] at `T`, read where every
@@ -3552,20 +3546,20 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds + geom::StoresFoot> Sp
 
 impl<T: geom_core::Certifies> NurbsLane<T> {
     /// The foot of `point` on a NURBS surface ([`geom::NurbsSurface::project`]),
-    /// read at `band` ([`crate::stopped_foot`]): the projection carries
-    /// its own distance and certifies nothing; the caller decides that
-    /// distance.
+    /// read as a foot at `band` ([`crate::stopped_foot::foot`]): its
+    /// along-surface residuals read zero there. Its distance is the
+    /// caller's to decide.
     ///
     /// # Errors
     ///
-    /// [`geom::SurfaceProjectionInconclusive`] when Newton stops short
-    /// with its best iterate not shown within the band of `point`.
+    /// The run ([`geom::SurfaceProjectionRun`]) where its best iterate
+    /// does not read as a foot at `band`.
     pub fn surface_foot(
         self,
         surface: &geom::NurbsSurface<T>,
         point: Point3<T>,
         band: Band,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive> {
+    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>> {
         (self.surface_foot)(surface, point, band)
     }
 
@@ -3790,7 +3784,7 @@ where
 ///         _s: &geom::NurbsSurface<Dual64>,
 ///         _p: Point3<Dual64>,
 ///         _band: geom_core::Band,
-///     ) -> Result<geom::SurfaceProjection<Dual64>, geom::SurfaceProjectionInconclusive> {
+///     ) -> Result<geom::SurfaceProjection<Dual64>, geom::SurfaceProjectionRun<Dual64>> {
 ///         unimplemented!()
 ///     }
 ///     fn chart_arm(
@@ -3834,7 +3828,7 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         surface: &geom::NurbsSurface<T>,
         point: Point3<T>,
         band: Band,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive>;
+    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>>;
 
     /// [`NurbsLane::chart_arm`].
     ///
@@ -3881,7 +3875,7 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
         surface: &geom::NurbsSurface<T>,
         point: Point3<T>,
         band: Band,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive> {
+    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>> {
         (self.surface_foot)(surface, point, band)
     }
 
@@ -3925,7 +3919,7 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
         _surface: &geom::NurbsSurface<T>,
         _point: Point3<T>,
         _band: Band,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive> {
+    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>> {
         match self {}
     }
 

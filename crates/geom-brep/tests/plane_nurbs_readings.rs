@@ -292,12 +292,11 @@ fn the_plane_doors_refuse_a_curved_partner() {
     );
 }
 
-/// **Limb 1's foot settles or stops on its own iterates a kilometre
-/// out.** The bump of PR 6479's review (R2's far sweep: a bicubic 5×5 net
+/// **Limb 1's foot reads a kilometre out.** The bump of PR 6479's review (R2's far sweep: a bicubic 5×5 net
 /// over `[0, 1]²` whose middle nine controls stand 0.6 up) cut by the
 /// level plane at 0.15, the whole pose moved along `x`, at ε 1e-6. At
-/// 1000, 2000, 3000 and 4000 m the loop certifies: where the foot's Newton run
-/// stops short of its cosine, its best iterate is read at the band
+/// 1000, 2000, 3000 and 4000 m the loop certifies: the foot's residual
+/// is formed locally and its best iterate read at the band
 /// (`work/sectarms/a-chart-limb-1-foot-refuses-a-pose-far-from-the-origin.md`).
 /// Red against a foot accepted only within an absolute distance, which
 /// one float spacing passes beyond 512 m. Run at its own band.
