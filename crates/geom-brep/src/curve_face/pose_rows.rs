@@ -777,3 +777,74 @@ fn a_line_drifting_in_band_off_a_walls_axis_is_apart_where_it_clears() {
     let got = pose(&span, &wall(1.0), band());
     assert!(matches!(got, Ok(Pose::Apart)), "{got:?}");
 }
+
+/// The wall's own rim on a tilted wall stored `far` metres back along
+/// its axis from the rim's centre (`topo`'s `slit` billion-metre row's
+/// pose), and the rim's centre's exact distance from the wall's stored
+/// axis line, read in exact rationals off the stored numbers.
+fn tilted_wall_rim(far: f64) -> (geom::Surface<f64>, Curve3<f64>, f64) {
+    use crate::exact_q::Q;
+    let axis = Vec3::new(0.3, 0.4, 0.75_f64.sqrt());
+    let seam = Vec3::new(axis.z, 0.0, -axis.x);
+    let centre = Point3::new(0.1, -0.2, 0.3);
+    let frame = geom::Frame::new(centre - axis * far, axis, seam);
+    let wall = geom::Surface::Cylinder {
+        frame,
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
+    };
+    let rim = Curve3::Circle(geom::Circle::new(
+        geom::Frame::new(centre, axis, seam),
+        geom_core::Size::fixture(0.5),
+    ));
+    let q3 = |v: Vec3<f64>| [Q::of(v.x), Q::of(v.y), Q::of(v.z)];
+    let (o, w) = (q3(frame.origin() - Point3::origin()), q3(frame.axis()));
+    let c = q3(centre - Point3::origin());
+    let d: [Q; 3] = core::array::from_fn(|i| c[i].sub(&o[i]));
+    let dot = |x: &[Q; 3], y: &[Q; 3]| x[0].mul(&y[0]).add(&x[1].mul(&y[1])).add(&x[2].mul(&y[2]));
+    let along = dot(&d, &w).div(&dot(&w, &w));
+    let perp: [Q; 3] = core::array::from_fn(|i| d[i].sub(&w[i].mul(&along)));
+    (wall, rim, dot(&perp, &perp).ratio(&Q::of(1.0)).sqrt())
+}
+
+/// **A wall's own rim stored within the reach reads on**, and one past it
+/// refuses at the kernel's limit: the tilted wall stored `1e3·0.9` m
+/// back along its axis, and just under the reach (its stored point's
+/// largest coordinate `3` m inside the box less the rim's half arc), the
+/// rim's centre within the zero band of the wall's stored axis line
+/// exactly, reads `Lies`; stored `1e9` m back it refuses
+/// ([`super::pose::within_reach`], [`crate::AnalyticRung3Refusal::PastReach`]),
+/// whatever the stored offset. Red where the reach refuses inside the
+/// box, or lets the far wall's frame be read.
+#[test]
+fn a_walls_own_rim_reads_on_within_the_reach_and_refuses_past_it() {
+    let b = band();
+    let reach = super::pose::STORED_FRAME_REACH;
+    // The largest coordinate of the stored point is `0.866·far + 0.3`;
+    // the rim adds its half arc, `π/2`.
+    let just_under = (reach - 3.0 - 0.3 - core::f64::consts::FRAC_PI_2) / 0.75_f64.sqrt();
+    for far in [0.9 * reach, just_under] {
+        let (wall, rim, off) = tilted_wall_rim(far);
+        assert!(
+            off <= b.zero(),
+            "far {far}: the stored offset {off:e} is past the band"
+        );
+        let span = Span::new(&rim, (0.0, TAU));
+        let got = pose(&span, &wall, b);
+        assert!(
+            matches!(got, Ok(Pose::Lies(_))),
+            "far {far}: the wall's own rim within the reach: {got:?}"
+        );
+    }
+    let (wall, rim, _) = tilted_wall_rim(1e9);
+    let span = Span::new(&rim, (0.0, TAU));
+    let got = pose(&span, &wall, b).map_err(|u| u.why);
+    assert!(
+        matches!(
+            got,
+            Err(PoseRefusal::KernelLimit(
+                crate::AnalyticRung3Refusal::PastReach { .. }
+            ))
+        ),
+        "the wall stored 1e9 m back: {got:?}"
+    );
+}

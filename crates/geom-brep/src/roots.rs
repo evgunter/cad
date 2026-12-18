@@ -176,12 +176,17 @@ pub enum Unsettled {
     /// A meeting within the band of a crease of a spline carrier, where
     /// it has no tangent to read a crossing by.
     Crease,
-    /// A crossing with no closed form whose place along its carrier is
-    /// not bounded to the band: its check bounded no reach
-    /// ([`geom_core::solved::Unadmitted::Unbounded`]), or a reading that
-    /// would place it on a boundary does not hold at every candidate
-    /// within its reach. A near-tangency, or a carrier far larger than
-    /// the band resolves.
+    /// A searched crossing whose place is not the same at every parameter
+    /// the bracket its search closed on holds: a reading that would place
+    /// it (inside a face or on its boundary, at a span's end, apart from
+    /// another meeting) does not hold at every candidate, or is not read
+    /// at each (at an enclosure scalar, a bracket whose ends stand apart),
+    /// or the bracket's length has no bound
+    /// ([`geom_core::solved::Unadmitted::Unbounded`]: a carrier whose
+    /// speed has no bound). At `f64` the bracket is a float step or a
+    /// few for a steep crossing, and for a ring composite's shallow one
+    /// about twice the band over the sine, which can reach an end or a
+    /// boundary; at an enclosure scalar it spans the members' crossings.
     Reach,
 }
 
@@ -202,16 +207,16 @@ impl Unsettled {
             Self::KernelLimit => "a carrier the kernel cannot read within the band of the surface",
             Self::Crease => "a meeting at a spline's crease",
             Self::Reach => {
-                "a crossing too shallow, or on too large a carrier, to place along its edge within the band"
+                "a crossing whose place along its edge is not the same at every point its search could not tell apart"
             }
         }
     }
 
-    /// What this refusal is to a ladder ([`crate::ladder::Refusal`]), per
+    /// What this refusal is to a ladder ([`geom_core::ladder::Refusal`]), per
     /// case and exhaustive, so a case added here states its own:
     ///
     /// - a meeting within the band of a cone's apex stands as every such
-    ///   reading does ([`crate::ladder::Refusal::of_apex`]);
+    ///   reading does ([`geom_core::ladder::Refusal::of_apex`]);
     /// - a line along a cone's generator is a limit, its lead decided
     ///   zero: a pose the crossing layer does not read (row 2); so is the
     ///   within-band reader at the kernel's limit;
@@ -221,13 +226,13 @@ impl Unsettled {
     ///   is not the class of every case it carries, and a ladder that
     ///   reads one splits it first;
     /// - every other case did not settle on no margin and in a way the
-    ///   band or a budget moves ([`crate::ladder::Rung::Unsettled`]).
+    ///   band or a budget moves ([`geom_core::ladder::Rung::Unsettled`]).
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a meeting at a crease, not yet split.
-    pub const fn refusal(self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
-        use crate::ladder::{Aborts, Refusal};
+    /// [`geom_core::ladder::Aborts`] for a meeting at a crease, not yet split.
+    pub const fn refusal(self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::AtApex => Ok(Refusal::of_apex()),
             Self::Degenerate | Self::KernelLimit => Ok(Refusal::Limit),
@@ -310,17 +315,22 @@ pub fn touch_or_tangency<R: From<Unsettled>>(
 /// **A stored root the solved-value door refused**, told as the walk's
 /// refusal: a residual read definitely off is [`Unsettled::Meter`] under
 /// the door's row, one in the band's escalation the caller's
-/// `escalated`, and a check that bounded no reach [`Unsettled::Reach`]. The one spelling of that mapping for the curve × face
-/// arms ([`crate::curve_face::composite`],
-/// [`crate::curve_face::spline_face`]).
+/// `escalated`, an enclosure that bounded no reach [`Unsettled::Reach`],
+/// and a candidate outside the enclosure its own search proved the
+/// caller's `fault`, a kernel fault. The one spelling of that mapping
+/// for the walks that admit their own roots
+/// ([`crate::curve_face::spline_face`]).
 pub fn unadmitted<R: From<Unsettled>>(
     refused: geom_core::solved::Unadmitted,
     escalated: impl FnOnce(Indeterminate) -> R,
+    fault: impl FnOnce() -> R,
 ) -> R {
+    use geom_core::solved::Unadmitted;
     match refused {
-        geom_core::solved::Unadmitted::Off { row, .. } => Unsettled::Meter { row }.into(),
-        geom_core::solved::Unadmitted::Unbounded { .. } => Unsettled::Reach.into(),
-        geom_core::solved::Unadmitted::Undecided(diag) => escalated(diag),
+        Unadmitted::Off { row, .. } => Unsettled::Meter { row }.into(),
+        Unadmitted::Unbounded { .. } => Unsettled::Reach.into(),
+        Unadmitted::Undecided(diag) => escalated(diag),
+        Unadmitted::Outside { .. } => fault(),
     }
 }
 

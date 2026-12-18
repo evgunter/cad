@@ -523,10 +523,16 @@ fn flank_read<T: geom_brep::ScalarLanes>(
 fn sheet_side<T: Decide>(
     (dir, reach): Rep<T>,
     sheet: &BoolSector<T>,
-    rd: crate::link::metric::Reading<T>,
-) -> (Option<Sign>, Option<super::sectors::SheetRead<T>>) {
+    rd: crate::link::metric::Reading<T::Value>,
+) -> (Option<Sign>, Option<super::sectors::SheetRead<T::Value>>) {
     use super::sectors::Unparted;
-    super::sectors::given_side_read(dir, reach, sheet.datum(), rd, Unparted::OnTheFace)
+    super::sectors::given_side_read(
+        dir.map(geom_core::Real::without_tangent),
+        reach.without_tangent(),
+        sheet.datum().without_tangent(),
+        rd,
+        Unparted::OnTheFace,
+    )
 }
 
 /// **A flanker's key against a reference** ([`flank_keys`]), with its
@@ -759,6 +765,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
             // (`split_edge_at`), so coincident line edges reach this
             // site between the same two points, their chords bit-equal.
             let arm = mentions[i].arm.min(mentions[j].arm);
+            // question-mark: not-a-search — recl_edges classifies every mention pair.
             if !used[j]
                 && parallel_same_as(mentions[i].dir, mentions[j].dir, arm, RAY_COLLINEAR, band)?
             {
@@ -770,6 +777,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
         // one ray only if every pair reads so.
         for (p, &m) in group.iter().enumerate().skip(1) {
             for &n in &group[p + 1..] {
+                // question-mark: not-a-search — recl_edges classifies every mention pair.
                 if !parallel_same_as(m.dir, n.dir, m.arm.min(n.arm), RAY_COLLINEAR, band)? {
                     return Err(BooleanError::ClassificationInvariant {
                         what: "a ray event's directions are each on the seed's ray but not \
@@ -915,6 +923,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                         None
                     };
                     match face {
+                        // question-mark: not-a-search — recl_edges classifies every mention pair.
                         Some(face) if face.datum.holds_line(line.0, line.1, band)? => {
                             folded.push(face);
                         }
@@ -1339,7 +1348,7 @@ type Crossing<T> = (Flanks<T>, [bool; 2]);
 #[derive(Clone, Copy, Debug)]
 pub(super) struct HeldFace<T: geom_core::Real> {
     /// The face's datum at the point.
-    pub datum: super::vtxfac::PierceDatum<T>,
+    pub datum: super::vtxfac::PierceDatum<T::Value>,
     /// The other operand, whose vertex touches the face.
     pub operand: Operand,
     /// Its touching vertex.
@@ -1408,7 +1417,7 @@ impl<T: Decide> HeldFace<T> {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Folded<T: geom_core::Real> {
     wedge: Wedge,
-    datum: super::vtxfac::PierceDatum<T>,
+    datum: super::vtxfac::PierceDatum<T::Value>,
 }
 
 impl<T: Decide> Folded<T> {
@@ -1419,8 +1428,8 @@ impl<T: Decide> Folded<T> {
         (sector.bend.shape() == FaceShape::Plane).then(|| Self {
             wedge: w,
             datum: super::vtxfac::PierceDatum {
-                normal: sector.tangent(),
-                bend: sector.bend,
+                normal: sector.tangent().without_tangent(),
+                bend: sector.bend.without_tangent(),
                 lever: super::sectors::PierceLever::Everywhere(super::sectors::NO_CURVATURE()),
             },
         })
@@ -1624,7 +1633,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // A face of a solid's holding the line beside its wedge lies to
         // one side of it, read off the wedge's own bounds as the touch
         // reads its partners' (`vtxfac::PierceDatum::side`).
-        let to_one_side = |datum: super::vtxfac::PierceDatum<T>| match bounds
+        let to_one_side = |datum: super::vtxfac::PierceDatum<T::Value>| match bounds
             .map(|(dir, reach)| datum.side(dir, reach, crate::link::metric::Reading::plain(band)))
         {
             [Ok(SideCode::In), Ok(SideCode::In)] | [Ok(SideCode::Out), Ok(SideCode::Out)] => Ok(()),
@@ -1689,9 +1698,10 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 .map(|(i, fan)| (Sheet::Sector(i), fan))
                 .unzip();
         from.extend(holding[slot].map(Sheet::Held));
+        // Read on the value channel, where a held face's datum is.
         let cone = crate::link::Cone::gathered(
-            points[1 - slot],
-            fans,
+            points[1 - slot].map(geom_core::Real::without_tangent),
+            fans.into_iter().map(crate::link::Fan::without_tangent),
             holding[slot].map(|face| face.datum.normal.vec()),
         )
         .map_err(|_| BooleanError::ClassificationInvariant {
@@ -1851,7 +1861,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // that limit; and where no gate's margin refused (a reference a
         // tighter band may give, an unplaced crossing), the line's faces
         // too close to place it.
-        let unread_of = |cause: crate::link::Unread<T>| {
+        let unread_of = |cause: crate::link::Unread<T::Value>| {
             use crate::link::Unread;
             let sheet = cause.sector().map(|k| from[k]);
             let escalation = cause.escalation_as(band);
@@ -1871,7 +1881,11 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 (_, _, None) => unreachable!("`line_unread_of` takes every unescalated cause"),
             }
         };
-        match cone.reads_tied_departed(reach.point(points[own], dir), &given, &departed, band) {
+        let at = reach.without_tangent().point(
+            points[own].map(geom_core::Real::without_tangent),
+            dir.map(geom_core::Real::without_tangent),
+        );
+        match cone.reads_tied_departed(at, &given, &departed, band) {
             Ok(Material::In) => Ok(true),
             Ok(Material::Out) => Ok(false),
             Ok(Material::Boundary) => Err(unread(super::LineUnread::Along)),
@@ -2312,7 +2326,7 @@ mod tests {
             face: crate::entity::FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 start.cross(end).normalize(),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(len),
             bend: crate::bound_side::FaceBend::Plane,
@@ -2581,7 +2595,7 @@ mod tests {
             arm: geom_core::test_support::fixture_lever(1.0),
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 start.cross(end).normalize(),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             bend: crate::bound_side::FaceBend::Plane,
         };
@@ -2663,7 +2677,7 @@ mod tests {
             face: face(k),
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 start.cross(end).normalize(),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -2721,7 +2735,7 @@ mod tests {
             face: crate::entity::FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 Vec3::new(0.0, 1.0, 0.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -2747,7 +2761,7 @@ mod tests {
             carried: None,
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 Vec3::new(0.0, 0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             ..twin(
                 bis,
@@ -2832,7 +2846,10 @@ mod tests {
                 far: o + end,
             },
             face: crate::entity::FaceKey::default(),
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(normal, true)),
+            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                normal,
+                geom_brep::FaceSense::ALONG,
+            )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
         };
@@ -2987,7 +3004,7 @@ mod tests {
                 face,
                 at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                     start.cross(end),
-                    true,
+                    geom_brep::FaceSense::ALONG,
                 )),
                 arm: geom_core::test_support::fixture_lever(arm),
                 bend: crate::bound_side::FaceBend::Plane,
@@ -3195,7 +3212,10 @@ mod tests {
                 far: o + end,
             },
             face: crate::entity::FaceKey::default(),
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(y, true)),
+            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                y,
+                geom_brep::FaceSense::ALONG,
+            )),
             arm: geom_core::test_support::fixture_lever(arm),
             bend: crate::bound_side::FaceBend::Plane,
         };
@@ -3272,7 +3292,7 @@ mod tests {
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         // A bore: the material outside the cylinder.
-        let bend_b = crate::bound_side::FaceBend::at(&bore, false, o);
+        let bend_b = crate::bound_side::FaceBend::at(&bore, geom_brep::FaceSense::AGAINST, o);
         let (cb, fb) = face_on(bore);
         // The bore's circle through the point, leaving along `x`.
         let circle = geom::Curve3::circle(
@@ -3314,7 +3334,7 @@ mod tests {
             face,
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 start.cross(end).normalize(),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend,
@@ -3418,7 +3438,7 @@ mod tests {
             face,
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 start.cross(end).normalize(),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -3535,7 +3555,10 @@ mod tests {
                     far: o + end,
                 },
                 face: crate::entity::FaceKey::default(),
-                at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(normal, true)),
+                at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                    normal,
+                    geom_brep::FaceSense::ALONG,
+                )),
                 arm: geom_core::test_support::fixture_lever(1.0),
                 bend: crate::bound_side::FaceBend::Plane,
             };
@@ -3562,7 +3585,10 @@ mod tests {
         };
         let held = HeldFace {
             datum: PierceDatum {
-                normal: OutwardNormal::from_chart(Vec3::new(0.0, 1.0, 0.0), true),
+                normal: OutwardNormal::from_chart(
+                    Vec3::new(0.0, 1.0, 0.0),
+                    geom_brep::FaceSense::ALONG,
+                ),
                 bend: crate::bound_side::FaceBend::Plane,
                 lever: PierceLever::Everywhere(super::super::sectors::NO_CURVATURE()),
             },
@@ -3674,7 +3700,10 @@ mod tests {
                 far: o + end,
             },
             face: crate::entity::FaceKey::default(),
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(normal, true)),
+            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                normal,
+                geom_brep::FaceSense::ALONG,
+            )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
         };
@@ -3717,7 +3746,7 @@ mod tests {
         // A's face through the point, its outward normal `n`.
         let face = |n: Vec3<f64>| HeldFace {
             datum: PierceDatum {
-                normal: OutwardNormal::from_chart(n, true),
+                normal: OutwardNormal::from_chart(n, geom_brep::FaceSense::ALONG),
                 bend: crate::bound_side::FaceBend::Plane,
                 lever: PierceLever::Everywhere(super::super::sectors::NO_CURVATURE()),
             },
@@ -3921,7 +3950,7 @@ mod tests {
                         (135f64).to_radians().sin(),
                         0.0,
                     ),
-                    true,
+                    geom_brep::FaceSense::ALONG,
                 ),
                 ..flat.datum
             },
@@ -3991,7 +4020,10 @@ mod tests {
             start_reach: chord(start),
             end_reach: chord(end),
             face,
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(normal, true)),
+            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                normal,
+                geom_brep::FaceSense::ALONG,
+            )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
         };
@@ -4128,7 +4160,7 @@ mod tests {
             st.face,
             crate::euler::FaceSurface::New {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a skeletal face takes any surface");
@@ -4194,7 +4226,7 @@ mod tests {
                 face: crate::entity::FaceKey::default(),
                 at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
                     Vec3::new(0.0, 0.0, 1.0),
-                    true,
+                    geom_brep::FaceSense::ALONG,
                 )),
                 arm: geom_core::test_support::fixture_lever(1.0),
                 bend: crate::bound_side::FaceBend::Plane,

@@ -2,11 +2,10 @@
 id: an-edge-with-no-locus-of-its-own-has-no-carrier
 kind: unit
 title: An edge with no locus of its own is the carrier-less entry: null joints and unwritten self-loops leave the placeholder circle, which is retired
-status: parked
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: H
-blocked_on: [7272]
 refs: [8277, 7272, 7140]
 ---
 
@@ -38,3 +37,11 @@ refs: [8277, 7272, 7140]
 **Open for the spec:** the entry's name (it covers a self-loop whose final curve has positive length: "no carrier", not "zero length"); whether the revolve goes through `fuse` (`pub(crate)` today; it spells the joint by hand three times); the site rows the ~1,077 failed walks drop today will exist, so row and decision ledgers move.
 
 **Off the question, for the slate that owns `topo/src/boolean`:** the pairs one ULP apart (17 tests) show a crossing point computed twice, against `zip.rs`'s "computed once and inserted into both bodies"; `a_flush_union_at_the_session_boxs_wall_holds` fails at 1e-12 (a row stands under `work/green/`).
+
+**The witness moved (2026-12-15, PR 7272's last merge of main).** Main
+retired `crates/mesh/tests/split_rulings.rs` (`15e7532cb0`, TESSLIE's
+gate-refused fixtures), and the mesh row named above went with it. The
+box's refusal of the placeholder is pinned at every ε by `sweep`'s
+`session_box_reach::a_full_revolves_seam_placeholder_past_the_box_refuses_a_cone_inside_it`
+(the cone `(0, 0)`, `(1000, 0)`, `(0, 1000)` revolved whole, refused 2 m
+past the box); this unit turns that row into the cone's build.

@@ -174,13 +174,13 @@ mod refusal_side {
             Wearer {
                 record: kept,
                 face,
-                facing: f.sense,
+                facing: f.sense.same_sense(),
                 moves: BTreeSet::new(),
             },
             Wearer {
                 record: f.surface,
                 face,
-                facing: f.sense,
+                facing: f.sense.same_sense(),
                 moves: [face].into(),
             },
         ];
@@ -408,7 +408,7 @@ mod refusal_side {
             Wearer {
                 record: record.surface,
                 face: f,
-                facing: record.sense,
+                facing: record.sense.same_sense(),
                 moves: [f].into(),
             }
         };
@@ -447,7 +447,7 @@ mod refusal_side {
             Wearer {
                 record: record.surface,
                 face: f,
-                facing: record.sense,
+                facing: record.sense.same_sense(),
                 moves: moved_closure(body, &[f]),
             }
         };
@@ -937,14 +937,16 @@ mod run_class {
             let walls: Vec<FaceKey> = pr
                 .body
                 .faces()
-                .filter_map(|(f, _)| match pr.body.face_surface(f) {
-                    Ok(geom::Surface::Plane { frame, .. })
-                        if frame.axis().y.abs() > 0.5 && frame.origin().y > -0.5 =>
-                    {
-                        Some(f)
-                    }
-                    _ => None,
-                })
+                .filter_map(
+                    |(f, _)| match pr.body.face(f).expect("a live face").surface() {
+                        Ok(geom::Surface::Plane { frame, .. })
+                            if frame.axis().y.abs() > 0.5 && frame.origin().y > -0.5 =>
+                        {
+                            Some(f)
+                        }
+                        _ => None,
+                    },
+                )
                 .collect();
             assert_eq!(walls.len(), 3, "a = {a}: three walls");
             let class: Vec<Wearer> = walls
@@ -954,7 +956,7 @@ mod run_class {
                     Wearer {
                         record: record.surface,
                         face: f,
-                        facing: record.sense,
+                        facing: record.sense.same_sense(),
                         moves: moved_closure(&pr.body, &[f]),
                     }
                 })
@@ -972,14 +974,16 @@ mod run_class {
             let after: Vec<crate::SurfaceKey> = pr
                 .body
                 .faces()
-                .filter_map(|(f, face)| match pr.body.face_surface(f) {
-                    Ok(geom::Surface::Plane { frame, .. })
-                        if frame.axis().y.abs() > 0.5 && frame.origin().y > -0.5 =>
-                    {
-                        Some(face.surface)
-                    }
-                    _ => None,
-                })
+                .filter_map(
+                    |(f, face)| match pr.body.face(f).expect("a live face").surface() {
+                        Ok(geom::Surface::Plane { frame, .. })
+                            if frame.axis().y.abs() > 0.5 && frame.origin().y > -0.5 =>
+                        {
+                            Some(face.surface)
+                        }
+                        _ => None,
+                    },
+                )
                 .collect();
             assert_eq!(
                 after,

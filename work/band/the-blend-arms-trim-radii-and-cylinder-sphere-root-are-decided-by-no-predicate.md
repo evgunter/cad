@@ -17,7 +17,7 @@ which S2 closes.
 
 Since S2 an arm returns a record of numbers, and a size it computes
 rides that record unminted to the post-battery mint
-(`sweep::blend::arms::ArmRecord::mint`), so every predicate on the link
+(`sweep::blend::arms::Regulated::mint`), so every predicate on the link
 decides first and nothing panics. What these two numbers lack is a
 battery decision of their own:
 

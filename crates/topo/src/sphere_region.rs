@@ -53,7 +53,7 @@
 //! First the rays aimed at points of the boundary — three points of every
 //! arc, in walk order — each of which meets the boundary somewhere; then
 //! the fixed schedule's directions projected onto the tangent plane at
-//! `p` (`splitting::containment::SCHEDULE`), for the points where every
+//! `p` (`containment::SCHEDULE`), for the points where every
 //! aimed ray runs along an arc: a point a hair off a vertex sees every
 //! arc through that vertex nearly edge-on. Each direction is cast both
 //! ways. Every great circle through `p` passes `p`'s antipode, so a
@@ -91,8 +91,8 @@
 //!
 //! Before any ray, `p` is read against every arc on its own carrier, the
 //! boundary reading the planar loop walk takes of that edge: a circle's
-//! on its circle ([`ConicArc::hit`](crate::splitting::containment::ConicArc::hit)), a spline's piece by
-//! piece ([`PiecedArc::contact`](crate::splitting::pieced_arc::PiecedArc::contact)): on an arc, or within the band of one of its
+//! on its circle ([`ConicArc::hit`](crate::containment::ConicArc::hit)), a spline's piece by
+//! piece ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)): on an arc, or within the band of one of its
 //! ends, is the point on the boundary ([`None`]); in the band of one
 //! refuses. A crossing's place along a ray is no measure of `p`'s
 //! distance from the arc it crosses — on a ray meeting an arc at a
@@ -112,7 +112,7 @@
 //!
 //! The boundary reading is of the ARC, not its circle: a point in the
 //! band of an arc's great circle where the circle runs on past the arc's
-//! ends, and clear of both ends, is off the boundary ([`ConicArc::hit`](crate::splitting::containment::ConicArc::hit)).
+//! ends, and clear of both ends, is off the boundary ([`ConicArc::hit`](crate::containment::ConicArc::hit)).
 //!
 //! # Predicates (meters)
 //!
@@ -134,12 +134,12 @@
 //! - `curve_face_pose_*` and `curve_face_cross_*`: where an arc crosses
 //!   a leg's plane, the curve × face pose's and crossing's rows.
 //! - `bool_sphere_region_arc_span`: an arc's gap to a period. Where `p`
-//!   sits against the arc is [`ConicArc::hit`](crate::splitting::containment::ConicArc::hit), the on-carrier and span
+//!   sits against the arc is [`ConicArc::hit`](crate::containment::ConicArc::hit), the on-carrier and span
 //!   readings' rows (`curve_carrier_*`, `curve_pair_span_*`). `bool_sphere_region_arc_straddle`
 //!   is the name an ellipse's straddle would carry; a circle never does.
 //! - `bool_sphere_region_spline_end`, `_clear`, `_on`, `_leaf`: a spline
 //!   arc's boundary reading
-//!   ([`PiecedArc::contact`](crate::splitting::pieced_arc::PiecedArc::contact)'s rows).
+//!   ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)'s rows).
 //! - Where a spline arc crosses a leg's plane, and whether an end of it
 //!   is near the plane, is the ring composite's (`spline_composite_*`,
 //!   [`region::landings`]).
@@ -149,15 +149,15 @@ use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 use geom_brep::curve_pair::on_surface::{Charted, SurfaceCurve};
 
 use crate::body::Body;
+use crate::containment::{ConicRows, SCHEDULE};
 use crate::entity::FaceKey;
+use crate::pieced_arc::ArcRows;
 use crate::ray_walk::{self, RayFault};
 use crate::region::{
     self, End, Fault, Leg, Legs, Path, Paths, QueryFoot, Region, RegionEdge, RegionRefusal, Round,
     circle_edge_hit, spline_edge_hit, targets,
 };
 use crate::solid_contain::PointInSolidError;
-use crate::splitting::containment::{ConicRows, SCHEDULE};
-use crate::splitting::pieced_arc::ArcRows;
 use crate::validate::decide;
 
 /// A circle arc's boundary reading's rows (module docs).
@@ -183,7 +183,7 @@ pub(crate) struct SphereFaceRegion<T: geom_core::Real> {
     radius: T,
     /// The face's sense bit: `false` points its outward normal at the
     /// centre.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     edges: Vec<Arc<T>>,
 }
 
@@ -254,7 +254,7 @@ impl<T: Decide> SphereFaceRegion<T> {
     /// # Panics
     ///
     /// Where `charted` is not a sphere: the caller reads the record first.
-    fn on(charted: Charted<T>, sense: bool, edges: Vec<Arc<T>>) -> Self {
+    fn on(charted: Charted<T>, sense: geom_brep::FaceSense, edges: Vec<Arc<T>>) -> Self {
         let &geom::Surface::Sphere { frame, radius, .. } = charted.surface() else {
             unreachable!("a sphere region is built on a sphere record")
         };
@@ -355,7 +355,10 @@ impl<T: Decide> SphereFaceRegion<T> {
     /// hull of both steps. A face narrower than the rounding there steps
     /// nowhere and aims at `m`; the aim only steers either way. `None`
     /// for a face with no boundary arc, which offers no aim.
-    pub(crate) fn aim(&self) -> Option<Point3<T>> {
+    pub(crate) fn aim(&self) -> Option<Point3<T>>
+    where
+        T: geom::StoresFoot,
+    {
         let half = T::from_f64(0.5);
         let k = self.edges.iter().position(|e| !e.slit).unwrap_or(0);
         let arc = self.edges.get(k)?;
@@ -401,6 +404,7 @@ impl<T: Decide> SphereFaceRegion<T> {
                     };
                     gap
                 }
+                // cover-reader: prunes — a spline arc's cover's nearest distance from the aim's foot bounds the room its step keeps off that arc: a looser cover shortens the step, and the aim only steers the side reader's ray, whose count reads the side wherever it lands, so it costs where the ray goes, never an answer
                 _ => crate::cover::arc_cover(&arc.carrier, span).map_or_else(
                     |_| T::zero(),
                     |cover| cover.distance_range(&geom::cover::Site::Point(m)).0,
@@ -416,7 +420,7 @@ impl<T: Decide> SphereFaceRegion<T> {
     /// the great circle round the centre from `a` toward `t`.
     fn ray(&self, foot: QueryFoot<T>, t: Vec3<T>) -> Result<Leg<T, Round<T>>, Fault> {
         let curve = SurfaceCurve::great_circle(&self.charted, foot.uv(), t)
-            .map(|c| c.starting_at(foot.at()));
+            .and_then(|c| c.starting_at(foot.at()));
         Ok(Leg::whole(Round::on(region::built(curve)?)))
     }
 
@@ -438,7 +442,7 @@ enum Probe<T: geom_core::Real> {
 /// axis through `p` itself: its "meridians" are the great circles through
 /// `p`, and its "parallels" the circles about that axis, which cross
 /// every great circle through `p` at a right angle.
-impl<T: Decide> Paths<T> for SphereFaceRegion<T> {
+impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
     /// The door's single legs are its rays ([`SphereFaceRegion::contains`]),
     /// read there; none is read here.
     fn single(
@@ -513,13 +517,13 @@ impl<T: Decide> Paths<T> for SphereFaceRegion<T> {
         // `side`; the corner is a foot of its own, read on the sphere.
         let corner = QueryFoot::read(self.charted.surface(), corner, band);
         let curve = SurfaceCurve::about(&self.charted, p.uv(), corner.uv(), then_forward)
-            .map(|c| c.starting_at(corner.at()));
+            .and_then(|c| c.starting_at(corner.at()));
         let then = move || Ok(Leg::whole(Round::on(region::built(curve)?)));
         Ok((first, end, then))
     }
 }
 
-impl<T: Decide> Region<T> for SphereFaceRegion<T> {
+impl<T: geom::StoresFoot> Region<T> for SphereFaceRegion<T> {
     fn edges(&self) -> &[Arc<T>] {
         &self.edges
     }
@@ -529,7 +533,7 @@ impl<T: Decide> Region<T> for SphereFaceRegion<T> {
     }
 
     /// A circle on its own carrier, a spline by its contact
-    /// ([`PiecedArc::contact`](crate::splitting::pieced_arc::PiecedArc::contact)).
+    /// ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)).
     fn on_edge(&self, arc: &Arc<T>, p: Point3<T>, band: Band) -> Result<bool, RegionRefusal> {
         match arc.carrier {
             geom::Curve3::Circle(_) => {
@@ -541,7 +545,7 @@ impl<T: Decide> Region<T> for SphereFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Legs<T> for SphereFaceRegion<T> {
+impl<T: geom::StoresFoot> Legs<T> for SphereFaceRegion<T> {
     type Course = Round<T>;
 
     const AT: &'static str = "bool_sphere_region_at";
@@ -610,7 +614,7 @@ mod tests {
     fn carved_on(on: Charted<f64>, forward: bool) -> SphereFaceRegion<f64> {
         SphereFaceRegion::on(
             on,
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![RegionEdge {
                 edge: EdgeKey::from(KeyData::from_ffi(1)),
                 r#loop: LoopKey::default(),
@@ -752,7 +756,7 @@ mod tests {
         };
         SphereFaceRegion::on(
             fixture_sphere(Point3::origin(), 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![
                 meridian(0.0, true, 1),
                 meridian(core::f64::consts::FRAC_PI_2, false, 2),
@@ -804,7 +808,7 @@ mod tests {
     }
 
     /// A unit-sphere face of `sense` bounded by `edges`.
-    fn face(sense: bool, edges: Vec<RegionEdge<f64>>) -> SphereFaceRegion<f64> {
+    fn face(sense: geom_brep::FaceSense, edges: Vec<RegionEdge<f64>>) -> SphereFaceRegion<f64> {
         SphereFaceRegion::on(fixture_sphere(Point3::origin(), 1.0), sense, edges)
     }
 
@@ -833,12 +837,12 @@ mod tests {
             let zone = |hi: f64, lo: f64, u: Vec3<f64>, n: usize| {
                 let mut e = rim(hi, x, 1, f(false), 1);
                 e.extend(rim(lo, u, n, f(true), 10));
-                face(sense, e)
+                face(geom_brep::FaceSense::of_same_sense(sense), e)
             };
             let ringed = |rim_at: f64, pole: Vec3<f64>, ring: f64| {
                 let mut e = rim(rim_at, x, 1, f(true), 1);
                 e.push(circle_arc(pole, ring, z, (0.0, TAU), f(false), 20));
-                face(sense, e)
+                face(geom_brep::FaceSense::of_same_sense(sense), e)
             };
             let mut push = |what: &str, r| shapes.push((format!("sense {sense}: {what}"), r));
             push("zone, seams opposite", zone(0.6, 1.2, mx, 1));
@@ -861,10 +865,19 @@ mod tests {
                 "hemisphere ringed beside its great rim",
                 ringed(FRAC_PI_2, pole_at(1.4, 0.3), 0.1),
             );
-            push("tiny cap", face(sense, rim(1e-4, x, 1, f(true), 1)));
+            push(
+                "tiny cap",
+                face(
+                    geom_brep::FaceSense::of_same_sense(sense),
+                    rim(1e-4, x, 1, f(true), 1),
+                ),
+            );
             push(
                 "all but a tiny cap",
-                face(sense, rim(1e-4, x, 1, f(false), 1)),
+                face(
+                    geom_brep::FaceSense::of_same_sense(sense),
+                    rim(1e-4, x, 1, f(false), 1),
+                ),
             );
         }
         for (what, region) in shapes {
@@ -912,7 +925,7 @@ mod tests {
         let spline = geom::NurbsCurve3::new(knots, control, weights).unwrap();
         SphereFaceRegion::on(
             fixture_sphere(Point3::origin(), 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![RegionEdge {
                 edge: EdgeKey::from(KeyData::from_ffi(1)),
                 r#loop: LoopKey::default(),
@@ -1314,7 +1327,9 @@ mod tests {
         };
         let mut body = Body::<f64>::new();
         let (r1, upper) = rim(z1);
-        let seed = body.mvfs(Point3::new(r1, 0.0, z1), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(r1, 0.0, z1), geom_brep::FaceSense::ALONG)
+            .unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
@@ -1322,7 +1337,7 @@ mod tests {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1461,7 +1476,7 @@ mod tests {
     /// to the south pole, a vertex of the face, and its parallel arc is
     /// framed about `−z` from `−y`, as a box row's carve frames it.
     fn pole_lune<T: Decide>(
-        turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+        turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
     ) -> SphereFaceRegion<T> {
         let lift = T::from_f64;
         let v = |x: f64, y: f64, z: f64| Vec3::new(lift(x), lift(y), lift(z));
@@ -1493,7 +1508,7 @@ mod tests {
         );
         SphereFaceRegion::on(
             fixture_sphere(Point3::new(lift(0.0), lift(0.0), lift(0.0)), lift(1.0)),
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![
                 edge(meridian(pi), (1.0, pi), true, 1),
                 edge(parallel, (0.0, pi / 2.0), true, 2),
@@ -1515,7 +1530,7 @@ mod tests {
     fn the_door_settles_a_pole_at_the_certified_scalar() {
         fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
-            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+            turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
         ) {
             let band = Band::new(1e-9, 1e-8).unwrap();
             let lift = T::from_f64;
@@ -1552,7 +1567,7 @@ mod tests {
     fn a_slits_two_edges_bound_nothing() {
         fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
-            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+            turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
         ) {
             let band = Band::new(1e-9, 1e-8).unwrap();
             let lift = T::from_f64;
@@ -1602,7 +1617,7 @@ mod tests {
                 );
                 SphereFaceRegion::on(
                     fixture_sphere(Point3::new(lift(0.0), lift(0.0), lift(0.0)), lift(1.0)),
-                    true,
+                    geom_brep::FaceSense::ALONG,
                     edges,
                 )
             };
@@ -1661,7 +1676,7 @@ mod tests {
     fn a_slit_beside_real_edges_is_crossed_as_nothing() {
         fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
-            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+            turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
         ) {
             let band = Band::new(1e-9, 1e-8).unwrap();
             let lift = T::from_f64;
@@ -1700,7 +1715,7 @@ mod tests {
             region::mark_slits(&mut edges);
             let region = SphereFaceRegion::on(
                 fixture_sphere(Point3::new(lift(0.0), lift(0.0), lift(0.0)), lift(1.0)),
-                true,
+                geom_brep::FaceSense::ALONG,
                 edges,
             );
             let pi = core::f64::consts::PI;
@@ -1737,7 +1752,7 @@ mod tests {
     fn a_root_opposite_its_arcs_middle_or_on_its_phase_cut_reads_tight() {
         fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
-            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+            turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
             hi: fn(T::Value) -> f64,
         ) {
             let band = Band::new(1e-9, 1e-8).unwrap();
@@ -1763,7 +1778,7 @@ mod tests {
                 let (y, _, sideless) = landings[0];
                 let want = Point3::new(rim * az.cos(), rim * az.sin(), 1f64.cos());
                 let want = Point3::new(lift(want.x), lift(want.y), lift(want.z));
-                let miss = (y - want.map(T::without_tangent)).norm();
+                let miss = (y.into_parts().0 - want.map(T::without_tangent)).norm();
                 assert!(
                     hi(miss) < 1e-12 && sideless == end,
                     "azimuth {az} at {scalar}: {y:?} sideless {sideless}"
@@ -1784,10 +1799,17 @@ mod tests {
     /// blend4 fillet corner's pose (`blend4_r1_probes::p2_slim_skews…`).
     fn slim_lune<T: Decide>(
         w_deg: f64,
-        turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+        turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
     ) -> (SphereFaceRegion<T>, faces::Shape) {
         let shape = faces::lune(1.0, w_deg.to_radians(), core::f64::consts::FRAC_PI_2, false);
-        let region = faces::build::<T>(&shape.specs, 0.0, SLIM_CENTRE, SLIM_RADIUS, true, turn);
+        let region = faces::build::<T>(
+            &shape.specs,
+            0.0,
+            SLIM_CENTRE,
+            SLIM_RADIUS,
+            geom_brep::FaceSense::ALONG,
+            turn,
+        );
         (region, shape)
     }
 
@@ -1816,7 +1838,7 @@ mod tests {
     fn a_slim_lunes_far_pole_reads_out_by_the_two_leg_path() {
         fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
-            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+            turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
         ) {
             let band = Band::new(1e-6, 1e-5).unwrap();
             for w in [1.0, 2.0] {
@@ -1847,7 +1869,7 @@ mod tests {
         use core::f64::consts::{FRAC_PI_2, PI, TAU};
         fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
-            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+            turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
         ) {
             let band = Band::new(1e-6, 1e-5).unwrap();
             let mut shapes = Vec::new();
@@ -1877,8 +1899,14 @@ mod tests {
             let (mut settled, mut agreed) = (0, 0);
             for shape in &shapes {
                 for sense in [true, false] {
-                    let region =
-                        faces::build::<T>(&shape.specs, 0.0, SLIM_CENTRE, SLIM_RADIUS, sense, turn);
+                    let region = faces::build::<T>(
+                        &shape.specs,
+                        0.0,
+                        SLIM_CENTRE,
+                        SLIM_RADIUS,
+                        geom_brep::FaceSense::of_same_sense(sense),
+                        turn,
+                    );
                     for &q in &queries {
                         let (inside, d) = (shape.truth)(q);
                         if d * SLIM_RADIUS <= 20.0 * band.escalate() {
@@ -1970,8 +1998,8 @@ mod tests {
             beta: f64,
             c: V,
             r: f64,
-            sense: bool,
-            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+            sense: geom_brep::FaceSense,
+            turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
         ) -> SphereFaceRegion<T> {
             let l = T::from_f64;
             let p3 = |v: V| Point3::new(l(v[0]), l(v[1]), l(v[2]));
@@ -2165,7 +2193,7 @@ mod tests {
         let arc = crate::region::fixture_spline_of_arc(&rim);
         let region = SphereFaceRegion::on(
             fixture_sphere(Point3::origin(), 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![arc.clone()],
         );
         let pole = Point3::new(0.0, 0.0, 1.0);
@@ -2182,7 +2210,7 @@ mod tests {
                 if let Ok(got) = region::landings(&region, &arc, &leg, b)
                     && !got
                         .iter()
-                        .any(|l| (l.0 - at(polar, az)).norm() <= b.escalate())
+                        .any(|l| (l.0.into_parts().0 - at(polar, az)).norm() <= b.escalate())
                 {
                     lost.push(format!("{d:e} from the {end}: landings {got:?}"));
                 }

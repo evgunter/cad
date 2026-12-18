@@ -69,7 +69,7 @@ use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncov
 use geom::{Conic, Curve3, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
-use geom_core::{Lever, Point3, Real, Vec3, is_finite_length, poison};
+use geom_core::{CertifiedBounds, Lever, Point3, Real, Vec3, is_finite_length, poison};
 
 /// **The farthest of the consumed `points` from `at`**: the largest
 /// `|p − at|`, read as the root of the largest square (`norm_squared`
@@ -128,21 +128,119 @@ pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>
     }
 }
 
+/// **The door through which the slide reads its anchor's place**
+/// ([`surface_anchored_at`], its one reader): a value's bracket, and the
+/// step from a place back to the scalar. Its fields are private, so
+/// nothing outside this module reads a bracket or steps a place through
+/// it, and its one constructor is bounded on [`CertifiedBounds`], so a
+/// scalar that carries a tangent has no value of it. Each scalar's
+/// at-rest policy says whether it supplies one (`topo::AtRestPolicy::
+/// anchor_place`); the `Bounds` ledger's `anchor_place` entry
+/// (`geom_core::real::bounds_allowlist`) says why the read is needed and
+/// what holds it to this one use. The constructor and the slide are
+/// `clippy.toml` `disallowed-methods`: a production site says why in an
+/// `#[expect]`, and the lint job's unforced gating clippy reds a use in a
+/// scope with no such expect of its own. It does not see a use under an
+/// expect written for another listed path, an arm under
+/// `cfg(not(feature = …))`, or examples and `demos/tour`, which deny
+/// nothing.
+///
+/// No scalar that carries a tangent has a door, at any nesting:
+///
+/// ```compile_fail,E0599
+/// let _ = geom_brep::AnchorPlace::<geom_core::Dual64>::new();
+/// ```
+///
+/// ```compile_fail,E0599
+/// let _ = geom_brep::AnchorPlace::<geom_core::DualInterval>::new();
+/// ```
+///
+/// ```compile_fail,E0599
+/// let _ = geom_brep::AnchorPlace::<geom_core::Sym<geom_core::Dual64>>::new();
+/// ```
+///
+/// ```compile_fail,E0599
+/// type S = geom_core::Sym<geom_core::Interval>;
+/// let _ = geom_brep::AnchorPlace::<geom_core::Dual<S>>::new();
+/// ```
+///
+/// and none is made from another's fields:
+///
+/// ```compile_fail,E0451
+/// let door = geom_brep::AnchorPlace::<geom_core::Interval>::new();
+/// let _ = geom_brep::AnchorPlace::<geom_core::Interval> { ..door };
+/// ```
+///
+/// ```
+/// let _ = geom_brep::AnchorPlace::<geom_core::Interval>::new();
+/// let _ = geom_brep::AnchorPlace::<geom_core::Sym<geom_core::Interval>>::new();
+/// ```
+#[derive(Clone, Copy)]
+pub struct AnchorPlace<T> {
+    bracket: fn(T) -> Option<(f64, f64)>,
+    step: fn(f64) -> T,
+}
+
+// No `Default`: it would be a second spelling of the one constructor,
+// which `clippy.toml` lists by this name.
+#[allow(clippy::new_without_default)]
+impl<T: CertifiedBounds> AnchorPlace<T> {
+    /// The door at a scalar that certifies its enclosures.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            bracket: T::certified_bracket,
+            step: anchor_step::<T>,
+        }
+    }
+}
+
+impl<T> core::fmt::Debug for AnchorPlace<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("AnchorPlace")
+    }
+}
+
+/// **The step from the anchor's place to the scalar**, private to the
+/// slide's door. At `Interval` the point `[x, x]`; at `Sym` its own
+/// unknown, so nothing re-values a reading at a place chosen at the
+/// nominal values (`geom::places`).
+fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
+    // from_computed: place-step — geom_brep::extent::anchor_step, the step of the slide's own
+    //   place (surface_anchored_at)
+    T::from_computed(x)
+}
+
 /// **`surface` with each datum its kind forgets re-anchored at `at`**
 /// ([`anchored_at`]): a plane's origin and a cylinder's axis origin.
 /// Every other datum is intrinsic (a sphere's or a torus's centre, a
 /// cone's apex) and stays, as does a spline's net.
 ///
-/// `at` is read at a point of itself ([`Real::chosen_point`]): any
-/// point's foot on the plane is a point of the same plane, and any
-/// point's foot on the axis a point of the same axis, so the carrier is
-/// the same set whichever point of `at`'s enclosure anchors it, and
-/// `at`'s width would only widen the anchored datum by its lever along
-/// the orbit. At a point scalar, and in a lane, the choice is `at`
-/// itself.
+/// Through `place`, `at` is read at a place of itself: each coordinate
+/// whose bracket is a finite enclosure wider than a point is taken at
+/// its middle, stepped back to the scalar. Any point's foot on the plane
+/// is a point of the same plane, and any point's foot on the axis a
+/// point of the same axis, so the carrier is the same set whichever
+/// place of `at`'s enclosure anchors it, and `at`'s width would only
+/// widen the anchored datum by its lever along the orbit. The place is
+/// chosen and used here and nowhere else (`geom_core`'s README, DL5.2's
+/// place row). With no door (a point scalar, a scalar that carries a
+/// tangent), the anchor is `at` itself.
 #[must_use]
-pub fn surface_anchored_at<T: Real>(surface: &geom::Surface<T>, at: Point3<T>) -> geom::Surface<T> {
-    let at = at.map(Real::chosen_point);
+pub fn surface_anchored_at<T: Real>(
+    surface: &geom::Surface<T>,
+    at: Point3<T>,
+    place: Option<AnchorPlace<T>>,
+) -> geom::Surface<T> {
+    let at = match place {
+        None => at,
+        Some(place) => at.map(|x| match (place.bracket)(x) {
+            Some((lo, hi)) if lo.is_finite() && hi.is_finite() && lo.to_bits() != hi.to_bits() => {
+                (place.step)(geom_core::mid_param(lo, hi))
+            }
+            _ => x,
+        }),
+    };
     let mut out = surface.clone();
     match &mut out {
         geom::Surface::Plane { frame, .. } => {
@@ -178,6 +276,16 @@ impl<T: Real> ExtentBall<T> {
     #[must_use]
     fn new(center: Point3<T>, radius: T) -> Self {
         Self { center, radius }
+    }
+
+    /// This ball on the value channel ([`Real::without_tangent`] of its
+    /// centre and radius), for a reading that decides there.
+    #[must_use]
+    pub fn without_tangent(self) -> ExtentBall<T::Value> {
+        ExtentBall {
+            center: self.center.map(Real::without_tangent),
+            radius: self.radius.without_tangent(),
+        }
     }
 
     /// **A ball no geometry is named for**: `radius` about `center`, a
@@ -237,6 +345,13 @@ impl<T: Real> ExtentBall<T> {
     #[must_use]
     pub fn lever(self) -> Lever<T> {
         Lever::of_consumed_extent(self.radius)
+    }
+
+    /// The ball's diameter as a lever: the farthest two of its points
+    /// stand apart.
+    #[must_use]
+    pub fn diameter(self) -> Lever<T> {
+        Lever::of_consumed_extent(self.radius * T::from_f64(2.0))
     }
 
     /// The farthest the ball reaches from `pivot`: the lever arm at
@@ -364,6 +479,22 @@ impl<T: Real> ExtentBall<T> {
         )
     }
 
+    /// **The ball about a region's world box's centre holding the
+    /// region**: out to the nearer of `cover`'s far distance from that
+    /// centre ([`Cover::distance_range`]) and the box's corner. The box
+    /// is the cover's own ([`Cover::box_in`]), so it holds the region,
+    /// and the corner bounds the region where its far distance reads
+    /// loosely: the far distance of a meet is its nearer part's, which
+    /// two long faces crossing in a small square read at their length.
+    #[must_use]
+    pub fn of_cover_boxed(cover: &Cover<T>) -> Self {
+        let (lo, hi) = cover.box_in(&BoxAxes::World);
+        let half = (hi - lo) * T::from_f64(0.5);
+        let at = lo + half;
+        let far = cover.distance_range(&Site::Point(at)).1;
+        Self::new(at, far.min(half.norm()))
+    }
+
     /// **The ball a cover names** ([`Cover::ball`]): it holds the
     /// cover's region, and so the entity the cover was read of.
     #[must_use]
@@ -476,6 +607,13 @@ impl ExtentBall<f64> {
     pub fn certified_diameter(self) -> Lever<geom_core::Interval> {
         Lever::of_consumed_extent(geom_core::Interval::from_certified(self.radius * 2.0))
     }
+}
+
+/// **How far two faces both run off a shared locus, as a lever**
+/// ([`crate::shared_run()`]): the run read from above off the faces' covers
+/// or meridian windows, a consumed extent of the pair.
+pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
+    Lever::of_consumed_extent(run)
 }
 
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
@@ -851,20 +989,37 @@ fn sampled_along<T: SpanLocate, const N: usize>(
         })
 }
 
-/// **Whether the region an edge's cover holds is the edge's own**, so a
-/// far distance or a coordinate range read off it is exact: on a line
-/// and on a circle arc, on no other kind. The one home of that split,
-/// which [`edge_reach_bounds`], [`edge_coordinate_along_below`] and
-/// topo's arc distance floor (whether a piece walk follows the cover)
-/// read.
+/// **What an edge's cover reads exactly**: its far or near distance
+/// from a point, or only its coordinate range along the world axes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoverRead {
+    /// A distance from a point: [`edge_reach_bounds`]' far distance, and
+    /// topo's arc distance floor (whether a piece walk follows the cover).
+    Distance,
+    /// The range along each world axis ([`edge_coordinate_along_below`]).
+    Coordinates,
+}
+
+/// **Whether a read off an edge's cover is exact for the edge**: the one
+/// home of that split, which [`edge_reach_bounds`],
+/// [`edge_coordinate_along_below`] and topo's arc distance floor read. On
+/// a line and on a circle arc the region the cover holds is the edge's
+/// own, so both reads are exact. On an ellipse arc the cover is bounded
+/// by the arc's exact support along each direction (the sinusoid's
+/// extent over the span), so its world-axis box is the arc's own
+/// coordinate range, while a distance read off it is not exact. On no
+/// other kind is either.
 #[must_use]
-pub fn cover_is_exact<T: Real>(carrier: &Curve3<T>) -> bool {
-    match carrier {
+pub fn cover_is_exact<T: Real>(carrier: &Curve3<T>, read: CoverRead) -> bool {
+    let own_region = match carrier {
         Curve3::Line(_) | Curve3::Circle(..) => true,
         Curve3::Ellipse(..) | Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => {
             false
         }
-    }
+    };
+    // A conic's cover is its exact support along each direction, so its
+    // world-axis box is the arc's own range: the ellipse's case.
+    own_region || (read == CoverRead::Coordinates && carrier.conic().is_some())
 }
 
 /// **An edge's farthest coordinate along each of `alongs`, bounded from
@@ -874,8 +1029,9 @@ pub fn cover_is_exact<T: Real>(carrier: &Curve3<T>) -> bool {
 /// coordinate (`p.x`, `-p.x`, …). `world_box` is the box the region the
 /// edge occupies spans along the world axes, which the caller reads off
 /// that region (topo reads its edge's cover, `Cover::box_in` at
-/// `BoxAxes::World`). Where the cover is the edge's own
-/// ([`cover_is_exact`]) the box's corner is exact (a signed coordinate
+/// `BoxAxes::World`). Where the cover's box is the edge's own
+/// coordinate range ([`cover_is_exact`] at [`CoverRead::Coordinates`]: on a
+/// line and on a conic arc) the box's corner is exact (a signed coordinate
 /// is largest at one of its two corners); otherwise, and where there is
 /// no box, the largest of the edge's sampled points, read off one
 /// sampling, each a point of the edge. So a missing cover reads the
@@ -886,10 +1042,19 @@ pub fn edge_coordinate_along_below<T: SpanLocate, const N: usize>(
     world_box: Option<(Point3<T>, Point3<T>)>,
     alongs: [&dyn Fn(Point3<T>) -> T; N],
 ) -> [T; N] {
-    match world_box.filter(|_| cover_is_exact(carrier)) {
+    match world_box.filter(|_| cover_is_exact(carrier, CoverRead::Coordinates)) {
         Some((lo, hi)) => alongs.map(|along| T::zero().max(along(lo)).max(along(hi))),
         None => sampled_along(carrier, span, alongs),
     }
+}
+
+/// **The largest `|coordinate|` of a box** `(lo, hi)` along the world
+/// axes: the one spelling of it, which the session box's reading of a
+/// cover (`crate::session_box::cover_reach`) and an exact edge's reach
+/// ([`edge_coordinate_along_below`]) both read.
+pub fn box_reach<T: Real>((lo, hi): (Point3<T>, Point3<T>)) -> T {
+    let origin = Point3::origin();
+    (lo - origin).norm_inf().max((hi - origin).norm_inf())
 }
 
 /// **A lever known exactly, or only between two bounds.** A reading
@@ -1345,6 +1510,7 @@ impl<T: SpanLocate> EdgeReach<T> {
         };
         let ends = [chord(span.0), chord(span.1)];
         Self {
+            // cover-reader: two-sided — a curved edge's reach from its vertex, from below its samples' and from above the far distance of the region its caller read: a corner's arm is the lesser of two such reaches and every corner predicate decides at both bounds and acts only where they agree, so a looser cover only turns agreement into a straddle, which refuses; on a line or a circle arc the reach is the far distance itself, exact, where a looser cover lengthens the arm and reads a definite sign sooner
             bounds: edge_reach_bounds(carrier, span, vertex, above),
             from: vertex,
             underflowed: ends.iter().any(|&(_, under)| under)
@@ -1720,7 +1886,7 @@ pub fn edge_reach_bounds<T: SpanLocate>(
     pivot: Point3<T>,
     above: Lever<T>,
 ) -> LeverBounds<T> {
-    if cover_is_exact(carrier) {
+    if cover_is_exact(carrier, CoverRead::Distance) {
         LeverBounds::Exact(above)
     } else {
         LeverBounds::Between {
@@ -1747,6 +1913,7 @@ pub fn span_reach_bounds<T: SpanLocate>(
 ) -> LeverBounds<T> {
     let cover = carrier.cover_over(ParamWindow::new(t0, t1)).ok();
     let above = ExtentBall::of_cover_from(cover.as_ref(), pivot).lever();
+    // cover-reader: two-sided — the door itself: a carrier span's reach from a point, its cover over the span from above and the samples from below; each reader takes the bound its verdict is owed and is registered for it
     edge_reach_bounds(carrier, (t0, t1), pivot, above)
 }
 
@@ -1969,6 +2136,7 @@ impl<T: Real> Reach<T> {
                 let off_axis = off_perp.norm();
                 let m = n - a.get() * n.dot(a.get());
                 let len = m.norm().max(T::from_f64(f64::MIN_POSITIVE));
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 let along_normal =
                     (off_perp.dot(m).abs() + off_axis * T::from_f64(8.0 * f64::EPSILON)) / len;
                 (across.length() + off_axis.min(along_normal)) * c.abs() / (T::one() + cos)
@@ -2481,6 +2649,63 @@ mod tests {
     use super::*;
     use geom::Surface;
 
+    /// Two plates 300 by 1 crossing in a unit square: the meet's ball
+    /// ([`ExtentBall::of_cover_boxed`]) reaches the square's corner, not
+    /// the nearer plate's far point 150 out, and holds every corner of
+    /// the square, at `f64` and at `Interval`.
+    #[test]
+    fn a_meet_of_two_long_plates_crossing_reads_its_square() {
+        fn crossing<T: Real>() -> (Cover<T>, [Point3<T>; 4]) {
+            let p = |x: f64, y: f64| Point3::new(T::from_f64(x), T::from_f64(y), T::zero());
+            let plate = |corners: [Point3<T>; 4]| {
+                Cover::points(corners.to_vec()).expect("a plate").convex()
+            };
+            let along_x = plate([
+                p(-150.0, -0.5),
+                p(150.0, -0.5),
+                p(150.0, 0.5),
+                p(-150.0, 0.5),
+            ]);
+            let along_y = plate([
+                p(-0.5, -150.0),
+                p(0.5, -150.0),
+                p(0.5, 150.0),
+                p(-0.5, 150.0),
+            ]);
+            let square = [p(-0.5, -0.5), p(0.5, -0.5), p(0.5, 0.5), p(-0.5, 0.5)];
+            (along_x.meet(along_y), square)
+        }
+        let (meet, square) = crossing::<f64>();
+        let ball = ExtentBall::of_cover_boxed(&meet);
+        let half_diagonal = 0.5_f64.hypot(0.5);
+        assert!(
+            ball.radius() <= half_diagonal * (1.0 + 1e-12),
+            "the ball reaches {} past the square's corner {half_diagonal}",
+            ball.radius()
+        );
+        for corner in square {
+            assert!(
+                (corner - ball.center()).norm() <= ball.radius() * (1.0 + 1e-12),
+                "a corner {corner:?} outside the ball {ball:?}"
+            );
+        }
+        use geom_core::Bounds;
+        let (meet, square) = crossing::<geom_core::Interval>();
+        let ball = ExtentBall::of_cover_boxed(&meet);
+        assert!(
+            ball.radius().hi() <= half_diagonal * (1.0 + 1e-9),
+            "at Interval the ball reaches {:?} past the square's corner",
+            ball.radius()
+        );
+        for corner in square {
+            let gap = (corner - ball.center()).norm() - ball.radius();
+            assert!(
+                gap.lo() <= 0.0,
+                "at Interval a corner {corner:?} may stand outside the ball by {gap:?}"
+            );
+        }
+    }
+
     /// The six signed coordinates toward the session box's faces, `+x`,
     /// `-x`, `+y`, `-y`, `+z`, `-z`.
     fn toward_each_face(
@@ -2548,9 +2773,17 @@ mod tests {
     /// `[0, 10]` spans, reads each signed coordinate at that box's
     /// corners, worked by hand: `7` toward `+x`, `3` toward `-x`, `2`
     /// toward `+y`, `0` toward `-y` (never below zero), `0` toward `+z`,
-    /// `5` toward `-z`; an ellipse handed a box past its own points
-    /// reads its samples instead. *Breaks if* the corner arm reads one
-    /// corner alone, or the box of a carrier whose cover is not its own.
+    /// `5` toward `-z`. An ellipse's cover's world box is its own
+    /// coordinate range ([`cover_is_exact`] at [`CoverRead::Coordinates`]),
+    /// so a box handed for it is read at its corners too; with no box the
+    /// ellipse reads its samples, which reach its own extremes here. A
+    /// spline's cover is not its own on either read, so the same loose box
+    /// handed for a degree-1 spline over the line's segment is ignored and
+    /// its samples read the line's numbers. *Breaks if* the corner arm
+    /// reads one corner alone, an ellipse's box is not read as its own, a
+    /// spline's box is read as its own (`cover_is_exact` true at
+    /// `CoverRead::Coordinates` for every kind), or a missing box reads
+    /// anything but the edge's points.
     #[test]
     fn an_exact_cover_reads_each_signed_coordinate_at_its_corners() {
         let line = Curve3::Line(geom::Line {
@@ -2574,10 +2807,20 @@ mod tests {
             Point3::new(50.0, 50.0, 50.0),
         );
         let read = toward_each_face(&ellipse, (0.0, core::f64::consts::TAU), Some(loose));
+        assert_eq!(read, [50.0; 6], "an ellipse's box is read at its corners");
+        let read = toward_each_face(&ellipse, (0.0, core::f64::consts::TAU), None);
         for (got, want) in read.into_iter().zip([2.0, 2.0, 1.0, 1.0, 0.0, 0.0]) {
             assert!(
                 (got - want).abs() < 1e-9,
-                "an inexact cover reads samples: {read:?}"
+                "with no box the ellipse reads its samples: {read:?}"
+            );
+        }
+        let spline = geom::test_support::nurbs_segment(span.0, span.1);
+        let read = toward_each_face(&spline, (0.0, 1.0), Some(loose));
+        for (got, want) in read.into_iter().zip([7.0, 3.0, 2.0, 0.0, 0.0, 5.0]) {
+            assert!(
+                (got - want).abs() < 1e-9,
+                "a spline's box is not its own, so its samples are read: {read:?}"
             );
         }
     }
@@ -4270,7 +4513,10 @@ mod anchor_rows {
                 frame: after,
                 radius: r,
             },
-        ) = (lift(&stored), surface_anchored_at(&lift(&stored), at))
+        ) = (
+            lift(&stored),
+            surface_anchored_at(&lift(&stored), at, Some(AnchorPlace::new())),
+        )
         else {
             panic!("a cylinder stays a cylinder");
         };
@@ -4304,9 +4550,10 @@ mod anchor_rows {
                 Vec3::new(1.0, 0.0, -0.3),
             ),
         };
-        let (Surface::Plane { frame: before }, Surface::Plane { frame: after }) =
-            (lift(&plane), surface_anchored_at(&lift(&plane), at))
-        else {
+        let (Surface::Plane { frame: before }, Surface::Plane { frame: after }) = (
+            lift(&plane),
+            surface_anchored_at(&lift(&plane), at, Some(AnchorPlace::new())),
+        ) else {
             panic!("a plane stays a plane");
         };
         assert_eq!(bits(after.axis()), bits(before.axis()));
@@ -4317,6 +4564,450 @@ mod anchor_rows {
         );
         let off = (after.origin() - before.origin()).dot(before.axis());
         assert!(off.lo() <= 0.0 && 0.0 <= off.hi(), "{off:?}");
+    }
+
+    /// **At `Sym<Interval>` the slid axis point lies on the stored axis as
+    /// a theorem, wherever the place is.** A cylinder whose axis point and
+    /// direction are parameters, anchored at a parameter point 2e-9 wide:
+    /// `(c − o) × d`, the slid point's offset from the stored one across
+    /// the stored direction, decides `Zero` on every component with the
+    /// station whatever it is (`d × d = 0`), and the slid point is under
+    /// 1e-11 wide, so a place was read and not the anchor whole. Which
+    /// place is not pinned: the sentence leaves the choice free. Red
+    /// against a foot off the axis, and against the anchor read whole (its
+    /// 2e-9 width along the axis).
+    #[test]
+    fn at_sym_the_slid_axis_point_lies_on_the_stored_axis_as_an_identity() {
+        use geom_core::{Decide, ParamSymbol, Sign, Sym};
+        type S = Sym<Interval>;
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("a band");
+        let w = 1e-9;
+        let data = [
+            (0.5, 0.5),
+            (-0.25, -0.25),
+            (-200.0, -200.0),
+            (0.3, 0.3),
+            (-0.2, -0.2),
+            (1.0, 1.0),
+            (0.9 - w, 0.9 + w),
+            (-0.7 - w, -0.7 + w),
+            (150.0 - w, 150.0 + w),
+        ];
+        // A cylinder whose axis point and direction are `p`'s
+        // first six, anchored at `p`'s last three: the slid axis point.
+        fn slid(p: &[S; 9]) -> (Point3<S>, Point3<S>, Vec3<S>) {
+            let (o, d) = (Point3::new(p[0], p[1], p[2]), Vec3::new(p[3], p[4], p[5]));
+            let u = Vec3::new(S::from_f64(1.0), S::zero(), S::from_f64(-0.3));
+            let stored = Surface::Cylinder {
+                frame: geom::Frame::new(o, d, u),
+                radius: geom::Radius::fixture(S::from_f64(0.4), geom_core::Tol::witness()),
+            };
+            let at = Point3::new(p[6], p[7], p[8]);
+            let Surface::Cylinder { frame, .. } =
+                surface_anchored_at(&stored, at, Some(AnchorPlace::new()))
+            else {
+                panic!("a cylinder stays a cylinder");
+            };
+            (frame.origin(), o, d)
+        }
+        let (zero, slid_at) = geom_core::sym::with_session(budget, || {
+            let mut id = 0;
+            let mut params = |data: [(f64, f64); 9]| {
+                data.map(|(lo, hi)| {
+                    id += 1;
+                    Sym::param_over(ParamSymbol::new(id), Interval::from_bounds(lo, hi), lo, hi)
+                })
+            };
+            let (c, o, d) = slid(&params(data));
+            let off = (c - o).cross(d);
+            let zero = [off.x, off.y, off.z].map(|x| x.sign_within(band).ok().map(|d| d.sign));
+            (zero, c.map(Sym::value))
+        })
+        .0;
+        assert_eq!(zero, [Some(Sign::Zero); 3], "the slid point is on the axis");
+        assert!(
+            width(slid_at) < 1e-11,
+            "a place was read, not the anchor whole: {slid_at:?}"
+        );
+    }
+
+    /// The cylinder and the plane the rows below slide, lifted: stored
+    /// 200 m down a tilted axis.
+    fn stored_pair() -> (Surface<Interval>, Surface<Interval>) {
+        let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
+        let axis = Vec3::new(0.3, -0.2, 1.0);
+        let u = Vec3::new(1.0, 0.0, -0.3);
+        (
+            lift(&Surface::Cylinder {
+                frame: geom::Frame::new(Point3::new(0.5, -0.25, -200.0), axis, u),
+                radius: geom::Radius::fixture(0.4, geom_core::Tol::witness()),
+            }),
+            lift(&Surface::Plane {
+                frame: geom::Frame::new(Point3::new(3.0, -1.0, -200.0), axis, u),
+            }),
+        )
+    }
+
+    /// Every sampled point of `a` is a point of `b`, within its
+    /// enclosure: at the radius from `b`'s axis for two cylinders, at
+    /// no height over `b` for two planes. The carriers keep their axis
+    /// and radius bit for bit.
+    fn sampled_points_of_the_first_lie_on_the_second(
+        a: &Surface<Interval>,
+        b: &Surface<Interval>,
+        what: &str,
+    ) {
+        let holds_zero = |x: Interval, at: &str| {
+            assert!(x.lo() <= 0.0 && 0.0 <= x.hi(), "{what}, {at}: {x:?}");
+        };
+        match (a, b) {
+            (
+                Surface::Cylinder { frame: a, radius },
+                Surface::Cylinder {
+                    frame: b,
+                    radius: rb,
+                },
+            ) => {
+                assert_eq!(ends(radius.get()), ends(rb.get()), "{what}");
+                assert_eq!(bits(a.axis()), bits(b.axis()), "{what}");
+                let axis = Line {
+                    origin: b.origin(),
+                    dir: b.axis_unit(),
+                };
+                let v = a.axis().cross(a.u_ref());
+                for k in 0..8 {
+                    let (s, c) = (f64::from(k) * 0.8).sin_cos();
+                    for t in [-30.0, 0.0, 30.0] {
+                        let p = a.origin()
+                            + a.axis() * Interval::from_f64(t)
+                            + (a.u_ref() * Interval::from_f64(c) + v * Interval::from_f64(s))
+                                * radius.get();
+                        holds_zero(axis.distance(p) - radius.get(), &format!("u {k}, t {t}"));
+                    }
+                }
+            }
+            (Surface::Plane { frame: a }, Surface::Plane { frame: b }) => {
+                assert_eq!(bits(a.axis()), bits(b.axis()), "{what}");
+                let v = a.axis().cross(a.u_ref());
+                for (s, t) in [(0.0, 0.0), (25.0, -40.0), (-7.0, 3.0)] {
+                    let p =
+                        a.origin() + a.u_ref() * Interval::from_f64(s) + v * Interval::from_f64(t);
+                    holds_zero((p - b.origin()).dot(b.axis()), &format!("s {s}, t {t}"));
+                }
+            }
+            _ => panic!("{what}: the kind changed"),
+        }
+    }
+
+    /// **The slid carrier is the stored carrier's set at every place of
+    /// the anchor**, not only the one the slide takes: a cylinder and a
+    /// plane slid to the anchor's 64 places a quarter, a half and all the
+    /// way across each coordinate (its corners among them), each given
+    /// as a point, to the anchor through the door, to the anchor whole,
+    /// and to an anchor one coordinate of which is a point. Sampled
+    /// points of each slid carrier lie on the stored one and the stored
+    /// one's on it, and every slid origin holds the foot of the anchor's
+    /// middle only along the orbit (the slid carriers are one another's
+    /// sets). Red against the foot dropped (the anchor taken as the
+    /// origin), at any place; it pins the set, and no choice of place.
+    #[test]
+    fn the_slid_carrier_is_the_same_set_at_every_place_of_the_anchor() {
+        let (cylinder, plane) = stored_pair();
+        let at = wide(0.9, -0.7, 150.0);
+        let door = || Some(AnchorPlace::<Interval>::new());
+        let across = |x: Interval, f: f64| {
+            let p = (x.lo() + (x.hi() - x.lo()) * f).clamp(x.lo(), x.hi());
+            Interval::from_bounds(p, p)
+        };
+        let fractions = [0.0, 0.25, 0.5, 1.0];
+        for stored in [&cylinder, &plane] {
+            let mut slid = vec![
+                ("through the door", surface_anchored_at(stored, at, door())),
+                ("whole", surface_anchored_at(stored, at, None)),
+                (
+                    "one coordinate a point",
+                    surface_anchored_at(
+                        stored,
+                        Point3::new(Interval::from_f64(0.9), at.y, at.z),
+                        door(),
+                    ),
+                ),
+            ];
+            for fx in fractions {
+                for fy in fractions {
+                    for fz in fractions {
+                        let place =
+                            Point3::new(across(at.x, fx), across(at.y, fy), across(at.z, fz));
+                        slid.push(("a place", surface_anchored_at(stored, place, None)));
+                        slid.push((
+                            "a place, through the door",
+                            surface_anchored_at(stored, place, door()),
+                        ));
+                    }
+                }
+            }
+            for (what, s) in &slid {
+                sampled_points_of_the_first_lie_on_the_second(s, stored, what);
+                sampled_points_of_the_first_lie_on_the_second(stored, s, what);
+                sampled_points_of_the_first_lie_on_the_second(s, &slid[0].1, what);
+            }
+        }
+    }
+
+    /// **A coordinate that is no finite enclosure wider than a point is
+    /// kept as it is**: an anchor of three points, of three poisoned
+    /// values and of three unbounded ones each slides the cylinder and
+    /// the plane to the bits the slide with no door gives, so a point
+    /// keeps its bits, a poisoned value its decoration (nothing is
+    /// laundered into a certified origin) and an unbounded one its
+    /// width. Red against a place read off an unbounded bracket. Not
+    /// against one read off an uncertified bracket: the poisoned value's
+    /// ends are not finite, so the finiteness check keeps it before
+    /// certification is asked
+    /// (`an_uncertified_coordinate_with_finite_ends_is_kept` is that red).
+    #[test]
+    fn an_anchor_with_no_readable_place_slides_as_it_would_with_no_door() {
+        let (cylinder, plane) = stored_pair();
+        let poisoned = Interval::from_f64(-1.0).sqrt();
+        assert!(!poisoned.is_certified(), "the poisoned case is poisoned");
+        let origin = |s: &Surface<Interval>| match s {
+            Surface::Cylinder { frame, .. } | Surface::Plane { frame } => {
+                let o = frame.origin();
+                [o.x, o.y, o.z].map(|c| (ends(c), c.is_certified()))
+            }
+            _ => panic!("the kind changed"),
+        };
+        for (what, x) in [
+            ("a point", Interval::from_f64(0.75)),
+            ("a poisoned value", poisoned),
+            (
+                "an unbounded value",
+                Interval::from_bounds(0.0, f64::INFINITY),
+            ),
+        ] {
+            let at = Point3::new(x, x, x);
+            for stored in [&cylinder, &plane] {
+                assert_eq!(
+                    origin(&surface_anchored_at(stored, at, Some(AnchorPlace::new()))),
+                    origin(&surface_anchored_at(stored, at, None)),
+                    "{what}"
+                );
+            }
+        }
+    }
+
+    /// **A coordinate whose enclosure is finite but not certified is kept,
+    /// decoration and all**: a square root over a domain reaching below
+    /// zero (`[0, 2]`, decorated `trv`) slides the cylinder and the plane
+    /// to the bits, and the certification, the slide with no door gives.
+    /// Red against a place read off an uncertified bracket (the value's
+    /// ends read whatever its decoration), which
+    /// `an_anchor_with_no_readable_place_slides_as_it_would_with_no_door`
+    /// does not see: its poisoned value's ends are not finite, so the
+    /// finiteness check keeps it before certification is asked.
+    #[test]
+    fn an_uncertified_coordinate_with_finite_ends_is_kept() {
+        let (cylinder, plane) = stored_pair();
+        let x = Interval::from_bounds(-1.0, 4.0).sqrt();
+        assert!(
+            !x.is_certified() && x.lo().is_finite() && x.hi().is_finite() && x.lo() < x.hi(),
+            "the case is finite, wider than a point, and uncertified: {x:?}"
+        );
+        let origin = |s: &Surface<Interval>| match s {
+            Surface::Cylinder { frame, .. } | Surface::Plane { frame } => {
+                let o = frame.origin();
+                [o.x, o.y, o.z].map(|c| (ends(c), c.is_certified()))
+            }
+            _ => panic!("the kind changed"),
+        };
+        let at = Point3::new(x, Interval::from_f64(1.0), Interval::from_f64(2.0));
+        for stored in [&cylinder, &plane] {
+            let through = origin(&surface_anchored_at(stored, at, Some(AnchorPlace::new())));
+            assert_eq!(through, origin(&surface_anchored_at(stored, at, None)));
+            assert!(!through[0].1, "the decoration is kept: {through:?}");
+        }
+    }
+
+    /// **At a `Sym` whose value is a point no place is read**: a
+    /// parametric cylinder anchored at a parameter point at `Sym<f64>`
+    /// slides, through the door, to the node the slide with no door
+    /// gives on every coordinate, so the slid point stays an expression
+    /// of the parameters and re-values with them. Red against a place
+    /// read off a point's bracket (the coordinate stepped back as its own
+    /// unknown).
+    #[test]
+    fn at_a_point_valued_sym_the_anchor_keeps_its_node() {
+        use geom_core::{ParamSymbol, Sym};
+        type S = Sym<f64>;
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        let (through, without) = geom_core::sym::with_session(budget, || {
+            let mut id = 0;
+            let p = [0.5, -0.25, -200.0, 0.3, -0.2, 1.0, 0.9, -0.7, 150.0].map(|x| {
+                id += 1;
+                S::param(ParamSymbol::new(id), x)
+            });
+            let stored = Surface::Cylinder {
+                frame: geom::Frame::new(
+                    Point3::new(p[0], p[1], p[2]),
+                    Vec3::new(p[3], p[4], p[5]),
+                    Vec3::new(S::from_f64(1.0), S::zero(), S::from_f64(-0.3)),
+                ),
+                radius: geom::Radius::fixture(S::from_f64(0.4), geom_core::Tol::witness()),
+            };
+            let at = Point3::new(p[6], p[7], p[8]);
+            let nodes = |s: Surface<S>| match s {
+                Surface::Cylinder { frame, .. } => {
+                    let o = frame.origin();
+                    [o.x, o.y, o.z].map(Sym::node)
+                }
+                _ => panic!("a cylinder stays a cylinder"),
+            };
+            (
+                nodes(surface_anchored_at(&stored, at, Some(AnchorPlace::new()))),
+                nodes(surface_anchored_at(&stored, at, None)),
+            )
+        })
+        .0;
+        assert_eq!(through, without);
+    }
+
+    /// **At `Sym<Interval>` nothing re-values a reading through the slid
+    /// point**: a cylinder whose axis point and anchor are parameters,
+    /// the anchor 2e-9 wide. Slid with no door, every coordinate of the
+    /// slid point re-values at other values of the parameters
+    /// (`geom_core::sym::revalue::revalue`); slid through the door, none
+    /// does, because each reaches the place's own unknown. Red against
+    /// the place stepped back as a literal, which re-values to the foot
+    /// of the place the first values chose.
+    #[test]
+    fn at_sym_a_reading_through_the_slid_point_does_not_revalue() {
+        use geom_core::sym::revalue::revalue;
+        use geom_core::{ParamSymbol, Sym};
+        type S = Sym<Interval>;
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        let w = 1e-9;
+        let data = [
+            (0.5, 0.5),
+            (-0.25, -0.25),
+            (-200.0, -200.0),
+            (0.9 - w, 0.9 + w),
+            (-0.7 - w, -0.7 + w),
+            (150.0 - w, 150.0 + w),
+        ];
+        let (through, without) = geom_core::sym::with_session(budget, || {
+            let mut id = 0;
+            let p = data.map(|(lo, hi)| {
+                id += 1;
+                Sym::param_over(ParamSymbol::new(id), Interval::from_bounds(lo, hi), lo, hi)
+            });
+            let stored = Surface::Cylinder {
+                frame: geom::Frame::new(
+                    Point3::new(p[0], p[1], p[2]),
+                    Vec3::new(S::from_f64(0.3), S::from_f64(-0.2), S::from_f64(1.0)),
+                    Vec3::new(S::from_f64(1.0), S::zero(), S::from_f64(-0.3)),
+                ),
+                radius: geom::Radius::fixture(S::from_f64(0.4), geom_core::Tol::witness()),
+            };
+            let at = Point3::new(p[3], p[4], p[5]);
+            let env = |s: ParamSymbol| {
+                (1..=6u64)
+                    .zip([0.75, -0.5, -180.0, 1.0, -0.6, 140.0])
+                    .find(|&(k, _)| ParamSymbol::new(k) == s)
+                    .map(|(_, x)| x)
+            };
+            let revalued = |place| {
+                let Surface::Cylinder { frame, .. } = surface_anchored_at(&stored, at, place)
+                else {
+                    panic!("a cylinder stays a cylinder");
+                };
+                let c = frame.origin();
+                [c.x, c.y, c.z].map(|x| revalue(x.node(), &env).is_some())
+            };
+            (revalued(Some(AnchorPlace::new())), revalued(None))
+        })
+        .0;
+        assert_eq!(
+            without, [true; 3],
+            "the slid point re-values where no place is read"
+        );
+        assert_eq!(
+            through, [false; 3],
+            "the slid point reaches the place's unknown"
+        );
+    }
+}
+
+#[cfg(test)]
+mod wiring_rows {
+    //! The anchor place's door, pinned by pointer identity at each
+    //! certifying scalar (`topo/tests/certified_enclosure_impl_census.rs`,
+    //! "Why a wiring row compares pointers").
+    use super::{AnchorPlace, anchor_step};
+    use geom_core::{CertifiedBounds, CertifiedEnclosure};
+
+    /// `Ok(())` when every field holds its shared body; otherwise the
+    /// name of the first field that does not.
+    fn holds_the_anchor_place<T: CertifiedBounds>() -> Result<(), &'static str> {
+        let place = AnchorPlace::<T>::new();
+        if !std::ptr::fn_addr_eq(
+            place.bracket,
+            <T as CertifiedEnclosure>::certified_bracket as fn(_) -> _,
+        ) {
+            return Err("bracket is not `CertifiedEnclosure::certified_bracket`");
+        }
+        if !std::ptr::fn_addr_eq(place.step, anchor_step::<T> as fn(_) -> _) {
+            return Err("step is not `extent::anchor_step`");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn f64_is_wired_to_the_anchor_place() {
+        assert_eq!(
+            holds_the_anchor_place::<f64>(),
+            Ok(()),
+            "`AnchorPlace::<f64>::new()`"
+        );
+    }
+
+    /// The symbolic tier holds the base scalar's door, instantiated at
+    /// `Sym<f64>`.
+    #[test]
+    fn sym_over_f64_is_wired_to_the_anchor_place() {
+        assert_eq!(
+            holds_the_anchor_place::<geom_core::Sym<f64>>(),
+            Ok(()),
+            "`AnchorPlace::<Sym<f64>>::new()`"
+        );
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn probe_is_wired_to_the_anchor_place() {
+        assert_eq!(
+            holds_the_anchor_place::<geom_core::Probe>(),
+            Ok(()),
+            "`AnchorPlace::<Probe>::new()`"
+        );
+    }
+
+    #[test]
+    fn interval_is_wired_to_the_anchor_place() {
+        assert_eq!(
+            holds_the_anchor_place::<geom_core::interval::Interval>(),
+            Ok(()),
+            "`AnchorPlace::<Interval>::new()`"
+        );
     }
 }
 

@@ -118,9 +118,9 @@ impl core::fmt::Display for FaceUncovered {
         }
         for unknown in &self.boundary {
             match unknown {
-                BoundaryUnknown::Edge(ek, why) => write!(f, " and its edge {ek:?}: {why}")?,
+                BoundaryUnknown::Edge(ek, why) => write!(f, " and its edge {ek}: {why}")?,
                 BoundaryUnknown::Vertex(v) => {
-                    write!(f, " and its lone vertex {v:?} is not a finite point")?;
+                    write!(f, " and its lone vertex {v} is not a finite point")?;
                 }
             }
         }
@@ -873,6 +873,19 @@ pub enum BoundaryReachUnread {
     NoEdge,
 }
 
+impl core::fmt::Display for BoundaryReachUnread {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::StaleFace => "the face does not resolve",
+            Self::LoneVertex => "a loop of the face is a lone vertex",
+            Self::Uncertified => {
+                "a boundary edge is construction scaffolding, with no certified curve"
+            }
+            Self::NoEdge => "the face's boundary holds no edge",
+        })
+    }
+}
+
 /// **How far `face` reaches from `at` along `axis`**: bounds `(lo, hi)`
 /// on `(x − at)·axis` over the face, its cover's range along `axis`
 /// ([`Cover::range_along`]) read from `at`.
@@ -1239,7 +1252,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         Err(LoopEdgesError::NullScaffoldEdge { .. }) => return None,
         Err(refusal @ LoopEdgesError::Corrupt { .. }) => torn_outer_loop(body, f, refusal),
     };
-    let side = if f.sense() {
+    let side = if f.sense().same_sense() {
         Sign::Positive
     } else {
         Sign::Negative
@@ -1264,6 +1277,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         Ok((trim, unit))
     })?;
     let pole = |sign: T| (sign * radius.get(), T::zero());
+    // atan2: chart — the chart's own closed form
     let latitude = |(h, rho): (T, T)| h.atan2(rho);
     let lat = ParamWindow::new(
         latitude(trim.south.unwrap_or_else(|| pole(T::zero() - T::one()))),
@@ -1543,7 +1557,7 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             return;
         };
         let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
-        if image.harmonic_form().is_none() {
+        if !matches!(image, geom_brep::Pcurve::Harmonic { .. }) {
             self.ok = false;
             return;
         }
@@ -1782,7 +1796,7 @@ impl<T> ChartWindow<T> {
 /// **A periodic channel's whole-turn window**: one turn from the middle
 /// of the widest gap, round the turn, between the stored `lines` on it,
 /// or from `0` where there are none (the [`PeriodicChartWindow`] docs,
-/// "a whole turn"), a turn and an ulp wide
+/// "a whole turn"), a turn's enclosure wide
 /// ([`crate::injective::turn_from`]). Where the hull falls a rounding
 /// short of a turn, the gap the face leaves is between the hull's ends,
 /// which may be no gap between lines; a line can then sit near the
@@ -1820,17 +1834,11 @@ fn widened<T: Real>((lo, hi): (T, T), slack: T) -> Option<(T, T)> {
 ///
 /// `allowance` is in metres and `radius` a length, so the guard is a
 /// comparison of lengths and reads no angle.
+///
+/// Its one spelling is [`geom_brep::chord_slack()`], which the face–face
+/// shared run reads too (its windows' allowance), so the two cannot drift.
 pub(crate) fn chord_slack<T: Real>(allowance: T, radius: T) -> Option<T> {
-    // **The comparison, in the terms [`Real`] has.** There is no
-    // ordering on a generic scalar here — an interval scalar cannot
-    // answer `<=` — so the guard is spelled through the totality
-    // policy the module already builds [`geom_core::poison`] with:
-    // `√(radius/2 − allowance)` is poison exactly when the allowance
-    // exceeds the bound, and at a bracketed scalar it is poison as
-    // soon as it MIGHT, which refuses in the direction that costs the
-    // whole turn rather than a wrong window.
-    let exceeded = (radius * T::from_f64(0.5) - allowance).sqrt().is_poison();
-    (!exceeded).then(|| T::from_f64(core::f64::consts::PI) * allowance / radius)
+    geom_brep::chord_slack(allowance, radius)
 }
 
 /// **The face's loops, as [`WindowLoop`]s**, read a loop at a time
@@ -1935,8 +1943,8 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
         let straight = image.iso_line_form().is_some()
             || image.iso_arc_segment().is_some()
             || image
-                .harmonic_form()
-                .is_some_and(|(_, a, b, _)| zero(a.x) && zero(a.y) && zero(b.x) && zero(b.y));
+                .harmonic_rates()
+                .is_some_and(|(a, b, _)| zero(a.x) && zero(a.y) && zero(b.x) && zero(b.y));
         if !straight {
             return None;
         }
@@ -1947,13 +1955,169 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
         .iter()
         .zip(ends.iter().cycle().skip(1))
         .fold(T::zero(), |acc, (p, q)| acc + (p.x * q.y - q.x * p.y));
-    let along_sense = if body.proven_face(face).sense() {
+    let along_sense = if body.proven_face(face).sense().same_sense() {
         twice
     } else {
         T::zero() - twice
     };
     along_sense.structure_positive().then_some(loops)
 }
+
+/// **A face's boundary in its chart, as its first exit from a locus
+/// reads it** (`geom_brep::FaceRun::of_chart`), across the locus in
+/// `across_u` (`u` across, `v` along: a cylinder's ruling) or not (`v`
+/// across, `u` along: a parallel of a surface of revolution). Every
+/// step's image is boxed over its span (`geom_brep::Pcurve::chart_box`,
+/// conservative) on the loops' stored lift, so a channel that crosses the
+/// seam is unwrapped; `of_chart` reads a seam's two sides as one place of
+/// the turn the sheet runs on across. It does not ask the loops to be
+/// iso-lines, so a cut piece and an elliptical rim read too.
+///
+/// Where the face stands along the locus is its boundary's hull there
+/// (`geom_brep::AlongDomain::Hull`) for a cylinder's face, which its
+/// boundary bounds along its axis, and for a face that is its one loop's
+/// bounded side ([`bounded_side_loops`]); otherwise, a face whose loops
+/// wind or one that may be its loop's complement, anywhere round the
+/// turn. Material lies to the left of a step seen from the face's normal,
+/// so under the face's sense it lies toward increasing `v` from a step
+/// travelling toward increasing `u`, and toward decreasing `u` from one
+/// travelling toward increasing `v`.
+///
+/// Each step's two ends, and each piece's, are read at the image's own
+/// end points, the places along the locus the curve between them stands
+/// over (the run's cover reads these, never the box along). Each step is
+/// also boxed in [`PIECES`] equal pieces of its span, which
+/// say where along the locus it crosses it, and `locus_runs` are the
+/// locus's runs along it, each by its two ends, where it has ends
+/// (`geom_brep::FaceRun::of_chart` reads a step meeting the locus only
+/// at a run's end away from that end).
+///
+/// `None` where a boundary step has no chart image to box, or the face
+/// has no step.
+///
+/// This is not [`bounded_chart_window`]: that window is a superset of the
+/// face's whole chart region, which the cover's cells are read inside and
+/// which refuses on any face it cannot show to be its loop's bounded
+/// side; this reads how far the face runs from one locus before it first
+/// crosses its boundary, which reads every face, the side it holds read
+/// from its own steps.
+pub(crate) fn chart_boundary<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    across_u: bool,
+    (along_tol, locus_runs): (T, Vec<(T, T)>),
+) -> Option<geom_brep::ChartBoundary<T>> {
+    let view = body.proven_face(face);
+    let loops = face_window_steps(body, face);
+    // Each step's edge, named by its place among the face's edges: in the
+    // order `face_window_steps` reads the loops' members.
+    let mut names: Vec<EdgeKey> = Vec::new();
+    let edges: Vec<Vec<usize>> = view
+        .boundary_by_loop()
+        .map(|(_, members, _)| {
+            members
+                .into_iter()
+                .filter_map(|member| match member {
+                    BoundaryMember::Edge { half, .. } => Some(half.edge),
+                    BoundaryMember::Isolated { .. } => None,
+                })
+                .map(|e| {
+                    names.iter().position(|&n| n == e).unwrap_or_else(|| {
+                        names.push(e);
+                        names.len() - 1
+                    })
+                })
+                .collect()
+        })
+        .collect();
+    let mut read = Vec::with_capacity(loops.len());
+    let mut winds = false;
+    // Both read the loops' edge members in one order, so each loop's
+    // steps and edges are one list: a mismatch is a defect, not a step to
+    // drop.
+    assert!(
+        loops.len() == edges.len()
+            && loops
+                .iter()
+                .zip(&edges)
+                .all(|(lp, e)| lp.steps.len() == e.len()),
+        "{}'s window steps and its edges are read off one list of members",
+        EntityId::Face(face)
+    );
+    for (lp, edges) in loops.iter().zip(&edges) {
+        let mut steps = Vec::with_capacity(lp.steps.len());
+        for (step, &edge) in lp.steps.iter().zip(edges) {
+            let ((t0, t1), image, forward) = step.as_ref()?;
+            let b = image.chart_box(*t0, *t1);
+            let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
+            // A place's coordinate along the locus, and a span's two ends'
+            // places in the loop's order: the image's own end points.
+            let along_of = |p: geom_core::Point2<T>| if across_u { p.y } else { p.x };
+            let ends = |(s0, s1): (T, T)| {
+                geom_brep::loop_ends(
+                    (along_of(image.eval(s0)), along_of(image.eval(s1))),
+                    *forward,
+                )
+            };
+            let (across, along_box) = if across_u { (u, v) } else { (v, u) };
+            // The step's pieces, where along the locus it crosses it.
+            let pieces = (0..PIECES)
+                .map(|i| {
+                    // The span's own ends at its first and last cut, so the
+                    // pieces' ends meet the step's.
+                    let at = |k: u32| match k {
+                        0 => *t0,
+                        PIECES => *t1,
+                        _ => *t0 + (*t1 - *t0) * T::integer(k) / T::integer(PIECES),
+                    };
+                    let b = image.chart_box(at(i), at(i + 1));
+                    let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
+                    let (across, along) = if across_u { (u, v) } else { (v, u) };
+                    geom_brep::ChartPiece {
+                        across,
+                        along,
+                        ends: ends((at(i), at(i + 1))),
+                    }
+                })
+                .collect();
+            steps.push(geom_brep::ChartStep {
+                across,
+                along: along_box,
+                ends: ends((*t0, *t1)),
+                pieces,
+                edge: Some(edge),
+            });
+        }
+        winds |= !lp.closes;
+        read.push(steps);
+    }
+    if read.iter().all(Vec::is_empty) {
+        return None;
+    }
+    let surface = view.surface().ok()?;
+    let sense = view.sense();
+    let along = if across_u || (!winds && bounded_side_loops(body, face).is_some()) {
+        geom_brep::AlongDomain::Hull
+    } else {
+        geom_brep::AlongDomain::Turn
+    };
+    Some(geom_brep::ChartBoundary {
+        loops: read,
+        across_periodic: across_u || surface.kind() == geom::SurfaceKind::Torus,
+        along,
+        along_tol,
+        left_is_plus: if across_u {
+            (!sense).same_sense()
+        } else {
+            sense.same_sense()
+        },
+        locus_runs,
+    })
+}
+
+/// How many equal pieces [`chart_boundary`] cuts each step into, to read
+/// where along the locus it crosses it.
+const PIECES: u32 = 16;
 
 /// **A periodic face's chart window** ([`periodic_chart_window`]) on
 /// the channels its carrier reads ([`ChartChannels::of`]), read only
@@ -2027,7 +2191,9 @@ pub(crate) fn edge_cover_of<T: SpanLocate>(
 
 /// **[`edge_cover_of`]'s construction**, from a carrier, its span and
 /// the edge's two ends: the carrier's cover over the span hulled with
-/// the ends. Read alone where there is no certified edge record to read
+/// the ends, built at its one home
+/// (`geom_brep::session_box::edge_cover`, which certification's session
+/// box ask reads too). Read alone where there is no certified edge record to read
 /// it from: rows whose near-fold sector `mev`'s witness certification
 /// refuses.
 ///
@@ -2037,11 +2203,9 @@ pub(crate) fn edge_cover_of<T: SpanLocate>(
 pub(crate) fn edge_cover_over<T: SpanLocate>(
     carrier: &geom::Curve3<T>,
     span: (T, T),
-    (a, b): (Point3<T>, Point3<T>),
+    ends: (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
-    let arc = arc_cover(carrier, span)?;
-    let ends = Cover::points(vec![a, b]).ok_or(EdgeUncovered::Ends)?;
-    Ok(arc.hull(ends))
+    geom_brep::session_box::edge_cover(carrier, span, ends).map_err(EdgeUncovered::from)
 }
 
 /// **A cover of a face a door mints, off what the door holds**: its
@@ -2121,6 +2285,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
     points.iter().all(|&p| {
         let (near, far) = cover.distance_range(&geom::cover::Site::Point(p));
         let scale = (p - Point3::origin()).norm() + far;
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let near = geom_core::running::distance_toward_zero(near, scale);
         let (read, log) = geom_core::k_stats::detached(|| {
             geom_core::k_stats::decide_reported(
@@ -2141,13 +2306,14 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
 }
 
 /// **The carrier's half of an edge's cover**: its cover over the span
-/// ([`geom::Curve3::cover_over`]), with no ends; [`edge_cover_over`]
-/// hulls it with the ends. Topo's readers of a carrier over a span come
-/// through here, but for two production sites that read `cover_over`
-/// directly: `boolean::zip`'s one-vertex seam (the ball of its span) and
-/// `rim_wedge`'s rim (a whole turn of its circle). Read alone by a reader that holds a lifted carrier and
+/// ([`geom::Curve3::cover_over`]), with no ends. An edge's own cover is
+/// built in geom-brep, with its ends ([`edge_cover_over`],
+/// `geom_brep::session_box::edge_cover`). Topo's readers of a carrier over
+/// a span come through here, but for two production sites that read
+/// `cover_over` directly: `boolean::zip`'s one-vertex seam (the ball of its
+/// span) and `rim_wedge`'s rim (a whole turn of its circle). Read alone by a reader that holds a lifted carrier and
 /// span with no edge record behind them (`cell_region`'s boundary arcs,
-/// through `splitting::containment::arc_distance_floor`, and the
+/// through `containment::arc_distance_floor`, and the
 /// clearance sweep's face boundary, `clearance::boundary_of`), which
 /// reads its ends as vertices of its own.
 ///
@@ -2347,41 +2513,46 @@ pub enum EdgeUncovered {
 
 impl EdgeUncovered {
     /// **This refusal's standing, by its cause**
-    /// ([`geom_core::ladder::Refusal`]): null scaffolding, and a carrier
-    /// whose every unknown is an unbounded locus, are readings not built
-    /// (row 2), a limit; a control net carrying poison, a datum that is
-    /// not a finite number and an end vertex that is not a finite point
-    /// are stored-data faults (row 4), and a carrier refusal that mixes
-    /// the two classes aborts until it is split.
+    /// ([`geom_core::ladder::Refusal`]): null scaffolding is a reading
+    /// not built (row 2), a limit; a certified edge's refusal stands as
+    /// its own cause gives it
+    /// ([`geom_brep::session_box::EdgeUncovered::refusal`]).
     ///
     /// # Errors
     ///
     /// [`geom_core::ladder::Aborts`] for a stored-data fault and a mixed
     /// carrier refusal.
     pub(crate) fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
-        use geom::cover::Unknown;
-        use geom_core::ladder::{Aborts, Refusal};
+        match self.certified() {
+            None => Ok(geom_core::ladder::Refusal::Limit),
+            Some(why) => why.refusal(),
+        }
+    }
+
+    /// The certified edge's own refusal, or `None` for null scaffolding.
+    fn certified(&self) -> Option<geom_brep::session_box::EdgeUncovered> {
         match self {
-            Self::Scaffold => Ok(Refusal::Limit),
-            Self::Carrier(why)
-                if why
-                    .unknowns()
-                    .iter()
-                    .all(|(_, what)| matches!(what, Unknown::Unbounded)) =>
-            {
-                Ok(Refusal::Limit)
-            }
-            Self::Carrier(_) | Self::Ends => Err(Aborts),
+            Self::Scaffold => None,
+            Self::Carrier(why) => Some(geom_brep::session_box::EdgeUncovered::Carrier(why.clone())),
+            Self::Ends => Some(geom_brep::session_box::EdgeUncovered::Ends),
+        }
+    }
+}
+
+impl From<geom_brep::session_box::EdgeUncovered> for EdgeUncovered {
+    fn from(why: geom_brep::session_box::EdgeUncovered) -> Self {
+        match why {
+            geom_brep::session_box::EdgeUncovered::Carrier(why) => Self::Carrier(why),
+            geom_brep::session_box::EdgeUncovered::Ends => Self::Ends,
         }
     }
 }
 
 impl core::fmt::Display for EdgeUncovered {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Scaffold => f.write_str("the edge is null scaffolding"),
-            Self::Carrier(why) => write!(f, "the edge's carrier has {why}"),
-            Self::Ends => f.write_str("an end vertex of the edge is not a finite point"),
+        match self.certified() {
+            None => f.write_str("the edge is null scaffolding"),
+            Some(why) => write!(f, "{why}"),
         }
     }
 }
@@ -2609,8 +2780,8 @@ mod chart_window_slack_rows {
             let e = (lo - (s - v)) + (TAU - v);
             hi - s > e + short
         };
-        // Anchors where `lo + TURN_CEILING` rounds down by most of an
-        // ulp: the window is a turn only with the ulp past the sum.
+        // Anchors where `lo + TAU` rounds down by most of an
+        // ulp: the window is a turn only with the sum rounded up.
         for k in 0..4096 {
             let line = TAU * f64::from(k) / 4096.0;
             let (lo, hi) = turn_window(&[line]);
@@ -2766,10 +2937,18 @@ pub(crate) mod face_support_rows {
     /// A face on `surface` whose one loop is a lone vertex at `(1, 0, 0)`.
     pub(crate) fn lone_vertex_face(surface: Surface<f64>) -> (Body<f64>, FaceKey) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();
-        let key = body.add_surface(surface);
-        body.set_face_surface(seed.face, FaceSurface::Shared { key, sense: true })
+        let seed = body
+            .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .unwrap();
+        let key = body.add_surface(surface);
+        body.set_face_surface(
+            seed.face,
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
         (body, seed.face)
     }
 

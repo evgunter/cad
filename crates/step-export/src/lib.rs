@@ -73,7 +73,7 @@
 //! |---|---|---|
 //! | `Line` | `LINE` (unit `VECTOR`) | yes, identity |
 //! | `Circle` | `CIRCLE` | yes, identity |
-//! | `Ellipse` | `ELLIPSE` | yes, identity |
+//! | `Ellipse` | `ELLIPSE` | yes, identity, for one held at its centre; one held on its arc is written about its derived centre, so the file's curve stands off the kernel's by that centre's rounding at the semi-axes' scale (about `u·a`): `ELLIPSE` is placed at a centre and nowhere else, the format's limit |
 //! | `Spiric` | `B_SPLINE_CURVE_WITH_KNOTS` (export-only cubic interpolant) | **no — the one approximation**: AP214 has no entity for a bicircular quartic, so the arm fits a cubic through the carrier's own `v` samples and the header states the bound it met; past the node cap it refuses typed |
 //! | `Nurbs` | `B_SPLINE_CURVE_WITH_KNOTS`, or the `RATIONAL_B_SPLINE_CURVE` complex instance when any weight ≠ 1 | yes, structure for structure |
 //!
@@ -348,7 +348,7 @@ impl StepExportError {
             ),
             Self::UnsupportedSurface { face, kind } => write!(
                 f,
-                "step export: face {face:?}'s surface ({kind}) has no printer in the \
+                "step export: face {face}'s surface ({kind}) has no printer in the \
                  analytic subset (every elementary surface prints, and a DESCRIBED \
                  NURBS surface prints as B_SPLINE_SURFACE_WITH_KNOTS; what refuses \
                  is a face whose surface is still pending, a mid-surgery fact, \
@@ -357,17 +357,17 @@ impl StepExportError {
             ),
             Self::UnsupportedCurve { edge, kind } => write!(
                 f,
-                "step export: edge {edge:?}'s carrier ({kind}) cannot be printed in the \
+                "step export: edge {edge}'s carrier ({kind}) cannot be printed in the \
                  analytic subset"
             ),
             Self::NullScaffoldEdge { edge } => write!(
                 f,
-                "step export: edge {edge:?} is null-edge scaffolding — the body is \
+                "step export: edge {edge} is null-edge scaffolding — the body is \
                  mid-surgery (tier 2 refuses null entities at rest)"
             ),
             Self::EmptyLoop { loop_ } => write!(
                 f,
-                "step export: loop {loop_:?} is an empty loop (lone vertex) — not part \
+                "step export: loop {loop_} is an empty loop (lone vertex) — not part \
                  of any finished solid's boundary"
             ),
             Self::NothingToExport => {
@@ -379,6 +379,8 @@ impl StepExportError {
                  outer or void: {}",
                 // The shell door's own reading, at a build, whichever door
                 // reads the export.
+                // reads-at: build — the shell door's own reading, at a build, whichever door reads
+                // the export
                 geom_brep::recourse::read_at(source.as_ref(), geom_brep::recourse::at_build(at))
             ),
             Self::InvalidUncertainty { value } => write!(

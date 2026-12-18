@@ -209,6 +209,7 @@ pub(super) fn thorns<T: Decide>(
         // rather than being kept: the polygon's convexity needs every
         // pair, so an agreement read past an unread pair would claim a
         // convexity no reading showed.
+        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
         let side = match climb_agreeing(
             pairs,
             |(i, j)| {

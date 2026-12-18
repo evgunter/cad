@@ -213,6 +213,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> CoveredPosture {
     covered_posture::<f64>(
         &Span::new(&carrier, (0.0, 1.0)),
         Err(geom_brep::curve_face::CrossRefusal {
+            beside_ends: Vec::new(),
             found: Vec::new(),
             windows: vec![geom_brep::curve_face::Undecided {
                 window: (0.0, 0.1),
@@ -377,6 +378,7 @@ fn a_refusal_is_read_by_every_window_and_its_found_crossing() {
         covered_posture::<f64>(
             &Span::new(&carrier, (0.0, 1.0)),
             Err(CrossRefusal {
+                beside_ends: Vec::new(),
                 found,
                 windows: whys
                     .iter()
@@ -455,7 +457,7 @@ fn covered_near_miss(gap: f64) -> (usize, Result<(), BooleanError>) {
         (0.0, 1.0),
         tol,
     );
-    crate::test_support_fixtures::set_sheet_sense(&mut b, wall, true, tol);
+    crate::test_support_fixtures::set_sheet_sense(&mut b, wall, geom_brep::FaceSense::ALONG, tol);
     // The disc covered against both faces of the sheet (the patch and its
     // lamina twin across the same edges).
     let mut declared = GluedPairs::<f64>::default();

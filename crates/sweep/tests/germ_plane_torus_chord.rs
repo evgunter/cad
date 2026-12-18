@@ -700,6 +700,93 @@ fn a_box_edge_piercing_a_one_face_torus_builds_its_true_body() {
     }
 }
 
+/// The embedding door's verdict on `faces` of `body`, at the document
+/// door's budgets.
+fn embedding(body: &topo::Body<f64>, faces: Vec<topo::FaceKey>) -> topo::clearance::Embedding {
+    let tol = Tol::witness();
+    let of = topo::geometric(body, tol).unwrap_or_else(|e| panic!("tier 3 passes it: {e:?}"));
+    topo::clearance::embedded(
+        &of,
+        faces,
+        geom_core::Band::linear(tol).unwrap(),
+        topo::clearance::Budgets {
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    )
+    .verdict
+}
+
+/// **Every body the box edge piercing the one-face torus builds is
+/// embedded** ([`a_box_edge_piercing_a_one_face_torus_builds_its_true_body`]),
+/// the census door's own witness of a plane face in a torus meridian's
+/// plane
+/// (`work/embed/a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier.md`).
+/// The torus's carrier parts the pairs across the meridian arcs the
+/// box's face `x = 0` shares with the torus, and the walk's other
+/// separators part them without it too. Red if any of
+/// the eighteen bodies refuses, or if in `T ∪ P`, `P ∪ T` or `P ∖ T`,
+/// where the census door once refused a torus face against the face on
+/// `x = 0` across their meridian arc, any torus face against any face
+/// on `x = 0` refuses, or there is no such pair, at each `h`. The pairs
+/// are read by their surfaces, not by their keys, which follow the
+/// section's build.
+#[test]
+fn the_box_edge_piercing_a_one_face_torus_is_embedded_with_its_meridian_pairs() {
+    let (big_r, r) = (2.0, 0.5);
+    for h in [-0.1, -0.3, -0.45] {
+        let t = one_face_torus(big_r, r, PI);
+        let p = bar((0.0, 6.0), (h, h + 12.0), (-6.0, 6.0));
+        for (label, built) in six(&t, &p) {
+            let what = format!("x ≥ 0 ∧ y ≥ {h}, {label}");
+            let b = built.unwrap_or_else(|e| panic!("{what}: refused {e:?}"));
+            let b = topo::test_support::finished(
+                "b",
+                topo::Body::clone(&b.body().unwrap_or_else(|| panic!("{what}: empty")).body),
+                Tol::witness(),
+            );
+            let body: &topo::Body<f64> = &b;
+            let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+            if matches!(label, "T ∪ P" | "P ∪ T" | "P ∖ T") {
+                let of = |torus: bool| -> Vec<topo::FaceKey> {
+                    faces
+                        .iter()
+                        .copied()
+                        .filter(|&k| match body.face_surface(k) {
+                            Ok(geom::Surface::Torus { .. }) => torus,
+                            Ok(geom::Surface::Plane { frame }) => {
+                                !torus
+                                    && frame.axis().x.abs() > 0.5
+                                    && frame.origin().x.abs() < 1e-9
+                            }
+                            _ => false,
+                        })
+                        .collect()
+                };
+                let (tori, on) = (of(true), of(false));
+                assert!(
+                    !tori.is_empty() && !on.is_empty(),
+                    "{what}: a torus face and a face on x = 0: {tori:?}, {on:?}"
+                );
+                for &t in &tori {
+                    for &p in &on {
+                        assert_eq!(
+                            embedding(body, vec![t, p]),
+                            topo::clearance::Embedding::Embedded,
+                            "{what}: the torus {t:?} against {p:?} on x = 0"
+                        );
+                    }
+                }
+            }
+            assert_eq!(
+                embedding(body, faces),
+                topo::clearance::Embedding::Embedded,
+                "{what}"
+            );
+        }
+    }
+}
+
 /// **A bar whose face holds the donut's axis homes the ring its edge
 /// pierces**, in all six ops: `[−3, 3] × [0.2, 1.2] × [0, 3]`, whose
 /// edges `y = 0.2, z = 0` pierce the tube in point rings on the

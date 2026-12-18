@@ -159,6 +159,7 @@ fn draw(r: &mut Rng, eps: f64, far_max: f64) -> Pose {
     };
     let scale = r.log_uniform(1e-3, 30.0) * w;
     Pose {
+        // period: fixture — a test oracle or fixture compiled for test support
         kind,
         w,
         axis,

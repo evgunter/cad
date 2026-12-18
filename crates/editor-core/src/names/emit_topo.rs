@@ -1104,7 +1104,7 @@ fn name_split_edges_vertices<T: Decide>(
 ) -> Result<(), NamingError> {
     let (target_node, target_table) = (keeps.target_node, keeps.target_table);
     let copy_to_original: BTreeMap<VertexKey, VertexKey> =
-        naming.vertex_pairs.iter().copied().collect();
+        naming.vertex_copies.rows().iter().copied().collect();
     // (side, base, parents) → (from a tie, the side's edges under it).
     type GroupKey = (usize, StableName, ParentEntities<EntityKey>);
     let mut edge_groups: BTreeMap<GroupKey, (bool, Vec<EdgeKey>)> = BTreeMap::new();
@@ -1268,11 +1268,15 @@ fn name_split_edges_vertices<T: Decide>(
         }
         // Vertices. Pair membership FIRST: a vertex the tool plane
         // passed through exists as a coincident copy in BOTH halves
-        // (null-pair rows), so even an operand-named original takes
+        // (vertex copy rows), so even an operand-named original takes
         // `OnToolVertex`, never the bare pass-through (the bare name
         // would alias across the two halves).
-        let pair_originals: BTreeSet<VertexKey> =
-            naming.vertex_pairs.iter().map(|&(_, o)| o).collect();
+        let pair_originals: BTreeSet<VertexKey> = naming
+            .vertex_copies
+            .rows()
+            .iter()
+            .map(|&(_, o)| o)
+            .collect();
         // Each vertex a fusion kept → the vertices fused into it.
         let mut fused_into: BTreeMap<VertexKey, Vec<VertexKey>> = BTreeMap::new();
         for &(dead, _) in naming.vertex_fusions.rows() {
@@ -1305,11 +1309,11 @@ fn name_split_edges_vertices<T: Decide>(
             // those the target names least, whichever key survived.
             let src = fused_into
                 .get(&v)
-                .map_or(Ok(naming.original_of(v)), |dead| {
+                .map_or(Ok(naming.vertex_copies.root(v)), |dead| {
                     least_named(
                         core::iter::once(v)
                             .chain(dead.iter().copied())
-                            .map(|k| naming.original_of(k)),
+                            .map(|k| naming.vertex_copies.root(k)),
                         target_table,
                         target_node,
                     )
@@ -1355,7 +1359,7 @@ fn name_split_edges_vertices<T: Decide>(
                     "split vertex {v:?} (standing for {src:?}) has neither a `SplitEdge` record \
                      nor an operand identity: a split mints a vertex only where the plane crosses \
                      an operand edge, recording the edge, or as a copy of an operand vertex in the \
-                     plane, recorded in `SplitNaming::vertex_pairs`"
+                     plane, recorded in `SplitNaming::vertex_copies`"
                 );
             };
             // Crossing vertex: minted where the plane crossed an operand
@@ -4141,6 +4145,8 @@ impl<T: Decide> Track<T> {
     ) -> Result<Self, NamingError> {
         let period = match carrier {
             geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) | geom::Curve3::Spiric { .. } => {
+                // period: owed — should read its carrier's or chart's period; filed in
+                // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
                 Some(T::from_f64(std::f64::consts::TAU))
             }
             _ => None,
@@ -5482,7 +5488,7 @@ mod tests {
     fn segment(p: [f64; 3], q: [f64; 3]) -> (Body<f64>, EdgeKey) {
         let mut body = Body::<f64>::new();
         let born = body
-            .mvfs(Point3::from_array(p), true)
+            .mvfs(Point3::from_array(p), geom_brep::FaceSense::ALONG)
             .expect("mvfs births a lone vertex");
         let edge = body
             .mev_line(
@@ -7339,7 +7345,7 @@ mod track_cover {
         let tol = Tol::witness();
         let c = circle();
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(c.eval(t0), true).unwrap();
+        let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
         let spec = geom_brep::EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap();
         let e = if (t1 - t0 - TAU).abs() < 1e-12 {
             let made = body
@@ -8270,7 +8276,7 @@ mod rim_holding_rows {
     /// parameter `t0` to `t1`, and that edge.
     fn arc_on(c: &geom::Curve3<f64>, t0: f64, t1: f64) -> (Body<f64>, EdgeKey) {
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(c.eval(t0), true).unwrap();
+        let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
         let spec = geom_brep::EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap();
         let e = body
             .mev(
@@ -8295,7 +8301,7 @@ mod rim_holding_rows {
     /// A body whose one edge is the segment from `p` to `q`.
     fn chord_line(p: Point3<f64>, q: Point3<f64>) -> (Body<f64>, EdgeKey) {
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(p, true).unwrap();
+        let born = body.mvfs(p, geom_brep::FaceSense::ALONG).unwrap();
         let e = body
             .mev_line(
                 topo::construction::MevSite::Lone {

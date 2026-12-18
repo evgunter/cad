@@ -69,7 +69,8 @@ fn corner<T: Decide>(
         bounds: ends,
         spur: false,
     };
-    FaceSector::tangent(plane(p, m), true, m, p, fan, band()).expect("a corner's piece")
+    FaceSector::tangent(plane(p, m), geom_brep::FaceSense::ALONG, m, p, fan, band())
+        .expect("a corner's piece")
 }
 
 /// A whole tangent plane at `p` of outward unit `m`.
@@ -83,7 +84,8 @@ fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T> {
         reach: ex(2.0),
         frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
     };
-    FaceSector::tangent(plane(p, m), true, m, p, fan, band()).expect("a whole plane")
+    FaceSector::tangent(plane(p, m), geom_brep::FaceSense::ALONG, m, p, fan, band())
+        .expect("a whole plane")
 }
 
 fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T>>) -> TouchVerdict {
@@ -678,7 +680,15 @@ fn wedge_over_a_sheet<T: Decide>(
             frame: geom::Frame::new(p - n * T::from_f64(r), n, turned(1.0, 0.0, 0.0)),
             radius: geom::Radius::fixture_at(r.abs(), geom_core::Tol::witness()),
         };
-        FaceSector::tangent(ball, r > 0.0, n, p, fan, band()).expect("a sphere's plane")
+        FaceSector::tangent(
+            ball,
+            geom_brep::FaceSense::of_same_sense(r > 0.0),
+            n,
+            p,
+            fan,
+            band(),
+        )
+        .expect("a sphere's plane")
     } else {
         whole(p, n)
     };

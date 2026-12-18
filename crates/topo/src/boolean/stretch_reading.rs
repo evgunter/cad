@@ -122,6 +122,34 @@ impl<T: Decide> RunRead<T> {
             .all(|(_, side)| matches!(side, Side::End | Side::Clear | Side::Out))
     }
 
+    /// **Where every parameter of `[lo, hi]` stands against the run**:
+    /// the side of the one piece proved to hold all of it, or past the
+    /// run where both ends are proved past it on one side.
+    pub(super) fn at_every(&self, (lo, hi): (T, T)) -> At {
+        if let Some(&(_, side)) = self
+            .pieces
+            .iter()
+            .find(|(piece, _)| holds(*piece, (lo, hi)))
+        {
+            return At::On(side);
+        }
+        match (self.at(lo), self.at(hi)) {
+            (At::Past, At::Past)
+                if self
+                    .pieces
+                    .first()
+                    .is_none_or(|&((first, _), _)| before(hi, first))
+                    || self
+                        .pieces
+                        .last()
+                        .is_none_or(|&((_, last), _)| before(last, lo)) =>
+            {
+                At::Past
+            }
+            _ => At::Unproved,
+        }
+    }
+
     /// **Where `t` stands against the run** ([`At`]).
     pub(super) fn at(&self, t: T) -> At {
         if let Some(&(_, side)) = self.pieces.iter().find(|(piece, _)| holds(*piece, (t, t))) {
@@ -375,6 +403,10 @@ fn run_side<T: geom_brep::ScalarLanes>(
                     what: "a run's foot read by a placement that aborts",
                 });
             }
+            // discard: not-a-search — a placement that reads the foot on the trim or in band (a
+            // refusal of the placement's, never an abort, which fails loud) moves to the next piece
+            // of the same run, which reads the same side; where no piece places, the run is
+            // `Unplaced`, and its reader refuses by its own why.
             Ok(_) | Err(_) => {}
         }
     }

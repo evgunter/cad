@@ -24,7 +24,7 @@ fn a_line_bound_along_a_ruling_lies_on_the_carrier_and_a_curved_one_is_not_read_
             frame: geom::Frame::new(Point3::new(-1.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, tol),
         },
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
         clear: None,
         tangent: None,
     };

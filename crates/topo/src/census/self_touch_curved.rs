@@ -4,7 +4,7 @@
 //! half-disc post of its own solid (`crate::tier3_tests::half_disc`, a
 //! cylinder wall, its chord's plane, and planar caps bounded by arcs),
 //! held at the post's corner, inside its bottom arc, or inside its wall,
-//! near the origin and a kilometre off it. The corner's edges point off
+//! near the origin and placed with `far = 450` (its largest coordinate near 900 m), inside the session box. The corner's edges point off
 //! the post (a rest), into it or across it (a crossing), along the
 //! wall's ruling (a line the wall keeps), along an arc's tangent (a
 //! tangency the bends part one order down, [`crate::link::FaceSector::tangent`]'s
@@ -177,7 +177,7 @@ fn swept(mut body: Body<f64>, corner: VertexKey, other: VertexKey) -> Vec<Valida
 }
 
 /// The rows at `at`: where the corner's edges point and what the
-/// reading must make of it, near the origin and a kilometre off it.
+/// reading must make of it, near the origin and placed with `far = 450` (largest coordinate near 900 m).
 /// Red where the planar reading reads a curved face or edge, or a row
 /// reads otherwise.
 fn rows_hold(at: Seat) {
@@ -245,7 +245,7 @@ fn rows_hold(at: Seat) {
         ],
     };
     let mut bad = Vec::new();
-    for far in [0.0, 1e3] {
+    for far in [0.0, 4.5e2] {
         let c = Point3::new(0.3 + far, 0.2 - 2.0 * far, 0.5 * far);
         for &(what, edges, reads) in &rows {
             let (body, corner, ties) = seat(c, at, edges);
@@ -369,7 +369,7 @@ fn a_cusp_corner_is_read_one_order_down() {
         Point3::new(1.0, 1.0, 0.0),
     );
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     let plane = body.add_surface(geom::Surface::Plane {
         frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
     });
@@ -416,7 +416,7 @@ fn a_cusp_corner_is_read_one_order_down() {
         line(c, a),
         FaceSurface::Shared {
             key: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )
@@ -425,7 +425,7 @@ fn a_cusp_corner_is_read_one_order_down() {
         seed.face,
         FaceSurface::Shared {
             key: plane,
-            sense: false,
+            sense: geom_brep::FaceSense::AGAINST,
         },
     )
     .unwrap();
@@ -579,7 +579,7 @@ fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, Vertex
     let mut body = Body::<f64>::new();
     // A tetrahedron by Euler's operators, every edge a chord, then its
     // curved edges and its faces put on their carriers.
-    let seed = body.mvfs(tip, true).unwrap();
+    let seed = body.mvfs(tip, geom_brep::FaceSense::ALONG).unwrap();
     let ab = body
         .mev_line(
             MevSite::Lone {
@@ -695,8 +695,14 @@ fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, Vertex
             ),
             other => panic!("a face of the tetrahedron: {other:?}"),
         };
-        body.set_face_surface(f, FaceSurface::New { surface, sense })
-            .unwrap();
+        body.set_face_surface(
+            f,
+            FaceSurface::New {
+                surface,
+                sense: geom_brep::FaceSense::of_same_sense(sense),
+            },
+        )
+        .unwrap();
     }
     let thorn_tip = body
         .vertices
@@ -735,7 +741,7 @@ fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, Vertex
 /// The census finds exactly one more crossing, and it is expected: the
 /// box's far corner, `e₀ + e₁ + e₂` from the tip, lands on the thorn's
 /// line edge inside the thorn, where the two solids' boundaries cross
-/// too. Near the origin and a kilometre off it. Red where a horn reads as
+/// too. Near the origin and placed with `far = 450` (largest coordinate near 900 m). Red where a horn reads as
 /// the whole turn, a thorn's side reads the other way, the cone round it
 /// is not read, or the thorn inside the corner's material passes.
 #[test]
@@ -750,7 +756,7 @@ fn a_thorn_of_its_own_reads_its_horns_one_order_down() {
         Vec3::new(0.3, -0.1, 0.3),
         Vec3::new(0.3, -0.2, -0.2),
     ];
-    for far in [0.0, 1e3] {
+    for far in [0.0, 4.5e2] {
         let c = Point3::new(0.3 + far, 0.2 - 2.0 * far, 0.5 * far);
         let (body, corner, ties) = thorn_and_corner(c, away);
         let (planar, verdict) = read(&body, corner, &ties);
@@ -973,18 +979,26 @@ fn a_bound_is_a_circles_only_on_a_circle() {
 /// A whole ball of radius 1 about the origin: one sphere face, a lone
 /// vertex at `pole` its one loop, no edge.
 fn whole_ball(pole: Point3<f64>) -> (Body<f64>, FaceKey) {
-    let tol = Tol::witness();
+    whole_face(
+        pole,
+        geom::Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        },
+    )
+}
+
+/// One face that is the whole of `carrier`, a lone vertex at `pole` its
+/// one loop, no edge.
+fn whole_face(pole: Point3<f64>, carrier: geom::Surface<f64>) -> (Body<f64>, FaceKey) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(pole, true).unwrap();
-    let carrier = body.add_surface(geom::Surface::Sphere {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0, tol),
-    });
+    let seed = body.mvfs(pole, geom_brep::FaceSense::ALONG).unwrap();
+    let carrier = body.add_surface(carrier);
     body.set_face_surface(
         seed.face,
         crate::euler::FaceSurface::Shared {
             key: carrier,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -993,8 +1007,8 @@ fn whole_ball(pole: Point3<f64>) -> (Body<f64>, FaceKey) {
 
 /// **A touch inside a face with no boundary edge reads its tangent
 /// plane.** A whole sphere face whose one loop is a lone vertex at its
-/// pole: its reach from the point from below is the lone vertex's
-/// distance, a point of the face (`cover::face_reach_below`), so the
+/// pole: its reach from the point from below is the ball's farthest
+/// point from it, a point of the face (`cover::face_reach_below`), so the
 /// half or whole plane has an arm and the face is read. Red where a face
 /// with no edge gives no reach from below (`NoEdge`, read as
 /// `Curved(Unreadable)`).
@@ -1045,6 +1059,63 @@ fn a_whole_balls_tangent_plane_is_read_at_both_bounds_of_its_reach() {
         }
     }
     assert!(read > 0, "the plane's directions read");
+}
+
+/// **A whole torus's tangent plane is read over the face's reach at both
+/// bounds**, as a whole ball's is: from below the torus's farthest point
+/// from the touch (the face is its whole carrier, so the far side of the
+/// tube across the axis, `√((ρ + R)² + h²) + r` for a touch at `ρ` from
+/// the axis and `h` off the ring's plane), wherever its lone vertex
+/// stands; from above the cover's far distance, no nearer. A ring torus
+/// of radii `R = 2`, `r = 0.5` about `z`, its lone vertex on the top of
+/// the tube at `(2, 0, 0.5)`; touched on the outer equator across from
+/// it, where the far point is `5` and the vertex `√10.5`, and up the tube,
+/// where it is `√18.25 + 0.5`. Red where the reach from below stops at
+/// the lone vertex, or where the torus arm of `cover::carrier_far_point`
+/// reads any other point.
+#[test]
+fn a_whole_torus_tangent_plane_is_read_at_its_far_side_across_the_axis() {
+    let (body, face) = whole_face(
+        Point3::new(2.0, 0.0, 0.5),
+        geom::Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+        },
+    );
+    let geo = snapshot(&body);
+    let up = core::f64::consts::FRAC_PI_3;
+    for (p, far) in [
+        (Point3::new(0.0, 2.5, 0.0), 5.0),
+        (
+            Point3::new(2.0 + 0.5 * up.cos(), 0.0, 0.5 * up.sin()),
+            18.25_f64.sqrt() + 0.5,
+        ),
+    ] {
+        let pieces = tangent_sectors(&body, &geo, face, p, &[Held::Inside], band()).unwrap();
+        let mut read = 0;
+        for piece in &pieces {
+            let crate::link::TangentPiece::Sector(s) = piece else {
+                panic!("a whole plane holds sectors alone");
+            };
+            for &(a, b) in s.wedges() {
+                for d in [a, b] {
+                    let geom_brep::LeverBounds::Between { below, above } = d.arm() else {
+                        panic!("the reach at both bounds: {:?}", d.arm());
+                    };
+                    assert!(
+                        (below.length() - far).abs() < 1e-9,
+                        "from below the far side across the axis, {far}, at {p:?}: {below:?}"
+                    );
+                    assert!(
+                        above.length() >= below.length(),
+                        "from above no nearer at {p:?}: {above:?}"
+                    );
+                    read += 1;
+                }
+            }
+        }
+        assert!(read > 0, "the plane's directions read at {p:?}");
+    }
 }
 
 /// **A corner resting on a whole ball of its own solid is read as the

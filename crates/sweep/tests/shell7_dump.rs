@@ -44,7 +44,7 @@ fn dump(label: &str, body: &Body<f64>) {
         println!(
             "[dump] {label}: face {k:?} shell={:?} sense={} rings={} surface_key={:?} surface={:?}",
             f.shell,
-            f.sense,
+            f.sense.same_sense(),
             f.rings.len(),
             f.surface,
             body.face_surface(k)

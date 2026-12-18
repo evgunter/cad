@@ -660,16 +660,20 @@ fn review_4781_r2_record_survives() {
 #[test]
 fn r2_every_same_side_touch_pose_answers_as_a_touch() {
     // Pinned since PR 5728 (limb 2 for every carrier): at ε = 1e-12 a
-    // cylinder fixture (`cc unequal`'s, extent 671 at the ×1.5e2 scale)
-    // refuses as limb 2's kernel limit, bound 1.33e-12
+    // cylinder fixture (`cc unequal`'s at the ×1.5e2 scale) refuses
     // (`work/shell/main-red-two-review-4781-rows-refuse-at-limb-2s-kernel-limit-since-5728`).
+    // Since PR 9314 levers the face pair's second order at the faces'
+    // shared run off the ruling, the pair whose faces meet only on it
+    // reads no second order, and the union stops on the edge lying along
+    // the ruling, which the pierce reading cannot read at this ε, before
+    // limb 2's kernel limit on that edge.
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
         &[1e-12],
         "the review 4781 touch rows",
         &[
-            "Op { source: DescriptionUncertified { edge: Keyed(EdgeKey(1v1)), error: AnalyticRung3(KernelLimit { operand: Cylinder, bound: 1.333925562600302e-12",
-            "extent: 670.8203932499385",
+            "cc unequal ×1.5e2, A ∪ B",
+            "CurvedPierceUnsupported { operand: B, face: FaceKey(3v1), edge: EdgeKey(1v1)",
         ],
         r2_every_same_side_touch_pose_answers_as_a_touch_row,
     );

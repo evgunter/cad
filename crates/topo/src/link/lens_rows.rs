@@ -88,7 +88,15 @@ fn corner<T: Decide>(
         bounds: ends.map(bend),
         spur: false,
     };
-    FaceSector::tangent(surface, sense, m, p, fan, band()).expect("a corner's piece")
+    FaceSector::tangent(
+        surface,
+        geom_brep::FaceSense::of_same_sense(sense),
+        m,
+        p,
+        fan,
+        band(),
+    )
+    .expect("a corner's piece")
 }
 
 /// The two faces of one lens about `p`, on the wedge from `d0` round
@@ -163,7 +171,8 @@ fn whole_on<T: Decide>(p: Point3<T>, surface: geom::Surface<T>, m: Vec3<T>) -> T
         reach: ex(2.0),
         frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
     };
-    FaceSector::tangent(surface, true, m, p, fan, band()).expect("a whole tangent plane")
+    FaceSector::tangent(surface, geom_brep::FaceSense::ALONG, m, p, fan, band())
+        .expect("a whole tangent plane")
 }
 
 fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T>>) -> TouchVerdict {
@@ -364,14 +373,14 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
         let flush = vec![
             along(
                 cylinder(p, v(0.0, 1.0, 0.0), 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
                 v(1.0, 0.0, 0.0),
                 1.0,
                 own[0],
             ),
             along(
                 cylinder(p, v(0.0, 1.0, 0.0), 2.0),
-                false,
+                geom_brep::FaceSense::AGAINST,
                 v(-1.0, 0.0, 0.0),
                 -1.0,
                 own[1],
@@ -481,7 +490,8 @@ fn flat<T: Decide>(
         bounds: ends.map(line),
         spur: false,
     };
-    FaceSector::tangent(surface, true, m, p, fan, band()).expect("a planar corner")
+    FaceSector::tangent(surface, geom_brep::FaceSense::ALONG, m, p, fan, band())
+        .expect("a planar corner")
 }
 
 /// A box corner at `p` whose edge `a` runs along `(0, 0.3, 1)`, on the
@@ -597,7 +607,8 @@ fn a_dihedral_along_two_edges_on_one_line_is_no_lens<T: Decide>() {
             bounds: [line(k[1]), line(k[0])],
             spur: false,
         };
-        let side = FaceSector::tangent(wall, true, n, p, fan, band()).expect("the wall");
+        let side = FaceSector::tangent(wall, geom_brep::FaceSense::ALONG, n, p, fan, band())
+            .expect("the wall");
         let got = read(p, vec![top, side]);
         assert!(
             matches!(got, TouchVerdict::Rest(_)),
@@ -661,7 +672,8 @@ fn thorn<T: Decide>(
             bounds: ends,
             spur: false,
         };
-        let piece = FaceSector::tangent(surface, true, m, p, fan, band()).expect("a horn");
+        let piece = FaceSector::tangent(surface, geom_brep::FaceSense::ALONG, m, p, fan, band())
+            .expect("a horn");
         assert!(
             matches!(piece, TangentPiece::Horn(_)),
             "a horn of the thorn"
@@ -915,7 +927,15 @@ fn corner_along<T: Decide>(
         bounds,
         spur: false,
     };
-    FaceSector::tangent(surface, sense, m, p, fan, band()).expect("a corner's piece")
+    FaceSector::tangent(
+        surface,
+        geom_brep::FaceSense::of_same_sense(sense),
+        m,
+        p,
+        fan,
+        band(),
+    )
+    .expect("a corner's piece")
 }
 
 /// The plane through `p` of outward unit `m`.
@@ -1332,8 +1352,15 @@ fn a_lune_the_bends_do_not_decide_is_not_read<T: Decide>() {
         };
         let mut crowded = lune(p, [1.0, 2.0], 1.0, true, one);
         crowded.push(
-            FaceSector::tangent(under, false, v(0.0, 0.0, -1.0), p, fan, band())
-                .expect("a whole sheet"),
+            FaceSector::tangent(
+                under,
+                geom_brep::FaceSense::AGAINST,
+                v(0.0, 0.0, -1.0),
+                p,
+                fan,
+                band(),
+            )
+            .expect("a whole sheet"),
         );
         assert_eq!(
             read(p, crowded),

@@ -41,6 +41,7 @@ use crate::eval::{CanonicalSegment, LoopAnchor};
 use crate::expr::{Dimension, DimensionError, EvalError, UnitSym, VarEnv, eval_var};
 use crate::formula::Formula;
 use crate::node::{SlotId, StepArg, StepId, find_row, row_readers};
+use crate::say;
 use crate::var::VarId;
 use geom_core::Tol;
 
@@ -1080,13 +1081,15 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
         self.rows().into_iter().any(|(_, &e)| e == var)
     }
     /// **The program's lattice of verbs** ([`ProfileProgram::lattice`]),
-    /// the one question the edit door and the load door ask a program
-    /// (`[recipe.doors]`): no value moves it. A payload with no program
-    /// has nothing to ask.
+    /// and every trace a step reads one the profile traces
+    /// ([`ProfileProgram::trace_fault`]): the one question the edit door
+    /// and the load door ask a program (`[recipe.doors]`); no value
+    /// moves it. A payload with no program has nothing to ask.
     ///
     /// # Errors
     ///
-    /// [`ProgramRefusal::Transition`].
+    /// [`ProgramRefusal::Transition`], [`ProgramRefusal::Order`],
+    /// [`ProgramRefusal::Trace`].
     fn lattice(&self) -> Result<(), ProgramRefusal> {
         Ok(())
     }
@@ -1148,6 +1151,15 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
     /// ids; the mint's own refusals.
     fn mint_step_ids(&mut self, _mint: &mut crate::Mint) -> Result<(), StepIdFault> {
         Ok(())
+    }
+    /// **This payload drawn on `on`**, its loops and step ids kept: the
+    /// value [`crate::DocEdit::SetDrawnOn`] writes. `None` for a payload
+    /// that carries no frame.
+    fn with_drawn_on(&self, _on: Option<DrawnOn>) -> Option<Self>
+    where
+        Self: Sized,
+    {
+        None
     }
     /// **The partition this program's structure draws at generic
     /// values** — [`ProfileProgram::partition`], read off the program
@@ -1469,8 +1481,8 @@ impl core::fmt::Display for PathFault {
 // problem instead because `EvalError` has no `Display` to forward;
 // `Transition` holds a lattice state rather than a refusal, and renders
 // through [`write_lattice`].
-impl core::fmt::Display for ProgramRefusal {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for ProgramRefusal {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Resolve { slot, .. } => {
                 write!(
@@ -1510,31 +1522,46 @@ impl core::fmt::Display for ProgramRefusal {
                 "the program carries no step ids, so its pieces have no names; a document's \
                  insert door mints them",
             ),
-            Self::StepIds(fault) => write!(f, "the program's step ids are refused: {fault}"),
-            Self::Trace(refusal) => write!(f, "{refusal}"),
-            Self::Unlisted { loop_, index } => write!(
+            Self::StepIds(fault) => say!(
                 f,
-                "loop {loop_} repeats over index {index}, whose members only a document lists, \
-                 and this program was resolved with none"
+                "the program's step ids are refused: ",
+                crate::spoken::Said(fault, by)
+            ),
+            Self::Trace(refusal) => write!(f, "{refusal}"),
+            Self::Unlisted { loop_, index } => say!(
+                f,
+                format_args!("loop {loop_} repeats over "),
+                by.var_as("index", *index),
+                ", whose members only a document lists, and this program was resolved with none"
             ),
             Self::NestedBlock { loop_ } => write!(
                 f,
                 "loop {loop_} repeats a loop that itself repeats, and a block inside a block is \
                  not admitted. Recourse: write the inner loops out, or repeat one level"
             ),
-            Self::NotAnIndex { loop_, var } => write!(
+            Self::NotAnIndex { loop_, var } => say!(
                 f,
-                "loop {loop_} repeats over {var}, which is no index. Recourse: repeat over an \
-                 index the document declares"
+                format_args!("loop {loop_} repeats over "),
+                by.said_var(*var),
+                ", which is no index. Recourse: repeat over an index the document declares"
             ),
-            Self::StrayIndexRead { index, seat } => write!(
+            Self::StrayIndexRead { index, seat } => say!(
                 f,
-                "{seat} reads index {index} outside the braces of the block that repeats over \
-                 it, so the profile would be one per value while the block draws every value \
-                 in one. Recourse: move the read inside the braces, or read another value"
+                format_args!("{seat} reads "),
+                by.var_as("index", *index),
+                " outside the braces of the block that repeats over it, so the profile would be \
+                 one per value while the block draws every value in one. Recourse: move the read \
+                 inside the braces, or read another value"
             ),
             Self::NotAPath(fault) => write!(f, "{fault}"),
         }
+    }
+}
+
+/// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for ProgramRefusal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
@@ -1573,7 +1600,7 @@ impl core::fmt::Display for StraySeat {
 /// refusals ([`crate::trace::pen_order`]) stand ahead of the lattice's
 /// at those steps.
 pub(crate) fn write_lattice(
-    f: &mut core::fmt::Formatter<'_>,
+    f: &mut dyn core::fmt::Write,
     loop_: u32,
     step: u32,
     state: profile::TipState,
@@ -2758,12 +2785,48 @@ impl LoopProgram {
     }
 
     fn any_step(&self, is: fn(&ProgramStep) -> bool) -> bool {
+        self.chain_steps().iter().any(is)
+    }
+
+    /// **The steps of the chain this loop writes**: a chain's own, a
+    /// block's body's; none for a complete-loop form.
+    fn chain_steps(&self) -> &[ProgramStep] {
         match self {
-            LoopProgram::Chain(steps) => steps.iter().any(is),
+            LoopProgram::Chain(steps) => steps,
             LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
-            | LoopProgram::Rectangle { .. } => false,
-            LoopProgram::Each { body, .. } => body.any_step(is),
+            | LoopProgram::Rectangle { .. } => &[],
+            LoopProgram::Each { body, .. } => body.chain_steps(),
+        }
+    }
+
+    /// **Where this loop is, as far as it resolves at `env`**: a whole
+    /// loop's centre, or a chain's start
+    /// ([`profile::path::prefix::loop_anchor`] of the steps that resolve
+    /// before the first that does not, or that is found from the pen);
+    /// `None` where that place does not
+    /// resolve, and for a block, which lists no members here.
+    pub(crate) fn anchor_at(
+        &self,
+        env: &VarEnv<f64>,
+        loop_: u32,
+    ) -> Option<geom_core::Point2<f64>> {
+        let centre = |centre: &[VarId; 2]| res_point(centre, &leaf(self.rows(), env, loop_)).ok();
+        match self {
+            LoopProgram::Circle { centre: at, .. }
+            | LoopProgram::CircleSplit { centre: at, .. }
+            | LoopProgram::Rectangle { centre: at, .. } => centre(at),
+            LoopProgram::Chain(steps) => {
+                // A step found from the pen resolves only through the
+                // trace walk (`crate::trace`), and is no anchor: the steps
+                // before it are read.
+                let resolved: Vec<Step<f64>> = (steps.iter().enumerate())
+                    .take_while(|(_, step)| !crate::trace::step_runs_from_the_pen(step))
+                    .map_while(|(i, step)| res_chain_step(step, env, loop_, program_index(i)).ok())
+                    .collect();
+                profile::path::prefix::loop_anchor(&resolved)
+            }
+            LoopProgram::Each { .. } => None,
         }
     }
 
@@ -2938,6 +3001,12 @@ fn resolve_loops_with<
     Ok(resolved)
 }
 
+/// **One loop of a profile resolved on its own**
+/// ([`ProfileProgram::resolve_each_loop_with`]): a kernel loop's steps,
+/// or for a written loop that did not resolve, where it is as far as it
+/// does ([`LoopProgram::anchor_at`]).
+pub(crate) type LoopResolved = Result<Vec<Step<f64>>, Option<geom_core::Point2<f64>>>;
+
 /// Per written loop, the index it repeats over where it is a block;
 /// empty where none is ([`WrittenAt::block`]).
 fn written_blocks(loops: &[LoopProgram]) -> Vec<Option<VarId>> {
@@ -3071,6 +3140,46 @@ impl ProfileProgram {
         members: &dyn BlockMembers<T>,
     ) -> Result<ResolvedProgram<T>, ProgramResolveFault> {
         resolve_loops_with(&self.loops, env, traces, Some(members))
+    }
+
+    /// **Each written loop resolved on its own** at `env`, as
+    /// [`Self::resolve_with`] resolves it, in order: each kernel loop of
+    /// a loop that resolves, and for a loop that does not one `Err` in
+    /// their place, holding where it is as far as it resolves
+    /// ([`LoopProgram::anchor_at`]). What a profile refused at resolve
+    /// still writes (`crate::eval::WrittenLoops`): the loops that read no
+    /// failing expression, and the place of the one that does.
+    pub(crate) fn resolve_each_loop_with(
+        &self,
+        env: &VarEnv<f64>,
+        traces: Option<&crate::trace::Traces<'_, f64>>,
+        members: &dyn BlockMembers<f64>,
+    ) -> Vec<LoopResolved> {
+        let mut out = Vec::with_capacity(self.loops.len());
+        for (li, lp) in self.loops.iter().enumerate() {
+            let loop_ = program_index(li);
+            let kernel_loop = out.len();
+            let drawn = match lp {
+                LoopProgram::Each { index, body } => {
+                    members.members(*index, env).ok().and_then(|listed| {
+                        (listed.iter().enumerate())
+                            .map(|(k, (_, at))| {
+                                let resolved =
+                                    body.resolve_with(at, loop_, kernel_loop + k, traces);
+                                resolved.ok().map(|(steps, _)| steps)
+                            })
+                            .collect::<Option<Vec<_>>>()
+                    })
+                }
+                _ => (lp.resolve_with(env, loop_, kernel_loop, traces).ok())
+                    .map(|(steps, _)| vec![steps]),
+            };
+            match drawn {
+                Some(steps) => out.extend(steps.into_iter().map(Ok)),
+                None => out.push(Err(lp.anchor_at(env, loop_))),
+            }
+        }
+        out
     }
 
     /// **Whether a step of this program reads a face's trace**: such a
@@ -3458,6 +3567,49 @@ impl ProfileProgram {
     /// [`ProgramRefusal::Trace`] at the first loop that refuses.
     pub fn lattice(&self) -> Result<(), ProgramRefusal> {
         self.shape().map(|_| ())
+    }
+
+    /// **The first step that reads a trace this profile does not
+    /// hold**: a trace read with the profile drawn on no frame
+    /// ([`crate::trace::TraceStepFault::Undrawn`]), or a crossing of a
+    /// face past the ones it traces
+    /// ([`crate::trace::TraceStepFault::NoSuchFace`]). Read off the
+    /// program and its `on` alone, so the doors refuse it rather than
+    /// evaluation.
+    ///
+    /// # Errors
+    ///
+    /// [`ProgramRefusal::Trace`].
+    pub fn trace_fault(&self) -> Result<(), ProgramRefusal> {
+        let traced = self.on.as_ref().map(|on| on.faces.len());
+        for (li, lp) in self.loops.iter().enumerate() {
+            for (si, step) in lp.chain_steps().iter().enumerate() {
+                if !crate::trace::step_reads_a_trace(step) {
+                    continue;
+                }
+                let faces = crate::trace::crossed_faces(step);
+                let (face, fault) = match traced {
+                    None => (
+                        faces.first().copied(),
+                        crate::trace::TraceStepFault::Undrawn,
+                    ),
+                    Some(traced) => match faces.iter().find(|&&at| at as usize >= traced) {
+                        Some(&at) => (
+                            Some(at),
+                            crate::trace::TraceStepFault::NoSuchFace { traced },
+                        ),
+                        None => continue,
+                    },
+                };
+                return Err(ProgramRefusal::Trace(crate::trace::TraceRefusal {
+                    loop_: program_index(li),
+                    step: u32::try_from(si).unwrap_or(u32::MAX),
+                    face,
+                    fault,
+                }));
+            }
+        }
+        Ok(())
     }
 
     /// **The pieces each loop's structure can draw**, per kernel loop
@@ -4115,7 +4267,7 @@ impl ProfilePayload for ProfileProgram {
     }
 
     fn lattice(&self) -> Result<(), ProgramRefusal> {
-        ProfileProgram::lattice(self)
+        ProfileProgram::lattice(self).and_then(|()| self.trace_fault())
     }
     fn blocks(&self) -> Vec<(u32, VarId)> {
         self.loops
@@ -4149,6 +4301,13 @@ impl ProfilePayload for ProfileProgram {
             loops,
             ids,
             on: self.on.clone(),
+        })
+    }
+    fn with_drawn_on(&self, on: Option<DrawnOn>) -> Option<Self> {
+        Some(Self {
+            loops: self.loops.clone(),
+            ids: self.ids.clone(),
+            on,
         })
     }
     fn mint_step_ids(&mut self, mint: &mut crate::Mint) -> Result<(), StepIdFault> {
@@ -4421,8 +4580,8 @@ pub enum StepIdFault {
     },
 }
 
-impl core::fmt::Display for StepIdFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for StepIdFault {
+    fn say(&self, f: &mut crate::Sentence, _by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Preminted => f.write_str(
                 "the program already carries step ids; a program entering the document carries \
@@ -4442,19 +4601,28 @@ impl core::fmt::Display for StepIdFault {
                 "loop {loop_} authors {authored} steps but {given} step ids were given; the ids \
                  carry one list per loop and one id per authored step"
             ),
-            Self::NotThisProfiles { step } => write!(
+            Self::NotThisProfiles { step } => say!(
                 f,
-                "step id {} is not a step of the program this node holds, so there is nothing \
-                 for it to keep; a new step carries no id",
-                step
+                crate::ByTag::Step(*step),
+                " is not a step of the program this node holds, so there is nothing for its id \
+                 to keep; a new step carries no id"
             ),
-            Self::Repeated { step } => write!(f, "step id {} stands for two steps", step),
-            Self::NotMinted { step } => write!(
+            Self::Repeated { step } => {
+                say!(f, crate::ByTag::Step(*step), "'s id stands for two steps")
+            }
+            Self::NotMinted { step } => say!(
                 f,
-                "step id {} is not in the document's mint log, so the document never minted it",
-                step
+                crate::ByTag::Step(*step),
+                "'s id is not in the document's mint log, so the document never minted it"
             ),
         }
+    }
+}
+
+/// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for StepIdFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
@@ -4519,9 +4687,9 @@ fn target_lit(t: &Target<f64>) -> Result<ProgramTarget<Formula>, DimensionError>
 /// no last step, refused where the notation is written.
 ///
 /// **A variant added here breaks `crates/pncad-py/src/tags.rs`**, whose
-/// tag map is an exhaustive match over this enum, and the tag inventory
-/// beside it: the binding names every refusal a caller can catch, so a
-/// new arm is a compile break there and a new word there.
+/// tag map is an exhaustive match over this enum: the binding names
+/// every refusal a caller can catch, so a new arm is a compile break
+/// there until it has a word.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RecordedProgramError {
     /// A literal argument the expression layer refused.

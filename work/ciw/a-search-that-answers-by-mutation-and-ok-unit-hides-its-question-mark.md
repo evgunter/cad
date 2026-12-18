@@ -27,7 +27,8 @@ starts swaps each choice in, reads `blocked(..)?`, and returns `Ok(())`
 on the first clear one. That `?` is the right shape: the choices are
 read in order of preference, so an earlier choice the band cannot read
 is a premise of the later ones. PR 6832 records that in
-`escalation-question-marks-callee.counts`' comment. The gate itself
+the callee register's comment (the register is gone; the sites carry
+`// question-mark:` markers). The gate itself
 does not count the line.
 
 The blind spot is the gate's, not this site's. Other searches of the

@@ -72,7 +72,7 @@ const ALPHA: f64 = core::f64::consts::FRAC_PI_6;
 
 /// The cone of half-angle [`ALPHA`] at `p`, its nappe along `−y`, of
 /// `Face::sense` `sense` (its material inside where set).
-fn cone<T: Real>(p: Point3<T>, sense: bool) -> crate::sector_face::ConeApex<T> {
+fn cone<T: Real>(p: Point3<T>, sense: geom_brep::FaceSense) -> crate::sector_face::ConeApex<T> {
     crate::sector_face::ConeApex::stated(
         p,
         geom_core::UnitVec3::exact_y(),
@@ -90,7 +90,7 @@ fn ruling<T: Real>(phi: f64) -> Vec3<T> {
 
 /// The nappe whole, as one face's corner leaving its apex and coming
 /// back along one edge (a spur).
-fn spur<T: Decide>(p: Point3<T>, sense: bool) -> TangentPiece<T> {
+fn spur<T: Decide>(p: Point3<T>, sense: geom_brep::FaceSense) -> TangentPiece<T> {
     let (e, k) = (edges(1)[0], carriers(1)[0]);
     TangentPiece::Apex(ApexLobe {
         cone: cone(p, sense),
@@ -114,14 +114,14 @@ fn halves<T: Decide>(
     let (a, b) = (ruling::<T>(0.0), ruling::<T>(turn));
     [
         TangentPiece::Apex(ApexLobe {
-            cone: cone(p, senses[0]),
+            cone: cone(p, geom_brep::FaceSense::of_same_sense(senses[0])),
             carrier: on[0],
             vertex: p,
             ends: [(Dir::row(a), e[0]), (Dir::row(b), e[1])],
             spur: false,
         }),
         TangentPiece::Apex(ApexLobe {
-            cone: cone(p, senses[1]),
+            cone: cone(p, geom_brep::FaceSense::of_same_sense(senses[1])),
             carrier: on[1],
             vertex: p,
             ends: [(Dir::row(b), e[1]), (Dir::row(a), e[0])],
@@ -139,7 +139,8 @@ fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T> {
         reach: ex(2.0),
         frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
     };
-    FaceSector::tangent(surface, true, m, p, fan, band()).expect("a whole plane")
+    FaceSector::tangent(surface, geom_brep::FaceSense::ALONG, m, p, fan, band())
+        .expect("a whole plane")
 }
 
 /// The needle's cone with its nappe's axis turned `gamma` off `−y`
@@ -151,7 +152,7 @@ fn tipped_cone<T: Real>(p: Point3<T>, gamma: f64, off: Vec3<T>) -> crate::sector
         unit(gamma.sin(), -gamma.cos(), 0.0),
         T::from_f64(ALPHA),
         v(0.0, 0.0, 1.0),
-        false,
+        geom_brep::FaceSense::AGAINST,
     )
 }
 
@@ -211,16 +212,16 @@ fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>() {
         };
         rests(
             "a needle under its plane",
-            vec![spur(p, false), whole(p, up)],
+            vec![spur(p, geom_brep::FaceSense::AGAINST), whole(p, up)],
         );
         rests(
             "a thorn under the plane's material",
-            vec![spur(p, true), whole(p, -up)],
+            vec![spur(p, geom_brep::FaceSense::ALONG), whole(p, -up)],
         );
         rests(
             "a needle under a tilted plane",
             vec![
-                spur(p, false),
+                spur(p, geom_brep::FaceSense::AGAINST),
                 whole(p, (v::<T>(0.2, 1.0, 0.1)).normalize()),
             ],
         );
@@ -231,18 +232,21 @@ fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>() {
         two.push(whole(p, up));
         rests("a needle in two halves", two);
         assert_eq!(
-            read(p, vec![spur(p, true), whole(p, up)]),
+            read(p, vec![spur(p, geom_brep::FaceSense::ALONG), whole(p, up)]),
             TouchVerdict::Crossing,
             "a thorn inside the material at {p:?}"
         );
         assert_eq!(
-            read(p, vec![spur(p, false), whole(p, -up)]),
+            read(
+                p,
+                vec![spur(p, geom_brep::FaceSense::AGAINST), whole(p, -up)]
+            ),
             TouchVerdict::Crossing,
             "a needle outside the material at {p:?}"
         );
-        rests("a thorn alone", vec![spur(p, true)]);
+        rests("a thorn alone", vec![spur(p, geom_brep::FaceSense::ALONG)]);
         assert_eq!(
-            read(p, vec![spur(p, false)]),
+            read(p, vec![spur(p, geom_brep::FaceSense::AGAINST)]),
             unread,
             "a needle alone, no material round it, at {p:?}"
         );
@@ -267,7 +271,7 @@ fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>() {
         let (a, b) = (ruling::<T>(0.0), ruling::<T>(core::f64::consts::PI));
         let lobe = |ends: [(Vec3<T>, EdgeKey); 2]| {
             TangentPiece::Apex(ApexLobe {
-                cone: cone(p, false),
+                cone: cone(p, geom_brep::FaceSense::AGAINST),
                 carrier: k[0],
                 vertex: p,
                 ends: ends.map(|(d, e)| (Dir::row(d), e)),
@@ -307,7 +311,13 @@ fn a_plane_the_nappe_does_not_keep_off_crosses_it_or_refuses<T: Decide>() {
     let e = band().escalate();
     for p in apexes::<T>() {
         assert_eq!(
-            read(p, vec![spur(p, false), whole(p, v(1.0, 0.0, 0.0))]),
+            read(
+                p,
+                vec![
+                    spur(p, geom_brep::FaceSense::AGAINST),
+                    whole(p, v(1.0, 0.0, 0.0))
+                ]
+            ),
             TouchVerdict::Crossing,
             "a plane through the axis at {p:?}"
         );
@@ -353,10 +363,11 @@ fn a_plane_the_nappe_does_not_keep_off_crosses_it_or_refuses<T: Decide>() {
                     bend: Vec3::zero(),
                 },
             };
-            FaceSector::tangent(surface, true, m, p, fan, band()).expect("a half-plane")
+            FaceSector::tangent(surface, geom_brep::FaceSense::ALONG, m, p, fan, band())
+                .expect("a half-plane")
         };
         let book = vec![
-            spur(p, false),
+            spur(p, geom_brep::FaceSense::AGAINST),
             half(v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             half(v(0.0, 1.0, 0.0), v(-1.0, 0.0, 0.0)),
         ];
@@ -409,7 +420,8 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
             bounds,
             spur: false,
         };
-        FaceSector::tangent(surface, true, m, p, fan, band()).expect("a corner")
+        FaceSector::tangent(surface, geom_brep::FaceSense::ALONG, m, p, fan, band())
+            .expect("a corner")
     };
     let along = |surface: geom::Surface<T>, sense, m: Vec3<T>, a: Vec3<T>| {
         let fan = TangentFan::Edge {
@@ -428,8 +440,8 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
         corner(wall.clone(), x, (z, -y), [line, boss]),
         corner(wall, x, (y, z), [boss_in, line]),
         corner(plane(-z), -z, (-y, y), [boss, boss_in]),
-        along(plane(z), true, z, -y),
-        along(bore, false, -x, y),
+        along(plane(z), geom_brep::FaceSense::ALONG, z, -y),
+        along(bore, geom_brep::FaceSense::AGAINST, -x, y),
     ]
 }
 
@@ -485,7 +497,8 @@ fn horn<T: Decide>(p: Point3<T>, m: Vec3<T>, d: Vec3<T>, ends: [Bound<T>; 2]) ->
         bounds: ends,
         spur: false,
     };
-    let piece = FaceSector::tangent(surface, true, m, p, fan, band()).expect("a corner's piece");
+    let piece = FaceSector::tangent(surface, geom_brep::FaceSense::ALONG, m, p, fan, band())
+        .expect("a corner's piece");
     assert!(matches!(piece, TangentPiece::Horn(_)), "a horn");
     piece
 }
@@ -526,7 +539,7 @@ fn a_nappe_is_read_only_beside_a_rest_and_no_horn<T: Decide>() {
     for p in apexes::<T>() {
         let tilt = 10f64.to_radians();
         let crossed = vec![
-            spur(p, false),
+            spur(p, geom_brep::FaceSense::AGAINST),
             whole(p, v(tilt.sin(), tilt.cos(), 0.0)),
             whole(p, v(-tilt.sin(), tilt.cos(), 0.0)),
         ];
@@ -552,10 +565,17 @@ fn a_nappe_is_read_only_beside_a_rest_and_no_horn<T: Decide>() {
             frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
         };
         let kissing = vec![
-            spur(p, true),
+            spur(p, geom_brep::FaceSense::ALONG),
             whole(p, v(0.0, 1.0, 0.0)),
-            FaceSector::tangent(ball, true, v(0.0, 1.0, 0.0), p, fan, band())
-                .expect("a ball's tangent plane"),
+            FaceSector::tangent(
+                ball,
+                geom_brep::FaceSense::ALONG,
+                v(0.0, 1.0, 0.0),
+                p,
+                fan,
+                band(),
+            )
+            .expect("a ball's tangent plane"),
         ];
         assert_eq!(
             read(p, kissing),
@@ -578,7 +598,7 @@ fn a_nappe_is_read_only_beside_a_rest_and_no_horn<T: Decide>() {
                 unit(c, -s, 0.0),
                 T::from_f64(ALPHA),
                 v(0.0, 0.0, 1.0),
-                false,
+                geom_brep::FaceSense::AGAINST,
             ),
             carrier: carriers(1)[0],
             vertex: p,
@@ -675,7 +695,7 @@ fn a_nappe_is_whole_only_where_its_lobes_close_round_one_nappe<T: Decide>() {
         let e = edges(3);
         let lobe = |ends: [(Vec3<T>, EdgeKey); 2]| {
             TangentPiece::Apex(ApexLobe {
-                cone: cone(p, false),
+                cone: cone(p, geom_brep::FaceSense::AGAINST),
                 carrier: k,
                 vertex: p,
                 ends: ends.map(|(d, e)| (Dir::row(d), e)),
@@ -800,7 +820,7 @@ fn a_nappe_near_flat_refuses_in_band<T: Decide>() {
             TangentPiece::Apex(ApexLobe {
                 cone: crate::sector_face::ConeApex {
                     half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
-                    ..cone(p, false)
+                    ..cone(p, geom_brep::FaceSense::AGAINST)
                 },
                 carrier: k,
                 vertex: p,
@@ -839,7 +859,7 @@ fn nappe_by<T: Decide>(
     p: Point3<T>,
     key: usize,
     (alpha, gamma): (f64, f64),
-    sense: bool,
+    sense: geom_brep::FaceSense,
     reach: f64,
     off: Vec3<T>,
 ) -> TangentPiece<T> {
@@ -868,7 +888,7 @@ fn nappe<T: Decide>(
     key: usize,
     alpha: f64,
     gamma: f64,
-    sense: bool,
+    sense: geom_brep::FaceSense,
 ) -> TangentPiece<T> {
     nappe_by(
         p,
@@ -902,52 +922,76 @@ fn nappes_apart_or_nested_rest_where_their_kinds_alternate<T: Decide>() {
     for p in apexes::<T>() {
         // Each nappe on its own carrier and edge, past the halves' two.
         let keys = core::cell::Cell::new(2);
-        let n = |alpha: f64, gamma: f64, sense: bool| {
+        let n = |alpha: f64, gamma: f64, sense: geom_brep::FaceSense| {
             keys.set(keys.get() + 1);
             nappe(p, keys.get(), alpha, gamma, sense)
         };
         let k = carriers(1)[0];
         let halved: Vec<_> = halves(p, core::f64::consts::PI, [k, k], [thorn; 2])
             .into_iter()
-            .chain([n(10.0, 1.0, needle)])
+            .chain([n(10.0, 1.0, geom_brep::FaceSense::of_same_sense(needle))])
             .collect();
         for (what, pieces) in [
             (
                 "a needle in a thorn",
-                vec![n(50.0, 0.0, thorn), n(20.0, 1.0, needle)],
+                vec![
+                    n(50.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(20.0, 1.0, geom_brep::FaceSense::of_same_sense(needle)),
+                ],
             ),
             (
                 "a needle in a thorn, the needle first",
-                vec![n(20.0, 1.0, needle), n(50.0, 0.0, thorn)],
+                vec![
+                    n(20.0, 1.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    n(50.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                ],
             ),
             ("a needle in a thorn in two halves", halved),
             (
                 "a needle in a thorn under the plane's material",
-                vec![n(50.0, 0.0, thorn), n(20.0, 1.0, needle), whole(p, -up)],
+                vec![
+                    n(50.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(20.0, 1.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    whole(p, -up),
+                ],
             ),
             (
                 "a thorn in a needle in the plane's material",
-                vec![n(50.0, 0.0, needle), n(20.0, 1.0, thorn), whole(p, up)],
+                vec![
+                    n(50.0, 0.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    n(20.0, 1.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    whole(p, up),
+                ],
             ),
             (
                 "a thorn in a needle in a thorn",
                 vec![
-                    n(10.0, 2.0, thorn),
-                    n(50.0, 0.0, thorn),
-                    n(30.0, 1.0, needle),
+                    n(10.0, 2.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(50.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(30.0, 1.0, geom_brep::FaceSense::of_same_sense(needle)),
                 ],
             ),
             (
                 "two thorns apart",
-                vec![n(30.0, 0.0, thorn), n(20.0, 90.0, thorn)],
+                vec![
+                    n(30.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(20.0, 90.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                ],
             ),
             (
                 "two thorns apex to apex",
-                vec![n(30.0, 0.0, thorn), n(30.0, 180.0, thorn)],
+                vec![
+                    n(30.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(30.0, 180.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                ],
             ),
             (
                 "two needles apart in the plane's material",
-                vec![n(30.0, -40.0, needle), n(20.0, 40.0, needle), whole(p, up)],
+                vec![
+                    n(30.0, -40.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    n(20.0, 40.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    whole(p, up),
+                ],
             ),
         ] {
             let got = read(p, pieces);
@@ -959,50 +1003,86 @@ fn nappes_apart_or_nested_rest_where_their_kinds_alternate<T: Decide>() {
         for (what, pieces) in [
             (
                 "a thorn in a thorn",
-                vec![n(50.0, 0.0, thorn), n(20.0, 1.0, thorn)],
+                vec![
+                    n(50.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(20.0, 1.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                ],
             ),
             (
                 "a needle in a needle in the plane's material",
-                vec![n(50.0, 0.0, needle), n(20.0, 1.0, needle), whole(p, up)],
+                vec![
+                    n(50.0, 0.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    n(20.0, 1.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    whole(p, up),
+                ],
             ),
             (
                 "a needle in a needle in a thorn",
                 vec![
-                    n(10.0, 2.0, needle),
-                    n(50.0, 0.0, thorn),
-                    n(30.0, 1.0, needle),
+                    n(10.0, 2.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    n(50.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(30.0, 1.0, geom_brep::FaceSense::of_same_sense(needle)),
                 ],
             ),
             (
                 "a needle in a thorn inside the plane's material",
-                vec![n(50.0, 0.0, thorn), n(20.0, 1.0, needle), whole(p, up)],
+                vec![
+                    n(50.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(20.0, 1.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    whole(p, up),
+                ],
             ),
             (
                 "a thorn apart from a needle in the plane's material, itself inside it",
-                vec![n(30.0, -40.0, needle), n(20.0, 40.0, thorn), whole(p, up)],
+                vec![
+                    n(30.0, -40.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    n(20.0, 40.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    whole(p, up),
+                ],
             ),
             (
                 "two nappes across each other",
-                vec![n(30.0, 0.0, thorn), n(30.0, 30.0, needle)],
+                vec![
+                    n(30.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(30.0, 30.0, geom_brep::FaceSense::of_same_sense(needle)),
+                ],
             ),
             (
                 "two nappes across each other, the other first",
-                vec![n(30.0, 30.0, needle), n(30.0, 0.0, thorn)],
+                vec![
+                    n(30.0, 30.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    n(30.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                ],
             ),
             (
                 "a wide nappe across a narrow one, its far ruling behind the narrow one's axis plane",
-                vec![n(20.0, 0.0, thorn), n(60.0, 75.0, thorn)],
+                vec![
+                    n(20.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(60.0, 75.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                ],
             ),
         ] {
             assert_eq!(read(p, pieces), TouchVerdict::Crossing, "{what} at {p:?}");
         }
         assert_eq!(
-            read(p, vec![n(30.0, 0.0, thorn), n(20.0, 90.0, needle)]),
+            read(
+                p,
+                vec![
+                    n(30.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(20.0, 90.0, geom_brep::FaceSense::of_same_sense(needle))
+                ]
+            ),
             unread,
             "a needle apart from a thorn, no rest round it, at {p:?}"
         );
         assert_eq!(
-            read(p, vec![n(50.0, 0.0, needle), n(20.0, 1.0, thorn)]),
+            read(
+                p,
+                vec![
+                    n(50.0, 0.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    n(20.0, 1.0, geom_brep::FaceSense::of_same_sense(thorn))
+                ]
+            ),
             unread,
             "a thorn in a needle, no rest round the needle, at {p:?}"
         );
@@ -1031,7 +1111,7 @@ fn two_nappes_in_band_of_each_other_refuse_in_band<T: Decide>() {
     for p in apexes::<T>() {
         // Each nappe on its own carrier and edge, past the halves' two.
         let keys = core::cell::Cell::new(2);
-        let n = |alpha: f64, gamma: f64, sense: bool| {
+        let n = |alpha: f64, gamma: f64, sense: geom_brep::FaceSense| {
             keys.set(keys.get() + 1);
             nappe(p, keys.get(), alpha, gamma, sense)
         };
@@ -1040,11 +1120,25 @@ fn two_nappes_in_band_of_each_other_refuse_in_band<T: Decide>() {
             for (what, pieces) in [
                 (
                     "a needle's far ruling inside a thorn",
-                    vec![n(50.0, 0.0, thorn), n(20.0, 30.0 - slip, needle)],
+                    vec![
+                        n(50.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                        n(
+                            20.0,
+                            30.0 - slip,
+                            geom_brep::FaceSense::of_same_sense(needle),
+                        ),
+                    ],
                 ),
                 (
                     "two thorns' near rulings apart",
-                    vec![n(30.0, 0.0, thorn), n(20.0, 50.0 + slip, thorn)],
+                    vec![
+                        n(30.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                        n(
+                            20.0,
+                            50.0 + slip,
+                            geom_brep::FaceSense::of_same_sense(thorn),
+                        ),
+                    ],
                 ),
             ] {
                 let got = read(p, pieces);
@@ -1061,19 +1155,32 @@ fn two_nappes_in_band_of_each_other_refuse_in_band<T: Decide>() {
         for (what, pieces) in [
             (
                 "tangent inside along a ruling",
-                vec![n(50.0, 0.0, thorn), n(20.0, 30.0, needle)],
+                vec![
+                    n(50.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(20.0, 30.0, geom_brep::FaceSense::of_same_sense(needle)),
+                ],
             ),
             (
                 "tangent outside along a ruling",
-                vec![n(30.0, 0.0, thorn), n(20.0, 50.0, thorn)],
+                vec![
+                    n(30.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(20.0, 50.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                ],
             ),
             (
                 "one nappe twice",
-                vec![n(30.0, 0.0, thorn), n(30.0, 0.0, needle)],
+                vec![
+                    n(30.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                    n(30.0, 0.0, geom_brep::FaceSense::of_same_sense(needle)),
+                ],
             ),
             (
                 "a plane tangent to the second nappe",
-                vec![n(20.0, -60.0, needle), n(30.0, 60.0, needle), whole(p, up)],
+                vec![
+                    n(20.0, -60.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    n(30.0, 60.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    whole(p, up),
+                ],
             ),
         ] {
             assert_eq!(read(p, pieces), in_band, "{what} at {p:?}");
@@ -1082,8 +1189,8 @@ fn two_nappes_in_band_of_each_other_refuse_in_band<T: Decide>() {
             read(
                 p,
                 vec![
-                    n(20.0, -40.0, needle),
-                    n(30.0, 0.0, needle),
+                    n(20.0, -40.0, geom_brep::FaceSense::of_same_sense(needle)),
+                    n(30.0, 0.0, geom_brep::FaceSense::of_same_sense(needle)),
                     whole(p, v(1.0, 0.0, 0.0))
                 ]
             ),
@@ -1093,8 +1200,15 @@ fn two_nappes_in_band_of_each_other_refuse_in_band<T: Decide>() {
         let by = |frac: f64, reach: f64, off: Vec3<T>| {
             let gamma = 30f64.to_radians() - (frac * e).asin();
             vec![
-                n(50.0, 0.0, thorn),
-                nappe_by(p, 1, (20f64.to_radians(), gamma), needle, reach, off),
+                n(50.0, 0.0, geom_brep::FaceSense::of_same_sense(thorn)),
+                nappe_by(
+                    p,
+                    1,
+                    (20f64.to_radians(), gamma),
+                    geom_brep::FaceSense::of_same_sense(needle),
+                    reach,
+                    off,
+                ),
             ]
         };
         assert_eq!(
