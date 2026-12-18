@@ -697,7 +697,13 @@ fn map_refusal<T: Bounds>(
                     },
                     None => FilletLegCarrier::Line,
                 };
-                LegFit::decided(carrier, leg.setback, leg.leg_length, leg.margin, leg.exact_run)
+                LegFit::decided(
+                    carrier,
+                    leg.setback,
+                    leg.leg_length,
+                    leg.margin,
+                    leg.exact_run,
+                )
             };
             CornerOutcome::Overrun(
                 CornerReason::AnchorOutsideTrimmedExtent {

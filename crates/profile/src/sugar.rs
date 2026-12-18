@@ -731,8 +731,26 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
         // The clearance reads runs short of the other crossing and of the
         // fillet's radius ([`Leg::fit`]).
         let reach = spread.map_or(radius, |spread| spread.min(radius));
-        let at_in = leg_in.fit(center, corner, head, &leg_out, sgn, radius, [span, turning], reach);
-        let at_out = leg_out.fit(center, corner, next, &leg_in, sgn, radius, [span, turning], reach);
+        let at_in = leg_in.fit(
+            center,
+            corner,
+            head,
+            &leg_out,
+            sgn,
+            radius,
+            [span, turning],
+            reach,
+        );
+        let at_out = leg_out.fit(
+            center,
+            corner,
+            next,
+            &leg_in,
+            sgn,
+            radius,
+            [span, turning],
+            reach,
+        );
         let fit = |at: LegFitAt<T>| {
             decide_passing(Gate::FilletLegFit, Margin::of(at.margin), band, RUN_PASSES)
                 .map_err(ArcTrimRefusal::Escalated)
@@ -857,9 +875,8 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
                 // its anchor toward the corner. A leg no longer than that
                 // run has no such point on it, and the door reads that
                 // off the leg's extent.
-                let short_of = |leg: &Leg<T>| {
-                    leg.point_at(corner, leg.len - leg.exact_run(band, sgn, radius))
-                };
+                let short_of =
+                    |leg: &Leg<T>| leg.point_at(corner, leg.len - leg.exact_run(band, sgn, radius));
                 ArcTrimRefusal::DoesNotFit {
                     first,
                     second,
@@ -1394,8 +1411,10 @@ impl<T: Real> Leg<T> {
         // runs and overruns within `reach`; past that the run is the distance between
         // the centres, which no slide of the crossing inside the band
         // moves across zero.
-        let near = (between - reach)
-            .select_le_zero((-between - reach).select_le_zero(clearance, between), between);
+        let near = (between - reach).select_le_zero(
+            (-between - reach).select_le_zero(clearance, between),
+            between,
+        );
         LegFitAt {
             setback,
             margin: span.select_le_zero(between, near),

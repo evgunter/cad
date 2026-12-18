@@ -459,7 +459,9 @@ fn analyse(
     // A leg's exact run: the reach in fit margin, read as a run, the
     // margin growing by at most ρ/R per unit of run (`sugar::Leg::exact_run`).
     let exact_run = |c: &Carrier, y: f64| match c.kind {
-        Kind::Circle { rr, .. } => c.rho(sigma, y).map_or(fit_reach, |rho| fit_reach * rr / rr.max(rho)),
+        Kind::Circle { rr, .. } => c
+            .rho(sigma, y)
+            .map_or(fit_reach, |rho| fit_reach * rr / rr.max(rho)),
         Kind::Line { .. } => fit_reach,
     };
     let Some(lever) = radius_at_anchor
@@ -592,7 +594,9 @@ fn analyse(
             // quarter turn, where the margin is the landed fillet's
             // clearance from the other leg. A straight pair's fit is the
             // line×line closed form's run.
-            let straight = sides.iter().all(|(c, _)| matches!(c.kind, Kind::Line { .. }));
+            let straight = sides
+                .iter()
+                .all(|(c, _)| matches!(c.kind, Kind::Line { .. }));
             let sweep = centres(&inc, &out, sigma, f)
                 .into_iter()
                 .find(|&o| branch_of(&inc, &out, o) == reported)

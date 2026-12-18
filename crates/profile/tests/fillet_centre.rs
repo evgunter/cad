@@ -63,6 +63,19 @@ fn nested_at(
     run_out: f64,
     frame: Frame,
 ) -> Nested {
+    nested_sweeping(rho_in, rho_out, r, 1.7, run_in, run_out, frame)
+}
+
+/// [`nested_at`] with the fillet sweeping `sweep` (1.7 rad there).
+fn nested_sweeping(
+    rho_in: f64,
+    rho_out: f64,
+    r: f64,
+    sweep: f64,
+    run_in: Option<f64>,
+    run_out: f64,
+    frame: Frame,
+) -> Nested {
     let (sin, cos) = frame.turn.sin_cos();
     let place = |q: Point2<f64>| {
         Point2::new(
@@ -71,7 +84,7 @@ fn nested_at(
         )
     };
     let p = Point2::new(0.3, -0.2);
-    let (al, be) = (0.4_f64, 2.1_f64);
+    let (al, be) = (0.4_f64, 0.4 + sweep);
     let (o1, o2) = (on(p, -rho_in, al), on(p, -rho_out, be));
     let (r1, r2) = (rho_in + r, rho_out + r);
     // The corner: the carriers' crossing farthest from the joint on the
@@ -559,4 +572,152 @@ fn the_centre_stands_on_both_offset_circles_over_the_range() {
         }
     }
     assert!(built > 20, "the range builds ({built} designs)");
+}
+
+/// The review's six frames: here; moved 0.39 m; moved 500 m; rotated
+/// 0.7; rotated 2.3 and moved to (900, −900); rotated −1.1 and moved 3 m.
+const SIX: [Frame; 6] = [
+    HERE,
+    Frame {
+        turn: 0.0,
+        shift: (0.39, 0.0),
+    },
+    Frame {
+        turn: 0.0,
+        shift: (500.0, -300.0),
+    },
+    Frame {
+        turn: 0.7,
+        shift: (0.0, 0.0),
+    },
+    Frame {
+        turn: 2.3,
+        shift: (900.0, -900.0),
+    },
+    Frame {
+        turn: -1.1,
+        shift: (3.0, 0.0),
+    },
+];
+
+/// What a door said: built (its loop's vertex count tells a leg piece
+/// after the fillet from a landing on the anchor), or refused naming
+/// its kind.
+fn verdict(built: &Result<ProfileLoop<f64>, PathError<f64>>) -> String {
+    match built {
+        Ok(lp) => format!("built, {} vertices", lp.vertices().len()),
+        Err(e) => match e {
+            PathError::Escalated { source, .. } => format!("escalated {:?}", source.predicate),
+            other => format!("refused {:?}", other.kind()),
+        },
+    }
+}
+
+/// **A fillet that turns a little reads one verdict in every frame.**
+/// Two nested arc legs (ρ 0.5 and 0.3, r = 0.6) whose fillet sweeps
+/// s = 3e-5 rad at ε = 1e-12, the outgoing run past the joint from 0 to
+/// 30 W, W = K·ε·R/(ρ·s) the fit's window in run, in the review's six
+/// frames. The centre slides along the thin lens between the offset
+/// circles by its lever 1/s, and the joints with it; the fit reads the
+/// landed fillet's clearance from the other leg, which carries neither,
+/// so the six frames agree on every run: a landing below ε·R/(ρ·s), an
+/// escalation in the band, a leg piece past it.
+#[test]
+fn a_fillet_that_turns_a_little_reads_one_verdict_in_every_frame() {
+    if tol().eps().to_bits() != 1e-12_f64.to_bits() {
+        test_utils::vacuity::stood_down(
+            "six frames",
+            "the corner's turn of 3e-5 rad is decided at ε = 1e-12 only",
+        );
+        return;
+    }
+    let (eps, k) = (tol().eps(), tol().k());
+    let (rho, sweep, r) = (0.3, 3e-5, 0.6);
+    let window = k * eps * (rho + r) / (rho * sweep);
+    let mut verdicts = Vec::new();
+    for run in [0.0, 0.03, 0.3, 3.0, 30.0] {
+        let seen: Vec<String> = SIX
+            .iter()
+            .map(|&frame| {
+                verdict(&nested_sweeping(0.5, rho, r, sweep, None, run * window, frame).built)
+            })
+            .collect();
+        assert!(
+            seen.iter().all(|v| *v == seen[0]),
+            "run {run} W: the six frames differ: {seen:?}"
+        );
+        verdicts.push(seen[0].clone());
+    }
+    assert_eq!(
+        verdicts,
+        [
+            "built, 3 vertices",
+            "built, 3 vertices",
+            "escalated Some(\"fillet_leg_fit\")",
+            "built, 4 vertices",
+            "built, 4 vertices",
+        ],
+        "a landing, then the band, then a leg piece"
+    );
+}
+
+/// **A fillet under a quarter turn reads its run by the sine of its
+/// sweep.** A ray into a clockwise unit circle, the fillet of radius 0.5
+/// outside it (ρ = R + r), turning about 6°: the fit on the ray is the
+/// landed fillet's clearance from the circle's offset, which grows by
+/// s = sin(sweep) per unit of run, so the window in run is K·ε/s, ten
+/// times main's K·ε here. A run of 2Kε, which main kept as a leg piece,
+/// escalates; ε/(2s) lands on the anchor; 2Kε/s is a leg piece.
+#[test]
+fn a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep() {
+    let (eps, k) = (tol().eps(), tol().k());
+    let (big, r, a) = (1.0_f64, 0.5_f64, 6_f64.to_radians());
+    let corner = Point2::new(big, 0.0);
+    let dir = (-a.sin(), -a.cos());
+    // The centre on the ray's offset and on the circle of radius R + r:
+    // t, its foot's distance past the corner along the ray, is negative.
+    let t =
+        big * a.sin() - (big.powi(2) * a.sin().powi(2) + 2.0 * big * r * (1.0 - a.cos())).sqrt();
+    let joint = Point2::new(corner.x + dir.0 * t, corner.y + dir.1 * t);
+    let centre = Point2::new(joint.x + r * a.cos(), joint.y - r * a.sin());
+    let foot = Point2::new(centre.x * big / (big + r), centre.y * big / (big + r));
+    let s = ((joint.x - centre.x) * (foot.y - centre.y)
+        - (joint.y - centre.y) * (foot.x - centre.x))
+        .abs()
+        / r.powi(2);
+    assert!((s - 0.1).abs() < 0.02, "the fillet turns about 6°: s = {s}");
+    let build = |run: f64| {
+        let start = Point2::new(joint.x - dir.0 * run, joint.y - dir.1 * run);
+        let w = tol();
+        (|| {
+            Ok(Open
+                .at(start)
+                .toward(dir.0, dir.1, w)?
+                .fillet_arc(
+                    r,
+                    Center {
+                        c: Point2::new(0.0, 0.0),
+                        winding: ArcSweep::Cw,
+                        p: on(Point2::new(0.0, 0.0), big, -1.0),
+                    },
+                    w,
+                )?
+                .line_to(Start, w)?
+                .loop_
+                .into_loop())
+        })()
+        .map_err(|e: PathError<f64>| e.refusal().clone())
+    };
+    let say = |run: f64| verdict(&build(run));
+    assert_eq!(say(0.5 * eps / s), "built, 3 vertices", "ε/(2s) lands");
+    assert_eq!(
+        say(2.0 * k * eps),
+        "escalated Some(\"fillet_leg_fit\")",
+        "2Kε is inside the window K·ε/s"
+    );
+    assert_eq!(
+        say(2.0 * k * eps / s),
+        "built, 4 vertices",
+        "2Kε/s is a leg piece"
+    );
 }
