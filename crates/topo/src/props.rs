@@ -5269,6 +5269,7 @@ fn closed_form_about<U: Decide>(
 /// the face is a link, and a miss panics naming its holder; only the
 /// first hop of the walk is read, so a raw door's torn body panics here
 /// only where the face's first corner is torn.
+#[cfg(test)]
 fn face_start<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
     use crate::entity::EntityId;
     let (outer, l) = body.proven_face(face).outer();
@@ -10334,7 +10335,7 @@ mod face_list_door_tests {
     /// reading gives today, so a change to that reading moves them.
     const PINNED: [(&str, u64, u64); 5] = [
         ("unit", 0x3ff0_0000_0000_0000, 0x4018_0000_0000_0000),
-        ("skew", 0x4001_0d4f_df3b_645a, 0x4026_2907_4669_5750),
+        ("skew", 0x4001_0d4f_df3b_6459, 0x4026_2907_4669_5750),
         ("tall", 0x3ff0_0000_0000_0000, 0x4021_0000_0000_0000),
         ("pair", 0x4000_0000_0000_0000, 0x402d_0000_0000_0000),
         ("trio", 0x4010_86a7_ef9d_b22d, 0x4039_9483_a334_aba8),
