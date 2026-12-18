@@ -116,12 +116,13 @@
 //! hands the walk with it bounds the roots round the turn.
 
 use crate::half_angle::{
-    Local, PerCell, ReadPast, SubdivisionFrame, SubdivisionRows, Terms, certified_subdivision_past,
+    Local, LocalJet, PerCell, ReadPast, SubdivisionFrame, SubdivisionRows, Terms,
+    certified_subdivision_past,
 };
 use crate::roots::RootRefusal;
 use geom::Conic;
 use geom_core::k_stats::decide;
-use geom_core::{Band, Decide, Margin, Point3, Rounded, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3, Vec3};
 
 /// The row a cell's least distance from the spine (the axis, the centre,
 /// the core circle) is decided positive under, so that its fourth
@@ -148,6 +149,16 @@ impl<T: geom_core::Real> Surface<T> {
         match *self {
             Self::Sphere(o, _) => o,
             Self::Wall(l, _) | Self::Torus(l, _, _) => l.origin,
+        }
+    }
+
+    /// **Whether the walk steps the surface's quartic** in place of the
+    /// distance (module docs, "The step on a torus"): a torus's major and
+    /// minor radius, `None` on a sphere or a wall, whose walk steps `δ`.
+    pub(crate) fn steps_the_quartic(&self) -> Option<(T, T)> {
+        match *self {
+            Self::Torus(_, big, r) => Some((big, r)),
+            Self::Sphere(..) | Self::Wall(..) => None,
         }
     }
 
@@ -419,12 +430,10 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
 
     /// **A ceiling on `|F| / |δ|` over the cell `[m − w, m + w]`**,
     /// `|δ + 2r|·Q` with `Q = (ρ + R)² + z² − r²` each at its most there
-    /// (module docs, "The step on a torus"); one off a torus.
+    /// (module docs, "The step on a torus"), on the torus of major and
+    /// minor radius `(big, r)` ([`Surface::steps_the_quartic`]).
     #[must_use]
-    pub(crate) fn step_per_metre(&self, m: T, w: T) -> T {
-        let Surface::Torus(_, big, r) = self.surface else {
-            return T::one();
-        };
+    pub(crate) fn step_per_metre(&self, (big, r): (T, T), m: T, w: T) -> T {
         let (x, z) = self.split(self.offset(m).0);
         let rho_hi = x.norm() + self.sigma * w;
         let z_hi = z.abs() + self.z1 * w;
@@ -483,20 +492,24 @@ pub(crate) fn walk<T: Decide>(
     band: Band,
 ) -> Result<ReadPast<T>, RootRefusal> {
     let distance = ConicDistance::new(conic, surface);
-    let jet = |theta: T| distance.jet(theta).map(Rounded::exact);
+    // The jets as read: the walk claims nothing about their rounding
+    // (module docs, "A root's admission").
+    let jet = |theta: T| distance.jet(theta);
     let over = |m: T, w: T| distance.fourth(m, w);
-    let step_jet = |theta: T| distance.step_jet(theta).map(Rounded::exact);
-    let per_metre = |m: T, w: T| distance.step_per_metre(m, w);
-    let local = match surface {
-        Surface::Torus(..) => Local {
-            at: &step_jet,
+    let step_jet = |theta: T| distance.step_jet(theta);
+    let radii = surface.steps_the_quartic();
+    let per_metre =
+        |m: T, w: T| radii.map_or(T::one(), |radii| distance.step_per_metre(radii, m, w));
+    let local = match radii {
+        Some(_) => Local {
+            at: LocalJet::Read(&step_jet),
             fourth: distance.step_fourth(degree),
             degree,
             per_cell: None,
             per_metre: Some(&per_metre),
         },
-        Surface::Sphere(..) | Surface::Wall(..) => Local {
-            at: &jet,
+        None => Local {
+            at: LocalJet::Read(&jet),
             fourth: distance.slope_hi(),
             degree,
             per_cell: Some(PerCell {

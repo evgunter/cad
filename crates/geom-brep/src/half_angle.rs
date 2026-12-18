@@ -152,8 +152,8 @@ pub enum Terms<'a, T: geom_core::Real> {
 /// it nothing.
 #[derive(Clone, Copy)]
 pub struct Local<'a, T> {
-    /// `F`, `F′`, `F″` and `F‴` at a parameter.
-    pub at: &'a Jet<'a, T>,
+    /// `F`, `F′`, `F″` and `F‴` at a parameter ([`LocalJet`]).
+    pub at: LocalJet<'a, T>,
     /// The bound on `|F⁗|` over every angle.
     pub fourth: T,
     /// `F`'s degree.
@@ -182,6 +182,19 @@ pub struct PerCell<'a, T> {
 /// `F` and its first three derivatives at a carrier parameter, each
 /// with a bound on its rounding ([`Local`]).
 pub type Jet<'a, T> = dyn Fn(T) -> [Rounded<T>; 4] + 'a;
+
+/// **How a door reads `F`'s jet** ([`Local::at`]).
+#[derive(Clone, Copy)]
+pub enum LocalJet<'a, T> {
+    /// Each term with a bound on its rounding, which the walk's Taylor
+    /// bounds charge.
+    Charged(&'a Jet<'a, T>),
+    /// Each term's value as read, with no claim about its rounding: the
+    /// walk reads the values alone (`crates/geom-core/README.md` DL5.2).
+    /// A walk with a root-slack meter or a touch reader charges a jet's
+    /// rounding, and refuses this one as [`RootFault::UnchargedJet`].
+    Read(&'a dyn Fn(T) -> [T; 4]),
+}
 
 /// **The root-slack meter** a caller of [`certified_subdivision`] may
 /// hand it: `residual`, the surface's residual (metres) at a carrier
@@ -887,10 +900,45 @@ fn subdivision<T: Decide>(
     // `F` and its first three derivatives at `t`, each with a bound on
     // its distance from the true one: the door's jet where it reads `F`
     // locally, else the polynomial's at the point.
+    let read = match terms {
+        Terms::Local(Local {
+            at: LocalJet::Read(read),
+            ..
+        }) => {
+            if slack.is_some() || touch.is_some() {
+                return Err(RootFault::UnchargedJet.into());
+            }
+            Some(read)
+        }
+        _ => None,
+    };
+    // A charged jet, which every reader of a term's bound reads: the slack
+    // meter and the touch reader, which a `Read` jet never reaches (above).
     let taylor = |t: T| -> [Rounded<T>; 4] {
         match terms {
-            Terms::Local(local) => (local.at)(t),
+            Terms::Local(Local {
+                at: LocalJet::Charged(jet),
+                ..
+            }) => jet(t),
             Terms::Poly(f) => f.jet_at(t),
+            Terms::Local(Local {
+                at: LocalJet::Read(_),
+                ..
+            }) => unreachable!("a read jet is refused before a charged reader"),
+        }
+    };
+    // `F` at `t` and the Taylor bounds over the piece of half-width `w`
+    // about it, on the jet as the door reads it.
+    let piece_at = |t: T, top: T, w: T| -> (T, Taylor<T>) {
+        match read {
+            Some(read) => {
+                let jet = read(t);
+                (jet[0], Taylor::of_values(jet, top, w))
+            }
+            None => {
+                let jet = taylor(t);
+                (jet[0].value, Taylor::over(jet, top, w))
+            }
         }
     };
     let definitely_as = |row, m: T| matches!(decide(row, Margin::of(m), band), Ok(Sign::Positive));
@@ -974,8 +1022,6 @@ fn subdivision<T: Decide>(
     let mut visit = |((l, sl), (r, sr)): ((T, Sign), (T, Sign))| {
         let half = (r - l) / two;
         let m = l + half;
-        // The true `F` over the piece, from its jet at `m`.
-        let jet = taylor(m);
         // The piece's bound on `|F⁗|` and its ceiling on `|F|` per metre
         // of residual: the door's per piece where it gives them
         // ([`Local::per_cell`], [`Local::per_metre`]), else the
@@ -992,7 +1038,8 @@ fn subdivision<T: Decide>(
                 None => {
                     // Decided on its value alone: `|F|` moves at most
                     // `slope_hi` per radian, and the piece is clear or cut.
-                    let clear = (jet[0].value.abs() - cell.slope_hi * half) / f_per_metre_hi;
+                    let clear = (piece_at(m, T::zero(), T::zero()).0.abs() - cell.slope_hi * half)
+                        / f_per_metre_hi;
                     let clear = residual_reach.map_or(clear, |reach| clear.min(reach));
                     if definitely_as(rows.clear(), clear) {
                         return Step::Settled;
@@ -1001,7 +1048,8 @@ fn subdivision<T: Decide>(
                 }
             },
         };
-        let piece = Taylor::over(jet, fourth_hi, half);
+        // The true `F` over the piece, from its jet at `m`.
+        let (_, piece) = piece_at(m, fourth_hi, half);
         let clear = piece.least / f_per_metre_hi;
         let clear = residual_reach.map_or(clear, |reach| clear.min(reach));
         if definitely_as(rows.clear(), clear) {
@@ -1102,7 +1150,7 @@ fn subdivision<T: Decide>(
             let exactly = |x: T| geom_core::k_stats::prove(touch.convex(), Margin::of(x)).ok();
             // A lower bound on `G″` over the piece where it is positive,
             // the one place it is read.
-            let curve = oriented(jet[2]).toward_zero() - piece.bend_drift;
+            let curve = oriented(taylor(m)[2]).toward_zero() - piece.bend_drift;
             // Locates `θ*` and bounds nothing: the spread charges `F′`'s
             // bound, and the end signs are proved past it below.
             let slope = |t: T| oriented(taylor(t)[1]).value;
@@ -1516,7 +1564,7 @@ mod subdivision_guard_rows {
             };
             certified_subdivision_touching(
                 Terms::Local(Local {
-                    at: &jet,
+                    at: LocalJet::Charged(&jet),
                     fourth: 1.0,
                     degree: 1,
                     per_cell: None,
@@ -1576,7 +1624,7 @@ mod subdivision_guard_rows {
             };
             certified_subdivision(
                 Terms::Local(Local {
-                    at: &jet,
+                    at: LocalJet::Charged(&jet),
                     fourth: 1.0,
                     degree: 1,
                     per_cell: None,
@@ -1645,7 +1693,7 @@ mod subdivision_guard_rows {
         };
         let got = certified_subdivision(
             Terms::Local(Local {
-                at: &jet,
+                at: LocalJet::Charged(&jet),
                 fourth: 1.0,
                 degree: 1,
                 per_cell: None,
@@ -1710,7 +1758,7 @@ mod subdivision_guard_rows {
             };
             certified_subdivision(
                 Terms::Local(Local {
-                    at: &jet,
+                    at: LocalJet::Charged(&jet),
                     fourth: Interval::one(),
                     degree: 1,
                     per_cell: None,
@@ -2172,7 +2220,7 @@ pub(crate) mod fixture {
         pub(crate) fn read<R>(&self, noise: T, go: impl FnOnce(Terms<'_, T>) -> R) -> R {
             let jet = |t| self.taylor_at(t, noise);
             go(Terms::Local(Local {
-                at: &jet,
+                at: crate::half_angle::LocalJet::Charged(&jet),
                 fourth: self.fourth_bound(noise),
                 degree: self.degree.min(4),
                 per_cell: None,
