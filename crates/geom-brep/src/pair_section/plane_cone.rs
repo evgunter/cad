@@ -273,8 +273,7 @@ pub(super) fn plane_cone<T: Decide>(
                 OpenConic::Parabola => NoCarrier::Parabola,
                 OpenConic::Hyperbola => NoCarrier::Hyperbola,
             };
-            section
-                .vertices()
+            Vec::<Point3<T>>::new()
                 .into_iter()
                 .map(|vertex| {
                     SectionComponent::closed_form(
