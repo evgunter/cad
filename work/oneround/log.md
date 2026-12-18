@@ -2746,3 +2746,8 @@ Times in this entry are clock readings where given. The first three items happen
   - Line×line near a half turn is filed on PROFILE: `a-line-line-fillet-near-a-half-turn-carries-the-meets-lever-unread` (P2).
   - **PR 9013's body was corrected in place at 21:08Z:** class 1's window and class 2's factor, with the 27-of-18,144 tally. A comment says what changed. The question is unchanged.
   - **Delta read dispatched at 21:10Z** to the first reviewer, `session_01EdpJs6RGLeKkRQSXR3544R` (Fable 5.2). The brief is `briefs/fillet-centre-delta-1.md` @ `b64c9392d53`; the fix-2 message as sent is filed beside it. The read covers both states and asks whether the 16 downstream reds are on main. The PR merges after Ev answers PR 9013.
+- 2026-12-18, 21:09Z — (ONEROUND orchestrator) **Corner-readings, an interim report from the lane** (`oneround/corner-readings-wip` @ `fe1c0c2`).
+  - **One body newly refuses** in the eight-body measurement at the default ε: the cut rod with a right-angle stub, ∪, mirrored pose, at `f64`. Main pins it embedded. On the branch it is refused on the pair budget (65,536).
+  - **The lane's per-decision tallies point at two sites:** the sheet overlap reads a copy as met where main read it as missed (+129,937), and `vacuous`'s posed touch moves (−64,612).
+  - **Class 1's moves are all refused→embedded.**
+  - **Ruled at 21:10Z:** treated as a defect in the build until shown otherwise, and the lane fixes it. If the bullet itself, applied faithfully, refuses the body, the lane stops and the body goes to Ev on PR 9588.
