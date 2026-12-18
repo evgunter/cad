@@ -2759,3 +2759,15 @@ Times in this entry are clock readings where given. The first three items happen
     - Not (c), because that refusal would hit geometry people naturally write. Not (b) unweighed.
   - **The narrowing: accepted.** `geom_core::one_line` becomes plain. `curve_pair::pose`'s line router keeps main's charge, byte for byte, as a local term, and U4 retires it. The lane checks PR 9015's diff first.
   - **Fits so far:** the pierce's residuals fit main's floor. Span projections read from a span's start fit main's floor only up to about 1.6 to 2 km of span; across the full diagonal they fit only PR 9580's 32·u·D. So the PR merges after the floor unit.
+- 2026-12-18, 21:21Z — (ONEROUND orchestrator) **Admission floor: status from the lane, no ruling asked.** At the default ε, 12 rows are red:
+  - 8 editor-core decision-count pins, grown by the new reach decisions and now re-pinned;
+  - main's `enclosure_mints`;
+  - one pads row kept at a sub-floor band;
+  - N1's kink row, waiting on the cone placement.
+
+  At the least ε, 1.37e-12, 63 more rows are red: every row whose pins were measured at 1e-12. They fall into three groups:
+  - (L1) about 20 rows that pin a recourse offering a tighter tolerance, where at the least ε there is none to offer;
+  - (L2) about 25 tables and stops keyed at 1e-12;
+  - (L3) a few rows the unit owns: certify's 1e6 m anchor now lies past the 3.47 km reach, and asm4 builds at ε/2.
+
+  The lane re-pins all three groups at the least ε. It then takes base-vs-head per-decision tallies at 1e-9 and 1.37e-12, to separate the verdicts the floor moved from those that the ε change alone moved.
