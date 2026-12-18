@@ -412,45 +412,84 @@ one: the corner exists; a fillet of it at this radius does not.
 
 **Where the centre is placed, and what the joint promises.** The
 fillet's centre P is placed by geom-core's `Circles` from the offset
-radii: the radical foot and the half-chord are products of the
-clearances the gates already decided, so where the clearances are
-decided well apart P lies on both offset circles to a few roundings of
-the scene's magnitude, however short ρ is (`tests/fillet_centre.rs`
-re-takes it over R from 1e-2 to 1e2 and ρ down to its band). Where the
-offset circles are decided tangent, or cross near tangency, P slides
-along them by more (`work/profile/two-offset-circles-crossing-near-
-tangency-place-a-fillet-centre-unread-by-any-gate.md`). The
-joint, the stored tangent point, is P pushed out along `P − O` to the
-leg (`Leg::tangent_point`): a point of both curves, on the leg's carrier
-to a rounding of R and on the fillet's circle to a rounding of r. Along
-them it is promised only to the stretch over which the two curves agree
-within ε: P's rounding across its spoke slides the joint along the leg
-by that rounding times R/|ρ|, while the fillet and the leg lie within ε
-of each other over `√(8·r·R·ε/|ρ|)` about it.
+radii (the product form, on line × arc as on arc × arc): the radical
+foot and the half-chord are products of the clearances the gates
+already decided, so where the clearances are decided well apart P lies
+on both offset circles to a few roundings of the scene's magnitude,
+however short ρ is (`tests/fillet_centre.rs` re-takes it over R from
+1e-2 to 1e2 and ρ down to its band). Where the offset curves cross
+nearly tangentially P slides along the thin lens between them by its
+lever 1/sin θ, θ their crossing angle, with sin θ = sin(sweep): at a
+small sweep and near a half turn. The joint, the stored tangent point,
+is P pushed out along `P − O` to the leg (`Leg::tangent_point`): a point
+of both curves, on the leg's carrier to a rounding of R and on the
+fillet's circle to a rounding of r. Along them it is promised only to
+the stretch over which the two curves agree within ε, as a crossing's
+root is (geom-core's "Float rounding"): P's rounding across its spoke
+slides the joint along the leg by that rounding times R/|ρ|, while the
+fillet and the leg lie within ε of each other over `√(8·r·R·ε/|ρ|)`
+about it. At a small sweep P's own slide runs along both legs at once
+and the arc along itself, so it moves no point of the body either.
 
-So no verdict reads the joint's place along a circular leg. Reach
+So no verdict reads a joint's place along its leg, nor the centre's
+place along the offset curves at a small sweep. Reach
 (`fillet_leg_reach`) is the sign of P's side of the line through the
-leg's centre O and the corner; a centre decided past the corner on
-either leg rounds nothing and its fit is not read. Fit
-(`fillet_leg_fit`) is read at the centre: its margin is `min(R,
-|ρ|)·Δθ`, Δθ the angle at O between P and the centre of the same fillet
-ending exactly at the leg's end (`Leg::fit`, which derives it). Where
-|ρ| ≥ R that is the run past the joint. On a nested leg (|ρ| < R) two
-windows follow along the leg:
+leg's centre O and the corner (a straight leg's: P's height along it
+from the corner); a centre decided past the corner on either leg rounds
+nothing and its fit is not read. Fit (`fillet_leg_fit`) asks how far
+the fillet's arc would move if the fillet ended exactly at the leg's
+end (`Leg::fit`). Take the fillet tangent to the leg at its end A, its
+centre P_A = O + ρ·(A − O)/R on a circular leg and A + n·r on a
+straight one (n the normal toward the turn), on the leg's offset curve
+by construction (`Leg::landed`). Then the margin is:
 
-- a run under `ε·R/|ρ|` is a Zero fit, no run: the fillet ends at the
-  authored anchor, on either side, never at its joint, and the anchor
-  lies within ε of the fillet's own circle;
-- a run between that and `K·ε·R/|ρ|` is in the band and refuses
-  (escalates); at its top such a run stands `K²ε²R/(2r|ρ|)` off the
-  fillet's circle, past ε where |ρ| is under about `K²ε/2`.
+- under a quarter turn, P_A's clearance from the other leg's offset
+  curve: `σ·τ·(ρ' − |P_A − O'|)` on a circular other leg, P_A's height
+  over its offset line on a straight one (`Leg::clearance`). No crossing
+  enters it. It grows by `s·|ρ|/R` per unit of run on a circular leg
+  and by s on a straight one (s the sweep's sine), so the window in run
+  is `K·ε·R/(|ρ|·s)`. It reads runs within the lesser of the radius and
+  the two crossings' distance apart, short of where the clearance turns
+  again at the other crossing; a longer run reads the distance below;
+- from a quarter turn up, the distance between P_A and P, signed by the
+  run: the chord `2|ρ|·sin(Δθ/2)` of the offset circle, Δθ the angle at
+  O from P to A, and `len − setback` on a straight leg. The window in
+  run is `K·ε·R/|ρ|`.
+
+The two readings agree to first order at a quarter turn, and the pick
+between them, on `(t₁ − P)·(t₂ − P)`, is a choice, not a decision. A
+margin within ε is a Zero fit: the fillet emitted is the one tangent at
+the anchor, centred at P_A, its other joint P_A's foot on the other
+carrier, and its arc within ε of the asked one (both anchors where both
+legs fit Zero). A margin in the band refuses and drops nothing. A margin
+past it builds at P, the joint stored where P's foot is. The exact-fit
+window a recourse offers is the margin's, read as a run on each leg
+(`Leg::exact_run`, the reach times `R/max(R, |ρ|)`).
 
 A straight leg runs along its authored direction where it has one. The
 refusal payloads carry the margin decided (`LegFit::margin`).
-`tests/fillet_centre.rs` pins the centre on both offset circles over a
-range of R and ρ, the Zero refusal and the band and decided ρ beside it,
-the landing on either side, a rival centre past the corner deciding
-nothing, and a design reading the same verdict moved and rotated.
+`tests/fillet_centre.rs` pins:
+
+- the centre on both offset circles over a range of R and ρ;
+- the Zero refusal, and the band and decided ρ beside it;
+- the landing on either side, at the landed centre;
+- a rival centre past the corner deciding nothing;
+- a design reading the same verdict moved and rotated;
+- a fillet turning 3e-5 rad reading one verdict in six frames;
+- a 6° fillet's window in run, K·ε/s.
+
+**What newly refuses, against the fitted gate this replaces.**
+
+1. A fillet whose leg runs on past its joint by a stretch over which
+   ending the fillet at the leg's end would move its arc by between ε
+   and K·ε. It refuses and drops nothing. In run the window is
+   `K·ε·R/(|ρ|·s)` (s the sine of the sweep under a quarter turn, 1
+   beyond), wider than K·ε on a nested leg and under a quarter turn.
+2. A leg whose ρ is within the band of zero: the fillet would be the
+   leg's own circle.
+
+Small-sweep fillets on nearly tangent legs, which the fitted gate
+refused, build.
 
 **What stays.** No construction is known to reach
 `NoCornerReason::NoCornerSideCandidate`, since the class refuses

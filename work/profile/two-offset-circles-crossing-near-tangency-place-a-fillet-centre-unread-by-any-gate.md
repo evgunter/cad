@@ -11,7 +11,12 @@ design: true
 
 `crates/profile/src/sugar.rs` `ArcCarrier::offset_circles` places an arc × arc fillet's centre at the two offset circles' crossing (`Circles::crossings`: the radical foot, and the half-chord `h` along the normal to the line of centres). Where the offset circles cross near tangency — both clearances decided positive, but `h` small against the offset radii — the crossing is ill-conditioned: a rounding in the foot or in the clearances moves the crossing along the circles by about `u·s·√(ρ/g)` (`s` the scene's magnitude, ρ the offset radius, `g` the decided clearance), and no gate reads it. The fit reads the centre, so where the centre's slide reaches a fit's band the verdict follows the frame.
 
-This is the arc × arc twin of `a-line-arc-near-tangent-crossing-resolves-coarser-than-eps.md` (the same root there, `√(ρ² − h²)`). It is also a lever the `oneround/fillet-centre` unit removed: on main `FilletOffsetLeverTooShort` refused these bodies at every frame, which kept their verdicts uniform.
+This is the arc × arc twin of `a-line-arc-near-tangent-crossing-resolves-coarser-than-eps.md` (the same root there, `√(ρ² − h²)`). It is also a lever the `oneround/fillet-centre` unit removed: on main `FilletOffsetLeverTooShort` refused these bodies at every frame, which kept their verdicts uniform. A body exists (below), and main's gate covered it.
+
+The offset curves cross at an angle θ with sin θ = sin(sweep), so the crossing is nearly tangent on two sides, and only one of them moves the loop:
+
+- **near a half turn** the two joints sit at opposite ends of the arc, and the centre's slide runs along the arc's own normal at its middle, so the arc moves with the centre. The body below is this side (the largest circle inscribed in a lens). No re-posing reaches a point of the body;
+- **at a small sweep** the slide runs along both legs at once and the arc along itself. The loop's points agree between frames (0.03ε modelled), and only a verdict that reads the centre's place along the offset curves follows the frame.
 
 ## The body (the PR 9017 review, `briefs/fillet-centre-probes/batT.py` on `oneround/briefs`)
 
@@ -29,4 +34,7 @@ The largest circle inscribed in a lens, less a little: both legs nested, ρ₁ =
 
 ## Fix
 
-What the kernel does where two offset circles cross near tangency is a design question, with the designers who weighed the fillet's joint (`analysis/design-fork/a-fillets-tangent-point-where-its-offset-circle-shrinks-to-a-point`).
+The designers who weighed the fillet's joint (`analysis/design-fork/a-fillets-tangent-point-where-its-offset-circle-shrinks-to-a-point`, rounds 5 to 8) split the two sides, and PR 9013 asks Ev the half-turn side. The `oneround/fillet-centre` unit builds both:
+
+- the small-sweep side: the fit asks how far the fillet's arc would move if it ended at the leg's end, read off the fillet tangent there, which reads no crossing (`sugar::Leg::fit`). The six frames agree (`tests/fillet_centre.rs`'s `a_fillet_that_turns_a_little_reads_one_verdict_in_every_frame`);
+- the half-turn side, under Ev's yes: a crossing whose `2·arm/|u₁ + u₂|` passes the run's rounding reach refuses `NearHalfTurn` (`fillet_half_turn`, `least_turn`'s conditioning), naming the largest radius that fits, which builds through the decided-tangent arm. The review's lens refuses typed (`a_fillet_that_turns_nearly_a_half_turn_refuses_on_both_doors`).
