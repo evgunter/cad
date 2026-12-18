@@ -8,7 +8,7 @@
 
 use core::f64::consts::FRAC_PI_2;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
-use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
+use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
 use std::sync::atomic::Ordering;
 use sweep::test_support::{ball_poled_z, finished};
 use sweep::{Revolution, revolve};
