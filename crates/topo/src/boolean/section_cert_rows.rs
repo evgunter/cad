@@ -1726,8 +1726,10 @@ fn far_cylinder(through: Point3<f64>, d: Vec3<f64>, radius: f64, far: f64) -> Su
 /// axis, where the axis has drifted `1.9e-7` further out. Read at the
 /// origin, the offset puts `ρ_min` beyond the tube and the pair would
 /// clear W0 with a true loop in it. Where the band takes in the `8e-8`
-/// (ε = 1e-6), the pin touches the outer equator, and the touch is the
-/// nearest ruling read at the pivot, not `1.9e-7` out at the origin.
+/// (ε = 1e-6), the pin touches the outer equator, and the row asks the
+/// touch at the nearest ruling read at the pivot, not `1.9e-7` out at
+/// the origin; at that ε the touch reads at the equator itself, so the
+/// row is pinned red there.
 #[test]
 fn a_far_origin_does_not_move_a_pins_offset() {
     // Pinned red at ε 1e-6: the touch is read at the outer equator

@@ -1722,16 +1722,17 @@ fn outcome<T: Decide>(r: Result<ConstructedLoop<T>, profile::PathError<T>>) -> S
 /// **A chord with no length is refused in every lane, and the mint
 /// gives it no axis.** The hop `(x1, 0) → (x2, y)` of [`quad`] with
 /// both components zero: both proved, one proved and the other reading
-/// Zero, and both merely reading zero. The mint stores the quotient,
-/// which is no direction there, and the verb's junction gate answers on
-/// it: by name at a value (`JunctionTurnWithinTolerance`), and as an
-/// escalation of `path_junction_turn` over a box. Where the other
-/// component straddles zero the sign reading itself escalates. No lane
-/// builds; none names the zero chord as such
+/// Zero, and both merely reading zero. At a value the chord is exactly
+/// zero, and `line_to` refuses the leg by name (`NonpositiveLeg`)
+/// before a direction is read. Over a box the mint stores the
+/// quotient, which is no direction there, and the verb's junction gate
+/// escalates `path_junction_turn` on it; where the other component
+/// straddles zero the sign reading itself escalates. No lane builds;
+/// no box lane names the zero chord as such
 /// (`work/profile/a-hop-whose-chord-is-proved-zero-is-refused-by-the-junction-gate-not-by-name.md`).
 #[test]
 fn a_chord_with_no_length_is_refused_in_every_lane() {
-    const NAMED: &str = "verb: JunctionTurnWithinTolerance";
+    const NAMED: &str = "verb: NonpositiveLeg";
     const JUNCTION: &str = "verb: Escalated { site: Door, gate: PathJunctionTurn";
     const SIGN: &str = "verb: Escalated { site: Door, gate: SegmentDirectionAxis";
     let i = |v: f64| Interval::from_bounds(v, v);

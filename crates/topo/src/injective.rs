@@ -1156,18 +1156,19 @@ impl Shared {
         self.edges.is_empty() && self.vertices.is_empty()
     }
 
-    /// Whether the two faces share an edge.
-    pub(crate) fn shares_edge(&self) -> bool {
-        !self.edges.is_empty()
-    }
-
-    /// The shared edges, and no shared vertex, as the [`Near`] of a pair
-    /// whose cells may hold none of them in common: the edges the pair
-    /// may part along.
+    /// What the two faces share as the [`Near`] of a pair whose cells
+    /// may hold none of it in common: the shared edges, and no shared
+    /// vertex, where they share an edge, the edges the pair may part
+    /// along; else the shared vertices, the cells a pair of faces that
+    /// share a vertex alone may part from.
     pub(crate) fn as_near(&self) -> Near {
         Near {
             edges: self.edges.clone(),
-            vertices: Vec::new(),
+            vertices: if self.edges.is_empty() {
+                self.vertices.clone()
+            } else {
+                Vec::new()
+            },
         }
     }
 
@@ -1263,9 +1264,10 @@ impl Local {
 /// images may meet, each separator vanishing on them. Two readings make
 /// one: [`Near::of`], the features neither cell's ball is clear of (a
 /// pair that touches; empty means the two cells hold no common point of
-/// M), and [`Shared::as_near`], every edge the faces share, for a pair
-/// of two faces that share an edge that distance did not clear, whose
-/// cells may hold none of them in common.
+/// M), and [`Shared::as_near`], every edge the faces share, or every
+/// vertex where they share no edge, for a pair of two faces that share
+/// a cell that distance did not clear, whose cells may hold none of
+/// them in common.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Near {
     /// `(index in the first face's boundary, index in the second's)`.
@@ -2158,6 +2160,12 @@ fn tangent_along(
 /// by the ray and the tie's parting direction, both tier 3's, signs each
 /// face weakly, zero on its tied side alone, and the two tied sides are
 /// read apart at second order ([`tied_parted`]).
+///
+/// It reads the tied sides as arms out of the vertex, so both pieces must
+/// hold it: a pair routed to the certificate near a vertex its cells do
+/// not hold ([`Shared::as_near`]) is not parted here, fail-closed. A pair
+/// near the vertex by [`Near::of`] holds it on both sides by
+/// construction.
 fn tied_apart(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -2169,6 +2177,9 @@ fn tied_apart(
     let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
         return false;
     };
+    if !(x.local.vertices.contains(&v) && y.local.vertices.contains(&v)) {
+        return false;
+    }
     let has = |p: &Piece<'_>, e: EdgeKey| p.boundary.index(e).is_some();
     let Some((tie, toward)) = tie_between(x.boundary, v, |e| has(x, e), |e| has(y, e)) else {
         return false;
