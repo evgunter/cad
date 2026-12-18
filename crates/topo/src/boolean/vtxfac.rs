@@ -862,16 +862,37 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         .collect();
     let sectors = build_sectors(orbit_body, piercing, vertex, tips, &datum, band)?;
     let n = sectors.len();
-    // At a cone's apex the pierce reads the pierced face's plane: a
-    // curved face's section of the cone there curves off the ruling its
-    // tangent plane cuts, and nothing reads that bend. A cylinder wall
-    // resting on the apex reaches it, and would otherwise refuse later,
-    // unnamed, at the extent fallback
-    // (`a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall`).
-    if pierced_bend.shape() != super::sectors::FaceShape::Plane
-        && sectors.iter().any(|s| s.apex().is_some())
-    {
-        return Err(unbuilt());
+    // At a cone's apex on a curved face the corner is subdivided by the
+    // face's tangent plane, and each germ is the face pair's section
+    // node's (C5): it rides the arc the node lists along the ruling,
+    // so the section's curving off the ruling is the arc's, not read
+    // here. A spline face hands no tangent-plane datum, and an apex no
+    // node of a carried section reads (`node::apex_node`: a touch, as a
+    // cylinder wall resting there makes,
+    // `a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall`; or a
+    // pair the value reads elsewhere, as a ball centred on the cone's
+    // axis) has no arc to leave along: both refuse C5's typed refusal,
+    // naming the pierced kind.
+    let curved_apex = pierced_bend.shape() != super::sectors::FaceShape::Plane
+        && sectors.iter().any(|s| s.apex().is_some());
+    // The face pair of a sector's face and the pierced face, A's first.
+    let pair_of = |face| match piercing {
+        Operand::A => ((orbit_body, face), (pierced_body, contact.face)),
+        Operand::B => ((pierced_body, contact.face), (orbit_body, face)),
+    };
+    // Each apex sector's node, by sector, read once.
+    let mut apex_nodes = vec![None; n];
+    if curved_apex {
+        if n_analytic.is_none() {
+            return Err(unbuilt());
+        }
+        for (t, s) in sectors.iter().enumerate() {
+            if s.apex().is_none() {
+                continue;
+            }
+            let node = super::node::apex_node(&declared.sections, pair_of(s.face), p, band)?;
+            apex_nodes[t] = Some(node.ok_or_else(unbuilt)?);
+        }
     }
     // The pierced face's smallest radius of curvature within each
     // bound's reach — the lever the sector side verdicts charge their
@@ -1385,8 +1406,10 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     (false, (_, SideCode::On), Some(_)) => {
                         Leaned::upright(s.end.map(v).normalize())
                     }
-                    // Only a plane reaches an apex (curved faces refuse
-                    // there above), so its normal is the analytic one.
+                    // A face reaching an apex is analytic (a spline face
+                    // refuses there above), so its normal is the analytic
+                    // one; on a curved face this ruling is the node ray's
+                    // approximant, which the germ below replaces.
                     (false, _, Some(apex)) => {
                         let plane = n_analytic.ok_or(BooleanError::ClassificationInvariant {
                             what: "a pierced face at a cone's apex has no analytic normal",
@@ -1405,15 +1428,26 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         };
         // The germ's branch is its site's reading on the pair's section,
         // the plane the sweep found it on included.
-        let branch = germ_branch(
-            &declared.sections,
-            (orbit_body, pierced_body),
-            piercing,
-            cells,
-            (p, dir.dir),
-            band,
-        )?;
-        if on_wall[t].is_none() && !tangent[t] && s.apex().is_some() {
+        // At a cone's apex on a curved face the germ is the node's: the
+        // arc the pair's section lists leaving the apex along the ruling
+        // read above, and that arc's ray (C5: a germ leaving a node is
+        // minted from its arc end).
+        let (dir, branch) = if let Some(node) = apex_nodes[t] {
+            let (branch, ray) =
+                super::node::apex_arc(node, dir.dir, s.arm.without_tangent(), band)?;
+            (Leaned::upright(ray), branch)
+        } else {
+            let branch = germ_branch(
+                &declared.sections,
+                (orbit_body, pierced_body),
+                piercing,
+                cells,
+                (p, dir.dir),
+                band,
+            )?;
+            (dir, branch)
+        };
+        if on_wall[t].is_none() && !tangent[t] && s.apex().is_some() && !curved_apex {
             apex_germ_on_a_line(cells.1, branch)?;
         }
         // The plane the sweep found the pierce a root of and the arc the
@@ -1473,6 +1507,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // At a cone's apex the germ is a ruling, which the pierced plane
         // holds: the section runs straight along it.
         let bend = match sectors[t].apex() {
+            Some(_) if curved_apex => return None,
             Some(_) => geom_core::Real::zero(),
             None => geom_brep::implicit_section_acceleration(
                 &pierced_values,
