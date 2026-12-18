@@ -15,8 +15,11 @@ main, of which the live work (not review/probe copies) is listed in §1.3.
    `boolean/{fate,sectors}.rs`), PR 9413 (no-carrier edge; `splitting/join.rs`,
    `merge_faces.rs`, `census.rs`, `validate.rs` and ~80 more), PR 9015
    (line foot), PR 9012 (spline drift), `geom-brep/src/extent.rs`. Main's
-   `crates/geom-core/README.md` has not moved since the merge base. **Merge
-   main into `oneround/ev-definite-sign` before cutting any unit branch.**
+   `crates/geom-core/README.md` has not moved since the merge base. **Done
+   since:** the orchestrator merged main into `oneround/ev-definite-sign` at
+   `c7a0fd77a3` (holds `origin/main`); this branch merges it, and the sites
+   §3 cites (`face_alignment`, `line_pairs`, `verdict::read`'s
+   `Apart(Decided)`) read the same there. Cut units from that head or later.
 2. **What PR 9004 left on the line** (READ: `geom_brep::claim`, PR 9004's body):
    the All door reads only the cover's own range (`Cover::stand_off_range`);
    the second bound (datum plus tilt times far distance) is the open row
@@ -212,7 +215,7 @@ built doors; no new door.
   the topo face-region helper (one home named in both specs), the
   `topo/tests/a_definite_sign_…` file (each turns its own row), and
   `geom_brep::claim` (U1b adds the tilt door; U2a only calls the built
-  doors). Merge main into the base first (§1.1).
+  doors). Cut both from `c7a0fd77a3` or later (§1.1).
 - **Stacks:**
   - U2b on U2a, after designers (§5 Q3).
   - U3 on PR 9514 (and PR 9374's Q2), carrying PR 7619's README text.
