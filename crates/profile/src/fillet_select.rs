@@ -203,6 +203,7 @@ pub(crate) enum Pick {
 /// first, so a candidate whose fit is undecided answers only where the
 /// ladder ranks it ahead of every survivor; behind one, it could not be
 /// the fillet asked for whichever way its fit were decided.
+// sole-bounds: selection — the S8 ladder on the diagnostic channel, as `nearest_joint`; an undecided candidate is ranked, never decided
 pub(crate) fn first_in_ladder<T: Bounds>(
     joints: &[ArcFilletCandidate<T>],
     undecided: &[UndecidedCandidate<T>],
