@@ -352,7 +352,7 @@ impl Truth {
                             (c.add(f.mul(cos)), s.add(f.mul(sin)))
                         });
                 let amplitude = c.mul(c).add(s.mul(s)).sqrt().scale(2.0 / 16.0);
-                amplitude.scale((k * k * k * k) as f64)
+                amplitude.scale(k.pow(4) as f64)
             })
             .fold(Dd::ZERO, Dd::add)
             .to_f64()
