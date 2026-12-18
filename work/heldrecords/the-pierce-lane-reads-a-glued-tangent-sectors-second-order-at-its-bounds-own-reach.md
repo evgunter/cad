@@ -47,3 +47,16 @@ pierces, its bound tied at first order, whose second order at the shared
 run is in band (or not read) while at its own reach it is definite.
 Then lever it at the touch's arm (`sectors::TangentTouch`), or show why
 the reading is not the touch's.
+
+## 2026-12-18 — a true-Zero bound's departure against the absent face reads definite
+
+On the designers' probe (branch `heldrecords/design-zero-run-A`,
+`0a148defb`), with a true-Zero bound held `On`, 14 of the two rods'
+16 true-Zero bounds (editor-core
+`union_fold_face_face_touch::two_rods_touching_along_a_ruling_build_at_every_seam_phase`)
+were then decided `Out` by the line cone's `departure_side`. That reading
+is levered at the bound's own reach, against the carrier of a half-wall
+that does not lie beside the bound. PR 9565 now has the membership
+abstain there. The interim callers
+(`a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell`)
+still read that departure as a stand-in.

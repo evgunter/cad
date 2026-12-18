@@ -42,3 +42,12 @@ with no locus levers at. Or show that neither route's sector readings
 are a touch's second order. Not measured: no pose has been built where an
 `Unkept` pair's bound reads a side its faces' common region leaves in
 band.
+
+## 2026-12-18 — the remedy, and a sibling
+
+The designers' remedy, shared with
+`a-touch-at-a-point-of-the-locus-levers-its-sector-readings-at-a-bounds-own-reach`
+(faces that share no length of the locus, `SharedRun::NoLength`, read
+down the same stand-in, `sectors::SecondArm::OwnReach`): a per-bound
+arm, min(the own face's first exit along d, the other face's first exit
+along d), never the bound's reach.
