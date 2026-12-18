@@ -405,6 +405,12 @@ const DRIVEN: &[Driven] = &[
 /// The gates no door in this suite drives in band, each with why.
 const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::FilletLegReach, EXACT),
+    (
+        Gate::FilletHalfTurn,
+        "decided on its enclosure's sign (`Band::enclosure_sign`), `least_turn`'s \
+         conditioning: a point reads its sign, and only an `Interval` straddling the reach \
+         is undecided (`fillet_centre`'s half-turn rows decide it both ways)",
+    ),
     (Gate::CanonicalOrderX, EXACT),
     (Gate::CanonicalOrderY, EXACT),
     (
@@ -703,6 +709,10 @@ const FILLET_LEVERS: &[(&str, &str)] = &[
         profile::FILLET_ENCLOSING_RECOURSE,
     ),
     ("FILLET_FIT_RECOURSE", profile::FILLET_FIT_RECOURSE),
+    (
+        "FILLET_HALF_TURN_RECOURSE",
+        profile::FILLET_HALF_TURN_RECOURSE,
+    ),
     (
         "FILLET_LEG_EXTENT_RECOURSE",
         profile::FILLET_LEG_EXTENT_RECOURSE,

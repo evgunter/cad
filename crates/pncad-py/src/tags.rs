@@ -242,6 +242,7 @@ pub fn corner_reason_tag(reason: &CornerReason) -> &'static str {
         CornerReason::AnchorOutsideTrimmedExtent { .. } => "anchor_outside_trimmed_extent",
         CornerReason::EnclosesLegCarrier { .. } => "encloses_leg_carrier",
         CornerReason::CoincidesWithLegCarrier { .. } => "coincides_with_leg_carrier",
+        CornerReason::NearHalfTurn { .. } => "near_half_turn",
     }
 }
 
