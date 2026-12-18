@@ -697,6 +697,22 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   that forms no charge of its own. A marker whose site has gone must be
   removed. A test's reading of the unit roundoff is its oracle, and is
   not scanned.
+- **An enclosure met with an exact value.** An enclosure of one value,
+  met with an exact value, is read three ways: certainly below it,
+  certainly above it, or holding it. Where it holds the value the two
+  are read as the same, and what that concedes is the enclosure's own
+  width, whatever that enclosure bounds. No site widens it, stands a
+  count of roundings in its place, or flattens it to one outward `f64`
+  bound before it is met. A hull of many values is not an enclosure of
+  one, and is never read as the same as a value it holds. Today's
+  means: the injective chart reads a boundary line, an edge's end and
+  the end of a face's extent against a walk cell's side this way; the
+  width is a rounding for a stored line, and for an edge's end at a
+  corner the joint concession's bound (the `4ε` in metres within which
+  the body's certificates place a corner's readings, `topo::injective`);
+  and the two
+  kinds of enclosure are two types, so that only the first offers the
+  reading.
 - **Where an iteration stops.** An iteration whose progress the spacing
   of floats ends stops on its own progress, read off its iterates; its
   refusal names the stop that ended it. The spacing of adjacent floats
