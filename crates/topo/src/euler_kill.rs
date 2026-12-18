@@ -130,7 +130,7 @@
 //! every merge with a certified member, one at a single point included
 //! ([`EulerOpError::MergeRebasesCarriers`], naming every one), or one
 //! that moves one end of a null edge
-//! ([`EulerOpError::RebasedNullEdge`]). [`Body::kev_describing`](crate::construction::Construct::kev_describing) is the
+//! ([`EulerOpError::RebasedNoCarrier`]). [`Body::kev_describing`](crate::construction::Construct::kev_describing) is the
 //! same kill with a band and the members' re-descriptions: a listed
 //! member is certified with its spec at the merged endpoints, an
 //! unlisted one passes the re-basing gate `mev`'s fan site passes, so
@@ -998,7 +998,7 @@ impl<T: Decide> Body<T> {
         };
         // A null edge is a point: crossing one of its halves whole moves
         // nothing.
-        let turns = if self.proven_edge(edge).curve().null_scaffold().is_some() {
+        let turns = if self.proven_edge(edge).curve().has_no_carrier() {
             [Some(JointElement::IDENTITY); 2]
         } else {
             [None; 2]
@@ -1063,7 +1063,7 @@ impl<T: Decide> Body<T> {
             return false;
         }
         match self.get_curve_geom(plan.curve) {
-            Some(crate::null::CurveGeom::NullScaffold(_)) => false,
+            Some(crate::null::CurveGeom::NoCarrier(_)) => false,
             Some(crate::null::CurveGeom::Certified(_)) => true,
             None => dangling_link(
                 EntityId::Edge(plan.edge),
@@ -1440,7 +1440,7 @@ impl<T: Decide> Body<T> {
         tol: Option<Tol>,
     ) -> Result<Vec<SiteRows<T>>, EulerOpError> {
         let edge_data = self.proven_edge(edge);
-        if edge_data.curve().null_scaffold().is_none() {
+        if !edge_data.curve().has_no_carrier() {
             return Ok(Vec::new());
         }
         self.plan_site_mint_of(
@@ -2421,7 +2421,7 @@ mod tests {
         // to (`euler`'s re-basing gate). So the split runs through the
         // coincident door, and the body this row kills on carries a
         // NULL edge — tier-1 valid, and tier 2 refuses it at rest
-        // ([`crate::ValidationError::NullEdgeAtRest`]). The merge back
+        // ([`crate::ValidationError::NoCarrierAtRest`]). The merge back
         // is this test's subject, not the split.
         assert!(matches!(
             body.clone().mev_line(site, p(5.0), Tol::witness()),
@@ -2663,7 +2663,7 @@ mod tests {
                 assert_eq!(others, [null.edge], "{pose}: the edges the tip meets");
                 assert_eq!(
                     killed,
-                    Err(EulerOpError::RebasedNullEdge { edge: null.edge }),
+                    Err(EulerOpError::RebasedNoCarrier { edge: null.edge }),
                     "{pose}: the lever's condition fails, and so does the kill"
                 );
             }
@@ -3078,7 +3078,7 @@ mod tests {
                     he1: seg.he_minus,
                     he2: seg.he_minus,
                 },
-                EdgeCurveSpec::self_loop_circle_at(p(1.0)),
+                crate::test_support_fixtures::unit_circle_from(p(1.0)),
                 crate::euler::FaceSurface::Inherit,
                 tol,
             )
@@ -3119,7 +3119,7 @@ mod tests {
                     he2: d.he_plus,
                 },
                 p(0.0),
-                EdgeCurveSpec::self_loop_circle_at(p(0.0)),
+                crate::test_support_fixtures::unit_circle_from(p(0.0)),
                 tol,
             )
             .unwrap();
@@ -3816,7 +3816,7 @@ mod tests {
             // pillow → circular-edge body: the surviving edge closes
             // onto the seed vertex, so the kill re-describes it as the
             // circle there.
-            let circle = EdgeCurveSpec::self_loop_circle_at(p(0.0));
+            let circle = crate::test_support_fixtures::unit_circle_from(p(0.0));
             body.kev_describing(seg.he_plus, &[(split.edge, circle)], Tol::witness())
                 .unwrap();
             body
