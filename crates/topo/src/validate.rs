@@ -16665,7 +16665,10 @@ mod tests {
     /// A disc nested in a triangle refuses `RingInsideRing` at the
     /// disc's vertex in either planting order; the same disc beside the
     /// triangle, inside its box, is a valid pair and passes in either
-    /// order.
+    /// order. A triangle inside a disc, the disc's vertex outside the
+    /// triangle, refuses `RingInsideRing`, and a disc whose circle
+    /// crosses a triangle refuses `RingMeetsRing`, in either order: a
+    /// check that read the disc as its one vertex would pass both.
     #[test]
     fn check_9_reads_a_whole_turn_disc_ring_against_another_ring() {
         let tol = Tol::witness();
@@ -16703,6 +16706,23 @@ mod tests {
                 words.is_empty(),
                 "the disc beside the triangle, inside its box, is read as its circle and \
                  passes: {words:?}"
+            );
+        }
+        let tri = small(0.0, 0.0);
+        let around = Planted::Disc(Point3::new(0.0, 0.0, 0.0), 3.0);
+        for (_, _, _, words) in both_orders([Planted::Polygon(&tri), around], tol) {
+            assert!(
+                matches!(&words[..], [ValidationError::RingInsideRing { .. }]),
+                "the triangle inside the disc's circle: {words:?}"
+            );
+        }
+        let across = Planted::Disc(Point3::new(1.2, 0.0, 0.0), 1.0);
+        for (_, _, _, words) in both_orders([Planted::Polygon(&tri), across], tol) {
+            assert!(
+                words
+                    .iter()
+                    .any(|w| matches!(w, ValidationError::RingMeetsRing { .. })),
+                "the disc's circle across the triangle: {words:?}"
             );
         }
     }
