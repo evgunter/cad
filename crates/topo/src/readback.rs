@@ -113,17 +113,17 @@ pub struct Pose<T: Real> {
     /// The in-frame reference direction, where the carrier fixes one.
     pub u_ref: Option<Vec3<T>>,
     /// **The face's orientation sense**, copied out of the face record
-    /// ([`crate::entity::Face::sense`]): `true` when the face's outward
-    /// normal is `+axis`, `false` when it is `-axis`. This is the
+    /// ([`crate::entity::Face::sense`]): `ALONG` when the face's outward
+    /// normal is `+axis`, `AGAINST` when it is `-axis`. This is the
     /// second fact [`Pose::axis`] deliberately does not fold in — the
     /// axis stays the chart's, and the reader mints the outward normal
     /// through `geom_brep::OutwardNormal::from_chart(axis, sense)`, the
-    /// one constructor that takes the bit.
+    /// one constructor that takes the sense.
     ///
     /// An EDGE has no orientation sense, so [`edge_pose`] carries
-    /// `true` here — the sign that leaves `axis` exactly as the chart
+    /// `ALONG` here — the sign that leaves `axis` exactly as the chart
     /// stores it — and the field says nothing about the edge.
-    pub sense: bool,
+    pub sense: geom_brep::FaceSense,
 }
 
 impl<T: Real> Pose<T> {
@@ -215,7 +215,7 @@ impl std::error::Error for ReadbackError {}
 pub(crate) fn carrier_surface<T: Real>(
     body: &Body<T>,
     face: FaceKey,
-) -> Result<(SurfaceKey, &Surface<T>, bool), ReadbackError> {
+) -> Result<(SurfaceKey, &Surface<T>, geom_brep::FaceSense), ReadbackError> {
     let f = body.face(face).ok_or(ReadbackError::Dangling {
         what: EntityId::Face(face),
     })?;
@@ -251,7 +251,7 @@ pub(crate) fn carrier_surface<T: Real>(
 /// use topo::construction::{Construct, FaceSurface};
 ///
 /// let mut body = Body::<f64>::new();
-/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).expect("mvfs has no preconditions");
+/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG).expect("mvfs has no preconditions");
 ///
 /// // A seed face has no surface yet, so it fixes no frame — and the
 /// // door says so rather than inventing one.
@@ -271,7 +271,7 @@ pub(crate) fn carrier_surface<T: Real>(
 ///                 Vec3::new(1.0, 0.0, 0.0),
 ///             ),
 ///         },
-///         sense: true,
+///         sense: geom_brep::FaceSense::ALONG,
 ///     },
 /// )
 /// .expect("a live face takes a surface");
@@ -284,7 +284,7 @@ pub(crate) fn carrier_surface<T: Real>(
 /// assert_eq!(pose.v_ref().expect("a complete triad").y, 1.0);
 /// // The sense is the face's stored flag, beside the chart axis —
 /// // a seed face is minted agreeing with its chart.
-/// assert!(pose.sense);
+/// assert_eq!(pose.sense, geom_brep::FaceSense::ALONG);
 /// ```
 pub fn face_pose<T: Real>(body: &Body<T>, face: FaceKey) -> Result<Pose<T>, ReadbackError> {
     let (_, surface, sense) = carrier_surface(body, face)?;
@@ -379,7 +379,7 @@ pub fn face_stored_surface<T: Real>(
     face: FaceKey,
 ) -> Result<(Surface<T>, bool), ReadbackError> {
     let (_, surface, sense) = carrier_surface(body, face)?;
-    Ok((surface.clone(), sense))
+    Ok((surface.clone(), sense.same_sense()))
 }
 
 /// **A face's carrier kind** — the [`SurfaceKind`] tag of the surface
@@ -412,7 +412,7 @@ pub fn face_stored_surface<T: Real>(
 /// use topo::construction::{Construct, FaceSurface};
 ///
 /// let mut body = Body::<f64>::new();
-/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).expect("mvfs has no preconditions");
+/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG).expect("mvfs has no preconditions");
 /// body.set_face_surface(
 ///     seed.face,
 ///     FaceSurface::New {
@@ -423,7 +423,7 @@ pub fn face_stored_surface<T: Real>(
 ///                 Vec3::new(1.0, 0.0, 0.0),
 ///             ),
 ///         },
-///         sense: true,
+///         sense: geom_brep::FaceSense::ALONG,
 ///     },
 /// )
 /// .expect("a live face takes a surface");
@@ -457,7 +457,7 @@ pub fn face_carrier_kind<T: Real>(
 /// use topo::readback::vertex_point;
 ///
 /// let mut body = Body::<f64>::new();
-/// let seed = body.mvfs(Point3::new(1.0, 2.0, 3.0), true).expect("mvfs has no preconditions");
+/// let seed = body.mvfs(Point3::new(1.0, 2.0, 3.0), geom_brep::FaceSense::ALONG).expect("mvfs has no preconditions");
 ///
 /// assert_eq!(vertex_point(&body, seed.vertex).expect("a live vertex").y, 2.0);
 /// ```
@@ -522,7 +522,7 @@ pub(crate) fn carrier_curve<T: Real>(
 /// use topo::construction::{Construct, MevSite};
 ///
 /// let mut body = Body::<f64>::new();
-/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).expect("mvfs has no preconditions");
+/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG).expect("mvfs has no preconditions");
 /// let seg = body
 ///     .mev_line(
 ///         MevSite::Lone { r#loop: seed.r#loop },
@@ -580,7 +580,7 @@ pub fn edge_pose<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<Pose<T>, Read
             origin: *origin,
             axis: dir.get(),
             u_ref: None,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         }),
         ellipse @ Curve3::Ellipse(the_ellipse @ geom::Ellipse { .. }) => {
             let geom::Line { origin, dir } = the_ellipse.centre().axis_line();
@@ -588,7 +588,7 @@ pub fn edge_pose<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<Pose<T>, Read
                 origin,
                 axis: dir.get(),
                 u_ref: ellipse.major_frame().map(|f| f.major_dir),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             })
         }
         Curve3::Circle(circle) => {
@@ -597,7 +597,7 @@ pub fn edge_pose<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<Pose<T>, Read
                 origin,
                 axis: dir.get(),
                 u_ref: Some(circle.u_ref()),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             })
         }
         // The spiric's frame is a canonical one: the torus centre, its
@@ -607,7 +607,7 @@ pub fn edge_pose<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<Pose<T>, Read
             origin: frame.origin(),
             axis: frame.axis(),
             u_ref: Some(frame.u_ref()),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         }),
         Curve3::Nurbs(_) | Curve3::Periodic(_) => Err(ReadbackError::NoCanonicalFrame {
             carrier: "nurbs curve",
@@ -683,7 +683,7 @@ impl EdgeSides {
 /// use topo::construction::{Construct, MevSite};
 ///
 /// let mut body = Body::<f64>::new();
-/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).expect("mvfs has no preconditions");
+/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG).expect("mvfs has no preconditions");
 /// let strut = body
 ///     .mev_line(
 ///         MevSite::Lone { r#loop: seed.r#loop },
@@ -821,7 +821,7 @@ impl EulerCounts {
     /// use topo::readback::euler_counts;
     ///
     /// let mut body = Body::<f64>::new();
-    /// body.mvfs(Point3::new(0.0, 0.0, 0.0), true).expect("mvfs has no preconditions");
+    /// body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG).expect("mvfs has no preconditions");
     ///
     /// // One vertex, one face, one shell: v − e + f − r = 2 = 2(1 − 0).
     /// let counts = euler_counts(&body);
@@ -830,7 +830,7 @@ impl EulerCounts {
     ///
     /// // A second seed is a second shell, and the identity's `s` counts
     /// // shells: both seeds together are still h = 0.
-    /// body.mvfs(Point3::new(1.0, 0.0, 0.0), true).expect("mvfs has no preconditions");
+    /// body.mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG).expect("mvfs has no preconditions");
     /// let counts = euler_counts(&body);
     /// assert_eq!(counts.s, 2);
     /// assert_eq!(counts.h(), Ok(0));
@@ -894,7 +894,7 @@ impl std::error::Error for EulerParityError {}
 /// use topo::readback::euler_counts;
 ///
 /// let mut body = Body::<f64>::new();
-/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).expect("mvfs has no preconditions");
+/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG).expect("mvfs has no preconditions");
 /// let counts = euler_counts(&body);
 /// assert_eq!(counts.v, 1);
 /// assert_eq!(counts.s, 1);
@@ -976,7 +976,7 @@ mod tests {
         let tol = Tol::witness();
         let p = |x: f64| Point3::new(x, 0.0, 0.0);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -1017,7 +1017,8 @@ mod tests {
         );
         assert_eq!(euler_counts(&body).h(), Ok(0));
 
-        body.mfkrh_plug(kill.ring, true).unwrap();
+        body.mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+            .unwrap();
         assert_eq!(validate(&body), Ok(()));
         let before = euler_counts(&body);
         assert_eq!(

@@ -85,7 +85,7 @@ fn cylinder(edges: Vec<Edge<f64>>) -> RuledFaceRegion<f64> {
     RuledFaceRegion {
         charted,
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
         reach: reach_of(&surface, 1.0),
         edges,
     }
@@ -266,7 +266,7 @@ fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
     RuledFaceRegion {
         charted,
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
         reach: reach_of(&surface, scale),
         edges,
     }
@@ -376,7 +376,7 @@ fn cone_faces_read_their_regions_through_the_apex() {
 #[test]
 fn a_reversed_face_reads_the_same_region() {
     let band = RuledFaceRegion {
-        sense: false,
+        sense: geom_brep::FaceSense::AGAINST,
         ..cylinder(vec![
             rim(1, 0.0, 1.0, (0.0, TAU), false),
             rim(2, 1.0, 1.0, (0.0, TAU), true),
@@ -421,7 +421,8 @@ fn a_built_wall_reads_its_strut_as_inside_and_its_null_edge_as_nothing() {
     let (mut body, face, _, _, _) =
         crate::test_support_fixtures::kill_under_a_null_strut(geom_core::Tol::witness());
     // The fixture's loop bounds its window on the sense-false side.
-    body.set_face_sense(face, false).unwrap();
+    body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
+        .unwrap();
     let region = ruled_face_region(&body, face).unwrap().expect("a region");
     for z in [0.1, 0.25, 0.4] {
         assert_eq!(
@@ -784,7 +785,7 @@ fn cone_window(
     RuledFaceRegion {
         charted,
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
         reach: reach_of(&surface, 2.0),
         edges: vec![
             cone_rim(1, vs.0, us, true),
@@ -827,7 +828,7 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
             RuledFaceRegion {
                 charted,
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 reach: reach_of(&surface, 1.0),
                 edges: window(1, us, zs, false),
             }

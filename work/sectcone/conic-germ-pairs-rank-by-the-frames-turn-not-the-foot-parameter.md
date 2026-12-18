@@ -2,11 +2,10 @@
 id: conic-germ-pairs-rank-by-the-frames-turn-not-the-foot-parameter
 kind: issue
 title: The conic germ pairs still on the frame lane rank partners by the frame's turn, not the section value's foot parameter
-status: dispatched
+status: open
 opened: 2026-10-31
 priority: P1
 cost: H
-branch: sectcone/plane-torus-on-the-value
 ---
 
 

@@ -840,7 +840,7 @@ fn nurbs_bump() -> Body<f64> {
         top,
         topo::construction::FaceSurface::New {
             surface: geom::Surface::Nurbs(std::sync::Arc::new(patch)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the bump replaces the top face's carrier");

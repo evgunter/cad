@@ -25,7 +25,13 @@ fn locate_hand_built(
         .collect();
     let images: Vec<Vec<LoopEdge<f64>>> = loops.iter().map(|l| hand_image(l)).collect();
     let images: Vec<&[LoopEdge<f64>]> = images.iter().map(Vec::as_slice).collect();
-    locate(surface, &views, &images, sense, band)
+    locate(
+        surface,
+        &views,
+        &images,
+        geom_brep::FaceSense::of_same_sense(sense),
+        band,
+    )
 }
 
 /// **A hand-built loop's chart image**, the structure a body's caller

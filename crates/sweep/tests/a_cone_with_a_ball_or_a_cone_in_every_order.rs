@@ -267,3 +267,48 @@ fn two_cones_in_general_pose_build_in_every_order() {
         tol,
     );
 }
+
+/// **A ball whose sphere runs through the cone's apex** (the ball of
+/// radius `0.4` about `(0.4, 2, 0)`, its normal at the apex square to
+/// `K`'s axis): the section is noded at the apex, its arcs carried there
+/// (`geom_brep` C2's node end), but the join's node pass reads no cone
+/// face, and before it the cone's seam meridian runs from the apex, on
+/// the ball's face, into the ball, a pierce of a curved face the sweep
+/// does not read. Each run refuses that pierce, typed, never a desync or
+/// a misbuilt body; the pin goes red the day the pierce is read, and the
+/// node pass must then read the apex
+/// (`work/sectcone/the-r3-march-ends-no-branch-at-a-cone-node.md`).
+#[test]
+fn a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+    let tol = Tol::witness();
+    let k = cone(Affine3::identity(), tol);
+    let ball = finished(
+        "the ball",
+        ball_poled_z(0.4, Vec3::new(0.4, 2.0, 0.0), tol),
+        tol,
+    );
+    // The refusal by its variant and the operand whose edge pierces, the
+    // cone's: its face and edge keys are the arenas', not the geometry's.
+    for (name, a, b, seam) in [
+        ("the cone first", &k, &ball, topo::Operand::A),
+        ("the ball first", &ball, &k, topo::Operand::B),
+    ] {
+        for (op, r) in [
+            ("∪", topo::union(a, b, tol)),
+            ("∩", topo::intersect(a, b, tol)),
+            ("∖", topo::subtract(a, b, tol)),
+        ] {
+            let label = format!("{name}, {op}");
+            match r {
+                Err(topo::BooleanError::CurvedPierceUnsupported { operand, .. }) => assert_eq!(
+                    operand, seam,
+                    "{label}: the cone's seam pierces the ball's face"
+                ),
+                other => {
+                    let (_, shown) = outcome(&label, other, tol);
+                    panic!("{label}: {shown}, not the cone's pierce of the ball's face");
+                }
+            }
+        }
+    }
+}

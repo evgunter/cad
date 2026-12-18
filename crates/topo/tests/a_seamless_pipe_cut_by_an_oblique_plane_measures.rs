@@ -157,7 +157,9 @@ fn try_pipe<T: Decide + AtRestPolicy>(
         geom_core::Size::fixture(T::from_f64(r)),
     ));
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(f.p((r, 0.0, z0)), true).unwrap();
+    let seed = body
+        .mvfs(f.p((r, 0.0, z0)), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let cyl = body
         .set_face_surface(
             seed.face,
@@ -170,7 +172,7 @@ fn try_pipe<T: Decide + AtRestPolicy>(
                     ),
                     radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -217,14 +219,14 @@ fn try_pipe<T: Decide + AtRestPolicy>(
                     ),
                 },
                 cap_b.face,
-                true,
+                geom_brep::FaceSense::ALONG,
             ),
             Rechart::new(
                 Surface::Plane {
                     frame: geom::Frame::new(f.p((0.0, 0.0, z0 + h)), f.v(n), f.v(major)),
                 },
                 cap_t.face,
-                true,
+                geom_brep::FaceSense::ALONG,
             ),
         ],
         &[],
@@ -710,7 +712,9 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
         geom_core::Size::fixture(T::from_f64(r)),
     ));
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(f.p((r, 0.0, z0)), true).unwrap();
+    let seed = body
+        .mvfs(f.p((r, 0.0, z0)), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let cyl = body
         .set_face_surface(
             seed.face,
@@ -723,7 +727,7 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
                     ),
                     radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -780,7 +784,7 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
                 frame: geom::Frame::new(f.p(o2), f.v(a2), f.v(u2)),
                 radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
             },
-            sense: band_sense,
+            sense: geom_brep::FaceSense::of_same_sense(band_sense),
         },
     )
     .unwrap();
@@ -794,7 +798,7 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
                 ),
             },
             cap_b.face,
-            true,
+            geom_brep::FaceSense::ALONG,
         )],
         &[],
         tol,
@@ -858,7 +862,7 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
                 frame: geom::Frame::new(f.p(centre), f.v(a2), f.v(u2)),
             },
             cap_l.face,
-            false,
+            geom_brep::FaceSense::AGAINST,
         )],
         &[],
         tol,
@@ -1016,7 +1020,9 @@ fn across_a_rim<T: Decide + AtRestPolicy>(
         )
     };
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(p(1.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(p(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let plane = body
         .set_face_surface(
             seed.face,
@@ -1024,7 +1030,7 @@ fn across_a_rim<T: Decide + AtRestPolicy>(
                 surface: Surface::Plane {
                     frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

@@ -303,7 +303,7 @@ fn r2_e2e_axial_door_names_one_solid_while_the_other_is_unmintable() {
                 ),
                 radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("a consumer can re-surface a face");

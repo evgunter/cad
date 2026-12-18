@@ -545,7 +545,7 @@ mod tests {
         let alpha: f64 = 0.01;
         let at = |z: f64| Point3::new(z * alpha.tan(), 0.0, z);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(at(1e-5), true).unwrap();
+        let seed = body.mvfs(at(1e-5), geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
@@ -553,7 +553,7 @@ mod tests {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                     half_angle: geom::HalfAngle::fixture(alpha),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

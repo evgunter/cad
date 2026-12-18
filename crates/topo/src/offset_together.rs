@@ -1245,7 +1245,9 @@ mod scope_walks {
         // a stale key is the case this door promises to catch, and a
         // foreign key is the case it documents that it does not, so
         // only the first witnesses the refusal under test.
-        let scratch = body.mvfs(Point3::new(0.0, 0.0, 9.0), true).unwrap();
+        let scratch = body
+            .mvfs(Point3::new(0.0, 0.0, 9.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let dead = scratch.face;
         body.kvfs(scratch.solid)
             .expect("the scratch solid dies whole");

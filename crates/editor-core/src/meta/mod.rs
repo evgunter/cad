@@ -568,7 +568,8 @@ impl std::fmt::Display for MetaError {
             Self::DuplicateKey(k) => {
                 write!(
                     f,
-                    "duplicate map key {k:?} refused at the metadata boundary"
+                    "duplicate map key {k} refused at the metadata boundary",
+                    k = geom_core::prose::Quoted(k)
                 )
             }
             Self::NestedTooDeep { bound } => write!(
