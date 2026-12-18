@@ -2639,3 +2639,10 @@ Times in this entry are clock readings where given. The first three items happen
 - **PR 9413 (no-carrier-edge): single FULL review on Fable dispatched at 18:26:55Z**, `session_01EdpJs78VYwyXsJQsgBKy7d`, frozen `7f5f15e5a2`. The lane merged main (eleven conflicted files). Its hosted run 50354851620 is green but for one slow-set row, `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, which is main's red (GREEN's open row; the lane's probe run 49591309512 is red on main). Two changes went beyond conflict resolution, and each is a claim (C12) in the brief:
   - main's `check_9_reads_a_whole_turn_disc_ring_against_another_ring` is restated, because the scaffold arm it pinned is deleted. The ring beside the triangle is now decided valid, where it was `RingPairNestingUndecided`.
   - `mutation-doors.sh` markers are on three new doors.
+- **PR 9004 (claim-types), dual delta reads adjudicated (R2 queued 18:46:09Z): both APPROVE-WITH-FIXES, no MAJOR.** R2 `session_01EdpJs6jd9FcA3eBJB4V4ZS` (report `oneround/review-claim-types-1ad76b3f` @ `7e9fac39c9`); R1's was logged earlier.
+  - Both confirm every pass-1 fix and find the reds main's.
+  - Both tally no decision moved on the frozen head: geom-brep and step-import identical, and topo identical but for four proptest rows that also differ between two runs of main.
+  - The two reports overlap on four findings: the floor's round trip, the margin's second read, a NaN known point, and fields no row reads back.
+  - All eight items are taken in `briefs/claim-types-fix-2.md` @ `a35c7e4f093`, sent to the lane `session_01EdpJs4tGEkthEUDp99A1SY`. Only R1 S10 is not taken; it becomes a line on the face-pair row.
+  - **Class for this log:** "a field a claim holds that no row reads back" (R1 S4) is the class left after the lane swept "an enum arm no row reaches". A unit sweeping for unpinned behaviour checks both.
+  - Blind coding and the second-reviewer rows are recorded at merge.
