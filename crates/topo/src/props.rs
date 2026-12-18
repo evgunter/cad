@@ -5292,7 +5292,7 @@ fn face_start<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
 /// **The vertex a shell or region is read about**, on the face `face`:
 /// of the two ends of its outer loop's first half-edge, the one with the
 /// lesser key (a lone outer loop's vertex where the loop has no edge). A
-/// boundary point of the face, as [`face_start`] is, and one `revert`
+/// boundary point of the face, as the first half-edge's start is, and one `revert`
 /// leaves in place: revert keeps every loop's `first` and swaps that
 /// half-edge's ends, so a body and its reverse are read about one point
 /// and their volumes negate bit for bit where each face's term does. The

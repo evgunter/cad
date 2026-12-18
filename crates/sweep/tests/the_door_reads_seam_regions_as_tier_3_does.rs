@@ -583,10 +583,10 @@ fn an_over_cover_whose_region_encodes_its_side_is_refused_by_the_census() {
 /// time (a face, a loop, an edge, a half-edge or a vertex). No removal passes
 /// `AtRestBody::validate`, so the typed door never reads one. Read
 /// through the raw door, the seam pass refuses what it cannot follow
-/// `MassPropsError::Corrupt`, and seven removals panic in the walk's own
+/// `MassPropsError::Corrupt`, and eight removals panic in the walk's own
 /// face resolution (`live.rs`, a shell's or a face's record naming a
 /// removed key) before any seam is read — as they did before the seam
-/// pass — so the row admits those seven and no other. Each edge's curve
+/// pass — so the row admits those eight and no other. Each edge's curve
 /// removed in turn refuses `MassPropsError::Corrupt`, never a panic.
 #[test]
 fn a_corrupt_body_does_not_finish_and_the_raw_door_panics_only_where_it_did() {
@@ -636,13 +636,19 @@ fn a_corrupt_body_does_not_finish_and_the_raw_door_panics_only_where_it_did() {
             Err(_) => panicked.push(format!("{id:?}")),
         }
     }
-    // The start vertex of the half-edge `25v1`: the shell's reference
-    // point reads it before any seam, as it reads the half-edge.
-    let corner = b
+    // The shell's reference point reads the half-edge `25v1`, the one
+    // after it (whose start is 25v1's end), and the lesser-keyed of
+    // 25v1's two ends, before any seam.
+    let (h25, h) = b
         .half_edges()
         .find(|(k, _)| format!("{k:?}") == "HalfEdgeKey(25v1)")
-        .map(|(_, h)| format!("{:?}", EntityId::Vertex(h.start)))
+        .map(|(k, h)| (k, h.clone()))
         .expect("the half-edge 25v1");
+    let after = format!("{:?}", EntityId::HalfEdge(h.next));
+    let corner = format!(
+        "{:?}",
+        EntityId::Vertex(h.start.min(b.half_edge_end(h25).expect("25v1's end")))
+    );
     let before_any_seam = [
         "Face(FaceKey(1v3))",
         "Face(FaceKey(2v1))",
@@ -650,6 +656,7 @@ fn a_corrupt_body_does_not_finish_and_the_raw_door_panics_only_where_it_did() {
         "Face(FaceKey(6v5))",
         "Loop(LoopKey(2v1))",
         "HalfEdge(HalfEdgeKey(25v1))",
+        after.as_str(),
         corner.as_str(),
     ];
     let new: Vec<_> = panicked

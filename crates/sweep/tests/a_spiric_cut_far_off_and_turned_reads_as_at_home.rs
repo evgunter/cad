@@ -1090,13 +1090,18 @@ fn each_shell_is_read_about_the_first_face_its_walk_measures_by_quadrature() {
                     .boundary
                 {
                     topo::LoopBoundary::Empty { vertex } => vertex,
-                    topo::LoopBoundary::Cycle { first } => b.get_half_edge(first).unwrap().start,
+                    // The lesser-keyed end of the outer loop's first
+                    // half-edge: the vertex `revert` leaves in place.
+                    topo::LoopBoundary::Cycle { first } => {
+                        let start = b.get_half_edge(first).unwrap().start;
+                        start.min(b.half_edge_end(first).unwrap())
+                    }
                 };
                 let want = b.vertex_points().find(|(v, _)| *v == start).unwrap().1;
                 assert_eq!(
                     [got.x, got.y, got.z].map(f64::to_bits),
                     [want.x, want.y, want.z].map(f64::to_bits),
-                    "{name}, rotation {k}: the shell is read about its first quadrature face's start"
+                    "{name}, rotation {k}: the shell is read about its first quadrature face's reference vertex"
                 );
             }
         }
