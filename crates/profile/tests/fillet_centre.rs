@@ -995,6 +995,29 @@ fn an_undecided_candidate_the_selection_ranks_first_refuses() {
     }
 }
 
+/// Behind a built fillet an undecided candidate decides nothing: the
+/// ladder ranks the fillet that fits ahead of it, and the corner builds.
+/// One body of the review's structured battery per ε (family
+/// `small-out/N`, frame A), each with an undecided corner-side
+/// candidate ranked behind the asked fillet.
+#[test]
+fn behind_a_built_fillet_an_undecided_candidate_decides_nothing() {
+    let eps = tol().eps();
+    let line = if eps.to_bits() == 1e-6_f64.to_bits() {
+        "AA bf907035edda4c6e bfa43588344ecd35 1 3fc10c9e3e765e4c bf99157454e353b6 3fb999999999999a 3f9f3ca9918e1990 bf955d2a47ad6c21 1 bf956c063005c05e 3fb0e9a11baecfa5"
+    } else if eps.to_bits() == 1e-9_f64.to_bits() {
+        "AA bf250a827821a982 bf39de1efb462563 1 3f55d2b612830810 bf300dbb179bbab1 3f50624dd2f1a9fc 3f33fddd29f48b3d bf2b588809d3bd9b 1 bf2ae81e9f72e669 3f45b9438a7b8a7f"
+    } else if eps.to_bits() == 1e-12_f64.to_bits() {
+        "AA bf250a827821a982 bf39de1efb462563 1 3f55d2b612830810 bf300dbb179bbab1 3f50624dd2f1a9fc 3f33fddd29f48b3d bf2b588809d3bd9b 1 bf2ad982626c8bba 3f45bb66b8fb3c18"
+    } else {
+        test_utils::vacuity::stood_down("battery A", "a body is built about each pinned ε");
+        return;
+    };
+    let lp = body_hex(line, None)
+        .unwrap_or_else(|e| panic!("the asked fillet ranks first and builds: got {e}"));
+    assert_eq!(lp.vertices().len(), 4, "two arcs, the fillet, the closing line");
+}
+
 /// A body of the review's random battery, `AA` form: hex `f64`s for
 /// the incoming carrier's centre, its winding (`1` counter-clockwise),
 /// its anchor, the radius, then the arrival carrier's centre, winding

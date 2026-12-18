@@ -497,8 +497,9 @@ refusal payloads carry the margin decided (`LegFit::margin`).
 - a 6° fillet's window in run, K·ε/s;
 - a leg ending by the other crossing reading the distance, building the
   asked fillet, and one such design in six frames;
-- an undecided rival ranked first refusing, and a decided sliver ranked
-  first building.
+- an undecided rival ranked first refusing, a decided sliver ranked
+  first building, and the asked fillet building with an undecided
+  candidate ranked behind it.
 
 **Near a half turn the crossing does not place the fillet.** There the
 joints sit at opposite ends of the arc, and P's slide runs along the
