@@ -40,8 +40,10 @@
 //! derivative is bounded everywhere by `Σ k⁴·|Aₖ|` over its harmonics,
 //! each amplitude interpolated from sixteen point values of `F` round
 //! the turn, exact for a polynomial of degree below eight, the sum read
-//! at `f64` (the double-double one is COMB's, with an ellipse on a
-//! nearly closed ring its caveat). `F` shares
+//! at `f64`: its rounding, an ellipse against a nearly closed ring
+//! included, moves no verdict by more than a small fraction of the
+//! admission floor (`the_sixteen_value_sum_fits_under_the_admission_floor`).
+//! `F` shares
 //! `δ`'s sign and zero set, and a piece is read clear in metres through
 //! the ceiling `|F|/|δ| = |δ + 2r|·Q ≤ (|δ|_hi + 2r)·Q_hi`, `Q =
 //! (ρ + R)² + z² − r²` at its most over the piece (`|δ|` moving at most
@@ -848,5 +850,94 @@ mod tests {
             );
         }
         eprintln!("{report}");
+    }
+
+    /// **The sixteen-value sum at `f64` fits under the admission floor**
+    /// (module docs, "The step on a torus"): on the poses where it reads
+    /// worst over the conic walk's batteries (the nearly-closed rings
+    /// among them, with an ellipse of small high harmonics against a ring
+    /// of large `max|F|`), the `f64` sum `step_fourth` against the true
+    /// one (`exact::Truth::step_fourth`). Each reads within a thousandth
+    /// of the true sum, and the shift that error makes in the clear margin
+    /// at the first cut's pieces (half-width `π/16`, the widest the walk
+    /// reads; the remainder `ΔM₄·w⁴/24` over the least ceiling `|F|/|δ|`
+    /// there) is under a hundredth of the admission floor `32·u·D`. On the
+    /// batteries no clear, monotone or bisection verdict changes with the
+    /// true sum in its place.
+    #[test]
+    fn the_sixteen_value_sum_fits_under_the_admission_floor() {
+        use crate::curve_face::conic_oracle::exact::truth;
+        let geom_torus = |o: [f64; 3], big: f64, r: f64| geom::Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::from_array(o),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
+        };
+        let villarceau = |o: [f64; 3], big: f64, r: f64, radius: f64| {
+            let th = (r / big).asin();
+            circle([o[0], o[1] + r, o[2]], [th.sin(), 0.0, th.cos()], radius)
+        };
+        let wind_ellipse = |big: f64, r: f64, eta: f64| {
+            crate::curve_face::conic_oracle::ellipse(
+                [big, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [1.0, 0.0, 0.0],
+                r * (1.0 + eta),
+                r,
+            )
+        };
+        let far = [-150.0, 80.0, 40.0];
+        let poses = [
+            (
+                "a Villarceau circle a micrometre inside a thin torus",
+                villarceau([0.0; 3], 100.0, 0.01, 100.0),
+                geom_torus([0.0; 3], 100.0, 0.010_001),
+                2,
+            ),
+            (
+                "a Villarceau circle of a nearly closed ring, far out",
+                villarceau(far, 100.0, 99.9, 100.0 - 1e-7),
+                geom_torus(far, 100.0, 99.9),
+                2,
+            ),
+            (
+                "a nearly round ellipse winding the ring R 10 / r 9.9999",
+                wind_ellipse(10.0, 9.9999 - 1e-6, 1e-6),
+                geom_torus([0.0; 3], 10.0, 9.9999),
+                4,
+            ),
+            (
+                "a nearly round ellipse winding the ring R 100 / r 99.9",
+                wind_ellipse(100.0, 99.9 - 1e-5, 1e-6),
+                geom_torus([0.0; 3], 100.0, 99.9),
+                4,
+            ),
+        ];
+        let u = f64::EPSILON / 2.0;
+        let floor = 32.0 * u * 2.0 * 3f64.sqrt() * 1000.0;
+        let w = core::f64::consts::PI / 16.0;
+        for (label, carrier, surface, degree) in poses {
+            let conic = carrier.conic().unwrap();
+            let d = ConicDistance::new(&conic, Surface::of(&surface).unwrap());
+            let read = d.step_fourth(degree);
+            let exact = truth(&carrier, &surface).step_fourth(degree);
+            let error = (read - exact).abs();
+            assert!(
+                error <= 1e-3 * exact,
+                "{label}: the f64 sum {read:e} against the true {exact:e}"
+            );
+            let radii = d.surface.steps_the_quartic().unwrap();
+            let ceiling = (0..16)
+                .map(|j| d.step_per_metre(radii, w * f64::from(2 * j + 1), w))
+                .fold(f64::INFINITY, f64::min);
+            let shift = error * w.powi(4) / 24.0 / ceiling;
+            assert!(
+                shift <= 1e-2 * floor,
+                "{label}: the clear margin moves {shift:e} m, {} of the floor",
+                shift / floor
+            );
+        }
     }
 }

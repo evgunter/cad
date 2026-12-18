@@ -94,13 +94,25 @@ one existed. On the batteries the double-double and the `f64` sums gave
 the same verdict and the same roots on every row (2,982 and 3,426
 carriers, 0 differing).
 
-**The caveat, measured nowhere yet: an ellipse against a nearly closed
-ring.** There the 16 values of `F` run to about `(2R)⁴` while the
-amplitudes of its third and fourth harmonics can be far smaller, and
-the `f64` transform rounds each amplitude by about `u·max|F|`, either
-side, times `k⁴` (up to 256) in the sum. Where that rounding is
-comparable to the true high harmonics, the bound can read below the
-true `Σ k⁴·|Aₖ|`. The batteries' nearly closed rings (`R − r` of 0.1 and
-0.01 at `R` = 100 and 300) carry circles and an ellipse winding the
-tube, and none differed; a row aimed at the ellipse case is owed before
-the sum is called sound there.
+**The caveat, an ellipse against a nearly closed ring, measured
+(2026-12-18).** There the 16 values of `F` run to about `(2R)⁴` while
+the amplitudes of its third and fourth harmonics can be far smaller,
+and the `f64` transform rounds each amplitude by about `u·max|F|`,
+either side, times `k⁴` (up to 256) in the sum, so the bound can read
+below the true `Σ k⁴·|Aₖ|`. Measured against the true sum
+(`conic_oracle::exact::Truth::step_fourth`, every value and sum in
+double-double) on every torus walk of the batteries v2 and v3 and a
+family aimed at the case (nearly round ellipses, `a/b − 1` from 1e-2 to
+1e-6, winding, along and tilted on the rings R 10 / r 9.9999, 100 /
+99.9, 300 / 299.99 and 495 / 494.99), at ε 1e-8, 1e-9, 1e-12 and
+1.37e-12: the `f64` sum reads at worst 1.8e-7 below the true one
+(relative) and 2.1e-4 off either way. In the units each verdict is
+decided in (the remainder it feeds, at each cell's width, near the
+decision's threshold) that is at most 3.8e-4 of the old admission floor
+`16·u·box` and 5.5e-5 of `32·u·D`; no clear, monotone or bisection
+verdict and no answer changes with the true sum in its place. The
+near-gap families are walls, whose walk reads no sum.
+`conic_distance`'s `the_sixteen_value_sum_fits_under_the_admission_floor`
+pins the worst poses. The sum stays a use of this row's type, not a
+need: a shared double-double type would make it exact, and nothing
+measured asks for that.

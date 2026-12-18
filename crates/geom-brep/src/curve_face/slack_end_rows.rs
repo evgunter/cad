@@ -199,13 +199,16 @@ fn a_located_root_beside_an_end_meets_there_on_the_quadric_and_ellipse_doors() {
 }
 
 /// The near-Villarceau ellipse on R 100 / r 0.01, the arc starting
-/// 2.5e-4 and 3.16e-4 m past its crossing at a quarter turn. The walk
-/// bisects the root to two adjacent scalars, so every reading of it
-/// agrees: wherever the run from the root to the start is decided on the
-/// surface, the start has the root's one meeting by its run; and no
-/// meeting stands at the start except by such a run.
+/// 2.5e-4 and 3.16e-4 m past its crossing at a quarter turn, where a
+/// slack meter's three readings of the located root disagreed and the
+/// answer refused over the start. The walk bisects the root to two
+/// adjacent scalars, so one reading stands: where the run from the root
+/// to the start is decided on the surface (2.5e-4), the start has the
+/// root's one meeting by its run; where it is not (3.16e-4), the start
+/// has none and the answer stands (C5's end rule owes a meeting only by
+/// a run).
 #[test]
-fn a_located_root_whose_readings_disagree_refuses_over_the_end() {
+fn a_root_beside_the_start_meets_there_only_by_its_run() {
     let surface = torus(100.0, 0.01);
     let carrier = near_villarceau_ellipse(100.0, 0.01);
     let roots = truth(&carrier, &surface).roots;
@@ -215,7 +218,7 @@ fn a_located_root_whose_readings_disagree_refuses_over_the_end() {
         .unwrap_or_else(|| panic!("a crossing at a quarter turn, got {roots:?}"));
     for past in [2.5e-4, 3.16e-4] {
         let params = arc_beside(&carrier, root, SpanEnd::Start, past);
-        let (meetings, _) = read(&carrier, &surface, params);
+        let (meetings, refused) = read(&carrier, &surface, params);
         let at_start: Vec<_> = meetings
             .iter()
             .filter(|m| m.on_span.end() == Some(SpanEnd::Start))
@@ -225,13 +228,17 @@ fn a_located_root_whose_readings_disagree_refuses_over_the_end() {
             "{past:e}: a meeting at the start is the root's by its run, got {meetings:?}"
         );
         let joined = super::carrier_distance::run_on(&surface, &carrier, (root, params.0), band());
-        if joined {
-            assert_eq!(
-                at_start.len(),
-                1,
-                "{past:e}: the run to the start is on the surface, got {meetings:?}"
-            );
-        }
+        assert_eq!(
+            joined,
+            past < 3e-4,
+            "{past:e}: the run to the start is decided on the surface at 2.5e-4 only"
+        );
+        assert!(!refused, "{past:e}: answered, got {meetings:?}");
+        assert_eq!(
+            at_start.len(),
+            usize::from(joined),
+            "{past:e}: a meeting at the start by its run alone, got {meetings:?}"
+        );
     }
 }
 
