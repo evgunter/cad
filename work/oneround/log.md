@@ -2675,3 +2675,15 @@ Times in this entry are clock readings where given. The first three items happen
 - **Correction (19:13Z):** the plan's posture has carried "what a stored frame means … is with Ev (PR 9007)" since 2026-12-12. Ev answered PR 9007 on 2026-12-12 at 03:27Z ("1. … this seems sensible enough 2. sounds good!"), and it is merged. My first version of the line above repeated the stale posture, and I checked the PR before it went further. The plan is corrected.
 - **Corner fork, round 2 dispatched at 19:16Z.** The two first reports split (A: read the corner at the meet, and count turns exactly; B: keep the enclosure and read it three ways against each side). Each designer was sent its round-2 brief on `oneround/briefs` @ `185bac8bf5a`, which holds the other's first report whole. The record is on `analysis/design-fork/oneround-corner-readings`.
 - **Corner fork, round 2 in; round 3 dispatched at 19:21Z.** At a corner the two designers now agree: keep the joint's ratified enclosure and read it three ways against a side. On whole turns they crossed: A moved to B's enclosed sum, and B to A's turn count. Round 3 asks them about that, about the width a joint's enclosure may carry, about the meridian held as two values, and for the one "Float rounding" sentence. The record is on the analysis branch.
+- **Corner fork, agreed after round 3, and `[ev]` PR 9588 opened at 19:25:40Z.**
+  - Both designers hold the same final state:
+    - the three-way rule, with "holding" read as the same;
+    - two types (an enclosure of one value, and a hull of many);
+    - the joint's ratified enclosure kept, and nothing reversed;
+    - the width conceded at a joint stated as the joint concession;
+    - extent ends carried as enclosures, and the window starting at 0;
+    - whole turns held as a count, with the three-way reading across counts.
+  - Their one difference is sequencing: B would land the measured enclosed sum now and file the count, while A would take the count. I chose to land the measured form and file the count as P3 (`a-value-moved-by-whole-turns-is-a-count-and-its-stored-value`). No ratified text names either form.
+  - The PR asks one question: the "Float rounding" bullet. Its row in `docs/DESIGN-FORK-LOG.md` is committed with labels only.
+  - Filed: the unit `the-injective-chart-reads-an-enclosure-against-a-cells-side-three-ways` (P1, H, dispatched), and the P3 question `is-one-value-per-line-at-rest-needed-by-any-reader`, which must never be built as a refusal because it would refuse a notch cut on a meridian.
+  - Designer B's prototype is on `oneround/corner-prototype` @ `2bb7bb1151` (not for merge). Both designers are released.
