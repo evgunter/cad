@@ -56,21 +56,32 @@ fn check(
     win: (f64, f64),
     lose: (f64, f64),
 ) {
-    let lp = Open
-        .arc_fillet_arc(
-            Center {
-                c: Point2::new(o1.0, o1.1),
-                winding: s1,
-                p: Point2::new(far1.0, far1.1),
-            },
-            r,
-            Center {
-                c: Point2::new(o2.0, o2.1),
-                winding: s2,
-                p: Point2::new(far2.0, far2.1),
-            },
-            Tol::witness(),
-        )
+    let lp = Open.arc_fillet_arc(
+        Center {
+            c: Point2::new(o1.0, o1.1),
+            winding: s1,
+            p: Point2::new(far1.0, far1.1),
+        },
+        r,
+        Center {
+            c: Point2::new(o2.0, o2.1),
+            winding: s2,
+            p: Point2::new(far2.0, far2.1),
+        },
+        Tol::witness(),
+    );
+    // Within the half-turn class at this ε (`fillet_half_turn`) the
+    // corner refuses in its own words, and there is no pick to read.
+    if let Err(e) = &lp
+        && crate::common::half_turn_radius(e).is_some()
+    {
+        test_utils::vacuity::stood_down(
+            "two survivors",
+            "the corner turns within the half-turn class at this ε",
+        );
+        return;
+    }
+    let lp = lp
         .expect("two-survivor corner must construct")
         .line_to(Start, Tol::witness())
         .expect("the sharp seam closes")

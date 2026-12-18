@@ -119,6 +119,7 @@ fn reason_kind(reason: &CornerReason) -> &'static str {
         CornerReason::AnchorOutsideTrimmedExtent { .. } => "AF",
         CornerReason::EnclosesLegCarrier { .. } => "Enc",
         CornerReason::CoincidesWithLegCarrier { .. } => "Coi",
+        CornerReason::NearHalfTurn { .. } => "Half",
     }
 }
 
@@ -205,13 +206,18 @@ fn p1_grid_a_re_taken_at_the_head() {
     // census, and the cells it sat in are not computed here: only their
     // sum is held there.
     let (_, _, inside) = crate::common::grid_a_overruns_inside_the_band();
-    assert_eq!(refusals, 10_694 - inside, "the PR body's refusal count");
+    let (_, _, half_turn) = crate::common::grid_a_half_turn();
+    assert_eq!(
+        refusals,
+        10_694 - inside + half_turn,
+        "the PR body's refusal count, with the half-turn class's"
+    );
     assert_eq!(
         len1 + len2,
         refusals,
         "every refusal is a length-1 or length-2 envelope"
     );
-    if inside == 0 {
+    if inside == 0 && half_turn == 0 {
         assert_eq!(
             (len1, len2, mixed),
             (8_182, 2_512, 1_757),

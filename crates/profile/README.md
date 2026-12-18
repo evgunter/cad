@@ -478,6 +478,34 @@ refusal payloads carry the margin decided (`LegFit::margin`).
 - a fillet turning 3e-5 rad reading one verdict in six frames;
 - a 6° fillet's window in run, K·ε/s.
 
+**Near a half turn the crossing does not place the fillet.** There the
+joints sit at opposite ends of the arc, and P's slide runs along the
+arc's own normal at its middle, so the arc moves with P: a rounding of
+either leg moves the middle by that rounding over `|u₁ + u₂| =
+2·cos(sweep/2)`, u the unit directions from P to the joints
+(`Leg::toward_joint`). No re-posing reaches a point of the body, so the
+band reaches to the run's rounding reach, as the least turn's pole's
+does (geom-core's "Float rounding"). After the crossing arm, for every
+candidate on the corner's side, `sugar::arc_fillet_trims` decides
+`reach·|u₁ + u₂| − 2·arm` on its enclosure's sign (`fillet_half_turn`,
+`least_turn`'s conditioning, the reach read through
+`Tolerance::rounding_reach`). The arm is the session box, and the two
+legs' roundings are summed, as the least turn's `2·arm` sums its two
+directions'. A result not positive refuses
+`ArcTrimRefusal::NearHalfTurn`, surfaced as `CornerReason::NearHalfTurn
+{ chord, reach, largest_radius }` on both doors (arc × arc and line ×
+arc), the sentence "the fillet turns so nearly a half turn that its legs
+do not place it". The recourse is the largest radius that fits, where
+the corner's carriers fix one (`sugar::largest_fitting_radius`: the
+radius at which the offset curves touch, which the decided-tangent arm
+builds), or a radius well below it. The margin is on cos(sweep/2), so it
+needs no side test and cannot refuse at a small sweep, where the chord
+is near 2. A decided tangency places one centre and reads no crossing.
+The class runs to `2·asin(box/R)` of a half turn: about 0.023° at
+ε = 1e-9 and 23° at ε = 1e-12. `tests/fillet_centre.rs` pins the
+review's lens and a line × arc cap refusing typed, and the largest
+radius each names building.
+
 **What newly refuses, against the fitted gate this replaces.**
 
 1. A fillet whose leg runs on past its joint by a stretch over which
@@ -487,6 +515,11 @@ refusal payloads carry the margin decided (`LegFit::margin`).
    beyond), wider than K·ε on a nested leg and under a quarter turn.
 2. A leg whose ρ is within the band of zero: the fillet would be the
    leg's own circle.
+3. A fillet within `2·asin(box/R)` of a half turn whose offset curves
+   are not decided tangent: about 0.023° at ε = 1e-9 and 23° at
+   ε = 1e-12. At 1e-12 that is a fillet rounding a hairpin, a direction
+   turning by more than about 157°. The largest radius that fits still
+   builds, through the decided-tangent arm.
 
 Small-sweep fillets on nearly tangent legs, which the fitted gate
 refused, build.
@@ -579,13 +612,14 @@ names a corner at all is `PathError::NoCornerOfPair { radius, corners }`
 beside the reason, and the deixis of every sentence is "this corner".
 The requested radius is named once, on the envelope.
 
-`CornerReason` has five arms, each with its own payload:
+`CornerReason` has six arms, each with its own payload:
 `OutsideAnchors(CornerWindow)` (the advance and reach windows),
 `NoTangentCircle(NoCornerReason)`,
 `AnchorOutsideTrimmedExtent { side, carrier, setback, available }`,
 `EnclosesLegCarrier { side, carrier_radius, offset_radius,
-largest_tangent_radius }` and `CoincidesWithLegCarrier { side,
-carrier_radius, offset_radius }`.
+largest_tangent_radius }`, `CoincidesWithLegCarrier { side,
+carrier_radius, offset_radius }` and `NearHalfTurn { chord, reach,
+largest_radius }`.
 
 Two refusals stay outside the envelope because they are not about a
 corner. `NoCornerForFillet { reason, radius }` carries the pair-level
