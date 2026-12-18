@@ -484,7 +484,11 @@ mod tests {
                 "step {k}: v_ref {v_ref:?} is axis × u_ref {cross:?}"
             );
             let stored = m.v().get();
-            if [stored.x, stored.y, stored.z] != [cross.x, cross.y, cross.z] {
+            if [stored.x, stored.y, stored.z]
+                .iter()
+                .zip([cross.x, cross.y, cross.z])
+                .any(|(a, b)| a.to_bits() != b.to_bits())
+            {
                 differs += 1;
             }
         }
