@@ -217,6 +217,18 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                         };
                     let [a_start, a_end] = sa.reached_bounds();
                     let [b_start, b_end] = sb.reached_bounds();
+                    // Experiment option D′ (`TLSR_ZERO=Dprime`): at a Zero run
+                    // each bound reads its own departure, no touch.
+                    if matches!(second, super::sectors::SecondArm::LocusOnly)
+                        && std::env::var("TLSR_ZERO").is_ok_and(|v| v == "Dprime")
+                    {
+                        let code = |s, w, o| super::sectors::bound_code(s, w, o, None, band);
+                        use super::sectors::Which::{End, Start};
+                        Some((
+                            (code(sa, Start, sb)?, code(sa, End, sb)?),
+                            (code(sb, Start, sa)?, code(sb, End, sa)?),
+                        ))
+                    } else {
                     Some((
                         (
                             side(&s_a, &s_b, sb.plane(super::Operand::B)?, a_start)?,
@@ -227,6 +239,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                             side(&s_b, &s_a, sa.plane(super::Operand::A)?, b_end)?,
                         ),
                     ))
+                    }
                 } else {
                     let rim = declared.junction_at(
                         super::Operand::A,
