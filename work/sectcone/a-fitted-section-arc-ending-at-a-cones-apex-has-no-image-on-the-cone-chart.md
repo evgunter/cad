@@ -13,13 +13,16 @@ Filed by `sectcone/join-apex-node` (the join's apex-node half of `the-join-reads
 
 ## What
 
-Once the boolean reads a cone's apex on a curved face as the face pair's section node (germs minted from the node's arc ends, the chord naming the node end, the zip reading the apex's one-vertex seam), every general pose measured reaches the finish and stops there with one finding:
+Once the boolean reads a cone's apex on a curved face as the face pair's section node (germs minted from the node's arc ends, the chord naming the node end, the zip reading the apex's one-vertex seam), the poses below reach the finish and stop there. Each finding is a half-edge of the section arc on the cone face, and it reads one of two ways:
 
-`ResultInvalid { NotFinished [Pcurve { Certify { NoGeneralLane { chart: Cone, carrier: Nurbs, gap: Pose { piece: 0, channel: Azimuth } } } }] }`
+- `ResultInvalid { NotFinished [Pcurve { Certify { NoGeneralLane { chart: Cone, carrier: Nurbs, gap: Pose { piece, channel: Azimuth } } } }] }`, the piece reading the axis (`piece: 0` in most runs; one review run read `piece: 150`);
+- `Pcurve { Certify { Escalated { check: GeneralLane, cause: pcurve_projected_sector } } }`, the same sector check in band (margins about 1e-9 to 7e-9 at ε 1e-9).
 
-The half-edge is the section arc's on the cone face. Its carrier is the march's fitted NURBS, and it ends at the apex. The projected general lane's sector check (`pcurve_cache/projected.rs` `piece_sector`, `pcurve_projected_sector` on the piece's radial box) reads the first piece's box reaching the axis, so the piece has no azimuth branch.
+The arc's carrier is the march's fitted NURBS, and it ends at the apex. The projected general lane's sector check (`pcurve_cache/projected.rs` `piece_sector`, `pcurve_projected_sector` on the piece's radial box) reads a piece's box reaching the axis, or in band of it, so the piece has no azimuth branch.
 
-Pinned by `sweep` `a_cone_with_a_ball_or_a_cone_in_every_order.rs` `a_ball_or_a_rod_through_the_cones_apex_reads_its_node_in_every_order`: a ball of radius 0.4 on the apex within one face and across a seam meridian, with `K` in place and moved off every axis, and a rod whose wall runs through the apex, each in ∪ ∩ ∖ and both orders. All 30 runs end on this one finding at ε 1e-9.
+Pinned by `sweep` `a_cone_with_a_ball_or_a_cone_in_every_order.rs` `a_ball_or_a_rod_through_the_cones_apex_reads_its_node_in_every_order`: a ball of radius 0.4 on the apex within one face and across a seam meridian, with `K` in place and moved off every axis, and a rod whose wall runs through the apex, each in ∪ ∩ ∖ and both orders. All 30 runs end on the first reading at ε 1e-9; the row accepts either. The reviews of PR 9560 reached the second on a ball whose centre is mirrored through the apex (6 of 24 runs) and on a second cone whose side holds `K`'s apex (4 of 6 runs; the other 2 on the first).
+
+Not every pose through the apex gets here. A rod through `K` moved off every axis (apex `(0.3, 1.8, 0.5)`, the rod's axis along `(cos −0.5, sin −0.5, 0)` from it) escalates `ruling_branch_cut_straddle` in the section, before any pierce (pinned by `a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order`); the review of PR 9560 tabled the other poses near this one and what each reaches.
 
 ## The likely shape
 

@@ -91,4 +91,4 @@ PR 9527 closed `the-r3-march-ends-no-branch-at-a-cone-node`: the carry now march
 - `apex_section_ruling` still reads the tangent-plane ruling, which now only picks the node's ray.
 - The split's caller (`splitting/insert.rs`) is untouched, so the apex incidence has no one home yet.
 
-Every general cone × ball or rod pose through the apex now stops at the finish, on the cone chart's missing image of the arc's fitted carrier at the apex. That is the trigger this row now waits on: until it is built, no pose through a curved apex builds, so a witness row for the remaining follow-ons cannot read a body.
+The cone × ball and rod poses pinned through the apex now stop at the finish, on the cone chart's image of the arc's fitted carrier at the apex (no general lane for the azimuth, or its sector check in band). Other poses stop earlier: a rod through the moved cone escalates the section's ruling read before the pierce, and near-critical tilts refuse in the section. That image is the trigger this row now waits on: until it is built, no pose through a curved apex builds, so a witness row for the remaining follow-ons cannot read a body.
