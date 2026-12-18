@@ -5407,7 +5407,7 @@ type PieceOf = (EdgeKey, usize);
 type Parents = BTreeMap<PieceOf, (PieceOf, bool)>;
 
 /// **An edge read as pieces** ([`boundary_of`]): a line, or a circle a
-/// tie cuts ([`crate::census::cuttable`]), with its lifted carrier,
+/// tie cuts (`census::ties::cuttable`), with its lifted carrier,
 /// the parameters of its ends and cuts in order, their class names, and
 /// the cuts.
 #[derive(Clone, Debug)]
