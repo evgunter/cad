@@ -20,12 +20,12 @@ use sweep::test_support::{finished, prism};
 use topo::transform_rigid;
 
 /// `(b, V)`: the prism's volume by bulge, `1 + R²/2·(θ − sin θ)` with
-/// `θ = 4·atan b` and `R = 1/(2·sin(θ/2))`, at 40 digits (mpmath) for the
-/// `f64` values of `b`.
+/// `θ = 4·atan b` and `R = 1/(2·sin(θ/2))`, read at 40 digits (mpmath) for the
+/// `f64` values of `b` and rounded to `f64`.
 const VOLUME: [(f64, f64); 3] = [
-    (1e-3, 1.000_333_333_399_999_990_483_133),
-    (1e-4, 1.000_033_333_333_400_000_001_502),
-    (2e-5, 1.000_006_666_666_667_200_000_545),
+    (1e-3, 1.000_333_333_4),
+    (1e-4, 1.000_033_333_333_4),
+    (2e-5, 1.000_006_666_666_667_2),
 ];
 
 /// `(about, angle, moved)`: the turn about `about` through
