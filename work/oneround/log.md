@@ -2874,3 +2874,10 @@ Times in this entry are clock readings where given. The first three items happen
 - 23:42Z PR 9031: main merged at 313142f4ce (resolution: SITES = 54). Run 50406142006 is red on main's enclosure_mints and on three editor-core `m10_bulge_interval` rows. Those rows entered the slow selection through d4's doc edit; the lane replayed them byte-identical on main dfa7766e55, and they are held by GREEN's main-red-three-m10-bulge row. Lever-doors pass on the merged tree, so the earlier "raised" came from a stale merge base. Delta read 2 dispatched (`briefs/frame-rotation-delta-2.md` @ 09994f7420e). It merges after the floor unit.
 - 23:42Z PR 9591's blind coding is in (on the analysis branch): tally 0, by the coder's ruling that a MAJOR paired with a by-inspection NOTE at the same site is bilateral, severity diverging.
 - 23:43Z Corner lane: round 5 alone makes the cut rod ∪ stub (mirrored, f64) embed. Adding the walk's line cut refuses it at every ε (Uncertified, Departure, edge 7v3), and refuses the turned pose that main embeds; the line cut alone refuses too. The lane is tracing the departure regression and measuring notched T−P and seam B−A both ways. Nothing pushed.
+- 23:53Z PR 9032's delta read is in: APPROVE-WITH-FIXES, no MAJOR (report `oneround/review-sphere-cusp-1ed478fa` @ eb6e80f01ff). M1 and M2 are fixed: the 27 in-band lenses refuse; on 3,000 band-scale lenses, every one read is at least 1.0001 Kε wide; 0 side changes on 6,725 bodies; 12 of 14 mutants red, plus the two disclosed unreachable arms. Ruled, and fix pass 3 (last) sent:
+  - D-1: route every in-band premise to the case reason, or state its scope;
+  - D-2: the walked Zero-premise polygons cost no side; stated by edge size;
+  - D-3 and D-4: body statements or small row edits;
+  - D-5: re-measure item 0's probes;
+  - `CuspRefused::kind` stops comparing strings.
+  I read the diff and merge; the reviewer is released.
