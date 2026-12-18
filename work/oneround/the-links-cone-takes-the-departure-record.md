@@ -2,13 +2,15 @@
 id: the-links-cone-takes-the-departure-record
 kind: unit
 title: The link's gathered cone, tangent fan, horn and apex lobe take departures, not vectors scaled by a lever
-status: dispatched
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: X
 points: 16
 parent: unsourced-levers-await-a-source
 branch: oneround/link-departure
+closed: 2026-12-18
+pr: 8333
 ---
 
 
@@ -72,3 +74,16 @@ Order of the work: (1) the `Picture` trait and `Sector`/`Cone` generic over it, 
 ## Open points (filed with the arm ruling, 2026-12-05; not built)
 
 Each is a row of its own, so it outlives this one: `the-far-points-segment-is-a-faces-far-side-only-where-the-face-is-convex-at-the-corner`, `a-reflex-corners-turned-rays-read-at-the-lesser-bound`, `two-cuts-ordered-against-each-other-are-read-at-the-wedges-far-side`.
+
+## Closed
+
+Merged as PR 8333 on 2026-12-18 at 21:03:43Z (merge `ed3388a7af`), after
+a concurrent pair's review, two dual delta reads and three fix passes; its
+second-reviewer row is `docs/second-reviewer-log/rows/PR-8333.md`. What it
+left: `the-booleans-cones-take-the-direction-picture` and the rest of the
+departure-records programme on its parent row; PR 8972's decision 2
+(`a-directions-side-of-a-faces-plane-is-levered-no-further-than-the-face-runs`)
+and `the-crossing-note-clears-on-a-stretch-that-misses-the-face`, both
+opened on this merge; and U9 of the re-posing census
+(`a-spans-projection-is-read-from-its-own-start-and-charges-nothing`),
+dispatched on it.

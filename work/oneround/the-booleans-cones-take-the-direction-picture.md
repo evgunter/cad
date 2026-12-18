@@ -2,11 +2,10 @@
 id: the-booleans-cones-take-the-direction-picture
 kind: unit
 title: The Boolean's gathered cones take the direction picture: its four sites hand the cone departures at both bounds
-status: parked
+status: open
 opened: 2026-12-05
 priority: P1
 cost: H
-blocked_on: [the-links-cone-takes-the-departure-record]
 ---
 
 
