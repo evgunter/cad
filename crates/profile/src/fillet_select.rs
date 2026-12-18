@@ -258,7 +258,7 @@ mod tests {
     /// at a LATER corner).
     #[test]
     fn nearest_joint_is_the_same_ladder_over_the_flattened_pairs() {
-        use crate::sugar::{ArcFilletCandidate, UndecidedCandidate};
+        use crate::sugar::ArcFilletCandidate;
         use geom_core::{Point2, Sign};
         let mk = |sb: [f64; 2]| ArcFilletCandidate {
             t1: Point2::new(0.0, 0.0),
@@ -283,5 +283,54 @@ mod tests {
         let tied = [[1.5, 2.5], [1.5, 2.5]];
         let joints: Vec<_> = tied.iter().map(|r| mk(*r)).collect();
         assert_eq!(nearest_joint(&joints), 0);
+    }
+
+    /// **An undecided candidate answers only where the ladder ranks it
+    /// first**: behind a survivor it decides nothing, ahead of every
+    /// survivor it is the pick, and a tie keeps the survivor (it is
+    /// enumerated first).
+    #[test]
+    fn an_undecided_candidate_answers_only_where_it_ranks_first() {
+        use crate::sugar::{ArcFilletCandidate, UndecidedCandidate};
+        use geom_core::{Point2, Sign};
+        let mk = |sb: [f64; 2]| ArcFilletCandidate {
+            t1: Point2::new(0.0, 0.0),
+            t2: Point2::new(0.0, 0.0),
+            bulge: 0.0,
+            center: Point2::new(0.0, 0.0),
+            centre_held: crate::Held::ByConstruction,
+            sense: crate::sugar::ArcSweep::Ccw,
+            fit_in: Sign::Positive,
+            fit_out: Sign::Positive,
+            setbacks: sb,
+        };
+        let tol = geom_core::Tol::witness();
+        let band = geom_core::Band::linear(tol).expect("the run's band");
+        let pending = |sb: [f64; 2]| UndecidedCandidate {
+            escalation: crate::gate::decide(
+                crate::gate::Gate::FilletLegFit,
+                geom_core::Margin::of(3.0 * tol.eps()),
+                band,
+            )
+            .expect_err("a margin in the band escalates"),
+            setbacks: sb,
+        };
+        let joints = [mk([1.0, 1.0])];
+        assert_eq!(
+            first_in_ladder(&joints, &[pending([2.0, 2.0])]),
+            Pick::Joint(0)
+        );
+        assert_eq!(
+            first_in_ladder(&joints, &[pending([0.5, 0.5])]),
+            Pick::Undecided(0)
+        );
+        assert_eq!(
+            first_in_ladder(&joints, &[pending([1.0, 1.0])]),
+            Pick::Joint(0)
+        );
+        assert_eq!(
+            first_in_ladder::<f64>(&[], &[pending([3.0, 3.0])]),
+            Pick::Undecided(0)
+        );
     }
 }
