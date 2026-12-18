@@ -3540,7 +3540,7 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             | P::PlaneCylinder(_) => true,
             // A parabola or a hyperbola has no carrier on the value
             // ([`open_conic_pose`]).
-            P::PlaneCone(pose) => !open_conic_pose(pose),
+            P::PlaneCone(_) => false,
             P::CylinderCylinder(_) => {
                 return Err(BooleanError::JoinDesync {
                     what: "a cylinder pair's pose read past its cylinder reading",
