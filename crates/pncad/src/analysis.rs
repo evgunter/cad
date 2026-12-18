@@ -156,8 +156,8 @@ pub use editor_core::report::{
 /// [`crate::document::Claim`] and its bounds
 /// [`crate::document::ClearanceBounds`].
 pub use editor_core::clearance::{
-    ClearanceRefusal, ClearanceReport, ClearanceVerdict, GeometryWitness, ParamWitness,
-    SideChangeWitness, Witness,
+    BuriedWitness, ClearanceRefusal, ClearanceReport, ClearanceVerdict, Evidence, GeometryWitness,
+    ParamWitness, SideChangeWitness, Witness,
 };
 
 /// **What the report's payloads carry**, so a consumer can match each
@@ -257,10 +257,12 @@ pub struct ClearanceAnswer {
 pub enum ClearanceOutcome {
     /// Holds; a bound with no upper end.
     Holds,
-    /// Holds; this pair lies within the upper bound and proves it.
-    Within(PairOfPoints),
-    /// Violated: this pair is closer than the lower bound.
-    Violated(PairOfPoints),
+    /// Holds; this pair lies within the upper bound and proves it, or
+    /// the seats share material, at separation 0.
+    Within(ClearanceEvidence),
+    /// Violated: this pair is closer than the lower bound, or the seats
+    /// share material, at separation 0.
+    Violated(ClearanceEvidence),
     /// Violated: the body crosses itself, a face passing through another
     /// from one side of it to the other ([`SideChange`]).
     Crosses(Box<SideChange>),
@@ -311,8 +313,8 @@ impl ClearanceOutcome {
     pub fn of(verdict: &ClearanceVerdict, by: crate::document::Speaker<'_>) -> Self {
         match verdict {
             ClearanceVerdict::Holds => Self::Holds,
-            ClearanceVerdict::Within(w) => Self::Within(PairOfPoints::of(w)),
-            ClearanceVerdict::Violated(w) => Self::Violated(PairOfPoints::of(w)),
+            ClearanceVerdict::Within(w) => Self::Within(ClearanceEvidence::of(w)),
+            ClearanceVerdict::Violated(w) => Self::Violated(ClearanceEvidence::of(w)),
             ClearanceVerdict::Crosses(w) => Self::Crosses(Box::new(SideChange::of(w))),
             ClearanceVerdict::Exceeded => Self::Exceeded,
             ClearanceVerdict::Refused(r) => Self::Refused {
@@ -361,6 +363,63 @@ impl SideChange {
     }
 }
 
+/// **What decided a clearance, in plain numbers**: a pair of face
+/// points, or a point of one seat in the other seat's material.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ClearanceEvidence {
+    /// Two face points, one of each seat.
+    Pair(PairOfPoints),
+    /// A point of one seat inside the other's material.
+    Buried(BuriedPoint),
+}
+
+impl ClearanceEvidence {
+    /// The pair of face points, where the evidence is one.
+    pub fn pair(&self) -> Option<&PairOfPoints> {
+        match self {
+            Self::Pair(pair) => Some(pair),
+            Self::Buried(_) => None,
+        }
+    }
+
+    fn of(w: &Witness) -> Self {
+        match &w.evidence {
+            Evidence::Pair(g) => {
+                let p = |q: geom_core::Point3<f64>| [q.x, q.y, q.z];
+                Self::Pair(PairOfPoints {
+                    a: p(g.a_point),
+                    b: p(g.b_point),
+                    distance: g.distance,
+                    face_a: g.a,
+                    face_b: g.b,
+                    bodies: w.sides,
+                })
+            }
+            Evidence::Buried(b) => Self::Buried(BuriedPoint {
+                at: [b.point.x, b.point.y, b.point.z],
+                seat: b.side,
+                face: b.face,
+                bodies: w.sides,
+            }),
+        }
+    }
+}
+
+/// **A point of one seat inside the other seat's material**, in the
+/// frame the clearance was decided in, at `f64`: the two seats share
+/// it, so they are at separation 0.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BuriedPoint {
+    /// The point.
+    pub at: [f64; 3],
+    /// The seat the point is of; the material is the other seat's.
+    pub seat: Which,
+    /// The face of that seat the point is a vertex of.
+    pub face: topo::FaceKey,
+    /// Which body each seat is, as [`PairOfPoints::bodies`].
+    pub bodies: [(crate::document::RecipeNodeId, u32); 2],
+}
+
 /// Two face points and their distance, in the frame the pair was
 /// decided in, at `f64`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -380,21 +439,6 @@ pub struct PairOfPoints {
     /// member, for a face seat on a pattern's member. The first seat's,
     /// then the second's.
     pub bodies: [(crate::document::RecipeNodeId, u32); 2],
-}
-
-impl PairOfPoints {
-    fn of(w: &Witness) -> Self {
-        let g = &w.geometry;
-        let p = |q: geom_core::Point3<f64>| [q.x, q.y, q.z];
-        Self {
-            a: p(g.a_point),
-            b: p(g.b_point),
-            distance: g.distance,
-            face_a: g.a,
-            face_b: g.b,
-            bodies: w.sides,
-        }
-    }
 }
 
 #[cfg(test)]
