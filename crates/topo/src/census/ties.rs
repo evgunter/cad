@@ -403,7 +403,11 @@ fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
         let line = curve.carrier().as_line().is_some();
         let (dir, _) = curve.carrier().deriv(t).checked_direction().ok()?;
         let (t0, t1) = curve.params();
-        Some((line, dir, geom_brep::edge_extent_inf(curve.carrier(), t0, t1)))
+        Some((
+            line,
+            dir,
+            geom_brep::edge_extent_inf(curve.carrier(), t0, t1),
+        ))
     };
     let (la, da, xa) = read(edges[0], params[0])?;
     let (lb, db, xb) = read(edges[1], params[1])?;
