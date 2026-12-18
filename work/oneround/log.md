@@ -2646,3 +2646,7 @@ Times in this entry are clock readings where given. The first three items happen
   - All eight items are taken in `briefs/claim-types-fix-2.md` @ `a35c7e4f093`, sent to the lane `session_01EdpJs4tGEkthEUDp99A1SY`. Only R1 S10 is not taken; it becomes a line on the face-pair row.
   - **Class for this log:** "a field a claim holds that no row reads back" (R1 S4) is the class left after the lane swept "an enum arm no row reaches". A unit sweeping for unpinned behaviour checks both.
   - Blind coding and the second-reviewer rows are recorded at merge.
+- **Ev on PR 9001 (18:46Z): "the plan looks good!"** That approves question 2, the walk's sentence replacing PR 7523's third decision.
+  - `[ev]` is off, the body is rewritten in place to say so, and comment 7850146111 confirms it.
+  - The fork-log row's second half is committed on the PR (`1ac8a1e34f1`): the decision, a match with both designers on the round-16 state and neither first report, and bytes 165, 54 (A = Opus 5.5, B = Fable 5.2).
+  - The PR merges together with the walk's unit after the unit's dual review. The 16-value sum's measurement comes first.
