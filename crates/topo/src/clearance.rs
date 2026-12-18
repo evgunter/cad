@@ -12759,6 +12759,25 @@ mod lens_pencil_rows {
         (done, place.transform_point(Point3::new(1.0, 0.0, 0.0)))
     }
 
+    #[test]
+    fn tmp_probe_lens_walk() {
+        for (r, theta) in [(1.0, core::f64::consts::FRAC_PI_2), (1.0, 0.5), (1.0, 1.0)] {
+            let done = node_lens(r, theta, 0.0);
+            let of = done.geometric();
+            let faces: Vec<_> = of.body().faces().map(|(k, _)| k).collect();
+            let got = super::embedded(
+                &of,
+                faces,
+                band(),
+                super::Budgets {
+                    max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 1 << 16,
+                },
+            );
+            eprintln!("TMPWALK r={r} theta={theta} verdict={:?}", got.verdict);
+        }
+    }
+
     /// **A plane's side undecided over a wide cell splits the lens, and is
     /// never refused at once**: the lens at `θ = 0.5`, radius 1, re-posed
     /// by a generic rigid motion (`verbs_germarms2`'s re-pose), its wall
