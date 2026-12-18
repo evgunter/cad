@@ -2,10 +2,11 @@
 id: closure-red-files-a-main-red-for-a-pr-merged-into-a-branch-that-is-not-main
 kind: issue
 title: closure.yml's reporter files a P1 main red for a PR merged into a branch that is not main, because it reads .merged and not the base
-status: open
+status: closed
 opened: 2026-12-18
 priority: P2
 cost: E
+closed: 2026-12-18
 ---
 
 
@@ -36,3 +37,11 @@ Read the base with the merge (`.merged` and `.base.ref`), and treat a PR
 merged into any branch but main as not merged for filing: it still gets
 its comment on the PR, and nothing is filed on main. A selftest row for
 the case: a merged PR whose base is not main files nothing.
+
+## Closed (2026-12-18): the reporter reads the base
+
+Closed by GREEN's lane A (PR 9575). `scripts/closure-red.py` now reads
+`.merged` and `.base.ref` together, and `case` returns `off_main` for a PR
+merged into any branch but main: it comments on the PR that the red is that
+branch's, and files nothing. The selftest covers a merged PR into
+`embedgate/gate` with failing rows, with another red step and unfinished.
