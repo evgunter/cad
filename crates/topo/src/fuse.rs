@@ -384,16 +384,14 @@ mod tests {
         body.get_half_edge(made.he_plus).unwrap().edge
     }
 
-    /// **A fusion whose joint is refused leaves the body as it found
-    /// it**: `keep` neither end of the joint, and a joint across two
-    /// loops named on one, are each refused before the move writes.
+    /// **A fusion whose `keep` is neither end of its joint leaves the
+    /// body as it found it**: refused before the move writes.
     #[test]
-    fn a_fusion_whose_joint_is_refused_leaves_the_body_untouched() {
-        let tol = Tol::witness();
+    fn a_fusion_keeping_neither_end_leaves_the_body_untouched() {
         let (mut body, [_, b, c, d], _) = three_struts(0.0, 0.3 * eps());
         let (hb, hd) = (from(&body, b), from(&body, d));
         let before = deep_snapshot(&body);
-        let got = body.fuse(super::Joint::Chord { he1: hb, he2: hd }, c, tol);
+        let got = body.fuse(super::Joint::Chord { he1: hb, he2: hd }, c, Tol::witness());
         assert_eq!(
             got,
             Err(EulerOpError::Argument(crate::BadArgument::NotAJointEnd {
@@ -401,11 +399,14 @@ mod tests {
                 ends: [b, d],
             }))
         );
-        assert_eq!(
-            deep_snapshot(&body),
-            before,
-            "c is neither end: nothing moved"
-        );
+        assert_eq!(deep_snapshot(&body), before, "nothing moved");
+    }
+
+    /// **A fusion whose joint's site is refused leaves the body as it
+    /// found it**: a joint across two loops named on one is refused
+    /// before the move writes.
+    #[test]
+    fn a_fusion_across_two_loops_named_on_one_leaves_the_body_untouched() {
         let (mut body, [_, b, c, _], _) = three_struts(0.0, 0.3 * eps());
         let (hb, hc) = (from(&body, b), from(&body, c));
         let before = deep_snapshot(&body);
@@ -415,13 +416,13 @@ mod tests {
                 ring: hb,
             },
             c,
-            tol,
+            Tol::witness(),
         );
         assert!(
             matches!(got, Err(EulerOpError::SameLoop { .. })),
             "two loops named on one: {got:?}"
         );
-        assert_eq!(deep_snapshot(&body), before, "one loop: nothing moved");
+        assert_eq!(deep_snapshot(&body), before, "nothing moved");
     }
 
     /// **Every edge at the moved vertex is certified again, not only
