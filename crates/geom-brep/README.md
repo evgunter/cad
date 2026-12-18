@@ -2175,10 +2175,12 @@ tier 3 places it on the boundary by the same reading
 (`place_on_boundary`) and reads its side through the face's
 point-in-face door. On a sphere loop of circle arcs `locate`
 takes a pole's side from this lane's own stereographic turning
-(`sphere_pole_left`, on `pole_side`'s premises): a junction's cusp and
-the pole's distance to each arc's circle are decided at the band, and a
-cusp or a pole the band holds leaves the side unread, a refusal that is
-never handed to the chart walk. So a sphere face lies on the side of
+(`sphere_pole_left`, on `pole_side`'s premises): the loop's premises, a
+junction's cusp and the pole's distance to each arc's circle are decided
+at the band, and a premise, a cusp or a pole the band holds leaves the
+side unread, a refusal that is never handed to the chart walk. A cusp
+read zero names which: a sliver the band holds, ending on widening it,
+or a tangent junction, ending on reshaping the corner. So a sphere face lies on the side of
 its loop that holds no chart pole. The closed-form lane and
 tier 3 read that side to cross-check the face's sense bit, and refuse a
 contradiction, wherever at least one pole lies off the loop
