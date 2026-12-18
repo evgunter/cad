@@ -670,19 +670,39 @@ jobs:
       # a starved runner agent loses its server ("starves it for CPU/Memory"):
       # so the build runs niced, and the agent's processes are the OOM
       # killer's last choice, so a kill lands on a rustc, with a log.
+      # Neither keeps the agent's memory: the agent and the build share the
+      # job's cgroup, so at the build's peak (2026-12-16: 500 MB available,
+      # 8-12 GB of swap in use, editor-core/all, sweep/all, topo and
+      # editor-core harnesses at 4-9 GB each) reclaim pages the agent out
+      # with the rustcs. The build therefore runs in a cgroup of its own whose
+      # memory.high (BUILD_MEMORY_HIGH) sits under the runner's 16 GB, so the
+      # build reclaims its own pages to swap and the agent's stay resident.
+      # The step prints the cgroup's memory.events: `high` counts the times
+      # the build was held at the cap.
       - name: build and archive every test binary
         id: build
+        env:
+          BUILD_MEMORY_HIGH: 12G
         run: |
           set -o pipefail
           for pid in $(pgrep -f 'Runner\.(Listener|Worker)'); do
             echo -1000 | sudo tee "/proc/$pid/oom_score_adj" >/dev/null || true
           done
+          cg=/sys/fs/cgroup/nightly-build
+          grep -qw memory /sys/fs/cgroup/cgroup.subtree_control \
+            || echo +memory | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null
+          sudo mkdir -p "$cg"
+          echo "$BUILD_MEMORY_HIGH" | sudo tee "$cg/memory.high" >/dev/null
+          echo $$ | sudo tee "$cg/cgroup.procs" >/dev/null
+          echo "the build runs in $cg (memory.high $(cat "$cg/memory.high") bytes)"
           scripts/ci-resource-sampler.sh 60 &
           sampler=$!
           rc=0
           nice -n 10 cargo nextest archive --workspace --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst" 2>&1 \
             | tee "$RUNNER_TEMP/build.log" || rc=$?
           kill "$sampler" || true
+          echo "the build cgroup's memory.events: $(tr '\n' ' ' < "$cg/memory.events")"
+          echo "its peak: $(( $(cat "$cg/memory.peak" 2>/dev/null || echo 0) / 1048576 )) MB"
           if grep -F 'did not match any packages' "$RUNNER_TEMP/build.log"; then
             echo "::error::a [profile.*.package] override matched no package, so its crates built at opt-2"
             rc=1
