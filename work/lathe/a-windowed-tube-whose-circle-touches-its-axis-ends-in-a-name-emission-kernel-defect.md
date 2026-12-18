@@ -1,7 +1,7 @@
 ---
 id: a-windowed-tube-whose-circle-touches-its-axis-ends-in-a-name-emission-kernel-defect
 kind: issue
-title: A windowed tube whose major radius equals its minor radius builds past its door and ends in a name-emission kernel defect, not a typed refusal
+title: A windowed tube whose major radius equals its minor radius builds a horn-sheet body that name emission cannot name; support it
 status: open
 opened: 2026-12-18
 priority: P2
@@ -11,9 +11,11 @@ cost: M
 
 Reported by Ev from the GUI (2026-12-18): a `HollowTube` elbow with
 its major radius equal to its minor radius fails with the kernel-defect
-sentence. Ev's reading: `R = r` is invalid input and should be refused,
-but it should not reach name emission or tell the author to report a
-kernel defect.
+sentence. **Ev's ruling (in chat, 2026-12-18): the windowed tube at
+`R = r` should be supported, not refused.** It is a valid solid whose
+wall meets the spine axis at one apex point, and the workaround of a
+major radius a hair above the minor radius is a hack. (First filed
+asking for a refusal; re-stated the same day on that ruling.)
 
 ## What
 
@@ -78,21 +80,33 @@ The windowed `R = r` sentence, verbatim:
 
 ## Repair shape
 
-- **The door.** Make the tube doors' documented contract true: decide
-  `R − r` on the run's band before anything is minted, as the wall's
-  three margins are (`tube.rs`'s `build`), and refuse `Zero | Negative`
-  with a typed `TubeError` whose sentence says the tube's circle reaches
-  its spine axis and whose recourse is a major radius above the minor
-  radius. Its in-band arm escalates with a named `TubeDecision`, like
-  the others. That also gives the full ring and `R < r` the tube's own
-  words in place of the revolve's pinch and across-the-axis sentences,
-  whose recourses (lay the stretch along the axis, use a partial
-  revolve, move the profile) are not levers a tube author has.
-- **Emission, to check rather than assume.** Whether a plain revolve
-  whose profile puts two pieces on one horn sheet reaches the same
-  `EntityNamed` invariant. If it does, that is a naming gap on BORDERS'
-  ground (`crates/editor-core/src/names/`) and wants its own row there;
-  the tube refusal alone does not close it.
+- **Name the horn-sheet body.** Make emission name the body the
+  revolve already builds: where the profile's two half-circle pieces
+  revolve onto one horn-sheet face, the band rule's one-face-per-piece
+  assumption does not hold. Decide how that face is named (one band
+  over the two-piece run, or a name the role vocabulary does not have
+  yet) on BORDERS' ground (`crates/editor-core/src/names/`), announced
+  on its log; and check whether a plain partial revolve of a circle
+  tangent to its axis reaches the same `EntityNamed` invariant, since
+  the fix belongs at the revolve's band naming, not in a tube special
+  case.
+- **Check the body, not only the name.** Before calling it supported,
+  read the built body at `R = r`: tiers 1–3 pass, the apex vertex on the
+  axis, mass properties against the elbow's Pappus forms (the wall
+  still revolves at `ρ ≥ 0`, so `V = θ·R·πr²` for the solid elbow), and
+  that it meshes. Pin the solid and hollow elbows at `R = r` in
+  `crates/editor-core/tests/lib_tube_node.rs`.
+- **The tube door's doc.** `tube.rs:350` says `R ≤ r` refuses through
+  the revolve. That sentence describes code, not ratified text (horn
+  sheets are a ratified surface kind, DESIGN.md `[surfaces]`), so it is
+  reworded with the change to what is true: `R < r` and a full ring at
+  `R = r` refuse through the revolve, a window at `R = r` builds.
+- **Out of scope.** `R < r` (the circle crosses the axis) and the full
+  ring at `R = r` (every meridian meets at one point, the full revolve's
+  non-manifold pinch) keep their typed refusals. Ev asked in chat what
+  is wrong with the full ring touching itself around the axis; whether
+  the kernel should build it is a question for D1's non-manifold rule,
+  not this row.
 
 Related: `a-partial-revolves-pinch-refusal-names-a-full-revolve` (the
 revolve's pinch sentence read from a partial revolve).

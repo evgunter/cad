@@ -4146,9 +4146,10 @@ fn a_flap_crosses(what: &str, v: [f64; 3], target: usize, strut: usize, far: [[f
 /// does NOT turn on a rule of the pieces: the crossing lies exactly on
 /// the ray that cuts the corner, which both pieces hold, and it runs on
 /// clear of the vertex, where it is found whatever the vertex's cells
-/// read. It stays `Violated` with one piece pair asked for all, with the
+/// read. It stays a crossing with one piece pair asked for all, with the
 /// carrier arm reading one piece, and with either piece dropped
-/// (measured). The row that turns on those is
+/// (measured `Violated`; since a pair of faces that share a vertex alone
+/// is the certificate's beside it, PR 9557, it reads `Crossed`). The row that turns on those is
 /// [`a_flap_through_a_reflex_face_off_its_ray_never_holds`].
 #[test]
 fn a_flap_through_a_run_at_its_vertex_never_holds() {
@@ -4893,8 +4894,11 @@ fn a_ring_a_milliradian_short_of_a_full_turn_holds_across_its_gap() {
 /// with the wall and passes through it along a curve from the vertex up
 /// to `(0.917, 0.4, 0.9)`. The wall's side at the vertex is zero under a
 /// plane through the ruling, and no such plane has the triangle on its
-/// other side. Red if the ruling's side is read as zero under a plane
-/// that does not hold it, or its sign is read without the flap's.
+/// other side. The crossing is found, `Crossed` where the certificate
+/// shows the flap changing sides of the wall beside the vertex they share
+/// alone, `Violated` where distance reads it. Red if the ruling's side is
+/// read as zero under a plane that does not hold it, or its sign is read
+/// without the flap's.
 #[test]
 fn a_flap_through_a_wall_at_its_rulings_vertex_never_holds() {
     fn flapped<T: Scalar>() -> (Body<T>, FaceKey, FaceKey) {
@@ -4972,7 +4976,10 @@ fn a_flap_through_a_wall_at_its_rulings_vertex_never_holds() {
         report.verdict, report.receipt
     );
     assert!(
-        matches!(report.verdict, BoundVerdict::Violated(_)),
+        matches!(
+            report.verdict,
+            BoundVerdict::Violated(_) | BoundVerdict::Crossed(_)
+        ),
         "the flap passes through the wall above the vertex: {:?} {:?}",
         report.verdict,
         report.receipt
@@ -5462,8 +5469,10 @@ fn a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold() {
 /// the flap crosses the cap along a segment `0.01` long from `V`, and
 /// the crossing is found only at the vertex. The flap shares `V` alone with the
 /// cap, which is read there as the ellipse through `V` with the lines
-/// beside it. `Violated` at both scalars, the crossing found beside `V`.
-/// Red if the cap is certified at its pinched vertex against a face that
+/// beside it. Found crossing at both scalars, beside `V`: a pair of
+/// faces that share a vertex alone is the certificate's there, which
+/// shows the flap changing sides of the cap (`Crossed`); a distance
+/// reading would answer `Violated`. Red if the cap is certified at its pinched vertex against a face that
 /// passes through it there, or if the crossing is not found.
 #[test]
 fn a_flap_through_a_pinched_cap_at_its_vertex_never_holds() {
@@ -5569,7 +5578,10 @@ fn a_flap_through_a_pinched_cap_at_its_vertex_never_holds() {
             report.verdict, report.receipt
         );
         assert!(
-            matches!(report.verdict, BoundVerdict::Violated(_)),
+            matches!(
+                report.verdict,
+                BoundVerdict::Violated(_) | BoundVerdict::Crossed(_)
+            ),
             "{scalar}: the flap passes through the cap: {:?} {:?}",
             report.verdict,
             report.receipt
@@ -10954,8 +10966,10 @@ fn a_split_cone_holds_through_its_wall_and_out_through_its_cap() {
 /// From `V`, in the cut cap, hangs a triangle on two struts: one into the
 /// body, `0.2` in from the wall and `0.3` down, the other out through the
 /// wall, `0.2` out, `0.3` down and `0.1` along it, so the flap crosses the
-/// wall along a segment from `V`. The pair is found crossing, not
-/// refused before the crossing is reached, at both scalars, and the whole
+/// wall along a segment from `V`. The pair is found crossing (`Crossed`,
+/// the certificate showing the flap changing sides of the wall beside the
+/// vertex they share alone, or `Violated` by distance), not refused
+/// before the crossing is reached, at both scalars, and the whole
 /// body does not hold. The flap shares `V` alone with the wall, so the
 /// wall's corner against it is read at a vertex the pair shares alone,
 /// not as the two shared arcs' run: two faces that meet transversally
@@ -11060,7 +11074,10 @@ fn a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds() {
             whole.verdict
         );
         assert!(
-            matches!(pair.verdict, BoundVerdict::Violated(_)),
+            matches!(
+                pair.verdict,
+                BoundVerdict::Violated(_) | BoundVerdict::Crossed(_)
+            ),
             "{scalar}: the pair is found crossing, not refused before it: {:?} {:?}",
             pair.verdict,
             pair.receipt
