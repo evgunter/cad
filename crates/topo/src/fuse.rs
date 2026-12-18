@@ -201,6 +201,7 @@ mod tests {
     use geom_brep::EdgeCurveSpec;
     use geom_core::{Point3, Tol, Vec3};
 
+    use super::Joint;
     use crate::body::Body;
     use crate::entity::{HalfEdgeKey, VertexKey};
     use crate::euler::{EulerOpError, FaceSurface, MefSite, MevSite, NewCurve};
@@ -391,7 +392,7 @@ mod tests {
         let (mut body, [_, b, c, d], _) = three_struts(0.0, 0.3 * eps());
         let (hb, hd) = (from(&body, b), from(&body, d));
         let before = deep_snapshot(&body);
-        let got = body.fuse(super::Joint::Chord { he1: hb, he2: hd }, c, Tol::witness());
+        let got = body.fuse(Joint::Chord { he1: hb, he2: hd }, c, Tol::witness());
         assert_eq!(
             got,
             Err(EulerOpError::Argument(crate::BadArgument::NotAJointEnd {
@@ -411,7 +412,7 @@ mod tests {
         let (hb, hc) = (from(&body, b), from(&body, c));
         let before = deep_snapshot(&body);
         let got = body.fuse(
-            super::Joint::Loops {
+            Joint::Loops {
                 target: hc,
                 ring: hb,
             },
