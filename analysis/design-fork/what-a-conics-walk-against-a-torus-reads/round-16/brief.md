@@ -1,0 +1,11 @@
+# Walk round 16: section 2, after both round-15 reports
+
+The other designer's round-15 report is beside this file (other-round-15.md). The two reports agree that nothing in section 2 is Ev's and that the 16-value sum stays at f64. They differ on two points. Answer each, then give your state for section 2 in full.
+
+1. **The root step's near-tangent pose.** One report keeps it ("the pose places a root; otherwise the root refuses as a tangency, over the narrowest bracket whose ends read definite at `Interval`"). The other says PR 9181, on main since 2026-12-14, removed it. The orchestrator checked main: `crates/geom-core/README.md` line 666 on origin/main reads "...so the pole's reach does not apply to it", and DL5.2 (about lines 205-225) says "At f64 a search for a crossing proves which root a number stands for, not how near it lies". The fork-log row 9181 records "the pole's reach does not apply to a root" as approved by Ev. Does the pose survive that text? If you hold it does, quote what in main's text keeps it.
+
+2. **The read, and whether `geom` needs a new door.** One report asks for a local read `(S − o) + terms` through a new door (e.g. `Conic::offset_from(o, θ)`), on the ground that the conic's own world-coordinate read refuses 49 far-placement rows the near placement answers. The other says the conic's own read via `point_at` suffices, the local read's only use being the pose's lever. Both measured columns (69 and 104 refused) still carry the pose, and every one of those refusals is the pose's. Once the pose is settled (point 1): does any verdict still depend on where the body sits under the own read? If so, name the verdict and the mechanism; if not, say whether the door is still owed, and to whom.
+
+3. **The owed run.** Agree its specification: which state, which batteries, and the standard it is judged by (count of roots against the oracle, residual within the band, `cross`'s answers against ends on the edge rows, or position within ε along the arc). One report says the lane's "wrong" column judges by a standard PR 9181 says a root does not claim.
+
+Same discipline as before; no cargo needed; touch nothing in /home/user/cad. Write your reply to round-16.md beside this file and return it as your final report: a "For Ev" section (short; if nothing is Ev's, say so) and a "For the orchestrator" section.
