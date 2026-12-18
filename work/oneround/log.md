@@ -2687,3 +2687,4 @@ Times in this entry are clock readings where given. The first three items happen
   - The PR asks one question: the "Float rounding" bullet. Its row in `docs/DESIGN-FORK-LOG.md` is committed with labels only.
   - Filed: the unit `the-injective-chart-reads-an-enclosure-against-a-cells-side-three-ways` (P1, H, dispatched), and the P3 question `is-one-value-per-line-at-rest-needed-by-any-reader`, which must never be built as a refusal because it would refuse a notch cut on a meridian.
   - Designer B's prototype is on `oneround/corner-prototype` @ `2bb7bb1151` (not for merge). Both designers are released.
+- **Corner-readings unit dispatched at 19:28:43Z**: `session_01EdpJs4ErhtGg8Hzpz7jSe8` (Opus), on `oneround/corner-readings` from main, with the brief `briefs/corner-readings-impl.md` @ `7b7fed480b8`. It opens its own PR, held for PR 9588.
