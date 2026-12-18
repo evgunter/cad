@@ -492,17 +492,25 @@ fn a_torus_astride_the_end_edge_and_one_far_on_top() -> topo::Body<f64> {
 /// region joined across those circles too spans the bar with the far
 /// torus's: pads 186× apart across the 16 rotations at 1e-6. Joined only
 /// across what `loop_vector_area` does not read, the pads are 2.52×,
-/// 2.83× and 80.8× apart at 1e-6, 1e-9 and 1e-12, the widest 8.55e-5,
-/// 3.35e-5 and 8.53e-7. What is left is the end-edge torus's long top
+/// 2.52× and 10.5× apart at 1e-6, 1e-9 and 1e-12, the widest 8.55e-5,
+/// 8.55e-5 and 1.01e-5. What is left is the end-edge torus's long top
 /// face read about a point off its plane
 /// (`work/spiricarm/a-long-plane-face-cut-by-a-torus-reads-a-wide-pad-about-a-point-off-its-plane.md`).
 /// Pinned within 1.1× of both.
+///
+/// The 1e-9 and 1e-12 readings are PR 7884's. The pinned resolution is
+/// read over the whole measured surface, the bar's planar faces included
+/// (about 4.4e4 m²), where it was read per curved face. Its promise,
+/// `len·A/2`, is then about 2.2e-2 at 1e-9 and 2.2e-5 at 1e-12. At 1e-9
+/// the pads are now the 1e-6 row's to within 0.2%, and at 1e-12 the
+/// narrowest rotations, which read per face refined their tori furthest,
+/// read with the rest. Read per face, these rows were 2.83× and 80.8×
+/// apart, the widest 3.35e-5 and 8.53e-7.
 #[test]
 fn a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region() {
     let tol = Tol::witness();
     let (apart, widest) = match tol.eps() {
-        1e-6 => (0.0, 0.0),
-        1e-9 => (2.52, 8.55e-5),
+        1e-6 | 1e-9 => (2.52, 8.55e-5),
         1e-12 => (10.5, 1.01e-5),
         _ => {
             test_utils::vacuity::stood_down(
