@@ -875,7 +875,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     let curved_apex = pierced_bend.shape() != super::sectors::FaceShape::Plane
         && sectors.iter().any(|s| s.apex().is_some());
     if curved_apex {
-        if n_analytic.is_none() {
+        if n_analytic.is_none() || crate::r1_mut() == 1 {
             return Err(unbuilt());
         }
         for s in sectors.iter().filter(|s| s.apex().is_some()) {
@@ -883,7 +883,9 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 Operand::A => ((orbit_body, s.face), (pierced_body, contact.face)),
                 Operand::B => ((pierced_body, contact.face), (orbit_body, s.face)),
             };
-            if super::node::apex_node(&declared.sections, pair, p, band)?.is_none() {
+            if super::node::apex_node(&declared.sections, pair, p, band)?.is_none()
+                && crate::r1_mut() != 6
+            {
                 return Err(unbuilt());
             }
         }

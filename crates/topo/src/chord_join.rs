@@ -3370,6 +3370,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         // At a node the chord leaves from the arc's end it leaves along,
         // which an arc with both ends there names by its ray.
         let leaving = |n: usize, node: &geom_brep::SectionNode<T>| match component.shape {
+            _ if crate::r1_mut() == 3 => Ok(None),
             geom_brep::ComponentShape::Open { ends } if ends.nodes.nodes() == [Some(n); 2] => {
                 leaving_ray(node, leave.dir, ctx.lever, band)
             }
@@ -3412,6 +3413,9 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         // At a node the chord arrives at the arc's end it does not leave
         // from, which an arc with both ends there names by its ray.
         let arriving = |n: usize, _: &geom_brep::SectionNode<T>| {
+            if crate::r1_mut() == 5 {
+                return Ok(None);
+            }
             let geom_brep::ComponentShape::Open { ends } = component.shape else {
                 return Ok(None);
             };

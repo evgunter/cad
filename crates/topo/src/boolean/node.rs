@@ -887,7 +887,16 @@ pub(super) fn apex_arc<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     along
-        .map(|j| (geom_brep::SectionPick::Component(arcs[j]), rays[j]))
+        .map(|j| {
+            let m = crate::r1_mut();
+            let k = if m == 2 { (j + 2) % 4 } else { j };
+            let r = if m == 9 {
+                (0..4).find(|&i| i != j && arcs[i] == arcs[j]).unwrap_or(j)
+            } else {
+                j
+            };
+            (geom_brep::SectionPick::Component(arcs[k]), rays[r])
+        })
         .ok_or(desync(
             "a germ at a cone's apex runs along no ray of the node its pair lists",
         ))

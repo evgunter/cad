@@ -1174,7 +1174,11 @@ fn one_vertex_sense<T: Decide>(
             .ok(),
     )
     .lever();
-    let against = backing(outer_curve) - leaving(outer_curve);
+    let against = if crate::r1_mut() == 4 {
+        -leaving(outer_curve)
+    } else {
+        backing(outer_curve) - leaving(outer_curve)
+    };
     let margin = geom_core::Margin::levered(leaving(ring_curve).dot(against), arm);
     match crate::validate::decide("bool_zip_one_vertex_sense", margin, band) {
         Ok(geom_core::Sign::Positive) => Ok(()),

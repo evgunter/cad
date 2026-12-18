@@ -126,6 +126,15 @@
 //! ```
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
+/// Review probe only: the mutant a probe row switches on (0: none).
+pub static R1_MUT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+/// Review probe only: the mutant switched on.
+pub(crate) fn r1_mut() -> u8 {
+    R1_MUT.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 // A comment on a `mod` declaration below is `//`, never `///`: an outer
 // doc comment merges into the module's own `//!` docs and makes rustdoc
 // resolve their intra-doc links in this file's scope instead of theirs.

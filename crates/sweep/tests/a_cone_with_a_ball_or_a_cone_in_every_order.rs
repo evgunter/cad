@@ -428,3 +428,393 @@ fn a_ball_or_a_rod_through_the_cones_apex_reads_its_node_in_every_order() {
         }
     }
 }
+
+// ---------------------------------------------------------------------
+// Review probes (9560 r1). Each row prints what every run reaches and
+// then fails, so the hosted log carries the lines.
+// ---------------------------------------------------------------------
+
+fn r1_show(
+    label: &str,
+    r: Result<topo::BooleanResult<f64>, topo::BooleanError>,
+    tol: Tol,
+) -> (Option<f64>, String) {
+    match r {
+        Ok(got) => match got.body() {
+            None => (Some(0.0), format!("R1| {label} => BUILT empty")),
+            Some(b) => {
+                let valid = topo::validate_geometric(&b.body, tol);
+                let m =
+                    topo::mass_properties(&b.body, tol, topo::test_support::pinned_resolution(tol));
+                match (&valid, &m) {
+                    (Ok(_), Ok(m)) => (
+                        Some(m.enclosure.volume),
+                        format!(
+                            "R1| {label} => BUILT valid vol {} pad {:e}",
+                            m.enclosure.volume, m.enclosure.volume_pad
+                        ),
+                    ),
+                    _ => (
+                        None,
+                        format!(
+                            "R1| {label} => BUILT-BAD valid_ok={} mass_ok={} {}",
+                            valid.is_ok(),
+                            m.is_ok(),
+                            format!("{:?}", valid.as_ref().err())
+                                .chars()
+                                .take(300)
+                                .collect::<String>()
+                        ),
+                    ),
+                }
+            }
+        },
+        Err(e) => {
+            let lane = the_cone_chart_has_no_image(&Err(e.clone()));
+            let shown: String = format!("{e:?}").chars().take(420).collect();
+            (
+                None,
+                format!(
+                    "R1| {label} => {}{shown}",
+                    if lane { "[NOLANE-CONE-AZIMUTH] " } else { "" }
+                ),
+            )
+        }
+    }
+}
+
+fn r1_runs(
+    what: &str,
+    k: &AtRestBody<f64>,
+    other: &AtRestBody<f64>,
+    which: &[usize],
+    tol: Tol,
+    out: &mut Vec<String>,
+) {
+    let (vk, vo) = (
+        topo::mass_properties(k, tol, topo::test_support::pinned_resolution(tol))
+            .map(|m| m.enclosure.volume)
+            .ok(),
+        topo::mass_properties(other, tol, topo::test_support::pinned_resolution(tol))
+            .map(|m| m.enclosure.volume)
+            .ok(),
+    );
+    out.push(format!("R1| {what}: |K| = {vk:?}, |other| = {vo:?}"));
+    let mut vols = [None; 6];
+    for &i in which {
+        let (a, b, name) = if i < 3 {
+            (k, other, "K first")
+        } else {
+            (other, k, "other first")
+        };
+        let (op, r) = match i % 3 {
+            0 => ("u", topo::union(a, b, tol)),
+            1 => ("n", topo::intersect(a, b, tol)),
+            _ => ("-", topo::subtract(a, b, tol)),
+        };
+        let (v, line) = r1_show(&format!("{what}, {name}, {op}"), r, tol);
+        vols[i] = v;
+        println!("{line}");
+        out.push(line);
+    }
+    for base in [0, 3] {
+        if let (Some(u), Some(n), Some(d), Some(vk), Some(vo)) =
+            (vols[base], vols[base + 1], vols[base + 2], vk, vo)
+        {
+            let va = if base == 0 { vk } else { vo };
+            out.push(format!(
+                "R1| {what}, order {base}: closure u+n-(a+b) = {:e}, d-(a-n) = {:e}",
+                u + n - vk - vo,
+                d - (va - n)
+            ));
+        }
+    }
+}
+
+const R1_ALL: [usize; 6] = [0, 1, 2, 3, 4, 5];
+
+fn r1_ball(r: f64, apex: Point3<f64>, n: Vec3<f64>, tol: Tol) -> AtRestBody<f64> {
+    let centre = apex + n.normalize() * r;
+    finished(
+        "the ball",
+        ball_poled_z(r, centre - Point3::origin(), tol),
+        tol,
+    )
+}
+
+fn r1_apex() -> Point3<f64> {
+    Point3::new(0.0, 2.0, 0.0)
+}
+
+/// A: the apex a touch (the tangent plane meets the cone at the apex alone).
+#[test]
+fn r1p_a_touch_poses() {
+    let tol = Tol::witness();
+    let k = cone(Affine3::identity(), tol);
+    let mut out = Vec::new();
+    for (what, n) in [
+        (
+            "A touch, ball above (0.1,1,0.05)",
+            Vec3::new(0.1, 1.0, 0.05),
+        ),
+        (
+            "A touch, ball below, crossing elsewhere (0.1,-1,0.05)",
+            Vec3::new(0.1, -1.0, 0.05),
+        ),
+    ] {
+        r1_runs(
+            what,
+            &k,
+            &r1_ball(0.4, r1_apex(), n, tol),
+            &R1_ALL,
+            tol,
+            &mut out,
+        );
+    }
+    panic!("PROBE-REPORT\n{}", out.join("\n"));
+}
+
+/// B: the two rulings close to each other (the tangent plane near the cone's own).
+#[test]
+fn r1p_b_near_critical_tilt() {
+    let tol = Tol::witness();
+    let k = cone(Affine3::identity(), tol);
+    let mut out = Vec::new();
+    for delta in [0.3_f64, 0.03, 3e-3, 3e-4, 3e-5, 3e-6] {
+        let t = (0.5 * delta.cos()).atan();
+        let n = Vec3::new(-t.cos(), -t.sin(), 0.0);
+        r1_runs(
+            &format!("B near-critical delta {delta:e}"),
+            &k,
+            &r1_ball(0.4, r1_apex(), n, tol),
+            &[0, 1],
+            tol,
+            &mut out,
+        );
+    }
+    panic!("PROBE-REPORT\n{}", out.join("\n"));
+}
+
+/// C: a second cone whose side runs through K's apex.
+#[test]
+fn r1p_c_cone_on_cone() {
+    let tol = Tol::witness();
+    let k = cone(Affine3::identity(), tol);
+    let rot =
+        Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.4, -0.7).normalize(), 0.9);
+    let q = Point3::new(0.5 * 0.4_f64.cos(), 1.0, 0.5 * 0.4_f64.sin());
+    let to = Affine3::translation(r1_apex() - rot.transform_point(q));
+    let k2 = cone(to * rot, tol);
+    let mut out = Vec::new();
+    r1_runs("C cone on cone", &k, &k2, &R1_ALL, tol, &mut out);
+    panic!("PROBE-REPORT\n{}", out.join("\n"));
+}
+
+/// D: K's apex on a torus (R 2, r 1 about y), K turned about its apex.
+#[test]
+fn r1p_d_torus() {
+    use profile::{Profile, SketchPlane, test_support::bulge_loop};
+    let tol = Tol::witness();
+    let lp = bulge_loop(vec![
+        (Point2::new(2.0, -1.0), 1.0),
+        (Point2::new(2.0, 1.0), 1.0),
+    ]);
+    let vp = Profile::new(SketchPlane::xy(), vec![lp])
+        .validate(tol)
+        .unwrap();
+    let torus: AtRestBody<f64> = revolve(&vp, axis_y(), Revolution::Full, tol).unwrap().body;
+    let (psi, theta) = (0.3_f64, 0.5_f64);
+    let p = Point3::new(
+        (2.0 + psi.cos()) * theta.cos(),
+        psi.sin(),
+        (2.0 + psi.cos()) * theta.sin(),
+    );
+    let pose = Affine3::translation(p - r1_apex())
+        * Affine3::rotation_about_axis(r1_apex(), Vec3::new(1.0, 0.4, -0.7).normalize(), 0.2);
+    let k = cone(pose, tol);
+    let mut out = Vec::new();
+    r1_runs("D torus", &k, &torus, &R1_ALL, tol, &mut out);
+    panic!("PROBE-REPORT\n{}", out.join("\n"));
+}
+
+/// F: the rulings close to K's seams (near the pinned tangent-seam pose), and that pose itself.
+#[test]
+fn r1p_f_near_the_seams() {
+    let tol = Tol::witness();
+    let k = cone(Affine3::identity(), tol);
+    let mut out = Vec::new();
+    for t in [1e-2_f64, 1e-4, 1e-6, 0.0] {
+        let n = Vec3::new(t.cos(), t.sin(), 0.0);
+        r1_runs(
+            &format!("F near seams t {t:e}"),
+            &k,
+            &r1_ball(0.4, r1_apex(), n, tol),
+            &[1, 4],
+            tol,
+            &mut out,
+        );
+    }
+    panic!("PROBE-REPORT\n{}", out.join("\n"));
+}
+
+/// G: other radii.
+#[test]
+fn r1p_g_radii() {
+    let tol = Tol::witness();
+    let k = cone(Affine3::identity(), tol);
+    let mut out = Vec::new();
+    for r in [3.0, 0.05] {
+        r1_runs(
+            &format!("G radius {r}"),
+            &k,
+            &r1_ball(r, r1_apex(), Vec3::new(1.0, 0.3, 0.5), tol),
+            &[0, 1, 2],
+            tol,
+            &mut out,
+        );
+    }
+    panic!("PROBE-REPORT\n{}", out.join("\n"));
+}
+
+/// H: the apex at the ball's four equator points on x and y (one may be on the ball's own seam), K turned about its apex.
+#[test]
+fn r1p_h_ball_equator_points() {
+    let tol = Tol::witness();
+    let turn = Affine3::rotation_about_axis(r1_apex(), Vec3::new(1.0, 0.4, -0.7).normalize(), 0.9);
+    let k = cone(turn, tol);
+    let mut out = Vec::new();
+    for (what, n) in [
+        ("H +x", Vec3::new(1.0, 0.0, 0.0)),
+        ("H -x", Vec3::new(-1.0, 0.0, 0.0)),
+        ("H +y", Vec3::new(0.0, 1.0, 0.0)),
+        ("H -y", Vec3::new(0.0, -1.0, 0.0)),
+        ("H +z (a pole)", Vec3::new(0.0, 0.0, 1.0)),
+    ] {
+        r1_runs(
+            what,
+            &k,
+            &r1_ball(0.4, r1_apex(), n, tol),
+            &[1, 4],
+            tol,
+            &mut out,
+        );
+    }
+    panic!("PROBE-REPORT\n{}", out.join("\n"));
+}
+
+/// The new row's five poses.
+fn r1_row_poses(tol: Tol) -> Vec<(String, AtRestBody<f64>, AtRestBody<f64>)> {
+    let apex = r1_apex();
+    let moved = Affine3::translation(Vec3::new(0.3, -0.2, 0.5))
+        * Affine3::rotation_about_axis(apex, Vec3::new(1.0, 0.4, -0.7).normalize(), 0.9);
+    let (one_face, across) = (Vec3::new(1.0, 0.3, 0.5), Vec3::new(0.3, 0.2, 1.0));
+    let (phi, rho) = (0.2_f64, 0.4);
+    let mut poses = Vec::new();
+    for (where_, pose) in [("in place", Affine3::identity()), ("moved", moved)] {
+        for (what, n) in [("within one face", one_face), ("across a seam", across)] {
+            poses.push((
+                format!("the ball {what}, {where_}"),
+                cone(pose, tol),
+                ball_on_the_apex(pose, n, tol),
+            ));
+        }
+    }
+    poses.push((
+        "the rod".to_owned(),
+        cone(Affine3::identity(), tol),
+        finished(
+            "the rod",
+            crate::common::cavity::rod(
+                Point2::new(rho * phi.cos(), 2.0 + rho * phi.sin()),
+                rho,
+                -1.5,
+                1.5,
+            ),
+            tol,
+        ),
+    ));
+    poses
+}
+
+fn r1_mutant(m: u8) {
+    topo::R1_MUT.store(m, core::sync::atomic::Ordering::Relaxed);
+    let tol = Tol::witness();
+    let mut kinds: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    let (mut pass, mut total) = (0, 0);
+    for (_what, k, other) in &r1_row_poses(tol) {
+        for (a, b) in [(k, other), (other, k)] {
+            for r in [
+                topo::union(a, b, tol),
+                topo::intersect(a, b, tol),
+                topo::subtract(a, b, tol),
+            ] {
+                total += 1;
+                if the_cone_chart_has_no_image(&r) {
+                    pass += 1;
+                    *kinds.entry("[NOLANE-CONE-AZIMUTH]".to_owned()).or_default() += 1;
+                } else {
+                    let shown: String = match &r {
+                        Ok(_) => "BUILT".to_owned(),
+                        Err(e) => format!("{e:?}").chars().take(200).collect(),
+                    };
+                    *kinds.entry(shown).or_default() += 1;
+                }
+            }
+        }
+    }
+    // The resting cylinder, on K: the rod's lowest ruling through the apex.
+    let k = cone(Affine3::identity(), tol);
+    let rod = finished(
+        "the rod",
+        crate::common::cavity::rod(Point2::new(0.0, 2.5), 0.5, -1.0, 1.0),
+        tol,
+    );
+    let rest: Vec<String> = [
+        topo::union(&k, &rod, tol),
+        topo::intersect(&k, &rod, tol),
+        topo::subtract(&k, &rod, tol),
+        topo::subtract(&rod, &k, tol),
+    ]
+    .into_iter()
+    .map(|r| match r {
+        Ok(_) => "BUILT".to_owned(),
+        Err(e) => format!("{e:?}").chars().take(160).collect(),
+    })
+    .collect();
+    panic!(
+        "PROBE-REPORT\nR1| mutant M{m}: the new row's predicate held on {pass} of {total}\nR1| M{m} outcomes: {kinds:#?}\nR1| M{m} resting rod on K: {rest:#?}"
+    );
+}
+
+#[test]
+fn r1m_0_control() {
+    r1_mutant(0);
+}
+#[test]
+fn r1m_1_old_gate() {
+    r1_mutant(1);
+}
+#[test]
+fn r1m_2_other_nappe() {
+    r1_mutant(2);
+}
+#[test]
+fn r1m_3_no_ray_at_start() {
+    r1_mutant(3);
+}
+#[test]
+fn r1m_4_old_zip() {
+    r1_mutant(4);
+}
+#[test]
+fn r1m_5_no_ray_at_end() {
+    r1_mutant(5);
+}
+#[test]
+fn r1m_6_no_touch_check() {
+    r1_mutant(6);
+}
+#[test]
+fn r1m_9_the_arcs_other_ray_as_the_germ() {
+    r1_mutant(9);
+}
