@@ -2821,3 +2821,12 @@ Times in this entry are clock readings where given. The first three items happen
   - **Confirmed:** the window formula against exact arithmetic; the half-turn boundary; one verdict in six frames on the small-sweep rows; the lens typed under "yes"; no `f64` bound. Nine of the downstream 1e-12 reds are on main (run on `7effffffc7`).
   - **Natural geometry:** the other-crossing case is likely natural in one form, a line×circle pair whose first corner already carries a same-radius fillet. It is a wrong answer and is fixed by MAJOR 1, so it is not a class for Ev.
   - **Fix pass 3 out at 21:52Z** (`briefs/fillet-centre-fix-3.md` @ `5317919ac63`). MAJOR 1's domain is derived from fit's principle: past the midpoint, the arc moves by at least |P_A − P|. MAJOR 2 gets one rule: only the asked corner's candidates can refuse. A second delta read by the same reviewer follows.
+- 2026-12-18, 21:55Z — (ONEROUND orchestrator) **Corner fork, round 5: agreed** (A at 21:49:48Z, B at 21:50:09Z).
+  - **The bullet in PR 9588 is unchanged.**
+  - **The unit:**
+    - the extent's ends at a corner are the joint's one enclosure, for the held row and the moving row alike;
+    - the walk cuts on an enclosure's bounds and never inside one.
+  - **Production's mirror stores the seam row two ulps past τ:** the finished body re-mints its rows.
+  - **Rows:** evidence added to `is-one-value-per-line-at-rest-needed-by-any-reader` (now a known defect at the mint, not blocking) and to the turn-count row. Filed: `a-faces-chart-window-is-its-own-span-where-that-is-known-and-under-a-turn` (P2, design).
+  - **PR 9588's body** takes the agreed sentence on the extent's end, and names the two defects as not blocking.
+  - **Before it goes back to Ev:** the lane builds the extent end and re-runs the mirrored union, which is B's deciding run. Asked at 21:53Z.

@@ -35,3 +35,15 @@ A cell's side becomes a position, and a free cut between two counts needs a stat
 Run the notched half donut (`T − P`) with its face's window a turn away from its stored values, at `f64`. If the two meridian values read as one there and as two in place, the copy-dependence is shown on a body. Nobody has run this yet.
 
 The rounds are on `analysis/design-fork/oneround-corner-readings`. Do not read that branch before Ev decides PR 9588: it holds the label mapping.
+
+## Further evidence (corner fork round 5, 2026-12-18)
+
+Near `u = 0` a line moved by whole turns is an enclosure about `9e-16`
+wide, while the floats there are far denser. So the walk can cut cells that
+lie wholly inside one moved line's enclosure, and such a cell has no
+interior under "holds is at the side". Under a turn count, a moved line at
+`f64` is a point and no cell lies inside it. Both designers also name the
+turn count, with the half-open window `[(0,0), (1,0))`, as what answers a
+seam line stored past `2π` on a face that must take the canonical turn
+(a cone). There the overhang `(2π, …587]` of the enclosed-sum form is a
+double cover.

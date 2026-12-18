@@ -28,3 +28,18 @@ Does any reader need one value per boundary line at rest?
 ## Unchecked
 
 Neither designer traced whether `…8972` comes from a separate mint of the same line. If it does not, "one value per line at rest" is the wrong fix in any case.
+
+## A second instance, and a reader that needs it (corner fork round 5, 2026-12-18)
+
+On the cut rod ∪ right-angle stub, mirrored (`sweep`'s
+`self_intersection_proves_injectivity::a_cut_rod_and_a_right_angle_stub_are_embedded_in_every_pose`),
+the production mint stores the half-cylinder's seam row at
+`6.283185307179588`, two ulps past the domain's end `τ = 6.283185307179586`.
+The parallels that meet that row reach the seam at `τ`. `topo::mirror`
+drops every pcurve row and the finished body's `mirrored` mints them again,
+so this happens to any user who mirrors a part. It breaks the README's lift
+row: "an image on one end moved a whole period lies exactly on the other".
+Both designers agree it is a defect in what is stored: a seam row lies
+exactly on a domain end. It is not a prerequisite of the corner-readings
+unit, whose extent end reads the corner's joint enclosure. The rounds are on
+`analysis/design-fork/oneround-corner-readings`, round 5.
