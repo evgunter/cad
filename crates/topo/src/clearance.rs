@@ -822,13 +822,17 @@ pub enum EngineRefusal {
         /// The arm that failed.
         arm: CertificateArm,
     },
-    /// **A corner whose opening the certificate's lever reads within
-    /// the band**: at `vertex`, which the two faces share, `edge`, an
-    /// edge of one not shared with the other, leaves the other's face
-    /// at an angle that, levered across the least run of either face
-    /// from their shared edges there, lies within the band. The faces
-    /// do not cross there, and no first-order separator parts them at
-    /// any depth ([`crate::injective`]'s `opens_within_band`).
+    /// **A corner whose opening every lever below the pair reads within
+    /// the band**: two plane faces share `vertex` and an edge from it.
+    /// `edge`, the one face's other edge at `vertex`, and the other
+    /// face's other edge there run on at a chord between their unit
+    /// directions that, levered at both faces' runs across the shared
+    /// edge, lies within the band, and no reading at the shared edge's
+    /// far end parts them in a cell holding `vertex` either. The faces
+    /// do not cross at `vertex`, and no first-order separator parts them
+    /// in a cell pair holding it, so the walk is ended there
+    /// ([`crate::injective`]'s `opens_within_band`). A refusal, not a
+    /// finding that they meet: a reading past first order may part them.
     OpensWithinBand {
         /// The pair's face on the first side.
         a: FaceKey,
@@ -1156,9 +1160,9 @@ impl EngineRefusal {
                 second(f)?;
                 write!(
                     f,
-                    " share {vertex:?}, where edge {edge:?} leaves the other face at an angle \
-                     the certificate's lever reads within the band, so no separator parts them \
-                     there"
+                    " share {vertex:?}, where edge {edge:?} and the other face's edge there run \
+                     on at a chord the certificate's lever reads within the band, so no \
+                     first-order separator parts them in a cell holding it"
                 )
             }
             Self::CollapsedChart { face, side, vertex } => {

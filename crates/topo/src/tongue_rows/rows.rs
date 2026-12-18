@@ -187,24 +187,62 @@ fn opens_at(
     )
 }
 
+/// Whether `verdict` refuses the pair `x`, `y` with the needle's tip
+/// opening within the band at `vertex`, or with the walk's pair budget
+/// spent on it: `A`, `F` at `Ga`, where a cell of `F` holding `Ga` may
+/// hold `Fa` too and so be read there, is refused at the corner only
+/// once its cells clear `Fa`'s edges, and at `f64` at the default ε the
+/// walk spends its budget before they do.
+fn opens_at_or_spends(
+    verdict: &Embedding,
+    (x, y): (FaceKey, FaceKey),
+    vertex: crate::VertexKey,
+    tip: EdgeKey,
+) -> bool {
+    opens_at(verdict, (x, y), vertex, tip)
+        || matches!(
+            *verdict,
+            Embedding::Refused(EngineRefusal::Budget { a, b, .. })
+                if (a, b) == (x, y) || (a, b) == (y, x)
+        )
+}
+
 /// **The control tongue is never told it crosses** (`T` five bands over
 /// `A`, `y0 = 1e-2`, `w = 0.2`, `xt = 1.5`). `B` and `G` share the edge
-/// `S1–Tb`; past `Tb` `G`'s edge `Tb–Ga` leaves `B` at about `6e-7` rad,
-/// so `B`'s inside runs within the band of it for 1.7 cm. The departure
-/// levers a parting at `G`'s run across `S1–Tb`, `6e-8`, and the opening
-/// at `Tb` reads `1.2e-9` there, inside the band: the pair is refused at
-/// once, the needle's tip opening within the band at `Tb`
-/// ([`EngineRefusal::OpensWithinBand`]); before, it split to the depth
-/// floor or the pair budget at 55 thousand splits. `A` and `F` meet at
-/// `Ga` the same way: `F`'s edge `Ga–Tb` rises `5e-7` rad over `A`'s
-/// `Ga–S1`, levered at `F`'s run across `Ga–Fa`, `2e-3`. The body is
-/// refused, and never told `Crosses`. Red if distance reads that pair
-/// again: the verifier then names a station `8.9e-10` off `G`'s trim as a
-/// crossing of a valid body. `B` against the wall `F` is `Embedded`: the
-/// cells distance does not clear by their boxes are cleared on the
-/// distance path by `F`'s part of its cell, before any is routed. `A`
-/// against `G` is `Embedded`: `G`'s corner at `S1` is acute, read on the
-/// edge they share.
+/// `S1–Tb`. At `Tb`, `B`'s other edge `Tb–Te` and `G`'s `Tb–Ga` run on
+/// a chord of `0.02` apart (`1.15°`, `B` reflex there), which the
+/// departure levers at `G`'s run across `S1–Tb`, `6e-8`: `1.2e-9`,
+/// inside the band. Read at `S1`, `E`'s other end, `G`'s edge `S1–Ga`
+/// lies within `1e-7` of the line `S1–Tb`, so no reading there parts the
+/// pair either: refused at once, the needle's tip opening within the
+/// band at `Tb` ([`EngineRefusal::OpensWithinBand`]); before, it split to
+/// the depth floor or the pair budget at 55 thousand splits. `A` and `F`
+/// meet at `Ga` the same way: `F`'s `Ga–Tb` and `A`'s `Ga–S1` run on a
+/// chord of `5e-7`, levered at `F`'s run across `Ga–Fa`, `2e-3`. But a
+/// cell holding both ends of `Ga–Fa` may still read the pair at `Fa`,
+/// where `A`'s and `F`'s other edges run on a chord up to `0.98`, so the
+/// pair is refused at `Ga` only once its cells there lie clear of the
+/// two faces' edges at `Fa`. At `Interval` that is a few splits down. At
+/// `f64` at the default ε the walk splits `A`'s cells at `Ga` and keeps
+/// `F`'s whole length, `2.4`, in one cell, whose edges at `Fa` are never
+/// cleared, and spends its pair budget (65536) first: the refusal it
+/// gave before the corner was named. The row asks the corner at
+/// `Interval` and takes either at `f64`, never `Crosses` or `Embedded`.
+/// The body is refused, never told `Crosses`. Red if distance reads
+/// that pair again: the verifier then names a station `8.9e-10` off
+/// `G`'s trim as a crossing of a valid body.
+///
+/// **This refusal is a known wrong one**: the tongue is a valid body,
+/// its two pairs robustly apart, and is owed `Embedded`, which a second
+/// order reading of the corner past its chord would give
+/// (`work/embedcorner/the-departure-levers-a-corners-edge-sine-at-the-run-across-its-shared-edge.md`).
+/// What this row holds is that it is never told it crosses, and that the
+/// refusal names the corner.
+///
+/// `B` against the wall `F` is `Embedded`: the cells distance does not
+/// clear by their boxes are cleared on the distance path by `F`'s part
+/// of its cell, before any is routed. `A` against `G` is `Embedded`:
+/// `G`'s corner at `S1` is acute, read on the edge they share.
 #[test]
 fn the_control_tongue_is_never_told_it_crosses() {
     let built = the_tongue(5.0 * band(), 1e-2, 0.2, 1.5);
@@ -231,14 +269,24 @@ fn the_control_tongue_is_never_told_it_crosses() {
         );
     }
     let (tip, tb, ga) = the_tip(&built);
-    for (x, y, at) in [("B", "G", tb), ("A", "F", ga)] {
-        let verdict = ask(vec![face(x), face(y)]);
-        assert!(
-            opens_at(&verdict, (face(x), face(y)), at, tip),
-            "{x}, {y} at {SCALAR}: refused, the tip {tip:?} opening within the band at \
-             {at:?}: {verdict:?}"
-        );
-    }
+    let verdict = ask(vec![face("B"), face("G")]);
+    assert!(
+        opens_at(&verdict, (face("B"), face("G")), tb, tip),
+        "B, G at {SCALAR}: refused, the tip {tip:?} opening within the band at {tb:?}: \
+         {verdict:?}"
+    );
+    let verdict = ask(vec![face("A"), face("F")]);
+    println!("A, F at {SCALAR}: {verdict:?}");
+    let pair = (face("A"), face("F"));
+    assert!(
+        if SCALAR == "Interval" {
+            opens_at(&verdict, pair, ga, tip)
+        } else {
+            opens_at_or_spends(&verdict, pair, ga, tip)
+        },
+        "A, F at {SCALAR}: refused, the tip {tip:?} opening within the band at {ga:?} (or, at \
+         f64, the budget spent): {verdict:?}"
+    );
 }
 
 /// The poses the needle's rows read beside [`POSES`]' turn: as built, a
@@ -274,18 +322,26 @@ const NEEDLE_POSES: [(&str, Pose, bool); 5] = [
     ),
 ];
 
-/// **The control tongue's needle is refused at its tip in every pose
-/// that builds**: `B`, `G` at `Tb` and `A`, `F` at `Ga`, each the tip
-/// `Tb–Ga` opening within the band ([`EngineRefusal::OpensWithinBand`]),
-/// and the whole body at one of the two, as built, turned, a hundred
-/// units out, at non-dyadic coordinates and mirrored. The body as built
-/// builds at every scalar and every ε. A posed body whose rounded corners
+/// **The control tongue's needle is refused at its tip in each pose
+/// that builds**: `B`, `G` at `Tb`, the tip `Tb–Ga` opening within the
+/// band ([`EngineRefusal::OpensWithinBand`]), `A`, `F` the same at `Ga`
+/// or at the pair budget (as in [`the_control_tongue_is_never_told_it_crosses`]),
+/// and the whole body at one of the two corners, in each of as built, turned, a
+/// hundred units out, at non-dyadic coordinates and mirrored that the
+/// builder builds. The body as built builds at every scalar and every ε,
+/// and the row asks that it does. A posed body whose rounded corners
 /// leave a face's Newell plane undecided at the run's band is refused by
 /// the builder at that plane (`newell_plane_residual` at `Interval`,
-/// `NotPlanar` at `f64`); which poses those are moves with ε and the
-/// scalar, so the row holds each pose to one of the two named outcomes.
+/// `NotPlanar` at `f64`), and the row holds such a pose to that refusal
+/// and reads no verdict of it. Which poses build moves with ε and the
+/// scalar: at the default ε all five build at `f64` and two at
+/// `Interval`, and at `ε = 1e-12` three at `f64` and only the body as
+/// built at `Interval`
+/// (`work/embedcorner/the-control-tongue-posed-off-its-axes-does-not-build-at-some-eps-its-newell-planes-undecided.md`).
+/// So this row reads every pose only where every pose builds; it prints
+/// the poses it read.
 #[test]
-fn the_control_tongues_needle_is_refused_at_its_tip_in_every_pose() {
+fn the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds() {
     let mut unbuilt = Vec::new();
     for (name, pose, mirrored) in NEEDLE_POSES {
         let mut built = None;
@@ -308,13 +364,17 @@ fn the_control_tongues_needle_is_refused_at_its_tip_in_every_pose() {
         let face = |n: &str| built.faces[n];
         let (tip, tb, ga) = the_tip(&built);
         let at = [(("B", "G"), tb), (("A", "F"), ga)];
-        for ((x, y), v) in at {
-            let verdict = ask(vec![face(x), face(y)]);
-            assert!(
-                opens_at(&verdict, (face(x), face(y)), v, tip),
-                "{x}, {y} {name} at {SCALAR}: refused at {v:?}: {verdict:?}"
-            );
-        }
+        let verdict = ask(vec![face("B"), face("G")]);
+        assert!(
+            opens_at(&verdict, (face("B"), face("G")), tb, tip),
+            "B, G {name} at {SCALAR}: refused at {tb:?}: {verdict:?}"
+        );
+        let verdict = ask(vec![face("A"), face("F")]);
+        println!("A, F {name} at {SCALAR}: {verdict:?}");
+        assert!(
+            opens_at_or_spends(&verdict, (face("A"), face("F")), ga, tip),
+            "A, F {name} at {SCALAR}: refused at {ga:?} or the budget spent: {verdict:?}"
+        );
         let whole = ask(built.body.faces().map(|(k, _)| k).collect());
         assert!(
             at.iter()
@@ -322,6 +382,11 @@ fn the_control_tongues_needle_is_refused_at_its_tip_in_every_pose() {
             "the control tongue {name} at {SCALAR}: refused at its tip: {whole:?}"
         );
     }
+    println!(
+        "the control tongue at {SCALAR}: read {} of {} poses, unbuilt {unbuilt:?}",
+        NEEDLE_POSES.len() - unbuilt.len(),
+        NEEDLE_POSES.len()
+    );
     assert!(
         !unbuilt.contains(&NEEDLE_POSES[0].0),
         "the control tongue as built builds at {SCALAR}"
@@ -839,5 +904,118 @@ fn a_face_through_its_neighbours_inside_is_told_it_crosses() {
         "{SCALAR}: B through A at t = {t}, y0 = {y0}, xt = {xt}, as built, is told it crosses: {:?} {:?}",
         got.verdict,
         got.receipt
+    );
+}
+
+/// **Two congruent pentagons hinged on an edge**, `E = c0–c1` (`c0` the
+/// origin, `c1 = (len, 0, 0)`), the top `B` turned `phi` about `E` over
+/// the bottom `A` and closed by four walls. `c` are the other three
+/// corners, counter-clockwise seen from above.
+fn the_hinge(phi: f64, len: f64, c: [[f64; 2]; 3]) -> Built {
+    let up = |p: [f64; 2]| [p[0], p[1] * phi.cos(), p[1] * phi.sin()];
+    let flat = |p: [f64; 2]| [p[0], p[1], 0.0];
+    polyhedron(
+        &[
+            ("c0", [0.0, 0.0, 0.0]),
+            ("c1", [len, 0.0, 0.0]),
+            ("c2", flat(c[0])),
+            ("c3", flat(c[1])),
+            ("c4", flat(c[2])),
+            ("d2", up(c[0])),
+            ("d3", up(c[1])),
+            ("d4", up(c[2])),
+        ],
+        &[
+            ("A", &["c0", "c4", "c3", "c2", "c1"]),
+            ("B", &["c0", "c1", "d2", "d3", "d4"]),
+            ("w1", &["c1", "c2", "d2"]),
+            ("w2", &["c2", "c3", "d3", "d2"]),
+            ("w3", &["c3", "c4", "d4", "d3"]),
+            ("w4", &["c4", "c0", "d4"]),
+        ],
+        AS_BUILT,
+    )
+}
+
+/// [`the_hinge`]'s pair `A`, `B` alone and every face, as built and with
+/// its corners mirrored across the hinge's middle (`x → len − x`, the
+/// corners' order reversed so they stay counter-clockwise), each held
+/// `Embedded`.
+fn the_hinge_is_embedded(what: &str, phi: f64, c: [[f64; 2]; 3]) {
+    let flip = |p: [f64; 2]| [1.0 - p[0], p[1]];
+    for (name, c) in [
+        ("as built", c),
+        ("mirrored", [flip(c[2]), flip(c[1]), flip(c[0])]),
+    ] {
+        let built = the_hinge(phi, 1.0, c);
+        let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the hinge");
+        let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
+        for (faces_read, faces) in [
+            ("A, B", vec![built.faces["A"], built.faces["B"]]),
+            ("every face", all),
+        ] {
+            let got = crate::clearance::embedded(
+                &geometric,
+                faces,
+                Band::linear(tol()).unwrap(),
+                budgets(),
+            );
+            assert!(
+                matches!(got.verdict, Embedding::Embedded),
+                "{what}, {name}, {faces_read} at {SCALAR}: {:?} {:?}",
+                got.verdict,
+                got.receipt
+            );
+        }
+    }
+}
+
+/// **A thin wedge whose hinge ends at an obtuse corner is `Embedded`**.
+/// `A` and `B` open five bands of angle about a hinge one long and run
+/// two across it, so the wedge reads ten bands at its run; their far
+/// corners stand 2.2, 9.5 and 10 bands apart. At `c1` both faces turn
+/// 175° onto edges five long, which part at a chord of `0.087·phi`:
+/// levered at the run across the hinge, 0.87 of a band, within it. At
+/// `c0` both turn a right angle. A cell pair holding both of the hinge's
+/// ends is certified by a reading at `c0` (the parallelogram on the
+/// hinge and `c0–c4`, its sine `sin phi`), so the corner at `c1` is
+/// refused at no cell the walk reaches. Red if `OpensWithinBand` fires
+/// on a pair whose cells can still be read at the shared edge's other
+/// end: it was refused there at depth 0 when the refusal read the chord
+/// at `c1` alone.
+#[test]
+fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
+    let lean = 5.0_f64.to_radians();
+    let c2 = [1.0 + 5.0 * lean.cos(), 5.0 * lean.sin()];
+    let c3 = [c2[0] - 1.46 * lean.sin(), c2[1] + 1.46 * lean.cos()];
+    the_hinge_is_embedded(
+        "the hinge with an obtuse corner",
+        5.0 * band(),
+        [c2, c3, [0.0, 2.0]],
+    );
+}
+
+/// **A thin wedge whose hinge ends at an acute corner is `Embedded`**.
+/// `A` and `B` open `1.2e-6` about a hinge one long. At `c1` both turn
+/// 4° onto edges `0.9` long, at `c0` 80°, and their far corners stand
+/// `0.03` to `0.063` off the hinge, the walls between them turning 17°
+/// to 42°. At `c1` the faces' other edges part at a chord of
+/// `phi·sin 4°`, `8.4e-8`, levered at the run across the hinge, `0.063`:
+/// `5.3e-9`, within the band. Both corners there are acute, each read as
+/// a quadrant on the hinge whose sine is the wedge's whole `phi`, and a
+/// cell pair holding both of the hinge's ends is read at `c0` too: the
+/// pair is certified while its cells hold both ends. Red if
+/// `OpensWithinBand` reads the corner at `c1` by its chord alone, its
+/// terms at `c0` and both of its opening tests dropped: it is then
+/// refused there. With the terms at `c0` kept, dropping the opening
+/// tests reddens nothing here, because no pair the walk reaches at `c1`
+/// clears `c0`'s edges
+/// (`work/embedcorner/the-opens-within-band-refusals-line-and-single-opening-guards-have-no-red-row.md`).
+#[test]
+fn a_thin_wedge_whose_hinge_ends_at_an_acute_corner_is_embedded() {
+    the_hinge_is_embedded(
+        "the hinge with an acute corner",
+        1.2e-6,
+        [[0.1022, 0.0628], [0.0242, 0.0451], [0.0054, 0.0303]],
     );
 }

@@ -906,8 +906,8 @@ fn cavity_refusal_said(
         )
         .into(),
         R::OpensWithinBand { .. } => {
-            "two walls meet at a corner that opens within the ambiguity band at the \
-             certificate's lever"
+            "two walls meet at a corner where they open within the ambiguity band of each \
+             other, so the certificate cannot part them there"
                 .into()
         }
         R::CollapsedChart { .. } => "a wall's chart collapses a side to a point".into(),

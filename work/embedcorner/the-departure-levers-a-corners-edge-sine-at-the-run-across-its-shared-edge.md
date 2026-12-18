@@ -24,13 +24,22 @@ separator. That sine is levered at the run across the shared edge, not
 along `e`.
 
 On the control tongue (`tongue_rows::rows::the_tongue(5·band, 1e-2,
-0.2, 1.5)`) `G`'s edge `Tb–Ga` (0.1 long) leaves `B` at `6e-7` rad and
-`G`'s run across `S1–Tb` is `6e-8`: the opening reads `3.6e-14` against
-a band of `1e-8`, while moving `Ga` by ε turns that edge by `1e-7` rad,
-under the opening. `A`, `F` at `Ga` is the same: `5e-7` rad levered at
-`F`'s width across `Ga–Fa`, `2e-3`. Both pairs are valid and robustly
-apart; `embedcorner/tongue-needle` refuses them at once
-(`EngineRefusal::OpensWithinBand`) instead of splitting to the floor.
+0.2, 1.5)`) `G`'s edge `Tb–Ga` (0.1 long) leaves `B`'s plane at `6e-7`
+rad and `G`'s run across `S1–Tb` is `6e-8`: under `B`'s carrier the
+opening reads `3.6e-14` against a band of `1e-8`, while moving `Ga` by ε
+turns that edge by `1e-7` rad, under the opening. No separator does
+better there at first order: the most any reads is the chord between
+`B`'s and `G`'s other edges at `Tb`, `Tb–Te` and `Tb–Ga`, `0.02` (`B` is
+reflex there), levered at the same run, `1.2e-9`. `A`, `F` at `Ga` is the
+same: the chord between `A`'s `Ga–S1` and `F`'s `Ga–Tb` is `5e-7` (the
+one leaves the other's plane at that angle), levered at `F`'s width
+across `Ga–Fa`, `2e-3`: `1e-9`. Both pairs are valid and robustly
+apart; `embedcorner/tongue-needle` refuses them
+(`EngineRefusal::OpensWithinBand`) instead of splitting to the floor:
+`B`, `G` at once, `A`, `F` once its cells at `Ga` lie clear of the
+faces' edges at `Fa`. At `f64` at the default ε the walk keeps `F`'s
+whole length in one cell at `Ga` and spends its pair budget on `A`, `F`
+before that: refused `Budget`, as before the refusal was named.
 
 Two ways that would read them, neither taken: lever a Point-zero
 cone's sine at its own edge's run from the vertex, or read a convex

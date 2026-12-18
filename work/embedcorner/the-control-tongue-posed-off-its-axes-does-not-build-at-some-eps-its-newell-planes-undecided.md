@@ -10,7 +10,7 @@ cost: M
 
 ## Finding (embedcorner/tongue-needle, 2026-12-17)
 
-`tongue_rows::*::the_control_tongues_needle_is_refused_at_its_tip_in_every_pose`
+`tongue_rows::*::the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds`
 builds the control tongue in five poses: as built; turned about (1, 2, 3)
 by 0.9; a hundred units out; at non-dyadic coordinates; and mirrored
 across a generic plane. Some of the posed bodies do not build. The
