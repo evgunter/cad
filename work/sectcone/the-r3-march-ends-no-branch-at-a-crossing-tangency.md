@@ -28,3 +28,5 @@ Witnesses: `cone_pair_section.rs` carries five crossing poses in both orders: th
 Left out, filed:
 - The join mints no node on a cone face, so the boolean refuses at the chord join (`the-join-mints-no-node-at-a-cone-faces-crossing-tangency`, pinned by sweep `a_rod_crossing_a_cones_side_at_a_tangency.rs`).
 - A sphere's tangency beside a crossing still refuses at the pose (`a-cone-sphere-tangency-beside-a-crossing-refuses-at-the-pose`).
+- At ε 1e-6 the narrow cone's section escalates `ruling_tangency` before any march; the row pins that refusal there (`a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band`).
+- At ε 1e-12 the debug coverage check runs out of cells beside the 60° rod's crossing, so the row skips that pose there (`the-debug-coverage-runs-out-of-cells-beside-a-crossing-near-the-generator-at-1e-12`).
