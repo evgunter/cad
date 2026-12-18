@@ -2781,3 +2781,7 @@ Times in this entry are clock readings where given. The first three items happen
   - **PR 9588:** `[ev]` came off the title at about 21:22Z (Ev's own request on PR 9013 for a held question). A comment explains, and asks Ev to hold.
   - **Round 4:** both designers re-dispatched at about 21:23Z with the body and the lane's probe, but not the lane's options. Briefs: `briefs/corner-r4-to-{A,B}.md` @ `75c6697dfad`. Recorded on `analysis/design-fork/oneround-corner-readings`.
   - **The lane** finishes its measurement on `-wip` and sends the full tally of refusals of this kind. It changes neither the rule nor the row, and opens no PR yet.
+- 2026-12-18, 21:31Z — (ONEROUND orchestrator) **Check-in.** Ev has left no comment on PRs 9588, 9013, 9580, 9001, 9022 or 9017 since 19:30Z.
+  - **Working:** the fix passes of 9031, 9413, 9015, 9032, 9004 and 9012; the floor, corner-readings, U9 and loop-stops lanes; 9017's delta read; and corner designer A.
+  - **The walk lane** has opened its unit PR, 9591, and is polling its hosted run. Its session showed a question it never sent: whether to clear the `cover-kind-match` gate by restructuring the code, or raise the gate's base. Answered with the default: do not reshape correct code to satisfy a gate whose count is a known misclassification (its CIW row). Raise the base by what the change adds, and name the row.
+  - The next check-in is at 23:30Z.
