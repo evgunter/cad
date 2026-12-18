@@ -52,7 +52,7 @@ fn dump(label: &str, body: &Body<f64>) {
     for (k, f) in body.faces() {
         println!(
             "[r1diff] {label}: face {k:?} sense={} surface={:?}",
-            f.sense,
+            f.sense.same_sense(),
             body.face_surface(k)
         );
     }

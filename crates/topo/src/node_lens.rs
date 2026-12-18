@@ -128,13 +128,15 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
         .fold(f64::NEG_INFINITY, f64::max)
         + r;
     let q = Point3::new(p.x, p.y, top);
-    let seed = body.mvfs(np, !flip).unwrap();
+    let seed = body
+        .mvfs(np, geom_brep::FaceSense::of_same_sense(!flip))
+        .unwrap();
     let kb = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: sb,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -142,7 +144,7 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
     let sp = SurfacePair::new(ka, kb);
     let on_b = || FaceSurface::Shared {
         key: kb,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let to_p = body
         .mev(
@@ -181,7 +183,7 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
         wall,
         FaceSurface::Shared {
             key: ka,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -226,7 +228,7 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
         },
         FaceSurface::Shared {
             key: kc,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )
@@ -245,10 +247,17 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
             (kb, false)
         };
         if body.get_face(f).expect("the face").surface == key {
-            body.set_face_sense(f, sense).unwrap();
-        } else {
-            body.set_face_surface(f, FaceSurface::Shared { key, sense })
+            body.set_face_sense(f, geom_brep::FaceSense::of_same_sense(sense))
                 .unwrap();
+        } else {
+            body.set_face_surface(
+                f,
+                FaceSurface::Shared {
+                    key,
+                    sense: geom_brep::FaceSense::of_same_sense(sense),
+                },
+            )
+            .unwrap();
         }
     }
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();

@@ -188,7 +188,7 @@ pub fn assert_walls_face_out(
                 );
             }
             assert!(
-                lofted.body.get_face(fk).unwrap().sense,
+                lofted.body.get_face(fk).unwrap().sense.same_sense(),
                 "loop {li} segment {si}: the honest orientation above is the one \
                  the skinned chart encodes as sense = true"
             );

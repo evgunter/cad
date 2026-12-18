@@ -2,8 +2,10 @@
 id: main-red-the-lily-lanterns-tessellation-table-reads-1166-and-2692-against-826-and-1860
 kind: issue
 title: main red: the lily lantern's tessellation table reads 1166 and 2692 against pins of 826 and 1860
-status: open
+status: closed
 opened: 2026-12-15
+closed: 2026-12-17
+pr: 9524
 priority: P1
 cost: E
 refs: [8359, 9335, 9423]
@@ -47,3 +49,20 @@ Both merged between `745c581352` and `0f3e8f91ec`, along with ten merges that do
 The lane whose change moved the lantern re-baselines the two pins with the reason, as the comments above them do, or fixes the meshing if the new count is a regression. PR 9335 changes how a face's rims and lattice divide the turn about its axis, and the lantern's walls are turned. Until then, every PR that runs the tour job reads this red, and it does not block their merge (an inherited red).
 
 **Who owes it.** The rule is that the lane that caused a main red owes its fix. TESSLANE's sitting ended at `3bb4a9d8fe` with every lane session archived (`work/tesslane/log.md`, 2026-12-15), and PR 9335's session no longer resolves, so there is no lane to summon. The debt stands here for TESSLANE's next sitting, or for GREEN to route.
+
+## Closed (GREEN, lane C, `green/lily-and-window-oracle`, PR 9524, 2026-12-17): re-blessed, PR 9335 explains it
+
+PR 9335's decision 1 (`[mesh.sizing]`, Ev-approved on that PR): the faces of a run, joined through shared rims, divide the turn about their axis once, at the finest step any of them asks. The lantern's sphere zone and pucker cone now read the mouth's torus band's division in place of their own coarser one. Per face, measured locally (`ci-tour` profile) on `256183aaf2` (just before the merge) and on `3bb4a9d8fe` (the merge), with the faces in arena order:
+
+| face | 5e-3 before / after | 2e-3 before / after |
+|---|---|---|
+| top disc | 11 / 11 | 19 / 19 |
+| neck cone | 60 / 60 | 94 / 94 |
+| sphere zone | 617 / 940 | 1530 / 2336 |
+| pucker cone | 38 / 55 | 60 / 86 |
+| bottom disc | 6 / 6 | 11 / 11 |
+| mouth's torus band | 94 / 94 | 146 / 146 |
+
+One rim's polyline goes from 31 to 48 points (48 to 74 at 2e-3), the count the torus band's two rims already had; every other edge is unchanged. PR 9335's own body names this cost ("small cut bodies that already mesh grow most, because each rim's end is a column on every face of its run").
+
+The same test's lantern volume-error band was red behind the table assert and moved the same way, the finer division shrinking the inscribed deficit: 0.015945 and 0.0062491 become 0.012262 and 0.0048372 (re-blessed beside the counts). Every `lily::` row of the tour reads green on main `5e043ae29` with both re-blesses. Nothing filed on TESSLANE: the move is the approved rule doing what it says.

@@ -252,10 +252,13 @@
 //! carrier (the edge's certified end tolerance, `EdgeCurve::certify`'s
 //! end check) is not read on the edge's own piece: the root is on the
 //! graph, and the corner the partner presents is read where it is. Where
-//! the graph runs on along a next edge, `γ` is not shown continuous at
-//! the vertex, and a corner past it on the run's side is held only to
-//! within the step there, about `|∇ψ|`'s spread times the two edges' end
-//! tolerances as a distance ([`Psi::corner_value`]). No separator reads a corner by membership.
+//! the graph runs on along a next edge, the two edges' carriers meet the
+//! vertex only within their end tolerances, so `γ` steps from one
+//! edge's graph to the other's somewhere between their points there
+//! ([`Junction`]). A corner is read off the root on its own side of both
+//! points, and where its side is not decided off both, by their hull,
+//! which holds `ψ` wherever the step lies ([`Psi::corner_value`]). No
+//! separator reads a corner by membership.
 //!
 //! A plane concedes the band on a shared edge it holds only to the band
 //! ([`Banded`]): a second shared line whose direction's enclosure may
@@ -345,7 +348,9 @@ pub(crate) const SELF_INTERSECTION_DEPARTURE_SIDE: &str = "self_intersection_dep
 /// The funnel site of the graph arm's monotone edges ([`graph_slope`]):
 /// the rate at which the graph's own edge, over its piece, and a run's
 /// other edge, over its reach from the vertex ([`graph_run`]), advance
-/// along the projection's first axis, read for its sign alone.
+/// along the projection's first axis, read for its sign alone; and a
+/// corner's place along that axis against a run's junction's two roots
+/// ([`Psi::corner_value`]), read for its sign alone.
 pub(crate) const SELF_INTERSECTION_GRAPH: &str = "self_intersection_graph";
 /// The funnel site of a planar presentation's reach along its edge:
 /// how far inside the edge's two ends the cell's extent stays, metres.
@@ -643,9 +648,9 @@ impl End {
 
 /// **A face's boundary, lifted**: its sense, its edges with their chart
 /// images, its vertices, and its own extent in its chart.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Boundary {
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
     pub(crate) edges: Vec<Rim>,
     pub(crate) vertices: BTreeMap<VertexKey, Point3<Interval>>,
     /// **The hull of the face's outer loop on each chart axis**, `[u, v]`:
@@ -672,7 +677,8 @@ pub(crate) struct Boundary {
     /// [`Self::loops`]'s, and nothing bounds a periodic axis or, on a
     /// chart with one (a sphere cap, a cone face), any axis here.
     /// `None` where the loop has no lift, a row's box or end does not
-    /// certify, or a superset spans a whole turn on a periodic axis
+    /// certify, or the hull wraps a periodic axis while a row that is no
+    /// coordinate line spans a whole turn of it by its own hull
     /// (`clearance::extent_of`). Read only through
     /// [`face_extent`], which reads it against the face's own lines.
     ///
@@ -762,6 +768,26 @@ pub(crate) struct Boundary {
     /// reaches no reading that asks one): a reading that asks then
     /// decides nothing.
     pub(crate) facts: Option<Facts>,
+}
+
+/// The empty boundary a row builds from: no edges, no extent, and the
+/// reversed sense the `bool` field defaulted to before it was a
+/// [`geom_brep::FaceSense`].
+impl Default for Boundary {
+    fn default() -> Self {
+        Self {
+            sense: geom_brep::FaceSense::AGAINST,
+            edges: Vec::new(),
+            vertices: BTreeMap::new(),
+            extent: None,
+            unmet: None,
+            loops: [None, None],
+            closes: false,
+            corners: Vec::new(),
+            outer: None,
+            facts: None,
+        }
+    }
 }
 
 /// **Tier 3's facts on one face, as the question reads them**
@@ -1130,18 +1156,19 @@ impl Shared {
         self.edges.is_empty() && self.vertices.is_empty()
     }
 
-    /// Whether the two faces share an edge.
-    pub(crate) fn shares_edge(&self) -> bool {
-        !self.edges.is_empty()
-    }
-
-    /// The shared edges, and no shared vertex, as the [`Near`] of a pair
-    /// whose cells may hold none of them in common: the edges the pair
-    /// may part along.
+    /// What the two faces share as the [`Near`] of a pair whose cells
+    /// may hold none of it in common: the shared edges, and no shared
+    /// vertex, where they share an edge, the edges the pair may part
+    /// along; else the shared vertices, the cells a pair of faces that
+    /// share a vertex alone may part from.
     pub(crate) fn as_near(&self) -> Near {
         Near {
             edges: self.edges.clone(),
-            vertices: Vec::new(),
+            vertices: if self.edges.is_empty() {
+                self.vertices.clone()
+            } else {
+                Vec::new()
+            },
         }
     }
 
@@ -1237,9 +1264,10 @@ impl Local {
 /// images may meet, each separator vanishing on them. Two readings make
 /// one: [`Near::of`], the features neither cell's ball is clear of (a
 /// pair that touches; empty means the two cells hold no common point of
-/// M), and [`Shared::as_near`], every edge the faces share, for a pair
-/// of two faces that share an edge that distance did not clear, whose
-/// cells may hold none of them in common.
+/// M), and [`Shared::as_near`], every edge the faces share, or every
+/// vertex where they share no edge, for a pair of two faces that share
+/// a cell that distance did not clear, whose cells may hold none of
+/// them in common.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Near {
     /// `(index in the first face's boundary, index in the second's)`.
@@ -2132,6 +2160,12 @@ fn tangent_along(
 /// by the ray and the tie's parting direction, both tier 3's, signs each
 /// face weakly, zero on its tied side alone, and the two tied sides are
 /// read apart at second order ([`tied_parted`]).
+///
+/// It reads the tied sides as arms out of the vertex, so both pieces must
+/// hold it: a pair routed to the certificate near a vertex its cells do
+/// not hold ([`Shared::as_near`]) is not parted here, fail-closed. A pair
+/// near the vertex by [`Near::of`] holds it on both sides by
+/// construction.
 fn tied_apart(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -2143,6 +2177,9 @@ fn tied_apart(
     let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
         return false;
     };
+    if !(x.local.vertices.contains(&v) && y.local.vertices.contains(&v)) {
+        return false;
+    }
     let has = |p: &Piece<'_>, e: EdgeKey| p.boundary.index(e).is_some();
     let Some((tie, toward)) = tie_between(x.boundary, v, |e| has(x, e), |e| has(y, e)) else {
         return false;
@@ -3623,7 +3660,7 @@ impl<'a> Presented<'a> {
     /// the shared edge or on the unshared one beyond it, and a plane's
     /// normal is one along both, so it is the face's normal on the shared
     /// edge either way.
-    fn shared_normal(&self, sense: bool) -> Option<Vec3<f64>> {
+    fn shared_normal(&self, sense: geom_brep::FaceSense) -> Option<Vec3<f64>> {
         let (u, v) = match &self.zero {
             // An open side's middle may be the face's interior past the
             // shared edge's end, a point of no shared edge: the cusp is
@@ -17591,8 +17628,9 @@ enum Psi {
     /// circle ([`planes_through`]).
     Carrier(Implicit),
     /// `h(p) − γ(s(p))`: `h = m·p`, `s = t·p`, `γ` the shared edge's
-    /// graph, extended past its piece with slopes in `slope`. Its
-    /// gradient is `m − γ′(s)·t`, `γ′ ∈ slope`, everywhere.
+    /// graph, extended past its piece with slopes in `slope`, and past a
+    /// run's junction the next edge's ([`Junction`]). Its gradient is
+    /// `m − γ′(s)·t`, `γ′ ∈ slope`, wherever `γ` is differentiable.
     Graph {
         m: Vec3<Interval>,
         t: Vec3<Interval>,
@@ -17605,7 +17643,25 @@ enum Psi {
         /// elsewhere ([`graphs_of`]). [`Psi::corner_value`] reads `ψ`
         /// off it.
         root: Point3<Interval>,
+        /// Where the graph runs on along a next edge ([`graph_run`]).
+        run: Option<Junction>,
     },
+}
+
+/// **Where a graph leaves its own edge's graph for the next edge's**
+/// ([`graph_pieces`]): the last root on the edge's piece toward the run
+/// (the carrier at the run's vertex parameter, held to the piece), the
+/// first on the next edge's (its carrier at its own parameter at that
+/// vertex, held to the parameters the running face reaches,
+/// [`graph_run`]), and the sign `s` advances by onto the run. The two
+/// carriers meet the vertex only within their end tolerances, so the
+/// two roots' `s` need not agree: the two graphs may leave a gap between
+/// them or overlap ([`Psi::corner_value`]).
+#[derive(Clone, Copy, Debug)]
+struct Junction {
+    from: Point3<Interval>,
+    onto: Point3<Interval>,
+    onward: f64,
 }
 
 impl Psi {
@@ -17655,8 +17711,10 @@ impl Psi {
     }
 
     /// **`ψ` at a corner box `p`**, where it is read: [`Self::value`]
-    /// under a separator with a closed form; under the graph, read off its
-    /// root `q` as `m·w − (t·w)·slope`, `w = p − q`. Its one reader is
+    /// under a separator with a closed form; under the graph, read off a
+    /// root `q` as `m·w − (t·w)·slope`, `w = p − q`: its root, and across
+    /// a run's junction the next edge's root, or both by their hull
+    /// (below). Its one reader is
     /// [`sign_on`]'s [`Zero::Point`] arm under a separator the engine
     /// built (`on` given), which asks the vertex listed and divides by
     /// `|∇ψ|`. The carrier arm (`on` `None`) reads [`Self::value`], which
@@ -17664,8 +17722,9 @@ impl Psi {
     /// corner with no listing and no gradient.
     ///
     /// **Why that holds `ψ` under the graph, and where.** `ψ` is zero at
-    /// the root. On the edge's own piece and its extension past the piece
-    /// `γ` is one continuous function whose slopes lie in `slope`, so
+    /// the root. On the edge's own piece and its extension past the piece,
+    /// up to a run's junction, `γ` is one continuous function whose slopes
+    /// lie in `slope`, so
     /// where `s` runs from `s(q)` to `s(p)` over them, `γ` moves by
     /// `γ′(ξ)·t·w` for some `γ′` in `slope` (the mean value theorem), and
     /// `ψ(p) = m·w − γ′(ξ)·(t·w)`, which this encloses for every point of
@@ -17673,24 +17732,45 @@ impl Psi {
     /// `|t·w|`: tight about a root near `p`, loose far from one, so the
     /// root is read at the vertex the corner is at ([`graphs_of`]).
     ///
-    /// **Where the graph runs on along a next edge** ([`graph_run`]), `γ`
-    /// past the vertex is that edge's graph, and the two edges' carriers
-    /// meet there only within their end tolerances, so `γ` is not shown
-    /// continuous at `s(V)`. The two graphs' points there differ by some
-    /// `Δ`, `|Δ| ≤ tol_e + tol_o`, so `ψ` may step there by
-    /// `(m − γ′(ξ)·t)·Δ`, at most `sup |∇ψ|·(tol_e + tol_o)`: after the
-    /// division by `|∇ψ|`, a distance slack of about
-    /// `(|∇ψ|_hi / |∇ψ|_lo)·(tol_e + tol_o)`. A corner whose `s` lies past
-    /// `s(V)`, on the run's side, is then held by this reading only to
-    /// within that step, as the membership reading it replaced held it
-    /// (`work/embedchart/the-graph-separators-corner-value-on-a-run-is-not-shown-across-the-junction.md`).
+    /// **Where the graph runs on along a next edge** ([`Junction`]), `γ`
+    /// is the edge's graph up to some `s*` and the next edge's past it,
+    /// `s*` anywhere between the two roots' `s`, `s(from)` and `s(onto)`:
+    /// over a gap between them each graph is extended with slopes in
+    /// `slope`, and over an overlap each is its own graph up to `s*`. On
+    /// its own side of `s*` each is one continuous function through its
+    /// root, so the reading off that root holds `ψ` there. A corner whose
+    /// `s` is decided on the edge's side of both roots is read off `root`
+    /// alone, one decided on the run's side of both off `onto` alone, and
+    /// any other by the hull of the two: whichever side of `s*` its points
+    /// lie on, and wherever `s*` is, one of the two readings holds `ψ`
+    /// there. The hull is wider than either by up to the step at `s*`, so
+    /// a corner it holds is decided zero only where both readings put it
+    /// within ε.
     fn corner_value(&self, p: Point3<Interval>) -> Option<Interval> {
         match *self {
             Self::Graph {
-                m, t, slope, root, ..
+                m,
+                t,
+                slope,
+                root,
+                run,
+                ..
             } => {
-                let w = p - root;
-                Some(m.dot(w) - t.dot(w) * slope)
+                let off = |q: Point3<Interval>| {
+                    let w = p - q;
+                    m.dot(w) - t.dot(w) * slope
+                };
+                let Some(j) = run else {
+                    return Some(off(root));
+                };
+                let onward = |q: Point3<Interval>| {
+                    enclosure_sign_as(t.dot(p - q) * at(j.onward), SELF_INTERSECTION_GRAPH)
+                };
+                Some(match (onward(j.from), onward(j.onto)) {
+                    (Some(Sign::Negative), Some(Sign::Negative)) => off(root),
+                    (Some(Sign::Positive), Some(Sign::Positive)) => off(j.onto),
+                    _ => hull(off(root), off(j.onto)),
+                })
             }
             Self::Linear { .. } | Self::Carrier(_) => self.value(p),
         }
@@ -18589,6 +18669,20 @@ struct RunEnd {
     end: End,
 }
 
+impl RunEnd {
+    /// The sign `s` advances by past the vertex, onto the next edge: `s`
+    /// grows with the graph's own edge's parameter ([`graph_slope`]), so
+    /// it goes on the way that parameter runs out through this end.
+    fn onward(self) -> f64 {
+        -self.end.away()
+    }
+}
+
+/// **`u` held to the parameters `(a, b)`**: the nearest of them.
+fn held_to(u: f64, (a, b): (f64, f64)) -> f64 {
+    u.max(a).min(b)
+}
+
 impl On {
     /// Whether the separator vanishes on every cell `a` lies on; with
     /// `whole`, on the side's whole chart line too.
@@ -18696,7 +18790,8 @@ impl On {
 /// by its value under every separator: zero where it lies at a vertex
 /// the separator lists, or holds to the band, and `ψ`'s value at the
 /// corner as presented, over `|∇ψ|`, is decided zero within ε
-/// ([`is_zero`]); the graph's value is read off its root at that vertex
+/// ([`is_zero`]); the graph's value is read off its root at that vertex,
+/// and across a run's junction off the next edge's root too
 /// ([`Psi::corner_value`]; the module docs, "A corner at a listed
 /// vertex"). A zero side or curve
 /// is zero where it lies on those cells: membership, no value read, and:
@@ -18880,7 +18975,7 @@ fn sign_on(
         Zero::Point(s, t, v) => {
             // The corner as presented, by `ψ`'s value over `|∇ψ|` decided
             // within ε, at a vertex the separator lists; the graph's read
-            // off its root at that vertex (the module docs, "A corner at a
+            // off its roots at that vertex (the module docs, "A corner at a
             // listed vertex").
             let zero = match on {
                 Some(on) => {
@@ -19295,11 +19390,18 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// `SecondOrder` naming the vertex at once, where a face's facts list the
 /// vertex as tied but hold none of its ties, every arm having failed to
 /// cross onto the question's lane. The second-order arm levers at a tie's
-/// arm, so with none it decides nothing at any depth. Everywhere else a
-/// pair that would split splits, as the arm says: the arm, or the
-/// first-order separators in a smaller cell, may part it. The arm itself
-/// refuses at once where the edge it reads has no analytic carrier on
-/// either face or no run ([`EndRead::Never`]).
+/// arm, so with none it decides nothing at any depth.
+///
+/// **A corner that opens within the band at every lever below it**: a
+/// pair of all-line plane faces both of whose cells hold a vertex they
+/// share, where no cell pair under this one can be certified at that
+/// vertex, refuses `OpensWithinBand` naming it at once
+/// ([`opens_within_band`], whose argument is at its site).
+///
+/// Everywhere else a pair that would split splits, as the arm says: the
+/// arm, or the first-order separators in a smaller cell, may part it.
+/// The arm itself refuses at once where the edge it reads has no
+/// analytic carrier on either face or no run ([`EndRead::Never`]).
 ///
 /// **That refusal fires on no body today**: a fail-closed defence, not a
 /// reading. Tier 3 keeps a tie only where the funnel decided its sagitta
@@ -19329,14 +19431,318 @@ fn departure(
                 .is_some_and(Vec::is_empty)
         })
     };
-    match near.vertices.iter().find(|v| tied(v)) {
-        Some(&v) => Outcome::Refuse(EngineRefusal::Uncertified {
+    if let Some(&v) = near.vertices.iter().find(|v| tied(v)) {
+        return Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
             b: y.face,
             shared: SharedCell::Vertex(v),
             arm: CertificateArm::SecondOrder,
+        });
+    }
+    match two.then(|| opens_within_band(x, y, near, band)).flatten() {
+        Some((vertex, edge)) => Outcome::Refuse(EngineRefusal::OpensWithinBand {
+            a: x.face,
+            b: y.face,
+            vertex,
+            edge,
         }),
         None => got,
+    }
+}
+
+/// **A corner that opens within the band at every lever a pair below it
+/// reads** ([`EngineRefusal::OpensWithinBand`]). At a vertex `V` whose
+/// point is decided inside both cells' closed rectangles, two plane
+/// faces `P` and `Q`, every edge of both a line and each face's outer
+/// loop passing `V` once, share the edge `E` from `V` to its far end
+/// `W`; `f_P` and `f_Q` are the faces' other edges at `V`, unshared, and
+/// the edge named is `f_Q`. Neither corner is one stored line with `E`;
+/// `Q`'s corner is decided convex and obtuse, `P`'s reflex or obtuse;
+/// and `f_Q` is decided off `P`'s plane, so `Q`'s sector near `V` lies
+/// to one side of `P`'s plane and no crossing begins at `V` (the
+/// message's claim, not the verdict's).
+///
+/// What is read is a bound `B` on the sum of the two faces' departure
+/// sines off any separator, levered at both faces' runs across `E`
+/// ([`extent_of`] of a pair near `E` alone), decided within the band.
+/// With unit directions away from their vertex, `D_P` holds `f̂_P` and
+/// `ĝ` for every edge `g` of `P` at `W` other than `E` that is not
+/// decided clear of `P`'s cell's ball widened to four reaches and the
+/// band; `D_Q` likewise. `B` is the greatest of the chord `|f̂_Q − f̂_P|`
+/// and, for every other pair `d_Q ∈ D_Q`, `d_P ∈ D_P` (one of them read
+/// at `W`), with `Δ = d_Q − d_P` and `Ê` the unit direction of `E`,
+/// `|Δ − (Δ·Ê)Ê| + τ·|Δ·Ê|`, `τ = 4·escalate/|E|`. Where every such `g`
+/// is cleared, `B` is the chord.
+///
+/// **Why no cell pair below this one is certified.**
+/// 1. *A pair holding `V` at every depth.* `V`'s point is in both closed
+///    rectangles, and a split's children cover its cell's closed
+///    rectangle, so the walk under this pair meets at every depth a pair
+///    both of whose cells hold `V`'s point. A feature that meets a
+///    cell's patch is never decided clear of its ball, so in each such
+///    pair `V`, `E` and both corners' other edges are near. If none of
+///    these pairs is certified, the walk under this one ends at the depth
+///    floor, the pair budget or a crossing found elsewhere, never at
+///    `Embedded`.
+/// 2. *Its piece holding `V` is read at `V` or at `W`.* Every separator
+///    of such a pair holds `V` on its zero (the other face's carrier, a
+///    plane through `E` or `V`, `E`'s graphs), so a face's piece holding
+///    `V` leaves it across a zero that holds `V`: `V`'s point, or a side
+///    along `E`. Of [`present_plane`]'s readings of an all-line face with
+///    `V` and `E` near, the two-line and straight corners are read at
+///    their common vertex, which is `V`; a strip's middle holds no
+///    vertex; the sectors read a cell holding nothing but a vertex the
+///    loop passes twice. The three-edge corner holding `V` is read at
+///    `V` (axes `f` and `E`), or at `W` on `E` (axes an edge `g` at `W`
+///    and `E`, capped by `f`, its zero `E`'s side from `W` through `V`);
+///    the corner at `f`'s far end has `E`, which is near, for its cap,
+///    and is not read.
+/// 3. *At `V`.* `Q`'s corner is neither acute nor straight, so its piece
+///    holding `f̂_Q` is the cone `[f_Q, ray]`, zero `V`, or the corner on
+///    `f_Q` and `E`, zero along `E`: its rate is at most `f̂_Q`'s sine
+///    off the separator, `n̂·f̂_Q` for its unit normal `n̂`. The same
+///    holds of `P`. (An acute corner is read as a quadrant on `E` whose
+///    rate is `E`'s in-plane normal's sine, which the chord does not
+///    bound: hence the two opening tests.)
+/// 4. *At `W`.* The face is one piece, its zero `E`'s side from `W`
+///    through `V`, which the separator holds within the band at both
+///    ends, so `|n̂·Ê| ≤ 2·escalate/|E|` (`τ` doubles it for the
+///    reading's own error), and its rate is `n̂·ĝ`.
+/// 5. *The sum.* A separator parts the pair only where it signs that
+///    piece pair on opposite sides, so the sum is `n̂·(d_Q − d_P)` for
+///    the two directions read: at most `|f̂_Q − f̂_P|` with both read at
+///    `V`, and, with either read at `W`,
+///    `n̂·(Δ − (Δ·Ê)Ê) + (n̂·Ê)(Δ·Ê) ≤ |Δ − (Δ·Ê)Ê| + τ·|Δ·Ê|`. The
+///    separator's worth in metres is no more than one, and each such pair
+///    is near `E`, so levered at no more than both faces' runs across
+///    it ([`extent_of`]): [`parts`] is not positive for that piece pair.
+/// 6. *A cleared edge at `W` reads nowhere below.* The reading at `W`
+///    through `g` holds `g` among the cell's local edges. A sub-cell's
+///    patch lies in this cell's, so its ball lies within three of this
+///    cell's reaches of this cell's centre; a line's distance floor is
+///    the segment's own distance (its cover is exact), read to a rounding
+///    the band exceeds. So an edge `g` decided clear of this cell's ball
+///    widened to four reaches and the band is decided clear of every
+///    sub-cell's ball, never local below, and no pair below reads the
+///    face at `W` through it.
+///
+/// So the pair would split to the floor or the budget, and refusing at
+/// once loses no certificate. It can still end the walk before a
+/// crossing elsewhere in the same pair is reached: refused, never told
+/// `Crosses`, as every typed refusal at depth 0
+/// (`work/embedcorner/a-depth-0-typed-refusal-ends-the-walk-before-a-crossing-elsewhere-is-reached.md`).
+///
+/// **The cleared edges at `W` are what keeps this off a coarse
+/// certificate.** A cell pair holding both of `E`'s ends can be
+/// certified by a reading at `W` whatever `V`'s corners do: a thin wedge
+/// on a hinge whose one end turns both faces 175° and whose other is a
+/// right angle is certified through its right angle
+/// (`a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded`);
+/// there `B`'s terms at `W` read the faces' far edges ten bands apart,
+/// and refuse nothing. The same terms keep it off a hinge ending at an
+/// acute corner (`a_thin_wedge_whose_hinge_ends_at_an_acute_corner_is_embedded`),
+/// so the opening tests are reached only at cell pairs clear of `W`'s
+/// edges. On the control tongue `A`, `F` at `Ga` is refused only once
+/// its cells there clear the faces' edges at `Fa`: at `Interval` a few
+/// splits down; at `f64` at the default ε the walk keeps `F`'s whole
+/// length in one cell and spends its pair budget first.
+///
+/// **What it does not say**: that no reading parts the faces. Read past
+/// the chord, at second order, a pair it names may be apart: the
+/// control tongue's are, and the tongue is owed `Embedded`
+/// (`work/embedcorner/the-departure-levers-a-corners-edge-sine-at-the-run-across-its-shared-edge.md`).
+fn opens_within_band(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+) -> Option<(VertexKey, EdgeKey)> {
+    let lines = |p: &Piece<'_>| p.boundary.edges.iter().all(line_edge);
+    if !(lines(x) && lines(y)) {
+        return None;
+    }
+    near.vertices.iter().find_map(|&v| {
+        if !(holds_in_chart(x, v)? && holds_in_chart(y, v)?) {
+            return None;
+        }
+        [(x, y), (y, x)]
+            .into_iter()
+            .find_map(|(p, q)| opens_at_vertex(p, q, v, band))
+            .map(|edge| (v, edge))
+    })
+}
+
+/// [`opens_within_band`] at `v`, `p`'s face the plane `f_Q` leaves.
+fn opens_at_vertex(p: &Piece<'_>, q: &Piece<'_>, v: VertexKey, band: Band) -> Option<EdgeKey> {
+    let (cp, cq) = (PlaneCorner::of(p, v)?, PlaneCorner::of(q, v)?);
+    let (on_e, f_p) = cp.legs_beside(&cq)?;
+    let (on_e_q, f_q) = cq.legs_beside(&cp)?;
+    if one_stored_line(cp.rims[on_e], cp.rims[f_p])
+        || one_stored_line(cq.rims[on_e_q], cq.rims[f_q])
+    {
+        return None;
+    }
+    let (q_turn, q_dot) = cq.turn();
+    let (p_turn, p_dot) = cp.turn();
+    let q_open = q_turn == Some(Sign::Positive) && q_dot == Some(Sign::Negative);
+    let p_open = p_turn == Some(Sign::Negative)
+        || (p_turn == Some(Sign::Positive) && p_dot == Some(Sign::Negative));
+    if !(q_open && p_open) {
+        return None;
+    }
+    let (dir_p, dir_q) = (cp.edges[f_p].1, cq.edges[f_q].1);
+    // Only the message's "no crossing begins there" reads this side.
+    enclosure_sign_as(cp.n.dot(dir_q), SELF_INTERSECTION_DEPARTURE_SIDE)?;
+    let e = cp.rims[on_e];
+    let slot = |f: &Piece<'_>| f.boundary.edges.iter().position(|r| r.key == e.key);
+    let lever = extent_of(
+        p,
+        q,
+        &Near {
+            edges: vec![(slot(p)?, slot(q)?)],
+            vertices: Vec::new(),
+        },
+    )?;
+    let w = if e.ends[0] == v { e.ends[1] } else { e.ends[0] };
+    let span = *p.boundary.vertices.get(&w)? - *p.boundary.vertices.get(&v)?;
+    let length = span.dot(span).sqrt();
+    let along = unit_iv(span)?;
+    // Each face's directions: its other edge at `V`, then each edge at
+    // `W` but `E` that a cell below may still read it at.
+    let reach = band.escalate();
+    let directions = |f: &Piece<'_>, at_v: Vec3<Interval>| -> Option<Vec<Vec3<Interval>>> {
+        let widened = f.ball.widened(4.0, reach);
+        let at_w = *f.boundary.vertices.get(&w)?;
+        let mut out = vec![at_v];
+        for r in f
+            .boundary
+            .edges
+            .iter()
+            .filter(|r| r.key != e.key && r.ends.contains(&w))
+        {
+            let (carrier, span) = r.arc.as_ref()?;
+            if widened.clear_of_arc_as(carrier, *span, band) {
+                continue;
+            }
+            let far = if r.ends[0] == w { r.ends[1] } else { r.ends[0] };
+            out.push(unit_iv(*f.boundary.vertices.get(&far)? - at_w)?);
+        }
+        Some(out)
+    };
+    let (dirs_p, dirs_q) = (directions(p, dir_p)?, directions(q, dir_q)?);
+    let tau = at(4.0 * reach) / length;
+    let mut bound = (dir_q - dir_p).norm();
+    for (i, &d_q) in dirs_q.iter().enumerate() {
+        for (j, &d_p) in dirs_p.iter().enumerate() {
+            if i == 0 && j == 0 {
+                continue;
+            }
+            let d = d_q - d_p;
+            let s = d.dot(along);
+            bound = bound.max((d - along * s).norm() + tau * s.abs());
+        }
+    }
+    let within = match decide(
+        SELF_INTERSECTION_DEPARTURE,
+        Margin::levered(bound, lever),
+        band,
+    ) {
+        Ok(sign) => sign == Sign::Zero,
+        Err(read) => crate::validate::in_band(&read),
+    };
+    within.then_some(cq.edges[f_q].0)
+}
+
+/// **Whether a plane face's cell holds `v` in its closed rectangle**:
+/// `v`'s chart point decided inside it on both axes. `None` where the
+/// face is no plane or has no `v`.
+fn holds_in_chart(p: &Piece<'_>, v: VertexKey) -> Option<bool> {
+    let Surface::Plane { frame } = p.surface else {
+        return None;
+    };
+    let d = *p.boundary.vertices.get(&v)? - frame.origin();
+    let inside = |c: Interval, (lo, hi): (f64, f64)| lo <= c.lo() && c.hi() <= hi;
+    Some(inside(d.dot(frame.u_ref()), p.u) && inside(d.dot(frame.v_ref()), p.v))
+}
+
+/// A vector made unit, `None` where its length is not decided positive.
+fn unit_iv(w: Vec3<Interval>) -> Option<Vec3<Interval>> {
+    let l = w.dot(w).sqrt();
+    (l.lo() > 0.0).then(|| w * (at(1.0) / l))
+}
+
+/// **A plane face's corner at a vertex its outer loop passes once**: the
+/// face's unit outward normal, and its two line edges' keys and unit
+/// directions away from the vertex, the edge the loop arrives on first.
+struct PlaneCorner<'r> {
+    n: Vec3<Interval>,
+    edges: [(EdgeKey, Vec3<Interval>); 2],
+    rims: [&'r Rim; 2],
+}
+
+impl<'r> PlaneCorner<'r> {
+    /// `None` where the face is no plane, the loop has no walk or passes
+    /// `v` other than once, an edge at `v` is no line, or a direction or
+    /// the normal has no length.
+    fn of(p: &Piece<'r>, v: VertexKey) -> Option<Self> {
+        if !matches!(p.surface, Surface::Plane { .. }) {
+            return None;
+        }
+        let b = p.boundary;
+        let order = b.outer.as_ref()?;
+        let head = |(i, plus): (usize, bool)| {
+            let r = b.edges.get(i)?;
+            Some(if plus { r.ends[1] } else { r.ends[0] })
+        };
+        let mut visits = (0..order.len()).filter(|&k| head(order[k]) == Some(v));
+        let k = visits.next()?;
+        if visits.next().is_some() {
+            return None;
+        }
+        let unit = unit_iv;
+        let at_v = *b.vertices.get(&v)?;
+        let leg = |i: usize| -> Option<(EdgeKey, Vec3<Interval>, &'r Rim)> {
+            let r = b.edges.get(i)?;
+            if !line_edge(r) {
+                return None;
+            }
+            let far = if r.ends[0] == v { r.ends[1] } else { r.ends[0] };
+            Some((r.key, unit(*b.vertices.get(&far)? - at_v)?, r))
+        };
+        let (arrive, leave) = (leg(order[k].0)?, leg(order[(k + 1) % order.len()].0)?);
+        let jet = p
+            .surface
+            .point_jet(geom::mid_param(p.u.0, p.u.1), geom::mid_param(p.v.0, p.v.1));
+        let outward = crate::face_normal::chart_outward_normal(jet.du.cross(jet.dv), b.sense);
+        Some(Self {
+            n: unit(outward.vec())?,
+            edges: [(arrive.0, arrive.1), (leave.0, leave.1)],
+            rims: [arrive.2, leave.2],
+        })
+    }
+
+    /// **Which of this corner's legs is on the edge `other` holds too**,
+    /// and which is its own: `(shared, own)`, indices into `edges`.
+    /// `None` unless exactly one is shared.
+    fn legs_beside(&self, other: &PlaneCorner<'_>) -> Option<(usize, usize)> {
+        let in_other = |k: usize| other.edges.iter().any(|e| e.0 == self.edges[k].0);
+        match (in_other(0), in_other(1)) {
+            (true, false) => Some((0, 1)),
+            (false, true) => Some((1, 0)),
+            _ => None,
+        }
+    }
+
+    /// The corner's turn about the outward normal, positive where it is
+    /// convex (the face lies left of its loop), and the sign of its two
+    /// directions' dot product, negative where it is obtuse: each read by
+    /// its enclosure's sign.
+    fn turn(&self) -> (Option<Sign>, Option<Sign>) {
+        let [(_, arrive), (_, leave)] = self.edges;
+        (
+            enclosure_sign_as(self.n.dot(leave.cross(arrive)), SELF_INTERSECTION_CORNER),
+            enclosure_sign_as(arrive.dot(leave), SELF_INTERSECTION_CORNER),
+        )
     }
 }
 
@@ -19713,7 +20119,7 @@ fn first_order(
     if classes.iter().all(|(_, class)| class.is_none())
         && let Some(shared) = qxs.iter().find_map(|qx| {
             qys.iter()
-                .find_map(|qy| cusp(x, near, qx, qy, y.boundary.sense, band))
+                .find_map(|qy| cusp(x, near, qx, qy, y.boundary.sense.same_sense(), band))
         })
     {
         return Outcome::Cusp { shared };
@@ -20515,9 +20921,13 @@ fn leaving_dir(r: &Rim, v: VertexKey) -> Option<Vec3<f64>> {
 /// **One plane's side over a face presented against its one arc**: the
 /// plane `(q, n)` of a conic shared edge `e`, the face presented with
 /// that arc alone as its zero, a curve through the node ([`present`]
-/// against `e` alone). `None` where the zero is not a curve on `e`
-/// alone, with no run on along the next edge, or the derivative across it
-/// does not decide a sign ([`departing`]).
+/// against `e` alone). [`Unsided::Shape`] where the zero is not a curve
+/// on `e` alone, with no run on along the next edge;
+/// [`Unsided::Undecided`] where the derivative across it does not decide
+/// a sign ([`departing`]). The derivative is enclosed over the whole
+/// presented rectangle, so the second is a fact of the cell, which a
+/// smaller cell holding the node may decide; the first is a fact of the
+/// presentation.
 ///
 /// **Why the face's part is on this side, off `e`.** The plane holds
 /// `e`'s whole conic ([`On`] `whole`), so it vanishes on the zero curve
@@ -20538,9 +20948,9 @@ fn plane_side(
     q: &Presented<'_>,
     e: &Rim,
     plane: (Point3<Interval>, Vec3<Interval>),
-) -> Option<Sign> {
+) -> Result<Sign, Unsided> {
     let Zero::Curve(s, c) = &q.zero else {
-        return None;
+        return Err(Unsided::Shape);
     };
     let on = On {
         edges: vec![e.key],
@@ -20550,13 +20960,47 @@ fn plane_side(
         banded: Banded::default(),
     };
     if c.run.is_some() || c.along.edges != [e.key] || !on.holds(&c.along, true) {
-        return None;
+        return Err(Unsided::Shape);
     }
     let psi = Psi::Linear {
         n: plane.1,
         q: plane.0,
     };
-    Some(departing(psi.rate(q.whole(), q.leaving(*s)))?.side())
+    departing(psi.rate(q.whole(), q.leaving(*s)))
+        .map(|d| d.side())
+        .ok_or(Unsided::Undecided)
+}
+
+/// **Why one arc of a pencil's order is read by no side**: a fact of
+/// the cell, which a smaller cell holding the node may change
+/// (`Narrows`: a one-arc presentation [`Unpresented::Local`], a plane's
+/// side [`Unsided::Undecided`]), or a fact of the arc or the face there,
+/// which none does (`Fixed`: any other unpresented arc, a presentation
+/// that is not one curve, [`Unsided::Shape`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ArcUnread {
+    Narrows,
+    Fixed,
+}
+
+/// **Whether a smaller cell holding the node may read an order the
+/// cell leaves unread** ([`pencil`]): one of its arcs is unread for a
+/// reason of the cell, none for a reason no smaller cell changes (that
+/// arc would leave the order unread at every depth), and the cell
+/// reaches past the ball (inside it no reading parts the pair). `None`
+/// is an arc read.
+fn narrows(arcs: [Option<ArcUnread>; 2], wide: bool) -> bool {
+    wide && arcs.contains(&Some(ArcUnread::Narrows)) && !arcs.contains(&Some(ArcUnread::Fixed))
+}
+
+/// Why [`plane_side`] read no side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unsided {
+    /// The presentation's zero is not a curve on the arc alone.
+    Shape,
+    /// The derivative across the curve, enclosed over the cell, decides
+    /// no sign.
+    Undecided,
 }
 
 /// **The pencil at a lens's node `v`** ([`lens`]): two faces sharing two
@@ -20607,12 +21051,24 @@ fn plane_side(
 /// Cylinders only: a cone's carrier is a quadric on one nappe, and no
 /// witness asks it
 /// (`work/embedchart/a-lens-of-a-cone-or-a-sphere-is-read-by-no-pencil.md`).
-/// Unparted, it answers `Smaller` where either cell reaches boundary of
-/// its face other than `v` and the edges at it, or a one-arc
-/// presentation is [`Unpresented::Local`], and the cell reaches past the
-/// ball the reading concedes, `√(2·band/κ)`: a smaller cell may be read.
+/// Unparted, it answers `Smaller` where a smaller cell may read it and
+/// the cell reaches past the ball the reading concedes, `√(2·band/κ)`:
+/// either cell reaches boundary of its face other than `v` and the edges
+/// at it, or an order's arcs are unread only for reasons of the cell
+/// ([`narrows`]: a one-arc presentation [`Unpresented::Local`], a
+/// plane's side undecided over the whole rectangle,
+/// [`Unsided::Undecided`]). Where the reading stops
+/// before `κ` is read, so before there is a ball (no two shared arcs at
+/// `v` on each face, no arc's plane or leaving direction, no node
+/// point), a crowded cell answers `Smaller` whatever its reach, since a
+/// smaller cell may shed the other boundary.
 /// Otherwise `Unread`: the contact is read by this reading and refuses at
-/// once, never cut down to the walk's floor (`[topology.tiers]`). Inside
+/// once, never cut down to the walk's floor (`[topology.tiers]`). That
+/// rests on the cell's reach: once `κ` is read, every `Smaller` asks
+/// that a cell reach past the ball, so the walk stops splitting for the
+/// pencil once its cells lie inside it; before `κ` is read only a
+/// crowded cell splits, and a small enough cell sheds the other
+/// boundary. Inside
 /// the ball no cell is split for it: a cell clear of `v` there stands
 /// within the band of the other face, which no walk parts.
 fn pencil<'p>(
@@ -20647,6 +21103,8 @@ fn pencil<'p>(
     } else {
         Pencil::Unread
     };
+    // A plane's side left undecided by a cell reaching past the ball.
+    let mut narrower = false;
     let (Some(ex), Some(ey)) = (at_v(x, false), at_v(y, true)) else {
         return unread;
     };
@@ -20725,20 +21183,27 @@ fn pencil<'p>(
                 .collect();
             present(other, &[i], &ends, band, poses)
         });
+        // An order left unread may be read in a smaller cell
+        // ([`narrows`]). Every way an order is unread answers alike: it
+        // is noted and the next order is read, and the answer waits for
+        // the loop's end.
         let [Ok(Presentation::Of(qe)), Ok(Presentation::Of(qf))] = &presented else {
-            // A one-arc presentation a smaller cell may read.
-            if wide
-                && presented
-                    .iter()
-                    .any(|p| matches!(p, Err(Unpresented::Local(_))))
-            {
-                return Pencil::Smaller;
-            }
+            let arc = |p: &Result<Presentation<'_>, Unpresented>| match p {
+                Ok(Presentation::Of(_)) => None,
+                Err(Unpresented::Local(_)) => Some(ArcUnread::Narrows),
+                _ => Some(ArcUnread::Fixed),
+            };
+            narrower |= narrows([arc(&presented[0]), arc(&presented[1])], wide);
             continue;
         };
-        let (Some(side_e), Some(side_f)) =
-            (plane_side(qe, oe, plane_e), plane_side(qf, of, plane_f))
-        else {
+        let sides = [plane_side(qe, oe, plane_e), plane_side(qf, of, plane_f)];
+        let [Ok(side_e), Ok(side_f)] = sides else {
+            let arc = |s: &Result<Sign, Unsided>| match s {
+                Ok(_) => None,
+                Err(Unsided::Undecided) => Some(ArcUnread::Narrows),
+                Err(Unsided::Shape) => Some(ArcUnread::Fixed),
+            };
+            narrower |= narrows([arc(&sides[0]), arc(&sides[1])], wide);
             continue;
         };
         // `t` lies in the face's corner: each plane's sign along it is the
@@ -20776,7 +21241,7 @@ fn pencil<'p>(
             Err(Held::Unread) => Pencil::Unread,
         };
     }
-    unread
+    if narrower { Pencil::Smaller } else { unread }
 }
 
 /// **The pencil asked of a cell pair, for its rows**: the side it decided
@@ -20857,7 +21322,40 @@ pub(crate) fn pencil_plane_side(
     } else {
         arc_plane(rim)?
     };
-    plane_side(&q, rim, plane)
+    plane_side(&q, rim, plane).ok()
+}
+
+/// **One arc's own plane read over a face, for the pencil's rows**: at
+/// the node of the lens `x` and `y` hold, `x` presented against its arc
+/// `arc` (`0` or `1`, of its two shared arcs there), the arc's plane's
+/// side as [`plane_side`] reads it, or why it reads none. `None` where
+/// no lens is read or the presentation is not one curve.
+#[cfg(test)]
+pub(crate) fn pencil_plane_read(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    arc: usize,
+    band: Band,
+    faces: &FacePoses,
+) -> Option<Result<Sign, Unsided>> {
+    let v = lens(x, y, near, band)?;
+    let arcs: Vec<usize> = near
+        .side(false)
+        .into_iter()
+        .filter(|&i| x.boundary.edges[i].ends.contains(&v))
+        .collect();
+    let rim = &x.boundary.edges[*arcs.get(arc)?];
+    let ends: Vec<VertexKey> = rim
+        .ends
+        .into_iter()
+        .filter(|w| near.vertices.contains(w))
+        .collect();
+    let poses = Poses::of(faces);
+    let Ok(Presentation::Of(q)) = present(x, &[arcs[arc]], &ends, band, &poses) else {
+        return None;
+    };
+    Some(plane_side(&q, rim, arc_plane(rim)?))
 }
 
 /// **Whether two stuck parts are stuck at a common point both cells
@@ -21596,6 +22094,8 @@ fn edge_piece(
 /// carrier's continuation, and `slope` holds its slopes too
 /// ([`graph_run`]); `ψ`'s gradient is `m − γ′(s)·t` with `γ′` in `slope`
 /// wherever `γ` is differentiable, which is all [`sign_on`] reads of it.
+/// A corner at the vertex is read off the edge's root and the next
+/// edge's ([`Junction`]).
 /// Two such sides are one graph only where both run on along one edge
 /// from one end of `e`; `slope` then holds that edge's slopes over both
 /// images. Two that do not answer nothing.
@@ -21735,7 +22235,7 @@ fn graph_pieces<'a>(
     // listed (the nearer of a closed edge's two), so that a corner at
     // `V` is read across no more than its own offset from it; the
     // piece's middle elsewhere. Any parameter in the piece is a root.
-    let held = |u: f64| u.max(piece.0).min(piece.1);
+    let held = |u: f64| held_to(u, piece);
     let root = vertices
         .first()
         .and_then(|&v| {
@@ -21750,6 +22250,22 @@ fn graph_pieces<'a>(
         })
         .map_or(middle, |(u, _)| at(u));
     let root = carrier.eval(root);
+    // Each running face's reach of the next edge: the graph runs on over
+    // both where both run on along it.
+    let runs = match end {
+        None => Vec::new(),
+        Some(end) => [(px, x.boundary), (py, y.boundary)]
+            .into_iter()
+            .filter(|(p, _)| running(p).is_some())
+            .map(|(p, b)| graph_run(piece, b, end, p.whole()))
+            .collect::<Option<Vec<_>>>()?,
+    };
+    // Any running face's root on the next edge is one: each lies on that
+    // edge's graph over the face's reach, whose slopes `slope` hulls with
+    // every other's, so the first is read.
+    let run = end
+        .zip(runs.first())
+        .map(|(end, r)| junction(carrier, piece, end, r));
     let d = arc_deriv(carrier, piece);
     // The graph over `t`: `t` is a choice, not a premise. Whichever it
     // is, the edge's advance along it over the piece is decided here, the
@@ -21759,23 +22275,16 @@ fn graph_pieces<'a>(
         let m = bisector(hx, hy, t)?;
         let (t, m) = (lift(t), lift(m));
         let slope = graph_slope(t.dot(d), m.dot(d))?;
-        let run_of = |p: &Presented<'_>, b: &'a Boundary| {
-            running(p)
-                .zip(end)
-                .map(|(_, end)| graph_run(piece, b, end, p.whole(), (t, m)))
-        };
-        // Each running face's reach of the next edge: the graph runs on
-        // over both where both run on along it.
-        let slope = [run_of(px, x.boundary), run_of(py, y.boundary)]
-            .into_iter()
-            .flatten()
-            .try_fold(slope, |slope, s| Some(hull(slope, s?)))?;
+        let slope = runs
+            .iter()
+            .try_fold(slope, |slope, r| Some(hull(slope, r.slope((t, m))?)))?;
         Some(Psi::Graph {
             m,
             t,
             slope,
             piece,
             root,
+            run,
         })
     };
     // At a run, first `t` square to both faces' leaving directions, so
@@ -21854,28 +22363,28 @@ fn square_to_both(px: &Presented<'_>, py: &Presented<'_>, along: Vec3<f64>) -> O
 /// a direction and certifies nothing, so no tolerance is read from it.
 const SQUARE_TO_BOTH_MIN: f64 = 1e-6;
 
-/// **The graph run on along a corner's other edge** ([`graphs_of`]): the
-/// slopes of `γ` over that edge. `piece` is what the graph holds of its
-/// own edge's carrier, and `end` where it leaves that edge for the
-/// other edge of `b`, a presentation's curved side running on
+/// **The graph run on along a corner's other edge** ([`graphs_of`]):
+/// what of that edge the graph is read over. `piece` is what the graph
+/// holds of its own edge's carrier, and `end` where it leaves that edge
+/// for the other edge of `b`, a presentation's curved side running on
 /// along it over the image `image` of its rectangle.
 ///
-/// - The other edge, over every parameter of it `image` may hold
-///   ([`edge_piece`]), advances along `t` away from the vertex the way
-///   `e` comes to it ([`graph_slope`]): it is a graph over `s` too,
-///   running on from the vertex.
+/// - The other edge is read over every parameter of it `image` may hold
+///   ([`edge_piece`]); its slopes there are [`RunReach::slope`]'s.
 /// - `piece` stops at the vertex's parameter: past it `γ` is the other
 ///   edge's graph, not the carrier's. A side or curve that ends at that
 ///   vertex by key is read to it ([`Along::ending`]) and does not widen
 ///   the piece; a piece any other zero has widened past the vertex
 ///   answers nothing, by however little.
+/// - Its root is the other edge's carrier at its own parameter at the
+///   vertex, held to those parameters: a point of `γ` over them, whose
+///   slopes there `slope` holds ([`Junction`]).
 fn graph_run(
     piece: (f64, f64),
     b: &Boundary,
     end: RunEnd,
     image: Point3<Interval>,
-    (t, m): (Vec3<Interval>, Vec3<Interval>),
-) -> Option<Interval> {
+) -> Option<RunReach> {
     let o = b.edges.iter().find(|r| r.key == end.edge)?;
     let (other, other_span) = o.arc.as_ref()?;
     // Asked as "at or before the vertex", so a parameter that is no
@@ -21895,19 +22404,53 @@ fn graph_run(
         return None;
     }
     let reached = edge_piece(other, *other_span, false, &[image])?;
-    let d = arc_deriv(other, reached);
-    let away = End::of(o, end.vertex)?.away();
-    // `s` grows toward the vertex where it is the graph's edge's end, and
-    // the other edge must carry it on: `γ` is one function of `s`. The
-    // chart reading has the run a graph over a chart axis, not over `t`,
-    // so this is the separator's own premise, as its edge's advance is.
+    let at_vertex = End::of(o, end.vertex)?;
+    let u = at_vertex.pick((other_span.0.lo(), other_span.1.hi()));
     // The direction is `away · onward`: which way the other edge's
     // parameter runs from the vertex, and which way `s` must go on past
     // it (`reached` is increasing, [`edge_piece`]).
-    let onward = -end.end.away();
-    let advance = t.dot(d);
-    let turn = at(away * onward);
-    graph_slope(advance * turn, m.dot(d) * turn)
+    Some(RunReach {
+        d: arc_deriv(other, reached),
+        turn: at(at_vertex.away() * end.onward()),
+        onto: other.eval(at(held_to(u, reached))),
+    })
+}
+
+/// **A run's [`Junction`]**: `from` the graph's own carrier at the run's
+/// vertex parameter held to `piece`, which may stop short of it
+/// ([`graph_run`]); `onto` the next edge's root `r` reads. Where the
+/// graph lists the run's vertex at an open edge's end, `from` is the
+/// graph's root there ([`graph_pieces`]), by the same hold of the same
+/// parameter.
+fn junction(carrier: &Curve3<Interval>, piece: (f64, f64), end: RunEnd, r: &RunReach) -> Junction {
+    Junction {
+        from: carrier.eval(at(held_to(end.at, piece))),
+        onto: r.onto,
+        onward: end.onward(),
+    }
+}
+
+/// **A run's other edge, as [`graph_run`] reads it**: its derivative
+/// over the parameters reached, the turn that orients it along `s`
+/// onward, and its root at the vertex, held to those parameters
+/// ([`Junction::onto`]).
+struct RunReach {
+    d: Vec3<Interval>,
+    turn: Interval,
+    onto: Point3<Interval>,
+}
+
+impl RunReach {
+    /// **`γ`'s slopes over the other edge**, where it advances along `t`
+    /// away from the vertex the way `e` comes to it ([`graph_slope`]): a
+    /// graph over `s` too, running on from the vertex. `s` grows toward
+    /// the vertex where it is the graph's edge's end, and the other edge
+    /// must carry it on: `γ` is one function of `s`. The chart reading
+    /// has the run a graph over a chart axis, not over `t`, so this is
+    /// the separator's own premise, as its edge's advance is.
+    fn slope(&self, (t, m): (Vec3<Interval>, Vec3<Interval>)) -> Option<Interval> {
+        graph_slope(t.dot(self.d) * self.turn, m.dot(self.d) * self.turn)
+    }
 }
 
 /// **A graph's edge's slope over the parameters it is read over, where
@@ -21964,7 +22507,7 @@ fn cusp(
         return None;
     };
     let nx = px.shared_normal(x.boundary.sense)?;
-    let ny = py.shared_normal(y_sense)?;
+    let ny = py.shared_normal(geom_brep::FaceSense::of_same_sense(y_sense))?;
     let gap = lift(nx + ny).norm() * x.ball.reach();
     if !matches!(
         decide(SELF_INTERSECTION_CUSP, Margin::of(gap), band),
@@ -22398,6 +22941,7 @@ mod presentation_rows {
             slope: Interval::from_bounds(0.25, 0.5),
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         let p = origin();
         let along_t = graph.rate(p, Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)));
@@ -22796,7 +23340,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: BTreeMap::new(),
             extent: Some([(BETA, top), (0.0, 1.0)]),
@@ -22968,7 +23512,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::U, 0.0, (0.0, 0.0), (0.0, 1.0)),
                 rim(2, [2, 3], Axis::V, 1.0, (TURN, 1.0), (half, 1.0)),
@@ -23037,7 +23581,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None, v],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 1], Axis::V, 0.0, (0.0, 0.0), (TURN, 0.0)),
                 rim(2, [2, 2], Axis::V, 1.1, (TURN, 1.1), (0.0, 1.1)),
@@ -23079,7 +23623,7 @@ mod presentation_rows {
             loops: [None, Some(v)],
             closes,
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim(1, [1, 1], Axis::V, rim_v, (0.0, rim_v), (TURN, rim_v))],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, TURN), v]),
@@ -23231,7 +23775,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: BTreeMap::new(),
             extent: Some(extent),
@@ -23645,7 +24189,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None, Some((rim_v, rim_v))],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![rim(1, [1, 1], Axis::V, rim_v, (TURN, rim_v), (0.0, rim_v))],
                 vertices: BTreeMap::new(),
                 extent: Some([(0.0, TURN), (rim_v, rim_v)]),
@@ -23669,7 +24213,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (2.0, 0.0)),
                 rim(2, [2, 3], Axis::U, 2.0, (2.0, 0.0), (2.0, 0.5)),
@@ -23727,7 +24271,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::U, 1.5, (1.5, 1.0), (1.5, 0.0)),
                 rim(2, [2, 3], Axis::V, 0.0, (1.0, 0.0), (2.0, 0.0)),
@@ -23764,7 +24308,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::U, h, (h, 0.5), (h, 3.0)),
                 rim(2, [2, 3], Axis::V, 3.0, (h, 3.0), (q, 3.0)),
@@ -23802,7 +24346,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::V, -1.0, (1.0, -1.0), (2.0, -1.0)),
                 rim(2, [2, 3], Axis::U, 2.0, (2.0, -1.0), (2.0, -0.5)),
@@ -23889,7 +24433,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::V, 0.0, (1.0, 0.0), (3.0, 0.0)),
                 rim(2, [2, 3], Axis::U, 3.0, (3.0, 0.0), (3.0, 1.0)),
@@ -24008,7 +24552,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim(1, [3, 3], Axis::V, 1.0, (TURN, 1.0), (0.0, 1.0))],
             vertices: vertices.clone(),
             extent: Some([(0.0, TURN), (0.0, 1.0)]),
@@ -24032,7 +24576,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 3], Axis::U, 2.0, (2.0, 0.0), (2.0, 1.0)),
                 rim(2, [3, 4], Axis::V, 1.0, (2.0, 1.0), (1.0, 1.0)),
@@ -24072,7 +24616,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim(1, [3, 3], Axis::V, 1.0, (TURN, 1.0), (0.0, 1.0))],
             vertices: BTreeMap::from([
                 (vertex(3), Point3::new(iv0(1.0), iv0(0.0), iv0(1.0))),
@@ -24128,7 +24672,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: Vec::new(),
                 vertices: BTreeMap::from([(vertex(3), Point3::new(iv0(1.0), iv0(0.0), iv0(z)))]),
                 extent: Some([(1.0, 2.0), (0.0, 0.0)]),
@@ -24158,7 +24702,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 1], Axis::V, 0.5, (0.0, 0.5), (TURN, 0.5)),
                 rim(2, [2, 2], Axis::V, 1.0, (TURN, 1.0), (0.0, 1.0)),
@@ -24201,7 +24745,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: Vec::new(),
             vertices: BTreeMap::new(),
             extent: Some([(0.0, TURN), (0.0, 0.0)]),
@@ -24228,7 +24772,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::U, 1.0, (1.0, 0.2), (1.0, 0.8)),
                 rim(2, [3, 4], Axis::U, 1.5, (1.5, 0.8), (1.5, 0.2)),
@@ -24283,7 +24827,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::U, 1.0, (1.0, 1.0), (1.0, 0.5)),
                 rim(2, [3, 4], Axis::U, w, (w, 0.5), (w, 1.0)),
@@ -24316,7 +24860,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: Vec::new(),
             vertices: BTreeMap::new(),
             extent: Some([(-6.18, -0.05), (0.0, 1.0)]),
@@ -24352,12 +24896,20 @@ mod presentation_rows {
             curve: None,
         };
         assert_eq!(
-            face_side(&up, iso(Axis::U, 1.0), PolygonOrientation::of_face(true)),
+            face_side(
+                &up,
+                iso(Axis::U, 1.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)
+            ),
             Some(-1.0),
             "v rising at u = 1: face below u"
         );
         assert_eq!(
-            face_side(&up, iso(Axis::U, 1.0), PolygonOrientation::of_face(false)),
+            face_side(
+                &up,
+                iso(Axis::U, 1.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::AGAINST)
+            ),
             Some(1.0),
             "clockwise"
         );
@@ -24368,7 +24920,11 @@ mod presentation_rows {
             curve: None,
         };
         assert_eq!(
-            face_side(&east, iso(Axis::V, 0.0), PolygonOrientation::of_face(true)),
+            face_side(
+                &east,
+                iso(Axis::V, 0.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)
+            ),
             Some(1.0),
             "u rising at v = 0: face above v"
         );
@@ -24377,7 +24933,11 @@ mod presentation_rows {
             ..east
         };
         assert_eq!(
-            face_side(&back, iso(Axis::V, 0.0), PolygonOrientation::of_face(true)),
+            face_side(
+                &back,
+                iso(Axis::V, 0.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)
+            ),
             Some(-1.0),
             "run backward"
         );
@@ -24388,7 +24948,11 @@ mod presentation_rows {
             curve: None,
         };
         assert_eq!(
-            face_side(&flat, iso(Axis::V, 0.0), PolygonOrientation::of_face(true)),
+            face_side(
+                &flat,
+                iso(Axis::V, 0.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)
+            ),
             None,
             "no direction, no side"
         );
@@ -24415,7 +24979,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: BTreeMap::new(),
             extent: Some([(1.0, 2.0), (0.0, 1.0)]),
@@ -24696,7 +25260,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (2.0, 0.0)),
                 rim(2, [2, 3], Axis::U, 2.0, (2.0, 0.0), (2.0, 0.5)),
@@ -24835,7 +25399,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(10, [10, 11], Axis::U, 1.0, (1.0, 0.0), (1.0, 0.5)),
                 rim(11, [11, 12], Axis::U, 1.0, (1.0, 0.6), (1.0, 1.0)),
@@ -24918,7 +25482,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, keys[0]], Axis::V, 0.5, (0.2, 0.5), (ends[0], 0.5)),
                 rim(2, [keys[1], 2], Axis::V, line, (ends[1], line), (0.8, line)),
@@ -25074,7 +25638,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 9], Axis::U, 0.5, (0.5, -0.5), (0.5, 0.0)),
                 rim(2, [9, 2], Axis::U, 1.0, (1.0, 0.0), (1.0, 0.5)),
@@ -25246,7 +25810,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [7, 5], Axis::U, 0.5, (0.5, 0.8), (0.5, 0.5)),
                 rim(2, [5, 6], Axis::V, 0.5, (0.5, 0.5), (0.52, 0.5)),
@@ -25295,7 +25859,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 3], Axis::V, 0.5, (0.2, 0.5), (0.5, 0.5)),
                 rim(2, [3, 4], Axis::U, 0.5, (0.5, 0.5), (0.5, 0.3)),
@@ -25435,7 +25999,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 5], Axis::V, 0.5, (0.5, 0.5), (1.0, 0.5)),
                 rim(2, [5, 2], Axis::V, 0.5, (0.0, 0.5), (0.3, 0.5)),
@@ -25469,7 +26033,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 5], Axis::V, 0.5, (5.5, 0.5), (TURN, 0.5)),
                 rim(2, [5, 2], Axis::V, 0.5, (4e-15, 0.5), (0.7, 0.5)),
@@ -25666,7 +26230,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 iso_rim(1, [1, 5], Axis::U, (0.0, 0.0), (0.0, 0.35)),
                 iso_rim(2, [2, 5], Axis::U, (0.0, 0.5), (0.0, 0.35)),
@@ -26020,7 +26584,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![Rim {
                 stated: None,
                 key: edge(1),
@@ -26105,7 +26669,7 @@ mod presentation_rows {
         let x = geom_core::UnitVec3::<Interval>::exact_x();
         // Forward: (0, 4) to the vertex at the origin to (4, 0), the
         // first quadrant on its left.
-        let corner = |forward: bool, sense: bool| {
+        let corner = |forward: bool, sense: geom_brep::FaceSense| {
             Boundary {
                 closes: false,
                 unmet: None,
@@ -26146,8 +26710,8 @@ mod presentation_rows {
         let (wedge, opposite) = ((0.5, 1.0), (-1.0, -0.5));
         assert_eq!(
             (
-                read(&corner(true, true), wedge),
-                read(&corner(true, true), opposite)
+                read(&corner(true, geom_brep::FaceSense::ALONG), wedge),
+                read(&corner(true, geom_brep::FaceSense::ALONG), opposite)
             ),
             ("presented", "vacuous"),
             "the convex corner is its quadrant"
@@ -26158,8 +26722,14 @@ mod presentation_rows {
         ] {
             assert_eq!(
                 (
-                    read(&corner(forward, sense), wedge),
-                    read(&corner(forward, sense), opposite)
+                    read(
+                        &corner(forward, geom_brep::FaceSense::of_same_sense(sense)),
+                        wedge
+                    ),
+                    read(
+                        &corner(forward, geom_brep::FaceSense::of_same_sense(sense)),
+                        opposite
+                    )
                 ),
                 ("vacuous", "presented"),
                 "{what}: the reflex corner is the other three quadrants"
@@ -26214,7 +26784,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![rim(k2, d2, false), rim(k1, d1, true)],
                 // The far ends too: the faces' reach from the vertex is
                 // read off their vertices.
@@ -26499,7 +27069,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: (0..4).map(|i| rim(keys[i], dirs[i], i % 2 == 1)).collect(),
                 vertices,
                 extent: None,
@@ -26610,7 +27180,7 @@ mod presentation_rows {
                 b.outer = Some(vec![(2, false), (3, true), (0, false), (1, true)]);
             }),
             ("reversed", |b| {
-                b.sense = false;
+                b.sense = geom_brep::FaceSense::AGAINST;
                 for r in &mut b.edges {
                     r.uses[0].plus = !r.uses[0].plus;
                 }
@@ -27057,7 +27627,7 @@ mod presentation_rows {
                     unmet: None,
                     loops: [None; 2],
                     corners: Vec::new(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                     edges: vec![f.1.edges[1].clone()],
                     vertices: BTreeMap::from([
                         (vertex(1), origin()),
@@ -27422,7 +27992,7 @@ mod presentation_rows {
         phi: f64,
         shared: usize,
         mirrored: bool,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> [(Surface<Interval>, Boundary); 2] {
         let key = [2, 1][shared];
         let d = [heading(theta.to_degrees()), PX][shared];
@@ -27432,7 +28002,7 @@ mod presentation_rows {
         let far = std::array::from_fn(|i| theta.cos() * d[i] + theta.sin() * w[i]);
         let f = acute_sector(PZ, PX, heading(theta.to_degrees()), (1, 2), mirrored);
         let g = acute_sector(n, d, far, (key, 9), mirrored);
-        let turned = |s| if sense { s } else { reversed(s) };
+        let turned = |s| if sense.same_sense() { s } else { reversed(s) };
         [turned(f), turned(g)]
     }
 
@@ -27498,7 +28068,7 @@ mod presentation_rows {
                             core::f64::consts::FRAC_PI_2,
                             shared,
                             mirrored,
-                            sense,
+                            geom_brep::FaceSense::of_same_sense(sense),
                         );
                         for got in acute_departure(&faces, &[(shared, 1)]) {
                             assert_eq!(
@@ -27725,7 +28295,7 @@ mod presentation_rows {
         let (theta, phi) = (1e-4, 0.5_f64);
         let local = both_rims_and_vertex_1();
         for shared in [0, 1] {
-            let [f, g] = acute_fold(theta, phi, shared, false, true);
+            let [f, g] = acute_fold(theta, phi, shared, false, geom_brep::FaceSense::ALONG);
             let about = (-0.5, 0.5);
             let (x, y) = (
                 cell_keyed(1, &f, &local, about, about),
@@ -28605,6 +29175,7 @@ mod presentation_rows {
             slope: Interval::from_bounds(-0.1 * length, 0.1 * length),
             piece: (0.0, 1.0),
             root,
+            run: None,
         };
         let signed = |psi: &Psi, on: &On| sign_on(psi, Some(on), &quadrant, None, band()).is_some();
         for length in [1e-3, 1.0, 1e3] {
@@ -28643,6 +29214,133 @@ mod presentation_rows {
             sign_on(&graph(1e-3, root), None, &quadrant, None, band()).is_none(),
             "a corner under the graph in the carrier arm"
         );
+    }
+
+    /// **Across a run's junction a corner is read zero only where the
+    /// graph on its side of the junction passes it** ([`sign_on`]'s
+    /// [`Zero::Point`], [`Psi::corner_value`], [`Junction`]): the quadrant
+    /// of `a_corner_point_is_read_zero_by_its_value_off_the_graphs_root`,
+    /// its corner at `s = 0`, under that row's graph over `t = z`, `s`
+    /// growing onto the run, with the junction's two roots placed by
+    /// their offset off the corner along `m`'s unit and their height up
+    /// `t`, in ε (`from` is the root too, but on one leg, where the root
+    /// lies back along the edge's graph). Signed where the corner is on
+    /// the edge's side of both roots and on the edge's graph, or on the
+    /// run's side of both and on the next edge's graph; and between the
+    /// two over a gap where both graphs pass it. Not signed on the run's
+    /// side of both on the edge's graph continued, the next edge's graph
+    /// `2ε`, or a micrometre (at least 100ε), off it: red if the corner is
+    /// read off the edge's root alone, which signs it. Not signed between
+    /// the two,
+    /// over a gap or an overlap, where either graph is `2ε` off it: red
+    /// if a side is decided by one root alone. Red on the first two legs
+    /// if the hull is read wherever the side is decided, or if `s`'s way
+    /// onto the run is turned; on the first, if the edge's side is decided
+    /// against the root rather than `from`.
+    #[test]
+    fn across_a_runs_junction_a_corner_is_read_off_the_graph_on_its_side() {
+        let eps = Tol::witness().eps();
+        let surface = Surface::Plane {
+            frame: geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+        };
+        let quadrant = Presented {
+            surface: &surface,
+            map: Map::Affine {
+                o: [iv0(0.0), iv0(0.0)],
+                a: [iv0(1.0), iv0(0.0)],
+                b: [iv0(0.0), iv0(1.0)],
+            },
+            x: (0.0, 0.02),
+            y: (0.0, 0.02),
+            zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
+            corner: true,
+            cache: Cache::default(),
+        };
+        let on = On {
+            edges: vec![edge(10)],
+            vertices: vec![vertex(1)],
+            ..On::default()
+        };
+        // A root `off` along `m`'s unit and `up` along `t`, in ε.
+        let at_off = |(off, up): (f64, f64)| {
+            let c = off * eps / std::f64::consts::SQRT_2;
+            Point3::new(iv0(c), iv0(c), iv0(up * eps))
+        };
+        let graph =
+            |length: f64, (root, from, onto): ((f64, f64), (f64, f64), (f64, f64))| Psi::Graph {
+                m: Vec3::new(iv0(length), iv0(length), iv0(0.0)),
+                t: Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                slope: Interval::from_bounds(-0.1 * length, 0.1 * length),
+                piece: (0.0, 1.0),
+                root: at_off(root),
+                run: Some(Junction {
+                    from: at_off(from),
+                    onto: at_off(onto),
+                    onward: 1.0,
+                }),
+            };
+        // A micrometre, or 100ε where ε is wider.
+        let far = 1e-6_f64.max(100.0 * eps) / eps;
+        let legs = [
+            (
+                "on the edge's side of both, its root back along its graph",
+                ((0.0, -2.0), (0.0, 3.0), (2.0, 5.0)),
+                true,
+            ),
+            (
+                "on the edge's side of both, on its graph",
+                ((0.0, 3.0), (0.0, 3.0), (2.0, 5.0)),
+                true,
+            ),
+            (
+                "on the run's side of both, on the next graph",
+                ((2.0, -5.0), (2.0, -5.0), (0.0, -3.0)),
+                true,
+            ),
+            (
+                "on the run's side of both, on the edge's graph",
+                ((0.0, -5.0), (0.0, -5.0), (2.0, -3.0)),
+                false,
+            ),
+            (
+                "on the run's side, the next graph a micrometre off",
+                ((0.0, -5.0), (0.0, -5.0), (far, -3.0)),
+                false,
+            ),
+            (
+                "between, over a gap, on both graphs",
+                ((0.0, -3.0), (0.0, -3.0), (0.0, 3.0)),
+                true,
+            ),
+            (
+                "between, over a gap, on the edge's graph",
+                ((0.0, -3.0), (0.0, -3.0), (2.0, 3.0)),
+                false,
+            ),
+            (
+                "between, over an overlap, on the edge's graph",
+                ((0.0, 3.0), (0.0, 3.0), (2.0, -3.0)),
+                false,
+            ),
+            (
+                "between, over an overlap, on the next graph",
+                ((2.0, 3.0), (2.0, 3.0), (0.0, -3.0)),
+                false,
+            ),
+        ];
+        for length in [1e-3, 1.0, 1e3] {
+            for &(what, roots, zero) in &legs {
+                assert_eq!(
+                    sign_on(&graph(length, roots), Some(&on), &quadrant, None, band()).is_some(),
+                    zero,
+                    "the corner {what}: root, from, onto {roots:?}, m {length} long"
+                );
+            }
+        }
     }
 
     /// **A corner past straight is never parted from a coplanar partner
@@ -29445,7 +30143,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: sides.iter().map(rim).collect(),
             vertices: BTreeMap::new(),
             extent: None,
@@ -31009,7 +31707,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: rims,
             vertices: BTreeMap::from([(vertex(1), origin())]),
             extent: None,
@@ -31127,7 +31825,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             // The far ends too: the departure is levered at the faces'
             // reach from the shared vertex.
@@ -31612,7 +32310,7 @@ mod presentation_rows {
                     unmet: None,
                     loops: [None; 2],
                     corners: Vec::new(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                     edges: vec![arc(2, [12, 1], t0 - 0.5, t0), arc(3, [1, 13], t0, t0 + 0.5)],
                     vertices: BTreeMap::from([
                         (vertex(1), origin()),
@@ -32006,7 +32704,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![arc(20, [1, 2], (0.0, 0.3)), arc(18, [2, 3], (0.3, 2.0))],
             vertices: BTreeMap::from([(vertex(2), on_cyl(0.3, 1.0))]),
             extent: Some([(0.0, 2.0), if above { (1.0, 2.0) } else { (0.0, 1.0) }]),
@@ -32190,7 +32888,7 @@ mod presentation_rows {
     /// **A disk** of radius `r` on [`floor`], its one rim a closed circle
     /// from `u_ref = start` run forward (`plus`) or backward; `sense`
     /// the face's.
-    fn disk(r: f64, start: Vec3<Interval>, plus: bool, sense: bool) -> Boundary {
+    fn disk(r: f64, start: Vec3<Interval>, plus: bool, sense: geom_brep::FaceSense) -> Boundary {
         Boundary {
             closes: false,
             unmet: None,
@@ -32255,7 +32953,7 @@ mod presentation_rows {
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
         let minus_x = Vec3::new(iv0(-1.0), iv0(0.0), iv0(0.0));
         for (start, what) in [(x, "join at +x"), (minus_x, "join at -x")] {
-            let b = disk(0.7, start, true, true);
+            let b = disk(0.7, start, true, geom_brep::FaceSense::ALONG);
             for (u, v) in [
                 ((-0.7, -0.697), (-0.0014, 0.0)),
                 ((0.697, 0.7), (-0.0014, 0.0014)),
@@ -32308,9 +33006,21 @@ mod presentation_rows {
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
         let cell = ((0.69, 0.71), (0.1, 0.11));
         let side = |plus, sense| zero_on_disk(&disk(0.7, x, plus, sense), cell.0, cell.1);
-        assert_eq!(side(true, true), Some(Side::XHi), "inside the circle");
-        assert_eq!(side(false, true), Some(Side::XLo), "the rim run backward");
-        assert_eq!(side(true, false), Some(Side::XLo), "the sense flipped");
+        assert_eq!(
+            side(true, geom_brep::FaceSense::ALONG),
+            Some(Side::XHi),
+            "inside the circle"
+        );
+        assert_eq!(
+            side(false, geom_brep::FaceSense::ALONG),
+            Some(Side::XLo),
+            "the rim run backward"
+        );
+        assert_eq!(
+            side(true, geom_brep::FaceSense::AGAINST),
+            Some(Side::XLo),
+            "the sense flipped"
+        );
     }
 
     /// **A plane face's part of a cell beside its curved rim stops at the
@@ -32330,7 +33040,12 @@ mod presentation_rows {
     fn a_plane_part_beside_a_curved_rim_stops_at_the_curve() {
         let s = floor();
         let r: f64 = 0.7;
-        let b = disk(r, Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)), true, true);
+        let b = disk(
+            r,
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            true,
+            geom_brep::FaceSense::ALONG,
+        );
         let part = |u: (f64, f64), v: (f64, f64)| {
             let local = Local::of(&b, chart_ball(&s, u, v), band());
             assert_eq!(local.edges, vec![0], "the rim is in reach of {u:?} × {v:?}");
@@ -32564,7 +33279,7 @@ mod presentation_rows {
             edges: vec![(0, 0)],
             vertices: Vec::new(),
         };
-        let disk_b = disk(0.7, x, true, true);
+        let disk_b = disk(0.7, x, true, geom_brep::FaceSense::ALONG);
         let pair = |twin: &Boundary| {
             let [a, b] = [(&disk_b, face(1)), (twin, face(2))].map(|(boundary, face)| Piece {
                 face,
@@ -32578,12 +33293,12 @@ mod presentation_rows {
             });
             certify_pair(&a, &b, &near, band())
         };
-        let lamina = pair(&disk(0.7, x, false, false));
+        let lamina = pair(&disk(0.7, x, false, geom_brep::FaceSense::AGAINST));
         assert!(
             matches!(lamina, Outcome::Cusp { shared: SharedCell::Edge(e) } if e == edge(1)),
             "the folded rim is a cusp: {lamina:?}"
         );
-        let annulus = pair(&disk(0.7, x, false, true));
+        let annulus = pair(&disk(0.7, x, false, geom_brep::FaceSense::ALONG));
         assert!(
             matches!(annulus, Outcome::Certified { .. }),
             "across the rim the pair certifies: {annulus:?}"
@@ -32628,7 +33343,7 @@ mod presentation_rows {
                 BESIDE_CELL,
             ),
         ] {
-            let b = disk(0.35, x, plus, true);
+            let b = disk(0.35, x, plus, geom_brep::FaceSense::ALONG);
             assert_eq!(
                 zero_on_disk(&b, u, v),
                 Some(side),
@@ -32668,7 +33383,7 @@ mod presentation_rows {
         let r = 0.7_f64;
         let mut asked = 0;
         for (plus, sense) in [(true, true), (false, true), (true, false), (false, false)] {
-            let b = disk(r, x, plus, sense);
+            let b = disk(r, x, plus, geom_brep::FaceSense::of_same_sense(sense));
             let inside = plus == sense;
             for k in 0..97 {
                 let th = f64::from(k) * TURN / 97.0 + 0.013;
@@ -32730,7 +33445,10 @@ mod presentation_rows {
             edges: vec![(0, 0)],
             vertices: Vec::new(),
         };
-        let (disc, annulus) = (disk(0.35, x, true, true), disk(0.35, x, false, true));
+        let (disc, annulus) = (
+            disk(0.35, x, true, geom_brep::FaceSense::ALONG),
+            disk(0.35, x, false, geom_brep::FaceSense::ALONG),
+        );
         let piece = |boundary, face, (u, v)| Piece {
             face,
             surface: &s,
@@ -32770,12 +33488,12 @@ mod presentation_rows {
             (from.0 - 0.725_f64).hypot(from.1) > reach,
             "the line is clear of the cell's ball, {reach} about its centre"
         );
-        let alone = on_disk(&disk(0.7, x, true, true), u, v);
+        let alone = on_disk(&disk(0.7, x, true, geom_brep::FaceSense::ALONG), u, v);
         assert!(
             matches!(alone, Read::Of(..)),
             "without the line, the cell is read by the rim: {alone:?}"
         );
-        let mut b = disk(0.7, x, true, true);
+        let mut b = disk(0.7, x, true, geom_brep::FaceSense::ALONG);
         b.edges.push(segment(30, [5, 6], from, to));
         let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
         b.vertices.insert(vertex(5), p(from));
@@ -32872,7 +33590,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![poisoned_segment(1, [1, 2], (0.0, 0.0), 4.0)],
             vertices: BTreeMap::new(),
             extent: None,
@@ -32895,7 +33613,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 segment(2, [2, 1], (0.0, 4.0), (0.0, 0.0)),
                 poisoned_segment(3, [1, 3], (0.0, 0.0), 4.0),
@@ -33091,7 +33809,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: [arc, other].into_iter().chain(extra).collect(),
             vertices,
             extent: None,
@@ -34827,7 +35545,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, ruling],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(1.0, 0.5)),
@@ -34973,7 +35691,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![curve, iso],
                 vertices: BTreeMap::from([
                     (vertex(1), on(0.6, 0.5)),
@@ -35075,7 +35793,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![first.clone(), second.clone()],
                 vertices: BTreeMap::from([
                     (vertex(1), on(0.5, 0.5)),
@@ -35147,7 +35865,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![first.clone(), second.clone()],
             vertices: BTreeMap::from([
                 (vertex(1), on(0.5, 0.5)),
@@ -35307,7 +36025,7 @@ mod presentation_rows {
     #[test]
     fn a_line_tangent_to_the_arc_is_one_run_with_it_where_the_arc_bends_off_its_side() {
         let mut b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
-        b.sense = false;
+        b.sense = geom_brep::FaceSense::AGAINST;
         let cell = ((0.98, 1.02), (-0.02, 0.02));
         let (side, t, along, past, run) =
             run_about(&b, 1, cell.0, cell.1).expect("a run, the line shared");
@@ -35413,7 +36131,7 @@ mod presentation_rows {
             "the part is cut to the line's face side, short of the cell's u = 1.02: {corners:?}"
         );
         let mut away = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
-        away.sense = false;
+        away.sense = geom_brep::FaceSense::AGAINST;
         let piece = piece_on(&s, &away, &local, 1);
         for vertices in [vec![vertex(1)], vec![]] {
             let got = read(present_plane(&piece, &[], &vertices, band()));
@@ -35483,7 +36201,7 @@ mod presentation_rows {
             (false, 1, true),
         ] {
             let mut b = quarter(inside.clone(), Vec::new());
-            b.sense = sense;
+            b.sense = geom_brep::FaceSense::of_same_sense(sense);
             let s = floor();
             let local = both_arcs();
             let piece = Piece {
@@ -35854,7 +36572,7 @@ mod presentation_rows {
     #[test]
     fn a_planes_line_edge_tangent_to_an_arc_bending_off_its_side_is_one_run() {
         let mut tangent = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
-        tangent.sense = false;
+        tangent.sense = geom_brep::FaceSense::AGAINST;
         assert!(
             run_about(&tangent, 1, (0.98, 1.02), (-0.02, 0.02)).is_some(),
             "the tangent join at (1, 0) is one run: {:?}",
@@ -35944,7 +36662,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![upper, lower],
             vertices: BTreeMap::from([(vertex(1), p(1.0)), (vertex(2), p(-1.0))]),
             extent: None,
@@ -36526,6 +37244,7 @@ mod presentation_rows {
             slope: iv0(0.0),
             piece: (-1.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         let on = On {
             edges: vec![edge(10)],
@@ -36893,7 +37612,7 @@ mod presentation_rows {
                 closes: false,
                 unmet: None,
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![
                     line(10, [3, 1], (1.0, -1.0), (0.0, 1.0)),
                     line(11, [1, 4], (1.0, 0.0), far),
@@ -36980,7 +37699,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges,
                 vertices: BTreeMap::from([
                     (vertex(1), on_cyl(1.0, 0.5)),
@@ -37393,7 +38112,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![e, o],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(1.0, 0.5)),
@@ -37697,6 +38416,142 @@ mod presentation_rows {
         );
     }
 
+    /// **A run's junction is read off the two carriers' points at the
+    /// vertex** ([`graph_pieces`], [`Junction`]): the straight angle of
+    /// `a_straight_angle_of_two_conics_…`, its circle shrunk `δ` and its
+    /// half-ellipse moved `δ` along `+x`, or the other way, so the two
+    /// carriers meet vertex 1 `2δ` apart across their common tangent, at
+    /// `δ = 0.45ε`. At `0.55ε`, `1.1ε` apart, the disc is not presented
+    /// at the vertex as a run (the bound the P2 row
+    /// `the-graphs-side-readings-across-a-runs-junction-read-psi-continuous`
+    /// cites). The junction's roots are the circle's point at the vertex and the
+    /// ellipse's, and `s` grows onto the ellipse: red if `s`'s way onto
+    /// the run is turned. The quadrant off the disc, its corner presented
+    /// at vertex 1, is parted with its corner on the circle `4ε` before
+    /// the vertex, on the ellipse `4ε` past it, at the circle's end, and
+    /// on the circle's tangent `4ε` past the vertex: the last two read by
+    /// the hull of both roots, or off the ellipse's, `2δ` from the
+    /// circle's, which is within ε.
+    #[test]
+    fn a_runs_junction_is_read_off_the_two_carriers_points_at_the_vertex() {
+        let eps = Tol::witness().eps();
+        let s = floor();
+        let local = both_arcs();
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let axis = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let off = |x: f64, y: f64| Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(iv0(x), iv0(y), iv0(0.0)),
+                axis(1.0, 0.0, 0.0),
+                axis(0.0, 0.6, 0.8),
+            ),
+        };
+        // The circle shrunk `d` and the half-ellipse moved `d` along `+x`.
+        let disc_at = |d: f64| {
+            let flat = Curve3::ellipse(
+                Point3::new(iv0(d), iv0(0.0), iv0(0.0)),
+                axis(0.0, 0.0, -1.0),
+                geom_core::Size::fixture(iv0(1.0)),
+                geom_core::Size::fixture(iv0(0.5)),
+                axis(1.0, 0.0, 0.0),
+            )
+            .expect("the half-ellipse");
+            let mut disc = halves(true, 11, Some((flat, core::f64::consts::PI)));
+            let upper = disc.edges[0].arc.as_mut().expect("the upper arc");
+            upper.0 = Curve3::circle(
+                origin(),
+                axis(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(iv0(1.0 - d)),
+                axis(1.0, 0.0, 0.0),
+            );
+            disc.with_runs()
+        };
+        for k in [0.55, -0.55] {
+            let disc = disc_at(k * eps);
+            assert!(
+                !matches!(
+                    at_the_vertex_alone(&s, &disc, &local),
+                    Ok(Presentation::Of(_))
+                ),
+                "the carriers {}ε apart at the vertex: no run presented",
+                2.0 * k
+            );
+        }
+        for k in [0.45, -0.45] {
+            let d = k * eps;
+            let corners = [
+                ("on the circle before the vertex", (1.0 - d, 4.0 * eps)),
+                ("on the ellipse past the vertex", (1.0 + d, -4.0 * eps)),
+                ("at the circle's end", (1.0 - d, 0.0)),
+                (
+                    "on the circle's tangent past the vertex",
+                    (1.0 - d, -4.0 * eps),
+                ),
+            ];
+            let surfaces: Vec<_> = corners.iter().map(|&(_, (x, y))| off(x, y)).collect();
+            let quadrant = |surface| Presented {
+                surface,
+                map: Map::Affine {
+                    o: [iv0(0.0), iv0(0.0)],
+                    a: [iv0(1.0), iv0(0.0)],
+                    b: [iv0(0.0), iv0(1.0)],
+                },
+                x: (0.0, 0.02),
+                y: (0.0, 0.02),
+                zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
+                corner: true,
+                cache: Cache::default(),
+            };
+            let disc = disc_at(d);
+            let x = piece_on(&s, &disc, &local, 1);
+            let Ok(Presentation::Of(p)) = at_the_vertex_alone(&s, &disc, &local) else {
+                panic!("the disc is presented about (1, 0) at δ = {d:e}");
+            };
+            let (psi, on) = graph_of(&x, &x, &near, &p, &quadrant(&surfaces[0]))
+                .expect("a graph at the vertex");
+            let Psi::Graph {
+                t, run: Some(j), ..
+            } = psi
+            else {
+                panic!("the graph runs on along the ellipse at δ = {d:e}: {psi:?}");
+            };
+            assert_eq!(on.run.map(|r| r.edge), Some(edge(11)), "the run's edge");
+            let near_to = |q: Point3<Interval>, x: f64| {
+                let q = pmid(q);
+                (q.x - x).abs() < 1e-12 && q.y.abs() < 1e-12
+            };
+            assert!(
+                near_to(j.from, 1.0 - d) && near_to(j.onto, 1.0 + d),
+                "the roots are the circle's end and the ellipse's at δ = {d:e}: {j:?}"
+            );
+            let onward = |y: f64| (t.dot(axis(0.0, y, 0.0)) * at(j.onward)).lo() > 0.0;
+            assert!(
+                onward(-1.0) && !onward(1.0),
+                "s grows onto the ellipse, down from the vertex: {t:?}, {}",
+                j.onward
+            );
+            for ((what, at_xy), surface) in corners.iter().zip(&surfaces) {
+                let q = quadrant(surface);
+                let parted = graph_of(&x, &x, &near, &p, &q).is_some_and(|(psi, on)| {
+                    match (
+                        signed(&psi, Some(&on), &p, Some(&q), arm(1.0), band()),
+                        signed(&psi, Some(&on), &q, Some(&p), arm(1.0), band()),
+                    ) {
+                        (Some(a), Some(b)) => a == flip(b),
+                        _ => false,
+                    }
+                });
+                assert!(
+                    parted,
+                    "the quadrant with its corner {what}, at {at_xy:?}, δ = {d:e}"
+                );
+            }
+        }
+    }
+
     /// **A run through a vertex alone is read off two conics under a
     /// turn only** ([`alone_run`]): what [`past_read`] rests on, that the
     /// run meets the vertex once. The disc of the upper unit semicircle
@@ -37801,7 +38656,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![arc, segment(20, [2, 1], w, (1.0, 0.0))],
             vertices: BTreeMap::from([(vertex(1), p(1.0, 0.0)), (vertex(2), p(w.0, w.1))]),
             extent: None,
@@ -37918,7 +38773,7 @@ mod presentation_rows {
             }
         }
         let mut outside = quarter(segment(20, [3, 1], (2.0, 0.0), (1.0, 0.0)), Vec::new());
-        outside.sense = false;
+        outside.sense = geom_brep::FaceSense::AGAINST;
         let beyond = |px: f64, py: f64| px * px + py * py > 1.0 && py > 0.0 && px < 2.0;
         for &h in &[0.002, 0.01, 0.03, 0.08, 0.15, 0.3, 0.45, 0.6] {
             for &(ou, ov) in &[
@@ -38217,7 +39072,7 @@ mod presentation_rows {
             "the straight join at (1, 0), read from the line: {straight:?}"
         );
         let mut outside = reflex;
-        outside.sense = false;
+        outside.sense = geom_brep::FaceSense::AGAINST;
         assert!(
             matches!(
                 at_vertex_alone(&outside, (0.98, 1.02), (-0.02, 0.02)),
@@ -38283,7 +39138,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: inside,
+            sense: geom_brep::FaceSense::of_same_sense(inside),
             edges: vec![arc, segment(20, [2, 1], (-1.0, 0.0), (1.0, 0.0))],
             vertices: BTreeMap::from([(vertex(1), p(1.0)), (vertex(2), p(-1.0))]),
             extent: None,
@@ -38369,7 +39224,7 @@ mod presentation_rows {
             "the narrow lean about the vertex: {near:?}"
         );
         let mut outside = quarter(segment(20, [3, 1], (2.0, 0.0), (1.0, 0.0)), Vec::new());
-        outside.sense = false;
+        outside.sense = geom_brep::FaceSense::AGAINST;
         let small = lean(&outside, (0.98, 1.02), (-0.02, 0.02));
         assert!(
             small.is_some_and(|l| (l - 1.0 / 16.0).abs() < 1e-12),
@@ -38399,7 +39254,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (q, 0.0)),
                 rim(2, [2, 3], Axis::U, q, (q, 0.0), (q, q)),
@@ -38535,7 +39390,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: points.iter().map(|&(k, p)| (vertex(k), p)).collect(),
             extent,
@@ -39047,7 +39902,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (1.0, 0.0)),
                 rim(2, [2, 3], Axis::U, 1.0, (1.0, 0.0), (1.0, 1.0)),
@@ -39341,7 +40196,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 outer: None,
                 edges: vec![
                     rim(1, [1, 1], Axis::V, 1.0, (0.0, 1.0), (TURN, 1.0)),
@@ -39414,7 +40269,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             outer: None,
             edges: vec![rim(1, [1, 1], Axis::V, 1.0, (0.0, 1.0), (TURN, 1.0))],
             vertices: BTreeMap::from([
@@ -39464,7 +40319,7 @@ mod presentation_rows {
         let sphere = octant().0;
         let lone = |z: f64, v: (f64, f64)| {
             Boundary {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 vertices: BTreeMap::from([(
                     vertex(3),
                     Point3::new(iv0((1.0 - z * z).sqrt()), iv0(0.0), iv0(z)),
@@ -39542,7 +40397,7 @@ mod presentation_rows {
     /// `u ∈ [0, 1]`: what [`face_extent`] reads of a singular point.
     fn lone(p: Point3<Interval>, v: (f64, f64)) -> Boundary {
         Boundary {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             vertices: BTreeMap::from([(vertex(3), p)]),
             extent: Some([(0.0, 1.0), v]),
             ..Boundary::default()
@@ -39759,7 +40614,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 outer: None,
                 edges: vec![
                     rim(1, [9, 3], Axis::U, 2.0, (2.0, lo), (2.0, 1.0)),
@@ -39923,7 +40778,7 @@ mod presentation_rows {
         let s = floor();
         let b = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), Vec::new());
         let mut twin = b.clone();
-        twin.sense = false;
+        twin.sense = geom_brep::FaceSense::AGAINST;
         for e in &mut twin.edges {
             for u in &mut e.uses {
                 u.plus = !u.plus;
@@ -40031,7 +40886,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: [ruling, other].into_iter().chain(extra).collect(),
             vertices,
             extent: Some([(0.0, 1.0), (0.0, 1.0)]),
@@ -40439,7 +41294,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, rim_line],
             vertices: BTreeMap::from([
                 (vertex(1), s.point_eval(0.0, 0.0)),
@@ -40645,7 +41500,7 @@ mod presentation_rows {
         let mut out = Vec::new();
         for (sense, shared) in [(true, 0), (true, 1), (false, 0), (false, 1)] {
             let mut b = quarter(other.clone(), Vec::new());
-            b.sense = sense;
+            b.sense = geom_brep::FaceSense::of_same_sense(sense);
             let s = floor();
             let local = both_arcs();
             let piece = Piece {
@@ -42305,7 +43160,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![section.clone(), o.clone(), o2],
                 vertices: BTreeMap::from([
                     (vertex(1), on_cyl(1.0, 0.5)),
@@ -42759,7 +43614,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: [read, other].into_iter().chain(extra).collect(),
             vertices: BTreeMap::from([(vertex(1), on_cyl(1.0, 0.5))]),
             extent: None,
@@ -43156,7 +44011,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, wall],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(0.0, 0.5)),
@@ -43277,7 +44132,13 @@ mod presentation_rows {
     /// parallel: a helix or a weave, which no analytic carrier holds, so
     /// its 3-D arc is [`harmonic_rim`]'s, out of reach, and [`only`] sees
     /// its ends where they are.
-    fn vertex_quadrant(n: u64, up: bool, left: bool, sense: bool, curve: Option<Rim>) -> Boundary {
+    fn vertex_quadrant(
+        n: u64,
+        up: bool,
+        left: bool,
+        sense: geom_brep::FaceSense,
+        curve: Option<Rim>,
+    ) -> Boundary {
         let dv = if up { 1.0 } else { -1.0 };
         let du = if left { 1.0 } else { -1.0 };
         let ruling = Rim {
@@ -43391,7 +44252,7 @@ mod presentation_rows {
             }
         };
         let about = ((0.98, 1.02), (0.48, 0.52));
-        let convex = vertex_quadrant(10, true, true, true, None);
+        let convex = vertex_quadrant(10, true, true, geom_brep::FaceSense::ALONG, None);
         for (cell, what) in [
             (about, "about the vertex"),
             (((0.97, 0.995), (0.5, 0.52)), "short of it, inside"),
@@ -43402,7 +44263,7 @@ mod presentation_rows {
                 "{what}: the quadrant's corner is the zero: {got:?}"
             );
         }
-        let reflex = vertex_quadrant(10, true, false, true, None);
+        let reflex = vertex_quadrant(10, true, false, geom_brep::FaceSense::ALONG, None);
         assert_eq!(
             at_vertex(&reflex, about).err(),
             Some(Read::Structural),
@@ -43416,7 +44277,7 @@ mod presentation_rows {
             harmonic([0.0, 0.499], 1.0, (0.0, 0.0, 0.001)),
             (1.0 - TURN - 0.3, 1.0),
         );
-        let wound = vertex_quadrant(10, true, true, true, Some(helix));
+        let wound = vertex_quadrant(10, true, true, geom_brep::FaceSense::ALONG, Some(helix));
         assert!(
             matches!(
                 at_vertex(&convex, ((0.98, 1.02), (0.49, 0.52))),
@@ -43448,7 +44309,7 @@ mod presentation_rows {
             },
             (0.0, 20.0),
         );
-        let woven = vertex_quadrant(10, true, true, true, Some(weave));
+        let woven = vertex_quadrant(10, true, true, geom_brep::FaceSense::ALONG, Some(weave));
         assert_eq!(
             at_vertex(&woven, ((0.98, 1.02), (0.48, 0.515))).err(),
             Some(Read::Local),
@@ -43477,9 +44338,9 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let cell = ((0.98, 1.02), (0.48, 0.52));
-        let above = vertex_quadrant(10, true, true, true, None);
-        let across = vertex_quadrant(20, false, false, true, None);
-        let beside = vertex_quadrant(30, false, true, false, None);
+        let above = vertex_quadrant(10, true, true, geom_brep::FaceSense::ALONG, None);
+        let across = vertex_quadrant(20, false, false, geom_brep::FaceSense::ALONG, None);
+        let beside = vertex_quadrant(30, false, true, geom_brep::FaceSense::AGAINST, None);
         let a = quadrant_piece(&s, &above, &local, 1, cell);
         for (other, n, parts, what) in [
             (&across, 2, true, "diagonally opposite"),
@@ -43524,7 +44385,13 @@ mod presentation_rows {
             (true, false, false),
             (false, true, false),
         ] {
-            let b = vertex_quadrant(10, up, left, sense, None);
+            let b = vertex_quadrant(
+                10,
+                up,
+                left,
+                geom_brep::FaceSense::of_same_sense(sense),
+                None,
+            );
             let beyond = if left { (1.0, 1.02) } else { (0.98, 1.0) };
             let short = if up { (0.46, 0.49) } else { (0.51, 0.54) };
             for (cell, mirrored_y, reach, what) in [
@@ -43578,8 +44445,8 @@ mod presentation_rows {
             edges: Vec::new(),
             vertices: vec![vertex(1)],
         };
-        let above = vertex_quadrant(10, true, true, true, None);
-        let across = vertex_quadrant(20, false, false, true, None);
+        let above = vertex_quadrant(10, true, true, geom_brep::FaceSense::ALONG, None);
+        let across = vertex_quadrant(20, false, false, geom_brep::FaceSense::ALONG, None);
         let a = quadrant_piece(&s, &above, &local, 1, ((1.0, 1.02), (0.48, 0.52)));
         let b = quadrant_piece(&s, &across, &local, 2, ((0.98, 1.02), (0.48, 0.52)));
         let got = certify_pair(&a, &b, &near, band());
@@ -43655,7 +44522,7 @@ mod presentation_rows {
     /// other three: the sector's reflex complement. Edge keys `n + 1` to
     /// `n + 4` are `P₊, P₋, Q₊, Q₋` whichever face holds them, so two
     /// faces holding one arc hold one edge.
-    fn node_sector(n: u64, sector: Sector, sense: bool) -> Boundary {
+    fn node_sector(n: u64, sector: Sector, sense: geom_brep::FaceSense) -> Boundary {
         let k = 1.0 / 1f64.cos();
         let p_plus = |plus| node_arc(n + 1, [1, 2], k, (1.0, 1.5), plus);
         let p_minus = |plus| node_arc(n + 2, [3, 1], k, (0.5, 1.0), plus);
@@ -43714,7 +44581,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 node_arc(11, [1, 6], -k, (1.0, far), true),
                 node_arc(12, [1, 6], k, (1.0, far), false),
@@ -43766,7 +44633,7 @@ mod presentation_rows {
         };
         for sector in [Sector::Right, Sector::Top, Sector::Left, Sector::Bottom] {
             for (sense, what) in [(true, "the sector"), (false, "its complement")] {
-                let b = node_sector(10, sector, sense);
+                let b = node_sector(10, sector, geom_brep::FaceSense::of_same_sense(sense));
                 let piece = quadrant_piece(&s, &b, &local, 1, NODE_CELL);
                 let got = present_chart(&piece, &[], &[vertex(1)], band());
                 if sense {
@@ -43796,7 +44663,7 @@ mod presentation_rows {
             },
             (0.0, 3.0),
         );
-        let mut woven = node_sector(10, Sector::Right, true);
+        let mut woven = node_sector(10, Sector::Right, geom_brep::FaceSense::ALONG);
         woven.edges[0] = weave;
         let far = 0.48 + 0.02 * 3f64.cos() - 0.03;
         woven.vertices.insert(vertex(4), on_cyl(1.03, far));
@@ -43833,7 +44700,10 @@ mod presentation_rows {
             (Sector::Left, Sector::Right, ((1.0, 1.03), (0.5, 0.53))),
             (Sector::Bottom, Sector::Top, ((1.0, 1.03), (0.5, 0.53))),
         ] {
-            let (bx, by) = (node_sector(10, first, true), node_sector(20, second, true));
+            let (bx, by) = (
+                node_sector(10, first, geom_brep::FaceSense::ALONG),
+                node_sector(20, second, geom_brep::FaceSense::ALONG),
+            );
             let x = quadrant_piece(&s, &bx, &local, 1, cell);
             let y = quadrant_piece(&s, &by, &local, 2, NODE_CELL);
             let thin = read(present_chart(&x, &[], &[vertex(1)], band()));
@@ -43886,7 +44756,10 @@ mod presentation_rows {
                 "right's complement holds left",
             ),
         ] {
-            let (bx, by) = (node_sector(10, first, sense), node_sector(20, second, true));
+            let (bx, by) = (
+                node_sector(10, first, geom_brep::FaceSense::of_same_sense(sense)),
+                node_sector(20, second, geom_brep::FaceSense::ALONG),
+            );
             let x = quadrant_piece(&s, &bx, &local, 1, NODE_CELL);
             let y = quadrant_piece(&s, &by, &local, 2, NODE_CELL);
             let got = certify_pair(&x, &y, &near, band());
@@ -43915,8 +44788,8 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let (right, top) = (
-            node_sector(10, Sector::Right, true),
-            node_sector(10, Sector::Top, true),
+            node_sector(10, Sector::Right, geom_brep::FaceSense::ALONG),
+            node_sector(10, Sector::Top, geom_brep::FaceSense::ALONG),
         );
         // `P₊` is the right sector's second edge and the top's first.
         let x = quadrant_piece(&s, &right, &local, 1, NODE_CELL);
@@ -43938,7 +44811,7 @@ mod presentation_rows {
             matches!(got, Outcome::Certified { .. }),
             "right and top across P₊: {got:?}"
         );
-        let complement = node_sector(10, Sector::Right, false);
+        let complement = node_sector(10, Sector::Right, geom_brep::FaceSense::AGAINST);
         let z = quadrant_piece(&s, &complement, &local, 1, NODE_CELL);
         assert_eq!(
             read(present_chart(&z, &[1], &[vertex(1)], band())),
@@ -43953,7 +44826,7 @@ mod presentation_rows {
                 node_arc(12, [3, 1], k, (0.5, 1.0), false),
             ],
             facts: None,
-            ..node_sector(10, Sector::Right, true)
+            ..node_sector(10, Sector::Right, geom_brep::FaceSense::ALONG)
         }
         .with_runs();
         let w = quadrant_piece(&s, &below, &local, 2, NODE_CELL);
@@ -43992,7 +44865,7 @@ mod presentation_rows {
             },
             (0.5, 1.0),
         );
-        let mut b = node_sector(10, Sector::Top, true);
+        let mut b = node_sector(10, Sector::Top, geom_brep::FaceSense::ALONG);
         b.edges = vec![node_arc(11, [1, 2], k, (1.0, 1.5), true), joint];
         b.vertices.insert(
             vertex(5),
@@ -44090,14 +44963,14 @@ mod presentation_rows {
             },
             (1.0, 1.5),
         );
-        let mut by = node_sector(20, Sector::Top, true);
+        let mut by = node_sector(20, Sector::Top, geom_brep::FaceSense::ALONG);
         by.edges[0] = level;
         by.vertices.insert(
             vertex(6),
             on_cyl(1.5, c + alpha * 1.5f64.cos() + beta * 1.5f64.sin()),
         );
         let by = by.with_runs().with_vertex_runs(&[vertex(1)]);
-        let bx = node_sector(10, Sector::Right, true);
+        let bx = node_sector(10, Sector::Right, geom_brep::FaceSense::ALONG);
         let x = quadrant_piece(&s, &bx, &local, 1, NODE_CELL);
         let y = quadrant_piece(&s, &by, &local, 2, NODE_CELL);
         let got = certify_pair(&x, &y, &near, band());
@@ -44155,7 +45028,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![line(d2, n + 2, false), line(d1, n + 1, true)],
             vertices: BTreeMap::from([
                 (vertex(key), o),
@@ -44574,7 +45447,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![parallel, curve],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(1.0, 0.5)),
@@ -44645,7 +45518,7 @@ mod presentation_rows {
             ),
             radius: geom::Radius::fixture(iv0(r), geom_core::Tol::witness()),
         };
-        let mut b = vertex_quadrant(10, true, true, true, None);
+        let mut b = vertex_quadrant(10, true, true, geom_brep::FaceSense::ALONG, None);
         let thin = |p: Point3<Interval>| Point3::new(p.x * iv0(r), p.y * iv0(r), p.z);
         for p in b.vertices.values_mut() {
             *p = thin(*p);
@@ -44734,7 +45607,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim_line, curve],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(1.0, 0.5)),
@@ -44829,7 +45702,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![rim_line, into, on],
                 vertices: BTreeMap::from([
                     (vertex(1), on_cyl(0.0, 0.0)),
@@ -44928,7 +45801,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, rim_line],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(0.0, 0.5)),
@@ -45003,7 +45876,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, next],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(0.0, 0.5)),
@@ -45070,7 +45943,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, next],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(0.0, 0.5)),
@@ -45375,7 +46248,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![arc, ruling],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(0.0, 0.0)),
@@ -45688,7 +46561,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![Rim {
                 stated: None,
                 key: edge(1),
@@ -45765,7 +46638,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![Rim {
                 stated: None,
                 key: edge(1),
@@ -45819,7 +46692,7 @@ mod presentation_rows {
     #[test]
     fn another_edge_in_reach_of_the_widened_rectangle_refuses() {
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
-        let mut b = disk(0.7, x, true, true);
+        let mut b = disk(0.7, x, true, geom_brep::FaceSense::ALONG);
         let lip = |u: f64| Point3::new(iv0(u), iv0(0.6985), iv0(0.0));
         b.edges.push(Rim {
             stated: None,
@@ -45902,7 +46775,7 @@ mod presentation_rows {
     fn a_separator_the_curve_is_off_reads_no_zero_along_it() {
         let s = floor();
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
-        let (c, off) = rim_cell(&disk(0.7, x, true, true), &s);
+        let (c, off) = rim_cell(&disk(0.7, x, true, geom_brep::FaceSense::ALONG), &s);
         let v = c.psi(&off).expect("a carrier reads");
         assert!(
             !is_zero(v, band()) && v.hi() >= 0.009,
@@ -45920,7 +46793,12 @@ mod presentation_rows {
     #[test]
     fn a_curve_is_zero_where_its_separator_lists_its_edge() {
         let s = floor();
-        let b = disk(0.7, Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)), true, true);
+        let b = disk(
+            0.7,
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            true,
+            geom_brep::FaceSense::ALONG,
+        );
         let local = Local {
             edges: vec![0],
             vertices: Vec::new(),
@@ -45995,6 +46873,7 @@ mod presentation_rows {
             slope: iv0(0.0),
             piece,
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         let one = on(vec![rim], false);
         assert!(
@@ -46071,6 +46950,7 @@ mod presentation_rows {
             slope: iv0(0.0),
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         assert_eq!(
             signed(&plane, Some(&on), &p, Some(&exact), arm(1.0), band()),
@@ -46143,7 +47023,7 @@ mod presentation_rows {
         let s = Interval::from_bounds(-w, w);
         let d = Vec3::new(iv0(1.0), s, iv0(0.0));
         let line = Curve3::line(origin(), geom_core::UnitVec3::chord(d).0);
-        let face = |sense: bool| {
+        let face = |sense: geom_brep::FaceSense| {
             Boundary {
                 closes: false,
                 unmet: None,
@@ -46187,7 +47067,12 @@ mod presentation_rows {
                 d,
             ),
         };
-        (floor, wall, face(true), face(false))
+        (
+            floor,
+            wall,
+            face(geom_brep::FaceSense::ALONG),
+            face(geom_brep::FaceSense::AGAINST),
+        )
     }
 
     /// **A plane through a line edge that turns with the parameter holds
@@ -48260,7 +49145,11 @@ mod presentation_rows {
     }
 
     /// The torus face of `rims`, its vertices at `points`.
-    fn walled(rims: Vec<Rim>, points: &[(u64, Point3<Interval>)], sense: bool) -> Boundary {
+    fn walled(
+        rims: Vec<Rim>,
+        points: &[(u64, Point3<Interval>)],
+        sense: geom_brep::FaceSense,
+    ) -> Boundary {
         Boundary {
             closes: false,
             unmet: None,
@@ -48277,7 +49166,7 @@ mod presentation_rows {
     }
 
     /// The face whose boundary is the whole spiric, closed at `t = 0`.
-    fn spiric_face(plus: bool, sense: bool) -> Boundary {
+    fn spiric_face(plus: bool, sense: geom_brep::FaceSense) -> Boundary {
         walled(
             vec![wall_rim(1, [1, 1], (0.0, TURN), plus)],
             &[(1, on_ring(g(0.0), 0.0))],
@@ -48356,13 +49245,21 @@ mod presentation_rows {
             ))
         };
         assert_eq!(
-            side(true, true),
+            side(true, geom_brep::FaceSense::ALONG),
             Some(Side::XHi),
             "inside the oval's azimuth"
         );
-        assert_eq!(side(false, true), Some(Side::XLo), "the edge run backward");
-        assert_eq!(side(true, false), Some(Side::XLo), "the sense flipped");
-        let b = spiric_face(true, true);
+        assert_eq!(
+            side(false, geom_brep::FaceSense::ALONG),
+            Some(Side::XLo),
+            "the edge run backward"
+        );
+        assert_eq!(
+            side(true, geom_brep::FaceSense::AGAINST),
+            Some(Side::XLo),
+            "the sense flipped"
+        );
+        let b = spiric_face(true, geom_brep::FaceSense::ALONG);
         let Ok(Presentation::Of(q)) = on_wall(&s, &b, &local, (&[0], &[]), beside) else {
             panic!("presented beside the curve");
         };
@@ -48391,7 +49288,7 @@ mod presentation_rows {
         let b = walled(
             vec![wall_rim(1, [1, 2], (0.5, 1.5), true)],
             &[(1, on_ring(g(0.5), 0.5)), (2, on_ring(g(1.5), 1.5))],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         let cell = |t: f64| ((g(t) - 0.02, g(t) - 0.01), (t - 0.05, t + 0.05));
         assert!(
@@ -48419,7 +49316,7 @@ mod presentation_rows {
         assert!(matches!(
             on_wall(
                 &s,
-                &spiric_face(true, true),
+                &spiric_face(true, geom_brep::FaceSense::ALONG),
                 &local,
                 (&[0], &[]),
                 ((-3.2, 3.2), (0.95, 1.05))
@@ -48438,7 +49335,7 @@ mod presentation_rows {
         let s = ring(2.0);
         let um = g(1.0) - 0.001;
         let meridian = meridian(2, [2, 3], um, (0.5, 1.5));
-        let mut b = spiric_face(true, true);
+        let mut b = spiric_face(true, geom_brep::FaceSense::ALONG);
         b.edges.push(meridian);
         b.vertices.insert(vertex(2), on_ring(um, 0.5));
         b.vertices.insert(vertex(3), on_ring(um, 1.5));
@@ -48448,7 +49345,7 @@ mod presentation_rows {
             on_wall(&s, &b, &local, (&[0], &[]), cell),
             Err(Unpresented::Local(_))
         ));
-        let alone = spiric_face(true, true);
+        let alone = spiric_face(true, geom_brep::FaceSense::ALONG);
         assert!(
             matches!(
                 on_wall(&s, &alone, &local, (&[0], &[]), cell),
@@ -48529,7 +49426,7 @@ mod presentation_rows {
     /// [`ring`]`(major)`.
     fn wall_side(major: f64) -> Box<Curved> {
         let s = ring(major);
-        let (b, local) = (spiric_face(true, true), only_edge());
+        let (b, local) = (spiric_face(true, geom_brep::FaceSense::ALONG), only_edge());
         let cell = ((g(1.0) - 0.02, g(1.0) - 0.01), (0.2, 2.8));
         let Ok(Presentation::Of(q)) = on_wall(&s, &b, &local, (&[0], &[]), cell) else {
             panic!("presented");
@@ -48585,6 +49482,7 @@ mod presentation_rows {
             slope: iv0(0.0),
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         assert!(wall_side(2.0).psi(&graph).is_none(), "no graph separator");
     }
@@ -48598,7 +49496,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
             ),
         };
-        let mut b = spiric_face(false, true);
+        let mut b = spiric_face(false, geom_brep::FaceSense::ALONG);
         b.edges[0].uses[0].curve = None;
         (plane, b)
     }
@@ -48606,7 +49504,10 @@ mod presentation_rows {
     /// [`certify_pair_in`] of a cap cell and a torus cell `cell` of
     /// [`spiric_face`], across the rim.
     fn across_the_wall(cell: ((f64, f64), (f64, f64))) -> Outcome {
-        let ((plane, cap), (torus, wall_face)) = (cap(), (ring(2.0), spiric_face(true, true)));
+        let ((plane, cap), (torus, wall_face)) = (
+            cap(),
+            (ring(2.0), spiric_face(true, geom_brep::FaceSense::ALONG)),
+        );
         let local = only_edge();
         let near = Near {
             edges: vec![(0, 0)],
@@ -48723,7 +49624,7 @@ mod presentation_rows {
                 (2, on_ring(g(2.0), 2.0)),
                 (3, on_ring(g(1.0) + du, at)),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(1.0) - 0.6, g(1.0) + 0.6), (0.5, 2.5)]);
         b
@@ -48901,7 +49802,7 @@ mod presentation_rows {
                     .chain(extra)
                     .collect(),
                 &[(1, on_ring(g(1.0), 1.0))],
-                true,
+                geom_brep::FaceSense::ALONG,
             )
         };
         let meridian = with(meridian(2, [1, 3], g(1.0), (1.0, 1.5)), Vec::new());
@@ -49161,7 +50062,7 @@ mod presentation_rows {
                 (2, on_ring(g(2.0), 2.0)),
                 (3, far),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(1.0) - 0.6, g(1.0) + 0.6), (-0.5, 2.5)]);
         b
@@ -49391,7 +50292,7 @@ mod presentation_rows {
                 (2, on_ring(g(pi + 2.8), pi + 2.8)),
                 (3, on_ring(g(pi - 2.8), pi - 2.8)),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(pi) - pi, g(pi) + pi), (0.0, TURN)]);
         let narrow = ((g(pi) - 0.01, g(pi) + 0.01), (pi - 0.01, pi + 0.01));
@@ -49565,7 +50466,7 @@ mod presentation_rows {
                 true,
             );
             let mut b = walls_corner(other, far);
-            b.sense = sense;
+            b.sense = geom_brep::FaceSense::of_same_sense(sense);
             let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
             assert_eq!(
                 curve_run(&got),
@@ -49587,7 +50488,7 @@ mod presentation_rows {
             true,
         );
         let mut b = walls_corner(other, far);
-        b.sense = true;
+        b.sense = geom_brep::FaceSense::ALONG;
         b
     }
 
@@ -49815,7 +50716,7 @@ mod presentation_rows {
         /// The torus face outside the bar at its corner `V = (w, y_e, w)`
         /// (vertex 1): the end square's arc to `V′ = (w, y_e, −w)`
         /// (vertex 2) and the side's.
-        pub(super) fn notched(e_plus: bool, o_plus: bool, sense: bool) -> Boundary {
+        pub(super) fn notched(e_plus: bool, o_plus: bool, sense: geom_brep::FaceSense) -> Boundary {
             let (a, b) = (tv(), 2.0 * core::f64::consts::PI - tv());
             let mut f = walled(
                 vec![
@@ -49838,7 +50739,11 @@ mod presentation_rows {
 
         /// The end square's face inside the tube at `V`: the spiric and
         /// the square's edge `x = w` down from `V`.
-        pub(super) fn square_face(e_plus: bool, l_plus: bool, sense: bool) -> Boundary {
+        pub(super) fn square_face(
+            e_plus: bool,
+            l_plus: bool,
+            sense: geom_brep::FaceSense,
+        ) -> Boundary {
             let (a, b) = (tv(), 2.0 * core::f64::consts::PI - tv());
             let at = |t: f64| {
                 let rho = R + MINOR * t.cos();
@@ -49909,8 +50814,8 @@ mod presentation_rows {
         let plane = fat::square();
         let local = at_the_corner();
         let none = FacePoses::default();
-        let b = fat::notched(false, false, false);
-        let pb = fat::square_face(false, false, false);
+        let b = fat::notched(false, false, geom_brep::FaceSense::AGAINST);
+        let pb = fat::square_face(false, false, geom_brep::FaceSense::AGAINST);
         let (u, v) = (fat::ye().atan2(fat::W), fat::tv());
         let (d, w) = (0.01, 0.001);
         let x = Piece {
@@ -49967,7 +50872,7 @@ mod presentation_rows {
         let s = ring(2.0);
         let local = at_the_corner();
         let mut b = notch_corner();
-        b.sense = false;
+        b.sense = geom_brep::FaceSense::AGAINST;
         let piece = notch_piece(&s, &b, &local);
         assert!(present_notch(&piece, &[0], &[vertex(1)], band()).is_none());
     }
@@ -50024,7 +50929,7 @@ mod presentation_rows {
                 (2, on_ring(g(1.0), 1.0)),
                 (3, far),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(0.0) - 0.6, g(0.0) + 0.6), (-0.5, 1.5)]);
         let cell = ((g(0.0) - 0.01, g(0.0) + 0.01), (-0.01, 0.01));
@@ -50068,7 +50973,7 @@ mod presentation_rows {
                 (2, on_ring(g(pi - 0.03), pi - 0.03)),
                 (3, far),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(tv) - 0.6, g(tv) + 0.6), (tv - 0.5, pi + 1.0)]);
         let cell = ((g(tv) - 2e-4, g(tv) + 1e-4), (tv - 0.01, tv + 0.01));
@@ -50112,7 +51017,7 @@ mod presentation_rows {
                 (2, on_ring(g(pi - 0.03), pi - 0.03)),
                 (3, far),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(tv) - 0.6, g(tv) + 0.6), (tv - 0.5, pi + 1.0)]);
         let read = |top: f64| {
@@ -50271,7 +51176,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![Rim {
                     stated: None,
                     key: edge(1),
@@ -50369,7 +51274,7 @@ mod presentation_rows {
                 (2, on_ring(g(2.0), 2.0)),
                 (3, on_ring(g(1.0), 0.5)),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(1.0) - 0.6, g(1.0) + 0.6), (0.4, 2.5)]);
         let local = at_the_corner();
@@ -50424,7 +51329,7 @@ mod presentation_rows {
                 (2, on_ring(g(4.0), 4.0)),
                 (3, on_ring(g(0.0) - 0.5, 0.0)),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(0.0) - 0.6, g(0.0) + 0.6), (-0.1, 4.1)]);
         let s = ring(2.0);
@@ -50449,8 +51354,8 @@ mod presentation_rows {
     /// is split instead.
     #[test]
     fn a_spiric_shared_by_two_tori_refuses_at_once() {
-        let (s, b) = (ring(2.0), spiric_face(true, true));
-        let twin = spiric_face(false, false);
+        let (s, b) = (ring(2.0), spiric_face(true, geom_brep::FaceSense::ALONG));
+        let twin = spiric_face(false, geom_brep::FaceSense::AGAINST);
         let local = only_edge();
         let near = Near {
             edges: vec![(0, 0)],
@@ -50575,7 +51480,7 @@ mod presentation_rows {
     fn a_refused_separator_bounds_nothing_along_a_curve() {
         let s = floor();
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
-        let (c, _) = rim_cell(&disk(0.7, x, true, true), &s);
+        let (c, _) = rim_cell(&disk(0.7, x, true, geom_brep::FaceSense::ALONG), &s);
         let cylinder = |r| {
             Psi::Carrier(Implicit::Cylinder {
                 o: origin(),
@@ -50611,7 +51516,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![Rim {
                     stated: None,
                     key: edge(1),
@@ -50678,6 +51583,7 @@ mod presentation_rows {
                 slope: iv0(0.0),
                 piece,
                 root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+                run: None,
             },
             On {
                 edges: vec![edge(10)],
@@ -50931,7 +51837,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![crest, meridian],
             vertices: BTreeMap::from([
                 (vertex(1), on_torus(1.0, -half)),
@@ -51183,7 +52089,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![segment(1, [1, 2], (0.0, 0.0), (1.0, 0.0))],
             vertices: BTreeMap::new(),
             extent: None,
@@ -51214,6 +52120,7 @@ mod presentation_rows {
             slope: iv0(0.0),
             piece,
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         let on = On {
             edges: vec![edge(1)],
@@ -51245,7 +52152,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 segment(1, [2, 1], (1.0, 0.0), (0.0, 0.0)),
                 segment(2, [1, 3], (0.0, 0.0), (0.0, 1.0)),
@@ -51345,7 +52252,7 @@ mod presentation_rows {
             loops: [None; 2],
             corners: Vec::new(),
             outer: None,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![upper, small, back],
             vertices: BTreeMap::from([
                 (vertex(1), p(1.0, 0.0)),
@@ -51572,7 +52479,7 @@ mod presentation_rows {
             loops: [None; 2],
             corners: Vec::new(),
             outer: None,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![upper, next, segment(20, [3, 2], end, far)],
             vertices: BTreeMap::from([
                 (vertex(1), p((1.0, 0.0))),
@@ -52120,7 +53027,7 @@ mod presentation_rows {
             loops: [None; 2],
             corners: Vec::new(),
             outer: None,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![arc, inner],
             vertices: BTreeMap::from([
                 (vertex(1), p(vx, vy)),
@@ -52432,18 +53339,15 @@ mod presentation_rows {
         let piece = (a, a + 0.02);
         let m = Vec3::new(0.0, 0.0, 1.0);
         assert!(
-            graph_run(piece, &b, end, p.whole(), (lift(tangent), lift(m))).is_none(),
+            graph_run(piece, &b, end, p.whole())
+                .and_then(|r| r.slope((lift(tangent), lift(m))))
+                .is_none(),
             "along the arc's tangent the line comes back: two-valued over s"
         );
         assert!(
-            graph_run(
-                piece,
-                &b,
-                end,
-                p.whole(),
-                (lift(Vec3::new(-1.0, 0.0, 0.0)), lift(m))
-            )
-            .is_some(),
+            graph_run(piece, &b, end, p.whole())
+                .and_then(|r| r.slope((lift(Vec3::new(-1.0, 0.0, 0.0)), lift(m))))
+                .is_some(),
             "along −u it runs on"
         );
     }
@@ -52791,7 +53695,7 @@ mod presentation_rows {
     #[test]
     fn the_graph_runs_on_along_an_arc_the_cell_reaches_at_the_vertex_alone() {
         let mut b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
-        b.sense = false;
+        b.sense = geom_brep::FaceSense::AGAINST;
         let s = floor();
         let local = both_arcs();
         let x = Piece {
@@ -52920,7 +53824,7 @@ mod presentation_rows {
                 iv0(0.0),
             );
             let (t, m) = (Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)), x);
-            graph_run((0.98, 1.0), &b, end, image, (t, m))
+            graph_run((0.98, 1.0), &b, end, image).and_then(|r| r.slope((t, m)))
         };
         assert!(
             run(arc(z, (0.0, quarter), [1, 2])).is_some(),
@@ -52934,6 +53838,59 @@ mod presentation_rows {
             run(arc(z, (-quarter, 0.0), [2, 1])).is_none(),
             "down the circle, back along the line"
         );
+    }
+
+    /// **A run's two roots are held to what the graph reads of each edge**
+    /// ([`graph_run`], [`junction`]): the unit circle's arc up from vertex
+    /// 1 at `(1, 0)`, run on along from a graph whose piece stops at that
+    /// vertex's parameter, by a face whose image holds the arc only
+    /// between `0.2` and `0.3` rad, so that the parameters it reaches stop
+    /// short of the vertex. The next edge's root is the arc's point at the
+    /// first of them, inside the image, not its point at the vertex,
+    /// outside the reach whose slopes `slope` holds: red if the root is
+    /// not held to the reach. The junction's own root, on a graph's
+    /// carrier whose piece stops at `0.9` short of the vertex's parameter
+    /// `1`, is the carrier's point at `0.9`: red if it is not held to the
+    /// piece, which reads a point past where `γ` is the carrier's.
+    #[test]
+    fn a_runs_roots_are_held_to_what_the_graph_reads_of_each_edge() {
+        let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let circle = || Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), x);
+        let b = Boundary {
+            edges: vec![Rim {
+                stated: None,
+                key: edge(10),
+                arc: Some((circle(), (iv0(0.0), iv0(core::f64::consts::FRAC_PI_2)))),
+                ends: [vertex(1), vertex(2)],
+                uses: Vec::new(),
+            }],
+            ..Boundary::default()
+        };
+        let end = RunEnd {
+            edge: edge(10),
+            vertex: vertex(1),
+            at: 1.0,
+            end: End::Finish,
+        };
+        let image = Point3::new(
+            Interval::from_bounds(0.3f64.cos(), 0.2f64.cos()),
+            Interval::from_bounds(0.2f64.sin(), 0.3f64.sin()),
+            iv0(0.0),
+        );
+        let r = graph_run((0.5, 1.0), &b, end, image).expect("the arc reached");
+        let onto = pmid(r.onto);
+        assert!(
+            (onto.x - 0.2f64.cos()).abs() < 0.02 && (onto.y - 0.2f64.sin()).abs() < 0.02,
+            "the next edge's root at the reach's first parameter: {onto:?}"
+        );
+        let j = junction(&circle(), (0.5, 0.9), end, &r);
+        let from = pmid(j.from);
+        assert!(
+            (from.x - 0.9f64.cos()).abs() < 1e-12 && (from.y - 0.9f64.sin()).abs() < 1e-12,
+            "the graph's root on its piece's end, short of the vertex: {from:?}"
+        );
+        assert!(j.onward > 0.0, "s grows past the edge's end: {}", j.onward);
     }
 
     /// **A run's other edge is no graph where it turns back or leaves
@@ -52971,7 +53928,7 @@ mod presentation_rows {
                 at: 1.0,
                 end: End::Finish,
             };
-            graph_run((0.98, 1.0), &b, end, image, (yd, xd))
+            graph_run((0.98, 1.0), &b, end, image).and_then(|r| r.slope((yd, xd)))
         };
         let bx = |x: (f64, f64), y: (f64, f64)| {
             Point3::new(
@@ -53354,7 +54311,7 @@ mod presentation_rows {
             loops: [None; 2],
             corners: Vec::new(),
             outer: None,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, rim_line],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(0.0, 0.5)),
@@ -53651,7 +54608,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::U, 0.0, (0.0, 0.0), (0.0, 1.0)),
                 rim(
@@ -53702,7 +54659,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 unread(1, [1, 2], line(apex, p0), false),
                 unread(4, [1, 4], line(apex, q), true),
@@ -53829,7 +54786,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![seam, ring],
             vertices: BTreeMap::from([(vertex(1), origin()), (vertex(2), p0)]),
             extent: Some([(0.0, TURN), (0.0, 1.0)]),
@@ -53937,7 +54894,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: !mirror,
+            sense: geom_brep::FaceSense::of_same_sense(!mirror),
             edges: vec![
                 rim(1, [1, 2], Axis::U, u_sh, (u_sh, 0.0), (u_sh, vr)),
                 rim(2, [1, 3], Axis::U, u_far, (u_far, 0.0), (u_far, vr)),
@@ -53982,7 +54939,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: !(mirror ^ replane),
+            sense: geom_brep::FaceSense::of_same_sense(!(mirror ^ replane)),
             edges: vec![
                 unread(1, [1, 2], line(apex, p0), false),
                 unread(4, [1, 4], line(apex, q), true),
@@ -54081,7 +55038,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: BTreeMap::new(),
             extent: None,
@@ -54582,7 +55539,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![ruling, parallel],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(1.0, 0.5)),
@@ -54816,7 +55773,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim((10, (1, 2)), first), rim((11, (2, 1)), second)],
             vertices: BTreeMap::from([(vertex(1), one), (vertex(2), two)]),
             extent: None,
@@ -55028,7 +55985,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![arc(10, 2, small), arc(11, 3, great)],
             vertices: BTreeMap::from([
                 (vertex(1), p(0.6, 0.0, 0.8)),
@@ -55430,6 +56387,7 @@ mod rate_rows {
                 slope: Interval::from_bounds(s0, s1),
                 piece: (0.0, 1.0),
                 root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+                run: None,
             };
             let rate = psi.rate(pt(o()), v.map(iv0));
             for k in 0..=4 {
@@ -55555,6 +56513,7 @@ mod rate_rows {
             slope,
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         let w = |x: Interval| x.hi() - x.lo();
         let rate = psi.rate(pt(o()), v);
@@ -55618,6 +56577,7 @@ mod rate_rows {
             slope,
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         let per_component = (square - t * slope).norm();
         let norm = graph(square).gradient_norm();
@@ -55663,6 +56623,7 @@ mod rate_rows {
             slope,
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         }
         .gradient_norm();
         for i in 0..=20 {
@@ -55880,7 +56841,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 circle_rim(
                     1,
@@ -56007,7 +56968,7 @@ mod posed_rows {
             closes: false,
             unmet: None,
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: verts
                 .iter()
@@ -56665,7 +57626,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![circle_rim(
                 1,
                 [1, 1],
@@ -56834,7 +57795,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 outer,
                 line(5, [6, 1], 0.0, (far, near)),
@@ -57192,7 +58153,7 @@ mod posed_rows {
     #[test]
     fn a_face_whose_bounded_side_in_a_pose_is_not_it_is_granted_no_extent() {
         let b = Boundary {
-            sense: false,
+            sense: geom_brep::FaceSense::AGAINST,
             ..triangle()
         }
         .with_runs();
@@ -57211,7 +58172,7 @@ mod posed_rows {
 
     /// The cap `x ≥ A` (`sense`) or `x ≤ A` (`!sense`): one face of the
     /// circle `x = A` alone, a whole turn from the vertex `(A, s, 0)`.
-    fn x_cap(sense: bool) -> Boundary {
+    fn x_cap(sense: geom_brep::FaceSense) -> Boundary {
         let s = across(A);
         let e = s.atan2(A);
         Boundary {
@@ -57248,7 +58209,7 @@ mod posed_rows {
         for (sense, towards) in [(true, 1.0), (false, -1.0)] {
             let p = on_sphere([towards, 0.1, 0.1]);
             assert_eq!(
-                holding(&x_cap(sense), p),
+                holding(&x_cap(geom_brep::FaceSense::of_same_sense(sense)), p),
                 vec![None],
                 "the cap, sense {sense}"
             );
@@ -57271,7 +58232,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 circle_rim(1, [1, 2], x_circle(), (tx, TURN - tx), flat.clone()),
                 circle_rim(
@@ -57418,7 +58379,7 @@ mod posed_rows {
     /// parallels `z = h` and `z = h + d` (the stored chart's), closed by the
     /// circle `x = A` and the meridian `y = 0`. `sense` picks the band or
     /// its complement.
-    fn band_between_parallels(h: f64, d: f64, sense: bool) -> Boundary {
+    fn band_between_parallels(h: f64, d: f64, sense: geom_brep::FaceSense) -> Boundary {
         let r = |z: f64| (1.0 - z * z).sqrt();
         let (r0, r1) = (r(h), r(h + d));
         let (y2, y3) = ((r0 * r0 - A * A).sqrt(), (r1 * r1 - A * A).sqrt());
@@ -57500,7 +58461,7 @@ mod posed_rows {
     #[test]
     fn a_face_thinner_than_its_rows_chords_is_granted_no_extent() {
         for sense in [true, false] {
-            let b = band_between_parallels(0.3, 1e-6, sense);
+            let b = band_between_parallels(0.3, 1e-6, geom_brep::FaceSense::of_same_sense(sense));
             assert_eq!(
                 holding(&b, on_sphere([0.9, 0.1, 0.3])),
                 vec![None],
@@ -57543,7 +58504,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 circle_rim(
                     1,
@@ -57654,7 +58615,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 circle_rim(
                     1,
@@ -57727,7 +58688,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 circle_rim(
                     1,
@@ -57964,7 +58925,12 @@ mod posed_rows {
     /// where `sense`, so the face lies west of the meridian, and convex
     /// where the circle arrives turning toward it: `de > 0` exactly where
     /// `sense`.
-    fn meridian_corner(phi: f64, lat: f64, (de, dn): (f64, f64), sense: bool) -> Boundary {
+    fn meridian_corner(
+        phi: f64,
+        lat: f64,
+        (de, dn): (f64, f64),
+        sense: geom_brep::FaceSense,
+    ) -> Boundary {
         let (sp, cp) = phi.sin_cos();
         let (sl, cl) = lat.sin_cos();
         let p = [cp * cl, sp * cl, sl];
@@ -58040,7 +59006,12 @@ mod posed_rows {
             for de in [1.0, -1.0] {
                 for dn in [0.4, -0.4] {
                     for sense in [true, false] {
-                        let b = meridian_corner(phi, lat, (de, dn), sense);
+                        let b = meridian_corner(
+                            phi,
+                            lat,
+                            (de, dn),
+                            geom_brep::FaceSense::of_same_sense(sense),
+                        );
                         let convex = (de > 0.0) == sense;
                         let cell = ((phi - 0.03, phi + 0.02), (lat - 0.02, lat + 0.03));
                         let face = if sense { Side::XHi } else { Side::XLo };
@@ -58108,7 +59079,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 circle_rim(
                     1,
@@ -58472,7 +59443,7 @@ mod margin_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: edges
                 .iter()
                 .map(|&(k, arc, ends)| Rim {
@@ -58639,7 +59610,7 @@ mod margin_reach_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: vertices.iter().map(|&(k, p)| (key(k), pa(p))).collect(),
             extent: None,
@@ -58918,7 +59889,7 @@ mod margin_reach_rows {
                 (5, [0.5, phi.cos(), phi.sin()]),
             ],
         ));
-        y.sense = false;
+        y.sense = geom_brep::FaceSense::AGAINST;
         let (sx, sy) = (floor(), folded(phi));
         // The fold's edge, by its place in each boundary's list.
         let fold = usize::from(second == Second::Before);
@@ -59239,6 +60210,7 @@ mod margin_reach_rows {
             slope: Interval::from_bounds(0.0, 1.0),
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            run: None,
         };
         let worth = graph.lipschitz().expect("a certified slope");
         assert!(
@@ -60545,7 +61517,7 @@ mod focal_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 line_rim(10, [2, 1], Axis::U, top, corner),
                 section_rim(11, [1, 3], &moved, (ta, tb)),
@@ -60712,7 +61684,7 @@ mod focal_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 line_rim(10, [1, 2], Axis::V, corner, end),
                 section_rim(11, [3, 1], &image, (ta, tb)),
@@ -60792,7 +61764,7 @@ mod focal_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 line_rim(10, [1, 2], Axis::V, corner, end),
                 section_rim(11, [1, 3], &image, (ta, tb)),
@@ -60845,7 +61817,7 @@ mod focal_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 bare(
                     edge(20),
@@ -60925,7 +61897,7 @@ mod focal_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 line_rim(10, [1, 2], Axis::V, corner, end),
                 section_rim(11, [3, 1], &image, (ta, tb)),
@@ -60991,7 +61963,7 @@ mod focal_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 line_rim(10, [2, 1], Axis::V, start, corner),
                 section_rim(11, [1, 3], &image, (ta, tb)),
@@ -61057,7 +62029,7 @@ mod focal_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 line_rim(10, [2, 1], Axis::V, start, corner),
                 line_rim(11, [1, 3], Axis::U, corner, f),
@@ -63517,7 +64489,7 @@ mod lens_reading_rows {
             kept.entry(key(k)).or_default().push(t);
         }
         let boundary: &'static Boundary = Box::leak(Box::new(Boundary {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: vertices.iter().map(|&(k, x)| (key(k), xy(x))).collect(),
             extent: None,
@@ -63738,7 +64710,7 @@ mod lens_reading_rows {
             arm: fixture_lever(iv0(0.5)),
         };
         let boundary = Boundary {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: [
                 (10, (-1.0, 0.0)),
@@ -64368,7 +65340,7 @@ mod crease_rows {
         };
         let on = |rims: Vec<Rim>| {
             let b = Boundary {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: rims,
                 vertices: BTreeMap::new(),
                 extent: None,
@@ -64397,7 +65369,7 @@ mod crease_rows {
         other.edges = [key(1), key(4)];
         let on_other = |rims: Vec<Rim>| {
             let b = Boundary {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: rims,
                 vertices: BTreeMap::new(),
                 extent: None,
@@ -64536,7 +65508,7 @@ mod crease_rows {
             "a turn and 10⁻³: not G1"
         );
         let b = |delta: f64| Boundary {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim(delta)],
             vertices: BTreeMap::new(),
             extent: None,
@@ -64650,7 +65622,7 @@ mod crease_rows {
             }],
         };
         let b = |r: Rim| Boundary {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![r],
             vertices: BTreeMap::new(),
             extent: None,
@@ -66222,5 +67194,36 @@ mod one_sphere_steps {
             None,
             "`1e-6` apart"
         );
+    }
+}
+
+#[cfg(test)]
+mod narrows_rows {
+    use super::{ArcUnread, narrows};
+
+    /// **An order a smaller cell may read is one whose arcs are unread
+    /// only for reasons of the cell, in a cell past the ball**: an arc
+    /// left `Narrows` beside an arc read, or beside another `Narrows`,
+    /// narrows in a wide cell and not in one inside the ball; any arc
+    /// `Fixed` stops the order narrowing, whatever its other arc, since
+    /// no smaller cell reads that arc; an order with no arc unread is no
+    /// unread order. Red if the reach guard, the `Fixed` stop or the
+    /// `Narrows` test is dropped.
+    #[test]
+    fn an_order_narrows_only_past_the_ball_and_only_without_a_fixed_arc() {
+        let (n, f) = (Some(ArcUnread::Narrows), Some(ArcUnread::Fixed));
+        for (arcs, want) in [
+            ([n, None], true),
+            ([None, n], true),
+            ([n, n], true),
+            ([n, f], false),
+            ([f, n], false),
+            ([f, None], false),
+            ([f, f], false),
+            ([None, None], false),
+        ] {
+            assert_eq!(narrows(arcs, true), want, "{arcs:?} in a wide cell");
+            assert!(!narrows(arcs, false), "{arcs:?} inside the ball");
+        }
     }
 }

@@ -308,7 +308,11 @@ impl<T: geom_core::Real> FaceBend<T> {
 impl<T: Decide> FaceBend<T> {
     /// How a face on `surface` with `Face::sense` `sense` bends at its
     /// point `p`.
-    pub(crate) fn at(surface: &geom::Surface<T>, sense: bool, p: Point3<T>) -> Self {
+    pub(crate) fn at(
+        surface: &geom::Surface<T>,
+        sense: geom_brep::FaceSense,
+        p: Point3<T>,
+    ) -> Self {
         if surface.kind() == geom::SurfaceKind::Plane {
             return Self::Plane;
         }
@@ -1567,7 +1571,13 @@ mod tests {
             far: Point3::new(1.0, 0.0, 0.0),
         };
         let x = Vec3::new(1.0, 0.0, 0.0);
-        let datum = |bend| FaceDatum::of_face(OutwardNormal::from_chart(z, true), bend, 2.0);
+        let datum = |bend| {
+            FaceDatum::of_face(
+                OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
+                bend,
+                2.0,
+            )
+        };
         for (bend, want) in [
             (FaceBend::Plane, Descent::Rides),
             (FaceBend::ball(z, 2.0), Descent::Leaves(Side::Above)),
@@ -1627,7 +1637,7 @@ mod tests {
         let parting_at = |margin: f64| {
             let radius = 0.5 / margin;
             let face = FaceDatum::of_face(
-                OutwardNormal::from_chart(z, true),
+                OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
                 FaceBend::ball(z, radius),
                 radius,
             );
@@ -1660,7 +1670,11 @@ mod tests {
             radius: 1.0,
             round: None,
         };
-        let face = FaceDatum::of_face(OutwardNormal::from_chart(z, true), poisoned, f64::MAX);
+        let face = FaceDatum::of_face(
+            OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
+            poisoned,
+            f64::MAX,
+        );
         assert!(
             matches!(descent(x, face), Err(ReadFault::Parting(_))),
             "a poisoned Hessian refuses"
@@ -1670,8 +1684,11 @@ mod tests {
             half_angle: geom::HalfAngle::fixture(0.5),
         };
         let apex = FaceDatum::of_face(
-            OutwardNormal::from_chart(Vec3::new(0.5f64.cos(), 0.0, -0.5f64.sin()), true),
-            FaceBend::at(&cone, true, o),
+            OutwardNormal::from_chart(
+                Vec3::new(0.5f64.cos(), 0.0, -0.5f64.sin()),
+                geom_brep::FaceSense::ALONG,
+            ),
+            FaceBend::at(&cone, geom_brep::FaceSense::ALONG, o),
             f64::MAX,
         );
         assert!(
@@ -1719,7 +1736,7 @@ mod tests {
         let descent = |margin: f64, rd: Reading<f64>| {
             let radius = 0.5 / margin;
             let face = FaceDatum::of_face(
-                OutwardNormal::from_chart(z, true),
+                OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
                 FaceBend::ball(z, radius),
                 radius,
             );
@@ -1776,7 +1793,7 @@ mod tests {
         let dir = (far - Point3::origin()).normalize();
         let radius = 0.5 / (3.3 * zero);
         let face = FaceDatum::of_face(
-            OutwardNormal::from_chart(z, true),
+            OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
             FaceBend::ball(z, radius),
             radius,
         );
@@ -1813,7 +1830,7 @@ mod tests {
         let reach = BoundSupport::Extent(fixture_lever(1.0));
         let radius = 6.0 * zero / (slope * slope);
         let hollow = FaceDatum::of_face(
-            OutwardNormal::from_chart(z, true),
+            OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
             FaceBend::ball(-z, radius),
             radius,
         );
@@ -1854,7 +1871,7 @@ mod tests {
         let k14 = Band::new(zero, 1.4 * zero).unwrap();
         let rd = tied_reading(0.9 * zero, k14);
         let plane = FaceDatum::of_plane(geom_brep::ReferenceNormal::of_face_outward(
-            OutwardNormal::from_chart(z, true),
+            OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
         ));
         for m in [1.5, 2.0, 2.6, 2.9, 3.0, 3.1, 3.3, 3.5, 4.0] {
             let far = Point3::new(1.0, 0.0, m * zero);
@@ -1903,7 +1920,7 @@ mod tests {
         let dir = Vec3::new(1.0, 0.0, 5e-5);
         let reach = BoundSupport::Extent(fixture_lever(1e-3));
         let hollow = FaceDatum::of_face(
-            OutwardNormal::from_chart(z, true),
+            OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
             FaceBend::ball(-z, 50.0),
             50.0,
         );
@@ -2008,15 +2025,22 @@ mod tests {
                     _ => seed,
                 };
                 let p = foot(&s, seed);
-                let n_out = geom_brep::implicit_outward_normal(&s, trial % 2 == 0, p);
+                let n_out = geom_brep::implicit_outward_normal(
+                    &s,
+                    geom_brep::FaceSense::of_same_sense(trial % 2 == 0),
+                    p,
+                );
                 let n = n_out.vec();
                 if !n.x.is_finite() || geom_brep::implicit_residual(&s, p).abs() > 1e-13 {
                     continue;
                 }
                 let r = Vec3::new(rng(&mut st) - 0.5, rng(&mut st) - 0.5, rng(&mut st) - 0.5);
                 let d = (r - n * r.dot(n)).normalize();
-                let datum =
-                    FaceDatum::of_face(n_out, FaceBend::at(&s, trial % 2 == 0, p), f64::MAX);
+                let datum = FaceDatum::of_face(
+                    n_out,
+                    FaceBend::at(&s, geom_brep::FaceSense::of_same_sense(trial % 2 == 0), p),
+                    f64::MAX,
+                );
                 let kind = trial % 3;
                 let (reach, dir, at): (BoundSupport<f64>, Vec3<f64>, PointAt) = match kind {
                     0 => (
@@ -2071,7 +2095,7 @@ mod tests {
                                 fixture_lever(0.5),
                                 d,
                                 own_n,
-                                FaceBend::at(&own, true, p),
+                                FaceBend::at(&own, geom_brep::FaceSense::ALONG, p),
                             ),
                             d,
                             Box::new(move |l| c + ((p + d * l) - c).normalize() * rad),
@@ -2174,8 +2198,8 @@ mod tests {
                     (d, r): (Vec3<f64>, BoundSupport<f64>)| {
             let sense = outward.dot(geom_brep::implicit_gradient(s, p)) > 0.0;
             let face = FaceDatum::of_face(
-                OutwardNormal::from_chart(outward, true),
-                FaceBend::at(s, sense, p),
+                OutwardNormal::from_chart(outward, geom_brep::FaceSense::ALONG),
+                FaceBend::at(s, geom_brep::FaceSense::of_same_sense(sense), p),
                 f64::MAX,
             );
             match read_side(d, r, face, Reading::plain(band())).unwrap() {
@@ -2191,7 +2215,7 @@ mod tests {
         let o = pt(0.0, 0.0, 0.0);
         let plane = |(d, r): (Vec3<f64>, BoundSupport<f64>)| {
             let face = FaceDatum::of_face(
-                OutwardNormal::from_chart(z, true),
+                OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
                 FaceBend::Plane,
                 f64::MAX,
             );
@@ -2314,11 +2338,15 @@ mod tests {
         // surface bends down, below its tangent plane.
         let p = pt(0.0, 0.0, 1.0);
         let face = FaceDatum::of_plane(geom_brep::ReferenceNormal::of_face_outward(
-            OutwardNormal::from_chart(z, true),
+            OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
         ));
         for own in [z, -z] {
-            let bisector =
-                BoundSupport::bisector(fixture_lever(0.5), x, own, FaceBend::at(&sph, true, p));
+            let bisector = BoundSupport::bisector(
+                fixture_lever(0.5),
+                x,
+                own,
+                FaceBend::at(&sph, geom_brep::FaceSense::ALONG, p),
+            );
             let FirstOrder::Tied(tie) = read(x, bisector, face, Reading::plain(band())).unwrap()
             else {
                 panic!("a bisector in the tangent plane ties");
@@ -2331,7 +2359,7 @@ mod tests {
     /// `surface` (`sense`), descended on the plain band `b`.
     fn descend_on(
         surface: &geom::Surface<f64>,
-        sense: bool,
+        sense: geom_brep::FaceSense,
         p: Point3<f64>,
         (d, reach): (Vec3<f64>, BoundSupport<f64>),
         b: Band,
@@ -2454,20 +2482,20 @@ mod tests {
                     },
                 );
                 assert_eq!(
-                    descend_on(&ball, true, o, line, b).unwrap(),
+                    descend_on(&ball, geom_brep::FaceSense::ALONG, o, line, b).unwrap(),
                     Descent::Unresolved(Unresolved::Gap),
                     "{what}: a decided parting whose witness stands in the gap"
                 );
                 let (cylinder, p, arc) = arc_into_a_cylinder(shift, returned);
                 assert_eq!(
-                    descend_on(&cylinder, true, p, arc, b).unwrap(),
+                    descend_on(&cylinder, geom_brep::FaceSense::ALONG, p, arc, b).unwrap(),
                     Descent::Unresolved(Unresolved::Returned),
                     "{what}: a decided parting whose witness is back on the face"
                 );
                 let (cylinder, p, arc) = arc_into_a_cylinder(shift, across);
                 assert!(
                     matches!(
-                        descend_on(&cylinder, true, p, arc, b),
+                        descend_on(&cylinder, geom_brep::FaceSense::ALONG, p, arc, b),
                         Err(ReadFault::Witness(Indeterminate {
                             predicate: Some(TANGENT_SECTOR_WITNESS),
                             ..
@@ -2477,7 +2505,7 @@ mod tests {
                 );
                 let (cylinder, p, arc) = arc_into_a_cylinder(shift, 0.9);
                 assert_eq!(
-                    descend_on(&cylinder, true, p, arc, b).unwrap(),
+                    descend_on(&cylinder, geom_brep::FaceSense::ALONG, p, arc, b).unwrap(),
                     Descent::Leaves(Side::Below),
                     "{what}: a decided parting its witness stands"
                 );
@@ -2507,10 +2535,14 @@ mod tests {
             let sin_psi = -(1.0 - cos_psi * cos_psi).sqrt();
             let m = (z * cos_psi + w * sin_psi).normalize();
             let face = FaceDatum::of_plane(geom_brep::ReferenceNormal::of_face_outward(
-                OutwardNormal::from_chart(m, true),
+                OutwardNormal::from_chart(m, geom_brep::FaceSense::ALONG),
             ));
-            let bisector =
-                BoundSupport::bisector(fixture_lever(arm), d, z, FaceBend::at(&cylinder, true, p));
+            let bisector = BoundSupport::bisector(
+                fixture_lever(arm),
+                d,
+                z,
+                FaceBend::at(&cylinder, geom_brep::FaceSense::ALONG, p),
+            );
             let FirstOrder::Tied(tie) = read(d, bisector, face, Reading::plain(band())).unwrap()
             else {
                 panic!("the bisector lies in the plane at first order");
@@ -2593,11 +2625,19 @@ mod tests {
                     (t.normalize(), Vec3::zero())
                 };
                 let p = o + t * rad + along;
-                let n_out = geom_brep::implicit_outward_normal(&s, sense, p);
+                let n_out = geom_brep::implicit_outward_normal(
+                    &s,
+                    geom_brep::FaceSense::of_same_sense(sense),
+                    p,
+                );
                 let n = n_out.vec();
                 let r = Vec3::new(rng(&mut st) - 0.5, rng(&mut st) - 0.5, rng(&mut st) - 0.5);
                 let d = (r - n * r.dot(n)).normalize();
-                let datum = FaceDatum::of_face(n_out, FaceBend::at(&s, sense, p), f64::MAX);
+                let datum = FaceDatum::of_face(
+                    n_out,
+                    FaceBend::at(&s, geom_brep::FaceSense::of_same_sense(sense), p),
+                    f64::MAX,
+                );
                 let kn = datum.bend.section(d, n).unwrap();
                 let th = rng(&mut st) * core::f64::consts::TAU;
                 let toward = n * th.cos() + n.cross(d) * th.sin();

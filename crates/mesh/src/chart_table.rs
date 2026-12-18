@@ -639,7 +639,7 @@ impl<'a> AnalyticRow<'a> {
     /// ([`Self::normal_at_singular_points`]).
     pub(crate) fn folded(
         &self,
-        sense: bool,
+        sense: geom_brep::FaceSense,
         normal: Vec3<f64>,
         tri: [Point3<f64>; 3],
         singular: [bool; 3],

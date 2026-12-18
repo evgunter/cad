@@ -1508,13 +1508,15 @@ fn seamless_band(z0: f64, z1: f64) -> (Body<f64>, FaceKey) {
     let tol = Tol::witness();
     let frame = CylFrame::canonical(1.0);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(frame.at(0.0, z0), true).unwrap();
+    let seed = body
+        .mvfs(frame.at(0.0, z0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let cyl = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: frame.surface(geom_core::Tol::witness()),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1527,7 +1529,7 @@ fn seamless_band(z0: f64, z1: f64) -> (Body<f64>, FaceKey) {
             bottom,
             FaceSurface::Shared {
                 key: bottom_plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -1551,7 +1553,7 @@ fn seamless_band(z0: f64, z1: f64) -> (Body<f64>, FaceKey) {
         top,
         FaceSurface::Shared {
             key: top_plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )
@@ -1724,27 +1726,45 @@ fn far_cylinder(through: Point3<f64>, d: Vec3<f64>, radius: f64, far: f64) -> Su
 /// axis, where the axis has drifted `1.9e-7` further out. Read at the
 /// origin, the offset puts `ρ_min` beyond the tube and the pair would
 /// clear W0 with a true loop in it. Where the band takes in the `8e-8`
-/// (ε = 1e-6), the pin touches the outer equator, and the touch is the
-/// nearest ruling read at the pivot, not `1.9e-7` out at the origin.
+/// (ε = 1e-6), the pin touches the outer equator, and the row asks the
+/// touch at the nearest ruling read at the pivot, not `1.9e-7` out at
+/// the origin; at that ε the touch reads at the equator itself, so the
+/// row is pinned red there.
 #[test]
 fn a_far_origin_does_not_move_a_pins_offset() {
-    let tilt = 1.9e-10;
-    let pin = far_cylinder(p(2.7 - 8e-8, 0.0, 0.0), v(tilt, 0.0, 1.0), 0.2, 1000.0);
-    let s = classify(&donut(), &pin);
-    match &s {
-        Section::Components { parts, .. } => {
-            assert!(!parts.is_empty(), "a true scrape loop cleared as apart")
-        }
-        Section::Tangent(_)
-        | Section::Unordered(_)
-        | Section::Intractable
-        | Section::NoLane(_)
-        | Section::Unmarched => {}
-        Section::Touch(t) => assert!(
-            (t.at - p(2.5 - 8e-8, 0.0, 0.0)).norm() < 1e-9,
-            "the touch is read off the pivot: {t:?}"
-        ),
-    }
+    // Pinned red at ε 1e-6: the touch is read at the outer equator
+    // (`x = 2.5`), 8e-8 from the pivot's reading against the row's 1e-9;
+    // which point a touch inside the band reports is the open row
+    // (`work/orbit/a-far-origin-pins-touch-inside-the-band-reports-the-equator-not-the-pivot.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the far-origin pin's touch at ε 1e-6",
+        &[
+            "the touch is read off the pivot",
+            "ct_critical_gap",
+            "x: 2.5, y: 0.0, z: -9.50",
+        ],
+        || {
+            let tilt = 1.9e-10;
+            let pin = far_cylinder(p(2.7 - 8e-8, 0.0, 0.0), v(tilt, 0.0, 1.0), 0.2, 1000.0);
+            let s = classify(&donut(), &pin);
+            match &s {
+                Section::Components { parts, .. } => {
+                    assert!(!parts.is_empty(), "a true scrape loop cleared as apart")
+                }
+                Section::Tangent(_)
+                | Section::Unordered(_)
+                | Section::Intractable
+                | Section::NoLane(_)
+                | Section::Unmarched => {}
+                Section::Touch(t) => assert!(
+                    (t.at - p(2.5 - 8e-8, 0.0, 0.0)).norm() < 1e-9,
+                    "the touch is read off the pivot: {t:?}"
+                ),
+            }
+        },
+    );
 }
 
 /// **Case B: a wall's coaxiality is read near the torus.** A wall of
@@ -1863,13 +1883,13 @@ fn sphere_cut(c: Point3<f64>, k: Vec3<f64>) -> (Body<f64>, [FaceKey; 2], Surface
     let rho = (1.0 - (c - p(0.0, 0.0, 0.0)).norm_squared()).sqrt();
     let start = c + u_ref * rho;
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(start, true).unwrap();
+    let seed = body.mvfs(start, geom_brep::FaceSense::ALONG).unwrap();
     let key = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: surface.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1889,7 +1909,10 @@ fn sphere_cut(c: Point3<f64>, k: Vec3<f64>) -> (Body<f64>, [FaceKey; 2], Surface
                 r#loop: seed.r#loop,
             },
             rim,
-            FaceSurface::Shared { key, sense: true },
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
             tol,
         )
         .unwrap();
@@ -1994,7 +2017,12 @@ fn half_wall() -> (Body<f64>, FaceKey) {
         (-1.0, 1.0),
         Tol::witness(),
     );
-    crate::test_support_fixtures::set_sheet_sense(&mut body, wall, true, Tol::witness());
+    crate::test_support_fixtures::set_sheet_sense(
+        &mut body,
+        wall,
+        geom_brep::FaceSense::ALONG,
+        Tol::witness(),
+    );
     (body, wall)
 }
 
@@ -2079,13 +2107,15 @@ fn rim_at(t: f64) -> Point3<f64> {
 fn cone_bow_tie() -> (Body<f64>, FaceKey, FaceKey) {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(p(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let cone = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: unit_cone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -2158,7 +2188,7 @@ fn cone_bow_tie() -> (Body<f64>, FaceKey, FaceKey) {
             EdgeCurveSpec::line_between(rim_at(PI / 4.0), p(0.0, 0.0, 0.0)),
             FaceSurface::Shared {
                 key: cone,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -2172,7 +2202,7 @@ fn cone_bow_tie() -> (Body<f64>, FaceKey, FaceKey) {
         EdgeCurveSpec::line_between(rim_at(0.75 * PI), p(0.0, 0.0, 0.0)),
         FaceSurface::Shared {
             key: cone,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )
@@ -2265,13 +2295,13 @@ fn chain_sheet(
 ) -> (Body<f64>, FaceKey) {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(start, true).unwrap();
+    let seed = body.mvfs(start, geom_brep::FaceSense::ALONG).unwrap();
     let key = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -2302,12 +2332,20 @@ fn chain_sheet(
                 he2: last.he_minus,
             },
             spec,
-            FaceSurface::Shared { key, sense: true },
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
             tol,
         )
         .unwrap()
         .face;
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    crate::test_support_fixtures::set_sheet_sense(
+        &mut body,
+        face,
+        geom_brep::FaceSense::ALONG,
+        tol,
+    );
     (body, face)
 }
 

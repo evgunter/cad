@@ -202,7 +202,7 @@
 //! # fn run() -> Result<(), topo::EulerOpError> {
 //! let tol = Tol::witness();
 //! let mut body = Body::<f64>::new();
-//! let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true)?;
+//! let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)?;
 //! let seg = body.mev_line(
 //!     MevSite::Lone { r#loop: seed.r#loop },
 //!     Point3::new(1.0, 0.0, 0.0),
@@ -1426,7 +1426,12 @@ impl<T: Decide> Body<T> {
     /// chart: dropped, and re-minted by its band door
     /// ([`Body::plan_moved_rows`]). Which joints are on the set is a
     /// decision at a band, so no door restates them without one.
-    pub(crate) fn sides_agree(&self, surface: SurfaceKey, from: bool, to: bool) -> bool {
+    pub(crate) fn sides_agree(
+        &self,
+        surface: SurfaceKey,
+        from: geom_brep::FaceSense,
+        to: geom_brep::FaceSense,
+    ) -> bool {
         from == to
             || !self.get_surface(surface).is_ok_and(|s| {
                 geom_brep::chart_singularity::singular_points(s)
@@ -2494,7 +2499,7 @@ mod tests {
         );
         let face = body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer: lp,
                 rings: vec![],
@@ -3102,7 +3107,7 @@ mod tests {
     /// doctest construction): two faces sharing two edges.
     fn ops_pillow() -> (Body<f64>, MvfsCreated, MevCreated, MefCreated) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -3205,7 +3210,7 @@ mod tests {
         );
         let face_c = t.body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer: lp,
                 rings: vec![],
@@ -3243,7 +3248,7 @@ mod tests {
         // A second mvfs is a second solid+shell in the same body:
         // cross-SOLID kfmrh stays a typed error (M3 PR 1 lifted only
         // the same-solid cross-shell case, as shell fusion).
-        let other = body.mvfs(p(9.0), true).unwrap();
+        let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
         let expected = EulerOpError::CrossSolid {
             f1: seed.face,
             f2: other.face,
@@ -3269,7 +3274,7 @@ mod tests {
     /// plant their corruption on top of it.
     fn fused_two_shell_body() -> (Body<f64>, MvfsCreated, MvfsCreated) {
         let (mut body, seed, _seg, _split) = ops_pillow();
-        let other = body.mvfs(p(9.0), true).unwrap();
+        let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
         let first_solid = body.solid_of_face(seed.face).unwrap();
         crate::fixtures::refile_shells(&mut body, other.solid, first_solid);
         (body, seed, other)
@@ -3440,7 +3445,7 @@ mod tests {
             b.ring_move(kill.ring, dead_face).unwrap_err()
         });
         // Cross-shell destination: a second solid's face.
-        let other = body.mvfs(p(9.0), true).unwrap();
+        let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
         let expected = EulerOpError::CrossShell {
             f1: seed.face,
             f2: other.face,
@@ -3550,7 +3555,9 @@ mod tests {
         // first member, is last and wins.
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let circle = body
             .mef_chord(
                 MefSite::Lone {
