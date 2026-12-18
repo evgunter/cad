@@ -275,6 +275,52 @@ pub fn on_arc((t0, t1): (f64, f64), t: f64) -> bool {
     (geom_core::period::Period::angle().near(t, mid) - mid).abs() <= (t1 - t0) / 2.0
 }
 
+/// **Whether a door's certified roots on the arc `(t0, t1)` hold the
+/// settled standard** against the exact oracle `truth`, at the zero band
+/// `eps` (`crates/geom-core/README.md` DL5.2: at `f64` a search proves
+/// which root a number stands for, not how near it lies): the roots are
+/// the oracle's in number on the arc; each, paired with the oracle's in
+/// order along the arc, stands for that root, the carrier within `eps`
+/// of the surface at seventeen points from one to the other; and each
+/// root's own point lies within `eps`. Where along the arc a root stands
+/// is not judged. `Err` names the first failure.
+pub fn settled(found: &[f64], truth: &exact::Truth, (t0, t1): (f64, f64), eps: f64) -> Result<(), String> {
+    use core::f64::consts::TAU;
+    let mid = geom::mid_param(t0, t1);
+    // period: fixture — a test oracle or fixture compiled for test support
+    let near = |t: f64| t - ((t - mid) / TAU).round() * TAU;
+    let along = |roots: &[f64]| {
+        let mut v: Vec<f64> = roots
+            .iter()
+            .copied()
+            .filter(|&t| on_arc((t0, t1), t))
+            .map(near)
+            .collect();
+        v.sort_by(f64::total_cmp);
+        v
+    };
+    let (got, want) = (along(found), along(&truth.roots));
+    if got.len() != want.len() {
+        return Err(format!("{} roots on the arc, the oracle {}: {got:?} {want:?}", got.len(), want.len()));
+    }
+    for (&t, &x) in got.iter().zip(&want) {
+        let off = truth.distance_at(t).abs();
+        if off > eps {
+            return Err(format!("root {t} stands {off:e} m off the surface"));
+        }
+        for k in 0..=16 {
+            let s = t + (x - t) * f64::from(k) / 16.0;
+            let gap = truth.distance_at(s).abs();
+            if gap > eps {
+                return Err(format!(
+                    "root {t} stands for {x} across {s}, {gap:e} m off the surface"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// **Whether a door's roots hold the arc's truth** ([`arc_truth`]):
 /// `None` where the row sets the arc aside, `Some(false)` where an arc
 /// with an extreme inside `band` (its in-band reach) is answered or the

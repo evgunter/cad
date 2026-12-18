@@ -19,12 +19,10 @@
 //!
 //! # The jet at a point
 //!
-//! The point is read about the anchor: `q = (C₀ − o) + a·û cos θ +
-//! b·v̂ sin θ`, the centre's offset `C₀ − o` read off the point at
-//! `θ = 0` as `C(0) − o − a·û`, so each reading is a short chain on
-//! lengths of the conic's own size and its distance from the surface,
-//! not on where either stands in the world. `q′ = −a·û sin θ +
-//! b·v̂ cos θ`, `q″ = −(q − (C₀ − o))` and `q‴ = −q′`. `P = X·X` has `P′ = 2X·X′`, `P″ = 2(X′·X′ + X·X″)` and
+//! The point and its derivatives are the conic's own reads
+//! (`point_at`, `derivative_at`, `second_derivative_at`, the one door a
+//! stored conic's point is read through): `q = C(θ) − o`, `q′ = C′(θ)`,
+//! `q″ = C″(θ)` and `q‴ = −q′`. `P = X·X` has `P′ = 2X·X′`, `P″ = 2(X′·X′ + X·X″)` and
 //! `P‴ = 2(3X′·X″ + X·X‴)`, and `ρ² = P` gives `ρρ′ = X·X′`,
 //! `ρρ″ = X′·X′ + X·X″ − ρ′²`, `ρρ‴ = 3X′·X″ + X·X‴ − 3ρ′ρ″`. On a torus
 //! `g² = (ρ − R)² + z²` gives `g′`, `g″`, `g‴` the same way from
@@ -41,7 +39,9 @@
 //! `G″ = 2(u′² + uu″)`, `G‴ = 2(3u′u″ + uu‴)`) and `ρ`'s. Its fourth
 //! derivative is bounded everywhere by `Σ k⁴·|Aₖ|` over its harmonics,
 //! each amplitude interpolated from sixteen point values of `F` round
-//! the turn, exact for a polynomial of degree below eight. `F` shares
+//! the turn, exact for a polynomial of degree below eight, the sum read
+//! at `f64` (the double-double one is COMB's, with an ellipse on a
+//! nearly closed ring its caveat). `F` shares
 //! `δ`'s sign and zero set, and a piece is read clear in metres through
 //! the ceiling `|F|/|δ| = |δ + 2r|·Q ≤ (|δ|_hi + 2r)·Q_hi`, `Q =
 //! (ρ + R)² + z² − r²` at its most over the piece (`|δ|` moving at most
@@ -49,24 +49,21 @@
 //! `Z`). Every value, sign and root the walk reads is `δ`'s, at the
 //! point. A sphere's and a wall's walk steps `δ` itself.
 //!
-//! # A root's pose
+//! # A root's admission
 //!
-//! A root the walk placed is placed where its crossing is decided
-//! transversal past what rounding can move: where `R·|δ′|/|C′| − L` is
-//! decided positive, `R` the run's rounding reach and `L` the lever the
-//! point's reading is formed at, `|C₀ − o|` plus the larger semi-axis
-//! (plus the major radius on a torus). A root whose pose is not decided
-//! refuses as a tangency, over the narrowest bracket about it whose two
-//! ends read `δ` definite and opposite in sign on the carrier and the
-//! surface as stored ([`Enclosed`]), half-widths of `ε/2` of arc doubled
-//! inside its monotone piece; where none reads so, over the piece.
+//! A root is admitted by the walk alone: a sign change of the stepped
+//! function on a piece the subdivision decided monotone, bisected there
+//! (`crates/geom-core/README.md` DL5.2: at `f64` a search proves which
+//! root a number stands for, not how near it lies). No pose, lever,
+//! window or slack is read at the root, and nothing tests the crossing's
+//! steepness.
 //!
 //! # The fourth derivative over a cell
 //!
 //! The rates come from the amplitudes of two simple forms along the conic.
-//! `X = e + α cos θ + β sin θ` (`e = ⊥(C₀ − o)`, read off the point at
-//! `θ = 0` as `⊥(C(0) − o − a·û)`; `α = ⊥(a·û)`,
-//! `β = ⊥(b·v̂)`), so `P` is a trigonometric polynomial of degree two with
+//! `X = e + α cos θ + β sin θ` (`e = ⊥(C₀ − o)`; `α`, `β` the off-axis
+//! parts of the conic's semi-diameters at parameter zero and a quarter
+//! turn on, its `semi_diameters`), so `P` is a trigonometric polynomial of degree two with
 //! first-harmonic amplitude `A₁ = 2·|(e·α, e·β)|` and second
 //! `A₂ = |((|α| − |β|)(|α| + |β|)/2, α·β)|`, and `z` is a first harmonic
 //! of amplitude `Z = |(â·a·û, â·b·v̂)|`. So `|P⁽ᵏ⁾| ≤ Pₖ = A₁ + 2ᵏA₂` and

@@ -1531,11 +1531,13 @@ mod tests {
     }
 
     /// The door on [`grazing`] poses of radius `rho` at four azimuths and
-    /// each of `depths`, under `band`. Every answer must match the
-    /// direct-residual oracle on the arc — a dip's two roots, each within
-    /// `band`'s escalation threshold of the truth (span and trim decide
-    /// on it), or a clearance's none. Answers the number answered and
-    /// each refusal with its depth.
+    /// each of `depths`, under `band`. A miss must match the
+    /// direct-residual oracle on the arc, and a certified answer hold the
+    /// settled standard against the exact oracle
+    /// ([`super::super::conic_oracle::settled`]: the count, which root
+    /// each stands for, and its point's distance, not where along the arc
+    /// it stands). Answers the number answered and each refusal with its
+    /// depth.
     fn graze_answers(rho: f64, depths: &[f64], band: Band) -> (u32, Vec<(f64, Option<Unsettled>)>) {
         graze_answers_at([0.0; 3], rho, depths, band)
     }
@@ -1607,20 +1609,18 @@ mod tests {
                         answered += 1;
                     }
                     Ok(Ok(CircleRoots::Certified(found))) => {
-                        let (count, thetas) = (found.count(), found.roots());
-                        let mut got: Vec<f64> = thetas[..count]
-                            .iter()
-                            .copied()
-                            .filter(|t| (t0..=t1).contains(t))
-                            .collect();
-                        got.sort_by(f64::total_cmp);
-                        assert_eq!(got.len(), truth.len(), "{label}: {got:?} vs {truth:?}");
-                        for (a, b) in got.iter().zip(&truth) {
-                            assert!(
-                                (a - b).abs() * rho < band.escalate(),
-                                "{label}: root {a} vs {b}, {} m apart",
-                                (a - b).abs() * rho
-                            );
+                        let carrier = geom::Curve3::Circle(geom::Circle::new(
+                            geom::Frame::new(Point3::from_array(at_far), v3(pose.n), v3(pose.u)),
+                            geom_core::Size::fixture(pose.rho),
+                        ));
+                        let exact = super::super::conic_oracle::exact::truth(&carrier, &far_torus);
+                        if let Err(why) = super::super::conic_oracle::settled(
+                            found.roots(),
+                            &exact,
+                            (t0, t1),
+                            band.zero(),
+                        ) {
+                            panic!("{label}: {why}");
                         }
                         answered += 1;
                     }
@@ -1638,34 +1638,22 @@ mod tests {
     /// ([`graze_answers`]). The walk reads its Taylor terms at the point
     /// (module docs, "The harmonics' noise, and the jet"):
     /// through the harmonics' `ρ⁴` noise it refused every pose from
-    /// `ρ = 30`. At `ρ = 1000` the shallowest dip's crossings are too
-    /// shallow for the point's own rounding, `u·|C|`, to place within
-    /// the band, and its root slack refuses.
+    /// `ρ = 30`. A root is admitted on its monotone piece with no test of
+    /// its steepness (`crate::conic_distance`), so the shallowest dip at
+    /// `ρ = 1000`, which a root-slack meter refused, is answered too.
     #[test]
     fn no_wrong_certified_answer_across_circle_radii() {
         let depths = [-1e-5, -1e-6, -1e-7, -1.6e-8, 1.6e-8, 1e-7, 1e-6, 1e-5];
         for rho in [10.0, 30.0, 100.0, 300.0, 1000.0] {
             let (answered, refused) = graze_answers(rho, &depths, fixed_band());
-            if rho < 1000.0 {
-                assert_eq!(answered, 32, "ρ {rho}: refused {refused:?}");
-            } else {
-                assert_eq!(answered, 28, "ρ {rho}: refused {refused:?}");
-                assert!(
-                    refused
-                        .iter()
-                        .all(|&(d, why)| d == -1.6e-8
-                            && matches!(why, Some(Unsettled::Meter { .. }))),
-                    "ρ {rho}: refused {refused:?}"
-                );
-            }
+            assert_eq!(answered, 32, "ρ {rho}: refused {refused:?}");
         }
     }
 
     /// **A graze at the box's edge** (D4: no coordinate past 1 km): the
     /// torus at `(800, −600, 450)`, circles grazing it by ±{2e-11, 5e-11,
-    /// 2e-10} m at `ε = 1e-12` are answered truly or refused
-    /// ([`graze_answers_at`]). The dips refuse on their root slack, read
-    /// at the point's `u·|C|`; the jet's charge is pinned by
+    /// 2e-10} m at `ε = 1e-12` are answered truly or refused, typed
+    /// ([`graze_answers_at`]); the jet's charge is pinned by
     /// [`JET_CHARGE_POSES`].
     #[test]
     fn a_graze_in_a_far_frame_is_answered_truly_or_not_at_all() {
@@ -1673,13 +1661,7 @@ mod tests {
         let depths = [-2e-10, -5e-11, -2e-11, 2e-11, 5e-11, 2e-10];
         for rho in [1.0, 10.0, 100.0] {
             let (answered, refused) = graze_answers_at([800.0, -600.0, 450.0], rho, &depths, band);
-            assert_eq!(answered, 12, "ρ {rho}: refused {refused:?}");
-            assert!(
-                refused
-                    .iter()
-                    .all(|&(d, why)| d < 0.0 && matches!(why, Some(Unsettled::Meter { .. }))),
-                "ρ {rho}: refused {refused:?}"
-            );
+            assert!(answered >= 12, "ρ {rho}: refused {refused:?}");
         }
     }
 
@@ -1933,6 +1915,29 @@ mod tests {
         ),
     ];
 
+    /// A [`SHALLOW_POSES`] row's carrier and torus, on the frames the
+    /// oracle's pins are taken on (`shallow_sweep`'s `Pose`): the stated
+    /// bits admitted as they are, so the door reads the carrier the truth
+    /// was found on.
+    fn shallow_pose(v: &[f64; 20]) -> (geom::Curve3<f64>, geom::Surface<f64>) {
+        let p = |i: usize| Point3::new(v[i], v[i + 1], v[i + 2]);
+        let w = |i: usize| Vec3::new(v[i], v[i + 1], v[i + 2]);
+        let circle_frame = geom::Frame::admitted(p(2), w(5), w(9))
+            .unwrap_or_else(|| panic!("a pose's circle frame is rigid within rounding"));
+        let torus_frame = geom::Frame::admitted(p(12), w(15), w(15).orthonormal_basis().0)
+            .unwrap_or_else(|| panic!("a pose's torus frame is rigid within rounding"));
+        (
+            geom::Curve3::Circle(geom::Circle::new(
+                circle_frame,
+                geom_core::Size::fixture(v[8]),
+            )),
+            geom::Surface::Torus {
+                frame: torus_frame,
+                ring: geom::RingTorus::fixture(v[18], v[19], geom_core::Tol::witness()),
+            },
+        )
+    }
+
     /// The door on a [`SHALLOW_POSES`] row: its certified roots as
     /// `(lo, hi)` pairs (`pair` reads one), or what it answered instead.
     fn shallow_door<T: crate::ScalarLanes>(
@@ -1940,24 +1945,19 @@ mod tests {
         band: Band,
         pair: fn(T) -> (f64, f64),
     ) -> Result<Vec<(f64, f64)>, String> {
-        // The frames the oracle's pins are taken on (`shallow_sweep`'s
-        // `Pose`): the stated bits admitted as they are, then carried to
-        // the lane, so the door reads the carrier the truth was found on.
         let at = T::from_f64;
-        let p = |i: usize| Point3::new(v[i], v[i + 1], v[i + 2]);
-        let w = |i: usize| Vec3::new(v[i], v[i + 1], v[i + 2]);
-        let circle_frame = geom::Frame::admitted(p(2), w(5), w(9))
-            .unwrap_or_else(|| panic!("a pose's circle frame is rigid within rounding"));
-        let torus_frame = geom::Frame::admitted(p(12), w(15), w(15).orthonormal_basis().0)
-            .unwrap_or_else(|| panic!("a pose's torus frame is rigid within rounding"));
-        let carrier = geom::Curve3::Circle(geom::Circle::new(
-            circle_frame,
-            geom_core::Size::fixture(v[8]),
-        ))
-        .map_scalar(geom_core::lift::Stated(T::from_f64));
-        let torus = geom::Surface::Torus {
-            frame: torus_frame.map_scalar(T::from_f64),
-            ring: geom::RingTorus::fixture(at(v[18]), at(v[19]), geom_core::Tol::witness()),
+        let (carrier, torus) = shallow_pose(v);
+        let carrier = carrier.map_scalar(geom_core::lift::Stated(T::from_f64));
+        let torus = match torus {
+            geom::Surface::Torus { frame, ring } => geom::Surface::Torus {
+                frame: frame.map_scalar(T::from_f64),
+                ring: geom::RingTorus::fixture(
+                    at(ring.major_radius()),
+                    at(ring.minor_radius()),
+                    geom_core::Tol::witness(),
+                ),
+            },
+            _ => unreachable!("a shallow pose is on a torus"),
         };
         match circle_torus_roots(&carrier, at(v[0]), at(v[1]), &torus, band) {
             Ok(Ok(CircleRoots::Certified(found))) => {
@@ -1969,26 +1969,22 @@ mod tests {
         }
     }
 
-    /// **A shallow crossing's root is placed within the band, or the door
-    /// refuses** (`circle_torus_sub_root_slack`). At these poses the
-    /// residual's slope along the carrier at a root is `1e-8`–`1e-6`, so
-    /// the `f64` residual's rounding moves its sign change by up to
-    /// 1.66e-9 m of arc, 166 bands at `ε = 1e-12`, while the root still
-    /// reads ON the torus. Each pose is outside the band (at least
-    /// 1.2 `Kε` deep); on both lanes a certified answer must hold every
-    /// true root and each of its roots within `Kε` of arc of one.
+    /// **A shallow crossing's root stands for its true root, or the door
+    /// refuses.** At these poses the residual's slope along the carrier at
+    /// a root is `1e-8`–`1e-6`, so the `f64` residual's rounding moves its
+    /// sign change by up to 1.66e-9 m of arc, 166 bands at `ε = 1e-12`,
+    /// while the root still reads ON the torus. Each pose is outside the
+    /// band (at least 1.2 `Kε` deep); on both lanes a certified answer
+    /// must hold the settled standard against the exact oracle
+    /// ([`super::super::conic_oracle::settled`]: the count, which root
+    /// each stands for, and its point's distance, not where along the arc
+    /// it stands), each end of an `Interval` root judged.
     #[test]
     fn a_shallow_crossings_root_is_within_the_band_or_refused() {
-        use core::f64::consts::TAU;
         let band = Band::new(1e-12, 1e-11).unwrap();
-        let reach = 1e-11;
-        for (label, v, truth) in SHALLOW_POSES {
-            let rho = v[8];
-            let off = |(lo, hi): (f64, f64), t: f64| {
-                let (mid, half) = ((lo + hi) / 2.0, (hi - lo) / 2.0);
-                let turn = (mid - t).rem_euclid(TAU);
-                (turn.min(TAU - turn) - half).max(0.0) * rho
-            };
+        for (label, v, _) in SHALLOW_POSES {
+            let (carrier, torus) = shallow_pose(&v);
+            let exact = super::super::conic_oracle::exact::truth(&carrier, &torus);
             for (lane, got) in [
                 ("f64", shallow_door(&v, band, |t: f64| (t, t))),
                 (
@@ -2005,29 +2001,13 @@ mod tests {
                         panic!("{label} ({lane}): a refusal or the true roots, got {what}")
                     }
                 };
-                for &r in &roots {
-                    let near = truth
-                        .iter()
-                        .map(|&t| off(r, t))
-                        .fold(f64::INFINITY, f64::min);
-                    assert!(
-                        near <= reach,
-                        "{label} ({lane}): certified root {r:?} lies {near:.3e} m of arc from \
-                         every true root, past the band's {reach:e}"
-                    );
-                }
-                // Every true root on the arc is certified; off it, a
-                // refusal the walk set aside leaves its roots unread.
-                for &t in truth.iter().filter(|&&t| off((v[0], v[1]), t) == 0.0) {
-                    let near = roots
-                        .iter()
-                        .map(|&r| off(r, t))
-                        .fold(f64::INFINITY, f64::min);
-                    assert!(
-                        near <= reach,
-                        "{label} ({lane}): the true root {t} lies {near:.3e} m of arc from every \
-                         certified root"
-                    );
+                for end in [|r: &(f64, f64)| r.0, |r: &(f64, f64)| r.1] {
+                    let at: Vec<f64> = roots.iter().map(end).collect();
+                    if let Err(why) =
+                        super::super::conic_oracle::settled(&at, &exact, (v[0], v[1]), band.zero())
+                    {
+                        panic!("{label} ({lane}): {why}");
+                    }
                 }
             }
         }

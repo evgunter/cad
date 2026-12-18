@@ -5,10 +5,13 @@
 //! a random direction — the poses the ladder arm answers — decided at
 //! `ε = 1e-6, 1e-9, 1e-12` on both lanes against the exact oracle
 //! ([`crate::curve_face::conic_oracle::exact`]). On every pose at least `Kε`
-//! deep, a certified answer has the true count and each certified root
-//! lies within `Kε` of arc of a true one and each true one within `Kε` of
-//! a certified one; a `Miss` has no true root; nothing else is
-//! certified. A refusal is always allowed.
+//! deep, a certified answer holds the settled standard
+//! ([`crate::curve_face::conic_oracle::settled`]): the true count, each
+//! root standing for its true one, the carrier within the zero band
+//! between them, and each root's point within the zero band (where along
+//! the arc a root stands is not judged, `crates/geom-core/README.md`
+//! DL5.2); a `Miss` has no true root; nothing else is certified. A
+//! refusal is always allowed.
 
 test_utils::gated_to![
     "crates/geom-brep/src/curve_face/conic_quadric.rs",
@@ -33,13 +36,12 @@ use crate::curve_face::conic_oracle::{exact, unit};
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 use test_utils::fuzz::{self, Rng};
 
-/// A pose: the carrier, its arc, the surface, and the carrier's top speed.
+/// A pose: the carrier, its arc and the surface.
 struct Pose {
     carrier: geom::Curve3<f64>,
     surface: geom::Surface<f64>,
     t0: f64,
     t1: f64,
-    speed: f64,
 }
 
 /// A circle against a wall (`family` 0), an ellipse against a sphere (1)
@@ -105,7 +107,6 @@ fn draw(rng: &mut Rng, family: usize) -> Pose {
         surface,
         t0: m - h,
         t1: m + h,
-        speed: major,
     }
 }
 
@@ -209,13 +210,6 @@ fn answer<T: Decide>(
     }
 }
 
-/// The arc length from `(lo, hi)` to `root` round the turn, at `speed`.
-fn arc_off((lo, hi): (f64, f64), root: f64, speed: f64) -> f64 {
-    let (mid, half) = ((lo + hi) / 2.0, (hi - lo) / 2.0);
-    let turn = (mid - root).rem_euclid(TAU);
-    (turn.min(TAU - turn) - half).max(0.0) * speed
-}
-
 #[test]
 fn no_certified_root_of_a_shallow_ladder_crossing_is_placed_past_the_band() {
     let mut rng = fuzz::start("conic_quadric_shallow_sweep");
@@ -291,22 +285,9 @@ fn no_certified_root_of_a_shallow_ladder_crossing_is_placed_past_the_band() {
                         truth_roots.len()
                     )),
                     Ok(roots) => {
-                        let worst = roots
-                            .iter()
-                            .map(|&r| {
-                                truth_roots
-                                    .iter()
-                                    .map(|&t| arc_off(r, t, pose.speed))
-                                    .fold(f64::INFINITY, f64::min)
-                            })
-                            .chain(truth_roots.iter().map(|&t| {
-                                roots
-                                    .iter()
-                                    .map(|&r| arc_off(r, t, pose.speed))
-                                    .fold(f64::INFINITY, f64::min)
-                            }))
-                            .fold(0.0, f64::max);
-                        (worst > 10.0 * eps).then(|| format!("a root {worst:.3e} m from the truth"))
+                        let ends = |end: fn(&(f64, f64)) -> f64| roots.iter().map(end).collect::<Vec<_>>();
+                        let judge = |at: &[f64]| crate::curve_face::conic_oracle::settled(at, &truth, arc, eps);
+                        judge(&ends(|r| r.0)).and_then(|()| judge(&ends(|r| r.1))).err()
                     }
                     Err(what) if what == "Miss" => (!truth_roots.is_empty())
                         .then(|| format!("Miss on {} true roots", truth_roots.len())),

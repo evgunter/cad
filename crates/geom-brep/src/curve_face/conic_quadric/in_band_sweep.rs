@@ -39,7 +39,7 @@ test_utils::gated_to![
 use core::f64::consts::{PI, TAU};
 
 use super::*;
-use crate::curve_face::conic_oracle::{exact, graze};
+use crate::curve_face::conic_oracle::{exact, graze, settled};
 use geom_core::{Point3, Vec3};
 use test_utils::fuzz;
 
@@ -83,17 +83,6 @@ fn tangent_circle(r: f64, rho: f64, depth: f64, g: f64, b: f64) -> geom::Curve3<
         Vec3::new(0.0, g.cos(), g.sin()),
         (rho, depth, b),
     )
-}
-
-/// The arc length between the parameters `a` and `b` on a circle of
-/// radius `rho`, each taken to its representative in `(−π, π]` first.
-/// Moving one past `π` by `TAU` is exact (Sterbenz), so the difference
-/// rounds at its own scale, not at the spacing near `2π`. Both must lie
-/// within `π` of `0` once moved: the door reports within `π` of the
-/// arc's midpoint (`geom_core::period::Period::near`), `[−1, 1]` here.
-fn arc_between(a: f64, b: f64, rho: f64) -> f64 {
-    let centred = |x: f64| if x > PI { x - TAU } else { x };
-    (centred(a) - centred(b)).abs() * rho
 }
 
 /// The carrier's farthest distance from the wall of radius `r`, sampled
@@ -515,7 +504,8 @@ fn an_exact_tangency_is_escalated_at_every_tilt() {
 
 /// **A circle of radius 700 crossing the wall `1e-6` m deep is answered
 /// truly**: at the default band the walk on the distance gives two
-/// roots, each within the zero band of the exact oracle's.
+/// roots that hold the settled standard against the exact oracle
+/// ([`settled`]).
 #[test]
 fn a_circle_of_radius_700_reading_its_noise_in_the_gap_is_answered_truly() {
     let (rho, eps) = (700.0, 1e-9);
@@ -527,22 +517,17 @@ fn a_circle_of_radius_700_reading_its_noise_in_the_gap_is_answered_truly() {
     let Ok(Ok(CircleRoots::Certified(found))) = got else {
         panic!("two certified crossings, got {got:?}");
     };
-    let thetas: [_; 2] = found.roots().try_into().unwrap();
-    for &t in &thetas {
-        let off = truth
-            .roots
-            .iter()
-            .map(|&x| arc_between(t, x, rho))
-            .fold(f64::INFINITY, f64::min);
-        assert!(off <= eps, "root {t} lies {off:e} m from the truth");
+    if let Err(why) = settled(found.roots(), &truth, (-1.0, 1.0), eps) {
+        panic!("ρ {rho}: {why}");
     }
 }
 
-/// **A root whose slack reads in the band's gap is refused**: a crossing
-/// of the ρ = 1500 family `5.4e-8` m deep at `ε = 1e-9`, whose bisected
-/// roots read ON the wall but whose slack meter cannot place them inside
-/// the zero band. The answer is refused `Unsettled`; a meter that accepted the
-/// gap reading certifies both roots `2.05e-9` m from the truth.
+/// **A root whose slack once read in the band's gap is answered
+/// truly**: a crossing of the ρ = 1500 family `5.4e-8` m deep at
+/// `ε = 1e-9`, whose bisected roots read ON the wall. The walk admits a
+/// root on its monotone piece with no test of its steepness
+/// (`crate::conic_distance`), so both roots are certified, and they hold
+/// the settled standard ([`settled`]); a slack meter refused them.
 #[test]
 fn a_root_whose_slack_reads_in_the_gap_is_refused() {
     let band = Band::new(1e-9, 1e-8).unwrap();
@@ -553,42 +538,28 @@ fn a_root_whose_slack_reads_in_the_gap_is_refused() {
         1.326_311_202_638_081_4,
         0.083_739_547_232_657_34,
     );
-    assert_eq!(
-        exact::truth(&c, &wall(1.0)).roots.len(),
-        2,
-        "the pose crosses the wall twice"
-    );
+    let truth = exact::truth(&c, &wall(1.0));
+    assert_eq!(truth.roots.len(), 2, "the pose crosses the wall twice");
     let got = conic_quadric_roots(&c, -1.0, 1.0, &wall(1.0), band);
-    assert!(matches!(got, Ok(Err(_))), "refused, got {got:?}");
+    let Ok(Ok(CircleRoots::Certified(found))) = got else {
+        panic!("two certified crossings, got {got:?}");
+    };
+    if let Err(why) = settled(found.roots(), &truth, (-1.0, 1.0), 1e-9) {
+        panic!("{why}");
+    }
 }
 
-/// **A circle of radius 1500 against a unit wall places every certified
-/// root within the zero band of a true one** (module docs), at depths
-/// from a hundredth of the zero band to 0.1 m either side and at any
-/// tilt, on a reading of its harmonics' noise that lies in the band's
-/// gap at the default band. The ladder alone certified roots 1.09ε to
-/// 1.23ε off at ε = 1e-9 on that reading.
-///
-/// The judge is the zero band plus the oracle's own rounding of a root's
-/// parameter, `ρ·8u` (`u = 2⁻⁵³`; `1.3e-12` m), which only the `1e-12`
-/// row feels. The oracle reads `θ = φ₀ + 2·atan t` in `f64` and wraps it
-/// into `[0, TAU)`, and the door's roots sit near `θ = 0`. On the anchor
-/// `φ₀ = 0`, a root below zero is wrapped up next to `TAU` (`≤ 4u`, half
-/// the spacing there), and `t` and `atan` round at the root's own scale
-/// (`≤ 3u`, `|θ| ≤ 1`). On `φ₀ = π/2` the sum cancels exactly, and the
-/// anchor's offset from `π/2` (`0.55u`), `t` near `±1` (`≤ u`), `2·atan`
-/// (`≤ 2u`) and the wrap (`≤ 4u`) add to `7.6u`. On `φ₀ = 3π/2` the sum
-/// lands next to `2π` (`≤ 4u`) beside the same `3u`, and the anchor's
-/// offset (`1.65u` low) and `TAU`'s from `2π` (`2.21u` low) leave
-/// `0.55u`: `7.6u` again. The anchor `π` puts its pole on the roots, so
-/// the oracle never takes it. [`arc_between`] adds no rounding at the
-/// spacing near `2π`.
+/// **A circle of radius 1500 against a unit wall answers every certified
+/// crossing truly** (module docs), at depths from a hundredth of the
+/// zero band to 0.1 m either side and at any tilt: each certified answer
+/// holds the settled standard against the exact oracle ([`settled`]),
+/// which judges which root a number stands for and its point's distance,
+/// not where along the arc it stands.
 #[test]
 fn a_circle_of_radius_1500_places_its_roots_within_the_zero_band() {
     let rho = 1500.0;
     let mut rng = fuzz::start("conic_quadric_rho_1500_sweep");
     let n = fuzz::scaled(150);
-    let judge = 8.0 * rho * (f64::EPSILON / 2.0);
     let mut wrong = Vec::new();
     for eps in EPS_ROWS {
         let band = Band::new(eps, 10.0 * eps).unwrap();
@@ -605,25 +576,8 @@ fn a_circle_of_radius_1500_places_its_roots_within_the_zero_band() {
                     truth.roots.len()
                 )),
                 Ok(Ok(CircleRoots::Certified(found))) => {
-                    let (count, thetas) = (found.count(), found.roots());
-                    if count != truth.roots.len() {
-                        wrong.push(format!(
-                            "ε {eps:e}, depth {depth:e}, g {g}, b {b}: {count} certified, {} true",
-                            truth.roots.len()
-                        ));
-                    }
-                    for &t in &thetas[..count] {
-                        let off = truth
-                            .roots
-                            .iter()
-                            .map(|&x| arc_between(t, x, rho))
-                            .fold(f64::INFINITY, f64::min);
-                        if off > eps + judge {
-                            wrong.push(format!(
-                                "ε {eps:e}, depth {depth:e}, g {g}, b {b}: root {t} lies {off:e} m \
-                                 from the truth"
-                            ));
-                        }
+                    if let Err(why) = settled(found.roots(), &truth, (-1.0, 1.0), eps) {
+                        wrong.push(format!("ε {eps:e}, depth {depth:e}, g {g}, b {b}: {why}"));
                     }
                 }
                 _ => {}

@@ -254,6 +254,7 @@ fn roots_and_turns(p: &[Dd]) -> (Vec<Dd>, Vec<Dd>) {
 }
 
 /// The surfaces the oracle reads, each from its stored anchor.
+#[derive(Clone, Copy, Debug)]
 enum Form {
     Sphere {
         r: Dd,
@@ -291,6 +292,88 @@ pub struct Truth {
     /// band, which agrees with `d` only to first order. A pose is outside
     /// a band `K·ε` deep when this is at least `K·ε`.
     pub residual_depth: f64,
+    /// The carrier as the oracle reads it, `w + A·cos θ + B·sin θ` from
+    /// the surface's anchor, and the surface ([`Truth::distance_at`]).
+    along: (V3, V3, V3),
+    form: Form,
+}
+
+impl Truth {
+    /// The true signed distance from the surface of the carrier's point
+    /// at the parameter `theta` (the cone's residual
+    /// `ρ cos α − |h| sin α`), read in double-double from `theta` as
+    /// stored: `cos θ` and `sin θ` by [`sin_cos`].
+    pub fn distance_at(&self, theta: f64) -> f64 {
+        let (w, big_a, big_b) = self.along;
+        let (sin, cos) = sin_cos(theta);
+        let p: V3 = core::array::from_fn(|i| w[i].add(big_a[i].mul(cos)).add(big_b[i].mul(sin)));
+        signed(self.form, p).0.to_f64()
+    }
+}
+
+/// `(sin θ, cos θ)` in double-double: `θ` reduced by the nearest
+/// multiple of `π/8`, the remainder's Taylor series, and the reduction
+/// undone by the sixteenth turn's exact half-angle values.
+fn sin_cos(theta: f64) -> (Dd, Dd) {
+    const PI8: (f64, f64) = (0.392_699_081_698_724_14, 1.530_808_498_934_191_5e-17);
+    let k = (theta / PI8.0).round();
+    let t = Dd::of(theta).sub(Dd::of(k).mul(Dd::of(PI8.0).add(Dd::of(PI8.1))));
+    let t2 = t.mul(t);
+    let (mut sn, mut cs) = (t, Dd::of(1.0));
+    let (mut term_s, mut term_c) = (t, Dd::of(1.0));
+    for n in 1..12 {
+        let n = f64::from(n);
+        term_s = term_s.mul(t2).div(Dd::of((2.0 * n) * (2.0 * n + 1.0))).neg();
+        term_c = term_c.mul(t2).div(Dd::of((2.0 * n - 1.0) * (2.0 * n))).neg();
+        sn = sn.add(term_s);
+        cs = cs.add(term_c);
+    }
+    let half = Dd::of(0.5);
+    let r2 = Dd::of(2.0).sqrt();
+    let c1 = Dd::of(2.0).add(r2).sqrt().mul(half);
+    let s1 = Dd::of(2.0).sub(r2).sqrt().mul(half);
+    let c2 = r2.mul(half);
+    // period: fixture — a test oracle or fixture compiled for test support
+    let j = (k as i64).rem_euclid(16) as usize;
+    let (c, s) = match j % 4 {
+        0 => (Dd::of(1.0), Dd::ZERO),
+        1 => (c1, s1),
+        2 => (c2, c2),
+        _ => (s1, c1),
+    };
+    let (ck, sk) = match j / 4 {
+        0 => (c, s),
+        1 => (s.neg(), c),
+        2 => (c.neg(), s.neg()),
+        _ => (s, c.neg()),
+    };
+    (sk.mul(cs).add(ck.mul(sn)), ck.mul(cs).sub(sk.mul(sn)))
+}
+
+/// The signed distance of the offset `p` from the surface's anchor, and
+/// the radius its linearized residual divides by.
+fn signed(form: Form, p: V3) -> (Dd, Dd) {
+    let s = dot(p, p);
+    match form {
+        Form::Sphere { r } => (s.sqrt().sub(r), r),
+        Form::Wall { axis, r } => {
+            let h = dot(p, axis);
+            (s.sub(h.mul(h)).sqrt().sub(r), r)
+        }
+        Form::Torus { axis, big, small } => {
+            let h = dot(p, axis);
+            let rho = s.sub(h.mul(h)).sqrt().sub(big);
+            (rho.mul(rho).add(h.mul(h)).sqrt().sub(small), small)
+        }
+        Form::Cone { axis, cos, sin } => {
+            let h = dot(p, axis);
+            let rho = s.sub(h.mul(h)).sqrt();
+            let up = if h.to_f64() < 0.0 { h.neg() } else { h };
+            // The residual `ρ cos α − |h| sin α` is the distance off
+            // the apex's neighbourhood, and the band reads it as is.
+            (rho.mul(cos).sub(up.mul(sin)), Dd::of(1e300))
+        }
+    }
 }
 
 /// The true crossings of `carrier`, a circle or an ellipse, with `surface`,
@@ -462,27 +545,7 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
     let distance = |q: &[Poly; 3], t: Dd| {
         let den = Dd::of(1.0).add(t.mul(t));
         let p: V3 = core::array::from_fn(|i| p_eval(&q[i], t).div(den));
-        let s = dot(p, p);
-        let (d, r) = match form {
-            Form::Sphere { r } => (s.sqrt().sub(r), r),
-            Form::Wall { axis, r } => {
-                let h = dot(p, axis);
-                (s.sub(h.mul(h)).sqrt().sub(r), r)
-            }
-            Form::Torus { axis, big, small } => {
-                let h = dot(p, axis);
-                let rho = s.sub(h.mul(h)).sqrt().sub(big);
-                (rho.mul(rho).add(h.mul(h)).sqrt().sub(small), small)
-            }
-            Form::Cone { axis, cos, sin } => {
-                let h = dot(p, axis);
-                let rho = s.sub(h.mul(h)).sqrt();
-                let up = if h.to_f64() < 0.0 { h.neg() } else { h };
-                // The residual `ρ cos α − |h| sin α` is the distance off
-                // the apex's neighbourhood, and the band reads it as is.
-                (rho.mul(cos).sub(up.mul(sin)), Dd::of(1e300))
-            }
-        };
+        let (d, r) = signed(form, p);
         (d.to_f64(), d.add(d.mul(d).div(r.scale(2.0))).to_f64())
     };
     // `dX/dθ ∝ X̃′(1 + t²) − 2j·t·X̃` for `X = X̃/(1 + t²)ʲ`.
@@ -557,5 +620,7 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
         roots,
         depth,
         residual_depth,
+        along: (w, big_a, big_b),
+        form,
     }
 }

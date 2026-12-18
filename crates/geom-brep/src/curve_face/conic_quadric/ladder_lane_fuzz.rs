@@ -7,8 +7,10 @@
 //!
 //! - a `Miss` or a certified count stands only on a pose whose shallowest
 //!   extreme the oracle reads outside the zero band, and only with the
-//!   oracle's count, each root within the escalation band of a true one
-//!   along the carrier;
+//!   oracle's count, holding the settled standard
+//!   ([`crate::curve_face::conic_oracle::settled`]: which root each
+//!   stands for and its point's distance, not where along the carrier it
+//!   stands);
 //! - an `On` only where the carrier lies within the escalation band of
 //!   the surface all round.
 //!
@@ -109,22 +111,15 @@ fn reach(c: &geom::Curve3<f64>, s: &geom::Surface<f64>) -> (f64, f64) {
         .fold((f64::INFINITY, 0.0), |(lo, hi), x| (lo.min(x), hi.max(x)))
 }
 
-/// The arc along `c` between the parameters `a` and `b`, at its top
-/// speed, the shorter way round.
-fn arc(c: &geom::Curve3<f64>, a: f64, b: f64) -> f64 {
-    let d = (a - b).rem_euclid(TAU);
-    d.min(TAU - d) * c.conic().unwrap().speed_hi()
-}
-
 /// Why the forced ladder's answer `got` contradicts the oracle's `truth`
 /// at `eps` (module docs), or `None`.
 fn contradiction(
     got: &Result<Result<CircleRoots<f64>, Unsettled>, ConicQuadricRefusal>,
-    on_arc: &ArcTruth,
-    (c, span): (&geom::Curve3<f64>, (f64, f64)),
+    (exact, on_arc): (&exact::Truth, &ArcTruth),
+    span: (f64, f64),
     (_, farthest): (f64, f64),
     eps: f64,
-) -> Option<&'static str> {
+) -> Option<String> {
     let escalate = 10.0 * eps;
     // The oracle's depth at the residual's extremes on the arc and its
     // ends. An arc whose end stands in band is the end's to read, and is
@@ -144,31 +139,26 @@ fn contradiction(
     match got {
         Ok(Err(_)) | Err(ConicQuadricRefusal::Sphere(_) | ConicQuadricRefusal::Cylinder(_)) => None,
         Err(ConicQuadricRefusal::Cone(_)) => None,
-        Err(ConicQuadricRefusal::Invariant(_)) => Some("a kernel fault"),
+        Err(ConicQuadricRefusal::Invariant(_)) => Some("a kernel fault".into()),
         Ok(Ok(CircleRoots::On(_))) => {
-            (farthest > escalate).then_some("On, off the surface past the band")
+            (farthest > escalate).then(|| "On, off the surface past the band".into())
         }
         Ok(Ok(CircleRoots::Miss)) => {
             if !truth.is_empty() {
-                Some("a Miss on a true crossing")
+                Some("a Miss on a true crossing".into())
             } else if nearest < eps {
-                Some("a Miss on an extreme in the zero band")
+                Some("a Miss on an extreme in the zero band".into())
             } else {
                 None
             }
         }
         Ok(Ok(CircleRoots::Certified(found))) => {
             if nearest < eps {
-                Some("a count on an extreme in the zero band")
+                Some("a count on an extreme in the zero band".into())
             } else if placed(found.roots()).len() != truth.len() {
-                Some("a count the oracle does not hold")
-            } else if placed(found.roots())
-                .iter()
-                .any(|&t| truth.iter().all(|&truth_t| arc(c, t, truth_t) > escalate))
-            {
-                Some("a root past the band of every true one")
+                Some("a count the oracle does not hold".into())
             } else {
-                None
+                crate::curve_face::conic_oracle::settled(found.roots(), exact, span, eps).err()
             }
         }
     }
@@ -206,7 +196,7 @@ fn judge(
         crate::curve_face::conic_oracle::cross_reading(c, (m - h, m + h), s, band).as_door()
     }));
     let (got, why) = [got, production].into_iter().find_map(|got| {
-        contradiction(&got, &on_arc, (c, (m - h, m + h)), (nearest, farthest), eps)
+        contradiction(&got, (&truth, &on_arc), (m - h, m + h), (nearest, farthest), eps)
             .map(|why| (got, why))
     })?;
     Some(format!(

@@ -1,14 +1,12 @@
-//! **A root the walk located past a span's end, its place refused by
-//! its slack meter, read by the end rule** ([`super::cross()`],
-//! `cross::place_past`). A conic near one lying on the surface (a
-//! Villarceau circle of a torus, or a cylinder's cross-section turned a
-//! little) crosses it shallowly; the arc starts a little past the
-//! crossing, or stops a little before it, its end on the surface. The
-//! walk locates the crossing and refuses its place by its slack meter,
-//! over a window wholly past the end. Where the root and both ends of its
-//! slack are joined to that end by runs on the surface, the end is owed
-//! that meeting (C5's end rule, [`crate::curve_pair::Span::place_root`]);
-//! where the three readings disagree, the answer refuses on the slack.
+//! **A root the walk found past a span's end, read by the end rule**
+//! ([`super::cross()`], `cross::place_past`). A conic near one lying on
+//! the surface (a Villarceau circle of a torus, or a cylinder's
+//! cross-section turned a little) crosses it shallowly; the arc starts a
+//! little past the crossing, or stops a little before it, its end on the
+//! surface. The walk places the crossing's root on its monotone piece,
+//! with no test of its steepness (`crate::conic_distance`); where the run
+//! from the root to that end is decided on the surface, the end is owed
+//! that meeting (C5's end rule, [`crate::curve_pair::Span::place_root`]).
 //!
 //! The band is stated: the walk's slack refusal is the pose's at this
 //! band, not at every session ε.
@@ -107,11 +105,15 @@ fn read(
     }
 }
 
-/// Whether `m` is `end`'s meeting by its run, its place the walk's
-/// located root.
+/// Whether `m` is `end`'s meeting by its run, its place the walk's root:
+/// bisected on its monotone piece, or located where a door's meter
+/// refuses its place.
 fn located_at(m: &Meeting<f64>, end: SpanEnd) -> bool {
     matches!(m.on_span, OnSpan::Joined { end: e, .. } if e == end)
-        && matches!(m.place, Place::Proposed(p) if matches!(p.held(), Held::Located(_)))
+        && matches!(
+            m.place,
+            Place::Proposed(p) if matches!(p.held(), Held::Located(_) | Held::Bisected(_))
+        )
 }
 
 /// On R 1 / r 0.25 and R 100 / r 0.01, each crossing of the circle, the
@@ -196,18 +198,12 @@ fn a_located_root_beside_an_end_meets_there_on_the_quadric_and_ellipse_doors() {
     }
 }
 
-/// The near-Villarceau ellipse on R 100 / r 0.01, the arc starting past
-/// its crossing at a quarter turn, where the three readings of the
-/// located root disagree (the slack's far end's run is not certified):
-///
-/// - 2.5e-4 m past: the root and the slack's near end read joined to the
-///   start, its far end past;
-/// - 3.16e-4 m past: the root and the far end read past, the near end
-///   joined.
-///
-/// Not every candidate is joined, so the start has no meeting of the
-/// located root's; nor is every one past, so the answer refuses over the
-/// start rather than dropping the slack.
+/// The near-Villarceau ellipse on R 100 / r 0.01, the arc starting
+/// 2.5e-4 and 3.16e-4 m past its crossing at a quarter turn. The walk
+/// bisects the root to two adjacent scalars, so every reading of it
+/// agrees: wherever the run from the root to the start is decided on the
+/// surface, the start has the root's one meeting by its run; and no
+/// meeting stands at the start except by such a run.
 #[test]
 fn a_located_root_whose_readings_disagree_refuses_over_the_end() {
     let surface = torus(100.0, 0.01);
@@ -219,20 +215,23 @@ fn a_located_root_whose_readings_disagree_refuses_over_the_end() {
         .unwrap_or_else(|| panic!("a crossing at a quarter turn, got {roots:?}"));
     for past in [2.5e-4, 3.16e-4] {
         let params = arc_beside(&carrier, root, SpanEnd::Start, past);
-        match cross(&Span::new(&carrier, params), &surface, band()) {
-            Ok(found) => panic!("{past:e}: refused over the start, got {:?}", found.meetings),
-            Err(refusal) => {
-                assert!(
-                    refusal.found.iter().all(|m| !located_at(m, SpanEnd::Start)),
-                    "{past:e}: no located meeting at the start, got {:?}",
-                    refusal.found
-                );
-                assert!(
-                    refusal.windows.iter().any(|w| w.window.0 <= params.0),
-                    "{past:e}: a window over the start, got {:?}",
-                    refusal.windows
-                );
-            }
+        let (meetings, _) = read(&carrier, &surface, params);
+        let at_start: Vec<_> = meetings
+            .iter()
+            .filter(|m| m.on_span.end() == Some(SpanEnd::Start))
+            .collect();
+        assert!(
+            at_start.iter().all(|m| located_at(m, SpanEnd::Start)),
+            "{past:e}: a meeting at the start is the root's by its run, got {meetings:?}"
+        );
+        let joined =
+            super::carrier_distance::run_on(&surface, &carrier, (root, params.0), band());
+        if joined {
+            assert_eq!(
+                at_start.len(),
+                1,
+                "{past:e}: the run to the start is on the surface, got {meetings:?}"
+            );
         }
     }
 }
