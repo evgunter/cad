@@ -160,6 +160,7 @@ Adaptations, logged once: lanes build and verify on hosted CI (the hand-back's p
 
 Coupling: the lantern weld (cone × torus at the interior-loop guard) and the ℝ³ node exit (`cone_torus`'s noded sections) may meet in `pair_section/cone_torus.rs`; U2 and the node exit's join half both read `join.rs`. Each lane is told of the others. (SECTCONE orchestrator)
 
+- 2026-12-17 — (GREEN, lane A, PR 9523) Filed here at P1: `the-cone-pair-rows-cut-end-bound-is-the-band-or-the-branchs-pad` (red at 1e-6 since PR 7457 added the row). The row is pinned red at ε 1e-6 alone; the pin comes off with the answer.
 ## 2026-12-17 — PR 9526 (judge-7354-moves): review, fix pass, merge
 Single FULL review (Fable 5.2) on `ba0f63707`: APPROVE-WITH-FIXES, 1 MAJOR, 3 MINOR, 5 NOTE. Adjudication (unblinded, orchestrator): every finding TAKEN except two NOTED (the unreachable `chord_arm_refused` arm, recorded in the row; the pre-merge evidence runs, re-taken).
 - MAJOR, DEMONSTRATED from the author's dumps: "each enclosure inside the one it had" was false for two `param_start` enclosures at the −2π/3 junction (an ulp wider). Restated; the judgement "right" stands.
