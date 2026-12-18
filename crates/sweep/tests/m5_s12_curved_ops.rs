@@ -179,7 +179,7 @@ fn both_lanes(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
 /// face: the boss's planar caps negate their stored plane normal (the
 /// M3 arm, untouched) and its cylindrical wall segments flip
 /// `Face::sense` (the S12 arm). No face is flipped twice — pinned by
-/// metering the volume, which is exactly negated rather than
+/// metering the volume, which is negated (to rounding) rather than
 /// unchanged.
 #[test]
 fn revert_uses_the_plane_normal_for_planes_and_the_sense_bit_for_charts() {
@@ -245,7 +245,17 @@ fn revert_uses_the_plane_normal_for_planes_and_the_sense_bit_for_charts() {
     .met()
     .expect("the pinned resolution is met")
     .volume;
-    assert_eq!(rev_v.to_bits(), (-v).to_bits(), "volume is bit-negated");
+    // Negated to rounding, not to the bit: the shell is read about its
+    // first face's first half-edge's start vertex, and revert swaps that
+    // half-edge's ends, so the two bodies sum their faces about two
+    // different points. Each face's term is the same in ℝ about either
+    // point (its loops close through their vertices,
+    // `[geom-brep.face-anchored.closed]`), and the sums round apart. A
+    // face flipped twice would leave the volume positive, far past this.
+    assert!(
+        (rev_v + v).abs() <= 4.0 * f64::EPSILON * v.abs(),
+        "volume is negated: {rev_v} against {v}"
+    );
 }
 
 /// Involution and determinism on a curved body, both BITWISE — the D1
