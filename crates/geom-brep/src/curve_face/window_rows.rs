@@ -418,7 +418,6 @@ fn turn_frame() -> crate::half_angle::SubdivisionFrame<f64> {
         t0: -PI,
         t1: PI,
         speed_hi: 1.0,
-        noise: 0.0,
         f_per_metre: 1.0,
         f_per_metre_hi: 1.0,
         residual_reach: None,
@@ -426,11 +425,11 @@ fn turn_frame() -> crate::half_angle::SubdivisionFrame<f64> {
 }
 
 /// `F = cos θ − 1/2`, roots at `±π/3`.
-fn half_cosine() -> crate::half_angle::TrigPoly<f64> {
+fn half_cosine() -> crate::half_angle::fixture::TrigPoly<f64> {
     let mut cos = [0.0; crate::half_angle::MAX_DEGREE + 1];
     cos[0] = -0.5;
     cos[1] = 1.0;
-    crate::half_angle::TrigPoly {
+    crate::half_angle::fixture::TrigPoly {
         cos,
         sin: [0.0; crate::half_angle::MAX_DEGREE + 1],
         degree: 1,
@@ -457,15 +456,18 @@ fn a_walk_with_a_window_skips_its_parity_check() {
             t.cos() - 0.5
         }
     };
-    let got = crate::half_angle::certified_subdivision_past(
-        crate::half_angle::Terms::Harmonics(&f),
-        &residual,
-        &turn_frame(),
-        &WALK_ROWS,
-        None,
-        b,
-    )
-    .unwrap_or_else(|r| panic!("the walk read past its refusal: {r:?}"));
+    let got = f
+        .read(0.0, |terms| {
+            crate::half_angle::certified_subdivision_past(
+                terms,
+                &residual,
+                &turn_frame(),
+                &WALK_ROWS,
+                None,
+                b,
+            )
+        })
+        .unwrap_or_else(|r| panic!("the walk read past its refusal: {r:?}"));
     assert_eq!(got.roots.len(), 1, "one root decided: {:?}", got.roots);
     assert!((got.roots[0] + FRAC_PI_3).abs() < 1e-9, "{:?}", got.roots);
     assert_eq!(got.refused.len(), 1, "one window: {:?}", got.refused);
@@ -476,14 +478,16 @@ fn a_walk_with_a_window_skips_its_parity_check() {
         (lo, hi)
     );
     // The legacy entry stops at the refusal, as before.
-    let legacy = crate::half_angle::certified_subdivision(
-        crate::half_angle::Terms::Harmonics(&f),
-        &residual,
-        &turn_frame(),
-        &WALK_ROWS,
-        None,
-        b,
-    );
+    let legacy = f.read(0.0, |terms| {
+        crate::half_angle::certified_subdivision(
+            terms,
+            &residual,
+            &turn_frame(),
+            &WALK_ROWS,
+            None,
+            b,
+        )
+    });
     assert!(legacy.is_err(), "the legacy walk refuses: {legacy:?}");
 }
 
@@ -508,18 +512,21 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
         residual: &rounded,
         f_per_metre_hi: 1.0,
     };
-    let got = crate::half_angle::certified_subdivision_past(
-        crate::half_angle::Terms::Harmonics(&f),
-        &residual,
-        &turn_frame(),
-        &WALK_ROWS,
-        Some(&meter),
-        b,
-    )
-    .unwrap_or_else(|r| panic!("the walk read past its refusals: {r:?}"));
+    let got = f
+        .read(0.0, |terms| {
+            crate::half_angle::certified_subdivision_past(
+                terms,
+                &residual,
+                &turn_frame(),
+                &WALK_ROWS,
+                Some(&meter),
+                b,
+            )
+        })
+        .unwrap_or_else(|r| panic!("the walk read past its refusals: {r:?}"));
     assert!(got.roots.is_empty(), "no root certified: {:?}", got.roots);
     assert_eq!(got.refused.len(), 2, "two windows: {:?}", got.refused);
-    for (want, &((lo, hi), _)) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
+    for (want, &((lo, hi), _, _)) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
         assert!(
             lo <= *want - 1e-6 && *want + 1e-6 <= hi,
             "the window {:?} holds {want} and its slack",

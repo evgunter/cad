@@ -274,7 +274,7 @@ fn probe_involution_on_a_boolean_result_body() {
         .body
         .clone()
         .into_body();
-    let senses: Vec<bool> = holed.faces().map(|(_, f)| f.sense).collect();
+    let senses: Vec<bool> = holed.faces().map(|(_, f)| f.sense.same_sense()).collect();
     assert!(
         senses.contains(&false),
         "blind hole wall should be sense: false"

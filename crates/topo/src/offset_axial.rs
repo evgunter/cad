@@ -315,10 +315,10 @@
 use geom::SurfaceKind;
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
 use geom_brep::{ExtentBall, LeverBounds};
 use geom_core::UnitVec3;
 use geom_core::k_stats::decide;
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
 use geom_core::{
     Arc2, Band, Decide, Indeterminate, InfSpeed, Lever, Margin, Point3, Real, Sign, SpanLocate,
@@ -536,6 +536,9 @@ impl<T: Decide> Profile<T> {
 /// [`ReplaceFaceError`], the body untouched on every one: the whole
 /// plan is decided before anything is written, and the writes go to a
 /// clone that replaces `body` only on success.
+// pcurve-posture: Transfers — the axial spelling of `offset_planes_together`, on the same terms
+// tier1: survives — a pipeline of asserting operators: runs `offset_charts_together_staged`, whose
+// asserting door works on a staging clone that `join_edges` finishes before it is adopted
 pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],
@@ -665,6 +668,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 what: "it has no curve to move",
             });
         }
+        // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
         let region =
             crate::replace_face::region_reach(edge, crate::cover::edge_cover_linked(body, view))?;
         let section = cone_cap_section(edge, cone, cap, &region, band)?;
@@ -960,7 +964,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         }
         charts.push(crate::replace_face::offset_rechart(
             &work,
-            c.new.clone(),
+            crate::SurfaceSlot::of(crate::replace_face::exact_offset(first, c.new.clone())?),
             &m.faces,
         )?);
     }
@@ -1057,11 +1061,7 @@ fn meeting_lines_hold<T: geom_brep::ScalarLanes>(
         else {
             continue;
         };
-        let out = if body.proven_face(face).record().sense {
-            T::one()
-        } else {
-            -T::one()
-        };
+        let out = body.proven_face(face).record().sense.signed(T::one());
         caps.push((face, c, (m0, c0), (m, cn), moves, out));
     }
     // Each plane's support, read where a pair's cut first asks for it,
@@ -1406,6 +1406,7 @@ fn supports_scope<T: geom_brep::ScalarLanes>(
     (n, c): (Vec3<T>, T),
     band: Band,
 ) -> bool {
+    // cover-reader: refuses — each scope face's support along a third plane's outward normal, from its boundary's edge covers and its carrier's critical points not placed Out, is an upper bound the plane's offset must meet at Zero or Negative to prove it supports the scope: a looser bound proves fewer planes, so the meeting line is read and the door refuses typed, never cuts away a line it should read
     let read: Option<Vec<T>> = faces
         .into_iter()
         .map(|face| crate::cover::face_support_along(body, face, n, band))
@@ -1498,10 +1499,12 @@ fn axial_frame<T: geom_brep::ScalarLanes>(
     // and a whole-body walk leaves every suite verdict as it is. What
     // pins it is `frame_extent_rows`, which reads the region itself on a
     // body holding a solid outside the scope.
+    // cover-reader: two-sided — the scope's faces' covers' hull is the frame's region from above, which the alignment sines and the latitude tilt read beside the vertices from each datum's pivot, acting only where the two agree, and which the torus section reads alone: a looser hull widens a straddle, which escalates, or leaves Zero sooner, which refuses an alignment; a hull short of a face's own reach would read a misaligned chart aligned
     let covers = scope
         .faces_in_scope()
         .into_iter()
         .map(|face| crate::cover::face_cover(body, face, band));
+    // cover-reader: two-sided — the scope's faces' covers' hull is the frame's region from above, which the alignment sines and the latitude tilt read beside the vertices from each datum's pivot, acting only where the two agree, and which the torus section reads alone: a looser hull widens a straddle, which escalates, or leaves Zero sooner, which refuses an alignment; a hull short of a face's own reach would read a misaligned chart aligned
     let cover = crate::cover::hull_of_covers(covers)
         .unwrap_or_else(|| unreachable!("the scope holds {first:?}"))
         .ok();
@@ -1679,6 +1682,7 @@ fn corner_arms<T: Decide>(
                 what: "it has no curve to move",
             });
         }
+        // cover-reader: two-sided — each edge's reach from the corner levers its transversality, which serves the branch root on a definite sign and the tangent foot on Zero: the bounds are decided at both where they differ (decide_levered) and act only where they agree, and on a line or circle edge the bound is the cover's own and exact, so a looser cover there lengthens the arm and reads a definite sign sooner
         let Some(reach) = crate::cover::edge_reach_bounds(body, edge, corner) else {
             unreachable!("{key:?}: a certified curve is no null scaffolding")
         };
@@ -2060,14 +2064,14 @@ fn solve_corner<T: Decide>(
                 }
                 Err(source) => return Err(ReplaceFaceError::Escalated { source }),
             }
+            // atan2: harmonic — a harmonic's phase, read once
             let base = b_co.atan2(a_co);
             let delta = cos_d.acos();
             // The two roots are `separation` apart and that length has
             // just been decided positive, so which of them the offset
-            // keeps IS determined — and it is decided, not compared. Not
-            // the decided argmin (`scripts/gates/argmin-folds.tsv`, pair):
-            // two candidates read by one comparison, whose tie and whose
-            // undecided reading are each this site's own refusal.
+            // keeps IS determined — and it is decided, not compared.
+            // argmin-fold: pair — not the decided argmin: two candidates read by one comparison,
+            // whose tie and whose undecided reading are each this site's own refusal.
             let mut p = {
                 let (s, cph) = (base + delta).sin_cos();
                 frame.place(rho, h, e_old * cph + w * s)
@@ -2660,7 +2664,7 @@ fn mint_carrier<T: Decide>(
         if let Curve3::Circle(seam) = old
             && latitude_posture(frame, seam.frame().axis_line(), band)?.is_none()
         {
-            return latitude_circle(latitude, frame, p_start, seam.frame(), band);
+            return latitude_circle(latitude, frame, p_start, seam, band);
         }
         return match (&ca.old, old) {
             // A plane's and a cone's offsets are rigid translations, so
@@ -2700,13 +2704,12 @@ fn mint_carrier<T: Decide>(
                 },
                 Curve3::Circle(circle),
             ) => {
-                let seam_frame = &circle.frame();
-                let cc = seam_frame.origin();
+                let cc = circle.frame().origin();
                 let center = sphere_frame.origin();
                 let radius = circle.radius();
                 let off = cc.distance(center);
                 match decide("offset_axial_seam_concentric", Margin::of(off), band) {
-                    Ok(Sign::Zero) => moved_seam(seam_frame, radius + ca.distance, band)
+                    Ok(Sign::Zero) => moved_seam(circle, radius + ca.distance, band)
                         .map_err(|unmoved| unmoved.refused(edge, ca.distance)),
                     Ok(_) => Err(refuse(
                         "a sphere seam that is not a great circle about the sphere's own centre",
@@ -2732,13 +2735,12 @@ fn mint_carrier<T: Decide>(
                 Curve3::Circle(circle),
             ) => {
                 let major_radius = ring.major_radius();
-                let seam_frame = &circle.frame();
-                let cc = seam_frame.origin();
+                let cc = circle.frame().origin();
                 let center = torus_frame.origin();
                 let radius = circle.radius();
                 let off = tube_centre_offset(frame, cc, center, major_radius);
                 match decide("offset_axial_seam_meridian", Margin::of(off), band) {
-                    Ok(Sign::Zero) => moved_seam(seam_frame, radius + ca.distance, band)
+                    Ok(Sign::Zero) => moved_seam(circle, radius + ca.distance, band)
                         .map_err(|unmoved| unmoved.refused(edge, ca.distance)),
                     Ok(_) => Err(refuse(
                         "a torus seam that is neither a latitude circle nor a meridian circle \
@@ -2948,9 +2950,7 @@ fn mint_carrier<T: Decide>(
         // the two normals says whether the parameter runs the old way.
         // A cosine of unit vectors, levered at the body's extent.
         let normal_of = |c: &Curve3<T>| match c {
-            Curve3::Circle(_) | Curve3::Ellipse(_) => {
-                c.frame().map(|frame| frame.axis().normalize())
-            }
+            Curve3::Circle(_) | Curve3::Ellipse(_) => c.conic().map(|k| k.axis().normalize()),
             Curve3::Spiric { frame, .. } => {
                 let u_ref = frame.u_ref();
                 Some(u_ref.normalize())
@@ -3013,11 +3013,10 @@ fn mint_carrier<T: Decide>(
             .offset(p_start);
             Ok(Curve3::line(*origin + delta, *dir))
         }
-        Curve3::Circle(circle_5) => {
-            let circle = circle_5.frame();
+        Curve3::Circle(circle) => {
             // A LATITUDE circle: coaxial with the body, so its centre
             // stays on the axis and its radius is the corner's own.
-            if let Some(what) = latitude_posture(frame, circle.axis_line(), band)? {
+            if let Some(what) = latitude_posture(frame, circle.frame().axis_line(), band)? {
                 return Err(refuse(what));
             }
             latitude_circle(latitude, frame, p_start, circle, band)
@@ -3083,6 +3082,7 @@ fn tube_failed(refusal: &geom_brep::AnalyticRung3Refusal) -> bool {
         | A::Escalated { .. }
         | A::Limb { .. }
         | A::KernelLimit { .. }
+        | A::PastReach { .. }
         | A::Stalled { .. }
         | A::NoOffsetBound { .. }
         | A::CarrierEnclosure(_)
@@ -3274,7 +3274,7 @@ fn latitude_circle<T: Decide>(
     (edge, distance): (EdgeKey, T),
     frame: &Frame<T>,
     p_start: Point3<T>,
-    seam: geom::Frame<T>,
+    seam: &geom::Circle<T>,
     band: Band,
 ) -> Result<Curve3<T>, ReplaceFaceError<T>> {
     let norm = frame.radial(p_start).norm();
@@ -3294,22 +3294,22 @@ fn latitude_circle<T: Decide>(
             refusal,
         },
     })?;
-    Ok(Curve3::Circle(geom::Circle::new(
-        seam.with_origin(frame.axis.foot(p_start)),
-        radius,
-    )))
+    Ok(Curve3::Circle(
+        seam.centred_at(frame.axis.foot(p_start)).concentric(radius),
+    ))
 }
 
-/// A seam circle on `frame` at its moved `radius`, the radius decided
-/// first ([`crate::replace_face::moved_radius`]); [`Unmoved::Collapses`]
-/// where it is decided not positive.
+/// The seam circle concentric with `seam` at its moved `radius`
+/// ([`geom::Circle::concentric`]), the radius decided first
+/// ([`crate::replace_face::moved_radius`]); [`Unmoved::Collapses`] where
+/// it is decided not positive.
 fn moved_seam<T: Decide>(
-    frame: &geom::Frame<T>,
+    seam: &geom::Circle<T>,
     radius: T,
     band: Band,
 ) -> Result<Curve3<T>, Unmoved> {
     let radius = crate::replace_face::moved_radius(radius, band)?;
-    Ok(Curve3::Circle(geom::Circle::new(*frame, radius)))
+    Ok(Curve3::Circle(seam.concentric(radius)))
 }
 
 /// The parameter `t` of an end of `carrier`, metered against the
@@ -3413,6 +3413,7 @@ fn param_on<T: Decide>(
             };
             let ray = |x: Point3<T>| axis_line.offset(x);
             let (a, b) = (ray(q), ray(p));
+            // atan2: turn — the angle between two directions, atan2(cross, dot)
             anchor + a.cross(b).dot(n.get()).atan2(a.dot(b))
         }
         _ => carrier.param_near(p, anchor).ok_or_else(unread)?,
@@ -3641,10 +3642,6 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
 /// own azimuth and still out of the plane — a sketch plane that does
 /// not contain the axis — refuses typed. Refuses also an arc
 /// whose moved carrier is no circle to subtend at.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn reauthor<T: Decide>(
     mapped: geom_brep::MappedCurve<T>,
     carrier: &Curve3<T>,
@@ -3674,16 +3671,24 @@ fn reauthor<T: Decide>(
                                 "a sketch arc with no moved circle to be redrawn about",
                             ));
                         };
-                        let frame = circle.frame();
-                        let center = frame.origin();
                         let radius = circle.radius();
-                        let centre = flat(center);
-                        let (u, v) = (a - centre, b - centre);
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "a reporter into a centre-form format: a sketch arc written back is an `Arc2` about its centre"
+                        )]
+                        let centre = flat(circle.centre().coordinates());
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "a decision on the circle's stored centre (the turn the arc keeps, `keep_turn`), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+                        )]
+                        let about = flat(circle.frame().origin());
+                        let (u, v) = (a - about, b - about);
                         let covered = range.span().map_or(was.sweep, |span| was.sweep * span);
                         geom_brep::SketchSegment::Arc {
                             a,
                             b,
                             arc: Arc2 {
+                                // atan2: turn — the angle between two directions, atan2(cross, dot)
                                 centre,
                                 radius,
                                 sweep: keep_turn(
@@ -3851,6 +3856,7 @@ fn azimuth_turn_as<T: Decide>(
             let axis_line = geom::Line { origin, dir: a };
             let radial = |p: Point3<T>| axis_line.offset(p);
             let (from, to) = (radial(old), radial(moved));
+            // atan2: turn — the angle between two directions, atan2(cross, dot)
             Ok(Some(a.get().dot(from.cross(to)).atan2(from.dot(to))))
         }
         Err(source) => Err(ReplaceFaceError::Escalated { source }),
@@ -5151,7 +5157,10 @@ mod frame_extent_rows {
         for face in rest {
             body.set_face_surface(
                 face,
-                crate::construction::FaceSurface::Shared { key, sense: true },
+                crate::construction::FaceSurface::Shared {
+                    key,
+                    sense: geom_brep::FaceSense::ALONG,
+                },
             )
             .unwrap();
         }
@@ -5160,12 +5169,12 @@ mod frame_extent_rows {
             Surface::Sphere { frame, radius } => frame.origin() + Vec3::unit_z() * radius.get(),
             _ => unreachable!("the second solid is a sphere"),
         };
-        let seed = body.mvfs(top, true).unwrap();
+        let seed = body.mvfs(top, geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             crate::construction::FaceSurface::New {
                 surface: sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -5521,7 +5530,10 @@ mod latitude_radius_rows {
             (EdgeKey::default(), one),
             &frame,
             Point3::new(x, x, one),
-            geom::Frame::of_motion(&geom_core::RigidMotion::world()),
+            &geom::Circle::new(
+                geom::Frame::of_motion(&geom_core::RigidMotion::world()),
+                geom_core::Size::one(),
+            ),
             Band::linear(Tol::witness()).expect("the witness band"),
         )
     }

@@ -29,5 +29,7 @@ itself already says.
 ## What closing it takes
 
 Drop the prefix from the sentences, or have every holder that names its
-own stage render the prefix-free sentence. Then delete the `March` entry
-from `section_unbuilt_rows`' `FILED` list.
+own stage render the prefix-free sentence. Then delete the `March` and
+`SideRow` entries from `section_unbuilt_rows`' `ADMITTED` list
+(`CarryRefusal::SideRow`, added by PR 9303, renders a spline wall's side
+row's certificate refusal through the same `read_at`).

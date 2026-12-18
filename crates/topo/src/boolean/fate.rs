@@ -38,7 +38,7 @@
 //! (`finish::discarded`).
 
 use geom_brep::LeverBounds;
-use geom_brep::ladder::{Climb, Rung};
+use geom_core::ladder::{Climb, Rung};
 use geom_core::period::Period;
 use geom_core::{Band, Decide, Lever, Margin, Point3, Sign, Tol, Vec3};
 
@@ -640,6 +640,7 @@ fn places<T: Decide>(
                 }
                 tip_wraps((body, operand), (f, h), band)
             };
+            // question-mark: which — the side a corner holds names which corner answers.
             match corner_holds(d.placed_at(at_point), (out, back), wraps, normal, band)? {
                 Holds::Along => found.push(Place::Along(h)),
                 Holds::Tied { along_out } => {
@@ -758,6 +759,7 @@ fn tip_wraps<T: Decide>(
                 None => (1, arm.below()),
             });
         } else {
+            // atan2: turn — the angle between two directions, atan2(cross, dot)
             turned = turned + across.atan2(ahead);
         }
     }
@@ -831,6 +833,7 @@ fn place<T: Decide>(
     let mut corners = Vec::new();
     for (k, d) in readings.into_iter().enumerate() {
         let read = (d, k == 1);
+        // question-mark: which — the side a corner holds names which place answers.
         let Some((found, tied)) = places((body, operand), at, root, divisions, read, band)? else {
             return Ok(None);
         };
@@ -1211,6 +1214,7 @@ fn straight_corner<T: Decide>(
     run: Leaving<T>,
 ) -> (Leaving<T>, Leaving<T>) {
     let ends = if forward { (start, end) } else { (end, start) };
+    // cover-reader: refuses — a straight corner's two bounds reach, each its own half, along the line edge from the cut point to each end, read as bounds, and the corner holds only where both bounds agree (decide_levered); the margin is monotone in the arm, so a bigger cover can only turn agreement into a straddle, which refuses, never a different sign
     let reaches = crate::cover::halves_reach(carrier, (at, (t0, t1)), p, ends);
     Leaving::halves(run.dir(), run.bend(), reaches, forward)
 }
@@ -1300,7 +1304,7 @@ fn rehome<T: geom_brep::ScalarLanes>(
                 }
                 // Every other refusal is kept, or aborts, as the door's
                 // refusal states it is ([`super::ContainError::refusal`]).
-                Err(e) => geom_brep::ladder::rung_or_abort(e.refusal(), contained(e, ""), Err),
+                Err(e) => geom_core::ladder::rung_or_abort(e.refusal(), contained(e, ""), Err),
                 // On the new face's boundary, or a curved region with no
                 // verdict: the vertex says nothing.
                 Ok(_) => Rung::Passes,
@@ -2508,7 +2512,7 @@ mod bisector_rows {
             face: FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
                 Vec3::new(0.0, 0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             bend: crate::bound_side::FaceBend::Plane,
             // The departures' metering arm, which this reading does not use.
@@ -2619,7 +2623,9 @@ mod tip_count_rows {
         let lift = |&(x, y): &(f64, f64)| Point3::new(x, y, 0.0).map(T::from_f64);
         let outer = [(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (-5.0, 5.0)];
         let mut body = Body::<T>::new();
-        let seed = body.mvfs(lift(&outer[0]), true).unwrap();
+        let seed = body
+            .mvfs(lift(&outer[0]), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let first = body
             .mev_line(
                 MevSite::Lone {

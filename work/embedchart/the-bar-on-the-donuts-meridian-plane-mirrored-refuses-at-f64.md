@@ -2,7 +2,8 @@
 id: the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64
 kind: issue
 title: The bar on the donut's meridian plane, mirrored across a generic plane, refuses its union and difference at f64 on main and with the reflex corner presented
-status: open
+status: closed
+closed: 2026-12-17
 opened: 2026-12-05
 priority: P2
 cost: M
@@ -64,3 +65,25 @@ too. Before, `T ∪ P` refused on two tori in the four unmirrored poses;
 the coaxial seam's `A ∪ B` and `B − A` did as well, swept `π/4`,
 `0.7` and `0.9`. Every pose pinned embedded still reads `Embedded`. PR
 8930 re-pins `crates/sweep/tests/a_reflex_corner_on_a_cells_side.rs`.
+
+## Moved by lane `embedsmooth/iso-mint` (2026-12-10, PR 8898)
+
+`corner_cut` (`crates/topo/src/injective.rs`) cuts a cell at a reflex
+chart corner whose other line lies on the cell's side (up to
+`few_ulps`), across that side at the corner's cut line, where that cut
+line's enclosure is within the touch of the cut (`line_on_side` on the
+face-side half); a wider one halves the cell as before. With it the
+mirrored `T ∪ P` and `T − P` read `Embedded` at `f64`, and
+`the_bar_on_the_meridian_plane_at_f64` pins every op embedded in all
+five poses. Yours to close.
+
+## 2026-12-17 — closed (lane `embedchart/torus-seam`)
+
+Closed on PR 8898's evidence above. On main `ea522803a2`,
+`sweep::all a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_at_f64`
+pins every op `Embedded` in all five poses, the mirrored `T ∪ P` and
+`T − P` included. The seamed fat torus's pair across its equator
+(`two-torus-faces-across-a-seam-in-the-seamed-fat-torus-are-both-unpresented-at-the-seam`)
+is not this row's cause. There the faces' extent is lost to
+`clearance::extent_of`'s whole-turn guard, and here the cell at a
+reflex corner was cut.

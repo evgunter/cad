@@ -77,7 +77,9 @@ fn eval_f64(doc: &ProfileDoc) -> Evaluation<f64> {
 
 fn opts(doc: &ProfileDoc, seed: Option<&str>) -> EvalOptions {
     EvalOptions {
-        seed: seed.map(|n| doc.var_named(n).unwrap_or(editor_core::VarId::new(0, 0))),
+        seeding: seed.map_or_else(editor_core::Seeding::default, |n| {
+            editor_core::Seeding::one(doc.var_named(n).unwrap_or(editor_core::VarId::new(0, 0)))
+        }),
         ..EvalOptions::default()
     }
 }
@@ -246,7 +248,7 @@ fn arc_slab(w: f64) -> (ProfileDoc, editor_core::VarId) {
 // ------------------------------------------------- claim 1: unseeded
 
 /// **PIN — claim 1, the merge-base differential this reviewer can
-/// take.** `seed: None` leaves the evaluation identical at EVERY
+/// take.** An empty seeding leaves the evaluation identical at EVERY
 /// scalar the seam touches, not only `f64`: same node order, same
 /// per-node content keys, same result arms, and the same measured bits
 /// at `f64`, `Dual64` and `Interval`. The unit's own row checks `f64`
@@ -1088,13 +1090,22 @@ fn r1_a_real_tolerance_study_on_the_stepped_shaft() {
 fn r1_seed_env_refuses_a_foreign_name() {
     let (a, _) = stepped_shaft(1.0, 0.5, None, None);
     assert!(
-        seed_env::<Dual64, _>(&a, a.var_env::<Dual64>(), editor_core::VarId::new(0, 0)).is_err(),
+        seed_env::<Dual64, _>(
+            &a,
+            a.var_env::<Dual64>(),
+            &editor_core::Seeding::one(editor_core::VarId::new(0, 0))
+        )
+        .is_err(),
         "an unknown name refuses"
     );
     // And the free bindings it does produce carry exactly one unit
     // tangent (a definition reading `h1` carries its chain rule's).
-    let env = seed_env::<Dual64, _>(&a, a.var_env::<Dual64>(), a.var_named("h1").expect("h1"))
-        .expect("h1");
+    let env = seed_env::<Dual64, _>(
+        &a,
+        a.var_env::<Dual64>(),
+        &editor_core::Seeding::one(a.var_named("h1").expect("h1")),
+    )
+    .expect("h1");
     let free = |id: &editor_core::VarId| a.var(*id).is_some_and(|v| v.def().free().is_some());
     let mut ones = 0_usize;
     let mut zeros = 0_usize;

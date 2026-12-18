@@ -20,25 +20,6 @@ pub fn escalated(cause: &Indeterminate, predicate: &str, band: (f64, f64)) -> bo
     geom_core::test_support::escalated(cause, predicate, band)
 }
 
-/// Asserts `got`, the finish of the rod `what`, refused as the frame
-/// cost: its wall's volume escalating `props_cylinder_circle_off_axis`
-/// with its margin in `band`.
-#[track_caller]
-pub fn assert_rod_refuses_its_finish(
-    what: &str,
-    got: &Result<(), topo::NotFinished>,
-    band: (f64, f64),
-) {
-    assert!(
-        matches!(
-            got,
-            Err(findings) if volume_escalates(findings.as_slice(), "props_cylinder_circle_off_axis", band)
-        ),
-        "{what}: pinned to refuse its own finish, props_cylinder_circle_off_axis in {band:?}, at \
-         ε 1e-12: {got:?}"
-    );
-}
-
 /// Whether every finding is a face's volume escalating `predicate` with
 /// its margin in `(lo, hi]`, and there is at least one.
 #[must_use]

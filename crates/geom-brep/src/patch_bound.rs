@@ -638,20 +638,20 @@ fn span_extent(kv: &KnotVector, span: usize) -> (f64, f64) {
 /// over the surface's one pair of vectors — the integral arm's nets;
 /// [`rational_cells`] builds the homogeneous ones beside `w`.
 ///
-/// **The SHAPE is shared** with `offset_fit::channel`: both build
+/// It shares its storage shape with `offset_fit::channel`: both build
 /// [`TensorCoeffs`] against the surface's own knot vectors, which
 /// `PatchSpans::decompose` consumes and whose net [`window_hull`]
 /// reads.
 ///
-/// **The ARITHMETIC diverges, and that is what is left.** This module
-/// extracts `w·P`; `offset_fit::channel` extracts `w·(P − c)` against a
-/// WHOLE-PATCH recentring origin, because its net feeds polynomial
-/// products formed once over the merged break structure, where interval
-/// arithmetic's rounding scales with the coordinate. This module's
-/// rational cells read the quotient pieces
-/// ([`geom_core::spline::cell_second_quotients`]) in the frame of each
-/// cell's first active point. What the two still share is the ORDER
-/// (`weight · coordinate`), and a change to THAT is a change to both.
+/// **No frame.** These nets are the points themselves: the integral
+/// arm reads their differences (the derivative nets, and the area
+/// pieces of [`integral_area_floor`]), in which any frame cancels. A
+/// frame changes only rounding — every certified quantity is the same
+/// set in ℝ wherever it sits — so where one is read it is an exact
+/// point near the data, and where near the data is each site's free
+/// choice: [`rational_cells`] reads each span window in the frame of
+/// its first point, `offset_fit` its whole patch about the control
+/// net's bbox midpoint.
 fn comp_nets(n: &NurbsSurface<f64>) -> TensorChannels<'_, 3> {
     let nv = n.knots_v_f64_interim().control_count();
     TensorChannels::from_fn(n.knots_u_f64_interim(), n.knots_v_f64_interim(), |i, j| {
@@ -1011,6 +1011,20 @@ fn integral_cells_on(base_nets: &TensorChannels<'_, 3>) -> Result<Vec<PatchCell>
 /// The RATIONAL arm: the quotient statement on each nonempty cell's
 /// exact dyadic pieces, `splits` per direction (module docs).
 fn rational_cells(n: &NurbsSurface<f64>, splits: usize) -> Result<Vec<PatchCell>, PatchBoundError> {
+    Ok(quotient_cells_where(n, splits, |_| true)?
+        .into_iter()
+        .flat_map(|(_, cells)| cells)
+        .collect())
+}
+
+/// The net the quotient statement reads: the weights at unit scale (the
+/// same surface, with range for the weight powers, `W³` here, at either
+/// end of the `f64` range), its licence checked.
+///
+/// # Errors
+///
+/// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::DegreeAboveCeiling`].
+fn quotient_net(n: &NurbsSurface<f64>) -> Result<Cow<'_, NurbsSurface<f64>>, PatchBoundError> {
     // The licence, on f64 STRUCTURE: `NurbsSurface::new` refuses these at
     // the door; re-checked here so THIS bound never reads an unproven
     // weight.
@@ -1021,32 +1035,55 @@ fn rational_cells(n: &NurbsSurface<f64>, splits: usize) -> Result<Vec<PatchCell>
     {
         return Err(PatchBoundError::NonPositiveWeight);
     }
-    // The weights at unit scale: the same surface, with range for the
-    // weight powers (`W³` here) at either end of the `f64` range.
-    let scaled = unit_scaled_weights(n);
-    let n = &*scaled;
-    let (kv_u, kv_v) = (n.knots_u_f64_interim(), n.knots_v_f64_interim());
     // The second order is read at three times each degree.
-    if 3 * kv_u.degree().max(kv_v.degree()) > QUOTIENT_MAX_DEGREE {
+    let degree = n.knot_values_u().degree().max(n.knot_values_v().degree());
+    if 3 * degree > QUOTIENT_MAX_DEGREE {
         return Err(PatchBoundError::DegreeAboveCeiling);
     }
+    Ok(unit_scaled_weights(n))
+}
+
+/// A span cell of a chart: its knot spans' indices, and its `u` and `v`
+/// extents.
+pub(crate) type SpanCell = ((usize, usize), (f64, f64), (f64, f64));
+
+/// **The quotient statement's cells on the span cells of `n` that `keep`
+/// keeps** ([`rational_cells`]'s reading, cell by cell): every span cell
+/// in order, with its cells on `splits` pieces per direction (the largest
+/// power of two at most it) where kept, and none where not. Integral or
+/// rational, the statement at unit weights encloses an integral chart as
+/// it does a rational one.
+///
+/// # Errors
+///
+/// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::DegreeAboveCeiling`].
+fn quotient_cells_where(
+    n: &NurbsSurface<f64>,
+    splits: usize,
+    mut keep: impl FnMut(&SpanCell) -> bool,
+) -> Result<Vec<(SpanCell, Vec<PatchCell>)>, PatchBoundError> {
+    let n = &*quotient_net(n)?;
+    let (kv_u, kv_v) = (n.knots_u_f64_interim(), n.knots_v_f64_interim());
     let (held_u, held_v) = (held(kv_u), held(kv_v));
     let nv = kv_v.control_count();
-    let mut cells: Vec<PatchCell> = Vec::new();
+    let mut out = Vec::new();
     for su in (kv_u.first_span()..=kv_u.last_span()).filter_map(|i| kv_u.span(i)) {
         for sv in (kv_v.first_span()..=kv_v.last_span()).filter_map(|i| kv_v.span(i)) {
-            let points = on_window(su, sv, |iu, iv| {
-                let pt = n.control()[iu * nv + iv];
-                [pt.x, pt.y, pt.z].map(Interval::point)
-            });
+            let (eu, ev) = (span_extent(kv_u, su.index()), span_extent(kv_v, sv.index()));
+            let at = ((su.index(), sv.index()), eu, ev);
+            if !keep(&at) {
+                out.push((at, Vec::new()));
+                continue;
+            }
+            let coords = on_window(su, sv, |iu, iv| n.control()[iu * nv + iv].to_array());
+            let points: Vec<[Interval; 3]> =
+                coords.iter().map(|p| p.map(Interval::point)).collect();
+            // The span window's first point: an exact point on the data.
+            let frame = coords[0];
             let weights = on_window(su, sv, |iu, iv| Interval::point(n.weights()[iu * nv + iv]));
             let (counts, pieces) = cell_second_quotients(
                 (CellAxis::Span(su, &held_u), CellAxis::Span(sv, &held_v)),
-                CellBlock::Points {
-                    origin: points[0],
-                    points: &points,
-                    weights: &weights,
-                },
+                CellBlock::points_about(&points, &weights, frame),
                 (splits, splits),
             )
             .unwrap_or_else(|| {
@@ -1059,34 +1096,73 @@ fn rational_cells(n: &NurbsSurface<f64>, splits: usize) -> Result<Vec<PatchCell>
                     kv_v.degree()
                 )
             });
-            let (eu, ev) = (span_extent(kv_u, su.index()), span_extent(kv_v, sv.index()));
-            for (k, (first, second)) in pieces.iter().enumerate() {
-                let (iu, iv) = (k / counts.1, k % counts.1);
-                cells.push(cell_from(
-                    (
-                        piece_extent(eu, iu, counts.0),
-                        piece_extent(ev, iv, counts.1),
-                    ),
-                    [
-                        signed_box(&first.u),
-                        signed_box(&first.v),
-                        signed_box(&second.uu),
-                        signed_box(&second.uv),
-                        signed_box(&second.vv),
-                    ],
-                    [
-                        certified_sup(&first.u),
-                        certified_sup(&first.v),
-                        first.area.as_ref().map_or(f64::NAN, certified_sup),
-                        first.area.as_ref().map_or(0.0, certified_inf),
-                    ],
-                    [&first.u, &first.v, &second.uu, &second.uv, &second.vv]
-                        .map(|q| Ball::of_vectors(&q.ratio_vectors())),
-                ));
-            }
+            let cells = pieces
+                .iter()
+                .enumerate()
+                .map(|(k, (first, second))| {
+                    let (iu, iv) = (k / counts.1, k % counts.1);
+                    cell_from(
+                        (
+                            piece_extent(eu, iu, counts.0),
+                            piece_extent(ev, iv, counts.1),
+                        ),
+                        [
+                            signed_box(&first.u),
+                            signed_box(&first.v),
+                            signed_box(&second.uu),
+                            signed_box(&second.uv),
+                            signed_box(&second.vv),
+                        ],
+                        [
+                            certified_sup(&first.u),
+                            certified_sup(&first.v),
+                            first.area.as_ref().map_or(f64::NAN, certified_sup),
+                            first.area.as_ref().map_or(0.0, certified_inf),
+                        ],
+                        [&first.u, &first.v, &second.uu, &second.uv, &second.vv]
+                            .map(|q| Ball::of_vectors(&q.ratio_vectors())),
+                    )
+                })
+                .collect();
+            out.push((at, cells));
         }
     }
-    Ok(cells)
+    Ok(out)
+}
+
+/// **The span cells of a chart the quotient statement reads**, in order,
+/// a degree-≥ 2 crease admitted as [`patch_cells_across_creases`] admits
+/// it; their cells are read one by one ([`span_cell_quotients_of`]).
+///
+/// # Errors
+///
+/// As [`patch_cells_across_creases`].
+pub(crate) fn quotient_span_cells(n: &NurbsSurface<f64>) -> Result<Vec<SpanCell>, PatchBoundError> {
+    gate(n, true)?;
+    Ok(quotient_cells_where(n, 1, |_| false)?
+        .into_iter()
+        .map(|(at, _)| at)
+        .collect())
+}
+
+/// **The quotient statement's cells on the span cell `cell`** of `n`
+/// (its knot spans' indices, [`quotient_span_cells`]), on `splits` pieces
+/// per direction: the cells [`patch_cells_across_creases`] reads there at
+/// its own count.
+///
+/// # Errors
+///
+/// As [`patch_cells_across_creases`].
+pub(crate) fn span_cell_quotients_of(
+    n: &NurbsSurface<f64>,
+    splits: usize,
+    cell: (usize, usize),
+) -> Result<Vec<PatchCell>, PatchBoundError> {
+    gate(n, true)?;
+    Ok(quotient_cells_where(n, splits, |&(at, ..)| at == cell)?
+        .into_iter()
+        .flat_map(|(_, cells)| cells)
+        .collect())
 }
 
 /// Piece `i` of `count` equal pieces of `[lo, hi]`, in `f64`: the

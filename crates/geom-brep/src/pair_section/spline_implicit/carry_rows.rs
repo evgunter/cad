@@ -545,7 +545,8 @@ fn two_arcs_the_carry_cannot_part_are_listed_refusing_and_carry_none() {
     let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band())
         .expect("the pair is read");
     let form = reading.form().clone();
-    let out = reading.all().expect("the pair reads whole");
+    let out = super::Whole::read(reading, |r| Ok(r.all().expect("the pair reads whole")))
+        .expect("the pass reads");
     let wide = Band::linear_at(Tol::witness(), 0.1 / Tol::witness().k()).expect("a band");
     let partner = super::Bracketed {
         surface: &p,
@@ -623,4 +624,204 @@ fn a_reaching_classification_is_carried_from_its_whole_reading() {
         "a reaching classification carries nothing"
     );
     assert_eq!(one(&listed(&level(1.0), &wall(1.0))).winds, [false, false]);
+}
+
+/// **[`wall`] at `s = 1` with its far column raised**: the column at
+/// `x = −1` lifted by `z0` and the one at `x = 1` by `z1`, every height
+/// along each, so its bottom row runs from `z = z0` to `z = z1`.
+fn lifted_wall(z0: f64, z1: f64) -> Surface<f64> {
+    let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = [(-1.0, z0), (1.0, z1)]
+        .into_iter()
+        .flat_map(|(x, dz)| [(1.0, 0.0), (1.3, 1.0), (1.0, 2.0)].map(|(y, z)| pt(x, y, z + dz)))
+        .collect();
+    Surface::Nurbs(std::sync::Arc::new(
+        NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap(),
+    ))
+}
+
+/// The section's one listed component's carrier.
+fn one_listed(section: &PairSection<f64>) -> crate::pair_section::ClassCarrier<f64> {
+    let crate::pair_section::Components::Counted(components) = section.components() else {
+        panic!("a whole reading lists its components");
+    };
+    let [c] = components.as_slice() else {
+        panic!("one component: {components:?}");
+    };
+    c.carrier.clone()
+}
+
+/// **A wall's rim lying in the plane is carried as the row along it**,
+/// in either operand order: the plane `z = 0` holds [`wall`]'s bottom
+/// row, which the boundary pass reports as a `Side` region; the
+/// section's one component is that row, certified, spanning the side,
+/// open on the wall's rim and lying on the plane. Its middle and its end
+/// read on it; a point a metre up the wall reads on nothing.
+///
+/// Red against: a `Side` region listed with no carrier (`listed`'s
+/// `Side` arm minting `Unminted(WallRegion)`), and a row read off another
+/// side of the net.
+#[test]
+fn a_rim_lying_in_the_plane_is_carried_as_the_row_along_it() {
+    let (p, w) = (level(0.0), wall(1.0));
+    for (what, section) in [
+        ("the plane first", listed(&p, &w)),
+        ("the wall first", listed(&w, &p)),
+    ] {
+        let comp = one(&section);
+        assert!(
+            matches!(comp.shape, ComponentShape::Open { ends } if ends.rims != [ChartReach::default(); 2]),
+            "{what}: the row is open on the wall's rim: {:?}",
+            comp.shape
+        );
+        assert!(comp.certificate.is_some(), "{what}: the row is certified");
+        assert_eq!(comp.span, (0.0, 1.0), "{what}: the row spans the side");
+        for t in [0.0, 0.25, 0.5, 1.0] {
+            let q = comp.carrier.eval(t);
+            assert!(
+                q.z.abs() <= band().zero() && (q.y - 1.0).abs() <= band().zero(),
+                "{what}: the row at {t} is the wall's rim in the plane: {q:?}"
+            );
+        }
+        for q in [pt(0.0, 1.0, 0.0), pt(1.0, 1.0, 0.0)] {
+            assert!(
+                matches!(comp.reads(q, band()), Ok(Some(_))),
+                "{what}: {q:?} on the rim reads on the row"
+            );
+        }
+        assert!(
+            matches!(comp.reads(on_wall(&w, 0.5, 0.5), band()), Ok(None)),
+            "{what}: a point a metre up the wall reads on nothing"
+        );
+    }
+}
+
+/// **A rim within ε of the plane is carried as its row on either side of
+/// the plane** (D4: within ε its distance is zero, whatever its sign):
+/// [`lifted_wall`]'s bottom row rises from the plane `z = 0` at `x = −1`
+/// to `0.3ε` above it at `x = 1`, the side the wall rises away from, or
+/// falls the same `0.3ε` below it. The pass reports the side as a `Side`
+/// region either way, and its row is the one component, carried with
+/// its certificate in either operand order.
+///
+/// Red against: the row above refused by its sign (`CarryRefusal::SideRow`
+/// holding limb 3's `Short`), or listed with no carrier.
+#[test]
+fn a_rim_within_eps_of_the_plane_is_carried_on_either_side_of_it() {
+    let eps = band().zero();
+    let p = level(0.0);
+    for dz in [-0.3 * eps, 0.3 * eps] {
+        let wall = lifted_wall(0.0, dz);
+        for (what, section) in [
+            ("the plane first", listed(&p, &wall)),
+            ("the wall first", listed(&wall, &p)),
+        ] {
+            assert!(
+                one(&section).certificate.is_some(),
+                "{what}, dz {dz:e}: the row is carried"
+            );
+        }
+    }
+}
+
+/// **A side region whose row refused is listed with that refusal, as the
+/// side row's** (`listed`'s refusing arm, fast): the rim lying in the
+/// plane, its one `Side` region's row replaced by a certificate refusal,
+/// lists one component holding `CarryRefusal::SideRow` with that error,
+/// and the section carries that refusal.
+///
+/// Red against: a refused row listed as a march's refusal
+/// (`CarryRefusal::March`) or with no carrier.
+#[test]
+fn a_side_regions_refused_row_is_listed_as_the_side_rows_refusal() {
+    use crate::pair_section::ClassCarrier;
+    use crate::ssi::SsiError;
+    let (p, w) = (level(0.0), wall(1.0));
+    let pose = super::SplineImplicitPose::of(&w, &p).expect("a spline wall and a plane");
+    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band())
+        .expect("the pair is read");
+    let form = reading.form().clone();
+    let mut read = super::Whole::read(reading, |r| Ok(r.all().expect("the pair reads whole")))
+        .expect("the pass reads");
+    let [region] = read.regions.as_mut_slice() else {
+        panic!("the rim is one side region");
+    };
+    region.row = Some(Err(SsiError::InvalidMarchTol { value: -1.0 }));
+    let partner = super::Bracketed {
+        surface: &p,
+        form: &form,
+    };
+    let section = super::listed(pose.clone(), partner, read, None, band()).expect("it lists");
+    let carrier = one_listed(&section);
+    assert!(
+        matches!(
+            &carrier,
+            ClassCarrier::Fitted(f) if matches!(
+                f.as_ref(),
+                Err(CarryError::Refused(CarryRefusal::SideRow(SsiError::InvalidMarchTol { .. })))
+            )
+        ),
+        "the component holds the row's refusal: {carrier:?}"
+    );
+    let refused = section.carry(Some(SsiLane::marched()), band());
+    assert!(
+        matches!(refused, Err(CarryError::Refused(CarryRefusal::SideRow(_)))),
+        "the section carries the refusal: {refused:?}"
+    );
+}
+
+/// **A wall leaving the plane at its corner carries none, by name**:
+/// [`lifted_wall`] with its `x = 1` column raised a metre meets the
+/// plane `z = 0` only at the corner `x = −1` of its bottom row, rising
+/// away along both sides there. The pass reports a `Corner` region,
+/// which has no row, and the section lists it with no carrier
+/// ([`NoCarrier::WallRegion`]).
+///
+/// Red against: a `Corner` region read for a row.
+#[test]
+fn a_wall_leaving_the_plane_at_its_corner_carries_none_by_name() {
+    use crate::pair_section::ClassCarrier;
+    let section = listed(&level(0.0), &lifted_wall(0.0, 1.0));
+    let carrier = one_listed(&section);
+    assert!(
+        matches!(carrier, ClassCarrier::Unminted(NoCarrier::WallRegion)),
+        "the corner region has no carrier: {carrier:?}"
+    );
+    let refused = section.carry(Some(SsiLane::marched()), band());
+    assert!(
+        matches!(
+            refused,
+            Err(CarryError::Refused(CarryRefusal::Unminted(
+                NoCarrier::WallRegion
+            )))
+        ),
+        "{refused:?}"
+    );
+}
+
+/// **A whole reading's rows are read off the outcome's own pass**: the
+/// rim lying in the plane, its one `Side` region's row read, beside an
+/// outcome whose regions were dropped, refuses as unaccounted rather
+/// than list a row for a region the outcome does not hold.
+///
+/// Red against: [`super::Whole::read`] pairing the rows with the
+/// outcome's regions unchecked.
+#[test]
+fn rows_read_off_another_pass_than_the_outcomes_refuse() {
+    let (p, w) = (level(0.0), wall(1.0));
+    let pose = super::SplineImplicitPose::of(&w, &p).expect("a spline wall and a plane");
+    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band())
+        .expect("the pair is read");
+    let got = super::Whole::read(reading, |r| {
+        let mut out = r.all().expect("the pair reads whole");
+        assert_eq!(out.boundary.len(), 1, "the rim is one side region");
+        out.boundary.clear();
+        Ok(out)
+    });
+    assert!(
+        matches!(got, Err(SectionError::Unaccounted { .. })),
+        "{:?}",
+        got.err()
+    );
 }

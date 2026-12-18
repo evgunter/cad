@@ -119,6 +119,7 @@ use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 use geom_brep::curve_pair::on_surface::{Charted, SurfaceCurve};
 
 use crate::body::Body;
+use crate::containment::ConicRows;
 use crate::entity::FaceKey;
 use crate::ray_walk::{self, RayFault, SegmentRows};
 use crate::region::{
@@ -126,7 +127,6 @@ use crate::region::{
     circle_edge_hit, in_band, spline_edge_hit, targets,
 };
 use crate::solid_contain::PointInSolidError;
-use crate::splitting::containment::ConicRows;
 use crate::validate::decide;
 
 /// A conic edge's boundary reading's rows (module docs).
@@ -227,7 +227,7 @@ pub(crate) struct RuledFaceRegion<T: geom_core::Real> {
     surface: Ruled<T>,
     /// The face's sense bit: `false` points its outward normal at the
     /// axis.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     /// The face's reach: the cylinder's radius, or the cone face's ball
     /// about the apex. Its scale is the lever of the crossing's sine.
     reach: RuledReach<T>,
@@ -309,10 +309,10 @@ impl<T: Decide> region::Course<T> for LegShape<T> {
         }
     }
 
-    fn span(&self, end: Option<T>) -> ((T, T), bool) {
+    fn span(&self) -> ((T, T), bool) {
         match self {
-            Self::Parallel(round) => round.span(end),
-            Self::Ruling(line) => line.span(end),
+            Self::Parallel(round) => round.span(),
+            Self::Ruling(line) => line.span(),
         }
     }
 }
@@ -378,6 +378,7 @@ pub(crate) fn ruled_face_region<T: Decide>(
     let Some(edges) = region::boundary(body, face, ruled)? else {
         return Ok(None);
     };
+    // cover-reader: two-sided — each boundary edge's cover bounds a ruled face's scale, the lever of its crossing sines: every Zero abandons the path, and a decided sine places a crossing, so a bigger cover places crossings the true scale reads in band, a smaller one abandons paths it decides
     let covers: Vec<_> = edges
         .iter()
         .map(|e| crate::cover::edge_cover(body, e.edge))
@@ -458,6 +459,8 @@ impl<T: Decide> RuledFaceRegion<T> {
             }
         };
         if at_apex {
+            // question-mark: premise — `apex_generator` builds the generator `read_leg` reads (a
+            // reader `ray_walk::walk` reads through its parameter).
             return ray_walk::walk(
                 targets(&self.edges),
                 |target| region::read_leg(self, &self.apex_generator(target, band)?, band),
@@ -566,8 +569,8 @@ impl<T: Decide> RuledFaceRegion<T> {
     /// The parallel through `p`, run `forward` (right-handed about the
     /// axis) or back: at the surface's own radius at `p`'s height.
     fn parallel(&self, p: QueryFoot<T>, forward: bool) -> Result<Leg<T>, Fault> {
-        let curve =
-            SurfaceCurve::parallel(&self.charted, p.uv(), forward).map(|c| c.starting_at(p.at()));
+        let curve = SurfaceCurve::parallel(&self.charted, p.uv(), forward)
+            .and_then(|c| c.starting_at(p.at()));
         Ok(Leg::whole(LegShape::Parallel(Round::on(region::built(
             curve,
         )?))))
@@ -609,7 +612,7 @@ impl<T: Decide> RuledFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Region<T> for RuledFaceRegion<T> {
+impl<T: geom::StoresFoot> Region<T> for RuledFaceRegion<T> {
     fn edges(&self) -> &[Edge<T>] {
         &self.edges
     }
@@ -632,7 +635,7 @@ impl<T: Decide> Region<T> for RuledFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Paths<T> for RuledFaceRegion<T> {
+impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
     /// `p`'s parallel, or its ruling run `forward` outward.
     fn single(
         &self,
@@ -729,7 +732,7 @@ impl<T: Decide> RuledFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Legs<T> for RuledFaceRegion<T> {
+impl<T: geom::StoresFoot> Legs<T> for RuledFaceRegion<T> {
     type Course = LegShape<T>;
 
     const AT: &'static str = "bool_ruled_region_at";

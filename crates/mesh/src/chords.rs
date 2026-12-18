@@ -44,13 +44,11 @@
 //! **The coincident-end floor** ([`coincident_end_floors`]): two edges
 //! joining one pair of vertices are never both chorded to the one segment
 //! between them. Where two or more of them are one chord each, every one
-//! that is not a line takes two, through the rule above: one segment
-//! carried by two edges is a side of four triangles, two per edge, which
-//! the census where the patches join counts as two chords' and
-//! [`crate::validate::check_mesh`] refuses as an edge that is not
-//! manifold. Two line edges between one vertex pair are one segment
-//! whatever their counts; that body's mesh is the open question of
-//! `work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`.
+//! of them takes two, through the rule above, whatever its carrier: one
+//! segment carried by two edges would be a side of four triangles, two
+//! per edge. Each edge's own chord point is its own id, so the mesh holds
+//! the two edges as distinct ids at one position where the body touches
+//! itself, and each side of the mesh lies in one edge of the body.
 //!
 //! **Crease joints**: an arc rim of `m ≥ 2` sub-arcs meets its face's C⁰
 //! creases at the sub-arc joints, and the chart lane cuts its triangles
@@ -59,16 +57,24 @@
 //! `sweep::skin::segment_curve` places the joint knot with: a cut of the
 //! schedule's pieces.
 //!
+//! **The chord's lens** (`crate::lens`): after the floors, a chord of a
+//! face the lens reads that a boundary point of that face stands in the
+//! lens of takes a point at the point's foot on its arc, in rounds that
+//! read every face against the same chords.
+//!
 //! So chord points are a pure function of (carrier + interval, endpoint
 //! points, each adjacent face's lattice and the half-edge's image on it,
-//! δ), and of the sides as a set: the same whichever face asks first.
+//! δ), of the sides as a set, and of the chords of every face the edge
+//! bounds, as a set: the same whichever face asks first, and whichever
+//! edge a round reads first.
 //!
 //! Polyline endpoints are the topology vertices' points **bitwise**
 //! (never `carrier(t₀)`, which is only within ε of them) so every
 //! polyline meeting at a vertex shares its mesh vertex id; interior
 //! points are `carrier(t)` at the schedule's parameters ([`Schedule`]),
-//! `a + (b − a)·i/k` within a piece `[a, b]` of `k` chords, in
-//! `he_plus`-forward order.
+//! `a + (b − a)·i/k` within a piece `[a, b]` of `k` chords, and at the
+//! lens's cuts, in `he_plus`-forward order, each evaluated once (the
+//! chain's, `crate::lens::Chain`).
 
 use std::collections::HashMap;
 
@@ -87,12 +93,13 @@ use crate::sizing::{
 use crate::types::TessellateError;
 
 /// The chord pass's output: every edge's chord-point ids, the
-/// parameter schedule they were sampled at, and the faces holding them.
+/// parameters they were sampled at (the schedule's and the lens's cuts),
+/// and the faces holding them.
 ///
 /// One value rather than two, because they are ONE derivation and
 /// every consumer that reads the ids at a parameter reads both — the
-/// chart lane evaluates pcurves at exactly the schedule the 3-D
-/// chords were minted on, which is the property that keeps a face's
+/// chart lane evaluates pcurves at exactly the parameters the 3-D
+/// chords were minted at, which is the property that keeps a face's
 /// boundary and its neighbour's the same points.
 pub(crate) struct ChordPass {
     /// Per-edge chord-point mesh ids, `he_plus`-forward.
@@ -116,29 +123,121 @@ impl ChordPass {
 }
 
 /// Computes every edge's chord-point ids (minting interior points into
-/// `positions`), in edge-arena order. `vids` maps topology vertices to
-/// their already-minted mesh ids.
+/// `positions`), in edge-arena order, from `scheduled`, every edge's
+/// chain and floor before the division ([`chains`]), with the division
+/// points `declined` not laid. `vids` maps topology vertices to their
+/// already-minted mesh ids. A run holding a face in `raised` is divided
+/// one step finer (`crate::tessellate`'s re-read, `crate::division`).
+#[allow(clippy::too_many_arguments)] // the run's inputs, the division's, and the faces it re-reads
 pub(crate) fn compute_chords(
     body: &Body<f64>,
     delta: f64,
+    raised: &std::collections::HashSet<FaceKey>,
     routes: &crate::tessellate::Routes,
+    lifts: &crate::division::Lifts<'_>,
     vids: &HashMap<topo::VertexKey, u32>,
     positions: &mut Vec<geom_core::Point3<f64>>,
-    bounds: &mut FaceBounds,
-) -> Result<ChordPass, TessellateError> {
+    scheduled: &(Chains<'_>, HashMap<EdgeKey, usize>),
+    declined: &crate::division::Declined,
+) -> Result<(ChordPass, crate::division::Division), TessellateError> {
+    let (chains, floors) = scheduled;
+    // The run's one division of the turn, then the chord's lens
+    // (`crate::lens`), after every floor: a cut only adds points
+    // (`crate::division::lay`).
+    let (chains, division) = crate::division::lay(
+        &crate::division::Run {
+            body,
+            routes,
+            lifts,
+            delta,
+            raised,
+        },
+        chains,
+        floors,
+        declined,
+    )?;
     let mut chords = HashMap::new();
     // Chord PARAMETERS per edge (`he_plus`-forward, endpoints
     // included) — the trimmed-face lane evaluates pcurves at exactly
-    // the chord schedule, so both stay one derivation (M5 PR 11).
+    // the chord parameters, so both stay one derivation.
     let mut params = HashMap::new();
+    let mut holders = HashMap::new();
+    for (ek, _) in body.edges() {
+        let curve = crate::boundary::edge_curve(body, ek)?;
+        let (t0, t1) = curve.params();
+        let (vs, ve) = edge_ends(body, ek)?;
+        let chain = &chains[&ek];
+        let mut ids = vec![vertex_id(vids, vs, "start vertex")?];
+        let mut ts = vec![t0];
+        for (t, p) in chain.interior() {
+            #[allow(clippy::cast_possible_truncation)]
+            let id = positions.len() as u32;
+            positions.push(p);
+            ids.push(id);
+            ts.push(t);
+        }
+        ids.push(vertex_id(vids, ve, "end vertex")?);
+        ts.push(t1);
+        chords.insert(ek, ids);
+        params.insert(ek, ts);
+        holders.insert(ek, edge_holders(body, ek)?);
+    }
+    Ok((
+        ChordPass {
+            ids: chords,
+            params,
+            holders,
+        },
+        division,
+    ))
+}
+
+/// Topology vertex `vk`'s mesh id, its miss named `what`.
+fn vertex_id(
+    vids: &HashMap<topo::VertexKey, u32>,
+    vk: topo::VertexKey,
+    what: &'static str,
+) -> Result<u32, TessellateError> {
+    vids.get(&vk)
+        .copied()
+        .ok_or(TessellateError::MissingEntity { what })
+}
+
+/// Every edge's chain (`crate::lens::Chain`), by key.
+pub(crate) type Chains<'a> = HashMap<EdgeKey, crate::lens::Chain<'a>>;
+
+/// **Every edge's chain before the division and the lens are read**
+/// (`crate::lens::Chain`): its schedule ([`tighten`]) raised by the
+/// short-loop and the coincident-end floors, its ends the topology
+/// vertices' points at their mesh ids in `positions`; and beside them
+/// each edge a floor raised, with the count the floor holds it to. A
+/// curved edge of a face in `raised` takes one chord more than its
+/// carrier asks (`crate::tessellate`'s re-read); a rim's chain is then
+/// the division's (`crate::division`).
+#[allow(clippy::too_many_arguments)] // the pass's inputs, and the faces it re-reads
+pub(crate) fn chains<'a>(
+    body: &'a Body<f64>,
+    delta: f64,
+    raised: &std::collections::HashSet<FaceKey>,
+    routes: &crate::tessellate::Routes,
+    vids: &HashMap<topo::VertexKey, u32>,
+    positions: &[geom_core::Point3<f64>],
+    bounds: &mut FaceBounds,
+) -> Result<(Chains<'a>, HashMap<EdgeKey, usize>), TessellateError> {
     // Each face's lattice, read once for the whole pass.
     let mut lattices = HashMap::new();
     let mut counts: HashMap<EdgeKey, usize> = HashMap::new();
     let mut schedules: HashMap<EdgeKey, Schedule> = HashMap::new();
-    let mut holders = HashMap::new();
     for (ek, _) in body.edges() {
         let curve = crate::boundary::edge_curve(body, ek)?;
         let n = carrier_count(curve, delta, ek)?;
+        let n = if !matches!(curve.carrier(), Curve3::Line(_))
+            && edge_holders(body, ek)?.iter().any(|f| raised.contains(f))
+        {
+            n + 1
+        } else {
+            n
+        };
         // The one rule (module docs), on every carrier kind: a straight
         // wall edge is one 3-D chord but many UV steps of its wall's
         // lattice.
@@ -148,11 +247,13 @@ pub(crate) fn compute_chords(
     }
     // The short-loop floor (module docs): raised through `tighten`, so a
     // raised count still lands on every crease joint.
+    let mut floors = HashMap::new();
     for (ek, floor) in short_loop_floors(body, &counts) {
         let curve = crate::boundary::edge_curve(body, ek)?;
         let schedule = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, floor)?;
         counts.insert(ek, schedule.count());
         schedules.insert(ek, schedule);
+        floors.insert(ek, floor);
     }
     // The coincident-end floor (module docs), after the short-loop floor,
     // whose raised counts it reads.
@@ -161,45 +262,31 @@ pub(crate) fn compute_chords(
         let schedule = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, 2)?;
         counts.insert(ek, schedule.count());
         schedules.insert(ek, schedule);
+        let floor = floors.entry(ek).or_insert(2);
+        *floor = (*floor).max(2);
     }
+    let mut chains = HashMap::new();
     for (ek, _) in body.edges() {
         let curve = crate::boundary::edge_curve(body, ek)?;
         let (t0, t1) = curve.params();
-        let interior = schedules[&ek].interior();
         let (vs, ve) = edge_ends(body, ek)?;
-        let start_id = *vids.get(&vs).ok_or(TessellateError::MissingEntity {
-            what: "start vertex",
-        })?;
-        let end_id = *vids
-            .get(&ve)
-            .ok_or(TessellateError::MissingEntity { what: "end vertex" })?;
-        let mut ids = Vec::with_capacity(interior.len() + 2);
-        let mut ts = Vec::with_capacity(interior.len() + 2);
-        ids.push(start_id);
-        ts.push(t0);
-        for t in interior {
-            #[allow(clippy::cast_possible_truncation)]
-            let id = positions.len() as u32;
-            positions.push(curve.carrier().eval(t));
-            ids.push(id);
-            ts.push(t);
-        }
-        ids.push(end_id);
+        let at =
+            |vk, what| Ok::<_, TessellateError>(positions[vertex_id(vids, vk, what)? as usize]);
+        let ends = (at(vs, "start vertex")?, at(ve, "end vertex")?);
+        let mut ts = vec![t0];
+        ts.extend(schedules[&ek].interior());
         ts.push(t1);
-        chords.insert(ek, ids);
-        params.insert(ek, ts);
-        holders.insert(ek, edge_holders(body, ek)?);
+        chains.insert(
+            ek,
+            crate::lens::Chain::new(curve.carrier(), (vs, ve), ts, ends),
+        );
     }
-    Ok(ChordPass {
-        ids: chords,
-        params,
-        holders,
-    })
+    Ok((chains, floors))
 }
 
 /// The faces edge `ek`'s two halves bound, `he_plus`'s first
 /// ([`ChordPass::holders`]).
-fn edge_holders(body: &Body<f64>, ek: EdgeKey) -> Result<[FaceKey; 2], TessellateError> {
+pub(crate) fn edge_holders(body: &Body<f64>, ek: EdgeKey) -> Result<[FaceKey; 2], TessellateError> {
     let edge = body
         .get_edge(ek)
         .ok_or(TessellateError::MissingEntity { what: "edge" })?;
@@ -968,7 +1055,7 @@ fn lcm(a: usize, b: usize) -> usize {
 }
 
 /// The radius of a circle carrier (caller guarantees the variant).
-fn circle_radius(carrier: &Curve3<f64>) -> f64 {
+pub(crate) fn circle_radius(carrier: &Curve3<f64>) -> f64 {
     match *carrier {
         Curve3::Circle(circle) => circle.radius(),
         _ => f64::NAN,
@@ -1010,8 +1097,7 @@ fn short_loop_floors(body: &Body<f64>, counts: &HashMap<EdgeKey, usize>) -> Vec<
 
 /// **The coincident-end floor**: the edges raised to two chords because
 /// another edge between the same two vertices is one chord too and both
-/// would chord to one segment. Every such edge that is not a line, in
-/// edge-arena order.
+/// would chord to one segment. Every such edge, in edge-arena order.
 ///
 /// # Errors
 ///
@@ -1036,10 +1122,6 @@ fn coincident_end_floors(
     for (ek, _) in body.edges() {
         if let Some(pair) = ends(ek)?
             && one_chord[&pair] >= 2
-            && !matches!(
-                *crate::boundary::edge_curve(body, ek)?.carrier(),
-                Curve3::Line(_)
-            )
         {
             raised.push(ek);
         }
@@ -1068,6 +1150,63 @@ fn sides_of(body: &Body<f64>, ek: EdgeKey) -> Result<topo::EdgeSides, Tessellate
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
     use super::*;
+
+    /// [`compute_chords`] as a unit row of one pass calls it: every chart
+    /// face's domain read at the routes' band, and nothing declined.
+    pub(crate) fn witness_chords(
+        body: &Body<f64>,
+        delta: f64,
+        routes: &crate::tessellate::Routes,
+        vids: &HashMap<topo::VertexKey, u32>,
+        positions: &mut Vec<geom_core::Point3<f64>>,
+        bounds: &mut FaceBounds,
+    ) -> Result<(ChordPass, crate::division::Division), TessellateError> {
+        witness_chords_raised(
+            body,
+            delta,
+            &std::collections::HashSet::new(),
+            routes,
+            vids,
+            positions,
+            bounds,
+        )
+    }
+
+    /// [`witness_chords`] with the faces in `raised` read again finer
+    /// (`crate::tessellate`'s re-read).
+    pub(crate) fn witness_chords_raised(
+        body: &Body<f64>,
+        delta: f64,
+        raised: &std::collections::HashSet<FaceKey>,
+        routes: &crate::tessellate::Routes,
+        vids: &HashMap<topo::VertexKey, u32>,
+        positions: &mut Vec<geom_core::Point3<f64>>,
+        bounds: &mut FaceBounds,
+    ) -> Result<(ChordPass, crate::division::Division), TessellateError> {
+        let domains: Vec<(FaceKey, topo::pcurves::FaceLift<f64>)> = body
+            .faces()
+            .filter(|&(fk, _)| routes.lane(fk) == Ok(Some(crate::tessellate::Lane::Trimmed)))
+            .filter_map(|(fk, _)| {
+                Some((
+                    fk,
+                    crate::trimmed::face_domain(body, fk, routes.band()).ok()?,
+                ))
+            })
+            .collect();
+        let lifts = domains.iter().map(|(fk, lift)| (*fk, lift)).collect();
+        let scheduled = super::chains(body, delta, raised, routes, vids, positions, bounds)?;
+        super::compute_chords(
+            body,
+            delta,
+            raised,
+            routes,
+            &lifts,
+            vids,
+            positions,
+            &scheduled,
+            &crate::division::Declined::new(),
+        )
+    }
     use crate::nurbs_cert::tests::Domination;
     use crate::sizing::{
         cone_face_rho_max, cone_grid_step, sphere_face_widest_cos, sphere_grid_steps,
@@ -1316,8 +1455,8 @@ pub(crate) mod tests {
         }
         let mut bounds = FaceBounds::new();
         let routes = crate::tessellate::Routes::witness(body);
-        let pass =
-            compute_chords(body, delta, &routes, &vids, &mut positions, &mut bounds).unwrap();
+        let (pass, _) =
+            witness_chords(body, delta, &routes, &vids, &mut positions, &mut bounds).unwrap();
         (pass, positions, bounds)
     }
 
@@ -1793,12 +1932,11 @@ pub(crate) mod tests {
     /// uniform along the circle multiplies it by about `10³`. Both poses'
     /// chords keep the rule's premise, sampled densely ([`premise_holds`]).
     ///
-    /// At ε `10⁻⁶` the row stands down, saying so: the union refuses
-    /// `GermSectionUnbuilt` (the march's tube straddles the section) at
-    /// `d` of `10⁻²`, `10⁻³` and `10⁻⁴` and `VertexNearConeAxis` at `10⁻⁵`
-    /// (`work/ssiarith/a-ball-beside-a-cone-apex-misses-a-march-component.md`),
-    /// and the far pose is pinned to refuse there, so the stand-down
-    /// goes red once it builds.
+    /// At ε `10⁻⁶` the far pose meshes and keeps the premise, and the
+    /// comparison stands down, saying so: the near pose's union refuses
+    /// `VertexNearConeAxis` (a vertex of its section inside the band about
+    /// the cone's axis), and it is pinned to that refusal, so the
+    /// stand-down goes red once it builds.
     #[test]
     fn near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks() {
         use geom_core::Point2;
@@ -1818,48 +1956,47 @@ pub(crate) mod tests {
         let down = down / down.norm();
         let (c, s) = (0.7f64.cos(), 0.7f64.sin());
         let down = geom_core::Vec3::new(down.x * c, down.y, -down.x * s);
-        let count = |d: f64| {
+        let union = |d: f64| {
             let centre = geom_core::Vec3::new(0.0, height, 0.0) + down * (0.05 + d);
             let ball = sweep::test_support::finished(
                 "the ball",
                 sweep::test_support::ball_poled_y(0.05, centre, tol),
                 tol,
             );
-            let body = topo::boolean::union(&cone, &ball, tol)
+            topo::boolean::union(&cone, &ball, tol)
+        };
+        let count = |d: f64| {
+            let body = union(d)
                 .expect("the cone and the ball union")
                 .body()
                 .expect("a body")
                 .body
-                .clone()
-                .into_body();
+                .clone();
             crate::tessellate(&body, 1e-2, tol)
                 .unwrap_or_else(|e| panic!("d {d:e}: the union meshes, got {e:?}"));
-            assert!(premise_holds(&body, 1e-2) > 0, "the premise is read");
+            assert!(
+                premise_holds(&body, 1e-2) > 0,
+                "d {d:e}: the premise is read"
+            );
             busiest(&body, 1e-2).1.count()
         };
+        let far = count(1e-2);
         if test_utils::kernel_limit::at_row(tol.get().eps, &[1e-6]) {
-            let centre = geom_core::Vec3::new(0.0, height, 0.0) + down * (0.05 + 1e-2);
-            let ball = sweep::test_support::finished(
-                "the ball",
-                sweep::test_support::ball_poled_y(0.05, centre, tol),
-                tol,
-            );
-            let refused = topo::boolean::union(&cone, &ball, tol);
+            let refused = union(1e-5);
             assert!(
-                matches!(&refused, Err(e) if format!("{e:?}")
-                    .contains("ssi_tube_transversality_straddle")),
-                "pinned to refuse at ε 1e-6: {:?}",
+                matches!(&refused, Err(e) if format!("{e:?}").contains("VertexNearConeAxis")),
+                "d 1e-5 pinned to refuse at ε 1e-6: {:?}",
                 refused.map(|_| "a body")
             );
             test_utils::vacuity::stood_down(
                 "the cone's apex at ε 1e-6",
-                "that the count near a cone's apex does not grow as the distance shrinks: \
-                 the cone and ball do not union at this ε at d 1e-2, 1e-3, 1e-4 or 1e-5; the \
-                 row is read at ε 1e-9 and 1e-12",
+                "that the count at d 1e-5 is under twice the count at d 1e-2: the cone and \
+                 ball do not union at d 1e-5 at this ε; the comparison is read at ε 1e-9 and \
+                 1e-12",
             );
             return;
         }
-        let (far, near) = (count(1e-2), count(1e-5));
+        let near = count(1e-5);
         assert!(near < 2 * far, "d 1e-2 asks {far}, d 1e-5 asks {near}");
     }
 

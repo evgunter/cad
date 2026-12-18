@@ -588,56 +588,92 @@ fn a_seat_re_pointed_to_a_source_of_the_same_body_is_named_through_it() {
     );
 }
 
-/// **Every read past the value that stands is one of eight, in one
-/// file**: `NodeValue::whole` is the one door a reader takes from the
-/// member bound in its results to the family, and `wire::seen_reads`
-/// says for each read whether its op goes through it. The two are two
-/// walks of a node's reads that no type holds equal, so a new caller of
-/// `whole()`, or of a door over it, is a read the keys may not see: it
-/// is counted here until someone says which of `seen_reads`' arms sees
-/// it.
-///
-/// The eight, in `eval/wire.rs`, each a call of `whole()` or of one of
-/// the three readers over it (`family_of`, the family a read of a node
-/// reaches whole, standing or in a member's view; `family_holding`, the
-/// family a member read takes its member out of, a projected member's
-/// among them; `family_read`, the family of bodies a whole read
-/// gathers at a port, through `FamilyResult::bodies`): `member_place`,
-/// `selection_table`, `reads_projected` and `project_selection` (a
-/// member read, `family_holding`); `member_reads` and `wire_assemble` (a
-/// splice, or a yield, `family_read`); and `Seen::of` twice (the keys'
-/// own, over `Stand::whole`). Beside them the readers' own reads:
-/// `family_of` reads `whole()` once, `family_holding` and
-/// `family_read` read `family_of` once each, and `Stand::whole` in
-/// `eval/mod.rs` reads `whole()`.
-///
-/// Blind spot: a read of `NodeValue::family` or
-/// `NodeValue::projected_from` by the field, which nothing outside
-/// `whole()`, `family_holding` and the overlay makes today.
+/// A name of one wall of `tall`'s member 0, in the member's own
+/// spelling.
+fn a_face(doc: &ProfileDoc, tall: RecipeNodeId) -> StableName {
+    let ev = evaluate::<f64>(doc, None);
+    let table = ev
+        .table(doc.output(tall, 0).expect("tall's read"))
+        .expect("tall's table");
+    table
+        .iter()
+        .find_map(|(name, entry)| {
+            let [RoleSeg::Member { of, .. }] = name.path.as_slice() else {
+                return None;
+            };
+            matches!(
+                entry,
+                editor_core::Entry::Unique(editor_core::EntityRef {
+                    body: 0,
+                    key: editor_core::EntityKey::Face(_),
+                })
+            )
+            .then(|| (**of).clone())
+        })
+        .expect("member 0 names a face")
+}
+
+/// **A clearance per member asks no rebuild of a body it is nowhere
+/// near** (`topo::clearance::buried`'s gate): `clearance(tall[k].f,
+/// far)` per member, `far` a prism 5 m along x placed in `tall`'s space,
+/// at `Interval`. A member's evaluation has no `f64` rebuild beside it,
+/// and the face stands past every reach of `far`, so `≥ 1 mm` holds
+/// and `≤ 1 mm` is exceeded at each member. Red if the material read
+/// asks for the rebuild before its gate: each member then refuses
+/// `material_unread`.
 #[test]
-fn every_read_past_the_value_that_stands_is_counted() {
-    let root = test_utils::source::repo_root(env!("CARGO_MANIFEST_DIR"));
-    let src = root.join("crates/editor-core/src");
-    let mut found: Vec<(String, usize)> = Vec::new();
-    for path in test_utils::source::rust_sources(&src) {
-        let text = std::fs::read_to_string(&path).expect("readable source file");
-        let code = test_utils::source::code_only(&text);
-        let hits = [".whole()", "family_of(", "family_holding(", "family_read("]
-            .iter()
-            .map(|door| code.matches(door).count() - code.matches(&format!("fn {door}")).count())
-            .sum::<usize>();
-        if hits > 0 {
-            let rel = path.strip_prefix(&src).expect("under src");
-            found.push((rel.to_string_lossy().replace('\\', "/"), hits));
+fn a_clearance_per_member_holds_against_a_far_body_with_no_rebuild() {
+    let (doc, k, tall) = tall("member-read-key-clearance-far");
+    let face = a_face(&doc, tall);
+    let target = fixture::space(&doc, tall);
+    let (doc, far) = prism(doc, 5.0, fixture::len(1.0));
+    let still = editor_core::Placed::of(&doc, Vec::new(), Vec::new());
+    let (doc, far) = insert(
+        doc,
+        Node::place(
+            BodyRead::plain(Operand::Node(far)),
+            Operand::Var(target),
+            still.bundle(),
+        ),
+    );
+    for (bounds, holds) in [
+        (
+            editor_core::ClearanceBounds::AtLeast(fixture::len(0.001)),
+            true,
+        ),
+        (
+            editor_core::ClearanceBounds::AtMost(fixture::len(0.001)),
+            false,
+        ),
+    ] {
+        let (doc, reader) = insert(
+            doc.clone(),
+            Node::clearance(
+                Operand::select(BodyRead::indexed(tall, vec![var(k)]), vec![face.clone()]),
+                far,
+                bounds,
+            ),
+        );
+        let ev = evaluate::<Interval>(&doc, None);
+        let verdicts = members(&ev, reader);
+        assert_eq!(verdicts.len(), 2, "one verdict per member");
+        for (m, member) in verdicts.into_iter().enumerate() {
+            let ValuePayload::Assertion(editor_core::AssertionVerdict::Clearance(report)) =
+                &member.payload
+            else {
+                panic!("member {m}: a clearance's value is its report");
+            };
+            let verdict = report.verdict();
+            assert!(
+                if holds {
+                    matches!(verdict, editor_core::clearance::ClearanceVerdict::Holds)
+                } else {
+                    matches!(verdict, editor_core::clearance::ClearanceVerdict::Exceeded)
+                },
+                "member {m}: a face 4 m from far {} ≥ 1 mm and is past ≤ 1 mm: {}",
+                if holds { "holds" } else { "exceeds" },
+                report.render()
+            );
         }
     }
-    assert_eq!(
-        found,
-        [
-            ("eval/mod.rs".to_owned(), 1),
-            ("eval/wire.rs".to_owned(), 11)
-        ],
-        "a reader of a family past the member bound in its results was added or moved: say \
-         which arm of `wire::seen_reads` sees its read, then count it here"
-    );
 }

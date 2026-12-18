@@ -38,9 +38,9 @@ use super::closure::{self, ChartLoop, EdgeTurn, Joint, turn_about, turn_arms};
 use super::{FaceContribution, LoopEdge, PropsCheck, PropsError, loop_vector_area};
 use crate::dihedral::decide;
 use crate::implicit::cone_offset;
-use crate::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use crate::pcurve_cache::{BranchMiss, IsoFamily, Period, Ruling, ruling_miss};
 use geom_core::NonzeroSign;
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 
 /// The flux and area of a curved face from its **outer** loop:
 /// [`curved_face_loops`] over that one loop. `band` is the run's
@@ -66,7 +66,7 @@ use geom_core::NonzeroSign;
 pub fn curved_face<T: Decide>(
     surface: &Surface<T>,
     outer: &[LoopEdge<T>],
-    sense: bool,
+    sense: crate::FaceSense,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
     curved_face_loops(surface, &[outer], sense, band)
@@ -99,12 +99,9 @@ pub enum MaterialSign {
     ///   is no defect, as the flipped bit describes the complement,
     ///   another valid body;
     ///   and, the same answer by the band rather than by the geometry,
-    ///   one with a pole off its loop but within the ambiguity band of
-    ///   a great (or near-great) carrier's plane: its antipode is the
-    ///   same distance from that plane, so both readings escalate and
-    ///   neither pole is read, though the face may hold neither
-    ///   (`props_sphere_pole_side.rs`,
-    ///   `a_pole_in_the_band_of_a_great_carriers_plane_leaves_the_loop_unread`);
+    ///   one each of whose poles is off its loop but within the
+    ///   ambiguity band of an arc of it, so neither is read, though the
+    ///   face may hold neither;
     /// * one whose loop has a pole off it on EACH side, neither at a tip
     ///   the face holds (a rim-only cap or a tilted cap holding a pole).
     ///   Under either sense such a face holds a pole that is not its
@@ -1189,7 +1186,7 @@ fn require_extent<T: Decide>(margin: Margin<T>, band: Band) -> Result<(), PropsE
 ///   (`props_rim_axis_parallel`): `‖n_c × â‖·r_c`, the tilt levered over
 ///   the rim circle (`rim`);
 /// - rim centre **on the axis line** (`props_rim_center_on_axis`):
-///   `‖w − â(w·â)‖`.
+///   its distance across the axis ([`across_axis`]).
 ///
 /// These are the circle's deviation from the iso rim, not its distance
 /// from the surface, so a miss is the inventory's: every caller has
@@ -1211,10 +1208,23 @@ fn require_rim_incidence<T: Decide>(
     )?;
     require_zero(
         "props_rim_center_on_axis",
-        Margin::norm3(w - axis * w.dot(axis)),
+        Margin::of(across_axis(w, axis)),
         band,
         Premise::Inventory,
     )
+}
+
+/// **`w`'s distance across an axis along `axis`**, `‖w × â‖ / ‖â‖`, for
+/// any nonzero `axis` ([`geom::Line::distance`]'s reading of `w` from a
+/// point of the axis). Where `w` carries width along the axis this
+/// cancels it to first order where the subtractive `w − â(w·â)` keeps
+/// it at full size, but only as far as the scalar can see the width
+/// lies along the axis: at `Interval` a box keeps a width along an
+/// oblique axis in every coordinate, and the cross product does not
+/// cancel that
+/// (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12.md`).
+fn across_axis<T: Real>(w: Vec3<T>, axis: Vec3<T>) -> T {
+    w.cross(axis).norm() / axis.norm()
 }
 
 /// A rim's iso-level, carrying its own DIMENSION so every grouping
@@ -1613,6 +1623,7 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
     // on which rim the walk hands over first. A rim read in band is
     // kept, and refuses only where no other rim decides; a degenerate
     // face stops the read.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb_agreeing(
         &b.rims,
         |rim| match rim_side(rim, lo, hi, b.arms, band) {
@@ -1981,7 +1992,7 @@ fn chart_area_side<T: Decide>(area: T, length: T, band: Band) -> Result<Material
 pub fn curved_face_loops<T: Decide>(
     surface: &Surface<T>,
     loops: &[&[LoopEdge<T>]],
-    sense: bool,
+    sense: crate::FaceSense,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
     curved_face_holding(surface, loops, &[], sense, band)
@@ -1999,7 +2010,7 @@ pub fn curved_face_holding<T: Decide>(
     surface: &Surface<T>,
     loops: &[&[LoopEdge<T>]],
     held: &[Point3<T>],
-    sense: bool,
+    sense: crate::FaceSense,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
     // The empty rule's one dispatch: no loop bounds area.
@@ -2058,7 +2069,7 @@ pub fn curved_face_holding<T: Decide>(
         Surface::Spindle { frame, sheet, .. } => {
             let (major_radius, minor_radius) = sheet.radii();
             let (center, axis) = (frame.origin(), frame.axis_unit());
-            let side = if sense {
+            let side = if sense.same_sense() {
                 ApexSide::Left
             } else {
                 ApexSide::Right
@@ -2104,7 +2115,7 @@ pub fn curved_face_holding<T: Decide>(
 /// has no closed form here.
 pub fn whole_surface<T: Decide>(
     surface: &Surface<T>,
-    sense: bool,
+    sense: crate::FaceSense,
 ) -> Result<FaceContribution<T>, PropsError> {
     let pi = T::pi();
     let (enclosed, area) = match closed_surface(surface)? {
@@ -2148,7 +2159,7 @@ pub fn whole_surface<T: Decide>(
         None => return Err(PropsError::DegenerateFace),
     };
     Ok(FaceContribution {
-        flux: if sense { enclosed } else { -enclosed },
+        flux: sense.signed(enclosed),
         area,
     })
 }
@@ -2331,9 +2342,14 @@ fn cylinder_boundary<T: Decide>(
                     Premise::OnSurface,
                 )?;
                 let w = center - origin;
+                // The centre's offset is read across the axis
+                // ([`across_axis`]), which cancels the width the
+                // face-anchored origin carries along the axis where the
+                // axis lies near a coordinate axis, not along an oblique
+                // one.
                 require_zero(
                     "props_cylinder_circle_off_axis",
-                    Margin::norm3(geom::Line { origin, dir: axis }.offset(center)),
+                    Margin::of(across_axis(w, axis.get())),
                     band,
                     Premise::OnSurface,
                 )?;
@@ -2859,8 +2875,10 @@ fn require_cone_circle<T: Decide>(
 ///
 /// On a piece, with `δ = t − t_m`, the carrier is
 /// `W + A·x + B·y`, where `x = cos δ − 1`, `y = sin δ`, `W` the
-/// midpoint's offset, and `A`, `B` the ellipse's axis vectors turned to
-/// `t_m`. Since `x² + 2x + y² = 0`, `Q` is
+/// midpoint's offset from the apex, read from the point the ellipse
+/// stores ([`geom::Conic::point_at`]), and `A = −P″(t_m)`,
+/// `B = P′(t_m)` the ellipse's axis vectors turned to `t_m`, which read
+/// no position. Since `x² + 2x + y² = 0`, `Q` is
 /// `k₀ + k_x·x + k_y·y + k_xx·x² + k_xy·x·y`, whose five coefficients are
 /// unique — all zero for an ellipse on the cone — and are read off the
 /// quadratic form at the midpoint, so they carry the rounding of points
@@ -2885,10 +2903,6 @@ fn require_cone_circle<T: Decide>(
 /// the axis less what `A` and `B` can move it over the piece. The bound
 /// over-reads the elevation by the spread of `ρ` and `|h|` across a
 /// piece and by the triangle inequality over the five terms.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn require_cone_ellipse<T: Decide>(
     apex: Point3<T>,
     axis: UnitVec3<T>,
@@ -2898,10 +2912,8 @@ fn require_cone_ellipse<T: Decide>(
     e: &LoopEdge<T>,
     band: Band,
 ) -> Result<(), PropsError> {
+    use geom::Conic;
     let axis = axis.get();
-    let (center, n, u_ref) = (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
-    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
-    let (a, b) = (u_ref * semi_u, n.cross(u_ref) * semi_v);
     let (cos2, sin2) = (cos_a.powi(2), sin_a.powi(2));
     let perp = |p: Vec3<T>| p - axis * p.dot(axis);
     let m = |p: Vec3<T>, q: Vec3<T>| perp(p).dot(perp(q)) * cos2 - p.dot(axis) * q.dot(axis) * sin2;
@@ -2912,9 +2924,12 @@ fn require_cone_ellipse<T: Decide>(
     let mut middle = T::from_f64(0.5);
     let (mut h_low, mut elevation) = (T::zero(), T::zero());
     for k in 0..128 {
-        let (st, ct) = (e.t0 + piece * middle).sin_cos();
-        let (am, bm) = (a * ct + b * st, b * ct - a * st);
-        let w = (center - apex) + am;
+        let t_m = e.t0 + piece * middle;
+        let (am, bm) = (
+            -conic_k.second_derivative_at(t_m),
+            conic_k.derivative_at(t_m),
+        );
+        let w = conic_k.point_at(t_m) - apex;
         let (hm, ha, hb) = (w.dot(axis), am.dot(axis), bm.dot(axis));
         let h = (hm.abs() - ha.abs() * x_max - hb.abs() * y_max)
             .max((hm - ha).abs() - (ha.powi(2) + hb.powi(2)).sqrt());
@@ -3671,7 +3686,7 @@ struct ConeWinding<T: Real> {
 /// from every start: every joint off the apex is still read, cyclically.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a rim's turn is carried to the axis about the centre a circle stores: owed a reading as a datum (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn cone_loop_winding<T: Decide>(
     cone: &Surface<T>,
@@ -3751,8 +3766,7 @@ fn cone_loop_winding<T: Decide>(
             // The stored turn about the rim's own centre, carried to the
             // axis at each end.
             Curve3::Circle(the_circle @ geom::Circle { .. }) => {
-                let frame = the_circle.frame();
-                let (n, center) = (frame.axis(), frame.origin());
+                let (n, center) = (the_circle.axis(), the_circle.frame().origin());
                 let own = sense(n, ends_arm)? * (e.t1 - e.t0);
                 let own = if e.forward { own } else { -own };
                 Turn::Carried(EdgeTurn::carried(
@@ -3765,8 +3779,7 @@ fn cone_loop_winding<T: Decide>(
                 ))
             }
             Curve3::Ellipse(the_ellipse @ geom::Ellipse { .. }) => {
-                let frame = the_ellipse.frame();
-                let n = frame.axis();
+                let n = the_ellipse.axis();
                 let third = (e.t1 - e.t0) / T::from_f64(3.0);
                 let (q1, q2) = (e.carrier.eval(e.t0 + third), e.carrier.eval(e.t1 - third));
                 let (m1, m2) = (radial(q1), radial(q2));
@@ -4130,7 +4143,7 @@ fn sphere_face<T: Decide>(
     axis: Vec3<T>,
     loops: &[&[LoopEdge<T>]],
     held: &[Point3<T>],
-    sense: bool,
+    sense: crate::FaceSense,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
     let gauss = sphere_loops(center, radius, arm, loops, band)?;
@@ -4141,7 +4154,7 @@ fn sphere_face<T: Decide>(
     };
     if let MaterialSign::Encoded(side) =
         side_of_sphere_loops(center, radius, arm, axis, &gauss, held, band)?
-        && (side == Sign::Positive) != sense
+        && (side == Sign::Positive) != sense.same_sense()
     {
         // A holed face's side is its area's sign, which no pole enters.
         return Err(if rings.is_empty() {
@@ -4152,23 +4165,23 @@ fn sphere_face<T: Decide>(
     }
     // The face lies left of its loops under the OUTWARD normal, which
     // is the chart normal's left exactly when the bit is set.
-    let region = solid_angle(center, outer, sense);
+    let region = solid_angle(center, outer, sense.same_sense());
     require_solid_angle_as(
         "props_sphere_loop_area",
-        region.min(solid_angle(center, outer, !sense)),
+        region.min(solid_angle(center, outer, !sense.same_sense())),
         arm,
         band,
     )?;
     let mut solid = region;
     for ring in rings {
-        let hole = solid_angle(center, ring, !sense);
+        let hole = solid_angle(center, ring, !sense.same_sense());
         require_solid_angle_as("props_sphere_hole_area", hole, arm, band)?;
         solid = solid - hole;
     }
     let area = radius.powi(2) * solid;
     let va = gauss.iter().fold(Vec3::zero(), |va, g| va + g.vector_area);
     let radial = radius * area;
-    let radial = if sense { radial } else { -radial };
+    let radial = sense.signed(radial);
     Ok(FaceContribution {
         flux: radial + (center - Point3::origin()).dot(va),
         area,
@@ -4278,7 +4291,9 @@ fn solid_angle<T: Decide>(center: Point3<T>, lp: &SphereLoop<T>, left: bool) -> 
         // carries the factor that vanishes with the segment, `d` on a
         // near-great circle and `1 − d` on a small one, so neither
         // cancels across the region's own size.
+        // atan2: chart — the chart's own closed form
         let g = (d * s).atan2(c);
+        // atan2: chart — the chart's own closed form
         let f = T::from_f64(2.0) * (k * s * c).atan2(T::one() - k * s.powi(2));
         let segment = T::from_f64(2.0) * k * g - d * f;
         for k in 0..3 {
@@ -4343,6 +4358,7 @@ const FAN_REGION_SR: f64 = 1.0;
 fn triangle_solid_angle<T: Real>(q: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
     let (nq, na, nb) = (q.norm(), a.norm(), b.norm());
     let across = nq * na * nb + q.dot(a) * nb + q.dot(b) * na + a.dot(b) * nq;
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     T::from_f64(2.0) * q.dot(a.cross(b)).atan2(across)
 }
 
@@ -4543,6 +4559,7 @@ fn sphere_loop<T: Decide>(
             Cusp::Band => require_cusp_free(arc.arrive, next.depart, arm, band)?,
             Cusp::Rounding => require_turn_read(arc.arrive, next.depart)?,
         }
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         corners = corners
             + normal(arc.at)
                 .dot(arc.arrive.cross(next.depart))
@@ -4585,6 +4602,7 @@ enum Cusp {
 /// the reversed arriving one held against the shared rounding charge of
 /// the two tangents (`geom_core::rounding_charge`).
 fn require_turn_read<T: Decide>(arrive: Vec3<T>, depart: Vec3<T>) -> Result<(), PropsError> {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     match decide(
         "chart_singularity_cusp",
         Margin::sign_of(
@@ -4894,12 +4912,13 @@ pub fn sphere_region_material_sign<T: Decide>(
         // theorem, the boundary holds that pole whichever arc it lies on),
         // so an arc read in band is kept and refuses only where no other
         // arc holds the pole.
+        // any-climb: pin — a_member_arc_holding_the_pole_answers_past_one_in_band
         let held = climb(
             Answering::Any,
             region.members.iter().flat_map(|m| &m.arcs),
             |arc| {
                 Rung::holds(
-                    pole_against_arc(arc, p, band).map(|(_, on)| on),
+                    pole_against_arc(center, radius, arc, p, band).map(|at| at == AgainstArc::On),
                     (),
                     PropsError::refusal,
                 )
@@ -5064,29 +5083,89 @@ pub fn sphere_region_cover<T: Decide>(
     Err(untiled)
 }
 
-/// Where the point `p` on the sphere stands against `arc`: the side of
-/// its carrier plane (`props_sphere_pole_plane`, in metres), and whether
-/// it lies on the arc itself, in that plane and within the arc's span
-/// (`props_sphere_pole_on_arc`, [`arc_point_margin`]).
+/// Where a point of the sphere stands against an arc ([`pole_against_arc`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum AgainstArc {
+    /// Off the arc's circle past the band: the arc's image circulates
+    /// about it this way ([`circulation`]).
+    Circulates(NonzeroSign),
+    /// Within the band of the arc's circle and clear of the arc: the
+    /// circulation is unread.
+    Clear,
+    /// On the arc.
+    On,
+}
+
+/// **Where the point `p` on the sphere stands against `arc`**, from its
+/// signed distance to the arc's carrier circle along the sphere
+/// (`props_sphere_pole_circle`, in metres, positive in the cap the
+/// circle's axis points into):
+///
+/// * definite: [`AgainstArc::Circulates`], the distance's sign;
+/// * Zero or in band: whether the arc itself holds the point. Whether the
+///   point is on the circle's axis is decided first, an exact sign
+///   (`props_sphere_pole_off_axis`): a point on the axis is equidistant
+///   from every point of the circle, its foot anywhere, so the arc stands
+///   from it as the circle does. Off the axis its foot on the circle is
+///   in the arc's span or clear of it (`props_sphere_pole_on_arc`,
+///   [`arc_point_margin`]). Clear: [`AgainstArc::Clear`]. In the span: on
+///   the arc for a Zero distance, and the distance's escalation for one
+///   in band, since the arc stands from the point as its circle does.
+///   Each escalation reported is the decision that was in band.
+///
+/// The distance is `R·(∠(ρ, h) − ∠(|â × w|, â·w))`, the cap's angular
+/// radius less the point's angle from the axis (`w = p − c`,
+/// `h = (C − c)·â`), each angle read from two lengths with nothing
+/// subtracted first and nothing divided. A point's height over the
+/// arc's plane is this distance times `ρ/R` near the circle, so a band on
+/// the height reads a point many bands off a small circle as in its
+/// plane.
 fn pole_against_arc<T: Decide>(
+    center: Point3<T>,
+    radius: T,
     arc: &SphereArc<T>,
     p: Point3<T>,
     band: Band,
-) -> Result<(Sign, bool), PropsError> {
-    let plane = classify_as(
-        "props_sphere_pole_plane",
-        Margin::of(arc.axis.dot(p - arc.centre)),
+) -> Result<AgainstArc, PropsError> {
+    let w = p - center;
+    // Both angles' sines are lengths, so both lie in `[0, π]`.
+    let from_axis = |sine: T, cosine: T| geom::Azimuth::of(sine, cosine).about(geom::Quarter(0));
+    let distance = (from_axis(arc.radius, (arc.centre - center).dot(arc.axis))
+        - from_axis(arc.axis.cross(w).norm(), arc.axis.dot(w)))
+        * radius;
+    let circle = classify_as(
+        "props_sphere_pole_circle",
+        Margin::of(distance),
         band,
         PropsCheck::Inventory,
-    )?;
-    let on = plane == Sign::Zero
-        && classify_as(
-            "props_sphere_pole_on_arc",
-            arc_point_margin(arc, p),
-            band,
-            PropsCheck::Inventory,
-        )? != Sign::Negative;
-    Ok((plane, on))
+    );
+    let in_span = match circle {
+        Ok(Sign::Positive) => return Ok(AgainstArc::Circulates(NonzeroSign::Positive)),
+        Ok(Sign::Negative) => return Ok(AgainstArc::Circulates(NonzeroSign::Negative)),
+        // The f64 sign of a norm is enough: a point off the axis only by
+        // rounding reads a foot of noise, and every point of the circle is
+        // then a nearest point, so the foot read is as good as any.
+        Ok(Sign::Zero) | Err(_) => match decide(
+            "props_sphere_pole_off_axis",
+            Margin::sign_of(arc.axis.cross(p - arc.centre).norm()),
+            Band::enclosure_sign(),
+        ) {
+            Ok(Sign::Zero) | Err(_) => true,
+            Ok(Sign::Positive | Sign::Negative) => {
+                classify_as(
+                    "props_sphere_pole_on_arc",
+                    arc_point_margin(arc, p),
+                    band,
+                    PropsCheck::Inventory,
+                )? != Sign::Negative
+            }
+        },
+    };
+    match (circle, in_span) {
+        (_, false) => Ok(AgainstArc::Clear),
+        (Err(banded), true) => Err(banded),
+        (_, true) => Ok(AgainstArc::On),
+    }
 }
 
 /// **Which side of the loop the pole in direction `pole` lies on**:
@@ -5094,8 +5173,8 @@ fn pole_against_arc<T: Decide>(
 /// normal (so the pole-free side is the left one), `Some(Negative)`
 /// when it is left, `None` when the pole lies on the loop.
 ///
-/// The pole is on the loop when it lies in some arc's carrier plane
-/// (`props_sphere_pole_plane`, in metres) and within that arc's span
+/// The pole is on the loop when it lies on some arc's carrier circle
+/// (`props_sphere_pole_circle`, in metres) and within that arc's span
 /// (`props_sphere_pole_on_arc`, [`arc_point_margin`]).
 ///
 /// Otherwise the loop is projected stereographically from the pole onto
@@ -5115,7 +5194,8 @@ fn pole_against_arc<T: Decide>(
 ///   is read through a quarter-turn shift so its branch cut sits half a
 ///   turn from both ends of that range. A whole circle
 ///   (`props_sphere_pole_arc_full`) sweeps a whole turn along its
-///   circulation.
+///   circulation. A pole within the band of an arc's circle and clear
+///   of the arc leaves its circulation unread ([`pole_turning`]).
 ///
 /// The sum is a whole turn up to rounding and is decided by its sign,
 /// levered by `R` (`props_sphere_pole_winding`). It is a winding about a
@@ -5136,12 +5216,18 @@ fn pole_side<T: Decide>(
     // [`Answering::Any`]: a theorem, whichever arc holds it), so an arc
     // read in band is kept and refuses only where no other arc holds the
     // pole; every arc off it adds its circulation.
+    // any-climb: pin — an_arc_holding_the_pole_answers_past_an_arc_in_band
     let on_an_arc = climb(Answering::Any, &lp.arcs, |arc| {
-        let on = pole_against_arc(arc, p, band).map(|(plane, on)| {
-            if !on {
-                circulations.push(Some(circulation(arc, plane)));
+        let on = pole_against_arc(center, radius, arc, p, band).map(|at| match at {
+            AgainstArc::Circulates(side) => {
+                circulations.push(Some(circulation(arc, side)));
+                false
             }
-            on
+            AgainstArc::Clear => {
+                circulations.push(None);
+                false
+            }
+            AgainstArc::On => true,
         });
         Rung::holds(on, (), PropsError::refusal)
     });
@@ -5150,8 +5236,15 @@ fn pole_side<T: Decide>(
         Climb::Undecided(e) => return Err(e),
         Climb::Passed => {}
     }
+    // `pole_turning` is `None` only for a whole arc whose circulation is
+    // unread. A whole arc reads `ρ·gap` Zero, so its span's margin to any
+    // foot is at least `−ρ·gap/2`, Zero: the foot is in span, and the pole
+    // is on the arc or escalated, never clear of it. Posed by
+    // `pole_climb_rows::a_whole_arcs_span_holds_the_foot_of_a_pole_in_band_of_its_circle`.
     let Some(turning) = pole_turning(center, pole, lp, &circulations, band)? else {
-        unreachable!("every circulation is read, so the turning is")
+        unreachable!(
+            "a whole arc's span holds every foot, so its circulation is read or the pole is on it"
+        )
     };
     Ok(
         match classify_as(
@@ -5168,26 +5261,32 @@ fn pole_side<T: Decide>(
 }
 
 /// An arc's image's circulation about the pole, `+1` or `−1`, from the
-/// side of its carrier plane the pole lies on, `plane` ([`pole_side`]):
-/// `−1` exactly where the cap left of the arc holds the pole.
-fn circulation<T: Real>(arc: &SphereArc<T>, plane: Sign) -> T {
+/// side of its carrier circle the pole lies on, `side` (`Positive` in
+/// the cap the circle's axis points into): `−1` exactly where the cap
+/// left of the arc holds the pole.
+fn circulation<T: Real>(arc: &SphereArc<T>, side: NonzeroSign) -> T {
     // The cap left of a forward arc is the one its axis points into.
-    let left_holds_pole = if arc.forward { plane } else { plane.flip() };
-    if left_holds_pole == Sign::Positive {
-        -T::one()
-    } else {
-        T::one()
-    }
+    let left_holds_pole = if arc.forward { side } else { side.flip() };
+    left_holds_pole.flip().unit()
 }
 
 /// **The turning of a sphere loop's stereographic image from the pole
 /// in direction `pole`** ([`pole_side`]'s sum), each arc's circulation
-/// given: `None` for an arc whose circulation is not read, which the
-/// sum does not need where the arc's image sweeps less than half a
-/// turn (its tangent at the start leads its chord), since the sweep
-/// `c·2·(π/2 + atan2(−d·chord, c·cross))` is then `2·atan(cross /
-/// d·chord)` for either `c`. `Ok(None)` where such an arc's image
-/// sweeps half a turn or more, or closes on itself.
+/// given, or `None` where it is not read. An arc's sweep is twice the
+/// signed angle from its image's start tangent to its chord,
+/// `2·atan2(cross, lead)`, exact for any sweep short of a whole turn,
+/// where the chord vanishes; the circulation only places that reading's
+/// cut half a turn from both ends of the range a circulation allows. An
+/// arc whose circulation is unread stands with the pole within the band
+/// of its circle and clear of it, the pole's distance `d` to the circle
+/// under its foot's chord `m` to the arc's nearer end, which keeps the
+/// image under `4π/3`: the bound is approached at a small circle's
+/// centre, where the image sweeps the arc's own span and `d < m` leaves
+/// at least `60°` clear on either side of the foot
+/// (`pole_climb_rows::an_arc_whose_circulation_is_unread_sweeps_under_four_thirds_of_a_turn`
+/// re-takes it). `Ok(None)` for a
+/// whole arc whose circulation is not read: a whole circle's image has
+/// no chord, and its circulation is its turn's sign.
 ///
 /// A point's image divides by `1 − w·pole`, which for `w` near the pole
 /// is the difference of two numbers near one; it is read as
@@ -5221,6 +5320,7 @@ fn pole_turning<T: Decide>(
     };
     let mut turning = lp.corners;
     for (arc, c) in lp.arcs.iter().zip(circulations) {
+        // question-mark: not-a-search — pole_turning sums every arc's turning.
         let full = pole_arc_full(arc.extent, arc.radius, band)?;
         let sweep = match (full, *c) {
             // Whole circulations of a turning, an angle by construction.
@@ -5233,20 +5333,12 @@ fn pole_turning<T: Decide>(
                 let lead = d.dot(chord);
                 match c {
                     Some(c) => {
+                        // atan2: turn — the angle between two directions, atan2(cross, dot)
                         let half = T::pi() * T::from_f64(0.5) + (-lead).atan2(c * cross);
                         c * (half + half)
                     }
                     None => {
-                        if !matches!(
-                            decide(
-                                "props_sphere_pole_arc_leads",
-                                Margin::sign_of(lead),
-                                Band::enclosure_sign()
-                            ),
-                            Ok(Sign::Positive)
-                        ) {
-                            return Ok(None);
-                        }
+                        // atan2: turn — the angle between two directions, atan2(cross, dot)
                         let a = cross.atan2(lead);
                         a + a
                     }
@@ -5280,13 +5372,14 @@ pub(crate) enum PoleLeft {
 /// The side of an arc's carrier plane a pole's height puts it on, read
 /// past the height's own rounding (`chart_singularity_pole_plane`), or
 /// `None` where the rounding holds the plane.
-fn plane_side<T: Decide>(height: geom_core::Rounded<T>) -> Option<Sign> {
+fn plane_side<T: Decide>(height: geom_core::Rounded<T>) -> Option<NonzeroSign> {
     match decide(
         "chart_singularity_pole_plane",
         Margin::sign_of(height.toward_zero()),
         Band::enclosure_sign(),
     ) {
-        Ok(plane @ (Sign::Positive | Sign::Negative)) => Some(plane),
+        Ok(Sign::Positive) => Some(NonzeroSign::Positive),
+        Ok(Sign::Negative) => Some(NonzeroSign::Negative),
         _ => None,
     }
 }
@@ -5327,9 +5420,11 @@ pub(crate) fn sphere_pole_left<T: Decide>(
             // The height and its rounding, charged along its own chain
             // (geom-core's running bound): a difference of the stored
             // points, then a dot product with the stored axis.
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let exact = |x: Point3<T>| [x.x, x.y, x.z].map(geom_core::running::Rounded::exact);
             let (pp, cc) = (exact(p), exact(arc.centre));
             let w = [pp[0] - cc[0], pp[1] - cc[1], pp[2] - cc[2]];
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let reading = geom_core::running::dot(geom_core::running::exact_vec(arc.axis), w);
             plane_side(reading).map(|plane| circulation(arc, plane))
         })
@@ -5369,15 +5464,20 @@ fn pole_arc_full<T: Decide>(extent: Extent<T>, radius: T, band: Band) -> Result<
         })
 }
 
-/// Whether the point `p`, on `arc`'s carrier, lies within its stored
-/// span, as a margin ([`span_membership`], levered by the circle
-/// radius).
+/// Whether the foot of the point `p` on `arc`'s carrier circle (its
+/// direction from the circle's centre, in the circle's plane) lies
+/// within the arc's stored span, as a margin ([`span_membership`],
+/// levered by the circle radius). [`span_membership`] reads a direction
+/// on the circle; a point off it is read at its foot.
 fn arc_point_margin<T: Decide>(arc: &SphereArc<T>, p: Point3<T>) -> Margin<T> {
     let w0 = arc.start - arc.centre;
-    let rr = arc.radius.powi(2);
     let q = p - arc.centre;
-    let (ps, pc) = (q.dot(w0) / rr, q.dot(arc.axis.cross(w0)) / rr);
-    Margin::levered(span_membership(ps, pc, arc.extent.get()), arc.arm)
+    let (ps, pc) = (q.dot(w0), q.dot(arc.axis.cross(w0)));
+    let foot = (ps.powi(2) + pc.powi(2)).sqrt();
+    Margin::levered(
+        span_membership(ps / foot, pc / foot, arc.extent.get()),
+        arc.arm,
+    )
 }
 
 /// **The rim span door**: [`require_circle_span`] at a coaxial
@@ -5534,15 +5634,13 @@ fn require_span_within_period<T: Decide, R: TurnRate<T>>(
 /// **The span is forward and at most one period, decided here before
 /// any margin is formed** ([`require_span_within_period`],
 /// the reason this helper takes the band and can refuse). The
-/// membership test below is `⟨P, M⟩ − cos(dt/2)`, whose zero set on
-/// the parameter circle is exactly the two span endpoints for
-/// `0 < dt ≤ 2π`; an admitted span exceeds `2π` by at most `zero/R`
-/// radians — certification's own coincidence band. On such a span
-/// `cos(dt/2)` is within `(zero/2R)²/2` of `−1`, and the only pole
-/// directions that difference can reclassify lie within `zero/2R` of
-/// the span's endpoint, whose chord is inside the band, where the
-/// fold folds and the door admits whatever the sign. Pinned in
-/// `tests/mesh12_saturated_span.rs`.
+/// membership test below ([`span_membership`]) has the two span
+/// endpoints as its zero set for `0 < dt ≤ 2π`; an admitted span exceeds
+/// `2π` by at most `zero/R` radians, certification's own coincidence
+/// band, and on such a span the gap's half-chord is negative, so every
+/// direction reads in the span and the pole folds
+/// (`tests/mesh12_saturated_span.rs`,
+/// `an_admitted_span_folds_every_pole_and_measures_the_pair`).
 ///
 /// The pole is located relative to the STORED span, as directions —
 /// no chart inversion at all, so this is not the wedge-unwrap trap
@@ -5577,28 +5675,41 @@ fn sphere_meridian_pole_margins<T: Decide>(
 /// turn on), and `dt` the span, which its caller has decided is one
 /// certification produces, `0 < dt ≤ τ`.
 ///
-/// Sign: the point lies in the closed span iff its direction is within
-/// `dt/2` of the span's midpoint direction — one dot test,
-/// `⟨P, M⟩ − cos(dt/2)`, whose zero set on the circle is exactly the two
-/// span endpoints. Magnitude: the CHORD to the nearer span endpoint,
-/// the point deviation of moving the point onto the span boundary once
-/// levered by the radius. Direction arithmetic, no `atan2` and no range
-/// reduction: an angle extraction is wide at its branch cut (an arc
-/// anchored at a pole put an interval enclosure exactly there, live on
-/// the die-fillet corpus) and a mod-2π `floor` spans its integer step
-/// at a period boundary, either widening the margin to the whole period
-/// and forcing an escalation the scalar lane does not have.
+/// Sign: for a span of at most half a turn, the point is in it iff its
+/// chord to the span's midpoint is at most the half-span's chord,
+/// `2·sin(dt/4)`; for a longer span, iff its chord to the gap's
+/// midpoint is at least the half-gap's, `2·sin((τ − dt)/4)`. Each zero
+/// set on the circle is exactly the two span endpoints, where the chord
+/// moves at least `cos(π/4)` per radian, so the sign is read to the
+/// direction's own precision however near a whole turn the span is.
+/// Magnitude: the CHORD to the nearer span endpoint, the point
+/// deviation of moving the point onto the span boundary once levered by
+/// the radius. Direction arithmetic, no `atan2` and no range reduction:
+/// an angle extraction is wide at its branch cut (an arc anchored at a
+/// pole put an interval enclosure exactly there, live on the die-fillet
+/// corpus) and a mod-2π `floor` spans its integer step at a period
+/// boundary, either widening the margin to the whole period and forcing
+/// an escalation the scalar lane does not have.
 fn span_membership<T: Real>(ps: T, pc: T, dt: T) -> T {
-    let (sd2, cd2) = (dt * T::from_f64(0.5)).sin_cos();
+    let quarter = T::from_f64(0.25);
+    let (sm, cm) = (dt * T::from_f64(0.5)).sin_cos();
     let (sdt, cdt) = dt.sin_cos();
-    let f = ps * cd2 + pc * sd2 - cd2;
     // powi(2), not x*x (see `UnitLevel::gap`).
+    let to_middle = ((ps - cm).powi(2) + (pc - sm).powi(2)).sqrt();
+    let to_gap = ((ps + cm).powi(2) + (pc + sm).powi(2)).sqrt();
+    let two = T::from_f64(2.0);
+    let f = (dt - T::pi()).select_le_zero(
+        two * (dt * quarter).sin() - to_middle,
+        to_gap - two * ((T::tau() - dt) * quarter).sin(),
+    );
     let chord_a = ((ps - T::one()).powi(2) + pc.powi(2)).sqrt();
     let chord_b = ((ps - cdt).powi(2) + (pc - sdt).powi(2)).sqrt();
     // `copysign` transfers the membership sign onto the chord; at an
     // interval scalar a sign enclosure straddling zero yields the
     // two-sided hull `±chord`, which is tight exactly where it happens
     // — the point at a span endpoint, chord ≈ 0.
+    // copysign-mint: asked — the arc span membership: the sphere-meridian pole margins and the
+    // sphere side reader's pole on an arc, one helper
     chord_a.min(chord_b).copysign(f)
 }
 
@@ -5725,6 +5836,7 @@ fn sphere_boundary<T: Decide>(
                 // alone shrinks by `cos v̄` toward the poles and merges
                 // distinct near-polar rims.
                 let level = UnitLevel(sin_v, cos_v);
+                // question-mark: not-a-search — sphere_boundary decides every edge's rim.
                 rims.push(Rim::decided(e, rim_dir(s, e.forward), level, r_c, band)?);
                 levels.push(level);
                 sides.push(IsoFamily::V);
@@ -6369,6 +6481,7 @@ fn torus_chart_loop<T: Decide>(
         (xa * xb + ya * yb, xa * yb - ya * xb)
     };
     // The principal angle on a pair of arms.
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     let principal = |(dot, cross): (T, T)| cross.atan2(dot);
     // How much farther round the tube a point sits about the core circle
     // than about a meridian's own centre: the turn, in the meridian's
@@ -6384,6 +6497,7 @@ fn torus_chart_loop<T: Decide>(
         let out = radial * (geom::meridian_side(major) / radial.norm());
         let (xd, yd) = (d.dot(out), d.dot(axis.get()));
         let (xw, yw) = tube(w);
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         (xd * yw - yd * xw).atan2(xd * xw + yd * yw)
     };
     // Each piece's turn between its own ends: a parallel's stored azimuth
@@ -7587,16 +7701,17 @@ mod pole_climb_rows {
         }
     }
 
-    /// The north pole `(0, 0, 1)` against two arcs: a small circle whose
-    /// plane is `3e-9` below it (read first: in band), then the great
-    /// circle in the `xz` plane from `(−1, 0, 0)` over half a turn,
-    /// through the pole (on it).
+    /// The north pole `(0, 0, 1)` against two arcs: an arc of a circle
+    /// of angular radius `0.3` that passes `3e-9` from it, over the
+    /// pole's foot (read first: in band), then the great circle in the
+    /// `xz` plane from `(−1, 0, 0)` over half a turn, through the pole (on
+    /// it).
     fn in_band_then_through_the_pole() -> SphereLoop<f64> {
-        let z = Vec3::new(0.0, 0.0, 1.0);
-        let c = 1.0 - 3e-9;
-        let r = (1.0 - c * c).sqrt();
+        let (beta, alpha) = (0.3_f64, 0.3 - 3e-9);
+        let axis = Vec3::new(alpha.sin(), 0.0, alpha.cos());
+        let centre = Point3::new(0.0, 0.0, 0.0) + axis * beta.cos();
         sphere_loop(vec![
-            arc(Point3::new(0.0, 0.0, c), z, Point3::new(r, 0.0, c), 1.0),
+            arc(centre, axis, centre + Vec3::new(0.0, beta.sin(), 0.0), 2.0),
             arc(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
@@ -7623,6 +7738,261 @@ mod pole_climb_rows {
                 Err(PropsError::Escalated { .. })
             ),
             "the arc in band alone refuses"
+        );
+    }
+
+    /// **A pole against an arc reads its circulation off its distance to
+    /// the arc's circle** ([`pole_against_arc`]): definite, its side;
+    /// Zero or in band with its foot clear of the arc, clear, the
+    /// circulation unread rather than defaulted; Zero with its foot in the
+    /// span, on the arc; in band with its foot in the span, the
+    /// distance's escalation; a foot in band of the arc's end, that
+    /// decision's. A pole on a circle's axis is equidistant from the
+    /// circle's points and reads as the circle does; one off the axis,
+    /// however near, reads its foot.
+    #[test]
+    fn a_pole_against_an_arc_reads_its_circulation_off_the_circle() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (o, z) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let cap = 0.01_f64;
+        let rim = arc(
+            Point3::new(0.0, 0.0, cap.cos()),
+            z,
+            Point3::new(cap.sin(), 0.0, cap.cos()),
+            1.0,
+        );
+        let at = |off: f64, azimuth: f64| {
+            let polar = cap + off;
+            Point3::new(
+                polar.sin() * azimuth.cos(),
+                polar.sin() * azimuth.sin(),
+                polar.cos(),
+            )
+        };
+        let read = |p| pole_against_arc(o, 1.0, &rim, p, band);
+        let escalated = |got: Result<AgainstArc, PropsError>| match got {
+            Err(PropsError::Escalated { cause, .. }) => cause.predicate,
+            _ => None,
+        };
+        use NonzeroSign::{Negative, Positive};
+        assert_eq!(
+            read(at(1e-6, -0.5)),
+            Ok(AgainstArc::Circulates(Negative)),
+            "definite outside"
+        );
+        assert_eq!(
+            read(at(-1e-6, -0.5)),
+            Ok(AgainstArc::Circulates(Positive)),
+            "definite inside"
+        );
+        assert_eq!(
+            read(at(3e-10, -0.5)),
+            Ok(AgainstArc::Clear),
+            "Zero, off the arc"
+        );
+        assert_eq!(read(at(3e-10, 0.5)), Ok(AgainstArc::On), "Zero, on the arc");
+        assert_eq!(
+            read(at(3e-9, -0.5)),
+            Ok(AgainstArc::Clear),
+            "in band, off the arc"
+        );
+        assert_eq!(
+            escalated(read(at(3e-9, 0.5))),
+            Some("props_sphere_pole_circle"),
+            "in band, over the arc"
+        );
+        assert_eq!(
+            escalated(read(at(3e-10, 1.0 + 5e-9 / cap.sin()))),
+            Some("props_sphere_pole_on_arc"),
+            "Zero, its foot in band of the arc's end"
+        );
+        // A circle about the pole: the pole on its axis, its foot anywhere.
+        let about = |r: f64| {
+            arc(
+                Point3::new(0.0, 0.0, r.cos()),
+                z,
+                Point3::new(r.sin(), 0.0, r.cos()),
+                1.0,
+            )
+        };
+        let pole = |r: f64, off: f64| {
+            pole_against_arc(
+                o,
+                1.0,
+                &about(r),
+                Point3::new(off.sin(), 0.0, off.cos()),
+                band,
+            )
+        };
+        assert_eq!(
+            pole(3e-10, 0.0),
+            Ok(AgainstArc::On),
+            "on the axis of a circle within ε"
+        );
+        assert_eq!(
+            escalated(pole(3e-9, 0.0)),
+            Some("props_sphere_pole_circle"),
+            "on the axis of a circle in band"
+        );
+        assert_eq!(
+            escalated(pole(2e-10, 3e-9)),
+            Some("props_sphere_pole_circle"),
+            "a band off the axis of a circle within ε, its foot in the span"
+        );
+    }
+
+    /// **A whole arc's span holds its pole's foot** ([`pole_side`]'s
+    /// `unreachable!`): an arc is whole (`props_sphere_pole_arc_full`)
+    /// only where `ρ·gap` reads Zero, and the foot of a pole in band of
+    /// its circle is then in its span or in band of it
+    /// (`props_sphere_pole_on_arc`), never clear, so a whole arc never
+    /// leaves its circulation unread. Posed at the corner a probe aimed
+    /// at it: a small circle notched about the north pole's foot, the
+    /// notch's half-width just under `ε/2`, the pole a few `ε` either
+    /// side of the circle, its foot at the notch's middle and at its
+    /// edge, at ε `1e-9` and `1e-12`. Each arc reads whole, each pole
+    /// reads off it or on it, and the pole's side is read without
+    /// reaching the `unreachable!`.
+    #[test]
+    fn a_whole_arcs_span_holds_the_foot_of_a_pole_in_band_of_its_circle() {
+        let (o, z) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let beta = 0.01_f64;
+        let rho = beta.sin();
+        for eps in [1e-9, 1e-12] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            for half in [0.499 * eps, 0.45 * eps, 0.2 * eps] {
+                for inset in [-9.0, -3.0, -0.5, 0.5, 3.0, 9.0].map(|k| k * eps) {
+                    // The circle's rim passes `inset` from the pole; the
+                    // foot is at parameter zero, from the cap's centre
+                    // toward the pole.
+                    let alpha = beta - inset;
+                    let axis = Vec3::new(alpha.sin(), 0.0, alpha.cos());
+                    let centre = o + axis * beta.cos();
+                    let toward = Vec3::new(-alpha.cos(), 0.0, alpha.sin());
+                    let on =
+                        |t: f64| centre + (toward * t.cos() + axis.cross(toward) * t.sin()) * rho;
+                    let g = half / rho;
+                    for foot in [0.0, 0.9 * g] {
+                        // The notch from `foot − g` to `foot + g` about the
+                        // pole's foot, read from the pole's side.
+                        let notch = sphere_loop(vec![arc(
+                            centre,
+                            axis,
+                            on(g - foot),
+                            core::f64::consts::TAU - 2.0 * g,
+                        )]);
+                        let a = &notch.arcs[0];
+                        assert_eq!(
+                            pole_arc_full(a.extent, a.radius, band),
+                            Ok(true),
+                            "ε {eps:e}, half-width {half:e}, inset {inset:e}: the arc reads whole"
+                        );
+                        let against = pole_against_arc(o, 1.0, a, o + z, band);
+                        assert!(
+                            !matches!(against, Ok(AgainstArc::Clear)),
+                            "ε {eps:e}, half-width {half:e}, inset {inset:e}, foot {foot:e}: {against:?}"
+                        );
+                        let side = pole_side(o, 1.0, unit_sphere_arm(), z, &notch, band);
+                        assert!(
+                            matches!(side, Ok(None) | Err(PropsError::Escalated { .. })),
+                            "ε {eps:e}, half-width {half:e}, inset {inset:e}, foot {foot:e}: {side:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **An arc whose circulation is unread sweeps under `4π/3`**
+    /// ([`pole_turning`]'s bound, which keeps `2·atan2(cross, lead)` at
+    /// least `2π/3` from its cut). Sampled over the arms' whole class: a
+    /// small circle of angular radius `r` on the unit sphere, the north
+    /// pole at signed distance `d = q·r` from it, the circle notched about
+    /// the pole's foot by a gap from `f₁` before it to `f₂` after it, each
+    /// end's chord to the foot past `|d|`, many of them driven to that
+    /// boundary. The sweep is re-taken apart from the code, as the
+    /// turning of a fine polyline on the stereographic image from the
+    /// pole, and the code's reading is held to it. The largest sweep is
+    /// approached at a small circle's centre (`q → 1`).
+    #[test]
+    fn an_arc_whose_circulation_is_unread_sweeps_under_four_thirds_of_a_turn() {
+        use core::f64::consts::{PI, TAU};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (o, z) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        // The stereographic image from the north pole, in the plane
+        // `z = 0`.
+        let image = |p: Point3<f64>| {
+            let w = (p - o).normalize();
+            let s = (w - z).norm_squared() * 0.5;
+            (w.x / s, w.y / s)
+        };
+        let turn = |a: (f64, f64), b: (f64, f64)| {
+            // Oriented by `−pole`, as the code reads it.
+            (-(a.0 * b.1 - a.1 * b.0)).atan2(a.0 * b.0 + a.1 * b.1)
+        };
+        let mut largest = 0.0_f64;
+        let mut read = 0_usize;
+        for r in [1e-4, 1e-3, 0.01, 0.1, 0.5, 1.0, 1.5] {
+            let rho = f64::sin(r);
+            for q in [-1.9, -1.0, -0.5, 0.0, 0.5, 0.9, 0.99, 0.999, 0.9999] {
+                let d = q * r;
+                let alpha = r - d;
+                if alpha <= 0.0 || alpha >= PI || d.abs() >= 2.0 * rho {
+                    continue;
+                }
+                let axis = Vec3::new(alpha.sin(), 0.0, alpha.cos());
+                let centre = o + axis * r.cos();
+                let toward = Vec3::new(-alpha.cos(), 0.0, alpha.sin());
+                let on = |t: f64| centre + (toward * t.cos() + axis.cross(toward) * t.sin()) * rho;
+                // The least angle from the foot whose chord passes `|d|`.
+                let least = 2.0 * (d.abs() / (2.0 * rho)).asin();
+                let ends = [least * 1.0001, least + 0.01, least + 0.3, least + 1.0];
+                for f1 in ends.into_iter().filter(|f| *f > 0.0) {
+                    for f2 in ends.into_iter().filter(|f| *f > 0.0) {
+                        let extent = TAU - f1 - f2;
+                        if extent <= 0.01 {
+                            continue;
+                        }
+                        let n = 4000_u32;
+                        let points: Vec<(f64, f64)> = (0..=n)
+                            .map(|i| image(on(f2 + extent * f64::from(i) / f64::from(n))))
+                            .collect();
+                        let segments: Vec<(f64, f64)> = points
+                            .windows(2)
+                            .map(|w| (w[1].0 - w[0].0, w[1].1 - w[0].1))
+                            .collect();
+                        let inner: f64 = segments.windows(2).map(|s| turn(s[0], s[1])).sum();
+                        // A circle's tangent turns half a segment's angle
+                        // past each end chord.
+                        let first = turn(segments[0], segments[1]);
+                        let last = turn(segments[segments.len() - 2], segments[segments.len() - 1]);
+                        let polyline = inner + 0.5 * (first + last);
+                        let mut a = arc(centre, axis, on(f2), extent);
+                        a.at = on(f2 + extent);
+                        a.arrive = axis.cross(a.at - centre).normalize();
+                        let code = pole_turning(o, z, &sphere_loop(vec![a]), &[None], band)
+                            .unwrap()
+                            .unwrap();
+                        assert!(
+                            (code - polyline).abs() < 1e-4,
+                            "r {r}, q {q}, f₁ {f1}, f₂ {f2}: the code reads {code}, the image turns {polyline}"
+                        );
+                        largest = largest.max(polyline.abs());
+                        read += 1;
+                    }
+                }
+            }
+        }
+        assert!(read > 300, "{read} arcs sampled");
+        assert!(
+            largest < 4.0 * PI / 3.0,
+            "the largest sweep, {}π, is past 4π/3",
+            largest / PI
+        );
+        assert!(
+            largest > 1.3 * PI,
+            "the sample reaches the bound's corner: {}π",
+            largest / PI
         );
     }
 
@@ -7896,9 +8266,13 @@ mod pole_plane_rows {
         assert_eq!(plane_side(at(1e-17)), None, "a height inside its rounding");
         assert_eq!(
             plane_side(at(1e-15)),
-            Some(Sign::Positive),
+            Some(NonzeroSign::Positive),
             "above the plane"
         );
-        assert_eq!(plane_side(at(-1e-15)), Some(Sign::Negative), "below it");
+        assert_eq!(
+            plane_side(at(-1e-15)),
+            Some(NonzeroSign::Negative),
+            "below it"
+        );
     }
 }

@@ -244,7 +244,11 @@ impl<V: Decide<Value = V>> WallPath<V> {
     /// The path's arrival, its arm, and the left normal of a chord that
     /// travels along `travel` where the path arrives, on a face of sense
     /// `sense`: the face's outward normal there crossed with `travel`.
-    pub(super) fn arriving(&self, sense: bool, travel: Vec3<V>) -> (Vec3<V>, Vec3<V>, Lever<V>) {
+    pub(super) fn arriving(
+        &self,
+        sense: geom_brep::FaceSense,
+        travel: Vec3<V>,
+    ) -> (Vec3<V>, Vec3<V>, Lever<V>) {
         let outward = geom_brep::OutwardNormal::from_chart(self.normal, sense).vec();
         (self.arrival, outward.cross(travel), self.reach)
     }
@@ -260,7 +264,10 @@ impl<V: Decide<Value = V>> WallPath<V> {
         arcs: &[SplineArc<V>],
         arrives_on: Option<usize>,
         band: Band,
-    ) -> Result<Option<bool>, PathRefusal> {
+    ) -> Result<Option<bool>, PathRefusal>
+    where
+        V: geom::StoresFoot,
+    {
         let ends = self.pieces.iter().flat_map(|piece| {
             let (start, stop) = piece.ends();
             [start, stop]
@@ -352,6 +359,7 @@ impl<V: Decide<Value = V>> IsoPiece<V> {
             self.span.0
         };
         let ends = (self.curve.eval(self.span.0), self.curve.eval(self.span.1));
+        // cover-reader: two-sided — an iso piece's reach from where it stops, read from below, levers the arrival's lean, whose definite sign is the side and whose Zero says nothing: a looser cover could only lengthen the arm above the samples' reach, which is the bound read, so it does not reach the verdict
         let reach =
             crate::cover::piece_reach_bounds(&carrier, self.span, ends, carrier.eval(stop)).below();
         geom_brep::within_carrier_bend(reach, &carrier, stop)

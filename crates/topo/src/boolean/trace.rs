@@ -295,7 +295,7 @@ fn unstored<T: Real>(surface: &Surface<T>, why: geom_brep::curve_face::StoreRefu
         StoreRefusal::Desync => {
             unreachable!("a crossing's proposal was stored against another span or surface")
         }
-        StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => {
+        StoreRefusal::Unadmitted(Unadmitted::Outside { .. }) | StoreRefusal::Unbracketed(None) => {
             unreachable!("{}", StoreRefusal::UNHELD)
         }
     }
@@ -320,7 +320,7 @@ fn sign_as(
 /// [`TraceFault`].
 pub fn ray_crossings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     ray: &geom::Ray<T>,
     reach: T,
     band: Band,
@@ -333,6 +333,7 @@ pub fn ray_crossings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCr
     meetings(&span, surface, &[SpanEnd::Start], band)?
         .into_iter()
         .map(|(t, point)| {
+            // cover-reader: two-sided — the scene run's reach from a crossing, read from below, levers the crossing sense, a definite sign the passage and Zero a refused graze: a segment's cover is exact, so a looser one could only lengthen the arm and read a passage sooner
             let arm = crate::cover::piece_reach_bounds(&carrier, params, ends, point).below();
             crossing(surface, sense, t, point, dir, arm, band)
         })
@@ -422,7 +423,7 @@ fn taken_over<T: Decide>(
 /// [`TraceFault`], past no crossing the piece takes.
 pub fn ray_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     ray: &geom::Ray<T>,
     reach: T,
     band: Band,
@@ -433,6 +434,7 @@ pub fn ray_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
     let read = |run: T, whole: bool| {
         let params = (ray.start(), ray.from_start(run));
         let ends = (ray.start_point(), ray.start_point() + dir * run);
+        // cover-reader: two-sided — the read run's reach from a crossing, read from below, levers the crossing sense, a definite sign the passage and Zero a refused graze: a segment's cover is exact, so a looser one could only lengthen the arm and read a passage sooner
         let arm = |point| crate::cover::piece_reach_bounds(&carrier, params, ends, point).below();
         let span = Span::new(&carrier, params);
         let skip: &[SpanEnd] = if whole {
@@ -503,7 +505,7 @@ fn circle_frame<T: Decide>(
 /// kernel defect.
 pub fn circle_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     (center, axis, radial): (Point3<T>, Vec3<T>, Vec3<T>),
     band: Band,
     taken: impl Fn(&[Crossing<T>]) -> Option<usize>,
@@ -552,6 +554,7 @@ pub fn circle_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::St
 fn arc_reach<T: Decide>(arc: &Span<'_, T>, point: Point3<T>) -> geom_core::Lever<T> {
     let (t0, t1) = arc.params();
     let ends = (arc.carrier().eval(t0), arc.carrier().eval(t1));
+    // cover-reader: two-sided — circle_crossings_to's lever: the read arc's reach from a crossing, read from below, levers the crossing sense, a definite sign the passage and Zero a refused graze: a circle arc's cover is exact, so a looser one could only lengthen the arm and read a passage sooner
     crate::cover::piece_reach_bounds(arc.carrier(), (t0, t1), ends, point).below()
 }
 
@@ -564,7 +567,7 @@ fn arc_reach<T: Decide>(arc: &Span<'_, T>, point: Point3<T>) -> geom_core::Lever
 /// ([`crate::cover::piece_reach_bounds`]).
 fn crossing<T: Decide>(
     surface: &Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     along: T,
     point: Point3<T>,
     velocity: Vec3<T>,

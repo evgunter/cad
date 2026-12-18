@@ -539,6 +539,19 @@ fn a_construction_reading_the_index_is_built_per_member() {
         }
         other => panic!("the zero-depth member refuses the family: {other:?}"),
     }
+    // The refusal carries the refusing member's record, ending at the
+    // decision it refused on: the drive reads it there.
+    let record = ev
+        .result(flat)
+        .and_then(|r| r.error())
+        .map(|e| e.verdicts.to_vec())
+        .unwrap_or_default();
+    let last = record.last().map(|v| (v.predicate, v.sign));
+    assert_eq!(
+        last,
+        Some(("extrusion_normal_component", geom_core::Sign::Zero)),
+        "the family's refusal holds the member's record: {record:?}"
+    );
 }
 
 /// **Neighbours in a ring are two reads through `mod`**: `ring[k]` and
@@ -1015,5 +1028,63 @@ fn a_profile_member_that_refuses_refuses_the_family() {
         matches!(ev.result(ext), Some(editor_core::NodeResult::Poisoned { through }) if *through == profile),
         "the extrude is poisoned through the profile: {:?}",
         ev.result(ext)
+    );
+}
+
+/// **(a) A failed profile that reads an index keeps what it wrote.** A
+/// circle whose radius shrinks by a member, `0.1 − 0.05·k` over three
+/// members, so member 2 is a zero-radius hole and refuses at replay.
+/// The same circle at radius zero outside any family keeps its loops
+/// (`Evaluation::written`); the claim is that every path a failed
+/// profile passes through keeps them, families and members included.
+/// Red if the family's refusal drops its refusing member's loops.
+#[test]
+fn a_profile_family_refused_in_a_member_keeps_its_written_loops() {
+    let doc = ProfileDoc::empty_derived("g-review-family-written", Tol::witness());
+    let (doc, k) = fixture::index(doc, "k", 3);
+    let radius = Formula::add(
+        fixture::len(0.1),
+        Formula::mul(fixture::scalar_of(k), fixture::len(-0.05)).unwrap(),
+    )
+    .unwrap();
+    let circle = |radius| {
+        Node::Profile(editor_core::ProfileProgram {
+            loops: vec![editor_core::LoopProgram::Circle {
+                centre: [fixture::len(0.0), fixture::len(0.0)],
+                radius,
+            }],
+            ids: Vec::new(),
+            on: None,
+        })
+    };
+    let (doc, family) = insert(doc, circle(radius));
+    let (doc, ext) = insert(
+        doc,
+        Node::Extrude {
+            profile: family.into(),
+            distance: fixture::len(1.0),
+        },
+    );
+    // The extrusion is the binder's yield.
+    let doc = fixture::yielded(doc, ext);
+    let (doc, alone) = insert(doc, circle(fixture::len(0.0)));
+    let ev = run(&doc);
+    let kind = |node| ev.node_error(node).map(|e| e.kind.clone());
+    println!("family: {:?}", kind(family));
+    println!("alone: {:?}", kind(alone));
+    assert!(
+        matches!(
+            kind(family),
+            Some(editor_core::NodeErrorKind::MemberRefused { .. })
+        ),
+        "the premise: the family refuses at a member"
+    );
+    assert!(
+        ev.written(alone).is_some(),
+        "the control: a zero-radius circle alone keeps its loops"
+    );
+    assert!(
+        ev.written(family).is_some(),
+        "the family's refusal dropped the loops its refusing member wrote"
     );
 }

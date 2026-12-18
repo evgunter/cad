@@ -3,8 +3,8 @@
 //! splitting engine's loop walk answers. A reading of the engine by the
 //! root lives at the root (`[topo.homes]`).
 
+use crate::PointInLoopError;
 use crate::contain::ContainError;
-use crate::splitting::PointInLoopError;
 
 impl From<PointInLoopError> for ContainError {
     fn from(e: PointInLoopError) -> Self {
@@ -36,7 +36,7 @@ impl From<PointInLoopError> for ContainError {
 mod tests {
     use crate::contain::ContainError;
     use crate::entity::{EdgeKey, LoopKey};
-    use crate::splitting::{PointInLoopError, Uncrossable, UncrossableCarrier};
+    use crate::{PointInLoopError, Uncrossable, UncrossableCarrier};
 
     /// **A loop walk's refusal keeps the loop it names, and the door's
     /// text names it**: the walk's ray schedule, its unwalkable loop, its
@@ -74,13 +74,13 @@ mod tests {
             assert_eq!(got, door, "{walk:?}: the door's refusal");
             let text = got.to_string();
             assert!(
-                text.contains(&format!("loop {lk:?} of the face")),
+                text.contains(&format!("loop {lk} of the face")),
                 "{walk:?}: the door's text names its loop: {text}"
             );
         }
         let text = ContainError::Uncrossable(u).to_string();
         assert!(
-            text.contains(&format!("edge {ek:?}")),
+            text.contains(&format!("edge {ek}")),
             "the door's text names the uncrossable edge: {text}"
         );
     }

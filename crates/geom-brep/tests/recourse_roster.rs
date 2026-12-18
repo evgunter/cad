@@ -26,10 +26,7 @@
 //! each name, by its prefix; geom-brep's names do not yet carry one,
 //! and the table is
 //! `work/onecopy/geom-brep-predicate-names-carry-no-door.md`. What this
-//! row holds today is that the census reads every site it meets, which
-//! is what the tree-wide coverage row
-//! (`test-utils/tests/predicate_name_coverage.rs`) resolves every
-//! referenced name against.
+//! row holds today is that the census reads every site it meets.
 //!
 //! **When it runs.** The walk takes seconds, so this row is in the slow
 //! set: a PR runs it only when the PR names it, and the nightly runs it
@@ -54,6 +51,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SQUARE_FOLD_HALF"),
     NameCarrier::Const("OVAL_SIDE"),
     NameCarrier::Const("OVAL_IN_BAND"),
+    // The session box's two decisions (`session_box.rs`).
+    NameCarrier::Const("SESSION_BOX_REACH"),
+    NameCarrier::Const("SESSION_BOX_POINT"),
     NameCarrier::Const("SQUARE_EDGE_OVER"),
     NameCarrier::Const("SPHERE_NEAR"),
     NameCarrier::Const("SPHERE_FAR"),
@@ -125,10 +125,19 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("ROOT_ON"),
     NameCarrier::Const("STRETCH"),
     NameCarrier::Const("AT_CREASE"),
+    // The walk's band-wide bracket reading, decided under its constant.
+    NameCarrier::Const("BRACKET_BAND"),
+    // `curve_face::carrier_distance`'s wall frame, decided under its
+    // constant.
+    NameCarrier::Const("WALL_FRAME"),
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
     NameCarrier::Call("frame_seam"),
+    NameCarrier::Call("posed"),
+    NameCarrier::Call("unread"),
     NameCarrier::Call("apart_in_order_as"),
+    NameCarrier::Call("past_the_box_as"),
+    NameCarrier::Call("past_the_box"),
     NameCarrier::Call("agreed"),
     NameCarrier::Call("stops"),
     NameCarrier::Call("probe_pick"),
@@ -219,6 +228,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("PARALLEL_TORI_ORDER"),
     NameCarrier::Const("PAST_THE_BAND"),
     NameCarrier::Const("PAST_THE_END"),
+    NameCarrier::Const("PLANE_APART"),
     NameCarrier::Const("RADIAL_MOVING"),
     NameCarrier::Const("ROOT_GAP"),
     NameCarrier::Const("ROOT_SLACK"),

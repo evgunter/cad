@@ -77,6 +77,8 @@ pub(crate) enum BracketEnd {
 /// same at every scalar, and the end reading is [`geom_core::Bounds`].
 /// A scalar that never forms the shell call still folds — it simply
 /// never holds a `ShellError` of its own to fold.
+// sole-bounds: payload — the shell refusal's total fold to f64: each numeric field is read at the
+// bracket end it declares and becomes an error field, displayed and tagged, never compared
 pub(crate) fn fold_shell_error_at<T: geom_core::Bounds>(error: ShellError<T>) -> ShellError<f64> {
     fold_shell_error(error, |x, end| match end {
         BracketEnd::Infimum => x.lo(),
@@ -134,13 +136,11 @@ pub(crate) fn fold_shell_error<T: Real>(
         E::CavityCrosses {
             face,
             other,
-            stations,
-            distance,
+            crossing,
         } => E::CavityCrosses {
             face,
             other,
-            stations,
-            distance,
+            crossing,
         },
         E::CavityUncertified { refusal } => E::CavityUncertified { refusal },
         E::ChartSenseMixed { face, other } => E::ChartSenseMixed { face, other },
@@ -390,7 +390,6 @@ fn fold_corner_verdict<T: Real>(
 ) -> topo::CornerVerdict<f64> {
     use topo::CornerVerdict as C;
     match verdict {
-        C::Ssi(e) => C::Ssi(e),
         // The sine as near zero as the bracket admits: the reading
         // under which the surface grazes.
         C::Graze { sine } => {
@@ -403,6 +402,10 @@ fn fold_corner_verdict<T: Real>(
             }
         }
         C::NoRoot => C::NoRoot,
+        C::Unread { why } => C::Unread { why },
+        C::Unstored { why } => C::Unstored { why },
+        C::Undecided { source } => C::Undecided { source },
+        C::Fault { what } => C::Fault { what },
         C::Unsupported { what } => C::Unsupported { what },
     }
 }
