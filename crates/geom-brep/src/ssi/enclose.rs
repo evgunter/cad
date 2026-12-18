@@ -330,7 +330,7 @@ fn pad_interval<T: CertifiedEnclosure>(r: T) -> Interval {
     }
 }
 
-fn constv<T: CertifiedBounds>(v: Vec3<T>) -> [Interval; 3] {
+pub(super) fn constv<T: CertifiedBounds>(v: Vec3<T>) -> [Interval; 3] {
     [
         Interval::from_certified(v.x),
         Interval::from_certified(v.y),
@@ -338,7 +338,7 @@ fn constv<T: CertifiedBounds>(v: Vec3<T>) -> [Interval; 3] {
     ]
 }
 
-fn subp<T: CertifiedBounds>(b: Box3, p: Point3<T>) -> [Interval; 3] {
+pub(super) fn subp<T: CertifiedBounds>(b: Box3, p: Point3<T>) -> [Interval; 3] {
     [
         b.x - Interval::from_certified(p.x),
         b.y - Interval::from_certified(p.y),
@@ -569,7 +569,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
 }
 
 /// A cone's apex, where `s` is a cone: the point its node end reads
-/// (`super::certify`'s `apex_ends`, `super::march_cone_ruled`).
+/// (`super::certify`'s `cube_ends`, `super::march_cone_ruled`).
 pub(crate) fn cone_apex<T: CertifiedBounds>(s: &Surface<T>) -> Option<Point3<T>> {
     match s {
         Surface::Cone { frame, .. } => Some(frame.origin()),
@@ -626,7 +626,7 @@ pub(crate) fn apex_alone<T: CertifiedBounds>(
 /// cone's value. No row can tell this order from the other at `f64`:
 /// the two differ by under an ulp of `sin α`, below every enclosure's
 /// own width, so it is held by its spelling, not by a test.
-fn cone_angle<T: CertifiedBounds>(half_angle: T) -> (Interval, Interval) {
+pub(super) fn cone_angle<T: CertifiedBounds>(half_angle: T) -> (Interval, Interval) {
     crate::implicit::cone_sin_cos(half_angle, Interval::from_certified)
 }
 

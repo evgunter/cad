@@ -886,6 +886,7 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             cause: geom_brep::ssi::OneArcRefusal::NodeUnclaimed {
                 end: 1,
                 half: 5.06e-5,
+                node: geom_brep::ssi::CubeNode::Apex,
             },
         },
         A::Unsupported {
