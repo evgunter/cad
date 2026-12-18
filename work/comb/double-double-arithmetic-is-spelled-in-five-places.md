@@ -80,3 +80,27 @@ PR 9001's walk along a conic against a torus could have answered 17 more carrier
 ## Raised to P1 (Ev, PR 9001, 2026-12-16)
 
 Ev: "since there are already five instances, double-double-arithmetic-is-spelled-in-five-places.md can be P1 … ie that seems like good evidence that this would actually be a worthwhile amount of complexity to add". Five private copies plus the deferred walk-root case above are the evidence for one shared type.
+
+## The walk's 16-value sum is read at `f64` (ONEROUND, 2026-12-18)
+
+Section 2 of PR 9001 settled after rounds 15 and 16: the walk's
+fourth-derivative bound on a torus, `Σ k⁴·|Aₖ|` over the amplitudes of
+`F = G(G + 4Rρ)` interpolated from 16 point values round the turn, is
+summed at `f64` (`crates/geom-brep/src/conic_distance.rs`,
+`ConicDistance::step_fourth`), so the walk keeps no double-double read.
+That makes it a use of this row's type rather than a sixth copy: the
+sum is the one place the walk would take a shared double-double type if
+one existed. On the batteries the double-double and the `f64` sums gave
+the same verdict and the same roots on every row (2,982 and 3,426
+carriers, 0 differing).
+
+**The caveat, measured nowhere yet: an ellipse against a nearly closed
+ring.** There the 16 values of `F` run to about `(2R)⁴` while the
+amplitudes of its third and fourth harmonics can be far smaller, and
+the `f64` transform rounds each amplitude by about `u·max|F|`, either
+side, times `k⁴` (up to 256) in the sum. Where that rounding is
+comparable to the true high harmonics, the bound can read below the
+true `Σ k⁴·|Aₖ|`. The batteries' nearly closed rings (`R − r` of 0.1 and
+0.01 at `R` = 100 and 300) carry circles and an ellipse winding the
+tube, and none differed; a row aimed at the ellipse case is owed before
+the sum is called sound there.

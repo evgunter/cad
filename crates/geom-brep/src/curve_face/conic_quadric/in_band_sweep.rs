@@ -688,8 +688,11 @@ enum Family {
 }
 
 /// How many of `family` the door certifies at ε = 1e-9, each certified
-/// root checked within the zero band of the exact oracle's; every other
-/// pose must refuse the typed `Unsettled::Tangency`, or this panics.
+/// answer of the exact oracle's count and each root's point within the
+/// zero band of the wall (where along the arc it stands is not judged:
+/// a crossing's search proves which root a number stands for, not how
+/// near it lies, `crates/geom-core/README.md` DL5.2); every other pose
+/// must refuse typed, or this panics.
 fn certified_near_gap(family: &[geom::Curve3<f64>]) -> usize {
     let eps = 1e-9;
     let band = Band::new(eps, 10.0 * eps).unwrap();
@@ -698,40 +701,32 @@ fn certified_near_gap(family: &[geom::Curve3<f64>]) -> usize {
         .filter(|c| {
             let found = match conic_quadric_roots(c, -1.0, 1.0, &wall(1.0), band) {
                 Ok(Ok(CircleRoots::Certified(found))) => found,
-                Ok(Err(Unsettled::Tangency)) => return false,
-                other => panic!("{c:?}: answered neither certified nor `Tangency`: {other:?}"),
+                Ok(Err(_)) => return false,
+                other => panic!("{c:?}: answered neither certified nor a typed refusal: {other:?}"),
             };
             let truth = exact::truth(c, &wall(1.0));
+            assert_eq!(found.count(), truth.roots.len(), "{c:?}: {:?}", found.roots());
             for &t in found.roots() {
-                let off = truth
-                    .roots
-                    .iter()
-                    .map(|&x| arc_between(t, x, 1500.0))
-                    .fold(f64::INFINITY, f64::min);
-                assert!(off <= eps, "{c:?}: root {t} lies {off:e} m from the truth");
+                let p = c.eval(t);
+                let off = (p.x.hypot(p.y) - 1.0).abs();
+                assert!(off <= eps, "{c:?}: root {t} stands {off:e} m off the wall");
             }
             true
         })
         .count()
 }
 
-/// **The near-gap ρ = 1500 families certify by how they are held**: of
+/// **The near-gap ρ = 1500 families certify however they are held**: of
 /// the 40 poses of [`near_gap_family`], the circles and the ellipses at
-/// each ratio, the door answers at least the measured count, each root
-/// true, and refuses the rest `Meter`, typed.
-///
-/// Held on its arc at the point that grazes the wall, every pose of
-/// every ellipse family certifies: the walk and its running meter read
-/// each carrier's own point, which stands at its anchor's scale. Held at
-/// their centre, 1500 m off, the same poses certify 7 (circle, ellipse
-/// 1.25 / 0.999 / 1.001) and 1 (ellipse 0.8): the point is summed from
-/// terms 1500 long and the meter's bound is theirs. Red if the
-/// root-slack meter's charge grows.
+/// each ratio, held at their centre or on their arc, the door answers
+/// all 40, each of the oracle's count and each root on the wall. The
+/// walk reads the conic's own point and admits a root on its monotone
+/// piece, with no test of its steepness (`crate::conic_distance`).
 #[test]
 fn the_near_gap_families_certify_by_their_stored_form() {
-    let mut families = vec![(Family::Circle, 7)];
-    for (ratio, at_centre) in [(1.25, 7), (0.999, 7), (1.001, 7), (0.8, 1)] {
-        families.push((Family::EllipseAtCentre(ratio), at_centre));
+    let mut families = vec![(Family::Circle, 40)];
+    for ratio in [1.25, 0.999, 1.001, 0.8] {
+        families.push((Family::EllipseAtCentre(ratio), 40));
         families.push((Family::EllipseOnArc(ratio), 40));
     }
     for (family, floor) in families {
