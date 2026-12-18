@@ -9147,7 +9147,7 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
 /// the locus it decided and the span both faces' extents share along it
 /// (`kept`), also how far both faces run off it ([`touch_reach_of`]), the
 /// arm the sector readings lever its second order at
-/// ([`super::sectors::SecondArm`]). The covers are read once, for both.
+/// ([`sectors::SecondArm`]). The covers are read once, for both.
 ///
 /// # Errors
 ///
