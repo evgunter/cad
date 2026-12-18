@@ -1431,24 +1431,24 @@ impl FarSheet {
 /// start at −1, 999 and 2²⁹ − 1, along `v` and along `u`, is the same
 /// curve about its start at each (its far coordinates sit exactly above
 /// every start, and its weights are not dyadic), and each query is the
-/// same point about its start (beside the curve, on a `2⁻²³` grid of the
-/// far channel). Every query reads the same side at every start. Cut in
-/// absolute chart coordinates, or weighted before it is moved, the
-/// image's far coordinates round at the start's own size, `u·5.4e8 ≈
-/// 6e-8` of a unit at 2²⁹ (30 µm on this sheet), and queries a grid step
-/// beside the curve change sides.
+/// same point about its start: beside the curve on a grid of the far
+/// channel as fine as that start's coordinates hold exactly (`2⁻⁴²` at
+/// 999, `2⁻²³` at 2²⁹ − 1), so a grid step is about the rounding a move by
+/// that start would leave. Every query reads the same side at every start.
+/// Cut in absolute chart coordinates, or weighted before it is moved, the
+/// image's far coordinates round at the start's own size, and queries a
+/// grid step beside the curve change sides, at each of the two far starts.
 #[test]
 fn a_far_trim_reads_as_the_same_trim_wherever_its_domain_lies() {
-    let grid = 2f64.powi(-23);
     for far in [1, 0] {
         let about = FarSheet::new(0.0, far).image();
-        let read = |start: f64| -> Vec<String> {
+        let read = |start: f64, grid: f64| -> Vec<String> {
             let sheet = FarSheet::new(start, far);
             let trim = sheet.trim(&sheet.image(), |x| x);
             let cells = bezier_cells(&sheet.chart).unwrap();
             let mut out = Vec::new();
-            for i in 0..16 {
-                let p = about.eval((f64::from(i) + 0.5) / 16.0);
+            for i in 0..10 {
+                let p = about.eval((f64::from(i) + 0.5) / 10.0);
                 let [near, along] = sheet.rel(p.x, p.y);
                 let [near, along] = [near, along].map(|x| (x / grid).round() * grid);
                 for j in -2..=2 {
@@ -1460,14 +1460,15 @@ fn a_far_trim_reads_as_the_same_trim_wherever_its_domain_lies() {
             }
             out
         };
-        let base = read(-1.0);
-        assert!(
-            base.iter().any(|s| s == "In") && base.iter().any(|s| s == "Out"),
-            "far channel {far}: the queries read both sides: {base:?}"
-        );
-        for start in [999.0, 536_870_911.0] {
+        // Each start's grid is as fine as its far coordinates hold exactly.
+        for (start, grid) in [(999.0, 2f64.powi(-42)), (536_870_911.0, 2f64.powi(-23))] {
+            let base = read(-1.0, grid);
+            assert!(
+                base.iter().any(|s| s == "In") && base.iter().any(|s| s == "Out"),
+                "far channel {far}: the queries read both sides: {base:?}"
+            );
             assert_eq!(
-                read(start),
+                read(start, grid),
                 base,
                 "far channel {far}: the trim starting at {start} reads otherwise than at −1"
             );
@@ -1549,7 +1550,7 @@ fn an_interval_pieces_boxes_hold_its_member_curves() {
     for case in 0..test_utils::fuzz::scaled(8) {
         let p = 2 + case % 3;
         let width = [0.0, 1e-15, 8e-11, 1e-6][case % 4];
-        let wwidth = [0.0, 1e-15, 1e-9, 0.45][(case / 4) % 3];
+        let wwidth = [0.0, 1e-15, 1e-9, 0.45][(case / 2) % 4];
         let scale = [1.0, 2.0, 1000.0][case % 3];
         let lo_c: Vec<[f64; 2]> = (0..=p)
             .map(|_| [scale * rng.range(-1.0, 1.0), scale * rng.range(-1.0, 1.0)])

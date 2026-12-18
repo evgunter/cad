@@ -826,7 +826,10 @@ impl<T: Decide> Cell<T> {
     }
 }
 
-/// The box of the control points, on their brackets' middles.
+/// The box of the control points, on their brackets' middles. A NaN
+/// coordinate drops out of the fold, which only places the centre and the
+/// depth cap: the net keeps the NaN, so every floor read off it is the
+/// poison.
 fn shadow_box<T: SpanLocate>(control: &[Point3<T>]) -> ([f64; 3], [f64; 3]) {
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for p in control {

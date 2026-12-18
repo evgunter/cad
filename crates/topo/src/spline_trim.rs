@@ -415,6 +415,9 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
         return None;
     }
     let (control, weights) = (chart.control(), chart.weights());
+    // A NaN coordinate drops out of this fold, which only places the
+    // centre: the net keeps the NaN, so its cells' floors are the poison
+    // and their extents NaN, leaves of the walk.
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for p in control {
         for (k, x) in [p.x, p.y, p.z].into_iter().enumerate() {
@@ -646,14 +649,13 @@ pub(crate) struct Trim<S> {
     /// before they are cut, so they are read at the domain's own size
     /// wherever the domain lies: within a factor of two of the start the
     /// move is exact (Sterbenz), and elsewhere it rounds at the point's
-    /// distance from the start. Read as `f64` here; the pieces were
-    /// moved by it at the scalar.
-    origin: [f64; 2],
-    /// The chart's period in each channel it is decided closed in, at the
-    /// scalar (a ring's shift is a whole number of them) and as `f64` (a
-    /// query's copies).
+    /// distance from the start. The pieces were moved by it at the
+    /// scalar; a query, an `f64` place, by its value ([`Self::origin_value`]).
+    origin: [S; 2],
+    /// The chart's period in each channel it is decided closed in: a
+    /// ring's shift is a whole number of them at the scalar, and a query's
+    /// copies are read a value apart ([`Self::period_values`]).
     periods: [Option<S>; 2],
-    period_values: [Option<f64>; 2],
     /// The piece visits one query's reading may make.
     piece_visits: usize,
 }
@@ -884,16 +886,25 @@ impl<S: Decide<Value = S>> Trim<S> {
         piece_visits: usize,
     ) -> Option<Self> {
         let reach = Self::reach_of(&pieces)?;
-        let origin = origin.map(S::value_channel);
+        let [ou, ov] = origin.map(S::value_channel);
         Some(Self {
             pieces,
             reach,
-            domain: domain.shifted(-origin[0], -origin[1]),
+            domain: domain.shifted(-ou, -ov),
             origin,
             periods,
-            period_values: periods.map(|p| p.map(S::value_channel)),
             piece_visits,
         })
+    }
+
+    /// The origin as the `f64` place a query is moved by.
+    fn origin_value(&self) -> [f64; 2] {
+        self.origin.map(S::value_channel)
+    }
+
+    /// The periods as the `f64` a query's copies are read apart by.
+    fn period_values(&self) -> [Option<f64>; 2] {
+        self.periods.map(|p| p.map(S::value_channel))
     }
 
     /// The box of every piece; `None` where one has none.
@@ -913,15 +924,17 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// ring rule ([`crate::pcurves::place_ring`]) with this trim's own
     /// reading of a point in the cover ([`Self::place_in_cover`]); `None`
     /// where a ring has no place.
-    pub(crate) fn with_rings<T: Decide<Value = T>>(
+    pub(crate) fn with_rings(
         self,
-        cells: &[Patch<T>],
+        cells: &[Patch<S>],
         rings: Vec<Vec<Piece<S>>>,
         band: Band,
     ) -> Option<Self> {
         let mut pieces = self.pieces.clone();
         for ring in rings {
             let shift = self.ring_shift(cells, ring.first()?.ends().0, band).ok()?;
+            // The deck's whole periods at the scalar: at `f64` the product
+            // `k·p` the ring rule placed the candidate by (`Shift::offset`).
             let whole = |k: i32, p: Option<S>| p.map_or(S::zero(), |p| S::integer(k) * p);
             let d = [
                 whole(shift.deck.u, self.periods[0]),
@@ -941,14 +954,14 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// the one shift that puts a ring whose chain, held about this trim's
     /// origin, starts at `at` in this trim's region, each candidate read in
     /// the cover by [`Self::place_in_cover`].
-    pub(crate) fn ring_shift<T: Decide<Value = T>>(
+    pub(crate) fn ring_shift(
         &self,
-        cells: &[Patch<T>],
+        cells: &[Patch<S>],
         [u, v]: [f64; 2],
         band: Band,
     ) -> Result<Shift, RingMiss> {
         crate::pcurves::place_ring(
-            self.period_values,
+            self.period_values(),
             [self.reach.u, self.reach.v],
             [u, v],
             |shift| {
@@ -964,37 +977,21 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// closed channel. `cells` is the chart's Bézier decomposition, which
     /// the window's arms are read off; `q` is in the chart's own
     /// coordinates, and is read about the trim's origin.
-    pub(crate) fn place<T: Decide<Value = T>>(
-        &self,
-        cells: &[Patch<T>],
-        q: Rect,
-        band: Band,
-    ) -> Side {
-        let [ou, ov] = self.origin;
+    pub(crate) fn place(&self, cells: &[Patch<S>], q: Rect, band: Band) -> Side {
+        let [ou, ov] = self.origin_value();
         self.read_window(cells, q.shifted(-ou, -ov), band, true)
     }
 
     /// [`Self::place`] of `q`, about the origin, alone, in the cover, with
     /// no copy.
-    fn place_in_cover<T: Decide<Value = T>>(
-        &self,
-        cells: &[Patch<T>],
-        q: Rect,
-        band: Band,
-    ) -> Side {
+    fn place_in_cover(&self, cells: &[Patch<S>], q: Rect, band: Band) -> Side {
         self.read_window(cells, q, band, false)
     }
 
     /// The window round `q` (about the origin) its reading is metered
     /// over: its arms, read off the cells at the window's place in the
     /// chart, then its way out, then the copies (`copies`) or `q` alone.
-    fn read_window<T: Decide<Value = T>>(
-        &self,
-        cells: &[Patch<T>],
-        at: Rect,
-        band: Band,
-        copies: bool,
-    ) -> Side {
+    fn read_window(&self, cells: &[Patch<S>], at: Rect, band: Band, copies: bool) -> Side {
         // The window is the chart's, read at the query's copy in the
         // domain; the parity is the cover's, read at the query itself.
         let q = self.principal(at);
@@ -1015,7 +1012,7 @@ impl<S: Decide<Value = S>> Trim<S> {
             let Some(window) = window.overlap(self.domain) else {
                 return Side::Near(None);
             };
-            let [ou, ov] = self.origin;
+            let [ou, ov] = self.origin_value();
             let arms = match window_arms(cells, window.shifted(ou, ov), band) {
                 Ok(arms) => arms,
                 Err(diag) => {
@@ -1045,7 +1042,7 @@ impl<S: Decide<Value = S>> Trim<S> {
     fn principal(&self, q: Rect) -> Rect {
         let (cu, cv) = q.centre();
         let shift = |k: usize, c: f64, (d0, _): (f64, f64)| {
-            self.period_values[k]
+            self.period_values()[k]
                 .filter(|p| *p > 0.0)
                 .map_or(0.0, |p| ((c - d0) / p).floor() * p)
         };
@@ -1072,7 +1069,7 @@ impl<S: Decide<Value = S>> Trim<S> {
         for (side, end, room, arm, channel) in sides {
             #[allow(clippy::float_cmp)] // the clip left the window on the domain's own side
             let on_end = side == end;
-            if on_end && self.period_values[channel].is_none() {
+            if on_end && self.period_values()[channel].is_none() {
                 continue;
             }
             match decide(
@@ -1092,7 +1089,7 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// closed channel: in where one is in, out where every one is out.
     fn copies<T: Decide>(&self, q: Rect, arms: (InfSpeed<T>, InfSpeed<T>), band: Band) -> Side {
         let shifts = |channel: usize, (q0, q1): (f64, f64), (r0, r1): (f64, f64)| -> Vec<f64> {
-            let Some(p) = self.period_values[channel].filter(|p| *p > 0.0) else {
+            let Some(p) = self.period_values()[channel].filter(|p| *p > 0.0) else {
                 return vec![0.0];
             };
             let lo = ((r0 - q1) / p).floor() - 1.0;
