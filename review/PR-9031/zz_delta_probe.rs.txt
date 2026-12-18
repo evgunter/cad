@@ -1,0 +1,230 @@
+//! Reviewer's delta probe (PR 9031): the section arms that read a cone's
+//! frame, on composed frames with tilted seams, base against head.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(clippy::many_single_char_names, clippy::too_many_lines)]
+
+use core::f64::consts::FRAC_PI_2;
+
+use geom::{Frame, Surface};
+use geom_brep::Reach;
+use geom_brep::intersect::{
+    cone_cylinder_section, cone_sphere_section, cone_torus_section, plane_cone_section,
+};
+use geom_core::test_support::fixture_lever;
+use geom_core::{Interval, Point3, Real, RigidMotion, UnitVec3, Vec3};
+
+use crate::shared::tol::band;
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        #[allow(clippy::cast_precision_loss)]
+        let x = (self.0 >> 11) as f64 / (1u64 << 53) as f64;
+        x
+    }
+    fn unit(&mut self) -> UnitVec3<f64> {
+        loop {
+            let v = Vec3::new(self.next() - 0.5, self.next() - 0.5, self.next() - 0.5);
+            if v.norm() > 0.05 {
+                return UnitVec3::new(v, "delta_probe_axis", band()).unwrap();
+            }
+        }
+    }
+    fn turn(&mut self) -> RigidMotion<f64> {
+        let a = self.unit();
+        RigidMotion::rotation(a, 6.0 * self.next()).unwrap()
+    }
+}
+
+fn kind<V: core::fmt::Debug>(got: &Result<V, impl core::fmt::Debug>) -> String {
+    let s = match got {
+        Ok(v) => format!("{v:?}"),
+        Err(e) => format!("Err:{e:?}"),
+    };
+    let s: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+    let head: String = s
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || *c == ':' || *c == '_')
+        .collect();
+    let pred = s
+        .find("predicate:")
+        .map(|i| s[i..].chars().take(48).collect::<String>())
+        .unwrap_or_default();
+    // A cone pair's result is a struct of lists: count them.
+    let counts = if head.ends_with("Section") {
+        let n = |key: &str| {
+            s.find(key).map_or(0, |i| {
+                let rest = &s[i + key.len()..];
+                if rest.starts_with("[]") {
+                    0
+                } else {
+                    1 + rest
+                        .chars()
+                        .take_while(|c| *c != ']')
+                        .filter(|c| *c == 'C')
+                        .count()
+                }
+            })
+        };
+        format!("x{}t{}", n("crossing:"), n("tangent:"))
+    } else {
+        String::new()
+    };
+    format!("{head}{counts}|{pred}")
+}
+
+fn lift(x: f64) -> Interval {
+    <Interval as Real>::from_f64(x)
+}
+
+fn up(s: &Surface<f64>) -> Surface<Interval> {
+    s.map_scalar(geom_core::lift::Stated(lift))
+}
+
+#[test]
+fn delta_probe_sections_on_tilted_seams() {
+    let tol = geom_core::Tol::witness();
+    let mut rng = Rng(0x9031_de17_a5ee_0001);
+    let mut id = 0usize;
+    for round in 0..48 {
+        let turns = if round % 2 == 0 { 8 } else { 256 };
+        let m = (0..turns).fold(RigidMotion::<f64>::world(), |m, _| {
+            rng.turn().compose(m).unwrap()
+        });
+        let apex = Point3::new(
+            40.0 * (rng.next() - 0.5),
+            40.0 * (rng.next() - 0.5),
+            40.0 * (rng.next() - 0.5),
+        );
+        let m = m.with_origin(apex);
+        let frame = Frame::of_motion(&m);
+        let (a, u, v) = (frame.axis(), frame.u_ref(), frame.v_ref());
+        for &alpha in &[0.3_f64, 0.6, 1.0, 1.5] {
+            let cone = Surface::Cone {
+                frame,
+                half_angle: geom::HalfAngle::fixture(alpha),
+            };
+            let coni = up(&cone);
+            // Plane × cone.
+            let phi = 6.0 * rng.next();
+            let radial = u * phi.cos() + v * phi.sin();
+            let crit = FRAC_PI_2 - alpha;
+            for &theta in &[
+                0.0,
+                0.5 * crit,
+                crit - 1e-6,
+                crit - 1e-9,
+                crit - 1e-12,
+                crit,
+                crit + 1e-12,
+                crit + 1e-9,
+                crit + 1e-6,
+                crit + 0.5 * alpha,
+                FRAC_PI_2,
+            ] {
+                for &gap in &[0.0, 1e-13, 1e-12, 1e-11, 1e-9, 0.5, 3.0] {
+                    let n = (a * theta.cos() + radial * theta.sin()).normalize();
+                    let seam = (u - n * u.dot(n)).normalize();
+                    let seam = if seam.norm() > 0.5 {
+                        seam
+                    } else {
+                        (v - n * v.dot(n)).normalize()
+                    };
+                    let plane = Surface::Plane {
+                        frame: Frame::new(apex - n * gap, n, seam),
+                    };
+                    for &(lo, hi) in &[(-2.0, 2.0), (0.5, 4.0)] {
+                        let reach = Reach::of_face(apex, (-lo, hi), fixture_lever(4.0));
+                        let reach_i =
+                            Reach::of_face(coni.frame().unwrap().origin(), (lift(-lo), lift(hi)), fixture_lever(lift(4.0)));
+                        let f = kind(&plane_cone_section(&plane, &cone, &reach, band()));
+                        let i = kind(&plane_cone_section(&up(&plane), &coni, &reach_i, band()));
+                        println!("PROBE\t{id}\tpn\t{f}\t{i}\tturns={turns} a={alpha} th-crit={:e} gap={gap:e} lo={lo}", theta - crit);
+                        id += 1;
+                    }
+                }
+            }
+            // Coaxial partners: the same stored axes, or a frame squared
+            // again from them.
+            for &h in &[0.7_f64, 5.0, 60.0] {
+                for coax in 0..2 {
+                    let centre = apex + a * h;
+                    let partner = if coax == 0 {
+                        Frame::of_motion(&m.with_origin(centre))
+                    } else {
+                        Frame::new(centre, a, u * 0.6 + v * 0.8)
+                    };
+                    for &d in &[
+                        -0.1, -1e-6, -1e-9, -1e-11, -1e-12, -1e-13, 0.0, 1e-13, 1e-12, 1e-11, 1e-9,
+                        1e-6, 0.1,
+                    ] {
+                        // Sphere tangent to the cone at radius h·sin α.
+                        let rho = h * alpha.sin() + d * h.max(1.0);
+                        let sphere = Surface::Sphere {
+                            frame: partner,
+                            radius: geom::Radius::fixture(rho, tol),
+                        };
+                        let f = kind(&cone_sphere_section(&cone, &sphere, fixture_lever(h + rho), band()));
+                        let i = kind(&cone_sphere_section(
+                            &coni,
+                            &up(&sphere),
+                            fixture_lever(lift(h + rho)),
+                            band(),
+                        ));
+                        println!("PROBE\t{id}\tcs\t{f}\t{i}\tturns={turns} a={alpha} h={h} coax={coax} d={d:e}");
+                        id += 1;
+                        // Torus whose tube is tangent to the cone.
+                        for &big in &[0.4_f64, 2.0] {
+                            let big_r = big * h;
+                            let r = (big_r * alpha.cos() - h * alpha.sin()).abs() + d * h.max(1.0);
+                            if !(r > 1e-3 && r < 0.95 * big_r) {
+                                continue;
+                            }
+                            let torus = Surface::Torus {
+                                frame: partner,
+                                ring: geom::RingTorus::fixture(big_r, r, tol),
+                            };
+                            let reach = h + big_r + r;
+                            let f = kind(&cone_torus_section(&cone, &torus, fixture_lever(reach), band()));
+                            let i = kind(&cone_torus_section(
+                                &coni,
+                                &up(&torus),
+                                fixture_lever(lift(reach)),
+                                band(),
+                            ));
+                            println!("PROBE\t{id}\tct\t{f}\t{i}\tturns={turns} a={alpha} h={h} coax={coax} d={d:e} big={big}");
+                            id += 1;
+                        }
+                        // Cylinder: coaxial, of radius d off a round one,
+                        // and its axis slid across by |d|.
+                        for slid in 0..2 {
+                            let radius = 0.5 * h;
+                            let cf = if slid == 0 {
+                                partner
+                            } else {
+                                Frame::new(centre + u * d, a, u * 0.6 + v * 0.8)
+                            };
+                            let cyl = Surface::Cylinder {
+                                frame: cf,
+                                radius: geom::Radius::fixture(radius, tol),
+                            };
+                            let f = kind(&cone_cylinder_section(&cone, &cyl, fixture_lever(4.0 * h), band()));
+                            let i = kind(&cone_cylinder_section(
+                                &coni,
+                                &up(&cyl),
+                                fixture_lever(lift(4.0 * h)),
+                                band(),
+                            ));
+                            println!("PROBE\t{id}\tcc\t{f}\t{i}\tturns={turns} a={alpha} h={h} coax={coax} d={d:e} slid={slid}");
+                            id += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
