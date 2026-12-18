@@ -968,7 +968,17 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
             let (body, band, tol) = (member.body, member.band, member.tol);
             moved |= refine_batch(&mut member.runs, &mut member.spend, |_, run, read| {
                 // Each face about what round 0 read it about.
-                face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
+                face_flux_read(
+                    body,
+                    run.face,
+                    band,
+                    &hook,
+                    tol,
+                    read,
+                    run.about,
+                    None,
+                    T::anchor_place(),
+                )
             });
         }
         if !moved {
@@ -5166,17 +5176,26 @@ fn closed_form_of<U: Decide>(
     held: &[Point3<U>],
     sense: geom_brep::FaceSense,
     band: Band,
+    place: Option<geom_brep::AnchorPlace<U>>,
 ) -> Result<FaceContribution<U>, PropsError> {
     match *surface {
         // A plane with no loop that bounds area takes the empty rule's
         // dispatch below, which refuses it.
         Surface::Plane { .. } if !loops.is_empty() => planar_face(loops),
         _ => {
-            // Each arm reads the face's measure at the face
-            // (`[geom-brep.face-anchored.shape]`), so no datum is
-            // re-anchored first (`[geom-brep.face-anchored.datum]`).
+            // The face's measure reads no datum its kind forgets at a lever
+            // beyond the face (`[tolerance.epsilon]`): a plane's origin or a
+            // cylinder's axis point re-anchored at the face's mean vertex.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "anchor_place: a plane's origin or an axis point slid along the orbit its kind forgets is the same carrier at every place, and the closed form reads the carrier"
+            )]
+            let surface = match geom_brep::props::loops_anchor(loops) {
+                Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
+                None => surface.clone(),
+            };
             let loops: Vec<&[LoopEdge<U>]> = loops.iter().map(Vec::as_slice).collect();
-            curved_face_holding(surface, &loops, held, sense, band)
+            curved_face_holding(&surface, &loops, held, sense, band)
         }
     }
 }
@@ -5193,6 +5212,7 @@ fn closed_form_about<U: Decide>(
     sense: geom_brep::FaceSense,
     band: Band,
     about: Point3<U>,
+    place: Option<geom_brep::AnchorPlace<U>>,
 ) -> Result<FaceContribution<U>, PropsError> {
     let unmoved = || PropsError::QuadratureUnsupported {
         what: "a closed-form face whose carrier has no datum to carry to its shell's reference",
@@ -5202,7 +5222,7 @@ fn closed_form_about<U: Decide>(
         .iter()
         .map(|&p| quad_lane::moved_point(p, about))
         .collect();
-    closed_form_of(&moved, &loops, &held, sense, band)
+    closed_form_of(&moved, &loops, &held, sense, band, place)
 }
 
 /// The stored start vertex of the outer loop of the face `face`, a face
@@ -6168,6 +6188,7 @@ fn face_flux<T: AtRestPolicy>(
         read,
         refs.at(body, face_key)?,
         resolution,
+        T::anchor_place(),
     )
 }
 
@@ -6184,6 +6205,7 @@ fn face_flux_read<T: Decide>(
     read: FaceRead<'_>,
     about: ReadAbout<T>,
     resolution: Option<f64>,
+    place: Option<geom_brep::AnchorPlace<T>>,
 ) -> Result<FaceRun<T>, MassPropsError> {
     let mut run = face_flux_about(
         body,
@@ -6194,6 +6216,7 @@ fn face_flux_read<T: Decide>(
         read,
         about.point(),
         resolution,
+        place,
     )?;
     run.about = about;
     #[cfg(any(test, feature = "test-support"))]
@@ -6221,6 +6244,7 @@ fn face_flux_about<T: Decide>(
     read: FaceRead<'_>,
     about: Point3<T>,
     resolution: Option<f64>,
+    place: Option<geom_brep::AnchorPlace<T>>,
 ) -> Result<FaceRun<T>, MassPropsError> {
     let face = body.proven_face(face_key);
     let wrap = |source| MassPropsError::Face {
@@ -6250,7 +6274,8 @@ fn face_flux_about<T: Decide>(
             geom_brep::props::curved_face_loops(surface, &[], face.sense(), band).map_err(wrap)?
         }
         Some(loops) if !takes_quadrature(surface, loops.iter().flatten().map(|e| &e.carrier)) => {
-            closed_form_about(surface, &loops, &held, face.sense(), band, about).map_err(wrap)?
+            closed_form_about(surface, &loops, &held, face.sense(), band, about, place)
+                .map_err(wrap)?
         }
         _ => {
             // Which lanes read a ring: the cone's closed form (every
@@ -6354,7 +6379,7 @@ fn face_flux_about<T: Decide>(
                 None => {
                     let loops: Vec<Vec<LoopEdge<T>>> =
                         loops.into_iter().map(|(edges, _)| edges).collect();
-                    closed_form_about(surface, &loops, &held, face.sense(), band, about)
+                    closed_form_about(surface, &loops, &held, face.sense(), band, about, place)
                         .map_err(wrap)?
                 }
             }
@@ -10749,6 +10774,7 @@ mod shell_reference_rows {
                 )),
                 about,
                 Some(crate::test_support::pinned_len(tol)),
+                <f64 as AtRestPolicy>::anchor_place(),
             )
         })
         .unwrap();
@@ -10863,6 +10889,7 @@ mod shell_reference_rows {
                     )),
                     first_start(f),
                     Some(crate::test_support::pinned_len(tol)),
+                    <f64 as AtRestPolicy>::anchor_place(),
                 )
             })
             .unwrap();

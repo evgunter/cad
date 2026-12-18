@@ -166,17 +166,18 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
         let normal = frame.axis();
         return Ok((planar_face_about(&loops, normal, centre)?, true));
     }
+    let place = <Interval as super::AtRestPolicy>::anchor_place();
     match moved_by(&surface, &loops, centre) {
         Some((surface, moved_loops)) => {
             let moved_held: Vec<Point3<Interval>> =
                 held.iter().map(|&p| moved_point(p, centre)).collect();
             Ok((
-                super::closed_form_of(&surface, &moved_loops, &moved_held, sense, band)?,
+                super::closed_form_of(&surface, &moved_loops, &moved_held, sense, band, place)?,
                 true,
             ))
         }
         None => {
-            let about_origin = super::closed_form_of(&surface, &loops, &held, sense, band)?;
+            let about_origin = super::closed_form_of(&surface, &loops, &held, sense, band, place)?;
             about_centre(about_origin.flux, about_origin.area, Point3::origin())
         }
     }

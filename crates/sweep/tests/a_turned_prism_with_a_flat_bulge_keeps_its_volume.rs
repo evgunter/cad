@@ -48,6 +48,13 @@ fn record_rounding(b: f64) -> f64 {
 #[test]
 fn a_turned_prism_with_a_flat_bulge_reads_its_own_volume() {
     let tol = Tol::witness();
+    if tol.eps() < 1e-9 {
+        test_utils::vacuity::stood_down(
+            "ε below 1e-9",
+            "the posed prism's wall, a radius 1/(4b) off its body, rounds past ε and its extrusion is refused",
+        );
+        return;
+    }
     let mut wrong = Vec::new();
     for (b, truth) in VOLUME {
         let verts = vec![

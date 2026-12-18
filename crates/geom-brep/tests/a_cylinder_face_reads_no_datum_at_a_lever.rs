@@ -16,12 +16,23 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::shared::point::{p3, v3};
-use crate::shared::tol::band;
 use crate::shared::topo::edge;
 use geom::{Curve3, Surface};
 use geom_brep::FaceSense;
 use geom_brep::props::{LoopEdge, curved_face_loops, face_anchor, loop_vector_area};
-use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, Vec3};
+
+/// **The band the strips are read in: the default ε's, pinned to the
+/// records' scale rather than to the run's ε.** A placed strip stands
+/// 600 m off the origin and its axis origin up to 200 km along the axis,
+/// so its stored rims and rulings round to about `1e-11` off the wall;
+/// at an ε of `1e-12` the parse refuses them before any reading
+/// (`props_cylinder_circle_off_axis`, `props_rim_center_on_axis`). What
+/// these rows measure is the reading's miss against the mpmath reference,
+/// which no band moves.
+fn band() -> Band {
+    Band::linear_at(Tol::witness(), 1e-9).expect("the default ε's linear band")
+}
 
 /// Rodrigues: `p` turned by `angle` about the unit `n`.
 fn turn(p: Vec3<f64>, n: Vec3<f64>, angle: f64) -> Vec3<f64> {
