@@ -2,7 +2,7 @@
 id: the-plane-cone-conic-pairs-on-the-section-value
 kind: unit
 title: Plane × cone is built on the section value and rides the carried lane; its frame arms retire
-status: dispatched
+status: review
 opened: 2026-12-18
 priority: P1
 cost: H
@@ -23,3 +23,43 @@ U3 of the units on `conic-germ-pairs-rank-by-the-frames-turn-not-the-foot-parame
 4. **Tests.** Retarget the walk-order and frame rows that pin plane × cone; a golden or frame that moves is re-baselined with its reason (implementer discipline §3). Push a `[render]` commit if demo frames move.
 
 **Coupling:** PR 9560 (`sectcone/join-apex-node`) is landing in `topo` `boolean/{node,vtxfac,zip,join}.rs` and `chord_join.rs`; the mirrored-bar lane works in `topo` `clearance`. Merge main as they land, run `python3 scripts/work.py territory --base origin/main`, and say in the PR how the changes interact.
+
+## Survey (2026-12-18, `sectcone/plane-cone-on-the-value`)
+
+Every reader that kept plane × cone on the frame lane, and what it became:
+
+- `geom-brep` `pair_section`: `Arm::PlaneCone` read the pose `Elsewhere`
+  (`ClosedDoor::PlaneCone`, `ClosedSection::PlaneCone`). It now builds:
+  `PlaneConePose` over the region ball, its components listed by
+  `pair_section/plane_cone.rs` (the ellipse or axis-normal circle a loop,
+  the apex's node and four rays for a plane through it, the cut
+  generators for a line pair whose apex the region does not hold, the
+  tangent generator and the apex touch unminted, each open-conic branch
+  an open component with no carrier, `NoCarrier::Parabola` /
+  `Hyperbola`). `ClosedDoor::PlaneCone`, `DoorReach::region` and
+  `SectionPick::Line` are gone.
+- `topo` `section_table.rs`: its own plane × cone map
+  (`SectionTable::plane_cone`, `ApexLines`, `holding_plane_cone`) is gone;
+  the pair is `held` and `carried` like every other.
+- `topo` `glue.rs`: `PLANE_CONE_PAIRS` and its read block are gone.
+- `topo` `join.rs`: `rides_carried` carries `PairPose::PlaneCone` but an
+  open conic (`open_conic_pose`). Gone: `germ_loops`, `apex_line`,
+  `line_of`, `pair_reading`, `plane_and_cone`, `pk_section`, `PkSection`,
+  `pk_germ_frame`, `frame_lever`, `frame_reading`, `surface_pair_reach`,
+  `cone_reach`, `cone_extent_reach`, `FrameExtent::Cone`,
+  `UNCOVERED_WALL`, `section_refusal`, `FrameError::OpenConic`, and
+  `germ_branch`'s plane × cone arm. `frame_extent` is infallible.
+- `topo` `vtxfac.rs`: `apex_germ_on_a_line` is gone; a pierce at the
+  apex of a plane through it reads the node (`node::apex_node`,
+  `apex_arc`, PR 9560's path), as a curved partner's does.
+- `topo` `offset_derive.rs` and `geom-brep` `route_pose`: read
+  `plane_cone_section` at their edge's reach, as before, not over the
+  value's ball (an overstated lever; `replace_face`'s
+  `a_line_edges_pose_is_read_at_its_endpoints_not_its_ball`).
+- `topo` `ops::pair_verdict`: certifies plane × cone on the
+  certificate's own classifier, as before it was held
+  (`the-certificate-reads-a-held-plane-cone-pair-on-its-own-classifier`).
+- Kept: `chord_join::section_case` reads `plane_cone_section` at the
+  cone face's reach for the plane wall lane (an open conic's germs, and
+  splitting), and `Turn`/the turn lane for plane × plane and two cones
+  through one apex (U4).

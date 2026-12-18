@@ -36,11 +36,15 @@ parabola and hyperbola", PR 5652) bears on how far to spread it.
 
 - 2026-11-02 — moved from OFFSET to SHELL by `git mv` when OFFSET merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and OFFSET had fallen far under it).
 
-- 2026-12-18 (`sectcone/plane-cone-on-the-value`): the Boolean's germ no
-  longer reads a frame. Plane × cone rides the carried lane; the value lists
-  the parabola or hyperbola as an open component with no carrier
-  (`NoCarrier::Parabola` / `Hyperbola`), the carry refuses `Unminted`, and
-  `join.rs` `section_unbuilt` maps that to `GermSectionOpenConic`
-  (row `plane_cone_carried_rows::a_pose_that_carries_nothing_refuses_typed`).
-  Carrying it is minting the component's carrier on the value (a NURBS
-  `ClassCarrier::Span`), which the carried lane's crossing layer then reads.
+- 2026-12-18 (`sectcone/plane-cone-on-the-value`): the Boolean holds
+  plane × cone on the section value, which lists the parabola or
+  hyperbola as open components with no carrier (`NoCarrier::Parabola` /
+  `Hyperbola`). Its germs ride no carried component: they name none and
+  take the plane wall lane as before (`join.rs` `open_conic_pose`), and
+  the join's frame read of the pair refuses `GermSectionOpenConic`
+  through the carry's `Unminted` refusal (`face_pair_section_loops`,
+  `section_unbuilt`; row
+  `plane_cone_carried_rows::a_pose_that_carries_nothing_refuses_typed`).
+  `pk_germ_frame` and `FrameError::OpenConic` are gone. Carrying it is
+  minting the component's carrier on the value (a NURBS
+  `ClassCarrier::Span`) and letting the open conic ride the carried lane.
