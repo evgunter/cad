@@ -205,7 +205,12 @@ fn poses() -> Vec<(&'static str, [f64; 3], Vec3<f64>, ([f64; 3], f64), Listed)> 
 }
 
 /// The section of `a` against `b` over `region`, built.
-fn built(a: &Surface<f64>, b: &Surface<f64>, region: ExtentBall<f64>, what: &str) -> PairSection<f64> {
+fn built(
+    a: &Surface<f64>,
+    b: &Surface<f64>,
+    region: ExtentBall<f64>,
+    what: &str,
+) -> PairSection<f64> {
     match geom_brep::pair_section(a, b, Some(region), None::<NoLane>, band()) {
         Ok(SectionRead::Built(section)) => section,
         other => panic!("{what}: the value builds, got {other:?}"),
@@ -242,7 +247,10 @@ fn every_plane_cone_pose_lists_its_components() {
             let p = plane(at, origin, normal);
             let region = ball(at, centre, r);
             for plane_first in [true, false] {
-                let what = format!("{what}, moved {}, plane first {plane_first}", at.angle != 0.0);
+                let what = format!(
+                    "{what}, moved {}, plane first {plane_first}",
+                    at.angle != 0.0
+                );
                 let (a, b) = if plane_first { (&p, &k) } else { (&k, &p) };
                 let section = built(a, b, region, &what);
                 let PairPose::PlaneCone(pose) = section.pose() else {
@@ -253,7 +261,9 @@ fn every_plane_cone_pose_lists_its_components() {
                     x.kind() == a.kind() && y.kind() == b.kind(),
                     "{what}: the operands in the order asked"
                 );
-                let components = section.counted().expect("a closed form counts its components");
+                let components = section
+                    .counted()
+                    .expect("a closed form counts its components");
                 let winds = if plane_first {
                     [false, true]
                 } else {
@@ -267,7 +277,10 @@ fn every_plane_cone_pose_lists_its_components() {
                         );
                     }
                 }
-                let apex_rows = matches!(listed, Listed::Node | Listed::Lines | Listed::Tangent | Listed::Apex);
+                let apex_rows = matches!(
+                    listed,
+                    Listed::Node | Listed::Lines | Listed::Tangent | Listed::Apex
+                );
                 let coincident: Vec<_> = section.coincidences().map(|(c, _)| c).collect();
                 assert_eq!(
                     coincident,
@@ -310,7 +323,10 @@ fn every_plane_cone_pose_lists_its_components() {
                             let ComponentShape::Open { ends } = c.shape else {
                                 panic!("{what}: an open span");
                             };
-                            assert!(ends.cut && ends.nodes.nodes() == [None, None], "{what}: cut, no node");
+                            assert!(
+                                ends.cut && ends.nodes.nodes() == [None, None],
+                                "{what}: cut, no node"
+                            );
                             for t in [lo, hi] {
                                 let q = curve.eval(t);
                                 assert!(
@@ -378,7 +394,11 @@ fn node_rows(
     };
     assert!((node.point - apex).norm() < 1e-12, "{what}: at the apex");
     assert!(
-        node.normal.normalize().cross(frame.axis().normalize()).norm() < 1e-12,
+        node.normal
+            .normalize()
+            .cross(frame.axis().normalize())
+            .norm()
+            < 1e-12,
         "{what}: the plane's normal"
     );
     let components = section.counted().unwrap();
@@ -400,7 +420,10 @@ fn node_rows(
         assert!(!named[ray], "{what}: ray {ray} named twice");
         named[ray] = true;
         let (q0, q1) = (curve.eval(at_node), curve.eval(far));
-        assert!((q0 - apex).norm() < 1e-12, "{what}: ray {k} leaves the apex");
+        assert!(
+            (q0 - apex).norm() < 1e-12,
+            "{what}: ray {k} leaves the apex"
+        );
         assert!(
             region.stand_off(q1).abs() < 1e-9,
             "{what}: ray {k} runs to the region's boundary"
@@ -435,7 +458,10 @@ fn each_pose_carries_as_its_components_say() {
             let p = plane(at, origin, normal);
             let region = ball(at, centre, r);
             for plane_first in [true, false] {
-                let what = format!("{what}, moved {}, plane first {plane_first}", at.angle != 0.0);
+                let what = format!(
+                    "{what}, moved {}, plane first {plane_first}",
+                    at.angle != 0.0
+                );
                 let (a, b) = if plane_first { (&p, &k) } else { (&k, &p) };
                 let section = built(a, b, region, &what);
                 let carried = section.carry(None::<NoLane>, band());
@@ -445,7 +471,8 @@ fn each_pose_carries_as_its_components_say() {
                 };
                 match listed {
                     Listed::Loop { .. } | Listed::Lines => {
-                        let carried = carried.unwrap_or_else(|e| panic!("{what}: carried, got {e:?}"));
+                        let carried =
+                            carried.unwrap_or_else(|e| panic!("{what}: carried, got {e:?}"));
                         assert_eq!(
                             carried.components().len(),
                             section.counted().unwrap().len(),
@@ -453,7 +480,8 @@ fn each_pose_carries_as_its_components_say() {
                         );
                     }
                     Listed::Node => {
-                        let carried = carried.unwrap_or_else(|e| panic!("{what}: carried, got {e:?}"));
+                        let carried =
+                            carried.unwrap_or_else(|e| panic!("{what}: carried, got {e:?}"));
                         assert!(
                             matches!(carried.site(apex, band()), Ok(SiteReading::AtNode(0))),
                             "{what}: the apex is the node"
@@ -468,8 +496,12 @@ fn each_pose_carries_as_its_components_say() {
                             );
                         }
                     }
-                    Listed::Tangent => assert!(refused(NoCarrier::Tangent), "{what}: got {carried:?}"),
-                    Listed::Apex => assert!(refused(NoCarrier::ApexTouch), "{what}: got {carried:?}"),
+                    Listed::Tangent => {
+                        assert!(refused(NoCarrier::Tangent), "{what}: got {carried:?}")
+                    }
+                    Listed::Apex => {
+                        assert!(refused(NoCarrier::ApexTouch), "{what}: got {carried:?}")
+                    }
                     Listed::Open(conic, _) => {
                         let Err(CarryError::Refused(CarryRefusal::Unminted(why))) = &carried else {
                             panic!("{what}: the open conic refuses the carry, got {carried:?}");

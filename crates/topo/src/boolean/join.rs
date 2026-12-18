@@ -6914,10 +6914,16 @@ mod tests {
         // Line 0 along `(1, 1, 0)`, line 1 along `(1, −1, 0)`. The germ
         // at `(−1, −1, 0)` runs up line 0 toward the crossing.
         let p1 = crossing + Vec3::new(-1.0, -1.0, 0.0);
-        let g1 = germ(Vec3::new(1.0, 1.0, 0.0).normalize(), SectionPick::Component(0));
+        let g1 = germ(
+            Vec3::new(1.0, 1.0, 0.0).normalize(),
+            SectionPick::Component(0),
+        );
         // On line 0, beyond the crossing, facing back down it.
         let along = crossing + Vec3::new(1.0, 1.0, 0.0);
-        let g_along = germ(Vec3::new(-1.0, -1.0, 0.0).normalize(), SectionPick::Component(0));
+        let g_along = germ(
+            Vec3::new(-1.0, -1.0, 0.0).normalize(),
+            SectionPick::Component(0),
+        );
         // On line 1, beyond the crossing, running up it: the chord
         // `(2, 0, 0)` is ahead of both germs.
         let across = crossing + Vec3::new(1.0, -1.0, 0.0);

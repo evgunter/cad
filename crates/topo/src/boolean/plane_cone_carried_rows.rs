@@ -67,7 +67,11 @@ fn apex_pair() -> (Body<f64>, Body<f64>) {
 
 /// The cone face of `cone_body` and the face of `plane_body` on the
 /// plane through the origin square to `x`.
-fn apex_pair_faces(cone_body: &Body<f64>, plane_body: &Body<f64>, x: Vec3<f64>) -> (FaceKey, FaceKey) {
+fn apex_pair_faces(
+    cone_body: &Body<f64>,
+    plane_body: &Body<f64>,
+    x: Vec3<f64>,
+) -> (FaceKey, FaceKey) {
     let face_of = |body: &Body<f64>, keep: &dyn Fn(&geom::Surface<f64>) -> bool| {
         body.faces()
             .map(|(k, _)| k)
@@ -143,7 +147,10 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
             );
             let germ = germ_inside(fa, fb, up);
             assert!(
-                matches!(germ_rides_carried(&table, (a, fa), (b, fb), &germ), Ok(true)),
+                matches!(
+                    germ_rides_carried(&table, (a, fa), (b, fb), &germ),
+                    Ok(true)
+                ),
                 "{what}: a germ inside both faces rides the carried lane"
             );
             let read = |t: f64| {
@@ -156,7 +163,8 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
                     band(),
                 )
             };
-            let first = read(0.6).unwrap_or_else(|e| panic!("{what}: a site up the generator, {e:?}"));
+            let first =
+                read(0.6).unwrap_or_else(|e| panic!("{what}: a site up the generator, {e:?}"));
             assert!(
                 matches!(first, SectionPick::Component(_)),
                 "{what}: a component, got {first:?}"
@@ -183,9 +191,17 @@ fn a_plane_cone_pair_is_never_framed_by_its_kinds() {
     let cone = cone_about_z();
     for (what, at, normal) in [
         ("axis-normal", Point3::new(0.0, 0.0, 1.0), Vec3::unit_z()),
-        ("tilted", Point3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.2, 1.0).normalize()),
+        (
+            "tilted",
+            Point3::new(0.0, 0.0, 1.0),
+            Vec3::new(0.0, 0.2, 1.0).normalize(),
+        ),
         ("through the apex", Point3::origin(), Vec3::unit_x()),
-        ("along the axis, off it", Point3::new(0.3, 0.0, 0.0), Vec3::unit_x()),
+        (
+            "along the axis, off it",
+            Point3::new(0.3, 0.0, 0.0),
+            Vec3::unit_x(),
+        ),
     ] {
         let plane = plane_at(at, normal);
         for extent in [
@@ -225,7 +241,11 @@ fn plane_at(at: Point3<f64>, normal: Vec3<f64>) -> geom::Surface<f64> {
 fn read_pair(
     sa: &geom::Surface<f64>,
     sb: &geom::Surface<f64>,
-) -> ((Body<f64>, FaceKey), (Body<f64>, FaceKey), SectionTable<f64>) {
+) -> (
+    (Body<f64>, FaceKey),
+    (Body<f64>, FaceKey),
+    SectionTable<f64>,
+) {
     let face = || {
         let body = crate::fixtures::ops_genus2(Tol::witness());
         let f = body.faces().map(|(k, _)| k).next().unwrap();
@@ -281,13 +301,19 @@ fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
             let what = format!("plane first {plane_first}, ray {ray:?}");
             let near = read(Point3::origin() + ray * 0.4)
                 .unwrap_or_else(|e| panic!("{what}: a site on the ray, {e:?}"));
-            assert!(matches!(near, SectionPick::Component(_)), "{what}: {near:?}");
+            assert!(
+                matches!(near, SectionPick::Component(_)),
+                "{what}: {near:?}"
+            );
             assert_eq!(
                 read(Point3::origin() + ray * 1.2).unwrap(),
                 near,
                 "{what}: one ray, one component"
             );
-            assert!(!seen.contains(&near), "{what}: a ray of its own, got {near:?}");
+            assert!(
+                !seen.contains(&near),
+                "{what}: a ray of its own, got {near:?}"
+            );
             seen.push(near);
         }
         let at_apex = read(Point3::origin());
@@ -359,8 +385,11 @@ fn a_pose_that_carries_nothing_refuses_typed() {
             );
             match named {
                 Some((conic, name, other)) => {
-                    let Err(refused @ BooleanError::GermSectionOpenConic { conic: got_conic, .. }) =
-                        &got
+                    let Err(
+                        refused @ BooleanError::GermSectionOpenConic {
+                            conic: got_conic, ..
+                        },
+                    ) = &got
                     else {
                         panic!("{what}: the open conic refuses by name, got {got:?}");
                     };

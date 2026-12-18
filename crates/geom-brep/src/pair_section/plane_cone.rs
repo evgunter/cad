@@ -132,11 +132,10 @@ impl<T: Real> PlaneConePose<T> {
 
     /// The cone's apex.
     fn apex(&self) -> Point3<T> {
-        self.cone
-            .frame()
-            .map_or_else(|| unreachable!("a plane × cone pose holds its cone"), |f| {
-                f.origin()
-            })
+        self.cone.frame().map_or_else(
+            || unreachable!("a plane × cone pose holds its cone"),
+            |f| f.origin(),
+        )
     }
 
     /// The plane's unit normal, as the section reads it.
@@ -206,7 +205,8 @@ pub(super) fn plane_cone<T: Decide>(
 ) -> Result<PairSection<T>, SectionError> {
     let region = pose.region;
     let apex = pose.apex();
-    let held = |p: Point3<T>| placement(Occupant::point(p), region, band) != RegionPlacement::Outside;
+    let held =
+        |p: Point3<T>| placement(Occupant::point(p), region, band) != RegionPlacement::Outside;
     let mut decided: Vec<ZeroVerdict> = Vec::new();
     if let Some(margin) = pose.rows.apex {
         decided.push(ZeroVerdict {
@@ -240,13 +240,23 @@ pub(super) fn plane_cone<T: Decide>(
         }
         PlaneConeSection::ApexLinePair { l1, l2 } => [l1, l2]
             .into_iter()
-            .filter_map(|l| cut_line(l, region, |curve, span| ClassCarrier::Span { curve, span }, band))
+            .filter_map(|l| {
+                cut_line(
+                    l,
+                    region,
+                    |curve, span| ClassCarrier::Span { curve, span },
+                    band,
+                )
+            })
             .collect(),
-        PlaneConeSection::ApexTangentLine(l) => {
-            cut_line(l, region, |_, _| ClassCarrier::Unminted(NoCarrier::Tangent), band)
-                .into_iter()
-                .collect()
-        }
+        PlaneConeSection::ApexTangentLine(l) => cut_line(
+            l,
+            region,
+            |_, _| ClassCarrier::Unminted(NoCarrier::Tangent),
+            band,
+        )
+        .into_iter()
+        .collect(),
         PlaneConeSection::ApexPoint(at) => held(*at)
             .then(|| {
                 SectionComponent::closed_form(

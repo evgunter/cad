@@ -2940,31 +2940,33 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
             let gen_at = |u: T| -> Curve3<T> { Curve3::line(apex, fan.ruling(u)) };
             return Ok((
                 if verdict == Sign::Zero {
-                // A graze's one root is the extremum of g·n over the
-                // azimuth: φ where the normal leans down the axis
-                // (c < 0), φ + π where it leans up. The residue's
-                // quotient sits up to the band off ∓1 here, and its acos
-                // √(2·band) off the extremum. `c` is definite on this
-                // arm: D Zero puts |c| at tan α·s, and the aperture
-                // guard decided sin α.
-                let half_turn = T::pi() * T::from_f64(0.5);
-                // copysign-mint: asked — the plane × cone graze: the one generator lies a quarter
-                // turn either side of the normal's azimuth by the sign of c, which the apex-reach
-                // decision has made definite on this arm
-                PlaneConeSection::ApexTangentLine(gen_at(phi + half_turn.copysign(c) + half_turn))
-            } else {
-                // Clamped acos argument (outward-rounding can push
-                // it a hair past ±1 at the tangency boundary —
-                // min/max are Real lattice ops, evaluation-legal).
-                let delta = ((T::zero() - cos_a * c) / (sin_a * s))
-                    .min(T::one())
-                    .max(T::zero() - T::one())
-                    .acos();
-                PlaneConeSection::ApexLinePair {
-                    l1: gen_at(phi + delta),
-                    l2: gen_at(phi - delta),
-                }
-            },
+                    // A graze's one root is the extremum of g·n over the
+                    // azimuth: φ where the normal leans down the axis
+                    // (c < 0), φ + π where it leans up. The residue's
+                    // quotient sits up to the band off ∓1 here, and its acos
+                    // √(2·band) off the extremum. `c` is definite on this
+                    // arm: D Zero puts |c| at tan α·s, and the aperture
+                    // guard decided sin α.
+                    let half_turn = T::pi() * T::from_f64(0.5);
+                    // copysign-mint: asked — the plane × cone graze: the one generator lies a quarter
+                    // turn either side of the normal's azimuth by the sign of c, which the apex-reach
+                    // decision has made definite on this arm
+                    PlaneConeSection::ApexTangentLine(gen_at(
+                        phi + half_turn.copysign(c) + half_turn,
+                    ))
+                } else {
+                    // Clamped acos argument (outward-rounding can push
+                    // it a hair past ±1 at the tangency boundary —
+                    // min/max are Real lattice ops, evaluation-legal).
+                    let delta = ((T::zero() - cos_a * c) / (sin_a * s))
+                        .min(T::one())
+                        .max(T::zero() - T::one())
+                        .acos();
+                    PlaneConeSection::ApexLinePair {
+                        l1: gen_at(phi + delta),
+                        l2: gen_at(phi - delta),
+                    }
+                },
                 rows,
             ));
         }
@@ -3068,22 +3070,20 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
                     )?;
                     Ok((PlaneConeSection::TiltedEllipse(e), rows))
                 }
-                verdict @ (Sign::Zero | Sign::Positive) => {
-                    Ok((
-                        PlaneConeSection::OpenConic(OpenConicSection::new(
-                            if verdict == Sign::Zero {
-                                OpenConic::Parabola
-                            } else {
-                                OpenConic::Hyperbola
-                            },
-                            (n, apex_gap),
-                            apex,
-                            tilt,
-                            tilted_section_major(n, s_vec),
-                        )),
-                        rows,
-                    ))
-                }
+                verdict @ (Sign::Zero | Sign::Positive) => Ok((
+                    PlaneConeSection::OpenConic(OpenConicSection::new(
+                        if verdict == Sign::Zero {
+                            OpenConic::Parabola
+                        } else {
+                            OpenConic::Hyperbola
+                        },
+                        (n, apex_gap),
+                        apex,
+                        tilt,
+                        tilted_section_major(n, s_vec),
+                    )),
+                    rows,
+                )),
             }
         }
     }
