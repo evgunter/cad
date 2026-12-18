@@ -89,11 +89,12 @@ pub fn ellipse_torus_roots<T: crate::ScalarLanes>(
 
 /// **A conic's walk against a torus on its distance from the surface**
 /// (`crate::conic_distance::walk`): the step `F` formed at the point from
-/// the distance, its zero set of `degree`, under `rows`, every value and
-/// sign the distance's; a root is admitted on its monotone piece alone,
-/// with no slack meter (module docs).
+/// the distance, its zero set of `degree`, under `rows`; the signs and the
+/// bisection read the torus's residual at the conic's point, which the
+/// store reads a bracket with again; a root is admitted on its monotone
+/// piece alone, with no slack meter (module docs).
 pub(super) fn torus_walk<T: Decide>(
-    conic: &dyn geom::Conic<T>,
+    (conic, surface): (&dyn geom::Conic<T>, &geom::Surface<T>),
     (center, axis, major_radius, minor_radius): (
         geom_core::Point3<T>,
         geom_core::UnitVec3<T>,
@@ -113,6 +114,7 @@ pub(super) fn torus_walk<T: Decide>(
         crate::conic_distance::walk(
             conic,
             crate::conic_distance::Surface::Torus(line, major_radius, minor_radius),
+            &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
             (t0, t1),
             (degree, rows),
             band,
@@ -592,7 +594,7 @@ mod torus_rows {
             (
                 door_answer(ellipse_torus_roots(&e, t0, t1, &s, band)),
                 door_answer(
-                    torus_walk(&conic, torus, (t0, t1), (4, &TORUS_ROWS), band)
+                    torus_walk((&conic, &s), torus, (t0, t1), (4, &TORUS_ROWS), band)
                         .map_err(DoorRefusal::Invariant)
                         .and_then(|walked| {
                             crate::curve_face::circle_roots::door_shape(

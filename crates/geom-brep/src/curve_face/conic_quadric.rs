@@ -405,6 +405,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                     crate::conic_distance::walk(
                         &conic,
                         surface_of,
+                        &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
                         (t0, t1),
                         (2, LADDER_ROWS.verify()),
                         band,

@@ -48,8 +48,10 @@
 //! the ceiling `|F|/|δ| = |δ + 2r|·Q ≤ (|δ|_hi + 2r)·Q_hi`, `Q =
 //! (ρ + R)² + z² − r²` at its most over the piece (`|δ|` moving at most
 //! the conic's top speed per radian, `ρ` at most `σ` and `z` at most
-//! `Z`). Every value, sign and root the walk reads is `δ`'s, at the
-//! point. A sphere's and a wall's walk steps `δ` itself.
+//! `Z`). A sphere's and a wall's walk steps `δ` itself. The cuts' signs
+//! and a root's bisection read the surface's residual at the conic's
+//! point, which shares `δ`'s sign and zero set and is what the store
+//! reads a bisected bracket's ends with again ([`walk`]).
 //!
 //! # A root's admission
 //!
@@ -478,9 +480,13 @@ impl<T: geom_core::Real> Surface<T> {
 /// step `F` (module docs, "The step on a torus"), its fourth derivative
 /// bounded everywhere by its harmonics and its ceiling per metre per
 /// piece; on a sphere or a wall `δ` itself, its fourth derivative
-/// bounded per piece; `δ` read for every value and sign; its zero set of
-/// `degree`, under `rows`. A root is admitted on its monotone piece alone
-/// (module docs, "A root"): no slack meter, no test of its steepness.
+/// bounded per piece; its zero set of `degree`, under `rows`. The cuts'
+/// signs and a root's bisection read `residual`, the surface's residual
+/// at the conic's point (`crate::implicit_residual`), which shares `δ`'s
+/// sign and zero set: the store reads a bisected bracket's two ends again
+/// with that residual, so the walk bisects on it. A root is admitted on
+/// its monotone piece alone (module docs, "A root's admission"): no slack
+/// meter, no test of its steepness.
 ///
 /// # Errors
 ///
@@ -489,6 +495,7 @@ impl<T: geom_core::Real> Surface<T> {
 pub(crate) fn walk<T: Decide>(
     conic: &dyn Conic<T>,
     surface: Surface<T>,
+    residual: &dyn Fn(T) -> T,
     (t0, t1): (T, T),
     (degree, rows): (u8, &SubdivisionRows),
     band: Band,
@@ -523,7 +530,7 @@ pub(crate) fn walk<T: Decide>(
     };
     certified_subdivision_past(
         Terms::Local(local),
-        &|theta| distance.value(theta),
+        &residual,
         &SubdivisionFrame {
             t0,
             t1,

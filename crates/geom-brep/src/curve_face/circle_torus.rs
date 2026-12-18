@@ -265,7 +265,7 @@ pub(super) fn torus_method<T: Decide>(
         (geom::Curve3::Circle(..), Formed::TorusWalk) => {
             let conic = span.carrier().conic().ok_or(DESYNC)?;
             super::ellipse_torus::torus_walk(
-                &conic,
+                (&conic, torus),
                 (t_center, t_axis, major_radius, minor_radius),
                 (t0, t1),
                 (2, &CIRCLE_TORUS_ROWS),
@@ -275,7 +275,7 @@ pub(super) fn torus_method<T: Decide>(
         (geom::Curve3::Ellipse(..), Formed::TorusWalk) => {
             let conic = span.carrier().conic().ok_or(DESYNC)?;
             super::ellipse_torus::torus_walk(
-                &conic,
+                (&conic, torus),
                 (t_center, t_axis, major_radius, minor_radius),
                 (t0, t1),
                 (4, &super::ellipse_torus::TORUS_ROWS),
