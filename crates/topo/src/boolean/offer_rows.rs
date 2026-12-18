@@ -647,8 +647,8 @@ fn tangent_side(arm_gate: bool) -> Result<(), BooleanError> {
         p,
         d,
         (
-            SecondArm::<f64>::fixture(arm),
-            geom_core::test_support::fixture_lever(arm),
+            SecondArm::<f64>::fixture(arm, d),
+            geom_core::test_support::fixture_lever(1.0),
         ),
         read,
         band(),
@@ -1157,8 +1157,8 @@ fn tangent_side_of(side: f64) -> Result<(), BooleanError> {
         p,
         d,
         (
-            SecondArm::<f64>::fixture(arm),
-            geom_core::test_support::fixture_lever(arm),
+            SecondArm::<f64>::fixture(arm, d),
+            geom_core::test_support::fixture_lever(1.0),
         ),
         read,
         band(),

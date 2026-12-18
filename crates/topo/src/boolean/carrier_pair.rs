@@ -168,7 +168,7 @@ pub(crate) struct PairExtent<T: geom_core::Real> {
     /// A glued tangency's shared run off its kept locus, the arm its
     /// second order is levered at ([`geom_brep::shared_run()`]); `None`
     /// for every other pair.
-    pub(in crate::boolean) across: Option<geom_brep::SharedRun<T>>,
+    pub(in crate::boolean) across: Option<super::GluedRun<T>>,
 }
 
 impl<T: geom_core::Real> PairExtent<T> {

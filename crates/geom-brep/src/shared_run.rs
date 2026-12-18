@@ -97,6 +97,11 @@ pub enum SharedRun<T: Real> {
     Straddles,
     /// The run cannot be read across the locus.
     Unread(RunUnread),
+    /// The two faces' interiors share no length of a tangent line: they
+    /// meet only where they cross it, at a point. Not a run that is Zero,
+    /// which is two faces sharing a length of the locus and running off
+    /// it on opposite sides.
+    NoLength,
 }
 
 /// **Why a face's run off a locus does not read** ([`SharedRun::Unread`]).
@@ -144,16 +149,6 @@ impl RunUnread {
     }
 }
 
-impl<T: Real> SharedRun<T> {
-    /// **Two faces whose interiors share no run of a tangent line**: they
-    /// meet along no length of it, so there is no second order to read,
-    /// as for a run that is Zero.
-    #[must_use]
-    pub fn on_no_run() -> Self {
-        Self::Arm(SagittaArm(Beside::LocusOnly))
-    }
-}
-
 /// **The direction across a locus** the two faces' runs are read along:
 /// in the plane the faces share there, square to the locus.
 #[derive(Clone, Copy, Debug)]
@@ -182,6 +177,13 @@ impl<T: Real> RunLocus<T> {
         Self {
             across: normal.cross(axis.cross(radial)).normalize(),
         }
+    }
+
+    /// The unit direction across the locus the runs are read along: the
+    /// first side of [`shared_run_by_side`] runs this way.
+    #[must_use]
+    pub fn across(&self) -> Vec3<T> {
+        self.across
     }
 }
 
@@ -1094,6 +1096,44 @@ pub fn shared_run<T: Decide>(
     locus: &RunLocus<T>,
     band: Band,
 ) -> SharedRun<T> {
+    run_on((a, b), locus, RunSide::Greater, band)
+}
+
+/// **How far faces `a` and `b` both run across `locus` on each side of
+/// it**, `[along across, against it]` ([`RunLocus::across`]): on each, the
+/// lesser of the two faces' runs ([`FaceRun`]), decided as [`shared_run()`]
+/// decides the greater, from the same ends and allowances. The arm a
+/// reading of one direction off the locus is levered at.
+#[must_use]
+pub fn shared_run_by_side<T: Decide>(
+    (a, b): (FaceRun<T>, FaceRun<T>),
+    locus: &RunLocus<T>,
+    band: Band,
+) -> [SharedRun<T>; 2] {
+    [
+        run_on((a, b), locus, RunSide::Along, band),
+        run_on((a, b), locus, RunSide::Against, band),
+    ]
+}
+
+/// Which side of the locus a run is read on ([`run_on`]).
+#[derive(Clone, Copy)]
+enum RunSide {
+    /// The side `across` points to.
+    Along,
+    /// The other side.
+    Against,
+    /// The greater of the two.
+    Greater,
+}
+
+/// [`shared_run()`] and [`shared_run_by_side()`]: the run on `sides`.
+fn run_on<T: Decide>(
+    (a, b): (FaceRun<T>, FaceRun<T>),
+    locus: &RunLocus<T>,
+    sides: RunSide,
+    band: Band,
+) -> SharedRun<T> {
     let zero = T::zero();
     // A face's run along `across` and against it, with its allowance.
     let along = |f: FaceRun<T>| {
@@ -1115,12 +1155,17 @@ pub fn shared_run<T: Decide>(
     // The run at one end of the enclosures (`end` picks it, and `widen`
     // moves a face's end out by its allowance, `-1` at the near end and
     // `1` at the far): as read, and as levered.
+    let pick = |up: T, down: T| match sides {
+        RunSide::Along => up,
+        RunSide::Against => down,
+        RunSide::Greater => up.max(down),
+    };
     let at_end = |end: fn((T, T)) -> T, widen: T| {
         let run = |x: (T, T), y: (T, T)| end(x).min(end(y));
-        let read = run(a_up, b_up).max(run(a_down, b_down));
+        let read = pick(run(a_up, b_up), run(a_down, b_down));
         let out = |x: (T, T), pad: T| end(x) + widen * pad;
         let lever = |x: (T, T), y: (T, T)| out(x, a_pad).min(out(y, b_pad));
-        let levered = lever(a_up, b_up).max(lever(a_down, b_down));
+        let levered = pick(lever(a_up, b_up), lever(a_down, b_down));
         (read.max(zero), levered.max(zero))
     };
     let (near, near_raw) = at_end(|x| x.0, -T::one());

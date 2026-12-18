@@ -204,6 +204,10 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                         declared.shared_run(super::Operand::A, sa.face, super::Operand::B, sb.face),
                         read,
                     )?;
+                    // A bound the touch does not decide holds `On`: an
+                    // interim, as this descent cannot yet reach the other
+                    // body's cell beside it (row
+                    // `a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell`).
                     let side =
                         |own: &geom::Surface<T>, other: &geom::Surface<T>, n, (d, reached)| {
                             super::sectors::tangent_relative_side(
@@ -216,6 +220,10 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                                 read,
                                 band,
                             )
+                            .map(|read| match read {
+                                super::sectors::SideRead::Side(code) => code,
+                                super::sectors::SideRead::Abstains => SideCode::On,
+                            })
                         };
                     let [a_start, a_end] = sa.reached_bounds();
                     let [b_start, b_end] = sb.reached_bounds();
@@ -1854,6 +1862,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         let mut given = Vec::with_capacity(from.len());
         let mut departed = Vec::new();
         let mut on = vec![None; from.len()];
+        let mut abstained = 0;
         for (k, sheet) in from.iter().enumerate() {
             let side = match sheet {
                 Sheet::Sector(oi) => {
@@ -1873,6 +1882,13 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                     )? {
                         super::sectors::Departed::Touch(read) => Some(read.code),
                         super::sectors::Departed::Curve(departure) => departure,
+                        // The glued touch does not decide the bound: the
+                        // sheet is handed nothing, and the cells beside the
+                        // bound decide it.
+                        super::sectors::Departed::Abstains => {
+                            abstained += 1;
+                            continue;
+                        }
                     };
                     match departure {
                         Some(code) if code != SideCode::On => {
@@ -1890,6 +1906,12 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 Sheet::Held(face) => face.datum.given(dir, reach, rd),
             };
             given.extend(side.map(|side| (k, side)));
+        }
+        if abstained == from.len() {
+            return Err(BooleanError::ClassificationInvariant {
+                what: "every sheet of a line cone abstains on a flanker's bound: no cell of the \
+                       other solid lies beside it",
+            });
         }
         // The refusal a cone's unread reading carries: the representative
         // on a flank's plane, where in it in band, the two flanks' sense;
