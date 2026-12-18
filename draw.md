@@ -38,3 +38,4 @@ The unit building the agreed state (`oneround/corner-readings-wip` @ `069093baf`
 
 - Agreed in round 6: the bullet unchanged; both refusals are the bullet reading two values of one corner correctly. Split: the cause of `3.33e-16` (A a halving midpoint, B a turn-moved bound; the lane asked for provenance), and the landing (A: the walk cuts on lines before halving, and the mint blocks; B: keep main's slack at the two sites, named in the body, until each corner reaches them as one enclosure).
 - Briefs `briefs/corner-r7-to-{A,B}.md` @ `f173543f477`, each carrying the other's round-6 report whole.
+- B's round-7 report in at 23:08:07Z: `round-7/B.md` (verbatim).
