@@ -560,3 +560,20 @@ fn the_notched_half_donut_is_embedded_at_f64() {
         at_interval(&["T − P"], PLANE_TORUS, unmirrored_or_tight),
     );
 }
+
+/// TMP probe (scratch, not for commit).
+#[test]
+fn tmp_probe_bar_mirrored() {
+    let ops = bar_ops::<Interval>();
+    let which = std::env::var("TMP_OP").unwrap_or_else(|_| "T ∪ P".into());
+    for (op, b) in &ops {
+        if *op == which {
+            let m = mirrored(b);
+            for (k, e) in m.edges() {
+                eprintln!("TMPEDGE {k:?} {:?}", e.curve);
+            }
+            eprintln!("TMPVERDICT {op} {:?}", verdict(op, &m));
+            panic!("DIAG");
+        }
+    }
+}

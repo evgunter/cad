@@ -5125,6 +5125,23 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         },
         Surface::Approx(_) => unreachable!("an approximated face is read as its fit"),
     };
+    if matches!(charted, Surface::Torus { .. }) {
+        eprintln!("TMPWIN face {face:?} u {u:?} v {v:?} allowance {allowance:?}");
+        for (_, members, _) in f.boundary_by_loop() {
+            for member in members {
+                if let BoundaryMember::Edge { he, edge, .. } = member {
+                    if let Some(row) = body.pcurve(he) {
+                        eprintln!(
+                            "TMPWIN   edge {edge:?} he {he:?} pcurve {:?} env {:?} res {:?}",
+                            row.pcurve(),
+                            row.certificate().envelope,
+                            row.certificate().max_residual
+                        );
+                    }
+                }
+            }
+        }
+    }
     if !(u.0.is_finite() && u.1.is_finite() && v.0.is_finite() && v.1.is_finite()) {
         return unsupported("a face whose carrier window is not a finite rectangle");
     }
