@@ -167,17 +167,20 @@ fn every_op_far_off_and_turned_keeps_its_pads_at_home() {
 /// at 1e-9); the cut far off and turned (measured at s = 100), 1.56× at
 /// 1e-9 (8.96e-6 against 1.40e-5), 1.60× at 1e-12 and 3.35× at 1e-6. Each
 /// ratio is pinned with headroom, so an order the rule starts reading
-/// across the shell turns it red, and the cut's wider pad is pinned too:
-/// its plane faces are read about their vertices' mean
-/// (`geom_brep::props::face_anchor`), and read about the first point of
-/// their loops it stood at 2.48e-5 at 1e-9, 3.84e-5 at 1e-6 and 2.32e-8
-/// at 1e-12. Read about the shell's first face's start, the bar pair sat
-/// 14.3× apart at 1e-9, 15.9× at 1e-12 and 911× at 1e-6.
+/// across the shell turns it red, and the cut's wider pad is pinned too.
+/// Read about the shell's first face's start, the bar pair sat 14.3×
+/// apart at 1e-9, 15.9× at 1e-12 and 911× at 1e-6.
 ///
 /// The cut's 1e-9 and 1e-12 readings are PR 7884's, which reads the pinned
 /// resolution over the whole measured surface, planar faces included,
 /// where it was read per curved face: 3.35× at 1e-9 (8.96e-6 against
 /// 3.01e-5), as at 1e-6, and 3.39× at 1e-12 (9.60e-8 against 2.83e-8).
+/// Its plane faces are read about their vertices' mean
+/// (`geom_brep::props::face_anchor`). Read about the first point of their
+/// loops instead, the cut reads 1.19× apart, widest 1.98e-5, at 1e-9 and
+/// 1e-6, and 5.26× apart, widest 8.15e-8, at 1e-12: under the widest-pad
+/// pin at every row, so it is the 1e-12 ratio pin that turns red on that
+/// reading.
 #[test]
 fn one_solid_in_two_face_orders_carries_nearly_one_pad() {
     let tol = Tol::witness();
@@ -327,16 +330,18 @@ pub(crate) fn two_tori_on_a_bar() -> topo::Body<f64> {
 /// cut far off and turned (`P ∖ T`, one shell of one region, 10 rotations)
 /// moves within its quadrature faces' extent: 2.57×, 2.52× and 3.43× at
 /// 1e-9, 1e-12 and 1e-6, from 5.4e-6, 5.3e-9 and 8.8e-6 at best and
-/// 1.40e-5, 1.33e-8 and 3.02e-5 at widest, each pinned with headroom. Its
-/// plane faces read about the first point of their loops, every rotation
-/// is wider (1.6e-5 to 2.3e-5 at 1e-9) and the ratio narrower (1.40×), so
-/// the widest pad is pinned beside the ratio.
+/// 1.40e-5, 1.33e-8 and 3.02e-5 at widest, each pinned with headroom.
 ///
 /// The figures above were read per curved face. Since PR 7884 reads the
 /// pinned resolution over the whole measured surface, planar faces
 /// included, the two tori read 4.10e-6 at 1e-12 as at the other rows, and
 /// the cut reads 3.43× apart at 1e-9, widest 3.02e-5, as at 1e-6, and
-/// 1.97× at 1e-12, widest 2.40e-7. The pins are these readings'.
+/// 1.97× at 1e-12, widest 2.40e-7. The pins are these readings'. The
+/// cut's plane faces are read about their vertices' mean
+/// (`geom_brep::props::face_anchor`); read about the first point of their
+/// loops instead, the rotations read 1.28× apart, widest 2.15e-5, at 1e-9
+/// and 1e-6, and 6.31× apart, widest 9.88e-8, at 1e-12, so the 1e-12
+/// ratio pin is the one that turns red on that reading.
 #[test]
 fn a_shells_pad_reads_alike_whichever_quadrature_face_it_stores_first() {
     let tol = Tol::witness();
