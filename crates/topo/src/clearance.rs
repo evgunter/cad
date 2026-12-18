@@ -12622,11 +12622,38 @@ mod lens_pencil_rows {
         runs: Option<f64>,
         read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near, (&FacePoses, &FacePoses)) -> R,
     ) -> R {
+        let h = 1e-3;
+        let node = Point3::new(r, 0.0, 0.0);
+        on_node_in(
+            done,
+            r,
+            node,
+            band,
+            runs,
+            [[-h, h], [-h, h]],
+            [[-h, h], [-h, h]],
+            read,
+        )
+    }
+
+    /// [`on_node`] on cells reaching `a` and `b` of `r` off the node's
+    /// chart point, `[[u below, u above], [v below, v above]]` on the
+    /// wall about `z` and on the other face, clamped to each window.
+    #[allow(clippy::too_many_arguments)]
+    fn on_node_in<R>(
+        done: &crate::AtRestBody<f64>,
+        r: f64,
+        node: Point3<f64>,
+        band: Band,
+        runs: Option<f64>,
+        a: [[f64; 2]; 2],
+        b: [[f64; 2]; 2],
+        read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near, (&FacePoses, &FacePoses)) -> R,
+    ) -> R {
         let of = done.geometric();
         let body = of.body();
         let faces = body.faces().map(|(k, _)| k).collect();
         let mut windows = Side::windows_of(&of, faces, Which::First).unwrap();
-        let node = Point3::new(r, 0.0, 0.0);
         let gap = |w: &super::Window<'_, f64>, u: f64, v: f64| {
             let p = w.surface.point_eval(u, v);
             let m = |c: geom_core::interval::Interval| geom::mid_param(c.lo(), c.hi());
@@ -12685,13 +12712,16 @@ mod lens_pencil_rows {
                     .with_stated_runs(&keys, metres);
             }
         }
-        let h = 1e-3 * r;
-        let cell = |w: &super::Window<'_, f64>, u: f64, v: f64| {
+        let cell = |w: &super::Window<'_, f64>, u: f64, v: f64, d: [[f64; 2]; 2]| {
             let clamp = |(lo, hi): (f64, f64), (a, b): (f64, f64)| (lo.max(a), hi.min(b));
-            Cell::on(w, clamp((u - h, u + h), w.u), clamp((v - h, v + h), w.v))
+            Cell::on(
+                w,
+                clamp((u + d[0][0] * r, u + d[0][1] * r), w.u),
+                clamp((v + d[1][0] * r, v + d[1][1] * r), w.v),
+            )
         };
         let (wa, wb) = (&windows.of[i], &windows.of[j]);
-        let (ca, cb) = (cell(wa, ui, vi), cell(wb, uj, vj));
+        let (ca, cb) = (cell(wa, ui, vi, a), cell(wb, uj, vj, b));
         let la = Local::of(&wa.boundary, ball_of(&wa.surface, ca), band);
         let lb = Local::of(&wb.boundary, ball_of(&wb.surface, cb), band);
         let near = Near::of(&Shared::of(&wa.boundary, &wb.boundary, false), &la, &lb);
@@ -12707,6 +12737,85 @@ mod lens_pencil_rows {
         on_node(done, r, band, runs, |x, y, near, poses| {
             injective::certify_pair_in(x, y, near, band, poses)
         })
+    }
+
+    /// The lens at `θ = 0.5`, radius 1, re-posed by `verbs_germarms2`'s
+    /// rigid motion, and where its node `(1, 0, 0)` went.
+    fn re_posed_lens() -> (crate::AtRestBody<f64>, Point3<f64>) {
+        let turn = geom_core::Affine3::rotation_about_axis(
+            Point3::new(0.0, 0.0, 0.0),
+            geom_core::Vec3::new(1.0, 2.0, 3.0).normalize(),
+            0.7,
+        );
+        let place = geom_core::Affine3::from_parts(
+            turn.linear,
+            turn.translation + geom_core::Vec3::new(0.3, -0.45, 0.6),
+        );
+        let motion = geom_core::test_support::rigid(&place, Tol::witness());
+        let done = crate::test_support::finished(
+            "the lens, re-posed",
+            crate::transform_rigid(&node_lens(1.0, 0.5, 0.0), &motion).unwrap(),
+            Tol::witness(),
+        );
+        (done, place.transform_point(Point3::new(1.0, 0.0, 0.0)))
+    }
+
+    /// **A plane's side undecided over a wide cell splits the lens, and is
+    /// never refused at once**: the lens at `θ = 0.5`, radius 1, re-posed
+    /// by a generic rigid motion (`verbs_germarms2`'s re-pose), its wall
+    /// asked over the cell reaching `1.5` up both its chart axes from the
+    /// node, and the other face over the cell reaching `1.5` down `u` and
+    /// up `v`. The pose is what widens the rate's enclosure: as built the
+    /// same cells read the side. Neither cell reaches boundary other than the node's arcs, and
+    /// both reach far past the ball the pencil concedes. Over that wide a
+    /// rectangle the rate of arc 0's plane across the arc straddles zero,
+    /// so its side is undecided. A smaller cell holding the node decides
+    /// it: over the cells reaching `0.75` the side is read. So the pair
+    /// splits `SecondOrder` at the node. Red if an undecided side is read
+    /// as a presentation no smaller cell changes, or if the pencil answers
+    /// it `Unread`: the pair is then refused at once.
+    #[test]
+    fn a_plane_side_undecided_over_a_wide_cell_splits_the_lens() {
+        let (done, node) = re_posed_lens();
+        let ask = |s: f64| {
+            on_node_in(
+                &done,
+                1.0,
+                node,
+                band(),
+                None,
+                [[0.0, s], [0.0, s]],
+                [[-s, 0.0], [0.0, s]],
+                |x, y, near, poses| {
+                    (
+                        injective::pencil_plane_read(x, y, near, 0, band(), poses.0),
+                        injective::certify_pair_in(x, y, near, band(), poses),
+                    )
+                },
+            )
+        };
+        let (side, got) = ask(1.5);
+        assert_eq!(
+            side,
+            Some(Err(injective::Unsided::Undecided)),
+            "over the wide cells, arc 0's side is undecided"
+        );
+        assert!(
+            matches!(
+                got,
+                Outcome::Split {
+                    arm: CertificateArm::SecondOrder,
+                    shared: SharedCell::Vertex(_),
+                    ..
+                }
+            ),
+            "the wide pair splits SecondOrder at the node: {got:?}"
+        );
+        let (side, _) = ask(0.75);
+        assert!(
+            matches!(side, Some(Ok(_))),
+            "over the cells half as wide, arc 0's side is read: {side:?}"
+        );
     }
 
     fn certified(what: &str, o: &Outcome) {
