@@ -20648,6 +20648,28 @@ fn plane_side(
         .ok_or(Unsided::Undecided)
 }
 
+/// **Why one arc of a pencil's order is read by no side**: a fact of
+/// the cell, which a smaller cell holding the node may change
+/// (`Narrows`: a one-arc presentation [`Unpresented::Local`], a plane's
+/// side [`Unsided::Undecided`]), or a fact of the arc or the face there,
+/// which none does (`Fixed`: any other unpresented arc, a presentation
+/// that is not one curve, [`Unsided::Shape`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ArcUnread {
+    Narrows,
+    Fixed,
+}
+
+/// **Whether a smaller cell holding the node may read an order the
+/// cell leaves unread** ([`pencil`]): one of its arcs is unread for a
+/// reason of the cell, none for a reason no smaller cell changes (that
+/// arc would leave the order unread at every depth), and the cell
+/// reaches past the ball (inside it no reading parts the pair). `None`
+/// is an arc read.
+fn narrows(arcs: [Option<ArcUnread>; 2], wide: bool) -> bool {
+    wide && arcs.contains(&Some(ArcUnread::Narrows)) && !arcs.contains(&Some(ArcUnread::Fixed))
+}
+
 /// Why [`plane_side`] read no side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Unsided {
@@ -20706,18 +20728,24 @@ pub(crate) enum Unsided {
 /// Cylinders only: a cone's carrier is a quadric on one nappe, and no
 /// witness asks it
 /// (`work/embedchart/a-lens-of-a-cone-or-a-sphere-is-read-by-no-pencil.md`).
-/// Unparted, it answers `Smaller` where either cell reaches boundary of
-/// its face other than `v` and the edges at it, a one-arc presentation
-/// is [`Unpresented::Local`], or a plane's side is undecided over the
-/// cell ([`Unsided::Undecided`]: the rate across the arc is enclosed
-/// over the whole rectangle), and the cell reaches past the ball the
-/// reading concedes, `√(2·band/κ)`: a smaller cell may be read. Where the reading stops
+/// Unparted, it answers `Smaller` where a smaller cell may read it and
+/// the cell reaches past the ball the reading concedes, `√(2·band/κ)`:
+/// either cell reaches boundary of its face other than `v` and the edges
+/// at it, or an order's arcs are unread only for reasons of the cell
+/// ([`narrows`]: a one-arc presentation [`Unpresented::Local`], a
+/// plane's side undecided over the whole rectangle,
+/// [`Unsided::Undecided`]). Where the reading stops
 /// before `κ` is read, so before there is a ball (no two shared arcs at
 /// `v` on each face, no arc's plane or leaving direction, no node
 /// point), a crowded cell answers `Smaller` whatever its reach, since a
 /// smaller cell may shed the other boundary.
 /// Otherwise `Unread`: the contact is read by this reading and refuses at
-/// once, never cut down to the walk's floor (`[topology.tiers]`). Inside
+/// once, never cut down to the walk's floor (`[topology.tiers]`). That
+/// rests on the cell's reach: once `κ` is read, every `Smaller` asks
+/// that a cell reach past the ball, so the walk stops splitting for the
+/// pencil once its cells lie inside it; before `κ` is read only a
+/// crowded cell splits, and a small enough cell sheds the other
+/// boundary. Inside
 /// the ball no cell is split for it: a cell clear of `v` there stands
 /// within the band of the other face, which no walk parts.
 fn pencil<'p>(
@@ -20832,23 +20860,27 @@ fn pencil<'p>(
                 .collect();
             present(other, &[i], &ends, band, poses)
         });
+        // An order left unread may be read in a smaller cell
+        // ([`narrows`]). Every way an order is unread answers alike: it
+        // is noted and the next order is read, and the answer waits for
+        // the loop's end.
         let [Ok(Presentation::Of(qe)), Ok(Presentation::Of(qf))] = &presented else {
-            // A one-arc presentation a smaller cell may read.
-            if wide
-                && presented
-                    .iter()
-                    .any(|p| matches!(p, Err(Unpresented::Local(_))))
-            {
-                return Pencil::Smaller;
-            }
+            let arc = |p: &Result<Presentation<'_>, Unpresented>| match p {
+                Ok(Presentation::Of(_)) => None,
+                Err(Unpresented::Local(_)) => Some(ArcUnread::Narrows),
+                _ => Some(ArcUnread::Fixed),
+            };
+            narrower |= narrows([arc(&presented[0]), arc(&presented[1])], wide);
             continue;
         };
-        let sides = (plane_side(qe, oe, plane_e), plane_side(qf, of, plane_f));
-        let (Ok(side_e), Ok(side_f)) = sides else {
-            // A side the cell's enclosure leaves undecided: a smaller
-            // cell holding the node narrows it, while the cell reaches
-            // past the ball. The other order is still read first.
-            narrower |= wide && [sides.0, sides.1].contains(&Err(Unsided::Undecided));
+        let sides = [plane_side(qe, oe, plane_e), plane_side(qf, of, plane_f)];
+        let [Ok(side_e), Ok(side_f)] = sides else {
+            let arc = |s: &Result<Sign, Unsided>| match s {
+                Ok(_) => None,
+                Err(Unsided::Undecided) => Some(ArcUnread::Narrows),
+                Err(Unsided::Shape) => Some(ArcUnread::Fixed),
+            };
+            narrower |= narrows([arc(&sides[0]), arc(&sides[1])], wide);
             continue;
         };
         // `t` lies in the face's corner: each plane's sign along it is the
@@ -66839,5 +66871,36 @@ mod one_sphere_steps {
             None,
             "`1e-6` apart"
         );
+    }
+}
+
+#[cfg(test)]
+mod narrows_rows {
+    use super::{ArcUnread, narrows};
+
+    /// **An order a smaller cell may read is one whose arcs are unread
+    /// only for reasons of the cell, in a cell past the ball**: an arc
+    /// left `Narrows` beside an arc read, or beside another `Narrows`,
+    /// narrows in a wide cell and not in one inside the ball; any arc
+    /// `Fixed` stops the order narrowing, whatever its other arc, since
+    /// no smaller cell reads that arc; an order with no arc unread is no
+    /// unread order. Red if the reach guard, the `Fixed` stop or the
+    /// `Narrows` test is dropped.
+    #[test]
+    fn an_order_narrows_only_past_the_ball_and_only_without_a_fixed_arc() {
+        let (n, f) = (Some(ArcUnread::Narrows), Some(ArcUnread::Fixed));
+        for (arcs, want) in [
+            ([n, None], true),
+            ([None, n], true),
+            ([n, n], true),
+            ([n, f], false),
+            ([f, n], false),
+            ([f, None], false),
+            ([f, f], false),
+            ([None, None], false),
+        ] {
+            assert_eq!(narrows(arcs, true), want, "{arcs:?} in a wide cell");
+            assert!(!narrows(arcs, false), "{arcs:?} inside the ball");
+        }
     }
 }

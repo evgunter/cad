@@ -12595,6 +12595,27 @@ mod lens_pencil_rows {
         })
     }
 
+    /// The lens at `θ = 0.5`, radius 1, re-posed by `verbs_germarms2`'s
+    /// rigid motion, and where its node `(1, 0, 0)` went.
+    fn re_posed_lens() -> (crate::AtRestBody<f64>, Point3<f64>) {
+        let turn = geom_core::Affine3::rotation_about_axis(
+            Point3::new(0.0, 0.0, 0.0),
+            geom_core::Vec3::new(1.0, 2.0, 3.0).normalize(),
+            0.7,
+        );
+        let place = geom_core::Affine3::from_parts(
+            turn.linear,
+            turn.translation + geom_core::Vec3::new(0.3, -0.45, 0.6),
+        );
+        let motion = geom_core::test_support::rigid(&place, Tol::witness());
+        let done = crate::test_support::finished(
+            "the lens, re-posed",
+            crate::transform_rigid(&node_lens(1.0, 0.5, 0.0), &motion).unwrap(),
+            Tol::witness(),
+        );
+        (done, place.transform_point(Point3::new(1.0, 0.0, 0.0)))
+    }
+
     /// **A plane's side undecided over a wide cell splits the lens, and is
     /// never refused at once**: the lens at `θ = 0.5`, radius 1, re-posed
     /// by a generic rigid motion (`verbs_germarms2`'s re-pose), its wall
@@ -12611,22 +12632,7 @@ mod lens_pencil_rows {
     /// it `Unread`: the pair is then refused at once.
     #[test]
     fn a_plane_side_undecided_over_a_wide_cell_splits_the_lens() {
-        let turn = geom_core::Affine3::rotation_about_axis(
-            Point3::new(0.0, 0.0, 0.0),
-            geom_core::Vec3::new(1.0, 2.0, 3.0).normalize(),
-            0.7,
-        );
-        let place = geom_core::Affine3::from_parts(
-            turn.linear,
-            turn.translation + geom_core::Vec3::new(0.3, -0.45, 0.6),
-        );
-        let motion = geom_core::test_support::rigid(&place, Tol::witness());
-        let done = crate::test_support::finished(
-            "the lens, re-posed",
-            crate::transform_rigid(&node_lens(1.0, 0.5, 0.0), &motion).unwrap(),
-            Tol::witness(),
-        );
-        let node = place.transform_point(Point3::new(1.0, 0.0, 0.0));
+        let (done, node) = re_posed_lens();
         let ask = |s: f64| {
             on_node_in(
                 &done,

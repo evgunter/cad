@@ -171,7 +171,24 @@ motion, over cells reaching 1.5 of the radius, one-sided off the node.
 Arc 0's side there is `Undecided`, the pair splits `SecondOrder`, and
 over cells half as wide the side is read. Its mutants: never splitting
 is red, reporting Undecided as Shape is red, and dropping `wide` is
-green. As built, the same cells read the side. In the turned frame the
+green.
+
+After the second review, one rule (`narrows`) now decides whether an
+order the cell leaves unread may be read in a smaller cell. Its arcs
+must be unread only for reasons of the cell (a `Local` one-arc
+presentation, an `Undecided` side), none may be unread for a reason no
+smaller cell changes (`Fixed`: a `Shape`, any other unpresented arc),
+and the cell must reach past the ball. A `Local` presentation used to
+return `Smaller` at once, and now it is noted like an undecided side
+and the answer waits for the loop's end. That makes one rule out of
+three spellings. The row is
+`injective::narrows_rows::an_order_narrows_only_past_the_ball_and_only_without_a_fixed_arc`:
+dropping the `Fixed` stop is red, and dropping the reach guard is red.
+Whether the second order can part a pair the first leaves undecided is
+claimed by no text. The mutant that answers an undecided order at once
+changed no outcome over 480 `node_lens` cells (`θ` of 0.5, π/4, 1 and
+π/2; as built, and re-posed at 0.5; cells 0.3 to 1.8 r in all 16
+quadrant pairs), so no pose pins it. As built, the same cells read the side. In the turned frame the
 enclosure widens, and that is why only the re-posed germarms2 pose
 refused. The witness shape is also asked in the program's five poses
 at both scalars (`a_lens_cell_wide_past_its_ball`).
@@ -180,9 +197,24 @@ The pencil's residual check has the same shape and is not fixed: no
 row reaches it. It is filed as
 `the-pencils-residual-left-undecided-over-a-wide-cell-refuses-at-once`.
 
-Left open, by cause: **A** (12) needs the separators traced on a pair
-4.4 balls off the node. That is a reading question in `first_order`,
-or a routing one in `clearance.rs:2803–2848`, and it was not decided
-here. **B** (1) is the vertex-alone row's first bullet. **D and E**
+Left open, by cause: **A** (12) has this next step. Take one refusing
+pair: seam test, `6v3` × `7v3` at depth 80, wall cell
+`u ∈ [2π − 3e-6, 2π]`, `v ≈ 2.00024`. Ask it the separators of
+`first_order` (`crates/topo/src/injective.rs:19427`), each with its sign
+on each face, up to the last `Split` (`:19810`). That decides which of
+two questions it is:
+- **A reading question, EMBEDCHART's.** A separator that should part
+  two faces about 19 bands apart misreads, for example because the cell
+  holds the far rod's seam at `u = 2π`. The fix is in that separator.
+- **A routing question.** The pair is beside a lens node without
+  holding it, so it should be read by the pencil about the faces' shared
+  node rather than by the first-order separators alone. Today the
+  pencil is reached only through `near.vertices` (`lens`, `:20407`). A
+  routed pair's near set is built in EMBEDWALK's `clearance.rs`
+  (`Near::of` at `:2823`, the shared-edge route at `:2827`). Giving the
+  pencil a node the cells do not hold is a new reading, so a design
+  question for Ev before any code.
+
+The trace above stops short of choosing between them. **B** (1) is the vertex-alone row's first bullet. **D and E**
 (16) are a self-touch read by a door that ignores records. They are
 not this program's reading.
