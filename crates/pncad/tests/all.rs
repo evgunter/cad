@@ -9976,7 +9976,7 @@ fn a_clearance_refusal_names_each_side_as_the_document_says_it() {
 /// the third state), drops an assertion, or ignores the token.
 #[test]
 fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
-    use pncad::analysis::{ClearanceOutcome, clearances_at_nominal};
+    use pncad::analysis::{ClearanceEvidence, ClearanceOutcome, clearances_at_nominal};
     use pncad::document::{ClearanceBounds, Node, Operand, Stop, Stopped};
     let (doc, solid) = plate_param_facade_only();
     let (doc, below) = insert(
@@ -10003,12 +10003,15 @@ fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
         vec![below, above],
         "one answer per clearance, in order"
     );
-    let ClearanceOutcome::Violated(pair) = &answers[0].answer else {
+    let ClearanceOutcome::Violated(ClearanceEvidence::Pair(pair)) = &answers[0].answer else {
         panic!("a body meets itself: {:?}", answers[0].answer);
     };
     assert_eq!((pair.distance, pair.a), (0.0, pair.b), "{pair:?}");
     assert!(
-        matches!(answers[1].answer, ClearanceOutcome::Within(p) if p.distance == 0.0),
+        matches!(
+            answers[1].answer,
+            ClearanceOutcome::Within(ClearanceEvidence::Pair(p)) if p.distance == 0.0
+        ),
         "the meeting proves the upper bound: {:?}",
         answers[1].answer
     );

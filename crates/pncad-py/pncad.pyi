@@ -6187,6 +6187,12 @@ class Verdict:
         None for a value claim, a refusal, and a clearance decided over
         every pair at once."""
     @property
+    def buried(self) -> Optional[tuple[Length, Length, Length]]:
+        """A point of one seat that lies in the other seat's material,
+        when the seats sharing material decided a clearance: below its
+        lower bound (`"Violated"`), or within its upper bound
+        (`"Holds"`). None otherwise."""
+    @property
     def side_change(self) -> Optional[SideChange]:
         """Where the body crosses itself, a face passing through
         another from one side of it to the other (`"Violated"`). None

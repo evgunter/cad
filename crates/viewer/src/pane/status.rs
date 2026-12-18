@@ -1645,7 +1645,7 @@ mod tests {
     /// `Cleared::tone` reads a violation as advisory.
     #[test]
     fn a_certified_clearance_row_paints_its_equation_and_its_answer() {
-        use pncad::analysis::{ClearanceOutcome, PairOfPoints};
+        use pncad::analysis::{ClearanceEvidence, ClearanceOutcome, PairOfPoints};
         use pncad::document::ClearanceBounds;
         use tree::{Bound, Certified, Cleared};
         let id = RecipeNodeId::new(0, test_utils::refusal::tagged(9));
@@ -1664,14 +1664,16 @@ mod tests {
             })),
             ..placer_refused_row(None)
         };
-        let violated = Certified::Answered(ClearanceOutcome::Violated(PairOfPoints {
-            a: [0.02, 0.0, 0.0],
-            b: [0.03, 0.0, 0.0],
-            distance: 0.01,
-            face_a: pncad::topo::FaceKey::default(),
-            face_b: pncad::topo::FaceKey::default(),
-            bodies: [(id, 0); 2],
-        }));
+        let violated = Certified::Answered(ClearanceOutcome::Violated(ClearanceEvidence::Pair(
+            PairOfPoints {
+                a: [0.02, 0.0, 0.0],
+                b: [0.03, 0.0, 0.0],
+                distance: 0.01,
+                face_a: pncad::topo::FaceKey::default(),
+                face_b: pncad::topo::FaceKey::default(),
+                bodies: [(id, 0); 2],
+            },
+        )));
         let equation = "clearance(\"left\" (0009), \"right\" (000a)) ≥ 0.02 m";
         for (answer, state, detail, loud) in [
             (

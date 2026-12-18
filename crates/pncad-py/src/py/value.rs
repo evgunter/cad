@@ -1201,6 +1201,11 @@ pub(crate) struct Verdict {
     /// at once (a lower bound holding, an upper bound exceeded).
     #[pyo3(get)]
     pair: Option<ClearancePair>,
+    /// A point of one seat that lies in the other seat's material, when
+    /// the seats sharing material decided a clearance (`Violated` below
+    /// its lower bound, `Holds` within its upper one). `None` otherwise.
+    #[pyo3(get)]
+    buried: Option<(Length, Length, Length)>,
     /// Where the body crosses itself, a face passing through another
     /// from one side of it to the other (`Violated`). `None` otherwise.
     #[pyo3(get)]
@@ -1286,13 +1291,13 @@ pub(crate) struct ClearancePair {
 }
 
 impl ClearancePair {
-    fn of(witness: &a::Witness) -> Self {
-        let g = &witness.geometry;
-        Self {
+    fn of(witness: &a::Witness) -> Option<Self> {
+        let g = witness.pair()?;
+        Some(Self {
             a: lengths(g.a_point),
             b: lengths(g.b_point),
             distance: Length(pncad::quantity::Length::from_meters(g.distance)),
-        }
+        })
     }
 }
 
@@ -1541,12 +1546,24 @@ impl Value {
                 | a::ClearanceVerdict::Exceeded
                 | a::ClearanceVerdict::Crosses(_) => (None, None, None, None, None),
                 a::ClearanceVerdict::Within(w) | a::ClearanceVerdict::Violated(w) => {
-                    (None, None, None, None, Some(ClearancePair::of(w)))
+                    (None, None, None, None, ClearancePair::of(w))
                 }
                 a::ClearanceVerdict::Refused(r) => {
                     (None, None, Some(r.to_string()), Some(r.name()), None)
                 }
             },
+        };
+        let buried = match verdict {
+            d::AssertionVerdict::Clearance(report) => match report.verdict() {
+                a::ClearanceVerdict::Within(w) | a::ClearanceVerdict::Violated(w) => {
+                    match &w.evidence {
+                        a::Evidence::Buried(b) => Some(lengths(b.point)),
+                        a::Evidence::Pair(_) => None,
+                    }
+                }
+                _ => None,
+            },
+            _ => None,
         };
         let side_change = match verdict {
             d::AssertionVerdict::Clearance(report) => match report.verdict() {
@@ -1563,6 +1580,7 @@ impl Value {
             reason,
             refusal,
             pair,
+            buried,
             side_change,
         })
     }

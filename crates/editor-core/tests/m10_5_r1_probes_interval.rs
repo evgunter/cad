@@ -136,7 +136,7 @@ fn recomputed_distance(report: &ClearanceReport) -> f64 {
     let ClearanceVerdict::Violated(v) = report.verdict() else {
         panic!("expected a violation, got {}", report.serialize());
     };
-    let (a, b) = (v.geometry.a_point, v.geometry.b_point);
+    let (a, b) = (v.pair().expect("a pair of face points").a_point, v.pair().expect("a pair of face points").b_point);
     let (dx, dy, dz) = (a.x - b.x, a.y - b.y, a.z - b.z);
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
@@ -647,8 +647,8 @@ fn a_partial_revolve_about_z_is_the_control_for_the_hulled_band() {
         println!(
             "[r1] z-axis phantom-turn witness d = {}: {:?} -> {:?}",
             recomputed_distance(&report),
-            v.geometry.a_point,
-            v.geometry.b_point
+            v.pair().expect("a pair of face points").a_point,
+            v.pair().expect("a pair of face points").b_point
         );
     }
 }

@@ -3576,7 +3576,48 @@ where
             b,
         );
     }
-    let verdict = crate::clearance::verdict_of(report.verdict.clone(), param, sides, refused);
+    // **The seats' material** (ERROR-DESIGN E3): a body seat selects
+    // its material, a face seat its face. Past a verdict that certified
+    // every face pair apart, the `f64` rebuild reads whether a part of
+    // one seat lies in the other's material (`topo::clearance::buried`);
+    // one seat read twice is the self-clearance, whose material is not
+    // asked.
+    let selects = |i: usize| match read[i].1.key {
+        names::EntityKey::Body => topo::clearance::Selects::Material,
+        _ => topo::clearance::Selects::Faces,
+    };
+    let evidence = crate::clearance::pairs(report.verdict.clone());
+    let evidence = if sa.same_body(&sb) {
+        evidence
+    } else {
+        topo::clearance::with_material(
+            evidence,
+            (sweep.bound, b),
+            || {
+                verified.set(true);
+                let [bx, by] = bodies.as_ref().map_err(|what| {
+                    topo::clearance::EngineRefusal::MaterialUnread {
+                        side: topo::clearance::Which::First,
+                        face: None,
+                        what: what.clone(),
+                    }
+                })?;
+                topo::clearance::buried(
+                    [(*bx, &sa.faces, selects(0)), (*by, &sb.faces, selects(1))],
+                    b,
+                    tol,
+                )
+            },
+            |buried| {
+                crate::clearance::Evidence::Buried(crate::clearance::BuriedWitness {
+                    side: buried.side,
+                    face: buried.face,
+                    point: buried.point,
+                })
+            },
+        )
+    };
+    let verdict = crate::clearance::verdict_of(evidence, param, sides, refused);
     let read = verified.get().then(|| {
         witness
             .and_then(|w| w.read(sides))
