@@ -214,6 +214,40 @@ mod rows {
         );
     }
 
+    /// **Each projection is read from the first span's start.** Points a
+    /// millimetre to ten metres from `a0` along and across a tilted axis,
+    /// `a0` at the origin and up to 900 m out: each `f64` projection lies
+    /// inside the `Interval` enclosure of `(p − a0)·û`, written out here
+    /// over the same `f64` inputs, an enclosure about `u` of the point's
+    /// distance from `a0` wide. Red where the projections are read from
+    /// the origin of space (`p·û − a0·û`), whose rounding is about `u` of
+    /// the points' distance from the origin.
+    #[test]
+    fn each_projection_is_read_from_the_first_spans_start() {
+        let unit = Vec3::new(0.3, -0.7, 0.2).normalize();
+        let across = Vec3::new(0.7, 0.3, 0.0).normalize();
+        let iu = unit.map(Interval::from_f64);
+        for out in [0.0, 30.0, 900.0] {
+            let a0 = Point3::new(out * 0.6, out * 0.71, -out * 0.37);
+            for s in [1e-3, 0.37, 10.0] {
+                let p = |k: f64| a0 + unit * (s * k) + across * (s / 3.0);
+                let (a1, b0, b1) = (p(1.0), p(-0.5), p(2.5));
+                let got = on_one_line(unit, (a0, a1), (b0, b1));
+                let real = |q: Point3<f64>| (iv(q) - iv(a0)).dot(iu);
+                for (what, v, e) in [
+                    ("a1", got.a.1, real(a1)),
+                    ("b0", got.b.0, real(b0)),
+                    ("b1", got.b.1, real(b1)),
+                ] {
+                    assert!(
+                        e.lo() <= v && v <= e.hi(),
+                        "{out} m out, {s} m along: {what} reads {v}, outside {e:?}"
+                    );
+                }
+            }
+        }
+    }
+
     /// **An overlap reads its depth, not its length, and both as plain
     /// values.** A span across the axis projects to a point; one metre
     /// inside a three-metre span its overlap is zero long, and the gap
@@ -248,8 +282,7 @@ mod rows {
     /// **Two spans that meet end to end read an overlap of zero wherever
     /// they lie.** `[0, 3]` and `[3, 5]` along `x̂`, at the origin and
     /// 900 m out along `ŷ`: the overlap and the gap read exactly zero.
-    /// Red where a charge widens either, and where the projections are
-    /// read from the origin of space rather than from `a0`.
+    /// Red where a charge widens either.
     #[test]
     fn spans_meeting_end_to_end_read_no_overlap_and_no_gap_wherever_they_lie() {
         let x = Vec3::new(1.0, 0.0, 0.0);

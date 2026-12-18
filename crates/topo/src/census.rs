@@ -22199,9 +22199,13 @@ mod edge_pairs_as_segments {
     /// Two collinear edges 1.5 km long across the session box, at
     /// `ε = 10⁻¹²` and `10⁻⁹`: overlapping by half, they read an overlap
     /// with no escalation. Moved to meet end to end with the second
-    /// starting `2·10⁻¹¹` m back, past `Kε`, they read that overlap at
-    /// `10⁻¹²` too. Red where the ends are read past a charge of the
-    /// spans' lengths: the overlap then does not decide.
+    /// starting `1.2·10⁻¹¹` m back, just past `Kε`, they read that overlap
+    /// at `10⁻¹²` too. Red where the overlap is read past a charge of the
+    /// spans' lengths (`16·u` of them is about `5·10⁻¹²` m): the overlap
+    /// then falls in band and escalates. Moved so the second starts
+    /// `1.2·10⁻¹¹` m inside the first's start, the two starts are ordered
+    /// as they read, and the overlap starts at the second's. Red where
+    /// that order is read past such a charge.
     #[test]
     fn kilometre_spans_read_their_ends_as_they_are() {
         let ea = seg([-1e3, 0.0, 0.0], [5e2, 0.0, 0.0]);
@@ -22214,12 +22218,19 @@ mod edge_pairs_as_segments {
                 "kilometre spans overlapping by half at {at:?}: {read:?} {errors:?}"
             );
         }
-        let eb = seg([5e2 - 2e-11, 0.0, 0.0], [1e3, 0.0, 0.0]);
+        let eb = seg([5e2 - 1.2e-11, 0.0, 0.0], [1e3, 0.0, 0.0]);
         let mut errors = Vec::new();
         let read = collinear_overlap(&ea, &eb, band(AT_1E12), &mut errors);
         assert!(
             matches!(read, Some(Some(_))) && errors.is_empty(),
-            "an overlap of 2e-11 m: {read:?} {errors:?}"
+            "an overlap of 1.2e-11 m: {read:?} {errors:?}"
+        );
+        let eb = seg([-1e3 + 1.2e-11, 0.0, 0.0], [1e3, 0.0, 0.0]);
+        let mut errors = Vec::new();
+        let read = collinear_overlap(&ea, &eb, band(AT_1E12), &mut errors);
+        assert!(
+            matches!(read, Some(Some(((lo, _), _))) if lo > 0.0) && errors.is_empty(),
+            "a start 1.2e-11 m inside the other's: {read:?} {errors:?}"
         );
     }
 

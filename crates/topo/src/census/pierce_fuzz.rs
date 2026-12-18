@@ -159,6 +159,43 @@ impl Pair<'_, f64> {
     }
 }
 
+/// **The crossing is placed only on the lever's definite arm**: an edge
+/// across the unit square cap `z = 1` at its middle, its ends `h` above
+/// and below the plane, at ε = 1e-12 (K = 10), the lever `2h`. At a lever
+/// of `10⁻¹³`, at most ε, nothing is placed and nothing refuses; at
+/// `5·10⁻¹²`, in band, nothing is placed and the lever's own row
+/// escalates; at `2·10⁻³` the crossing is placed at the middle. Red where
+/// the fraction `r₀/ℓ` is read on either indefinite arm.
+#[test]
+fn the_crossing_is_placed_only_on_the_levers_definite_arm() {
+    let band = Band::new(1e-12, 1e-11).unwrap();
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let prism = crate::test_support_fixtures::prism_z::<f64>(&square, 0.0, 1.0, Tol::witness());
+    let place = |h: f64| {
+        let ends = [
+            Point3::new(0.25, 0.5, 1.0 + h),
+            Point3::new(0.75, 0.5, 1.0 - h),
+        ];
+        let pair = Pair::new(&prism.body, prism.top_face, ends);
+        let f = pair.f();
+        let r = [pair.e.p0, pair.e.p1].map(|p| (p - f.origin).dot(f.normal));
+        let mut errors = Vec::new();
+        let t = pierce_span(&pair.e, f, r, band, &mut errors);
+        (t, escalated(&errors))
+    };
+    assert_eq!(place(5e-14), (None, vec![]), "a lever at most ε");
+    assert_eq!(
+        place(2.5e-12),
+        (None, vec!["pm_census_ef_pierce_lever"]),
+        "a lever in band"
+    );
+    let (t, rows) = place(1e-3);
+    assert!(
+        rows.is_empty() && t.is_some_and(|t| (t - 0.5).abs() < 1e-9),
+        "a definite lever: {t:?} {rows:?}"
+    );
+}
+
 /// The residual `(p − o)·n` of `p` off the plane through `o` normal to
 /// `n`, exactly, in units of `2⁻²¹⁴⁸`.
 fn exact_residual(p: Point3<f64>, o: Point3<f64>, n: Vec3<f64>) -> BigInt {
