@@ -17,9 +17,9 @@
 //!    hollow block's, and the core lies outside the material it bounds.
 //! 5. Blocks side by side are not read at all: neither lies in the
 //!    other's box.
-//! 6. A block inside a free-form loft refuses typed (`material_unread`):
-//!    the containment door has no ray arm for its walls. Only a part in
-//!    the other's box reaches that refusal; one beside it holds.
+//! 6. A block inside a twisted spline loft is buried in it: the
+//!    containment door reads the loft's spline walls. One beside it
+//!    holds.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture;
@@ -353,18 +353,25 @@ fn blocks_side_by_side_hold() {
     );
 }
 
-/// A loft whose walls are free-form (NURBS): a square section `side`
-/// wide at z 0, widened by 1.6 at `side/2` and back at `side`.
+/// A loft whose walls are free-form (NURBS) and twisted: a square
+/// section `side` wide at z 0 and at `side`, and between them at
+/// `side/2` a diamond about the same centre whose corners stand a
+/// quarter `side` past the square's sides, each corner on the square's
+/// side it bulges from. Each wall turns a quarter turn, so its box spans
+/// the square's middle, and no ray from a point inside misses every
+/// wall's box.
 fn free_form(r: &mut Recorder, side: f64) -> RecipeNodeId {
+    let (c, reach) = (side / 2.0, side * 0.75);
+    let square = vec![(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)];
+    let diamond = vec![
+        (c, c - reach),
+        (c + reach, c),
+        (c, c + reach),
+        (c - reach, c),
+    ];
     let mut sections = Vec::new();
-    for (z, scale) in [(0.0, 1.0), (side / 2.0, 1.6), (side, 1.0)] {
-        let s = side * scale;
-        let profile = r.insert(Node::Profile(fixture::desc(vec![vec![
-            (0.0, 0.0),
-            (s, 0.0),
-            (s, s),
-            (0.0, s),
-        ]])));
+    for (z, outline) in [(0.0, &square), (c, &diamond), (side, &square)] {
+        let profile = r.insert(Node::Profile(fixture::desc(vec![outline.clone()])));
         sections.push((profile, z));
     }
     let (first, _) = sections[0];
@@ -386,15 +393,14 @@ fn free_form(r: &mut Recorder, side: f64) -> RecipeNodeId {
     })
 }
 
-/// **Row 6**: a block inside a loft's box asks the containment door
-/// about the loft, whose free-form walls it has no ray arm for, and the
-/// clearance refuses typed: `material_unread`, the block's side named.
-/// A block outside the loft's box is never read against its material,
-/// so the free-form walls cost a clearance nothing there.
+/// **Row 6**: a block inside a twisted loft is buried in its material:
+/// the containment door reads the loft's spline walls, though no ray
+/// from the block misses every wall's box, and `≥ 1 mm` is violated by
+/// a point of the block. A block beside the loft holds. Red if a spline
+/// wall stops the material read (a refusal), or if the block's point is
+/// read outside the loft.
 #[test]
-fn a_free_form_wall_refuses_only_a_nested_part() {
-    use editor_core::clearance::ClearanceRefusal;
-    use topo::clearance::EngineRefusal;
+fn a_block_in_a_free_form_body_is_buried_in_it() {
     let mut r = Recorder::new();
     declare_place(&mut r);
     let loft = free_form(&mut r, 4.0);
@@ -405,19 +411,17 @@ fn a_free_form_wall_refuses_only_a_nested_part() {
         (inside.into(), loft.into()),
         ClearanceBounds::AtLeast(C),
     );
-    match report.verdict() {
-        ClearanceVerdict::Refused(ClearanceRefusal::Engine {
-            refusal:
-                EngineRefusal::MaterialUnread {
-                    side: Which::First, ..
-                },
-            ..
-        }) => {}
-        other => panic!(
-            "a block in a free-form body refuses typed, got {other:?}\n{}",
-            report.render()
-        ),
-    }
+    assert!(
+        matches!(report.verdict(), ClearanceVerdict::Violated(_)),
+        "a block in a free-form body violates ≥ 1 mm: {}",
+        report.render()
+    );
+    let (side, point) = buried(&report);
+    assert_eq!(side, Which::First, "the point is the block's");
+    assert!(
+        within(point, (1.0 - 1e-9, 2.0 + 1e-9)),
+        "a vertex of the block: {point:?}"
+    );
     let report = at_interval(
         &r.doc,
         (beside.into(), loft.into()),
@@ -425,7 +429,7 @@ fn a_free_form_wall_refuses_only_a_nested_part() {
     );
     assert!(
         matches!(report.verdict(), ClearanceVerdict::Holds),
-        "a block beside the loft's box is never read against its material: {}",
+        "a block beside the loft holds ≥ 1 mm: {}",
         report.render()
     );
 }

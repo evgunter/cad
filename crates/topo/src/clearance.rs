@@ -8133,7 +8133,9 @@ pub fn buried(
             .map(|(f, _)| crate::boxes::face_box(held, f, crate::boxes::sweep_pad(band), band))
             .reduce(|a, b| a.hull(&b))
             .unwrap_or_else(Aabb::poison);
-        let material = crate::SolidFaces::of_body(held).map_err(|e| unread(None, e.to_string()))?;
+        // Read only once a piece reaches the door: a side whose every
+        // piece lies outside the hull never asks for its selection.
+        let selected = std::cell::OnceCell::new();
         for piece in pieces(from.body(), scope, pieces_of) {
             let piece = piece.map_err(|what| unread(None, what.to_owned()))?;
             let mut at = Vec::with_capacity(piece.len());
@@ -8149,7 +8151,15 @@ pub fn buried(
             if at.iter().any(|&(.., q)| outside(&hull, q)) {
                 continue;
             }
-            match crate::point_in_solid_faces(held, &material, q, band, tol) {
+            let material = match selected.get() {
+                Some(material) => material,
+                None => {
+                    let read = crate::SolidFaces::of_body(held)
+                        .map_err(|e| unread(Some(face), e.to_string()))?;
+                    selected.get_or_init(|| read)
+                }
+            };
+            match crate::point_in_solid_faces(held, material, q, band, tol) {
                 Ok(crate::SolidContainment::In) => {
                     return Ok(Some(Buried {
                         side: x,
@@ -8238,6 +8248,10 @@ pub fn with_material<W>(
     }
 }
 
+/// A piece [`buried`] reads: its vertices, each with the face it is a
+/// vertex of.
+type PieceVertices = Vec<(FaceKey, Point3<f64>)>;
+
 /// **The pieces [`buried`] reads of one side**, each as its vertices,
 /// with the face each is a vertex of, in face order: every shell of the
 /// body for [`Selects::Material`], each face of `scope` alone for
@@ -8246,7 +8260,7 @@ fn pieces<'a>(
     body: &'a Body<f64>,
     scope: &'a [FaceKey],
     selects: Selects,
-) -> Vec<Result<Vec<(FaceKey, Point3<f64>)>, &'static str>> {
+) -> Vec<Result<PieceVertices, &'static str>> {
     let vertices = |faces: &[FaceKey]| {
         faces
             .iter()
@@ -8287,6 +8301,162 @@ fn pieces<'a>(
 /// Whether `p` lies definitely outside `hull`.
 fn outside(hull: &Aabb, p: Point3<f64>) -> bool {
     Aabb::from_points([p]).is_some_and(|at| !hull.overlaps(&at))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod material_rows {
+    use super::{
+        Band, BoundVerdict, Buried, ClearanceBound, EngineRefusal, FaceKey, Interval, Which,
+        with_material,
+    };
+    use geom_core::{Point3, Real as _, Tol};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).expect("the witness tolerance has a band")
+    }
+
+    fn piece() -> Buried {
+        Buried {
+            side: Which::Second,
+            face: FaceKey::default(),
+            point: Point3::new(1.0, 2.0, 3.0),
+        }
+    }
+
+    /// `verdict` at `bound` with the material read as `read`, a buried
+    /// piece's witness its side; and whether `read` was asked.
+    fn answer(
+        verdict: BoundVerdict<Which>,
+        bound: ClearanceBound,
+        read: Result<Option<Buried>, EngineRefusal>,
+    ) -> (BoundVerdict<Which>, bool) {
+        let asked = std::cell::Cell::new(false);
+        let out = with_material(
+            verdict,
+            (bound, band()),
+            || {
+                asked.set(true);
+                read
+            },
+            |b| b.side,
+        );
+        (out, asked.get())
+    }
+
+    /// **A buried piece answers each bound at separation 0**
+    /// ([`with_material`]): a lower bound above 0 that held is violated,
+    /// an upper bound every pair exceeded is proved, a band above 0 is
+    /// broken either way, and the strict bound between two bodies is
+    /// violated, each with the piece as witness. Red if the material
+    /// read is skipped (the sweep's verdict stands) or its sign table
+    /// is turned (an upper bound violated).
+    #[test]
+    fn a_buried_piece_answers_each_bound_at_zero() {
+        // from_f64: concrete — the exact bounds each row states
+        let (lo, hi) = (Interval::from_f64(0.001), Interval::from_f64(2.0));
+        for (what, verdict, bound, expected) in [
+            (
+                "≥ c held",
+                BoundVerdict::Holds,
+                ClearanceBound::AtLeast(lo),
+                BoundVerdict::Violated(Which::Second),
+            ),
+            (
+                "≤ c exceeded",
+                BoundVerdict::Exceeded,
+                ClearanceBound::AtMost(lo),
+                BoundVerdict::Within(Which::Second),
+            ),
+            (
+                "a band exceeded",
+                BoundVerdict::Exceeded,
+                ClearanceBound::Within { lo, hi },
+                BoundVerdict::Violated(Which::Second),
+            ),
+            (
+                "a band within",
+                BoundVerdict::Within(Which::First),
+                ClearanceBound::Within { lo, hi },
+                BoundVerdict::Violated(Which::Second),
+            ),
+            (
+                "> 0 held",
+                BoundVerdict::Holds,
+                ClearanceBound::StrictlyPositive,
+                BoundVerdict::Violated(Which::Second),
+            ),
+        ] {
+            let (out, asked) = answer(verdict, bound, Ok(Some(piece())));
+            assert!(asked, "{what}: the material is read");
+            assert_eq!(out, expected, "{what}");
+        }
+    }
+
+    /// **Where 0 cannot change the verdict, the material is not read**:
+    /// `≥ 0` is met at 0, an upper bound a pair already proved stays
+    /// proved, and a violation, a crossing or a refusal stands. Red if
+    /// the read runs there, which costs a containment reading and can
+    /// refuse a verdict the sweep had settled.
+    #[test]
+    fn the_material_is_read_only_where_zero_changes_the_verdict() {
+        // from_f64: concrete — the exact bounds each row states
+        let (zero, hi) = (Interval::from_f64(0.0), Interval::from_f64(2.0));
+        for (what, verdict, bound) in [
+            (
+                "≥ 0 held",
+                BoundVerdict::Holds,
+                ClearanceBound::AtLeast(zero),
+            ),
+            (
+                "≤ c proved",
+                BoundVerdict::Within(Which::First),
+                ClearanceBound::AtMost(hi),
+            ),
+            (
+                "≥ c violated",
+                BoundVerdict::Violated(Which::First),
+                ClearanceBound::AtLeast(hi),
+            ),
+            (
+                "refused",
+                BoundVerdict::Refused(EngineRefusal::EmptyScope { side: Which::First }),
+                ClearanceBound::AtLeast(hi),
+            ),
+        ] {
+            let (out, asked) = answer(verdict.clone(), bound, Ok(Some(piece())));
+            assert!(!asked, "{what}: the material is not read");
+            assert_eq!(out, verdict, "{what}: the sweep's verdict stands");
+        }
+    }
+
+    /// **A piece left unread refuses, and none buried leaves the
+    /// verdict**: a held lower bound whose material read refused is
+    /// refused with that refusal, never held, since an unread piece may
+    /// be buried. Red if a refusal of the read is dropped.
+    #[test]
+    fn an_unread_piece_refuses_and_none_buried_holds() {
+        // from_f64: concrete — the exact bound the row states
+        let lo = Interval::from_f64(0.001);
+        let unread = EngineRefusal::MaterialUnread {
+            side: Which::First,
+            face: None,
+            what: "the door refused".to_owned(),
+        };
+        let (out, _) = answer(
+            BoundVerdict::Holds,
+            ClearanceBound::AtLeast(lo),
+            Err(unread.clone()),
+        );
+        assert_eq!(out, BoundVerdict::Refused(unread));
+        let (out, asked) = answer(BoundVerdict::Holds, ClearanceBound::AtLeast(lo), Ok(None));
+        assert!(asked);
+        assert_eq!(
+            out,
+            BoundVerdict::Holds,
+            "no piece buried: the verdict stands"
+        );
+    }
 }
 
 #[cfg(test)]

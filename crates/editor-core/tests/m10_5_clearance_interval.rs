@@ -476,8 +476,8 @@ fn witness_distance(report: &ClearanceReport) -> f64 {
         panic!("expected a violation, got {}", report.verdict().label());
     };
     let (a, b) = (
-        v.pair().expect("a pair of face points").a_point,
-        v.pair().expect("a pair of face points").b_point,
+        crate::fixture::pair(v).a_point,
+        crate::fixture::pair(v).b_point,
     );
     let (dx, dy, dz) = (a.x - b.x, a.y - b.y, a.z - b.z);
     (dx * dx + dy * dy + dz * dz).sqrt()
@@ -566,9 +566,9 @@ fn the_bound_the_neck_breaks_is_violated_with_a_verified_witness() {
     // true gap.
     let recomputed = witness_distance(&report);
     assert!(
-        (recomputed - v.pair().expect("a pair of face points").distance).abs() <= 1e-12,
+        (recomputed - crate::fixture::pair(v).distance).abs() <= 1e-12,
         "the report's distance {} is not the distance between its own points {recomputed}",
-        v.pair().expect("a pair of face points").distance
+        crate::fixture::pair(v).distance
     );
     // A witness is A violating configuration, not the extremal one:
     // the engine reports the first cell pair its deterministic walk
@@ -580,7 +580,7 @@ fn the_bound_the_neck_breaks_is_violated_with_a_verified_witness() {
         "and no closer than the geometry allows: {recomputed}"
     );
     assert!(
-        v.pair().expect("a pair of face points").a != v.pair().expect("a pair of face points").b,
+        crate::fixture::pair(v).a != crate::fixture::pair(v).b,
         "a pair of distinct faces"
     );
     let r = report.receipt();

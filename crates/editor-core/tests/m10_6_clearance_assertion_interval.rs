@@ -329,14 +329,13 @@ fn a_lower_bound_the_neck_breaks_is_violated_by_a_verified_pair() {
     let ClearanceVerdict::Violated(w) = report.verdict() else {
         panic!("0.5 above a 0.4 gap is violated: {}", report.render());
     };
-    let d = w.pair().expect("a pair of face points").distance;
+    let d = crate::fixture::pair(w).distance;
     assert!(d < 0.5, "the pair is closer than the bound: {d}");
     assert!(
         (d - NECK_GAP).abs() < 1e-9,
         "two points of parallel walls 0.4 apart are 0.4 apart: {d}"
     );
-    let span = w.pair().expect("a pair of face points").b_point
-        - w.pair().expect("a pair of face points").a_point;
+    let span = crate::fixture::pair(w).b_point - crate::fixture::pair(w).a_point;
     assert!(
         (span.norm() - d).abs() < 1e-12,
         "the distance is the points' own: {span:?} against {d}"
@@ -381,7 +380,7 @@ fn a_clearance_against_a_placed_copy_maps_no_body() {
     let ClearanceVerdict::Violated(w) = report.verdict() else {
         panic!("0.5 above a 0.4 gap is violated: {}", report.render());
     };
-    let d = w.pair().expect("a pair of face points").distance;
+    let d = crate::fixture::pair(w).distance;
     assert!(
         (d - NECK_GAP).abs() < 1e-9,
         "the copy's wall is read where the copy stands, 0.4 off: {d}"
@@ -411,7 +410,7 @@ fn an_upper_bound_is_proved_by_a_pair_and_exceeded_by_none() {
     let ClearanceVerdict::Within(w) = report.verdict() else {
         panic!("a 0.4 gap is within 0.5: {}", report.render());
     };
-    let d = w.pair().expect("a pair of face points").distance;
+    let d = crate::fixture::pair(w).distance;
     assert!(d <= 0.5, "the proving pair is within the bound: {d}");
     assert!(report.receipt().holds(), "{:?}", report.receipt());
     let exceeded = nominal(ClearanceBounds::AtMost(0.3));
@@ -469,7 +468,7 @@ fn a_band_and_an_equality_run_one_fused_sweep() {
         panic!("0.3 ≤ 0.4 ≤ 0.5 holds: {}", band.render());
     };
     assert!(
-        (0.3..=0.5).contains(&w.pair().expect("a pair of face points").distance),
+        (0.3..=0.5).contains(&crate::fixture::pair(w).distance),
         "{}",
         band.render()
     );
@@ -677,7 +676,7 @@ fn an_upper_bound_over_a_box_is_proved_at_every_point_or_not_at_all() {
         );
     };
     assert!(
-        w.pair().expect("a pair of face points").distance <= 0.46,
+        crate::fixture::pair(w).distance <= 0.46,
         "{}",
         wide.render()
     );
@@ -810,9 +809,9 @@ fn the_fold_keeps_an_upper_bounds_proving_pair() {
         panic!("every leaf proves ≤ 0.46: {:?}", fold.verdict.label());
     };
     assert!(
-        w.pair().expect("a pair of face points").distance <= 0.46,
+        crate::fixture::pair(w).distance <= 0.46,
         "{:?}",
-        w.pair().expect("a pair of face points")
+        crate::fixture::pair(w)
     );
 }
 
@@ -1011,9 +1010,9 @@ fn scopes_that_meet_are_within_any_upper_bound_over_a_box() {
                         panic!("{what}: meeting scopes are 0 apart: {}", report.render());
                     };
                     assert!(
-                        w.pair().expect("a pair of face points").distance < 1e-9,
+                        crate::fixture::pair(w).distance < 1e-9,
                         "{what}: the meeting pair is the shared point: {:?}",
-                        w.pair().expect("a pair of face points")
+                        crate::fixture::pair(w)
                     );
                 }
                 _ => {
@@ -1024,9 +1023,9 @@ fn scopes_that_meet_are_within_any_upper_bound_over_a_box() {
                         );
                     };
                     assert!(
-                        w.pair().expect("a pair of face points").distance < 1e-9,
+                        crate::fixture::pair(w).distance < 1e-9,
                         "{what}: proved by the shared point: {:?}",
-                        w.pair().expect("a pair of face points")
+                        crate::fixture::pair(w)
                     );
                 }
             }
@@ -1424,7 +1423,7 @@ fn violated_at<T: editor_core::EvalScalar>(
     let ClearanceVerdict::Violated(w) = report.verdict() else {
         panic!("5 above a gap under 3 is violated: {}", report.render());
     };
-    w.pair().expect("a pair of face points").distance
+    crate::fixture::pair(w).distance
 }
 
 /// **At the symbolic scalar over `Interval` the two definitions key
