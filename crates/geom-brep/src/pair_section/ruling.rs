@@ -3194,6 +3194,11 @@ pub(crate) fn coverage(
             return Step::Settled;
         }
         if depth >= COVERAGE_DEPTH || read.cells >= most {
+            eprintln!(
+                "XCOVER stop depth {depth} cells {} most {most} tubes {} cell [{lo}, {hi}]",
+                read.cells,
+                tubes.len()
+            );
             return Step::Stop([lo, hi]);
         }
         let mid = geom::mid_param(lo, hi);
