@@ -43,7 +43,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::super::reduce::{ContactAcc, CurvedEvent, curved_face_arm};
-use super::super::sectors::{BoundSupport, NO_CURVATURE, side_code, tangent_relative_side};
+use super::super::sectors::{
+    BoundSupport, NO_CURVATURE, SecondArm, side_code, tangent_relative_side,
+};
 use super::super::{BooleanError, BooleanErrorKind, Glue, GluedPair, GluedPairs, Operand};
 use super::tests::every_decision;
 use super::*;
@@ -644,7 +646,7 @@ fn tangent_side(arm_gate: bool) -> Result<(), BooleanError> {
         n,
         p,
         d,
-        geom_core::test_support::fixture_lever(arm),
+        SecondArm::<f64>::fixture(arm),
         read,
         band(),
     )
@@ -1151,7 +1153,7 @@ fn tangent_side_of(side: f64) -> Result<(), BooleanError> {
         n,
         p,
         d,
-        geom_core::test_support::fixture_lever(arm),
+        SecondArm::<f64>::fixture(arm),
         read,
         band(),
     )

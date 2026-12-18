@@ -1011,16 +1011,16 @@ fn at_departure<T: Decide>(
 /// material?
 ///
 /// The reading is [`tangent_relative_side`] along each of the
-/// sector's two `bounds`, levered at that bound's own reach — the
-/// length the first-order side code levers the same bound at. The
-/// relative curvature of every pair the DEV-1 closed-form locus
-/// ([`geom_brep::tangent_locus`], the same rows the door's witness
-/// derivation runs) admits is transverse only, one-signed off the
-/// locus, so every bound off the locus reads the same side, and the
-/// one that reaches far enough for its departure to show decides it:
-/// a bound along a short edge, too short for its height off the
-/// tangent plane to show, is outvoted by any bound that does show it,
-/// and a bound riding the locus reads an exact `On`. The locus gates
+/// sector's two `bounds`, levered at `second`, how far the two faces
+/// both run off the locus ([`SecondArm`]), whose refusal stands once the
+/// locus gates the descent. The relative curvature of every pair the
+/// DEV-1 closed-form locus ([`geom_brep::tangent_locus`], the same rows
+/// the door's witness derivation runs) admits is transverse only,
+/// one-signed off the locus, so every bound off the locus reads the same
+/// side: a bound whose departure does not show at that arm is outvoted
+/// by any bound whose does, and a bound riding the locus reads an exact
+/// `On`. Faces that meet only on the locus read no second order, and
+/// lump on the sense bit, as below. The locus gates
 /// the descent: it exists exactly where the witness lane reaches, and
 /// for the coaxial circle the glue decided the pair tangent along
 /// (`glued`, [`geom_brep::coaxial_tangent`]), whose pairs are one-signed
@@ -1033,9 +1033,9 @@ fn at_departure<T: Decide>(
 /// Verdicts: a bound definitely curving into the other body's
 /// material ⇒ `In`; definitely away ⇒ `Out`; otherwise an in-band
 /// bound escalates (an osculating pair is a sliver at this ε — F6),
-/// and both bounds at an EXACT second-order zero are an osculating
-/// sector, locally conformal to every order the kernel measures over
-/// its reach, so it lumps as a one-carrier pair does under the pair's
+/// and both bounds at an EXACT second-order zero, or no second order to
+/// read, are an osculating sector, locally conformal to every order the
+/// kernel measures over its reach, so it lumps as a one-carrier pair does under the pair's
 /// sense bit (`sector_outward` against `other_outward`, levered at
 /// `arm`: opposed the Eq. 15.3 ⁻ lump, aligned the ⁺).
 #[allow(clippy::too_many_arguments)]
@@ -1049,7 +1049,7 @@ pub(super) fn tangent_lump<T: Decide>(
     op: super::BooleanOp,
     on_side: Operand,
     sector_face: FaceKey,
-    bounds: [(Vec3<T>, Lever<T>); 2],
+    (bounds, second): ([Vec3<T>; 2], Result<SecondArm<T>, BooleanError>),
     arm: Lever<T>,
     glued: Option<geom::Curve3<T>>,
     read: DeclarationRead,
@@ -1086,6 +1086,7 @@ pub(super) fn tangent_lump<T: Decide>(
             });
         }
     };
+    let second = second?;
     let n_ref = other_outward.vec();
     // Both bounds are read, and every bound that shows a side must show
     // one side ([`climb_agreeing`]); an in-band bound is kept, refusing
@@ -1093,13 +1094,13 @@ pub(super) fn tangent_lump<T: Decide>(
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb_agreeing(
         bounds,
-        |(dir, reached)| match tangent_relative_side(
+        |dir| match tangent_relative_side(
             sector_surface,
             other_surface,
             other_outward,
             p,
             dir,
-            reached,
+            second,
             read,
             band,
         ) {
@@ -1301,6 +1302,11 @@ pub(super) fn junction_bound_side<T: Decide>(
 /// either carrier along it separates at no order this kernel
 /// measures) — the ON-direction machinery downstream adjudicates it,
 /// exactly as a first-order On flows to the recl edge engine.
+///
+/// The second order is levered at `second`, how far the two faces both
+/// run off the locus ([`SecondArm`]), and answers only where both ends
+/// of that run read one side. Where the faces meet only on the locus it
+/// is not read, and the direction holds its first-order tie, `On`.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tangent_relative_side<T: Decide>(
     sector_surface: &geom::Surface<T>,
@@ -1308,15 +1314,19 @@ pub(super) fn tangent_relative_side<T: Decide>(
     other_outward: OutwardNormal<T>,
     p: geom_core::Point3<T>,
     d: Vec3<T>,
-    arm: Lever<T>,
+    second: SecondArm<T>,
     read: DeclarationRead,
     band: Band,
 ) -> Result<SideCode, BooleanError> {
+    let SecondArm::Beside { near, far } = second else {
+        return Ok(SideCode::On);
+    };
     let n_ref = other_outward.vec();
     let d_hat = d.normalize();
     let graph_accel = |s| geom_brep::implicit_graph_acceleration(s, p, d_hat, n_ref);
-    match geom_brep::parting_side(
-        n_ref * (graph_accel(sector_surface) - graph_accel(other_surface)),
+    let accel = n_ref * (graph_accel(sector_surface) - graph_accel(other_surface));
+    let side = |arm| match geom_brep::parting_side(
+        accel,
         geom_brep::ReferenceNormal::of_face_outward(other_outward),
         arm,
         band,
@@ -1329,6 +1339,83 @@ pub(super) fn tangent_relative_side<T: Decide>(
             read,
             escalation,
         )),
+    };
+    let at_near = side(near)?;
+    if side(far)? == at_near {
+        Ok(at_near)
+    } else {
+        Err(BooleanError::ClassificationInvariant {
+            what: "a tangent sector bound's side reads apart at the two ends of the faces' run",
+        })
+    }
+}
+
+/// **The arm a declared-`Tangent` sector pair's second order is levered
+/// at** (`crates/topo/README.md`, tier 3′): how far the two faces both
+/// run off the locus the glue door kept ([`geom_brep::shared_run()`],
+/// read at rest, [`super::GluedPairs::shared_run`]). Not a bound's own
+/// reach: a bound that runs past the other face would read a sagitta
+/// definite that the region both faces hold leaves in band.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum SecondArm<T: geom_core::Real> {
+    /// The faces run beside each other at least `near` and at most `far`
+    /// off the locus, both definite: the sagitta is read at each.
+    Beside { near: Lever<T>, far: Lever<T> },
+    /// The faces meet only on the locus: no second order is read.
+    LocusOnly,
+}
+
+impl<T: geom_core::Real> SecondArm<T> {
+    /// The arm of the faces' shared `run`, by the three-arm rule: a
+    /// definite run levers the second order; a run that is Zero reads
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// A run in the sliver band escalates on the pair's side reading
+    /// (F6). A run that does not read, or whose two ends decide apart, and
+    /// a pair with no kept locus to read one off, is
+    /// [`BooleanError::TangencyUnsupported`]: no wider extent stands in
+    /// for it.
+    pub(super) fn of(
+        run: Option<geom_brep::SharedRun<T>>,
+        read: DeclarationRead,
+    ) -> Result<Self, BooleanError> {
+        match run {
+            Some(geom_brep::SharedRun::Arm(arm)) => Ok(match arm.beside() {
+                Some((near, far)) => Self::Beside { near, far },
+                None => Self::LocusOnly,
+            }),
+            Some(geom_brep::SharedRun::InBand(diag)) => {
+                Err(BooleanError::coincidence(Coincide::TangentSide, read, diag))
+            }
+            Some(geom_brep::SharedRun::Straddles | geom_brep::SharedRun::Unread(_)) | None => {
+                Err(BooleanError::TangencyUnsupported)
+            }
+        }
+    }
+
+    /// A run `arm` long at both ends, for rows that read sectors with no
+    /// glued record behind them.
+    #[cfg(test)]
+    pub(super) fn fixture(arm: f64) -> SecondArm<f64> {
+        let arm = geom_core::test_support::fixture_lever(arm);
+        SecondArm::Beside {
+            near: arm,
+            far: arm,
+        }
+    }
+
+    /// This arm on the value channel
+    /// ([`geom_core::Real::without_tangent`]).
+    pub(super) fn without_tangent(self) -> SecondArm<T::Value> {
+        match self {
+            Self::Beside { near, far } => SecondArm::Beside {
+                near: near.without_tangent(),
+                far: far.without_tangent(),
+            },
+            Self::LocusOnly => SecondArm::LocusOnly,
+        }
     }
 }
 
@@ -3215,9 +3302,10 @@ pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     which: Which,
     other: &BoolSector<T>,
+    touch: Option<TangentTouch<T>>,
     band: Band,
 ) -> Result<SideCode, BooleanError> {
-    side_read(s, which, other, band).map(|read| read.code)
+    side_read(s, which, other, touch, band).map(|read| read.code)
 }
 
 /// **A bound's side of another sector's face, the one reading every
@@ -3228,18 +3316,30 @@ pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
 /// leaves along the carrier, and a bound with no departure, by the
 /// bound's direction against the face's tangent plane, charged for the
 /// face's curvature ([`charged_read`]). A face at a cone's apex reads
-/// its fan ([`super::fan::face_side_code`]).
+/// its fan ([`super::fan::face_side_code`]). Against a face the bound's
+/// own face is glued `Tangent` to (`touch`), a bound tied at first order
+/// reads the touch's second order ([`touch_side`]), not its curve's
+/// departure.
 pub(super) fn side_read<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     which: Which,
     other: &BoolSector<T>,
+    touch: Option<TangentTouch<T>>,
     band: Band,
 ) -> Result<BoundRead, BooleanError> {
     let (dir, reach) = match which {
         Which::Start => (s.start, s.start_reach),
         Which::End => (s.end, s.end_reach),
     };
-    match departure_side(s, which, other, band)? {
+    let departure = match touch {
+        Some(touch) => match touch_side(s, which, other, touch, band)? {
+            TouchSide::Second(read) => return Ok(read),
+            TouchSide::FirstOrder => None,
+            TouchSide::Untied => departure_side(s, which, other, band)?,
+        },
+        None => departure_side(s, which, other, band)?,
+    };
+    match departure {
         // Where the bound goes is the departure's; whether its direction
         // lies in the face's tangent plane is the first order's, which a
         // reader keying on the tangency reads.
@@ -3354,6 +3454,96 @@ pub(super) fn charge_clears<T: Decide>(
     }
 }
 
+/// **A glued tangency between a bound's face and the face it is read
+/// against**, as [`super::GluedPairs::touch`] hands it: how far the two
+/// faces both run off the locus, and what the caller holds of the pair.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct TangentTouch<T: geom_core::Real> {
+    /// The faces' shared run off the locus ([`SecondArm::of`]).
+    pub run: Option<geom_brep::SharedRun<T>>,
+    /// What the caller holds of the pair.
+    pub read: DeclarationRead,
+}
+
+/// **What a glued touch reads of a bound** ([`touch_side`]).
+pub(super) enum TouchSide {
+    /// The bound tied with the face at first order, and the touch's
+    /// second order, levered at the faces' shared run, read it off.
+    Second(BoundRead),
+    /// The bound tied at first order, and holds its first-order reading:
+    /// the faces meet only on the locus, so no second order is read, or
+    /// the second order reads the bound on the locus. No departure of the
+    /// bound's own curve stands in for it.
+    FirstOrder,
+    /// The bound is decided off the face at first order, or the pair has
+    /// no carriers to read the touch on: its own reading stands.
+    Untied,
+}
+
+/// **A bound against a face its own face is glued `Tangent` to**: where
+/// the bound lies in the face's tangent plane at first order, which side
+/// the touch's second order sets it to ([`tangent_relative_side`],
+/// levered at the faces' shared run, [`SecondArm`]), not where its own
+/// curve goes over its own reach.
+///
+/// # Errors
+///
+/// The touch's arm's refusal ([`SecondArm::of`]) and its reading's.
+pub(super) fn touch_side<T: Decide>(
+    s: &BoolSector<T>,
+    which: Which,
+    other: &BoolSector<T>,
+    touch: TangentTouch<T>,
+    band: Band,
+) -> Result<TouchSide, BooleanError> {
+    let (dir, reach) = match which {
+        Which::Start => (s.start, s.start_reach),
+        Which::End => (s.end, s.end_reach),
+    };
+    let (StarFace::Tangent(normal), Some(own), Some(theirs)) = (
+        other.at_vertex,
+        s.carried.as_deref(),
+        other.carried.as_deref(),
+    ) else {
+        return Ok(TouchSide::Untied);
+    };
+    let (Some(own_face), Some(their_face)) = (own.face.as_ref(), theirs.face.as_ref()) else {
+        return Ok(TouchSide::Untied);
+    };
+    let Ok(FirstOrder::Tied(tie)) =
+        crate::bound_side::read(dir, reach, other.datum(), Reading::plain(band))
+    else {
+        return Ok(TouchSide::Untied);
+    };
+    if !tie.by.at_first_order() {
+        return Ok(TouchSide::Untied);
+    }
+    let code = tangent_relative_side(
+        own_face,
+        their_face,
+        normal,
+        own.at,
+        dir,
+        SecondArm::of(touch.run, touch.read)?,
+        touch.read,
+        band,
+    )?;
+    Ok(if code == SideCode::On {
+        TouchSide::FirstOrder
+    } else {
+        TouchSide::Second(BoundRead {
+            code,
+            tie: Some(BoundTie {
+                on: OnReading {
+                    predicate: tie.predicate,
+                    decided: tie.decided,
+                    by: tie.by,
+                },
+            }),
+        })
+    })
+}
+
 /// **A bound's departure against another sector's face**
 /// ([`departure_code`]): `None` where the bound is no edge, the face is
 /// at a cone's apex or has no carrier the departure reads.
@@ -3438,9 +3628,10 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
 pub(super) fn pair_codes<T: geom_brep::ScalarLanes>(
     sa: &BoolSector<T>,
     sb: &BoolSector<T>,
+    touch: Option<TangentTouch<T>>,
     band: Band,
 ) -> Result<(SidePair, SidePair), BooleanError> {
-    let code = |s, which, other| bound_code(s, which, other, band);
+    let code = |s, which, other| bound_code(s, which, other, touch, band);
     Ok((
         (code(sa, Which::Start, sb)?, code(sa, Which::End, sb)?),
         (code(sb, Which::Start, sa)?, code(sb, Which::End, sa)?),
@@ -3467,11 +3658,14 @@ pub(super) type PairSites<'a, T> = ([&'a Body<T>; 2], [VertexKey; 2]);
 /// planes' line ([`cut_ray`]); a fan's sector crosses where a meeting ray
 /// lies within both sectors ([`rays_within`]); a coincident pair overlaps
 /// or only touches ([`sector_overlap`], [`super::fan::fans_overlap`]).
+/// A pair's codes read each bound across `touch(a face, b face)`, the
+/// glued tangency between them where there is one ([`side_read`]).
 pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
     contacts: &super::ReductionContacts,
     glued: impl Fn(FaceKey, FaceKey) -> Option<super::CarrierUse>,
+    touch: impl Fn(FaceKey, FaceKey) -> Option<TangentTouch<T>>,
     band: Band,
 ) -> Result<Vec<PairRecord>, BooleanError> {
     let mut records = Vec::new();
@@ -3534,7 +3728,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     continue;
                 }
             }
-            let (sa_codes, sb_codes) = pair_codes(sa, sb, band)?;
+            let (sa_codes, sb_codes) = pair_codes(sa, sb, touch(sa.face, sb.face), band)?;
             // A curved bound's code reads the edge, which can lie
             // wholly off the plane where its tangent holds the line.
             if one_side(sa_codes) || one_side(sb_codes) {
@@ -3949,6 +4143,7 @@ mod tests {
                     [fa, fb],
                 ))
             },
+            |_, _| None,
             band,
         )
     }
@@ -3984,6 +4179,7 @@ mod tests {
                 ([&body, &body], [vertex, vertex]),
                 [&a, b],
                 &contacts,
+                |_, _| None,
                 |_, _| None,
                 band(),
             )
@@ -4462,7 +4658,7 @@ mod tests {
             Sign::Zero,
             "at the arm"
         );
-        let (codes, _) = pair_codes(&floor, &wall, b).unwrap();
+        let (codes, _) = pair_codes(&floor, &wall, None, b).unwrap();
         assert_eq!(codes, (SideCode::Out, SideCode::Out), "the floor's codes");
         let found = search(&[floor], &[wall], b).unwrap();
         assert!(found.is_empty(), "records: {found:?}");
@@ -5517,7 +5713,7 @@ mod tests {
             n,
             p,
             d,
-            geom_core::test_support::fixture_lever(arm),
+            SecondArm::<f64>::fixture(arm),
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
@@ -5809,17 +6005,11 @@ mod tests {
 
     /// A sector's two bounds at the fixtures' touch, both reaching
     /// `reach`: one along the shared ruling (y), one across it (x).
-    fn fixture_bounds(reach: f64) -> [(Vec3<f64>, geom_core::Lever<f64>); 2] {
-        [
-            (
-                Vec3::new(0.0, 1.0, 0.0),
-                geom_core::test_support::fixture_lever(reach),
-            ),
-            (
-                Vec3::new(1.0, 0.0, 0.0),
-                geom_core::test_support::fixture_lever(reach),
-            ),
-        ]
+    fn fixture_bounds(reach: f64) -> ([Vec3<f64>; 2], Result<SecondArm<f64>, BooleanError>) {
+        (
+            [Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0)],
+            Ok(SecondArm::<f64>::fixture(reach)),
+        )
     }
 
     /// A y-axis cylinder at height `zc`, radius `r`.
@@ -5969,7 +6159,7 @@ mod tests {
         let p = geom_core::Point3::new(2.0, 0.5, 1.0);
         let plate_out =
             OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
-        let lump = |bounds: [(Vec3<f64>, geom_core::Lever<f64>); 2], arm: f64| {
+        let lump = |second: Result<SecondArm<f64>, BooleanError>, arm: f64| {
             tangent_lump(
                 &y_cyl(1.5, 0.5),
                 &plate_top(),
@@ -5980,14 +6170,14 @@ mod tests {
                 super::super::BooleanOp::Union,
                 Operand::A,
                 FaceKey::default(),
-                bounds,
+                ([Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0)], second),
                 geom_core::test_support::fixture_lever(arm),
                 None,
                 DeclarationRead::Spent(GlueClass::Tangent),
                 b,
             )
         };
-        let run = |arm: f64| lump(fixture_bounds(arm), arm);
+        let run = |arm: f64| lump(Ok(SecondArm::<f64>::fixture(arm)), arm);
         // sagitta = kappa_rel * arm^2 / 2 = arm^2 (kappa_rel = 2
         // here), so the arms are derived from the run's band and the
         // three rows hold at every sampled ε.
@@ -6001,34 +6191,29 @@ mod tests {
         }
         let zero_arm = (b.zero() * 0.5).sqrt();
         assert_eq!(run(zero_arm).unwrap(), SideCode::In);
-        // A sector whose ruling bound is too short for any departure to
-        // show still reads the side its long cross bound shows, not the
-        // senses' lump: each bound is read over its own reach.
-        let short_ruling = [
-            (
-                Vec3::new(0.0, 1.0, 0.0),
-                geom_core::test_support::fixture_lever(zero_arm),
-            ),
-            (
-                Vec3::new(1.0, 0.0, 0.0),
-                geom_core::test_support::fixture_lever(0.5),
-            ),
-        ];
-        assert_eq!(lump(short_ruling, zero_arm).unwrap(), SideCode::Out);
-        // A short cross bound in band beside a ruling escalates.
-        let short_cross = [
-            (
-                Vec3::new(0.0, 1.0, 0.0),
-                geom_core::test_support::fixture_lever(0.5),
-            ),
-            (
-                Vec3::new(1.0, 0.0, 0.0),
-                geom_core::test_support::fixture_lever(inband_arm),
-            ),
-        ];
+        // Faces that meet only on the locus read no second order, however
+        // far a bound reaches: the senses' lump, as at the exact zero.
+        assert_eq!(lump(Ok(SecondArm::LocusOnly), 0.5).unwrap(), SideCode::In);
+        // A run whose two ends read apart is no arm: the run near the locus
+        // is in band while the far end shows a side.
+        let apart = SecondArm::Beside {
+            near: geom_core::test_support::fixture_lever(inband_arm),
+            far: geom_core::test_support::fixture_lever(0.5),
+        };
         assert!(
-            matches!(lump(short_cross, 0.5), Err(BooleanError::Escalated { .. })),
-            "an in-band cross bound beside a ruling escalates"
+            matches!(lump(Ok(apart), 0.5), Err(BooleanError::Escalated { .. })),
+            "a run whose near end is in band escalates however long its far end"
+        );
+        // No run to read: refused typed, no bound's reach standing in.
+        assert!(
+            matches!(
+                lump(
+                    SecondArm::of(None, DeclarationRead::Spent(GlueClass::Tangent)),
+                    0.5
+                ),
+                Err(BooleanError::TangencyUnsupported)
+            ),
+            "a pair with no run read off its locus refuses typed"
         );
     }
 
@@ -6735,7 +6920,7 @@ mod spline_charge_rows {
     #[test]
     fn a_bound_charged_against_a_spline_face_reads_its_side_at_the_charts_arm() {
         let face = on_the_bump(lever());
-        let got = bound_code(&rising(), Which::Start, &face, band());
+        let got = bound_code(&rising(), Which::Start, &face, None, band());
         assert_eq!(got.unwrap(), SideCode::Out);
     }
 
@@ -6750,7 +6935,7 @@ mod spline_charge_rows {
         let theta = (b.zero() / 0.025).sqrt() / 3.0;
         assert!(theta * 0.1 > 10.0 * b.escalate());
         let face = on_the_bump(lever());
-        let got = bound_code(&rising_at(theta), Which::Start, &face, b);
+        let got = bound_code(&rising_at(theta), Which::Start, &face, None, b);
         assert!(
             matches!(got, Err(BooleanError::CurvedSectorSideUnsupported { .. })),
             "{got:?}"
@@ -6855,7 +7040,7 @@ mod spline_charge_dual_rows {
             2,
             FaceBend::Plane,
         );
-        bound_code(&rising, Which::Start, &face, band())
+        bound_code(&rising, Which::Start, &face, None, band())
     }
 
     /// **A bound charged against a spline face answers at a dual as its

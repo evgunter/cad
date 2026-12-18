@@ -160,11 +160,15 @@ pub(crate) fn face_witnesses<T: Decide>(body: &Body<T>, face: FaceKey) -> Option
 /// **A face pair's consumed extent** ([`geom_brep::ConsumedExtent`]), as
 /// the carrier doors read it: one ball enclosing both faces
 /// ([`pair_extent`]) for a verdict consumed on each, or, for a touch, the
-/// ball about the two faces' meet ([`super::common_reach`]).
+/// ball about the two faces' meet ([`super::tangent_extent`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PairExtent<T: geom_core::Real> {
     /// The ball the verdict is read over.
     pub(crate) reach: ExtentBall<T>,
+    /// A glued tangency's shared run off its kept locus, the arm its
+    /// second order is levered at ([`geom_brep::shared_run()`]); `None`
+    /// for every other pair.
+    pub(crate) across: Option<geom_brep::SharedRun<T>>,
 }
 
 impl<T: geom_core::Real> PairExtent<T> {
@@ -206,7 +210,10 @@ fn seated_extent<T: geom_brep::ScalarLanes>(
     let reach = ExtentBall::enclosing(&[ball_a, ball_b])
         .and_then(ExtentBall::readable)
         .ok_or(PairSide::Second)?;
-    Ok(PairExtent { reach })
+    Ok(PairExtent {
+        reach,
+        across: None,
+    })
 }
 
 /// **The one carrier-pair door**: [`flush_pair_relation`] for every
@@ -323,7 +330,7 @@ pub(super) fn glue_extent<T: geom_brep::ScalarLanes>(
     (side, moved): (super::Operand, &std::collections::BTreeSet<FaceKey>),
     band: Band,
 ) -> Result<PairExtent<T>, PairSide> {
-    let PairExtent { reach } = pair_extent(a, fa, b, fb, band)?;
+    let PairExtent { reach, .. } = pair_extent(a, fa, b, fb, band)?;
     let (body, blame) = match side {
         super::Operand::A => (a, PairSide::First),
         super::Operand::B => (b, PairSide::Second),
@@ -335,7 +342,10 @@ pub(super) fn glue_extent<T: geom_brep::ScalarLanes>(
     let reach = ExtentBall::enclosing(&parts)
         .and_then(ExtentBall::readable)
         .ok_or(blame)?;
-    Ok(PairExtent { reach })
+    Ok(PairExtent {
+        reach,
+        across: None,
+    })
 }
 
 /// The two faces' carrier descriptions, each read from its seat

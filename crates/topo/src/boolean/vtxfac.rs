@@ -1133,6 +1133,10 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 &[],
             );
             let reach = declared.reach_of(piercing, s.face, pierced_op, contact.face)?;
+            let second = super::sectors::SecondArm::of(
+                declared.shared_run(piercing, s.face, pierced_op, contact.face),
+                read,
+            );
             // Read on the value channel, where the pierced face's normal
             // is: the lump is a side code.
             let v = geom_core::Real::without_tangent;
@@ -1146,8 +1150,10 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 op,
                 piercing,
                 s.face,
-                s.reached_bounds()
-                    .map(|(dir, l)| (dir.map(v), l.without_tangent())),
+                (
+                    [s.start, s.end].map(|dir| dir.map(v)),
+                    second.map(super::sectors::SecondArm::without_tangent),
+                ),
                 s.arm.without_tangent(),
                 declared
                     .tangent_locus(piercing, s.face, pierced_op, contact.face)
