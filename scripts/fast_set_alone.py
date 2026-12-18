@@ -200,8 +200,9 @@ def retime(
     """(each pair's readings alone, in pass order, `None` for a pass that
     failed it; the runner's factor). One pass over every pair, then passes
     2..`runs` over the pairs whose cost so far (`scaled` by the factor so
-    far) is still at or over `bar(pair)` and under CLEAR times it. Every pass also runs REFERENCE, in
-    its first chunk, and the factor is `factor_of` its readings. Raises
+    far) is still at or over `bar(pair)` and under CLEAR times it. Every
+    pass also runs REFERENCE, in its first chunk, and the factor is
+    `factor_of` its readings. Raises
     RetimeError when a pass's report lacks a pair it was asked for (a test
     the re-run did not time is never read as cheap), and as `factor_of`
     does."""
@@ -270,7 +271,8 @@ def selftest() -> int:
             ("geom::all", "a::x"): [0.30, 0.28, 0.31],  # over on every pass: three passes
             ("geom::all", "a::dips"): [0.40, 0.20, 0.50],  # under on its second: two
             ("geom::all", "a::cheap"): [0.10, 0.50, 0.50],  # under on its first: one
-            ("geom::all", "a::far"): [0.60, 0.10, 0.10],  # at CLEAR x BAR on its first: one
+            # at CLEAR x BAR on its first (0.51 s over the pass-1 factor 1.02): one
+            ("geom::all", "a::far"): [0.51, 0.10, 0.10],
             ("topo", "b::y"): [None, 0.10, 0.10],  # fails alone: one, and no cost
         }
         tests = [p for p in table if p != REFERENCE]
@@ -298,7 +300,7 @@ def selftest() -> int:
             ("geom::all", "a::x"): [0.30, 0.28, 0.31],
             ("geom::all", "a::dips"): [0.40, 0.20],
             ("geom::all", "a::cheap"): [0.10],
-            ("geom::all", "a::far"): [0.60],
+            ("geom::all", "a::far"): [0.51],
             ("topo", "b::y"): [None],
         }, got
         assert REFERENCE not in got, "the reference is the runner's reading, not a test's"
@@ -306,7 +308,7 @@ def selftest() -> int:
         assert "runner factor 1.000 on " in log, f"the factor is logged with the CPU model: {log}"
         assert cost(got[("geom::all", "a::x")]) == 0.28, "the fastest of the runs"
         assert cost(got[("geom::all", "a::dips")]) == 0.20
-        assert cost(got[("geom::all", "a::far")]) == 0.60, "over its bar on one pass"
+        assert cost(got[("geom::all", "a::far")]) == 0.51, "over its bar on one pass"
         assert cost(got[("topo", "b::y")]) is None, "a pass that failed it gives no cost"
         assert cost([0.30, None]) is None, "a failed pass is never outweighed by a passing one"
 

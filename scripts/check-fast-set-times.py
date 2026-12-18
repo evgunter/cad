@@ -25,8 +25,7 @@ one (fast_set_alone.py fails a pass that does), so only a test the pass reads
 at or over its bar times FASTEST is re-run alone, in the same step and on the same binaries, under `<cargo
 scope>` (the step's own): one pass, then up to RUNS in all for a test still
 at or over its bar on every pass so far and under CLEAR times it
-(`fast_set_alone.retime`). The
-fastest re-run, scaled, is its cost. A test
+(`fast_set_alone.retime`). The fastest re-run, scaled, is its cost. A test
 whose cost is under its bar is printed in the log and fails nothing; a test
 that drifts past BAR on main without reaching CEILING is the drift check's
 (`fast-set-drift.py`), not this PR's.
