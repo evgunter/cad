@@ -43,3 +43,44 @@ lies within the band of a shared meridian in space but is apart from it
 in the chart. It rests on premise P (the face is the image of the chart
 region its rows bound; `sphere_pole_slivers`' docs), as the rest of the
 reading does.
+
+## 2026-12-16 (`embedwalk/lune-column`): the chart places a column; the witnesses never reach it
+
+**The chart places the column.** `injective::SphereChain`
+(`sphere_chain`, `places_off`) lifts each face's rows as a chain of
+chart boxes. A station is placed off the face only where four things
+hold:
+
+- the station is in the band;
+- the westmost crossing on its latitude certifies that the loop runs
+  with the face's sense;
+- on every whole-turn copy of the chain, the signed crossings of the
+  ray east from the station sum to zero;
+- every box that holds both the station's latitude and its longitude is
+  halved off the ray, or the reading declines.
+
+`clearance::one_sphere` composes this placement with the point door:
+
+- door `Out`: the station is off;
+- door `In`: the station is on, and the chart is not consulted;
+- door on an edge, on a vertex, or undecided: the chart decides.
+
+The chart therefore accepts nothing the door refuses, and decides no new
+verdict kind. A column whose middle rounds onto its open end is read at
+its closed end. One of the witnesses' columns, at `u = −5e−324`, is such
+a column.
+
+**The witnesses never reach the reading.** Their sphere's lifted axis
+is no point enclosure, so `one_sphere_value` reads it as two spheres. On
+main, at 9355's merge, and on the gate, `1v3`/`2v1` refuse
+`Budget(Pairs)` as before PR 9355.
+
+Filed as
+`the-one-chart-reading-is-never-asked-of-the-lune-witnesses-whose-sphere-axis-is-no-point`:
+a design fork, open. With the carriers read as one sphere (a
+MEASUREMENT-ONLY relaxation), `union` and `unit − off` embed at the
+gate's budgets at all four ε, with 2,124 and 482 splits (runs 49918944042,
+49921150322, 49921167302, 49921192977). Main alone, relaxed the same
+way, refuses `Uncertified{Departure}` (run 49912727311).
+
+Open until that row settles and the witnesses embed unrelaxed.
