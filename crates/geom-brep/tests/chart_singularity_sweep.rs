@@ -933,6 +933,10 @@ mod sampled_and_fuzzed {
     /// **C1/C2 fuzz: convex spherical polygons, against the exact
     /// inside-every-edge-plane test**, both traversals and both senses, at
     /// two bands; polygons of every size, placed anywhere, many near a pole.
+    /// A polygon with an edge shorter than the band's escalation holds an
+    /// arc whose span is in band (`props_sphere_arc_span_forward`), a
+    /// premise of the closed form the band holds: its poles' side is read
+    /// or refused on that premise, never walked past it.
     #[test]
     fn convex_spherical_polygons_against_the_edge_planes() {
         let mut rng = Lcg(0x6054);
@@ -1032,9 +1036,17 @@ mod sampled_and_fuzzed {
                         if !clear {
                             continue;
                         }
+                        let short_edge =
+                            (0..k).any(|i| (verts[i] - verts[(i + 1) % k]).norm() < esc);
                         let ok = match &l.lies {
                             Ok(Lies::Interior) => want_in,
                             Ok(Lies::Outside) => !want_in,
+                            Err(Unread::Side {
+                                why: SideUnread::Banded(cause),
+                                ..
+                            }) if short_edge => {
+                                cause.predicate == Some("props_sphere_arc_span_forward")
+                            }
                             _ => false,
                         };
                         if !ok {

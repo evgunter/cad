@@ -95,8 +95,11 @@ this row then deletes it.
 
 An in-band or Zero cusp, or a pole in band of an arc, returns
 `SideUnread::Banded` or the new `SideUnread::Cusp`. It is never handed to
-the walk. Only a loop that is not one of circle arcs on the sphere
-(`PoleLeft::NoClosedForm`) still reaches `Sides::left_holds`'s walk.
+the walk. Since PR 9032's review (its m1), a premise of the loop itself
+in band (an arc's span, closure) returns `SideUnread::Banded` too; only a
+loop that is not one of circle arcs on the sphere, or one refused past
+the band (`PoleLeft::NoClosedForm`), still reaches `Sides::left_holds`'s
+walk.
 
 **Measured: a lens of two section circles through one chord.** Spheres of
 0.25 mm, 1 cm, 1 m and 100 m, at the origin and 1 m from it; ε = 1e-6,
