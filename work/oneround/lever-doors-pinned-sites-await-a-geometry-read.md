@@ -132,3 +132,7 @@ Left as they were:
 
 - `pair_section::CylinderSpherePose::sweep_ball` (`of_cover_within`): the widening is the ruling sweep's clearance, the sphere's own scale floored at 64 escalation widths, and no extent of anything consumed. A door that takes no number would own the sweep's constant or take the band and hide the multiple. Whether that ball is an extent at all is the question to settle first.
 - `sweep::blend::battery::extent_of` (`points_diameter`): its honest door, `edge_extent_inf`, reads a circular arc past a half turn shorter than the site's own nine samples do, and a sweep row pins the difference (`edge-extent-inf-reads-a-circular-arc-past-a-half-turn-short-of-its-diameter`).
+
+- 2026-12-18 (`sectcone/plane-cone-on-the-value`): `boolean::join::frame_reading`
+  and `boolean::join::surface_pair_reach` are deleted with the plane × cone
+  frame lane; the Boolean reads that pair over the operation's region ball.

@@ -43,3 +43,9 @@ coincidence (`Coincidence(Section, Moot)`, the `MEET` lever), type it
 as the plane read square, either in `stood_in_circle_plane` once plane
 × cone rides the carried lane or at the plane × cone lane's own site
 reading, through the same test (`chord_join::input_miss`).
+
+- 2026-12-18 (`sectcone/plane-cone-on-the-value`): plane × cone now rides
+  the carried lane (`PairPose::PlaneCone`, `PlaneConePose::section()`), and
+  `pk_section` and `SectionTable::plane_cone` are gone. The arm this item
+  owes is `stood_in_circle_plane`'s, on `PlaneConeSection::AxisNormalCircle`,
+  still unwritten and still unmeasured; the row above is still owed first.
