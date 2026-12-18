@@ -2712,3 +2712,9 @@ Times in this entry are clock readings where given. The first three items happen
   - **m5:** class 2 is every exactly tangent junction at `locate` (644 of 1,740 pole readings), not "1 in 1,500". Tangent trims are drawn on purpose.
   - **Fix list sent at 20:05Z** to `session_01EdpJs8UW6zYKQfHzqoUGJB`, with item 0 first: measure which public operations newly refuse an exactly tangent junction on a sphere. If an operation that builds today refuses, the class goes to Ev on PR 9032 before it lands (PR 8299's condition).
   - The rest of the list: M1 (refuse in band), M2 (rows from the reviewer's pin bodies), m1, m3, m4, m6, the body, three green rows, and the `Interval` path. A delta read by the same reviewer follows.
+- **PR 9012 (spline-drift): the fix pass is in** (report 20:06:36Z; head `6c68f5e370`).
+  - M1–M3 are taken, each with a row that goes red on the frozen head or under its mutant (the lane's claims).
+  - m1 is re-stated to the review's figures: 396 of 6,324 at 1e-12; truly inside, 3 and 2.
+  - `gate ok` is red on one test, which the lane says is main's: `enclosure_mints::every_variant_of_held_is_a_named_mint`, held by SPLICE's P1 row.
+  - The lane reports no newly refusing natural class.
+  - **Delta read dispatched at 20:07Z** to `session_01EdpJs5YWd4BqChLnzqwPKy`, with the brief `briefs/spline-drift-delta-1.md` @ `9b31540b295`.
