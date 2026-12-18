@@ -2231,28 +2231,36 @@ impl Motion {
     }
 }
 
-/// **How a moved crossing pose ends**: carried to its crossings
-/// ([`crossings_carried`], every check of it held), or a count's witness
-/// settled in a node's guard, which the march refuses naming the node
-/// (`SsiError::SeedInNode`, a lever). Anything else, the carry's
-/// desync among it, is red.
-fn carried_or_seed_in_node(
-    what: &str,
-    pair: (&Surface<f64>, &Surface<f64>),
-    nodes: usize,
-) -> &'static str {
+/// **How a moved crossing pose ends**: `"carried"` to its crossings
+/// ([`crossings_carried`], every check of it held, each crossing four
+/// arcs' end), `"seed in node"` where a count's witness settled in a
+/// node's guard, which the march refuses naming the node
+/// (`SsiError::SeedInNode`, a lever), and otherwise the error read
+/// whole, which no pinned outcome is: the carry's desync among it.
+fn moved_outcome(what: &str, pair: (&Surface<f64>, &Surface<f64>), nodes: usize) -> String {
     match crossings_carried(what, pair, nodes) {
         Ok((_, ends)) => {
             assert!(ends >= 4 * nodes, "{what}: each crossing is four arcs' end");
-            "carried"
+            "carried".into()
         }
         Err(CarryError::Refused(CarryRefusal::March(SsiError::SeedInNode { node, .. })))
             if node < nodes =>
         {
-            "seed in node"
+            "seed in node".into()
         }
-        Err(e) => panic!("{what}: neither carried nor a seed in a node: {e:?}"),
+        Err(e) => format!("{what}: {e:?}"),
     }
+}
+
+/// The outcomes of `poses` against those `pinned` at the band in force,
+/// in order, asserted whole so that one run reads every pose.
+fn pin_moved(rows: &str, got: Vec<String>, pinned: &[&str]) {
+    assert_eq!(
+        got,
+        pinned,
+        "{rows} at ε {:e}: the outcomes read (left) against those pinned (right)",
+        band().zero()
+    );
 }
 
 /// The graze's rod: along `x` about `(0, 0, 1)`, radius `1/√2`.
@@ -2285,14 +2293,14 @@ fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
     for (i, m) in motions.iter().enumerate() {
         let [k, rod] = m.pose(graze_rod());
         for (order, pair) in [("", (&k, &rod)), (", the rod first", (&rod, &k))] {
-            got.push(carried_or_seed_in_node(
+            got.push(moved_outcome(
                 &format!("the graze under motion {i}{order}"),
                 pair,
                 2,
             ));
         }
     }
-    eprintln!("PROBE turned graze at {:e}: {got:?}", band().zero());
+    pin_moved("the turned graze", got, &["carried"; 4]);
 }
 
 /// **Generic motions of the graze and the lobes end carried or on a seed
@@ -2312,7 +2320,7 @@ fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
         for (what, rod, nodes) in [("graze", graze_rod(), 2), ("lobes", lobes_rod(), 1)] {
             let [k, rod] = m.pose(rod);
             for (order, pair) in [("", (&k, &rod)), (", the rod first", (&rod, &k))] {
-                got.push(carried_or_seed_in_node(
+                got.push(moved_outcome(
                     &format!("the {what} under motion {i}{order}"),
                     pair,
                     nodes,
@@ -2320,7 +2328,7 @@ fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
             }
         }
     }
-    eprintln!("PROBE moved poses at {:e}: {got:?}", band().zero());
+    pin_moved("the moved grazes and lobes", got, &["carried"; 16]);
 }
 
 // -------------------------------------------------------------------
