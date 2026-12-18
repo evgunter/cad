@@ -1021,7 +1021,12 @@ reparents only within one shell (`EulerOpError::CrossShell`).
      two faces whose run is Zero meet only on the locus, have no second
      order to read, and hold their tangency on the first-order readings
      alone; a run in the sliver band refuses; a definite run levers the
-     second order. A run that cannot be read across the locus is not
+     second order. A reading of one direction off the locus is levered at
+     how far both faces run that way; a face pair that does not both run
+     there does not decide it. Two faces that hold no length of the locus
+     in common do not touch along it; they touch at a point, and each
+     direction off it is levered at how far both faces run that way. A
+     run that cannot be read across the locus is not
      certifiable, and no wider extent stands in for it. A coincidence makes the two cells
      one over all of both, so it is read over their union.
    - Certification runs **both directions and never scans-to-bless in

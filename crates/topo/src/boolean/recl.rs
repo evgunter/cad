@@ -172,10 +172,12 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         // ([`super::sectors::tangent_relative_side`]): a bound along
         // the locus honestly stays `On` (the recl edge engine
         // adjudicates it, exactly as a first-order On), other bounds
-        // take the side their carrier curves to over the bound's own
-        // reach, the first-order code's lever. No Eq. 15.3 lump:
-        // nothing here is a coincident-sector identity. Neighbours
-        // take each shared bound's own code below.
+        // take the side their carrier curves to, levered by the pair's
+        // arm ([`super::sectors::SecondArm`]): how far both faces run off
+        // the locus where they run beside each other, each bound's own
+        // reach where they meet only on it or the door kept none. No
+        // Eq. 15.3 lump: nothing here is a coincident-sector identity.
+        // Neighbours take each shared bound's own code below.
         let read = declared.read(
             &[(super::Operand::A, sa.face, super::Operand::B, sb.face)],
             Coincide::TangentSide,
@@ -195,17 +197,36 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                         what: "v-v site lost its point",
                     },
                 )?;
-                let [a_start, a_end] = sa.reached_bounds();
-                let [b_start, b_end] = sb.reached_bounds();
                 if class == GlueClass::Tangent {
                     let s_a = a_body.proven_face(sa.face).expect_described().clone();
                     let s_b = b_body.proven_face(sb.face).expect_described().clone();
+                    let second = super::sectors::SecondArm::of(
+                        declared.shared_run(super::Operand::A, sa.face, super::Operand::B, sb.face),
+                        read,
+                    )?;
+                    // A bound the touch does not decide holds `On`: an
+                    // interim, as this descent cannot yet reach the other
+                    // body's cell beside it (row
+                    // `a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell`).
                     let side =
                         |own: &geom::Surface<T>, other: &geom::Surface<T>, n, (d, reached)| {
                             super::sectors::tangent_relative_side(
-                                own, other, n, p, d, reached, read, band,
+                                own,
+                                other,
+                                n,
+                                p,
+                                d,
+                                (second, reached),
+                                read,
+                                band,
                             )
+                            .map(|read| match read {
+                                super::sectors::SideRead::Side(code) => code,
+                                super::sectors::SideRead::Abstains => SideCode::On,
+                            })
                         };
+                    let [a_start, a_end] = sa.reached_bounds();
+                    let [b_start, b_end] = sb.reached_bounds();
                     Some((
                         (
                             side(&s_a, &s_b, sb.plane(super::Operand::B)?, a_start)?,
@@ -503,6 +524,7 @@ fn flank_read<T: geom_brep::ScalarLanes>(
     idx: usize,
     key_from_start: bool, // true: the noncoplanar bound is the START
     reference: &BoolSector<T>,
+    touch: Option<super::sectors::TangentTouch<T>>,
     band: Band,
 ) -> Result<super::sectors::BoundRead, BooleanError> {
     let which = if key_from_start {
@@ -510,7 +532,7 @@ fn flank_read<T: geom_brep::ScalarLanes>(
     } else {
         super::sectors::Which::End
     };
-    super::sectors::side_read(&own[idx], which, reference, band)
+    super::sectors::side_read(&own[idx], which, reference, touch, band)
 }
 
 /// **A representative's side of a sheet's face in a line cone**
@@ -577,16 +599,20 @@ impl FlankKey {
 /// reference, its second-order side would put the crossing on the tied
 /// flanker, which meets the reference only along its bound
 /// (`the_stadium_answers_every_op`). The rule reads geometry alone: a
-/// declared tangency does not enable it.
+/// declared tangency does not enable it. It only levers a tied bound's
+/// second order, where a flanker's face is glued `Tangent` to the
+/// reference's (`touch` of the flanker's face), at the faces' shared run
+/// ([`super::sectors::side_read`]).
 fn flank_keys<T: geom_brep::ScalarLanes>(
     own: &[BoolSector<T>],
     (f_s, f_e): (usize, usize),
     reference: &BoolSector<T>,
+    touch: impl Fn(crate::entity::FaceKey) -> Option<super::sectors::TangentTouch<T>>,
     band: Band,
 ) -> Result<[FlankKey; 2], BooleanError> {
     let reads = [
-        flank_read(own, f_s, false, reference, band)?,
-        flank_read(own, f_e, true, reference, band)?,
+        flank_read(own, f_s, false, reference, touch(own[f_s].face), band)?,
+        flank_read(own, f_e, true, reference, touch(own[f_e].face), band)?,
     ];
     let both = reads.iter().all(|r| r.tie.is_some());
     Ok(reads.map(|r| match r.tie {
@@ -1053,6 +1079,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                     records,
                     a_sectors,
                     b_sectors,
+                    |o1, f1, o2, f2| declared.touch(o1, f1, o2, f2),
                     band,
                     am.map(|m| m.start_holder),
                     bm.map(|m| m.start_holder),
@@ -1763,6 +1790,10 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 .clone();
             let p = site()?;
             let reach = declared.reach_of(own_op, own_sec.face, other_op, other_sec.face)?;
+            let second = super::sectors::SecondArm::of(
+                declared.shared_run(own_op, own_sec.face, other_op, other_sec.face),
+                read,
+            );
             super::sectors::tangent_lump(
                 &s_own,
                 &s_other,
@@ -1773,7 +1804,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 op,
                 own_op,
                 own_sec.face,
-                own_sec.reached_bounds(),
+                (own_sec.reached_bounds(), second),
                 arm,
                 declared.tangent_locus(own_op, own_sec.face, other_op, other_sec.face),
                 read,
@@ -1831,12 +1862,35 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         let mut given = Vec::with_capacity(from.len());
         let mut departed = Vec::new();
         let mut on = vec![None; from.len()];
+        let mut abstained = 0;
         for (k, sheet) in from.iter().enumerate() {
             let side = match sheet {
                 Sheet::Sector(oi) => {
                     let sheet = &secs_of(other)[*oi];
                     let own_sec = &secs_of(own)[own_idx];
-                    match super::sectors::departure_side(own_sec, which, sheet, band)? {
+                    // The one rule past first order, across a glued
+                    // touch where there is one
+                    // ([`super::sectors::touch_or_departure`]).
+                    let touch = declared.touch(
+                        operand_of(own),
+                        own_sec.face,
+                        operand_of(other),
+                        sheet.face,
+                    );
+                    let departure = match super::sectors::touch_or_departure(
+                        own_sec, which, sheet, touch, band,
+                    )? {
+                        super::sectors::Departed::Touch(read) => Some(read.code),
+                        super::sectors::Departed::Curve(departure) => departure,
+                        // The glued touch does not decide the bound: the
+                        // sheet is handed nothing, and the cells beside the
+                        // bound decide it.
+                        super::sectors::Departed::Abstains => {
+                            abstained += 1;
+                            continue;
+                        }
+                    };
+                    match departure {
                         Some(code) if code != SideCode::On => {
                             departed.push(k);
                             Some(code.plane_side())
@@ -1852,6 +1906,12 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 Sheet::Held(face) => face.datum.given(dir, reach, rd),
             };
             given.extend(side.map(|side| (k, side)));
+        }
+        if abstained == from.len() {
+            return Err(BooleanError::ClassificationInvariant {
+                what: "every sheet of a line cone abstains on a flanker's bound: no cell of the \
+                       other solid lies beside it",
+            });
         }
         // The refusal a cone's unread reading carries: the representative
         // on a flank's plane, where in it in band, the two flanks' sense;
@@ -2105,7 +2165,13 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
     // A fan of a cone's rulings has no plane to key the flankers by:
     // refused by name (`BoolSector::plane`).
     ref_sector.plane(ref_op)?;
-    let keys = flank_keys(own_secs, (f_s, f_e), ref_sector, band)?;
+    let keys = flank_keys(
+        own_secs,
+        (f_s, f_e),
+        ref_sector,
+        |face| declared.touch(own_op, face, ref_op, ref_sector.face),
+        band,
+    )?;
     let comparison = if a_side { Operand::A } else { Operand::B };
     // A flanker on the face lies in the reference's material as it lumps:
     // a glued tangency's by the side its carrier curves to
@@ -2135,6 +2201,10 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
         } else if class == Some(crate::contact::GlueClass::Tangent) {
             let read = tangent_read(own_sec.face);
             let p = site_point(own_sec)?;
+            let second = super::sectors::SecondArm::of(
+                declared.shared_run(own_op, own_sec.face, ref_op, ref_sector.face),
+                read,
+            );
             super::sectors::tangent_lump(
                 own_body.proven_face(own_sec.face).expect_described(),
                 ref_body.proven_face(ref_sector.face).expect_described(),
@@ -2145,7 +2215,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
                 op,
                 comparison,
                 own_sec.face,
-                own_sec.reached_bounds(),
+                (own_sec.reached_bounds(), second),
                 arm,
                 declared.tangent_locus(own_op, own_sec.face, ref_op, ref_sector.face),
                 read,
@@ -2200,7 +2270,17 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
         });
     }
     let (a, b) = pair(ref_idx);
-    let (sa, sb) = pair_codes(&a_sectors[a], &b_sectors[b], band)?;
+    let (sa, sb) = pair_codes(
+        &a_sectors[a],
+        &b_sectors[b],
+        declared.touch(
+            super::Operand::A,
+            a_sectors[a].face,
+            super::Operand::B,
+            b_sectors[b].face,
+        ),
+        band,
+    )?;
     Ok(Some(EdgeGerm::Folded(PairRecord {
         a,
         b,
@@ -2218,6 +2298,12 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
     records: &[PairRecord],
     a_sectors: &[BoolSector<T>],
     b_sectors: &[BoolSector<T>],
+    touch: impl Fn(
+        super::Operand,
+        crate::entity::FaceKey,
+        super::Operand,
+        crate::entity::FaceKey,
+    ) -> Option<super::sectors::TangentTouch<T>>,
     band: Band,
     a_holder: Option<usize>,
     b_holder: Option<usize>,
@@ -2247,13 +2333,19 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
     } else {
         &a_sectors[ref_idx]
     };
-    let ref_op = if a_side {
-        super::Operand::B
+    let (own_op, ref_op) = if a_side {
+        (super::Operand::A, super::Operand::B)
     } else {
-        super::Operand::A
+        (super::Operand::B, super::Operand::A)
     };
     ref_sector.plane(ref_op)?;
-    let [k1, k2] = flank_keys(own_secs, (f_s, f_e), ref_sector, band)?;
+    let [k1, k2] = flank_keys(
+        own_secs,
+        (f_s, f_e),
+        ref_sector,
+        |face| touch(own_op, face, ref_op, ref_sector.face),
+        band,
+    )?;
     // Both outer keys definitely on one side: the grazing bisector
     // cannot read Zero when K > 2 (the argument at `vtxfac`'s on-edge
     // resolution — the keys are the physical sector's own bounds, read
@@ -2772,7 +2864,15 @@ mod tests {
         }];
         let one_sided = twins([1.0, 0.0, 0.5], [-1.0, 0.0, 0.5]);
         let bracket = geom_core::k_stats::Bracket::open();
-        let got = resolve_bisector_graze(&[], &one_sided, &reference, band, Some(0), Some(0));
+        let got = resolve_bisector_graze(
+            &[],
+            &one_sided,
+            &reference,
+            |_, _, _, _| None,
+            band,
+            Some(0),
+            Some(0),
+        );
         let log = bracket.finish();
         let Err(BooleanError::Escalated {
             decision: crate::boolean::BooleanDecision::BisectorSide,
@@ -2806,8 +2906,16 @@ mod tests {
         let crossing = twins([1.0, 0.0, 0.5], [-1.0, 0.0, -0.5]);
         let records = [rec(0, 0, (On, Out), (Out, In))];
         assert_eq!(
-            resolve_bisector_graze(&records, &crossing, &reference, band, Some(0), Some(0))
-                .unwrap(),
+            resolve_bisector_graze(
+                &records,
+                &crossing,
+                &reference,
+                |_, _, _, _| None,
+                band,
+                Some(0),
+                Some(0),
+            )
+            .unwrap(),
             Some(0),
             "between keys Out and In the graze is a crossing"
         );
@@ -3350,8 +3458,8 @@ mod tests {
             sector(arc, chord(z), fb, bend_b),
         ];
         // The edge-sector site: each flank against the other's face.
-        let b_flank = flank_read(&sb, 1, true, &sa[0], band).expect("B's flank reads");
-        let a_flank = flank_read(&sa, 0, false, &sb[1], band).expect("A's flank reads");
+        let b_flank = flank_read(&sb, 1, true, &sa[0], None, band).expect("B's flank reads");
+        let a_flank = flank_read(&sa, 0, false, &sb[1], None, band).expect("A's flank reads");
         for (what, read) in [("B's bore flank", b_flank), ("A's flank along x", a_flank)] {
             assert!(read.tie.is_some(), "{what} ties at first order");
             assert_eq!(read.code, In, "{what} descends into the other's material");

@@ -52,3 +52,16 @@ of a strip that short should refuse in band where they are read, or the
 line touch's edges should be read off their own ends.
 
 The pin holds the head's reading at 1e-6, so this row's fix moves it.
+
+## 2026-12-18 — the pose builds at 1e-6 (`heldrecords/tangent-lump-shared-run`)
+
+With a glued tangency's sector readings levered at the faces' shared
+run (`the-tangent-lump-levers-its-second-order-at-a-bounds-own-reach`),
+the (0, 0) pose at ε 1e-6 builds: two solids, volume π/4·(1 + 3e-5),
+no face–face record, confirmed at `Bar::Tier3Prime`, like the other
+phases (the rods row's pin now asserts it at every ε row). The
+`ClassificationInvariant` at the line touch's ends does not fire. Why it
+no longer does was not traced: the vertex pairs at the strip's ends are
+read where they were, and what this row asks of a pose three bands long
+(a typed refusal, or the touch's edges read off their own ends) stands
+unanswered by this pose.
