@@ -1492,6 +1492,68 @@ pub fn decide_across_reported<T: Decide>(
     }
 }
 
+/// **What [`decide_across_ends`] decided**: the far row's sign and margin,
+/// and, where the floor then decided a definite sign, the floor's number
+/// (the bracket's point nearest zero, signed) and the margin it was
+/// decided at.
+#[derive(Debug, Clone, Copy)]
+pub struct AcrossDecided<T> {
+    /// The verdict: Zero at every point, or the floor's definite sign.
+    pub sign: Sign,
+    /// The far row's margin.
+    pub margin: MarginDiag,
+    /// The floor's number and its margin; none where the far row read
+    /// Zero.
+    pub floor: Option<(T, MarginDiag)>,
+}
+
+/// **[`decide_across`] read off the bracket's two ends** `[lo, hi]`
+/// (`lo ≤ hi`), for a reader that holds the ends themselves (a range over
+/// a region): the far row is the larger of `|lo|` and `|hi|`, the floor the
+/// bracket's point nearest zero, each read from the ends with no middle
+/// and half-width between, so the floor it returns is the end it read.
+/// The rows, the order they are decided in and the refusal's quote are
+/// [`decide_across_reported`]'s.
+///
+/// # Errors
+///
+/// As [`decide_across`].
+pub fn decide_across_ends<T: Decide>(
+    [far, floor]: [&'static str; 2],
+    (lo, hi): (T, T),
+    band: Band,
+) -> Result<AcrossDecided<T>, Indeterminate> {
+    let near = crate::nearest_to_zero(lo, hi);
+    let Decided { sign, margin } =
+        classify_quoting(far, Margin::of(lo.abs().max(hi.abs())), band, |source| {
+            quoting_floor(source, near.abs(), band)
+        })?;
+    match sign {
+        Sign::Zero => Ok(AcrossDecided {
+            sign: Sign::Zero,
+            margin,
+            floor: None,
+        }),
+        Sign::Positive => {
+            let (side, floor_margin) = decide_nonzero_reported(floor, Margin::of(near), band)?;
+            Ok(AcrossDecided {
+                sign: match side {
+                    NonzeroSign::Positive => Sign::Positive,
+                    NonzeroSign::Negative => Sign::Negative,
+                },
+                margin,
+                floor: Some((near, floor_margin)),
+            })
+        }
+        Sign::Negative => unreachable!(
+            "`{far}` decided a far row Negative (margin {margin:e}, band ({:e}, {:e})): the larger \
+             of two magnitudes is nonnegative by construction",
+            band.zero(),
+            band.escalate()
+        ),
+    }
+}
+
 /// The far row's escalation `source` as [`decide_across`] words it:
 /// quoting the bracket's `floor` (a magnitude, zero where the bracket
 /// holds zero) where the floor's reading has a size to offer a

@@ -308,8 +308,8 @@ const CARRIERS: &[NameCarrier] = &[
     // `dihedral_side.rs` hands its caller's name to a decide site.
     NameCarrier::Call("unread"),
     // The claims' doors (`claim.rs`) decide as the rows their callers name.
-    NameCarrier::Call("all_as"),
-    NameCarrier::Call("some_as"),
+    NameCarrier::Call("all_points_as"),
+    NameCarrier::Call("some_point_as"),
 ];
 
 /// **The census meets the harness every roster shares**: no spelling it

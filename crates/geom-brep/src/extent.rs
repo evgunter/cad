@@ -1815,14 +1815,19 @@ impl<T: SpanLocate> Reach<T> {
     ///
     /// # Errors
     ///
-    /// [`Uncovered`] where the carrier has no cover over the span.
+    /// [`Uncovered`] where the carrier has no cover over the span, and
+    /// [`Unknown::NonFinite`](geom::cover::Unknown::NonFinite) where a point
+    /// it would place is not a finite number.
     pub fn of_span(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Result<Self, Uncovered> {
-        carrier.cover_over(ParamWindow::new(t0, t1)).map(|cover| {
-            Self::Region(Region {
-                cover,
-                known: points_in_span(carrier, (t0, t1)).collect(),
-            })
-        })
+        let cover = carrier.cover_over(ParamWindow::new(t0, t1))?;
+        let known: Vec<_> = points_in_span(carrier, (t0, t1)).collect();
+        if !known.iter().all(|k| finite(k.0)) {
+            return Err(Uncovered::new(
+                geom::cover::Entity::Curve(carrier.kind()),
+                geom::cover::Unknown::NonFinite,
+            ));
+        }
+        Ok(Self::Region(Region { cover, known }))
     }
 
     /// **A face as its region**: `cover`, the face's cover as its reader
@@ -1832,18 +1837,22 @@ impl<T: SpanLocate> Reach<T> {
     /// (`edges`, each carrier with its span). The cover is hulled with
     /// those points, so it holds every point known on it whatever cover
     /// it is handed.
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// [`NotAPoint`], with the point, where a point it would place is not a
+    /// finite number: no such point is known.
     pub fn of_face_region(
         cover: Cover<T>,
         vertices: &[Point3<T>],
         edges: &[(&Curve3<T>, (T, T))],
-    ) -> Self {
+    ) -> Result<Self, NotAPoint<T>> {
         let known = vertices
             .iter()
             .map(|&p| KnownPoint(p))
             .chain(edges.iter().flat_map(|&(c, span)| points_in_span(c, span)))
             .collect();
-        Self::Region(Region::holding(cover, known))
+        Region::holding(cover, known).map(Self::Region)
     }
 }
 
@@ -1858,15 +1867,30 @@ fn points_in_span<T: SpanLocate>(
         .map(|t| KnownPoint(carrier.eval(t)))
 }
 
+/// **A point handed to a reach's constructor that is not a finite
+/// number** ([`Reach::of_face_region`]), refused where it would have been
+/// placed: no reach knows it.
+#[derive(Clone, Copy, Debug)]
+pub struct NotAPoint<T: Real>(pub Point3<T>);
+
+/// Every coordinate of `p` is a finite number.
+fn finite<T: Real>(p: Point3<T>) -> bool {
+    is_finite_length(p.x) && is_finite_length(p.y) && is_finite_length(p.z)
+}
+
 impl<T: Real> Region<T> {
-    /// `cover` hulled with the points `known` on it, so it holds them.
-    fn holding(cover: Cover<T>, known: Vec<KnownPoint<T>>) -> Self {
+    /// `cover` hulled with the points `known` on it, so it holds them;
+    /// refused at the first point that is not a finite number.
+    fn holding(cover: Cover<T>, known: Vec<KnownPoint<T>>) -> Result<Self, NotAPoint<T>> {
+        if let Some(bad) = known.iter().find(|k| !finite(k.0)) {
+            return Err(NotAPoint(bad.0));
+        }
         let points: Vec<_> = known.iter().map(|k| k.0).collect();
         let cover = match Cover::points(points) {
             Some(at) => cover.hull(at),
             None => cover,
         };
-        Self { cover, known }
+        Ok(Self { cover, known })
     }
 }
 

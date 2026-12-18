@@ -11,13 +11,13 @@
 //!
 //! What makes a claim, all of it:
 //!
-//! - **the All door** ([`all_as`]): the cover's own range of the
+//! - **the All door** ([`all_points_as`]): the cover's own range of the
 //!   stand-off, decided far row and floor together
-//!   ([`decide_across_reported`]): [`AllZero`] where the far row is Zero,
+//!   ([`decide_across_ends`]): [`AllZero`] where the far row is Zero,
 //!   [`AllNonzero`] where the floor stands past the band, the in-band
 //!   refusal otherwise. It is handed a reach, a carrier, its rows' names
 //!   and the band, and no length, lever, cover, tilt or margin;
-//! - **the Some door** ([`some_as`]): one point known on the reach
+//! - **the Some door** ([`some_point_as`]): one point known on the reach
 //!   ([`KnownPoint`]) read as its stand-off, a [`SomeNonzero`] where that
 //!   is past the band;
 //! - [`AllNonzero::at`]: a [`SomeNonzero`] at a point the claim's own
@@ -83,11 +83,8 @@ use std::sync::Arc;
 
 use geom::Surface;
 use geom::cover::Cover;
-use geom_core::k_stats::{decide_across_reported, decide_reported};
-use geom_core::{
-    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Real, Sign, mid_param,
-    nearest_to_zero,
-};
+use geom_core::k_stats::{decide_across_ends, decide_reported};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Real, Sign};
 
 use crate::extent::{KnownPoint, Reach, same_point};
 
@@ -96,7 +93,7 @@ use crate::extent::{KnownPoint, Reach, same_point};
 /// only where the enclosure is certain.
 fn at_least<T: Decide>(x: T, y: T) -> bool {
     let difference = x - y;
-    // NO-DECISION: two numbers a claim holds compared exactly, at no tolerance; no geometry is read here.
+    // NO-DECISION: an exact order of two numbers the claim holds, read at no tolerance; the gate keeps no marker of its own for an exact order.
     let read = difference.sign_within(Band::least());
     read.is_ok_and(|d| d.sign != Sign::Negative)
 }
@@ -190,49 +187,43 @@ pub enum SomeRefused {
 
 /// **The All door**: the range of every point's stand-off from `against`
 /// over `reach`'s cover ([`Cover::stand_off_range`]), its far row and its
-/// floor decided together under `[far, floor]`
-/// ([`decide_across_reported`]) at `band`.
+/// floor decided together off the range's two ends under `names`
+/// (`[far, floor]`, [`decide_across_ends`]) at `band`. The claim holds the
+/// range it decided, and an `AllNonzero` the floor and the floor's margin
+/// that door returned.
 ///
 /// # Errors
 ///
 /// [`AllRefused`]: a reach with no cover, a carrier with no range, or a
 /// range in the band.
-pub fn all_as<T: Decide>(
+pub fn all_points_as<T: Decide>(
     reach: &Arc<Reach<T>>,
     against: &Surface<T>,
-    [far, floor]: [&'static str; 2],
+    names: [&'static str; 2],
     band: Band,
 ) -> Result<All<T>, AllRefused> {
     let cover = reach.region().ok_or(AllRefused::NoRegion)?.held();
-    let (lo, hi) = cover.stand_off_range(against).ok_or(AllRefused::NoBound)?;
-    let (datum, swing) = (mid_param(lo, hi), mid_param(lo, hi) - lo);
-    let (sign, far_margin) =
-        decide_across_reported([far, floor], datum, swing, band).map_err(AllRefused::InBand)?;
+    let range = cover.stand_off_range(against).ok_or(AllRefused::NoBound)?;
+    let decided = decide_across_ends(names, range, band).map_err(AllRefused::InBand)?;
     let (reach, against) = (Arc::clone(reach), against.clone());
-    let side = match sign {
-        Sign::Zero => {
+    let (side, (near, margin)) = match (decided.sign, decided.floor) {
+        (Sign::Positive, Some(floor)) => (NonzeroSign::Positive, floor),
+        (Sign::Negative, Some(floor)) => (NonzeroSign::Negative, floor),
+        _ => {
             return Ok(All::Zero(AllZero {
                 reach,
                 against,
                 band,
-                range: (lo, hi),
-                margin: far_margin,
+                range,
+                margin: decided.margin,
             }));
         }
-        Sign::Positive => NonzeroSign::Positive,
-        Sign::Negative => NonzeroSign::Negative,
-    };
-    let near = nearest_to_zero(datum - swing, datum + swing);
-    // NO-DECISION: the floor's margin as `decide_across_reported` decided it, held by the claim; its sign is that door's.
-    let margin = match near.sign_within(band) {
-        Ok(decided) => decided.margin,
-        Err(in_band) => in_band.margin,
     };
     Ok(All::Nonzero(AllNonzero {
         reach,
         against,
         band,
-        range: (lo, hi),
+        range,
         side,
         floor: near.abs(),
         margin,
@@ -410,7 +401,7 @@ fn listed<T: Real>(reach: &Reach<T>, point: KnownPoint<T>) -> bool {
 ///
 /// [`SomeRefused`]: a point `reach` does not list, a carrier with no
 /// distance at the point, or a read decided Zero or in the band.
-pub fn some_as<T: Decide>(
+pub fn some_point_as<T: Decide>(
     reach: &Reach<T>,
     point: KnownPoint<T>,
     against: &Surface<T>,
