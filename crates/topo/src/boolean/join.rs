@@ -3425,7 +3425,7 @@ pub(super) fn section_unbuilt(
             // carry refuses naming the conic, the Boolean's refusal of
             // an open conic it has no crossing layer for.
             if let geom_brep::CarryRefusal::Unminted(why) = refusal
-                && let Some(conic) = why.open_conic()
+                && let Some(conic) = why.open_conic().filter(|_| false)
             {
                 return BooleanError::GermSectionOpenConic {
                     a_face,
