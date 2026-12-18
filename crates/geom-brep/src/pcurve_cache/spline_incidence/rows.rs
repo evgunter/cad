@@ -656,3 +656,50 @@ fn a_refined_row_is_the_scanned_rows_bit_for_bit() {
         refine_agrees_at_duals(&mut rng, &runs, p, rational, &label);
     }
 }
+
+/// **A cell with a weight not shown positive has no floor**
+/// ([`super::Net::floor`]): the hull holds the cell only where every
+/// weight is positive. A bilinear cell's floor against a sample 9 off it
+/// is a distance past the band; with one weight's bracket reaching zero,
+/// or at `f64` one weight below zero, it is the poison.
+#[test]
+fn a_cell_with_a_weight_not_shown_positive_has_no_floor() {
+    let chart = NurbsSurface::new(
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(0.0, 1.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(1.0, 1.0, 0.25),
+        ],
+        vec![1.0; 4],
+    )
+    .unwrap()
+    .map_scalar(lift);
+    let net = Net::of(&chart, run_band()).expect("the patch cuts");
+    let moved = Point3::new(0.5, 0.5, 9.0).map(lift) - net.centre;
+    let mut cell = net.cells[0].clone();
+    let floor = net.floor(&cell, moved);
+    assert!(
+        floor.lo() > run_band().escalate(),
+        "a cell of positive weights floors a sample 9 off it past the band: {floor:?}"
+    );
+    cell.net[1][3] = Interval::from_bounds(-1e-3, 1.0);
+    assert!(
+        <Interval as geom_core::Real>::is_poison(net.floor(&cell, moved)),
+        "a cell whose weight reaches zero has no floor"
+    );
+    // At `f64` a weight below zero divides cleanly, so only the check
+    // keeps its cell's floor the poison.
+    let plain =
+        chart.map_scalar(<geom_core::Interval as geom_core::spline::SpanLocate>::value_channel);
+    let net = Net::of(&plain, run_band()).expect("the patch cuts");
+    let mut cell = net.cells[0].clone();
+    cell.net[1][3] = -1.0;
+    let moved = Point3::new(0.5, 0.5, 9.0) - net.centre;
+    assert!(
+        net.floor(&cell, moved).is_nan(),
+        "an f64 cell whose weight is below zero has no floor"
+    );
+}

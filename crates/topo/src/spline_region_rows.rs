@@ -1253,12 +1253,10 @@ fn a_placeholder_at_each_joint_across_a_closed_charts_seam_reads_as_the_bare_fac
     }
 }
 
-// ---- the f64 cut's charge ----
+// ---- the cut, the trim and the band ----
 
-/// The band of the tightest ε the kernel runs at (the `1e-12` row), where
-/// an `f64` cut's rounding is a band's size: the charge's rows read here
-/// whatever the run's ε, each fixture sized so its rounding passes this
-/// band's escalation.
+/// The band of the `1e-12` row, which the trim's and the walk's rows read
+/// at whatever the run's ε.
 fn tight_band() -> Band {
     Band::new(1e-12, 1e-11).unwrap()
 }
@@ -1327,135 +1325,196 @@ fn at_a_dual_the_carrier_walk_is_the_f64_one_across_the_band() {
     );
 }
 
-/// **The far trim rows' sheet**: a flat chart `1e3` across whose knot
-/// domain is `[0, 1]` in one channel and `[c − 1, c + 1]` in the other
-/// (`far`, `0` for `u` and `1` for `v`), so a unit of the far channel is
-/// 500 m; the rational quadratic image lying along the far channel's
-/// value `c` exactly, weights three decades apart; the knot domain; and
-/// a chart point by its near and far coordinates.
-#[allow(clippy::type_complexity)] // the fixture's four parts, destructured by each row
-fn far_sheet(
-    c: f64,
+/// The far channel's rises of [`FarSheet::image`], on a `2⁻²⁰` grid so
+/// that the start plus each is exact at every start the rows place it at.
+const FAR_RISE: [f64; 4] = [
+    576_717.0 / 1_048_576.0,
+    1_017_119.0 / 1_048_576.0,
+    650_117.0 / 1_048_576.0,
+    1_047_527.0 / 1_048_576.0,
+];
+
+/// **The far rows' sheet**: a flat chart `1e3` m across on the knot
+/// domain `[0, 1]` in one channel and `[start, start + 2]` in the other
+/// (`far`: `0` for `u`, `1` for `v`), so a unit of the far channel is
+/// 500 m.
+struct FarSheet {
+    chart: NurbsSurface<f64>,
+    start: f64,
     far: usize,
-) -> (
-    NurbsSurface<f64>,
-    geom::NurbsCurve2<f64>,
-    super::Rect,
-    impl Fn(f64, f64) -> [f64; 2],
-) {
-    let at = move |near: f64, along: f64| {
-        if far == 1 {
+}
+
+impl FarSheet {
+    fn new(start: f64, far: usize) -> Self {
+        let unit = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let wide = KnotVector::clamped(vec![start, start, start + 2.0, start + 2.0], 1).unwrap();
+        let (ku, kv) = if far == 1 { (unit, wide) } else { (wide, unit) };
+        let a = 1e3;
+        let chart = NurbsSurface::new(
+            ku,
+            kv,
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(0.0, a, 0.0),
+                Point3::new(a, 0.0, 0.0),
+                Point3::new(a, a, 0.0),
+            ],
+            vec![1.0; 4],
+        )
+        .unwrap();
+        Self { chart, start, far }
+    }
+
+    /// `(near, along)` in the chart's `(u, v)` order.
+    fn rel(&self, near: f64, along: f64) -> [f64; 2] {
+        if self.far == 1 {
             [near, along]
         } else {
             [along, near]
         }
-    };
-    let (unit, wide) = (
-        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-        KnotVector::clamped(vec![c - 1.0, c - 1.0, c + 1.0, c + 1.0], 1).unwrap(),
-    );
-    let (ku, kv) = if far == 1 { (unit, wide) } else { (wide, unit) };
-    let a = 1e3;
-    let chart = NurbsSurface::new(
-        ku,
-        kv,
-        vec![
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(0.0, a, 0.0),
-            Point3::new(a, 0.0, 0.0),
-            Point3::new(a, a, 0.0),
-        ],
-        vec![1.0; 4],
-    )
-    .unwrap();
-    let image = geom::NurbsCurve2::new(
-        KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap(),
-        [0.2, 0.4, 0.6, 0.8]
-            .into_iter()
-            .map(|u| {
-                let [x, y] = at(u, c);
-                Point2::new(x, y)
-            })
-            .collect(),
-        vec![0.09375, 32.40625, 0.078125, 68.78125],
-    )
-    .unwrap();
-    let [u0, v0] = at(0.0, c - 1.0);
-    let [u1, v1] = at(1.0, c + 1.0);
-    let domain = super::Rect {
-        u: (u0, u1),
-        v: (v0, v1),
-    };
-    (chart, image, domain, at)
+    }
+
+    /// The chart point `along` past the start in the far channel.
+    fn at(&self, near: f64, along: f64) -> [f64; 2] {
+        self.rel(near, self.start + along)
+    }
+
+    fn domain(&self) -> super::Rect {
+        let ([u0, v0], [u1, v1]) = (self.at(0.0, 0.0), self.at(1.0, 2.0));
+        super::Rect {
+            u: (u0, u1),
+            v: (v0, v1),
+        }
+    }
+
+    /// **The image the rows trim by**: a rational quadratic across the far
+    /// channel, its near coordinates `0.2` to `0.8` and its far ones the
+    /// start plus `2·FAR_RISE`, its weights not dyadic and three decades
+    /// apart.
+    fn image(&self) -> geom::NurbsCurve2<f64> {
+        geom::NurbsCurve2::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap(),
+            (0..4)
+                .map(|i| {
+                    let [u, v] = self.at(0.2 + 0.2 * i as f64, 2.0 * FAR_RISE[i]);
+                    Point2::new(u, v)
+                })
+                .collect(),
+            vec![0.3, 31.7, 0.07, 68.9],
+        )
+        .unwrap()
+    }
+
+    /// The trim `image`'s pieces bound, cut about the domain's start and
+    /// closed through `(0.8, ¼)` and `(0.2, ¼)` past it.
+    fn trim<S: geom_core::Decide<Value = S>>(
+        &self,
+        image: &geom::NurbsCurve2<S>,
+        lift: impl Fn(f64) -> S,
+    ) -> Trim<S> {
+        use super::{Piece, bezier_pieces};
+        let origin = self.at(0.0, 0.0).map(&lift);
+        let mut run = bezier_pieces(image, 0.0, 1.0, origin).unwrap();
+        let v = |near: f64, along: f64| {
+            let [u, v] = self.rel(near, along);
+            [lift(u), lift(v), lift(1.0)]
+        };
+        run.push(Piece::segment(run.last().unwrap().last(), v(0.8, 0.25)));
+        run.push(Piece::segment(v(0.8, 0.25), v(0.2, 0.25)));
+        run.push(Piece::segment(v(0.2, 0.25), run[0].first()));
+        Trim::from_pieces(run, self.domain(), origin, [None, None], Caps::READ.pieces).unwrap()
+    }
 }
 
-/// The far trim rows' trim: `run` (the image's pieces, about `origin`)
-/// closed by segments through the chart points `(0.8, c + ½)` and
-/// `(0.2, c + ½)`, by near and far coordinate.
-fn far_trim(
-    mut run: Vec<super::Piece>,
-    domain: super::Rect,
-    origin: [f64; 2],
-    at: impl Fn(f64, f64) -> [f64; 2],
-    c: f64,
-) -> Trim {
-    use super::Piece;
-    let [ou, ov] = super::super::spline_trim::held_about(origin);
-    let v = |near: f64, along: f64| {
-        let [u, v] = at(near, along);
-        Piece::vertex([u - ou, v - ov])
-    };
-    run.push(Piece::segment(run.last().unwrap().last(), v(0.8, c + 0.5)));
-    run.push(Piece::segment(v(0.8, c + 0.5), v(0.2, c + 0.5)));
-    run.push(Piece::segment(v(0.2, c + 0.5), run[0].first()));
-    Trim::from_pieces(run, domain, origin, [None, None], Caps::READ.pieces).unwrap()
-}
-
-/// **A query on a far trim curve is given no side** ([`Trim::place`]):
-/// on [`far_sheet`] at `c = 1e3`, along `v` and along `u`, at `f64` and
-/// at `Interval`, at ε `1e-12` and `1e-9`, every one of sixteen queries
-/// on the image reads near. Cut in absolute chart coordinates, the
-/// pieces' points round by `u·1e3` of the far channel, `5.7e-11` m, and
-/// at ε `1e-12` the queries read a side
-/// (`SPLINE_TRIM_MUTANT=spline-trim-unmoved`); held about the domain's
-/// start, they are cut at the domain's own size, and nothing widens
-/// their boxes.
+/// **A far trim reads as the same trim wherever its domain lies**
+/// ([`Trim::place`]): [`FarSheet`]'s image, posed on knot domains that
+/// start at −1, 999 and 2²⁹ − 1, along `v` and along `u`, is the same
+/// curve about its start at each (its far coordinates sit exactly above
+/// every start, and its weights are not dyadic), and each query is the
+/// same point about its start (beside the curve, on a `2⁻²³` grid of the
+/// far channel). Every query reads the same side at every start. Cut in
+/// absolute chart coordinates, or weighted before it is moved, the
+/// image's far coordinates round at the start's own size, `u·5.4e8 ≈
+/// 6e-8` of a unit at 2²⁹ (30 µm on this sheet), and queries a grid step
+/// beside the curve change sides.
 #[test]
-fn a_query_on_a_far_trim_curve_is_given_no_side() {
-    use super::bezier_pieces;
-    let c = 1e3;
+fn a_far_trim_reads_as_the_same_trim_wherever_its_domain_lies() {
+    let grid = 2f64.powi(-23);
     for far in [1, 0] {
-        let (chart, image, domain, at) = far_sheet(c, far);
-        let origin = [domain.u.0, domain.v.0];
-        let pieces = [
-            ("f64", bezier_pieces(&image, 0.0, 1.0, origin).unwrap()),
-            (
-                "Interval",
-                bezier_pieces(&image.map_scalar(lift), 0.0, 1.0, origin.map(lift)).unwrap(),
-            ),
-        ];
+        let about = FarSheet::new(0.0, far).image();
+        let read = |start: f64| -> Vec<String> {
+            let sheet = FarSheet::new(start, far);
+            let trim = sheet.trim(&sheet.image(), |x| x);
+            let cells = bezier_cells(&sheet.chart).unwrap();
+            let mut out = Vec::new();
+            for i in 0..16 {
+                let p = about.eval((f64::from(i) + 0.5) / 16.0);
+                let [near, along] = sheet.rel(p.x, p.y);
+                let [near, along] = [near, along].map(|x| (x / grid).round() * grid);
+                for j in -2..=2 {
+                    let [u, v] = sheet.at(near, along + f64::from(j) * grid);
+                    let side = trim.place(&cells, super::Rect::point(u, v), tight_band());
+                    let side = format!("{side:?}");
+                    out.push(side.split('(').next().unwrap_or_default().to_owned());
+                }
+            }
+            out
+        };
+        let base = read(-1.0);
+        assert!(
+            base.iter().any(|s| s == "In") && base.iter().any(|s| s == "Out"),
+            "far channel {far}: the queries read both sides: {base:?}"
+        );
+        for start in [999.0, 536_870_911.0] {
+            assert_eq!(
+                read(start),
+                base,
+                "far channel {far}: the trim starting at {start} reads otherwise than at −1"
+            );
+        }
+    }
+}
+
+/// **A point on a rational sheet out in the box is not read off its
+/// carrier** ([`super::carrier_walk`], every cell and foot placed in): a
+/// knotted rational chart 1 to 2000 m across, placed up to 1000 m out,
+/// weights three decades apart, whose `v = 0` row is the straight line
+/// `y = o₁, z = o₂`. Points on that line, inside the row's span, are on
+/// the chart, and at ε `1e-12` and `1e-9` none reads `OffCarrier`.
+#[test]
+fn a_point_on_a_rational_sheet_out_in_the_box_is_not_read_off_its_carrier() {
+    for (s, o) in [
+        (1.0, [0.0, 0.0, 0.0]),
+        (100.0, [-900.0, 850.0, 900.0]),
+        (900.0, [-1000.0, 100.0, 950.0]),
+        (2000.0, [-1000.0, -1000.0, 500.0]),
+    ] {
+        let zs = [0.125, -0.25, -0.125, -0.25];
+        let mut control = Vec::new();
+        for (i, z) in zs.into_iter().enumerate() {
+            let x = i as f64 / 3.0 * s + o[0];
+            control.push(Point3::new(x, o[1], o[2]));
+            control.push(Point3::new(x, o[1] + s, o[2] + z * s));
+        }
+        let chart = NurbsSurface::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            control,
+            vec![
+                12.625, 0.0625, 0.140625, 0.03125, 2.265625, 0.015625, 0.328125, 0.625,
+            ],
+        )
+        .unwrap();
         let cells = bezier_cells(&chart).unwrap();
-        let wide_cells = bezier_cells(&chart.map_scalar(lift)).unwrap();
-        for (scalar, run) in pieces {
-            let trim = far_trim(run, domain, origin, &at, c);
-            for band in [tight_band(), Band::new(1e-9, 1e-8).unwrap()] {
-                let sided = (0..16)
-                    .filter(|k| {
-                        let [u, v] = at(0.25 + 0.5 * (f64::from(*k) + 0.5) / 16.0, c);
-                        let q = super::Rect::point(u, v);
-                        let side = if scalar == "f64" {
-                            trim.place(&cells, q, band)
-                        } else {
-                            trim.place(&wide_cells, q, band)
-                        };
-                        !matches!(side, Side::Near(_))
-                    })
-                    .count();
-                assert_eq!(
-                    sided,
-                    0,
-                    "far channel {far}, {scalar}, ε {:e}: {sided} of 16 queries on the trim \
-                     got a side",
+        for band in [tight_band(), Band::new(1e-9, 1e-8).unwrap()] {
+            for k in 0..8 {
+                let fr = (f64::from(k) + 0.5) / 8.0;
+                let q = Point3::new(o[0] + fr * s, o[1], o[2]);
+                let reading =
+                    super::carrier_walk(&chart, &cells, q, band, Caps::READ, |_| Side::In);
+                assert!(
+                    !matches!(reading, Reading::OffCarrier),
+                    "a sheet {s} m across at {o:?}, ε {:e}: a point on it reads off it",
                     band.zero()
                 );
             }
@@ -1463,60 +1522,261 @@ fn a_query_on_a_far_trim_curve_is_given_no_side() {
     }
 }
 
-/// **The far trim pose pushed further**: [`far_sheet`] at `c = 1e6`, a
-/// domain two units wide a million from zero, at `f64` and ε `1e-12`:
-/// every query on the image still reads near, the move by the domain's
-/// start exact (Sterbenz) for every point of the trim.
+/// The sign of an exact expansion.
+fn exact_sign(e: &geom_core::exact::Expansion) -> f64 {
+    e.compressed().estimate()
+}
+
+/// **At `Interval`, a piece's box holds every curve its image stands
+/// for** ([`super::Piece::bbox`], [`super::Piece::halves`]): rational
+/// Bézier images of degree 2 to 4 (eight at effort 1) whose controls are brackets from a point
+/// to `1e-6` wide and whose weights reach to half again their size, each
+/// halved down six paths to 52 levels. At every box read on the way, four
+/// member curves (every control at one end of its bracket) lie in it at
+/// the sub-piece's two ends and middle, judged in exact arithmetic: `lo·W ≤
+/// N ≤ hi·W` on the member's homogeneous numerator `N` and weight `W` at
+/// that dyadic parameter. A box read in round-to-nearest misses a member
+/// by an ulp, the division alone enough to do it.
 #[test]
-fn a_query_on_a_trim_curve_a_million_out_is_given_no_side() {
-    use super::bezier_pieces;
-    let c = 1e6;
-    for far in [1, 0] {
-        let (chart, image, domain, at) = far_sheet(c, far);
-        let origin = [domain.u.0, domain.v.0];
-        let trim = far_trim(
-            bezier_pieces(&image, 0.0, 1.0, origin).unwrap(),
-            domain,
-            origin,
-            &at,
-            c,
-        );
-        let cells = bezier_cells(&chart).unwrap();
-        let sided = (0..16)
-            .filter(|k| {
-                let [u, v] = at(0.25 + 0.5 * (f64::from(*k) + 0.5) / 16.0, c);
-                !matches!(
-                    trim.place(&cells, super::Rect::point(u, v), tight_band()),
-                    Side::Near(_)
+fn an_interval_pieces_boxes_hold_its_member_curves() {
+    use geom_core::Interval;
+    use geom_core::exact::Expansion;
+    let mut rng = test_utils::fuzz::start("spline-trim-interval-boxes");
+    let replay = test_utils::fuzz::replay();
+    let binomial =
+        |n: usize, k: usize| (0..k).fold(1.0, |c, i| c * (n - i) as f64 / (i + 1) as f64);
+    let mut judged = 0usize;
+    for case in 0..test_utils::fuzz::scaled(8) {
+        let p = 2 + case % 3;
+        let width = [0.0, 1e-15, 8e-11, 1e-6][case % 4];
+        let wwidth = [0.0, 1e-15, 1e-9, 0.45][(case / 4) % 3];
+        let scale = [1.0, 2.0, 1000.0][case % 3];
+        let lo_c: Vec<[f64; 2]> = (0..=p)
+            .map(|_| [scale * rng.range(-1.0, 1.0), scale * rng.range(-1.0, 1.0)])
+            .collect();
+        let lo_w: Vec<f64> = (0..=p).map(|_| 10f64.powf(rng.range(-1.5, 1.5))).collect();
+        let hi_c: Vec<[f64; 2]> = lo_c
+            .iter()
+            .map(|c| [c[0] + width * scale, c[1] + width * scale])
+            .collect();
+        let hi_w: Vec<f64> = lo_w.iter().map(|w| w * (1.0 + wwidth)).collect();
+        let knots: Vec<f64> = core::iter::repeat_n(0.0, p + 1)
+            .chain(core::iter::repeat_n(1.0, p + 1))
+            .collect();
+        // Each stored value lifted to its bracket: a control coordinate to
+        // `[lo, lo + width·scale]`, a weight to `[lo, lo·(1 + wwidth)]`.
+        let image = geom::NurbsCurve2::new(
+            KnotVector::clamped(knots, p).unwrap(),
+            lo_c.iter().map(|c| Point2::new(c[0], c[1])).collect(),
+            lo_w.clone(),
+        )
+        .unwrap()
+        .map_scalar(|x| {
+            #[allow(clippy::float_cmp)] // a stored value, found again
+            let hit = |list: &[f64]| list.contains(&x);
+            if hit(&lo_w) {
+                Interval::from_bounds(x, x * (1.0 + wwidth))
+            } else if hit(&lo_c.concat()) {
+                Interval::from_bounds(x, x + width * scale)
+            } else {
+                lift(x)
+            }
+        });
+        let root = super::bezier_pieces(&image, 0.0, 1.0, [0.0, 0.0].map(lift)).unwrap();
+        let members: Vec<(Vec<[f64; 2]>, Vec<f64>)> = (0..4)
+            .map(|m| {
+                let pick = |i: usize, salt: usize| match m {
+                    0 => false,
+                    1 => true,
+                    _ => (i * 7 + salt * 3 + m) % 2 == 0,
+                };
+                (
+                    (0..=p)
+                        .map(|i| [0, 1].map(|c| if pick(i, c) { hi_c[i][c] } else { lo_c[i][c] }))
+                        .collect(),
+                    (0..=p)
+                        .map(|i| if pick(i, 2) { hi_w[i] } else { lo_w[i] })
+                        .collect(),
                 )
             })
-            .count();
-        assert_eq!(
-            sided, 0,
-            "far channel {far}: {sided} of 16 queries got a side"
-        );
+            .collect();
+        for path in 0..6usize {
+            let mut piece = root[0].clone();
+            let (mut a, mut len) = (0.0f64, 1.0f64);
+            for level in 0..52 {
+                let right = match path {
+                    0 => false,
+                    1 => true,
+                    2 => level % 2 == 0,
+                    3 => level % 3 == 0,
+                    _ => rng.below(2) == 0,
+                };
+                let (l, r) = piece.halves();
+                len *= 0.5;
+                if right {
+                    a += len;
+                }
+                piece = if right { r } else { l };
+                if ![1, 2, 5, 10, 20, 30, 40, 52].contains(&(level + 1)) {
+                    continue;
+                }
+                let b = piece.bbox().expect("a piece of positive weights has a box");
+                for t in [a, a + 0.5 * len, a + len] {
+                    for (ctrl, w) in &members {
+                        let (mut n, mut wsum) = (
+                            [Expansion::default(), Expansion::default()],
+                            Expansion::default(),
+                        );
+                        for i in 0..=p {
+                            let mut basis = Expansion::product(binomial(p, i), w[i]);
+                            for _ in 0..i {
+                                basis = basis.scaled(t);
+                            }
+                            for _ in 0..p - i {
+                                basis = basis.scaled(1.0 - t);
+                            }
+                            wsum.add_expansion(&basis);
+                            for c in 0..2 {
+                                n[c].add_expansion(&basis.scaled(ctrl[i][c]));
+                            }
+                        }
+                        for (c, (lo, hi)) in [b.u, b.v].into_iter().enumerate() {
+                            let mut below = n[c].clone();
+                            below.add_expansion(&wsum.scaled(-lo));
+                            let mut above = wsum.scaled(hi);
+                            above.add_expansion(&n[c].negated());
+                            assert!(
+                                exact_sign(&below) >= 0.0 && exact_sign(&above) >= 0.0,
+                                "case {case}, path {path}, level {}: a member at t = {t} leaves \
+                                 channel {c} of the box [{lo:e}, {hi:e}]; {replay}",
+                                level + 1
+                            );
+                            judged += 1;
+                        }
+                    }
+                }
+            }
+        }
     }
+    assert!(judged > 0, "no member was judged");
+}
+
+/// **At `Interval` a box's sides round outward; at `f64` it is the
+/// point** ([`super::Piece::bbox`]): a node `[1, 0, 3]`, whose `u = 1/3`
+/// lies between two `f64`s. At `Interval` the box's `u` sides stand
+/// strictly either side of it, judged exactly (`3·lo < 1 < 3·hi`); at
+/// `f64` the box is the nearest `f64`, as if exact.
+#[test]
+fn an_interval_boxs_sides_round_outward() {
+    use super::Piece;
+    use geom_core::exact::Expansion;
+    let node = [1.0, 0.0, 3.0];
+    let wide = Piece::segment(node.map(lift), node.map(lift))
+        .bbox()
+        .unwrap();
+    let (lo, hi) = wide.u;
+    let mut below = Expansion::product(lo, 3.0).negated();
+    below.add(1.0);
+    let mut above = Expansion::product(hi, 3.0);
+    above.add(-1.0);
+    assert!(
+        exact_sign(&below) > 0.0 && exact_sign(&above) > 0.0,
+        "the Interval box's u sides [{lo:e}, {hi:e}] stand either side of 1/3"
+    );
+    let point = Piece::segment(node, node).bbox().unwrap();
+    assert_eq!(
+        point.u,
+        (1.0 / 3.0, 1.0 / 3.0),
+        "at f64 the box is the point"
+    );
+}
+
+/// **A query on a wide `Interval` trim image is given no side**: an
+/// image across [`FarSheet`]'s chart along `v = start + 1`, every
+/// control's `v` a bracket `±4e-11` about it, so the line
+/// `v = start + 1 + 3e-11` is one of the curves it stands for; a query on
+/// that line is within the band of the trim. The piece's box holds its
+/// nodes' enclosures, and only their width keeps the query near (the box
+/// of the nodes' middles, the query reads in:
+/// `SPLINE_TRIM_MUTANT=spline-trim-node-middle`).
+#[test]
+fn a_query_on_a_wide_interval_trim_image_is_given_no_side() {
+    let sheet = FarSheet::new(999.0, 1);
+    let c = sheet.start + 1.0;
+    let w = 4e-11;
+    let image = geom::NurbsCurve2::new(
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap(),
+        [0.2, 0.4, 0.6, 0.8]
+            .into_iter()
+            .map(|u| Point2::new(u, c))
+            .collect(),
+        vec![0.09375, 32.40625, 0.078125, 68.78125],
+    )
+    .unwrap()
+    .map_scalar(|x| {
+        #[allow(clippy::float_cmp)] // the image's one far coordinate
+        if x == c {
+            geom_core::Interval::from_bounds(x - w, x + w)
+        } else {
+            lift(x)
+        }
+    });
+    let trim = sheet.trim(&image, lift);
+    let cells = bezier_cells(&sheet.chart.map_scalar(lift)).unwrap();
+    let sided = (0..64)
+        .filter(|k| {
+            let [u, v] = sheet.at(0.25 + 0.5 * (f64::from(*k) + 0.5) / 64.0, 1.0 + 3e-11);
+            !matches!(
+                trim.place(&cells, super::Rect::point(u, v), tight_band()),
+                Side::Near(_)
+            )
+        })
+        .count();
+    assert_eq!(
+        sided, 0,
+        "{sided} of 64 queries on a member of the trim got a side"
+    );
 }
 
 /// **A halving is the kernel's cut at the half, bit for bit**
 /// ([`super::Piece::halves`]): a rational Bézier image of degree two to
-/// four, halved, is the image's pieces over `[0, ½]` and `[½, 1]`
-/// ([`super::bezier_pieces`], Boehm's insertions at the half through the
-/// kernel's plans), every node to the bit, so the halves' shared end is
-/// the one the pieces either side of it share. Red where the halving
-/// spells the step otherwise than [`geom_core::spline::SpanLocate::homogeneous_step`]
+/// four, at `f64` and at `Interval`, halved, is the image's pieces over
+/// `[0, ½]` and `[½, 1]` ([`super::bezier_pieces`], Boehm's insertions at
+/// the half through the kernel's plans), every node to the bit, so the
+/// halves' shared end is the one the pieces either side of it share. Red
+/// where the halving spells the step otherwise than
+/// [`geom_core::spline::SpanLocate::homogeneous_step`]
 /// (`SPLINE_TRIM_MUTANT=spline-trim-step-reordered`).
 #[test]
 fn a_halving_is_the_kernels_cut_at_the_half_bit_for_bit() {
-    use super::bezier_pieces;
-    let mut rng = test_utils::fuzz::start("spline-trim-halving-bits");
-    let replay = test_utils::fuzz::replay();
-    let bits = |p: &super::Piece| -> Vec<[(u64, u64); 3]> {
+    use super::{Piece, bezier_pieces};
+    fn bits<S: geom_core::Decide<Value = S>>(p: &Piece<S>) -> Vec<[Option<(u64, u64)>; 3]> {
         p.net
             .iter()
-            .map(|h| h.map(|(lo, hi)| (lo.to_bits(), hi.to_bits())))
+            .map(|h| {
+                h.map(|c| {
+                    c.structure_bracket()
+                        .map(|(lo, hi)| (lo.to_bits(), hi.to_bits()))
+                })
+            })
             .collect()
-    };
+    }
+    fn agrees<S: geom_core::Decide<Value = S>>(
+        image: &geom::NurbsCurve2<S>,
+        origin: [S; 2],
+        label: &str,
+    ) {
+        let whole = bezier_pieces(image, 0.0, 1.0, origin).unwrap();
+        let (left, right) = whole[0].halves();
+        let cut = (
+            bezier_pieces(image, 0.0, 0.5, origin).unwrap(),
+            bezier_pieces(image, 0.5, 1.0, origin).unwrap(),
+        );
+        assert_eq!(bits(&left), bits(&cut.0[0]), "{label}: the left half");
+        assert_eq!(bits(&right), bits(&cut.1[0]), "{label}: the right half");
+    }
+    let mut rng = test_utils::fuzz::start("spline-trim-halving-bits");
+    let replay = test_utils::fuzz::replay();
     for case in 0..test_utils::fuzz::scaled(24) {
         let p = 2 + rng.below(3);
         let knots: Vec<f64> = core::iter::repeat_n(0.0, p + 1)
@@ -1531,129 +1791,151 @@ fn a_halving_is_the_kernels_cut_at_the_half_bit_for_bit() {
         )
         .unwrap();
         let origin = [rng.range(-1.0, 1.0), rng.range(-1.0, 1.0)];
-        let whole = bezier_pieces(&image, 0.0, 1.0, origin).unwrap();
-        let (left, right) = whole[0].halves();
-        let cut = (
-            bezier_pieces(&image, 0.0, 0.5, origin).unwrap(),
-            bezier_pieces(&image, 0.5, 1.0, origin).unwrap(),
+        agrees(
+            &image,
+            origin,
+            &format!("case {case}, degree {p}, f64, {replay}"),
         );
-        assert_eq!(
-            bits(&left),
-            bits(&cut.0[0]),
-            "case {case}, degree {p}: the left half, {replay}"
-        );
-        assert_eq!(
-            bits(&right),
-            bits(&cut.1[0]),
-            "case {case}, degree {p}: the right half, {replay}"
+        agrees(
+            &image.map_scalar(lift),
+            origin.map(lift),
+            &format!("case {case}, degree {p}, Interval, {replay}"),
         );
     }
 }
 
-/// **A query on a wide `Interval` trim image is given no side**: the far
-/// trim row's image at `Interval`, every control's `v` a bracket
-/// `[c − 4e-11, c + 4e-11]`, so the line `v = c + 3e-11` is one of the
-/// curves it stands for; a query on that line is within the band of the
-/// trim. The piece's box is the hull of its nodes' enclosures, and only
-/// their width keeps the query near (the box of the nodes' middles, the
-/// query reads in: `SPLINE_TRIM_MUTANT=spline-trim-node-middle`).
-#[test]
-fn a_query_on_a_wide_interval_trim_image_is_given_no_side() {
-    use super::bezier_pieces;
-    let (c, a) = (1e3, 1e3);
-    let chart = NurbsSurface::new(
-        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-        KnotVector::clamped(vec![c - 1.0, c - 1.0, c + 1.0, c + 1.0], 1).unwrap(),
-        vec![
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(0.0, a, 0.0),
-            Point3::new(a, 0.0, 0.0),
-            Point3::new(a, a, 0.0),
-        ],
-        vec![1.0; 4],
-    )
-    .unwrap();
-    let w = 4e-11;
-    let image = geom::NurbsCurve2::new(
-        KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap(),
-        [0.2, 0.4, 0.6, 0.8]
-            .into_iter()
-            .map(|u| Point2::new(u, c))
-            .collect(),
-        vec![0.09375, 32.40625, 0.078125, 68.78125],
-    )
-    .unwrap()
-    .map_scalar(|x| {
-        if (x - c).abs() < 1.0 {
-            geom_core::Interval::from_bounds(x - w, x + w)
-        } else {
-            lift(x)
-        }
-    });
-    let domain = super::Rect {
-        u: (0.0, 1.0),
-        v: (c - 1.0, c + 1.0),
-    };
-    let origin = [0.0, c - 1.0];
-    let at = |near: f64, along: f64| [near, along];
-    let trim = far_trim(
-        bezier_pieces(&image, 0.0, 1.0, origin.map(lift)).unwrap(),
-        domain,
-        origin,
-        at,
-        c,
-    );
-    let cells = bezier_cells(&chart.map_scalar(lift)).unwrap();
-    let mut sided = 0;
-    for k in 0..64 {
-        let u = 0.25 + 0.5 * (k as f64 + 0.5) / 64.0;
-        let q = super::Rect::point(u, c + 3e-11);
-        if !matches!(trim.place(&cells, q, tight_band()), Side::Near(_)) {
-            sided += 1;
-        }
-    }
-    assert_eq!(
-        sided, 0,
-        "{sided} of 64 queries on a member of the trim got a side"
-    );
-}
-
-/// **A piece with a weight not positive has no box**
+/// **A piece with a weight not shown positive has no box**
 /// ([`super::Piece::bbox`]): the control box holds a rational piece only
-/// where every weight is positive, so the box asks the sign of each
-/// weight's bracket. A segment whose second weight is `−1`, one whose
-/// second weight is `0`, and one whose second weight's bracket reaches
-/// `0`, have no box; the same segment at weight `1` has one.
+/// where every weight is positive, so the box asks each weight shown
+/// positive. A segment whose second weight is `−1`, one whose second
+/// weight is `0`, and one whose second weight's bracket reaches `0`, have
+/// no box; the same segment at weight `1` has one.
 #[test]
 fn a_piece_with_a_weight_not_positive_has_no_box() {
     use super::Piece;
-    let at = |w: (f64, f64)| Piece {
+    use geom_core::Interval;
+    let at = |w: Interval| Piece {
         net: vec![Piece::vertex([0.0, 0.0]), [w, w, w]],
     };
-    for w in [(-1.0, -1.0), (0.0, 0.0), (0.0, 1.0)] {
+    for w in [lift(-1.0), lift(0.0), Interval::from_bounds(0.0, 1.0)] {
         let b = at(w).bbox();
         assert!(b.is_none(), "a weight {w:?} gives the box {b:?}");
     }
     assert!(
-        at((1.0, 1.0)).bbox().is_some(),
+        at(lift(1.0)).bbox().is_some(),
         "a positive weight has a box"
     );
 }
 
 /// **A piece with a coordinate of no value has no box**
-/// ([`super::Piece::bbox`]): a NaN end of a channel's bracket refuses,
-/// and is not dropped by the hull's fold.
+/// ([`super::Piece::bbox`]): a NaN refuses, and is not dropped by the
+/// hull's fold.
 #[test]
 fn a_piece_with_a_nan_coordinate_has_no_box() {
     use super::Piece;
     let piece = Piece {
-        net: vec![
-            [(0.0, 0.0), (0.0, f64::NAN), (1.0, 1.0)],
-            Piece::vertex([1.0, 1.0]),
-        ],
+        net: vec![[0.0, f64::NAN, 1.0], Piece::vertex([1.0, 1.0])],
     };
     let b = piece.bbox();
     assert!(b.is_none(), "a NaN coordinate gives the box {b:?}");
+}
+
+/// **A cell with a weight not shown positive has no floor, and a chart
+/// with one has no cells** ([`super::Patch::floor`],
+/// [`super::bezier_cells`]): the hull holds the cell only where every
+/// weight is positive. A bilinear cell's floor against a point well off
+/// it reads `Positive`; with one weight's bracket reaching zero, or at
+/// `f64` one weight below zero, it is the poison and refuses. The chart
+/// with a weight reaching zero cuts to no cells.
+#[test]
+fn a_cell_with_a_weight_not_shown_positive_has_no_floor_and_its_chart_no_cells() {
+    use geom_core::Interval;
+    let chart = |w: Interval| {
+        NurbsSurface::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(0.0, 1.0, 0.0),
+                Point3::new(1.0, 0.0, 0.0),
+                Point3::new(1.0, 1.0, 0.25),
+            ],
+            vec![1.0, 0.7, 1.0, 1.0],
+        )
+        .unwrap()
+        .map_scalar(|x| {
+            #[allow(clippy::float_cmp)] // the chart's one weight of 0.7
+            if x == 0.7 { w } else { lift(x) }
+        })
+    };
+    let reaching = Interval::from_bounds(-1e-3, 0.7);
+    let mut cells = bezier_cells(&chart(lift(0.7))).unwrap();
+    let q = Point3::new(0.5, 0.5, 9.0).map(lift);
+    let floor = |cell: &super::Patch<Interval>| {
+        crate::validate::decide(super::SPLINE_REGION_CARRIER, cell.floor(q), tight_band())
+    };
+    assert!(
+        matches!(floor(&cells[0]), Ok(geom_core::Sign::Positive)),
+        "a cell of positive weights floors a point 9 off it past the band"
+    );
+    cells[0].net[1][3] = reaching;
+    assert!(
+        floor(&cells[0]).is_err(),
+        "a cell whose weight reaches zero has no floor"
+    );
+    // At `f64` a weight below zero divides cleanly, so only the check
+    // keeps its cell's floor the poison.
+    let mut plain = bezier_cells(
+        &chart(lift(0.7))
+            .map_scalar(<geom_core::Interval as geom_core::spline::SpanLocate>::value_channel),
+    )
+    .unwrap();
+    plain[0].net[1][3] = -0.7;
+    let at_f64 = crate::validate::decide(
+        super::SPLINE_REGION_CARRIER,
+        plain[0].floor(Point3::new(0.5, 0.5, 9.0)),
+        tight_band(),
+    );
+    assert!(
+        at_f64.is_err(),
+        "an f64 cell whose weight is below zero has no floor: {at_f64:?}"
+    );
+    assert!(
+        bezier_cells(&chart(reaching)).is_none(),
+        "a chart whose weight reaches zero has no cells"
+    );
+}
+
+/// **A cell with a coordinate of no value is a leaf of the walk**
+/// ([`super::Patch::extent`], [`super::Patch::floor`]): its floor is the
+/// poison and its extent NaN, so the carrier walk stops on it rather than
+/// quartering it to its depth cap.
+#[test]
+fn a_cell_with_a_coordinate_of_no_value_is_a_leaf() {
+    let cell = super::Patch::<f64> {
+        rect: super::Rect {
+            u: (0.0, 1.0),
+            v: (0.0, 1.0),
+        },
+        pu: 1,
+        pv: 1,
+        net: vec![
+            [0.0, 0.0, 0.0, 1.0],
+            [1.0, 0.0, f64::NAN, 1.0],
+            [0.0, 1.0, 0.0, 1.0],
+            [1.0, 1.0, 0.0, 1.0],
+        ],
+        centre: Vec3::new(0.0, 0.0, 0.0),
+    };
+    assert!(
+        cell.floor(Point3::new(0.5, 0.5, 3.0)).value().is_nan(),
+        "the floor is the poison"
+    );
+    assert!(
+        cell.extent().is_nan(),
+        "the extent is NaN: {}",
+        cell.extent()
+    );
 }
 
 /// **A spline face's stations read on its own chart, never off its
