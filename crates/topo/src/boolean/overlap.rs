@@ -41,7 +41,7 @@ use std::sync::Arc;
 use geom_brep::curve_face::BoundaryRefusal;
 use geom_brep::curve_pair::MeetKind;
 use geom_brep::curve_pair::Span;
-use geom_brep::ladder::{Answering, Climb, Evidence, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Evidence, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
 use super::BooleanError;
@@ -138,13 +138,13 @@ pub enum OverlapUnread {
 
 impl OverlapUnread {
     /// What this reading is to the door's search for a witness
-    /// ([`geom_brep::ladder::Refusal`]), as each variant's docs state it.
+    /// ([`geom_core::ladder::Refusal`]), as each variant's docs state it.
     ///
     /// # Errors
     ///
-    /// [`geom_brep::ladder::Aborts`] for a refusal of the whole query.
-    pub const fn refusal(self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use geom_brep::ladder::{Aborts, Refusal};
+    /// [`geom_core::ladder::Aborts`] for a refusal of the whole query.
+    pub const fn refusal(self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::NoBoundaryEdge | Self::SquareNormals | Self::OffCarrier | Self::TornBoundary => {
                 Err(Aborts)
@@ -188,15 +188,15 @@ impl OverlapUnread {
 
 impl OverlapRefusal {
     /// What this refusal is to the door's search for a witness
-    /// ([`geom_brep::ladder::Refusal`]), as each variant's docs state it,
+    /// ([`geom_core::ladder::Refusal`]), as each variant's docs state it,
     /// delegating to each payload's own standing where it states one.
     ///
     /// # Errors
     ///
-    /// [`geom_brep::ladder::Aborts`] for a refusal of the whole query (the
+    /// [`geom_core::ladder::Aborts`] for a refusal of the whole query (the
     /// variants' docs), and each payload's own aborts.
-    fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use geom_brep::ladder::Aborts;
+    fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::Aborts;
         match self {
             Self::SplineCarrier { .. }
             | Self::StaleFace { .. }
@@ -219,9 +219,9 @@ impl OverlapRefusal {
         match self {
             Self::SplineCarrier { face } => write!(
                 f,
-                "face {face:?} lies on a spline carrier, whose trim the overlap door does not read"
+                "face {face} lies on a spline carrier, whose trim the overlap door does not read"
             ),
-            Self::StaleFace { face } => write!(f, "face {face:?} does not resolve"),
+            Self::StaleFace { face } => write!(f, "face {face} does not resolve"),
             Self::OppositeSenses => {
                 write!(f, "the two faces face opposite ways on their one carrier")
             }
@@ -319,6 +319,8 @@ pub(crate) fn overlap_as<T: geom_brep::ScalarLanes>(
     one_sense(a, (b, reversed), band)?;
     let mut kept = Evidence::default();
     for (x, y) in [((a, false), (b, reversed)), ((b, reversed), (a, false))] {
+        // question-mark: not-a-search — edge_witness's `?` carries only refusals of the whole
+        // query; its kept ones are in Evidence.
         if edge_witness(x, y, band, &mut kept)? {
             return Ok(true);
         }
@@ -341,6 +343,7 @@ fn one_sense<T: Decide>(
     };
     let (carrier, (t0, t1)) = edge_span(a.0, he)?;
     let p = carrier.eval(geom::mid_param(t0, t1));
+    // cover-reader: two-sided — face a's boundary reach from p, read from below, levers the cosine of the two faces' normals, and only Positive goes on: a looser cover lengthens only an exact kind's arm, which reads that one sign sooner, and never turns a refusal into the other
     let arm = crate::cover::boundary_reach_below(a.0, a.1, p).map_err(|why| {
         use crate::cover::BoundaryReachUnread as W;
         match why {
@@ -556,6 +559,7 @@ fn half_plane<T: Decide>(
             .ok_or_else(torn)
     };
     let ends = (vertex(v0)?, vertex(v1)?);
+    // cover-reader: refuses — each half's reach from the overlap point is read as bounds, and the half-plane side decides only where both bounds agree; the margin is monotone in the arm, so a bigger cover only turns agreement into a straddle, which refuses
     let reaches = crate::cover::halves_reach(carrier, (t, (t0, t1)), p, ends);
     Ok(Leaving::halves(unit, bend, reaches, forward))
 }
@@ -646,6 +650,7 @@ fn any_corner_meets<C>(
     corners: impl IntoIterator<Item = C>,
     mut meets: impl FnMut(C) -> Result<bool, OverlapRefusal>,
 ) -> Result<bool, OverlapRefusal> {
+    // any-climb: pin — a_corner_that_meets_answers_past_one_in_band
     match climb(Answering::Any, corners, |c| {
         Rung::holds(meets(c), true, OverlapRefusal::refusal)
     }) {
@@ -767,7 +772,7 @@ fn sort_params<T: Decide>(params: &mut Vec<T>, speed: T, band: Band) -> Result<(
 mod piece_ranking {
     use geom_brep::curve_face::BoundaryRefusal;
     use geom_brep::curve_pair::MeetKind;
-    use geom_brep::ladder::Evidence;
+    use geom_core::ladder::Evidence;
 
     use super::{OverlapRefusal, OverlapUnread, keep_piece_refusal};
 

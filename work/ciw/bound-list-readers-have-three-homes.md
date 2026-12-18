@@ -46,3 +46,7 @@ says so in its PR. The id, the `track:` letter where the row carries
 one, and the body above are unchanged by the move.
 
 Moved from GUARD to CIW on 2026-11-20, by `git mv`, when GUARD merged into CIW: GUARD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+## 2026-12-17: the sole-bound reader moved to `scripts/gates/sole-bounds.sh`
+
+`crates/geom-core/tests/bounds_census.rs` is deleted (census rule, PR 8965): its walk is now the Python matcher in `scripts/gates/sole-bounds.sh`, the same shapes (generic list and `where` clause, split at top-level commas, sole bound by spelling) over `rust_strip.blank`'s view. The three readers are now two in the gates' languages (that gate and `bounds-allowlist.sh`'s awk) and `test_utils::source::top_level_split`; neither gate cites the other's reader yet.

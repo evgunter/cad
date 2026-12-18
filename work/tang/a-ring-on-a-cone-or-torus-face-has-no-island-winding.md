@@ -7,7 +7,7 @@ opened: 2026-10-07
 priority: P2
 cost: M
 refs: [a-ring-on-a-sphere-face-has-no-island-winding, boolean-sector-algebra-has-no-cone-arm]
-blocked_on: [c5-plane-torus-cone-cylinder-arms]
+blocked_on: [a-ring-on-a-torus-face-bounded-by-a-marched-edge-has-no-ring-run-winding]
 ---
 
 
@@ -58,3 +58,7 @@ round a parallel, clear of the apex. Its rows are on a cone sheet,
 reaches a cone ring yet, because GERM's cone gate comes first
 (`boolean-sector-algebra-has-no-cone-arm`, where the doors are
 measured).
+
+## 2026-12-17 — re-parked by SECTTORUS's c5 survey
+
+`c5-plane-torus-cone-cylinder-arms` closed. The germ pair no longer refuses before the ring lane: the box `x > 2.3, y > 0.2` through the donut's outer wall, its slab and a corner inside it build in all six ops at ε 1e-6, 1e-9 and 1e-12 (main `8bb750d9d5`). A ring on the torus face away from its seam now stops at the ring run, `EdgeCarrierUnsupported { site: RingRun }`, which is ORBIT's `a-ring-on-a-torus-face-bounded-by-a-marched-edge-has-no-ring-run-winding`; this row is parked on it.

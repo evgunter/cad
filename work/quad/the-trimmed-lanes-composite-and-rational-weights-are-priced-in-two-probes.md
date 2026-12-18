@@ -25,3 +25,39 @@ round budgets carry that spread.
 
 Re-measure both tables (and `w_trimmed`, the exact arm's) in one probe on
 one build, and state the scale once.
+
+## A third probe: the composite inner cell (2026-12-15, PR 9339)
+
+`w_trimmed_rational_inner`, the weight of one cell of the rational arm's
+composite inner `v` rule, was measured in a third probe: rounds 5 and 6
+of the iso triangle on each bidegree's curved chart with weights varying
+both ways, the per-cell time fitted from the two rounds, and taken to
+`w_trimmed_rational`'s scale by each bidegree's own ratio of that table's
+weight to the same probe's exact-arm reading (1.7–4.8, which is this
+row's spread again).
+
+| `(p_u, p_v)` | µs / cell | weight |
+|---|---|---|
+| (1, 1) | 5.86 | 30 |
+| (2, 1) | 6.79 | 35 |
+| (3, 1) | 7.35 | 30 |
+| (4, 1) | 7.91 | 30 |
+| (1, 2) | 13.94 | 55 |
+| (2, 2) | 16.17 | 50 |
+| (3, 2) | 17.93 | 50 |
+| (4, 2) | 18.64 | 50 |
+| (1, 3) | 28.54 | 75 |
+| (2, 3) | 32.97 | 80 |
+| (3, 3) | 35.45 | 90 |
+| (4, 3) | 36.43 | 85 |
+| (1, 4) | 46.92 | 90 |
+| (2, 4) | 59.29 | 115 |
+| (3, 4) | 59.00 | 105 |
+| (4, 4) | 60.51 | 120 |
+
+The weights are not monotone in `p_u` ((2, 1) at 35 stands above (3, 1)
+at 30; (2, 4) above (3, 4)): the raw times are, and the per-bidegree
+scale factor is what bends them. A one-probe re-measurement should take
+this table too. `INNER_INIT_PIECES = 2`, the inner cells per leg at
+round 0, is untuned: it was set, not measured against the outer pieces.
+

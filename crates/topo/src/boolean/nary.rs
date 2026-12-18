@@ -553,8 +553,8 @@ impl NaryRefusal {
                 joining,
             } => write!(
                 f,
-                "two judgements glue accumulation face {face:?} to member {member}'s face \
-                 {joining:?} under two relations"
+                "two judgements glue accumulation face {face} to member {member}'s face \
+                 {joining} under two relations"
             ),
             Self::ClassRelationsDisagree {
                 a,
@@ -563,8 +563,8 @@ impl NaryRefusal {
                 face_b,
             } => write!(
                 f,
-                "the judgements glue member {a}'s face {face_a:?} and member {b}'s face \
-                 {face_b:?} into one class under two relations"
+                "the judgements glue member {a}'s face {face_a} and member {b}'s face \
+                 {face_b} into one class under two relations"
             ),
         }
     }
@@ -624,6 +624,8 @@ struct PairVerdict<T: Real> {
 /// members being finished non-empty bodies; a step's face-pair row that
 /// restates none of its given pairs (debug builds); the pair boolean's
 /// own.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the n-ary fold through the boolean
+// door (boolean_op_given); reads no bracket of its own
 pub fn nary_boolean<T: Decide + Bounds + AtRestPolicy>(
     op: NaryOp,
     members: &[NaryMember<'_, T>],
@@ -640,6 +642,8 @@ pub fn nary_boolean<T: Decide + Bounds + AtRestPolicy>(
 /// # Panics
 ///
 /// As [`nary_boolean`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the n-ary fold through the boolean
+// door (boolean_op_given); reads no bracket of its own
 pub fn nary_boolean_apart<T: Decide + Bounds + AtRestPolicy>(
     op: NaryOp,
     members: &[NaryMember<'_, T>],
@@ -686,6 +690,8 @@ pub type NaryPlacedRun<'m, T> = Result<(NaryRun<T>, NaryTaken<'m, T>), (usize, c
 ///
 /// The first member whose image past the session box refuses its move,
 /// by its place in `members`, with the box's finding.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the n-ary fold through the boolean
+// door (boolean_op_given); reads no bracket of its own
 pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
     op: NaryOp,
     members: &[NaryPlaced<'m, T>],
@@ -726,6 +732,8 @@ pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
 /// runs, pairwise as `run` says, and ending early with how it stopped;
 /// or, where `given` holds the verdicts (a cut's tool read as its
 /// material, [`cut_by_material`]), the fold alone, every step given them.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the n-ary fold through the boolean
+// door (boolean_op_given); reads no bracket of its own
 fn run_members<T: Decide + Bounds + AtRestPolicy>(
     op: NaryOp,
     members: &[NaryMember<'_, T>],
@@ -1694,6 +1702,8 @@ impl<T: AtRestPolicy> GroupParts<T> {
 /// # Errors
 ///
 /// As [`cut_by_material`], before its cut.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the n-ary fold through the boolean
+// door (boolean_op_given); reads no bracket of its own
 pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
     b: &T::Finished,
     records: &OperandRecords,
@@ -1775,6 +1785,8 @@ pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
 ///
 /// [`tool_parts`]'s; a fold step's refusal, the union's own for a seat
 /// it has no glue arm for; the cut's; the read-back's.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the n-ary fold through the boolean
+// door (boolean_op_given); reads no bracket of its own
 pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
     a: &T::Finished,
     b: &T::Finished,

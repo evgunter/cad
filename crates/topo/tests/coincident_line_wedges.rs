@@ -196,7 +196,9 @@ fn a_brick_in_an_l_notch_passes() {
 }
 
 /// A slab less an asymmetric trench whose keel rests on the floor: the
-/// Boolean's slit form, two coincident keel edges of unequal wedges.
+/// Boolean's slit form, two coincident keel edges of unequal wedges. Its
+/// two keel walls meet along the slit off any shared edge, so the
+/// embedding question reads `Crosses` in every pose.
 #[test]
 fn asymmetric_keels_subtract_as_a_valid_slit() {
     for pose in poses() {
@@ -259,6 +261,21 @@ fn asymmetric_keels_subtract_as_a_valid_slit() {
                             wedge_findings(&errs)
                         );
                     }
+                    let geometric = topo::geometric(&r.body, t()).expect("tier 3");
+                    let report = topo::clearance::embedded(
+                        &geometric,
+                        r.body.faces().map(|(k, _)| k).collect(),
+                        geom_core::Band::linear(t()).expect("a linear band"),
+                        topo::clearance::Budgets {
+                            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                            max_cell_pairs: 1 << 16,
+                        },
+                    );
+                    assert!(
+                        matches!(report.verdict, topo::clearance::Embedding::Crosses(_)),
+                        "{what}: the slit's walls meet, read {:?}",
+                        report.verdict
+                    );
                 }
                 other => panic!("{what}: the Boolean builds the slit form, not {other:?}"),
             }

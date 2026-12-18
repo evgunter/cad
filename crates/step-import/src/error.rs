@@ -576,6 +576,7 @@ impl StepImportError {
     #[allow(clippy::too_many_lines)] // one sentence per arm
     fn write(&self, f: &mut fmt::Formatter<'_>, ended: bool) -> fmt::Result {
         use geom_brep::recourse::{ReadAt, Reading, read_at};
+        // reads-at: import — a coincidence in the file is ended at the import door
         let door = |file: &geom_core::FileCoincidence| ended.then_some(ReadAt::File(*file));
         match self {
             Self::Syntax { line, expected } => {
@@ -745,6 +746,7 @@ impl StepImportError {
                 // checks report.
                 // The at-rest gate's findings, ended there.
                 // A pcurve finding is the file's, read at its door.
+                // reads-at: at_rest — the at-rest gate's findings, ended there
                 let at_rest = ended.then_some(ReadAt::Run(Reading::AtRest));
                 let verdicts: Vec<String> = errors
                     .iter()
@@ -753,7 +755,7 @@ impl StepImportError {
                             topo::ValidationError::Pcurve { .. } => door(file),
                             _ => at_rest,
                         };
-                        format!("{e:?} — {}", read_at(e, at))
+                        read_at(e, at).to_string()
                     })
                     .collect();
                 let subject = match solid {
@@ -885,6 +887,7 @@ impl StepImportError {
                 // The graft's own reading, at a build.
                 read_at(
                     source.as_ref(),
+                    // reads-at: build — the graft's own reading, at a build
                     ended.then_some(ReadAt::Run(Reading::Build))
                 )
             ),

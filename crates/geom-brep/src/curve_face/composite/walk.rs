@@ -100,10 +100,10 @@ use super::CompositeRefusal;
 use crate::curve_face::cross::{Held, Reads, Walked};
 use crate::curve_pair::{MeetFault, Span};
 use crate::half_angle::{Bisected, SPLITS};
-use crate::ladder::{Answering, Rung, climb};
 use crate::pcurve_cache::spline_incidence::{Control, refined};
 use crate::piece::Side;
 use crate::roots::{Unsettled, touch_or_tangency};
+use geom_core::ladder::{Answering, Rung, climb};
 
 /// A coefficient ratio, metered, against the band.
 const PAST_THE_BAND: &str = "spline_composite_past_the_band";
@@ -459,7 +459,9 @@ fn read<T: crate::ScalarLanes>(
         }
     }
     let mut walked = settle(net, shadow, band, meetings, &off);
-    walked.windows.extend(windows);
+    for window in windows {
+        walked.push_window(window);
+    }
     Ok(walked)
 }
 
@@ -1649,7 +1651,7 @@ fn settle<T: Decide>(
             // chooses which refusal that window carries.
             Meeting::Touch(t, run, refusal) => (t, Bracket::End(t, None), run, Some(refusal)),
             Meeting::Stretch(window, fault) => {
-                walked.windows.push((window, fault));
+                walked.push_window((window, fault));
                 continue;
             }
             Meeting::Past => continue,
@@ -1671,27 +1673,27 @@ fn settle<T: Decide>(
             };
             // An end's meeting at a crease is refused over its run; no row
             // reaches that case, which review PR 9249's census never did.
-            walked.windows.push((held, refusal.fault()));
+            walked.push_window((held, refusal.fault()));
             continue 'meetings;
         }
         if let Some(refusal) = touch {
-            walked.windows.push((held, refusal.fault()));
+            walked.push_window((held, refusal.fault()));
             continue;
         }
         let is_end = matches!(bracket, Bracket::End(..));
         match (decide(ROOT_ON, on, band), is_end) {
             (Ok(Sign::Zero), _) => walked.propose(t, bracket),
             (Ok(_), true) => {}
-            (Ok(_), false) => walked.windows.push((
+            (Ok(_), false) => walked.push_window((
                 held,
                 MeetFault::Unsettled(Unsettled::Meter { row: ROOT_ON }),
             )),
             // An end's point in the gap: the end's own meeting is
             // undecided, over the run that holds it.
-            (Err(diag), true) => walked.windows.push((held, MeetFault::Escalated(diag))),
-            (Err(diag), false) => walked
-                .windows
-                .push((held, CompositeRefusal::Escalated(diag).fault())),
+            (Err(diag), true) => walked.push_window((held, MeetFault::Escalated(diag))),
+            (Err(diag), false) => {
+                walked.push_window((held, CompositeRefusal::Escalated(diag).fault()));
+            }
         }
     }
     walked

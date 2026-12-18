@@ -388,7 +388,11 @@ fn voided_body_exports_brep_with_voids() {
     let mut written = Vec::new();
     for (shell, reversed) in [(outer, false), (cavity, true)] {
         for &face in &body.get_shell(shell).expect("the shell resolves").faces {
-            let sense = body.get_face(face).expect("the face resolves").sense;
+            let sense = body
+                .get_face(face)
+                .expect("the face resolves")
+                .sense
+                .same_sense();
             written.push((sense != reversed, !reversed));
         }
     }
@@ -479,8 +483,11 @@ fn empty_body_refuses_typed() {
 #[test]
 fn a_mid_surgery_body_cannot_reach_the_writer() {
     let mut body = topo::Body::<f64>::new();
-    body.mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
-        .unwrap();
+    body.mvfs(
+        geom_core::Point3::new(0.0, 0.0, 0.0),
+        geom_brep::FaceSense::ALONG,
+    )
+    .unwrap();
     assert!(
         topo::finish(topo::Built::of(body), Tol::witness()).is_err(),
         "a skeleton is not at rest"
@@ -571,6 +578,13 @@ fn a_mid_surgery_body_cannot_reach_the_writer() {
 /// `(1.0468, 1)`, where they were `(0, ∓1, 0)` with `(1, 1.0468)`: the
 /// same ellipse a quarter turn round. Their centre, derived from the
 /// anchor, moves by `1.1e-16` m in `x`, one rounding. Every other fixture
+/// is byte for byte what it was.
+/// **Regenerated when the squaring mints read the seam as `a × (u × a)`**
+/// (ONEROUND, `square_part`): the pip `CIRCLE` references
+/// `(-0.0, 0.0, 1.0)`, four in `die_pips` and eight in `composed_die`,
+/// are written `(0.0, 0.0, 1.0)`, the cross form's zero folded to `+0`,
+/// one real number either way; `cut_cylinder`'s
+/// `ELLIPSE` reference `#74` moves by one ulp in `x`. Every other fixture
 /// is byte for byte what it was.
 #[test]
 fn committed_fixtures_are_byte_golden() {
@@ -801,8 +815,8 @@ fn a_tilted_cut_of_the_cone_writes_its_arc_held_ellipses_about_their_derived_cen
             "ELLIPSE 0.7331135043265272 0.6432675209026767 at CARTESIAN_POINT('', \
              (0.2068965517241378, 0.3103448275862071, 0.1379310344827585)); axis \
              DIRECTION('', ({sign}0.28221626051507914, {sign}0.9407208683835973, \
-             {sign}0.18814417367671946)); ref DIRECTION('', (-0.7827270754283241, \
-             0.3391817326856071, -0.5218180502855494));"
+             {sign}0.18814417367671946)); ref DIRECTION('', (-0.782727075428324, \
+             0.33918173268560703, -0.5218180502855494));"
         )
     };
     assert_eq!(

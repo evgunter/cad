@@ -79,7 +79,7 @@ fn assert_cylinder_outward(label: &str, body: &Body<f64>, mesh: &mesh::Mesh) {
             for p in [a, b, c] {
                 let d = p - origin;
                 let out = d - axis * d.dot(axis);
-                let out = if face.sense { out } else { -out };
+                let out = face.sense.signed(out);
                 assert!(
                     (b - a).cross(c - a).dot(out) > 0.0,
                     "{label}: face {:?} triangle {tri:?} is wound against its face at {p:?}",

@@ -30,7 +30,7 @@ use geom_core::k_stats::decide_reported;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 
 use super::line_tilt;
-use crate::ladder::{IdentityLadder, data_beneath_sum, read_identity};
+use geom_core::ladder::{IdentityLadder, data_beneath_sum, read_identity};
 
 /// A torus as its coincidence reads it: the centre, the unit axis and
 /// its ring.

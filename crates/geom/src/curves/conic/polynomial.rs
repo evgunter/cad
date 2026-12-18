@@ -43,6 +43,7 @@ mod norm;
 /// **A compensated dot's second-order term, per unit of its products**:
 /// `Dot2`'s `γ²` over its few error-free steps (Ogita, Rump and Oishi),
 /// held by a short chain's charge squared, `(16u)² = 256u²`.
+// bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
 const COMPENSATED: f64 = (geom_core::SHORT_CHAIN_ULPS * geom_core::UNIT_ROUNDOFF)
     * (geom_core::SHORT_CHAIN_ULPS * geom_core::UNIT_ROUNDOFF);
 
@@ -155,6 +156,7 @@ impl<T: Real> Position<T> {
     pub fn height(&self, o: Point3<T>, n: Vec3<T>) -> ConicPoly<T> {
         let (p, q) = self.along(n);
         let (a, b) = self.semi;
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let unit = T::from_f64(geom_core::UNIT_ROUNDOFF);
         let products =
             |x: Vec3<T>, y: Vec3<T>| (x.x * y.x).abs() + (x.y * y.y).abs() + (x.z * y.z).abs();
@@ -166,6 +168,7 @@ impl<T: Real> Position<T> {
         let stated = |w: Vec3<T>, k: T| {
             let dot = T::difference_dot([w.x, w.y, w.z], origin, [n.x, n.y, n.z]);
             let value = k * dot;
+            // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
             Rounded {
                 value,
                 error: unit * value.abs() + k.abs() * compensated(dot, products(w, n)),
@@ -176,12 +179,14 @@ impl<T: Real> Position<T> {
             .back_rounded((stated(self.u, a), stated(self.v, b)));
         let off = |plain: T, run: Rounded<T>| {
             let apart = (plain - run.value).abs();
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             exact(plain).with_charge(apart + rounding_charge(apart) + run.error)
         };
         let d = self.at - o;
         let h = crate::frame::plane_offset(o, n, self.at);
         let (am, bm) = self.turn().magnitudes((a.abs(), b.abs()));
         let mut c = ConicPoly::zero(self.form());
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         c.c[0][0] = exact(h).with_charge(compensated(h, products(d, n)));
         c.c[1][0] = off(p, sp);
         c.c[0][1] = off(q, sq);
@@ -209,7 +214,9 @@ impl<T: Real> Position<T> {
         let perp = |x: V3<T>| -> V3<T> {
             match axis {
                 Some(w) => {
+                    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                     let w = exact_vec(w.get());
+                    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                     let along = dot(w, x);
                     core::array::from_fn(|i| x[i] - w[i] * along)
                 }
@@ -223,6 +230,7 @@ impl<T: Real> Position<T> {
         });
         let e = perp(d);
         let scaled = |v: Vec3<T>, k: T| -> V3<T> {
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let p = perp(exact_vec(v));
             core::array::from_fn(|i| p[i] * exact(k))
         };
@@ -243,11 +251,17 @@ impl<T: Real> Position<T> {
             c.c[i][j] = value;
             c.mag[i][j] = mag;
         };
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         put(0, 0, dot(e, e), dm.powi(2));
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         put(1, 0, dot(e, up).doubled(), two * dm * am);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         put(0, 1, dot(e, vp).doubled(), two * dm * bm);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         put(2, 0, dot(up, up), am.powi(2));
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         put(1, 1, dot(up, vp).doubled(), two * am * bm);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         put(0, 2, dot(vp, vp), bm.powi(2));
         c.degree = 2;
         c
@@ -269,6 +283,7 @@ impl<T: Real> Position<T> {
 
 /// A stored number or a constant entered exactly.
 fn exact<T: Real>(x: T) -> Rounded<T> {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     Rounded::exact(x)
 }
 
@@ -739,6 +754,7 @@ impl<T: Real> ConicPoly<T> {
                     v + self.c[i][j].value.abs() * sup,
                 )
             });
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         errors + rounding_charge(values)
     }
 
@@ -876,6 +892,7 @@ impl<T: Real> ConicPoly<T> {
             .div_exact(two)
             .hypot(c(1, 1).div_exact(two));
         let rest = amp.magnitude();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let rest = rest + T::from_f64(geom_core::UNIT_ROUNDOFF) * rest;
         (first, amp.value, rest)
     }
@@ -1001,11 +1018,14 @@ impl<T: Real> ConicPoly<T> {
             }
             Held::Arc { phase: (c0, s0) } => {
                 let (trough, crest) = offset_crests_rounded(pv, qv, (c0, s0));
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 let unit = Rounded::exact(T::one()) - exact(c0).square() - exact(s0).square();
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 let off = |x: Rounded<T>| x.with_charge(self.swing() * unit.magnitude());
                 (h + off(trough), h + off(crest))
             }
         };
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         (lo.with_charge(inputs), hi.with_charge(inputs))
     }
 
@@ -1051,6 +1071,7 @@ impl<T: Real> ConicPoly<T> {
         // A reading at `t`, charged `beyond` past its own.
         let read = |t: T, beyond: T| {
             let (v, j) = (self.at(t), self.jet_at(t)[0]);
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             exact(v).with_charge(j.error + (v - j.value).abs() + beyond)
         };
         let (r0, r1) = (read(t0, T::zero()), read(t1, T::zero()));
@@ -1078,16 +1099,21 @@ impl<T: Real> ConicPoly<T> {
         let trough = extreme((zero - q.value, zero - p.value));
         let crest = extreme((q.value, p.value));
         let wider = r0.error.max(r1.error);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let ends = (
             exact(r0.value.min(r1.value)).with_charge(wider),
             exact(r0.value.max(r1.value)).with_charge(wider),
         );
         // Rising into a fall holds the crest; falling into a rise, the trough.
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let hi = Rounded::select_le_zero((T::zero() - s0).max(s1), crest, ends.1);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let lo = Rounded::select_le_zero(s0.max(T::zero() - s1), trough, ends.0);
         let (wide_lo, wide_hi) = self.extent(window);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let all = wider.max(crest.error).max(trough.error) + rounding_charge(self.swing());
         let wide = (t1 - t0) - T::pi();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         (
             Rounded::select_le_zero(wide, lo, exact(wide_lo).with_charge(all)),
             Rounded::select_le_zero(wide, hi, exact(wide_hi).with_charge(all)),
@@ -1170,13 +1196,17 @@ fn offset_crests_rounded<T: Real>(p: T, q: T, (c0, s0): (T, T)) -> (Rounded<T>, 
         let den = sum.value.max(T::from_f64(f64::MIN_POSITIVE));
         let num = cross.square();
         let ratio = num.value / den;
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let ratio = Rounded {
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             value: ratio,
             error: (num.error + ratio.abs() * sum.error) / den
                 + T::from_f64(geom_core::UNIT_ROUNDOFF) * ratio.abs(),
         };
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let pick = Rounded::select_le_zero(k.value, amp - k, ratio);
         let cap = amp + k.abs();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         Rounded {
             value: pick.value.min(cap.value),
             error: pick.error.max(cap.error),

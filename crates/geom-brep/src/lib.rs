@@ -65,7 +65,7 @@ pub mod conic_bend;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
-pub(crate) mod descent;
+pub mod descent;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
@@ -108,6 +108,7 @@ mod lane_seal {
     impl<T: geom_core::Certifies> Sealed for crate::OffsetFitLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SsiLane<T> {}
 }
+pub mod face_sense;
 #[cfg(test)]
 mod grid_offsets;
 pub mod half_angle;
@@ -116,14 +117,6 @@ pub mod implicit;
 pub mod intersect;
 pub mod keys;
 mod krawczyk;
-pub mod polygon_orientation;
-/// Transitional: the ladder lives at [`geom_core::ladder`]; this path
-/// stays only until the callers move
-/// (`work/onecopy/geom-brep-ladder-re-export-awaits-its-callers.md`).
-#[doc(hidden)]
-pub mod ladder {
-    pub use geom_core::ladder::*;
-}
 pub mod locus;
 pub mod locus_certificate;
 pub mod mapped;
@@ -144,6 +137,7 @@ pub mod pcurve_cache;
 pub(crate) mod piece;
 pub mod plane_eq;
 pub mod plane_gap;
+pub mod polygon_orientation;
 pub mod props;
 pub mod quartic;
 pub mod recourse;
@@ -151,7 +145,9 @@ pub mod roots;
 pub mod row_contact;
 pub mod rows;
 pub mod sector_shape;
+pub mod session_box;
 pub(crate) mod shape_operator;
+pub mod shared_run;
 pub mod span_height;
 pub mod ssi;
 pub mod tangent;
@@ -171,7 +167,7 @@ pub use carrier_pose::{
 pub use certify::{
     CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection, EdgeCurve,
     EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf, RowRefusal, SpanTurn,
-    SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan, WindingReading,
+    SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan, WindingReading, WindowReader,
     certify_side_row, folded_parallelism, is_side_row, sample_param, schedule_param,
 };
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
@@ -202,12 +198,11 @@ pub use dihedral_side::{
 };
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
-    CarrierDomainRefusal, KERNEL_LIMIT_EXTENT_FACTOR, KERNEL_LIMIT_ROUNDING_FACTOR,
-    PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal, Rung3Limb, analytic_edge_limbs,
-    analytic_rung3, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within,
-    is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs,
-    probe_pick, sub_arc_angle_at_fraction, sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint,
-    sub_arc_joint_part, sub_arc_tan_quarter,
+    CarrierDomainRefusal, HullStop, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal,
+    Rung3Limb, analytic_edge_limbs, analytic_rung3, arc_rim_candidates, arc_rim_measured,
+    curved_nurbs_limbs, first_within, is_analytic, nurbs_pair_limbs, pick_arc_rim,
+    plane_nurbs_incidence, plane_nurbs_limbs, probe_pick, sub_arc_angle_at_fraction, sub_arc_at,
+    sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
 };
 pub use edge_wedge::{
     Bend, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over,
@@ -222,12 +217,13 @@ pub use enters::{
 };
 pub use extent::{
     AnchorPlace, BoundaryStations, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
-    PlacedReach, Reach, SideLength, SpanGap, SpanPiece, anchored_at, centre_line, cover_diameter,
-    decide_at_lever, decide_at_lever_off, decide_at_levers, edge_coordinate_along_below,
-    edge_extent_inf, edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance,
-    points_diameter, points_lever_from, span_gap_from_below, span_pieced, span_pieces,
-    span_reach_bounds, surface_anchored_at,
+    PlacedReach, Reach, SideLength, SpanGap, SpanPiece, anchored_at, box_reach, centre_line,
+    cover_diameter, decide_at_lever, decide_at_lever_off, decide_at_levers,
+    edge_coordinate_along_below, edge_extent_inf, edge_extent_sup, edge_reach_bounds,
+    edges_extent_inf, oval_clearance, points_diameter, points_lever_from, span_gap_from_below,
+    span_pieced, span_pieces, span_reach_bounds, surface_anchored_at,
 };
+pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 pub use implicit::{
     CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, TorusDegreeTwo,
@@ -239,11 +235,13 @@ pub use implicit::{
     implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
     one_sheet_radius, ring_floor,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use intersect::apex_ruling_miss;
 pub use intersect::{
-    ApexFansMeeting, ConeCylinderSection, ConeSphereSection, ConeTorusSection, ConicArcError,
-    ConicBranch, EqualCylinderSection, OpenConic, OpenConicSection, PairRoute, ParallelAxes,
-    PlaneConeSection, PlaneCylinderSection, PlanePlaneSection, PlaneSite, PlaneSphereSection,
-    PlaneTorusSection, Rung, SectionError, SectionPlane, SphereSphereSection,
+    ApartAxes, ApexFansMeeting, AxesPose, ConeCylinderSection, ConeSphereSection, ConeTorusSection,
+    ConicArcError, ConicBranch, EqualCylinderSection, OpenConic, OpenConicSection, PairRoute,
+    ParallelAxes, PlaneConeSection, PlaneCylinderSection, PlanePlaneSection, PlaneSite,
+    PlaneSphereSection, PlaneTorusSection, Rung, SectionError, SectionPlane, SphereSphereSection,
     cone_cone_apex_meeting, cone_cylinder_section, cone_plane_apex_extrema, cone_sphere_section,
     cone_torus_section, cylinder_axes_coplanar, cylinder_axes_parallel, cylinder_cylinder_section,
     parallel_axes_at, plane_cone_apex_extrema, plane_cone_section, plane_cylinder_section,
@@ -277,7 +275,7 @@ pub use offset_fit::{CertifiedOffset, approx_offset_surface, approx_offset_surfa
 pub use offset_fit_lane::{
     HeldOffsetCertificate, OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList,
 };
-pub use offset_meters::ChartArmRefusal;
+pub use offset_meters::{CellResolution, ChartArmRefusal};
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryRefusal,
     CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, ClosedDoor, ClosedSection,
@@ -328,6 +326,10 @@ pub use reach::{
     TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
+pub use shared_run::{
+    AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,
+    SharedRun, chord_slack, loop_ends, shared_run,
+};
 pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
     ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane, Exhaustiveness,

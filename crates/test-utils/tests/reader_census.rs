@@ -112,6 +112,14 @@ use Disposition::{Home, NotRust, Unconverted};
 /// red: it excuses nothing, and it goes stale silently.
 const LEDGER: &[Entry] = &[
     Entry {
+        path: "crates/geom-core/tests/sym_constant_denominator_rows.rs",
+        disposition: Unconverted(
+            "unowned — the Form-literal ban reads `sym/` as raw lines; making `Form`'s \
+             fields private to `sym/form.rs` would make a literal elsewhere a compile \
+             error and retire the scan",
+        ),
+    },
+    Entry {
         path: "crates/step-import/src/parse.rs",
         disposition: NotRust("STEP Part 21"),
     },
@@ -689,6 +697,11 @@ enum Seen {
     /// By review, for a shape the needle cannot see: the file's code
     /// still holds the line's items (the walk must NOT find the file, or
     /// the line belongs under [`Seen::Needle`]).
+    #[expect(
+        dead_code,
+        reason = "no site is anchored today (the last, bounds_census.rs, became a gate); the \
+                  variant holds the next shape the needle cannot see"
+    )]
     Anchor,
 }
 
@@ -759,10 +772,7 @@ const SCOPE_CONVERSION_ROW: &str = "work/onecopy/hand-rolled-scope-readers-preda
 /// ([`the_hand_rolled_scope_readers_are_the_ones_this_tree_still_owes`]).
 /// `scripts/gates/scope-readers-only-shrink.sh` refuses an entry the
 /// merge base does not hold, which is what keeps a new reader out of it.
-const HAND_ROLLED_AT_THE_HOMES_ARRIVAL: [&str; 6] = [
-    "crates/geom-core/tests/bounds_census.rs::is_sole_bracket",
-    "crates/pncad-py/src/prose_census.rs::normalize",
-    "crates/pncad-py/src/prose_census.rs::use_bindings",
+const HAND_ROLLED_AT_THE_HOMES_ARRIVAL: [&str; 3] = [
     "crates/pncad-py/src/tests.rs::parse_tag_body",
     "crates/pncad/tests/all.rs::use_statement_roots",
     "crates/test-utils/tests/hand_written_impl_census.rs::self_aliases",
@@ -775,7 +785,7 @@ const HAND_ROLLED_AT_THE_HOMES_ARRIVAL: [&str; 6] = [
 /// item that still spells one. The shrink gate holds it against the
 /// merge base with [`HAND_ROLLED_AT_THE_HOMES_ARRIVAL`], so a new reason,
 /// a new file for one, or a new item, is an edit the base refuses.
-const NOT_SCOPE_AT_THE_HOMES_ARRIVAL: [&str; 11] = [
+const NOT_SCOPE_AT_THE_HOMES_ARRIVAL: [&str; 10] = [
     "LexerTables crates/test-utils/src/source.rs::DECLARERS",
     "LexerTables crates/test-utils/src/source.rs::ITEM_KEYWORDS",
     "LexerTables crates/test-utils/src/source.rs::funnel_sites",
@@ -784,7 +794,6 @@ const NOT_SCOPE_AT_THE_HOMES_ARRIVAL: [&str; 11] = [
     "SkipsADeclaringLet crates/pncad/tests/all.rs::first_arg_literals",
     "SkipsUseDeclarations crates/pncad-py/src/tests.rs::matches",
     "SkipsUseDeclarations crates/pncad-py/src/tests.rs::top_form",
-    "SkipsUseDeclarations crates/topo/src/boolean/offer_rows.rs::every_site_names_the_decision_it_raises",
     "SkipsUseDeclarations crates/topo/src/source_walk.rs::uses_blanked",
     "Visibility crates/sweep/tests/review_fillet_split_r2_probes.rs::the_seam_and_the_open_bands_export_one_public_item_and_widen_nothing_else",
 ];
@@ -795,18 +804,6 @@ const NOT_SCOPE_AT_THE_HOMES_ARRIVAL: [&str; 11] = [
 /// calls the home ([`calls_the_scope_home`]) needs no line. Sorted by
 /// path.
 const SCOPE_LEDGER: &[ScopeEntry] = &[
-    ScopeEntry {
-        path: "crates/geom-core/tests/bounds_census.rs",
-        seen: Seen::Anchor,
-        disposition: HandRolled(SCOPE_CONVERSION_ROW), // a bound's path matched by spelling
-        items: &["is_sole_bracket"],
-    },
-    ScopeEntry {
-        path: "crates/pncad-py/src/prose_census.rs",
-        seen: Seen::Needle,
-        disposition: HandRolled(SCOPE_CONVERSION_ROW),
-        items: &["normalize", "use_bindings"],
-    },
     ScopeEntry {
         path: "crates/pncad-py/src/tests.rs",
         seen: Seen::Needle,
@@ -875,15 +872,6 @@ const SCOPE_LEDGER: &[ScopeEntry] = &[
         seen: Seen::Needle,
         disposition: NotScope(NotScopeWhy::OwnNeedles, "SCOPE_KEYWORD_LITERALS"),
         items: &["the_scope_needle_finds_a_binding_keyword_spelled_to_be_searched_for"],
-    },
-    ScopeEntry {
-        path: "crates/topo/src/boolean/offer_rows.rs",
-        seen: Seen::Needle,
-        disposition: NotScope(
-            NotScopeWhy::SkipsUseDeclarations,
-            "a `use` line is no passing site",
-        ),
-        items: &["every_site_names_the_decision_it_raises"],
     },
     ScopeEntry {
         path: "crates/topo/src/source_walk.rs",
