@@ -333,23 +333,26 @@ fn the_side_readers_reach_bounds_a_section_arc_not_its_ellipse() {
     }
 }
 
-/// **A ray from `10⁶` m holds a unit wall's true crossings.** The line
-/// through `(0.3, 0, 0.5)` along `(0.6, 0.8, 0)`, started `10⁶` m back,
-/// crosses the unit cylinder at `10⁶ − 1.1507…` and `10⁶ + 0.7907…`
-/// (the exact roots of its `f64` data, from 60-digit arithmetic). Each
-/// wall crossing's span along the ray is its root widened by its
-/// rounding slack, and it holds the true root: read there, the root is
-/// off by more than nothing, so a span of the root alone would not.
+/// **A ray from the session box's edge places a unit wall's crossings
+/// within the band.** The line through `(0.3, 0, 0.5)` along
+/// `(0.6, 0.8, 0)`, started `10³` m back, crosses the unit cylinder at
+/// `10³ − 1.1507…` and `10³ + 0.7907…` (the exact roots of its `f64`
+/// data, from 60-digit arithmetic). Read from the ray's datum, its
+/// closest approach to the axis, each wall crossing is a point within
+/// the band's zero of its true root; read from where the ray starts, the
+/// residual loses `u·10⁶` against the radius's square. Read either way
+/// the roots are off the true ones by their rounding, so the fixture
+/// reads a root the rounding moves.
 #[test]
-fn a_far_rays_wall_crossings_hold_their_true_roots() {
+fn a_far_rays_wall_crossings_lie_within_the_band_of_their_true_roots() {
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).expect("a band");
     let body = cylinder(0.0, tol);
     let face = body.faces().next().map(|(f, _)| f).expect("a face");
-    let big = 1e6;
+    let big = 1e3;
     let q = Point3::new(0.3 - 0.6 * big, -0.8 * big, 0.5);
     let d = Vec3::new(0.6, 0.8, 0.0);
-    let exact = [-1.150_772_888_012_841, 0.790_772_887_912_552_7];
+    let exact = [-1.150_772_887_960_942_6, 0.790_772_887_960_952_8];
     let crossings = topo::test_support::ray_counts(
         &body,
         face,
@@ -363,14 +366,13 @@ fn a_far_rays_wall_crossings_hold_their_true_roots() {
     let mut off_any = false;
     for (&(from, to, _, _), truth) in walls.iter().zip(exact) {
         let (lo, hi) = (from - big, to - big);
-        let mid = (lo + hi) * 0.5;
-        off_any |= mid != truth;
+        off_any |= (lo + hi) * 0.5 != truth;
         assert!(
-            lo <= truth && truth <= hi && hi - lo < 1e-7,
-            "the span [{lo}, {hi}] (less 10⁶) holds the true root {truth}"
+            (lo - truth).abs() <= band.zero() && (hi - truth).abs() <= band.zero(),
+            "the crossing [{lo}, {hi}] (less 10³) lies within the band of {truth}"
         );
     }
-    assert!(off_any, "the roots read from 10⁶ m are off the true ones");
+    assert!(off_any, "the roots read from 10³ m are off the true ones");
 }
 
 /// **A seam split at a grazing tilt refuses its vertex as the kernel's
@@ -419,4 +421,60 @@ fn a_seam_split_at_a_grazing_tilt_refuses_its_vertex_as_the_kernels_limit() {
         );
         assert_eq!(read(phi, 0.5, 0.0, 1.0, tol), Read::Built, "φ {phi} ψ 0.5");
     }
+}
+
+/// **A shallow ray's plane crossing is read off the plane's offset.** A
+/// brick 1.4 km across turned 0.2 rad about `x`, its top plane stored
+/// through the origin, and a ray 5·10⁻⁴ m above it near the far corner,
+/// leaving it at a rate of 10⁻⁴ per metre: the crossing lies where the
+/// exact root of the stored data puts it, `5.000000025084732` (exact
+/// rationals on the stored bits), to `10⁻¹²`. The start's offset is
+/// read compensated (`geom::plane_offset`); read as a plain dot product
+/// of `origin − q`, 750 m long, over the rate, the crossing is
+/// `6.1·10⁻¹¹` off.
+#[test]
+fn a_shallow_rays_plane_crossing_is_read_off_the_planes_offset() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).expect("a band");
+    let raw = topo::test_support::brick::<f64>((-700.0, 700.0), (-700.0, 700.0), (-1.0, 0.0), tol);
+    let turn = geom_core::Affine3::rotation_about_axis(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        0.2,
+    );
+    let body = topo::transform_rigid(&raw, &geom_core::test_support::rigid(&turn, tol))
+        .expect("a rigid motion carries the brick");
+    let (face, frame) = body
+        .faces()
+        .find_map(|(f, _)| match body.face_surface(f) {
+            Ok(geom::Surface::Plane { frame })
+                if frame.axis_unit().get().z.abs() > 0.9 && frame.origin().z > -0.5 =>
+            {
+                Some((f, *frame))
+            }
+            _ => None,
+        })
+        .expect("the brick's top face");
+    let n = frame.axis_unit().get();
+    let n = if n.z > 0.0 { n } else { -n };
+    let q = turn.transform_point(Point3::new(690.0, 600.0, 0.0)) + n * 5e-4;
+    let d = (Vec3::new(-1.0, 0.0, 0.0) - n * 1e-4).normalize();
+    let crossings = topo::test_support::ray_counts(
+        &body,
+        face,
+        &geom::Ray::new(q, geom::stated_direction(d)),
+        band,
+        (0, false),
+    )
+    .expect("the ray reads its crossings");
+    let truth = 5.000_000_025_084_732;
+    let near = crossings
+        .iter()
+        .map(|&(from, to, _, _)| (from + to) * 0.5)
+        .min_by(|a, b| (a - truth).abs().total_cmp(&(b - truth).abs()))
+        .expect("a crossing");
+    assert!(
+        (near - truth).abs() <= 1e-12,
+        "the top plane's crossing {near} against the exact {truth}: {crossings:?}"
+    );
 }

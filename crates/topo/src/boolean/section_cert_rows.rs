@@ -2788,10 +2788,10 @@ fn a_gap_in_the_torus_boundary_refuses() {
         let key = gapped.get_half_edge(he).unwrap().edge;
         let curve = gapped.get_edge(key).unwrap().curve;
         let ends = gapped.edge_vertices(key).unwrap();
-        gapped.curves[curve] = CurveGeom::NullScaffold(NullEdge {
+        gapped.curves[curve] = CurveGeom::NoCarrier(crate::null::NoCarrier::Null(NullEdge {
             below_end: ends.0,
             above_end: ends.1,
-        });
+        }));
         let got = region(&gapped);
         if !matches!(got, Ok(false)) {
             bad.push(format!("edge {i} of the boundary skipped: {got:?}"));

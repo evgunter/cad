@@ -75,7 +75,7 @@ In `topo/src/pcurves` (by type-check for `site.rs` and `lift.rs`, whose bodies w
 
 **Measurement 5 is not settled.** Every lane a boolean, a split or an offset needs to cross a spline wall answers `None` at a dual by the policy's own impl (`spline_chart_meetings`, `ssi_lane`, `section_lane`, `spline_foot`), so those verbs refuse before they leave such an edge; that was read from the impl, not from each verb. The Euler doors are generic, and tests drive them at `Dual64` onto a spline wall (the diagonal row, the detached seams, the sub-seam). Whether `chord_join.rs` or `merge_faces.rs` reaches them on a spline wall at a dual was not read to the end, so "none does" is not shown.
 
-**`spline_incidence.rs` is not one algorithm with private types.** `Carry`, `Cell`, `Cut`, `Control`, `Fraction` and `refined` are `pub(crate)` and read by `curve_face/line_patch.rs` and `curve_face/composite/walk.rs` at `SpanLocate` and `Decide`. Listing the file whole in `certification-interiors.sh` asks `Certifies` of those too; whether their readers certify was not measured.
+**`spline_incidence.rs` is not one algorithm with private types.** `Cell`, `Cut`, `Control`, `Fraction` and `refined` are `pub(crate)` and read by `curve_face/line_patch.rs` and `curve_face/composite/walk.rs` at `SpanLocate` and `Decide`. Listing the file whole in `certification-interiors.sh` asks `Certifies` of those too; whether their readers certify was not measured.
 
 ### The question this stopped on
 
@@ -147,3 +147,15 @@ The ruling in PR 9108's review (DUAL-DESIGN DL3) is that a finding the base make
 So each item waits until a finish repeats those checks. That finish is BOXFINISH's `a-sensitivity-request-is-one-gated-build-and-the-record-goes`; its edge-door sibling is `a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`. Item 2 also waits on PR 9136 (the iso reading). The record branch `scalar/pcurve-door-carries` (`d3114fb7c7`) stays the reference for item 1's remainder. `the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t` no longer waits on this row: PR 9108 made its doors halves, and it was dispatched on 2026-12-13.
 
 **Note, 2026-12-13 (PR 9170):** `row_certifies`, `pair_row_certifies` and `side_row_certifies` (cited above) are gone. The shared row's pick is `pair_rows` / `is_side_row` and certifies nothing; `IntersectionDraft::shared_row` and `analytic_shared_row` are checked by the shared row's description certificate where the edge is written; the boolean's known rows are checked by `certify_side_row`, the one certify call left at that site.
+
+## `Carry` is deleted (2026-12-11, `oneround/spline-drift`, PR 9012)
+
+Evidence for "`spline_incidence.rs` is not one algorithm with private
+types": PR 9012 deletes `Carry` and its `Tracked` impl. `Cell<T>`,
+`Cut<T>` and `Control<T> = [T; 4]` hold plain `T`, `blend` is
+`SpanLocate::homogeneous_step`, `Fraction::At` holds an `f64`, and
+`Net::floor` is the box or slab gap with no `f64` charge.
+`curve_face/line_patch.rs` reads `Cell<T>` and `Cut::<T>::of` directly,
+and `composite/walk.rs` reads `Control<T>` and `refined` unchanged. A
+`Certifies` bound on the file meets those two readers at `SpanLocate` and
+`Decide` as before, with no carry type between.

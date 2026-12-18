@@ -516,7 +516,7 @@ pub(super) fn star_fault(
             "{operand:?}'s vertex {vertex:?}, met through a contact, is a lone vertex: a gated \
              operand holds none"
         ),
-        StarFault::NullEdge(edge) => unreachable!(
+        StarFault::NoCarrier(edge) => unreachable!(
             "{operand:?}'s vertex {vertex:?} has the null edge {edge:?} in its orbit: a gated \
              operand holds none, and the boolean reads a vertex's sectors once, before it hangs \
              one there (`vtxfac::pierced_and_paired` refuses a vertex that pierces two faces, \
@@ -2501,7 +2501,7 @@ pub(super) fn faces_at<T: Decide>(
         for he in body.vertex_orbit_linked(v) {
             let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
             let data = body.linked_edge(edge, EntityId::HalfEdge(he), "edge");
-            if data.curve().null_scaffold().is_some() {
+            if data.curve().has_no_carrier() {
                 continue;
             }
             let f = body.face_of_linked(he);

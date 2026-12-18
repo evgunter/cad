@@ -356,7 +356,7 @@ fn null_edge_operand_refuses() {
             ValidationError::ScaffoldingStrutVertex {
                 vertex: strut.vertex
             },
-            ValidationError::NullEdgeAtRest { edge: strut.edge },
+            ValidationError::NoCarrierAtRest { edge: strut.edge },
         ],
         "the null edge refuses at rest, by tier 2's findings on the strut"
     );
