@@ -1261,8 +1261,12 @@ fn a_box_edge_lifted_off_an_arcs_tangent_refuses_in_band_at_the_faces_reach() {
             0.15769950000000002,
         ],
     ];
-    for far in [0.0, 1e3] {
-        let c = Point3::new(0.3 + far, 0.2 - 2.0 * far, 0.5 * far);
+    // Near the origin, and a kilometre off inside the session box
+    // (`geom_core::tolerance::SESSION_BOX_EXTENT`, every coordinate within
+    // 1e3 m): the battery's own placement, two kilometres down `y`, now
+    // lies outside it and does not build.
+    for far in [0.0, 1.0] {
+        let c = Point3::new(0.3 + 600.0 * far, 0.2 - 700.0 * far, 400.0 * far);
         let (body, corner, ties) = seat(c, Seat::Arc, edges);
         let geo = snapshot(&body);
         let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
@@ -1271,7 +1275,7 @@ fn a_box_edge_lifted_off_an_arcs_tangent_refuses_in_band_at_the_faces_reach() {
         assert_eq!(
             verdict,
             TouchVerdict::Unread(TouchUnread::InBand),
-            "{far} off"
+            "at {c:?}"
         );
     }
 }
