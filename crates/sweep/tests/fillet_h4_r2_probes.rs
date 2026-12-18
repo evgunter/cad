@@ -72,7 +72,8 @@ fn the_band_faces_sense_bit_folds_the_stored_verdict_on_both_sides() {
             "{name}: the band is a torus"
         );
         assert_eq!(
-            face.sense, want,
+            face.sense,
+            geom_brep::FaceSense::of_same_sense(want),
             "{name}: the band face's sense is the chain's blend_sense"
         );
     }
@@ -158,7 +159,7 @@ fn the_boss_union_is_valid_at_rest_and_its_band_is_the_ladder() {
         "the LADDER: one plane face and the cap around the band, got {around:?}"
     );
     assert!(
-        !out.body.get_face(band).unwrap().sense,
+        out.body.get_face(band).unwrap().sense == geom_brep::FaceSense::AGAINST,
         "a boss's band is a valley wall: sense false"
     );
 }

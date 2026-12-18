@@ -75,7 +75,7 @@ fn every_corner_encodes_and_holds_no_pole<T: topo::AtRestPolicy + Decide + Bound
         let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
         let (outer, _) = topo::props::loop_edges(body.cycle_loop(f.outer).expect("a cycle loop"))
             .expect("the loop reads");
-        let want = if f.sense {
+        let want = if f.sense.same_sense() {
             Sign::Positive
         } else {
             Sign::Negative

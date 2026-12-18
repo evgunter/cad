@@ -53,13 +53,16 @@ fn bowed_offset_fitted() -> geom_brep::CertifiedOffset {
 fn seed_with<T: Decide>(surface: Surface<T>) -> (Body<T>, FaceKey) {
     let mut body = Body::<T>::new();
     let created = body
-        .mvfs(Point3::new(T::zero(), T::zero(), T::zero()), true)
+        .mvfs(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            geom_brep::FaceSense::ALONG,
+        )
         .expect("mvfs has no preconditions");
     body.set_face_surface(
         created.face,
         FaceSurface::New {
             surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the seed face takes a fresh surface");
@@ -69,14 +72,23 @@ fn seed_with<T: Decide>(surface: Surface<T>) -> (Body<T>, FaceKey) {
 fn approx_seed<T: Decide>() -> (Body<T>, FaceKey) {
     let mut body = Body::<T>::new();
     let created = body
-        .mvfs(Point3::new(T::zero(), T::zero(), T::zero()), true)
+        .mvfs(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            geom_brep::FaceSense::ALONG,
+        )
         .expect("mvfs has no preconditions");
     let slot = topo::test_support::stale_approx_slot::<T>(
         &bowed_offset_fitted(),
         geom_core::Tol::witness(),
     );
-    body.set_face_surface(created.face, FaceSurface::Slot { slot, sense: true })
-        .expect("the seed face takes a fresh surface");
+    body.set_face_surface(
+        created.face,
+        FaceSurface::Slot {
+            slot,
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .expect("the seed face takes a fresh surface");
     (body, created.face)
 }
 

@@ -26,7 +26,9 @@
 //! - one plate 300 long, no merge, the rod leaning up to ε/3.4: the
 //!   door reads the pair over the faces' meet and glues it;
 //! - a rod 300 long leaning ε/150 on a plate 4 wide or 300 long: the
-//!   door reads the touch where both faces are.
+//!   door reads the touch where both faces are;
+//! - a disc 3e-5 thick on the plate, joined directly or through a fold
+//!   step: the census confirms the touch over the faces' meet.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::blocks::{block, block_on, failure, run};
@@ -714,5 +716,185 @@ fn a_tall_rod_leaning_on_a_plate_is_read_where_both_faces_are() {
             1,
         );
         confirmed_at_tier_3_prime(doc, what, &[plate, rod]);
+    }
+}
+
+/// **A record is confirmed at rest over the faces' meet, whatever route
+/// it took there** (`crates/topo/README.md`, tier 3′): a disc of radius
+/// 0.5 and height 3e-5 on the plate's y = 2 face, touching it along a
+/// ruling 3e-5 long, its seams off the ruling. The plane and the wall
+/// part across the half-metre both share, so the census reads the
+/// touch's second order over that meet, as the glue door decided it.
+/// Joined directly, and handed to a fold step past a block apart from
+/// both, the union mints the record and confirms it. Red where the
+/// census levers at the ruling's own length: there the second order is
+/// in band and the union refuses `Census(Touch)`.
+#[test]
+fn a_disc_on_the_plate_is_confirmed_at_rest_over_the_faces_meet() {
+    let h = 3e-5;
+    let (doc, plate) = plate();
+    let (doc, disc) = upright_rod(doc, 0.0, h);
+    let (doc, disc) = against(
+        doc,
+        plate,
+        disc,
+        &axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    );
+    let (doc, apart) = block_on(doc, plate, (10.0, 11.0), (10.0, 11.0), 0.0, 1.0);
+    for (what, members, solids, volume) in [
+        ("plate, disc", vec![plate, disc], 2, 16.0 + PI * 0.25 * h),
+        (
+            "plate, block, disc",
+            vec![plate, apart, disc],
+            3,
+            17.0 + PI * 0.25 * h,
+        ),
+        (
+            "disc, block, plate",
+            vec![disc, apart, plate],
+            3,
+            17.0 + PI * 0.25 * h,
+        ),
+    ] {
+        touches(&doc, what, &members, (plate, disc), solids, volume, 1);
+        confirmed_at_tier_3_prime(doc.clone(), what, &members);
+    }
+}
+
+/// **Two rods touching along a ruling build at every seam phase**
+/// (`crates/topo/README.md`, tier 3′;
+/// `work/heldrecords/two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase.md`).
+/// Rods of radius 0.5 about (0, 2.5) and (1, 2.5), each profile split in
+/// two at its own phase, so its seams lie at that phase and half a turn
+/// on. Both 1 tall. At phase 0 every half-wall of either rod ends on the
+/// ruling at (0.5, 2.5), and the pair of half-walls on opposite sides of
+/// it meets only on the line: their shared run off it is Zero, so no
+/// second order is read and the pair holds its tangency on the first
+/// order. The pairs whose half-walls run beside each other lever the
+/// second order at that run. So the union is the two solids at every
+/// phase, as the pose is one exact external tangency.
+///
+/// With the second rod 3e-5 tall, the phases whose seam lies on the
+/// ruling, (0, 0) and (0, π/2), still refuse at the sector side reading
+/// wherever its 1.8e-9 is in band and the strip is long against ε (the
+/// default ε; at 1e-12 the sagitta is definite and they build), which
+/// levers its second order at each bound's own reach (the row
+/// `the-tangent-lump-levers-its-second-order-at-a-bounds-own-reach`). At
+/// ε 1e-6 the strip is thirty ε long, three bands: (0, 0) refuses
+/// `ClassificationInvariant` at the line touch's ends (the row
+/// `a-short-rod-touching-along-a-ruling-refuses-classification-invariant-at-1e-6`)
+/// and the other phases build. Each is pinned as it stands, so the rows'
+/// fixes move them.
+#[test]
+fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
+    use core::f64::consts::FRAC_PI_2;
+    // What the union does.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Reads {
+        Builds,
+        /// Refuses at the sector side reading, in band.
+        RefusesSector,
+        /// Refuses: a strip three bands long (today a
+        /// `ClassificationInvariant` at the line touch's ends).
+        RefusesShort,
+    }
+    // The lump's second order at the strip's length, κ_rel·h²/2 at
+    // κ_rel = 4: in band at the default ε and at 1e-6, definite at 1e-12.
+    // A strip under a hundred ε long is a pose of its own (at 1e-6).
+    let band = geom_core::Band::linear(Tol::witness()).expect("the witness band");
+    let strip_in_band = 2.0 * 3e-5_f64.powi(2) < band.escalate();
+    let strip_short = 3e-5 < 100.0 * band.zero();
+    let seam_on_ruling = match (strip_short, strip_in_band) {
+        (true, _) => Reads::RefusesShort,
+        (false, true) => Reads::RefusesSector,
+        (false, false) => Reads::Builds,
+    };
+    let seam_off_one = if !strip_short && strip_in_band {
+        Reads::RefusesSector
+    } else {
+        Reads::Builds
+    };
+    let cases = [
+        (1.0, (0.0, 0.0), Reads::Builds),
+        (1.0, (0.0, FRAC_PI_2), Reads::Builds),
+        (1.0, (FRAC_PI_2, FRAC_PI_2), Reads::Builds),
+        (3e-5, (0.0, 0.0), seam_on_ruling),
+        (3e-5, (0.0, FRAC_PI_2), seam_off_one),
+        (3e-5, (FRAC_PI_2, FRAC_PI_2), Reads::Builds),
+    ];
+    for (h, (pa, pb), reads) in cases {
+        let what = format!("h {h}, seam phases ({pa}, {pb})");
+        let doc = ProfileDoc::empty_derived("seamed-rods", Tol::witness());
+        let rod_at = |doc: ProfileDoc, cx: f64, phase: f64, length: f64| {
+            let (doc, profile) = insert(
+                doc,
+                Node::Profile(ProfileProgram {
+                    loops: vec![
+                        LoopProgram::circle_split(cx, 2.5, 0.5, 2, phase).expect("a finite circle"),
+                    ],
+                    ids: Vec::new(),
+                    on: None,
+                }),
+            );
+            insert(
+                doc,
+                Node::Extrude {
+                    profile: profile.into(),
+                    distance: len(length),
+                },
+            )
+        };
+        let (doc, a) = rod_at(doc, 0.0, pa, 1.0);
+        let (doc, b) = rod_at(doc, 1.0, pb, h);
+        let (doc, b) = against(
+            doc,
+            a,
+            b,
+            &axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+        );
+        let (doc, u) = union_over(doc, &[a, b]);
+        let ev = run(&doc);
+        let eps = band.zero();
+        if reads == Reads::RefusesSector {
+            let refused = failure(&ev, u)
+                .unwrap_or_else(|| panic!("{what}: at ε {eps} the union refuses at the lump"));
+            let text = format!("{refused:?}");
+            assert!(
+                text.contains("Coincidence(TangentSide") && text.contains("tangent_sector_order2"),
+                "{what}: at ε {eps} the sector side reading refuses, its sagitta at the \
+                 strip's length in band: {text}"
+            );
+            continue;
+        }
+        if reads == Reads::RefusesShort {
+            // It refuses today at the line touch's ends, a kernel invariant
+            // (the row in the message), which that row's fix should make a
+            // typed refusal in band; either way it refuses.
+            assert!(
+                failure(&ev, u).is_some(),
+                "{what}: at ε {eps} the strip, three bands long, refuses \
+                 (a-short-rod-touching-along-a-ruling-refuses-classification-invariant-at-1e-6)"
+            );
+            continue;
+        }
+        if let Some(e) = failure(&ev, u) {
+            panic!("{what}: refused: {e:?}");
+        }
+        let value = ev
+            .value(u)
+            .unwrap_or_else(|| panic!("{what}: a member refused"));
+        let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
+            panic!("{what}: not a boolean body");
+        };
+        assert_eq!(body.body().solids().count(), 2, "{what}: two solids");
+        let finished = topo::test_support::finished(
+            "the rods' union",
+            topo::Body::clone(body.body()),
+            Tol::witness(),
+        );
+        let v =
+            topo::test_support::pinned_volume("the rods' union", &finished, Tol::witness()).volume;
+        let want = PI / 4.0 * (1.0 + h);
+        assert!((v - want).abs() < 1e-9, "{what}: volume {v}, want {want}");
     }
 }

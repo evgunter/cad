@@ -3322,7 +3322,7 @@ pub(in crate::boolean) mod tests {
                         along,
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -3402,7 +3402,7 @@ pub(in crate::boolean) mod tests {
             half.face,
             crate::euler::FaceSurface::New {
                 surface: plane(p0, along, diagonal),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a face takes a plane through its diagonal");

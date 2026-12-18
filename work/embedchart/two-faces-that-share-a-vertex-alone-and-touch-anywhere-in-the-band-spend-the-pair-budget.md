@@ -1,0 +1,78 @@
+---
+id: two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget
+kind: issue
+title: Two faces that share a vertex and no edge, and touch or overlap within the band anywhere on them, are routed to the certificate, which splits the touch to the pair budget rather than refusing it typed
+status: open
+opened: 2026-12-17
+priority: P2
+cost: M
+---
+
+
+## Finding
+
+Found by `embedchart/vertex-alone` (2026-12-17), measuring the cost of
+routing a pair of faces that share a vertex alone to the certificate
+(`crates/topo/src/clearance.rs:2803`–`2850`; `Shared::as_near`,
+`crates/topo/src/injective.rs:1163`). The census door of `a9195069a8`,
+dev opt-level 1, `f64`, on `embedchart/vertex-alone-measure`;
+`TMP_NOROUTE` restores main's route in the same binary.
+
+Two faces that share a vertex and no edge, and touch or overlap within
+the band anywhere on them, are not injective there. The touch need not
+be beside what they share: every pair of their cells that distance has
+not cleared is routed, wherever it lies. The measured witnesses below
+are pinches between two shared vertices. The PR's first review lane
+(`embedchart/vertex-alone-review-a` `cbe8dce490`) built a fan with one
+shared vertex whose faces touch 3.5 units from it. It moved from
+`Crosses(Coincidence)` to `Budget` at about 15 s, against 0.09 s. Before the route, distance found a station pair on the line and
+answered `Crosses(Coincidence)`. Routed, the pair is the certificate's.
+No separator parts it, so it is split along the line until the pair
+budget is spent, and the body is refused `Budget { Pairs { 65536 } }`.
+
+| witness | asks moved | before | now |
+|---|---|---|---|
+| `sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::*` (3 tests) | 42 of 677 | `Crosses(Coincidence)`: the plate less the cylinder pinching along the ruling through `(0.3, 0)`, the stations a distance of about `2e-16` apart (the cylinder row the sibling row calls honest) | `Budget { Pairs }` on the same face pairs |
+| `topo boolean::holdings_rows::every_brick_booleans_face_holds_only_member_faces_on_its_plane` | 2 of 1779 (the topo lib) | `Crosses(Coincidence)` at `(1.5, 0, 0.5)`, on the segment between the shared vertices `(1, 0, 0.5)` and `(2, 0, 0.5)`, distance `0` (`9v21` × `17v1`, `8v9` × `20v1`) | `Budget { Pairs }` |
+| `sweep::all a_slit_tip_on_a_curved_face_reads_its_full_turn::the_keel_at_the_tip_keeps_no_tie_and_refuses_nothing_there` (the 12-face keel solid) | 1 | `Crosses(Coincidence)` across the slit, `7v5` × `16v1`, `2e-15` | `Budget { Pairs }`; the row asserts only no `SecondOrder` refusal, so it passes |
+
+The cost is time as well as the answer. On the hosted runner the keel
+row went from 0.2 s to 36.9 s alone, and it moved to the slow set (PR
+9557). The three cylinder tests ran
+in 12 s through the door before the route, and in 2715 s after it,
+with two threads.
+
+The question is asked in production too, at the shell's cavity gate
+(`crates/topo/src/shell.rs:4657`, `cavity_embedded`, at `Interval`, at
+65,536 pairs per solid). There a pinched cavity moves from
+`ShellError::CavityCrosses` to `CavityUncertified { Budget }`, at about
+100 times the time. That was measured by the PR's second review lane, on
+`embedchart/vertex-alone-review-B` `39bec78f0b`.
+
+## Why a refusal, and why not this one
+
+The ratified reading refuses these touches. A part of either face's
+boundary off what they share must be more than the band from the other
+face (`docs/DESIGN.md:1036`–`1038`), and an edge that meets what they
+share and never leaves the band refuses (`:1040`–`1044`). A reading
+inside the band refuses, naming the part, the face and the gap
+(`:1060`). Between cells
+of the two faces, distance only clears (`:1063`–`1064`). So `Crosses`
+was reached by a reading DESIGN does not make, and a refusal is owed.
+But the refusal is owed typed, naming the part, the face and the gap,
+not as a spent pair budget.
+
+## What a fix needs
+
+These are candidates, not weighed.
+
+- DESIGN's "rest of an edge" reading, for faces that share a vertex
+  alone, which would name the edge or part that never leaves the band.
+- Or a typed refusal where a routed vertex-alone pair splits along a
+  line of the other face, within the band at every depth: the shape of
+  the sibling row
+  `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order`.
+  This one needs no design choice: a routed pair of faces that share a
+  vertex alone that stays within the band along a line of the other
+  face at every depth refuses typed, naming the faces and the vertex,
+  before the pair budget is spent.
