@@ -1019,10 +1019,8 @@ fn at_departure<T: Decide>(
 /// one-signed off the locus, so every bound off the locus reads the same
 /// side: a bound whose departure does not show at that arm is outvoted
 /// by any bound whose does, and a bound riding the locus reads an exact
-/// `On`. Faces that meet only on the locus read no second order, and
-/// lump on the sense bit, as below. The locus gates
-/// the descent: it exists exactly where the witness lane reaches, and
-/// for the coaxial circle the glue decided the pair tangent along
+/// `On`. The locus gates the descent: it exists exactly where the
+/// witness lane reaches, and for the coaxial circle the glue decided the pair tangent along
 /// (`glued`, [`geom_brep::coaxial_tangent`]), whose pairs are one-signed
 /// off it too, and nowhere else.
 ///
@@ -1033,10 +1031,11 @@ fn at_departure<T: Decide>(
 /// Verdicts: a bound definitely curving into the other body's
 /// material ⇒ `In`; definitely away ⇒ `Out`; otherwise an in-band
 /// bound escalates (an osculating pair is a sliver at this ε — F6),
-/// and both bounds at an EXACT second-order zero, or no second order to
-/// read, are an osculating sector, locally conformal to every order the
-/// kernel measures over its reach, so it lumps as a one-carrier pair does under the pair's
-/// sense bit (`sector_outward` against `other_outward`, levered at
+/// and both bounds at an EXACT second-order zero, or held at first order
+/// where the faces meet only on the locus ([`tangent_relative_side`]),
+/// are an osculating sector, locally conformal to every order the kernel
+/// measures over its reach, so it lumps as a one-carrier pair does under
+/// the pair's sense bit (`sector_outward` against `other_outward`, levered at
 /// `arm`: opposed the Eq. 15.3 ⁻ lump, aligned the ⁺).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tangent_lump<T: Decide>(

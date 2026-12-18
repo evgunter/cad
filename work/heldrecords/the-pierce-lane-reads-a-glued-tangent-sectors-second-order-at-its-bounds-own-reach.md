@@ -31,12 +31,12 @@ reads a side, or refuses, that the shared run would not.
   at the run.
 - **A bound the touch holds on first order** (`sectors::side_read`'s
   fall-through to `charged_read`, and the line cone's `sheet_side` in
-  `recl.rs`): where the faces meet only on the locus (a run that is
-  Zero), or the run reads the bound on the locus, `touch_side` answers
-  `FirstOrder` and the reading goes on to the first-order path, whose
-  tie descends (`bound_side::Tie::descend`) at the bound's own reach.
-  By the three-arm rule no second order is read there. In the rods row's
-  poses (editor-core
+  `recl.rs`): where the touch reads the bound on the locus, or reads it
+  in band at a Zero run, `touch_side` answers `FirstOrder`; its curve's
+  departure then holds in band, and the reading goes on to the
+  first-order path, whose tie descends (`bound_side::Tie::descend`) at
+  the bound's own reach and may still refuse in band there. In the rods
+  row's poses (editor-core
   `union_fold_face_face_touch::two_rods_touching_along_a_ruling_build_at_every_seam_phase`)
   the descent does not refuse, so nothing reads it yet.
 

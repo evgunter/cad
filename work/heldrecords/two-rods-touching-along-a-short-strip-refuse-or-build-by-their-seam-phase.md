@@ -69,9 +69,9 @@ At (0, 0) and (0, π/2) the coincident-record descent (`recl.rs`,
 `recl_sectors`) read the short rod's top-corner bisector, 3e-5 long; the
 pair's run is a quarter turn of either wall. Then the line cone's
 membership read a divider's section (A's z = 3e-5 circle, 3e-5 of arc)
-against the opposite half-wall of B, whose run with A's is Zero: by the
-three-arm rule no second order is read there, and the bound holds its
-first-order reading. At (0, π/2) the edge–sector flank keys read the
+against the opposite half-wall of B, whose run with A's is Zero: no
+touch's second order is read there, so its departure, in band, holds
+the bound's first-order reading rather than refusing. At (0, π/2) the edge–sector flank keys read the
 same section through `side_read`.
 
 Pinned: editor-core

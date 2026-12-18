@@ -55,11 +55,18 @@ the glue door and the at-rest table call), and hands it to the sector
 readings as `sectors::SecondArm` (`GluedPairs::shared_run`,
 `GluedPairs::touch`). `sectors::tangent_relative_side` levers its second
 order there by the three-arm rule: a definite run at both ends of its
-enclosure, answering only where the two agree; a Zero run reads no
-second order and the bound holds its first-order tie (`On`); a run in
-the sliver band escalates `Coincidence(TangentSide)`; a run that does
-not read or straddles, and a pair with no kept locus, refuse
-`TangencyUnsupported`, as the glue door refuses a run it cannot read.
+enclosure, answering only where the two agree; a run in the sliver band
+escalates `Coincidence(TangentSide)`; a run that does not read or
+straddles refuses `TangencyUnsupported`, as the glue door refuses a run
+it cannot read. A Zero run reads no touch's second order: the bound
+reads the other carrier at its own reach, as before, and in band holds
+its first-order tie (`On`) instead of refusing. A pair the door kept no
+locus for (a rim both faces end on, read on the rim's routing) reads as
+before. The Zero-run reading is this branch's, not the ruling's: the
+three-arm text says the pair holds its tangency on the first order, and
+says nothing of where a bound goes against the other carrier, which the
+sector codes need (holding every bound `On` there leaves an all-`On`
+record, sweep `sheets_part_on_slanted_rims`).
 
 The readers it reaches: the tangent lump at its three callers (`recl.rs`
 edge–edge flank and edge–sector flanker, `vtxfac.rs` flat sector); the
