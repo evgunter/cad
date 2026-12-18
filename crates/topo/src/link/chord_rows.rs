@@ -55,7 +55,7 @@ fn sheet(p: Point3<f64>, outward: Vec3<f64>, a: Vec3<f64>, half: bool) -> FaceSe
         },
         face: LinkFace {
             surface: plane(outward, p),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             clear: None,
             tangent: None,
         },
@@ -117,7 +117,7 @@ fn judged(
     let bend = if into { -outward } else { outward };
     let ruled = Ruled {
         surface: carrier.surface(p, bend, rho),
-        sense: into,
+        sense: geom_brep::FaceSense::of_same_sense(into),
         outward,
         along: -Z,
         ends,
@@ -275,7 +275,7 @@ fn a_tangent_with_its_arcs_point_in_band_refuses_in_band() {
         for (what, carrier) in CARRIERS {
             let ruled = Ruled {
                 surface: carrier.surface(p, -outward, rho),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 outward,
                 along: -Z,
                 ends: [p - Z * 2.0, p + Z * 2.0],
@@ -398,7 +398,7 @@ fn the_chord_is_the_half_plane_through_the_arcs_point() {
             let surface = carrier.surface(p, -outward, 1.0);
             let ruled = Ruled {
                 surface: surface.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 outward,
                 along: -Z,
                 ends: [p - Z * 2.0, p + Z * 2.0],
@@ -548,7 +548,7 @@ fn two_ruled(p: Point3<f64>, (a, b): (f64, f64)) -> TouchVerdict {
         let (na, nb) = (-(Z.cross(ha)), Z.cross(hb));
         let face = |n: Vec3<f64>, along: Vec3<f64>| Ruled {
             surface: Carrier::Cylinder.surface(p, -n, 1.0),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             outward: n,
             along,
             ends: [p - Z * 2.0, p + Z * 2.0],
@@ -601,7 +601,7 @@ fn an_edge_tilted_in_the_tangent_plane_refuses() {
             let edge = (Z + h * 0.01).normalize();
             let ruled = Ruled {
                 surface: carrier.surface(p, -outward, 1.0),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 outward,
                 along: -edge,
                 ends: [p - edge * 2.0, p + edge * 2.0],
@@ -641,10 +641,15 @@ fn a_chords_outward_normal_agrees_with_its_carriers() {
                         let outward = -(Z.cross(h));
                         let bend = if into { -outward } else { outward };
                         let surface = carrier.surface(p, bend, 1.0);
-                        let m = geom_brep::implicit_outward_normal(&surface, into, p).vec();
+                        let m = geom_brep::implicit_outward_normal(
+                            &surface,
+                            geom_brep::FaceSense::of_same_sense(into),
+                            p,
+                        )
+                        .vec();
                         let ruled = Ruled {
                             surface,
-                            sense: into,
+                            sense: geom_brep::FaceSense::of_same_sense(into),
                             outward: m,
                             along: -Z,
                             ends: [p - Z * 2.0, p + Z * 2.0],

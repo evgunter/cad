@@ -114,7 +114,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     surface: &Surface<T>,
     loops: &[Vec<LoopEdge<T>>],
     held: &[Point3<T>],
-    sense: bool,
+    sense: geom_brep::FaceSense,
     band: Band,
     centre: Point3<Interval>,
     quadrature: Option<((Interval, Interval), Point3<Interval>)>,
@@ -563,7 +563,7 @@ pub(super) fn exact_record_volume(faces: &[super::PlanePolygon]) -> Option<Inter
 pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     surface: &Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     band: Band,
     _tol: Tol,
@@ -597,7 +597,7 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
 pub(super) fn cut_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     surface: &Surface<T>,
-    _sense: bool,
+    _sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     band: Band,
     _tol: Tol,
@@ -622,7 +622,7 @@ pub(super) fn cut_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
 fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     surface: &Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     band: Band,
     window: RoundWindow,
@@ -668,7 +668,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
 fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     body: &Body<T>,
     surface: &Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     centre: Option<Point3<Interval>>,
 ) -> Result<quad::RotationalFaceQ, PropsError> {
@@ -689,7 +689,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                 center,
                 quad::RotationalChartQ::Sphere {
                     radius: iv(radius.get()),
-                    outward: sense,
+                    outward: sense.same_sense(),
                 },
             )
         }
@@ -702,7 +702,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                 quad::RotationalChartQ::Torus {
                     major: iv(major_radius),
                     minor: iv(minor_radius),
-                    outward: sense,
+                    outward: sense.same_sense(),
                 },
             )
         }
@@ -2134,7 +2134,7 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
         }
         _ => None,
     };
-    let face = rotational_face(body, surface, true, loops, None)?;
+    let face = rotational_face(body, surface, geom_brep::FaceSense::ALONG, loops, None)?;
     quad::rotational_material_sign::<T>(&face, poles, band)
 }
 
@@ -3578,7 +3578,7 @@ mod tests {
             let rows = super::super::cut_face_rounds(
                 &crate::Body::<f64>::new(),
                 &surface,
-                true,
+                geom_brep::FaceSense::ALONG,
                 &[(Vec::new(), Vec::new()), (Vec::new(), Vec::new())],
                 Band::linear(tol).unwrap(),
                 tol,

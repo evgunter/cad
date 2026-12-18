@@ -571,6 +571,22 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "NodeUnbuilt (a seam's rays unparted)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::SeamRaysUnparted,
+            },
+        ),
+        (
+            "NodeUnbuilt (a cone face's crossing)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::ConeCrossing,
+            },
+        ),
+        (
             "NonFiniteSectorChord",
             BooleanError::NonFiniteSectorChord {
                 vertex: VertexKey::default(),

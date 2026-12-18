@@ -1,0 +1,26 @@
+---
+id: a-plane-touching-a-torus-off-its-seams-has-no-tangent-carrier
+kind: issue
+title: A plane touching a torus off its seams has no tangent carrier: a nodal or Villarceau touch stays Unminted(Tangent), and a point touch stops at the section certificate
+status: open
+opened: 2026-12-17
+priority: P2
+cost: H
+refs: [c5-plane-torus-cone-cylinder-arms]
+---
+
+
+Filed by SECTTORUS's c5 survey (2026-12-17, main `8bb750d9d5`): the touching poses of U-H1 (`docs/GERM-TORUS-PLANE-FRAME-SPEC.md` §3) whose touch lies inside the torus's faces.
+
+## Measured
+
+The donut of `a-plane-tilted-45-degrees-against-a-torus-refuses-its-march-at-limb-three`, against half-spaces whose plane is tangent to it away from its seams. Every op, both orders, at ε 1e-6, 1e-9 and 1e-12:
+
+- a plane parallel to the axis touching the inner equator (`x' ≥ 1.5`), and a Villarceau (bitangent) plane through the centre, each turned 40° about the axis so the touch is off the seam meridian: `GermSectionUnbuilt { why: Carry(Unminted(Tangent)) }`. The tangent component is minted in `pair_section::torus` `tangent_component` for `PtStance::Tilted(None)` and refused as `CarryRefusal::Unminted`.
+- a plane touching the outer equator, turned 40°, and a plane tilted 30° touching the tube at one point: `FallbackExtentUnsupported`, the section certificate's `Refusal::Tangent`.
+
+The same touches on the donut's seams refuse earlier, in the reduction (TANG's `a-donut-resting-on-a-plane-along-a-seam-parallel-refuses-curved-boolean-unsupported`).
+
+## Coupling
+
+SECTCONE's U2 (`the-plane-torus-conic-pairs-on-the-section-value`) moves the closed poses onto the carried lane and may change these payloads. Re-measure after it merges.

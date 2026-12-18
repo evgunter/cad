@@ -94,3 +94,10 @@ What stays open once PR 8359 merges is dispositioning PR 9030's eleven
 reads in `injective.rs`.
 
 **2026-12-15 20:1xZ: PR 8359 merged (`a9b26d2807`).** Main's pins now match its tree, so the census is no longer red on main. What stays open is dispositioning PR 9030's eleven reads in `injective.rs`.
+
+**2026-12-16 00:2xZ: red again on main.** EMBED's near-run lane reads `injective.rs` at 421 on main alone (`ce76702ed2`), against the pin of 417 that PR 8359 set. Three merges since `a9b26d2807` touch `injective.rs`. Grepping their diffs for `.lo()`/`.hi()`/`.inf()`/`.sup()` lines (which is not the census's own count) gives:
+- #9422 (`embedchart/spiric-exit`, `c4d182b58a`): +5/−1;
+- #9408 (`embedchart/straight-rounding`, `11e9d78c4f`): +2;
+- #9355 (`embedwalk/lune-meridian`, `6c8e8d5736`): +4/−4.
+
+Not bisected. As before, no PR's own run reads the census unless its diff edits the census file, so each of these merged green.

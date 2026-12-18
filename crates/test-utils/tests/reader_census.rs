@@ -772,9 +772,7 @@ const SCOPE_CONVERSION_ROW: &str = "work/onecopy/hand-rolled-scope-readers-preda
 /// ([`the_hand_rolled_scope_readers_are_the_ones_this_tree_still_owes`]).
 /// `scripts/gates/scope-readers-only-shrink.sh` refuses an entry the
 /// merge base does not hold, which is what keeps a new reader out of it.
-const HAND_ROLLED_AT_THE_HOMES_ARRIVAL: [&str; 5] = [
-    "crates/pncad-py/src/prose_census.rs::normalize",
-    "crates/pncad-py/src/prose_census.rs::use_bindings",
+const HAND_ROLLED_AT_THE_HOMES_ARRIVAL: [&str; 3] = [
     "crates/pncad-py/src/tests.rs::parse_tag_body",
     "crates/pncad/tests/all.rs::use_statement_roots",
     "crates/test-utils/tests/hand_written_impl_census.rs::self_aliases",
@@ -806,12 +804,6 @@ const NOT_SCOPE_AT_THE_HOMES_ARRIVAL: [&str; 10] = [
 /// calls the home ([`calls_the_scope_home`]) needs no line. Sorted by
 /// path.
 const SCOPE_LEDGER: &[ScopeEntry] = &[
-    ScopeEntry {
-        path: "crates/pncad-py/src/prose_census.rs",
-        seen: Seen::Needle,
-        disposition: HandRolled(SCOPE_CONVERSION_ROW),
-        items: &["normalize", "use_bindings"],
-    },
     ScopeEntry {
         path: "crates/pncad-py/src/tests.rs",
         seen: Seen::Needle,

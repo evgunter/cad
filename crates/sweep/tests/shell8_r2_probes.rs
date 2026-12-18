@@ -441,7 +441,7 @@ fn r2_no_solid_is_only_the_empty_operand() {
 fn r2_solid_order_assertion_on_a_body_with_a_freed_solid_slot() {
     let mut body = block(2.0, 3.0, 4.0, Tol::witness());
     let lone = body
-        .mvfs(Point3::new(50.0, 50.0, 50.0), true)
+        .mvfs(Point3::new(50.0, 50.0, 50.0), geom_brep::FaceSense::ALONG)
         .expect("a lone-vertex solid");
     let (mut body, third) = beside_raw(
         &body,
@@ -920,11 +920,7 @@ fn opposed_pair() -> (Body<f64>, SolidKey, SolidKey, FaceKey, FaceKey) {
     };
     let n_bottom = frame.axis();
     // The bottom's outward direction, stated against the shared chart.
-    let outward = if bottom_data.sense {
-        n_bottom
-    } else {
-        -n_bottom
-    };
+    let outward = bottom_data.sense.signed(n_bottom);
     let sense = outward.dot(n_top) > 0.0;
     // Its boundary edges name its own chart: each is re-described as the
     // intersection of its side wall with the shared chart.
@@ -963,7 +959,11 @@ fn opposed_pair() -> (Body<f64>, SolidKey, SolidKey, FaceKey, FaceKey) {
         })
         .collect();
     body.set_face_surfaces_describing(
-        vec![topo::construction::Rechart::shared(key, bottom, sense)],
+        vec![topo::construction::Rechart::shared(
+            key,
+            bottom,
+            geom_brep::FaceSense::of_same_sense(sense),
+        )],
         &specs,
         tol(),
     )

@@ -459,7 +459,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
             .refused
             .iter()
             .any(|(_, why)| matches!(why, PlaceWhy::Reach | PlaceWhy::End(_)))
-            || walked.windows.iter().any(|(_, fault)| matches!(
+            || walked.windows.iter().any(|(_, fault, _)| matches!(
                 fault,
                 MeetFault::Unsettled(Unsettled::Reach | Unsettled::Tangency) | MeetFault::Touch(_)
             )),
