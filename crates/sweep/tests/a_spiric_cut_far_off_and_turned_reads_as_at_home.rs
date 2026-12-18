@@ -785,12 +785,19 @@ fn a_carried_region_at_the_certified_scalar_holds_its_volume() {
 /// doors themselves (`mass_properties`, the raw measurement door, tier 3)
 /// read every face of the far region about the region's point and every
 /// other face about the shell's. A walk reads every face, and its
-/// continuation every face it resumes: the round-0 sign walk's
-/// continuation resumes some of the far region's faces and not others, so
-/// a continuation that read only the faces it resumed as the door's
-/// whole would hold part of the region and carry none. Each walk's
-/// enclosure overlaps every other's, and each shell's role walk reads the
-/// shell as an outer one.
+/// continuation every face it resumes. Each walk's enclosure overlaps
+/// every other's, and each shell's role walk reads the shell as an outer
+/// one.
+///
+/// Before PR 7884 the round-0 sign walk's continuation resumed some of the
+/// far region's faces and not others at 1e-12 (two of its three), so a
+/// continuation that read only the faces it resumed as the door's whole
+/// would have held part of the region and carried none. PR 7884 reads the
+/// pinned resolution over the whole measured surface, and round 0 now
+/// meets the target on every face of the far region at 1e-12 as at the
+/// other rows, so the continuation resumes none of it: the count is pinned
+/// at that reading, and a fixture that resumes part of a region again is
+/// `work/measuredoor/the-round-0-continuations-partial-resume-has-no-fixture-since-pr-7884.md`.
 #[test]
 fn every_door_reads_a_carried_region_about_its_own_point() {
     let tol = Tol::witness();
@@ -863,9 +870,8 @@ fn every_door_reads_a_carried_region_about_its_own_point() {
         doors.iter().filter(|d| d.reads.len() >= faces).count() >= 6,
         "the walks read every face: {doors:?}"
     );
-    // At 1e-12 round 0 leaves two of the far region's three faces open, and
-    // the continuation resumes those alone; at 1e-9 and 1e-6 it meets the
-    // target on every face.
+    // Since PR 7884, round 0 meets the target on every face of the far
+    // region at 1e-12 too, and the continuation resumes none of it.
     let resumed = doors
         .iter()
         .find(|d| d.door == "its continuation to the target")
@@ -877,8 +883,8 @@ fn every_door_reads_a_carried_region_about_its_own_point() {
     if tol.eps() == 1e-12 {
         assert_eq!(
             resumed,
-            Some(2),
-            "the continuation resumes part of the far region"
+            Some(0),
+            "the continuation resumes none of the far region"
         );
     }
     for (a, (alo, ahi)) in &spans {
