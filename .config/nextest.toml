@@ -1314,11 +1314,18 @@ failure-output = "immediate-final"
 # The needle's fillet at 10°, 3° and 1°, built and asked whole at the gate's
 # budgets (local dev, alone):
 #   18.8 s  sweep::all band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds
+# One pose of the family, every solid of its four operations asked the
+# injectivity question alone, and its B ∖ A in five poses at both scalars
+# (local dev, opt-level 1, alone):
+#   14.0 s  sweep::all verbs_germarms2::a_lens_cell_whose_plane_side_is_undecided_is_split_not_refused
+#   20.3 s  sweep::all a_lens_cell_wide_past_its_ball::a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_f64
+#   34.8 s  sweep::all a_lens_cell_wide_past_its_ball::a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_interval
 # The rod seamed on the ruling with its rim notched past the seam, in a
 # near-equal bore at two drifts, every op (hosted, alone, PR 9314):
 #    1.21 s  sweep::all a_notch_beside_a_tangent_ruling_reads_its_run::a_rod_seamed_on_the_ruling_reads_a_rim_notch_on_its_own_side
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=verbs_germarms2::a_lens_cell_whose_plane_side_is_undecided_is_split_not_refused) | test(=a_lens_cell_wide_past_its_ball::a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_f64) | test(=a_lens_cell_wide_past_its_ball::a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_interval))) |
   (binary_id(sweep::all) & test(=a_notch_beside_a_tangent_ruling_reads_its_run::a_rod_seamed_on_the_ruling_reads_a_rim_notch_on_its_own_side)) |
   (binary_id(sweep::all) & test(=near_tangent_pierce_poses::the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face)) |
   (binary_id(geom-brep) & test(=props::curved::pole_climb_rows::an_arc_whose_circulation_is_unread_sweeps_under_four_thirds_of_a_turn)) |
