@@ -19439,7 +19439,15 @@ fn departure(
             arm: CertificateArm::SecondOrder,
         });
     }
+    // probe: a panic where the guard fires, so the probe's red list is
+    // the tests the guard fires in.
     match two.then(|| opens_within_band(x, y, near, band)).flatten() {
+        Some((vertex, edge)) if std::hint::black_box(true) => {
+            panic!(
+                "OWB_FIRE a={:?} b={:?} v={vertex:?} e={edge:?}",
+                x.face, y.face
+            )
+        }
         Some((vertex, edge)) => Outcome::Refuse(EngineRefusal::OpensWithinBand {
             a: x.face,
             b: y.face,
