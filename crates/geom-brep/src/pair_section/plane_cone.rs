@@ -233,7 +233,7 @@ pub(super) fn plane_cone<T: Decide>(
                 .into_iter()
                 .collect()
         }
-        PlaneConeSection::ApexLinePair { l1, l2 } if held(apex) => {
+        PlaneConeSection::ApexLinePair { l1, l2 } if false && held(apex) => {
             let (node, rays) = apex_node(&pose, [l1, l2], band);
             nodes.push(node);
             rays
