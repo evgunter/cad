@@ -225,7 +225,7 @@ pub(super) fn plane_cone<T: Decide>(
                 .then(|| {
                     SectionComponent::closed_form(
                         ComponentShape::Loop,
-                        pose.ordered([false, true]),
+                        pose.ordered([true, false]),
                         None,
                         ClassCarrier::Closed(c.clone()),
                     )
