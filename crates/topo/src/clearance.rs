@@ -8212,7 +8212,6 @@ pub fn with_material<W>(
     read: impl FnOnce() -> Result<Option<Buried>, EngineRefusal>,
     witness: impl FnOnce(Buried) -> W,
 ) -> BoundVerdict<W> {
-    // from_f64: concrete — the separation of two sets that share a point, exactly 0
     let zero = Interval::from_f64(0.0);
     let lower = bound.lower().map(|lo| {
         Ask::Below {
@@ -8366,7 +8365,6 @@ mod material_rows {
     /// is turned (an upper bound violated).
     #[test]
     fn a_buried_piece_answers_each_bound_at_zero() {
-        // from_f64: concrete — the exact bounds each row states
         let (lo, hi) = (Interval::from_f64(0.001), Interval::from_f64(2.0));
         for (what, verdict, bound, expected) in [
             (
@@ -8413,7 +8411,6 @@ mod material_rows {
     /// refuse a verdict the sweep had settled.
     #[test]
     fn the_material_is_read_only_where_zero_changes_the_verdict() {
-        // from_f64: concrete — the exact bounds each row states
         let (zero, hi) = (Interval::from_f64(0.0), Interval::from_f64(2.0));
         for (what, verdict, bound) in [
             (
@@ -8449,7 +8446,6 @@ mod material_rows {
     /// be buried. Red if a refusal of the read is dropped.
     #[test]
     fn an_unread_piece_refuses_and_none_buried_holds() {
-        // from_f64: concrete — the exact bound the row states
         let lo = Interval::from_f64(0.001);
         let unread = EngineRefusal::MaterialUnread {
             side: Which::First,
