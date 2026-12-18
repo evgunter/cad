@@ -448,23 +448,41 @@ by construction (`Leg::landed`). Then the margin is:
   over its offset line on a straight one (`Leg::clearance`). No crossing
   enters it. It grows by `s·|ρ|/R` per unit of run on a circular leg
   and by s on a straight one (s the sweep's sine), so the window in run
-  is `K·ε·R/(|ρ|·s)`. It reads runs within the lesser of the radius and
-  the two crossings' distance apart, short of where the clearance turns
-  again at the other crossing; a longer run reads the distance below;
+  is `K·ε·R/(|ρ|·s)`. The clearance is zero at P and again at the
+  offset curves' other crossing P′, so it reads only where P_A is nearer
+  P than P′. Where it is nearer P′ the landed fillet stands about P′, the
+  arc moves by at least `|P_A − P|`, and the distance below reads;
 - from a quarter turn up, the distance between P_A and P, signed by the
   run: the chord `2|ρ|·sin(Δθ/2)` of the offset circle, Δθ the angle at
   O from P to A, and `len − setback` on a straight leg. The window in
   run is `K·ε·R/|ρ|`.
 
 The two readings agree to first order at a quarter turn, and the pick
-between them, on `(t₁ − P)·(t₂ − P)`, is a choice, not a decision. A
-margin within ε is a Zero fit: the fillet emitted is the one tangent at
-the anchor, centred at P_A, its other joint P_A's foot on the other
-carrier, and its arc within ε of the asked one (both anchors where both
-legs fit Zero). A margin in the band refuses and drops nothing. A margin
-past it builds at P, the joint stored where P's foot is. The exact-fit
-window a recourse offers is the margin's, read as a run on each leg
-(`Leg::exact_run`, the reach times `R/max(R, |ρ|)`).
+between them, on `(t₁ − P)·(t₂ − P)`, is a choice, not a decision. The
+pick by the nearer crossing is a decision about which fillet a landing
+would be. At its switch the distance reads half the crossings' distance
+apart, which the crossing's own decision put past the band. A decided
+tangency has one centre on the line of centres, and reads the distance.
+
+A margin within ε is a Zero fit: the fillet emitted is the one tangent
+at the anchor, centred at P_A, its other joint P_A's foot on the other
+carrier (both anchors where both legs fit Zero). Its arc lies within ε
+of the asked one wherever ρ stands well clear of its band. Beside the
+band, where the leg's circle and the fillet's differ by a few ε
+everywhere, it lies within a few ε (3.3ε measured). A margin in the
+band refuses and drops nothing. A margin past it builds at P, the joint
+stored where P's foot is. The exact-fit window a recourse offers is the
+margin's, read as a run on each leg (`Leg::exact_run`, the reach times
+`R/max(R, |ρ|)`, leaving out the 1/s under a quarter turn, so it errs
+toward the anchor).
+
+**Which fillet a call asks for.** Every candidate on its corner's side
+whose fit was read and not decided Negative stands in the one S8 ladder
+(`fillet_select::first_in_ladder`), survivors and undecided alike, and
+the call asks for the fillet the ladder ranks first. An undecided
+candidate refuses only where it ranks first. Then whether the fillet
+behind it is the answer is itself undecided, so the refusal is not a
+lost answer. Behind a survivor it decides nothing.
 
 A straight leg runs along its authored direction where it has one. The
 refusal payloads carry the margin decided (`LegFit::margin`).
@@ -476,7 +494,11 @@ refusal payloads carry the margin decided (`LegFit::margin`).
 - a rival centre past the corner deciding nothing;
 - a design reading the same verdict moved and rotated;
 - a fillet turning 3e-5 rad reading one verdict in six frames;
-- a 6° fillet's window in run, K·ε/s.
+- a 6° fillet's window in run, K·ε/s;
+- a leg ending by the other crossing reading the distance, building the
+  asked fillet, and one such design in six frames;
+- an undecided rival ranked first refusing, and a decided sliver ranked
+  first building.
 
 **What newly refuses, against the fitted gate this replaces.**
 
@@ -487,6 +509,10 @@ refusal payloads carry the margin decided (`LegFit::margin`).
    beyond), wider than K·ε on a nested leg and under a quarter turn.
 2. A leg whose ρ is within the band of zero: the fillet would be the
    leg's own circle.
+3. A corner whose candidate ranked first by the S8 ladder has its fit in
+   the band, where the fitted gate decided it, beside a candidate that
+   fits. The rival may stand at the pair's other corner. It arises only
+   where the rival's run is within its window.
 
 Small-sweep fillets on nearly tangent legs, which the fitted gate
 refused, build.
