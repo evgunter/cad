@@ -1,0 +1,88 @@
+import json, sys, collections
+from mpmath import mp, mpf, matrix, sqrt, cos, sin, pi, hypot
+mp.dps = 50
+U = mpf(2)**-53
+def polar(M):
+    X = M.copy()
+    for _ in range(60):
+        Y = (X + (X**-1).T) / 2
+        if max(abs(Y[i,j]-X[i,j]) for i in range(3) for j in range(3)) < mpf(10)**-45: X = Y; break
+        X = Y
+    return X
+def frame(n):
+    o = matrix([mpf(x) for x in n[0:3]])
+    M = matrix(3,3)
+    for c in range(3):
+        for r in range(3):
+            M[r,c] = mpf(n[3+3*c+r])
+    return o, M
+def cross(a,b): return matrix([a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]])
+def col(M,c): return matrix([M[0,c],M[1,c],M[2,c]])
+def dist(cls, d, p):
+    x,y,z = p[0],p[1],p[2]
+    rho = sqrt(x*x+y*y)
+    if cls=='cyl': return abs(rho - mpf(d['r']))
+    if cls=='cone':
+        a = mpf(d['alpha']); return abs(rho*cos(a) - z*sin(a))
+    if cls=='sph': return abs(sqrt(rho*rho+z*z) - mpf(d['r']))
+    return abs(sqrt((rho-mpf(d['big']))**2 + z*z) - mpf(d['r']))
+def truth(d, mode):
+    os, Ms = frame(d['chart']); oc, Mc = frame(d['carrier'])
+    if mode=='R':
+        Rs, Rc = polar(Ms), polar(Mc)
+    else:  # as evaluated: (u, w x u, w) exact
+        def ev(M):
+            u, w = col(M,0), col(M,2); v = cross(w,u)
+            E = matrix(3,3)
+            for r in range(3): E[r,0]=u[r]; E[r,1]=v[r]; E[r,2]=w[r]
+            return E
+        Rs, Rc = ev(Ms), ev(Mc)
+    rc = mpf(d['rc']); best = mpf(0)
+    N = 48
+    for i in range(N):
+        t = 2*pi*i/N
+        P = oc + rc*(col(Rc,0)*cos(t) + col(Rc,1)*sin(t))
+        if mode=='R':
+            loc = Rs.T*(P-os)
+        else:
+            # exact stored chart is skew: distance to it approximated by local coords through its inverse
+            loc = (Rs**-1)*(P-os)
+        best = max(best, dist(d['class'], d, loc))
+    return best
+def load(p): return [json.loads(l[6:]) for l in open(p)]
+if __name__=='__main__':
+    eps = sys.argv[1]
+    S = sys.argv[2]
+    base = load(f'{S}/probe-base-{eps}.jsonl'); head = load(f'{S}/probe-head-{eps}.jsonl')
+    assert len(base)==len(head)
+    def kindof(s):
+        if s.startswith('ok:'): return 'ok'
+        return s.split('|')[0][:46] + '|' + s.split('|')[1][:40]
+    moves = collections.Counter(); examples = {}
+    viol = []
+    stats = collections.Counter()
+    for b,h in zip(base, head):
+        assert b['chart']==h['chart'] and b['carrier']==h['carrier']
+        for lane in ('f64','iv'):
+            kb, kh = kindof(b[lane]), kindof(h[lane])
+            if kb!=kh:
+                moves[(lane,kb,kh)] += 1; examples.setdefault((lane,kb,kh), h['id'])
+            stats[(lane,'head',kh=='ok')] += 1; stats[(lane,'base',kb=='ok')] += 1
+        if h['f64'].startswith('ok') or h['iv'].startswith('ok') or b['f64'].startswith('ok') or b['iv'].startswith('ok'):
+            tR = truth(h,'R'); tS = truth(h,'S')
+            lever = max(h['rc'], 1e-30)
+            for who,d in (('head',h),('base',b)):
+                for lane in ('f64','iv'):
+                    if d[lane].startswith('ok'):
+                        env = mpf(d[lane][3:])
+                        if env < tR:
+                            viol.append((who,lane,d['id'],d['class'],d['kind'],d['off'],d['tilt'],d['r'],float(env),float(tR),float(tS),float((tR-env)/(U*lever)), float(tR/mpf(d['zero']))))
+    print('EPS',eps,'cases',len(head))
+    for k,v in sorted(stats.items()): print('  count',k,v)
+    print('MOVES')
+    for k,v in sorted(moves.items(), key=lambda kv:-kv[1]): print('  ',v,k,'e.g. id',examples[k])
+    print('CERTIFIED BELOW TRUTH_R:', len(viol))
+    c = collections.Counter((v[0],v[1]) for v in viol); print('  by (tree,lane):', dict(c))
+    viol.sort(key=lambda v:-v[11])
+    for v in viol[:25]: print('  ', v)
+    json.dump(viol, open(f'{S}/viol-{eps}.json','w'))

@@ -1,0 +1,425 @@
+//! Reviewer's probe (PR 9031): pcurves on composed frames, base against
+//! head, each case's stored numbers printed for an external oracle.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(clippy::many_single_char_names, clippy::too_many_lines)]
+
+use core::f64::consts::TAU;
+
+use geom::{Curve3, Frame, Surface};
+use geom_brep::{PcurveCache, chart_pcurve};
+use geom_core::{Bounds, Interval, Point3, Real, RigidMotion, UnitVec3, Vec3};
+
+use crate::shared::tol::band;
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        #[allow(clippy::cast_precision_loss)]
+        let x = (self.0 >> 11) as f64 / (1u64 << 53) as f64;
+        x
+    }
+    fn unit(&mut self) -> UnitVec3<f64> {
+        loop {
+            let v = Vec3::new(self.next() - 0.5, self.next() - 0.5, self.next() - 0.5);
+            if v.norm() > 0.05 {
+                return UnitVec3::new(v, "review_probe_axis", band()).unwrap();
+            }
+        }
+    }
+    fn turn(&mut self) -> RigidMotion<f64> {
+        let a = self.unit();
+        RigidMotion::rotation(a, 6.0 * self.next()).unwrap()
+    }
+}
+
+fn composed(rng: &mut Rng, turns: usize) -> RigidMotion<f64> {
+    let mut m = RigidMotion::<f64>::world();
+    for _ in 0..turns {
+        m = rng.turn().compose(m).unwrap();
+    }
+    m
+}
+
+fn nums(m: &RigidMotion<f64>) -> String {
+    let o = m.origin();
+    let (u, v, w) = (m.u().get(), m.v().get(), m.w().get());
+    format!(
+        "[{:?},{:?},{:?},{:?},{:?},{:?},{:?},{:?},{:?},{:?},{:?},{:?}]",
+        o.x, o.y, o.z, u.x, u.y, u.z, v.x, v.y, v.z, w.x, w.y, w.z
+    )
+}
+
+fn short(e: &impl core::fmt::Debug) -> String {
+    let s = format!("{e:?}");
+    let s: String = s
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '"')
+        .collect();
+    let head: String = s.chars().take(60).collect();
+    let pred = s
+        .find("predicate:")
+        .map(|i| s[i..].chars().take(50).collect::<String>())
+        .unwrap_or_default();
+    format!("{head}|{pred}")
+}
+
+fn run(carrier: &Curve3<f64>, surface: &Surface<f64>) -> (String, String) {
+    let at_f64 = match chart_pcurve(carrier, surface, band()) {
+        Err(e) => format!("mint:{}", short(&e)),
+        Ok(p) => match PcurveCache::certify(p, 0.0, TAU, carrier, surface, band()) {
+            Ok(c) => format!("ok:{:?}", c.certificate().envelope),
+            Err(e) => format!("cert:{}", short(&e)),
+        },
+    };
+    let lift = |x: f64| Interval::from_f64(x);
+    let (si, ci) = (
+        surface.map_scalar(geom_core::lift::Stated(&lift)),
+        carrier.map_scalar(geom_core::lift::Stated(lift)),
+    );
+    let at_iv = match chart_pcurve(&ci, &si, band()) {
+        Err(e) => format!("mint:{}", short(&e)),
+        Ok(p) => match PcurveCache::certify(p, lift(0.0), lift(TAU), &ci, &si, band()) {
+            Ok(c) => format!("ok:{:?}", c.certificate().envelope.hi()),
+            Err(e) => format!("cert:{}", short(&e)),
+        },
+    };
+    (at_f64, at_iv)
+}
+
+#[test]
+fn review_probe_pcurves_on_composed_frames() {
+    let zero = band().zero();
+    let tol = geom_core::Tol::witness();
+    let mut rng = Rng(0x9031_c0de_5eed_0001);
+    let mut id = 0usize;
+    for round in 0..6 {
+        for &r in &[0.01_f64, 1.0, 30.0, 400.0] {
+            for class in ["cyl", "cone", "sph", "tor"] {
+                // The chart's frame: composed, or stated and squared.
+                let far = 300.0 + 700.0 * rng.next();
+                let dir = rng.unit().get();
+                let origin = Point3::origin() + dir * far;
+                let chart_motion = if round % 3 == 2 {
+                    Frame::new(origin, rng.unit().get(), rng.unit().get()).motion()
+                } else {
+                    composed(&mut rng, 256).with_origin(origin)
+                };
+                let frame = Frame::of_motion(&chart_motion);
+                let (alpha, beta) = (0.2 + 1.0 * rng.next(), -1.0 + 2.0 * rng.next());
+                let big = r * (1.5 + 2.0 * rng.next());
+                // (surface, the parallel's height along the axis, its radius)
+                let (surface, h, rho) = match class {
+                    "cyl" => (
+                        Surface::Cylinder {
+                            frame,
+                            radius: geom::Radius::fixture(r, tol),
+                        },
+                        r * (rng.next() - 0.5),
+                        r,
+                    ),
+                    "cone" => {
+                        let v = r / alpha.sin();
+                        (
+                            Surface::Cone {
+                                frame,
+                                half_angle: geom::HalfAngle::fixture(alpha),
+                            },
+                            v * alpha.cos(),
+                            r,
+                        )
+                    }
+                    "sph" => (
+                        Surface::Sphere {
+                            frame,
+                            radius: geom::Radius::fixture(r, tol),
+                        },
+                        r * beta.sin(),
+                        r * beta.cos(),
+                    ),
+                    _ => (
+                        Surface::Torus {
+                            frame,
+                            ring: geom::RingTorus::fixture(big, r, tol),
+                        },
+                        r * beta.sin(),
+                        big + r * beta.cos(),
+                    ),
+                };
+                for kind in 0..3 {
+                    // The carrier's frame, nominally the chart's rotation.
+                    let base = match kind {
+                        0 => chart_motion,
+                        1 => {
+                            let phi = 6.0 * rng.next();
+                            RigidMotion::rotation_about_axis(origin, frame.axis_unit(), phi)
+                                .unwrap()
+                                .compose(chart_motion)
+                                .unwrap()
+                        }
+                        _ => {
+                            let t = rng.turn();
+                            chart_motion.carried_by(t).carried_by(t.inverse().unwrap())
+                        }
+                    };
+                    for &(off, tilt) in &[
+                        (0.0_f64, 0.0_f64),
+                        (0.3, 0.0),
+                        (0.9, 0.0),
+                        (1.1, 0.0),
+                        (3.0, 0.0),
+                        (0.0, 0.3),
+                        (0.0, 0.9),
+                        (0.0, 3.0),
+                    ] {
+                        let centre = origin + frame.axis() * h;
+                        let mut motion = base.with_origin(centre);
+                        if tilt != 0.0 {
+                            // Tilt about the carrier's own seam through its centre.
+                            let seam = motion.u();
+                            motion = RigidMotion::rotation_about_axis(
+                                centre,
+                                seam,
+                                tilt * zero / rho.abs(),
+                            )
+                            .unwrap()
+                            .compose(motion)
+                            .unwrap();
+                        }
+                        let rc = rho + off * zero;
+                        if !(rc > 0.0) {
+                            continue;
+                        }
+                        let carrier = Curve3::Circle(geom::Circle::new(
+                            Frame::of_motion(&motion),
+                            geom_core::Size::fixture(rc),
+                        ));
+                        let (a, b) = run(&carrier, &surface);
+                        println!(
+                            "PROBE {{\"id\":{id},\"class\":\"{class}\",\"round\":{round},\"kind\":{kind},\"off\":{off:?},\"tilt\":{tilt:?},\"r\":{r:?},\"big\":{big:?},\"alpha\":{alpha:?},\"rc\":{rc:?},\"zero\":{zero:?},\"chart\":{},\"carrier\":{},\"f64\":\"{a}\",\"iv\":\"{b}\"}}",
+                            nums(&chart_motion),
+                            nums(&motion)
+                        );
+                        id += 1;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn review_probe_worst_frames_at_long_levers() {
+    let zero = band().zero();
+    let tol = geom_core::Tol::witness();
+    let mut rng = Rng(0x9031_c0de_5eed_0002);
+    // The frames farthest from their rotation, of many composed.
+    let mut pool: Vec<(f64, RigidMotion<f64>)> = Vec::new();
+    for i in 0..6000 {
+        let m = if i % 2 == 0 {
+            composed(&mut rng, 8)
+        } else {
+            Frame::new(Point3::origin(), rng.unit().get(), rng.unit().get())
+                .motion()
+                .carried_by(rng.turn())
+        };
+        let (d_axis, d_seam) = geom_core::test_support::polar_distance(&m);
+        pool.push((d_axis.max(d_seam), m));
+    }
+    pool.sort_by(|a, b| b.0.total_cmp(&a.0));
+    println!(
+        "WORST polar distances in u: {:?}",
+        pool.iter()
+            .take(8)
+            .map(|p| p.0 / (0.5 * f64::EPSILON))
+            .collect::<Vec<_>>()
+    );
+    let mut id = 100_000usize;
+    for (_, m) in pool.into_iter().take(40) {
+        let origin = Point3::new(3.0, -2.0, 1.0);
+        let chart_motion = m.with_origin(origin);
+        let frame = Frame::of_motion(&chart_motion);
+        for class in ["cyl", "cone", "sph", "tor"] {
+            for &lever in &[100.0_f64, 500.0, 900.0] {
+                let alpha = 0.6_f64;
+                let (r, big) = (lever, 0.0);
+                let (surface, h, rho, r_out, big_out) = match class {
+                    "cyl" => (
+                        Surface::Cylinder {
+                            frame,
+                            radius: geom::Radius::fixture(1.0, tol),
+                        },
+                        lever,
+                        1.0,
+                        1.0,
+                        big,
+                    ),
+                    "cone" => {
+                        let v = lever;
+                        (
+                            Surface::Cone {
+                                frame,
+                                half_angle: geom::HalfAngle::fixture(alpha),
+                            },
+                            v * alpha.cos(),
+                            v * alpha.sin(),
+                            r,
+                            big,
+                        )
+                    }
+                    "sph" => (
+                        Surface::Sphere {
+                            frame,
+                            radius: geom::Radius::fixture(r, tol),
+                        },
+                        r * 0.7_f64.sin(),
+                        r * 0.7_f64.cos(),
+                        r,
+                        big,
+                    ),
+                    _ => (
+                        Surface::Torus {
+                            frame,
+                            ring: geom::RingTorus::fixture(lever, 1.0, tol),
+                        },
+                        1.0 * 0.7_f64.sin(),
+                        lever + 1.0 * 0.7_f64.cos(),
+                        1.0,
+                        lever,
+                    ),
+                };
+                let centre = origin + frame.axis() * h;
+                let motion = chart_motion.with_origin(centre);
+                let carrier = Curve3::Circle(geom::Circle::new(
+                    Frame::of_motion(&motion),
+                    geom_core::Size::fixture(rho),
+                ));
+                let (a, b) = run(&carrier, &surface);
+                println!(
+                    "PROBE {{\"id\":{id},\"class\":\"{class}\",\"round\":0,\"kind\":0,\"off\":0.0,\"tilt\":0.0,\"r\":{r_out:?},\"big\":{big_out:?},\"alpha\":{alpha:?},\"rc\":{rho:?},\"zero\":{zero:?},\"lever\":{lever:?},\"chart\":{},\"carrier\":{},\"f64\":\"{a}\",\"iv\":\"{b}\"}}",
+                    nums(&chart_motion),
+                    nums(&motion)
+                );
+                id += 1;
+            }
+        }
+    }
+}
+
+#[test]
+fn review_probe_lift_encloses() {
+    let mut rng = Rng(0x9031_c0de_5eed_0003);
+    for i in 0..300 {
+        let m = match i % 3 {
+            0 => composed(&mut rng, 64),
+            1 => Frame::new(Point3::origin(), rng.unit().get(), rng.unit().get()).motion(),
+            _ => Frame::new(Point3::origin(), rng.unit().get(), rng.unit().get())
+                .motion()
+                .carried_by(rng.turn()),
+        };
+        let f = Frame::of_motion(&m);
+        let fi = f.map_scalar(|x| Interval::from_f64(x));
+        let iv = |v: Vec3<Interval>| {
+            format!(
+                "[{:?},{:?},{:?},{:?},{:?},{:?}]",
+                v.x.lo(),
+                v.x.hi(),
+                v.y.lo(),
+                v.y.hi(),
+                v.z.lo(),
+                v.z.hi()
+            )
+        };
+        println!(
+            "LIFT {{\"m\":{},\"u\":{},\"v\":{},\"w\":{}}}",
+            nums(&m),
+            iv(fi.u_ref()),
+            iv(fi.v_ref()),
+            iv(fi.axis())
+        );
+    }
+}
+
+#[test]
+fn review_probe_circle_sphere_grazing() {
+    use geom_brep::curve_pair::Span;
+    let tol = geom_core::Tol::witness();
+    let mut rng = Rng(0x9031_c0de_5eed_0004);
+    let mut id = 0usize;
+    for round in 0..24 {
+        let far = 300.0 + 600.0 * rng.next();
+        let origin = Point3::origin() + rng.unit().get() * far;
+        let motion = if round % 3 == 2 {
+            Frame::new(origin, rng.unit().get(), rng.unit().get()).motion()
+        } else {
+            composed(&mut rng, 256).with_origin(origin)
+        };
+        let frame = Frame::of_motion(&motion);
+        for &(rho, rs) in &[(1.6_f64, 1e-3_f64), (50.0, 1e-3), (1.6, 0.5), (400.0, 30.0)] {
+            let circle = Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(rho)));
+            for &lift_frac in &[0.0_f64, 0.4] {
+                for &g in &[
+                    -3e-9_f64, -1e-9, -3e-10, -1e-10, -1e-11, -3e-12, -1e-12, -3e-13, 0.0, 3e-13,
+                    1e-12, 3e-12, 1e-11, 1e-10, 3e-10, 1e-9, 3e-9,
+                ] {
+                    // The sphere's centre, its nearest point `g` outside the circle.
+                    let az = 6.0 * rng.next();
+                    let radial = frame.radial(az);
+                    let h = lift_frac * rs;
+                    let reach = ((rs + g) * (rs + g) - h * h).sqrt();
+                    let centre = origin + radial * (rho + reach) + frame.axis() * h;
+                    let sphere = Surface::Sphere {
+                        frame: Frame::new(centre, Vec3::unit_z(), Vec3::unit_x()),
+                        radius: geom::Radius::fixture(rs, tol),
+                    };
+                    let span = Span::new(&circle, (0.0, TAU));
+                    let got = match geom_brep::curve_face::pose(&span, &sphere, band()) {
+                        Ok(p) => {
+                            let s = format!("{p:?}");
+                            format!("ok:{}", s.split(['(', ' ', '{']).next().unwrap_or(""))
+                        }
+                        Err(e) => format!("ref:{}", short(&e)),
+                    };
+                    println!("CS {id} {round} {rho:?} {rs:?} {lift_frac:?} {g:?} {got}");
+                    id += 1;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn review_probe_check_rigid_edge() {
+    let mut rng = Rng(0x9031_c0de_5eed_0005);
+    let u = 0.5 * f64::EPSILON;
+    let (mut worst, mut admitted, mut tried) = (0.0_f64, 0usize, 0usize);
+    for scale in [4.0_f64, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0] {
+        let (mut w_s, mut adm_s) = (0.0_f64, 0usize);
+        for _ in 0..40_000 {
+            let m = rng.turn();
+            let mut a = m.to_affine();
+            // A coherent stretch and shear at the charge's scale, plus noise.
+            let k = scale * u;
+            let jog = |rng: &mut Rng, v: Vec3<f64>, other: Vec3<f64>| {
+                v * (1.0 + k * (2.0 * rng.next() - 1.0)) + other * (k * (2.0 * rng.next() - 1.0))
+            };
+            let (c0, c1, c2) = (a.linear.c0, a.linear.c1, a.linear.c2);
+            a.linear.c0 = jog(&mut rng, c0, c1);
+            a.linear.c1 = jog(&mut rng, c1, c2);
+            a.linear.c2 = jog(&mut rng, c2, c0);
+            tried += 1;
+            if let Ok(got) = RigidMotion::check_rigid(&a) {
+                admitted += 1;
+                adm_s += 1;
+                let (d_axis, d_seam) = geom_core::test_support::polar_distance(&got);
+                w_s = w_s.max(d_axis.max(d_seam) / u);
+            }
+        }
+        worst = worst.max(w_s);
+        println!("EDGE scale {scale}u: admitted {adm_s}/40000, worst {w_s:.2}u");
+    }
+    println!("EDGE tried {tried} admitted {admitted} worst {worst:.2}u");
+}

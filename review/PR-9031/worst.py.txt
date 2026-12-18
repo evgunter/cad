@@ -1,0 +1,23 @@
+import json, sys, collections
+from oracle import truth, mpf
+S=sys.argv[1]
+for eps in ('1e-12','2e-13'):
+    L=lambda t:[json.loads(l[6:]) for l in open(f'{S}/worst-{t}-{eps}.jsonl') if l.startswith('PROBE')]
+    base, head = L('base'), L('head')
+    res = collections.Counter(); rows=[]
+    for b,h in zip(base,head):
+        tR = float(truth(h,'R'))
+        for who,d in (('base',b),('head',h)):
+            for lane in ('f64','iv'):
+                s=d[lane]; ok=s.startswith('ok')
+                env=float(s[3:]) if ok else None
+                under = ok and env < tR
+                res[(who,lane,'ok' if ok else 'ref','UNDER' if under else '')]+=1
+                if under: rows.append((who,lane,h['id'],h['class'],h['lever'],env,tR,tR/h['zero']))
+        res[('truth>zero',)] += tR > h['zero']
+    print('EPS',eps); 
+    for k,v in sorted(res.items()): print('  ',k,v)
+    rows.sort(key=lambda r:-r[7])
+    for r in rows[:12]: print('   ',r)
+    c=collections.Counter((r[0],r[1],r[3]) for r in rows if r[7]>1); print('  certified with truth > eps:',dict(c))
+    c=collections.Counter((r[0],r[1],r[3]) for r in rows if r[7]>10); print('  certified with truth > K eps:',dict(c))
