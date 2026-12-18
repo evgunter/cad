@@ -2723,3 +2723,11 @@ Times in this entry are clock readings where given. The first three items happen
   - Every other new refusal is a body placed 1e4 to 1e17 m outside the box. The reach is now asked after the box, so those keep the box's refusal.
   - **Ruled at 20:21Z, (b), not put to Ev:** the cone comes to be held about a point of its piece, as PR 9580's own text allows ("unless held about a point of the piece") and as "Float rounding" says of a stored form that loses digits. The floor unit does not land refusing N1.
   - The lane scopes the cone's placement first: readers of the apex, what the placed cone holds, which construction fixes it, and the cost and cut. PR 9031 still merges after the floor unit.
+- **PR 9032, item 0 (20:26:28Z): class 2 moves no operation that produces a body.**
+  - The body is a ball with two flats whose circles touch at one point (V=1, E=2, F=3, a valid solid).
+  - Base and head alike, at every door:
+    - The Boolean refuses it on its corner reading, with identical margins.
+    - Import refuses all 36 STEP files. Only the reason moves, from tier 3's "kernel defect or damaged file" to the pole's ending.
+    - Props, tier 3, mass properties and tessellation never see it built.
+  - `locate`'s own readings move (644 of 1,740), but its one caller is import.
+  - **Ruled at 20:26Z:** not to Ev on this PR. m2's ending names the Boolean's recourse at an exact tangency. The fix list proceeds. A P3 design row asks whether the kernel should read such a solid at all.
