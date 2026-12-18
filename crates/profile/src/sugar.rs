@@ -770,8 +770,14 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
             }
         }
         // r²·cos(sweep), from the joints' radii: it picks each leg's fit
-        // reading ([`Leg::fit`]).
-        let span = (t1 - center).dot(t2 - center);
+        // reading ([`Leg::fit`]). A decided tangency's offset curves touch,
+        // so the clearance grows with the run squared and carries no side;
+        // its one centre stands on the line of centres, where nothing
+        // slides, and it reads the distance between the centres.
+        let span = match centre_held {
+            crate::Held::ByConstruction => (t1 - center).dot(t2 - center),
+            crate::Held::ByDecision => -(radius * radius),
+        };
         // r²·sin(sweep) in the turn's sense: the sign the clearance grows
         // by as a leg's end runs past this candidate's joint.
         let turning = sgn * (t1 - center).perp_dot(t2 - center);
