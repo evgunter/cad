@@ -964,7 +964,7 @@ mod tests {
                 geom_core::Size::fixture(radius),
             ))
         };
-        for e in [1e-3, 1e-6, 1e-9, 1e-11] {
+        for e in [1e-3, 1e-6, 1e-9, 2e-11] {
             let band = Band::new(e, 2.0 * e).unwrap();
             for (off, nz) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
                 let label = format!("ε = {e:e}, centre {off}·ε, normal {nz}·z");

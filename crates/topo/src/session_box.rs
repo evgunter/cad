@@ -563,6 +563,11 @@ pub(crate) fn in_session_box<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
 ) -> Result<(), Vec<ValidationError>> {
+    let past = faces_past_reach(body, |_| Ok::<_, core::convert::Infallible>(None), band)
+        .unwrap_or_else(|never| match never {});
+    if !past.is_empty() {
+        return Err(past);
+    }
     let reads = unmoved_reads(body, edge_cover_where);
     if within(&reads.cover, band) {
         return Ok(());
@@ -584,6 +589,15 @@ pub(crate) fn in_session_box_at<T: geom_brep::ScalarLanes>(
     motion: &geom_core::RigidMotion<T>,
     band: Band,
 ) -> Result<(), crate::MoveError> {
+    let past = faces_past_reach(
+        body,
+        |surface| crate::transform::surface_at(motion, surface).map(Some),
+        band,
+    )
+    .map_err(crate::MoveError::Map)?;
+    if !past.is_empty() {
+        return Err(crate::MoveError::NotFinished(crate::NotFinished::new(past)));
+    }
     let reads = reads_at(body, motion).map_err(crate::MoveError::Map)?;
     if within(&reads.cover, band) {
         return Ok(());
@@ -593,6 +607,36 @@ pub(crate) fn in_session_box_at<T: geom_brep::ScalarLanes>(
         .body;
     past_its_carriers(&image, reads.points, band)
         .map_err(|findings| crate::MoveError::NotFinished(crate::NotFinished::new(findings)))
+}
+
+/// **Each face whose carrier, where `surface_of` places it, stores a
+/// length past the run's rounding reach**
+/// ([`geom_brep::session_box::stored_past_reach`]; the geom-core README,
+/// "Stored lengths"), asked before the box reads the body's region. An
+/// edge's carrier is asked at its certification.
+///
+/// # Errors
+///
+/// A carrier `surface_of` does not place.
+fn faces_past_reach<T: geom_brep::ScalarLanes, E>(
+    body: &Body<T>,
+    surface_of: impl Fn(&Surface<T>) -> Result<Option<Surface<T>>, E>,
+    band: Band,
+) -> Result<Vec<ValidationError>, E> {
+    let mut past = Vec::new();
+    for (face, _) in body.faces() {
+        let Ok(stored) = body.proven_face(face).surface() else {
+            continue;
+        };
+        let moved = surface_of(stored)?;
+        let surface = moved.as_ref().unwrap_or(stored);
+        if let Some(reach) =
+            geom_brep::session_box::stored_past_reach(surface.stored_lengths(), band)
+        {
+            past.push(ValidationError::PastRoundingReach { face, past: reach });
+        }
+    }
+    Ok(past)
 }
 
 /// Whether a cover's reach decides its region in the box: anything but a

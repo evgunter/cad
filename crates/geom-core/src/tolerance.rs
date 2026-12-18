@@ -80,7 +80,7 @@
 use core::fmt;
 use std::sync::OnceLock;
 
-use crate::running::{SHORT_CHAIN_ULPS, UNIT_ROUNDOFF};
+use crate::running::UNIT_ROUNDOFF;
 
 /// Environment variable consulted for ε on `get()` self-initialization
 /// (name fixed by CI's multi-ε matrix; M0 L3).
@@ -107,15 +107,31 @@ pub fn session_box_reach_from(distance: f64) -> f64 {
     (corner + distance).next_up()
 }
 
-/// **The admission floor**: the rounding of a short, division-free
-/// chain of operations on in-box coordinates, [`SHORT_CHAIN_ULPS`] unit
-/// roundoffs of the [session box](SESSION_BOX_EXTENT) (≈ 1.8e-12 m).
-/// A run is admitted only where its headroom `(K − 1)·ε`, the room
-/// between "the same point" (within ε) and "definitely apart" (beyond
-/// Kε), covers it ([`admissible`]). That comparison is the one
-/// statement about f64 rounding (DESIGN `[simple.conditioned]`): no
-/// site charges it.
-pub const ADMISSION_FLOOR: f64 = SHORT_CHAIN_ULPS * UNIT_ROUNDOFF * SESSION_BOX_EXTENT;
+/// **The session box's diagonal**, `2√3` times the
+/// [box](SESSION_BOX_EXTENT) (≈ 3,464 m): the farthest apart two in-box
+/// points stand, and so the longest length a reading between them
+/// carries.
+pub const SESSION_BOX_DIAGONAL: f64 = 2.0 * 1.732_050_807_568_877_2 * SESSION_BOX_EXTENT;
+
+/// **A posed reading's rounding budget, in unit roundoffs of its longest
+/// length**. A posed reading (a straight run of sums, differences,
+/// products and square roots of lengths and of pure numbers no larger
+/// than one, dividing by nothing that can vanish) is held to stand
+/// within this many unit roundoffs of its longest length of its exact
+/// value. Today's means: 32, a chosen budget with room over what the
+/// families' interval tests read (`tests/admission_families.rs`), not a
+/// derived count.
+pub const ROUNDING_BUDGET_UNITS: f64 = 32.0;
+
+/// **The admission floor**: the [rounding budget](ROUNDING_BUDGET_UNITS)
+/// at the session box's [diagonal](SESSION_BOX_DIAGONAL), today
+/// `32 · u · D` (≈ 1.23e-11 m). A run is admitted only where its
+/// headroom `(K − 1)·ε`, the room between "the same point" (within ε)
+/// and "definitely apart" (beyond Kε), covers it ([`admissible`]), so no
+/// posed reading between in-box points is decided on the wrong side of
+/// the band. That comparison is the one statement about f64 rounding
+/// (DESIGN `[simple.conditioned]`): no site charges it.
+pub const ADMISSION_FLOOR: f64 = ROUNDING_BUDGET_UNITS * UNIT_ROUNDOFF * SESSION_BOX_DIAGONAL;
 
 /// **A coordinate's spacing at the box's edge**: one unit roundoff of
 /// the [session box](SESSION_BOX_EXTENT) (≈ 1.1e-13 m), the least
@@ -127,14 +143,14 @@ pub const COORDINATE_FLOOR: f64 = UNIT_ROUNDOFF * SESSION_BOX_EXTENT;
 /// the [`ADMISSION_FLOOR`] over the headroom factor `k − 1` and a
 /// coordinate's spacing at the box edge ([`COORDINATE_FLOOR`]). A smaller
 /// K costs a larger least ε, and K < 2 is allowed at that price; past
-/// K ≈ 17 the coordinate spacing binds and ε_min stops shrinking.
+/// K ≈ 112 the coordinate spacing binds and ε_min stops shrinking.
 #[must_use]
 pub fn eps_min(k: f64) -> f64 {
     (ADMISSION_FLOOR / (k - 1.0)).max(COORDINATE_FLOOR)
 }
 
 /// **ε_min at the default K** ([`eps_min`] of [`DEFAULT_K`],
-/// ≈ 2.0e-13 m): the least ε a run at K = 10 admits. A run at another K
+/// ≈ 1.37e-12 m): the least ε a run at K = 10 admits. A run at another K
 /// reads [`eps_min`] of its own.
 pub const EPS_MIN: f64 = ADMISSION_FLOOR / (DEFAULT_K - 1.0);
 
@@ -151,21 +167,22 @@ pub fn admissible(eps: f64, k: f64) -> bool {
 
 /// **The rounding reach of a run at `(eps, k)`**: the
 /// [admission rule](admissible) read as a length,
-/// `SESSION_BOX_EXTENT · (k − 1)·eps / ADMISSION_FLOOR`. It is the
-/// longest lever over which a short chain's rounding (the
-/// [`ADMISSION_FLOOR`]'s, per metre of the box) still fits the run's
-/// headroom `(k − 1)·eps`: a quotient whose lever on its inputs passes it
-/// is not determined at ε even where its divisor is definite (DESIGN
-/// `[placement.values]`; the geom-core README, "Float rounding"). Where
-/// the headroom covers the floor the reach is at least the box:
-/// `eps ≥ ADMISSION_FLOOR/(k − 1)` is `reach ≥ SESSION_BOX_EXTENT`, up to
-/// the rounding of the two spellings at the boundary itself. The formula;
-/// a decision reads it through the one `Tolerance` door,
-/// [`Tolerance::rounding_reach`] (a run's, [`Tol::rounding_reach`]), and
-/// no site states its own.
+/// `SESSION_BOX_DIAGONAL · (k − 1)·eps / ADMISSION_FLOOR`. It is the
+/// longest length whose posed readings' rounding (the
+/// [rounding budget](ROUNDING_BUDGET_UNITS) of it) still fits the run's
+/// headroom `(k − 1)·eps`: a stored length past it is refused where the
+/// session box is asked of its piece, and a quotient whose lever on its
+/// inputs passes it is not determined at ε even where its divisor is
+/// definite (DESIGN `[placement.values]`; the geom-core README, "Float
+/// rounding"). Where the headroom covers the floor the reach is at least
+/// the diagonal: `eps ≥ ADMISSION_FLOOR/(k − 1)` is
+/// `reach ≥ SESSION_BOX_DIAGONAL`, up to the rounding of the two
+/// spellings at the boundary itself. The formula; a decision reads it
+/// through the one `Tolerance` door, [`Tolerance::rounding_reach`] (a
+/// run's, [`Tol::rounding_reach`]), and no site states its own.
 #[must_use]
 pub fn rounding_reach(eps: f64, k: f64) -> f64 {
-    SESSION_BOX_EXTENT * ((k - 1.0) * eps / ADMISSION_FLOOR)
+    SESSION_BOX_DIAGONAL * ((k - 1.0) * eps / ADMISSION_FLOOR)
 }
 
 /// **The K a tolerance of `eps` runs at**: the committed run's K where
@@ -214,8 +231,8 @@ impl fmt::Display for EpsFloor {
         write!(
             f,
             "a tolerance is a finite length of at least {:.2e} m at K = {}: the larger of \
-             the rounding at the edge of the {SESSION_BOX_EXTENT:e} m session box over the \
-             headroom (K - 1) and a coordinate's spacing there (D4 ¶4)",
+             the rounding budget at the {SESSION_BOX_DIAGONAL:.0} m diagonal of the session box \
+             over the headroom (K - 1) and a coordinate's spacing at its edge (D4 ¶4)",
             eps_min(self.k),
             self.k
         )
@@ -456,8 +473,8 @@ impl fmt::Display for ToleranceEnvError {
             ToleranceEnvErrorKind::NoHeadroom { value, eps } => write!(
                 f,
                 "tolerance env var {} = {} (= {value:e}) leaves eps = {eps:e} m less \
-                 headroom (K - 1)·eps than the {ADMISSION_FLOOR:.2e} m rounding at the edge of \
-                 the session box; the compiled default K = {DEFAULT_K} was used instead",
+                 headroom (K - 1)·eps than the {ADMISSION_FLOOR:.2e} m rounding budget at the \
+                 session box's diagonal; the compiled default K = {DEFAULT_K} was used instead",
                 self.var,
                 crate::prose::Quoted(&self.raw)
             ),
@@ -1006,12 +1023,12 @@ mod tests {
             let floor = ADMISSION_FLOOR / (k - 1.0);
             for scale in [1.0 + 1e-9, 2.0, 1e3, 1e6] {
                 assert!(
-                    rounding_reach(floor * scale, k) >= SESSION_BOX_EXTENT,
-                    "k={k} eps={:e}: covered, so the reach is the box or more",
+                    rounding_reach(floor * scale, k) >= SESSION_BOX_DIAGONAL,
+                    "k={k} eps={:e}: covered, so the reach is the diagonal or more",
                     floor * scale
                 );
                 assert!(
-                    rounding_reach(floor / scale, k) < SESSION_BOX_EXTENT,
+                    rounding_reach(floor / scale, k) < SESSION_BOX_DIAGONAL,
                     "k={k} eps={:e}: not covered, so the reach falls short",
                     floor / scale
                 );
@@ -1147,37 +1164,52 @@ mod tests {
         }
     }
 
-    /// **The admission floor is [`SHORT_CHAIN_ULPS`] unit roundoffs of
-    /// the session box, and ε_min is it over the headroom factor `K − 1`**
-    /// (D4 ¶4). Red if either constant moves, or if the rule stops
-    /// trading K against the least ε.
+    /// **The admission floor is the rounding budget, 32 unit roundoffs,
+    /// of the session box's diagonal, and ε_min is it over the headroom
+    /// factor `K − 1`** (D4 ¶4). Red if either constant moves (16·u·box
+    /// back among them), or if the rule stops trading K against the
+    /// least ε.
     #[test]
-    fn the_floor_is_a_short_chains_rounding_at_the_session_boxs_edge() {
+    fn the_floor_is_the_rounding_budget_at_the_session_boxs_diagonal() {
         assert_eq!(SESSION_BOX_EXTENT, 1e3, "D4 ¶4's session box is 1 km");
-        assert_eq!(ADMISSION_FLOOR, 16.0 * 2f64.powi(-53) * 1e3, "16u · box");
+        assert_eq!(
+            SESSION_BOX_DIAGONAL,
+            2.0 * 3f64.sqrt() * SESSION_BOX_EXTENT,
+            "D = 2√3 · box"
+        );
+        assert_eq!(
+            ADMISSION_FLOOR,
+            32.0 * 2f64.powi(-53) * SESSION_BOX_DIAGONAL,
+            "32u · D"
+        );
         assert_eq!(
             EPS_MIN,
             eps_min(DEFAULT_K),
             "ε_min is the floor over K − 1 at K = 10"
         );
         assert!(
-            (1.9e-13..2.0e-13).contains(&EPS_MIN),
-            "ε_min ≈ 2.0e-13 m: {EPS_MIN:e}"
+            (1.36e-12..1.38e-12).contains(&EPS_MIN),
+            "ε_min ≈ 1.37e-12 m: {EPS_MIN:e}"
         );
         assert_eq!(
             test_utils::offer::FLOOR_EPS,
             EPS_MIN,
             "the offer harness descends to the floor and no further"
         );
+        let least = test_utils::least_eps();
+        assert!(
+            admissible(least, DEFAULT_K) && least <= 1.002 * EPS_MIN,
+            "the rows' least ε {least:e} is admitted and within 0.2% of ε_min"
+        );
         assert!(eps_admissible(EPS_MIN) && eps_admissible(DEFAULT_EPS));
         assert!(!eps_admissible(EPS_MIN.next_down()) && !eps_admissible(f64::NAN));
         // K < 2 is admitted at the price of a larger least ε.
-        let (k, eps) = (1.5, 1e-11);
+        let (k, eps) = (1.5, 3e-11);
         assert!(
             admissible(eps, k) && admissible(eps_min(k), k),
-            "K = 1.5 at 1e-11"
+            "K = 1.5 at 3e-11"
         );
-        assert!(!admissible(1e-12, k), "K = 1.5 leaves 1e-12 no headroom");
+        assert!(!admissible(1e-11, k), "K = 1.5 leaves 1e-11 no headroom");
         assert!(eps_min(k) > EPS_MIN, "a smaller K costs a larger least ε");
         assert!(!admissible(DEFAULT_EPS, 1.0) && !admissible(DEFAULT_EPS, f64::NAN));
     }
@@ -1209,7 +1241,7 @@ mod tests {
 
     /// **At the default K, ε_min is the admission floor over its headroom,
     /// unchanged by the coordinate spacing**: `eps_min(10)` is
-    /// [`EPS_MIN`], `ADMISSION_FLOOR / 9` ≈ 1.97e-13 m, admitted, and the
+    /// [`EPS_MIN`], `ADMISSION_FLOOR / 9` ≈ 1.37e-12 m, admitted, and the
     /// next ε below it refused.
     #[test]
     fn the_default_ks_least_eps_is_the_floor_over_its_headroom() {
@@ -1223,7 +1255,7 @@ mod tests {
     #[test]
     fn a_refusal_names_its_k_and_its_least_eps() {
         let said = ToleranceError::BelowFloor {
-            value: 1e-12,
+            value: 1e-11,
             k: 1.5,
         }
         .to_string();
@@ -1253,17 +1285,17 @@ mod tests {
             },
             "a K that is one, with no headroom, is told apart from one that is not a K"
         );
-        let (t, err) = resolve_from_env(table(&[(ENV_K, "1.5"), (ENV_EPS, "1e-11")]));
+        let (t, err) = resolve_from_env(table(&[(ENV_K, "1.5"), (ENV_EPS, "3e-11")]));
         assert_eq!(
             (t.eps, t.k, err.len()),
-            (1e-11, 1.5, 0),
-            "1e-11 at K = 1.5 is admitted"
+            (3e-11, 1.5, 0),
+            "3e-11 at K = 1.5 is admitted"
         );
-        let (t, err) = resolve_from_env(table(&[(ENV_K, "1.5"), (ENV_EPS, "1e-12")]));
+        let (t, err) = resolve_from_env(table(&[(ENV_K, "1.5"), (ENV_EPS, "1e-11")]));
         assert_eq!(
             (t.eps, t.k),
             (DEFAULT_EPS, 1.5),
-            "1e-12 at K = 1.5 is refused"
+            "1e-11 at K = 1.5 is refused"
         );
         assert!(
             matches!(err[0].kind, ToleranceEnvErrorKind::BelowFloor { .. }),

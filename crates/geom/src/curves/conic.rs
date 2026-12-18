@@ -1812,6 +1812,24 @@ impl<T: Real> Ellipse<T> {
         Conic::frame(self)
     }
 
+    /// **The lengths this ellipse stores** ([`crate::StoredLengths`]):
+    /// held at its centre, the centre's distance from the box's centre
+    /// and its semi-axes; held on its arc, its anchor's distance alone,
+    /// its semi-axes read about the anchor.
+    #[must_use]
+    pub fn stored_lengths(&self) -> crate::StoredLengths<T> {
+        use crate::StoredLength::{Anchor, Centre, SemiAxis};
+        let at = crate::stored_lengths::from_centre(self.at.origin());
+        match self.held {
+            Held::Centre => crate::StoredLengths::of(&[
+                (Centre, at),
+                (SemiAxis, self.semi_u.get()),
+                (SemiAxis, self.semi_v.get()),
+            ]),
+            Held::Arc { .. } => crate::StoredLengths::of(&[(Anchor, at)]),
+        }
+    }
+
     /// The centre as a datum ([`Conic::centre`]).
     #[must_use]
     pub fn centre(&self) -> Centre<T> {

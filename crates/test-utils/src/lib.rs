@@ -81,6 +81,7 @@ pub mod cone_cut;
 pub mod f6;
 pub mod fuzz;
 pub mod kernel_limit;
+pub mod least_eps;
 pub mod offer;
 pub mod own_thread;
 pub mod panic_capture;
@@ -93,6 +94,8 @@ pub mod seam_census;
 pub mod source;
 pub mod tightness;
 pub mod vacuity;
+
+pub use least_eps::least_eps;
 
 /// **A test's parameter id, from the text it names the parameter by.**
 /// A document mints its variables' ids; a test of the symbolic tier has

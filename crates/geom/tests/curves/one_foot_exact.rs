@@ -191,8 +191,8 @@ fn exact_off(case: &Shallow, (a, b): (f64, f64)) -> f64 {
 }
 
 /// The steep claim's allowance: the pose's rounding lever `L ÷ s` in
-/// units of the admission floor's own chain constant (`SHORT_CHAIN_ULPS`
-/// units of `UNIT_ROUNDOFF`, as `ADMISSION_FLOOR` is built). A test
+/// a short chain's units (`SHORT_CHAIN_ULPS` units of `UNIT_ROUNDOFF`,
+/// half the posed reading's rounding budget). A test
 /// oracle, not the run's ε (listed in `scripts/gates/bare-rounding-sites.tsv`).
 fn steep_allowance(lever: f64) -> f64 {
     geom_core::running::SHORT_CHAIN_ULPS * geom_core::running::UNIT_ROUNDOFF * lever

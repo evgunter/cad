@@ -28,6 +28,16 @@ pub const SESSION_BOX_REACH: &str = "session_box_reach";
 /// largest `|coordinate|`, or their reach toward one face of the box.
 pub const SESSION_BOX_POINT: &str = "session_box_point";
 
+/// The decision on a length a piece's carrier stores against the run's
+/// rounding reach ([`stored_past_reach`]): its margin the reach less the
+/// length.
+pub const SESSION_BOX_STORED_REACH: &str = "session_box_stored_reach";
+
+/// The reach's recourse: the carrier stores a length no reading at this
+/// tolerance holds, so the geometry or the tolerance moves.
+pub const STORED_REACH_RECOURSE: &str = "Recourse: model the piece with its carrier's points \
+     nearer the origin and its radii shorter, or loosen the tolerance, which lengthens the reach";
+
 /// The box's one recourse: the box bounds the model, not the tolerance,
 /// so the geometry moves.
 pub const SESSION_BOX_RECOURSE: &str =
@@ -72,6 +82,59 @@ pub fn past_the_box_as<T: Decide>(name: &'static str, reach: T, band: Band) -> O
         }) => Some(margin),
         _ => None,
     }
+}
+
+/// **A stored length past the run's rounding reach** (the geom-core
+/// README, "Stored lengths"): what it is, the reach less it (negative),
+/// and the run's reach.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PastReach {
+    /// What the length is.
+    pub what: geom::StoredLength,
+    /// The run's rounding reach less the length, metres (negative).
+    pub margin: MarginDiag,
+    /// The run's rounding reach, metres
+    /// ([`geom_core::Tol::rounding_reach`]).
+    pub reach: f64,
+}
+
+impl core::fmt::Display for PastReach {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "its carrier stores a length ({}) {} m past the run's rounding reach of {:.3e} m, \
+             the longest length a reading at this tolerance holds within its headroom",
+            self.what,
+            self.margin.readable_below_zero(),
+            self.reach
+        )
+    }
+}
+
+/// **The first of a carrier's `lengths` definitely past the run's
+/// rounding reach**, read through the run's one door
+/// ([`geom_core::Tol::rounding_reach`]): `None` where each is within it,
+/// or within the band of it. A carrier held about a point of the piece it
+/// serves lists only that point ([`geom::StoredLengths`]).
+pub fn stored_past_reach<T: Decide>(
+    lengths: geom::StoredLengths<T>,
+    band: Band,
+) -> Option<PastReach> {
+    let reach = geom_core::Tol::witness().rounding_reach();
+    lengths.iter().find_map(|(what, length)| {
+        let margin = Margin::of(T::from_f64(reach) - length);
+        match geom_core::k_stats::decide_reported(SESSION_BOX_STORED_REACH, margin, band) {
+            Ok(geom_core::Decided {
+                sign: Sign::Negative,
+                margin,
+            }) => Some(PastReach {
+                what,
+                margin,
+                reach,
+            }),
+            _ => None,
+        }
+    })
 }
 
 /// **A reach the box decides**: one largest `|coordinate|` (any
@@ -371,6 +434,265 @@ mod tests {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The run's rounding reach, through its one door.
+    fn reach() -> f64 {
+        Tol::witness().rounding_reach()
+    }
+
+    /// A point `d` metres from the box's centre, along `(1, 1, 1)`.
+    fn out(d: f64) -> Point3<f64> {
+        let s = d / 3f64.sqrt();
+        Point3::new(s, s, s)
+    }
+
+    fn frame(o: Point3<f64>) -> geom::Frame<f64> {
+        geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x())
+    }
+
+    fn size(x: f64) -> geom_core::Size<f64> {
+        geom_core::Size::new(x).unwrap()
+    }
+
+    /// What the reach refuses of `lengths`, by what it is.
+    fn past(lengths: geom::StoredLengths<f64>) -> Option<geom::StoredLength> {
+        stored_past_reach(lengths, band()).map(|p| p.what)
+    }
+
+    /// **Every carrier kind's stored lengths are asked against the run's
+    /// rounding reach** (the geom-core README, "Stored lengths"): each
+    /// kind with each length it stores at twice the reach is refused,
+    /// naming that length, and at half the reach is not. *Breaks if* a
+    /// kind's length goes unread (the refusal is gone), or if the reach is
+    /// not the run's (a length at half of it refuses).
+    #[test]
+    fn every_carrier_kinds_stored_lengths_are_asked_against_the_reach() {
+        use geom::StoredLength::{Apex, AxisPoint, Centre, Offset, Radius, SemiAxis};
+        let tol = Tol::witness();
+        let (far, near) = (2.0 * reach(), 0.5 * reach());
+        let at = move |d: f64| frame(out(d));
+        let r = move |x: f64| geom::Radius::fixture(x, tol);
+        type Kind = (
+            &'static str,
+            geom::StoredLength,
+            Box<dyn Fn(f64) -> geom::StoredLengths<f64>>,
+        );
+        let kinds: Vec<Kind> = vec![
+            (
+                "plane origin",
+                AxisPoint,
+                Box::new(move |d| geom::Surface::Plane { frame: at(d) }.stored_lengths()),
+            ),
+            (
+                "cylinder axis point",
+                AxisPoint,
+                Box::new(move |d| {
+                    geom::Surface::Cylinder {
+                        frame: at(d),
+                        radius: r(1.0),
+                    }
+                    .stored_lengths()
+                }),
+            ),
+            (
+                "cylinder radius",
+                Radius,
+                Box::new(move |d| {
+                    geom::Surface::Cylinder {
+                        frame: at(0.0),
+                        radius: r(d),
+                    }
+                    .stored_lengths()
+                }),
+            ),
+            (
+                "cone apex",
+                Apex,
+                Box::new(move |d| {
+                    geom::Surface::Cone {
+                        frame: at(d),
+                        half_angle: geom::HalfAngle::fixture(0.3),
+                    }
+                    .stored_lengths()
+                }),
+            ),
+            (
+                "sphere centre",
+                Centre,
+                Box::new(move |d| {
+                    geom::Surface::Sphere {
+                        frame: at(d),
+                        radius: r(1.0),
+                    }
+                    .stored_lengths()
+                }),
+            ),
+            (
+                "sphere radius",
+                Radius,
+                Box::new(move |d| {
+                    geom::Surface::Sphere {
+                        frame: at(0.0),
+                        radius: r(d),
+                    }
+                    .stored_lengths()
+                }),
+            ),
+            (
+                "torus centre",
+                Centre,
+                Box::new(move |d| {
+                    geom::Surface::Torus {
+                        frame: at(d),
+                        ring: geom::RingTorus::fixture(2.0, 1.0, tol),
+                    }
+                    .stored_lengths()
+                }),
+            ),
+            (
+                "torus major radius",
+                Radius,
+                Box::new(move |d| {
+                    geom::Surface::Torus {
+                        frame: at(0.0),
+                        ring: geom::RingTorus::fixture(d, 1.0, tol),
+                    }
+                    .stored_lengths()
+                }),
+            ),
+            (
+                "spindle centre",
+                Centre,
+                Box::new(move |d| {
+                    geom::Surface::Spindle {
+                        frame: at(d),
+                        sheet: geom::SpindleSheet::fixture(1.0, 2.0, tol),
+                    }
+                    .stored_lengths()
+                }),
+            ),
+            (
+                "line origin",
+                AxisPoint,
+                Box::new(move |d| {
+                    Curve3::Line(geom::Line {
+                        origin: out(d),
+                        dir: geom_core::UnitVec3::exact_x(),
+                    })
+                    .stored_lengths()
+                }),
+            ),
+            (
+                "circle centre",
+                Centre,
+                Box::new(move |d| {
+                    Curve3::Circle(geom::Circle::new(at(d), size(1.0))).stored_lengths()
+                }),
+            ),
+            (
+                "circle radius",
+                Radius,
+                Box::new(move |d| {
+                    Curve3::Circle(geom::Circle::new(at(0.0), size(d))).stored_lengths()
+                }),
+            ),
+            (
+                "ellipse centre",
+                Centre,
+                Box::new(move |d| {
+                    Curve3::Ellipse(geom::Ellipse::new(at(d), size(2.0), size(1.0)))
+                        .stored_lengths()
+                }),
+            ),
+            (
+                "ellipse semi-axis",
+                SemiAxis,
+                Box::new(move |d| {
+                    Curve3::Ellipse(geom::Ellipse::new(at(0.0), size(d), size(1.0)))
+                        .stored_lengths()
+                }),
+            ),
+            (
+                "spiric centre",
+                Centre,
+                Box::new(move |d| {
+                    Curve3::Spiric {
+                        frame: at(d),
+                        ring: geom::RingTorus::fixture(3.0, 1.0, tol),
+                        offset: 0.5,
+                    }
+                    .stored_lengths()
+                }),
+            ),
+            (
+                "spiric offset",
+                Offset,
+                Box::new(move |d| {
+                    Curve3::Spiric {
+                        frame: at(0.0),
+                        ring: geom::RingTorus::fixture(1.2 * d + 1.0, 1.0, tol),
+                        offset: d,
+                    }
+                    .stored_lengths()
+                }),
+            ),
+        ];
+        for (what, length, kind) in &kinds {
+            let got = past(kind(far));
+            assert!(
+                got.is_some_and(|g| g == *length || (*what == "spiric offset" && g == Radius)),
+                "{what} at twice the reach ({far:e} m): refused naming {length:?}, read {got:?}"
+            );
+            assert_eq!(
+                past(kind(near)),
+                None,
+                "{what} at half the reach ({near:e} m) is read"
+            );
+        }
+    }
+
+    /// **A carrier held about a point of its piece is asked that point
+    /// alone; one held about its centre, every length**: an ellipse held
+    /// on its arc at the origin with semi-axes twice the reach is read,
+    /// and the same ellipse held at its centre is refused by its
+    /// semi-axis. Held on its arc with the anchor itself past the reach,
+    /// it is refused by the anchor. *Breaks if* a carrier held about a
+    /// point of its piece is refused by the lengths it holds about that
+    /// point, or if the held point goes unread.
+    #[test]
+    fn a_carrier_held_about_a_point_of_its_piece_is_asked_that_point_alone() {
+        use geom::StoredLength::{Anchor, SemiAxis};
+        let far = 2.0 * reach();
+        let anchored = |o: Point3<f64>| {
+            Curve3::ellipse_anchored(
+                o,
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+                (size(far), size(far / 2.0)),
+            )
+            .unwrap()
+        };
+        assert_eq!(
+            past(anchored(Point3::origin()).stored_lengths()),
+            None,
+            "held on its arc at the origin"
+        );
+        let centred = Curve3::Ellipse(geom::Ellipse::new(
+            frame(Point3::origin()),
+            size(far),
+            size(far / 2.0),
+        ));
+        assert_eq!(
+            past(centred.stored_lengths()),
+            Some(SemiAxis),
+            "held at its centre"
+        );
+        assert_eq!(
+            past(anchored(out(far)).stored_lengths()),
+            Some(Anchor),
+            "its anchor past the reach"
+        );
     }
 
     fn line(a: Point3<f64>, b: Point3<f64>) -> (Curve3<f64>, (f64, f64)) {

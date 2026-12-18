@@ -133,9 +133,10 @@ fn held<T: geom_core::Real>(got: &Result<Meetings<T>, MeetFault>, expect: Expect
 /// it touching at its top vertex, the relative bend low, so the least
 /// `G″` on the piece, `c`, is small and the spread `(|G′(θ*)| + e₁)/c`
 /// at the top speed is large:
-/// - at unit scale (about `(1, 1)`), `(1.98, 0.99)` inside, at
-///   ε = 2·10⁻¹³ (just above ε_min at K = 10), escalates on the spread;
-/// - `100` m out, `(1.9, 0.95)` inside, at ε = 1e-12, escalates on the
+/// - at unit scale (about `(1, 1)`), `(1.9998, 0.9999)` inside, at the
+///   least ε (`test_utils::least_eps`, just above ε_min at K = 10),
+///   escalates on the spread;
+/// - `100` m out, `(1.9, 0.95)` inside, at the least ε, escalates on the
 ///   spread, and `(1.98, 0.99)` there refuses on its meter, past the
 ///   band;
 /// - `(1, 0.5)` inside, a higher relative bend, reads one meeting at
@@ -152,11 +153,16 @@ fn held<T: geom_core::Real>(got: &Result<Meetings<T>, MeetFault>, expect: Expect
 #[test]
 fn the_subdivisions_touch_whose_spread_exceeds_the_band_escalates() {
     for (far, (a, b), eps, expect) in [
-        (1.0, (1.98, 0.99), 2e-13, Expect::Spread),
-        (1.0, (1.0, 0.5), 2e-13, Expect::One),
-        (1e2, (1.9, 0.95), 1e-12, Expect::Spread),
-        (1e2, (1.98, 0.99), 1e-12, Expect::Past),
-        (1e2, (1.0, 0.5), 1e-12, Expect::One),
+        (
+            1.0,
+            (1.9998, 0.9999),
+            test_utils::least_eps(),
+            Expect::Spread,
+        ),
+        (1.0, (1.0, 0.5), test_utils::least_eps(), Expect::One),
+        (1e2, (1.9, 0.95), test_utils::least_eps(), Expect::Spread),
+        (1e2, (1.98, 0.99), test_utils::least_eps(), Expect::Past),
+        (1e2, (1.0, 0.5), test_utils::least_eps(), Expect::One),
     ] {
         let outer = flat_ellipse([far, far], [1.0, 0.0], 2.0, 1.0);
         let inner = flat_ellipse([far, far + 1.0 - b], [1.0, 0.0], a, b);
@@ -171,7 +177,7 @@ fn the_subdivisions_touch_whose_spread_exceeds_the_band_escalates() {
 /// **A closed form's touch is exact at a point scalar, and its angle's
 /// enclosure is its spread at `Interval`** (`[simple.conditioned]`).
 /// At `f64`, the closed forms' pairs `1e3` out (the session box's edge)
-/// read one meeting at ε = 1e-12: the angle is a well-conditioned reading
+/// read one meeting at the least ε: the angle is a well-conditioned reading
 /// of the harmonic's coefficients and is not charged. At `Interval`,
 /// every input widened by `w`, at admitted ε:
 /// - two circles of radii `1` and `1 − d` touching inside at `(1, 0)`,
@@ -180,10 +186,10 @@ fn the_subdivisions_touch_whose_spread_exceeds_the_band_escalates() {
 ///   spread;
 /// - an ellipse `(10, 1)` beside the line along its major axis at its
 ///   minor vertex, whose angle's enclosure is about `a/b` of `w` wide
-///   (the swing is the minor semi-axis): at `w = 10⁻¹⁴` and ε = 1e-12
+///   (the swing is the minor semi-axis): at `w = 10⁻¹⁴` and the least ε
 ///   the line conic's arm escalates on the spread, before its extreme;
 /// - the unit circle beside a line, with no such leverage: at
-///   `w = 10⁻¹³` and ε = 1e-12 its extreme escalates first;
+///   `w = 10⁻¹³` and the least ε its extreme escalates first;
 /// - each at `w = 10⁻¹⁵` and ε = 1e-9 reads one meeting.
 ///
 /// Red where the spread is not read: the circles and the ellipse then
@@ -192,7 +198,7 @@ fn the_subdivisions_touch_whose_spread_exceeds_the_band_escalates() {
 fn a_closed_forms_touch_is_held_to_its_angles_enclosure() {
     use geom_core::{Interval, Real};
     for (what, x, tx, y, ty, at) in touches(1e3).into_iter().skip(1) {
-        let m = read(&x, tx, &y, ty, admitted(1e-12))
+        let m = read(&x, tx, &y, ty, admitted(test_utils::least_eps()))
             .unwrap_or_else(|e| panic!("{what} at f64, at the box's edge: {e:?}"));
         assert!(
             m.points.len() == 1 && (m.points[0].point - at).norm() < 1e-9,
@@ -204,9 +210,19 @@ fn a_closed_forms_touch_is_held_to_its_angles_enclosure() {
     for (what, w, eps, expect) in [
         ("circles", 1e-12, 1e-9, Expect::Spread),
         ("circles", 1e-15, 1e-9, Expect::One),
-        ("ellipse and line", 1e-14, 1e-12, Expect::Spread),
+        (
+            "ellipse and line",
+            1e-14,
+            test_utils::least_eps(),
+            Expect::Spread,
+        ),
         ("ellipse and line", 1e-15, 1e-9, Expect::One),
-        ("circle and line", 1e-13, 1e-12, Expect::Extreme),
+        (
+            "circle and line",
+            1e-13,
+            test_utils::least_eps(),
+            Expect::Extreme,
+        ),
         ("circle and line", 1e-15, 1e-9, Expect::One),
     ] {
         let widen = |x: f64| Interval::from_bounds(x - w, x + w);
