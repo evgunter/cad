@@ -37,3 +37,5 @@ Name the edge in words (or drop it, as the split's own
 recourse, then drop the admissions.
 
 - 2026-11-02 — moved from CARVETAIL to LATHE by `git mv` when CARVETAIL merged into LATHE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and CARVETAIL had fallen far under it).
+
+- 2026-12-17: the SmoothJoinRefuted half is met by branch `ciw/prose-no-debug` (PR 9505 point 2): every arena key now renders by its prose `Display` (`3v1`), so the two `EdgeKey(null)` admissions in `refusal_concision_chains.rs` are deleted. `PinnedRunStation` stands.

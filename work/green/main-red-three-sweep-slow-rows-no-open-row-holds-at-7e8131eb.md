@@ -83,3 +83,20 @@ on main at 1e-12, 1e-9 and 1e-6 with the text above (origin/main
 the file. It is now held by `test_utils::pinned_red::row` at those three
 ε, pinned to that text and citing this item. Unwrap it when the
 straddle is fixed.
+
+**2026-12-17 (SECTCONE, `sectcone/judge-7354-moves`).** Item 3's arm
+refusal is judged right and accepted by the row: at A's cap δ = 1e-8 the
+cap's plane cuts a `2δ` chord on the other wall, whose faces cross square
+(`dihedral::at_wedge` read sin θ = 1.0, arm 9.9999999e-9), so the
+certification's arm gate refusing the mint in band is the band-edge
+reading, not a tangency. The row's pin now holds the current stop,
+`TiedVertexUnread … Narrow(Zero)` at direct (A, B), ∪, and cites this
+item. Behind that stop the row is red further on main (probe run
+49994567432, the pin lifted, default ε): at δ = 1e-6, far outside the
+band, a single cap's ∪ and several ∖ cells refuse `ResultInvalid
+TiedVertexUnread Narrow(Zero)` where the row requires them to build, and
+every both-caps cell refuses `ClassificationInvariant { "odd number of
+surviving crossing records at a vertex pair" }`. The whole row passed at
+`5ea1ac0a70` (run 45312853278), so these cells moved after it; at
+`4a94f7109b` the row stopped at δ = 1e-8 before reaching them, so whether
+PR 7354 or a later merge moved them is not bisected.

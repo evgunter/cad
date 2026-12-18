@@ -167,6 +167,16 @@ new_key_type! {
     pub struct VertexKey;
 }
 
+geom_brep::key_display!(
+    SolidKey,
+    ShellKey,
+    FaceKey,
+    LoopKey,
+    HalfEdgeKey,
+    EdgeKey,
+    VertexKey
+);
+
 /// A solid: one piece of material (`docs/DESIGN.md`, "A solid is one
 /// piece of material") — its one outer shell and the void shells of the
 /// cavities in its material, which together bound that material and
@@ -563,13 +573,13 @@ pub enum EntityId {
 impl core::fmt::Display for EntityId {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Solid(k) => write!(f, "solid {k:?}"),
-            Self::Shell(k) => write!(f, "shell {k:?}"),
-            Self::Face(k) => write!(f, "face {k:?}"),
-            Self::Loop(k) => write!(f, "loop {k:?}"),
-            Self::HalfEdge(k) => write!(f, "half-edge {k:?}"),
-            Self::Edge(k) => write!(f, "edge {k:?}"),
-            Self::Vertex(k) => write!(f, "vertex {k:?}"),
+            Self::Solid(k) => write!(f, "solid {k}"),
+            Self::Shell(k) => write!(f, "shell {k}"),
+            Self::Face(k) => write!(f, "face {k}"),
+            Self::Loop(k) => write!(f, "loop {k}"),
+            Self::HalfEdge(k) => write!(f, "half-edge {k}"),
+            Self::Edge(k) => write!(f, "edge {k}"),
+            Self::Vertex(k) => write!(f, "vertex {k}"),
         }
     }
 }
@@ -589,9 +599,9 @@ pub enum GeomRef {
 impl core::fmt::Display for GeomRef {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Point(k) => write!(f, "point {k:?}"),
-            Self::Curve(k) => write!(f, "curve {k:?}"),
-            Self::Surface(k) => write!(f, "surface {k:?}"),
+            Self::Point(k) => write!(f, "point {k}"),
+            Self::Curve(k) => write!(f, "curve {k}"),
+            Self::Surface(k) => write!(f, "surface {k}"),
         }
     }
 }

@@ -2,10 +2,11 @@
 id: prose-census-reads-a-match-guard-as-the-arms-pattern
 kind: issue
 title: the prose census reads a guarded match arm's guard as its pattern, so a guarded Display arm's named placeholders are undecided
-status: open
+status: closed
 opened: 2026-10-27
 priority: P3
 cost: E
+closed: 2026-12-17
 ---
 
 
@@ -50,3 +51,7 @@ is typed. `if let` guards (`crates/editor-core/src/node.rs`,
 want the same thought.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed
+
+2026-12-17. `crates/pncad-py/src/prose_census.rs` is deleted (PR 9505 point 2, Ev approved): its type resolver, its `UNDECIDED`, `KNOWN_BRACED` and `KNOWN_DEBUG_RAISES` rosters and its four slow-set rows. The rule it approximated is now held whole by `scripts/gates/prose-no-debug.sh`: no renderer formats with `Debug`, so no type has to be resolved and nothing is undecided.

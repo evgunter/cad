@@ -565,8 +565,10 @@ impl core::fmt::Display for CarrierEnclosureRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "the {:?} carrier has no certified enclosure over [{}, {}]",
-            self.kind, self.span.0, self.span.1
+            "the {} carrier has no certified enclosure over [{}, {}]",
+            self.kind.name(),
+            self.span.0,
+            self.span.1
         )
     }
 }

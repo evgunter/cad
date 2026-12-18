@@ -310,7 +310,7 @@ impl core::fmt::Display for ClassUnheld {
         write!(
             f,
             "faces the act would leave on one record (each link read one carrier, or a \
-             record declared it one) are no one record: {claim}: {cell} {against}, read against the record of face {kept:?}: {blame}. {}",
+             record declared it one) are no one record: {claim}: {cell} {against}, read against the record of face {kept}: {blame}. {}",
             geom_core::lever_recourse(lever, None)
         )
     }
