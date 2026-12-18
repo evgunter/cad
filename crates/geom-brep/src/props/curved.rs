@@ -1186,8 +1186,7 @@ fn require_extent<T: Decide>(margin: Margin<T>, band: Band) -> Result<(), PropsE
 ///   (`props_rim_axis_parallel`): `‖n_c × â‖·r_c`, the tilt levered over
 ///   the rim circle (`rim`);
 /// - rim centre **on the axis line** (`props_rim_center_on_axis`):
-///   `‖w × â‖ / ‖â‖`, read across the axis, so no width `w` carries
-///   along it enters.
+///   its distance across the axis ([`across_axis`]).
 ///
 /// These are the circle's deviation from the iso rim, not its distance
 /// from the surface, so a miss is the inventory's: every caller has
@@ -1209,10 +1208,23 @@ fn require_rim_incidence<T: Decide>(
     )?;
     require_zero(
         "props_rim_center_on_axis",
-        Margin::of(w.cross(axis).norm() / axis.norm()),
+        Margin::of(across_axis(w, axis)),
         band,
         Premise::Inventory,
     )
+}
+
+/// **`w`'s distance across an axis along `axis`**, `‖w × â‖ / ‖â‖`, for
+/// any nonzero `axis` ([`geom::Line::distance`]'s reading of `w` from a
+/// point of the axis). Where `w` carries width along the axis this
+/// cancels it to first order where the subtractive `w − â(w·â)` keeps
+/// it at full size, but only as far as the scalar can see the width
+/// lies along the axis: at `Interval` a box keeps a width along an
+/// oblique axis in every coordinate, and the cross product does not
+/// cancel that
+/// (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12.md`).
+fn across_axis<T: Real>(w: Vec3<T>, axis: Vec3<T>) -> T {
+    w.cross(axis).norm() / axis.norm()
 }
 
 /// A rim's iso-level, carrying its own DIMENSION so every grouping
@@ -2329,13 +2341,15 @@ fn cylinder_boundary<T: Decide>(
                     band,
                     Premise::OnSurface,
                 )?;
-                // The centre's offset is read across the axis: the axis
-                // forgets where along it the origin stands, so no width
-                // the origin carries along it enters the reading.
                 let w = center - origin;
+                // The centre's offset is read across the axis
+                // ([`across_axis`]), which cancels the width the
+                // face-anchored origin carries along the axis where the
+                // axis lies near a coordinate axis, not along an oblique
+                // one.
                 require_zero(
                     "props_cylinder_circle_off_axis",
-                    Margin::of(geom::Line { origin, dir: axis }.distance(center)),
+                    Margin::of(across_axis(w, axis.get())),
                     band,
                     Premise::OnSurface,
                 )?;

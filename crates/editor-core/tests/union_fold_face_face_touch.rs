@@ -690,14 +690,6 @@ fn tall_rod(doc: ProfileDoc, plate: RecipeNodeId, lean: f64) -> (ProfileDoc, Rec
 #[test]
 fn a_tall_rod_leaning_on_a_plate_is_read_where_both_faces_are() {
     let eps = Tol::witness().eps();
-    if eps < 1e-10 {
-        // The rod turned 300 long does not measure at this ε whether or not
-        // it touches the plate (`props_cylinder_circle_off_axis`, the frame
-        // cost `work/partframes/a-body-records-its-parts-in-their-frames.md`
-        // owns), so its union does not finish here.
-        println!("SKIPPED at ε {eps}: a rod turned 300 long does not measure at this ε");
-        return;
-    }
     let lean = eps / 150.0;
     for (what, xs, plate_volume) in [
         ("a plate 4 wide", (-2.0, 2.0), 16.0),

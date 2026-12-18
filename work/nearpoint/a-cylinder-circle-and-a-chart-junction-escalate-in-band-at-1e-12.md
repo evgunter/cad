@@ -122,12 +122,15 @@ anchored origin's coordinate along the axis. `Line::offset` forms
 `w − â(w·â)` subtractively, so that width comes back as the offset's
 along-axis component, at full size. The cylinder forgets where along
 the axis its origin stands, so a reading of a centre against the axis
-has no business charging that width; across the axis it cancels to
-first order.
+has no business charging that width. Read across the axis it cancels,
+but only where the axis lies near a coordinate axis: an interval box
+keeps a width along an oblique axis in every coordinate, and the cross
+product does not cancel that.
 
-The fix reads `props_cylinder_circle_off_axis` as `Line::distance`, and
+The fix reads `props_cylinder_circle_off_axis` and
 `require_rim_incidence`'s `props_rim_center_on_axis` (the same quantity,
-next in line, spelled as a unit read) as `|w × â| / |â|`. The band is
+next in line) as one reading across the axis, `|w × â| / |â|`
+(`curved.rs` `across_axis`). The band is
 unchanged. At ε 1e-12 the tipped rod builds every op, and
 `union_fold_face_face_touch::a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line`
 builds back 300 and back 900 in every order, so both pins and
@@ -135,3 +138,21 @@ builds back 300 and back 900 in every order, so both pins and
 300 is no longer read by this predicate. `torus_touch_off_faces`'s rod at
 ×250 (`ROD_FRAME_COST`, the same predicate) finishes at 1e-12 too, and its
 pin comes out.
+
+**The circle half stays open along an oblique axis** (NEARPOINT review
+of PR 9506, 2026-12-18). The reviewer's run of the same rod tipped 30°
+still refuses `props_cylinder_circle_off_axis` at 1e-12, enclosure
+`[0, 1.004e-12]` against zero 1e-12 (main: 2.33e-12). A 30° or (1,2,3)
+axis at ±1 km reads 1.35–1.84e-12 at the anchored origin and
+4.5–6.4e-13 at the stored one, so the anchoring adds the width
+(`surface_anchored_at`'s foot, about `1000·ulp` of box width in every
+coordinate). The cure the ratified clause names is the centre's offset
+read from the stored axis origin with error-free differences
+(`Real::difference_dot` on each component of `(c − o) × â`). But
+`cylinder_boundary` is handed only the slid origin, because topo slides
+the surface before the closed form reads it (`topo/src/props.rs`
+`closed_form_of`). Reading the stored origin there means changing what
+the closed form is handed, past this unit's fence. The 30° rod is
+pinned red at 1e-12 in `parallel_cylinder_join`
+(`a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures`).
+

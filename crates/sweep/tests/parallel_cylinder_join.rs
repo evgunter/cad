@@ -719,6 +719,52 @@ fn a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// **A rod tipped off the coordinate axes, its wall's origin stored
+/// 1 km off, measures**: [`cut_and_tipped`]'s rod turned 30°. Its rims'
+/// centres are read across the axis from the face-anchored origin,
+/// whose along-axis width a box keeps in every coordinate of an oblique
+/// axis, so the reading does not cancel it as it does for the near-axial
+/// tip of [`a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings`].
+#[test]
+fn a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures() {
+    // Pinned red: the rod's volume escalates in band
+    // (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[1e-12],
+        "the rod tipped 30°",
+        &[
+            "the tipped rod is not a finished body",
+            "VolumeUncomputable",
+            "props_cylinder_circle_off_axis",
+        ],
+        a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures_row,
+    );
+}
+
+/// The row [`a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures`]
+/// runs, under its pin.
+fn a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures_row() {
+    let tol = Tol::witness();
+    let (r, span) = (0.2, (-0.5, 0.5));
+    let rod = cut_and_tipped(
+        r,
+        (0.5, 0.0),
+        span,
+        geom_core::tolerance::SESSION_BOX_EXTENT,
+        PI / 6.0,
+    );
+    let want = PI * r * r * (span.1 - span.0);
+    let m = topo::mass_properties(&rod, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("the rod tipped 30° measures, got {e:?}"));
+    assert!(
+        (m.enclosure.volume - want).abs() <= m.enclosure.volume_pad + 1e-12,
+        "the rod tipped 30°: volume {} ± {} vs {want}",
+        m.enclosure.volume,
+        m.enclosure.volume_pad
+    );
+}
+
 /// **A long rod past the session box is refused by it**: the rod
 /// [`a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings`]
 /// cuts from, a metre longer at each end than the box's 1 km reach.
