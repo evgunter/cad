@@ -74,8 +74,8 @@ Re-measured on main `ea522803a2` (census door on
 
 **Probe** (`TMP_EXT` on the measure branch `540aee9650`,
 `extent_of` only). `wide` is narrowed to a wide row whose own hull
-spans a turn of a periodic axis (`wraps` of that row alone; a row
-whose own hull does not certify counts as spanning), so the helix of
+spans a turn of a periodic axis (`wraps` of that row alone), so the
+helix of
 `a_helix_a_whole_turn_long_gives_no_extent` still gives no extent.
 Measured locally, dev opt-level 1:
 
@@ -91,13 +91,12 @@ Measured locally, dev opt-level 1:
 **Why the narrowing reads sound** (by inspection, not proved). A
 row's box is a hull of its continuous lift, and an end-read row moves
 monotonically between its ends, so a row narrower than a turn on an
-axis cannot wind it. A hull that wraps then wraps on rows read
-exactly. `face_extent` leaves a whole-turn periodic axis free (a
-superset), and `injective.rs` is the one reader of
-`Boundary::extent`. **Not checked**: several rows, each under a turn,
-that wind together in a loop that does not close. The hull is then
-taken, and `face_extent` leaves both periodic axes free
-(`closes = false`), where today the face reads `Unknown`.
+axis cannot wind it, and the hull is a true bound of the loop's lift.
+`face_extent` leaves a whole-turn periodic axis free (a superset), and
+`injective.rs` is the one reader of `Boundary::extent`. Rows that wind
+only together make a loop that does not close: the hull is then taken,
+and `face_extent` leaves both periodic axes free (`closes = false`),
+where before the face read `Unknown`.
 
 **Where the fix lands.** The site is `clearance::extent_of`, which is
 EMBEDWALK's. The shape is EMBEDWALK's open row
@@ -109,7 +108,7 @@ EMBEDWALK's. The shape is EMBEDWALK's open row
 On the user's ruling, EMBEDCHART lands the fix in `clearance.rs`.
 `clearance::extent_of` now drops a hull that wraps only where a row
 that is no coordinate line spans a turn of a periodic axis by its own
-hull (or its hull does not certify). The fat bar's twelve seamed asks
+hull. The fat bar's twelve seamed asks
 read `Embedded`. The witness is
 `clearance::extent_rows::a_seamed_loop_notched_by_a_curve_keeps_its_extent`.
 EMBEDWALK's `a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced`
