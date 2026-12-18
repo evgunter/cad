@@ -2751,3 +2751,11 @@ Times in this entry are clock readings where given. The first three items happen
   - **The lane's per-decision tallies point at two sites:** the sheet overlap reads a copy as met where main read it as missed (+129,937), and `vacuous`'s posed touch moves (−64,612).
   - **Class 1's moves are all refused→embedded.**
   - **Ruled at 21:10Z:** treated as a defect in the build until shown otherwise, and the lane fixes it. If the bullet itself, applied faithfully, refuses the body, the lane stops and the body goes to Ev on PR 9588.
+- 2026-12-18, 21:13Z — (ONEROUND orchestrator) **U9 (span-projection), two rulings on the lane's first report.**
+  - **The misfit: (a).** `census::{gap_from_ends, reach_from_end}` divide by the lines' sine, s, and the only gate before them decides s > Kε/L_min. Their rounding on the definite arm is u·|e|/s, which can reach u·|e|·L_min/(Kε): about 1e-5 m for 1 m edges at ε 1e-12. That fits under neither floor. The census had called these rows "unsure". They stay charged as on main. The lane files the question as a P2 design row, with three options:
+    - (a) leave them charged;
+    - (b) decide them at `Interval` through a per-scalar door, which is a design addition;
+    - (c) the pole clause's pose, which would refuse shallow crossings of ordinary edges (below about 2e-4 rad for 1 m edges).
+    - Not (c), because that refusal would hit geometry people naturally write. Not (b) unweighed.
+  - **The narrowing: accepted.** `geom_core::one_line` becomes plain. `curve_pair::pose`'s line router keeps main's charge, byte for byte, as a local term, and U4 retires it. The lane checks PR 9015's diff first.
+  - **Fits so far:** the pierce's residuals fit main's floor. Span projections read from a span's start fit main's floor only up to about 1.6 to 2 km of span; across the full diagonal they fit only PR 9580's 32·u·D. So the PR merges after the floor unit.
