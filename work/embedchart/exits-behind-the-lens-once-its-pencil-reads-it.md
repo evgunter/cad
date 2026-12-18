@@ -294,10 +294,11 @@ and ellipse arcs, so it returns `None`.
 
 **Outcome: stopped.** This is
 `work/embed/a-curved-pair-parting-within-two-bands-of-a-shared-edge-is-not-read-on-the-strip`
-(EMBED, P2). The row had no measured body, and these 12 are one. Its
-note on what a curved strip needs, "the copy nearest the cell on a
-periodic axis", is this case: the arc the cell lies beside is on the
-far copy of `6v3`'s seam. The evidence is added to that row. It is not
+(EMBED, P2). These 12 are the first measured body for that row, which
+had none. Its note on what a curved strip needs, "the copy nearest the
+cell on a periodic axis", is this case: the arc the cell lies beside is
+on the far copy of `6v3`'s seam. EMBED is active, so the evidence stays
+here, for EMBED's orchestrator to pick up. It is not
 a routing question about the node. The pair is 3e-4 off the node, past
 the pencil's ball of 5.48e-5, and it is the arc, not the node, that
 parts it. A fix is a new reading, the curved strip: where to grow a
