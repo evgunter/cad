@@ -639,7 +639,7 @@ fn admissible_candidates_of_one_steep_crossing_place_one_way_or_refuse() {
             && along.metres() < 1e-6 * ZERO,
         "the walk closes on two adjacent scalars at the root, or one: {bracket:?}"
     );
-    let apart = |_| false;
+    let apart = |_| super::super::carrier_distance::RunReading::Off;
     let at = |stop: f64, candidate: f64, reach: &[crate::curve_face::Along<f64>]| {
         let span = Span::new(&carrier, (0.0, stop));
         let placed = place(&span, &[candidate], reach, &apart, band());
@@ -803,7 +803,7 @@ fn one_shallow_crossing_is_placed_by_its_band_bracket_or_joined_to_its_end() {
         "the walk closes a band bracket about the root: {bracket:?}"
     );
     let span = Span::new(&carrier, (0.0, 1.0));
-    let apart = |_| false;
+    let apart = |_| super::super::carrier_distance::RunReading::Off;
     let placed = place(
         &span,
         &[t],
@@ -913,7 +913,7 @@ fn two_crossings_are_parted_for_every_candidate_or_refuse() {
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(cubic([0.0; 4])));
     let span = Span::new(&carrier, (0.0, 1.0));
     let along = |t: f64| Along::stated(1e-6, (t - 1e-6, t + 1e-6));
-    let apart = |_| false;
+    let apart = |_| super::super::carrier_distance::RunReading::Off;
     let (a, b) = (0.4, 0.4 + 5.0 * 10.0 * ZERO);
     let alone = place(&span, &[a, b], &[], &apart, band());
     assert!(
