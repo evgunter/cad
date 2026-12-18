@@ -292,11 +292,10 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
         records: &crate::boolean::ContactRecords,
         band: geom_core::Band,
         region: Option<T::RegionLane>,
-        tol: geom_core::Tol,
     ) -> Result<SplitContacts, CarryRefusal> {
         let sides = self.listed();
         let bodies: Vec<&Body<T>> = sides.iter().map(|&(_, b)| b).collect();
-        let lists = records.carried_onto(0, &self.lineage(), &bodies, band, region, tol)?;
+        let lists = records.carried_onto(0, &self.lineage(), &bodies, band, region)?;
         let mut out = SplitContacts::default();
         for ((side, _), list) in sides.iter().zip(lists) {
             match side {
@@ -4156,7 +4155,7 @@ mod parted_on_the_cut {
                 below: Some(&below),
                 naming,
             }
-            .carried_across(&records, band, None, geom_core::Tol::witness())
+            .carried_across(&records, band, None)
         };
         let on = carry(&naming).expect("the record parted on the cut is consumed");
         assert!(

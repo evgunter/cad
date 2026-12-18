@@ -22066,13 +22066,8 @@ mod point_touch {
             })
             .and_then(|(k, _)| keys.face(k))
             .expect("the brick's face x = x");
-        RecordConfirm::of(
-            &body,
-            Band::linear(tol).unwrap(),
-            None,
-            geom_core::Tol::witness(),
-        )
-        .meets(crate::Contact::new(&body, Cell::Edge(rim), Cell::Face(side)).unwrap())
+        RecordConfirm::of(&body, Band::linear(tol).unwrap(), None)
+            .meets(crate::Contact::new(&body, Cell::Edge(rim), Cell::Face(side)).unwrap())
     }
 
     /// Touching at a point of the arc's interior, inside the face: the

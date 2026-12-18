@@ -111,7 +111,6 @@ fn a_vertex_an_offset_moves_and_joins_away_does_not_land_unread() {
         &moved,
         band(),
         Some(topo::RegionLane::certified()),
-        geom_core::Tol::witness(),
     );
     // b's corner stays at x = 1; the joined edge now runs at x = 0.9.
     assert!((point(&moved, w) - Point3::new(1.0, 0.5, 1.0)).norm() < 1e-12);

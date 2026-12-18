@@ -46,7 +46,7 @@ fn posture_over(
     let span = Span::new(carrier, span);
     covered_posture(
         &span,
-        cross(&span, surface, band(), geom_core::Tol::witness()),
+        cross(&span, surface, band()),
         !carrier.is_curved(),
         band(),
     )

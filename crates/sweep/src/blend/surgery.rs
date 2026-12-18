@@ -1045,7 +1045,6 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             &body,
             band,
             T::region_lane(),
-            tol,
         )
         .map_err(|refusal| BlendError::Carry { refusal })?;
     let body = T::finish(topo::Built::of(body).recording(carried), tol)

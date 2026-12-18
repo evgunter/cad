@@ -71,7 +71,6 @@ fn a_corner_just_past_a_cut_lands_on_the_piece_refuses_unread_or_lands_on_the_mi
             above,
             Band::linear_at(tol(), eps).unwrap(),
             region(),
-            geom_core::Tol::witness(),
         )
     };
     assert!(

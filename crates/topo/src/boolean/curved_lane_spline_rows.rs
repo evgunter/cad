@@ -882,13 +882,7 @@ fn the_census_reads_a_spline_edge_crossing_a_wall_as_no_touch() {
     };
     let face = cyl_wall_sheet(&mut body, frame, (0.0, 1.0), (-1.0, 1.0), Tol::witness());
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let (stale, errors) = crate::census::point::edge_face_reads_stale(
-        &body,
-        edge,
-        face,
-        band,
-        geom_core::Tol::witness(),
-    );
+    let (stale, errors) = crate::census::point::edge_face_reads_stale(&body, edge, face, band);
     assert!(stale && errors.is_empty(), "stale {stale}: {errors:?}");
 }
 
@@ -905,13 +899,7 @@ fn the_census_refuses_a_spline_edge_touching_a_wall_as_a_reading_that_ran() {
     };
     let face = cyl_wall_sheet(&mut body, cyl, (0.0, 1.2), (-0.3, 1.0), Tol::witness());
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let (stale, errors) = crate::census::point::edge_face_reads_stale(
-        &body,
-        edge,
-        face,
-        band,
-        geom_core::Tol::witness(),
-    );
+    let (stale, errors) = crate::census::point::edge_face_reads_stale(&body, edge, face, band);
     assert!(!stale && !errors.is_empty(), "refused: {errors:?}");
     assert!(
         !format!("{errors:?}").contains("NoLane"),

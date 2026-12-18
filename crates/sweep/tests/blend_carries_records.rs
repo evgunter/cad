@@ -59,7 +59,6 @@ fn carried_through(
         &out.body,
         geom_core::Band::linear(tol()).unwrap(),
         Some(topo::RegionLane::certified()),
-        tol(),
     )
 }
 

@@ -82,8 +82,7 @@ fn a_record_on_a_cap_a_band_carves_is_read() {
             &out.lineage(),
             &out.body,
             geom_core::Band::linear(tol()).unwrap(),
-            Some(topo::RegionLane::certified()),
-            tol(),
+            Some(topo::RegionLane::certified())
         ),
         Ok(topo::ContactRecords::default()),
         "the record on the carved cap is read apart and consumed"

@@ -113,7 +113,6 @@ fn classify(
         &crate::sector_shape::SlitTips::default(),
         band(),
         None,
-        geom_core::Tol::witness(),
     )
     .and_then(|read| super::mint_pierce(piercing, read))
     .map(|out| out.classes.into_iter().map(|(_, c)| c).collect())
@@ -346,7 +345,6 @@ fn at_a_dual_a_pierce_of_a_spline_face_holds_no_normal() {
             &crate::sector_shape::SlitTips::default(),
             band(),
             None,
-            geom_core::Tol::witness(),
         )
         .map(|read| read.contact());
         assert!(

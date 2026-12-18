@@ -249,7 +249,6 @@ fn a_record_lands_by_lineage_and_is_stale_only_on_a_divided_cell() {
             &merged,
             band(),
             Some(topo::RegionLane::certified()),
-            geom_core::Tol::witness(),
         )
         .expect("the merge keeps both cells");
     assert!(
@@ -284,7 +283,6 @@ fn a_record_lands_by_lineage_and_is_stale_only_on_a_divided_cell() {
             below,
             band(),
             Some(topo::RegionLane::certified()),
-            geom_core::Tol::witness(),
         ),
         Err(topo::CarryRefusal::Stale { record: 0 }),
         "the split divides the far face: the record is stale"
@@ -323,7 +321,6 @@ fn a_minted_pair_an_op_cannot_back_refuses() {
         split.above.body().expect("material above"),
         band(),
         Some(topo::RegionLane::certified()),
-        geom_core::Tol::witness(),
     );
     assert!(
         matches!(
@@ -471,7 +468,6 @@ fn a_lineage_gap_beside_a_removal_refuses_unmapped() {
             &base.body,
             band(),
             Some(topo::RegionLane::certified()),
-            geom_core::Tol::witness(),
         ),
         Err(topo::CarryRefusal::Unmapped { record: 0, cell: y }),
         "the uncovered cell refuses"
@@ -540,7 +536,6 @@ fn a_record_is_consumed_only_where_it_lands_on_a_removed_member() {
             &base.body,
             band(),
             Some(topo::RegionLane::certified()),
-            geom_core::Tol::witness(),
         )
     };
     assert_eq!(
@@ -563,7 +558,6 @@ fn a_record_is_consumed_only_where_it_lands_on_a_removed_member() {
                 &base.body,
                 band(),
                 Some(topo::RegionLane::certified()),
-                geom_core::Tol::witness(),
             ),
             Err(topo::CarryRefusal::Unread { record: 0, .. })
         ),
@@ -602,7 +596,6 @@ fn a_moved_piece_of_a_division_does_not_consume_a_record() {
             &base.body,
             band(),
             Some(topo::RegionLane::certified()),
-            geom_core::Tol::witness(),
         )
     };
     assert_eq!(
@@ -838,7 +831,6 @@ fn a_record_on_a_cell_an_offset_trims_is_re_read() {
             &moved,
             band(),
             Some(topo::RegionLane::certified()),
-            geom_core::Tol::witness(),
         )
         .expect("the rest is confirmed");
     assert_eq!(
@@ -857,8 +849,7 @@ fn a_record_on_a_cell_an_offset_trims_is_re_read() {
             &false_rest,
             &moved,
             band(),
-            Some(topo::RegionLane::certified()),
-            geom_core::Tol::witness()
+            Some(topo::RegionLane::certified())
         ),
         Ok(ContactRecords::default()),
         "the bookkeeping record on the reshaped bottom is read apart and consumed"
@@ -966,13 +957,7 @@ fn a_real_touch_on_a_substituted_face_lands_on_its_substitute() {
             substituted += 1;
         }
         let landed = outcome
-            .carry_contacts(
-                &rest,
-                &body,
-                band(),
-                Some(topo::RegionLane::certified()),
-                geom_core::Tol::witness(),
-            )
+            .carry_contacts(&rest, &body, band(), Some(topo::RegionLane::certified()))
             .expect("the rest lands");
         assert_eq!(
             landed.cell_pairs().collect::<Vec<_>>(),

@@ -1559,7 +1559,6 @@ where
         records,
         band,
         <F::Scalar as crate::props::AtRestPolicy>::region_lane(),
-        tol,
     )
     .map_err(|refusal| SplitError::from(SplitFinishError::Carry { refusal }))?;
     // What the split minted on the plane, each recorded on the side

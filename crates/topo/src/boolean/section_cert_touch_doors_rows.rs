@@ -35,12 +35,7 @@ enum Read {
 /// crossing strictly inside the span is an event; anything else (`Apart`,
 /// or meetings only at an end) is silent.
 fn read_cross(carrier: &Curve3<f64>, span: (f64, f64), s: &Surface<f64>) -> Read {
-    match cross(
-        &Span::new(carrier, span),
-        s,
-        band(),
-        geom_core::Tol::witness(),
-    ) {
+    match cross(&Span::new(carrier, span), s, band()) {
         Err(_) => Read::Refused,
         Ok(got) if matches!(got.pose, Pose::Lies(_)) => Read::Refused,
         Ok(got) => {

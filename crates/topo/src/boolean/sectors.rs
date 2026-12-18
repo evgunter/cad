@@ -1568,30 +1568,14 @@ fn within_curve_signs<T: geom_brep::ScalarLanes>(
     {
         let at = carried.at;
         if let Some(bound) = &carried.start
-            && let Some(left) = curve_side(
-                curve,
-                (dir, reach),
-                bound,
-                s.start_reach,
-                n.vec(),
-                at,
-                band,
-                tol,
-            )?
+            && let Some(left) =
+                curve_side(curve, (dir, reach), bound, s.start_reach, n.vec(), at, band, tol)?
         {
             t1 = left;
         }
         if let Some(bound) = &carried.end
-            && let Some((left, by)) = curve_side(
-                curve,
-                (dir, reach),
-                bound,
-                s.end_reach,
-                n.vec(),
-                at,
-                band,
-                tol,
-            )?
+            && let Some((left, by)) =
+                curve_side(curve, (dir, reach), bound, s.end_reach, n.vec(), at, band, tol)?
         {
             let right = match left {
                 Sign::Positive => Sign::Negative,
@@ -3874,17 +3858,11 @@ mod tests {
         let tilted = Vec3::new(1.0, gray, 0.0).normalize();
         let b = hand_sector((tilted, (x + y).normalize()), z, 1.0, 2, plane);
         assert!(
-            within_curve_signs(
-                &a,
-                (b.start, b.start_reach, None),
-                band,
-                geom_core::Tol::witness()
-            )
-            .is_err(),
+            within_curve_signs(&a, (b.start, b.start_reach, None), band).is_err(),
             "b's start reads against a in band"
         );
         assert_eq!(
-            bounds_overlap(&a, &b, band, geom_core::Tol::witness()).unwrap(),
+            bounds_overlap(&a, &b, band).unwrap(),
             BoundsOverlap::Overlap,
             "b's end, strictly inside a, answers past it"
         );
@@ -3960,7 +3938,6 @@ mod tests {
                 ))
             },
             band,
-            geom_core::Tol::witness(),
         )
     }
 
@@ -3997,7 +3974,6 @@ mod tests {
                 &contacts,
                 |_, _| None,
                 band(),
-                geom_core::Tol::witness(),
             )
         };
         let over = unglued(&[sector(y, x, -z, 2)]);
@@ -4468,7 +4444,7 @@ mod tests {
             Sign::Zero,
             "at the arm"
         );
-        let (codes, _) = pair_codes(&floor, &wall, b, geom_core::Tol::witness()).unwrap();
+        let (codes, _) = pair_codes(&floor, &wall, b).unwrap();
         assert_eq!(codes, (SideCode::Out, SideCode::Out), "the floor's codes");
         let found = search(&[floor], &[wall], b).unwrap();
         assert!(found.is_empty(), "records: {found:?}");
@@ -4638,16 +4614,16 @@ mod tests {
         let s1 = sector([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
         let deep = sector([0.5, 0.5, 0.0], [-0.5, 0.5, 0.0], [0.0, 0.0, 1.0]);
         assert_eq!(
-            bounds_overlap(&s1, &deep, b, geom_core::Tol::witness()).unwrap(),
+            bounds_overlap(&s1, &deep, b).unwrap(),
             BoundsOverlap::Overlap
         );
         assert_eq!(
-            bounds_overlap(&s1, &s1.clone(), b, geom_core::Tol::witness()).unwrap(),
+            bounds_overlap(&s1, &s1.clone(), b).unwrap(),
             BoundsOverlap::Overlap
         );
         let touch = sector([0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         assert_eq!(
-            bounds_overlap(&s1, &touch, b, geom_core::Tol::witness()).unwrap(),
+            bounds_overlap(&s1, &touch, b).unwrap(),
             BoundsOverlap::Touch
         );
     }
@@ -4694,7 +4670,7 @@ mod tests {
                 carried: carried(None, Some(arc(small))),
                 ..sector([0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0])
             };
-            bounds_overlap(&a, &b_, b, geom_core::Tol::witness()).unwrap()
+            bounds_overlap(&a, &b_, b).unwrap()
         };
         for r in [0.5, 1.0] {
             let leaves = leaving(&arc(r)).1.normalize();
@@ -6457,16 +6433,7 @@ mod wall_side_rows {
     fn read(curve: Curve3<f64>, bound: &BoundCurve<f64>, n: Vec3<f64>) -> Option<Sign> {
         let at = bound.carrier.eval(bound.params.0);
         let arm = geom_core::test_support::fixture_lever(1.0);
-        wall_side(
-            &leaving(curve),
-            bound,
-            n,
-            at,
-            arm,
-            band(),
-            geom_core::Tol::witness(),
-        )
-        .unwrap()
+        wall_side(&leaving(curve), bound, n, at, arm, band()).unwrap()
     }
 
     #[test]
@@ -6739,13 +6706,7 @@ mod spline_charge_rows {
     #[test]
     fn a_bound_charged_against_a_spline_face_reads_its_side_at_the_charts_arm() {
         let face = on_the_bump(lever());
-        let got = bound_code(
-            &rising(),
-            Which::Start,
-            &face,
-            band(),
-            geom_core::Tol::witness(),
-        );
+        let got = bound_code(&rising(), Which::Start, &face, band());
         assert_eq!(got.unwrap(), SideCode::Out);
     }
 
@@ -6754,13 +6715,7 @@ mod spline_charge_rows {
     #[test]
     fn a_spline_face_with_no_arm_read_refuses_the_charge_by_name() {
         let face = on_the_bump(lever().unread());
-        let got = bound_code(
-            &rising(),
-            Which::Start,
-            &face,
-            band(),
-            geom_core::Tol::witness(),
-        );
+        let got = bound_code(&rising(), Which::Start, &face, band());
         assert!(
             matches!(
                 got,
@@ -6785,13 +6740,7 @@ mod spline_charge_rows {
         let theta = (b.zero() / 0.025).sqrt() / 3.0;
         assert!(theta * 0.1 > 10.0 * b.escalate());
         let face = on_the_bump(lever());
-        let got = bound_code(
-            &rising_at(theta),
-            Which::Start,
-            &face,
-            b,
-            geom_core::Tol::witness(),
-        );
+        let got = bound_code(&rising_at(theta), Which::Start, &face, b);
         assert!(
             matches!(got, Err(BooleanError::CurvedSectorSideUnsupported { .. })),
             "{got:?}"
