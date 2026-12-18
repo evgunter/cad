@@ -29,7 +29,6 @@ budget is spent, and the body is refused `Budget { Pairs { 65536 } }`.
 |---|---|---|---|
 | `sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::*` (3 tests) | 42 of 677 | `Crosses(Coincidence)`: the plate less the cylinder pinching along the ruling through `(0.3, 0)`, the stations a distance of about `2e-16` apart (the cylinder row the sibling row calls honest) | `Budget { Pairs }` on the same face pairs |
 | `topo boolean::holdings_rows::every_brick_booleans_face_holds_only_member_faces_on_its_plane` | 2 of 1779 (the topo lib) | `Crosses(Coincidence)` at `(1.5, 0, 0.5)`, on the segment between the shared vertices `(1, 0, 0.5)` and `(2, 0, 0.5)`, distance `0` (`9v21` × `17v1`, `8v9` × `20v1`) | `Budget { Pairs }` |
-
 | `sweep::all a_slit_tip_on_a_curved_face_reads_its_full_turn::the_keel_at_the_tip_keeps_no_tie_and_refuses_nothing_there` (the 12-face keel solid) | 1 | `Crosses(Coincidence)` across the slit, `7v5` × `16v1`, `2e-15` | `Budget { Pairs }`; the row asserts only no `SecondOrder` refusal, so it passes |
 
 The cost is time as well as the answer. On the hosted runner the keel
@@ -37,6 +36,13 @@ row went from 0.2 s to 36.9 s alone, and it moved to the slow set (PR
 9557). The three cylinder tests ran
 in 12 s through the door before the route, and in 2715 s after it,
 with two threads.
+
+The question is asked in production too, at the shell's cavity gate
+(`crates/topo/src/shell.rs:4657`, `cavity_embedded`, at `Interval`, at
+65,536 pairs per solid). There a pinched cavity moves from
+`ShellError::CavityCrosses` to `CavityUncertified { Budget }`, at about
+100 times the time. That was measured by the PR's second review lane, on
+`embedchart/vertex-alone-review-B` `39bec78f0b`.
 
 ## Why a refusal, and why not this one
 
@@ -60,3 +66,7 @@ These are candidates, not weighed.
   line of the other face, within the band at every depth: the shape of
   the sibling row
   `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order`.
+  This one needs no design choice: a routed pair of faces that share a
+  vertex alone that stays within the band along a line of the other
+  face at every depth refuses typed, naming the faces and the vertex,
+  before the pair budget is spent.

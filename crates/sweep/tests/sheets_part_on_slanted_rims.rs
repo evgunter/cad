@@ -215,7 +215,10 @@ fn rims_crossing_on_tangent_walls_build_every_op() {
 /// tilt.
 #[test]
 fn no_body_at_the_crossing_rims_is_told_it_crosses() {
-    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    use topo::clearance::{
+        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
+        embedded,
+    };
     let band = geom_core::Band::linear(tol()).unwrap();
     for (t_a, t_b) in [
         (0.0, 0.3),
@@ -258,6 +261,23 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses() {
                     !matches!(verdict, Embedding::Crosses(_)),
                     "{what} is valid, never told it crosses: {verdict:?}"
                 );
+                // Today's reading of each op, pinned: a move off it is a
+                // re-measure, a move to `Crosses` the defect above.
+                let at_the_vertex = matches!(
+                    verdict,
+                    Embedding::Refused(EngineRefusal::Uncertified {
+                        shared: SharedCell::Vertex(_),
+                        arm: CertificateArm::Departure,
+                        ..
+                    })
+                );
+                match name {
+                    "A−B" | "A∩B" => assert!(
+                        matches!(verdict, Embedding::Embedded),
+                        "{what}: {verdict:?}"
+                    ),
+                    _ => assert!(at_the_vertex, "{what}: {verdict:?}"),
+                }
             }
         }
     }

@@ -4146,9 +4146,10 @@ fn a_flap_crosses(what: &str, v: [f64; 3], target: usize, strut: usize, far: [[f
 /// does NOT turn on a rule of the pieces: the crossing lies exactly on
 /// the ray that cuts the corner, which both pieces hold, and it runs on
 /// clear of the vertex, where it is found whatever the vertex's cells
-/// read. It stays `Violated` with one piece pair asked for all, with the
+/// read. It stays a crossing with one piece pair asked for all, with the
 /// carrier arm reading one piece, and with either piece dropped
-/// (measured). The row that turns on those is
+/// (measured `Violated`; since a pair of faces that share a vertex alone
+/// is the certificate's beside it, PR 9557, it reads `Crossed`). The row that turns on those is
 /// [`a_flap_through_a_reflex_face_off_its_ray_never_holds`].
 #[test]
 fn a_flap_through_a_run_at_its_vertex_never_holds() {

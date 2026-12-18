@@ -1951,9 +1951,9 @@ impl Sweep {
     ///   *Self-intersection scope*). A face on an analytic carrier is
     ///   discharged against itself by kind. A cell pair is decided by
     ///   distance only where it does not touch and its faces share no
-    ///   edge: where neither cell's ball is clear of a cell of M the two
-    ///   faces share, or the two cells of one face meet, or the faces
-    ///   share an edge and distance does not clear the pair, a local
+    ///   cell of M: where neither cell's ball is clear of a cell of M the
+    ///   two faces share, or the two cells of one face meet, or the faces
+    ///   share an edge or a vertex and distance does not clear the pair, a local
     ///   certificate ([`crate::injective`]) discharges it or it splits,
     ///   and at the depth floor it refuses
     ///   [`EngineRefusal::Uncertified`].
@@ -1989,7 +1989,7 @@ impl Sweep {
     /// touching pair is never offered: its two cells share a point of M,
     /// and a pair of coincident stations there is no violation. Under
     /// the injectivity question neither is a pair of two faces that
-    /// share an edge, whose cells distance only clears.
+    /// share an edge or a vertex, whose cells distance only clears.
     ///
     /// **The order that makes a finding the first** is the same for a
     /// refusal as for a violation: the faces injective by kind, each
@@ -2801,17 +2801,14 @@ where
                 }
             };
             // **Distance only clears beside what two faces share.** Two
-            // faces that share an edge part within the band of each other
-            // out to about K·ε over the sine of their opening, far past
-            // the cells that touch the edge; two that share a vertex alone
-            // do so beside the vertex, out to K·ε over the sine of their
-            // angle, and to about √(K·ε·r) where they are tangent there. A
+            // faces that share an edge or a vertex are within the band of
+            // each other well past the cells that hold it (out to K·ε over
+            // the sine of their angle, farther where they are tangent). A
             // pair of them that distance has not cleared is the
-            // certificate's, near every shared edge, asked first on the
-            // strip to the edge ([`injective::strip`]), or, where the
-            // faces share no edge, near every shared vertex; it never
-            // reaches distance, which could neither clear it nor tell a
-            // parting in the band from a coincidence.
+            // certificate's, near what they share ([`Shared::as_near`]),
+            // asked first on the strip to a shared edge
+            // ([`injective::strip`]); distance could neither clear it nor
+            // tell a parting in the band from a coincidence.
             // The pair the certificate reads, with its two locals and
             // whether it is routed: its cells touch through a shared
             // cell, or it is routed as above. A pair is routed only where
@@ -7797,8 +7794,8 @@ pub enum Embedding {
     /// The boundary is not injective, with a witness ([`Crossing`]): two
     /// points of pieces that do not meet, decided within ε of each other
     /// (a coincidence; a separation in the band is declined, and two faces
-    /// that share an edge are never told one, since distance only clears
-    /// their pairs), or a pair of cells shown to cross by a change of side
+    /// that share an edge or a vertex are never told one, since distance
+    /// only clears their pairs), or a pair of cells shown to cross by a change of side
     /// ([`SideChange`]).
     Crosses(Crossing),
     /// The engine could not certify the scope embedded: never read as
@@ -7902,8 +7899,9 @@ pub struct EmbeddingReport {
 /// pair is declined. A pair of one face that the face itself joins
 /// within the band (`Enclosure::joins`) is one point of the boundary
 /// there, so it is passed over for the next. Between two faces that
-/// share an edge, distance only clears a pair of cells: what it does not
-/// clear is the certificate's (`injective::strip`), which certifies it,
+/// share an edge or a vertex, distance only clears a pair of cells: what
+/// it does not clear is the certificate's (`injective::strip` first where
+/// they share an edge), which certifies it,
 /// or splits it unless the pair is shown to cross by a change of side
 /// (`injective::shown_to_cross`), the other witness, a [`SideChange`].
 ///
@@ -15031,17 +15029,20 @@ mod vertex_alone_rows {
     }
 
     /// **A pair of cells beside a vertex two faces share alone is the
-    /// certificate's, never the verifier's.** The slotted pyramid at a
-    /// half-width of ten bands (`1e-7` at the default ε, whose band is
-    /// `1e-8`): its two walls part from the apex at about twenty bands
-    /// a unit, so a point of each `1e-2` from the apex, off it by a
-    /// thousand bands or more, is about a fifth of a band from the other.
-    /// The pair of cells about those two points, each cell's
-    /// enclosure set to its point so the interval pass would class the
-    /// pair at once, is asked through the question's own `pair` with a
-    /// verifier that confirms whatever it is offered. Red where the
-    /// touching rule leaves the pair to distance: the verifier is offered
-    /// it, and the walk ends on a violation of a valid body.
+    /// certificate's, never the verifier's, and it is read near that
+    /// vertex.** The slotted pyramid at a half-width of ten bands (`1e-7`
+    /// at the default ε, whose band is `1e-8`), with tier 3's facts: its
+    /// two walls part from the apex at about twenty bands a unit, so
+    /// beside the apex each is within the band of the other. Two cell
+    /// pairs are asked through the question's own `pair`, with a verifier
+    /// that confirms whatever it is offered:
+    /// - small cells `1e-2` from the apex, their enclosures set to a point
+    ///   so the interval pass would class them at once: never offered.
+    ///   Red where the touching rule leaves the pair to distance.
+    /// - cells across each wall's corner at the apex, holding both its
+    ///   edges there and not the apex: certified, by the plane through the
+    ///   apex. Red where the routed pair is read near nothing
+    ///   ([`Shared::as_near`] dropping the vertex).
     #[test]
     fn a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier() {
         use super::{
@@ -15061,12 +15062,9 @@ mod vertex_alone_rows {
             &Pose::rest(),
             tol(),
         );
-        let w = Side {
-            body: &body,
-            faces: body.faces().map(|(k, _)| k).collect(),
-        }
-        .windows(Which::First)
-        .unwrap();
+        let of = body.geometric();
+        let w =
+            Side::windows_of(&of, body.faces().map(|(k, _)| k).collect(), Which::First).unwrap();
         let normal = |i: usize| {
             let Surface::Plane { frame } = &w.of[i].surface else {
                 panic!("a pyramid's faces are planes");
@@ -15092,22 +15090,23 @@ mod vertex_alone_rows {
             panic!("one pair of walls: {walls:?}");
         };
         let (x, y) = (&w.of[i], &w.of[j]);
-        // A cell of `side` about the point `r` from the apex towards the
-        // middle of its wall's foot, its enclosure that point.
-        let cell = |side: &super::Window<'_, Interval>| {
+        let apex = Point3::new(0.0, 0.0, 1.0);
+        // `side`'s chart point of `p`, and the point `t` from the apex
+        // towards `(x, ±s, 0)` on `side`'s wall.
+        let chart = |side: &super::Window<'_, Interval>, p: Point3<f64>| {
+            let Surface::Plane { frame } = &side.surface else {
+                unreachable!()
+            };
+            let d = p.map(Interval::from_f64) - frame.origin();
+            (mid(d.dot(frame.u_ref())), mid(d.dot(frame.v_ref())))
+        };
+        let toward = |side: &super::Window<'_, Interval>, x: f64, t: f64| {
             let Surface::Plane { frame } = &side.surface else {
                 unreachable!()
             };
             let y_wall = if frame.axis().map(mid).y < 0.0 { -s } else { s };
-            let foot = Point3::new(1.75, y_wall, 0.0);
-            let apex = Point3::new(0.0, 0.0, 1.0);
-            let p = apex + (foot - apex) * (r / (foot - apex).norm());
-            let p = p.map(Interval::from_f64);
-            let d = p - frame.origin();
-            let (u, v) = (mid(d.dot(frame.u_ref())), mid(d.dot(frame.v_ref())));
-            let mut c = Cell::on(side, (u - 1e-4, u + 1e-4), (v - 1e-4, v + 1e-4));
-            c.enc = p;
-            c
+            let foot = Point3::new(x, y_wall, 0.0);
+            apex + (foot - apex) * (t / (foot - apex).norm())
         };
         let sweep = Sweep {
             bound: ClearanceBound::StrictlyPositive,
@@ -15118,67 +15117,111 @@ mod vertex_alone_rows {
             },
         };
         let shared = [Shared::of(&x.boundary, &y.boundary, false)];
-        let offered = core::cell::Cell::new(0_usize);
-        let mut q = Bound {
-            sweep: &sweep,
-            injective: true,
-            shared: &shared,
-            at_refusal: AtRefusal::End,
-            faces: WindowFaces::of(&w.of, &w.of),
-            region: RegionMemo::at(sweep.band),
-            locals: LocalMemo::default(),
-            across: BTreeMap::new(),
-            cornered: 0,
-            widths: DischargeWidths::empty(),
-            lower_refusal: None,
-            upper_refusal: None,
-            violation: None,
-            side_change: None,
-            within: None,
-            box_dependent: core::cell::Cell::new(None),
-            verify: |_: Candidate<'_, '_, Interval>| {
-                offered.set(offered.get() + 1);
-                Ok::<(), String>(())
-            },
+        // The pair asked through the question's own `pair`, with a
+        // verifier that confirms whatever it is offered: how often it was
+        // offered, and the receipt.
+        let ask = |a: Cell, b: Cell| {
+            let offered = core::cell::Cell::new(0_usize);
+            let mut q = Bound {
+                sweep: &sweep,
+                injective: true,
+                shared: &shared,
+                at_refusal: AtRefusal::End,
+                faces: WindowFaces::of(&w.of, &w.of),
+                region: RegionMemo::at(sweep.band),
+                locals: LocalMemo::default(),
+                across: BTreeMap::new(),
+                cornered: 0,
+                widths: DischargeWidths::empty(),
+                lower_refusal: None,
+                upper_refusal: None,
+                violation: None,
+                side_change: None,
+                within: None,
+                box_dependent: core::cell::Cell::new(None),
+                verify: |_: Candidate<'_, '_, Interval>| {
+                    offered.set(offered.get() + 1);
+                    Ok::<(), String>(())
+                },
+            };
+            let mut walk = Walk {
+                budgets: sweep.budgets,
+                receipt: CellReceipt {
+                    candidates: 1,
+                    ..CellReceipt::default()
+                },
+                left: 0,
+                next: Vec::new(),
+            };
+            let task = Task {
+                k: 0,
+                i,
+                j,
+                pair: CellPair {
+                    a,
+                    b,
+                    depth: 1,
+                    fresh: true,
+                },
+                open: Open {
+                    below: true,
+                    above: false,
+                },
+            };
+            let flow = q.pair(&mut walk, task, x, y);
+            println!(
+                "the walls beside the apex: {flow:?}, offered {}, {:?}, {:?}",
+                offered.get(),
+                q.lower_refusal,
+                walk.receipt
+            );
+            assert_eq!(
+                walk.receipt.abandoned, 0,
+                "the pair is read: {:?}",
+                walk.receipt
+            );
+            (offered.get(), walk.receipt)
         };
-        let mut walk = Walk {
-            budgets: sweep.budgets,
-            receipt: CellReceipt {
-                candidates: 1,
-                ..CellReceipt::default()
-            },
-            left: 0,
-            next: Vec::new(),
+        // A small cell about the point `r` from the apex towards the
+        // middle of its wall's foot, its enclosure that point, so the
+        // interval pass would class the pair at once. Red where the
+        // touching rule leaves the pair to distance.
+        let point = |side: &super::Window<'_, Interval>| {
+            let p = toward(side, 1.75, r);
+            let (u, v) = chart(side, p);
+            let mut c = Cell::on(side, (u - 1e-4, u + 1e-4), (v - 1e-4, v + 1e-4));
+            c.enc = p.map(Interval::from_f64);
+            c
         };
-        let task = Task {
-            k: 0,
-            i,
-            j,
-            pair: CellPair {
-                a: cell(x),
-                b: cell(y),
-                depth: 1,
-                fresh: true,
-            },
-            open: Open {
-                below: true,
-                above: false,
-            },
+        let (offered, receipt) = ask(point(x), point(y));
+        assert_eq!(offered, 0, "the verifier is never offered the pair");
+        assert_eq!(receipt.violated, 0, "{receipt:?}");
+        // A cell across its wall's corner at the apex, from `r / 2` to
+        // `3r / 2` out along both of its edges there: it holds both edges
+        // and not the apex, which is a third of the cell's reach off it.
+        // Only a separator through the vertex the pair is near parts it
+        // (the plane through the apex between the walls): red where a
+        // routed pair of faces that share a vertex alone is read near
+        // nothing.
+        let corner = |side: &super::Window<'_, Interval>| {
+            let ends = [
+                toward(side, 0.5, r / 2.0),
+                toward(side, 3.0, r / 2.0),
+                toward(side, 0.5, 1.5 * r),
+                toward(side, 3.0, 1.5 * r),
+            ]
+            .map(|p| chart(side, p));
+            let lo = |k: fn(&(f64, f64)) -> f64| ends.iter().map(k).fold(f64::INFINITY, f64::min);
+            let hi =
+                |k: fn(&(f64, f64)) -> f64| ends.iter().map(k).fold(f64::NEG_INFINITY, f64::max);
+            Cell::on(side, (lo(|e| e.0), hi(|e| e.0)), (lo(|e| e.1), hi(|e| e.1)))
         };
-        let flow = q.pair(&mut walk, task, x, y);
-        println!(
-            "the walls beside the apex: {flow:?}, offered {}, {:?}, {:?}",
-            offered.get(),
-            q.lower_refusal,
-            walk.receipt
-        );
+        let (offered, receipt) = ask(corner(x), corner(y));
+        assert_eq!(offered, 0, "the verifier is never offered the pair");
         assert_eq!(
-            walk.receipt.abandoned, 0,
-            "the pair is read: {:?}",
-            walk.receipt
+            receipt.certified, 1,
+            "the plane through the apex parts them: {receipt:?}"
         );
-        assert_eq!(offered.get(), 0, "the verifier is never offered the pair");
-        assert_eq!(walk.receipt.violated, 0, "{:?}", walk.receipt);
     }
 
     /// **Two faces parting at a shallow angle from a vertex they share
