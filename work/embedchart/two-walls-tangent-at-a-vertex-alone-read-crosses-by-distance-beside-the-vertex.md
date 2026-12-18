@@ -163,4 +163,4 @@ moves from `Crosses` to a spent pair budget. That is 42 asks of the
 cylinder through a tangent hole, 2 of the brick holdings rows and the
 slit keel's solid. The keel's row went from 0.2 s to 36.9 s and joined
 the slow set. Filed
-P2 `a-pinch-between-two-faces-that-share-vertices-alone-spends-the-pair-budget`.
+P2 `two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget`.

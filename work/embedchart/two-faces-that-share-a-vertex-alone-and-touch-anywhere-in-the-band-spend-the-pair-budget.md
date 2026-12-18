@@ -1,7 +1,7 @@
 ---
-id: a-pinch-between-two-faces-that-share-vertices-alone-spends-the-pair-budget
+id: two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget
 kind: issue
-title: Two faces that share vertices alone and touch along the line between them are routed to the certificate, which splits the touch to the pair budget rather than refusing it typed
+title: Two faces that share a vertex and no edge, and touch or overlap within the band anywhere on them, are routed to the certificate, which splits the touch to the pair budget rather than refusing it typed
 status: open
 opened: 2026-12-17
 priority: P2
@@ -18,9 +18,14 @@ routing a pair of faces that share a vertex alone to the certificate
 dev opt-level 1, `f64`, on `embedchart/vertex-alone-measure`;
 `TMP_NOROUTE` restores main's route in the same binary.
 
-Two faces that share two vertices and no edge, and touch along the
-line between those vertices, are a pinch: the body is not injective
-there. Before the route, distance found a station pair on the line and
+Two faces that share a vertex and no edge, and touch or overlap within
+the band anywhere on them, are not injective there. The touch need not
+be beside what they share: every pair of their cells that distance has
+not cleared is routed, wherever it lies. The measured witnesses below
+are pinches between two shared vertices. The PR's first review lane
+(`embedchart/vertex-alone-review-a` `cbe8dce490`) built a fan with one
+shared vertex whose faces touch 3.5 units from it. It moved from
+`Crosses(Coincidence)` to `Budget` at about 15 s, against 0.09 s. Before the route, distance found a station pair on the line and
 answered `Crosses(Coincidence)`. Routed, the pair is the certificate's.
 No separator parts it, so it is split along the line until the pair
 budget is spent, and the body is refused `Budget { Pairs { 65536 } }`.
@@ -46,11 +51,12 @@ The question is asked in production too, at the shell's cavity gate
 
 ## Why a refusal, and why not this one
 
-The ratified reading refuses these pinches. The pinch runs within the
-band of the other face from one shared vertex to the other, so an
-unshared edge or part there never leaves the band
-(`docs/DESIGN.md:1040`–`1044`, "An edge that never leaves the band
-refuses"; `:1060`, "A reading inside the band refuses"). Between cells
+The ratified reading refuses these touches. A part of either face's
+boundary off what they share must be more than the band from the other
+face (`docs/DESIGN.md:1036`–`1038`), and an edge that meets what they
+share and never leaves the band refuses (`:1040`–`1044`). A reading
+inside the band refuses, naming the part, the face and the gap
+(`:1060`). Between cells
 of the two faces, distance only clears (`:1063`–`1064`). So `Crosses`
 was reached by a reading DESIGN does not make, and a refusal is owed.
 But the refusal is owed typed, naming the part, the face and the gap,

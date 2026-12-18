@@ -2800,15 +2800,18 @@ where
                     s
                 }
             };
-            // **Distance only clears beside what two faces share.** Two
+            // **Distance only clears between faces that share a cell.** Two
             // faces that share an edge or a vertex are within the band of
             // each other well past the cells that hold it (out to K·ε over
-            // the sine of their angle, farther where they are tangent). A
-            // pair of them that distance has not cleared is the
-            // certificate's, near what they share ([`Shared::as_near`]),
-            // asked first on the strip to a shared edge
-            // ([`injective::strip`]); distance could neither clear it nor
-            // tell a parting in the band from a coincidence.
+            // the sine of their angle, farther where they are tangent), so
+            // every pair of their cells that distance has not cleared,
+            // wherever it lies on the two faces, is the certificate's, read
+            // near what they share ([`Shared::as_near`]) and asked first on
+            // the strip to a shared edge ([`injective::strip`]): distance
+            // could neither clear it nor tell a parting in the band from a
+            // coincidence. A touch of the two faces away from what they
+            // share is then split, shown to cross, or refused, never told a
+            // coincidence by distance.
             // The pair the certificate reads, with its two locals and
             // whether it is routed: its cells touch through a shared
             // cell, or it is routed as above. A pair is routed only where
@@ -2979,9 +2982,10 @@ where
                             })
                         } else {
                             walk.split(task, |floor| {
-                                // A routed pair's near set is its faces' shared
-                                // edges, read to route it; it is cut as any
-                                // other pair, never off a shared line's side.
+                                // A routed pair's near set is what its faces
+                                // share (`Shared::as_near`), read to route it;
+                                // it is cut as any other pair, never off a
+                                // shared line's side.
                                 let near = near
                                     .as_ref()
                                     .filter(|(_, _, _, routed)| !routed)
