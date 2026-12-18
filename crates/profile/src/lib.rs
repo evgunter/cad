@@ -175,9 +175,9 @@ use geom_core::{Affine3, Arc2, Point2, Point3, Real, RigidMotion, Tol, UnitVec2,
 #[cfg(any(test, feature = "test-support"))]
 pub use fillet_recourse::{
     FILLET_ANCHOR_TURN_RECOURSE, FILLET_ENCLOSING_RECOURSE, FILLET_FIT_RECOURSE,
-    FILLET_FLATTENED_RECOURSE, FILLET_LEG_EXTENT_RECOURSE, FILLET_NO_CORNER_RECOURSE,
-    FILLET_SCENE_RESOLUTION_RECOURSE, FILLET_STORED_FORM_INBAND_RECOURSE,
-    FILLET_TURN_INBAND_RECOURSE,
+    FILLET_FLATTENED_RECOURSE, FILLET_HALF_TURN_RECOURSE, FILLET_LEG_EXTENT_RECOURSE,
+    FILLET_NO_CORNER_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
+    FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE,
 };
 pub use gate::{Gate, decision_subject};
 pub use lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
@@ -190,11 +190,11 @@ pub use path::program::{
 pub use path::{
     ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape,
     ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, EscalatedAt, FormLowered,
-    FormTarget, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OpenPath,
-    OrderFault, PartialPath, PathError, PathErrorKind, PathLever, PathNoCornerReason, PlanarChain,
-    PointLeg, Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start,
-    StepForm, Sweep, TangentArcTarget, TurnLever, Via, chain_shape, chain_states, circle,
-    circle_split, path_shape, rectangle,
+    FormTarget, HalfTurnRadius, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget,
+    Open, OpenPath, OrderFault, PartialPath, PathError, PathErrorKind, PathLever,
+    PathNoCornerReason, PlanarChain, PointLeg, Radius, Recourse, Schedule, Scheduled, Settles,
+    ShapeFault, ShapeFaultKind, Start, StepForm, Sweep, TangentArcTarget, TurnLever, Via,
+    chain_shape, chain_states, circle, circle_split, path_shape, rectangle,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude

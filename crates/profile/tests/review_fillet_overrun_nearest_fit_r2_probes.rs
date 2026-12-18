@@ -103,6 +103,13 @@ fn an_off_lattice_two_candidate_corner_reports_the_shallower_candidate() {
 #[test]
 fn an_off_lattice_pair_both_worse_on_the_outgoing_leg_reports_the_least() {
     let err = arc_arc(OFF_LATTICE_BOTH_OUTGOING, OFF_LATTICE_BOTH_OUTGOING_R).expect_err("refuses");
+    if crate::common::half_turn_radius(&err).is_some() {
+        test_utils::vacuity::stood_down(
+            "off lattice",
+            "its corner turns within the half-turn class",
+        );
+        return;
+    }
     let (side, _, setback, available) = anchor_fit_at(&err, OFF_LATTICE_BOTH_OUTGOING_AT);
     assert_eq!(side, FilletLeg::Outgoing);
     assert!(
@@ -210,18 +217,27 @@ fn the_recourse_census_on_grid_a() {
             }
         }
     });
+    let (half_in, half_out, _) = crate::common::grid_a_half_turn();
     assert_eq!(
         builds + past.len() + refuses + not_a_request,
-        3_185 - inside,
+        3_185 - inside - half_in - half_out,
         "grid A's anchor-fit entries"
     );
     println!("recourse census: builds {builds}, past the corner at this ε: {past:?}");
     if let Some(pin) = past_the_corner_pin() {
         assert_eq!(past.len(), pin, "past the corner: {past:?}");
     }
+    // At 1e-12 the half-turn class takes 58 entries, and ten followed
+    // radii refuse in it (`grid_a_half_turn`); the census there is pinned
+    // whole.
+    let want = if crate::common::grid_a_half_turn() == (0, 0, 0) {
+        (605, 2_111 - inside, 469)
+    } else {
+        (575, 2_118, 434)
+    };
     assert_eq!(
         (builds + past.len(), refuses, not_a_request),
-        (605, 2_111 - inside, 469),
+        want,
         "anchor fit satisfied / still refuses / not a request"
     );
 

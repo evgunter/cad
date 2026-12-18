@@ -72,9 +72,9 @@ use geom_core::{
 
 use super::program::Overrun;
 use super::{
-    ArcData, CornerReason, CornerRefusal, CornerWindow, LegFit, LeveredTurn, PathError,
-    PathNoCornerReason, TurnLever, UnitVec2, angle, authored_length, length, linear_band,
-    radius_lever, ratio,
+    ArcData, CornerReason, CornerRefusal, CornerWindow, HalfTurnRadius, LegFit, LeveredTurn,
+    PathError, PathNoCornerReason, TurnLever, UnitVec2, angle, authored_length, length,
+    linear_band, radius_lever, ratio,
 };
 use crate::fillet_select::{Pick, first_in_ladder, nearest_candidate, nearest_joint};
 use crate::structure::{
@@ -563,6 +563,43 @@ fn map_refusal<T: Bounds>(
             carrier_radius: length(carrier_radius),
             offset_radius: length(offset_radius),
         }),
+        // Near a half turn the crossing does not place the fillet: a fact
+        // about this corner's own crossing, so an entry like the classes
+        // beside it. The radius offered is the one that builds when
+        // followed, read off the diagnostic channel: the touching radius
+        // where it is positive and its fillet fits both legs, offered
+        // within its touching window; else the larger clearing radius
+        // that is positive and under the asked one.
+        ArcTrimRefusal::NearHalfTurn {
+            chord,
+            reach,
+            recourse,
+        } => {
+            let largest = recourse
+                .touching
+                .filter(|r| r.lo() > 0.0 && recourse.touching_fits.iter().all(|m| m.lo() >= 0.0));
+            let named = match largest {
+                Some(r) => Some(HalfTurnRadius::LargestThatFits(Told::at_most_within(
+                    &r,
+                    &(r - recourse.touching_window),
+                    Dimension::Length,
+                ))),
+                None => recourse
+                    .clearing
+                    .iter()
+                    .filter(|c| c.lo() > 0.0 && c.lo() < radius.lo())
+                    .fold(None, |best: Option<T>, &c| match best {
+                        Some(b) if b.lo() >= c.lo() => Some(b),
+                        _ => Some(c),
+                    })
+                    .map(|c| HalfTurnRadius::AtMost(Told::at_most(&c, Dimension::Length))),
+            };
+            CornerOutcome::Reason(CornerReason::NearHalfTurn {
+                chord: ratio(chord),
+                reach: length(reach),
+                radius: named,
+            })
+        }
         // The enclosing class, refused in its own words. It is
         // deliberately NOT laundered into a "no corner" reason: the
         // corner exists and the author can see it — what does not

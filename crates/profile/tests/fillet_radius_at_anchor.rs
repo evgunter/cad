@@ -914,13 +914,15 @@ fn a_pairs_radius_lever_is_its_largest_corner_bound() {
 /// Grid A's counts per ε row.
 /// Grid A's typed-back `(X, S)` that another gate refuses, per ε row.
 const GRID_A_TYPED: &[(&str, (usize, usize))] =
-    &[("1e-9", (0, 0)), ("1e-6", (4, 3)), ("1e-12", (0, 0))];
+    &[("1e-9", (0, 0)), ("1e-6", (4, 3)), ("1e-12", (32, 0))];
 
 /// Counts per ε row.
 const GRID_A_ROWS: &[(&str, (usize, usize, usize))] = &[
     ("1e-9", (3_185, 2_923, 262)),
     ("1e-6", (3_179, 2_917, 262)),
-    ("1e-12", (3_185, 2_923, 262)),
+    // The half-turn class (`fillet_half_turn`) takes 58 corners within
+    // about 23° of a half turn, and their typed-back radii refuse in it.
+    ("1e-12", (3_127, 2_897, 230)),
 ];
 
 #[test]
@@ -958,7 +960,6 @@ fn line_arc_bounds_are_the_anchor_fit_boundary() {
     }
     eprintln!("line×arc at ε = {}: {cen:?}", row());
     cen.assert_clean("line×arc");
-    assert_eq!(cen.below_the_flip, 0, "every line×arc bound is its flip");
     pin("line×arc", &cen, LINE_ARC_ROWS);
     pin_typed("line×arc", &cen, LINE_ARC_TYPED);
 }
@@ -966,13 +967,16 @@ fn line_arc_bounds_are_the_anchor_fit_boundary() {
 /// The line×arc grid's counts per ε row.
 /// The line×arc grid's typed-back `(X, S)` another gate refuses.
 const LINE_ARC_TYPED: &[(&str, (usize, usize))] =
-    &[("1e-9", (0, 0)), ("1e-6", (0, 0)), ("1e-12", (0, 0))];
+    &[("1e-9", (0, 0)), ("1e-6", (0, 0)), ("1e-12", (6, 0))];
 
 /// Counts per ε row.
 const LINE_ARC_ROWS: &[(&str, (usize, usize, usize))] = &[
     ("1e-9", (246, 246, 0)),
     ("1e-6", (246, 246, 0)),
-    ("1e-12", (246, 246, 0)),
+    // Every bound is its flip but six, whose fillets below the bound turn
+    // within the half-turn class (`fillet_half_turn`), as their typed-back
+    // radii do.
+    ("1e-12", (246, 240, 6)),
 ];
 
 #[test]

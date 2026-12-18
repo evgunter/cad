@@ -790,6 +790,36 @@ pub enum CornerReason {
         /// Its signed offset radius ρ = R − σ·τ·r, the margin decided.
         offset_radius: Told,
     },
+    /// The fillet turns so nearly a half turn that its legs do not place
+    /// it: its centre is where the offset curves cross nearly
+    /// tangentially, and a rounding of either leg moves the arc's middle
+    /// along its own normal by that rounding over `2·cos(sweep/2)`,
+    /// which the run's rounding reach does not cover (the least turn's
+    /// pole, geom-core's "Float rounding"). The recourse is the radius
+    /// that builds when followed ([`HalfTurnRadius`]).
+    NearHalfTurn {
+        /// `|u₁ + u₂| = 2·cos(sweep/2)`, u the unit directions from the
+        /// centre to the joints: the margin's factor, decided against
+        /// twice the session box over the reach.
+        chord: Told,
+        /// The run's rounding reach.
+        reach: Told,
+        /// The radius the sentence offers, where the corner fixes one.
+        radius: Option<HalfTurnRadius>,
+    },
+}
+
+/// **The radius a half-turn refusal offers** ([`CornerReason::NearHalfTurn`]),
+/// the one that builds when followed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HalfTurnRadius {
+    /// The largest radius that fits: the offset curves touch there, the
+    /// decided-tangent arm builds it, and its fillet fits the legs. Offered
+    /// within the window over which the curves still read as touching.
+    LargestThatFits(Told),
+    /// A radius at or below which the fillet turns clear of the half
+    /// turn, where the largest does not fit the legs.
+    AtMost(Told),
 }
 
 /// One leg of the candidate an anchor-fit refusal reports
@@ -917,6 +947,25 @@ impl Tell for CornerReason {
                     )
                 }
             },
+            Self::NearHalfTurn { radius, .. } => {
+                write!(
+                    f,
+                    "the fillet turns so nearly a half turn that its legs do not place it"
+                )?;
+                match radius {
+                    Some(HalfTurnRadius::LargestThatFits(r)) => write!(
+                        f,
+                        "; the largest radius that fits is {r}",
+                        r = r.told_in(notation)
+                    ),
+                    Some(HalfTurnRadius::AtMost(r)) => write!(
+                        f,
+                        "; a radius of {r} or less turns it clear of the half turn",
+                        r = r.told_in(notation)
+                    ),
+                    None => Ok(()),
+                }
+            }
             // The offset radius rho that decides it rides the payload; it
             // is within ε of zero, so the sentence names the carrier's
             // own radius and says the two are equal.
@@ -1054,6 +1103,7 @@ impl CornerReason {
             }),
             Self::EnclosesLegCarrier { .. }
             | Self::CoincidesWithLegCarrier { .. }
+            | Self::NearHalfTurn { .. }
             | Self::NoTangentCircle(NoCornerReason::OffsetCarriersDisjoint) => {
                 Some(Recourse::Radius)
             }
