@@ -34,7 +34,7 @@ are not read. The `f64` sibling passes at all three ε.
 probes (green at `c9785445b4`, run 49616011102; red at the merge
 `be5b39f569`, run 49616024741). PR 8893 makes the departure arm read a
 spline net's collapsed side as the chart's collapsed side
-(`crates/topo/src/injective.rs:5145`, `singular_ends`' spline arm), so the
+(`crates/topo/src/injective.rs:5214`, the spline arm of `singular_ends`, :5156), so the
 pinned corner's two-face pair at the pole is now presented and asked,
 and at `Interval` it refuses before the walk reaches the wall's
 self-pair. The bisect and the reading are on GREEN's row
