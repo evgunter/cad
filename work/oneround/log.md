@@ -2671,4 +2671,5 @@ Times in this entry are clock readings where given. The first three items happen
   - `recourse_roster::every_decided_name_is_read` (CIW);
   - `square_search::the_square_wall_arm_agrees_with_the_traced_section` (GREEN).
 
-  The brief adds C12 on the merge. The unit builds PR 9007's recommendation (what a stored frame means), which is with Ev, so it merges only after Ev answers there.
+  The brief adds C12 on the merge. The unit builds PR 9007's answer (what a stored frame means), which Ev approved on 2026-12-12 and which is merged. So it merges on its review and `gate ok`.
+- **Correction (19:13Z):** the plan's posture has carried "what a stored frame means … is with Ev (PR 9007)" since 2026-12-12. Ev answered PR 9007 on 2026-12-12 at 03:27Z ("1. … this seems sensible enough 2. sounds good!"), and it is merged. My first version of the line above repeated the stale posture, and I checked the PR before it went further. The plan is corrected.
