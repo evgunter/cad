@@ -19594,12 +19594,12 @@ fn opens_at_vertex(p: &Piece<'_>, q: &Piece<'_>, v: VertexKey, band: Band) -> Op
     // Only the message's "no crossing begins there" reads this side.
     enclosure_sign_as(cp.n.dot(dir_q), SELF_INTERSECTION_DEPARTURE_SIDE)?;
     let e = cp.rims[on_e];
-    let index = |f: &Piece<'_>| f.boundary.edges.iter().position(|r| r.key == e.key);
+    let slot = |f: &Piece<'_>| f.boundary.edges.iter().position(|r| r.key == e.key);
     let lever = extent_of(
         p,
         q,
         &Near {
-            edges: vec![(index(p)?, index(q)?)],
+            edges: vec![(slot(p)?, slot(q)?)],
             vertices: Vec::new(),
         },
     )?;
@@ -19725,8 +19725,8 @@ impl<'r> PlaneCorner<'r> {
     /// and which is its own: `(shared, own)`, indices into `edges`.
     /// `None` unless exactly one is shared.
     fn legs_beside(&self, other: &PlaneCorner<'_>) -> Option<(usize, usize)> {
-        let shared = |k: usize| other.edges.iter().any(|e| e.0 == self.edges[k].0);
-        match (shared(0), shared(1)) {
+        let in_other = |k: usize| other.edges.iter().any(|e| e.0 == self.edges[k].0);
+        match (in_other(0), in_other(1)) {
             (true, false) => Some((0, 1)),
             (false, true) => Some((1, 0)),
             _ => None,
