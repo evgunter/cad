@@ -146,6 +146,10 @@ pub(in crate::blend) const EDGE_SAMPLES: u32 = 9;
 /// unmarked outcome that steers is an unlogged branch the first turn
 /// cannot see, and a marked one that turned out not to steer costs only
 /// a step on the path.
+// sole-bounds: selection — whether a three-way witness is certain, by `escalate`. It selects only
+// between a reading that counts as inside, crossing or a refusal of the request and one that falls
+// back to a bound. A point it does not certify leaves the request refused as a bound, never built
+// and never read inside, and the margins it does report are classified at the funnel
 pub(in crate::blend) fn sure<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
     geom_core::k_stats::mark_outcome(site, x.lo() >= band.escalate())
 }
@@ -154,6 +158,11 @@ pub(in crate::blend) fn sure<T: Bounds>(site: TestSite, x: T, band: Band) -> boo
 /// side, strict, for a depth certainly inside by the band (a face's
 /// boundary vertex inside a band's material, whose clearance is then
 /// read). Marked as [`sure`] is.
+// sole-bounds: selection — `sure`'s other side, whether a depth is certainly below `-escalate`. Its
+// one reader, `screened`, takes it to choose which support vertices' depths it hands to
+// `face_clearance_margin`, and that door, not this read, decides whether the request refuses,
+// classifying the margin at the funnel. A vertex it does not certify is not read as a feature, the
+// branch the f64 lane takes at the same value channel
 fn sure_below<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
     geom_core::k_stats::mark_outcome(site, x.hi() < -band.escalate())
 }
@@ -346,6 +355,8 @@ fn tilt<T: Real>(b: Vec3<T>, a: Vec3<T>) -> T {
 /// is not. A bound
 /// scaled by an undecided sign is `≡ 0`, which clears no cell, excuses
 /// none and places no point inside a core: vacuous, never wrong.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides a
+// reference point's side of a bound past its bracket (a vacuous bound where not)
 fn sign<T: Decide + Bounds>(x: T) -> T {
     if x.lo() > 0.0 {
         T::one()
@@ -720,6 +731,8 @@ fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> 
 /// cylinder at the foot of the box's centre on the plane or the axis,
 /// since the origin they store may be anywhere on it. `None` for a
 /// surface with no closed form here.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn sheet_fn<T: Decide + Bounds>(
     s: &Surface<T>,
     axis @ geom::Line { dir: a, .. }: geom::Line<T>,
@@ -958,6 +971,8 @@ fn centroid<T: Real>(pts: &[Point3<T>]) -> Point3<T> {
 /// The side bound of one support in space: its signed distance, signed
 /// so that the reference point `q` (inside the band's cross-section) is
 /// on the inside. A plane's is affine, so it is exact over a cell.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn side<T: Decide + Bounds>(s: &Surface<T>, q: Point3<T>) -> Option<Bound<T>> {
     let fq = surface_distance(s, q)?;
     let w = -sign(fq);
@@ -976,6 +991,8 @@ fn side<T: Decide + Bounds>(s: &Surface<T>, q: Point3<T>) -> Option<Bound<T>> {
 
 /// The half-space through `o` normal to `n`, positive on the side away
 /// from `inside`.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn half_space<T: Decide + Bounds>(o: Point3<T>, n: Vec3<T>, inside: Point3<T>) -> Bound<T> {
     let n = n.normalize();
     let n = n * -sign((inside - o).dot(n));
@@ -1009,6 +1026,8 @@ fn half_space<T: Decide + Bounds>(o: Point3<T>, n: Vec3<T>, inside: Point3<T>) -
 /// vertices, not its edges: a curved edge can cross `region` with both
 /// its ends outside
 /// (`work/band/the-strip-screen-reads-a-supports-vertices-not-its-edges.md`).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 #[must_use = "the vacancy decides whether a straight strip keeps both sides"]
 fn screened<T: Decide + Bounds>(
     body: &Body<T>,
@@ -1130,6 +1149,8 @@ type LinkEnds<'a, T> = (
 
 /// **The reach of one straight link** (module docs): the cross-section
 /// prism over the edge's window.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 #[allow(clippy::too_many_arguments)] // two call sites, each a link's own window.
 fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     body: &Body<T>,
@@ -1505,6 +1526,8 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
 /// for an arc between two sections, one reach per piece of the arc, each
 /// over its own wedge ([`super::surgery::arc_pieces`]), whose union is
 /// the arc's window.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -1718,6 +1741,9 @@ fn circular_reach<T: Decide + Bounds>(
 /// largest component is positive. Coaxial bands share it, so the bounds of one are functions
 /// of the other's sheet too ([`Stretch::sheet`]); a frame that differs in
 /// a bit only loses that sharing.
+// sole-bounds: selection — picks the sign of a band's axis (its largest component positive) and the
+// axis point nearest the origin, so coaxial bands share one sheet frame. Either sign is a valid
+// frame, the construction is the same on both, and nothing decided reads which was taken
 fn canonical_axis<T: Bounds>(axis: geom::Line<T>) -> geom::Line<T> {
     let geom::Line { origin: p, dir } = axis;
     let a = UnitVec3::squared(dir.get());
@@ -1813,6 +1839,8 @@ type CornerReach<T> = (Stretch<T>, Vec<PatchEnd<T>>);
 /// its edge, its core from the vertex; at a mixed corner, as
 /// [`mixed_corner_reach`] says. `None` where the corner is not three
 /// plane supports with three requested links.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn corner_reach<T: Decide + Bounds>(
     body: &Body<T>,
     v: VertexKey,
@@ -2029,6 +2057,8 @@ fn corner_reach<T: Decide + Bounds>(
 ///   its mitre, from the nearer of its host foot's and its crossing's
 ///   stations, and is its own material from the farther; the odd band
 ///   ends in `E` and is its own material from the crossings' station.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn mixed_corner_reach<T: Decide + Bounds>(
     body: &Body<T>,
     m: MixedVertex,
@@ -2219,6 +2249,10 @@ fn mixed_corner_reach<T: Decide + Bounds>(
 
 /// `n·τ` where the plane normal to `n` certainly crosses the line along
 /// `τ`, its bracket clear of zero; `None` where it may run along it.
+// sole-bounds: selection — `n·τ` is kept only where its bracket's magnitude clears zero, so the
+// plane certainly crosses the line; `None` otherwise. The classification is the value channel's at
+// a dual, and the answer it selects is constant on the open set where the product is nonzero; the
+// product itself is returned in the scalar
 fn crossing<T: Bounds>(n: Vec3<T>, tau: Vec3<T>) -> Option<T> {
     let along = n.dot(tau);
     (along.abs().lo() > 0.0).then_some(along)
@@ -2235,6 +2269,12 @@ struct Least<T: Real> {
     spent: usize,
 }
 
+// sole-bounds: selection — the blend reach meter's cell driver. The read decides whether a cell is
+// clear, which selects whether it is halved and which of two lower bounds it gives the face: the
+// larger, when the face's own surface or a bound of the reach clears the cell, and the reach's
+// bound alone otherwise, which is the smaller. Every contribution is a lower bound of the face's
+// clearance over the face points the cell can hold, so the selection moves tightness and cost,
+// never what the least bound encloses, and the funnel decides that least bound
 impl<T: Bounds> Least<T> {
     fn new() -> Self {
         Self {
@@ -2274,6 +2314,8 @@ impl<T: Bounds> Least<T> {
 
 /// **The least cell bound of one face against one reach in space**
 /// (module docs): positive certifies the face clear of it.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn face_bound<T: Decide + Bounds>(
     reach: &Stretch<T>,
     surface: &Surface<T>,
@@ -2324,6 +2366,10 @@ fn halves(lo: [f64; 3], hi: [f64; 3]) -> [([f64; 3], [f64; 3]); 2] {
 /// the face there, the box holding the face. `None` when a cell is
 /// neither off the surface nor inside before it can usefully be halved
 /// or the face's [`CELL_BUDGET`] is spent, or for a poison box.
+// sole-bounds: selection — the reach's inside reading of a face, a cell walk through `sure`. Each
+// read selects whether a cell is off the surface, inside the core or halved, and any cell not
+// certified ends the walk uncertified, so the face reads as a bound. Only a walk whose every cell
+// is certain reads inside, and its depth is classified at the funnel
 fn inside_bound<T: Bounds>(
     core: &[Bound<T>],
     surface: &Surface<T>,
@@ -2369,10 +2415,12 @@ fn sheet_clip<T: geom_brep::ScalarLanes>(
     meridian @ geom::Line { origin: o, dir: a }: geom::Line<T>,
     band: Band,
 ) -> Option<Rect<T>> {
+    // cover-reader: refuses — a revolve face's cover and nearest distance in the sheet frame bound where the blend band can reach: a bigger cover meters more cells and refuses as uncertified sooner, never prunes a reachable face
     let cover = topo::face_cover(body, face, band).ok()?;
     let axis = geom::cover::Site::Line(meridian);
     let base = (o - Point3::origin()).dot(a.get());
     let (z0, z1) = cover.range_along(a.get());
+    // cover-reader: refuses — a revolve face's cover and nearest distance in the sheet frame bound where the blend band can reach: a bigger cover meters more cells and refuses as uncertified sooner, never prunes a reachable face
     let near = topo::face_nearest(body, face, &cover, &axis, band);
     let (_, far) = cover.distance_range(&axis);
     Some([near, far, z0 - base, z1 - base])
@@ -2382,6 +2430,8 @@ fn sheet_clip<T: geom_brep::ScalarLanes>(
 /// width surely negative past the band's escalation ([`sure`]), the
 /// meter's own reading of a cell. A width in the band, a touch, or one
 /// the bracket cannot call leaves the rectangle to be metered.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn misses<T: Decide + Bounds>([r0, r1, z0, z1]: Rect<T>, band: Band) -> bool {
     sure(RECT_MISSES_R, r0 - r1, band) || sure(RECT_MISSES_Z, z0 - z1, band)
 }
@@ -2392,6 +2442,8 @@ fn misses<T: Decide + Bounds>([r0, r1, z0, z1]: Rect<T>, band: Band) -> bool {
 /// face's box met with its cover's image ([`sheet_clip`]). `None` where
 /// the surface has no sheet form or a bound of the reach is not a sheet
 /// bound.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn face_bound_in_sheet<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     face: Option<FaceKey>,
@@ -2545,6 +2597,14 @@ fn certify<K: Ord, T: Real>(all: &mut BTreeMap<K, T>, k: K, deep: T) {
 /// pieces' depths: the shallowest piece is halved while its radius
 /// exceeds an eighth of its depth, each half reading the lesser of its
 /// own bound and its parent's, both of which hold over it.
+// sole-bounds: selection — the reach's inside reading of an edge, a walk over parameter pieces
+// through `sure`, as `inside_bound` walks a face's cells. Each read selects whether a piece is
+// inside the core or halved, and any piece not certified ends the walk uncertified, so the face the
+// edge bounds reads as a bound. Only a walk whose every piece is certain reads inside, and the
+// depth it reports is one term of `prism_inside`'s reading, which `sure` decides and the funnel
+// classifies. The tightening that follows reads each certified piece's upper end only to choose
+// which piece to halve and when to stop, a cost choice: every piece it leaves holds a bound that
+// already certified it
 fn curve_in_core<T: Bounds>(
     speed: T,
     eval: &dyn Fn(T) -> Point3<T>,
@@ -2926,6 +2986,11 @@ fn named(e: &BlendError) -> Option<EntityId> {
 
 /// Whether `(margin, refusal)` takes the place of `held`: its margin's
 /// upper end on the `better` side, or equal and naming a lesser entity.
+// sole-bounds: selection — whether a reading takes the place of the one `Unclear` holds for its
+// rank: the upper end of its margin on the better side, or equal and naming a lesser entity. It
+// only chooses which already-classified refusal of one rank the request reports; whether the
+// request refuses, and as what, is fixed before it runs, so it inherits `impl<T: Bounds>
+// Unclear<T>`'s disposition and no other
 fn displaces<T: Bounds>(
     held: Option<&(T, BlendError)>,
     margin: T,
@@ -2944,6 +3009,10 @@ fn displaces<T: Bounds>(
     }
 }
 
+// sole-bounds: selection — the request's three-way verdict. Its reads only choose which of several
+// readings of one rank is named (the least bound, the shallowest inside). The rank, crossing over
+// bound over inside, is fixed by which method recorded each reading, and every margin it names was
+// classified at the funnel
 impl<T: Bounds> Unclear<T> {
     /// Nothing read yet.
     pub(crate) const fn new() -> Self {
@@ -3070,6 +3139,8 @@ fn section_vertices<T: Real, B>(
 /// and cycle read not clear lies wholly inside ([`Unclear`]);
 /// [`BlendError::Escalated`] for an in-band margin;
 /// [`BlendError::BodyNotIntact`] for a body the meter cannot read.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     (chains, contacts, mixed, turns): Request<'_, T>,
@@ -3515,11 +3586,15 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
 
 /// Whether two reaches are read in one and the same meridian sheet, so
 /// that the bounds of one are functions of the other's sheet.
+// sole-bounds: selection — `same_frame` over two reaches' frames; the same disposition
 fn same_sheet<T: Bounds>(a: &Stretch<T>, b: &Stretch<T>) -> bool {
     matches!((a.sheet, b.sheet), (Some(x), Some(y)) if same_frame(x, y))
 }
 
 /// Whether two sheet frames are one and the same, bit for bit.
+// sole-bounds: selection — bit-equality of two sheet frames, which selects whether one band's sheet
+// bounds may be read on the other's sheet rectangles. Unequal bits only drop a clearing term — the
+// cell is then read in space — so the selection moves cost, never what a margin encloses
 fn same_frame<T: Bounds>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
     let bits = |geom::Line { origin: o, dir: a }: geom::Line<T>| {
         [o.x, o.y, o.z, a.get().x, a.get().y, a.get().z]
@@ -3536,6 +3611,8 @@ fn same_frame<T: Bounds>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
 /// The second path runs only where the first does not certify. `extra`
 /// and `extra_in_sheet` are further clearing reads (a lower bound that,
 /// positive, says the cell holds no point to meter).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 #[allow(clippy::too_many_arguments)]
 fn metered<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
@@ -3585,6 +3662,8 @@ fn metered<T: geom_brep::ScalarLanes + Bounds>(
 ///
 /// `band_reach`'s, predicate 3's and the plan's, and whatever resolving
 /// a link or classifying a junction refuses.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 #[cfg(any(test, feature = "test-support"))]
 pub fn band_reach_for_tests<T: topo::AtRestPolicy + Bounds>(
     req: &super::BlendRequest<'_, T>,

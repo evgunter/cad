@@ -429,6 +429,7 @@ fn measurement_err(py: Python<'_>, err: &topo::MassPropsError) -> PyErr {
     typed_err(
         py,
         ErrorClass::Validation(ValidationRefusal::MassProperties),
+        // reads-at: at_rest — mass properties read the body at rest
         err.render(pncad::geom_brep::recourse::Reading::AtRest),
         &fields,
     )
@@ -977,6 +978,7 @@ impl Body {
                 failures.len(),
                 failures
                     .iter()
+                    // reads-at: at_rest — the validator's findings are the at-rest gate's
                     .map(|e| e.render(pncad::geom_brep::recourse::Reading::AtRest))
                     .collect::<Vec<_>>()
                     .join("; ")
@@ -1195,10 +1197,20 @@ pub(crate) struct Verdict {
     refusal: Option<&'static str>,
     /// The pair that decided a clearance: closer than its lower bound
     /// (`Violated`), or within its upper bound (`Holds`). `None` for a
-    /// value claim, a refusal, and a clearance decided over every pair
-    /// at once (a lower bound holding, an upper bound exceeded).
+    /// value claim, a refusal, a clearance decided over every pair at
+    /// once (a lower bound holding, an upper bound exceeded), and one
+    /// decided by the seats sharing material (`buried`).
     #[pyo3(get)]
     pair: Option<ClearancePair>,
+    /// A point of one seat that lies in the other seat's material, when
+    /// the seats sharing material decided a clearance (`Violated` below
+    /// its lower bound, `Holds` within its upper one). `None` otherwise.
+    #[pyo3(get)]
+    buried: Option<(Length, Length, Length)>,
+    /// Where the body crosses itself, a face passing through another
+    /// from one side of it to the other (`Violated`). `None` otherwise.
+    #[pyo3(get)]
+    side_change: Option<SideChange>,
 }
 
 #[pymethods]
@@ -1219,6 +1231,50 @@ impl Verdict {
     }
 }
 
+/// **Where a face passes through another, and from which side to
+/// which**: the box in space holding every point where a path of the
+/// first face can meet the second face's carrier, and that carrier's
+/// distance at the path's two ends, the first on its positive side and
+/// the second on its negative one, verified at `f64`.
+#[pyclass(frozen, module = "pncad", skip_from_py_object)]
+#[derive(Clone)]
+pub(crate) struct SideChange {
+    /// The box's low corner.
+    #[pyo3(get)]
+    low: (Length, Length, Length),
+    /// The box's high corner.
+    #[pyo3(get)]
+    high: (Length, Length, Length),
+    /// How far the path's two ends stand from the second face's
+    /// carrier, on its positive side and on its negative one.
+    #[pyo3(get)]
+    distances: (Length, Length),
+}
+
+impl SideChange {
+    pub(crate) fn of(witness: &a::SideChangeWitness) -> Self {
+        let c = &witness.side_change;
+        let point = |p: [f64; 3]| lengths(pncad::geom_core::Point3::new(p[0], p[1], p[2]));
+        let length = |x: f64| Length(pncad::quantity::Length::from_meters(x.abs()));
+        Self {
+            low: point(c.place[0]),
+            high: point(c.place[1]),
+            distances: (length(c.distances[0]), length(c.distances[1])),
+        }
+    }
+}
+
+#[pymethods]
+impl SideChange {
+    fn __repr__(&self) -> String {
+        format!(
+            "SideChange({} m and {} m either side)",
+            self.distances.0.0.meters(),
+            self.distances.1.0.meters()
+        )
+    }
+}
+
 /// **Two face points and their distance**: the pair a clearance verdict
 /// was decided on, verified at `f64`.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
@@ -1236,13 +1292,13 @@ pub(crate) struct ClearancePair {
 }
 
 impl ClearancePair {
-    fn of(witness: &a::Witness) -> Self {
-        let g = &witness.geometry;
-        Self {
+    fn of(witness: &a::Witness) -> Option<Self> {
+        let g = witness.pair()?;
+        Some(Self {
             a: lengths(g.a_point),
             b: lengths(g.b_point),
             distance: Length(pncad::quantity::Length::from_meters(g.distance)),
-        }
+        })
     }
 }
 
@@ -1481,21 +1537,41 @@ impl Value {
             d::AssertionVerdict::Unevaluated { reason } => (
                 None,
                 None,
+                // reads-at: at_rest — an assertion reads its measurement at rest
                 Some(reason.render(pncad::geom_brep::recourse::Reading::AtRest)),
                 None,
                 None,
             ),
             d::AssertionVerdict::Clearance(report) => match report.verdict() {
-                a::ClearanceVerdict::Holds | a::ClearanceVerdict::Exceeded => {
-                    (None, None, None, None, None)
-                }
+                a::ClearanceVerdict::Holds
+                | a::ClearanceVerdict::Exceeded
+                | a::ClearanceVerdict::Crosses(_) => (None, None, None, None, None),
                 a::ClearanceVerdict::Within(w) | a::ClearanceVerdict::Violated(w) => {
-                    (None, None, None, None, Some(ClearancePair::of(w)))
+                    (None, None, None, None, ClearancePair::of(w))
                 }
                 a::ClearanceVerdict::Refused(r) => {
                     (None, None, Some(r.to_string()), Some(r.name()), None)
                 }
             },
+        };
+        let buried = match verdict {
+            d::AssertionVerdict::Clearance(report) => match report.verdict() {
+                a::ClearanceVerdict::Within(w) | a::ClearanceVerdict::Violated(w) => {
+                    match &w.evidence {
+                        a::Evidence::Buried(b) => Some(lengths(b.point)),
+                        a::Evidence::Pair(_) => None,
+                    }
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let side_change = match verdict {
+            d::AssertionVerdict::Clearance(report) => match report.verdict() {
+                a::ClearanceVerdict::Crosses(w) => Some(SideChange::of(w)),
+                _ => None,
+            },
+            _ => None,
         };
         Ok(Verdict {
             status: verdict.label(),
@@ -1505,6 +1581,8 @@ impl Value {
             reason,
             refusal,
             pair,
+            buried,
+            side_change,
         })
     }
 
@@ -2306,6 +2384,7 @@ pub(crate) fn compose_err(
         ErrorClass::Export,
         format!(
             "the body could not be composed into its space: {}",
+            // reads-at: build — the composition is a map the export runs: a build
             err.render(pncad::geom_brep::recourse::Reading::Build)
         ),
         &fields,
@@ -2845,8 +2924,7 @@ pub(crate) fn import_step(
         // the other arm of `StepImport`, which this door does not
         // adopt. Its tag is the arm's name and shares the namespace
         // with `step_import_error_tag`'s, which does not mint it; the
-        // word is `crate::tags::STEP_IMPORT_WIREFRAME`, where the tag
-        // inventory reads it. A THIRD arm of the kernel's success enum
+        // word is `crate::tags::STEP_IMPORT_WIREFRAME`. A THIRD arm of the kernel's success enum
         // stops this match compiling, and owes a word in that file.
         Ok(pncad::step_import::StepImport::Wireframe { .. }) => Err(typed_err(
             py,
@@ -3235,8 +3313,8 @@ impl Coincidence {
     /// `tangent_witness`, `coaxial_sphere`, `sphere_on_torus_axis`,
     /// `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`,
     /// `split_on`, `battery_turn`, `battery_joint`, `battery_support_axis`,
-    /// `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest`, `smooth_join`,
-    /// `arc_on_face` or `line_on_curved_face`.
+    /// `profile_junction`, `vertex_fusion`, `minted_edges_meet`, `carrier_join`,
+    /// `census_at_rest`, `smooth_join`, `arc_on_face` or `line_on_curved_face`.
     #[getter]
     fn site(&self) -> &'static str {
         self.site
@@ -3286,6 +3364,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Measurement>()?;
     m.add_class::<Verdict>()?;
     m.add_class::<ClearancePair>()?;
+    m.add_class::<SideChange>()?;
     m.add_function(wrap_pyfunction!(evaluate, m)?)?;
     m.add_function(wrap_pyfunction!(import_step, m)?)?;
     Ok(())

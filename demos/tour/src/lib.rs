@@ -98,7 +98,7 @@ use pncad::geom_core::Tol;
 use pncad::mesh::validate::{check_mesh, signed_volume, triangle_count};
 use pncad::prelude::{Evaluation, RecipeNodeId};
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{Body, Budget, ContactRecords, EulerCounts, Question, Settle};
+use pncad::topo::{AtRestBody, Body, Budget, ContactRecords, EulerCounts, Question, Settle};
 
 /// One body of a tour scene: its own STL/STEP exports, its own
 /// validation posture. `contacts` is `Some` exactly when the body is a
@@ -479,6 +479,32 @@ pub fn printed<T: pncad::geom_core::Real>() -> Question<T> {
     Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6)).within(BUDGET)
 }
 
+/// **The body a scene body finishes as**, the one body the tour and
+/// the budget sweep measure and mesh: finished with the contacts it
+/// declares. Where an at-rest body does not finish with its census's
+/// records, it is finished as its solids alone, as the measurement door
+/// reads it, that refusal is narrated as its one 3′ line, and the flag
+/// is set; any other refusal is fail-loud.
+pub(crate) fn finished(sb: &SceneBody, tol: Tol) -> (AtRestBody<f64>, bool) {
+    let label = &sb.name;
+    let built = pncad::topo::Built::of(sb.body.clone());
+    let built = match &sb.contacts {
+        Some(contacts) => built.recording(contacts.clone()),
+        None => built,
+    };
+    match pncad::topo::finish(built, tol) {
+        Ok(finished) => (finished, false),
+        Err(e) if sb.at_rest => {
+            println!(
+                "   [{label}] tier-3' at rest: the body does not finish with its records ({e}); \
+                 finished as its solids alone"
+            );
+            (crate::booleans::at_rest(&sb.body, tol), true)
+        }
+        Err(e) => panic!("{label}: tier-3 validation failed: {e}"),
+    }
+}
+
 fn run_body(
     sb: &SceneBody,
     delta: f64,
@@ -494,37 +520,20 @@ fn run_body(
     pncad::topo::validate_closed(&sb.body)
         .unwrap_or_else(|e| panic!("{label}: tier-2 closed-solid validation failed: {e:?}"));
 
-    // Tier 3 / 3′, once: the body finishes with the contacts it
-    // declares, and that finished body is what the tour measures and
-    // meshes. A boolean result's records are then held to 3′
-    // (`validate_pseudomanifold`, the census from the finish's kept
-    // verdict); everything else stands on the plain geometric gate (on
-    // contact-free bodies the two agree). The measurement continues the
-    // finish's own certificate (`AtRestBody::measure`), so a body is
-    // measured by the gate it passed and not a second time after it
+    // Tier 3 / 3′, once: the body finishes ([`finished`]), and that
+    // finished body is what the tour measures and meshes. A boolean
+    // result's records are then held to 3′ (`validate_pseudomanifold`,
+    // the census from the finish's kept verdict); everything else stands
+    // on the plain geometric gate (on contact-free bodies the two
+    // agree). The measurement continues the finish's own certificate
+    // (`AtRestBody::measure`), so a body is measured by the gate it
+    // passed and not a second time after it
     // (`work/perf/gate-then-measure-pays-two-quadratures.md`).
     //
     // The at-rest arm TOLERATES a 3′ refusal: the scene asserts the
     // verdict at the assembly door, so the tour narrates it and carries
-    // on. Where the at-rest body does not finish with its census's
-    // records, it is finished as its solids alone, as the measurement
-    // door reads it, and that refusal is the one 3′ line it prints.
-    let built = pncad::topo::Built::of(sb.body.clone());
-    let built = match &sb.contacts {
-        Some(contacts) => built.recording(contacts.clone()),
-        None => built,
-    };
-    let (finished, solids_alone) = match pncad::topo::finish(built, tol) {
-        Ok(finished) => (finished, false),
-        Err(e) if sb.at_rest => {
-            println!(
-                "   [{label}] tier-3' at rest: the body does not finish with its records ({e}); \
-                 finished as its solids alone"
-            );
-            (crate::booleans::at_rest(&sb.body, tol), true)
-        }
-        Err(e) => panic!("{label}: tier-3 validation failed: {e}"),
-    };
+    // on.
+    let (finished, solids_alone) = finished(sb, tol);
     match &sb.contacts {
         // The refusal above is the at-rest verdict, narrated once.
         Some(_) if solids_alone => {}

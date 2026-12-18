@@ -194,6 +194,8 @@ fn fill_face<T: AtRestPolicy>(
                     edge,
                 });
             }
+            // question-mark: not-a-search — the fill walk derives every rowless half's image of the
+            // loop it walks, each one the loop's closure needs.
             let row = derive_image(body, he, surface, band)?;
             let (t0, t1) = row.1.window();
             Ok(WalkItem {

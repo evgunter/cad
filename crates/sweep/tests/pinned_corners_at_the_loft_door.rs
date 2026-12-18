@@ -436,18 +436,24 @@ fn a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_
     }
 }
 
-/// **A tilted D whose crease turns between stations builds unmarked.**
-/// The D of the row above at θ 0.7, h 0.1, arc side down: its base arc
-/// edge reads a concave crease at every one of its stations, and is
-/// convex at the D's corner, so the edge is mixed between its vertex
-/// and its first station, where no station sees it. Beside a spline wall
-/// no bound carries the stations' agreement across a span, so the edge
-/// certifies no class and no mark: the body builds with its base arc
-/// `Unmarked`, which is no false `Crease`, though tier 3 does not see
-/// the mix either
-/// (`work/embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound.md`).
+/// **A tilted D whose crease turns between a vertex and its first
+/// station leaves that edge unmarked, and creases its straight base
+/// edge.** The D of the row above at θ 0.7, h 0.1, arc side down. The
+/// quarter of its base arc leaving the D's corner at `(0, −1)` reads one
+/// crease at every one of its stations and the other turn at the
+/// corner, so the edge is mixed between its vertex and its first
+/// station, where no station sees it. The wall's normal bound over
+/// that span does not carry the first station's reading back to the
+/// vertex, so the edge escalates there (`WedgeRung::Span`, at its first
+/// station) and the body builds with it `Unmarked`: no false `Crease`,
+/// though tier 3 does not see the mix either. The other quarter, from
+/// the crown to `(0, 1)`, hides the turn by the D's other corner, and
+/// escalates at a span the same way. The straight base edge,
+/// between the base and the flat wall the D's straight side lofts, has
+/// one dihedral all along it, and the bound carries its stations' convex
+/// crease over every span.
 #[test]
-fn a_tilted_d_with_a_crease_hidden_between_stations_builds_unmarked() {
+fn a_tilted_d_with_a_crease_hidden_between_stations_leaves_that_edge_unmarked() {
     let tol = Tol::witness();
     let d = vec![bulge_loop(vec![
         (Point2::new(0.0, -1.0), 0.0),
@@ -461,36 +467,137 @@ fn a_tilted_d_with_a_crease_hidden_between_stations_builds_unmarked() {
         tol,
     );
     let built = loft_body::<f64>(&vec![d; 2], &ps, 1, tol).expect("the tilted D builds");
-    let walls: Vec<_> = built.side_faces[0][1]
-        .iter()
-        .flatten()
-        .flatten()
-        .copied()
-        .collect();
     let marks = topo::contact_marks(&built.body, tol).expect("valid");
     let rest = topo::geometric(&built.body, tol).expect("valid");
-    let arc: Vec<_> = built
+    let carrier = |edge| {
+        built
+            .body
+            .edge(edge)
+            .and_then(|e| e.certified())
+            .map(|c| (c.carrier().clone(), c.params()))
+            .expect("a certified edge")
+    };
+    let base: Vec<_> = built
         .body
         .edges()
         .map(|(edge, _)| edge)
-        .filter(|&edge| {
-            let [a, b] = topo::edge_faces(&built.body, edge);
-            [a, b].contains(&built.bottom) && (walls.contains(&a) || walls.contains(&b))
-        })
+        .filter(|&edge| topo::edge_faces(&built.body, edge).contains(&built.bottom))
         .collect();
-    assert!(!arc.is_empty(), "the base arc has edges");
-    for edge in arc {
-        assert_eq!(
-            marks.get(edge),
-            Some(&topo::ContactMark::Unmarked),
-            "{edge:?}"
-        );
-        assert_eq!(
-            rest.facts().class(edge),
-            None,
-            "{edge:?} certifies no class"
-        );
+    let (arc, straight): (Vec<_>, Vec<_>) = base
+        .iter()
+        .partition(|&&edge| !matches!(carrier(edge).0, geom::Curve3::Line(_)));
+    assert_eq!((arc.len(), straight.len()), (2, 1), "the base: {base:?}");
+    let corner = Point3::new(0.0, -1.0, 0.0);
+    let hiding = arc
+        .iter()
+        .copied()
+        .find(|&edge| {
+            let (curve, (t0, t1)) = carrier(edge);
+            (curve.eval(t0) - corner).norm() < 1e-9 || (curve.eval(t1) - corner).norm() < 1e-9
+        })
+        .expect("an arc quarter leaves the D's corner at (0, -1)");
+    let band = geom_core::Band::linear(tol).expect("a band");
+    match topo::edge_wedge(&built.body, hiding, band) {
+        Some(geom_brep::WedgeVerdict::InBand(stop)) => {
+            assert_eq!(stop.rung(), geom_brep::WedgeRung::Span, "{stop:?}");
+            assert_eq!(stop.station(), Some(1), "the corner's span: {stop:?}");
+        }
+        other => panic!("the hiding quarter escalates at its corner's span: {other:?}"),
     }
+    assert_eq!(
+        marks.get(hiding),
+        Some(&topo::ContactMark::Unmarked),
+        "{hiding:?}"
+    );
+    assert_eq!(
+        rest.facts().class(hiding),
+        None,
+        "{hiding:?} certifies no class"
+    );
+    let other = arc
+        .iter()
+        .copied()
+        .find(|&edge| edge != hiding)
+        .expect("the other arc quarter");
+    match topo::edge_wedge(&built.body, other, band) {
+        Some(geom_brep::WedgeVerdict::InBand(stop)) => {
+            assert_eq!(stop.rung(), geom_brep::WedgeRung::Span, "{stop:?}");
+        }
+        verdict => panic!("the other quarter escalates at a span: {verdict:?}"),
+    }
+    assert_eq!(marks.get(other), Some(&topo::ContactMark::Unmarked));
+    assert_eq!(
+        rest.facts().class(other),
+        None,
+        "{other:?} certifies no class"
+    );
+    let straight = straight[0];
+    assert_eq!(
+        marks.get(straight),
+        Some(&topo::ContactMark::Transverse),
+        "{straight:?}"
+    );
+    assert_eq!(
+        rest.facts().class(straight),
+        Some(topo::EdgeClass::Crease(geom_brep::Convexity::Convex)),
+        "{straight:?} is a convex crease"
+    );
+}
+
+/// **A blend reads a spline-beside crease the walls' bound classes.**
+/// The tilted D's straight base edge, between the base and the flat
+/// lofted wall, earns its convex crease from the walls' normal bound
+/// (the row above), so a fillet of it no longer stops at the wedge
+/// (`BlendError::WedgeUnsettled`) and goes on into the blend's arms,
+/// where it refuses on kind: no arm pairs a plane with a spline wall,
+/// so the refusal names the edge and measures nothing. Should a
+/// plane–spline arm land, this row is where its first edge reads.
+#[test]
+fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
+    let tol = Tol::witness();
+    let d = vec![bulge_loop(vec![
+        (Point2::new(0.0, -1.0), 0.0),
+        (Point2::new(0.0, 1.0), -1.0),
+    ])];
+    let ps = places(
+        &[
+            Affine3::identity(),
+            Affine3::translation(Vec3::new(1.2, 0.0, 0.1)) * turn([0.0; 3], [0.0, 1.0, 0.0], 0.7),
+        ],
+        tol,
+    );
+    let built = loft_body::<f64>(&vec![d; 2], &ps, 1, tol).expect("the tilted D builds");
+    let straight = built
+        .body
+        .edges()
+        .map(|(edge, _)| edge)
+        .find(|&edge| {
+            topo::edge_faces(&built.body, edge).contains(&built.bottom)
+                && built
+                    .body
+                    .edge(edge)
+                    .and_then(|e| e.certified())
+                    .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Line(_)))
+        })
+        .expect("the straight base edge");
+    let operand = sweep::test_support::at_rest(&built.body, tol);
+    let filleted = sweep::blend::fillet_edges(&operand, &[straight], 0.05, tol);
+    let err = filleted
+        .map(|_| ())
+        .expect_err("no arm pairs a plane with a spline wall");
+    let sweep::blend::BlendError::SpineUnsupported { meet, miss, .. } = err.error else {
+        panic!("refused at the arms, not the wedge: got {:?}", err.error)
+    };
+    assert_eq!(
+        meet,
+        sweep::blend::Meet::Edge(straight),
+        "the refusal names the base edge"
+    );
+    assert_eq!(
+        miss,
+        sweep::blend::PairMiss::Kinds,
+        "refused on kind, nothing measured"
+    );
 }
 
 /// **A tight-bend tube sweeps whatever vertex its circle starts at,
@@ -714,72 +821,98 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns(
     }
 }
 
-/// **A circle elbow's pinched wall is never read crossing itself.** The
-/// elbow above at `d = 300 ε`: near (1, 0, 0) each wall's rulings are
-/// about `d · angle` long, so two stations of one ruling a few
-/// hundredths of it apart sit under the band. The face joins them along
-/// that ruling, so they are one point of the boundary there, and the
-/// verdict door must not read them as a crossing. In the plane the two
-/// stations share their `u`; tilted 1 rad out of it they differ in `u`
-/// too, and the chart rectangle between them reaches past the band
-/// though the path between them does not. Asked at the gate's budgets,
-/// the door refuses `Budget(Pairs)`: the walk spends the pair budget
-/// splitting at the pinch, where it can neither separate the wall from
-/// itself nor exhibit a crossing (the row's still-open half,
-/// `work/embedwalk/a-loft-wall-pinched-to-a-few-hundred-eps-reads-crosses-against-itself-within-the-band.md`).
-/// `Embedded`, the body's true answer, passes too, so the row does not
-/// go red when that half lands. Red on `Crosses`, a wrong answer on
-/// this valid body, and on any other refusal, which would be a new
-/// reason the door cannot read the elbow.
+/// **A circle elbow's pinched wall is embedded.** Every elbow above
+/// that builds, asked at the gate's budgets. Near (1, 0, 0) each wall's
+/// rulings are about `d · angle` long, so the wall's speed along them is
+/// many times under its speed across, yet never zero: the chart is
+/// regular there, and only a cell cut along the rulings holds two of
+/// their points chart-apart and within the band of each other, which
+/// nothing parts. The touching split cuts such a cell by metres, across
+/// the rulings, where it meets no point of the chart's singular set, and
+/// the monotone arm reads the narrow strips across them. Red on
+/// `Crosses`, a wrong answer on this valid body, and on `Budget(Pairs)`,
+/// which the walk spends where the split halves the rulings: a cut read
+/// off how far the speeds differ in the cell, not off a collapse.
+///
+/// The elbows asked are those the loft builds: one the loft refuses is
+/// not a body, and which refuse is the row above's. At least the 21 that
+/// build today are asked.
+///
+/// At ε `1e-12` a tilted elbow's cap against its wall refuses on the
+/// departure arm across their rim edge
+/// (`work/embedwalk/a-tilted-circle-elbows-cap-against-its-wall-refuses-departure-at-1e-12.md`):
+/// below `1e-10` that refusal, `Uncertified { a: 1v1, b: 6v1, shared:
+/// Edge(12v1), arm: Departure }`, and no other, passes on a tilted pose.
 #[test]
-fn a_circle_elbows_pinched_wall_never_reads_crossing_itself() {
+fn a_circle_elbows_pinched_wall_is_embedded() {
     use topo::clearance::{
-        Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
+        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
+        embedded,
     };
+    // A key as the refusal prints it: `1v1`, or wrapped in its type.
+    fn is(key: impl core::fmt::Debug, name: &str) -> bool {
+        let key = format!("{key:?}");
+        key == name || key.ends_with(&format!("({name})"))
+    }
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).expect("the witness tolerance has a band");
-    for (tilt, angle) in [(0.0f64, 0.1), (0.0, 1.2), (1.0, 0.1)] {
-        let d = 300.0 * tol.eps();
-        let axis = [0.0, tilt.cos(), tilt.sin()];
-        let ps = places(
-            &[Affine3::identity(), turn([1.0 + d, 0.0, 0.0], axis, angle)],
-            tol,
-        );
-        let out = loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol)
-            .unwrap_or_else(|e| panic!("tilt {tilt}, turn {angle}: the elbow builds: {e:?}"));
-        let of = out.body.geometric();
-        let faces = of.body().faces().map(|(k, _)| k).collect();
-        let report = embedded(
-            &of,
-            faces,
-            band,
-            Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-                max_cell_pairs: 65_536,
-            },
-        );
-        println!(
-            "[pinched elbow] tilt {tilt}, turn {angle}: {:?} {:?}",
-            report.verdict, report.receipt
-        );
-        assert!(
-            !matches!(report.verdict, Embedding::Crosses(_)),
-            "tilt {tilt}, turn {angle}: the valid elbow is read crossing itself: {:?}",
-            report.verdict
-        );
-        assert!(
-            matches!(
-                report.verdict,
-                Embedding::Embedded
-                    | Embedding::Refused(EngineRefusal::Budget {
-                        stop: CellBudget::Pairs { .. },
-                        ..
-                    })
-            ),
-            "tilt {tilt}, turn {angle}: the elbow is embedded or spends the pair budget: {:?}",
-            report.verdict
-        );
+    let mut wrong = Vec::new();
+    let mut asked = 0;
+    for tilt in [0.0f64, 0.3, 0.6, 1.0] {
+        for angle in [0.1, 0.4, 1.2] {
+            for m in [300.0, 1000.0, 3000.0] {
+                let d = m * tol.eps();
+                let axis = [0.0, tilt.cos(), tilt.sin()];
+                let ps = places(
+                    &[Affine3::identity(), turn([1.0 + d, 0.0, 0.0], axis, angle)],
+                    tol,
+                );
+                let Ok(out) =
+                    loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol)
+                else {
+                    continue;
+                };
+                asked += 1;
+                let of = out.body.geometric();
+                let faces = of.body().faces().map(|(k, _)| k).collect();
+                let report = embedded(
+                    &of,
+                    faces,
+                    band,
+                    Budgets {
+                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: 65_536,
+                    },
+                );
+                println!(
+                    "[pinched elbow] tilt {tilt}, turn {angle}, d {m} ε: {:?} {:?}",
+                    report.verdict, report.receipt
+                );
+                let cap_against_wall = tilt > 0.0
+                    && tol.eps() < 1e-10
+                    && matches!(
+                        report.verdict,
+                        Embedding::Refused(EngineRefusal::Uncertified {
+                            a,
+                            b,
+                            shared: SharedCell::Edge(ref e),
+                            arm: CertificateArm::Departure,
+                        }) if is(a, "1v1") && is(b, "6v1") && is(e, "12v1")
+                    );
+                if !(matches!(report.verdict, Embedding::Embedded) || cap_against_wall) {
+                    wrong.push(format!(
+                        "tilt {tilt}, turn {angle}, d {m} ε: {:?}",
+                        report.verdict
+                    ));
+                }
+            }
+        }
     }
+    assert!(asked >= 21, "the 21 elbows that build are asked: {asked}");
+    assert!(
+        wrong.is_empty(),
+        "the valid elbows are embedded: {wrong:#?}"
+    );
 }
 
 /// **An elbow's verdict does not depend on its spelling.** The unit

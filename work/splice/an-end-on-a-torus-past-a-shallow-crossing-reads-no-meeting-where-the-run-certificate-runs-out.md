@@ -1,0 +1,35 @@
+---
+id: an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out
+kind: issue
+title: an arc whose end stands on a torus past a shallow crossing reads no meeting where the run certificate runs out of its budget
+status: open
+opened: 2026-12-17
+priority: P0
+cost: M
+refs: [9508]
+---
+
+
+Filed by SPLICE lane I, 2026-12-17. It comes from the 864-arc battery of `a-conic-arc-starting-on-a-torus-beside-a-crossing-reads-no-meeting`; the battery is `analysis/oneround/conic-distance-walk/cdw_edge_pos.rs` on `oneround/conic-distance-walk-wip-alt-probe`. It is the same C5 violation as that row, which PR 9508 closed on the rest.
+
+## The finding
+
+C5's end rule (`crates/geom-brep/src/curve_pair/span.rs`, "The end rule", `Span::place_root`) is read by `curve_face::cross::place_past` for a located root. That is a crossing the walk located and whose place its slack meter refused, over a window wholly past a span end.
+
+The reading certifies a run with `carrier_distance::run_within`. Where the run is long beside the torus's reach, `run_within` runs out of `RUN_BUDGET` (64 pieces) and answers `false`. The root and both ends of its slack then read `Past`, and the arc answers **0 meetings** at an end that stands on the surface. C5 owes that end a meeting, or a refusal.
+
+The instances:
+
+- **The battery** (PR 9508's head): 13 of its 98 rows. All are ε 1e-12, the crossing 1e-5 m (1e7 ε) before the start, on R 100 / r 0.01 and R 300 / r 299.99. By `f64` sampling (2000 points) the run stays within ε of the torus. On these two tori the reach is about 0.01 m, so the curl term is about 100 m⁻¹. Holding `curl·ℓ²/2` under 1e-12 then needs pieces about 1.4e-7 m long, around 140 pieces of bisection over a 1e-5 m run.
+- **PR 9508's second reviewer (R2)**: the PR's own `near_villarceau` fixture in `curve_face::slack_end_rows`, at ε 1e-9: R 100 / r 0.01, the radius off by −1e-7. Arcs starting 3e-4, 1e-3 and 1e-2 m past either crossing stand 3e-13 to 1e-11 m off the surface. `run_on` fails on RUN_BUDGET and the answer is 0 meetings. So at ε 1e-9 the threshold is about 3e-4 m; this is not an ε 1e-12 effect alone.
+- **PR 9508's first reviewer (R1)**: 28 more at ε 1e-12, on the R 100 / r 0.01 and R 400 / r 0.5 Villarceau circles, the start 1e-4 m past the crossing.
+- **R2, in the delta review**: a fat torus too. On R 1 / r 0.25 at ε 1e-9 (the same `near_villarceau` fixture), the arc meets at its start up to about 4e-4 m past the crossing and gives 0 meetings from about 1.2e-3 m past. The threshold is set by the run's length against the budget and the curl. A thin torus brings it in closer, but it is there on every torus.
+
+## The fail-loud gap
+
+`run_within` answers two values. `true` is a certificate. `false` means either "a point of the run is decided off the surface" or "the run was not certified within the budget", and its own doc says so. The end rule reads `false` as "not joined", so a run it could not certify reads as a root past the span: a quiet "no meeting" where the reader could not decide. That two-valued answer is where this row's answers stop failing loud.
+
+## What would close it
+
+- **(a) A larger budget, or a tighter piece bound**, that certifies these runs. It is to be done with its cost measured: every end reading pays for the budget on runs that are not on the surface. On the battery, `RUN_BUDGET = 1024` (an experiment, not landed) answers 12 of the 13 with the start's meeting, and 1 of the 17 gap-band rows too. A larger budget moves the threshold; it does not remove it.
+- **(b) A three-valued run reading (on / off / not certified)** that refuses typed where the run is not certified. This is the C5 fix, the fail-loud reading. It also moves the 17 gap-band rows the parent row left open: arcs whose start lies in the band's gap, where whether "a stretch holding no meeting escalates" applies is unsettled. That makes (b) a possible design question. It is not decided here; if it is chosen, it goes to Ev as an `[ev]` fork first.

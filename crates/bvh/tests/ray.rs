@@ -12,6 +12,7 @@ test_utils::gated_to!["crates/bvh/src/", "crates/geom-core/src/linalg/",];
 
 use bvh::test_support::{boxed, ray};
 use bvh::{Aabb, Bvh, Ray, RayCandidate};
+use geom_core::exact::Dyadic;
 use test_utils::fuzz;
 
 /// The query site every call in this file marks under.
@@ -353,89 +354,31 @@ fn sweep_matches_brute_force_and_never_misses_true_hits() {
     );
 }
 
-/// A dyadic rational `m · 2^e`, exact over the magnitudes the
-/// entry-bound rows draw (`1e-6` to `1e6` on the operands, `t` up to
-/// `1e6`, so `|o| ≤ ~1e7`): 53-bit mantissas make a product ≤ 106
-/// bits and an alignment of the origin against `t·d` shifts by ≤ ~60,
-/// inside `i128`. Every shift and product is checked, so a draw
-/// outside that envelope is a loud test bug, never a wrong verdict.
-#[derive(Clone, Copy, Debug)]
-struct Dyadic {
-    m: i128,
-    e: i32,
-}
-
-impl Dyadic {
-    fn of(x: f64) -> Self {
-        assert!(x.is_finite(), "a finite operand");
-        if x == 0.0 {
-            return Self { m: 0, e: 0 };
-        }
-        let bits = x.to_bits();
-        let sign: i128 = if bits >> 63 == 1 { -1 } else { 1 };
-        let exp = ((bits >> 52) & 0x7ff) as i32;
-        let frac = (bits & ((1u64 << 52) - 1)) as i128;
-        let (m, e) = if exp == 0 {
-            (frac, -1074)
-        } else {
-            (frac | (1i128 << 52), exp - 1075)
-        };
-        Self { m: sign * m, e }
-    }
-
-    fn mul(self, o: Self) -> Self {
-        Self {
-            m: self.m.checked_mul(o.m).expect("an exact product fits i128"),
-            e: self.e + o.e,
-        }
-    }
-
-    /// Both mantissas at the lower of the two exponents.
-    fn aligned(self, o: Self) -> (i128, i128, i32) {
-        let e = self.e.min(o.e);
-        let lift = |v: Self| {
-            let shift = v.e - e;
-            assert!((0..127).contains(&shift), "an alignment inside i128");
-            v.m.checked_mul(1i128 << shift)
-                .expect("an exact alignment fits i128")
-        };
-        (lift(self), lift(o), e)
-    }
-
-    fn add(self, o: Self) -> Self {
-        let (a, b, e) = self.aligned(o);
-        Self {
-            m: a.checked_add(b).expect("an exact sum fits i128"),
-            e,
-        }
-    }
-
-    fn cmp(self, o: Self) -> std::cmp::Ordering {
-        let (a, b, _) = self.aligned(o);
-        a.cmp(&b)
-    }
+/// The exact value of a finite operand.
+fn exact(x: f64) -> Dyadic {
+    Dyadic::of(x).expect("a finite operand")
 }
 
 /// The greatest `f64` at or below the exact `p`, starting the walk at
 /// `approx` (a rounding of `p`, within a few ULP).
-fn floor_f64(p: Dyadic, approx: f64) -> f64 {
+fn floor_f64(p: &Dyadic, approx: f64) -> f64 {
     let mut x = approx;
-    while Dyadic::of(x).cmp(p).is_gt() {
+    while exact(x).cmp(p).is_gt() {
         x = x.next_down();
     }
-    while Dyadic::of(x.next_up()).cmp(p).is_le() {
+    while exact(x.next_up()).cmp(p).is_le() {
         x = x.next_up();
     }
     x
 }
 
 /// [`floor_f64`]'s dual: the least `f64` at or above the exact `p`.
-fn ceil_f64(p: Dyadic, approx: f64) -> f64 {
+fn ceil_f64(p: &Dyadic, approx: f64) -> f64 {
     let mut x = approx;
-    while Dyadic::of(x).cmp(p).is_lt() {
+    while exact(x).cmp(p).is_lt() {
         x = x.next_up();
     }
-    while Dyadic::of(x.next_down()).cmp(p).is_ge() {
+    while exact(x.next_down()).cmp(p).is_ge() {
         x = x.next_down();
     }
     x
@@ -466,9 +409,9 @@ impl EntryCase {
         let mut lo = [0.0; 3];
         let mut hi = [0.0; 3];
         for a in 0..3 {
-            let p = Dyadic::of(self.o[a]).add(Dyadic::of(self.t).mul(Dyadic::of(self.d[a])));
+            let p = exact(self.o[a]).plus(&exact(self.t).times(&exact(self.d[a])));
             let approx = self.t.mul_add(self.d[a], self.o[a]);
-            let (floor, ceil) = (floor_f64(p, approx), ceil_f64(p, approx));
+            let (floor, ceil) = (floor_f64(&p, approx), ceil_f64(&p, approx));
             let (tight_lo, tight_hi) = self.tight[a];
             let (slack_lo, slack_hi) = self.slack[a];
             lo[a] = if tight_lo { floor } else { floor - slack_lo };

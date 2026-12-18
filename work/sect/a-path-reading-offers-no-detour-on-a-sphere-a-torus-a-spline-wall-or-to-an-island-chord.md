@@ -60,3 +60,11 @@ sphere, a closed loop can have every reference aligned through the
 site vertex. That is the same shape as the P0 this row was filed
 from. The review judged it likely reachable, but no body has been
 seen to hit it.
+
+## Now reached by a body (2026-12-15, LATHE)
+
+The tour's die with a pip moved to 0.58 reaches the sphere case: every
+reference of a re-homing on a pip ball lies on one great circle, and
+the reading is `Undecided`. Its cause is upstream (ORBIT's
+`a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune`);
+a sphere detour alone moves that row on to `SectionLoopMixed`.

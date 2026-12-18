@@ -2116,6 +2116,8 @@ impl ViewerApp {
             if let Some(node) = made.filter(|_| selects && committed) {
                 let selected = self
                     .session
+                    // select-pick: admitted — a creation selects what it made, performed at once;
+                    // never fed to a tool
                     .perform(SessionOp::Select(crate::session::Selection::Node(node)));
                 notices.extend(frame::outcome_notices(&selected));
                 if let Some(next) = selected.refusal {
@@ -22680,6 +22682,8 @@ mod properties_pane_tests {
             pncad::select::all_faces(ev, of)
                 .into_iter()
                 .map(|name| {
+                    // standing-read: admitted — a unit test's fixture (`draw_on_rows::faces_of`):
+                    // names each face's carrier for its assertions, and draws nothing
                     let kind = format!("{:?}", pncad::select::face_carrier_kind(ev, of, &name));
                     (
                         crate::session::FaceSelection {

@@ -31,3 +31,7 @@ reddens `a_nodes_corners_hold` (on the grid, ∪, mirrored at Interval)
 and `a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`
 (split at 0, mirrored, `Uncertified{Departure}` across 6v1). Both
 designers measured both green under K plus the exact slope.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+Shape only, not re-measured: a code finding with no failing case on main. `angle_rate` in `crates/geom-brep/src/pcurve_cache.rs` still reads `tau.rate(winding, tau)` (by inspection).

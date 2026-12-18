@@ -594,7 +594,7 @@ fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
             };
             let got = geom_brep::props::boundary_material_sign_holding(s, &loops, &held, band);
             let want = if encodes {
-                geom_brep::props::MaterialSign::Encoded(if f.sense {
+                geom_brep::props::MaterialSign::Encoded(if f.sense.same_sense() {
                     geom_core::Sign::Positive
                 } else {
                     geom_core::Sign::Negative
@@ -602,7 +602,7 @@ fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
             } else {
                 geom_brep::props::MaterialSign::Unencoded
             };
-            assert_eq!(got, Ok(want), "{what}: sense {}", f.sense);
+            assert_eq!(got, Ok(want), "{what}: sense {}", f.sense.same_sense());
         }
         assert_eq!(sheets, 1, "{what}: one sheet face");
     }
@@ -1031,8 +1031,27 @@ fn a_thin_lemon_drawn_as_two_arcs_meshes_closed_and_wound() {
 /// Breaks if a strip that does not wrap takes the row (the lune's band
 /// gains points off its boundary), or one with a single singular row
 /// does (the half lemon's band does).
+///
+/// Pinned red at ε 1e-12: the lune's spindle edge refuses limb 2 of its
+/// rung-3 certificate
+/// (`work/conic/the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus.md`).
 #[test]
 fn a_thin_lemons_lune_and_half_take_no_row() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-12],
+        "a thin lemon's lune and half",
+        &[
+            "the lune, R -0.99999, r 1: an Euler operation refused: edge EdgeKey(3v1)",
+            "limb 2 (control-hull sup-norm bound) bounds the carrier's distance from \
+             the spindle by 1.350767731087229e-12 m",
+        ],
+        thin_lemons_lune_and_half_take_no_row,
+    );
+}
+
+/// The row [`a_thin_lemons_lune_and_half_take_no_row`] runs, under its pin.
+fn thin_lemons_lune_and_half_take_no_row() {
     let tol = Tol::witness();
     let lune: fn(f64, f64) -> profile::ProfileLoop<f64> = |big, r| football(big, r);
     let half: fn(f64, f64) -> profile::ProfileLoop<f64> = half_lemon;

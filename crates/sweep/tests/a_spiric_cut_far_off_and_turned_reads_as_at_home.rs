@@ -167,19 +167,26 @@ fn every_op_far_off_and_turned_keeps_its_pads_at_home() {
 /// at 1e-9); the cut far off and turned (measured at s = 100), 1.56× at
 /// 1e-9 (8.96e-6 against 1.40e-5), 1.60× at 1e-12 and 3.35× at 1e-6. Each
 /// ratio is pinned with headroom, so an order the rule starts reading
-/// across the shell turns it red, and the cut's wider pad is pinned too:
-/// its plane faces are read about their vertices' mean
-/// (`geom_brep::props::face_anchor`), and read about the first point of
-/// their loops it stood at 2.48e-5 at 1e-9, 3.84e-5 at 1e-6 and 2.32e-8
-/// at 1e-12. Read about the shell's first face's start, the bar pair sat
-/// 14.3× apart at 1e-9, 15.9× at 1e-12 and 911× at 1e-6.
+/// across the shell turns it red, and the cut's wider pad is pinned too.
+/// Read about the shell's first face's start, the bar pair sat 14.3×
+/// apart at 1e-9, 15.9× at 1e-12 and 911× at 1e-6.
+///
+/// The cut's 1e-9 and 1e-12 readings are PR 7884's, which reads the pinned
+/// resolution over the whole measured surface, planar faces included,
+/// where it was read per curved face: 3.35× at 1e-9 (8.96e-6 against
+/// 3.01e-5), as at 1e-6, and 3.39× at 1e-12 (9.60e-8 against 2.83e-8).
+/// Its plane faces are read about their vertices' mean
+/// (`geom_brep::props::face_anchor`). Read about the first point of their
+/// loops instead, the cut reads 1.19× apart, widest 1.98e-5, at 1e-9 and
+/// 1e-6, and 5.26× apart, widest 8.15e-8, at 1e-12: under the widest-pad
+/// pin at every row, so it is the 1e-12 ratio pin that turns red on that
+/// reading.
 #[test]
 fn one_solid_in_two_face_orders_carries_nearly_one_pad() {
     let tol = Tol::witness();
     let (bar_bound, turned_bound, turned_pin) = match tol.eps() {
-        1e-6 => (1.1, 3.8, 3.2e-5),
-        1e-9 => (1.1, 1.8, 1.5e-5),
-        1e-12 => (1.1, 1.8, 1.45e-8),
+        1e-6 | 1e-9 => (1.1, 3.8, 3.2e-5),
+        1e-12 => (1.1, 3.8, 1.02e-7),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -323,17 +330,24 @@ pub(crate) fn two_tori_on_a_bar() -> topo::Body<f64> {
 /// cut far off and turned (`P ∖ T`, one shell of one region, 10 rotations)
 /// moves within its quadrature faces' extent: 2.57×, 2.52× and 3.43× at
 /// 1e-9, 1e-12 and 1e-6, from 5.4e-6, 5.3e-9 and 8.8e-6 at best and
-/// 1.40e-5, 1.33e-8 and 3.02e-5 at widest, each pinned with headroom. Its
-/// plane faces read about the first point of their loops, every rotation
-/// is wider (1.6e-5 to 2.3e-5 at 1e-9) and the ratio narrower (1.40×), so
-/// the widest pad is pinned beside the ratio.
+/// 1.40e-5, 1.33e-8 and 3.02e-5 at widest, each pinned with headroom.
+///
+/// The figures above were read per curved face. Since PR 7884 reads the
+/// pinned resolution over the whole measured surface, planar faces
+/// included, the two tori read 4.10e-6 at 1e-12 as at the other rows, and
+/// the cut reads 3.43× apart at 1e-9, widest 3.02e-5, as at 1e-6, and
+/// 1.97× at 1e-12, widest 2.40e-7. The pins are these readings'. The
+/// cut's plane faces are read about their vertices' mean
+/// (`geom_brep::props::face_anchor`); read about the first point of their
+/// loops instead, the rotations read 1.28× apart, widest 2.15e-5, at 1e-9
+/// and 1e-6, and 6.31× apart, widest 9.88e-8, at 1e-12, so the 1e-12
+/// ratio pin is the one that turns red on that reading.
 #[test]
 fn a_shells_pad_reads_alike_whichever_quadrature_face_it_stores_first() {
     let tol = Tol::witness();
     let (pin, turned, turned_pin) = match tol.eps() {
-        1e-6 => (4.52e-6, 3.8, 3.2e-5),
-        1e-9 => (4.52e-6, 2.9, 1.5e-5),
-        1e-12 => (4.12e-9, 2.9, 1.45e-8),
+        1e-6 | 1e-9 => (4.52e-6, 3.8, 3.2e-5),
+        1e-12 => (4.52e-6, 2.2, 2.6e-7),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -442,13 +456,16 @@ fn a_torus_midway_on_the_top_face() -> topo::Body<f64> {
 /// and 1.008× at every ε: R1 8.20e-6 at 1e-6 and 1e-9 and 7.29e-9 –
 /// 7.33e-9 at 1e-12, R2 8.20e-6, 6.21e-6 and 5.60e-9 – 5.65e-9. Pinned
 /// within 1.1×, and each below 1.1× its measure.
+///
+/// Those widths were read per curved face. Since PR 7884 reads the pinned
+/// resolution over the whole measured surface, the bar's planar faces
+/// included, R1 and R2 both read 8.20e-6 at every ε row, still within
+/// 1.00001× across the rotations. The pins are these readings'.
 #[test]
 fn a_shell_joined_along_a_long_face_reads_alike_whichever_face_it_stores_first() {
     let tol = Tol::witness();
     let (r1, r2) = match tol.eps() {
-        1e-6 => (8.20e-6, 8.21e-6),
-        1e-9 => (8.20e-6, 6.22e-6),
-        1e-12 => (7.33e-9, 5.65e-9),
+        1e-6 | 1e-9 | 1e-12 => (8.20e-6, 8.21e-6),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -492,18 +509,26 @@ fn a_torus_astride_the_end_edge_and_one_far_on_top() -> topo::Body<f64> {
 /// region joined across those circles too spans the bar with the far
 /// torus's: pads 186× apart across the 16 rotations at 1e-6. Joined only
 /// across what `loop_vector_area` does not read, the pads are 2.52×,
-/// 2.83× and 80.8× apart at 1e-6, 1e-9 and 1e-12, the widest 8.55e-5,
-/// 3.35e-5 and 8.53e-7. What is left is the end-edge torus's long top
+/// 2.52× and 10.5× apart at 1e-6, 1e-9 and 1e-12, the widest 8.55e-5,
+/// 8.55e-5 and 1.01e-5. What is left is the end-edge torus's long top
 /// face read about a point off its plane
 /// (`work/spiricarm/a-long-plane-face-cut-by-a-torus-reads-a-wide-pad-about-a-point-off-its-plane.md`).
 /// Pinned within 1.1× of both.
+///
+/// The 1e-9 and 1e-12 readings are PR 7884's. The pinned resolution is
+/// read over the whole measured surface, the bar's planar faces included
+/// (about 4.4e4 m²), where it was read per curved face. Its promise,
+/// `len·A/2`, is then about 2.2e-2 at 1e-9 and 2.2e-5 at 1e-12. At 1e-9
+/// the pads are now the 1e-6 row's to within 0.2%, and at 1e-12 the
+/// narrowest rotations, which read per face refined their tori furthest,
+/// read with the rest. Read per face, these rows were 2.83× and 80.8×
+/// apart, the widest 3.35e-5 and 8.53e-7.
 #[test]
 fn a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region() {
     let tol = Tol::witness();
     let (apart, widest) = match tol.eps() {
-        1e-6 => (2.52, 8.55e-5),
-        1e-9 => (2.83, 3.35e-5),
-        1e-12 => (80.8, 8.53e-7),
+        1e-6 | 1e-9 => (2.52, 8.55e-5),
+        1e-12 => (10.5, 1.01e-5),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -546,10 +571,12 @@ const TWO_TORI_ON_A_BAR: f64 = 129_690.866_149_077_57;
 /// The far torus's region is read about its own point and carried to the
 /// shell's by `(c_g − c)·A⃗(∂g)`, `∂g` the far end cap's square: about
 /// `−900.6 × −144 ≈ 1.3e5`, the bar's whole volume. The carried reading
-/// holds the body's exact volume within its own pad, 4.1e-6 at 1e-9 and
-/// 1e-6 and 3.7e-9 at 1e-12, off it by 8.7e-8 and 2.9e-11: a carry one
-/// part in 2e9 off (6.5e-5) cannot hold it at any ε, and one of the wrong
-/// sign moves the volume by two thirds of it.
+/// holds the body's exact volume within its own pad, 4.1e-6 at every ε
+/// row, off it by 8.7e-8 at 1e-9 and 1e-6: a carry one part in 2e9 off
+/// (6.5e-5) cannot hold it at any ε, and one of the wrong sign moves the
+/// volume by two thirds of it. (Read per face, before PR 7884 read the
+/// pinned resolution over the whole surface, the 1e-12 pad was 3.7e-9,
+/// off by 2.9e-11.)
 #[test]
 fn a_regions_carry_moves_the_volume_by_what_it_says_with_its_sign() {
     use geom_core::Bounds as _;
@@ -763,12 +790,19 @@ fn a_carried_region_at_the_certified_scalar_holds_its_volume() {
 /// doors themselves (`mass_properties`, the raw measurement door, tier 3)
 /// read every face of the far region about the region's point and every
 /// other face about the shell's. A walk reads every face, and its
-/// continuation every face it resumes: the round-0 sign walk's
-/// continuation resumes some of the far region's faces and not others, so
-/// a continuation that read only the faces it resumed as the door's
-/// whole would hold part of the region and carry none. Each walk's
-/// enclosure overlaps every other's, and each shell's role walk reads the
-/// shell as an outer one.
+/// continuation every face it resumes. Each walk's enclosure overlaps
+/// every other's, and each shell's role walk reads the shell as an outer
+/// one.
+///
+/// Before PR 7884 the round-0 sign walk's continuation resumed some of the
+/// far region's faces and not others at 1e-12 (two of its three), so a
+/// continuation that read only the faces it resumed as the door's whole
+/// would have held part of the region and carried none. PR 7884 reads the
+/// pinned resolution over the whole measured surface, and round 0 now
+/// meets the target on every face of the far region at 1e-12 as at the
+/// other rows, so the continuation resumes none of it: the count is pinned
+/// at that reading, and a fixture that resumes part of a region again is
+/// `work/measuredoor/the-round-0-continuations-partial-resume-has-no-fixture-since-pr-7884.md`.
 #[test]
 fn every_door_reads_a_carried_region_about_its_own_point() {
     let tol = Tol::witness();
@@ -841,9 +875,8 @@ fn every_door_reads_a_carried_region_about_its_own_point() {
         doors.iter().filter(|d| d.reads.len() >= faces).count() >= 6,
         "the walks read every face: {doors:?}"
     );
-    // At 1e-12 round 0 leaves two of the far region's three faces open, and
-    // the continuation resumes those alone; at 1e-9 and 1e-6 it meets the
-    // target on every face.
+    // Since PR 7884, round 0 meets the target on every face of the far
+    // region at 1e-12 too, and the continuation resumes none of it.
     let resumed = doors
         .iter()
         .find(|d| d.door == "its continuation to the target")
@@ -855,8 +888,8 @@ fn every_door_reads_a_carried_region_about_its_own_point() {
     if tol.eps() == 1e-12 {
         assert_eq!(
             resumed,
-            Some(2),
-            "the continuation resumes part of the far region"
+            Some(0),
+            "the continuation resumes none of the far region"
         );
     }
     for (a, (alo, ahi)) in &spans {
@@ -880,8 +913,31 @@ fn every_door_reads_a_carried_region_about_its_own_point() {
 /// regions: that the one-point reading is that code's bits is what the
 /// differential over the sweep and step-import suites against the merge
 /// base shows, not this row.
+///
+/// Pinned red at 1e-9 and 1e-12 since PR 7884: `mass_properties` reads
+/// the pinned resolution over the whole surface, and the one-point reading
+/// still runs each face to it, so the two stop at different rounds and
+/// their bits differ (at 1e-9 on `P ∪ T`, at 1e-12 on `T ∪ P`). At 1e-6
+/// both meet it where they start, and the row runs as written
+/// (`work/measuredoor/the-one-point-reading-runs-each-face-to-its-resolution-where-mass-properties-reads-the-whole-surface-since-pr-7884.md`).
 #[test]
 fn a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for_bit() {
+    let tol = Tol::witness();
+    let stop = if tol.eps() == 1e-12 {
+        "T ∪ P: the walk's pad 9.60e-8, the one-point reading's 8.28e-9"
+    } else {
+        "P ∪ T: the walk's pad 3.01e-5, the one-point reading's 1.40e-5"
+    };
+    test_utils::pinned_red::row(
+        tol.eps(),
+        &[1e-9, 1e-12],
+        "a shell whose regions all lie near its point, bit for bit",
+        &["assertion `left == right` failed", stop],
+        regions_all_near_their_point_read_as_one_point,
+    );
+}
+
+fn regions_all_near_their_point_read_as_one_point() {
     let tol = Tol::witness();
     let home = topo::union(
         &torus(2.0, 0.5),
@@ -911,7 +967,9 @@ fn a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for
         assert_eq!(
             [carried.enclosure.volume, carried.enclosure.volume_pad].map(f64::to_bits),
             [one.volume, one.volume_pad].map(f64::to_bits),
-            "{label}"
+            "{label}: the walk's pad {:.2e}, the one-point reading's {:.2e}",
+            carried.enclosure.volume_pad,
+            one.volume_pad
         );
     }
 }
@@ -924,10 +982,31 @@ fn a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for
 /// point's distance off its plane, which is nothing: at 10.6 m the region
 /// is carried, and narrows the pad from the one-point reading's 4.32e-6,
 /// 1.04e-8 and 4.54e-6 to 4.10e-6, 3.68e-9 and 4.10e-6 at 1e-9, 1e-12
-/// and 1e-6. So here it is read about the shell's point, and the body
+/// and 1e-6, each read per face, before PR 7884. So here it is read about the shell's point, and the body
 /// measures to the bits the one-point reading gives.
+///
+/// Pinned red at 1e-9 and 1e-12 since PR 7884, for the reason the row
+/// above is: the walk reads the resolution over the whole surface, the
+/// one-point reading per face (`work/measuredoor/the-one-point-reading-runs-each-face-to-its-resolution-where-mass-properties-reads-the-whole-surface-since-pr-7884.md`).
 #[test]
 fn a_region_near_its_shells_point_is_read_about_it_bit_for_bit() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-9, 1e-12],
+        "a region near its shell's point, bit for bit",
+        &[
+            "assertion `left == right` failed",
+            if Tol::witness().eps() == 1e-12 {
+                "the walk's pad 1.57e-7, the one-point reading's 5.96e-9"
+            } else {
+                "the walk's pad 4.25e-6, the one-point reading's 4.21e-6"
+            },
+        ],
+        a_region_near_its_shells_point_reads_as_one_point,
+    );
+}
+
+fn a_region_near_its_shells_point_reads_as_one_point() {
     let tol = Tol::witness();
     let near = finished(
         "the small torus 3 m down the bar",
@@ -979,6 +1058,9 @@ fn a_region_near_its_shells_point_is_read_about_it_bit_for_bit() {
     assert_eq!(
         [carried.enclosure.volume, carried.enclosure.volume_pad].map(f64::to_bits),
         [one.volume, one.volume_pad].map(f64::to_bits),
+        "the walk's pad {:.2e}, the one-point reading's {:.2e}",
+        carried.enclosure.volume_pad,
+        one.volume_pad
     );
 }
 

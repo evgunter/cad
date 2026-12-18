@@ -2,10 +2,11 @@
 id: prose-census-negative-reads-are-guarded-only-by-a-non-empty-allowlist
 kind: issue
 title: prose_census's raise-site scan and census() read the tree through equalities an empty scan passes only while an allowlist happens to be non-empty; refuse at the scan
-status: open
+status: closed
 opened: 2026-09-25
 priority: P3
 cost: E
+closed: 2026-12-17
 ---
 
 
@@ -43,3 +44,7 @@ not, say why at the scan.
 the same question.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed
+
+2026-12-17. `crates/pncad-py/src/prose_census.rs` is deleted (PR 9505 point 2, Ev approved): its type resolver, its `UNDECIDED`, `KNOWN_BRACED` and `KNOWN_DEBUG_RAISES` rosters and its four slow-set rows. The rule it approximated is now held whole by `scripts/gates/prose-no-debug.sh`: no renderer formats with `Debug`, so no type has to be resolved and nothing is undecided.

@@ -33,15 +33,15 @@ use geom_brep::curve_pair::on_surface::{
 use geom_core::solved::{Unreached, decide_reaching_signed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
 
+use crate::Uncrossable;
+use crate::UncrossableCarrier;
 use crate::body::Body;
+use crate::containment::{ConicArc, ConicArcError, ConicHit, ConicRows};
 use crate::entity::{EdgeKey, FaceKey, LoopKey};
+use crate::pieced_arc::{ArcHit, ArcRefusal, ArcRows, PiecedArc};
 use crate::ray_walk::{self, Crossings, RayFault};
 use crate::solid_contain::PointInSolidError;
-use crate::splitting::Uncrossable;
-use crate::splitting::UncrossableCarrier;
-use crate::splitting::containment::{ConicArc, ConicArcError, ConicHit, ConicRows};
-use crate::splitting::pieced_arc::{ArcHit, ArcRefusal, ArcRows, PiecedArc};
-use crate::splitting::spline_arc::SplineArc;
+use crate::spline_arc::SplineArc;
 use crate::validate::decide;
 
 /// Where along each edge an aimed path's target lies, as shares of its
@@ -239,6 +239,7 @@ pub(crate) fn reached(why: Unreached) -> Fault {
 /// cut lies anywhere on it and an enclosure of it is as tight at `π` as
 /// at `0`.
 pub(crate) fn between<T: Decide>(a: Vec3<T>, b: Vec3<T>) -> T {
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     (a - b).norm().atan2((a + b).norm()) * T::from_f64(2.0)
 }
 
@@ -887,6 +888,7 @@ pub(crate) trait Region<T: Decide> {
     /// The kept refusal the ladder ranks first, or an edge's abort.
     fn on_boundary(&self, p: Point3<T>, band: Band) -> Result<bool, RegionRefusal> {
         use geom_core::ladder::{Answering, Climb, Rung, climb};
+        // any-climb: pin — an_edge_holding_the_point_answers_past_one_in_band
         let on = climb(Answering::Any, self.edges(), |edge| {
             Rung::holds(self.on_edge(edge, p, band), (), RegionRefusal::refusal)
         });

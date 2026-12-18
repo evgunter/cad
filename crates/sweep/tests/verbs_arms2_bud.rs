@@ -413,7 +413,7 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
                     ),
                     half_angle,
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("planting a surface certifies nothing");

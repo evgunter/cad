@@ -806,6 +806,9 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
             "a blend's two supports read as sharing the axis its band is minted on"
         }
         topo::DecisionSite::VertexFusion => "a vertex its margin read on another operand's cell",
+        topo::DecisionSite::MintedEdgesMeet => {
+            "two edges a boolean minted on a carried touch's cells, read meeting at one point"
+        }
         topo::DecisionSite::CarrierJoin => {
             "two edges joined, both read on one family of a chart or one on the other's carrier"
         }

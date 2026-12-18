@@ -767,12 +767,28 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // The one reading that classifies the ring half's value: the seam
         // length of a parallel on the inner equator, a circle of radius
         // `R − r` (`on_surface_circle_frame`, a frame's decision, not the
-        // ring's). Any other is a reader of the ring.
+        // ring's). Any other is a reader of the ring, but for one: where
+        // the brick cuts the tube, the inner equator's belly past a
+        // section plane through its centre is its radius, read as the
+        // circle's own (`curve_face_pose_belly_graze`, a plane–circle
+        // pose), bit-equal to the half since the frames' seams are
+        // squared to a few units. The watch matches by value, so every hit
+        // carries the half and a value cannot narrow it further; the
+        // allowance is that predicate on the crossing brick, read at most
+        // twice (the circle's belly against the plane, once per side of
+        // the cut), and a third read is a reader of the ring.
         let named = ["on_surface_circle_frame"];
+        let is_belly =
+            |h: &&margin_watch::Hit| crossing && h.predicate == "curve_face_pose_belly_graze";
         for (run, hits) in [("the boolean", &during_values), ("tier 3", &tier3_values)] {
+            let bellies = hits.iter().filter(is_belly).count();
+            assert!(
+                bellies <= 2,
+                "{what}: {run} read the inner equator's belly {bellies} times"
+            );
             let others: Vec<_> = hits
                 .iter()
-                .filter(|h| !named.contains(&h.predicate))
+                .filter(|h| !named.contains(&h.predicate) && !is_belly(h))
                 .collect();
             assert!(
                 others.is_empty(),
