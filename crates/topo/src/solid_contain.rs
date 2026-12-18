@@ -5178,7 +5178,7 @@ fn volume_refusal(
         } if measure == Measure::ClosedForm || degenerate_in_closed_form(face) => {
             PointInSolidError::CorruptFace { face }
         }
-        M::Corrupt { .. } | M::NullScaffoldEdge { .. } => {
+        M::Corrupt { .. } | M::NoCarrierEdge { .. } => {
             PointInSolidError::CorruptFace { face: first }
         }
         M::PendingFace { face } => PointInSolidError::PendingFace { face },

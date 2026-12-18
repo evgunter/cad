@@ -222,7 +222,7 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Split/Reduce/ConsecutiveOnSectors",
     "Split/Reduce/StaleVertex",
     "Split/Reduce/LoneVertex",
-    "Split/Reduce/NullEdgeAtVertex",
+    "Split/Reduce/NoCarrierAtVertex",
     "Split/Reduce/UnrecordedSide",
     "Split/Reduce/UncoveredFace",
     // work/germ/a-swept-arcs-radius-is-decided-at-the-profile-and-again-at-its-walls-witness.md
@@ -901,7 +901,7 @@ mod kernel {
             SectionGermsEscalated,
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
             UnderflowedSectorChord,
-            ConsecutiveOnSectors, StaleVertex, LoneVertex, NullEdgeAtVertex,
+            ConsecutiveOnSectors, StaleVertex, LoneVertex, NoCarrierAtVertex,
             UnrecordedSide, FaceReachUnread, UncoveredFace, PendingFace, CrossingInsertion, Euler,
             LineageRow,
         ];
@@ -2577,8 +2577,8 @@ fn split() -> Vec<(String, NodeErrorKind)> {
         ("StaleVertex", R::StaleVertex { vertex }),
         ("LoneVertex", R::LoneVertex { vertex }),
         (
-            "NullEdgeAtVertex",
-            R::NullEdgeAtVertex {
+            "NoCarrierAtVertex",
+            R::NoCarrierAtVertex {
                 vertex,
                 edge: topo::EdgeKey::default(),
             },
@@ -3218,8 +3218,8 @@ fn transform() -> Vec<(String, NodeErrorKind)> {
     use topo::TransformError as E;
     [
         (
-            "NullScaffold",
-            E::NullScaffold {
+            "NoCarrier",
+            E::NoCarrier {
                 edge: topo::EdgeKey::default(),
             },
         ),
@@ -3233,8 +3233,8 @@ fn transform() -> Vec<(String, NodeErrorKind)> {
     .into_iter()
     .map(|(n, e)| row(&format!("Transform/{n}"), NodeErrorKind::Transform(e)))
     .chain([row(
-        "Mirror/NullScaffold",
-        NodeErrorKind::Mirror(E::NullScaffold {
+        "Mirror/NoCarrier",
+        NodeErrorKind::Mirror(E::NoCarrier {
             edge: topo::EdgeKey::default(),
         }),
     )])

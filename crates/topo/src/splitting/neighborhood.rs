@@ -71,7 +71,7 @@ impl StarFault {
         };
         match self {
             Self::Lone => SplitReduceError::LoneVertex { vertex },
-            Self::NullEdge(edge) => SplitReduceError::NullEdgeAtVertex { vertex, edge },
+            Self::NoCarrier(edge) => SplitReduceError::NoCarrierAtVertex { vertex, edge },
             Self::Face(e) => e.split_refusal(vertex),
             Self::NearAxis(face) => SplitReduceError::VertexNearConeAxis { vertex, face, band },
             Self::Shape(face, SectorFault::NonFiniteChord) => {
@@ -217,7 +217,7 @@ pub struct BoundClass {
 /// [`SplitReduceError`] — sliver escalations, the consecutive-ON
 /// invariant, a `vertex` that does not resolve or is a lone vertex, a
 /// far vertex `sides` holds no verdict for, a null edge at `vertex`
-/// ([`SplitReduceError::NullEdgeAtVertex`]), or a vertex near a cone's
+/// ([`SplitReduceError::NoCarrierAtVertex`]), or a vertex near a cone's
 /// axis ([`SplitReduceError::VertexNearConeAxis`]).
 pub fn classify_neighborhood<T: geom_brep::ScalarLanes>(
     body: &Body<T>,

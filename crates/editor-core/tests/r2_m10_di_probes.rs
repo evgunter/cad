@@ -254,7 +254,7 @@ impl Fnv {
                     self.s(t0);
                     self.s(t1);
                 }
-                CurveGeom::NullScaffold(_) => self.u64(51),
+                CurveGeom::NoCarrier(_) => self.u64(51),
             }
         }
         for (_k, s) in body.described_surfaces() {

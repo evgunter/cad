@@ -40,7 +40,7 @@
 //! edge's tip ([`wrap_tips`]), every
 //! shell's incidence complex connected (c = 1,
 //! [`ValidationError::ShellDisconnected`]), and — since M3 PR 1 — no
-//! null entities ([`ValidationError::NullEdgeAtRest`] /
+//! null entities ([`ValidationError::NoCarrierAtRest`] /
 //! [`ValidationError::NullFaceAtRest`]; see `crate::null`). A solid
 //! may hold **multiple shells** (M3 multi-shell results — voids,
 //! disjoint unions); tier 2 constrains each shell, never the count.
@@ -148,7 +148,7 @@
 //!     its record).
 //! 13. **Null-entity referential coherence (M3 PR 1).** A null-scaffold
 //!     curve entry is referenced by at most one edge
-//!     ([`ValidationError::NullScaffoldShared`]), a null-face record
+//!     ([`ValidationError::NoCarrierShared`]), a null-face record
 //!     never outlives its face
 //!     ([`ValidationError::LeakedNullFaceRecord`]), and every loop key
 //!     a record names resolves
@@ -1825,7 +1825,7 @@ pub enum ValidationError {
     ///   torus wall, a torus wall whose loops carry a spiric, or a sphere
     ///   face bounded by circles, which a boolean pierce leaves in the
     ///   face it pierces.
-    /// * `Corrupt`, `NullScaffoldEdge` — **row 1** by their own docs:
+    /// * `Corrupt`, `NoCarrierEdge` — **row 1** by their own docs:
     ///   unresolvable structure and a mid-surgery body carrying M3
     ///   null-edge scaffolding.
     /// * `Band` — neither: a misconfigured ambient tolerance, a
@@ -2771,12 +2771,12 @@ pub enum ValidationError {
         /// How many components its complex has (≥ 2).
         components: usize,
     },
-    /// **Tier 1, pass 13 (M3 PR 1).** A null-scaffold curve entry
-    /// (`crate::CurveGeom::NullScaffold`) is referenced by more than
-    /// one edge: the F9 attribute is per-edge data, so sharing is a
-    /// corrupt state (each null edge mints its own entry; zero
+    /// **Tier 1, pass 13 (M3 PR 1).** A curve entry with no carrier
+    /// (`crate::CurveGeom::NoCarrier`) is referenced by more than
+    /// one edge: it is per-edge data (a null edge's F9 attribute), so
+    /// sharing is a corrupt state (each such edge mints its own entry; zero
     /// references is pass 8's `OrphanGeometry` report).
-    NullScaffoldShared {
+    NoCarrierShared {
         /// The multiply-referenced scaffolding entry.
         curve: CurveKey,
         /// How many edges reference it (≥ 2).
@@ -2813,11 +2813,11 @@ pub enum ValidationError {
         /// The named loop, live but not the face's own.
         named_loop: LoopKey,
     },
-    /// **Tier 2 (M3 PR 1).** A null edge at rest: the edge's curve
-    /// entry is `crate::CurveGeom::NullScaffold` — mid-surgery
+    /// **Tier 2 (M3 PR 1).** An edge with no carrier at rest: the edge's
+    /// curve entry is `crate::CurveGeom::NoCarrier` — mid-surgery
     /// scaffolding (ch. 14/15 splitting/boolean transients) that must
     /// be consumed before a body rests.
-    NullEdgeAtRest {
+    NoCarrierAtRest {
         /// The scaffolding edge.
         edge: EdgeKey,
     },
@@ -4409,7 +4409,7 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             NOT_YET_ENDING.into(),
             Ok(Refusal::Limit),
         ),
-        M::Corrupt { .. } | M::NullScaffoldEdge { .. } => {
+        M::Corrupt { .. } | M::NoCarrierEdge { .. } => {
             reading("its structure is incomplete", DEFECT.into(), Err(Aborts))
         }
         M::PendingFace { .. } => reading(
@@ -6044,7 +6044,7 @@ impl ValidationError {
                 f,
                 "shell {shell} falls into {components} separate pieces, not one"
             ),
-            Self::NullScaffoldShared { curve, edges } => write!(
+            Self::NoCarrierShared { curve, edges } => write!(
                 f,
                 "construction curve {curve} is shared by {edges} edges, not one"
             ),
@@ -6061,7 +6061,7 @@ impl ValidationError {
                 "a construction record on face {face} names loop {named_loop}, which \
                  that face no longer holds"
             ),
-            Self::NullEdgeAtRest { edge } => write!(
+            Self::NoCarrierAtRest { edge } => write!(
                 f,
                 "edge {edge} is a construction edge left in a finished body"
             ),
@@ -6329,11 +6329,11 @@ impl ValidationError {
             | Self::ScaffoldingEmptyLoop { .. }
             | Self::ScaffoldingStrutVertex { .. }
             | Self::ShellDisconnected { .. }
-            | Self::NullScaffoldShared { .. }
+            | Self::NoCarrierShared { .. }
             | Self::LeakedNullFaceRecord { .. }
             | Self::StaleNullFaceLoop { .. }
             | Self::StaleNullFaceOwnership { .. }
-            | Self::NullEdgeAtRest { .. }
+            | Self::NoCarrierAtRest { .. }
             | Self::NullFaceAtRest { .. } => Err(Aborts),
         }
     }
@@ -6839,11 +6839,8 @@ pub(crate) fn closed_by_tier<T: Real>(
     // ch. 14/15 surgery transients, refused by name exactly like the
     // other scaffolding shapes (see `crate::null`).
     for (edge_key, edge) in body.edges.iter() {
-        if matches!(
-            body.curves.get(edge.curve),
-            Some(CurveGeom::NullScaffold(_))
-        ) {
-            errors.push(ValidationError::NullEdgeAtRest { edge: edge_key });
+        if matches!(body.curves.get(edge.curve), Some(CurveGeom::NoCarrier(_))) {
+            errors.push(ValidationError::NoCarrierAtRest { edge: edge_key });
         }
     }
     for (face_key, _) in body.null_faces.iter() {
@@ -7082,9 +7079,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///     read again)
 ///     (`work/restfront/the-region-arm-is-silent-on-spline-faces-and-off-admits-edges.md`);
 ///   - on a plane, the loops that walk cannot read at a point — a NURBS
-///     edge on the loop read against, a `Spiric` edge every ray from the
-///     point was abandoned on, or a ring that is one whole-turn circle,
-///     the nesting arm's own residue, enumerated at check 9's banner;
+///     edge on the loop read against, or a `Spiric` edge every ray from
+///     the point was abandoned on;
 ///   - check 9's CONTACT half off a plane and on an `Ellipse`, `Spiric`
 ///     or NURBS edge, where a ring crossing its outer loop at a point no
 ///     vertex carries is not seen;
@@ -9823,13 +9819,8 @@ pub(crate) fn tier3_local_checks_marked<
     // instrument, premise and residue as against the outer loop. A
     // lone-vertex ring is the point it stands at: it is read against
     // another ring's edges and region, and against another lone vertex
-    // by position (`lone_rings_contact`). One residue is the walk's: a
-    // ring that is one whole-turn circle on one vertex (what the Euler
-    // doors' `mef` along a circle mints) is a loop it refuses
-    // (`LoopUnreadable`), so a pair whose boxes meet that no vertex places
-    // definitely refuses `RingPairNestingUndecided`, valid or not, as a
-    // ring inside such an outer loop refuses `RingNestingUndecided`.
-    // And where one loop
+    // by position (`lone_rings_contact`). A ring that is one whole-turn
+    // circle on one vertex is read as its circle. And where one loop
     // passes a point key at two or more corners, each corner must be a
     // slice of the face: its wedge holds none of that loop's other
     // edges at the point (`pinch_corner_errors`, which states its
@@ -13573,7 +13564,7 @@ fn tier1<T: Real>(body: &Body<T>) -> Tier1Report {
     let mut referers: SecondaryMap<CurveKey, usize> = body
         .curves
         .iter()
-        .filter(|(_, entry)| matches!(entry, CurveGeom::NullScaffold(_)))
+        .filter(|(_, entry)| matches!(entry, CurveGeom::NoCarrier(_)))
         .map(|(curve_key, _)| (curve_key, 0))
         .collect();
     for edge in body.edges.values() {
@@ -13584,7 +13575,7 @@ fn tier1<T: Real>(body: &Body<T>) -> Tier1Report {
     // A secondary map iterates in slot order: curve-arena order.
     for (curve_key, &edges) in &referers {
         if edges >= 2 {
-            errors.push(ValidationError::NullScaffoldShared {
+            errors.push(ValidationError::NoCarrierShared {
                 curve: curve_key,
                 edges,
             });
@@ -16670,13 +16661,14 @@ mod tests {
         }
     }
 
-    /// **A ring that is one whole-turn circle is read from its vertex
-    /// alone.** The walk refuses such a loop, so a disc nested in a
-    /// triangle refuses `RingInsideRing` at the disc's vertex in either
-    /// planting order, its own reading definite over the triangle's
-    /// refused one; the same disc beside the triangle, inside its box,
-    /// is a valid pair the arm cannot place, one
-    /// `RingPairNestingUndecided` in either order (check 9's banner).
+    /// **A ring that is one whole-turn circle is read as its circle.**
+    /// A disc nested in a triangle refuses `RingInsideRing` at the
+    /// disc's vertex in either planting order; the same disc beside the
+    /// triangle, inside its box, is a valid pair and passes in either
+    /// order. A triangle inside a disc, the disc's vertex outside the
+    /// triangle, refuses `RingInsideRing`, and a disc whose circle
+    /// crosses a triangle refuses `RingMeetsRing`, in either order: a
+    /// check that read the disc as its one vertex would pass both.
     #[test]
     fn check_9_reads_a_whole_turn_disc_ring_against_another_ring() {
         let tol = Tol::witness();
@@ -16709,23 +16701,28 @@ mod tests {
             }
         }
         let beside = Planted::Disc(Point3::new(2.6, 2.0, 0.0), 0.8);
-        for ((_, face, held, words), disc_at) in
-            both_orders([Planted::Polygon(&LARGE), beside], tol)
-                .into_iter()
-                .zip([1, 0])
-        {
+        for (_, _, _, words) in both_orders([Planted::Polygon(&LARGE), beside], tol) {
             assert!(
-                matches!(
-                    &words[..],
-                    [ValidationError::RingPairNestingUndecided {
-                        face: f,
-                        ring,
-                        other,
-                        source: ContainError::LoopUnreadable(unread),
-                    }] if (*f, *ring, *other, *unread)
-                        == (face, held[1 - disc_at], held[disc_at], held[disc_at])
-                ),
-                "one RingPairNestingUndecided, the triangle read against the disc: {words:?}"
+                words.is_empty(),
+                "the disc beside the triangle, inside its box, is read as its circle and \
+                 passes: {words:?}"
+            );
+        }
+        let tri = small(0.0, 0.0);
+        let around = Planted::Disc(Point3::new(0.0, 0.0, 0.0), 3.0);
+        for (_, _, _, words) in both_orders([Planted::Polygon(&tri), around], tol) {
+            assert!(
+                matches!(&words[..], [ValidationError::RingInsideRing { .. }]),
+                "the triangle inside the disc's circle: {words:?}"
+            );
+        }
+        let across = Planted::Disc(Point3::new(1.2, 0.0, 0.0), 1.0);
+        for (_, _, _, words) in both_orders([Planted::Polygon(&tri), across], tol) {
+            assert!(
+                words
+                    .iter()
+                    .any(|w| matches!(w, ValidationError::RingMeetsRing { .. })),
+                "the disc's circle across the triangle: {words:?}"
             );
         }
     }
