@@ -2516,3 +2516,143 @@ Two classes the review found, which bear on your rows:
     - It fires early on runs that would converge: R2 on 16 962 (16 532 non-minimum), R4 on 2769. Newton's early steps do not shorten monotonically.
     - Step length was measured in floats of the parameter, not in metres.
   - **Reading for the round, not a ruling:** narrow cycles (≤16 floats) settle at a true local minimum and are the ones the suite needs. Macro and clamp-closed cycles do not, so a width bound is one candidate for D1. R_k is wrong as stated for D2: it rescues MAJOR 2 but misfires on MAJOR 1 and on early Newton steps.
+
+## 2026-12-18 17:08Z–17:37Z: Fable is back; the Friday batch is out
+
+Ev's word of 2026-12-15 held tough reviews and design questions until Fable reset (2026-12-18 17:00Z). What follows is that batch. The Friday check-in task is disabled, so it does not fire on top of this.
+
+- **Second-reviewer rows resume** (protocol rule 12): draws and rows are recorded again from the first dispatch after the reset.
+- **Reviews resumed on Fable.** PR 9012 (`session_01EdpJs5YWd4BqChLnzqwPKy`, frozen `18c112b21f`) and PR 9015 (`session_01EdpJs6Qf8Sg3Ukcerm98Dr`, frozen `ee2635833b`), each told to check for prior work and to read the merged "Float rounding".
+- **Dual delta reads, word for word across the arms** (draws taken at first dispatch, on `analysis/second-reviewer/oneround-link-departure` and `…/oneround-claim-types`):
+  - PR 8333: R1 `session_01EdpJs4wm5upQG2cdkFNdiJ`, R2 `session_01EdpJs8iaSszjtbhro9qcei`, frozen `63c0e8dffd`;
+  - PR 9004: R1 `session_01EdpJs7rn2kcc5f3BWQYxSA`, R2 `session_01EdpJs6jd9FcA3eBJB4V4ZS`, frozen `7a06d9b81e`.
+- **PRs 9031, 9032 and 9413 conflict with main.** Each lane merges main once, runs the affected rows at the slow job's settings, pushes once and reports its head: 9031 `session_01EdpJs5SnawwRmafKLRF5rN`, 9032 `session_01EdpJs8UW6zYKQfHzqoUGJB`, 9413 `session_01EdpJs4NcXrQwGXFCXDLRBb`. Each then gets a single FULL review on Fable at that head. The tier for 9413 was logged single on 2026-12-15; 9031 and 9032 were held as especially tricky, and are single FULL on Fable 5.2 (the frame's envelope argument; a new lower-bound reader of the census's number).
+- **Loop-stops design round dispatched 17:21Z**, two cloud designers (draw on `analysis/design-fork/oneround-loop-stops`: byte1 137 → two designers, byte2 241 → Fable A, Opus B). A `session_01EdpJs7Y9rcS5KasCGmA1ZQ`, B `session_01EdpJs5PX8PnYakW7ab5srw`. The questions are D1 (what an exact repeat establishes) and D2 (a consumer that needs a foot where the settle test is out of reach at the pose), on the review of PR 9446 and the lane's measurements.
+- **The admission-floor fork: agreed in round 5; `[ev]` PR 9580.** Round 5 went to both designers at 17:21Z, as planned on 2026-12-12 but never sent then. Both chose the distance text on the final state:
+  - the floor is a distance budget, 32 unit roundoffs of the session box's diagonal as today's means;
+  - the interval test per family of readings shows it;
+  - stored lengths are asked against the rounding reach at the session-box doors;
+  - the two-chain argument goes to a row on stored data.
+
+  The two texts differed only in a per-chain constant nothing reads, a count kept by hand at each reading, and a promise no check holds. Under PR 8299's and PR 9022's sentences, each of those counts against the two-chain text. PR 9580 (`oneround/ev-admission-floor`) asks one question. The least ε at K = 10 rises from 2.0e-13 to 1.37e-12 m, and the reach class is counted before landing, going back to Ev only if it refuses natural geometry. Its fork-log row's first half is committed (`fbcfa98971`), and I am subscribed. Provenance: the ε_min rule is Ev's ruling on PR 6380, and the reach sentence went through PR 6964.
+- **The fillet fork, round 6 at 17:25Z.** All three designers were handed the other two round-5 reports whole. A and B are in: both now split the crossing in two.
+  - The half-turn side is banded at the rounding reach. The centre's place moves the fillet arc, and no re-posing removes it.
+  - The small-sweep side has no band. Fit is re-posed pointwise: how far the rim would move if the fillet ended at the leg's end. The DL5.2 crossing-root sentence on main, "a re-posing removes it", is the reason.
+
+  C's report is pending.
+- **The walk fork, round 15 at 17:28Z** (PR 9001 section 2). Both designers were handed the lane's three-column run of 2026-12-15 (`lane-three-columns.md`) and Ev's comments since 12-13.
+  - A is in. Nothing in section 2 is Ev's.
+  - Every reader should read `(S − o) + terms` through one `geom` door, which does not exist yet.
+  - The 16-value sum stays at `f64` until COMB's double-double type lands.
+  - What newly refuses is near-grazes, not natural geometry.
+  - A run of the local read is owed; if it fails, the conic's own read (measured sound) is adopted.
+
+  B's report is pending.
+- **The corner-readings fork, dispatched 17:36Z**, on `the-touch-reach-and-cover-read-a-corners-two-readings-within-few-ulps` (P1). This also covers the chart-turns lane's chart-corner question. Draw on `analysis/design-fork/oneround-corner-readings`: byte1 167 → two designers, byte2 130 → Opus A, Fable B. A `session_01EdpJs5w4C2j7NAxmur1cBs`, B `session_01EdpJs6Rn6MJbPdAKg44Y2L`. The certified-role reader row is P3, so it is not this sitting's.
+- **PR 9015 (line-foot): NOT-MERGEABLE-AS-IS, fix list out** (`briefs/line-foot-fix-1.md` @ `c9c5e092b3`; report `oneround/review-line-foot-f7cf7d36` @ `186dcfa330`, probes @ `63646d65fa`). At `f64` it was verified better than main everywhere measured: 0 wrong in about 426,000 readings, where main is wrong at 1e-9 and below.
+  - MAJOR 1 TAKEN as a fix, not a class for Ev. The certified lane's met readings (PR 7724's `Moved`) were deleted under a wrong description, and a boxed ray main answers now refuses. They come back, with a width-ceiling row, and PR 7724's acceptance is re-taken.
+  - MINOR 6, 5 and Style 14: the datum is formed from the body, `(q − centre) + d·shift`.
+  - MINOR 3: `one_line`'s contract holds.
+  - MINOR 1, 2 and 4: rows re-opened or filed. NOTEs 1, 4 and 5 taken; most style items; two mutants.
+- **PR 9012 (spline-drift): APPROVE-WITH-FIXES, fix list out** (`briefs/spline-drift-fix-1.md` @ `c5bcb9472f`; report `oneround/review-spline-drift-a08e5260` @ `26325e49c2`). No wrong verdict on head.
+  - M1: at `Interval` the trim's boxes are enclosures again, computed in the scalar's arithmetic and not a bare `(f64, f64)` pair.
+  - M2: the far-chart rows get a fixture that rounds.
+  - M3: the cells' positive-weight guard gets rows.
+  - m1–m5 and n1, n4, n6 taken. m2's inherited red (`node_rows` at 1e-12, base and head) becomes a GREEN row.
+- **Class for this log:** a deletion whose citations are swept by symbol in code, and not in prose and rows, leaves stale citations (PR 9015's Style 16). The same review found four rows described as pinning a charge that pinned a landed fix. A deleted row's description is checked against what the row asserts, not against its name.
+
+## 2026-12-18 17:38Z–17:50Z: the fillet and the walk forks close
+
+- **Walk, section 2 (rounds 15 and 16).** Round 15 split: A kept the root step's pose and asked for a local read through a new `geom` door; B said PR 9181 (main since 2026-12-14) removed the pose. Checked on main: "Float rounding" about line 666 ("so the pole's reach does not apply to it"), DL5.2 ("proves which root a number stands for, not how near it lies"), and fork-log row 9181. Round 16: A withdrew both the pose and the door (every one of the own read's 104 refusals of main's answers, including its 49 far-only ones, was the pose's). B: main's own 85 near-only bodies are its root-slack meters, which 9181 also removes. **Agreed, nothing for Ev.** The state: the conic's own `point_at` at every reader; `F` stepped on a torus; the 16-value sum at `f64` (a use on COMB's double-double row); a root per PR 9181, with no test of its place; nothing new in `geom`. The 17 carriers the PR body says refuse do not. The run of that state, judged by 9181's standard (count; the oracle's root inside the proved monotone piece; residual within the band; C5 on the edge rows), was ordered from the lane with two questions: what the conic walk's monotone verdict is decided against, and the far side of the turn for an arc-held conic. Ev's hold lifts on its figures. Rounds on `analysis/design-fork/what-a-conics-walk-against-a-torus-reads`.
+- **Fillet (rounds 6 to 8).** All three designers moved to one split.
+  - The half-turn side refuses at the rounding reach, because the centre carries the arc. Measured in round 5: the arc's middle is 3,500ε off at clearance 3e-11 against 80 digits, and 240 to 800ε between two frames' exact answers.
+  - The small-sweep side builds, with fit read pointwise. Modelled: the loop agrees between frames to 0.03ε while the centre and joints differ by 28,000ε, and the pointwise fit agrees to 0.06ε where the unit's margin differs by 28,000ε. Measured at the unit's head: frame-dependent verdicts at runs of 100 to 1,000ε, ε 1e-12, six frames.
+  - "Band both sides" is rejected on PR 9181's sentence.
+  - Round 7 drafted one text; round 8 merged the amendments and all three signed it. C corrected one clause it had proposed: main's fit, not main, kept every run longer than K·ε. The sentence goes into "Float rounding" and replaces the `[placement.frame]` sentence, since 9181 left DESIGN.md alone.
+  - The review's 3.78ε (a refused run near ρ's band standing K²ε²R/(2r|ρ|) off the circle) stays true. It describes refused bodies and is out of the class sentence. B's round-6 claim that the pointwise fit removes it was retracted.
+  - The half-turn class is asin(box/reach) to twice that: 11.5° to 23° at 1e-12, with the factor settled in the build.
+  - **PR 9013 rewritten in place with `[ev]` on.** Main is merged into its branch, the DESIGN.md hunk is gone, and the README sentence and the fork row's rounds 5 to 8 are in (859e9cff1ad). The comment says what changed. A first version said "a corner of more than 157°"; it was corrected within minutes to a hairpin (interior angle under 23°).
+  - Fix list sent to the fillet-centre lane: the pointwise fit; a Zero fit emits the fillet tangent at the anchor; the half-turn refusal as one separable commit, on cos(sweep/2) with the factor against `least_turn`'s `2·arm`; rows; four open points; the tracker row rewrite.
+  - Rounds on `analysis/design-fork/a-fillets-tangent-point-where-its-offset-circle-shrinks-to-a-point`.
+- **Loop-stops (PR 9446) D1/D2:** A's first report is recorded on `analysis/design-fork/oneround-loop-stops`. One rule: a foot is established by the metered Newton step within the consumer's ε, and how the run ended establishes nothing. B is pending.
+- **PR 9004 delta read, R1:** in, APPROVE-WITH-FIXES with no MAJOR. Held, uncoded, for R2's.
+
+## 2026-12-18 17:50Z–18:25Z: three adjudications, the walk's run, PR 9001 asked again
+
+Times in this entry are clock readings where given. The first three items happened between 17:50Z and 18:18Z, and I did not read the clock for each.
+
+- **PR 8333 (link-departure), second delta reads: both APPROVE-WITH-FIXES, no MAJOR.** R1 `session_01EdpJs4wm5upQG2cdkFNdiJ` (report `oneround/review-link-departure-c3d0332d` @ `41a9536d9e`), R2 `session_01EdpJs8iaSszjtbhro9qcei` (report `oneround/review-link-departure-c0743f5c` @ `80b14eb0c1`). Fix list to the lane `session_01EdpJs5wVVQLsHkb5xY7M3h`:
+  - merge main;
+  - the stale citation `carrier_reach_below` becomes `cover::carrier_far_point`;
+  - the parity arc's equivalent mutants are pinned or documented;
+  - a torus-arm row;
+  - style items;
+  - the class figures go in the body (15 of 15,552; 4 of 12,360).
+
+  It merges on `gate ok`. The blind coding and the second-reviewer rows are recorded at merge.
+- **PR 9032: single FULL review on Fable dispatched** at 18:07:51Z, `session_01EdpJs8RZVb2GErdTXQ3F9m`, at the lane's merged head `130d7e84d1e` (CI 50352495919 green).
+- **Loop-stops (PR 9446) D1/D2: agreed after round 4**, two designers (rounds on `analysis/design-fork/oneround-loop-stops`).
+  - A foot is an along-curve residual within ε at the caller's band, with the focal case admitted.
+  - The residual is formed locally, with P subtracted from the control net (this fixes D2).
+  - The projector is tolerance-free, with one reading door in geom-brep.
+  - The cosine is dropped, and a repeat (`Repeat`/`Cycle`) is a stop.
+  - The end and edge fix: a one-sided sign and the active-set step.
+  - Interior maxima are a row of their own. The best iterate is the least along-curve residual.
+
+  Both designers sign one clarifying sentence for "Where an iteration stops". It goes to Ev as a small `[ev]` question after the lane's run: "An end of progress (a repeat of an iterate, the budget, a degenerate step) is a stop: it says why the iteration ended and establishes nothing about the value it ended at; what it established is read from the value it stopped at (today: a length its reader decides at the band)." The fix list went to the lane `session_01EdpJs7umMwYvt8VndVHGKk`, including `spline_end_param`'s settled arm and the third projector `Net::foot`. The delta read goes to `session_01EdpJs7vyJFgb9hrgUGQeMN` on its head.
+- **The walk's run of the round-16 state** (lane report queued 18:18:27Z; unit `-wip` @ `18dc9f9f82`, PR 9001's diff @ `c7c9023c36`). Judged against the exact polar-factor oracle by count, residual within the band, and the oracle's root inside the proved monotone piece; position along the arc reported only.
+
+  | battery | main: answered / refused / wrong | state: answered / refused / wrong |
+  |---|---|---|
+  | v2 (2,982) | 1,687 / 1,295 / 0 | 2,442 / 540 / 0 |
+  | v3 (3,426) | 1,880 / 1,546 / 0 | 2,739 / 687 / 0 |
+
+  - **Against main:**
+    - main's answers now refused: 0 on v2 and v3;
+    - newly answered: 755 and 859;
+    - decided differently: 0.
+  - **Position along the arc** (not claimed under DL5.2):
+    - v2: 1,069 stored roots more than ε from the oracle's, 667 more than Kε;
+    - v3: 1,133 and 693.
+  - **Edge rows (864), by C5 and the end rule:**
+    - end within ε, meeting answered: main 253, state 665;
+    - end within ε, refused: main 508, state 96;
+    - "no meeting": 13 in both (splice's row);
+    - interior crossing: main 33 right and 57 refused, state 90 right and 0 refused;
+    - wrong: 0;
+    - newly answered: 469; main's answers refused: 0.
+  - **Other checks:**
+    - near-gap families: 40 of 40 on all;
+    - the three store rows: green;
+    - near/far pairs that split: 5, each a band-gap `Touch` or a coaxial `PoseInBand`, none of them the slope verdict (main splits 79 and 83);
+    - the anchor column's 17, re-scored: all right. The exact |δ| is at most 0.009 of the band, and positions are 1.0 to 3.4 ε along the arc, with one at 11.3 ε.
+  - **The lane's two questions:**
+    - (a) The monotone verdict reads no rounding reach, so the 57-signature `Tol` threading is reverted.
+    - (b) An arc-held far-centre conic costs pieces, not answers, and is pinned by `a_large_ellipse_beside_its_stored_point_is_answered_truly`.
+- **One point sent back to the lane (18:22Z): the 16-value sum at `f64`.** In round 9 it went to double-double because at `f64` its rounding measured 2 to 31 times the admission floor on ellipses against nearly closed rings. Rounds 15 and 16 moved it to `f64` without an argument that it fits, and an understated fourth-derivative bound is not a bound. The track's rule while PR 9580 is open: no charge is deleted whose chain is not shown under the floor (main's harmonic noise term was one). The lane measures M₄ at `f64` against an exact M₄ on every battery, plus an aimed family, in the verdict's own units against the floor's share of the headroom, and whether any verdict changes. If every row fits, `f64` stands with a pinning row. If not, round 9's double-double read returns: local, error-free, reading no sign. The 18 red curve_face rows are restated to PR 9181's standard, not deleted.
+- **PR 9001 asked again (18:24Z), `[ev]` back on.** The body is rewritten in place per `docs/prompts/ev-pr.md`, and comment 7849576932 says the hold is lifted.
+  - Question 1 is deferred by Ev and question 3 is answered.
+  - Question 2 is the walk's sentence for "Float rounding", replacing PR 7523's third decision.
+  - Both designers' round-16 reports agree the PR is Ev's to sign for that reason alone, with no fork in it.
+  - The fork-log row's rounds 15 and 16 and the restated question are committed (`7054600135f`).
+  - A stale staged hunk in the `oneround-ev-walk` worktree (the withdrawn double-double sentence) is stashed, not dropped.
+- **PR 9413 (no-carrier-edge): single FULL review on Fable dispatched at 18:26:55Z**, `session_01EdpJs78VYwyXsJQsgBKy7d`, frozen `7f5f15e5a2`. The lane merged main (eleven conflicted files). Its hosted run 50354851620 is green but for one slow-set row, `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, which is main's red (GREEN's open row; the lane's probe run 49591309512 is red on main). Two changes went beyond conflict resolution, and each is a claim (C12) in the brief:
+  - main's `check_9_reads_a_whole_turn_disc_ring_against_another_ring` is restated, because the scaffold arm it pinned is deleted. The ring beside the triangle is now decided valid, where it was `RingPairNestingUndecided`.
+  - `mutation-doors.sh` markers are on three new doors.
+- **PR 9004 (claim-types), dual delta reads adjudicated (R2 queued 18:46:09Z): both APPROVE-WITH-FIXES, no MAJOR.** R2 `session_01EdpJs6jd9FcA3eBJB4V4ZS` (report `oneround/review-claim-types-1ad76b3f` @ `7e9fac39c9`); R1's was logged earlier.
+  - Both confirm every pass-1 fix and find the reds main's.
+  - Both tally no decision moved on the frozen head: geom-brep and step-import identical, and topo identical but for four proptest rows that also differ between two runs of main.
+  - The two reports overlap on four findings: the floor's round trip, the margin's second read, a NaN known point, and fields no row reads back.
+  - All eight items are taken in `briefs/claim-types-fix-2.md` @ `a35c7e4f093`, sent to the lane `session_01EdpJs4tGEkthEUDp99A1SY`. Only R1 S10 is not taken; it becomes a line on the face-pair row.
+  - **Class for this log:** "a field a claim holds that no row reads back" (R1 S4) is the class left after the lane swept "an enum arm no row reaches". A unit sweeping for unpinned behaviour checks both.
+  - Blind coding and the second-reviewer rows are recorded at merge.
+- **Ev on PR 9001 (18:46Z): "the plan looks good!"** That approves question 2, the walk's sentence replacing PR 7523's third decision.
+  - `[ev]` is off, the body is rewritten in place to say so, and comment 7850146111 confirms it.
+  - The fork-log row's second half is committed on the PR (`1ac8a1e34f1`): the decision, a match with both designers on the round-16 state and neither first report, and bytes 165, 54 (A = Opus 5.5, B = Fable 5.2).
+  - The PR merges together with the walk's unit after the unit's dual review. The 16-value sum's measurement comes first.
+- **Ev on PR 9580 (18:49Z): "this plan sounds good!"** That approves question 1, the admission floor as a distance budget at the box's diagonal.
+  - `[ev]` is off and the body leads with the decision. Comment 7850236081 confirms it.
+  - The fork-log row's second half is committed on the PR (`7406e990d10`): a match with both designers on the round-5 text and with B's first report nearly whole; bytes 252, 64 (A = Opus 5.5, B = Fable 5.2).
+  - **The unit is dispatched** (18:51:57Z): `the-admission-floor-is-a-distance-budget-at-the-box-diagonal`, building on PR 9580's branch, implementer `session_01EdpJs4u2dbk4DiZ5NB1vpa` (Opus 5.5). It sets the constant, adds the family interval tests and the reach refusal at the session-box doors, counts what newly refuses, and moves CI's least ε. **Tier: dual review**, because the change is broad: every admitted run's least ε and every session-box door. Classes past the reach that are natural geometry go back to Ev before landing.
+  - The two-chain argument is filed as `a-stored-number-is-held-to-the-construction-that-made-it` (P3, design).
+  - **Merge order to watch:** the walk lane now measures its `f64` sum against both floors. If the walk's unit is ready before the floor's unit lands, it lands only where its sum fits the floor on main at that time.

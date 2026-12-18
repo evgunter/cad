@@ -573,7 +573,13 @@ fn a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew() {
 /// inside its enclosure, and tier 3′ escalates: the census cannot decide
 /// the seam against the caps' carriers (`curve_carrier_piece_clear`,
 /// `curve_carrier_gap`, margins `9.28e-6` to `9.9999e-6` against the
-/// `1e-5` escalation), an honest in-band reading. Off the seam, at
+/// `1e-5` escalation), an honest in-band reading. Since PR 7414 the
+/// census reads two spans' meetings with each end on a shared stored
+/// vertex named that vertex (`topo`'s `census::curved::joined`, over
+/// `geom_brep::curve_pair::Span::joined`), and the seam's end against a
+/// cap reads its side in band too (`curve_pair_span_end_side`, margin
+/// `-9.99999e-6` against the same `1e-5`): the same seam against the same
+/// caps, read at the vertex the two edges share. Off the seam, at
 /// `x = 0.45` or `0.55`, tier 3′ passes. At the other ε every op refuses
 /// (escalated at the default, `CurvedPierceUnsupported` at `1e-12`).
 #[test]
@@ -612,7 +618,8 @@ fn a_tipped_rod_on_the_drums_seam_escalates_its_census_in_band() {
                 let said = format!("{e:?}");
                 matches!(e, topo::ValidationError::CensusEscalated { .. })
                     && (said.contains("curve_carrier_piece_clear")
-                        || said.contains("curve_carrier_gap"))
+                        || said.contains("curve_carrier_gap")
+                        || said.contains("curve_pair_span_end_side"))
             }),
             "{} | {op}: tier 3′ escalates the seam against the caps alone: {escalated:?}",
             pose.label
