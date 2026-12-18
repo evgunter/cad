@@ -242,9 +242,9 @@ fn a_nested_run_shorter_than_its_window_ends_the_fillet_at_the_anchor() {
 /// **A candidate that is never emitted does not decide the fillet.**
 /// Arc × arc corners (r = 0.001, both legs nested) where the offset
 /// pair's other centre has a fit in the band while the fillet's own
-/// runs are decided. In B1 (733ε and 727ε at ε = 1e-6) and B2 (a landing
-/// and 206ε at ε = 1e-9, both legs clockwise) the rival stands past the
-/// corner on one leg; in B3 (71ε and a landing at ε = 1e-6, both legs
+/// runs are decided. In B1 (fit margins 221ε and 51ε at ε = 1e-6) and
+/// B2 (a landing and 206ε at ε = 1e-9, both legs clockwise) the rival
+/// stands past the corner on one leg; in B3 (71ε and a landing at ε = 1e-6, both legs
 /// counter-clockwise) it stands on the corner's side but overruns the
 /// outgoing leg by 71ε. All three build; read the rival's fit and they
 /// escalate `fillet_leg_fit`.
@@ -258,7 +258,7 @@ fn a_candidate_past_the_corner_does_not_decide_the_fillet() {
             ArcSweep::Cw,
             (
                 p(1.754697229249029, 0.7254182426348718),
-                p(1.7539796718192038, 0.7264520111041111),
+                p(1.7537062209816041, 0.7261937866548902),
             ),
             (
                 p(1.7546213527906935, 0.7256409457375187),

@@ -614,7 +614,7 @@ fn map_refusal<T: Bounds>(
         // unassigned minimum over both legs names the other
         // candidate's bound on some corners. The far edge of the
         // radius's exact-fit window is the same form with the anchor
-        // moved the reach toward the corner (`sugar::exact_fit_reach`),
+        // moved the leg's exact run toward the corner (`sugar::Leg::exact_run`),
         // read by the same rule; the sentence names a radius between
         // the two, where the binding leg's fillet ends at its anchor.
         //
@@ -631,7 +631,6 @@ fn map_refusal<T: Bounds>(
             second,
             at_anchor,
             exact_fit_edge,
-            fit_reach,
             sense,
         } => {
             let candidates: Vec<OverrunCandidate<T>> =
@@ -657,14 +656,14 @@ fn map_refusal<T: Bounds>(
                     && fit.branch.lo() * nearest.branch.lo() >= 0.0
             };
             // The exact-fit window's far edge is the same form with the
-            // anchor moved `fit_reach` toward the corner, read by the
-            // same rule, on a leg long enough to hold that point and
+            // anchor moved the leg's exact run toward the corner, read by
+            // the same rule, on a leg long enough to hold that point and
             // below the boundary.
             let lever = |k: usize| -> Option<RadiusWindow<T>> {
                 let (exact, edge) = (&at_anchor[k], &exact_fit_edge[k]);
                 (on_branch(exact)
                     && on_branch(edge)
-                    && nearest.legs[k].leg_length.lo() > fit_reach.lo()
+                    && nearest.legs[k].leg_length.lo() > nearest.legs[k].exact_run.lo()
                     && edge.radius.lo() < exact.radius.lo())
                 .then_some(RadiusWindow {
                     boundary: exact.radius,
@@ -698,7 +697,7 @@ fn map_refusal<T: Bounds>(
                     },
                     None => FilletLegCarrier::Line,
                 };
-                LegFit::decided(carrier, leg.setback, leg.leg_length, leg.margin, fit_reach)
+                LegFit::decided(carrier, leg.setback, leg.leg_length, leg.margin, leg.exact_run)
             };
             CornerOutcome::Overrun(
                 CornerReason::AnchorOutsideTrimmedExtent {

@@ -456,6 +456,12 @@ fn analyse(
     let esc = escalate();
     let x = p(entry.at);
     let sigma = cross(inc.dir_at(x), out.dir_at(x)).signum();
+    // A leg's exact run: the reach in fit margin, read as a run, the
+    // margin growing by at most ρ/R per unit of run (`sugar::Leg::exact_run`).
+    let exact_run = |c: &Carrier, y: f64| match c.kind {
+        Kind::Circle { rr, .. } => c.rho(sigma, y).map_or(fit_reach, |rho| fit_reach * rr / rr.max(rho)),
+        Kind::Line { .. } => fit_reach,
+    };
     let Some(lever) = radius_at_anchor
         .as_ref()
         .map(crate::common::LeverNumbers::from)
@@ -522,10 +528,10 @@ fn analyse(
             format!("payload {bound} against the re-derived {derived}"),
         );
     }
-    // The window's far edge: each anchor `fit_reach` toward the corner.
+    // The window's far edge: each anchor its exact run toward the corner.
     let short = [
-        inc.point_at(FilletLeg::Incoming, x, got[0].1 - fit_reach),
-        out.point_at(FilletLeg::Outgoing, x, got[1].1 - fit_reach),
+        inc.point_at(FilletLeg::Incoming, x, got[0].1 - exact_run(&inc, r)),
+        out.point_at(FilletLeg::Outgoing, x, got[1].1 - exact_run(&out, r)),
     ];
     match bound_at(short, reported) {
         Some(c) if (c - lever.exact_fit_edge).abs() <= 1e-12 * bound => {}
@@ -580,11 +586,28 @@ fn analyse(
         None => cen.fail(n, "no flip found below r".into()),
         Some(f) if f < bound => cen.fail(n, format!("bound {bound} above the flip {f}")),
         Some(f) => {
-            // The gate's own margin: the run, times min(R, ρ)/R on a
-            // circular leg (`sugar::Leg::fit`).
+            // The gate's own margin (`sugar::Leg::fit`): how far the
+            // fillet's centre moves per unit of run, ρ/R on a circular
+            // leg and 1 on a straight one, times the sweep's sine under a
+            // quarter turn, where the margin is the landed fillet's
+            // clearance from the other leg. A straight pair's fit is the
+            // line×line closed form's run.
+            let straight = sides.iter().all(|(c, _)| matches!(c.kind, Kind::Line { .. }));
+            let sweep = centres(&inc, &out, sigma, f)
+                .into_iter()
+                .find(|&o| branch_of(&inc, &out, o) == reported)
+                .map(|o| {
+                    let [a, b] = sides.map(|(c, _)| sub(c.tangent_point(o, sigma, f), o));
+                    if !straight && dot(a, b) > 0.0 {
+                        cross(a, b).abs() / (f * f)
+                    } else {
+                        1.0
+                    }
+                })
+                .unwrap_or(1.0);
             let lever = |c: &Carrier| match c.kind {
-                Kind::Circle { rr, .. } => c.rho(sigma, f).map_or(1.0, |rho| (rho / rr).min(1.0)),
-                Kind::Line { .. } => 1.0,
+                Kind::Circle { rr, .. } => c.rho(sigma, f).map_or(1.0, |rho| rho / rr) * sweep,
+                Kind::Line { .. } => sweep,
             };
             let margin = cands_at(f)
                 .into_iter()
@@ -632,7 +655,7 @@ fn analyse(
             }
             continue;
         };
-        if !exact_fit(s - legs[k].setback) || s > legs[k].setback + fit_reach {
+        if !exact_fit(s - legs[k].setback) || s > legs[k].setback + exact_run(&carrier, r) {
             cen.fail(
                 n,
                 format!("S {s} is outside its window from {}", legs[k].setback),
