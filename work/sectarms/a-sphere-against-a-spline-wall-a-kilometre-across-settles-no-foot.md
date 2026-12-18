@@ -54,3 +54,19 @@ The carry row (`a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_me
 no longer cites this file; it still reads `s ≤ 10`, and whether the
 sphere at `s = 1000` carries as well as reads was not measured. Left
 open for SECTARMS.
+
+## 2026-12-18 — the review's design round (ONEROUND `oneround/loop-stops`, PR 9446)
+
+The state the 2026-12-15 section described changed after the review: a
+repeat no longer settles and the cosine test is gone. The projectors now
+form the residual locally (on the control net translated by `−P`), hold
+no tolerance, stop on their own progress (a zero step, a repeat, the
+budget, a degenerate step) and hand back their best iterate with its
+distance and the residual along the curve or surface; one reading door,
+`geom_brep::stopped_foot`, reads that at the caller's band. Local forming
+is what carries the kilometre poses now: on the head the guard row
+(`implicit_chart_section::a_sphere_cuts_the_strip_a_kilometre_out_in_the_same_two_arcs`)
+and the frontier row
+(`plane_nurbs_readings::the_plane_reads_the_kilometre_poses_through_its_foots_own_stop`,
+1000 to 4000 m) pass, and the sphere-and-strip seed a micron off the
+strip reads a branch at 300 and 1000 m. Left open for its program.

@@ -1419,7 +1419,9 @@ fn a_lines_crossing_of_a_spline_chart_on_far_knots_is_unstored() {
         assert!(
             matches!(
                 got,
-                Ok(FaceCrossings::Unstored(StoreRefusal::Unadmitted(_)))
+                Ok(FaceCrossings::Unstored(
+                    StoreRefusal::Unadmitted(_) | StoreRefusal::NoFoot
+                ))
             ),
             "z {z}: the face reading hands the door's refusal back"
         );

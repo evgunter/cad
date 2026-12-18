@@ -138,6 +138,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("foot"),
     NameCarrier::Call("foot_on"),
     NameCarrier::Call("reads"),
+    NameCarrier::Call("stationary"),
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("posed"),
     NameCarrier::Call("unread"),
