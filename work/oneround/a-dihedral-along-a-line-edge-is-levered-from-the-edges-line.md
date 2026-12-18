@@ -2,11 +2,10 @@
 id: a-dihedral-along-a-line-edge-is-levered-from-the-edges-line
 kind: unit
 title: A definite sign of a datum that turns about a known line is levered from that line: the line site with the curve read, and PR 7619's text
-status: parked
+status: open
 opened: 2026-12-05
 priority: P1
 cost: H
-blocked_on: [the-three-claims-are-types-in-geom-brep-made-by-two-doors]
 refs: [7619, 7262, 8239]
 ---
 
