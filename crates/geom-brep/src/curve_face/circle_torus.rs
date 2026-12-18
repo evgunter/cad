@@ -184,7 +184,6 @@ pub(super) fn torus_method<T: crate::ScalarLanes>(
     torus: &geom::Surface<T>,
     form: super::pose::Formed<T>,
     band: Band,
-    tol: Option<geom_core::Tol>,
 ) -> Result<super::cross::Walked<T>, &'static str> {
     use super::pose::Formed;
     let (t_center, t_axis, major_radius, minor_radius) = torus_data(torus).ok_or(DESYNC)?;
@@ -210,7 +209,7 @@ pub(super) fn torus_method<T: crate::ScalarLanes>(
             torus,
             (t0, t1),
             (2, &CIRCLE_TORUS_ROWS),
-            Some(tol.ok_or(DESYNC)?),
+            true,
             band,
         ),
         (geom::Curve3::Ellipse(..), Formed::TorusWalk) => super::ellipse_torus::distance_walk(
@@ -218,7 +217,7 @@ pub(super) fn torus_method<T: crate::ScalarLanes>(
             torus,
             (t0, t1),
             (4, &super::ellipse_torus::TORUS_ROWS),
-            Some(tol.ok_or(DESYNC)?),
+            true,
             band,
         ),
         _ => Err("the conic × torus method was handed a form of another arm"),

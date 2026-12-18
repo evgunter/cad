@@ -351,7 +351,6 @@ pub(super) fn conic_quadric_method<T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     form: super::pose::Formed<T>,
     band: Band,
-    tol: Option<geom_core::Tol>,
 ) -> Result<Walked<T>, &'static str> {
     use super::pose::Formed;
     let carrier = span.carrier();
@@ -399,7 +398,7 @@ pub(super) fn conic_quadric_method<T: crate::ScalarLanes>(
             _ => {
                 let spine = Spine::of(surface).ok_or(DESYNC)?;
                 let posed = crate::conic_distance::Posed {
-                    reach: tol.ok_or(DESYNC)?.rounding_reach_width().at::<T>(),
+                    reach: crate::conic_distance::rounding_reach(band),
                     enclosed: T::enclosed_distance_sign(carrier, surface),
                 };
                 Walked::of_walk(
