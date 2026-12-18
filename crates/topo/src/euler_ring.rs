@@ -1854,7 +1854,7 @@ impl<T: Decide> Body<T> {
     ///
     /// # Errors
     ///
-    /// [`BadArgument::Stale`](crate::BadArgument::Stale),
+    /// [`BadArgument::Stale`],
     /// [`EulerOpError::SameLoop`], [`EulerOpError::NotSameFace`],
     /// [`EulerOpError::RingIsOuter`].
     pub(crate) fn cycles_site(
