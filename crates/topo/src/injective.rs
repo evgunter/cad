@@ -19440,6 +19440,10 @@ fn departure(
         });
     }
     match two.then(|| opens_within_band(x, y, near, band)).flatten() {
+        Some((vertex, edge)) if true => panic!(
+            "PROBE-OWB-FIRE: OpensWithinBand fired on {:?}, {:?} at {vertex:?} {edge:?}",
+            x.face, y.face
+        ),
         Some((vertex, edge)) => Outcome::Refuse(EngineRefusal::OpensWithinBand {
             a: x.face,
             b: y.face,
