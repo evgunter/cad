@@ -2,11 +2,10 @@
 id: a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12
 kind: issue
 title: Main red at ε 1e-12: props_cylinder_circle_off_axis (since PR 6505) and props_chart_junction_closed (since PR 6466) read a few e-12 in band, so two far-origin rods and every boolean of the 3° slanted bores refuse VolumeUncomputable
-status: dispatched
+status: open
 opened: 2026-11-14
 priority: P1
 cost: M
-branch: nearpoint/circle-off-axis
 ---
 
 
@@ -156,3 +155,9 @@ the closed form is handed, past this unit's fence. The 30° rod is
 pinned red at 1e-12 in `parallel_cylinder_join`
 (`a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures`).
 
+
+- 2026-12-18 — PR 9506 merged (`a3a8b5b9`): the near-axial poses are cured
+  and their pins lifted. The row reopens for the oblique axis (the 30° pin
+  above) and for the chart-junction half. The oblique cure needs the closed
+  form handed the stored axis origin (`topo/src/props.rs` `closed_form_of`
+  slides it first).

@@ -33,7 +33,7 @@ first-parent history, green at `0e0cb6989` and red at `7536705cc`
 (GREEN's row `main-red-a-thin-lemons-lune-refuses-at-1e-12-after-poly-torus`).
 PR 9167 touched `crates/geom-brep/src/carrier_net.rs`, an input to limb
 2's bound (the limb is `HullSup`, named at
-`crates/geom-brep/src/ssi/certify.rs:409`). PR 9253 (ENCL, `ssi/enclose.rs`) touched limb 2's inputs in
+`crates/geom-brep/src/ssi/certify.rs:410`). PR 9253 (ENCL, `ssi/enclose.rs`) touched limb 2's inputs in
 the same window but merged after 9167, and its own head, without 9167,
 passes.
 
