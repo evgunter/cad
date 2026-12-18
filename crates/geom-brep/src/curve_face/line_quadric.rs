@@ -1301,10 +1301,13 @@ mod wall_root_rows {
     /// on the ball to the parameter's own spacing.** A ball of radius 0.3
     /// at `(0.123, −0.456, 0.789)`, crossed 0.21 from its centre by lines
     /// stated 700 m and more back along themselves at inexact distances:
-    /// every root's point lies within `2·10⁻¹⁴` m plus one spacing of the
-    /// root's own `f64` (about `10⁻¹³` m at 700) of the ball, judged in
-    /// exact rationals. The root cannot be placed nearer: its parameter's
-    /// spacing is the floor of a line stated that far.
+    /// every root's point lies within three quarters of a floor of the
+    /// ball, the floor `2·10⁻¹⁴` m plus one spacing of the root's own `f64`
+    /// (about `10⁻¹³` m at 700), judged in exact rationals; measured, half
+    /// a floor. The quadratic's `b`, read at the rounded shift, carries the
+    /// shift's rounding back into the roots: taken as zero because the
+    /// foot makes it zero in the reals, the roots stand nine tenths of a
+    /// floor off.
     #[test]
     fn a_ball_read_from_a_line_stated_far_along_itself_keeps_its_roots() {
         use crate::exact_q::Q;
@@ -1340,7 +1343,7 @@ mod wall_root_rows {
             }
         }
         assert!(
-            worst <= 1.0,
+            worst <= 0.75,
             "a root stands {worst} times its floor off the ball"
         );
     }
