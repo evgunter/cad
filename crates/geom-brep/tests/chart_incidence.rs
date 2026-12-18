@@ -1485,20 +1485,21 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
 }
 
 /// **The certification reads a carrier as its mint read it** (N2): a
-/// stored row's check 4 re-derives the image on the chart's
-/// orthonormalised twin, and takes the stored chart's incidence read
-/// there rather than reading the carrier again on the twin. Read on the
-/// twin, an `Interval` chart reads wider than the stored one, so a row
-/// its mint imaged on the face would be read in band at its own
+/// stored row's check 4 re-derives the image on the stored chart, and
+/// takes the incidence read the certification already took there rather
+/// than reading the carrier a second time. A second read of an `Interval`
+/// chart, on a chart re-built from the stored one, reads wider, so a row
+/// its mint imaged on the face could be read in band at its own
 /// certification.
 ///
 /// The family is the far-anchor row's above: a rim `2ᵏ` m up a cylinder
 /// on a tilted axis, and a circle `2ᵏ` m along a tilted plane, `k` to
 /// 30, at `f64` and `Interval`. Wherever the mint images the carrier,
 /// `PcurveCache::certify` of that image over the full turn reads no
-/// incidence refusal. With check 4's twin re-reading the carrier
-/// instead, the `Interval` rim escalates `ChartIncidence` in `certify` at
-/// `2¹⁸` and `2¹⁹` at ε 1e-9, where the mint images it (measured).
+/// incidence refusal. With check 4 re-reading the carrier on the
+/// orthonormal re-build of the chart it once used, the `Interval` rim
+/// escalated `ChartIncidence` in `certify` at `2¹⁸` and `2¹⁹` at ε 1e-9,
+/// where the mint images it (measured then).
 #[test]
 fn a_stored_row_is_read_at_its_certification_as_its_mint_read_it() {
     use geom_brep::PcurveCache;

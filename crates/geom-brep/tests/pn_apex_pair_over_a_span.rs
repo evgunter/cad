@@ -515,12 +515,13 @@ fn a_plane_square_to_a_flat_cones_axis_reads_its_traces_rounding() {
 /// cone (`α = 1.56698`) whose `u_ref` leans `−7.6e-15` along its axis,
 /// cut through its apex by a plane leaning `s = 0.0168` off the axis
 /// toward `axis × u_ref`, where the lean turns the lines' azimuth most:
-/// `τ·|a·n|/s`. Read off the seam as stored, that turn moved the served
-/// pair `2.7·ε` off the section over a span out to `6` from the apex at
-/// `ε = 1e-12`. The pair is served, within ε of the section. The spans
-/// stop at `6`: at `10` the arm's own bound on the pair, step 5's
-/// rounding charges for the squared frame among it, reaches past the
-/// zero band, and the arm escalates rather than serves.
+/// `τ·|a·n|/s`. Read off the seam as it was stated, that turn moved the
+/// served pair `2.7·ε` off the section over a span out to `6` from the
+/// apex at `ε = 1e-12`; `Frame::new` squares the seam at the mint, and the
+/// arm reads the stored seam, so the pair is served, within ε of the
+/// section. The spans stop at `6`: at `10` the arm's own bound on the
+/// pair, step 5's rounding charges for the frame's seam among it, reaches
+/// past the zero band, and the arm escalates rather than serves.
 #[test]
 fn a_seam_off_square_to_the_axis_does_not_turn_the_pair() {
     let e = 1e-12;

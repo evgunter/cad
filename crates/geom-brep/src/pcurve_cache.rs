@@ -8297,14 +8297,20 @@ fn periodic_envelope<T: Decide>(
 /// carrier's stored axes as the rotations they hold, so an `f64`
 /// envelope can stand under the carrier's true distance from the
 /// surface by each frame's distance from its rotation times the lever it
-/// acts over: at most the mint invariant's 32 u
-/// (`geom_core::RigidMotion`'s "The mint invariant") times the point's
-/// offset from the frame's origin, about `3.5e-12` m at the session
-/// box's edge. It is rounding of the stored numbers, which the admission
-/// floor ([`geom_core::tolerance::ADMISSION_FLOOR`], the one statement
-/// about `f64` rounding) has to cover; no term charges it. At `Interval`
-/// each frame is the enclosure of its rotation, and the envelope is not
-/// under (`pcurve_frame_premise_rows`).
+/// acts over. The chain holds two frames, the chart's and the
+/// carrier's; each column stands within the mint invariant's 32 u of its
+/// rotation's (`geom_core::RigidMotion`'s "The mint invariant"), levered
+/// by a point's offset from that frame's origin, at most the session
+/// box's diagonal `D = 2√3·SESSION_BOX_EXTENT`. So the bound is
+/// `2·32·u·D`, about `2.5e-11` m (`√3` more counting a point's three
+/// coordinates on three columns). Measured, it is far inside that: the
+/// worst deficit found is 1.9 u of its lever (`1.88e-13` m over 900 m,
+/// a frame 9.9 u from its rotation), and the farthest composed frame
+/// found stood 14.3 u off. It is rounding of the stored numbers, which
+/// the admission floor ([`geom_core::tolerance::ADMISSION_FLOOR`], the
+/// one statement about `f64` rounding) has to cover; no term charges it.
+/// At `Interval` each frame is the enclosure of its rotation, so each
+/// term, evaluated over it, encloses its value on the rotations' charts.
 #[allow(clippy::too_many_arguments)]
 fn periodic_envelope_shown<T: Decide>(
     stored: (Channel<T>, Channel<T>),

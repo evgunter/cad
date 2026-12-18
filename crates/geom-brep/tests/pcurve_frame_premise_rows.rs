@@ -98,115 +98,112 @@ fn a_rounded_unit_axis_at_a_far_placement_is_never_under_its_residual() {
     assert!(minted > 0, "at least the f64 mint images the ruling");
 }
 
-/// A xorshift draw, the reviewer's probe's (PR 9031), so the row below
-/// reads the frame that probe found.
-struct Draw(u64);
-
-impl Draw {
-    fn next(&mut self) -> f64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        #[allow(clippy::cast_precision_loss)]
-        let x = (self.0 >> 11) as f64 / (1u64 << 53) as f64;
-        x
-    }
-
-    fn unit(&mut self) -> geom_core::UnitVec3<f64> {
-        loop {
-            let v = Vec3::new(self.next() - 0.5, self.next() - 0.5, self.next() - 0.5);
-            if v.norm() > 0.05 {
-                return geom_core::UnitVec3::new(v, "premise_draw_axis", band()).unwrap();
-            }
-        }
-    }
-
-    fn turn(&mut self) -> geom_core::RigidMotion<f64> {
-        let a = self.unit();
-        geom_core::RigidMotion::rotation(a, 6.0 * self.next()).unwrap()
-    }
-}
-
-/// **A cylinder rim 900 m up a composed frame's axis: the two lanes
-/// never contradict.** The frame is the fourteenth farthest from its
-/// rotation of 6,000 composed or carried (the reviewer's probe, PR 9031,
-/// case 100158), stored on the cylinder and, moved 900 m up its axis, on
-/// the rim circle. At `f64` the lemma reads the stored axes as the
-/// rotation they hold, so its envelope does not carry the axis's
-/// distance from that rotation times the 900 m it acts over: the probe's
-/// 50-digit oracle puts the truth at `1.9e-13` m against an envelope of
-/// `1.5e-15`. At `Interval` the chart and the carrier are lifted through
-/// `map_scalar`, each the enclosure of its rotation, so that distance is
-/// inside its incidence read. The row pins:
+/// **A cylinder rim 1.2 km up a composed frame's axis: the two lanes
+/// never contradict, and the `f64` lane does not charge the frame.** The
+/// frame is stated by its stored numbers: one of 6,000 composed or
+/// carried in the review's probe (PR 9031), 10.1 u from its rotation
+/// (axis 5.3 u, seam 10.1 u, `polar_distance`). The chart is a unit
+/// cylinder on it at `(3, −2, 1)`, and the rim circle carries the same
+/// axes 1,200 m up its axis, its farthest coordinate `794` m, in the
+/// session box. At
+/// `f64` the lemma reads the stored axes as
+/// the rotation they hold; at `Interval` each frame is the enclosure of
+/// its rotation (`map_scalar`). The row pins:
 ///
-/// - each frame stands within the mint invariant's 32 u of its rotation;
-/// - the `f64` lane certifies;
-/// - the `Interval` lane certifies, or refuses only in band (its
-///   incidence read undecided, or an escalation), never as a definite
-///   miss: at ε 1e-12 and below the enclosure, `[0, 3.2e-12]` m, is in
-///   band.
+/// - the rim on the chart: the `f64` lane certifies at every ε row, at ε
+///   1e-12 with an envelope of `7.1e-13`. An envelope that also charges the
+///   frame's distance from its rotation at the lever passes ε there and
+///   escalates (`Envelope`, measured on the tree that charged it), so the
+///   row goes red at ε 1e-12 on such a tree;
+/// - the same rim, then: the `Interval` lane certifies, or refuses only
+///   in band, never a definite miss;
+/// - the rim off the chart by ten times the escalation band: the
+///   `Interval` lane reads a definite miss (its enclosure clear of 0) and
+///   the `f64` lane does not certify. Where `Interval` is definite, `f64`
+///   agrees.
 #[test]
 fn a_rim_far_up_a_composed_frames_axis_is_never_contradicted_between_lanes() {
-    use geom_core::test_support::polar_distance;
     let tol = geom_core::Tol::witness();
-    let mut draw = Draw(0x9031_c0de_5eed_0002);
-    let mut pool: Vec<(f64, geom_core::RigidMotion<f64>)> = (0..6000)
-        .map(|i| {
-            let m = if i % 2 == 0 {
-                (0..8).fold(geom_core::RigidMotion::<f64>::world(), |m, _| {
-                    draw.turn().compose(m).unwrap()
-                })
-            } else {
-                geom::Frame::new(Point3::origin(), draw.unit().get(), draw.unit().get())
-                    .motion()
-                    .carried_by(draw.turn())
-            };
-            let (d_axis, d_seam) = polar_distance(&m);
-            (d_axis.max(d_seam), m)
-        })
-        .collect();
-    pool.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let motion = pool[13].1;
-    let (lever, radius) = (900.0_f64, 1.0_f64);
-    let origin = Point3::new(3.0, -2.0, 1.0);
-    let chart_motion = motion.with_origin(origin);
-    let rim_motion =
-        chart_motion.with_origin(origin + geom::Frame::of_motion(&chart_motion).axis() * lever);
+    let col = |x: f64, y: f64, z: f64| Vec3::new(x, y, z);
+    let linear = geom_core::Mat3::from_cols(
+        col(
+            -0.873_211_056_587_237_3,
+            -0.038_233_867_939_806_99,
+            -0.485_840_119_788_561_8,
+        ),
+        col(
+            -0.297_567_152_057_344_46,
+            -0.747_674_877_656_442_1,
+            0.593_663_260_896_197_6,
+        ),
+        col(
+            -0.385_948_494_841_324_93,
+            0.662_963_384_104_873_8,
+            0.641_500_826_707_129,
+        ),
+    );
+    let axis = linear.c2;
+    let at = |h: f64| {
+        let m = geom_core::RigidMotion::check_rigid(&geom_core::Affine3::from_parts(
+            linear,
+            Vec3::new(3.0, -2.0, 1.0) + axis * h,
+        ))
+        .expect("the stored numbers are a rigid motion within rounding");
+        geom::Frame::of_motion(&m)
+    };
+    let (lever, radius) = (1200.0_f64, 1.0_f64);
     let mint = 32.0 * geom_core::UNIT_ROUNDOFF;
-    for m in [&chart_motion, &rim_motion] {
-        let (d_axis, d_seam) = polar_distance(m);
-        assert!(
-            d_axis.max(d_seam) <= mint,
-            "a frame within the mint invariant of its rotation: ({d_axis:e}, {d_seam:e})"
-        );
-    }
+    let (d_axis, d_seam) = geom_core::test_support::polar_distance(&at(0.0).motion());
+    assert!(
+        d_axis.max(d_seam) <= mint,
+        "the frame within the mint invariant of its rotation: ({d_axis:e}, {d_seam:e})"
+    );
     let cyl = Surface::Cylinder {
-        frame: geom::Frame::of_motion(&chart_motion),
+        frame: at(0.0),
         radius: geom::Radius::fixture(radius, tol),
     };
-    let rim = Curve3::Circle(geom::Circle::new(
-        geom::Frame::of_motion(&rim_motion),
-        geom_core::Size::fixture(radius),
-    ));
+    let rim = |r: f64| Curve3::Circle(geom::Circle::new(at(lever), geom_core::Size::fixture(r)));
     let embed = geom_core::lift::Embed;
     let iv = <Interval as Real>::from_f64;
-    let (si, ci) = (cyl.map_scalar(embed), rim.map_scalar(embed));
+    let si = cyl.map_scalar(embed);
     let tau = core::f64::consts::TAU;
-    let envelope = chart_pcurve(&rim, &cyl, band())
-        .and_then(|p| PcurveCache::certify(p, 0.0, tau, &rim, &cyl, band()))
-        .map(|c| c.certificate().envelope)
-        .unwrap_or_else(|e| panic!("the f64 lane certifies the rim: {e:?}"));
-    let at_interval = chart_pcurve(&ci, &si, band())
-        .and_then(|p| PcurveCache::certify(p, iv(0.0), iv(tau), &ci, &si, band()));
-    println!(
-        "[rim 900 m up] f64 envelope {envelope:e}; Interval {:?}",
-        at_interval.as_ref().map(|c| c.certificate().envelope.hi())
-    );
+    let f64_lane = |c: &Curve3<f64>| {
+        chart_pcurve(c, &cyl, band())
+            .and_then(|p| PcurveCache::certify(p, 0.0, tau, c, &cyl, band()))
+            .map(|cache| cache.certificate().envelope)
+    };
+    let interval_lane = |c: &Curve3<f64>| {
+        let ci = c.map_scalar(embed);
+        chart_pcurve(&ci, &si, band())
+            .and_then(|p| PcurveCache::certify(p, iv(0.0), iv(tau), &ci, &si, band()))
+            .map(|cache| cache.certificate().envelope.hi())
+    };
+    let definite = |e: &PcurveCertifyError| {
+        geom_brep::IncidenceRead::of(e).is_some_and(|read| read.is_definite())
+            || matches!(e, PcurveCertifyError::ResidualExceeded { .. })
+    };
+
+    let on = rim(radius);
+    let envelope = f64_lane(&on)
+        .unwrap_or_else(|e| panic!("the f64 lane certifies the rim on its chart: {e:?}"));
+    let at_interval = interval_lane(&on);
+    println!("[rim 1.2 km up] on: f64 envelope {envelope:e}; Interval {at_interval:?}");
     if let Err(e) = &at_interval {
         assert!(
-            geom_brep::IncidenceRead::of(e).is_some_and(|read| !read.is_definite())
-                || matches!(e, PcurveCertifyError::Escalated { .. }),
+            !definite(e),
             "the Interval lane refuses only in band where f64 certifies: {e:?}"
         );
     }
+
+    let off = rim(radius + 10.0 * band().escalate());
+    let (off_f64, off_interval) = (f64_lane(&off), interval_lane(&off));
+    println!("[rim 1.2 km up] off: f64 {off_f64:?}; Interval {off_interval:?}");
+    assert!(
+        off_interval.as_ref().is_err_and(definite),
+        "the Interval lane reads the rim 10·Kε off its chart as a definite miss: {off_interval:?}"
+    );
+    assert!(
+        off_f64.is_err(),
+        "where Interval is definite, the f64 lane does not certify: {off_f64:?}"
+    );
 }

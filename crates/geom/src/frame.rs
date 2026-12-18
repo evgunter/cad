@@ -443,13 +443,6 @@ mod tests {
         unit && square_pairs
     }
 
-    /// **At an enclosure scalar every mint can hold the rotation it
-    /// stands for**: for each mint path the enclosure passes [`can_hold_a_rotation`],
-    /// read exactly with no pad. The paths: the polar read of an `f64`
-    /// frame (`map_scalar`), a stated frame squared (`Frame::new`), a turn
-    /// by a boxed angle, a composition, an inverse, the turn helpers and a
-    /// reversal. Red where the polar read is replaced by the stated
-    /// entries as points, which a frame rounded at `f64` is not.
     /// **The second axis is `axis × u_ref`, never the stored `v`.** A
     /// composed frame's stored `v` is its own rounded column; the frame
     /// means the rotation, whose second column is the cross of the other
@@ -498,6 +491,13 @@ mod tests {
         );
     }
 
+    /// **At an enclosure scalar every mint can hold the rotation it
+    /// stands for**: for each mint path the enclosure passes [`can_hold_a_rotation`],
+    /// read exactly with no pad. The paths: the polar read of an `f64`
+    /// frame (`map_scalar`), a stated frame squared (`Frame::new`), a turn
+    /// by a boxed angle, a composition, an inverse, the turn helpers and a
+    /// reversal. Red where the polar read is replaced by the stated
+    /// entries as points, which a frame rounded at `f64` is not.
     #[test]
     fn every_enclosure_mint_encloses_the_rotation_it_stands_for() {
         use geom_core::{Interval, Real};
