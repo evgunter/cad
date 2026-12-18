@@ -703,7 +703,15 @@ impl<T: Real> Windows<'_, T> {
     /// face.
     #[doc(hidden)]
     pub fn loops(&self) -> Vec<WindowLoops> {
-        self.of.iter().map(|w| (w.face, w.boundary.loops)).collect()
+        self.of
+            .iter()
+            .map(|w| {
+                (
+                    w.face,
+                    w.boundary.loops.map(|s| s.map(injective::Span::outer)),
+                )
+            })
+            .collect()
     }
 }
 
@@ -5649,7 +5657,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let periodic = [Axis::U, Axis::V].map(|axis| injective::periodic(surface, axis));
             (periodic, meet)
         });
-        let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
+        let mut loops: Option<[Option<injective::Span>; 2]> = chart.map(|_| [None; 2]);
         for (lk, members, role) in f.boundary_by_loop() {
             let mut cycle = false;
             for member in &members {
@@ -5697,7 +5705,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 // and its met hull read.
                 let each = chart.and_then(|(_, meet)| extent_of([false; 2], meet, lifted()));
                 loops = loops.zip(each).map(|(all, h)| {
-                    [0, 1].map(|k| (all[k].0.min(h.met[k].0), all[k].1.max(h.met[k].1)))
+                    [0, 1].map(|k| Some(all[k].map_or(h.met[k], |a| a.hull(h.met[k]))))
                 });
                 let ends = image_ends(&rows, |x| lift.of(x));
                 if role.is_outer() {
@@ -5722,7 +5730,12 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             }
         }
         if let (Some(hull), Some((periodic, _))) = (loops, chart) {
-            out.loops = [0, 1].map(|k| Some(hull[k]).filter(|(lo, hi)| !periodic[k] && lo <= hi));
+            out.loops = [0, 1].map(|k| {
+                hull[k].filter(|s| {
+                    let (lo, hi) = s.outer();
+                    !periodic[k] && lo <= hi
+                })
+            });
         }
         let edge_of: BTreeMap<HalfEdgeKey, EdgeKey> = halves
             .iter()
@@ -5971,10 +5984,10 @@ enum Meet {
 /// [`extent_of`]'s reading of a face's chart extent.
 #[derive(Debug, Clone)]
 struct ChartHull {
-    /// The hull with every corner met.
-    met: [(f64, f64); 2],
+    /// The hull with every corner met, each end enclosed.
+    met: [injective::Span; 2],
     /// The hull of the rows' own ends and boxes, no corner met.
-    unmet: [(f64, f64); 2],
+    unmet: [injective::Span; 2],
     /// The vertex of each corner `met` narrowed on a chart with a
     /// singular set (`None` where the vertex is not known): `met` holds
     /// only where each is off that set ([`Boundary::corners`]).
@@ -6053,35 +6066,45 @@ fn extent_of(
             }
         }
     }
-    let hull = |rows: &[Row]| -> Option<[(f64, f64); 2]> {
-        let mut hull = [(f64::INFINITY, f64::NEG_INFINITY); 2];
+    // Each end of the hull is the enclosure of the least (the greatest)
+    // value read ([`injective::Enclosed::least`]): a row's end is one value,
+    // its box a hull of many.
+    let hull = |rows: &[Row]| -> Option<[injective::Span; 2]> {
+        let mut hull: [Option<injective::Span>; 2] = [None; 2];
         for row in rows {
             for (k, h) in hull.iter_mut().enumerate() {
                 let read = match row.axes[k] {
-                    AxisRead::Ends => [row.ends[0][k], row.ends[1][k]],
-                    AxisRead::Box(b) => [b, b],
+                    AxisRead::Ends => {
+                        [row.ends[0][k], row.ends[1][k]].map(injective::Enclosed::one)
+                    }
+                    AxisRead::Box(b) => [b, b].map(injective::Enclosed::many),
                 };
                 for c in read {
-                    if !c.is_certified() {
+                    if !c.bounds().is_certified() {
                         return None;
                     }
-                    *h = (h.0.min(c.lo()), h.1.max(c.hi()));
+                    let c = injective::Span { lo: c, hi: c };
+                    *h = Some(h.map_or(c, |h| h.hull(c)));
                 }
             }
         }
-        hull.iter().all(|h| h.0 <= h.1).then_some(hull)
+        let hull = [hull[0]?, hull[1]?];
+        hull.iter()
+            .all(|h| h.outer().0 <= h.outer().1)
+            .then_some(hull)
     };
     // Each row is read unmet, as its own reads stand before a corner
     // narrows its end: a meet only shrinks a row, so the unmet read is
     // the wider.
     let may_wind = unmet.iter().any(|r| {
         let wide = r.held.is_none() || r.axes.iter().any(|a| matches!(a, AxisRead::Box(_)));
-        wide && hull(core::slice::from_ref(r)).is_some_and(|h| injective::wraps(periodic, h))
+        wide && hull(core::slice::from_ref(r))
+            .is_some_and(|h| injective::wraps(periodic, injective::Span::outer_pair(h)))
     });
     let (met, unmet) = (hull(&rows)?, hull(&unmet)?);
     // The wrap is read on the unmet hull, which holds the met one, so a
     // loop wraps here wherever its met hull does.
-    if may_wind && injective::wraps(periodic, unmet) {
+    if may_wind && injective::wraps(periodic, injective::Span::outer_pair(unmet)) {
         return None;
     }
     Some(ChartHull {
@@ -9169,7 +9192,8 @@ mod extent_rows {
         periodic: [bool; 2],
         rows: impl Iterator<Item = Option<Row>>,
     ) -> Option<[(f64, f64); 2]> {
-        extent_of(periodic, super::Meet::Enclosed, rows).map(|h| h.met)
+        extent_of(periodic, super::Meet::Enclosed, rows)
+            .map(|h| crate::injective::Span::outer_pair(h.met))
     }
 
     /// A cylinder's chart: its azimuth periodic, its height not.
@@ -9846,7 +9870,7 @@ mod extent_rows {
             corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter(),
         )
         .expect("an extent");
-        assert_eq!(h.met[0].0, -4.3e-14, "the arc's own entry");
+        assert_eq!(h.met[0].outer().0, -4.3e-14, "the arc's own entry");
         assert!(h.corners.is_empty(), "nothing met, nothing recorded");
     }
 
@@ -9862,7 +9886,7 @@ mod extent_rows {
             corner_chain((-TAU - 1e-14, -TAU + 1e-14), (0.0, 0.0)).into_iter(),
         )
         .expect("an extent");
-        assert_eq!(h.met[0].0, -TAU - 1e-14, "the arc's own entry");
+        assert_eq!(h.met[0].outer().0, -TAU - 1e-14, "the arc's own entry");
         assert_eq!(h.met, h.unmet, "nothing met");
         assert!(h.corners.is_empty(), "nothing recorded");
     }
@@ -9888,7 +9912,11 @@ mod extent_rows {
         let h =
             extent_of([true, true], super::Meet::Enclosed, chain.into_iter()).expect("an extent");
         assert_eq!(h.met, h.unmet, "the disjoint joint is not met");
-        assert_eq!(h.met[1], (-PI, held.1), "v from −π to the held line");
+        assert_eq!(
+            h.met[1],
+            crate::injective::Span::exact((-PI, held.1)),
+            "v from −π to the held line"
+        );
     }
 
     /// **On a chart with a singular set a pair that does not overlap is
@@ -9904,8 +9932,8 @@ mod extent_rows {
             corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter(),
         )
         .expect("an extent");
-        assert_eq!(h.met[0].0, 0.0, "met on the line");
-        assert_eq!(h.unmet[0].0, -4.3e-14, "the arc's own entry, unmet");
+        assert_eq!(h.met[0].outer().0, 0.0, "met on the line");
+        assert_eq!(h.unmet[0].outer().0, -4.3e-14, "the arc's own entry, unmet");
         assert_eq!(h.corners.len(), 1, "one corner narrowed: {:?}", h.corners);
         assert!(
             h.corners[0].is_some_and(|q| q.x.lo() == 1.0),
@@ -9917,7 +9945,7 @@ mod extent_rows {
             corner_chain((-TAU - 1e-14, -TAU + 1e-14), (0.0, 0.0)).into_iter(),
         )
         .expect("an extent");
-        assert!(apart.met[0].0 <= -TAU, "a turn away, read as it is");
+        assert!(apart.met[0].outer().0 <= -TAU, "a turn away, read as it is");
         assert!(apart.corners.is_empty(), "nothing narrowed");
     }
 
@@ -9979,6 +10007,7 @@ mod extent_rows {
             extent_of([false, false], super::Meet::Enclosed, rows.into_iter())
                 .expect("an extent")
                 .met[0]
+                .outer()
                 .0
         };
         assert_eq!(
@@ -13716,8 +13745,13 @@ mod loop_hull_rows {
                 )
             })
             .expect("the drum has a wall");
-        let loops =
-            |drum: &crate::Body<Interval>| boundary_of(drum, wall).expect("the wall lifts").1.loops;
+        let loops = |drum: &crate::Body<Interval>| {
+            boundary_of(drum, wall)
+                .expect("the wall lifts")
+                .1
+                .loops
+                .map(|s| s.map(crate::injective::Span::outer))
+        };
         assert_eq!(loops(&drum), [None, Some((0.0, 2.0))], "both rims");
         let ring: Vec<_> = drum
             .face(wall)
@@ -14682,7 +14716,7 @@ mod pole_part_rows {
         let mut wide = x.boundary.clone();
         for e in [&mut wide.extent, &mut wide.unmet] {
             if let Some(extent) = e.as_mut() {
-                extent[0].1 = 3.0;
+                extent[0].hi = crate::injective::Enclosed::one(Interval::from_bounds(3.0, 3.0));
             }
         }
         let widened = slivers(&x, &wide, pole.u, pole.v);

@@ -697,10 +697,10 @@ pub(crate) struct Boundary {
     /// In a pose's lifted boundary this is the posed extent instead, read
     /// off the lift rather than assumed; [`posed_extent`] says what it
     /// rests on.
-    pub(crate) extent: Option<[(f64, f64); 2]>,
+    pub(crate) extent: Option<[Span; 2]>,
     /// The same hull with no corner met: what [`Boundary::chart_extent`]
     /// reads where a met corner is not decided off the singular set.
-    pub(crate) unmet: Option<[(f64, f64); 2]>,
+    pub(crate) unmet: Option<[Span; 2]>,
     /// **The hull of every loop's lifted rows on each axis with no
     /// period**, `[u, v]`: each loop's met hull (`clearance::extent_of`
     /// on that loop alone, read with no axis periodic, so a loop that
@@ -729,7 +729,7 @@ pub(crate) struct Boundary {
     /// wind; on a singular chart a winding loop's face can reach a pole its
     /// loops never touch, and only a loop that closes in the chart, its run
     /// along each singular latitude it reaches included, bounds its face.
-    pub(crate) loops: [Option<(f64, f64)>; 2],
+    pub(crate) loops: [Option<Span>; 2],
     /// **Whether the outer loop's lift closes in the chart**
     /// ([`crate::pcurves::Lift::closes_in_chart`]): it winds no period, so
     /// [`Self::extent`] holds the face on every axis its hull spans less
@@ -916,7 +916,7 @@ impl Boundary {
     /// hull with no corner met ([`Self::unmet`]). On the singular set the
     /// two rows' ends are two chart points of one vertex, and their
     /// overlap may leave out part of a true end.
-    fn chart_extent(&self, surface: &Surface<Interval>, band: Band) -> Option<[(f64, f64); 2]> {
+    fn chart_extent(&self, surface: &Surface<Interval>, band: Band) -> Option<[Span; 2]> {
         use geom_brep::chart_singularity::{singular_points, vertex_at_singular_point};
         let off = |q: &Option<Point3<Interval>>| {
             q.is_some_and(|q| {
@@ -2704,10 +2704,9 @@ pub(crate) fn turn_from(lo: f64) -> (f64, f64) {
     (lo, wrap_by(at(lo), 1.0).hi())
 }
 
-/// The canonical full turn: from an ulp under `0` to a turn's enclosure
-/// ([`turns`]).
+/// The canonical full turn: from `0` to a turn's enclosure ([`turns`]).
 pub(crate) fn full_turn() -> (f64, f64) {
-    (0.0f64.next_down(), turns(1.0).hi())
+    (0.0, turns(1.0).hi())
 }
 
 /// **The range from `lo`'s least to `hi`'s greatest**: a box's two ends,
@@ -2784,6 +2783,291 @@ pub(crate) fn wraps(periodic: [bool; 2], extent: [(f64, f64); 2]) -> bool {
 /// and that end a turn on or back spans one.
 pub(crate) fn whole_turn(lo: f64, hi: f64) -> bool {
     lo + TURN <= hi || lo <= hi - TURN
+}
+
+// ------------------------------------ a chart value against a cell's side
+//
+// ONE comparison of a chart value with a walk cell's side, an exact
+// `f64` (geom-core's "Float rounding", *An enclosure met with an exact
+// value*): the touch, the reach, the cover and the sheet overlap read
+// through it.
+
+/// **Where a chart value lies against an exact value**: certainly
+/// before it, certainly past it, or at it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Against {
+    Before,
+    At,
+    Past,
+}
+
+/// **An enclosure of one value**: a stored line's value, an edge's end
+/// at its joint (`clearance::image_ends`) off the chart's singular set,
+/// an end of a face's extent read off such values, or one of these moved
+/// by whole turns. Where it holds an exact value the two are read as
+/// the same ([`Against::At`]), which concedes the enclosure's own width:
+/// a rounding for a stored line, the joint concession's bound at a joint
+/// (the module docs).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct One(Interval);
+
+impl One {
+    pub(crate) fn of(x: Interval) -> Self {
+        Self(x)
+    }
+
+    /// Three ways, holding read as at.
+    pub(crate) fn against(self, x: f64) -> Against {
+        if self.0.hi() < x {
+            Against::Before
+        } else if x < self.0.lo() {
+            Against::Past
+        } else {
+            Against::At
+        }
+    }
+}
+
+/// **A hull of many values**: a posed line, which encloses its edge's
+/// lift over a whole span; an edge's end at a pole or an apex, where
+/// every azimuth is the vertex's; an extent's end a row's box decides.
+/// It is never read as the same as a value it holds: only where all of
+/// it lies on one side, or it is that value alone.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Many(Interval);
+
+impl Many {
+    /// Where every value lies against `x`; `None` where it holds `x`
+    /// with any width, undecided.
+    pub(crate) fn against(self, x: f64) -> Option<Against> {
+        if self.0.hi() < x {
+            Some(Against::Before)
+        } else if x < self.0.lo() {
+            Some(Against::Past)
+        } else if self.0.lo() == x && self.0.hi() == x {
+            Some(Against::At)
+        } else {
+            None
+        }
+    }
+}
+
+/// A chart value, as one of the two enclosures.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Enclosed {
+    One(One),
+    Many(Many),
+}
+
+impl Enclosed {
+    pub(crate) fn one(x: Interval) -> Self {
+        Self::One(One(x))
+    }
+
+    pub(crate) fn many(x: Interval) -> Self {
+        Self::Many(Many(x))
+    }
+
+    /// A stored line, or a posed one.
+    fn line(x: Interval, posed: bool) -> Self {
+        if posed { Self::many(x) } else { Self::one(x) }
+    }
+
+    pub(crate) fn bounds(self) -> Interval {
+        match self {
+            Self::One(x) => x.0,
+            Self::Many(x) => x.0,
+        }
+    }
+
+    /// [`One::against`] or [`Many::against`]; `None` undecided.
+    pub(crate) fn against(self, x: f64) -> Option<Against> {
+        match self {
+            Self::One(v) => Some(v.against(x)),
+            Self::Many(v) => v.against(x),
+        }
+    }
+
+    /// Whether it lies at `x` or past it, reading `out` (`±1`) as the
+    /// direction past: one value where it is not certainly before `x`,
+    /// a hull where every value it holds is at `x` or past it.
+    fn at_or_past(self, x: f64, out: f64) -> bool {
+        let b = self.bounds();
+        let (p, q) = ((b.lo() - x) * out, (b.hi() - x) * out);
+        match self {
+            Self::One(_) => p.max(q) >= 0.0,
+            Self::Many(_) => p.min(q) >= 0.0,
+        }
+    }
+
+    /// Whether it lies at `x` or before it, toward `-out`.
+    fn at_or_before(self, x: f64, out: f64) -> bool {
+        self.at_or_past(x, -out)
+    }
+
+    /// Whether it is at `x`.
+    fn at(self, x: f64) -> bool {
+        self.against(x) == Some(Against::At)
+    }
+
+    fn flip(self) -> Self {
+        let neg = |x: Interval| Interval::from_bounds(-x.hi(), -x.lo());
+        match self {
+            Self::One(v) => Self::one(neg(v.0)),
+            Self::Many(v) => Self::many(neg(v.0)),
+        }
+    }
+
+    /// Moved by `k` whole turns, enclosed ([`wrap_by`]): an enclosure of
+    /// one value stays one.
+    fn turned(self, k: f64) -> Self {
+        match self {
+            Self::One(v) => Self::one(wrap_by(v.0, k)),
+            Self::Many(v) => Self::many(wrap_by(v.0, k)),
+        }
+    }
+
+    /// **The lesser of two values**, enclosed: from the lesser low bound
+    /// to the lesser high one. One value where the lesser is decided and
+    /// one, or where both are; a hull of many otherwise.
+    pub(crate) fn least(a: Self, b: Self) -> Self {
+        let (x, y) = (a.bounds(), b.bounds());
+        let m = Interval::from_bounds(x.lo().min(y.lo()), x.hi().min(y.hi()));
+        let one = |h: Self| matches!(h, Self::One(_));
+        let kind = if x.hi() < y.lo() {
+            one(a)
+        } else if y.hi() < x.lo() {
+            one(b)
+        } else {
+            one(a) && one(b)
+        };
+        if kind { Self::one(m) } else { Self::many(m) }
+    }
+
+    /// The greater of two values, as [`Self::least`].
+    pub(crate) fn greatest(a: Self, b: Self) -> Self {
+        Self::least(a.flip(), b.flip()).flip()
+    }
+}
+
+/// Exact spans `[u, v]` ([`Span::exact`]): a fixture's extent.
+#[cfg(test)]
+pub(crate) fn spans(e: [(f64, f64); 2]) -> [Span; 2] {
+    e.map(Span::exact)
+}
+
+/// Two readings are equal where they are of one kind and their bounds
+/// are the same numbers.
+impl PartialEq for Enclosed {
+    fn eq(&self, other: &Self) -> bool {
+        let same = |a: Interval, b: Interval| (a.lo(), a.hi()) == (b.lo(), b.hi());
+        match (self, other) {
+            (Self::One(a), Self::One(b)) => same(a.0, b.0),
+            (Self::Many(a), Self::Many(b)) => same(a.0, b.0),
+            _ => false,
+        }
+    }
+}
+
+/// **A span along a chart axis between two enclosed ends**, `lo` before
+/// `hi`: an edge's run along its line, a joint's bridge between two
+/// readings of its vertex, an end of a face's extent. It has two
+/// readings, each the three-way one at both ends: where it certainly
+/// runs ([`Self::reach`]), an end at a value read as stopping there; and
+/// where it may run ([`Self::cover`]), an end at a value read as
+/// reaching it. A hull of many values at an end is read the other way
+/// in each, the sound side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Span {
+    pub(crate) lo: Enclosed,
+    pub(crate) hi: Enclosed,
+}
+
+impl Span {
+    /// The exact span `[lo, hi]`.
+    #[cfg(test)]
+    pub(crate) fn exact((lo, hi): (f64, f64)) -> Self {
+        Self {
+            lo: Enclosed::one(at(lo)),
+            hi: Enclosed::one(at(hi)),
+        }
+    }
+
+    /// The span between two ends, in either order: the one whose middle
+    /// is the lesser first.
+    fn between(a: Enclosed, b: Enclosed) -> Self {
+        if mid(a.bounds()) <= mid(b.bounds()) {
+            Self { lo: a, hi: b }
+        } else {
+            Self { lo: b, hi: a }
+        }
+    }
+
+    /// The whole line.
+    pub(crate) fn whole() -> Self {
+        Self {
+            lo: Enclosed::one(at(f64::NEG_INFINITY)),
+            hi: Enclosed::one(at(f64::INFINITY)),
+        }
+    }
+
+    /// Its outward hull: from `lo`'s least to `hi`'s greatest.
+    pub(crate) fn outer(self) -> (f64, f64) {
+        (self.lo.bounds().lo(), self.hi.bounds().hi())
+    }
+
+    /// **Where it certainly runs**: past `lo` and short of `hi`, an end
+    /// of one value read by its far bound, so a value it holds is a value
+    /// it stops at; a hull's end by its near bound. A cell's span it
+    /// meets here with width, it runs into.
+    fn reach(self) -> (f64, f64) {
+        let lo = match self.lo {
+            Enclosed::One(v) => v.0.hi(),
+            Enclosed::Many(v) => v.0.lo(),
+        };
+        let hi = match self.hi {
+            Enclosed::One(v) => v.0.lo(),
+            Enclosed::Many(v) => v.0.hi(),
+        };
+        (lo, hi)
+    }
+
+    /// **Where it may run**: an end of one value read by its near bound,
+    /// so a value it holds is a value it reaches; a hull's end by its far
+    /// bound. A cell's side it holds here, it covers.
+    fn cover(self) -> (f64, f64) {
+        let lo = match self.lo {
+            Enclosed::One(v) => v.0.lo(),
+            Enclosed::Many(v) => v.0.hi(),
+        };
+        let hi = match self.hi {
+            Enclosed::One(v) => v.0.hi(),
+            Enclosed::Many(v) => v.0.lo(),
+        };
+        (lo, hi)
+    }
+
+    /// Moved by `k` whole turns, each end enclosed ([`Enclosed::turned`]).
+    fn turned(self, k: f64) -> Self {
+        Self {
+            lo: self.lo.turned(k),
+            hi: self.hi.turned(k),
+        }
+    }
+
+    /// **The hull of two spans**: the lesser low end and the greater
+    /// high one ([`Enclosed::least`]).
+    pub(crate) fn hull(self, other: Self) -> Self {
+        Self {
+            lo: Enclosed::least(self.lo, other.lo),
+            hi: Enclosed::greatest(self.hi, other.hi),
+        }
+    }
+
+    /// The outward hulls of a pair of spans, `[u, v]`.
+    pub(crate) fn outer_pair(spans: [Self; 2]) -> [(f64, f64); 2] {
+        spans.map(Self::outer)
+    }
 }
 
 /// **How many pieces a curve's span is first cut into**, to find the
@@ -3825,9 +4109,10 @@ pub(crate) fn corner_cut(
         } else {
             at
         };
-        (lo + few_ulps(lo) < at.lo() && at.hi() < hi - few_ulps(hi)).then_some(at)
+        let line = One::of(at);
+        (line.against(lo) == Against::Past && line.against(hi) == Against::Before).then_some(at)
     };
-    // In the closed cell: inside, or on its side up to the touch.
+    // In the closed cell: inside, or at its side.
     let within = |held: Axis, at: Interval| {
         let (lo, hi) = held.of(cell);
         let at = if periodic(surface, held) {
@@ -3835,7 +4120,8 @@ pub(crate) fn corner_cut(
         } else {
             at
         };
-        lo - few_ulps(lo) <= at.lo() && at.hi() <= hi + few_ulps(hi)
+        let line = One::of(at);
+        line.against(lo) != Against::Before && line.against(hi) != Against::Past
     };
     let (lo, hi) = axis.of(cell);
     let middle = geom::mid_param(lo, hi);
@@ -3865,7 +4151,7 @@ pub(crate) fn corner_cut(
                 Axis::U => (half, cell.1),
                 Axis::V => (cell.0, half),
             };
-            line_on_side(at, Side::of(held, above), half).then_some(cut)
+            line_on_side(Enclosed::one(at), Side::of(held, above), half).then_some(cut)
         })
         .min_by(|x, y| (x - middle).abs().total_cmp(&(y - middle).abs()))
 }
@@ -3909,45 +4195,51 @@ pub(crate) fn shared_line(
         .then(|| mid(first))
 }
 
-/// The moving coordinate's range along a use, outer hull of its ends;
-/// `None` where an end does not certify.
-fn along(u: &Use, iso: Iso) -> Option<Interval> {
+/// **The moving coordinate's span along a use**, between its two ends
+/// ([`end_along`]); `None` where an end does not certify.
+fn along(b: &Boundary, ends: [VertexKey; 2], u: &Use, iso: Iso) -> Option<Span> {
     let [p, q] = u.image?;
-    let (a, b) = (iso.moving(p), iso.moving(q));
-    if !(a.is_certified() && b.is_certified()) {
+    let (a, c) = (iso.moving(p), iso.moving(q));
+    if !(a.is_certified() && c.is_certified()) {
         return None;
     }
-    Some(Interval::from_bounds(
-        a.lo().min(b.lo()),
-        a.hi().max(b.hi()),
+    Some(Span::between(
+        end_along(b, ends[0], a, iso.held),
+        end_along(b, ends[1], c, iso.held),
     ))
 }
 
-/// `want` with its ends taken [`few_ulps`] in, as a range placed by whole
-/// turns ([`wrap`]) is rounded outward: what [`covered`] and [`meets`]
-/// read a range against.
-fn inward(want: (f64, f64)) -> (f64, f64) {
-    (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1))
+/// **An edge's end along its line, the line holding `held`**: its
+/// joint's one enclosure, read as one value; where the line moves along
+/// a periodic azimuth and the end's vertex is a pole or an apex (tier
+/// 3's fact, by key), a hull of many, every azimuth being the vertex's.
+fn end_along(b: &Boundary, v: VertexKey, x: Interval, held: Axis) -> Enclosed {
+    let singular = b.facts.as_ref().is_some_and(|f| f.singular.contains(&v));
+    if singular && held == Axis::V {
+        Enclosed::many(x)
+    } else {
+        Enclosed::one(x)
+    }
 }
 
-/// **The copies of a range along its line that a span about `near` is
-/// read against**: the range as stored and, where the axis is periodic,
-/// moved by whole turns ([`turns`]) to sit nearest `near`, and a turn
-/// either side of that.
-fn turned_copies(r: Interval, near: f64, periodic: bool) -> impl Iterator<Item = Interval> {
-    let wrapped = periodic.then(|| wrap(r, near));
+/// **The copies of a span along its line that a cell's span about
+/// `near` is read against**: the span as stored and, where the axis is
+/// periodic, moved by whole turns ([`Span::turned`]) to sit nearest
+/// `near`, and a turn either side of that. The whole line is itself.
+fn turned_copies(r: Span, near: f64, periodic: bool) -> impl Iterator<Item = Span> {
+    let (lo, hi) = r.outer();
+    let k =
+        (periodic && lo.is_finite() && hi.is_finite()).then(|| turns_toward(iv((lo, hi)), near));
     core::iter::once(r).chain(
-        wrapped
-            .into_iter()
-            .flat_map(|w| [w + turns(-1.0), w, w + turns(1.0)]),
+        k.into_iter()
+            .flat_map(move |k| [r.turned(k - 1.0), r.turned(k), r.turned(k + 1.0)]),
     )
 }
 
-/// Whether `want` lies in the union of `ranges`' [`turned_copies`]. Its ends
-/// are taken [`inward`]: an ε concession, since an edge that truly stops
-/// that short of the side reads as covering it.
-fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
-    let want = inward(want);
+/// **Whether `want` lies in the union of `ranges`' [`turned_copies`]**,
+/// each read where it may run ([`Span::cover`]): an edge whose end holds
+/// the cell's side reaches it.
+fn covered(want: (f64, f64), ranges: &[Span], periodic: bool) -> bool {
     if want.0 >= want.1 {
         return true;
     }
@@ -3955,7 +4247,7 @@ fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
     let mut rs: Vec<(f64, f64)> = ranges
         .iter()
         .flat_map(|&r| turned_copies(r, near, periodic))
-        .map(|r| (r.lo(), r.hi()))
+        .map(Span::cover)
         .collect();
     rs.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut reach = want.0;
@@ -3972,14 +4264,11 @@ fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
 }
 
 /// **Whether some of `ranges` reaches into the span `want`**: some copy
-/// of one ([`turned_copies`]) overlaps it with width. An edge that meets the
-/// span only at its end, or not at all, reaches none of it. The span's
-/// ends are taken [`inward`], and **that is an ε concession** of the
-/// opposite sense to [`covered`]'s: an edge that truly runs that little
-/// into the cell reads as not reaching it. A span no wider than that is
-/// reached by every range.
-fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
-    let want = inward(want);
+/// of one ([`turned_copies`]), read where it certainly runs
+/// ([`Span::reach`]), overlaps it with width. An edge whose end holds
+/// the cell's side stops there, and reaches none of it; nor does one
+/// that meets the span only at its end, or not at all.
+fn meets(want: (f64, f64), ranges: &[Span], periodic: bool) -> bool {
     if want.0 >= want.1 {
         return true;
     }
@@ -3987,7 +4276,8 @@ fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
     ranges
         .iter()
         .flat_map(|&r| turned_copies(r, near, periodic))
-        .any(|r| r.lo() < want.1 && want.0 < r.hi())
+        .map(Span::reach)
+        .any(|r| r.0 < want.1 && want.0 < r.1)
 }
 
 /// One line a presentation clips its rectangle by.
@@ -4008,11 +4298,13 @@ struct Clip {
     /// Set once the clips are merged; such a side carries no zero read
     /// by membership ([`zero_of`]).
     open: bool,
+    /// `at` is a hull of many values, a pose's line ([`Enclosed::line`]).
+    posed: bool,
 }
 
 impl Clip {
-    /// The line `at` on `side`, its edges `edges`: no collapse, and not
-    /// yet read open.
+    /// The line `at` on `side`, its edges `edges`: no collapse, not yet
+    /// read open, and a stored line.
     fn line(side: Side, at: Interval, edges: Vec<usize>) -> Self {
         Self {
             side,
@@ -4021,7 +4313,13 @@ impl Clip {
             collapsed: None,
             ends_here: Vec::new(),
             open: false,
+            posed: false,
         }
+    }
+
+    /// The line `at` read as the enclosure it is.
+    fn held(&self) -> Enclosed {
+        Enclosed::line(self.at, self.posed)
     }
 }
 
@@ -4815,13 +5113,14 @@ enum Sheet {
     /// No sheet to choose: the axis is not periodic, or nothing bounds
     /// the face on it ([`Extent::Known`]'s `None`).
     Free,
-    /// The one copy of the face's extent the cell meets.
-    Copy(f64, f64),
+    /// The one copy of the face's extent the cell meets, its ends
+    /// enclosed.
+    Copy(Span),
     /// The face's extent is unknown: nothing on this axis is placed.
     Unknown,
     /// An axis that is not periodic, where the face's extent is known:
     /// lines are where they are, and the face lies within it.
-    Within(f64, f64),
+    Within(Span),
 }
 
 /// **The slack a chart extent is read with**: [`few_ulps`] of the largest
@@ -4870,7 +5169,7 @@ enum Extent {
     /// chart with a singular set, by the outer loop's hull where that
     /// loop closes, the singular latitudes it holds a vertex at put in,
     /// and by nothing where it winds or the hull is not known.
-    Known([Option<(f64, f64)>; 2]),
+    Known([Option<Span>; 2]),
 }
 
 /// **The face's extent, read against the face's own lines, nappe and
@@ -4922,17 +5221,18 @@ fn face_extent(
         return Ok(Extent::Unknown);
     };
     let periodic = periodic_axes(surface);
-    if wraps(periodic, extent) {
+    let outer = Span::outer_pair(extent);
+    if wraps(periodic, outer) {
         let regular = chart_has_no_singular_set(surface);
-        let closed = if b.closes && on_nappe(surface, b, band, extent) {
+        let closed = if b.closes && on_nappe(surface, b, band, outer) {
             reaching_its_singular_points(surface, b, band, extent)
-                .filter(|e| on_canonical_sheet(surface, e[Axis::V.index()]))
+                .filter(|e| on_canonical_sheet(surface, e[Axis::V.index()].outer()))
         } else {
             None
         };
         let within = [0, 1].map(|k| {
             if periodic[k] {
-                (b.closes && !whole_turn(extent[k].0, extent[k].1)).then_some(extent[k])
+                (b.closes && !whole_turn(outer[k].0, outer[k].1)).then_some(extent[k])
             } else if regular {
                 b.loops[k]
             } else {
@@ -4946,7 +5246,7 @@ fn face_extent(
         };
     }
     let lines = lines_within(surface, b, extent.map(Some));
-    let on_nappe = on_nappe(surface, b, band, extent);
+    let on_nappe = on_nappe(surface, b, band, outer);
     if !(lines && on_nappe) {
         return Err(Unpresented::Structural(Stuck::Face));
     }
@@ -5011,12 +5311,9 @@ fn on_sheet((low, high): (Interval, Interval), (lo, hi): (f64, f64)) -> bool {
 /// **Whether every line of the face's boundary meets `extent` and has
 /// room in it on its face side** ([`face_extent`]'s reading), `[u, v]`.
 /// A line held on an axis where `extent` is `None` is not read.
-fn lines_within(
-    surface: &Surface<Interval>,
-    b: &Boundary,
-    extent: [Option<(f64, f64)>; 2],
-) -> bool {
-    let sheet = extent.map(|e| e.map_or(Sheet::Free, |(lo, hi)| Sheet::Copy(lo, hi)));
+fn lines_within(surface: &Surface<Interval>, b: &Boundary, extent: [Option<Span>; 2]) -> bool {
+    let sheet = extent.map(|e| e.map_or(Sheet::Free, Sheet::Copy));
+    let extent = extent.map(|e| e.map(Span::outer));
     b.edges
         .iter()
         .filter(|e| e.arc.is_some())
@@ -5314,8 +5611,8 @@ fn reaching_its_singular_points(
     surface: &Surface<Interval>,
     b: &Boundary,
     band: Band,
-    mut extent: [(f64, f64); 2],
-) -> Option<[(f64, f64); 2]> {
+    mut extent: [Span; 2],
+) -> Option<[Span; 2]> {
     let spline = surface.spline_chart().is_some();
     for &p in b.vertices.values() {
         let Some(ends) = singular_ends(surface, b, p, band) else {
@@ -5323,8 +5620,8 @@ fn reaching_its_singular_points(
         };
         for (side, line, point) in ends {
             let held = side.axis();
-            let other = extent[held.other().index()].0;
-            let stored = held.of((extent[0], extent[1]));
+            let other = extent[held.other().index()].outer().0;
+            let stored = extent[held.index()].outer();
             let probe = |h: f64| match held {
                 Axis::U => (h, other),
                 Axis::V => (other, h),
@@ -5340,9 +5637,9 @@ fn reaching_its_singular_points(
             }
             let e = &mut extent[held.index()];
             if low {
-                e.0 = e.0.min(line.lo());
+                e.lo = Enclosed::least(e.lo, Enclosed::one(line));
             } else {
-                e.1 = e.1.max(line.hi());
+                e.hi = Enclosed::greatest(e.hi, Enclosed::one(line));
             }
         }
     }
@@ -5373,15 +5670,16 @@ enum Sheets {
 /// are not finite (no turn count places it, nor any of its children) or
 /// [`face_extent`] refuses.
 ///
-/// A copy is the extent moved by the enclosure of its whole turns
-/// ([`wrap_by`]), its ends outward, as [`placed`] moves a line, so a
-/// copy's end and the line it ends on are one value. A cell MEETS a copy
-/// on a periodic axis where their overlap is wider than [`chart_slack`],
-/// and meets the extent on an axis with no period where they overlap with
-/// any width. **That is an ε concession**: a cell overlapping a copy by
-/// less is [`Sheets::Missed`],
-/// and the face's points in the overlap, within a few ulps, in the chart,
-/// of the copy's end line, go unread by this pair.
+/// A copy is the extent moved by whole turns, each end by their
+/// enclosure ([`Span::turned`]), as [`placed`] moves a line, so a copy's
+/// end and the line it ends on are one value. A cell MEETS a copy, or
+/// the extent on an axis with no period, where it certainly runs into
+/// the cell ([`overlaps`]): an end of one value that holds the cell's
+/// side is read at it, so a cell up to a copy's end misses that copy.
+/// **That is an ε concession**: the face's points between a copy's true
+/// end and the cell's side, within that end's enclosure, go unread by
+/// this pair ([`Sheets::Missed`]). An end a row's box decides is a hull
+/// of many values, and a cell inside it meets the copy.
 ///
 /// Every copy the cell can meet is tried: the turn counts from the
 /// cell's low end against the extent's high one to its high end against
@@ -5405,32 +5703,31 @@ fn sheets(
         }
     };
     for axis in [Axis::U, Axis::V] {
-        let Some((lo, hi)) = extent[axis.index()] else {
+        let Some(span) = extent[axis.index()] else {
             continue;
         };
-        let (clo, chi) = axis.of(cell);
-        let slack = chart_slack(&[lo, hi, clo, chi]);
-        let meets = |copy: (f64, f64)| overlaps(copy, (clo, chi), slack);
+        let cell = axis.of(cell);
         if !periodic(surface, axis) {
-            if !overlaps((lo, hi), (clo, chi), 0.0) {
+            if !overlaps(span, cell) {
                 return Ok(Sheets::Missed);
             }
-            on[axis.index()] = Sheet::Within(lo, hi);
+            on[axis.index()] = Sheet::Within(span);
             continue;
         }
+        let ((lo, hi), (clo, chi)) = (span.outer(), cell);
         let (k0, k1) = (((clo - hi) / TURN).floor(), ((chi - lo) / TURN).ceil());
         if !(k0.is_finite() && k1.is_finite()) {
             return Err(Unpresented::Structural(Stuck::Face));
         }
-        let copies: Vec<(f64, f64)> = core::iter::successors(Some(k0), |k| Some(k + 1.0))
+        let copies: Vec<Span> = core::iter::successors(Some(k0), |k| Some(k + 1.0))
             .take_while(|&k| k <= k1)
-            .map(|k| (wrap_by(at(lo), k).lo(), wrap_by(at(hi), k).hi()))
-            .filter(|&c| meets(c))
+            .map(|k| span.turned(k))
+            .filter(|&c| overlaps(c, cell))
             .take(2)
             .collect();
         match copies.as_slice() {
             [] => return Ok(Sheets::Missed),
-            [one] => on[axis.index()] = Sheet::Copy(one.0, one.1),
+            [one] => on[axis.index()] = Sheet::Copy(*one),
             _ => return Err(Unpresented::Local(None)),
         }
     }
@@ -5438,9 +5735,12 @@ fn sheets(
 }
 
 /// **Whether a span of the face's sheet meets a cell's span on one
-/// axis**: their overlap is wider than `slack` ([`sheets`]' concession).
-fn overlaps((a, b): (f64, f64), (clo, chi): (f64, f64), slack: f64) -> bool {
-    b.min(chi) - a.max(clo) > slack
+/// axis**: the span certainly runs into it ([`Span::reach`]), each end
+/// read three ways against the cell's sides, so a copy that ends at the
+/// cell's side misses it.
+fn overlaps(span: Span, (clo, chi): (f64, f64)) -> bool {
+    let (a, b) = span.reach();
+    a < chi && clo < b
 }
 
 /// Why an edge use's line has no place in a chart span ([`placed_line`]).
@@ -5495,7 +5795,10 @@ fn placed(
         return Some(iso.at);
     }
     match sheet[iso.held.index()] {
-        Sheet::Copy(a, b) => Some(wrap(iso.at, geom::mid_param(a, b))),
+        Sheet::Copy(c) => {
+            let (a, b) = c.outer();
+            Some(wrap(iso.at, geom::mid_param(a, b)))
+        }
         Sheet::Free | Sheet::Within(..) => Some(wrap(iso.at, geom::mid_param(lo, hi))),
         Sheet::Unknown => None,
     }
@@ -5548,33 +5851,28 @@ fn vacuous(
     let lines = Lines::of(surface);
     outside.iter().any(|&(side, line, ei)| {
         let (lo, hi) = side.axis().of(rect);
-        // Which end of the line is read. The stored branch reads its near
-        // end: at `f64` a stored line is a point, its ends one; at
-        // `Interval` it is the bracket the lift rounds it to, and the touch
-        // holds where any point of the bracket touches, `few_ulps` and
-        // the bracket's width, the stored concession as the stored chart
-        // has always read it. A pose reads its far end: its line is an
-        // enclosure of its edge's lift, and it touches only where every
-        // point of the enclosure does (the end the comparison below
-        // binds), so a pose's touch is never wider than the stored reading
-        // of a line of that width.
-        let (near, far) = (line.lo(), line.hi());
-        let (near, far) = if side.low() { (near, far) } else { (far, near) };
-        let x = if posed { far } else { near };
+        // The cell lies outside the line; it touches where the line is at
+        // the cell's side rather than certainly past it: a stored line, an
+        // enclosure of one value, where it holds the side; a pose's line,
+        // a hull of its edge's lift, only where every value of it does.
         let touches = if side.low() {
-            x <= hi + few_ulps(hi)
+            Enclosed::line(line, posed).at_or_before(hi, 1.0)
         } else {
-            x >= lo - few_ulps(lo)
+            Enclosed::line(line, posed).at_or_past(lo, 1.0)
         };
         let (held, axis) = (side.axis(), side.axis().other());
         let same = same_side(side, outside.iter().map(|&(s, _, e)| (s, e)));
-        let c = Clip::line(side, line, run_through(&joints(b, lines, &same, held), ei));
+        let clip = |s: Side, at: Interval, edges: Vec<usize>| Clip {
+            posed,
+            ..Clip::line(s, at, edges)
+        };
+        let c = clip(side, line, run_through(&joints(b, lines, &same, held), ei));
         let partners: Vec<Clip> = outside
             .iter()
             .copied()
             .chain(beside.iter().map(|&(s, at, e, _)| (s, at, e)))
             .filter(|&(s, _, _)| s.axis() != held)
-            .map(|(s, at, e)| Clip::line(s, at, vec![e]))
+            .map(|(s, at, e)| clip(s, at, vec![e]))
             .collect();
         touches
             && run_on(b, lines, &c, &partners)
@@ -5613,13 +5911,14 @@ impl Lines {
 /// coordinate at its low end, then at its high. `None` for an edge the
 /// face uses twice, a whole turn's image, a use holding the other axis,
 /// and one whose direction does not certify.
-fn line_ends(e: &Rim, held: Axis) -> Option<[(VertexKey, Interval); 2]> {
+fn line_ends(b: &Boundary, e: &Rim, held: Axis) -> Option<[(VertexKey, Enclosed); 2]> {
     let [u] = e.uses.as_slice() else {
         return None;
     };
     let iso = u.iso.filter(|iso| iso.held == held && !iso.full)?;
     let [p, q] = u.image?;
-    let ends = [(e.ends[0], iso.moving(p)), (e.ends[1], iso.moving(q))];
+    let end = |v: VertexKey, x: Point2<Interval>| (v, end_along(b, v, iso.moving(x), held));
+    let ends = [end(e.ends[0], p), end(e.ends[1], q)];
     Some(if forward(u, iso)? > 0.0 {
         ends
     } else {
@@ -5631,7 +5930,7 @@ fn line_ends(e: &Rim, held: Axis) -> Option<[(VertexKey, Interval); 2]> {
 /// same side of each (the caller's: one side's clips, or the lines a
 /// cell is outside of on one side): each pair `(i, j)` where the high
 /// end of `i` and the low end of `j` are one vertex by key, with the
-/// range between the two stored readings of that vertex's coordinate
+/// span between the two stored readings of that vertex's coordinate
 /// along the line, `j`'s moved by whole turns to `i`'s on a periodic
 /// axis.
 ///
@@ -5653,19 +5952,14 @@ fn line_ends(e: &Rim, held: Axis) -> Option<[(VertexKey, Interval); 2]> {
 /// end, joins none of them: the line does not run on one way there.
 ///
 /// **On the closed-form charts only** ([`Lines::joined`]).
-fn joints(
-    b: &Boundary,
-    lines: Lines,
-    edges: &[usize],
-    held: Axis,
-) -> Vec<(usize, usize, Interval)> {
+fn joints(b: &Boundary, lines: Lines, edges: &[usize], held: Axis) -> Vec<(usize, usize, Span)> {
     if !lines.joined {
         return Vec::new();
     }
     let periodic = lines.periodic[held.other().index()];
-    let ends: Vec<(usize, [(VertexKey, Interval); 2])> = edges
+    let ends: Vec<(usize, [(VertexKey, Enclosed); 2])> = edges
         .iter()
-        .filter_map(|&i| Some((i, line_ends(b.edges.get(i)?, held)?)))
+        .filter_map(|&i| Some((i, line_ends(b, b.edges.get(i)?, held)?)))
         .collect();
     let mut out = Vec::new();
     for &(i, [_, (v, hi)]) in &ends {
@@ -5673,15 +5967,15 @@ fn joints(
             if i == j || v != w {
                 continue;
             }
-            let lo = if periodic { wrap(lo, mid(hi)) } else { lo };
-            out.push((
-                i,
-                j,
-                Interval::from_bounds(hi.lo().min(lo.lo()), hi.hi().max(lo.hi())),
-            ));
+            let lo = if periodic {
+                lo.turned(turns_toward(lo.bounds(), mid(hi.bounds())))
+            } else {
+                lo
+            };
+            out.push((i, j, Span::between(hi, lo)));
         }
     }
-    let alone = |&(i, j, _): &(usize, usize, Interval)| {
+    let alone = |&(i, j, _): &(usize, usize, Span)| {
         out.iter().filter(|&&(a, _, _)| a == i).count() == 1
             && out.iter().filter(|&&(_, b, _)| b == j).count() == 1
     };
@@ -5689,7 +5983,7 @@ fn joints(
 }
 
 /// The edges joined to `ei`, end to end, by `joints`; `ei` among them.
-fn run_through(joints: &[(usize, usize, Interval)], ei: usize) -> Vec<usize> {
+fn run_through(joints: &[(usize, usize, Span)], ei: usize) -> Vec<usize> {
     let mut run = vec![ei];
     while let Some(next) =
         joints
@@ -5705,8 +5999,8 @@ fn run_through(joints: &[(usize, usize, Interval)], ei: usize) -> Vec<usize> {
     run
 }
 
-/// **The ranges a line's edges cover together**: each edge's
-/// ([`edge_ranges`]) and, across each joint, the range between its two
+/// **The spans a line's edges run over together**: each edge's
+/// ([`edge_ranges`]) and, across each joint, the span between its two
 /// readings ([`joints`]). Of `edges`, the ones joined to `through`
 /// where it is given ([`run_through`]), else all of them.
 fn line_ranges(
@@ -5715,7 +6009,7 @@ fn line_ranges(
     edges: &[usize],
     held: Axis,
     through: Option<usize>,
-) -> Option<Vec<Interval>> {
+) -> Option<Vec<Span>> {
     let joints = joints(b, lines, edges, held);
     let run = through.map(|ei| run_through(&joints, ei));
     let on = |e: &usize| run.as_ref().is_none_or(|run| run.contains(e));
@@ -5729,9 +6023,9 @@ fn line_ranges(
     Some(out)
 }
 
-/// The ranges the uses of `edges` holding `held` run over on the other
-/// axis: a whole turn's image covers everything.
-fn edge_ranges(b: &Boundary, edges: &[usize], held: Axis) -> Option<Vec<Interval>> {
+/// The spans the uses of `edges` holding `held` run over on the other
+/// axis ([`along`]): a whole turn's image covers everything.
+fn edge_ranges(b: &Boundary, edges: &[usize], held: Axis) -> Option<Vec<Span>> {
     let mut out = Vec::new();
     for &ei in edges {
         let e = b.edges.get(ei)?;
@@ -5741,9 +6035,9 @@ fn edge_ranges(b: &Boundary, edges: &[usize], held: Axis) -> Option<Vec<Interval
                 continue;
             }
             if iso.full {
-                out.push(whole_line());
+                out.push(Span::whole());
             } else {
-                out.push(along(u, iso)?);
+                out.push(along(b, e.ends, u, iso)?);
             }
         }
     }
@@ -5841,27 +6135,17 @@ fn sides_are_the_faces(
     convex_corners.then_some(open)
 }
 
-/// **The touch** ([`few_ulps`]), the one reading of it: whether every
-/// point of `line` lies past `at`, a side of the cell, away from the
-/// cell (`out`, `±1`), by no less than `-into` and no more than `beyond`.
-fn within_touch(line: Interval, at: f64, out: f64, (into, beyond): (f64, f64)) -> bool {
-    let (p, q) = ((line.lo() - at) * out, (line.hi() - at) * out);
-    p.min(q) >= -into && p.max(q) <= beyond
-}
-
-/// **Whether a clip's line is the cell's own side**: its enclosure lies
-/// at the cell's side on the clip's side, or outside the cell past it by
-/// no more than [`few_ulps`] ([`within_touch`]). A line inside the cell
-/// by any amount is not: it cuts.
+/// **Whether a clip's line is the cell's own side**: it is at the
+/// cell's side on the clip's side ([`Enclosed::at`]). A line certainly
+/// inside the cell is not: it cuts; nor is one certainly outside it.
 fn on_cell_side(c: &Clip, cell: ChartRect) -> bool {
-    line_on_side(c.at, c.side, cell)
+    line_on_side(c.held(), c.side, cell)
 }
 
 /// [`on_cell_side`] for a line `line` on `side` of `cell`.
-fn line_on_side(line: Interval, side: Side, cell: ChartRect) -> bool {
+fn line_on_side(line: Enclosed, side: Side, cell: ChartRect) -> bool {
     let (lo, hi) = side.axis().of(cell);
-    let at = if side.low() { lo } else { hi };
-    within_touch(line, at, -side.into(), (0.0, few_ulps(at)))
+    line.at(if side.low() { lo } else { hi })
 }
 
 /// **A rectangle's side moved to a line**, its bound outward: where a
@@ -5903,7 +6187,7 @@ fn corners(b: &Boundary, c: &Clip, d: &Clip) -> BTreeSet<VertexKey> {
 /// that way, so it is run over its own span and no further. Read only
 /// by [`sides_are_the_faces`], beside the other line's coverage and
 /// [`convex`], and by [`vacuous`].
-fn run_on(b: &Boundary, lines: Lines, c: &Clip, merged: &[Clip]) -> Option<Vec<Interval>> {
+fn run_on(b: &Boundary, lines: Lines, c: &Clip, merged: &[Clip]) -> Option<Vec<Span>> {
     let held = c.side.axis();
     let periodic = lines.periodic[held.other().index()];
     let mut out = line_ranges(b, lines, &c.edges, held, None)?;
@@ -5915,16 +6199,22 @@ fn run_on(b: &Boundary, lines: Lines, c: &Clip, merged: &[Clip]) -> Option<Vec<I
             if iso.held != held || iso.full {
                 continue;
             }
-            let end = iso.moving(u.image?[k]);
+            let end = end_along(b, e.ends[k], iso.moving(u.image?[k]), held);
             let end = if periodic {
-                wrap(end, geom::mid_param(d.at.lo(), d.at.hi()))
+                end.turned(turns_toward(end.bounds(), mid(d.at)))
             } else {
                 end
             };
             out.push(if d.side.low() {
-                Interval::from_bounds(end.lo().min(d.at.lo()), end.hi())
+                Span {
+                    lo: Enclosed::least(end, d.held()),
+                    hi: end,
+                }
             } else {
-                Interval::from_bounds(end.lo(), end.hi().max(d.at.hi()))
+                Span {
+                    lo: end,
+                    hi: Enclosed::greatest(end, d.held()),
+                }
             });
         }
         Some(())
@@ -6131,7 +6421,10 @@ fn present_chart_in<'a>(
     let within = |axis: Axis| {
         let (lo, hi) = axis.of(cell);
         match sheet[axis.index()] {
-            Sheet::Copy(a, b) | Sheet::Within(a, b) => (lo.max(a), hi.min(b)),
+            Sheet::Copy(c) | Sheet::Within(c) => {
+                let (a, b) = c.outer();
+                (lo.max(a), hi.min(b))
+            }
             Sheet::Free | Sheet::Unknown => (lo, hi),
         }
     };
@@ -6193,10 +6486,10 @@ fn present_chart_in<'a>(
                     Err(Unplaced::Uncertified) => return Err(Unpresented::Local(None)),
                 };
             let side = Side::of(iso.held, sigma > 0.0);
-            // A cell past the line on its face side by no more than
-            // [`few_ulps`] lies outside it: the touch's ε concession.
+            // A cell whose far side the line is at, or before, lies
+            // outside it.
             let (far, out) = if sigma > 0.0 { (hi, 1.0) } else { (lo, -1.0) };
-            if within_touch(line, far, out, (few_ulps(far), f64::INFINITY)) {
+            if Enclosed::line(line, posed).at_or_past(far, out) {
                 outside.push((side, line, ei));
                 continue;
             }
@@ -6225,7 +6518,10 @@ fn present_chart_in<'a>(
         }
         inside = true;
         if clips_it {
-            clips.push(Clip::line(side, line, vec![ei]));
+            clips.push(Clip {
+                posed,
+                ..Clip::line(side, line, vec![ei])
+            });
         }
     }
     if !inside && !outside.is_empty() {
@@ -6262,11 +6558,14 @@ fn present_chart_in<'a>(
             on.iter().map(|c| c.at.lo()).fold(first.at.lo(), f64::min),
             on.iter().map(|c| c.at.hi()).fold(first.at.hi(), f64::max),
         );
-        merged.push(Clip::line(
-            side,
-            hull,
-            on.iter().flat_map(|c| c.edges.iter().copied()).collect(),
-        ));
+        merged.push(Clip {
+            posed: on.iter().any(|c| c.posed),
+            ..Clip::line(
+                side,
+                hull,
+                on.iter().flat_map(|c| c.edges.iter().copied()).collect(),
+            )
+        });
     }
     // The rectangle: the cell, its sides moved to the lines, outward.
     for c in &merged {
@@ -6350,9 +6649,7 @@ fn present_chart_in<'a>(
     // contradicting one another, as it has interior wherever a line has
     // it on the cell's side. A smaller cell holds
     // one of the parts, or neither line. A whole patch keeps its cell.
-    // The width is read at the touch's scale, never wider, as
-    // `a_filleted_drum_certifies_across_its_fillet` pins.
-    let no_width = |(lo, hi): (f64, f64)| hi - lo <= few_ulps(lo).max(few_ulps(hi));
+    let no_width = |(lo, hi): (f64, f64)| hi <= lo;
     if !piece.whole && (no_width(x) || no_width(y)) {
         return Err(Unpresented::Local(None));
     }
@@ -6366,7 +6663,7 @@ fn present_chart_in<'a>(
             c.open = open;
         }
     }
-    let at_corners = rect_corners(piece.surface, b, sheet, near_vertices, (x, y));
+    let at_corners = rect_corners(piece.surface, b, sheet, near_vertices, (x, y), posed);
     // A side lies on its edges only where they cover it without the
     // run-on past a vertex ([`run_on`]), whose far bound is the other
     // line's enclosure, off the edge's span.
@@ -6574,7 +6871,14 @@ fn posed_boundary(
             })
             .collect(),
         vertices: b.vertices.clone(),
-        extent: posed_extent(frame, radius, b),
+        // A pose's extent is the hull of its pieces' rectangles: each end
+        // a hull of many values.
+        extent: posed_extent(frame, radius, b).map(|e| {
+            e.map(|(lo, hi)| Span {
+                lo: Enclosed::many(at(lo)),
+                hi: Enclosed::many(at(hi)),
+            })
+        }),
         unmet: None,
         loops: [None; 2],
         closes: false,
@@ -6761,6 +7065,7 @@ pub(crate) fn posed_extents_holding(
                 return Some(true);
             };
             let meets = |(a0, a1): (f64, f64), (b0, b1): (f64, f64)| a0 <= b1 && b0 <= a1;
+            let (lon, lat) = (lon.outer(), lat.outer());
             Some(
                 meets((tlo, thi), lat)
                     && (-2..=2).any(|k| {
@@ -7456,6 +7761,7 @@ fn rect_corners(
     sheet: [Sheet; 2],
     near_vertices: &[VertexKey],
     rect: ChartRect,
+    posed: bool,
 ) -> Vec<RectCorner> {
     if near_vertices.is_empty() {
         return Vec::new();
@@ -7468,7 +7774,7 @@ fn rect_corners(
         }
         [Side::of(iso.held, false), Side::of(iso.held, true)]
             .into_iter()
-            .find(|&side| line_on_side(line, side, rect))
+            .find(|&side| line_on_side(Enclosed::line(line, posed), side, rect))
             .map(|side| (side, line))
     };
     near_vertices
@@ -22584,14 +22890,13 @@ fn signed(
 
 #[cfg(test)]
 mod rows {
-    use super::covered;
+    use super::{Span, covered};
 
     /// Coverage reads a union of ranges, and a periodic range a turn
     /// away.
     #[test]
     fn coverage_reads_unions_and_turns() {
-        use geom_core::interval::Interval;
-        let r = |a: f64, b: f64| Interval::from_bounds(a, b);
+        let r = |a: f64, b: f64| Span::exact((a, b));
         assert!(
             covered((0.2, 0.8), &[r(0.0, 0.5), r(0.5, 1.0)], false),
             "a joined union"
@@ -22616,65 +22921,56 @@ mod rows {
     }
 }
 
-/// **The reach and the touch flip together on one value** ([`meets`],
-/// [`within_touch`]), given a range that ends at a line's own value, in
-/// the cell a turned collar's bore wall refused at, `u` from `0` to
-/// `3.07e-3` beside its seam: the seam's line is its pose's enclosure of
-/// `τ` three ulps wide, and a range along `u` ending at that line's own
-/// value. A turn back, the line's far bound is [`few_ulps`] past the
-/// cell's side exactly: the touch reads it outside at that bound and the
-/// reach reads the range's copy, ending there, short of the cell at the
-/// same bound. The two read one value against one bound, so they cannot
-/// disagree; an end one ulp past the line reaches the cell.
-///
-/// This pins the two comparisons and the move a turn back, at the tie.
-/// Red if the reach and the touch drift apart by an ulp, in either's
-/// bound or in where the copy is moved. The range is stated: the reach
-/// reads an edge's end as its joint's enclosure ([`Use::image`]), which
-/// at this cell holds the floor's map past the seam's value, while the
-/// touch reads that value, so there the two can disagree
-/// (`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`).
+/// **The reach and the touch read one value three ways together**
+/// ([`meets`], [`Enclosed::at_or_past`]), in the cell a turned collar's
+/// bore wall refused at, `u` from `0` to `3.07e-3` beside its seam: the
+/// seam's line is its pose's enclosure of `τ` three ulps wide, and a
+/// range along `u` ends at that line's own value. A turn back the line
+/// holds the cell's side `0`: the touch reads it at the side, so the
+/// cell lies outside it, and the reach reads the range's copy, ending
+/// there, as stopping at the side. An end whose enclosure is an ulp past
+/// the side reaches the cell, and a line whose enclosure lies past the
+/// side is no longer outside: the two move together.
 #[cfg(test)]
 mod corner_reach_rows {
-    use super::{few_ulps, meets, within_touch, wrap};
+    use super::{Enclosed, Span, meets, wrap};
     use geom_core::Bounds;
     use geom_core::interval::Interval;
 
     #[test]
-    fn the_reach_and_the_touch_flip_together_on_one_value_at_the_pinned_cell() {
+    fn the_reach_and_the_touch_read_one_value_three_ways_at_the_pinned_cell() {
         let seam = Interval::from_bounds(6.283185307179585, 6.283185307179588);
-        let cell = (-5e-324, 0.0030679615757712828);
+        let cell = (0.0, 0.0030679615757712828);
         let line = wrap(seam, geom::mid_param(cell.0, cell.1));
-        assert_eq!(
-            line.hi(),
-            few_ulps(0.0),
-            "the tie: a turn back, the seam's far bound is the touch's bound"
+        assert!(
+            line.lo() < cell.0 && cell.0 < line.hi(),
+            "the tie: a turn back, the seam holds the cell's side"
         );
         assert!(
-            within_touch(line, cell.0, -1.0, (few_ulps(cell.0), f64::INFINITY)),
-            "the touch reads the seam outside the cell"
+            Enclosed::one(line).at_or_past(cell.0, -1.0),
+            "the touch reads the seam at the cell's side, the cell outside it"
         );
-        let floor = |end: f64| [Interval::from_bounds(1.5707963267948926, end)];
+        let floor = |end: Interval| {
+            [Span {
+                lo: Enclosed::one(Interval::from_bounds(
+                    1.5707963267948926,
+                    1.5707963267948926,
+                )),
+                hi: Enclosed::one(end),
+            }]
+        };
         assert!(
-            !meets(cell, &floor(seam.hi()), true),
-            "the reach reads the floor, ending at the seam, short of the cell"
+            !meets(cell, &floor(seam), true),
+            "the reach reads the floor, ending at the seam, as stopping at the side"
         );
-        let past = seam.hi().next_up();
+        let past = Interval::from_bounds(seam.hi().next_up(), seam.hi().next_up().next_up());
         assert!(
             meets(cell, &floor(past), true),
-            "an end an ulp past the corner reaches the cell"
+            "an end whose enclosure lies past the side reaches the cell"
         );
         assert!(
-            !within_touch(
-                wrap(
-                    Interval::from_bounds(seam.lo(), past),
-                    geom::mid_param(cell.0, cell.1)
-                ),
-                cell.0,
-                -1.0,
-                (few_ulps(cell.0), f64::INFINITY)
-            ),
-            "and a line an ulp past is no longer outside: the two move together"
+            !Enclosed::one(wrap(past, geom::mid_param(cell.0, cell.1))).at_or_past(cell.0, -1.0),
+            "and a line whose enclosure lies past the side is no longer outside"
         );
     }
 }
@@ -23101,7 +23397,7 @@ mod presentation_rows {
                 continue;
             }
             let b = Boundary {
-                extent: Some([(x, hi), (0.0, 1.0)]),
+                extent: Some([Span::exact((x, hi)), Span::exact((0.0, 1.0))]),
                 ..Boundary::default()
             };
             assert!(
@@ -23164,11 +23460,17 @@ mod presentation_rows {
         ] {
             let line = Interval::from_bounds(lo, hi);
             let above = Boundary {
-                extent: Some([(line.lo(), line.lo() + 1.5), (0.0, 1.0)]),
+                extent: Some([
+                    Span::exact((line.lo(), line.lo() + 1.5)),
+                    Span::exact((0.0, 1.0)),
+                ]),
                 ..Boundary::default()
             };
             let below = Boundary {
-                extent: Some([(line.hi() - 1.5, line.hi()), (0.0, 1.0)]),
+                extent: Some([
+                    Span::exact((line.hi() - 1.5, line.hi())),
+                    Span::exact((0.0, 1.0)),
+                ]),
                 ..Boundary::default()
             };
             for k in [-3.0, -2.0, -1.0, 1.0, 2.0, 3.0] {
@@ -23216,18 +23518,22 @@ mod presentation_rows {
         let unmet = [(-1e-14, 1.0), (0.0, 1.0)];
         let read = |corner: Option<Point3<Interval>>| {
             Boundary {
-                extent: Some(met),
-                unmet: Some(unmet),
+                extent: Some(spans(met)),
+                unmet: Some(spans(unmet)),
                 corners: vec![corner],
                 ..Boundary::default()
             }
             .chart_extent(&surface, band())
         };
-        assert_eq!(read(at(1.0, 0.0)), Some(met), "off the poles: met");
-        assert_eq!(read(at(0.0, 1.0)), Some(unmet), "on the north pole: unmet");
+        assert_eq!(read(at(1.0, 0.0)), Some(spans(met)), "off the poles: met");
+        assert_eq!(
+            read(at(0.0, 1.0)),
+            Some(spans(unmet)),
+            "on the north pole: unmet"
+        );
         assert_eq!(
             read(at(1e-15, 1.0)),
-            Some(unmet),
+            Some(spans(unmet)),
             "within the band of a pole"
         );
         // Past the band's zero, inside its escalation: the band decides nothing.
@@ -23243,18 +23549,18 @@ mod presentation_rows {
         );
         assert_eq!(
             read(at(undecided, 1.0)),
-            Some(unmet),
+            Some(spans(unmet)),
             "undecided by the band"
         );
-        assert_eq!(read(None), Some(unmet), "a vertex not known");
+        assert_eq!(read(None), Some(spans(unmet)), "a vertex not known");
         let none = Boundary {
-            extent: Some(met),
-            unmet: Some(unmet),
+            extent: Some(spans(met)),
+            unmet: Some(spans(unmet)),
             ..Boundary::default()
         };
         assert_eq!(
             none.chart_extent(&surface, band()),
-            Some(met),
+            Some(spans(met)),
             "nothing met at a corner"
         );
     }
@@ -23343,7 +23649,7 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: BTreeMap::new(),
-            extent: Some([(BETA, top), (0.0, 1.0)]),
+            extent: Some([Span::exact((BETA, top)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -23520,7 +23826,7 @@ mod presentation_rows {
                 rim(4, [4, 1], Axis::V, 0.0, (half, 0.0), (TURN, 0.0)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([extent, (0.0, 1.0)]),
+            extent: Some([Span::exact(extent), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -23579,7 +23885,7 @@ mod presentation_rows {
         Boundary {
             closes: false,
             unmet: None,
-            loops: [None, v],
+            loops: [None, v.map(Span::exact)],
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![
@@ -23587,7 +23893,7 @@ mod presentation_rows {
                 rim(2, [2, 2], Axis::V, 1.1, (TURN, 1.1), (0.0, 1.1)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(0.0, TURN), (0.0, 0.0)]),
+            extent: Some([Span::exact((0.0, TURN)), Span::exact((0.0, 0.0))]),
             outer: None,
             facts: None,
         }
@@ -23620,13 +23926,13 @@ mod presentation_rows {
     fn polar_cap_on(rim_v: f64, v: (f64, f64), closes: bool) -> Boundary {
         Boundary {
             unmet: None,
-            loops: [None, Some(v)],
+            loops: [None, Some(Span::exact(v))],
             closes,
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim(1, [1, 1], Axis::V, rim_v, (0.0, rim_v), (TURN, rim_v))],
             vertices: BTreeMap::new(),
-            extent: Some([(0.0, TURN), v]),
+            extent: Some([Span::exact((0.0, TURN)), Span::exact(v)]),
             outer: None,
             facts: None,
         }
@@ -23688,7 +23994,10 @@ mod presentation_rows {
                 &polar_cap((CAP_V, pole), true),
                 ((0.0, 3.0e-3), (-1.5e-3, 1.5e-3))
             ),
-            Ok(Some([Sheet::Free, Sheet::Within(CAP_V, pole)])),
+            Ok(Some([
+                Sheet::Free,
+                Sheet::Within(Span::exact((CAP_V, pole)))
+            ])),
             "a seamed cap, a cell across its circle"
         );
         let mut tilted = polar_cap((0.2, 0.4), false);
@@ -23759,7 +24068,10 @@ mod presentation_rows {
     /// The copy of the extent `(lo, hi)` moved by `k` whole turns, as
     /// [`sheets`] moves it: by the enclosure of its turns, ends outward.
     fn copy_by((lo, hi): (f64, f64), k: f64) -> Sheet {
-        Sheet::Copy(wrap_by(at(lo), k).lo(), wrap_by(at(hi), k).hi())
+        Sheet::Copy(Span::exact((
+            wrap_by(at(lo), k).lo(),
+            wrap_by(at(hi), k).hi(),
+        )))
     }
 
     /// A torus face's boundary of `edges`, its outer loop's lift closing
@@ -23778,7 +24090,7 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: BTreeMap::new(),
-            extent: Some(extent),
+            extent: Some(spans(extent)),
             outer: None,
             facts: None,
         }
@@ -23843,7 +24155,7 @@ mod presentation_rows {
         let above = ((pi - 0.1, pi), (2.0, 3.0));
         assert_eq!(
             sheet_of(&s, &lower, below),
-            Ok(Some([Sheet::Free, Sheet::Copy(-q, q)])),
+            Ok(Some([Sheet::Free, Sheet::Copy(Span::exact((-q, q)))])),
             "the band below π/2, a cell below π/2"
         );
         assert_eq!(
@@ -23858,7 +24170,7 @@ mod presentation_rows {
         );
         assert_eq!(
             sheet_of(&s, &upper, above),
-            Ok(Some([Sheet::Free, Sheet::Copy(q, 3.0 * q)])),
+            Ok(Some([Sheet::Free, Sheet::Copy(Span::exact((q, 3.0 * q)))])),
             "the band above π/2, a cell above π/2"
         );
         assert_eq!(
@@ -23974,7 +24286,7 @@ mod presentation_rows {
         let b = seamed_band((-q, q), (-q, q));
         assert_eq!(
             sheet_of(&s, &b, ((1.0, 1.1), (q - 1e-12, q + 0.5))),
-            Ok(Some([Sheet::Free, Sheet::Copy(-q, q)])),
+            Ok(Some([Sheet::Free, Sheet::Copy(Span::exact((-q, q)))])),
             "overlapping the hull by 1e-12"
         );
         assert_eq!(
@@ -24095,7 +24407,7 @@ mod presentation_rows {
                 &b,
                 ((TURN, 1.25 * TURN), (-5.773159728050814e-15, 0.55))
             ),
-            Ok(Some([Sheet::Free, Sheet::Within(0.0, 1.1)])),
+            Ok(Some([Sheet::Free, Sheet::Within(Span::exact((0.0, 1.1)))])),
             "a cell a rounding past the rim"
         );
         assert_eq!(
@@ -24125,7 +24437,10 @@ mod presentation_rows {
         ] {
             assert_eq!(
                 sheet_of(&s, &rimmed_band(Some(hull)), ((0.5, 1.0), (0.1, 0.4))),
-                Ok(Some([Sheet::Free, Sheet::Within(hull.0, hull.1)])),
+                Ok(Some([
+                    Sheet::Free,
+                    Sheet::Within(Span::exact((hull.0, hull.1)))
+                ])),
                 "{what}"
             );
         }
@@ -24187,12 +24502,12 @@ mod presentation_rows {
             let b = Boundary {
                 closes: false,
                 unmet: None,
-                loops: [None, Some((rim_v, rim_v))],
+                loops: [None, Some(Span::exact((rim_v, rim_v)))],
                 corners: Vec::new(),
                 sense: geom_brep::FaceSense::ALONG,
                 edges: vec![rim(1, [1, 1], Axis::V, rim_v, (TURN, rim_v), (0.0, rim_v))],
                 vertices: BTreeMap::new(),
-                extent: Some([(0.0, TURN), (rim_v, rim_v)]),
+                extent: Some([Span::exact((0.0, TURN)), Span::exact((rim_v, rim_v))]),
                 outer: None,
                 facts: None,
             }
@@ -24223,7 +24538,7 @@ mod presentation_rows {
                 rim(6, [6, 1], Axis::U, 0.0, (0.0, 1.0), (0.0, 0.0)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(0.0, 2.0), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, 2.0)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -24279,7 +24594,7 @@ mod presentation_rows {
                 rim(4, [4, 1], Axis::V, 1.0, (2.0, 1.0), (1.0, 1.0)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(1.0, 2.0), (0.0, 1.0)]),
+            extent: Some([Span::exact((1.0, 2.0)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -24316,7 +24631,7 @@ mod presentation_rows {
                 rim(4, [4, 1], Axis::V, 0.5, (q, 0.5), (h, 0.5)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(q, h), (0.0, 0.5)]),
+            extent: Some([Span::exact((q, h)), Span::exact((0.0, 0.5))]),
             outer: None,
             facts: None,
         }
@@ -24358,7 +24673,7 @@ mod presentation_rows {
                 (vertex(2), up(2.0)),
                 (vertex(9), origin()),
             ]),
-            extent: Some([(1.0, 2.0), (-1.0, -0.5)]),
+            extent: Some([Span::exact((1.0, 2.0)), Span::exact((-1.0, -0.5))]),
             outer: None,
             facts: None,
         }
@@ -24441,7 +24756,7 @@ mod presentation_rows {
                 rim(4, [4, 1], Axis::U, 1.0, (1.0, 1.0), (1.0, 0.0)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(1.0, 2.0), (0.0, 1.0)]),
+            extent: Some([Span::exact((1.0, 2.0)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -24555,7 +24870,7 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim(1, [3, 3], Axis::V, 1.0, (TURN, 1.0), (0.0, 1.0))],
             vertices: vertices.clone(),
-            extent: Some([(0.0, TURN), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, TURN)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -24583,7 +24898,7 @@ mod presentation_rows {
                 rim(3, [4, 1], Axis::U, 1.0, (1.0, 1.0), (1.0, 0.0)),
             ],
             vertices,
-            extent: Some([(1.0, 2.0), (-1e-15, 1.0)]),
+            extent: Some([Span::exact((1.0, 2.0)), Span::exact((-1e-15, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -24623,7 +24938,7 @@ mod presentation_rows {
                 (vertex(4), Point3::new(iv0(1.0), iv0(0.0), iv0(-1.0))),
                 (vertex(9), origin()),
             ]),
-            extent: Some([(0.0, TURN), (-1.0, 1.0)]),
+            extent: Some([Span::exact((0.0, TURN)), Span::exact((-1.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -24675,7 +24990,7 @@ mod presentation_rows {
                 sense: geom_brep::FaceSense::ALONG,
                 edges: Vec::new(),
                 vertices: BTreeMap::from([(vertex(3), Point3::new(iv0(1.0), iv0(0.0), iv0(z)))]),
-                extent: Some([(1.0, 2.0), (0.0, 0.0)]),
+                extent: Some([Span::exact((1.0, 2.0)), Span::exact((0.0, 0.0))]),
                 outer: None,
                 facts: None,
             }
@@ -24708,7 +25023,7 @@ mod presentation_rows {
                 rim(2, [2, 2], Axis::V, 1.0, (TURN, 1.0), (0.0, 1.0)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(0.0, TURN), (0.5, 1.0)]),
+            extent: Some([Span::exact((0.0, TURN)), Span::exact((0.5, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -24748,7 +25063,7 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges: Vec::new(),
             vertices: BTreeMap::new(),
-            extent: Some([(0.0, TURN), (0.0, 0.0)]),
+            extent: Some([Span::exact((0.0, TURN)), Span::exact((0.0, 0.0))]),
             outer: None,
             facts: None,
         }
@@ -24778,7 +25093,7 @@ mod presentation_rows {
                 rim(2, [3, 4], Axis::U, 1.5, (1.5, 0.8), (1.5, 0.2)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(0.0, 3.0), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, 3.0)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -24835,7 +25150,7 @@ mod presentation_rows {
                 rim(4, [2, 6], Axis::V, 0.5, (1.0, 0.5), (0.0, 0.5)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(0.0, 3.0), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, 3.0)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -24863,7 +25178,7 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges: Vec::new(),
             vertices: BTreeMap::new(),
-            extent: Some([(-6.18, -0.05), (0.0, 1.0)]),
+            extent: Some([Span::exact((-6.18, -0.05)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -24982,7 +25297,7 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: BTreeMap::new(),
-            extent: Some([(1.0, 2.0), (0.0, 1.0)]),
+            extent: Some([Span::exact((1.0, 2.0)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -25139,7 +25454,7 @@ mod presentation_rows {
     /// does past its notch: no cell beside a corner misses it.
     fn notched_rectangle() -> Boundary {
         Boundary {
-            extent: Some([(0.5, 2.5), (-0.5, 1.5)]),
+            extent: Some([Span::exact((0.5, 2.5)), Span::exact((-0.5, 1.5))]),
             ..wide_rectangle(0.0)
         }
     }
@@ -25272,7 +25587,7 @@ mod presentation_rows {
                 rim(8, [8, 1], Axis::U, 0.0, (0.0, 2.0), (0.0, 0.0)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(0.0, 2.0), (0.0, 2.0)]),
+            extent: Some([Span::exact((0.0, 2.0)), Span::exact((0.0, 2.0))]),
             outer: None,
             facts: None,
         }
@@ -25301,7 +25616,7 @@ mod presentation_rows {
     fn a_cell_an_edge_runs_into_is_not_vacuous() {
         let s = cylinder();
         let mut b = notched_rectangle();
-        b.extent = Some([(0.5, 2.5), (-0.5, 2.5)]);
+        b.extent = Some([Span::exact((0.5, 2.5)), Span::exact((-0.5, 2.5))]);
         b.edges.extend([
             rim(5, [5, 6], Axis::V, 1.2, (1.0, 1.2), (1.75, 1.2)),
             rim(6, [6, 7], Axis::U, 1.75, (1.75, 1.2), (1.75, 2.0)),
@@ -25325,7 +25640,7 @@ mod presentation_rows {
     fn lobed(corner: (f64, f64), shift: f64) -> Boundary {
         let (cu, cv) = (corner.0 + shift, corner.1);
         let mut b = notched_rectangle();
-        b.extent = Some([(0.5, 2.5), (-0.5, 2.5)]);
+        b.extent = Some([Span::exact((0.5, 2.5)), Span::exact((-0.5, 2.5))]);
         b.edges.extend([
             rim(5, [5, 6], Axis::V, cv, (1.0 + shift, cv), (cu, cv)),
             rim(6, [6, 7], Axis::U, cu, (cu, cv), (cu, 2.0)),
@@ -25406,7 +25721,7 @@ mod presentation_rows {
                 rim(12, [13, 14], Axis::V, 0.52, (1.5, 0.52), (0.0, 0.52)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(-0.5, 2.5), (-0.5, 1.5)]),
+            extent: Some([Span::exact((-0.5, 2.5)), Span::exact((-0.5, 1.5))]),
             outer: None,
             facts: None,
         };
@@ -25488,7 +25803,7 @@ mod presentation_rows {
                 rim(2, [keys[1], 2], Axis::V, line, (ends[1], line), (0.8, line)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(0.2, 0.8), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.2, 0.8)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -25644,7 +25959,7 @@ mod presentation_rows {
                 rim(2, [9, 2], Axis::U, 1.0, (1.0, 0.0), (1.0, 0.5)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(0.0, 1.0), (-0.5, 0.5)]),
+            extent: Some([Span::exact((0.0, 1.0)), Span::exact((-0.5, 0.5))]),
             outer: None,
             facts: None,
         }
@@ -25817,7 +26132,7 @@ mod presentation_rows {
                 rim(3, [6, 8], Axis::U, 0.52, (0.52, 0.5), (0.52, 0.3)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(0.2, 0.8), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.2, 0.8)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -25865,7 +26180,7 @@ mod presentation_rows {
                 rim(2, [3, 4], Axis::U, 0.5, (0.5, 0.5), (0.5, 0.3)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(0.2, 0.8), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.2, 0.8)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -26005,7 +26320,7 @@ mod presentation_rows {
                 rim(2, [5, 2], Axis::V, 0.5, (0.0, 0.5), (0.3, 0.5)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, 1.0)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -26039,7 +26354,7 @@ mod presentation_rows {
                 rim(2, [5, 2], Axis::V, 0.5, (4e-15, 0.5), (0.7, 0.5)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(0.0, TURN), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, TURN)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -26089,7 +26404,7 @@ mod presentation_rows {
         // Each junction's extent is the one its lines agree with: the face
         // lies above `v = 1`.
         let extent = |mut b: Boundary, u: (f64, f64)| {
-            b.extent = Some([u, (0.0, 2.0)]);
+            b.extent = Some([Span::exact(u), Span::exact((0.0, 2.0))]);
             b
         };
         let (through_u, through_v) = (extent(through_u, (1.0, 2.0)), extent(through_v, (1.0, 3.0)));
@@ -26253,7 +26568,7 @@ mod presentation_rows {
                 iso_rim(7, [5, 8], Axis::V, (0.0, 0.35), (1.0, 0.35)),
             ],
             vertices: BTreeMap::new(),
-            extent: Some([(0.0, 1.0), (0.0, 0.5)]),
+            extent: Some([Span::exact((0.0, 1.0)), Span::exact((0.0, 0.5))]),
             outer: None,
             facts: None,
         }
@@ -31841,8 +32156,8 @@ mod presentation_rows {
                 ),
             ]),
             extent: Some(match held {
-                Axis::U => [(q, q + 1.0), (-1.0, 1.0)],
-                Axis::V => [(q - 1.0, q + 1.0), (-1.0, 0.0)],
+                Axis::U => [Span::exact((q, q + 1.0)), Span::exact((-1.0, 1.0))],
+                Axis::V => [Span::exact((q - 1.0, q + 1.0)), Span::exact((-1.0, 0.0))],
             }),
             outer: None,
             facts: None,
@@ -32318,8 +32633,14 @@ mod presentation_rows {
                         (vertex(13), pt(along(t0 + 0.5))),
                     ]),
                     extent: Some(match held {
-                        Axis::V => [(u0 - 0.5, u0 + 0.5), (v0 + lo, v0 + hi)],
-                        Axis::U => [(u0 + lo, u0 + hi), (v0 - 0.5, v0 + 0.5)],
+                        Axis::V => [
+                            Span::exact((u0 - 0.5, u0 + 0.5)),
+                            Span::exact((v0 + lo, v0 + hi)),
+                        ],
+                        Axis::U => [
+                            Span::exact((u0 + lo, u0 + hi)),
+                            Span::exact((v0 - 0.5, v0 + 0.5)),
+                        ],
                     }),
                     outer: None,
                     facts: None,
@@ -32707,7 +33028,14 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![arc(20, [1, 2], (0.0, 0.3)), arc(18, [2, 3], (0.3, 2.0))],
             vertices: BTreeMap::from([(vertex(2), on_cyl(0.3, 1.0))]),
-            extent: Some([(0.0, 2.0), if above { (1.0, 2.0) } else { (0.0, 1.0) }]),
+            extent: Some([
+                Span::exact((0.0, 2.0)),
+                if above {
+                    Span::exact((1.0, 2.0))
+                } else {
+                    Span::exact((0.0, 1.0))
+                },
+            ]),
             outer: None,
             facts: None,
         }
@@ -32795,7 +33123,7 @@ mod presentation_rows {
             }],
             ..ruling
         };
-        climbing.extent = Some([(0.0, 2.0), (0.0, 1.5)]);
+        climbing.extent = Some([Span::exact((0.0, 2.0)), Span::exact((0.0, 1.5))]);
         for (what, cell) in [
             ("on the circle", ((0.3, 0.3007), (1.0, 1.001))),
             ("above it", ((0.3, 0.3007), (1.0005, 1.001))),
@@ -35552,7 +35880,7 @@ mod presentation_rows {
                 (vertex(2), on_cyl(0.0, 1.0)),
                 (vertex(3), on_cyl(1.0, 0.0)),
             ]),
-            extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, 1.0)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -35698,7 +36026,7 @@ mod presentation_rows {
                     (vertex(2), on(0.6 + lean * 0.5, 0.9)),
                     (vertex(3), on(0.6, 0.1)),
                 ]),
-                extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+                extent: Some([Span::exact((0.0, 1.0)), Span::exact((0.0, 1.0))]),
                 outer: None,
                 facts: None,
             }
@@ -35800,7 +36128,7 @@ mod presentation_rows {
                     (vertex(2), on(0.2, 0.5)),
                     (vertex(3), on(far[2].0, far[2].1)),
                 ]),
-                extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+                extent: Some([Span::exact((0.0, 1.0)), Span::exact((0.0, 1.0))]),
                 outer: None,
                 facts: None,
             };
@@ -35872,7 +36200,7 @@ mod presentation_rows {
                 (vertex(2), on(0.2, 0.5)),
                 (vertex(3), on(0.5, 0.8)),
             ]),
-            extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, 1.0)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         };
@@ -37706,7 +38034,7 @@ mod presentation_rows {
                     (vertex(3), on_cyl(far[0].0, far[0].1)),
                     (vertex(4), on_cyl(far[1].0, far[1].1)),
                 ]),
-                extent: Some([(0.7, 1.3), (0.0, 1.0)]),
+                extent: Some([Span::exact((0.7, 1.3)), Span::exact((0.0, 1.0))]),
                 outer: None,
                 facts: None,
             }
@@ -38119,7 +38447,7 @@ mod presentation_rows {
                 (vertex(3), at(-0.2, 1.0, -0.5)),
                 (vertex(4), at(0.2, 0.0, 0.5)),
             ]),
-            extent: Some([(0.7, 1.3), (0.2, 0.8)]),
+            extent: Some([Span::exact((0.7, 1.3)), Span::exact((0.2, 0.8))]),
             outer: None,
             facts: None,
         }
@@ -39265,7 +39593,7 @@ mod presentation_rows {
                 (vertex(2), p(0.0, 1.0, 0.0)),
                 (vertex(3), p(0.0, 0.0, 1.0)),
             ]),
-            extent: Some([(0.0, q), (0.0, q)]),
+            extent: Some([Span::exact((0.0, q)), Span::exact((0.0, q))]),
             outer: None,
             facts: None,
         }
@@ -39393,7 +39721,7 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: points.iter().map(|&(k, p)| (vertex(k), p)).collect(),
-            extent,
+            extent: extent.map(spans),
             outer: None,
             facts: None,
         }
@@ -39913,7 +40241,7 @@ mod presentation_rows {
                 (vertex(2), p(1.0, 0.0)),
                 (vertex(3), p(1.0, 1.0)),
             ]),
-            extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, 1.0)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -39969,7 +40297,7 @@ mod presentation_rows {
         let q = core::f64::consts::FRAC_PI_2;
         b.edges[1] = rim(2, [2, 3], Axis::U, q, (q, 0.0), (q, top));
         b.edges[2] = rim(3, [3, 1], Axis::U, 0.0, (0.0, top), (0.0, 0.0));
-        b.extent = Some([(0.0, q), (0.0, top)]);
+        b.extent = Some([Span::exact((0.0, q)), Span::exact((0.0, top))]);
         (s, b)
     }
 
@@ -39991,7 +40319,7 @@ mod presentation_rows {
             assert!(
                 matches!(
                     face_extent(&s, &b, band()),
-                    Ok(Extent::Known([Some(_), Some((0.0, hi))])) if hi == line.hi()
+                    Ok(Extent::Known([Some(_), Some(v)])) if v.outer() == (0.0, line.hi())
                 ),
                 "{what}: the extent ends on the polar latitude"
             );
@@ -40044,7 +40372,7 @@ mod presentation_rows {
         ];
         b.vertices
             .insert(vertex(3), Point3::new(iv0(0.0), iv0(0.0), iv0(-1.0)));
-        b.extent = Some([(0.0, q), (end, 0.0)]);
+        b.extent = Some([Span::exact((0.0, q)), Span::exact((end, 0.0))]);
         assert_eq!(v_of(&s, &b), Ok((line.lo(), 0.0)));
         let local = Local {
             edges: vec![1, 2],
@@ -40209,7 +40537,10 @@ mod presentation_rows {
                     ),
                     (vertex(3), Point3::new(iv0(0.0), iv0(0.0), iv0(1.0))),
                 ]),
-                extent: Some([(0.0, TURN), (1.0, core::f64::consts::FRAC_PI_2)]),
+                extent: Some([
+                    Span::exact((0.0, TURN)),
+                    Span::exact((1.0, core::f64::consts::FRAC_PI_2)),
+                ]),
                 facts: None,
             }
             .with_runs()
@@ -40279,7 +40610,10 @@ mod presentation_rows {
                 ),
                 (vertex(3), Point3::new(iv0(0.0), iv0(0.0), iv0(1.0))),
             ]),
-            extent: Some([(0.0, TURN), (1.0, core::f64::consts::FRAC_PI_2)]),
+            extent: Some([
+                Span::exact((0.0, TURN)),
+                Span::exact((1.0, core::f64::consts::FRAC_PI_2)),
+            ]),
             facts: None,
         }
         .with_runs()
@@ -40324,7 +40658,7 @@ mod presentation_rows {
                     vertex(3),
                     Point3::new(iv0((1.0 - z * z).sqrt()), iv0(0.0), iv0(z)),
                 )]),
-                extent: Some([(0.0, 1.0), v]),
+                extent: Some([Span::exact((0.0, 1.0)), Span::exact(v)]),
                 ..Boundary::default()
             }
             .with_runs()
@@ -40354,13 +40688,17 @@ mod presentation_rows {
                 "at the south pole",
             ),
         ] {
-            assert_eq!(v_of(&sphere, &lone(z, stored)), Some(want), "{what}");
+            assert_eq!(
+                v_of(&sphere, &lone(z, stored)),
+                Some(Span::exact(want)),
+                "{what}"
+            );
         }
         let cylinder = cylinder();
         let stored = (0.5, q.next_down());
         assert_eq!(
             v_of(&cylinder, &lone(1.0, stored)),
-            Some(stored),
+            Some(Span::exact(stored)),
             "a cylinder has no pole"
         );
         // The octant cut off at the latitude `v = 1.5`: no vertex at the
@@ -40371,7 +40709,11 @@ mod presentation_rows {
             vertex(3),
             Point3::new(iv0(0.0), iv0(1.5_f64.cos()), iv0(1.5_f64.sin())),
         );
-        assert_eq!(v_of(&s, &b), Some((0.0, 1.5)), "the cut octant's extent");
+        assert_eq!(
+            v_of(&s, &b),
+            Some(Span::exact((0.0, 1.5))),
+            "the cut octant's extent"
+        );
         let local = Local {
             edges: vec![1, 2],
             vertices: vec![vertex(3)],
@@ -40399,7 +40741,7 @@ mod presentation_rows {
         Boundary {
             sense: geom_brep::FaceSense::ALONG,
             vertices: BTreeMap::from([(vertex(3), p)]),
-            extent: Some([(0.0, 1.0), v]),
+            extent: Some([Span::exact((0.0, 1.0)), Span::exact(v)]),
             ..Boundary::default()
         }
         .with_runs()
@@ -40409,7 +40751,7 @@ mod presentation_rows {
     /// known, `Err` where the face refuses.
     fn v_of(s: &Surface<Interval>, b: &Boundary) -> Result<(f64, f64), Unpresented> {
         match face_extent(s, b, band()) {
-            Ok(Extent::Known([Some(_), Some(v)])) => Ok(v),
+            Ok(Extent::Known([Some(_), Some(v)])) => Ok(v.outer()),
             Ok(_) => panic!("an extent unknown or unbounded on an axis"),
             Err(e) => Err(e),
         }
@@ -40553,10 +40895,10 @@ mod presentation_rows {
         let north = pole_latitude(true);
         let lat = north.lo().next_down();
         b.edges[0] = rim(1, [1, 2], Axis::V, lat, (0.0, lat), (q, lat));
-        b.extent = Some([(0.0, q), (0.0, lat)]);
+        b.extent = Some([Span::exact((0.0, q)), Span::exact((0.0, lat))]);
         assert_eq!(v_of(&s, &b), Err(Unpresented::Structural(Stuck::Face)));
         // The same line with room under the stored end agrees with it.
-        b.extent = Some([(0.0, q), (0.0, north.lo())]);
+        b.extent = Some([Span::exact((0.0, q)), Span::exact((0.0, north.lo()))]);
         assert_eq!(v_of(&s, &b), Ok((0.0, north.hi())));
     }
 
@@ -40625,7 +40967,7 @@ mod presentation_rows {
                     (vertex(3), Point3::new(iv0(1.0), iv0(0.0), iv0(1.0))),
                     (vertex(9), origin()),
                 ]),
-                extent: Some([(1.0, 2.0), (lo, 1.0)]),
+                extent: Some([Span::exact((1.0, 2.0)), Span::exact((lo, 1.0))]),
                 facts: None,
             }
             .with_runs()
@@ -40889,7 +41231,7 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges: [ruling, other].into_iter().chain(extra).collect(),
             vertices,
-            extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, 1.0)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -41301,7 +41643,7 @@ mod presentation_rows {
                 (vertex(2), s.point_eval(-1.5, a * (1.0 - 1.5f64.cos()))),
                 (vertex(3), s.point_eval(1.0, 0.0)),
             ]),
-            extent: Some([(-1.6, 1.1), (-0.5, 0.5)]),
+            extent: Some([Span::exact((-1.6, 1.1)), Span::exact((-0.5, 0.5))]),
             outer: None,
             facts: None,
         }
@@ -41945,7 +42287,7 @@ mod presentation_rows {
         near: &[usize],
         (u, v): ((f64, f64), (f64, f64)),
     ) -> Read {
-        b.extent = Some([(0.0, 1.5), (0.0, 1.0)]);
+        b.extent = Some([Span::exact((0.0, 1.5)), Span::exact((0.0, 1.0))]);
         let s = cylinder();
         let local = Local {
             edges,
@@ -43168,7 +43510,7 @@ mod presentation_rows {
                     (vertex(5), on_cyl(1.0, 1.0)),
                     (vertex(6), on_cyl(o2_end.0, o2_end.1)),
                 ]),
-                extent: Some([(0.7, 1.3), (0.0, 1.0)]),
+                extent: Some([Span::exact((0.7, 1.3)), Span::exact((0.0, 1.0))]),
                 outer: None,
                 facts: None,
             }
@@ -44019,7 +44361,7 @@ mod presentation_rows {
                 (vertex(3), on_cyl(0.0, v0)),
                 (vertex(4), on_cyl(2.0, v0)),
             ]),
-            extent: Some([(-0.5, 2.5), (0.0, 1.0)]),
+            extent: Some([Span::exact((-0.5, 2.5)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -44197,7 +44539,7 @@ mod presentation_rows {
                 (vertex(2), on_cyl(1.0, 0.5 + 0.5 * dv)),
                 (vertex(3), on_cyl(1.0 - 0.5 * du, 0.5)),
             ]),
-            extent: Some([(0.0, 2.0), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, 2.0)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -44551,7 +44893,7 @@ mod presentation_rows {
                 (vertex(4), at(1.5, -k)),
                 (vertex(5), at(0.5, -k)),
             ]),
-            extent: Some([(0.5, 1.5), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.5, 1.5)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -44590,7 +44932,7 @@ mod presentation_rows {
                 (vertex(1), on_cyl(1.0, 0.5)),
                 (vertex(6), on_cyl(far, 0.5)),
             ]),
-            extent: Some([(1.0, far), (0.2, 0.8)]),
+            extent: Some([Span::exact((1.0, far)), Span::exact((0.2, 0.8))]),
             outer: None,
             facts: None,
         }
@@ -45457,7 +45799,7 @@ mod presentation_rows {
                     on_cyl(0.3, 0.5 + s * (0.3f64.sin() - 1f64.sin())),
                 ),
             ]),
-            extent: Some([(0.0, 2.0), (-1.0, 1.0)]),
+            extent: Some([Span::exact((0.0, 2.0)), Span::exact((-1.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -45614,7 +45956,7 @@ mod presentation_rows {
                 (vertex(2), on_cyl(0.5, 0.5)),
                 (vertex(3), on_cyl(far.0, far.1)),
             ]),
-            extent: Some([(0.0, 2.6), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, 2.6)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -45710,7 +46052,7 @@ mod presentation_rows {
                     (vertex(3), on_cyl(1.52, low)),
                     (vertex(4), on_cyl(-1.5, low)),
                 ]),
-                extent: Some([(-1.6, 1.6), (-0.5, 0.5)]),
+                extent: Some([Span::exact((-1.6, 1.6)), Span::exact((-0.5, 0.5))]),
                 outer: None,
                 facts: None,
             }
@@ -45808,7 +46150,7 @@ mod presentation_rows {
                 (vertex(2), on_cyl(-1.5, -0.4 + (a - 1.5).sin())),
                 (vertex(3), on_cyl(2.5, 0.5)),
             ]),
-            extent: Some([(-1.6, 2.6), (-1.5, 0.6)]),
+            extent: Some([Span::exact((-1.6, 2.6)), Span::exact((-1.5, 0.6))]),
             outer: None,
             facts: None,
         }
@@ -45883,7 +46225,7 @@ mod presentation_rows {
                 (vertex(2), on_cyl(-1.5, -0.4 + (a - 1.5).sin())),
                 (vertex(3), on_cyl(2.5, 0.4 + 0.1 * 2.5f64.cos())),
             ]),
-            extent: Some([(-1.6, 2.6), (-1.5, 0.6)]),
+            extent: Some([Span::exact((-1.6, 2.6)), Span::exact((-1.5, 0.6))]),
             outer: None,
             facts: None,
         }
@@ -45950,7 +46292,7 @@ mod presentation_rows {
                 (vertex(2), on_cyl(-1.5, -0.4 + (a - 1.5).sin())),
                 (vertex(3), on_cyl(mid(far[0]), mid(far[1]))),
             ]),
-            extent: Some([(-1.6, 7.0), (-1.5, 0.7)]),
+            extent: Some([Span::exact((-1.6, 7.0)), Span::exact((-1.5, 0.7))]),
             outer: None,
             facts: None,
         }
@@ -46255,7 +46597,7 @@ mod presentation_rows {
                 (vertex(2), on_cyl(core::f64::consts::FRAC_PI_2, 0.0)),
                 (vertex(8), on_cyl(0.0, 0.3)),
             ]),
-            extent: Some([(-0.5, 1.6), (-1.0, 0.3)]),
+            extent: Some([Span::exact((-0.5, 1.6)), Span::exact((-1.0, 0.3))]),
             outer: None,
             facts: None,
         }
@@ -49626,7 +49968,10 @@ mod presentation_rows {
             ],
             geom_brep::FaceSense::ALONG,
         );
-        b.extent = Some([(g(1.0) - 0.6, g(1.0) + 0.6), (0.5, 2.5)]);
+        b.extent = Some([
+            Span::exact((g(1.0) - 0.6, g(1.0) + 0.6)),
+            Span::exact((0.5, 2.5)),
+        ]);
         b
     }
 
@@ -50064,7 +50409,10 @@ mod presentation_rows {
             ],
             geom_brep::FaceSense::ALONG,
         );
-        b.extent = Some([(g(1.0) - 0.6, g(1.0) + 0.6), (-0.5, 2.5)]);
+        b.extent = Some([
+            Span::exact((g(1.0) - 0.6, g(1.0) + 0.6)),
+            Span::exact((-0.5, 2.5)),
+        ]);
         b
     }
 
@@ -50294,7 +50642,10 @@ mod presentation_rows {
             ],
             geom_brep::FaceSense::ALONG,
         );
-        b.extent = Some([(g(pi) - pi, g(pi) + pi), (0.0, TURN)]);
+        b.extent = Some([
+            Span::exact((g(pi) - pi, g(pi) + pi)),
+            Span::exact((0.0, TURN)),
+        ]);
         let narrow = ((g(pi) - 0.01, g(pi) + 0.01), (pi - 0.01, pi + 0.01));
         let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), narrow);
         assert!(
@@ -50931,7 +51282,10 @@ mod presentation_rows {
             ],
             geom_brep::FaceSense::ALONG,
         );
-        b.extent = Some([(g(0.0) - 0.6, g(0.0) + 0.6), (-0.5, 1.5)]);
+        b.extent = Some([
+            Span::exact((g(0.0) - 0.6, g(0.0) + 0.6)),
+            Span::exact((-0.5, 1.5)),
+        ]);
         let cell = ((g(0.0) - 0.01, g(0.0) + 0.01), (-0.01, 0.01));
         let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
         assert_eq!(
@@ -50975,7 +51329,10 @@ mod presentation_rows {
             ],
             geom_brep::FaceSense::ALONG,
         );
-        b.extent = Some([(g(tv) - 0.6, g(tv) + 0.6), (tv - 0.5, pi + 1.0)]);
+        b.extent = Some([
+            Span::exact((g(tv) - 0.6, g(tv) + 0.6)),
+            Span::exact((tv - 0.5, pi + 1.0)),
+        ]);
         let cell = ((g(tv) - 2e-4, g(tv) + 1e-4), (tv - 0.01, tv + 0.01));
         let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
         assert_eq!(
@@ -51019,7 +51376,10 @@ mod presentation_rows {
             ],
             geom_brep::FaceSense::ALONG,
         );
-        b.extent = Some([(g(tv) - 0.6, g(tv) + 0.6), (tv - 0.5, pi + 1.0)]);
+        b.extent = Some([
+            Span::exact((g(tv) - 0.6, g(tv) + 0.6)),
+            Span::exact((tv - 0.5, pi + 1.0)),
+        ]);
         let read = |top: f64| {
             let cell = ((g(tv) - 2e-4, g(tv) + 3e-5), (tv - 0.01, tv + top));
             curve_run(&on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell))
@@ -51276,7 +51636,10 @@ mod presentation_rows {
             ],
             geom_brep::FaceSense::ALONG,
         );
-        b.extent = Some([(g(1.0) - 0.6, g(1.0) + 0.6), (0.4, 2.5)]);
+        b.extent = Some([
+            Span::exact((g(1.0) - 0.6, g(1.0) + 0.6)),
+            Span::exact((0.4, 2.5)),
+        ]);
         let local = at_the_corner();
         let cell = ((g(1.0) - 0.01, g(1.0) + 0.01), (0.99, 1.01));
         for shared in [0, 1] {
@@ -51331,7 +51694,10 @@ mod presentation_rows {
             ],
             geom_brep::FaceSense::ALONG,
         );
-        b.extent = Some([(g(0.0) - 0.6, g(0.0) + 0.6), (-0.1, 4.1)]);
+        b.extent = Some([
+            Span::exact((g(0.0) - 0.6, g(0.0) + 0.6)),
+            Span::exact((-0.1, 4.1)),
+        ]);
         let s = ring(2.0);
         let local = at_the_corner();
         let near = |v: (f64, f64)| {
@@ -51403,7 +51769,11 @@ mod presentation_rows {
         };
         let certified = image(iv0(0.0), iv0(1.0));
         assert_eq!(forward(&certified, iso), Some(1.0), "the certified control");
-        assert!(along(&certified, iso).is_some(), "the certified control");
+        let (b, ends) = (Boundary::default(), [vertex(0), vertex(1)]);
+        assert!(
+            along(&b, ends, &certified, iso).is_some(),
+            "the certified control"
+        );
         for (what, refused) in [
             ("start", image(trv(0.0), iv0(1.0))),
             ("end", image(iv0(0.0), trv(1.0))),
@@ -51413,7 +51783,10 @@ mod presentation_rows {
                 None,
                 "direction off a refused {what}"
             );
-            assert!(along(&refused, iso).is_none(), "range off a refused {what}");
+            assert!(
+                along(&b, ends, &refused, iso).is_none(),
+                "range off a refused {what}"
+            );
         }
     }
 
@@ -51844,7 +52217,7 @@ mod presentation_rows {
                 (vertex(2), on_torus(0.5, -half)),
                 (vertex(4), on_torus(1.0, top)),
             ]),
-            extent: Some([(0.5, 1.0), (-half, top)]),
+            extent: Some([Span::exact((0.5, 1.0)), Span::exact((-half, top))]),
             outer: None,
             facts: None,
         }
@@ -54318,7 +54691,7 @@ mod presentation_rows {
                 (vertex(2), on_cyl(-1.5, -0.4 + (a - 1.5).sin())),
                 (vertex(3), on_cyl(2.5, 0.5)),
             ]),
-            extent: Some([(-1.6, 2.6), (-1.5, 0.6)]),
+            extent: Some([Span::exact((-1.6, 2.6)), Span::exact((-1.5, 0.6))]),
             facts: None,
         }
         .with_runs();
@@ -54622,7 +54995,7 @@ mod presentation_rows {
                 rim(3, [2, 3], Axis::V, 1.0, (0.0, 1.0), (1.5 * pi, 1.0)),
             ],
             vertices: BTreeMap::from([(vertex(1), apex), (vertex(2), p0), (vertex(3), p1)]),
-            extent: Some([(0.0, 1.5 * pi), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, 1.5 * pi)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -54789,7 +55162,7 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![seam, ring],
             vertices: BTreeMap::from([(vertex(1), origin()), (vertex(2), p0)]),
-            extent: Some([(0.0, TURN), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, TURN)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -54902,8 +55275,8 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::from([(vertex(1), apex), (vertex(2), p0), (vertex(3), p1)]),
             extent: Some([
-                (u_sh.min(u_far), u_sh.max(u_far)),
-                (vr.min(0.0), vr.max(0.0)),
+                Span::exact((u_sh.min(u_far), u_sh.max(u_far))),
+                Span::exact((vr.min(0.0), vr.max(0.0))),
             ]),
             outer: None,
             facts: None,
@@ -55121,7 +55494,7 @@ mod presentation_rows {
     /// it). The extent is stated, so a periodic chart places its lines.
     fn notched() -> Boundary {
         Boundary {
-            extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, 1.0)), Span::exact((0.0, 1.0))]),
             ..staircase(&[
                 (0.0, 0.0),
                 (1.0, 0.0),
@@ -55546,7 +55919,7 @@ mod presentation_rows {
                 (vertex(10), on_cyl(1.0, 0.0)),
                 (vertex(3), on_cyl(0.5, 0.5)),
             ]),
-            extent: Some([(0.0, 2.0), (0.0, 1.0)]),
+            extent: Some([Span::exact((0.0, 2.0)), Span::exact((0.0, 1.0))]),
             outer: None,
             facts: None,
         }
@@ -56877,7 +57250,7 @@ mod posed_rows {
                 (vertex(2), pt(s, A, 0.0)),
                 (vertex(3), pt(A, A, h)),
             ]),
-            extent: Some([(e2, e1), (0.0, top.0)]),
+            extent: Some([Span::exact((e2, e1)), Span::exact((0.0, top.0))]),
             outer: Some(vec![(0, true), (1, true), (2, true)]),
             facts: None,
         }
@@ -56975,7 +57348,7 @@ mod posed_rows {
                 .enumerate()
                 .map(|(i, p)| (vertex((i + 1) as u64), pt(p[0], p[1], p[2])))
                 .collect(),
-            extent: Some(hull.map(|(lo, hi)| (lo - pad, hi + pad))),
+            extent: Some(spans(hull.map(|(lo, hi)| (lo - pad, hi + pad)))),
             loops: [None; 2],
             outer: Some((0..k).map(|i| (i, true)).collect()),
             facts: None,
@@ -57808,7 +58181,7 @@ mod posed_rows {
                 (vertex(5), on(-t_top, far)),
                 (vertex(6), on(0.0, far)),
             ]),
-            extent: Some([(-t_top, 0.0), (far, near)]),
+            extent: Some([Span::exact((-t_top, 0.0)), Span::exact((far, near))]),
             outer: None,
             facts: None,
         }
@@ -58644,7 +59017,7 @@ mod posed_rows {
                 (vertex(2), pt(s, A, 0.0)),
                 (vertex(4), pt(A, A, -h)),
             ]),
-            extent: Some([(e2, e1 + 0.5), (low, low.abs())]),
+            extent: Some([Span::exact((e2, e1 + 0.5)), Span::exact((low, low.abs()))]),
             outer: None,
             facts: None,
         });
@@ -58713,7 +59086,10 @@ mod posed_rows {
                 ),
             ],
             vertices: BTreeMap::from([(vertex(1), pt(B, y, z)), (vertex(2), pt(B, -y, z))]),
-            extent: Some([(-ue, ue), (1.4, core::f64::consts::FRAC_PI_2)]),
+            extent: Some([
+                Span::exact((-ue, ue)),
+                Span::exact((1.4, core::f64::consts::FRAC_PI_2)),
+            ]),
             outer: None,
             facts: None,
         };
@@ -58981,7 +59357,10 @@ mod posed_rows {
                 (vertex(2), pt(cp * top.cos(), sp * top.cos(), top.sin())),
                 (vertex(4), at3(start)),
             ]),
-            extent: Some([(phi - 1.0, phi + 1.0), (lat - 0.5, top)]),
+            extent: Some([
+                Span::exact((phi - 1.0, phi + 1.0)),
+                Span::exact((lat - 0.5, top)),
+            ]),
             outer: None,
             facts: None,
         })
@@ -59125,7 +59504,10 @@ mod posed_rows {
                 (vertex(2), pt(e.cos(), e.sin(), 0.0)),
                 (vertex(3), at3(q)),
             ]),
-            extent: Some([(PI - 0.1, qu + 0.1), (qv - 0.1, a + 0.1)]),
+            extent: Some([
+                Span::exact((PI - 0.1, qu + 0.1)),
+                Span::exact((qv - 0.1, a + 0.1)),
+            ]),
             outer: None,
             facts: None,
         });
@@ -61527,7 +61909,10 @@ mod focal_rows {
                 (vertex(2), on_cone(top.0, top.1)),
                 (vertex(3), on_cone(far.0, far.1)),
             ]),
-            extent: Some([(corner.0, corner.0 + 1.5), (corner.1 - 0.2, corner.1 + 1.0)]),
+            extent: Some([
+                Span::exact((corner.0, corner.0 + 1.5)),
+                Span::exact((corner.1 - 0.2, corner.1 + 1.0)),
+            ]),
             outer: None,
             facts: None,
         };
@@ -61633,7 +62018,10 @@ mod focal_rows {
             );
             let (reflex, _) = ruling_corner(u0, 0.4);
             let mut reflex = reflex;
-            reflex.extent = Some([(cu - 1.5, cu), (cv - 0.3, cv + 1.0)]);
+            reflex.extent = Some([
+                Span::exact((cu - 1.5, cu)),
+                Span::exact((cv - 0.3, cv + 1.0)),
+            ]);
             assert_eq!(
                 on_wall(&reflex, &[0], true, cell.0, cell.1),
                 Read::Structural,
@@ -61695,11 +62083,11 @@ mod focal_rows {
                 (vertex(3), on_cone(far.0, far.1)),
             ]),
             extent: Some([
-                (-1.3, corner.0),
-                (
+                Span::exact((-1.3, corner.0)),
+                Span::exact((
                     image.second.coefficients()[0] + image.second.coefficients()[1],
                     far.1,
-                ),
+                )),
             ]),
             outer: None,
             facts: None,
@@ -61775,11 +62163,11 @@ mod focal_rows {
                 (vertex(3), on_cone(far.0, far.1)),
             ]),
             extent: Some([
-                (0.3, 1.5),
-                (
+                Span::exact((0.3, 1.5)),
+                Span::exact((
                     image.second.coefficients()[0] + image.second.coefficients()[1],
                     far.1,
-                ),
+                )),
             ]),
             outer: None,
             facts: None,
@@ -61907,7 +62295,7 @@ mod focal_rows {
                 (vertex(2), on_cone(end.0, end.1)),
                 (vertex(3), on_cone(far.0, far.1)),
             ]),
-            extent: Some([(0.3, corner.0), (far.1, corner.1)]),
+            extent: Some([Span::exact((0.3, corner.0)), Span::exact((far.1, corner.1))]),
             outer: None,
             facts: None,
         };
@@ -61973,7 +62361,10 @@ mod focal_rows {
                 (vertex(2), on_cone(start.0, start.1)),
                 (vertex(3), on_cone(far.0, far.1)),
             ]),
-            extent: Some([(start.0, far.0), (corner.1, far.1)]),
+            extent: Some([
+                Span::exact((start.0, far.0)),
+                Span::exact((corner.1, far.1)),
+            ]),
             outer: None,
             facts: None,
         };
@@ -62040,7 +62431,10 @@ mod focal_rows {
                 (vertex(2), on_cone(start.0, start.1)),
                 (vertex(3), on_cone(f.0, f.1)),
             ]),
-            extent: Some([(start.0 - 0.3, corner.0 + 0.1), (corner.1, corner.1 + 0.5)]),
+            extent: Some([
+                Span::exact((start.0 - 0.3, corner.0 + 0.1)),
+                Span::exact((corner.1, corner.1 + 0.5)),
+            ]),
             outer: None,
             facts: None,
         };
