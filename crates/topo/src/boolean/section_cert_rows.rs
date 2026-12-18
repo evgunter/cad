@@ -1730,23 +1730,39 @@ fn far_cylinder(through: Point3<f64>, d: Vec3<f64>, radius: f64, far: f64) -> Su
 /// nearest ruling read at the pivot, not `1.9e-7` out at the origin.
 #[test]
 fn a_far_origin_does_not_move_a_pins_offset() {
-    let tilt = 1.9e-10;
-    let pin = far_cylinder(p(2.7 - 8e-8, 0.0, 0.0), v(tilt, 0.0, 1.0), 0.2, 1000.0);
-    let s = classify(&donut(), &pin);
-    match &s {
-        Section::Components { parts, .. } => {
-            assert!(!parts.is_empty(), "a true scrape loop cleared as apart")
-        }
-        Section::Tangent(_)
-        | Section::Unordered(_)
-        | Section::Intractable
-        | Section::NoLane(_)
-        | Section::Unmarched => {}
-        Section::Touch(t) => assert!(
-            (t.at - p(2.5 - 8e-8, 0.0, 0.0)).norm() < 1e-9,
-            "the touch is read off the pivot: {t:?}"
-        ),
-    }
+    // Pinned red at ε 1e-6: the touch is read at the outer equator
+    // (`x = 2.5`), 8e-8 from the pivot's reading against the row's 1e-9;
+    // which point a touch inside the band reports is the open row
+    // (`work/orbit/a-far-origin-pins-touch-inside-the-band-reports-the-equator-not-the-pivot.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the far-origin pin's touch at ε 1e-6",
+        &[
+            "the touch is read off the pivot",
+            "ct_critical_gap",
+            "x: 2.5, y: 0.0, z: -9.50",
+        ],
+        || {
+            let tilt = 1.9e-10;
+            let pin = far_cylinder(p(2.7 - 8e-8, 0.0, 0.0), v(tilt, 0.0, 1.0), 0.2, 1000.0);
+            let s = classify(&donut(), &pin);
+            match &s {
+                Section::Components { parts, .. } => {
+                    assert!(!parts.is_empty(), "a true scrape loop cleared as apart")
+                }
+                Section::Tangent(_)
+                | Section::Unordered(_)
+                | Section::Intractable
+                | Section::NoLane(_)
+                | Section::Unmarched => {}
+                Section::Touch(t) => assert!(
+                    (t.at - p(2.5 - 8e-8, 0.0, 0.0)).norm() < 1e-9,
+                    "the touch is read off the pivot: {t:?}"
+                ),
+            }
+        },
+    );
 }
 
 /// **Case B: a wall's coaxiality is read near the torus.** A wall of
