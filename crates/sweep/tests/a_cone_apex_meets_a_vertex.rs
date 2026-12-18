@@ -386,7 +386,10 @@ fn a_box_whose_side_holds_the_80_degree_wrap_seam_refuses_typed() {
     let pair = |r: &Result<BooleanResult<f64>, topo::BooleanError>| match r {
         Err(topo::BooleanError::VertexPairAtConeApex { .. }) => "vertex pair",
         Err(topo::BooleanError::GermSectionOpenConic { .. }) => "open conic",
-        _ => "other",
+        other => {
+            eprintln!("DEBUG {other:?}");
+            "other"
+        }
     };
     for (order, x, y, want) in [
         ("cone first", &c, &b, ["open conic"; 4]),
