@@ -3311,7 +3311,11 @@ fn tier_three_prime_refuses_a_decided_tangent_on_a_drums_rim_typed() {
         "the tangent is no tie: {tangent:?}"
     );
     assert_eq!(
-        tangent.unread.iter().map(|&(_, _, kind)| kind).collect::<Vec<_>>(),
+        tangent
+            .unread
+            .iter()
+            .map(|&(_, _, kind)| kind)
+            .collect::<Vec<_>>(),
         [crate::UnreadTie::EdgeMeetingTangent],
         "the tangent refuses typed: {tangent:?}"
     );
@@ -3324,7 +3328,6 @@ fn tier_three_prime_refuses_a_decided_tangent_on_a_drums_rim_typed() {
         "the crossing reads at (0, −1, 1): {crossing:?}"
     );
 }
-
 
 /// **A circle cut on a cylinder face reads each piece by the rim's own
 /// row over the piece's span**: the unit drum and [`crossing_wedge`],
@@ -3364,18 +3367,16 @@ fn a_cut_circles_pieces_on_a_cylinder_end_at_the_rows_value_at_the_cut() {
             ..RecordTies::default()
         },
     );
-    let (_, whole, _) = crate::clearance::boundary_of(
-        &body,
-        wall,
-        &crate::clearance::PointTies::of(&body),
-    )
-    .expect("the wall lifts whole");
+    let (_, whole, _) =
+        crate::clearance::boundary_of(&body, wall, &crate::clearance::PointTies::of(&body))
+            .expect("the wall lifts whole");
     let rim = whole
         .edges
         .iter()
         .find(|r| r.key == top)
         .expect("the top circle on the wall");
-    let (_, cut, _) = crate::clearance::boundary_of(&body, wall, &ties).expect("the cut wall lifts");
+    let (_, cut, _) =
+        crate::clearance::boundary_of(&body, wall, &ties).expect("the cut wall lifts");
     let pieces: Vec<_> = cut
         .edges
         .iter()
@@ -3410,7 +3411,8 @@ fn a_cut_circles_pieces_on_a_cylinder_end_at_the_rows_value_at_the_cut() {
     // the angle: the lift may read the angle on any turn.
     let at_the_cut = |p: Point2<Interval>| {
         let turns = (p.x.lo() - 1.5 * core::f64::consts::PI) / core::f64::consts::TAU;
-        (turns - turns.round()).abs() * core::f64::consts::TAU < 1e-9 && (p.y.lo() - 1.0).abs() < 1e-9
+        (turns - turns.round()).abs() * core::f64::consts::TAU < 1e-9
+            && (p.y.lo() - 1.0).abs() < 1e-9
     };
     for piece in &pieces {
         let ends = use_of(piece);

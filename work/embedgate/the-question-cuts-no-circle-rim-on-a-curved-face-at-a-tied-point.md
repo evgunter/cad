@@ -34,7 +34,7 @@ Branch `embedgate/circle-cut`, off the gate after the crossing unit (PR 9545). I
 
 One predicate states it (`census::ties::cuttable`, replacing `line_between_planes` for the cut). Tier 3′ and the question both read it, as `planar` is read by both today.
 
-**Tier 3′.** A vertex tied inside an edge (`VertexEdge`) and a decided point meeting of two edges (`EdgeEdge`) are ties where each edge is cuttable. `VertexEdgeOffPlanes` and `EdgePointOffPlanes` then refuse only outside the rule. Spans and slits stay lines between planar faces: they pair pieces along one line, which this unit does not widen.
+**Tier 3′.** A vertex tied inside an edge (`VertexEdge`) and a decided point meeting of two edges (`EdgeEdge`) are ties where each edge is cuttable. `VertexEdgeOffPlanes` and `EdgePointOffPlanes` then refuse only outside the rule. A meeting where either edge is curved must also be shown to cross at first order (`census::ties::crosses_at_first_order`, `pm_census_ee_meeting_transversal`); a tangent meeting refuses `EdgeMeetingTangent`, since the question's shared-vertex departure reads only first order and would name a crossing that is not there. Spans and slits stay lines between planar faces: they pair pieces along one line, which this unit does not widen.
 
 **The cut** (`clearance::PointTies::cuts`).
 - A meeting's cut is at the edge's own parameter, the reading's, already. It needs no line: the cut sits at the carrier's point there (`Curve3::eval`).
@@ -49,22 +49,26 @@ One predicate states it (`census::ties::cuttable`, replacing `line_between_plane
   - its sense is the half-edge's, as for the whole rim.
 
 **What builds.** With the crossing unit, two kinds of tie now build:
-- a decided crossing or tangent meeting whose edges bound cylinders, such as a line tangent to a drum's rim circle at a point;
+- a decided meeting, crossing at first order, whose edges bound cylinders, such as a line crossing a drum's rim circle at a point (it then refuses at the question's shared-vertex departure: `work/embedgate/the-shared-vertex-departure-has-no-plane-through-a-line-and-an-arc.md`);
 - a vertex resting on a circle rim.
 
-The two `face_face_touch` bodies' line–arc touch ties; each then refuses at its next blocker (the edge–face point, `FaceFace`).
+The `face_face_touch` bodies' line–arc touch is tangent, so it refuses `EdgeMeetingTangent` (`work/embedgate/a-line-tangent-to-a-rim-circle-at-a-tied-point-reads-crosses-on-a-valid-body.md`).
 
 **Pins.**
-- A drum and a wedge whose edge is tangent to the drum's top rim circle at a point inside both, one solid, asked of the question with the meeting kept. Tied: `Embedded`. Untied: `Crosses`. A block through the drum's wall elsewhere: `Crosses`.
-- A part's corner resting inside the drum's rim circle: tied `Embedded`, untied `Crosses`. `kind_rows`' drum row, which refused `VertexEdgeOffPlanes`, now ties.
+- A drum and a wedge whose edge is tangent to the drum's top rim circle at a point inside both, one solid: tier 3′ refuses the decided meeting `EdgeMeetingTangent` (`record_ties::tier_three_prime_refuses_a_decided_tangent_on_a_drums_rim_typed`); the square crossing on the same rim ties.
+- A wedge whose edge crosses the rim square to it, asked of the question with the meeting kept: tied, refused `Departure` at the shared vertex (the known refusal); untied `Crosses` (`record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex`). With a block through the wall beside either tie: `Crosses` on the wall at the block (`record_ties::a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim`).
+- A part's corner resting inside the drum's rim circle: tied `Embedded` at nine angles about the axis, untied `Crosses`. `kind_rows`' drum row, which refused `VertexEdgeOffPlanes`, now ties, its sides refusing the vertex off the circle.
 - A cut piece's chart ends on the cylinder equal the row's values at the cut parameters.
-- An edge on a cone, or a circle on a face that is neither plane nor cylinder, still refuses typed.
+- A circle bounding a sphere or a cone is not cuttable (`kind_rows`).
 
-**Mutants:**
-- the cylinder pieces read with the whole edge's ends;
-- the iso marked full;
-- `cuttable` admitting any curve;
-- the VE foot taken on the chord.
+**Mutants** (and the pins that kill them):
+- the cylinder pieces read with the whole edge's ends: `a_cut_circles_pieces_on_a_cylinder_end_at_the_rows_value_at_the_cut`;
+- the iso marked full: the same;
+- any face cut: `kind_rows`;
+- the VE foot at the span's middle: four line `record_ties` pins;
+- the VE foot taken on the chord: `a_vertex_resting_on_a_drums_rim_is_shared_and_only_there` (its eight angles) and the block row;
+- the tangent check dropped: `tier_three_prime_refuses_a_decided_tangent_on_a_drums_rim_typed`;
+- `cuttable` admitting any curve: survives, an equivalent mutant on a solid. An edge whose faces each pass `cut_on_its_face` is a line or a circle already: two planes meet in a line, and a circular cylinder's coordinate lines are rulings and circles. The shared `cut_carrier` keeps the curve check explicit.
 
 **Census.** The ci profile, the named groups with the slow set, `face_face_touch` and the sweep reds, the kinds that move (expected: `VertexEdgeOffPlanes` and `EdgePointOffPlanes` falling), and no test moving from built to refused.
 
