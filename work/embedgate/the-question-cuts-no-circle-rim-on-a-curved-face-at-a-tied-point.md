@@ -2,7 +2,7 @@
 id: the-question-cuts-no-circle-rim-on-a-curved-face-at-a-tied-point
 kind: issue
 title: The question cuts a rim at a tied point only where it is a line between planar faces, so a decided point meeting on a circle rim, on a plane or a cylinder face, refuses (EdgePointOffPlanes)
-status: dispatched
+status: review
 opened: 2026-12-15
 priority: P1
 cost: H
