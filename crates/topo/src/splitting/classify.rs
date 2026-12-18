@@ -134,6 +134,7 @@ fn edge_clears<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> bool {
     let e = crate::live::proven(&body.edges, edge, crate::entity::EntityId::Edge);
+    // cover-reader: refuses — an unarmed edge's cover in the plane's frame: a looser box reaches the plane and refuses the cut by kind
     let reach = crate::cover::edge_cover(body, edge)
         .ok()
         .map(|cover| cover.range_along(plane.normal.get()));
@@ -894,7 +895,7 @@ mod tests {
                 None,
                 (u0, u0 + 0.2),
                 (0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
                 tol,
             );
             if moved {
@@ -1097,7 +1098,7 @@ mod thin_ellipse_rows {
         let span = (half, 3.0 * half);
         let (p0, p1) = (carrier.eval(span.0), carrier.eval(span.1));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p0, true).unwrap();
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
         let wall = body.add_surface(Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -1131,7 +1132,7 @@ mod thin_ellipse_rows {
             EdgeCurveSpec::line_between(p1, p0),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )

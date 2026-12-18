@@ -662,6 +662,8 @@ impl<'a> Writer<'a> {
                 what: "loop key does not resolve",
             })?;
         let first = match loop_.boundary {
+            // loop-discard: unaudited — no arm that asks the same question of the same pair is
+            // named
             LoopBoundary::Empty { .. } => {
                 return Err(StepExportError::EmptyLoop { loop_: loop_key });
             }
@@ -750,7 +752,11 @@ impl<'a> Writer<'a> {
         let surface_key = face.surface;
         // The S10 orientation bit, emitted as `same_sense` (fn docs:
         // the two are the same predicate), turned over on a void's face.
-        let same_sense = if face.sense != reversed { ".T." } else { ".F." };
+        let same_sense = if face.sense.same_sense() != reversed {
+            ".T."
+        } else {
+            ".F."
+        };
         let surface = self
             .body
             .face_surface(face_key)

@@ -68,6 +68,8 @@ that moves it is the one that goes red.
 
 The joint-element scan and the face-sense fold census are not touched there.
 
+- 2026-12-17: the joint-element scan is retired by branch `census/chart-branch-markers`: `no_file_outside_the_mint_pins_a_chart_branch` is deleted and `scripts/gates/chart-branch-pins.sh` holds the rule, each mover and maker outside the mint marked at its site; `ops_gate_finding_set_rows.rs`'s second construction carries its marker. The foot-seed scan and the face-sense fold census stand.
+
 **Another site on the face-sense census (ONEROUND, `oneround/no-carrier-edge`,
 2026-12-15).** `topo` `face_normal::tests::no_source_file_folds_the_bit_by_hand`
 is red on `origin/main` at `a2747c523` (hosted `probe.yml` run 49591309512,

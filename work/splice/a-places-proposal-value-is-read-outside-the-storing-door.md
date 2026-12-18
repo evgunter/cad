@@ -4,6 +4,8 @@ kind: issue
 title: Place::value hands a proposal's candidate out on the value channel, outside the storing door
 status: open
 opened: 2026-12-14
+priority: P3
+cost: M
 ---
 
 

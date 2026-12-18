@@ -388,7 +388,11 @@ fn voided_body_exports_brep_with_voids() {
     let mut written = Vec::new();
     for (shell, reversed) in [(outer, false), (cavity, true)] {
         for &face in &body.get_shell(shell).expect("the shell resolves").faces {
-            let sense = body.get_face(face).expect("the face resolves").sense;
+            let sense = body
+                .get_face(face)
+                .expect("the face resolves")
+                .sense
+                .same_sense();
             written.push((sense != reversed, !reversed));
         }
     }
@@ -479,8 +483,11 @@ fn empty_body_refuses_typed() {
 #[test]
 fn a_mid_surgery_body_cannot_reach_the_writer() {
     let mut body = topo::Body::<f64>::new();
-    body.mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
-        .unwrap();
+    body.mvfs(
+        geom_core::Point3::new(0.0, 0.0, 0.0),
+        geom_brep::FaceSense::ALONG,
+    )
+    .unwrap();
     assert!(
         topo::finish(topo::Built::of(body), Tol::witness()).is_err(),
         "a skeleton is not at rest"

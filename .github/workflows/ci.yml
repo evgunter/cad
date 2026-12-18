@@ -365,9 +365,10 @@ jobs:
           # annotated or not, as a warning that `-D warnings` does not
           # raise. The censuses read the forced runs that follow. The second
           # invocation reports every use as JSON, and
-          # scripts/conic_centre_census.py holds the production reads of
-          # the crates this run checked at their pins
-          # (scripts/gates/conic-centre-reads.sh holds this wiring), and
+          # scripts/conic_centre_census.py holds the production uses of
+          # geom::Centre's two datum doors, a closed list of callers, at
+          # their pins (scripts/gates/conic-centre-reads.sh holds this
+          # wiring), and
           # scripts/system_libm_census.py holds the production calls
           # into the system libm at zero, read off two library-only passes
           # (scripts/gates/system-libm-calls.sh holds that wiring).
@@ -625,6 +626,14 @@ jobs:
           version: ${{ env.NEXTEST_VERSION }}
       - name: the scope resolves every member with the --workspace features
         run: python3 scripts/check-gate-features.py ${{ needs.filter.outputs.slow_scope }}
+      # Four big test crates compiling at once peak past the runner's 16 GB and its 3 GB swap, and the runner is killed (exit 143): runs 50173121924 (killed) and 50176681920 (built with this swap).
+      - name: a 16 GB swap file (several big test crates may compile at once)
+        run: |
+          if ! swapon --show=NAME --noheadings | grep -qx /swapfile2; then
+            [ -f /swapfile2 ] || { sudo fallocate -l 16G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null; }
+            sudo swapon /swapfile2
+          fi
+          free -m
       - name: build
         run: cargo nextest run --no-run --profile ci ${{ needs.filter.outputs.slow_scope }} ${{ needs.filter.outputs.slow_targets }}
       - name: every integration binary built went through the opt-level-0 wrapper

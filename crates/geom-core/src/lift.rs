@@ -81,6 +81,8 @@ pub struct Bracket;
 
 impl sealed::Sealed for Bracket {}
 
+// sole-bounds: impl — a sealed lift whose bound is the door itself: the bracket's two ends become
+// the enclosure's, the driver's spelling beside `Certified`'s certified one
 impl<T: Bounds> Lift<T, Interval> for Bracket {
     fn of(&self, x: T) -> Interval {
         Interval::from_bounds(x.lo(), x.hi())
@@ -148,6 +150,9 @@ pub struct LowerEnd;
 
 impl sealed::Sealed for LowerEnd {}
 
+// sole-bounds: selection — a sealed fallible lift: it reads a bracket's ends to SELECT whether the
+// value holds one side of zero, and answers with the lower end there; a size, whose upper end is
+// positive, crosses only as a size, and a straddle has no image
 impl<T: Bounds> TryLift<T, f64> for LowerEnd {
     fn try_of(&self, x: T) -> Option<f64> {
         let (lo, hi) = (x.lo(), x.hi());

@@ -6121,6 +6121,24 @@ class Measurement:
     @property
     def length(self) -> Optional[Length]: ...
 
+class SideChange:
+    """Where a face passes through another, and from which side to
+    which: the box in space holding every point where a path of the
+    first face can meet the second face's carrier, and that carrier's
+    distance at the path's two ends, the first on its positive side and
+    the second on its negative one, verified at `f64`."""
+
+    @property
+    def low(self) -> tuple[Length, Length, Length]:
+        """The box's low corner."""
+    @property
+    def high(self) -> tuple[Length, Length, Length]:
+        """The box's high corner."""
+    @property
+    def distances(self) -> tuple[Length, Length]:
+        """How far the path's two ends stand from the second face's
+        carrier, on its positive side and on its negative one."""
+
 class ClearancePair:
     """Two face points and their distance: the pair a clearance verdict
     was decided on, verified at `f64`."""
@@ -6166,8 +6184,20 @@ class Verdict:
     def pair(self) -> Optional[ClearancePair]:
         """The pair that decided a clearance: closer than its lower
         bound (`"Violated"`), or within its upper bound (`"Holds"`).
-        None for a value claim, a refusal, and a clearance decided over
-        every pair at once."""
+        None for a value claim, a refusal, a clearance decided over
+        every pair at once, and one decided by the seats sharing
+        material (`buried`)."""
+    @property
+    def buried(self) -> Optional[tuple[Length, Length, Length]]:
+        """A point of one seat that lies in the other seat's material,
+        when the seats sharing material decided a clearance: below its
+        lower bound (`"Violated"`), or within its upper bound
+        (`"Holds"`). None otherwise."""
+    @property
+    def side_change(self) -> Optional[SideChange]:
+        """Where the body crosses itself, a face passing through
+        another from one side of it to the other (`"Violated"`). None
+        otherwise."""
 
 class Value:
     """A node's successful value."""
@@ -8092,8 +8122,8 @@ class Coincidence:
     `coaxial_sphere`, `sphere_on_torus_axis`,
     `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`, `split_on`,
     `battery_turn`, `battery_joint`, `battery_support_axis`,
-    `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest`,
-    `smooth_join`, `arc_on_face` or `line_on_curved_face`. A `profile_junction` row is `tangent` or `cusp`
+    `profile_junction`, `vertex_fusion`, `minted_edges_meet`, `carrier_join`,
+    `census_at_rest`, `smooth_join`, `arc_on_face` or `line_on_curved_face`. A `profile_junction` row is `tangent` or `cusp`
     between two carriers and `same_oriented` where its two pieces
     continue one carrier; a `tangent_witness` row is `surface_tangent`,
     claiming nothing of the materials, and a `rim_junction` row is

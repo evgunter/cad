@@ -5,7 +5,7 @@
 //! entry for the certified at-rest validator discloses the file's
 //! bracket reads by NUMBER ("No `lo` or `hi` call appears in
 //! `validate.rs`"). `scripts/gates/bounds-allowlist.sh`
-//! counts compound `Bounds` BOUNDS, not bracket READS, so a second
+//! marks compound `Bounds` BOUNDS, not bracket READS, so a second
 //! `lo`/`hi` call in that file falsifies the disclosure with nothing
 //! red — checked by planting one and watching the gate pass. Before
 //! this unit the disclosed number was zero and the drift was the same
@@ -54,7 +54,7 @@ fn validate_rs_holds_exactly_the_bracket_reads_the_allowlist_discloses() {
         DISCLOSED_READS,
         "{SUBJECT} carries {} bracket read(s), the `Bounds` scope rule's entry in \
          `crates/geom-core/src/real.rs` discloses {DISCLOSED_READS}: {found:?}. \
-         `scripts/gates/bounds-allowlist.sh` does not see this — it counts compound \
+         `scripts/gates/bounds-allowlist.sh` does not see this — it marks compound \
          bounds, not reads — so this row is the only thing that does. Re-argue the \
          read against the scope rule and move the disclosure with the argument",
         found.len()

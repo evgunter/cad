@@ -214,7 +214,7 @@ impl Walk {
 /// use topo::Body;
 ///
 /// let mut body = Body::<f64>::new();
-/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG).unwrap();
 /// // A `VertexKey` is not a `ShellKey`: this example must NOT compile.
 /// let _ = body.get_shell(seed.vertex);
 /// ```
@@ -1923,6 +1923,9 @@ impl<T: Real> Body<T> {
 
     /// The door [`Construct::attach_joint`](crate::construction::Construct::attach_joint) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — writes ONE joint element the caller chose; tier 3 re-decides it
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve joint element; coherence is
+    // tier 3's
     pub(crate) fn attach_joint(
         &mut self,
         half_edge: HalfEdgeKey,
@@ -1933,6 +1936,10 @@ impl<T: Real> Body<T> {
 
     /// The door [`Construct::attach_pcurve`](crate::construction::Construct::attach_pcurve) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — writes ONE row the caller chose; every other row is untouched, and
+    // certifying this one is the caller's
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve cache; coherence is tier
+    // 3's
     pub(crate) fn attach_pcurve(
         &mut self,
         half_edge: HalfEdgeKey,
@@ -1943,12 +1950,18 @@ impl<T: Real> Body<T> {
 
     /// The door [`Construct::detach_pcurve`](crate::construction::Construct::detach_pcurve) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — drops ONE row the caller chose
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve cache; coherence is tier
+    // 3's
     pub(crate) fn detach_pcurve(&mut self, half_edge: HalfEdgeKey) -> Option<PcurveCache<T>> {
         self.pcurves.remove(half_edge)
     }
 
     /// The door [`Construct::detach_joint`](crate::construction::Construct::detach_joint) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — drops ONE joint element the caller chose
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve joint element; coherence is
+    // tier 3's
     pub(crate) fn detach_joint(&mut self, half_edge: HalfEdgeKey) -> Option<JointElement> {
         self.joints.remove(half_edge)
     }
@@ -2150,7 +2163,7 @@ mod tests {
     fn faces_of_solid_restricts_the_face_arena_to_one_solid() {
         let t = pillow(Tol::witness());
         let mut body = t.body;
-        let second = body.mvfs(origin(), true).unwrap();
+        let second = body.mvfs(origin(), geom_brep::FaceSense::ALONG).unwrap();
 
         // Arena order, and a restriction: `faces` yields all three.
         assert_eq!(body.faces().count(), 3);
@@ -2191,7 +2204,7 @@ mod tests {
     fn faces_of_solid_answers_arena_order_where_the_shell_walk_would_not() {
         let t = pillow(Tol::witness());
         let mut body = t.body;
-        let second = body.mvfs(origin(), true).unwrap();
+        let second = body.mvfs(origin(), geom_brep::FaceSense::ALONG).unwrap();
 
         // One solid, two shells, the minted shell listed LAST; then
         // move `face_b` into it so the shells interleave with the
@@ -2244,7 +2257,7 @@ mod tests {
     fn shells_of_solid_answers_the_solids_own_list_order_not_the_arenas() {
         let t = pillow(Tol::witness());
         let mut body = t.body;
-        let second = body.mvfs(origin(), true).unwrap();
+        let second = body.mvfs(origin(), geom_brep::FaceSense::ALONG).unwrap();
 
         // The pillow's shell refiled under the MINTED solid, so that
         // solid lists its own shell first and its list runs against

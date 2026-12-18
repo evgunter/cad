@@ -152,7 +152,7 @@ fn mate_halves(body: &Body<f64>, edge: crate::entity::EdgeKey) -> (HalfEdgeKey, 
 /// trip anchored on a shared vertex rebinds `start` anchors and would
 /// perturb the fixture this helper is meant to leave alone.
 fn recycled_dead_half_edge(body: &mut Body<f64>, tol: Tol) -> HalfEdgeKey {
-    let seed = body.mvfs(p(50.0), true).unwrap();
+    let seed = body.mvfs(p(50.0), geom_brep::FaceSense::ALONG).unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -394,7 +394,7 @@ fn split_edge_dangling_prev_of_he_minus_panics_before_any_write() {
 fn kef_dangling_prev_of_he_panics_before_any_write() {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p(0.0), true).unwrap();
+    let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -505,7 +505,7 @@ fn split_edge_prev_check_covers_every_coincidence_shape() {
             PI,
             Box::new(move || {
                 let mut body = Body::<f64>::new();
-                let seed = body.mvfs(p(0.0), true).unwrap();
+                let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
                 let seg = body
                     .mev_line(
                         MevSite::Lone {
@@ -532,7 +532,7 @@ fn split_edge_prev_check_covers_every_coincidence_shape() {
             0.5,
             Box::new(move || {
                 let mut body = Body::<f64>::new();
-                let seed = body.mvfs(p(0.0), true).unwrap();
+                let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
                 let seg = body
                     .mev_line(
                         MevSite::Lone {
@@ -1133,22 +1133,22 @@ pub(crate) type BuildFixture = fn(Tol) -> Body<f64>;
 const BESIDE_A_LONE_VERTEX: [(&str, BuildFixture); 2] = [
     ("segment beside a lone vertex", |tol| {
         let mut body = Body::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let site = MevSite::Lone {
             r#loop: seed.r#loop,
         };
         body.mev_line(site, p(1.0), tol).unwrap();
-        body.mvfs(p(5.0), true).unwrap();
+        body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
         body
     }),
     ("circle beside a lone vertex", |tol| {
         let mut body = Body::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let site = MefSite::Lone {
             r#loop: seed.r#loop,
         };
         body.mef_chord(site, tol).unwrap();
-        body.mvfs(p(5.0), true).unwrap();
+        body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
         body
     }),
 ];
@@ -1357,7 +1357,9 @@ fn hammer(body: &Body<f64>, tol: Tol, capture: &PanicCapture) -> Exposure {
             b.mev_line(MevSite::Lone { r#loop: l }, p(43.0), tol)
                 .map(drop)
         });
-        drive("mfkrh_plug", &mut |b| b.mfkrh_plug(l, true).map(drop));
+        drive("mfkrh_plug", &mut |b| {
+            b.mfkrh_plug(l, geom_brep::FaceSense::ALONG).map(drop)
+        });
     }
     census.add(KEMR_CYCLE_RING, cycle_ring);
     census.add(KEMR_EMPTY_RING, empty_ring);
@@ -2037,7 +2039,7 @@ fn valid_fixtures_never_refuse_a_kill_anchor() {
             for &ring in &data.rings {
                 let named = usize::from(record.loops().contains(&ring));
                 let mut trial = body.clone();
-                if trial.mfkrh_plug(ring, true).is_ok() {
+                if trial.mfkrh_plug(ring, geom_brep::FaceSense::ALONG).is_ok() {
                     null_records_maintained(&body, &trial, || {
                         format!("mfkrh({ring:?}) on {fixture}")
                     });
@@ -2958,7 +2960,7 @@ fn kef_panics_at_a_dying_face_or_loop_another_record_names() {
     }
 
     let (mut body, he, _, f1, _) = build();
-    let other = body.mvfs(p(9.0), true).unwrap();
+    let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
     body.get_shell_mut(other.shell).unwrap().faces.push(f1);
     let torn = dangling(EntityId::Shell(other.shell), EntityId::Face(f1));
     assert_kef_panics(&mut body, he, &premise(&[torn]));
@@ -2972,12 +2974,12 @@ fn segment_beside_a_lone_solid() -> (
     crate::euler::MvfsCreated,
 ) {
     let mut body = Body::new();
-    let seed = body.mvfs(p(0.0), true).unwrap();
+    let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
     let site = MevSite::Lone {
         r#loop: seed.r#loop,
     };
     body.mev_line(site, p(1.0), Tol::witness()).unwrap();
-    let lone = body.mvfs(p(5.0), true).unwrap();
+    let lone = body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
     (body, seed, lone)
 }
 
@@ -3052,7 +3054,7 @@ fn kvfs_panics_at_a_lone_record_another_record_names() {
             dangling(EntityId::Solid(seg.solid), EntityId::Shell(lone.shell))
         },
         |b, _, lone| {
-            let third = b.mvfs(p(9.0), true).unwrap();
+            let third = b.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
             b.get_loop_mut(third.r#loop).unwrap().boundary = LoopBoundary::Empty {
                 vertex: lone.vertex,
             };
@@ -3094,7 +3096,7 @@ fn mekr_panics_at_an_empty_ring_a_torn_half_edge_claims() {
             [target, _] => MekrSite::BothEmpty { target, ring },
             _ => unreachable!("{}: one or two empty loops", build.0),
         };
-        let seed = body.mvfs(p(7.0), true).unwrap();
+        let seed = body.mvfs(p(7.0), geom_brep::FaceSense::ALONG).unwrap();
         let lone = MevSite::Lone {
             r#loop: seed.r#loop,
         };
@@ -3178,7 +3180,7 @@ fn mekr_panics_at_a_ring_another_face_lists() {
     let tears: [Tear; 2] = [|f, ring| f.rings.push(ring), |f, ring| f.outer = ring];
     for tear in tears {
         for (mut body, site, ring) in every_mekr_site(tol) {
-            let bystander = body.mvfs(p(9.0), true).unwrap();
+            let bystander = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
             tear(body.get_face_mut(bystander.face).unwrap(), ring);
             let torn = dangling(EntityId::Face(bystander.face), EntityId::Loop(ring));
             assert_mekr_panics(&mut body, site, &premise(&[torn]));
@@ -3200,6 +3202,9 @@ fn far_loop(
     };
     body.loops()
         .find_map(|(l, data)| {
+            // loop-discard: audited — the discarded variant is a lone vertex — no half-edge to
+            // plant a namer on, and none a kill walks, so the far loop the witness tears must be a
+            // cycle
             let LoopBoundary::Cycle { first } = data.boundary else {
                 return None;
             };
@@ -3316,7 +3321,7 @@ fn kfmrh_panics_at_a_face_another_record_names() {
     assert_kfmrh_panics(&mut body, f1, f2, torn);
 
     let (mut body, f1, f2) = build();
-    let other = body.mvfs(p(9.0), true).unwrap();
+    let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
     body.get_shell_mut(other.shell).unwrap().faces.push(f2);
     let torn = dangling(EntityId::Shell(other.shell), EntityId::Face(f2));
     assert_kfmrh_panics(&mut body, f1, f2, torn);
@@ -3348,7 +3353,7 @@ fn kfmrh_panics_in_its_fusion_form_at_a_face_or_shell_another_record_names() {
     assert_kfmrh_panics(&mut body, fa[0], f2, torn);
 
     let (mut body, _, b, fa, f2) = build();
-    let other = body.mvfs(p(9.0), true).unwrap();
+    let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
     body.get_solid_mut(other.solid).unwrap().shells.push(b);
     let torn = dangling(EntityId::Solid(other.solid), EntityId::Shell(b));
     assert_kfmrh_panics(&mut body, fa[0], f2, torn);
@@ -3364,7 +3369,7 @@ fn segment_beside_a_torn_empty_loop() -> (
     HalfEdgeKey,
 ) {
     let (mut body, seg, _) = segment_beside_a_lone_solid();
-    let third = body.mvfs(p(9.0), true).unwrap();
+    let third = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
     body.get_loop_mut(third.r#loop).unwrap().boundary = LoopBoundary::Empty { vertex: seg.vertex };
     let he = body
         .half_edges()

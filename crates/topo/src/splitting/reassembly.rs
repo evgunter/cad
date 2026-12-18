@@ -32,27 +32,8 @@ use super::split_scratch;
 use crate::body::Body;
 use crate::entity::{FaceKey, LoopBoundary};
 use crate::euler::FaceSurface;
-use crate::test_support_fixtures::{FaceGeometry, prism_ops};
+use crate::test_support_fixtures::quad_prism;
 use crate::validate::{validate, validate_closed};
-
-/// A geometric quad prism (profile in x–y, extruded +z): planar Newell
-/// surfaces, certified chord-line carriers.
-///
-/// [`crate::test_support_fixtures::prism_ops`] at `f64` and `n = 4`,
-/// into a fresh body, keeping none of the operator keys — which is the
-/// whole of what this oracle's fixtures need.
-pub(crate) fn quad_prism(profile: &[(f64, f64); 4], height: f64, tol: Tol) -> Body<f64> {
-    let mut body = Body::<f64>::new();
-    prism_ops(
-        &mut body,
-        profile,
-        (0.0, height),
-        Point3::new,
-        FaceGeometry::Certified,
-        tol,
-    );
-    body
-}
 
 /// Re-glues one section pair: `kfmrh(below_face, above_face)` (same
 /// solid, cross-shell fusion), then the loopglue zip — per coincident

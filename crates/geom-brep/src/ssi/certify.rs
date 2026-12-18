@@ -94,7 +94,11 @@
 //! sides, passes the slice argument. The solution set in the chain is
 //! one arc spanning the carrier, and limb 3 proves it at every door
 //! ([`super::one_arc`]): each box holds one piece, consecutive boxes
-//! share it, and it reaches both ends of the carrier. A search banks
+//! share it, and it reaches both ends of the carrier. A chain that ends
+//! at a node (C2's node end) ends in the node's own box instead, whose
+//! claim is the node's reading and which holds the node's other arcs
+//! too, meeting at the node: there the one arc is the chain's up to
+//! the node's box. A search banks
 //! every cell of a tube as accounted ([`super::exhaust`]); what lies
 //! outside every tube is that pass's to exclude or refuse.
 //!
@@ -148,7 +152,7 @@ use super::enclose::{
     graph_quantity, tube_margin, zero_free_lower_bound,
 };
 use super::exhaust::UvRect;
-use super::one_arc::{Shortfall, dominant_axis, one_arc, one_arc_r3};
+use super::one_arc::{ChainEnd, Shortfall, dominant_axis, one_arc, one_arc_r3};
 use super::refine::{RefusedResidual, RoundMargin};
 use super::section::BandVerdict;
 use super::{SsiError, SsiOperand};
@@ -215,12 +219,12 @@ pub const SSI_CERT_SPANS: usize = 32;
 #[derive(Clone, Copy, Debug)]
 pub enum SsiTube<T> {
     /// The ℝ³ arm: limb 3's cover of the carrier at a rung
-    /// ([`tube_chain`]), each box padded by the rung, is the proved
-    /// region.
+    /// ([`noded_chain`]), each box padded by the rung, or less beside a
+    /// node, and a node end's box its cube, is the proved region.
     Spatial {
         /// The tube's rung, in metres: the widest of the ladder whose
-        /// cover of the carrier, each box padded by it, is proved one
-        /// arc. The exhaustiveness accounting reads it, and its box
+        /// cover of the carrier, each box padded by it (or less beside a
+        /// node), is proved one arc. The exhaustiveness accounting reads it, and its box
         /// count is [`SsiCertificate::tube_boxes`].
         radius: T,
         /// A second rung proved over its own cover, where a carry asked
@@ -228,6 +232,12 @@ pub enum SsiTube<T> {
         /// asked: on an edge certified at rest and on a search's branch
         /// nobody carries.
         narrow: Option<NarrowRung<T>>,
+        /// At each end of the carrier, start first, that is a node (C2's
+        /// node end, at a cone's apex or a crossing tangency): the
+        /// half-width of the cube about
+        /// the carrier's end that the node's own reading holds, the
+        /// chain's last box ([`cube_ends`]); `None` at any other end.
+        nodes: CubeHalves,
     },
     /// The chart arm (plane × NURBS): a per-span window chain around
     /// the wall's pcurve, padded per axis in chart units. The rung is
@@ -262,7 +272,8 @@ pub enum SsiTube<T> {
 }
 
 /// **The narrowest rung of the ladder whose own cover of a carrier,
-/// each box padded by it, is proved one arc** (C2): a second claim
+/// each box padded by it (or less beside a node), is proved one arc**
+/// (C2): a second claim
 /// about the carrier beside its tube, which a marched component's pad
 /// and a loop's winding are read off. It is the tube's rung and count
 /// where no narrower rung proves.
@@ -279,12 +290,17 @@ impl<T> SsiTube<T> {
     /// The tube at another scalar, field by field.
     pub(crate) fn map<U>(self, f: impl Fn(T) -> U) -> SsiTube<U> {
         match self {
-            Self::Spatial { radius, narrow } => SsiTube::Spatial {
+            Self::Spatial {
+                radius,
+                narrow,
+                nodes,
+            } => SsiTube::Spatial {
                 radius: f(radius),
                 narrow: narrow.map(|n| NarrowRung {
                     rung: f(n.rung),
                     boxes: n.boxes,
                 }),
+                nodes,
             },
             Self::Chart {
                 rung,
@@ -496,6 +512,7 @@ fn refined_net(kv: &KnotVector, weights: &[f64], coords: &[Vec<Interval>]) -> Op
 /// rotation about an ulp wide at each entry, and nothing a computation
 /// widened is this narrow. It is `16·EPSILON`, 32 units in the last
 /// place of an entry below one.
+// bare-rounding: pose — a pose read at rounding's zero, owed a decision at the band.
 const FRAME_ROUNDING: f64 = 16.0 * f64::EPSILON;
 
 /// **A frame direction as `f64` structure**: each component's midpoint,
@@ -544,6 +561,7 @@ fn frame_direction(d: [(f64, f64); 3]) -> Option<([f64; 3], f64)> {
 /// distance from the operand, read from below, so a station decided past
 /// the band is a miss of the carrier and one within it proves nothing
 /// limb 2 does not.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -670,6 +688,7 @@ fn offset_refusal(e: crate::PcurveCertifyError) -> SsiError {
 }
 /// Limb 1 + limb 2 against a **NURBS** operand, using the traced
 /// pcurve as the parameter map (module docs).
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -1303,6 +1322,8 @@ pub(crate) fn hull_limb<T: Decide>(
 /// [`SsiError::CertificateLimb`] for an escape past the band, its
 /// escalation for one in it, and [`SsiError::UnsupportedCertificate`]
 /// for an image whose enclosures refuse.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: limb 2's hold of the image to its chart knot
+// rectangle, read by limb 2 and the fitted pcurve door, at the same bound
 pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
     image: (&KnotVector, &[f64], &[Vec<Interval>]),
     span: (f64, f64),
@@ -1626,6 +1647,9 @@ fn is_graph(clearance: Option<Clearance>) -> bool {
 /// link is no graph.
 struct Cover<T: Real> {
     links: Vec<Link<T>>,
+    /// Each link's box as the chain proves it: its hull padded by its
+    /// own pad ([`NodeCubes::pad`]), or a node's cube.
+    padded: Vec<Box3>,
     /// The links' least [`Clearance`] ([`Clearance::least`]), a straddle
     /// where one is no graph; `None` where a link's enclosure is refused.
     clearance: Option<Clearance>,
@@ -1646,6 +1670,7 @@ struct CoverBase<'a, T: CertifiedBounds> {
     spans: Vec<SpanRows>,
 }
 
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: the R3 chain's builder, on CoverBase's block
 impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
     /// A refused insertion chain gives an EMPTY cover, which limb 3
     /// reads as a definite refusal (no box, so nothing banked).
@@ -1773,27 +1798,38 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
     ///
     /// It is a function of the carrier, the pair and the rung alone, so
     /// a reader of a certificate's rung re-derives the cover limb 3
-    /// proved over ([`tube_chain`]).
-    fn at(&self, pair: (&Surface<T>, &Surface<T>), radius: f64) -> Cover<T> {
+    /// proved over ([`noded_chain`]).
+    fn at(&self, pair: (&Surface<T>, &Surface<T>), radius: f64, nodes: CubeHalves) -> Cover<T> {
+        let cubes = self.cubes(nodes);
+        let pad = |raw: Box3| cubes.pad(raw, radius);
         let read = |link: Link<T>| {
-            let clearance = box_graph_margin(pair.0, pair.1, link.raw.pad(radius), link.e);
+            let clearance = box_graph_margin(pair.0, pair.1, link.raw.pad(pad(link.raw)), link.e);
             Read {
                 link,
                 clearance,
-                open: self.open(&link, clearance, pair, radius),
+                open: self.open(&link, clearance, pair, pad(link.raw)),
             }
         };
-        let mut links: Vec<Read<T>> = self.links.iter().map(|l| read(*l)).collect();
+        // A node end's first link is the node's cube, which is never read
+        // nor halved: the claim over it is the node's own (C2's node end).
+        let ends = cubes.ends(&self.links);
+        let Some(ordinary) = ends.and_then(|(from, to)| self.links.get(from..to)) else {
+            return Cover {
+                links: Vec::new(),
+                padded: Vec::new(),
+                clearance: None,
+                stop: None,
+            };
+        };
+        let ordinary = cubes.trim(ordinary.to_vec(), |l| l.raw, radius);
+        let mut links: Vec<Read<T>> = ordinary.into_iter().map(read).collect();
         let mut work = Work::new(COVER_FLOOR.max(COVER_PER_BOX.saturating_mul(links.len())));
         let mut descent: Option<Descent<()>> = None;
         let stop = loop {
             let clearance = least_clearance(links.iter().map(|l| l.clearance));
             if clearance.is_none_or(|c| c.clear().is_some()) {
-                return Cover {
-                    links: links.into_iter().map(|l| l.link).collect(),
-                    clearance,
-                    stop: None,
-                };
+                let links = links.into_iter().map(|l| (l.link, l.clearance)).collect();
+                return cubes.close(&self.links, links, None, radius);
             }
             let lost = links.iter().any(|l| !l.is_graph() && !l.open);
             let cost = links.iter().filter(|l| l.open).count();
@@ -1812,19 +1848,46 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
             }
             descent = Some(rounds);
             work.spend(cost);
-            links = links
-                .into_iter()
-                .flat_map(|l| match (l.open, self.halves(&l.link)) {
-                    (true, Some(parts)) => Vec::from(parts.map(read)),
-                    _ => vec![Read { open: false, ..l }],
-                })
-                .collect();
+            links = cubes.trim(
+                links
+                    .into_iter()
+                    .flat_map(|l| match (l.open, self.halves(&l.link)) {
+                        (true, Some(parts)) => Vec::from(parts.map(read)),
+                        _ => vec![Read { open: false, ..l }],
+                    })
+                    .collect(),
+                |l| l.link.raw,
+                radius,
+            );
         };
-        Cover {
-            clearance: least_clearance(links.iter().map(|l| l.clearance)),
-            links: links.into_iter().map(|l| l.link).collect(),
-            stop: Some(stop),
+        let links = links.into_iter().map(|l| (l.link, l.clearance)).collect();
+        cubes.close(&self.links, links, Some(stop), radius)
+    }
+
+    /// The cubes of the node ends `nodes` records, each about the
+    /// carrier's end ([`NodeCubes`]).
+    fn cubes(&self, nodes: CubeHalves) -> NodeCubes {
+        let end = |k: usize| -> Option<(Box3, f64)> { Some((self.end(k)?.1, nodes[k]?)) };
+        NodeCubes {
+            at: [end(0), end(1)],
         }
+    }
+
+    /// The link at end `k` of the carrier, start first, and the
+    /// carrier's end point there as its scalar evaluates it: the point a
+    /// node end's cube is about ([`cube_ends`], [`Self::cubes`]).
+    fn end(&self, k: usize) -> Option<(&Link<T>, Box3)> {
+        let (link, t) = if k == 0 {
+            let link = self.links.first()?;
+            (link, link.span.0)
+        } else {
+            let link = self.links.last()?;
+            (link, link.span.1)
+        };
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+        //   place: the carrier's end, which its node's cube is about
+        let p = self.carrier.eval(T::from_f64(t));
+        Some((link, Box3::between(p, p)))
     }
 
     /// **Whether a link is still to halve at the rung `radius`**: it is
@@ -1849,6 +1912,8 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
         (s1, s2): (&Surface<T>, &Surface<T>),
         radius: f64,
     ) -> bool {
+        // `radius` is the link's own pad: the rung, narrowed toward a
+        // node end ([`NodeCubes::pad`]).
         let wider = link.raw.width().partial_cmp(&radius) == Some(core::cmp::Ordering::Greater);
         if is_graph(clearance) || !wider {
             return false;
@@ -1861,6 +1926,146 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
             .eval(T::from_f64(geom::mid_param(link.span.0, link.span.1)));
         let about = Box3::between(at, at).pad(radius);
         is_graph(box_graph_margin(s1, s2, about, link.e))
+    }
+}
+
+/// The half-width of the node cube at each end of an ℝ³ chain, start
+/// first, `None` at an end that is not a node ([`SsiTube::Spatial`]).
+pub(crate) type CubeHalves = [Option<f64>; 2];
+
+/// **The node cubes of an ℝ³ chain** (C2's node end): at each end that
+/// is a node, the carrier's end point as its scalar evaluates it, and
+/// the cube's half-width about it.
+struct NodeCubes {
+    at: [Option<(Box3, f64)>; 2],
+}
+
+impl NodeCubes {
+    /// The cube at end `k`.
+    fn cube(&self, k: usize) -> Option<Box3> {
+        self.at[k].map(|(p, half)| p.pad(half))
+    }
+
+    /// The range of the first cover's links that are not a node's: all
+    /// of them less a node end's link. `None` where a node end leaves
+    /// no link beside its cube: a chain of a node's cube alone holds no
+    /// arc the tube reads.
+    fn ends<L>(&self, links: &[L]) -> Option<(usize, usize)> {
+        let from = usize::from(self.at[0].is_some());
+        let to = links.len().checked_sub(usize::from(self.at[1].is_some()))?;
+        (from < to).then_some((from, to))
+    }
+
+    /// **A link's pad at the rung `radius`**: the rung, or less near a
+    /// node end. At most [`NODE_PAD_SHARE_R3`] of [`NODE_PAD_SHARE`] of
+    /// the hull's distance from the node (of [`NODE_PAD_SHARE_NEAR`]
+    /// within [`NODE_PAD_REACH`] of the cube's half-widths), so the tube
+    /// narrows box by box toward the node, in proportion to its distance
+    /// from it, as the chart chain's does: a copy of [`chart_tube`]'s
+    /// rule, kept apart because that one reads a pad per chart axis
+    /// through the chart speeds and this one pad in metres.
+    fn pad(&self, raw: Box3, radius: f64) -> f64 {
+        let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
+        let gap = |side: Interval, c: f64| (side.lo() - c).max(c - side.hi()).max(0.0);
+        self.at
+            .iter()
+            .flatten()
+            .map(|&(p, half)| {
+                let g = [(raw.x, p.x), (raw.y, p.y), (raw.z, p.z)].map(|(s, c)| gap(s, mid(c)));
+                let length = |v: [f64; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+                let near = length(g.map(|d| d / half)) < NODE_PAD_REACH;
+                let share = if near {
+                    NODE_PAD_SHARE_NEAR
+                } else {
+                    NODE_PAD_SHARE
+                };
+                NODE_PAD_SHARE_R3 * share * length(g)
+            })
+            .fold(radius, f64::min)
+    }
+
+    /// The range of the ordinary links whose padded boxes `padded` the
+    /// node ends' cubes do not absorb: a cube absorbs the links next to it
+    /// whose padded box it holds, at least one link staying, so the chain
+    /// reads an arc. The carrier there runs inside the cube, which the
+    /// node's claim reads whole, and so does the solution set the box
+    /// would have counted.
+    fn kept(&self, padded: &[Box3]) -> (usize, usize) {
+        let (mut from, mut to) = (0, padded.len());
+        if let Some(cube) = self.cube(0) {
+            while to - from > 1 && padded[from].contained_in(cube) {
+                from += 1;
+            }
+        }
+        if let Some(cube) = self.cube(1) {
+            while to - from > 1 && padded[to - 1].contained_in(cube) {
+                to -= 1;
+            }
+        }
+        (from, to)
+    }
+
+    /// The ordinary `links`, each `raw` its hull, less those a cube
+    /// absorbs at the rung `radius` ([`Self::kept`]).
+    fn trim<L>(&self, links: Vec<L>, raw: impl Fn(&L) -> Box3, radius: f64) -> Vec<L> {
+        let padded: Vec<Box3> = links
+            .iter()
+            .map(|l| raw(l).pad(self.pad(raw(l), radius)))
+            .collect();
+        let (from, to) = self.kept(&padded);
+        links.into_iter().take(to).skip(from).collect()
+    }
+
+    /// The cover of the ordinary `links`, each with its clearance,
+    /// between the node ends' cubes where `first` has them, each link's
+    /// box padded by its pad: the links a cube absorbs ([`Self::kept`])
+    /// are its own, the cube's link spanning theirs, and the cover's
+    /// clearance is the least of the links that stay, the cube's claim
+    /// being the node's.
+    fn close<T: Real>(
+        &self,
+        first: &[Link<T>],
+        links: Vec<(Link<T>, Option<Clearance>)>,
+        stop: Option<CoverStop>,
+        radius: f64,
+    ) -> Cover<T> {
+        let padded: Vec<Box3> = links
+            .iter()
+            .map(|(l, _)| l.raw.pad(self.pad(l.raw, radius)))
+            .collect();
+        let (from, to) = self.kept(&padded);
+        let clearance = least_clearance(links[from..to].iter().map(|(_, c)| *c));
+        let mut padded = padded[from..to].to_vec();
+        let mut links: Vec<Link<T>> = links[from..to].iter().map(|(l, _)| *l).collect();
+        let node = |k: usize, link: Option<&Link<T>>, span: Option<(f64, f64)>| {
+            Some(Link {
+                raw: self.cube(k)?,
+                span: span?,
+                ..*link?
+            })
+        };
+        let start = first
+            .first()
+            .zip(links.first())
+            .map(|(f, l)| (f.span.0, l.span.0));
+        let end = first
+            .last()
+            .zip(links.last())
+            .map(|(f, l)| (l.span.1, f.span.1));
+        if let Some(start) = node(0, first.first(), start) {
+            links.insert(0, start);
+            padded.insert(0, start.raw);
+        }
+        if let Some(end) = node(1, first.last(), end) {
+            links.push(end);
+            padded.push(end.raw);
+        }
+        Cover {
+            links,
+            padded,
+            clearance,
+            stop,
+        }
     }
 }
 
@@ -1924,10 +2129,10 @@ fn box_graph_margin<T: CertifiedBounds>(
 
 /// Limb 3's **enclosure probe** for an analytic pair: the graph
 /// criterion in ℝ³ over the carrier's cover at the given radius
-/// ([`CoverBase::at`]), each box padded by it, and, where the margin is
-/// zero-free, the one-arc proof over the chain cut to `slab` where a
-/// search clips to one ([`one_arc_r3`]), spanning the carrier between
-/// its `ends`.
+/// ([`CoverBase::at`]), each box padded by it (or less beside a node),
+/// and, where the margin is zero-free, the one-arc proof over the chain
+/// cut to `slab` where a search clips to one ([`one_arc_r3`]), spanning
+/// the carrier between its `ends`.
 ///
 /// Pure enclosure arithmetic — **no trilean here**. Choosing the tube's
 /// radius is cache *structure* (C6's f64 selection lane), and mixing
@@ -1937,18 +2142,21 @@ fn box_graph_margin<T: CertifiedBounds>(
 ///
 /// `None` when the chain is empty or broken, a definite structural
 /// refusal; [`Rung::unmeasured`] where a box's transversality enclosure is.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
     (s1, s2): (&Surface<T>, &Surface<T>),
-    radius: f64,
+    (radius, cube_ends): (f64, [CubeEnd; 2]),
     (slab, ends, eps): (Option<Box3>, [Box3; 2], f64),
 ) -> Option<Rung> {
+    let nodes = cube_ends.map(CubeEnd::half);
     let tube = SsiTube::Spatial {
         radius,
         narrow: None,
+        nodes,
     };
-    let cover = base.at((s1, s2), radius);
-    let padded: Vec<Box3> = cover.links.iter().map(|l| l.raw.pad(radius)).collect();
+    let cover = base.at((s1, s2), radius, nodes);
+    let padded = cover.padded;
     // The chain must actually be a chain: consecutive boxes share the
     // span endpoint the carrier passes through, so a definite separation
     // means the cover is not connected and the concatenation argument
@@ -1962,12 +2170,27 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     };
     let axis =
         |e: &Vec3<T>| dominant_axis([e.x, e.y, e.z].map(|c| geom::mid_param(c.lo(), c.hi())));
+    let end = |k: usize, at: Box3, e: &Vec3<T>| match nodes[k] {
+        Some(_) => ChainEnd::Node,
+        None => ChainEnd::At(at, axis(e)),
+    };
+    let unclaimed = (0..2).find_map(|k| match cube_ends[k] {
+        CubeEnd::Unclaimed(node, half) => Some(Shortfall::NodeUnclaimed {
+            end: u32::from(k == 1),
+            half,
+            node,
+        }),
+        _ => None,
+    });
     let one_arc = worst.clear().map(|_| {
+        if let Some(unclaimed) = unclaimed {
+            return Err(unclaimed);
+        }
         one_arc_r3(
             s1,
             s2,
             (&padded, slab),
-            [(ends[0], axis(&first.e)), (ends[1], axis(&last.e))],
+            [end(0, ends[0], &first.e), end(1, ends[1], &last.e)],
             eps,
         )
     });
@@ -2037,6 +2260,20 @@ pub(crate) const NODE_PAD_SHARE: f64 = 1.0 / 4.0;
 /// inside one sector between its rays (C5), which half the share past
 /// it does not leave room for.
 pub(crate) const NODE_PAD_SHARE_NEAR: f64 = 1.0 / 8.0;
+
+/// The share of the chart chain's pad near a node ([`NODE_PAD_SHARE`],
+/// [`NODE_PAD_SHARE_NEAR`]) an ℝ³ chain's box takes there (D9). A
+/// measurement, not a derivation, and a matter of the debug coverage's
+/// cost alone: with the coverage's cells budgeted by the tube's boxes
+/// (`COVERAGE_CELLS_PER_BOX` in `pair_section::ruling`), every pose of
+/// `a_nodes_arcs_are_carried_to_the_apex` and of the oblique sphere near
+/// the critical tilt at ε `1e-12` carries, and its coverage closes, at a
+/// share of one, a half and a quarter alike. Wider pads leave the sweep's
+/// meetings beside the apex in more boxes at once, so the coverage reads
+/// them in more cells: the oblique wall's closes in 263 596 cells at the
+/// chart's share and 99 346 at a quarter, the oblique sphere's in 217 712
+/// and 664. No pose read certifies at one share and not another.
+pub(crate) const NODE_PAD_SHARE_R3: f64 = 1.0 / 4.0;
 
 /// How many of its box's half-widths from a node the pad narrows at
 /// [`NODE_PAD_SHARE_NEAR`] (D9); past it, at [`NODE_PAD_SHARE`], so the
@@ -2233,6 +2470,7 @@ fn pcurve_end<T: geom_core::CertifiedBounds>(
 /// [`SsiError::TubeDegenerate`] when a window's transverse stretch is
 /// zero, or the pcurve's tangent at a span midpoint is zero or not
 /// finite: neither depends on the pad, so no smaller rung cures it.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
     pcurve: &NurbsCurve2<T>,
     boxes: &NurbsBoxes<'_, T>,
@@ -2380,6 +2618,7 @@ type PairPads = ((f64, f64), (f64, f64));
 /// `None` when either pcurve has no windows, the two disagree on their
 /// spans, or a tangent is unusable: a definite structural refusal at
 /// this rung. [`Rung::unmeasured`] where a box's margin is.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: its two-chart tube, at the same bound
 fn probe_tube_pair<T: Decide + Bounds + CertifiedEnclosure>(
     (pa, pb): (&NurbsCurve2<T>, &NurbsCurve2<T>),
     (na, nb): (&super::ChartedNurbs<'_, T>, &super::ChartedNurbs<'_, T>),
@@ -2618,27 +2857,40 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
     Ok(form.with_frame([e0, e2.cross(e0), e2]))
 }
 
-/// **The chain limb 3 proves a rung over, re-derived**: the carrier's
-/// cover against `pair` at `radius` ([`CoverBase::at`]), each box padded
-/// by it, beside the axis limb 3 read it a graph over the slices square
-/// to and the carrier's parameter span it hulls. The cover is a
-/// function of the carrier, the pair and the rung, and limb 3's probe
-/// reads this one, so a reader holding a certificate's rung holds the
-/// region it proved.
+/// [`noded_chain`] with no node end.
+#[cfg(test)]
 pub(crate) fn tube_chain(
     carrier: &NurbsCurve3<f64>,
     pair: (&Surface<f64>, &Surface<f64>),
     radius: f64,
 ) -> Vec<ChainBox<f64>> {
-    CoverBase::of(carrier)
-        .at(pair, radius)
+    noded_chain(carrier, pair, (radius, [None, None]))
+}
+
+/// **The chain limb 3 proves a rung over, re-derived**: the carrier's
+/// cover against `pair` at `radius` ([`CoverBase::at`]), each box padded
+/// by its pad, beside the axis limb 3 read it a graph over the slices
+/// square to and the carrier's parameter span it hulls; between the
+/// node cubes of the half-widths `nodes` ([`SsiTube::Spatial`]), each
+/// node end's box its cube, the boxes narrowing toward the node. The
+/// cover is a function of the carrier, the pair, the rung and the
+/// cubes, and limb 3's probe reads this one, so a reader holding a
+/// certificate's rung holds the region it proved.
+pub(crate) fn noded_chain(
+    carrier: &NurbsCurve3<f64>,
+    pair: (&Surface<f64>, &Surface<f64>),
+    (radius, nodes): (f64, CubeHalves),
+) -> Vec<ChainBox<f64>> {
+    let cover = CoverBase::of(carrier).at(pair, radius, nodes);
+    cover
         .links
         .into_iter()
-        .map(|l| (l.raw.pad(radius), l.e, l.span))
+        .zip(cover.padded)
+        .map(|(l, b)| (b, l.e, l.span))
         .collect()
 }
 
-/// **A certificate's chain, or nothing**: [`tube_chain`] at `rung`
+/// **A certificate's chain, or nothing**: [`noded_chain`] at `rung`
 /// where it has the `boxes` the certificate counted there, `None` where
 /// it has another number. Every reader of a recorded rung takes its
 /// chain through here: the accounting banks no box of a chain that is
@@ -2647,8 +2899,9 @@ pub(crate) fn counted_chain(
     carrier: &NurbsCurve3<f64>,
     pair: (&Surface<f64>, &Surface<f64>),
     (rung, boxes): (f64, u32),
+    nodes: CubeHalves,
 ) -> Option<Vec<ChainBox<f64>>> {
-    let chain = tube_chain(carrier, pair, rung);
+    let chain = noded_chain(carrier, pair, (rung, nodes));
     (u32::try_from(chain.len()) == Ok(boxes)).then_some(chain)
 }
 
@@ -2657,12 +2910,14 @@ pub(crate) fn counted_chain(
 /// `carrier` is a graph and proved one arc, over the same slab, between
 /// the same ends and at the same ε as the tube was
 /// ([`narrowest_proving`]). `tube` is the certificate's rung and count,
-/// which is the answer where no narrower rung proves.
+/// which is the answer where no narrower rung proves, and `nodes` its
+/// node cubes, which every rung's chain ends at.
 pub(crate) fn narrow_rung(
     carrier: &NurbsCurve3<f64>,
     (s1, s2): (&Surface<f64>, &Surface<f64>),
     (slab, extent, band): (Box3, f64, Band),
     tube: (f64, u32),
+    nodes: CubeHalves,
 ) -> NarrowRung<f64> {
     let (t0, t1) = carrier.domain();
     let ends = [t0, t1].map(|t| {
@@ -2671,7 +2926,12 @@ pub(crate) fn narrow_rung(
     });
     let base = CoverBase::of(carrier);
     narrowest_proving((extent, band), tube, |radius| {
-        probe_tube_analytic(&base, (s1, s2), radius, (Some(slab), ends, band.zero()))
+        probe_tube_analytic(
+            &base,
+            (s1, s2),
+            (radius, nodes.map(|h| h.map_or(CubeEnd::Arc, CubeEnd::Node))),
+            (Some(slab), ends, band.zero()),
+        )
     })
 }
 
@@ -2723,6 +2983,39 @@ pub enum OneArcRefusal {
         /// How many domain sides the end lies on.
         sides: u32,
     },
+    /// The chain ends at a node of the section, a cone's apex on the
+    /// partner or a crossing tangency, and the node's reading claims no
+    /// cube about the carrier's end there (C2's node end): at the apex,
+    /// across every cube holding the chain's end span, the partner's
+    /// gradient is not proved to keep the apex the pair's only tangency;
+    /// at a crossing, the Krawczyk operator proves no tangency a node
+    /// alone in such a cube, or reads the cube about the end at the seed
+    /// reach undecided. The unit rows
+    /// `an_end_at_the_apex_is_the_nodes_only_where_the_partner_holds_it`
+    /// and `an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node`
+    /// read it, against a plane touching the cone at its apex and a rod
+    /// whose crossing stands off the cone within the band's escalation; no
+    /// section row does. A section the count lists as noded at the apex has its
+    /// partner's tangent plane cutting the cone in two rulings, where the
+    /// claim holds on a narrow enough cube, and the carrier's grading into
+    /// the cube leaves the end link a share of the widest
+    /// (`NODE_CUBE_GRADE_SHARE`); in the poses read, a partner whose claim
+    /// needs a cube narrower than that, near the critical tilt, holds a
+    /// count's witness inside the widest cube first, which the march
+    /// refuses
+    /// (`SsiError::SeedInNode`) before any tube is read
+    /// (`a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node`).
+    NodeUnclaimed {
+        /// Which end of the chain: `0` its start, `1` its end.
+        end: u32,
+        /// The half-width of the widest cube read about the carrier's
+        /// end there, in metres; each narrower one read is half the last.
+        half: f64,
+        /// The node the end is at: a cone's apex, or a crossing tangency,
+        /// whose cube's claim is the Krawczyk operator's on the pair's
+        /// tangency system (`super::crossing`).
+        node: CubeNode,
+    },
 }
 
 impl core::fmt::Display for OneArcRefusal {
@@ -2749,6 +3042,20 @@ impl core::fmt::Display for OneArcRefusal {
             Self::Undecided(_) => {
                 "a box's boundary walk resolved no count: a solution tangent to it, where \
                  its faces meet, or below the walk's resolution"
+            }
+            Self::NodeUnclaimed { end, half, node } => {
+                let (end, node) = (
+                    if *end == 0 { "start" } else { "end" },
+                    match node {
+                        CubeNode::Apex => "a cone's apex on the partner",
+                        CubeNode::Crossing => "a crossing tangency of the pair",
+                    },
+                );
+                return write!(
+                    f,
+                    "the chain's {end} is at {node}, and no cube about it up to {half:e} m \
+                     across half is proved to hold it as the pair's only tangency, a node"
+                );
             }
             Self::AlongSide { chart } => {
                 return write!(
@@ -2813,6 +3120,8 @@ fn limb_three<T: Decide>(
         };
         match (clearance.clear().is_some(), rung.one_arc) {
             (true, Some(Ok(()))) => {
+                // question-mark: which — limb_three's ladder over radii: the rung that certifies is
+                // the certificate's tube.
                 let t = tube_transversality(clearance, extent, (rung.boxes, None), band)?;
                 return Ok((rung, t));
             }
@@ -2846,6 +3155,9 @@ fn limb_three<T: Decide>(
         Shortfall::Short => OneArcRefusal::Short,
         Shortfall::AlongSide(chart) => OneArcRefusal::AlongSide { chart },
         Shortfall::EndOnSides(sides) => OneArcRefusal::EndOnSides { sides },
+        Shortfall::NodeUnclaimed { end, half, node } => {
+            OneArcRefusal::NodeUnclaimed { end, half, node }
+        }
         // The walk read no margin it could classify, and the funnel
         // records that as it records any unreadable one; an unreadable
         // margin never classifies positive.
@@ -2937,6 +3249,8 @@ pub(crate) enum IncidenceOperand<'a, T: geom_core::CertifiedBounds> {
 /// # Errors
 ///
 /// Either limb's refusal with its measured bound.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: its limbs 1-2 alone, which certify_branch
+// calls, at the same bound
 pub(crate) fn incidence_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -3154,6 +3468,7 @@ pub(crate) fn certify_located(
 /// the carrier-enclosure door. The ℝ³ tube of two analytic operands
 /// reads a spline's control net ([`CoverBase`]) and refuses any other
 /// carrier ([`BOX_CHAIN_NEEDS_SPLINE`]).
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -3241,11 +3556,12 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                 });
             };
             let base = CoverBase::of(net);
+            let nodes = cube_ends(&base, (s1, s2), (band, Bounds::hi(extent)));
             limb_three((widest, extent), band, |radius| {
                 Ok(probe_tube_analytic(
                     &base,
                     (s1, s2),
-                    radius,
+                    (radius, nodes),
                     (slab, ends, band.zero()),
                 ))
             })?
@@ -3326,6 +3642,196 @@ fn node_ends<T: CertifiedBounds>(
         let half = super::node::node_box(jets, form, (at, unit, domain, reach), band)?;
         let holds = |(lo, hi): (f64, f64), c: f64, h: f64| c - h < lo && hi < c + h;
         (holds(hull.u, at.0, half.0) && holds(hull.v, at.1, half.1)).then_some(half)
+    })
+}
+
+/// **The node an ℝ³ chain's end cube stands at** (C2's node end): a
+/// cone's apex on the partner ([`super::enclose::apex_alone`]'s claim),
+/// or a crossing tangency of the pair ([`super::crossing::tangency_in`]'s).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CubeNode {
+    /// A cone's apex on the partner.
+    Apex,
+    /// A crossing tangency: the two surfaces tangent at a point where the
+    /// section's arcs cross.
+    Crossing,
+}
+
+/// **What an ℝ³ chain's end reads at a node** ([`cube_ends`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum CubeEnd {
+    /// No node stands within the band of the end: an arc's end.
+    Arc,
+    /// A node (C2's node end): the cube of this half-width about the
+    /// carrier's end is the node's, claimed by its reading.
+    Node(f64),
+    /// A node whose reading claims no cube about the end, with the widest
+    /// cube's half-width: the chain ends in that cube, and the one-arc
+    /// proof refuses there ([`OneArcRefusal::NodeUnclaimed`]).
+    Unclaimed(CubeNode, f64),
+}
+
+impl CubeEnd {
+    /// The half-width of the cube the chain ends in, at a node's end.
+    fn half(self) -> Option<f64> {
+        match self {
+            Self::Arc => None,
+            Self::Node(half) | Self::Unclaimed(_, half) => Some(half),
+        }
+    }
+}
+
+/// **Which ends of an ℝ³ chain are nodes** (C2's node end), at a cone's
+/// apex or a crossing tangency, with each one's cube
+/// ([`SsiTube::Spatial`]'s `nodes`).
+///
+/// - **The end is at the node:** a cone operand's apex stands within
+///   [`NODE_END_SEED`] escalations of the carrier's end, and the
+///   partner's value there is decided zero in metres (`ssi_apex_on_partner`):
+///   the apex lies on both surfaces. Or, of two quadrics one of them a
+///   cone, the cube of [`NODE_END_SEED`] escalations about the end holds
+///   the pair's one tangency, on the partner and a node
+///   ([`super::crossing::tangency_in`], `ssi_crossing_on_partner`): a
+///   crossing tangency, the Krawczyk zero of the pair's tangency system.
+///   Where that cube's reading is not made (no zero isolated, or one whose
+///   partner value or kind is not decided) the end may be at a crossing
+///   the reading cannot claim, and it is [`CubeEnd::Unclaimed`], naming
+///   the crossing; where it is decided no node (no tangency, a critical
+///   point decided off the partner, a touch) or a gradient vanishes
+///   there, the end is an arc's.
+/// - **The cube is the node's:** the cube about the end holds the end
+///   link's hull and the node (the apex, or the box the crossing's zero
+///   was contracted to), and no other point of it is a tangency of the
+///   pair, the node a node, not a touch: at the apex by [`apex_alone`]; at
+///   a crossing by the operator proving the tangency system's zero alone
+///   over the whole cube, a node again. The cube is the march's
+///   ([`node_cube_half`]) at the band's escalation, which holds every
+///   state the march settled toward the node, halved while the reading
+///   does not claim it and it still holds the end link: the partner's
+///   gradient turns across a cube in proportion to its width over the
+///   partner's radius of curvature, and near the critical cone (at the
+///   apex) or two near lines (at a crossing) the claim needs a narrower
+///   one. Where no cube down to the end link's own is claimed, the end is
+///   [`CubeEnd::Unclaimed`], naming the node, which the tube refuses
+///   ([`OneArcRefusal::NodeUnclaimed`]).
+///
+/// The claim is of tangency alone: it does not exclude another component
+/// of the section crossing the cube clear of the node, and nothing is
+/// lost by that. The cube stands for the chain's end box alone, so every
+/// box beside it still counts its boundary solutions; every other
+/// component is marched from its own witness, and one settled in the
+/// march's cube refuses (`SsiError::SeedInNode`); and a march of such a
+/// component that enters the cube ends there at the node, which its
+/// listed ends do not name, so the carry's match refuses it as a desync
+/// (`PairSection::matched`, whose ends and witnesses must be one
+/// branch's, and `held_per_set`).
+///
+/// The apex is the node's closed form: the cone's gradient has no value
+/// there, so no Krawczyk zero can stand for it, and the tangency system
+/// reads no node in a cube that holds it, the cone's value there being
+/// refused ([`super::crossing`]). A crossing is no closed form: its cube is
+/// not centred on a known point but on the carrier's end, and its claim
+/// is the operator's. The reading is
+/// the geometry's, not the march's, as the chart chain's node ends are
+/// (`node_ends`): a trace reads it so, and so does every reader of its
+/// tube, the edge certificate at rest among them, which holds no march;
+/// nothing of it is stored but the half-widths. An end the slab cuts at
+/// the node is the node's end too: the arcs meeting there are the
+/// cube's. Every other end is read as an arc's, and so is one whose end
+/// link the widest cube does not hold: the chain has no box there that
+/// the node's cube could stand for, and the cone's own enclosure
+/// refuses the box that holds its apex (a carrier read at rest along a
+/// ruling into the apex).
+///
+/// [`NODE_END_SEED`]: super::node::NODE_END_SEED
+/// [`apex_alone`]: super::enclose::apex_alone
+/// [`node_cube_half`]: super::march::node_cube_half
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: limb 3's node end at a cone's apex or a
+//   crossing tangency
+fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
+    base: &CoverBase<'_, T>,
+    (s1, s2): (&Surface<T>, &Surface<T>),
+    (band, extent): (Band, f64),
+) -> [CubeEnd; 2] {
+    let seed = super::node::NODE_END_SEED * band.escalate();
+    let widest = super::march::node_cube_half(band.escalate(), extent);
+    if base.links.len() < 2 {
+        return [CubeEnd::Arc; 2];
+    }
+    let far = |i: Interval, c: Interval| (c.hi() - i.lo()).max(i.hi() - c.lo());
+    let reach = |b: Box3, end: Box3| {
+        [(b.x, end.x), (b.y, end.y), (b.z, end.z)]
+            .into_iter()
+            .map(|(i, c)| far(i, c))
+            .fold(0.0_f64, f64::max)
+    };
+    let on_partner = |partner: &Surface<T>, apex: Box3| {
+        let value = super::enclose::implicit_enclosure(partner, apex);
+        value.is_certified()
+            && matches!(
+                crate::dihedral::decide_magnitude(
+                    "ssi_apex_on_partner",
+                    Margin::of(value.lo().abs().max(value.hi().abs())),
+                    band,
+                ),
+                Ok(geom_core::k_stats::Magnitude::Zero)
+            )
+    };
+    let crossings = [s1, s2].iter().all(|s| super::crossing::is_quadric(*s))
+        && [s1, s2].iter().any(|s| matches!(s, Surface::Cone { .. }));
+    let crossing = |cube: Box3| super::crossing::tangency_in(s1, s2, cube, band);
+    core::array::from_fn(|k| {
+        let Some((link, end)) = base.end(k) else {
+            return CubeEnd::Arc;
+        };
+        let apex = [(s1, s2), (s2, s1)]
+            .into_iter()
+            .find_map(|(cone, partner)| {
+                let apex = super::enclose::cone_apex(cone)?;
+                let apex = Box3::between(apex, apex);
+                (reach(apex, end) <= seed && on_partner(partner, apex))
+                    .then_some((cone, partner, apex))
+            });
+        // The node and what its cube must hold: the apex, or the box the
+        // crossing's zero was contracted to.
+        let (node, held) = match apex {
+            Some((_, _, apex)) => (CubeNode::Apex, Some(apex)),
+            None if !crossings => return CubeEnd::Arc,
+            None => {
+                use super::crossing::{CrossingRefusal as R, Reading};
+                match crossing(end.pad(seed)) {
+                    Reading::Node(zero) => (CubeNode::Crossing, Some(zero)),
+                    Reading::Refused(R::NotIsolated | R::PartnerUndecided | R::KindUndecided) => {
+                        (CubeNode::Crossing, None)
+                    }
+                    Reading::Touch
+                    | Reading::Refused(
+                        R::NotQuadric | R::NoGradient | R::NoTangency | R::OffPartner,
+                    ) => return CubeEnd::Arc,
+                }
+            }
+        };
+        let claims = |cube: Box3| match apex {
+            Some((cone, partner, _)) => super::enclose::apex_alone(cone, partner, cube),
+            None => matches!(crossing(cube), super::crossing::Reading::Node(_)),
+        };
+        if !(reach(link.raw, end) > 0.0 && link.raw.contained_in(end.pad(widest))) {
+            return CubeEnd::Arc;
+        }
+        let Some(held) = held else {
+            return CubeEnd::Unclaimed(node, widest);
+        };
+        let mut half = widest;
+        loop {
+            let cube = end.pad(half);
+            if !(link.raw.contained_in(cube) && held.contained_in(cube)) {
+                return CubeEnd::Unclaimed(node, widest);
+            }
+            if claims(cube) {
+                return CubeEnd::Node(half);
+            }
+            half *= 0.5;
+        }
     })
 }
 
@@ -4801,6 +5307,7 @@ mod tests {
                 tube: SsiTube::Spatial {
                     radius,
                     narrow: None,
+                    nodes: [None, None],
                 },
                 clearance: Some(clearance),
                 boxes: 4,
@@ -5118,11 +5625,12 @@ mod tests {
         );
     }
 
-    /// **A refused transversality enclosure is no sliver, and an ℝ³
-    /// chain has no node end.** The plane `y = 0` holds the 45° cone's
-    /// ruling `x = z`, and the carrier runs along it into the apex. The
-    /// ℝ³ tube reads every box of its chain, and the box at the apex is
-    /// off the cone's gate at every rung, so the ladder answers nothing
+    /// **A refused transversality enclosure is no sliver.** The plane
+    /// `y = 0` holds the 45° cone's ruling `x = z`, and the carrier runs
+    /// along it into the apex in one span, wider than the apex's widest
+    /// cube, so the chain ends at no node (`cube_ends`): the ℝ³ tube
+    /// reads every box of its chain, and the box at the apex is off the
+    /// cone's gate at every rung, so the ladder answers nothing
     /// (`TubeProbeSilent`, every rung offered), where reading each
     /// refusal as a zero margin reported a straddle at the narrowest
     /// rung. Red if a refused box is read as a zero margin, or if the
@@ -5303,7 +5811,7 @@ mod tests {
             matches!(&got, Err(e) if e.tube_enclosure_undecided()),
             "an enclosure reaching into the escalation band escalates: {got:?}"
         );
-        let cover = CoverBase::of(&outer).at((&donut, &under_the_crest), narrowest);
+        let cover = CoverBase::of(&outer).at((&donut, &under_the_crest), narrowest, [None, None]);
         assert!(
             cover.links.len() == 2048 && cover.stop == Some(CoverStop::Work),
             "halved to the work bound: {} boxes, {:?}",
@@ -5315,7 +5823,14 @@ mod tests {
             2048,
             "a reader's chain is the cover the rung stopped on"
         );
-        let counted = |boxes| counted_chain(&outer, (&donut, &under_the_crest), (narrowest, boxes));
+        let counted = |boxes| {
+            counted_chain(
+                &outer,
+                (&donut, &under_the_crest),
+                (narrowest, boxes),
+                [None, None],
+            )
+        };
         assert!(
             counted(2048).is_some_and(|chain| chain.len() == 2048) && counted(2047).is_none(),
             "a reader takes a recorded rung's chain at its recorded count, or no chain"
@@ -5513,6 +6028,7 @@ mod tests {
                 tube: SsiTube::Spatial {
                     radius,
                     narrow: None,
+                    nodes: [None, None],
                 },
                 clearance: Some(if margin > 0.0 {
                     Clearance::Clear(i)
@@ -6727,5 +7243,265 @@ mod limb_one_rows {
             ),
             "limb 1 names the operand it cannot meter: {refused:?}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod node_cube_rows {
+    use geom_core::{Bounds as _, Interval, Vec3};
+
+    use super::{Box3, Link, NodeCubes};
+
+    fn bx(x: (f64, f64), y: (f64, f64)) -> Box3 {
+        Box3 {
+            x: Interval::from_bounds(x.0, x.1),
+            y: Interval::from_bounds(y.0, y.1),
+            z: Interval::from_bounds(0.0, 0.0),
+        }
+    }
+
+    /// **A node's cube absorbs the links beside it only where it holds
+    /// their padded boxes** (`NodeCubes::close`): of three ordinary links
+    /// after the start's cube of half-width 1 about the origin, the one
+    /// whose padded box it holds goes, its span the cube's; the one whose
+    /// raw box it holds but whose padded box reaches past its face stays,
+    /// padded; and so does the one outside. The cube's own box is the
+    /// node's, whole. Red under absorption read off the raw box (the
+    /// second link would go, the carrier's tube about it unread), or off
+    /// a link past the first that the cube does not hold.
+    #[test]
+    fn a_nodes_cube_absorbs_only_the_links_whose_padded_box_it_holds() {
+        let link = |raw: Box3, span: (f64, f64)| Link::<f64> {
+            raw,
+            e: Vec3::new(1.0, 1.0, 0.0),
+            span,
+            base: 0,
+        };
+        let origin = bx((0.0, 0.0), (0.0, 0.0));
+        let cubes = NodeCubes {
+            at: [Some((origin, 1.0)), None],
+        };
+        let first = [
+            link(bx((0.0, 0.3), (0.0, 0.3)), (0.0, 0.1)),
+            link(bx((0.3, 0.4), (0.3, 0.4)), (0.1, 0.2)),
+            link(bx((0.95, 0.99), (0.95, 0.99)), (0.2, 0.3)),
+            link(bx((1.2, 1.3), (1.2, 1.3)), (0.3, 0.4)),
+        ];
+        let cube = cubes.cube(0).unwrap();
+        let padded = |l: &Link<f64>| l.raw.pad(cubes.pad(l.raw, 10.0));
+        assert!(
+            padded(&first[1]).contained_in(cube)
+                && first[2].raw.contained_in(cube)
+                && !padded(&first[2]).contained_in(cube),
+            "FIXTURE: the second link's padded box in the cube, the third's raw box only"
+        );
+        let ordinary = first[1..].iter().map(|l| (*l, None)).collect();
+        let cover = cubes.close(&first, ordinary, None, 10.0);
+        let spans: Vec<(f64, f64)> = cover.links.iter().map(|l| l.span).collect();
+        assert_eq!(spans, [(0.0, 0.2), (0.2, 0.3), (0.3, 0.4)]);
+        assert_eq!(cover.padded.len(), cover.links.len());
+        let same = |a: Box3, b: Box3| {
+            [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
+                .iter()
+                .all(|(i, j)| i.lo() == j.lo() && i.hi() == j.hi())
+        };
+        assert!(same(cover.links[0].raw, cube) && same(cover.padded[0], cube));
+        assert!(same(cover.padded[1], padded(&first[2])));
+    }
+
+    /// **A chain's end at a cone's apex is the node's only where the
+    /// partner holds the apex** (`cube_ends`, `ssi_apex_on_partner`): a
+    /// carrier into the apex of the 45° cone about `z` along its ruling
+    /// `x = 0, y = z`, its last span inside the widest cube, ends at the
+    /// node against the plane `x = 0`, which cuts the cone in two rulings
+    /// through the apex, and as an arc's against the plane `x = 10⁻⁴`,
+    /// which misses the apex by twenty widths of the band; against the
+    /// plane `z = 0`, which holds the apex but meets the cone there
+    /// alone, a touch and no node, the end claims no cube down to its
+    /// link's and is unclaimed, naming the widest cube
+    /// ([`super::OneArcRefusal::NodeUnclaimed`]'s reading). Red where the
+    /// partner's value at the apex goes unread: that plane's gradient
+    /// claims the cube as the other's does; and red where an unclaimed
+    /// cube is read as the node's.
+    #[test]
+    fn an_end_at_the_apex_is_the_nodes_only_where_the_partner_holds_it() {
+        use super::{CoverBase, CubeEnd, cube_ends};
+        use geom::{NurbsCurve3, Surface};
+        use geom_core::spline::KnotVector;
+        use geom_core::{Band, Point3};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        };
+        let plane = |x: f64| Surface::Plane {
+            frame: geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
+        };
+        let carrier = NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.999, 1.0, 1.0], 1).unwrap(),
+            vec![
+                Point3::new(0.0, 0.1, 0.1),
+                Point3::new(0.0, 1e-4, 1e-4),
+                Point3::origin(),
+            ],
+            vec![1.0; 3],
+        )
+        .unwrap();
+        let base = CoverBase::of(&carrier);
+        let widest = crate::ssi::march::node_cube_half(band.escalate(), 1.0);
+        assert!(
+            2e-4 < widest,
+            "FIXTURE: the last span lies in the widest cube, {widest:e} across half"
+        );
+        let through = cube_ends(&base, (&cone, &plane(0.0)), (band, 1.0));
+        assert!(
+            matches!(through, [CubeEnd::Arc, CubeEnd::Node(_)]),
+            "against a plane through the apex: {through:?}"
+        );
+        let off = cube_ends(&base, (&cone, &plane(1e-4)), (band, 1.0));
+        assert_eq!(off, [CubeEnd::Arc; 2], "against a plane off the apex");
+        assert_eq!(
+            cube_ends(&base, (&plane(1e-4), &cone), (band, 1.0)),
+            [CubeEnd::Arc; 2],
+            "the same, either way round"
+        );
+        let touch = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        assert_eq!(
+            cube_ends(&base, (&cone, &touch), (band, 1.0)),
+            [
+                CubeEnd::Arc,
+                CubeEnd::Unclaimed(super::CubeNode::Apex, widest)
+            ],
+            "against a plane touching the cone at its apex alone"
+        );
+    }
+
+    /// **A chain's end at a crossing tangency is the node's only where
+    /// the cube's one tangency is proved a node there** (`cube_ends`,
+    /// `ssi::crossing`): a carrier along the section of the 45° cone about
+    /// `z` and the rod along `x` about `(0, 0, 1)` of radius `1/√2` into
+    /// its crossing at `(0, ½, ½)`, its last span inside the widest cube,
+    /// ends at the node in either order; against the rod `10⁻⁴` wider,
+    /// whose critical point stands off the cone by a hundred thousand
+    /// widths of the band, it ends as an arc's; and a carrier into the
+    /// touch of a rod of radius `0.3` resting on the cone at `(0, 1, 1)`
+    /// ends as an arc's, a touch being no node. Against the rod `3·10⁻⁹`
+    /// wider, whose crossing's partner value stands in the band, the end
+    /// is the crossing's and unclaimed, naming it. Over a domain `10⁶`
+    /// across, whose widest cube holds the other crossing, the cone's
+    /// apex and the rod's axis, the cube claimed is a narrower one. Red
+    /// under the crossing's claim skipped (every end an arc's, the
+    /// march's crossings left unclaimed), under the partner's value unread
+    /// (the wider rod's node), under the kinds read the other way (the
+    /// touch's node, the crossing's arc), under an undecided seed reading
+    /// read as an arc's end, under the cube claimed without reading it
+    /// (the widest claimed), and under the cube never halved (unclaimed).
+    #[test]
+    fn an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node() {
+        use super::{CoverBase, CubeEnd, cube_ends};
+        use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4};
+        use geom::{NurbsCurve3, Surface};
+        use geom_core::spline::KnotVector;
+        use geom_core::{Band, Point3};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+        };
+        let rod = |origin: Point3<f64>, r: f64| Surface::Cylinder {
+            frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_y()),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        };
+        // The section's branch `z = ½ + x/√2`, `y = √(z² − x²)`, at `x`.
+        let on_section = |x: f64| {
+            let z = 0.5 + x * FRAC_1_SQRT_2;
+            Point3::new(x, (z * z - x * x).sqrt(), z)
+        };
+        let into = |points: [Point3<f64>; 3]| {
+            NurbsCurve3::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.999, 1.0, 1.0], 1).unwrap(),
+                points.to_vec(),
+                vec![1.0; 3],
+            )
+            .unwrap()
+        };
+        let carrier = into([on_section(0.1), on_section(1e-4), on_section(0.0)]);
+        let base = CoverBase::of(&carrier);
+        let widest = crate::ssi::march::node_cube_half(band.escalate(), 1.0);
+        assert!(
+            2e-4 < widest,
+            "FIXTURE: the last span lies in the widest cube, {widest:e} across half"
+        );
+        let graze = rod(Point3::new(0.0, 0.0, 1.0), FRAC_1_SQRT_2);
+        for (what, pair) in [
+            ("cone first", (&cone, &graze)),
+            ("rod first", (&graze, &cone)),
+        ] {
+            let read = cube_ends(&base, pair, (band, 1.0));
+            assert!(
+                matches!(read, [CubeEnd::Arc, CubeEnd::Node(h)] if h > 0.0 && h <= widest),
+                "into the crossing, {what}: {read:?}"
+            );
+        }
+        let wider = rod(Point3::new(0.0, 0.0, 1.0), FRAC_1_SQRT_2 + 1e-4);
+        assert_eq!(
+            cube_ends(&base, (&cone, &wider), (band, 1.0)),
+            [CubeEnd::Arc; 2],
+            "against a rod whose tangency misses the cone"
+        );
+        let at = Point3::new(0.0, 1.0, 1.0);
+        let normal = Vec3::new(0.0, 1.0, -1.0).normalize();
+        let touching = rod(at + normal * 0.3, 0.3);
+        // The rod `3·10⁻⁹` wider: its crossing stands off the cone within
+        // the band's escalation, so the cube about the end reads its
+        // partner value undecided, and the end is the crossing's,
+        // unclaimed.
+        let near = rod(Point3::new(0.0, 0.0, 1.0), FRAC_1_SQRT_2 + 3e-9);
+        assert_eq!(
+            cube_ends(&base, (&cone, &near), (band, 1.0)),
+            [
+                CubeEnd::Arc,
+                CubeEnd::Unclaimed(super::CubeNode::Crossing, widest)
+            ],
+            "against a rod whose crossing stands in the band off the cone"
+        );
+        // Over a domain `10⁶` across the widest cube reaches `1.6` about
+        // the node, holding the cone's apex, the rod's axis and the
+        // other crossing at `(0, −½, ½)`: the cube claimed is one that
+        // holds none of them.
+        let far = crate::ssi::march::node_cube_half(band.escalate(), 1e6);
+        let read = cube_ends(&base, (&cone, &graze), (band, 1e6));
+        assert!(
+            matches!(read, [CubeEnd::Arc, CubeEnd::Node(h)] if h < 0.5 && h < far),
+            "into the crossing over a wide domain, the widest {far:e}: {read:?}"
+        );
+        let carrier = into([at + Vec3::unit_x() * 0.1, at + Vec3::unit_x() * 1e-4, at]);
+        let base = CoverBase::of(&carrier);
+        assert_eq!(
+            cube_ends(&base, (&cone, &touching), (band, 1.0)),
+            [CubeEnd::Arc; 2],
+            "into a touch"
+        );
+    }
+
+    /// **The pad narrows toward the node in proportion to the distance**
+    /// (`NodeCubes::pad`): a box twice as far from the node is padded
+    /// twice as wide, at the ℝ³ share of the chart's, and never past the
+    /// rung. Red under a pad read off the cube's width, not the box's
+    /// distance from the node.
+    #[test]
+    fn the_pad_beside_a_node_is_its_share_of_the_distance() {
+        let cubes = NodeCubes {
+            at: [None, Some((bx((0.0, 0.0), (0.0, 0.0)), 1.0))],
+        };
+        let near = cubes.pad(bx((3.0, 4.0), (0.0, 0.0)), 10.0);
+        let far = cubes.pad(bx((6.0, 8.0), (0.0, 0.0)), 10.0);
+        let share = super::NODE_PAD_SHARE_R3 * super::NODE_PAD_SHARE;
+        assert!((near - 3.0 * share).abs() < 1e-15, "{near}");
+        assert!((far - 2.0 * near).abs() < 1e-15, "{far}");
+        assert_eq!(cubes.pad(bx((6.0, 8.0), (0.0, 0.0)), 0.01), 0.01);
     }
 }

@@ -29,7 +29,7 @@
 //! holding nothing), so the corners a point ends with, and the vertices
 //! they gather, do not depend on the order the fusions run in. Which of
 //! two fused keys survives does: the one standing for the smaller
-//! operand vertex ([`SplitNaming::original_of`]). Nothing reads that key alone: each fusion is a row of
+//! operand vertex (`SplitNaming::vertex_copies`' root). Nothing reads that key alone: each fusion is a row of
 //! [`SplitNaming::vertex_fusions`], and the split's lineage reads a
 //! dead vertex as the vertex that survives it, so a record or a name
 //! citing either cone lands on the one vertex.
@@ -83,7 +83,7 @@ pub(super) fn fuse_section_cones<T: Decide + crate::props::AtRestPolicy>(
             start(from).ok_or(desync(Unresolved::Record(EntityId::HalfEdge(from))))?,
             start(to).ok_or(desync(Unresolved::Record(EntityId::HalfEdge(to))))?,
         );
-        let keep = if naming.original_of(a) <= naming.original_of(b) {
+        let keep = if naming.vertex_copies.root(a) <= naming.vertex_copies.root(b) {
             a
         } else {
             b
@@ -135,6 +135,7 @@ fn next_fusion<T: Decide>(
                         vertex: group.vertices()[0],
                     });
                 }
+                // question-mark: which — next_fusion names which section fuses.
                 if let Some((i, j)) = fusion_at(body, face, &corners, band)? {
                     return Ok(Some(Fusion {
                         face,

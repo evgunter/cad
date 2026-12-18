@@ -82,16 +82,27 @@
 //! lattice attains the true closest approach, on a curved one it
 //! returns a near pair; an upper bound's is the pair whose enclosure
 //! reaches least far. For the strictly-positive question the pair
-//! reports a COINCIDENCE and never a signed penetration depth; that gap
-//! is scoped in `work/curved/signed-penetration-depth.md`.
+//! reports a COINCIDENCE, and that is the witness intended: a violating
+//! pair, never a penetration depth (ERROR-DESIGN E3).
+//!
+//! In the assertion, a body seat selects its material (E3); the query
+//! doors ([`clearance_at_dials`], [`clearance_over_at_dials`]) read
+//! every seat's faces. Past a verdict that certified every face pair
+//! apart, the assertion reads whether a part of one seat lies in the
+//! other's material ([`topo::clearance::buried`]), and a part that does
+//! is the witness ([`Evidence::Buried`]): the two seats are at
+//! separation 0, which violates a lower bound above it and proves any
+//! upper bound.
 //!
 //! [`ClearanceVerdict::Refused`] is typed, never a poisoned node: the
 //! engine's own refusals ([`EngineRefusal`], carried as
 //! [`ClearanceRefusal::Engine`]) — a terminal sliver, a named budget, a
 //! carrier with no admitted window, an enclosure that did not evaluate,
 //! a scope that names nothing, a pair the `f64` rebuild would not
-//! confirm, an upper bound the box decides in part only, and the
-//! injectivity question's three — and this crate's: a selection that
+//! confirm, an upper bound the box decides in part only, the
+//! injectivity question's three, and its two on the bracket of two faces
+//! that share nothing (at the band, and undecided at the bracket's own
+//! budget) — and this crate's: a selection that
 //! does not resolve, a fold over a drive that certified nothing, a
 //! bound that is not a distance, a lane that cannot certify, a
 //! tolerance the funnel cannot band, and a pair with a recorded
@@ -388,11 +399,17 @@ pub enum ClearanceVerdict {
     Holds,
     /// A bound with an upper end holds: any lower end as [`Self::Holds`]
     /// says, and this pair, verified at `f64`, lies within the upper
-    /// end, which proves it.
+    /// end, which proves it, or the two seats share material
+    /// ([`Evidence::Buried`]).
     Within(Box<Witness>),
     /// The lower bound is violated: this pair, verified at `f64`, is
-    /// closer than it.
+    /// closer than it, or the two seats share material
+    /// ([`Evidence::Buried`]).
     Violated(Box<Witness>),
+    /// The strict bound over one body is violated: two of its cells are
+    /// shown to cross ([`topo::clearance::SideChange`]), with no pair of
+    /// points within the bound to show.
+    Crosses(Box<SideChangeWitness>),
     /// The upper bound is violated: every pair of the two scopes is
     /// certified clear of it.
     Exceeded,
@@ -405,7 +422,7 @@ impl ClearanceVerdict {
     pub fn label(&self) -> &'static str {
         match self {
             Self::Holds | Self::Within(_) => "Holds",
-            Self::Violated(_) | Self::Exceeded => "Violated",
+            Self::Violated(_) | Self::Crosses(_) | Self::Exceeded => "Violated",
             Self::Refused(_) => "Refused",
         }
     }
@@ -417,20 +434,60 @@ impl ClearanceVerdict {
     pub fn holds(&self) -> Option<bool> {
         match self {
             Self::Holds | Self::Within(_) => Some(true),
-            Self::Violated(_) | Self::Exceeded => Some(false),
+            Self::Violated(_) | Self::Crosses(_) | Self::Exceeded => Some(false),
             Self::Refused(_) => None,
         }
     }
 }
 
-/// A verified pair: where in the parameter box, and where on the two
-/// faces.
+/// **Two cells shown to cross by a change of side**, where in the
+/// parameter box: the path of one face through the other
+/// ([`topo::clearance::SideChange`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SideChangeWitness {
+    /// The parameter point the sweep read.
+    pub param: ParamWitness,
+    /// The path, the signed distance at each of its ends and where it
+    /// crosses.
+    pub side_change: topo::clearance::SideChange,
+    /// The body each face is of, as [`Witness::sides`].
+    pub sides: [(RecipeNodeId, u32); 2],
+}
+
+impl SideChangeWitness {
+    /// The goldening lines of this side change.
+    fn serialize(&self, s: &mut String) {
+        use core::fmt::Write as _;
+        let p = &self.side_change;
+        let (first, second) = p.faces;
+        let bits = |x: f64| format!("{:016x}", x.to_bits());
+        let uv = |(u, v): (f64, f64)| format!("{},{}", bits(u), bits(v));
+        let _ = writeln!(s, "verdict crosses faces=first:{first:?}/second:{second:?}");
+        let _ = writeln!(
+            s,
+            "side_change path={}/{} distances={}/{} at={}x{}",
+            uv(p.path[0]),
+            uv(p.path[1]),
+            bits(p.distances[0]),
+            bits(p.distances[1]),
+            uv(p.at.0),
+            uv(p.at.1)
+        );
+        for (name, offset) in &self.param.offsets {
+            let _ = writeln!(s, "witness param {} {:016x}", name.full(), offset.to_bits());
+        }
+    }
+}
+
+/// **What decided a bound, verified at `f64`**: where in the parameter
+/// box, and the evidence there.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Witness {
     /// The parameter point, re-evaluated at `f64` to verify.
     pub param: ParamWitness,
-    /// The closest-point pair the `f64` rebuild found.
-    pub geometry: GeometryWitness,
+    /// A pair of face points the `f64` rebuild found, or a point of one
+    /// selection it decided lies in the other's material.
+    pub evidence: Evidence,
     /// **The body each face of the pair is of**: the node each side was
     /// read at and which of its output bodies — the first side's, then
     /// the second's. The member a face seat names on a pattern is the
@@ -440,10 +497,115 @@ pub struct Witness {
 }
 
 impl Witness {
+    /// The pair of face points, where the evidence is one.
+    pub fn pair(&self) -> Option<&GeometryWitness> {
+        match &self.evidence {
+            Evidence::Pair(g) => Some(g),
+            Evidence::Buried(_) => None,
+        }
+    }
+
+    /// The goldening lines of this witness, under `verdict`'s word.
+    fn serialize(&self, verdict: &str, s: &mut String) {
+        use core::fmt::Write as _;
+        match &self.evidence {
+            Evidence::Pair(g) => g.serialize(verdict, s),
+            Evidence::Buried(b) => b.serialize(verdict, s),
+        }
+        for (name, offset) in &self.param.offsets {
+            let _ = writeln!(s, "witness param {} {:016x}", name.full(), offset.to_bits());
+        }
+    }
+
+    /// The witness in words, each face named by its side.
+    fn render(&self, s: &mut String) {
+        use core::fmt::Write as _;
+        match &self.evidence {
+            Evidence::Pair(g) => {
+                let _ = writeln!(
+                    s,
+                    "    {} m between face {:?} of the first scope and face {:?} of the second, \
+                     verified at f64",
+                    g.distance, g.a, g.b
+                );
+            }
+            Evidence::Buried(b) => {
+                let p = b.point;
+                let _ = writeln!(
+                    s,
+                    "    the point ({}, {}, {}) of face {:?} of the {} scope lies in the \
+                     material of the {}, verified at f64",
+                    p.x,
+                    p.y,
+                    p.z,
+                    b.face,
+                    b.side.name(),
+                    b.side.other().name()
+                );
+            }
+        }
+        for (name, offset) in &self.param.offsets {
+            let _ = writeln!(s, "    at variable {name} = nominal {offset:+}");
+        }
+    }
+}
+
+/// **What decided a bound**: two face points, or a point of one
+/// selection in the other's material (ERROR-DESIGN E3).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Evidence {
+    /// A pair of face points, one of each selection.
+    Pair(GeometryWitness),
+    /// A point of one selection that the `f64` rebuild decides lies in
+    /// the other's material, so the two are at separation 0.
+    Buried(BuriedWitness),
+}
+
+/// **A point of one selection in the other's material**, at `f64`
+/// ([`topo::clearance::buried`]): a vertex of a part of one side that
+/// lies wholly inside the material the other side selects.
+///
+/// Equality is spelled for [`GeometryWitness`]'s reason: [`Point3`]
+/// carries no `PartialEq`, and a report's reader compares bits.
+#[derive(Debug, Clone, Copy)]
+pub struct BuriedWitness {
+    /// The side the point is of; the material is the other side's.
+    pub side: Which,
+    /// The face of that side the point is a vertex of.
+    pub face: FaceKey,
+    /// The point, in the frame the question is asked in.
+    pub point: Point3<f64>,
+}
+
+impl PartialEq for BuriedWitness {
+    fn eq(&self, other: &Self) -> bool {
+        let Self { side, face, point } = self;
+        *side == other.side && *face == other.face && point.equals_exactly(other.point)
+    }
+}
+
+impl BuriedWitness {
+    /// The goldening line of this point, under `verdict`'s word.
+    fn serialize(&self, verdict: &str, s: &mut String) {
+        use core::fmt::Write as _;
+        let p = self.point;
+        let _ = writeln!(
+            s,
+            "verdict {verdict} buried {}:{:?} at={:016x},{:016x},{:016x}",
+            self.side.name(),
+            self.face,
+            p.x.to_bits(),
+            p.y.to_bits(),
+            p.z.to_bits()
+        );
+    }
+}
+
+impl GeometryWitness {
     /// The goldening lines of this pair, under `verdict`'s word.
     fn serialize(&self, verdict: &str, s: &mut String) {
         use core::fmt::Write as _;
-        let g = &self.geometry;
+        let g = self;
         let _ = writeln!(
             s,
             "verdict {verdict} distance={:016x} faces=first:{:?}/second:{:?}",
@@ -462,24 +624,6 @@ impl Witness {
         };
         let _ = writeln!(s, "witness a uv={} at={}", uv(g.a_uv), pt(g.a_point));
         let _ = writeln!(s, "witness b uv={} at={}", uv(g.b_uv), pt(g.b_point));
-        for (name, offset) in &self.param.offsets {
-            let _ = writeln!(s, "witness param {} {:016x}", name.full(), offset.to_bits());
-        }
-    }
-
-    /// The pair in words, each face named by its side.
-    fn render(&self, s: &mut String) {
-        use core::fmt::Write as _;
-        let g = &self.geometry;
-        let _ = writeln!(
-            s,
-            "    {} m between face {:?} of the first scope and face {:?} of the second, \
-             verified at f64",
-            g.distance, g.a, g.b
-        );
-        for (name, offset) in &self.param.offsets {
-            let _ = writeln!(s, "    at variable {name} = nominal {offset:+}");
-        }
     }
 }
 
@@ -761,7 +905,7 @@ impl crate::spoken::Say for ClearanceRefusal {
             }
             Self::RecordedContact { a, b } => write!(
                 f,
-                "the body records a contact between {a:?} and {b:?}, so its boundary meets \
+                "the body records a contact between {a} and {b}, so its boundary meets \
                  itself there by declaration and the injectivity question is not asked"
             ),
             Self::Stopped(stopped) => write!(f, "the leaf's replay stopped: {stopped}"),
@@ -915,8 +1059,8 @@ impl crate::spoken::Say for SelectionRefusal {
                 for (n, c) in candidates.iter().enumerate() {
                     let sep = if n == 0 { "" } else { ", " };
                     match c.key.face() {
-                        Some(k) => write!(f, "{sep}face {k:?} of body {}", c.body)?,
-                        None => write!(f, "{sep}{:?} of body {}", c.key, c.body)?,
+                        Some(k) => write!(f, "{sep}face {k} of body {}", c.body)?,
+                        None => write!(f, "{sep}{} of body {}", c.key, c.body)?,
                     }
                 }
                 write!(
@@ -1139,6 +1283,7 @@ impl ClearanceReport {
             }
             ClearanceVerdict::Within(w) => w.serialize("within", &mut s),
             ClearanceVerdict::Violated(w) => w.serialize("violated", &mut s),
+            ClearanceVerdict::Crosses(w) => w.serialize(&mut s),
             ClearanceVerdict::Exceeded => {
                 let _ = writeln!(s, "verdict exceeded");
             }
@@ -1190,12 +1335,38 @@ impl ClearanceReport {
                 let _ = writeln!(s, "HOLDS over the whole box and both carrier windows");
             }
             ClearanceVerdict::Within(w) => {
-                let _ = writeln!(s, "HOLDS: a pair lies within the upper bound");
+                let _ = match w.evidence {
+                    Evidence::Pair(_) => writeln!(s, "HOLDS: a pair lies within the upper bound"),
+                    Evidence::Buried(_) => writeln!(
+                        s,
+                        "HOLDS: the scopes share material, at separation 0 within the upper bound"
+                    ),
+                };
                 w.render(&mut s);
             }
             ClearanceVerdict::Violated(w) => {
-                let _ = writeln!(s, "VIOLATED: a pair is closer than the lower bound");
+                let _ = match w.evidence {
+                    Evidence::Pair(_) => {
+                        writeln!(s, "VIOLATED: a pair is closer than the lower bound")
+                    }
+                    Evidence::Buried(_) => writeln!(
+                        s,
+                        "VIOLATED: the scopes share material, at separation 0 below the lower \
+                         bound"
+                    ),
+                };
                 w.render(&mut s);
+            }
+            ClearanceVerdict::Crosses(w) => {
+                let p = &w.side_change;
+                let (through, crossed) = p.faces;
+                let _ = writeln!(
+                    s,
+                    "VIOLATED: the body crosses itself: face {through:?} passes through face \
+                     {crossed:?}, from {:.3e} m on one side of it to {:.3e} m on the other",
+                    p.distances[0].abs(),
+                    p.distances[1].abs()
+                );
             }
             ClearanceVerdict::Exceeded => {
                 let _ = writeln!(
@@ -1293,14 +1464,19 @@ impl ClearanceReport {
 /// `Holds` rests on every pair of the selection's faces, a face
 /// against itself included. A face on an analytic carrier is injective
 /// by its kind; two cells that share no point of the boundary are
-/// certified at strictly positive distance; two that do are certified
-/// by a local certificate or refuse typed, naming the two faces, the
-/// shared cell and the arm ([`topo::clearance::Sweep::run`]).
+/// certified at strictly positive distance, or, where their faces share
+/// an edge and distance does not clear them, by a local certificate;
+/// two that do share a point are certified by a local certificate. A
+/// pair no certificate reads refuses typed, naming the two faces, the
+/// shared cell and the arm ([`topo::clearance::Sweep::run`]). A crossing
+/// between two faces that share an edge is told by a change of side
+/// where the crossed face is a plane or a cylinder (`Crosses`), and
+/// refused elsewhere.
 ///
 /// It ends one of three ways: it proves the boundary clean (`Holds`);
 /// it finds and verifies a place where the boundary meets itself (a
-/// crossing, `Violated`); or it cannot decide a pair of faces
-/// (`Refused`). It ends at the first crossing or refusal it meets, and
+/// coincidence, `Violated`, or a change of side, `Crosses`); or it
+/// cannot decide a pair of faces (`Refused`). It ends at the first crossing or refusal it meets, and
 /// that is the leaf's verdict: the pairs after it are not read. A boundary that crosses itself and also holds a place the
 /// engine cannot read is told whichever the walk meets first, which
 /// moves with the body's pose and its faces' order; it is never told
@@ -1559,7 +1735,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
             return ClearanceReport::refused(ClearanceRefusal::Stopped(stopped));
         }
         let verdict = verdict_of(
-            report.verdict,
+            pairs(report.verdict),
             || witness_point(queried),
             [(a.at, a.body), (b.at, b.body)],
             refused,
@@ -1710,7 +1886,9 @@ impl ClearanceMass {
     fn price(&mut self, verdict: &ClearanceVerdict, mass: Result<f64, MeasureUnavailable>) {
         let column = match verdict {
             ClearanceVerdict::Holds | ClearanceVerdict::Within(_) => &mut self.holds,
-            ClearanceVerdict::Violated(_) | ClearanceVerdict::Exceeded => &mut self.violated,
+            ClearanceVerdict::Violated(_)
+            | ClearanceVerdict::Crosses(_)
+            | ClearanceVerdict::Exceeded => &mut self.violated,
             ClearanceVerdict::Refused(r) => self.refused.entry(r.name()).or_insert(Ok(0.0)),
         };
         // The FIRST refusal wins the column, exactly as the drive's own
@@ -1859,8 +2037,18 @@ impl LeafFold {
 /// the upper bound, and the first leaf's pair is one proof of it.
 fn combine(acc: ClearanceVerdict, next: ClearanceVerdict) -> ClearanceVerdict {
     match (&acc, &next) {
-        (ClearanceVerdict::Violated(_) | ClearanceVerdict::Exceeded, _) => acc,
-        (_, ClearanceVerdict::Violated(_) | ClearanceVerdict::Exceeded) => next,
+        (
+            ClearanceVerdict::Violated(_)
+            | ClearanceVerdict::Crosses(_)
+            | ClearanceVerdict::Exceeded,
+            _,
+        ) => acc,
+        (
+            _,
+            ClearanceVerdict::Violated(_)
+            | ClearanceVerdict::Crosses(_)
+            | ClearanceVerdict::Exceeded,
+        ) => next,
         (ClearanceVerdict::Refused(_), _) => acc,
         (_, ClearanceVerdict::Refused(_)) => next,
         (ClearanceVerdict::Within(_), _) => acc,
@@ -2267,24 +2455,44 @@ pub(crate) fn closest_pair(
 /// stood at the parameter point `param` names and each engine refusal
 /// carried by `refused` with its sides.
 pub(crate) fn verdict_of(
-    verdict: BoundVerdict<GeometryWitness>,
+    verdict: BoundVerdict<Evidence>,
     param: impl Fn() -> ParamWitness,
     sides: [(RecipeNodeId, u32); 2],
     refused: impl FnOnce(EngineRefusal) -> ClearanceRefusal,
 ) -> ClearanceVerdict {
-    let at = |geometry| {
+    let at = |evidence| {
         Box::new(Witness {
             param: param(),
-            geometry,
+            evidence,
             sides,
         })
     };
     match verdict {
         BoundVerdict::Holds => ClearanceVerdict::Holds,
-        BoundVerdict::Within(geometry) => ClearanceVerdict::Within(at(geometry)),
-        BoundVerdict::Violated(geometry) => ClearanceVerdict::Violated(at(geometry)),
+        BoundVerdict::Within(evidence) => ClearanceVerdict::Within(at(evidence)),
+        BoundVerdict::Violated(evidence) => ClearanceVerdict::Violated(at(evidence)),
+        BoundVerdict::Crossed(side_change) => {
+            ClearanceVerdict::Crosses(Box::new(SideChangeWitness {
+                param: param(),
+                side_change,
+                sides,
+            }))
+        }
         BoundVerdict::Exceeded => ClearanceVerdict::Exceeded,
         BoundVerdict::Refused(r) => ClearanceVerdict::Refused(refused(r)),
+    }
+}
+
+/// **The sweep's pairs as evidence**: each verified pair of face points
+/// [`Evidence::Pair`].
+pub(crate) fn pairs(verdict: BoundVerdict<GeometryWitness>) -> BoundVerdict<Evidence> {
+    match verdict {
+        BoundVerdict::Holds => BoundVerdict::Holds,
+        BoundVerdict::Within(g) => BoundVerdict::Within(Evidence::Pair(g)),
+        BoundVerdict::Violated(g) => BoundVerdict::Violated(Evidence::Pair(g)),
+        BoundVerdict::Crossed(c) => BoundVerdict::Crossed(c),
+        BoundVerdict::Exceeded => BoundVerdict::Exceeded,
+        BoundVerdict::Refused(r) => BoundVerdict::Refused(r),
     }
 }
 

@@ -70,6 +70,8 @@ fn harmonic_carrier<T: Decide>(carrier: &Curve3<T>) -> Result<(), PropsError> {
 }
 
 /// One channel of a stored harmonic pcurve, bracketed.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn chan<T: Decide + Bounds + CertifiedEnclosure>(
     c0: T,
     ca: T,
@@ -106,11 +108,13 @@ fn chan<T: Decide + Bounds + CertifiedEnclosure>(
 /// body's own: `false` for such a face, and for a closed-form face
 /// whose geometry has no translated twin here, whose flux is then the
 /// closed form about the world origin less `centre · A⃗`.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     surface: &Surface<T>,
     loops: &[Vec<LoopEdge<T>>],
     held: &[Point3<T>],
-    sense: bool,
+    sense: geom_brep::FaceSense,
     band: Band,
     centre: Point3<Interval>,
     quadrature: Option<((Interval, Interval), Point3<Interval>)>,
@@ -478,11 +482,13 @@ pub(super) fn exact_polygon_volume(polygons: &[Vec<Vec<Point3<Interval>>>]) -> O
 /// The tolerance is the hook's ([`super::QuadLane`]): no lane here reads
 /// it, since each trim end's trig is formed at its parameter, not off its
 /// vertex within `ε` ([`harmonic_carrier`]).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 #[allow(clippy::too_many_arguments)]
 pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     surface: &Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     band: Band,
     _tol: Tol,
@@ -510,11 +516,13 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
 /// described spline face on the rectangle lane, about `centre`; `None`
 /// for every other face, which its lane reads as one cell
 /// ([`cut_face_rounds`]).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 #[allow(clippy::too_many_arguments)]
 pub(super) fn cut_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     surface: &Surface<T>,
-    _sense: bool,
+    _sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     band: Band,
     _tol: Tol,
@@ -533,11 +541,13 @@ pub(super) fn cut_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
 }
 
 /// [`cut_face_rounds`]' lanes, asking `accept` of every round.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 #[allow(clippy::too_many_arguments)]
 fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     surface: &Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     band: Band,
     window: RoundWindow,
@@ -578,10 +588,12 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
 /// reads it** ([`quad::RotationalFaceQ`]): its chart under `sense`, its
 /// chart term about `centre` (the world origin where `None`) and each
 /// loop's edge terms off its stored pcurves.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     body: &Body<T>,
     surface: &Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     centre: Option<Point3<Interval>>,
 ) -> Result<quad::RotationalFaceQ, PropsError> {
@@ -602,7 +614,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                 center,
                 quad::RotationalChartQ::Sphere {
                     radius: iv(radius.get()),
-                    outward: sense,
+                    outward: sense.same_sense(),
                 },
             )
         }
@@ -615,7 +627,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                 quad::RotationalChartQ::Torus {
                     major: iv(major_radius),
                     minor: iv(minor_radius),
-                    outward: sense,
+                    outward: sense.same_sense(),
                 },
             )
         }
@@ -920,6 +932,8 @@ fn spiric_wall_edge(
 /// `QuadLane::certified`, so it is never formed at a
 /// dual; the face walk hands it every loop of the face as it read them,
 /// the outer loop first.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn rim_face<T: Decide + geom_core::CertifiedBounds>(
     surface: &Surface<T>,
     loops: &[super::FlatLoop<T>],
@@ -1111,6 +1125,8 @@ fn cap_about(
 ///   their magnitudes are upper bounds; at `f64` they are the
 ///   round-to-nearest values the run reads as exact
 ///   (`[simple.conditioned]`).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 #[allow(clippy::too_many_arguments)]
 fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
@@ -1154,6 +1170,8 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
 /// [`nurbs_face`]'s knot-span cells at `rounds` ([`quad::CellsRun`]),
 /// for a face on the rectangle lane; `None` for one whose loop is no
 /// rectangle of its chart, which the trimmed lane reads as one cell.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     payload: &geom::NurbsSurface<T>,
@@ -1215,6 +1233,8 @@ impl RectanglePatch {
 /// chart; `None` where the loop is no rectangle of it: a `General` image
 /// bounds it, or its iso images walk a polygon of more than four sides
 /// ([`trim_rectangle`]), the trimmed lane's.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     payload: &geom::NurbsSurface<T>,
@@ -1469,6 +1489,8 @@ impl TrimRectangle {
 /// (`collapsed`, each side held at its domain end's exact value), which
 /// the step's joint walks along and which [`joint_defect`] reads as that
 /// side's two corners.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
     lift: &crate::pcurves::Lift<T>,
     collapsed: &[(geom_brep::ChartSide, f64)],
@@ -1693,6 +1715,8 @@ fn way_along(x: Interval) -> Result<Way, PropsError> {
 /// its meet adds nothing; a joint tier 3 decides closed at the band
 /// (`crate::pcurves::spline_gap_closes`, through the same sups) adds at
 /// most `ε·(ε + 2e₋) + ε·(ε + 2e₊)`.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn joint_defect<T: Decide + Bounds + CertifiedEnclosure>(
     lift: &crate::pcurves::Lift<T>,
     (sup_u, sup_v): (f64, f64),
@@ -1753,6 +1777,8 @@ fn joint_defect<T: Decide + Bounds + CertifiedEnclosure>(
 /// perimeter. ONE home: the rectangle certificate and the trimmed
 /// lane bound the same quantity the same way, and two spellings of
 /// it would be two things to keep equal.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     t0: T,
@@ -1798,6 +1824,8 @@ fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
 /// polygon's shoelace sign, read inside the engine — winding-derived
 /// end to end, exactly as the rectangle certificate and the cylinder
 /// lane are.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 #[allow(clippy::too_many_arguments)]
 fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
@@ -1988,6 +2016,8 @@ fn about(control: Vec<quad::RVec3>, centre: Option<Point3<Interval>>) -> Vec<qua
 ///
 /// [`PropsError::QuadratureUnsupported`] on any other kind; the lane's
 /// own refusals.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
     body: &Body<T>,
     surface: &Surface<T>,
@@ -2019,7 +2049,7 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
         }
         _ => None,
     };
-    let face = rotational_face(body, surface, true, loops, None)?;
+    let face = rotational_face(body, surface, geom_brep::FaceSense::ALONG, loops, None)?;
     quad::rotational_material_sign::<T>(&face, poles, band)
 }
 
@@ -3451,7 +3481,7 @@ mod tests {
             let rows = super::super::cut_face_rounds(
                 &crate::Body::<f64>::new(),
                 &surface,
-                true,
+                geom_brep::FaceSense::ALONG,
                 &[(Vec::new(), Vec::new()), (Vec::new(), Vec::new())],
                 Band::linear(tol).unwrap(),
                 tol,

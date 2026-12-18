@@ -780,6 +780,12 @@ BOUND_AS = {
     "ClearanceRefusal": "Verdict.refusal",
     "Witness": "Verdict.pair",
     "GeometryWitness": "ClearancePair",
+    # What decided it is a pair on `Verdict.pair`, or a point of one
+    # seat in the other's material on `Verdict.buried`.
+    "Evidence": "Verdict.buried",
+    "BuriedWitness": "Verdict.buried",
+    # A crossing told by a change of side reads on `Verdict.side_change`.
+    "SideChangeWitness": "Verdict.side_change",
     "DocumentId": "Doc.id",
     "IN": "inch",
     # THE SECOND SAME-SPELLED PAIR was here, and this roster is where
@@ -812,11 +818,9 @@ BOUND_AS = {
     # effect is real. Before, a new arm on the kernel type showed up
     # here as an unaccounted member; now it does not. What pins the
     # arms instead is `crate::tags::expr_dimension_error_tag`'s own
-    # exhaustive match — a new arm stops the BUILD — and
-    # `TAG_INVENTORY`'s row for it, held by
-    # `tests::the_whole_tag_table_matches_its_committed_inventory`. The
-    # census sees LESS than it did; those two are why that is
-    # survivable, not why it did not happen.
+    # exhaustive match — a new arm stops the BUILD. The census sees
+    # LESS than it did; that match is why that is survivable, not why
+    # it did not happen.
     "DimensionError": "ParseError.kind",
     "NodeErrorKind": "EvaluationError.kind",
     # `NodeErrorKind`'s class, which is exactly what that tag is: the
@@ -4106,6 +4110,8 @@ MEMBERS_BOUND_AS = {
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingInsideRing": "ValidationFinding.variant",
+    "ValidationError::RingPairNestingUndecided": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
     "ValidationError::PinchCornerEscalated": "ValidationFinding.variant",
     "ValidationError::TiedVertexUnread": "ValidationFinding.variant",

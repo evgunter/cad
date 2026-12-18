@@ -105,3 +105,7 @@ on head (`the_ring_and_the_block_hold_mirrored_across_a_generic_plane`,
 `a_ring_a_milliradian_short_of_a_full_turn_holds_across_its_gap`,
 `a_flap_through_the_mirrored_rings_wall_never_holds`); the margin this row
 measured is not re-traced.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+Shape only, not re-measured: no failing case. Its guard rows pass on main: `the_ring_and_the_block_hold_mirrored_across_a_generic_plane`, `a_ring_a_milliradian_short_of_a_full_turn_holds_across_its_gap` and `a_flap_through_the_mirrored_rings_wall_never_holds`. The `1.4e-15` margin needs a print at `sheets` and was not re-traced.

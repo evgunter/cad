@@ -41,7 +41,7 @@
 //!   `face_reach` and its instance extents — read the same direction
 //!   through the same door (`census::Candidates::class`); they are
 //!   built from `face_reach`, not from these constructors, so the
-//!   gate's reader registry does not list them. Pass 2′'s curved-edge class
+//!   gate's reader markers do not stand at them. Pass 2′'s curved-edge class
 //!   (`census::Trees::curved`: [`edge_box`] of each curved edge, a
 //!   spline's control hull) reads the same direction: a loose box
 //!   admits a vertex to `census::curved::may_rest_on`, whose walk passes
@@ -158,7 +158,7 @@
 //!   bigger box costs that reading and lengthens the extent lever it
 //!   reads transversality on, so it is more exact work, never a crossing
 //!   claimed on box overlap.
-//! - `splitting::containment`'s loop extent (`extent_from`, each edge's
+//! - `containment`'s loop extent (`extent_from`, each edge's
 //!   [`edge_cover`] folded into a ball about the point) sizes the lever
 //!   the point-in-loop decisions are read on: a bigger cover lengthens
 //!   it, so a decision lands in band more readily and the walk REFUSES
@@ -229,12 +229,12 @@
 //! about a door, and the door has to be named. The doors are not
 //! recited here: `scripts/gates/cover-kind-match.sh` finds every
 //! reference to a public door of this module or of [`crate::cover`], in
-//! every crate and a point-free one included, and requires its line in
-//! `scripts/gates/cover-kind-match.readers`, per file, fn and door, with the
-//! direction it reads looseness in and the argument for it. A new reader
-//! lands by adding its line, so no door lands unargued. **The direction
-//! is recited, not computed**; that gap is `S234` and has an owner rather
-//! than a disclosure.
+//! every crate and a point-free one included, and requires a marker at
+//! it, `// cover-reader: DIRECTION — ARGUMENT` on its line or above it in
+//! the same statement, with the direction it reads looseness in and the
+//! argument for it. A new reader lands with its marker, so no door lands
+//! unargued. **The direction is recited, not computed**; that gap is
+//! `S234` and has an owner rather than a disclosure.
 //!
 //! [`sweep_pad`] is the band's own tolerance, sized so the padding can
 //! never lose an accepted pair at the sweep's door (its derivation
@@ -312,6 +312,8 @@ pub(crate) fn sweep_pad_width(band: Band) -> geom_core::BandWidth {
 /// # Panics
 ///
 /// As [`face_cover`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a box builder, its cover's bracketed
+// box
 pub(crate) fn face_box<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -331,6 +333,9 @@ pub(crate) fn face_box<T: geom_brep::ScalarLanes + Bounds>(
 /// poisoning, and then refuses the box by its own test, so it reads
 /// [`Cover::aabb`], the one home of a cover's box, directly rather than
 /// through this door.
+// sole-bounds: payload — a held cover's padded box, the one home `face_box`, `edge_box`,
+// `circle_box` and the callers holding a face's cover read: its bracketed world box
+// (`Cover::aabb`), or the poison box where there is no cover, and stop
 pub(crate) fn cover_box<T: Bounds, E>(cover: &Result<Cover<T>, E>, pad: f64) -> Aabb {
     cover
         .as_ref()
@@ -341,6 +346,8 @@ pub(crate) fn cover_box<T: Bounds, E>(cover: &Result<Cover<T>, E>, pad: f64) -> 
 /// compares two axes by ([`crate::separating::AxisKey`]). Two equal keys
 /// are one direction to the bracket, and a candidate dropped as one
 /// only costs the reading along it.
+// sole-bounds: payload — the narrow phase's axis key: a vector's three brackets, compared for
+// equality to drop a repeated or opposed candidate axis, and stop
 pub(crate) fn axis_key<T: Bounds>(v: Vec3<T>) -> [(f64, f64); 3] {
     [v.x, v.y, v.z].map(|c| (c.lo(), c.hi()))
 }
@@ -350,12 +357,16 @@ pub(crate) fn axis_key<T: Bounds>(v: Vec3<T>) -> [(f64, f64); 3] {
 /// reaches `radius·√(u_i² + v_i²)` from the centre, the circle's own
 /// extent, which turns with it. The poison box where a datum is not a
 /// finite number.
+// sole-bounds: payload — the extent scan's section-circle box: its cover's box (`cover_box`), and
+// stop
 pub(crate) fn circle_box<T: Bounds>(circle: &crate::separating::Circle<T>, pad: f64) -> Aabb {
     cover_box(&circle.cover().ok_or(()), pad)
 }
 
 /// The box of the ball about `c` of radius `r`, from their enclosures,
 /// padded by `pad`.
+// sole-bounds: payload — a ball's box, for the extent scan and the crossing layer's touch reading:
+// a centre's and a radius's brackets into an f64 `bvh::Aabb`, padded, and stop
 pub(crate) fn centred_box<T: Bounds>(c: Point3<T>, r: T, pad: f64) -> Aabb {
     let r = r.hi();
     Aabb {
@@ -380,6 +391,8 @@ pub(crate) fn centred_box<T: Bounds>(c: Point3<T>, r: T, pad: f64) -> Aabb {
 /// curve is not an uncertified one. The bodies are at rest (the census,
 /// the separation and the operand gate) or the reduction's working
 /// copies, whose links hold by [`crate::live::OPERATORS_KEEP_LINKS`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a box builder, its cover's bracketed
+// box
 pub(crate) fn edge_box<T: Decide + Bounds>(body: &Body<T>, edge: EdgeKey, pad: f64) -> Aabb {
     cover_box(&edge_cover(body, edge), pad)
 }
@@ -602,7 +615,7 @@ pub(crate) mod tests {
         (a, b, c): (Point3<f64>, Point3<f64>, Point3<f64>),
     ) -> Result<(Body<f64>, FaceKey), crate::euler::EulerOpError> {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(a, true)?;
+        let seed = body.mvfs(a, geom_brep::FaceSense::ALONG)?;
         let plane = body.add_surface(plane_surface);
         let cyl = body.add_surface(cyl_surface);
         let arc = EdgeCurveSpec {
@@ -642,7 +655,7 @@ pub(crate) mod tests {
                 EdgeCurveSpec::line_between(c, a),
                 FaceSurface::Shared {
                     key: plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 Tol::witness(),
             )?
@@ -715,7 +728,11 @@ pub(crate) mod tests {
         // was built on.
         body.lifting_rechart_refusals_for_tests(|body| {
             body.set_face_surfaces_describing(
-                vec![crate::construction::Rechart::new(surface, face, true)],
+                vec![crate::construction::Rechart::new(
+                    surface,
+                    face,
+                    geom_brep::FaceSense::ALONG,
+                )],
                 &[],
                 Tol::witness(),
             )
@@ -758,7 +775,7 @@ pub(crate) mod tests {
     ) -> (Body<f64>, FaceKey) {
         let on = |u: f64, z: f64| Point3::new(rho(z) * u.cos(), rho(z) * u.sin(), z);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(on(u0, z0), true).unwrap();
+        let seed = body.mvfs(on(u0, z0), geom_brep::FaceSense::ALONG).unwrap();
         // A rim at height `z`: the cylinder cut by the plane there.
         // The descending rim runs on the reversed axis so its own
         // parameters increase, exactly as the split lane mints them.
@@ -851,7 +868,7 @@ pub(crate) mod tests {
                     EdgeCurveSpec::line_between(on(u0, z1), on(u0, z0)),
                     FaceSurface::Shared {
                         key: cyl,
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                     Tol::witness(),
                 )
@@ -1739,7 +1756,7 @@ pub(crate) mod tests {
         // The seed FIRST: a surface added before it has a face is
         // orphan geometry, which `mvfs`'s tier-1 postcondition
         // rejects.
-        let seed = body.mvfs(on(u0, v0), true).unwrap();
+        let seed = body.mvfs(on(u0, v0), geom_brep::FaceSense::ALONG).unwrap();
         let frame = geom::Frame::new(center, axis, u_ref);
         let torus = body.add_surface(if sheet {
             Surface::Spindle {
@@ -1880,7 +1897,10 @@ pub(crate) mod tests {
                     he2: e_b.he_plus,
                 },
                 left,
-                FaceSurface::Shared { key: torus, sense },
+                FaceSurface::Shared {
+                    key: torus,
+                    sense: geom_brep::FaceSense::of_same_sense(sense),
+                },
                 Tol::witness(),
             )
             .unwrap()
@@ -2163,7 +2183,7 @@ pub(crate) mod tests {
         let on =
             |u: f64, v: f64| center + e(u) * (major + minor * v.cos()) + axis * (minor * v.sin());
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(on(u0, 0.0), true).unwrap();
+        let seed = body.mvfs(on(u0, 0.0), geom_brep::FaceSense::ALONG).unwrap();
         let torus = body.add_surface(Surface::Torus {
             frame: geom::Frame::new(center, axis, u_ref),
             ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
@@ -2175,7 +2195,7 @@ pub(crate) mod tests {
             seed.face,
             FaceSurface::Shared {
                 key: torus,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the seed face is the torus annulus");
@@ -2214,7 +2234,7 @@ pub(crate) mod tests {
                 m0,
                 FaceSurface::Shared {
                     key: cap0_plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 Tol::witness(),
             )
@@ -2252,7 +2272,7 @@ pub(crate) mod tests {
                 m1,
                 FaceSurface::Shared {
                     key: cap1_plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 Tol::witness(),
             )
@@ -4098,7 +4118,7 @@ pub(crate) mod sphere_rect_rows {
             Point3::origin() + radial(u) * rho + Vec3::unit_z() * h
         };
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(at(u0, h0), true).unwrap();
+        let seed = body.mvfs(at(u0, h0), geom_brep::FaceSense::ALONG).unwrap();
         let sphere = body
             .set_face_surface(
                 seed.face,
@@ -4107,7 +4127,7 @@ pub(crate) mod sphere_rect_rows {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -4234,7 +4254,7 @@ pub(crate) mod sphere_rect_rows {
                 left,
                 FaceSurface::Shared {
                     key: sphere,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -4242,7 +4262,8 @@ pub(crate) mod sphere_rect_rows {
             .face;
         // The boundary runs clockwise about the outward normal, so the
         // face's side of it is the sense-false one.
-        body.set_face_sense(face, false).unwrap();
+        body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         (body, face)
     }
@@ -4264,7 +4285,7 @@ pub(crate) mod sphere_rect_rows {
         };
         let north = Point3::new(0.0, 0.0, 1.0);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(at(u0, h0), true).unwrap();
+        let seed = body.mvfs(at(u0, h0), geom_brep::FaceSense::ALONG).unwrap();
         let sphere = body
             .set_face_surface(
                 seed.face,
@@ -4273,7 +4294,7 @@ pub(crate) mod sphere_rect_rows {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -4368,7 +4389,7 @@ pub(crate) mod sphere_rect_rows {
                 left,
                 FaceSurface::Shared {
                     key: sphere,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -4376,7 +4397,8 @@ pub(crate) mod sphere_rect_rows {
             .face;
         // The boundary runs clockwise about the outward normal, as the
         // zone's does, so the face's side of it is the sense-false one.
-        body.set_face_sense(face, false).unwrap();
+        body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         (body, face)
     }
@@ -4402,7 +4424,7 @@ pub(crate) mod sphere_rect_rows {
         let radial = |u: f64| Vec3::new(u.cos(), u.sin(), 0.0);
         let (south, north) = (Point3::new(0.0, 0.0, -1.0), Point3::new(0.0, 0.0, 1.0));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(south, true).unwrap();
+        let seed = body.mvfs(south, geom_brep::FaceSense::ALONG).unwrap();
         let sphere = body
             .set_face_surface(
                 seed.face,
@@ -4411,7 +4433,7 @@ pub(crate) mod sphere_rect_rows {
                         frame,
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -4465,7 +4487,7 @@ pub(crate) mod sphere_rect_rows {
                 left,
                 FaceSurface::Shared {
                     key: sphere,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -4473,7 +4495,8 @@ pub(crate) mod sphere_rect_rows {
             .face;
         // The boundary runs clockwise about the outward normal, as the
         // zone's does, so the face's side of it is the sense-false one.
-        body.set_face_sense(face, false).unwrap();
+        body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         (body, face)
     }
@@ -4612,7 +4635,7 @@ pub(crate) mod sphere_rect_rows {
     ) -> (Body<f64>, FaceKey, FaceKey) {
         let at = |h: f64| c + x * (r * (1.0 - h * h).sqrt()) + z * (r * h);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(at(h0), true).unwrap();
+        let seed = body.mvfs(at(h0), geom_brep::FaceSense::ALONG).unwrap();
         let sphere = body
             .set_face_surface(
                 seed.face,
@@ -4621,7 +4644,7 @@ pub(crate) mod sphere_rect_rows {
                         frame: geom::Frame::new(c, z, x),
                         radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -4685,14 +4708,16 @@ pub(crate) mod sphere_rect_rows {
                 rim,
                 FaceSurface::Shared {
                     key: sphere,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
             .unwrap();
         let (north, south) = (seed.face, made.face);
-        body.set_face_sense(north, senses.0).unwrap();
-        body.set_face_sense(south, senses.1).unwrap();
+        body.set_face_sense(north, geom_brep::FaceSense::of_same_sense(senses.0))
+            .unwrap();
+        body.set_face_sense(south, geom_brep::FaceSense::of_same_sense(senses.1))
+            .unwrap();
         if zone {
             // Against the base rim's direction, so the seed's loop runs
             // round the zone once.
@@ -4708,10 +4733,16 @@ pub(crate) mod sphere_rect_rows {
                 he1: e_s.he_minus,
                 he2: e_s.he_minus,
             };
-            match body.mef(site, tip.clone(), cap(true), tol) {
+            match body.mef(site, tip.clone(), cap(geom_brep::FaceSense::ALONG), tol) {
                 Ok(_) => {}
                 Err(crate::EulerOpError::SenseContradictsChart { derived, .. }) => {
-                    body.mef(site, tip, cap(derived), tol).unwrap();
+                    body.mef(
+                        site,
+                        tip,
+                        cap(geom_brep::FaceSense::of_same_sense(derived)),
+                        tol,
+                    )
+                    .unwrap();
                 }
                 Err(e) => panic!("the tip's rim: {e:?}"),
             }
@@ -4729,8 +4760,11 @@ pub(crate) mod sphere_rect_rows {
                 .iter()
                 .find(|e| matches!(e.carrier, Curve3::Circle(circle_2 @ geom::Circle { .. }) if circle_2.frame().axis().dot(z) > 0.5))
                 .expect("the base rim runs about +ẑ");
-            body.set_face_sense(north, base.forward == (hc > h0))
-                .unwrap();
+            body.set_face_sense(
+                north,
+                geom_brep::FaceSense::of_same_sense(base.forward == (hc > h0)),
+            )
+            .unwrap();
         }
         (body, north, south)
     }

@@ -787,11 +787,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom/src/azimuth.rs", 3, 3, ""),
     (
         "crates/geom/src/curves/nurbs.rs",
-        3,
-        3,
-        "`restricted` asks only of its hull weight (`h[3]`). Its two knot clip ends are safe \
-         whatever the ask: they select a span and are re-admitted, clamped to the span's own \
-         knots, by the blossom door (`admit`), which refuses one outside it",
+        2,
+        0,
+        "the 2 are `restricted`'s knot clip ends, safe whatever the ask: they select a span and \
+         are re-admitted, clamped to the span's own knots, by the blossom door (`admit`), which \
+         refuses one outside it. Its hull weight (`h[3]`) is asked through \
+         `certainly_positive`, which reads no endpoint here",
     ),
     ("crates/geom/src/curves/second_derivative.rs", 1, 1, ""),
     (
@@ -851,12 +852,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        63,
-        20,
-        "the 20 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
-         joins and winding (8) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
+        60,
+        18,
+        "the 18 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
+         winding (2), `extent_of` (6: the hull's 2, each end asked, and a joint's \
          met reading compared with the row's stored one, 4, both of values `certified_lift` \
-         crossed, the test whether the meet moved it). Of the other 43, `mid_of`'s 2 read an \
+         crossed, the test whether the meet moved it), and the share-nothing bracket's \
+         `lower_end` (4: the supports' gap's low end, behind its own `is_certified()`, and \
+         the boxes' separation's, which `poisoned` has passed). Of the other 42, `mid_of`'s 2 read an \
          enclosure's midpoint, the walk's one spelling of a selection: the `coincidence` and \
          `meeting_stations` seeds, `direction`'s chart line heading for the turn that chooses \
          `split_axis`'s halving axis and `support_separation`'s directions (each cell's \
@@ -866,9 +869,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          join a cell's cover's range along `n` into one enclosure, its low end's low and its \
          high end's high, outward; `overlap`'s 4 \
          intersect two rows' readings of one joint's coordinate, values `certified_lift` \
-         crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 4 are a selection, \
-         where the halves cover the cell on either axis; `min_separation`'s admission (2), \
-         `pair`'s (2), `witness`'s (2) and `overflow`'s (1) read a separation `poisoned` has \
+         crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 2 are a selection, \
+         where the halves cover the cell on either axis, and so are `singular_lines`'s 2, a \
+         sheet apex's latitude read only to choose that axis; `min_separation`'s admission (2), \
+         `Bracket::pair`'s (1), `witness`'s (2) and `overflow`'s (1) read a separation `poisoned` has \
          passed; `window_of`'s windows (6) and `row_at_interval`'s span (2, outward) read values `certified_lift` crossed, which refuses the face unless every crossing \
          certifies, and `window_of`'s two support ends (2) read the boundary's cover, which \
          `boundary_of` returns only where every lifted value certifies; `sheet_latitude`'s \
@@ -882,9 +886,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        372,
-        142,
-        "the reads that ask are each read behind their own `is_certified()`: the side \
+        427,
+        176,
+        "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
+         c460cd0d68): 11 new reads are not yet dispositioned \
+         (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`, \
+         that row's to say; the eleven are inside this count). \
+         the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`; a strip middle's cap height \
          read behind its rise, decided at the funnel, and the cell's far side beside it, \
@@ -901,14 +909,29 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          exact-zero step (`stays_behind`) and the corner stop's readings of the other edges \
          (`PastVertex::off_strip`), a spline side's point read as one real only where each \
          coordinate certifies and its ends are one value (`spline_ends`), and an edge end's \
-         reach of a collapsed side's line (`ends_on_collapse`, both asked), and a sphere \
-         cell's pole slivers (`sphere_pole_slivers` and `pole_boxes`: the turn copies, the \
-         twin latitudes, and the boundary's joints, piece boxes and latitude lines, each \
-         behind its own ask; the gate's four pole-latitude reads are a cost-only selection, \
-         whose refusal reads the cell whole, and the pieces' two ends are parameter reads, \
-         as in (2)), and a spline edge's chosen plane (`spline_plane`'s normal norm, its \
-         low end read behind its own ask, so a normal whose enclosure may hold zero is \
-         no plane). The others are \
+         reach of a collapsed side's line (`ends_on_collapse`, both asked), a sphere \
+         cell's pole slivers and two faces of one sphere read as one chart \
+         (`sphere_pole_slivers`, `pole_boxes`, `sphere_frontier` and \
+         `one_sphere_meets_on_shared`, through their shared `pole_band`, `turned_by` and \
+         `chart_range`: the pole latitudes' `s.hi()` and `n.lo()`, the twin latitudes, the \
+         turn copies, and the boundary's joints, meridian lines, piece boxes and latitude \
+         lines, each behind its own ask; the slivers' gate's four pole-latitude reads are a \
+         cost-only selection, whose refusal reads the cell whole, and the pieces' two ends \
+         are parameter reads, as in (2)), and a spline edge's chosen plane \
+         (`spline_plane`'s normal norm, its low end read behind its own ask, so a normal \
+         whose enclosure may hold zero is no plane), a strip's rectangle (`strip_rect`, an \
+         edge end's place in the chart, no rectangle where it does not certify), and the \
+         change of side's readings (`passes`' stations and `where_it_meets`' pieces, a value \
+         that does not certify read as no side and no meeting, and `chart_placement`'s place \
+         in the other chart, none where it does not certify, and the box in space it places, \
+         read only where its three coordinates certify). A corner at a shared vertex is \
+         decided on the plane through it, and under the graph off its root \
+         (`corner_value`, its root read at V's outer end parameter held to the piece: 2 \
+         parameter reads, as the run's end is, class 2; across a run's junction also off the \
+         next edge's root, read at that edge's outer end parameter held to its reach, \
+         `graph_run`: 2 more, class 2), by `is_zero`, whose `decide` \
+         refuses a value that does not certify; the decision itself reads no \
+         endpoint. The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \
@@ -930,7 +953,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `monotone_run`, `ChartCurve::reduced`, `wedge_advances`, an arc's outer ends \
          (`graph_pieces`, `present_curved_as`, `lens_leaves` (2), `lens_graph` (2)), a closed edge's half point (`join_smooth` (2)), and a \
          lens's two runs (`lens_runs` (2)), each from the span's end to its last piece's far \
-         end. \
+         end, and a run's next edge's own image (`next_image` (2)), over its whole lifted \
+         span. \
          (3) A CHART ROW'S IMAGE OR RATE: `ChartCurve::at` and `rate` read a box `bounds` \
          refused as the whole line, which no strict read passes (`present_walls`' far ends, \
          `runs`, `Ends::before`); its one reader that would admit on it, a lean, asks. The \
@@ -946,7 +970,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (4) SELECTIONS, SEEDS AND CONSTANTS, which choose what is examined and decide \
          nothing (`mid`, `overlap`, `graph_read`'s nearest run, which `apart` then decides, \
          `shared_line`'s 6, which choose where a split cuts), \
-         choose between two refusals (`pencil`), read a constant latitude \
+         choose between two refusals (`pencil`), admit a spiric cap's form \
+         (`CapImage::of` (2), whose `psi` names all three radii and is decided through `over`, \
+         which asks, or `is_zero`'s `decide`, which refuses) or choose its height's sign \
+         (`CapImage::psi` (2): `e2` names the height, and `over(spine, small)` refuses it where \
+         it does not certify), read a constant latitude \
          (`chart_regular`), or choose between a refusal and a decision (`join_smooth` (1), the \
          end directions read as not opposed: false, `join_of` finds no join, and at the vertex \
          alone `vertex_alone` guarantees, with no shared edge, `present_curved_as`'s \
@@ -990,6 +1018,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          NaN pad is refused and a wider bound only meters the surface coarser",
     ),
     ("crates/topo/src/props/quad_lane.rs", 27, 27, ""),
+    (
+        "crates/topo/src/separation.rs",
+        4,
+        4,
+        "all 4 are `image`'s, which asks `is_certified()` by name and returns the poison box \
+         where any corner's image does not certify: the bracket of each motion coefficient \
+         (`br`, 2), a coefficient's `[lo, hi]` read into an `Interval`, and the hull of the \
+         corners' images (2), each image's low end into the box's low and its high end into \
+         the box's high, outward",
+    ),
     ("crates/topo/src/test_support_fixtures.rs", 2, 2, ""),
 ];
 

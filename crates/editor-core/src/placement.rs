@@ -181,6 +181,8 @@ impl Frame {
             .map_err(|e| AxisRefusal(NodeRefusal::from(e)))?;
         // The value the fraction stands for; the rotation reads the
         // fraction itself.
+        // period: angle — an angle by construction at f64, where Period::angle() would read the
+        // same τ
         let radians = core::f64::consts::TAU * (turns.num() as f64) / (turns.den() as f64);
         Ok(Self {
             columns: Mat3::rotation_about_unit_by(dir, geom_core::Angle::of_turns(radians, turns))

@@ -90,7 +90,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
         |corners: &[Point3<T>]| newell_plane(corners, corners[1] - corners[0], band()).unwrap();
 
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     let e_ab = body
         .mev(
             MevSite::Lone {
@@ -123,7 +123,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
             rim(sc, sa, c, a, place_bottom),
             FaceSurface::New {
                 surface: plane(&[c, b, a]),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -152,7 +152,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
             rim(sa, sb, a1, b1, place_top),
             FaceSurface::New {
                 surface: plane(&[a, b, b1, a1]),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -166,7 +166,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
             rim(sb, sc, b1, c1, place_top),
             FaceSurface::New {
                 surface: plane(&[b, c, c1, b1]),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -180,7 +180,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
             rim(sc, sa, c1, a1, place_top),
             FaceSurface::New {
                 surface: plane(&[c, a, a1, c1]),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -190,7 +190,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
         seed.face,
         FaceSurface::New {
             surface: plane(&[a1, b1, c1]),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -313,7 +313,7 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
             topo::test_support::unit_circle_from(Point3::origin()),
             FaceSurface::Shared {
                 key: stale_surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -386,7 +386,7 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
             seed.face,
             FaceSurface::Shared {
                 key: stale_surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap_err();
@@ -428,7 +428,7 @@ fn survives_surface_swap_behind_intersection_edges_detected_at_rest() {
     };
     let swap = || FaceSurface::New {
         surface: shifted.clone(),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let rim: Vec<_> = body
         .edges()
@@ -492,7 +492,9 @@ fn lamina() -> (
     topo::construction::MefCreated,
 ) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::origin(), true).unwrap();
+    let seed = body
+        .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -593,7 +595,7 @@ fn survives_sliver_dihedral_isolated_at_rest() {
             seed.face,
             FaceSurface::New {
                 surface: flat.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -601,7 +603,7 @@ fn survives_sliver_dihedral_isolated_at_rest() {
         split.face,
         FaceSurface::New {
             surface: tilted,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -628,12 +630,18 @@ fn survives_sliver_dihedral_isolated_at_rest() {
             seed.face,
             FaceSurface::New {
                 surface: flat.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
-    body.set_face_surface(split.face, FaceSurface::Shared { key, sense: true })
-        .unwrap();
+    body.set_face_surface(
+        split.face,
+        FaceSurface::Shared {
+            key,
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .unwrap();
     describe_every_edge_in(&mut body, key);
     assert_only_its_orientation_unread(&body);
 }
@@ -647,7 +655,9 @@ fn survives_nurbs_seed_gate_and_clear() {
     // Mid-construction (open) state: tier-3 must surface the TIER-2
     // failures verbatim, not geometric reports.
     let mut body = Body::<f64>::new();
-    let _open_seed = body.mvfs(Point3::origin(), true).unwrap();
+    let _open_seed = body
+        .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let errs = validate_geometric(&body, Tol::witness()).unwrap_err();
     assert!(
         errs.iter()
@@ -666,7 +676,7 @@ fn survives_nurbs_seed_gate_and_clear() {
             split.face,
             FaceSurface::New {
                 surface: flat.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -682,8 +692,14 @@ fn survives_nurbs_seed_gate_and_clear() {
         "{errs:?}"
     );
     // Clearing it through the public setter leaves only check 7's.
-    body.set_face_surface(seed.face, FaceSurface::Shared { key, sense: true })
-        .unwrap();
+    body.set_face_surface(
+        seed.face,
+        FaceSurface::Shared {
+            key,
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .unwrap();
     assert_only_its_orientation_unread(&body);
     let _ = seed;
 }
@@ -855,7 +871,9 @@ fn fixed_aliased_interval_refused_at_public_setter() {
 #[test]
 fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::origin(), true).unwrap();
+    let seed = body
+        .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -895,7 +913,7 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
         seed.face,
         FaceSurface::New {
             surface: z0,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -903,7 +921,7 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
         split.face,
         FaceSurface::New {
             surface: y0.clone(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -921,7 +939,7 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
         circ.face,
         FaceSurface::New {
             surface: y0.clone(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -1179,7 +1197,10 @@ mod interval_lane {
     fn fixed_interval_lane_certifies_self_loop_scaffolding() {
         let mut body = Body::<Interval>::new();
         let seed = body
-            .mvfs(common::identity_map(0.0, 0.0, 0.0), true)
+            .mvfs(
+                common::identity_map(0.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .unwrap();
         let seg = body
             .mev_line(

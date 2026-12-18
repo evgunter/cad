@@ -2427,3 +2427,44 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - `a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure` (P0, id kept) moved here, retitled to its traced witness: `verbs_germarms::a_bar_tangent_to_the_wall_answers_at_its_closed_forms`. The plane `10v3`'s cells beside its horn at `14v1` are `Local` (read through the vertex by `line_onward`), and the pair splits to the depth floor.
 - `a-lens-closed-at-one-named-vertex-is-read-by-no-corner` (P0, new): the bore rim at its seam. The gate's `PointTies` makes the lens's two copies one vertex, so `lens_leaves` reads neither face and the pair refuses at once. The fix is a reading here: the naming is ratified (PR 8574, `[topology.tiers]`), so leaving the copies unnamed would be a revision for Ev, and is not proposed.
 - Both are untraced on the bar test's second body and on the 30 editor-core readings. Trace branch: `origin/embedchart/concave-crease-measure`.
+
+## 2026-12-15 — EMBEDWALK's orchestrator takes `a-short-curved-shared-edge-between-two-corners-is-read-by-no-corner-reading` (P1)
+
+- EMBEDCORNER has no orchestrator running. Ev agreed in chat (2026-12-15) that EMBEDWALK's orchestrator may take this row. EMBEDWALK's umbrella trace filed it, in PR 9353.
+- `curved-far-corner` dispatched: an Opus 5.5 implementer on branch `embedcorner/curved-far-corner`. **Letter H, tier DUAL.** Like PR 8126's `far_corner`, it admits corners into reach on a certifying reading, here for a curved read edge, so one admitted wrongly would certify a crossing. If the problem is a design fork, the lane stops and reports. Reviews and the merge are run by EMBEDWALK's orchestrator, under `analysis/second-reviewer/embedcorner-curved-far-corner`.
+- 2026-12-15 (EMBEDWALK's orchestrator) — PR 9420 (`curved-far-corner`) is up at `a3a3ae1a9b`. Draw byte 49 → FF (2026-12-15T21:00Z). R1 and R2 are both APPROVE-WITH-FIXES with 0 MAJOR. Blind byte 104, so A = R1. The coding is 20/9/7, tally 0/0, on `analysis/second-reviewer/embedcorner-curved-far-corner`. The fix pass went back to the implementer, covering:
+  - `apart` is load-bearing on the far reading (R2's `S_ret60`);
+  - the far end's `leaves_curve` check is pinned only by the slow fuzzer;
+  - the rows' "Red if" lines, and "both faces" (the cylinder alone carries the needle);
+  - the needle's stand-down.
+- 2026-12-16 (EMBEDWALK's orchestrator) — **PR 9420 merged** at `cdf3086430` (H/DUAL, FF). The fix pass took every adjudicated item:
+  - R2's `S_ret60`, `S_curl` and `S_reflex_curved` as rows;
+  - a periodic-chart row;
+  - every "Red if" matched to a red mutant;
+  - `far_end_of` shared by `far_through` and `far_read`;
+  - the needle's stand-down narrowed.
+
+  Measurement settled the order-two contradiction for R1. The gate is green on `2aec542d79`. The second-reviewer row rode last (`faeae02642`). The 1° needle is `Embedded`, and its row is closed. The residue is P3 `a-short-curved-edge-read-as-a-wall-image-or-a-run-is-read-from-one-end-only`.
+
+## 2026-12-17 06:45Z — track picked up (active); five lanes dispatched
+
+- A new orchestrator holds the track, run from a Claude Duet task at Ev's request (Ev, in chat, 2026-12-17). Ev agreed three departures from `memories/orchestration-model.md` for this sitting:
+  - every lane (implementer, reviewer, designer) runs as a subagent inside one container, not as a Claude Code Remote session;
+  - reviewers and designers that the rules put on Fable run as Fable 5.2 subagents, implementers and fix passes as Opus 5.5;
+  - the away-channel watcher cannot run between turns; PR and comment activity is read at each check-in instead.
+- **Friction, measured as it comes:** one container (4 vCPU, 15 GB) holds every lane, so `with-build-slot.sh`'s mutex serializes all local builds across lanes. Hosted CI and `probe.yml` carry verification and measurement; local builds are for tight loops only.
+- Main at `8bb750d9d5`. `incoming`: nothing.
+- **The slate dispatched**, concurrently (the P0 and the dispatchable P1 rows; the two parked P1 rows wait on EMBED's lever row):
+  - `a-lens-closed-at-one-named-vertex-is-read-by-no-corner` (P0) → `embedcorner/lens-one-vertex`. **Letter M, tier DUAL**: a new corner reading that certifies; one read wrongly certifies a self-intersection.
+  - `a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure` (P0) → `embedcorner/horn-beside-vertex`. Its `dispatched` status named `embedchart/concave-crease`, a trace lane that has finished and whose branch is gone; reclaimed. **Letter M, tier DUAL**: a horn read beside its vertex certifies the pair.
+  - `the-control-tongues-needle-face-is-never-presented-beside-its-corners` (P1) → `embedcorner/tongue-needle`, trace then fix. **Letter M, tier DUAL**: a needle's corner reading certifies.
+  - `two-plane-faces-at-a-vertex-alone-a-corner-sector-against-a-side-through-it-are-parted-by-no-separator` (P1) → `embedcorner/sectors-at-a-vertex`, trace then fix. **Letter M, tier DUAL**: a new separator.
+  - `a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget` (P1) → `embedcorner/thin-face-cap`, trace first: the 12-15 measure puts the tight rim's remainder at a cap and a thin face along one edge. **Letter M, tier DUAL**: a strip presentation certifies. If the trace shows the face is in band by construction, the lane stops and reports rather than building.
+
+## 2026-12-18 12:30Z — tongue-needle merged (PR 9512); four units in review, held at Fable's limit
+
+- **PR 9512 merged** (`35948c0770`). First review (Fable) NOT-MERGEABLE-AS-IS: one MAJOR, DEMONSTRATED — the new `OpensWithinBand` refusal fired on the root split and pre-empted a carrier-arm certificate at the shared edge's other end (a thin hinge wedge, Embedded on main, refused at the head). Fix pass narrowed it (all-line faces, V in both cells, a bound that counts the far end's terms). Second review (Opus, drawn arm FO) APPROVE-WITH-FIXES, 0 MAJOR; its two MINORs (a hinge row that could pass empty at Interval 1e-12; the refusal sentence still giving the disproved reason) fixed before merge. Row `docs/second-reviewer-log/rows/PR-9512.md` rides the PR. The tongue stays owed `Embedded`: P2 design row `the-departure-levers-a-corners-edge-sine-at-the-run-across-its-shared-edge` (designers first). Filed by the lanes: P3 `the-opens-within-band-refusals-line-and-single-opening-guards-have-no-red-row`, P3 needle tip cell, P3 posed tongue builds.
+- **Draws** for all five units taken 2026-12-17 ~12:3xZ, committed on `analysis/second-reviewer/embedcorner-<lane>`: bytes 196, 208, 40, 132, 80 — all even, arm FO.
+- **Fable's weekly limit ran out** on 2026-12-17 ~14:05Z (resets 2026-12-19 10:00Z) and cut off the first reviews of 9513, 9515, 9516 and 9520 mid-phase, with no report. Per SECOND-REVIEWER-PROTOCOL rule 12 nothing is dispatched in a Fable agent's place; Ev is asked whether to proceed on Opus or pause. Their re-dispatch is on Fable (rule 3) unless Ev says otherwise.
+- 9513 and 9515 had a comment-only conflict in `.config/nextest.toml` with main; merged main into both (gate green).
+- **Friction:** an Opus fix-pass subagent was also cut off by a usage-limit error on 2026-12-17 and re-run the next day. Subagent calls block the orchestrator's turn until they return, so concurrent lanes must be dispatched in one message. Hosted CI slow-set jobs (~50 min) are the long pole of every phase here.

@@ -338,6 +338,8 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
         n: core::num::NonZeroU32,
     ) -> Self {
         let at = |i: u32| {
+            // period: angle — an angle by construction at f64, where Period::angle() would read the
+            // same τ
             let phase = core::f64::consts::TAU * (f64::from(i) / f64::from(n.get()));
             // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
             //   place: a fixed station of a rim's uniform-phase schedule (WedgeWalk::around_circle)
@@ -345,6 +347,8 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
         };
         let phase = |i: u32| Station::on(circle, at(i));
         Self {
+            // period: angle — an angle by construction at f64, where Period::angle() would read the
+            // same τ
             plus,
             minus,
             carrier: circle,
@@ -839,6 +843,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             // refused there (a normal not bounded from zero) is not cut
             // again for nothing.
             let mut bounded_before = true;
+            // any-climb: pin — a_spline_cylinder_bounds_its_rim_as_its_analytic_twin
             let climbed = climb(
                 Answering::Any,
                 crate::CellResolution::LADDER.into_iter().enumerate(),
@@ -1036,8 +1041,8 @@ pub(crate) fn class_pass<'f, T: Decide>(
 /// after a positive one. A read that escalates stops the walk with its
 /// rung.
 struct MaterialReads {
-    sense_plus: bool,
-    senses: [bool; 2],
+    sense_plus: crate::FaceSense,
+    senses: [crate::FaceSense; 2],
     band: Band,
     /// What each end does for the reader ([`edge_wedge_over_as`]'s side).
     end: Role,
@@ -1047,7 +1052,12 @@ struct MaterialReads {
 
 impl MaterialReads {
     /// No station read yet.
-    const fn new(sense_plus: bool, senses: [bool; 2], band: Band, end: Role) -> Self {
+    const fn new(
+        sense_plus: crate::FaceSense,
+        senses: [crate::FaceSense; 2],
+        band: Band,
+        end: Role,
+    ) -> Self {
         Self {
             sense_plus,
             senses,
@@ -1213,8 +1223,13 @@ pub fn zero_end_stop(band: Band) -> WedgeEscalation {
         },
         arm,
     };
-    match MaterialReads::new(true, [true, true], band, Role::Choice)
-        .after_positive(&station, &(1, tangency))
+    match MaterialReads::new(
+        crate::FaceSense::ALONG,
+        [crate::FaceSense::ALONG; 2],
+        band,
+        Role::Choice,
+    )
+    .after_positive(&station, &(1, tangency))
     {
         ControlFlow::Break(stop) => stop,
         ControlFlow::Continue(()) => panic!("a zero end stops the walk"),
@@ -1365,7 +1380,7 @@ mod tests {
         }
     }
 
-    fn face(surface: &Surface<f64>, sense: bool) -> crate::SideFace<'_, f64> {
+    fn face(surface: &Surface<f64>, sense: crate::FaceSense) -> crate::SideFace<'_, f64> {
         crate::SideFace { surface, sense }
     }
 
@@ -1405,14 +1420,18 @@ mod tests {
         let (floor, wall) = (plane(Vec3::unit_z()), plane(Vec3::unit_y()));
         assert_eq!(
             crease(read(
-                face(&floor, true),
-                face(&wall, true),
+                face(&floor, crate::FaceSense::ALONG),
+                face(&wall, crate::FaceSense::ALONG),
                 &line(1.0, -1.0)
             )),
             Some(Convexity::Convex)
         );
         assert_eq!(
-            crease(read(face(&floor, true), face(&wall, true), &line(0.0, 1.0))),
+            crease(read(
+                face(&floor, crate::FaceSense::ALONG),
+                face(&wall, crate::FaceSense::ALONG),
+                &line(0.0, 1.0)
+            )),
             Some(Convexity::Concave)
         );
     }
@@ -1429,10 +1448,38 @@ mod tests {
         let (back, forth) = (line(1.0, -1.0), line(0.0, 1.0));
         let (convex, concave) = (Some(Convexity::Convex), Some(Convexity::Concave));
         let sign = |plus, minus, walk| crease(read(plus, minus, walk));
-        assert_eq!(sign(face(&floor, true), face(&wall, true), &back), convex);
-        assert_eq!(sign(face(&floor, true), face(&wall, false), &back), concave);
-        assert_eq!(sign(face(&wall, true), face(&floor, true), &back), concave);
-        assert_eq!(sign(face(&wall, true), face(&floor, true), &forth), convex);
+        assert_eq!(
+            sign(
+                face(&floor, crate::FaceSense::ALONG),
+                face(&wall, crate::FaceSense::ALONG),
+                &back
+            ),
+            convex
+        );
+        assert_eq!(
+            sign(
+                face(&floor, crate::FaceSense::ALONG),
+                face(&wall, crate::FaceSense::AGAINST),
+                &back
+            ),
+            concave
+        );
+        assert_eq!(
+            sign(
+                face(&wall, crate::FaceSense::ALONG),
+                face(&floor, crate::FaceSense::ALONG),
+                &back
+            ),
+            concave
+        );
+        assert_eq!(
+            sign(
+                face(&wall, crate::FaceSense::ALONG),
+                face(&floor, crate::FaceSense::ALONG),
+                &forth
+            ),
+            convex
+        );
     }
 
     /// **A tangency reads its material through the walk**: coplanar faces
@@ -1442,7 +1489,11 @@ mod tests {
     fn coplanar_faces_read_the_seam_or_the_lamina_by_their_senses() {
         let floor = plane(Vec3::unit_z());
         let axis = line(0.0, 1.0);
-        let seam = read(face(&floor, true), face(&floor, true), &axis);
+        let seam = read(
+            face(&floor, crate::FaceSense::ALONG),
+            face(&floor, crate::FaceSense::ALONG),
+            &axis,
+        );
         assert!(
             matches!(
                 seam,
@@ -1454,7 +1505,11 @@ mod tests {
             "the seam, under-determined, on its first station's margin: {seam:?}"
         );
         assert_eq!(
-            read(face(&floor, true), face(&floor, false), &axis),
+            read(
+                face(&floor, crate::FaceSense::ALONG),
+                face(&floor, crate::FaceSense::AGAINST),
+                &axis
+            ),
             WedgeVerdict::Lamina
         );
     }
@@ -1466,7 +1521,13 @@ mod tests {
     fn the_walks_number_their_stations_by_their_schedules() {
         let floor = plane(Vec3::unit_z());
         let axis = line(0.0, 1.0);
-        let edge = WedgeWalk::along_edge(face(&floor, true), face(&floor, true), &axis, 0.0, 1.0);
+        let edge = WedgeWalk::along_edge(
+            face(&floor, crate::FaceSense::ALONG),
+            face(&floor, crate::FaceSense::ALONG),
+            &axis,
+            0.0,
+            1.0,
+        );
         let samples: Vec<u32> = edge.stations().map(|(i, _)| i).collect();
         assert_eq!(samples, (1..crate::CERT_SAMPLES - 1).collect::<Vec<_>>());
         let circle = geom::Curve3::circle(
@@ -1476,7 +1537,12 @@ mod tests {
             Vec3::unit_x(),
         );
         let n = core::num::NonZeroU32::new(5).unwrap();
-        let rim = WedgeWalk::around_circle(face(&floor, true), face(&floor, true), &circle, n);
+        let rim = WedgeWalk::around_circle(
+            face(&floor, crate::FaceSense::ALONG),
+            face(&floor, crate::FaceSense::ALONG),
+            &circle,
+            n,
+        );
         let phases: Vec<u32> = rim.stations().map(|(i, _)| i).collect();
         assert_eq!(phases, vec![0, 1, 2, 3, 4]);
     }
@@ -1609,8 +1675,14 @@ mod tests {
         );
         // The chart normal `S_u × S_v` is `−z`; the edge is its column `u = 1`.
         let image = SideImage::of_edge(crate::Pcurve::iso_column(1.0, (1.0, 0.0), (0.0, 1.0)));
-        let walk = WedgeWalk::along_edge(face(&floor, false), face(&wall, true), &edge, 0.0, 1.0)
-            .on_charts(Some(image), None);
+        let walk = WedgeWalk::along_edge(
+            face(&floor, crate::FaceSense::AGAINST),
+            face(&wall, crate::FaceSense::ALONG),
+            &edge,
+            0.0,
+            1.0,
+        )
+        .on_charts(Some(image), None);
         assert_eq!(crease(stations_over(&walk)), Some(Convexity::Convex));
         match edge_wedge_over(&walk, reach, band()) {
             WedgeVerdict::InBand(stop) => {
@@ -1627,7 +1699,13 @@ mod tests {
             "the bound carries the crease"
         );
         let flat = plane(Vec3::unit_z());
-        let walk = WedgeWalk::along_edge(face(&flat, true), face(&wall, true), &edge, 0.0, 1.0);
+        let walk = WedgeWalk::along_edge(
+            face(&flat, crate::FaceSense::ALONG),
+            face(&wall, crate::FaceSense::ALONG),
+            &edge,
+            0.0,
+            1.0,
+        );
         assert_eq!(
             crease(edge_wedge_over(&walk, reach, band())),
             Some(Convexity::Convex)
@@ -1640,7 +1718,10 @@ mod tests {
     fn cusp_fold(wall: &Surface<f64>, wall_first: bool) -> WedgeVerdict {
         let floor = plane(Vec3::unit_z());
         let axis = line(-1.0, 1.0);
-        let (floor_side, wall_side) = (face(&floor, false), face(wall, true));
+        let (floor_side, wall_side) = (
+            face(&floor, crate::FaceSense::AGAINST),
+            face(wall, crate::FaceSense::ALONG),
+        );
         let walk = if wall_first {
             WedgeWalk::along_edge(wall_side, floor_side, &axis, 0.0, 2.0)
                 .on_charts(Some(floor_row()), None)
@@ -1697,7 +1778,13 @@ mod tests {
         let floor = plane(Vec3::unit_z());
         let wall = parabola(0.5);
         let axis = line(-1.0, 1.0);
-        let walk = WedgeWalk::along_edge(face(&wall, true), face(&floor, false), &axis, 0.0, 2.0);
+        let walk = WedgeWalk::along_edge(
+            face(&wall, crate::FaceSense::ALONG),
+            face(&floor, crate::FaceSense::AGAINST),
+            &axis,
+            0.0,
+            2.0,
+        );
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Image);
@@ -1728,9 +1815,14 @@ mod tests {
         let floor = plane(Vec3::unit_z());
         let edge = line(0.0, 1.0);
         let image = SideImage::of_edge(crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0)));
-        let walk =
-            WedgeWalk::along_edge(face(&sheared, true), face(&floor, false), &edge, 0.0, 1.0)
-                .on_charts(Some(image), None);
+        let walk = WedgeWalk::along_edge(
+            face(&sheared, crate::FaceSense::ALONG),
+            face(&floor, crate::FaceSense::AGAINST),
+            &edge,
+            0.0,
+            1.0,
+        )
+        .on_charts(Some(image), None);
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
@@ -1755,8 +1847,14 @@ mod tests {
         );
         let floor = plane(Vec3::unit_z());
         let axis = line(-1.0, 1.0);
-        let walk = WedgeWalk::along_edge(face(&wall, true), face(&floor, false), &axis, 0.0, 2.0)
-            .on_charts(Some(floor_row()), None);
+        let walk = WedgeWalk::along_edge(
+            face(&wall, crate::FaceSense::ALONG),
+            face(&floor, crate::FaceSense::AGAINST),
+            &axis,
+            0.0,
+            2.0,
+        )
+        .on_charts(Some(floor_row()), None);
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
@@ -1791,9 +1889,14 @@ mod tests {
         let floor = plane(Vec3::unit_z());
         let axis = line(-1.0, 1.0);
         let verdict = |wall: &Surface<f64>| {
-            let walk =
-                WedgeWalk::along_edge(face(wall, true), face(&floor, false), &axis, 0.0, 2.0)
-                    .on_charts(Some(floor_row()), None);
+            let walk = WedgeWalk::along_edge(
+                face(wall, crate::FaceSense::ALONG),
+                face(&floor, crate::FaceSense::AGAINST),
+                &axis,
+                0.0,
+                2.0,
+            )
+            .on_charts(Some(floor_row()), None);
             stations_over(&walk)
         };
         let read = verdict(&creased);
@@ -1844,8 +1947,14 @@ mod tests {
         let edge = line(1.0, -1.0);
         // The chart normal `S_u × S_v` is `−z` on the floor's span.
         let image = SideImage::of_edge(crate::Pcurve::iso_column(0.5, (1.0, 0.0), (0.0, 1.0)));
-        let walk = WedgeWalk::along_edge(face(&floor, false), face(&wall, true), &edge, 0.0, 1.0)
-            .on_charts(Some(image), None);
+        let walk = WedgeWalk::along_edge(
+            face(&floor, crate::FaceSense::AGAINST),
+            face(&wall, crate::FaceSense::ALONG),
+            &edge,
+            0.0,
+            1.0,
+        )
+        .on_charts(Some(image), None);
         let read = stations_over(&walk);
         assert_eq!(crease(read), Some(Convexity::Convex), "{read:?}");
     }
@@ -1873,8 +1982,14 @@ mod tests {
             geom::stated_direction(Vec3::unit_z()),
         );
         let image = || SideImage::of_edge(crate::Pcurve::iso_column(0.0, (0.0, 1.0), (0.0, 1.0)));
-        let walk = WedgeWalk::along_edge(face(&tube, true), face(&tube, true), &seam, 0.0, 1.0)
-            .on_charts(Some(image()), Some(image()));
+        let walk = WedgeWalk::along_edge(
+            face(&tube, crate::FaceSense::ALONG),
+            face(&tube, crate::FaceSense::ALONG),
+            &seam,
+            0.0,
+            1.0,
+        )
+        .on_charts(Some(image()), Some(image()));
         let read = stations_over(&walk);
         assert_eq!(crease(read), Some(Convexity::Convex), "{read:?}");
     }
@@ -2079,17 +2194,29 @@ mod tests {
                 > 0.0
         };
         let lane = || Some(crate::NurbsLane::<f64>::certified());
-        let spline = WedgeWalk::along_edge(face(&wall, outward), face(&cap, true), &rim, 0.0, 2.0)
-            .on_charts(Some(image), None)
-            .bounded_by(lane());
-        let analytic = WedgeWalk::along_edge(face(&twin, true), face(&cap, true), &rim, 0.0, 2.0);
+        let spline = WedgeWalk::along_edge(
+            face(&wall, crate::FaceSense::of_same_sense(outward)),
+            face(&cap, crate::FaceSense::ALONG),
+            &rim,
+            0.0,
+            2.0,
+        )
+        .on_charts(Some(image), None)
+        .bounded_by(lane());
+        let analytic = WedgeWalk::along_edge(
+            face(&twin, crate::FaceSense::ALONG),
+            face(&cap, crate::FaceSense::ALONG),
+            &rim,
+            0.0,
+            2.0,
+        );
         let spans = spline.spans();
         for resolution in crate::CellResolution::LADDER {
             for (k, span) in spans.iter().enumerate() {
                 let [a, z] = span.ends.map(|e| e.param());
                 let length = z - a;
                 let Some(turn) = spline.face_turn(
-                    face(&wall, outward),
+                    face(&wall, crate::FaceSense::of_same_sense(outward)),
                     spline.images[0].as_ref(),
                     span,
                     (resolution, length),
@@ -2184,8 +2311,8 @@ mod tests {
             let wall = wavy_wall(a, 0.5);
             for wall_sense in [true, false] {
                 let walk = WedgeWalk::along_edge(
-                    face(&wall, wall_sense),
-                    face(&floor, true),
+                    face(&wall, crate::FaceSense::of_same_sense(wall_sense)),
+                    face(&floor, crate::FaceSense::ALONG),
                     &edge,
                     0.0,
                     1.0,
@@ -2209,9 +2336,15 @@ mod tests {
         }
         let wall = spline_cylinder();
         let axis = line(-1.0, 1.0);
-        let walk = WedgeWalk::along_edge(face(&wall, true), face(&floor, false), &axis, 0.0, 2.0)
-            .on_charts(Some(floor_row()), None)
-            .bounded_by(lane());
+        let walk = WedgeWalk::along_edge(
+            face(&wall, crate::FaceSense::ALONG),
+            face(&floor, crate::FaceSense::AGAINST),
+            &axis,
+            0.0,
+            2.0,
+        )
+        .on_charts(Some(floor_row()), None)
+        .bounded_by(lane());
         assert!(matches!(stations_over(&walk), WedgeVerdict::End { .. }));
         let read = edge_wedge_over(&walk, reach, band());
         assert!(unread_span(read), "{read:?}");
@@ -2223,8 +2356,13 @@ mod tests {
             ),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        let analytic =
-            WedgeWalk::along_edge(face(&twin, false), face(&floor, false), &axis, 0.0, 2.0);
+        let analytic = WedgeWalk::along_edge(
+            face(&twin, crate::FaceSense::AGAINST),
+            face(&floor, crate::FaceSense::AGAINST),
+            &axis,
+            0.0,
+            2.0,
+        );
         assert!(matches!(
             edge_wedge_over(&analytic, reach, band()),
             WedgeVerdict::End {
@@ -2286,10 +2424,14 @@ mod tests {
             radius: geom::Radius::fixture(1.0, tol),
         };
         let phases = core::num::NonZeroU32::new(crate::CERT_SAMPLES).unwrap();
-        let walk =
-            WedgeWalk::around_circle(face(&floor, true), face(&cylinder, true), &rim, phases)
-                .on_charts(Some(image()), None)
-                .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+        let walk = WedgeWalk::around_circle(
+            face(&floor, crate::FaceSense::ALONG),
+            face(&cylinder, crate::FaceSense::ALONG),
+            &rim,
+            phases,
+        )
+        .on_charts(Some(image()), None)
+        .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
         let side = image();
         let mut crossed = 0;
         for (k, span) in walk.spans().iter().enumerate() {
@@ -2348,9 +2490,15 @@ mod tests {
         let walk_over = |zero: f64| {
             // `n₊ × n₋` is `(cos θ₀, sin θ₀, 0)`, so `x = sin(θ₀ − θ)`.
             let wall = plane(Vec3::new(zero.sin(), -zero.cos(), 0.0));
-            let walk = WedgeWalk::along_edge(face(&floor, true), face(&wall, true), &arc, 0.0, 0.9)
-                .on_charts(Some(SideImage::of_edge(circle_on_square(0.0))), None)
-                .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+            let walk = WedgeWalk::along_edge(
+                face(&floor, crate::FaceSense::ALONG),
+                face(&wall, crate::FaceSense::ALONG),
+                &arc,
+                0.0,
+                0.9,
+            )
+            .on_charts(Some(SideImage::of_edge(circle_on_square(0.0))), None)
+            .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
             (
                 crease(stations_over(&walk)),
                 edge_wedge_over(&walk, reach, band()),
@@ -2394,10 +2542,15 @@ mod tests {
                 ],
             );
             let image = SideImage::of_edge(crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0)));
-            let walk =
-                WedgeWalk::along_edge(face(&wall, true), face(&floor, true), &edge, 0.0, 1.0)
-                    .on_charts(Some(image), None)
-                    .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+            let walk = WedgeWalk::along_edge(
+                face(&wall, crate::FaceSense::ALONG),
+                face(&floor, crate::FaceSense::ALONG),
+                &edge,
+                0.0,
+                1.0,
+            )
+            .on_charts(Some(image), None)
+            .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
             (
                 crease(stations_over(&walk)),
                 edge_wedge_over(&walk, reach, band()),

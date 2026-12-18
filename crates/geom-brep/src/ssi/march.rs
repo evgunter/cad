@@ -87,7 +87,11 @@
 //!   margin is `h − ‖x − x₀‖` in meters, so closure means *the next
 //!   step would step over the seed*. Armed only after the trace has
 //!   left a three-step neighborhood of its seed (a structural latch,
-//!   not a decision).
+//!   not a decision). `Zero` is a return, and so is a margin in the
+//!   escalation band: where a sample falls is the stepper's choice, not
+//!   the geometry's, so the band has nothing to escalate, and the
+//!   closure tangent still reads every return. Only a poisoned margin
+//!   escalates.
 //! - **`ssi_closure_tangent`** — "this branch closed, it did not merely
 //!   arrive somewhere": the margin is `cos φ · arc`, `φ` the angle
 //!   between the returning tangent and the seed tangent, `arc` the
@@ -607,9 +611,10 @@ pub enum BranchEnd {
     /// Cut ends, on the ℝ³ lane: the trace reached the caller's slab at
     /// both ends, definitely or in the band.
     Cut,
-    /// Ends of which at least one is a node, on the 1×2 lane: the branch
-    /// runs from `from` to `to`, each a crossing of the wall's sides or
-    /// a node, entered at its box (C5's node end).
+    /// Ends of which at least one is a node, on the 1×2 lane or the ℝ³
+    /// lane: the branch runs from `from` to `to`, each a crossing of the
+    /// wall's sides, a cut at the ℝ³ lane's slab or ball, or a node,
+    /// entered at its box (C5's node end).
     Node {
         /// The tip it starts at.
         from: BranchTip,
@@ -626,6 +631,8 @@ pub enum BranchTip {
     /// A node, by its index among the nodes the reading was handed: the
     /// march ended on entering its box.
     Node(usize),
+    /// A cut at the ℝ³ lane's slab or ball, definitely or in the band.
+    Cut,
 }
 
 pub use super::boundary::BoundaryPoint;
@@ -717,13 +724,20 @@ pub(crate) trait Exit<const M: usize, const N: usize, S: LocalSystem<M, N>> {
     }
     /// The end of a march whose predicted step to `predicted` would not
     /// settle back onto the locus, or `None` when that is the march
-    /// losing its branch.
+    /// losing its branch. May push the branch's last states, as
+    /// [`Self::after_step`] does.
+    ///
+    /// # Errors
+    ///
+    /// The lane's refusal to settle that end.
     fn unsettled(
         &self,
+        sys: &S,
+        states: &mut Vec<[f64; N]>,
         inside: [f64; N],
         predicted: [f64; N],
         ctx: &MarchContext<N>,
-    ) -> Option<Self::End>;
+    ) -> Result<Option<Self::End>, SsiError>;
 }
 
 /// A chart lane's exit: the knot rectangles of the state's chart
@@ -773,6 +787,35 @@ impl RectExit<'static> {
     };
 }
 
+/// The parameter at which the chord from `a` to `b` enters the box
+/// whose closed bounds along each named coordinate `bounds` gives, if it
+/// meets it: Liang–Barsky, the chord's parameter interval inside the box.
+fn chord_entry<const N: usize>(
+    a: &[f64; N],
+    b: &[f64; N],
+    bounds: impl IntoIterator<Item = (usize, (f64, f64))>,
+) -> Option<f64> {
+    let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+    for (k, (b0, b1)) in bounds {
+        let d = b[k] - a[k];
+        if d == 0.0 {
+            if a[k] < b0 || a[k] > b1 {
+                return None;
+            }
+            continue;
+        }
+        let (t0, t1) = ((b0 - a[k]) / d, (b1 - a[k]) / d);
+        lo = lo.max(t0.min(t1));
+        hi = hi.min(t0.max(t1));
+    }
+    (lo <= hi).then_some(lo)
+}
+
+/// The chord from `a` to `b`'s point at the parameter `t`.
+fn chord_at<const N: usize>(a: &[f64; N], b: &[f64; N], t: f64) -> [f64; N] {
+    core::array::from_fn(|k| a[k] + (b[k] - a[k]) * t)
+}
+
 impl<'a> RectExit<'a> {
     /// The 1×2 residual × chart lane's exit: the wall's rectangle, the
     /// state's only two coordinates, and the node boxes `nodes`.
@@ -809,23 +852,8 @@ impl<'a> RectExit<'a> {
             return None;
         }
         let (i, j) = (self.first, self.first + 1);
-        let at = |t: f64| core::array::from_fn::<f64, N, _>(|k| a[k] + (b[k] - a[k]) * t);
         self.nodes.iter().enumerate().find_map(|(n, r)| {
-            // Liang–Barsky: the chord's parameter interval inside the box.
-            let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
-            for (k, (b0, b1)) in [(i, r.u), (j, r.v)] {
-                let d = b[k] - a[k];
-                if d == 0.0 {
-                    if a[k] < b0 || a[k] > b1 {
-                        return None;
-                    }
-                    continue;
-                }
-                let (t0, t1) = ((b0 - a[k]) / d, (b1 - a[k]) / d);
-                lo = lo.max(t0.min(t1));
-                hi = hi.min(t0.max(t1));
-            }
-            (lo <= hi).then(|| (n, at(lo)))
+            chord_entry(a, b, [(i, r.u), (j, r.v)]).map(|t| (n, chord_at(a, b, t)))
         })
     }
 
@@ -914,21 +942,23 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Exit<M, N, S> for R
 
     fn unsettled(
         &self,
+        _sys: &S,
+        _states: &mut Vec<[f64; N]>,
         inside: [f64; N],
         predicted: [f64; N],
         ctx: &MarchContext<N>,
-    ) -> Option<RectEnd<N>> {
+    ) -> Result<Option<RectEnd<N>>, SsiError> {
         if let Some(node) = self.node_on(&inside, &predicted) {
-            return Some(RectEnd::Node {
+            return Ok(Some(RectEnd::Node {
                 node,
                 inside,
                 outside: predicted,
-            });
+            }));
         }
-        (!self.inside(&predicted, ctx)).then_some(RectEnd::Left {
+        Ok((!self.inside(&predicted, ctx)).then_some(RectEnd::Left {
             inside,
             outside: predicted,
-        })
+        }))
     }
 }
 
@@ -943,14 +973,17 @@ pub(crate) enum SlabEnd {
     Closed,
     /// It reached the slab, definitely or in the band.
     Cut,
+    /// It entered the cube of the node of this index among its exit's
+    /// ([`NodeExit`]), and was carried on to the node.
+    Node(usize),
 }
 
 impl SlabEnd {
-    /// The branch end this march end is.
-    pub(crate) fn branch_end(self) -> BranchEnd {
+    /// The tip this end of an open march is: a node's, or a cut.
+    fn tip(self) -> BranchTip {
         match self {
-            Self::Closed => BranchEnd::Closed,
-            Self::Cut => BranchEnd::Cut,
+            Self::Node(k) => BranchTip::Node(k),
+            Self::Closed | Self::Cut => BranchTip::Cut,
         }
     }
 }
@@ -1047,11 +1080,13 @@ impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for SlabExit {
 
     fn unsettled(
         &self,
+        _sys: &S,
+        _states: &mut Vec<[f64; 3]>,
         _inside: [f64; 3],
         _predicted: [f64; 3],
         _ctx: &MarchContext<3>,
-    ) -> Option<SlabEnd> {
-        None
+    ) -> Result<Option<SlabEnd>, SsiError> {
+        Ok(None)
     }
 }
 
@@ -1117,11 +1152,268 @@ impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for BallExit {
 
     fn unsettled(
         &self,
+        _sys: &S,
+        _states: &mut Vec<[f64; 3]>,
         _inside: [f64; 3],
         _predicted: [f64; 3],
         _ctx: &MarchContext<3>,
-    ) -> Option<SlabEnd> {
-        None
+    ) -> Result<Option<SlabEnd>, SsiError> {
+        Ok(None)
+    }
+}
+
+/// How many `√(ε·extent)` a node's cube reaches from the node,
+/// half-width (D9; [`node_cube_half`]): a step's chord stands off its
+/// arc by about `√(ε/κ)` where the fit's rung binds it, so the arc
+/// passing through the node passes through a cube this many times
+/// wider, and the march does not step over the node onto the arc's far
+/// side.
+pub const NODE_CUBE_REACH: f64 = 16.0;
+
+/// **The half-width of a node's cube at the scale `scale`** in metres,
+/// over a domain `extent` across (C2's node end, D9):
+/// [`NODE_CUBE_REACH`]` · √(scale·extent)`. The march ends at the cube of
+/// its own tolerance ([`NodeExit`]); the certificate's widest cube is the
+/// one at the band's escalation (`super::certify`'s `cube_ends`), which
+/// holds the march's, and in which no seed of the march settles
+/// ([`NodeCube::guard`]). The certificate halves it while the node's claim
+/// fails, so the cube it claims may be narrower than the march's: the
+/// states the march settled toward the node outside it lie on the
+/// carrier, in the chain's boxes beside the cube.
+pub(crate) fn node_cube_half(scale: f64, extent: f64) -> f64 {
+    NODE_CUBE_REACH * (scale * extent).sqrt()
+}
+
+/// How many times the march's tolerance, in metres, a sample's distance
+/// from the node stays above for [`NodeExit`] to settle the next one
+/// nearer (D9): the chart lane's [`NODE_SETTLE_FLOOR`] is the section's
+/// reach across a sample, `|∇φ|` times that distance, and this the
+/// distance itself, at the same count. It is the current means, not a
+/// principle: the fit's knots stand at the samples, so the arc's last
+/// span ends this near the node, and a span that short is the one the
+/// cube absorbs.
+///
+/// [`NODE_SETTLE_FLOOR`]: super::ends::NODE_SETTLE_FLOOR
+pub(crate) const NODE_SETTLE_FLOOR_R3: f64 = 64.0;
+
+/// **A node of the section an ℝ³ march ends at** (C2's node end): its
+/// point, the half-width of the cube about it, along each axis, in
+/// metres, and the half-width of the cube about it no seed may settle
+/// in. The march ends on entering the cube ([`NodeExit`]); no state
+/// inside it is in the domain.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct NodeCube {
+    /// The node.
+    pub(crate) point: Point3<f64>,
+    /// The cube's half-width.
+    pub(crate) half: f64,
+    /// The half-width of the widest cube the certificate may claim for
+    /// the node ([`node_cube_half`] at the band's escalation), padded by
+    /// the escalation a carried tube's box is read at, and never narrower
+    /// than `half`: every arc ending at the node carries the cube it
+    /// claims as its end box, so a witness there would lie on each of
+    /// them, and a seed settled in it is refused ([`NodeExit::seed`]).
+    pub(crate) guard: f64,
+}
+
+impl NodeCube {
+    /// The cube of half-width `half` about `point`, its seeds guarded at
+    /// the band's widest cube over a domain `extent` across.
+    pub(crate) fn at(point: Point3<f64>, half: f64, band: Band, extent: f64) -> Self {
+        let widest = node_cube_half(band.escalate(), extent) + band.escalate();
+        Self {
+            point,
+            half,
+            guard: widest.max(half),
+        }
+    }
+
+    /// The cube of half-width `half` about `point`, its seeds guarded at
+    /// the cube itself: a cone's apex, whose certificate's widest cube the
+    /// march does not yet guard.
+    pub(crate) fn bare(point: Point3<f64>, half: f64) -> Self {
+        Self {
+            point,
+            half,
+            guard: half,
+        }
+    }
+
+    /// Whether `x` lies in the cube (closed).
+    fn holds(&self, x: &[f64; 3]) -> bool {
+        Self::reach(self.point, x) <= self.half
+    }
+
+    /// The max-norm distance from `p` to `x`.
+    fn reach(p: Point3<f64>, x: &[f64; 3]) -> f64 {
+        let p = p.to_array();
+        (0..3).map(|i| (x[i] - p[i]).abs()).fold(0.0, f64::max)
+    }
+
+    /// How far inside the seed's guard `x` stands, along the axis that
+    /// comes nearest a face, in metres: negative outside.
+    fn depth(&self, x: &[f64; 3]) -> f64 {
+        self.guard - Self::reach(self.point, x)
+    }
+
+    /// Where the chord from `a` to `b` enters the cube (closed), if it
+    /// meets it ([`chord_entry`], as [`RectExit::entry`]).
+    fn entry(&self, a: &[f64; 3], b: &[f64; 3]) -> Option<[f64; 3]> {
+        let p = self.point.to_array();
+        let bounds = (0..3).map(|k| (k, (p[k] - self.half, p[k] + self.half)));
+        chord_entry(a, b, bounds).map(|t| chord_at(a, b, t))
+    }
+}
+
+/// **The ℝ³ lane's exit at the nodes of its section** (C2's node end):
+/// `inner`'s domain less each node's cube, a march ending on entering
+/// one ([`SlabEnd::Node`]). Its last states are the entry, settled onto
+/// the section, then samples settled toward the node, each about half
+/// the last one's distance from it, until that distance falls to
+/// [`NODE_SETTLE_FLOOR_R3`] times the
+/// march's tolerance, then the node itself: the arc is carried on to it.
+pub(crate) struct NodeExit<'a, E> {
+    /// The exit past the nodes: the slab, or a ball inside it.
+    pub(crate) inner: &'a E,
+    /// The nodes, by the index their ends name.
+    pub(crate) nodes: &'a [NodeCube],
+}
+
+impl<E> NodeExit<'_, E> {
+    /// The first node whose cube the chord from `a` to `b` meets, and
+    /// where it enters it.
+    fn entry(&self, a: &[f64; 3], b: &[f64; 3]) -> Option<(usize, [f64; 3])> {
+        self.nodes
+            .iter()
+            .enumerate()
+            .find_map(|(k, n)| n.entry(a, b).map(|at| (k, at)))
+    }
+
+    fn in_node(&self, x: &[f64; 3]) -> bool {
+        self.nodes.iter().any(|n| n.holds(x))
+    }
+
+    /// The march's last states into the cube of `node`, entered at `at`
+    /// ([`NodeExit`]): a copy of the chart lane's `super::ends::Ends::enter`,
+    /// kept apart because that one settles toward a node read off the
+    /// chart's state and stops on `|∇φ|·d`, this one toward the node's
+    /// point in space (the apex, or a crossing tangency's zero) and on
+    /// the distance itself ([`NODE_SETTLE_FLOOR_R3`]).
+    fn enter<S: LocalSystem<2, 3>>(
+        &self,
+        sys: &S,
+        states: &mut Vec<[f64; 3]>,
+        node: NodeCube,
+        (inside, at): ([f64; 3], [f64; 3]),
+        ctx: &MarchContext<3>,
+    ) -> Result<(), SsiError> {
+        let x = newton_refine(sys, at, ctx.tol).ok_or_else(|| SsiError::StepRefinementFailed {
+            mode: StepperMode::Realized.name(),
+            step_meters: distance_meters(sys, &inside, &at),
+        })?;
+        super::ends::close_at(sys, states, x);
+        let centre = node.point.to_array();
+        let floor = NODE_SETTLE_FLOOR_R3 * ctx.tol.meters();
+        let mut prev = x;
+        for _ in 0..super::ends::NODE_SETTLES {
+            let d = distance_meters(sys, &prev, &centre);
+            if d.partial_cmp(&floor) != Some(core::cmp::Ordering::Greater) {
+                break;
+            }
+            let aim = core::array::from_fn(|k| geom_core::bracket_mid((centre[k], prev[k])));
+            let Some(y) = newton_refine(sys, aim, ctx.tol) else {
+                break;
+            };
+            // A sample Newton carries off its halving, to the node or
+            // back out, is no settle of this arc's: the settling stops.
+            let dy = distance_meters(sys, &y, &centre);
+            if !(dy > 0.25 * d && dy < 0.75 * d) {
+                break;
+            }
+            states.push(y);
+            prev = y;
+        }
+        states.push(centre);
+        Ok(())
+    }
+}
+
+impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for NodeExit<'_, E> {
+    type End = SlabEnd;
+    const CLOSED: SlabEnd = SlabEnd::Closed;
+
+    /// The inner exit's seed, outside every node's guard
+    /// ([`NodeCube::guard`]): a seed settled in one is refused
+    /// ([`SsiError::SeedInNode`]), which no march skips, since the
+    /// count's component it witnesses would be left without its branch,
+    /// or lie on every branch ending at the node.
+    fn seed(
+        &self,
+        sys: &S,
+        x: &[f64; 3],
+        ctx: &MarchContext<3>,
+        mode: StepperMode,
+        band: Band,
+    ) -> Result<(), SsiError> {
+        self.inner.seed(sys, x, ctx, mode, band)?;
+        match self.nodes.iter().position(|n| n.depth(x) >= 0.0) {
+            Some(node) => Err(SsiError::SeedInNode {
+                mode: mode.name(),
+                node,
+                depth: self.nodes[node].depth(x),
+            }),
+            None => Ok(()),
+        }
+    }
+
+    /// A step whose chord passes through a node's cube enters it, before
+    /// anything it reaches past the cube.
+    fn after_step(
+        &self,
+        sys: &S,
+        states: &mut Vec<[f64; 3]>,
+        inside: [f64; 3],
+        next: [f64; 3],
+        ctx: &MarchContext<3>,
+        band: Band,
+    ) -> Result<Option<SlabEnd>, SsiError> {
+        if let Some((k, at)) = self.entry(&inside, &next) {
+            self.enter(sys, states, self.nodes[k], (inside, at), ctx)?;
+            return Ok(Some(SlabEnd::Node(k)));
+        }
+        self.inner.after_step(sys, states, inside, next, ctx, band)
+    }
+
+    fn holds(&self, x: &[f64; 3], ctx: &MarchContext<3>) -> bool {
+        self.inner.holds(x, ctx) && !self.in_node(x)
+    }
+
+    /// An accuracy guard, as [`RectExit`]'s is, and nothing depends on
+    /// it, so no row can tell it is there: without it the same step's
+    /// chord still meets the cube in [`Self::after_step`], and the march
+    /// ends there. With it the march halves to the cube, so the entry is
+    /// read off a short chord rather than a long one.
+    fn passes(&self, a: &[f64; 3], b: &[f64; 3]) -> bool {
+        self.inner.passes(a, b) || (self.entry(a, b).is_some() && !self.in_node(b))
+    }
+
+    /// A predicted step that will not settle, whose chord meets a
+    /// node's cube, enters the cube as [`Self::after_step`]'s does: near
+    /// the apex, where the cone's gradient vanishes, Newton may fail
+    /// where the march ends anyway.
+    fn unsettled(
+        &self,
+        sys: &S,
+        states: &mut Vec<[f64; 3]>,
+        inside: [f64; 3],
+        predicted: [f64; 3],
+        ctx: &MarchContext<3>,
+    ) -> Result<Option<SlabEnd>, SsiError> {
+        if let Some((k, at)) = self.entry(&inside, &predicted) {
+            self.enter(sys, states, self.nodes[k], (inside, at), ctx)?;
+            return Ok(Some(SlabEnd::Node(k)));
+        }
+        self.inner.unsettled(sys, states, inside, predicted, ctx)
     }
 }
 
@@ -1279,6 +1571,7 @@ where
         let svd = Svd::<M, N>::new(a);
 
         // ---- 2. ssi_transversality (the σ₂ sliver band ⇒ C7) ----
+        // question-mark: not-a-search — each step's transversality is the premise of the next step.
         decide_transversality(sys, &x, svd.sigma_min(), ctx.extent, band)?;
 
         // ---- 3. the tangent, oriented along the march ----
@@ -1489,7 +1782,7 @@ where
             // A step that will not settle is a step into nothing:
             // refuse rather than record a bad sample, unless it left
             // the lane's domain, which is where the branch ends.
-            if let Some(end) = exit.unsettled(x, next, &ctx) {
+            if let Some(end) = exit.unsettled(sys, &mut states, x, next, &ctx)? {
                 return Ok(Trace {
                     states,
                     end,
@@ -1511,6 +1804,7 @@ where
         }
 
         // ---- the lane's exit ----
+        // question-mark: not-a-search — each step's read is the next one's premise.
         if let Some(end) = exit.after_step(sys, &mut states, x, next, &ctx, band)? {
             return Ok(Trace {
                 states,
@@ -1526,57 +1820,53 @@ where
         if !left_start && back > 3.0 * h_meters {
             left_start = true;
         }
-        if left_start {
-            match decide("ssi_closure_return", Margin::of(h_meters - back), band) {
-                Ok(Sign::Positive) | Ok(Sign::Zero) => {
-                    // Returned. Is it a closure or a crossing?
-                    let t0 = seed_tangent.unwrap_or(d1);
-                    let cos_phi = dot(&d1, &t0).clamp(-1.0, 1.0);
-                    let arc = arc_length(sys, &states);
-                    // Unsourced lever: the marched polyline's length, a measure of the march's
-                    // own output rather than a reach of consumed geometry from a pivot.
-                    match decide(
-                        "ssi_closure_tangent",
-                        Margin::levered(cos_phi, geom_core::Lever::unsourced(arc)),
-                        band,
-                    ) {
-                        Ok(Sign::Positive) => {
-                            // Close exactly onto the seed. If the last
-                            // marched state is already essentially the
-                            // seed, replace it rather than append: a
-                            // zero-length chord is what the fitting
-                            // stack refuses, and a loop that closed
-                            // well is not an error.
-                            if let Some(last) = states.last().copied() {
-                                let mut d = 0.0f64;
-                                for (i, v) in last.iter().enumerate() {
-                                    let g = v - seed_state[i];
-                                    d += g * g;
-                                }
-                                if d.sqrt() <= 1.0e-12 * h_meters.max(1.0) {
-                                    states.pop();
-                                }
-                            }
-                            states.push(seed_state);
-                            return Ok(Trace {
-                                states,
-                                end: E::CLOSED,
-                                steps,
-                                longest_step,
-                                held,
-                            });
+        // question-mark: not-a-search — the return is read once per step, on the sample it just
+        // placed, and only a poisoned margin refuses it.
+        if left_start && returned(h_meters - back, band)? {
+            // Returned. Is it a closure or a crossing?
+            let t0 = seed_tangent.unwrap_or(d1);
+            let cos_phi = dot(&d1, &t0).clamp(-1.0, 1.0);
+            let arc = arc_length(sys, &states);
+            // Unsourced lever: the marched polyline's length, a measure of the march's
+            // own output rather than a reach of consumed geometry from a pivot.
+            match decide(
+                "ssi_closure_tangent",
+                Margin::levered(cos_phi, geom_core::Lever::unsourced(arc)),
+                band,
+            ) {
+                Ok(Sign::Positive) => {
+                    // Close exactly onto the seed. If the last
+                    // marched state is already essentially the
+                    // seed, replace it rather than append: a
+                    // zero-length chord is what the fitting
+                    // stack refuses, and a loop that closed
+                    // well is not an error.
+                    if let Some(last) = states.last().copied() {
+                        let mut d = 0.0f64;
+                        for (i, v) in last.iter().enumerate() {
+                            let g = v - seed_state[i];
+                            d += g * g;
                         }
-                        Ok(Sign::Zero | Sign::Negative) => {
-                            return Err(SsiError::SelfCrossingLocus {
-                                cos_phi,
-                                arc_length: arc,
-                            });
+                        if d.sqrt() <= 1.0e-12 * h_meters.max(1.0) {
+                            states.pop();
                         }
-                        Err(diag) => return Err(TraceDecision::ClosureTangent.escalated(diag)),
                     }
+                    states.push(seed_state);
+                    return Ok(Trace {
+                        states,
+                        end: E::CLOSED,
+                        steps,
+                        longest_step,
+                        held,
+                    });
                 }
-                Ok(Sign::Negative) => {}
-                Err(diag) => return Err(TraceDecision::ClosureReturn.escalated(diag)),
+                Ok(Sign::Zero | Sign::Negative) => {
+                    return Err(SsiError::SelfCrossingLocus {
+                        cos_phi,
+                        arc_length: arc,
+                    });
+                }
+                Err(diag) => return Err(TraceDecision::ClosureTangent.escalated(diag)),
             }
         }
 
@@ -1590,6 +1880,26 @@ where
         budget: ctx.max_steps + spent,
         bound: StepBound::of(held.curvature, held.caps, held.steps()),
     })
+}
+
+/// **`ssi_closure_return`** (module docs) on its margin `h − ‖x − x₀‖`:
+/// whether the trace is back at its seed. `Zero` is a return, and so is
+/// a margin the band cannot sign: it is the march's own sampling, not the
+/// geometry's, and the seed lies within a step and the band of the
+/// sample, where the closure tangent then tells a closure from a
+/// crossing. [`geom_core::k_stats::choose`] reads a choice on that
+/// argument too, but cannot report a poisoned margin, which this must.
+///
+/// # Errors
+///
+/// [`SsiError::Escalated`] on a poisoned margin.
+fn returned(margin: f64, band: Band) -> Result<bool, SsiError> {
+    match decide("ssi_closure_return", Margin::of(margin), band) {
+        Ok(Sign::Positive | Sign::Zero) => Ok(true),
+        Ok(Sign::Negative) => Ok(false),
+        Err(diag) if !diag.margin.is_invalid() => Ok(true),
+        Err(diag) => Err(TraceDecision::ClosureReturn.escalated(diag)),
+    }
 }
 
 /// Minimum-norm Newton onto `F = 0`, fixed cap, early exit at
@@ -1856,7 +2166,7 @@ pub(crate) fn march_both<S>(
     ctx: MarchContext<3>,
     mode: StepperMode,
     band: Band,
-) -> Result<Trace<3, SlabEnd>, SsiError>
+) -> Result<Trace<3, BranchEnd>, SsiError>
 where
     S: LocalSystem<2, 3> + TransversalityData<3>,
 {
@@ -1864,7 +2174,10 @@ where
 }
 
 /// [`march_both`] ending its open branches at `exit`: the caller's slab
-/// ([`SlabExit`]) or a ball inside it ([`BallExit`]).
+/// ([`SlabExit`]) or a ball inside it ([`BallExit`]), either less the
+/// cubes of the section's nodes ([`NodeExit`]). A branch with a node
+/// end runs from its backward half's end to its forward half's
+/// ([`BranchEnd::Node`]).
 ///
 /// # Errors
 ///
@@ -1876,14 +2189,20 @@ pub(crate) fn march_both_to<S, E>(
     ctx: MarchContext<3>,
     mode: StepperMode,
     band: Band,
-) -> Result<Trace<3, SlabEnd>, SsiError>
+) -> Result<Trace<3, BranchEnd>, SsiError>
 where
     S: LocalSystem<2, 3> + TransversalityData<3>,
     E: Exit<2, 3, S, End = SlabEnd>,
 {
     let fwd = march(sys, exit, seed, ctx, mode, 1.0, band)?;
     if fwd.end == SlabEnd::Closed {
-        return Ok(fwd);
+        return Ok(Trace {
+            states: fwd.states,
+            end: BranchEnd::Closed,
+            steps: fwd.steps,
+            longest_step: fwd.longest_step,
+            held: fwd.held,
+        });
     }
     let bwd = march(sys, exit, seed, ctx.rest(&fwd), mode, -1.0, band)?;
     let mut states = bwd.states;
@@ -1898,9 +2217,13 @@ where
             step: longest_step,
         });
     }
+    let end = match (bwd.end.tip(), fwd.end.tip()) {
+        (BranchTip::Cut, BranchTip::Cut) => BranchEnd::Cut,
+        (from, to) => BranchEnd::Node { from, to },
+    };
     Ok(Trace {
         states,
-        end: SlabEnd::Cut,
+        end,
         steps: fwd.steps + bwd.steps,
         longest_step,
         held: fwd.held.plus(bwd.held),
@@ -2805,6 +3128,185 @@ pub(crate) mod tests {
             (1080..1140).contains(&trace.steps),
             "the loop takes {} steps",
             trace.steps
+        );
+    }
+
+    /// The `x` axis, the locus `y = 0`, `z = 0` ([`GraphR3`]).
+    fn straight(_x: f64) -> [f64; 3] {
+        [0.0; 3]
+    }
+
+    /// The cube the node rows march into: about `(½, 0, 0)` on the `x`
+    /// axis, `0.05` across each way.
+    fn node() -> super::NodeCube {
+        super::NodeCube {
+            point: Point3::new(0.5, 0.0, 0.0),
+            half: 0.05,
+            guard: 0.05,
+        }
+    }
+
+    /// **A seed settled inside a node's cube is refused, naming the
+    /// node and how deep in it the seed stands**, and one outside every
+    /// cube is the inner exit's: the march takes no step in a cube, so
+    /// a seed there is a component it cannot follow, which no caller
+    /// may read as no branch ([`SsiError::SeedInNode`]). A seed past
+    /// the cube but in its guard is refused too: red under the seed read
+    /// against the march's cube alone.
+    #[test]
+    fn a_seed_in_a_nodes_cube_is_refused_naming_the_node() {
+        use super::{Exit, NodeExit, SlabExit};
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let ctx = unit_ctx(band);
+        let sys = GraphR3(straight);
+        let nodes = [node()];
+        let exit = NodeExit {
+            inner: &SlabExit,
+            nodes: &nodes,
+        };
+        let mode = StepperMode::Realized;
+        match exit.seed(&sys, &[0.52, 0.0, 0.0], &ctx, mode, band) {
+            Err(SsiError::SeedInNode { node: 0, depth, .. }) => {
+                assert!(
+                    (depth - 0.03).abs() < 1e-15,
+                    "the seed stands {depth:e} m in"
+                );
+            }
+            other => panic!("a seed in the cube: {other:?}"),
+        }
+        assert!(exit.seed(&sys, &[0.0; 3], &ctx, mode, band).is_ok());
+        // The guard wider than the march's cube: a seed outside the cube
+        // and inside the guard, which the certificate's cube may hold, is
+        // refused all the same, its depth read against the guard.
+        let narrow = [super::NodeCube {
+            half: 0.01,
+            ..node()
+        }];
+        let exit = NodeExit {
+            inner: &SlabExit,
+            nodes: &narrow,
+        };
+        match exit.seed(&sys, &[0.52, 0.0, 0.0], &ctx, mode, band) {
+            Err(SsiError::SeedInNode { node: 0, depth, .. }) => {
+                assert!(
+                    (depth - 0.03).abs() < 1e-15,
+                    "the seed stands {depth:e} m in"
+                );
+            }
+            other => panic!("a seed past the cube in its guard: {other:?}"),
+        }
+    }
+
+    /// **A march into a node's cube ends at the node, on the cube's
+    /// face, then settles toward the node, each sample about half the
+    /// last one's distance from it, then the node itself**
+    /// ([`super::NodeExit`]): the arc is carried on to the node, so the
+    /// fit's last span is short.
+    #[test]
+    fn a_march_into_a_nodes_cube_ends_at_the_node_settling_toward_it() {
+        use super::{NodeExit, SlabEnd, SlabExit};
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let ctx = unit_ctx(band);
+        let sys = GraphR3(straight);
+        // A cube on each side of the start, whichever way it leaves.
+        let back = super::NodeCube {
+            point: Point3::new(-0.5, 0.0, 0.0),
+            ..node()
+        };
+        let nodes = [node(), back];
+        let exit = NodeExit {
+            inner: &SlabExit,
+            nodes: &nodes,
+        };
+        let trace = march(&sys, &exit, [0.0; 3], ctx, StepperMode::Realized, 1.0, band).unwrap();
+        let SlabEnd::Node(k) = trace.end else {
+            panic!("the march ends at {:?}", trace.end);
+        };
+        let (centre, half) = (nodes[k].point.to_array(), nodes[k].half);
+        let from = |x: &[f64; 3]| (0..3).map(|k| (x[k] - centre[k]).abs()).fold(0.0, f64::max);
+        let entry = trace
+            .states
+            .iter()
+            .position(|x| from(x) <= half * (1.0 + 1e-9))
+            .unwrap();
+        assert!(
+            (from(&trace.states[entry]) - half).abs() < 1e-9,
+            "the march enters at the cube's face: {:?}",
+            trace.states[entry]
+        );
+        let settled = &trace.states[entry..];
+        assert_eq!(settled.last(), Some(&centre), "the trace ends at the node");
+        let samples = &settled[..settled.len() - 1];
+        assert!(
+            samples.len() > 8,
+            "{} samples settle toward the node",
+            samples.len()
+        );
+        for w in samples.windows(2) {
+            let (d0, d1) = (from(&w[0]), from(&w[1]));
+            assert!(
+                d1 > 0.25 * d0 && d1 < 0.75 * d0,
+                "a settle from {d0:e} to {d1:e}"
+            );
+        }
+        let floor = super::NODE_SETTLE_FLOOR_R3 * ctx.tol.meters();
+        assert!(from(samples.last().unwrap()) <= floor);
+    }
+
+    /// **A predicted step that will not settle, whose chord meets a
+    /// node's cube, ends at the node** as a settled one does, rather
+    /// than losing the branch: near a cone's apex the cone's gradient
+    /// vanishes, and Newton may fail where the march ends anyway. A
+    /// step whose chord meets no cube is the inner exit's to end.
+    #[test]
+    fn an_unsettled_step_into_a_nodes_cube_ends_at_the_node() {
+        use super::{Exit, NodeExit, SlabEnd, SlabExit};
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let ctx = unit_ctx(band);
+        let sys = GraphR3(straight);
+        let nodes = [node()];
+        let exit = NodeExit {
+            inner: &SlabExit,
+            nodes: &nodes,
+        };
+        let inside = [0.4, 0.0, 0.0];
+        let mut states = vec![inside];
+        let end = exit.unsettled(&sys, &mut states, inside, [0.6, 0.01, 0.0], &ctx);
+        assert_eq!(end.unwrap(), Some(SlabEnd::Node(0)));
+        assert_eq!(states.last(), Some(&node().point.to_array()));
+        let mut states = vec![inside];
+        let end = exit.unsettled(&sys, &mut states, inside, [0.4, 0.5, 0.0], &ctx);
+        assert_eq!(end.unwrap(), None);
+        assert_eq!(states, vec![inside]);
+    }
+
+    /// The return reads `Zero` and a margin in the band alike as a return,
+    /// a step still away as none, and escalates a poisoned margin alone.
+    #[test]
+    fn a_return_in_the_band_is_a_return() {
+        let band = Band::new(1.0e-6, 1.0e-5).unwrap();
+        for (margin, back) in [
+            (1.0e-3, true),
+            (0.0, true),
+            (5.0e-6, true),
+            (-4.5e-6, true),
+            (-1.0e-3, false),
+        ] {
+            assert_eq!(
+                super::returned(margin, band).unwrap(),
+                back,
+                "the return on a margin of {margin:e}"
+            );
+        }
+        assert!(
+            matches!(
+                super::returned(f64::NAN, band),
+                Err(SsiError::Escalated {
+                    decision: TraceDecision::ClosureReturn,
+                    ..
+                })
+            ),
+            "a poisoned margin escalates"
         );
     }
 }

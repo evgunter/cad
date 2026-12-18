@@ -4,6 +4,8 @@ kind: issue
 title: The composite arm's binomial overflows usize on a high-degree carrier, a panic in dev and wrapped weights in release
 status: open
 opened: 2026-11-23
+priority: P1
+cost: E
 ---
 
 

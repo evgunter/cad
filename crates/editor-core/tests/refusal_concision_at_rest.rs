@@ -53,45 +53,7 @@ const LABELS: &[(&str, &str)] = &[
 /// The tier-1/2 structure arms: each reports a damaged body, where the
 /// arena key is what the bug report needs. Every other arm names what
 /// it is about in words.
-const KERNEL_KEYED: &[&str] = &[
-    "DanglingTopology",
-    "DanglingGeometry",
-    "DanglingDescription",
-    "NextPrevMismatch",
-    "LoopCycleOverrun",
-    "ParentLoopMismatch",
-    "UnreachableHalfEdge",
-    "EdgeHalvesIdentical",
-    "EdgeSlotBackpointerMismatch",
-    "HalfEdgeUnclaimed",
-    "HalfEdgeMultiplyClaimed",
-    "EdgeNotAntiparallel",
-    "EmanatingStartMismatch",
-    "EmptyLoopVertexWithEmanating",
-    "LoneVertexWithIncidence",
-    "VertexOrbitOverrun",
-    "OrbitForeignMember",
-    "SplitVertexOrbit",
-    "OuterListedAsRing",
-    "BackPointerMismatch",
-    "OrphanEntity",
-    "MultiplyOwned",
-    "OrphanGeometry",
-    "SolidWithoutShells",
-    "ShellWithoutFaces",
-    "EdgeAcrossShells",
-    "MissingProvenance",
-    "LeakedProvenance",
-    "ScaffoldingEmptyLoop",
-    "ScaffoldingStrutVertex",
-    "ShellDisconnected",
-    "NoCarrierShared",
-    "LeakedNullFaceRecord",
-    "StaleNullFaceLoop",
-    "StaleNullFaceOwnership",
-    "NoCarrierAtRest",
-    "NullFaceAtRest",
-];
+const KERNEL_KEYED: &[&str] = &[];
 
 /// Every wrapper `error` can arrive in, rendered as the viewer draws it.
 fn renderings(error: &ValidationError) -> Vec<(&'static str, String)> {

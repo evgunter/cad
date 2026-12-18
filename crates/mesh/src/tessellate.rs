@@ -1277,6 +1277,9 @@ fn tie_chains_apart(
             if q.points[0] != p.points[0] {
                 qp.reverse();
             }
+            // eps-read: classify — a tie's two chains on each other or apart; it
+            // chooses between `TieChainsApart` and a panic, after the join has
+            // refused, and never what a returned mesh holds
             let near = pp
                 .iter()
                 .zip(&qp)

@@ -215,7 +215,10 @@ fn witness_distance(report: &ClearanceReport) -> f64 {
     let ClearanceVerdict::Violated(v) = report.verdict() else {
         panic!("expected a violation, got {}", report.verdict().label());
     };
-    let (a, b) = (v.geometry.a_point, v.geometry.b_point);
+    let (a, b) = (
+        crate::fixture::pair(v).a_point,
+        crate::fixture::pair(v).b_point,
+    );
     let (dx, dy, dz) = (a.x - b.x, a.y - b.y, a.z - b.z);
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
@@ -316,9 +319,9 @@ fn a_planted_approach_to_the_notch_wall_is_still_violated() {
     };
     let d = witness_distance(&report);
     assert!(
-        (d - v.geometry.distance).abs() <= 1e-12,
+        (d - crate::fixture::pair(v).distance).abs() <= 1e-12,
         "the report's distance is the distance between its own points: {d} vs {}",
-        v.geometry.distance
+        crate::fixture::pair(v).distance
     );
     // The lattice search returns a real pair of points, so its distance
     // is at least the true minimum and under the bound it violated.
@@ -334,7 +337,7 @@ fn a_planted_approach_to_the_notch_wall_is_still_violated() {
     // survives the drop rule puts its nearest point. Pinned on both
     // sides at the funnel's own width, so a drop rule that moved the
     // boundary by a hair in EITHER direction reds this row.
-    let p = v.geometry.a_point;
+    let p = crate::fixture::pair(v).a_point;
     assert!(
         p.x <= 0.4 + k_eps(),
         "the cap witness is on the face, at or behind the notch wall x = 0.4: {p:?}"
@@ -347,7 +350,7 @@ fn a_planted_approach_to_the_notch_wall_is_still_violated() {
     println!(
         "[E4] witness {:?} -> {:?} d = {d}, decided {:?}",
         p,
-        v.geometry.b_point,
+        crate::fixture::pair(v).b_point,
         report.decided()
     );
 }
@@ -465,7 +468,9 @@ fn a_scallop_band_is_violated_at_its_built_approach_on_its_arc() {
     // that is left is the one below about `u` being an azimuth.
     println!(
         "[E7] witness uv = {:?} {:?} -> {:?} d = {d}",
-        v.geometry.a_uv, v.geometry.a_point, v.geometry.b_point
+        crate::fixture::pair(v).a_uv,
+        crate::fixture::pair(v).a_point,
+        crate::fixture::pair(v).b_point
     );
 }
 
@@ -593,15 +598,17 @@ fn a_negative_band_is_not_intersected_with_the_canonical_turn() {
     // witness at the band's end may stand that hair past it: within
     // `k·ε` of arc on the peg's radius `0.5`.
     let (tau, hair) = (core::f64::consts::TAU, k_eps() / 0.5);
-    let u = (v.geometry.a_uv.0 + hair).rem_euclid(tau);
+    let u = (crate::fixture::pair(v).a_uv.0 + hair).rem_euclid(tau);
     assert!(
         (3.0 * core::f64::consts::FRAC_PI_2..=tau).contains(&u) || u <= 2.0 * hair,
         "and the witness lies on the wall's band `[-π/2, 0]`, mod τ, to a hair: {:?}",
-        v.geometry.a_uv
+        crate::fixture::pair(v).a_uv
     );
     println!(
         "[E7b] witness uv = {:?} {:?} -> {:?} d = {d}",
-        v.geometry.a_uv, v.geometry.a_point, v.geometry.b_point
+        crate::fixture::pair(v).a_uv,
+        crate::fixture::pair(v).a_point,
+        crate::fixture::pair(v).b_point
     );
 }
 

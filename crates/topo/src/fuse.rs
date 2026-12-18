@@ -197,7 +197,7 @@ mod tests {
         let a = Point3::new(0.0, 0.0, 0.0);
         let b = Point3::new(1.0, 0.0, 0.0);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(a, true).unwrap();
+        let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
         let to_b = body
             .mev(
                 MevSite::Lone {

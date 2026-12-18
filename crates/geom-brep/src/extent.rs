@@ -609,6 +609,13 @@ impl ExtentBall<f64> {
     }
 }
 
+/// **How far two faces both run off a shared locus, as a lever**
+/// ([`crate::shared_run()`]): the run read from above off the faces' covers
+/// or meridian windows, a consumed extent of the pair.
+pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
+    Lever::of_consumed_extent(run)
+}
+
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
 /// `pivot`**: its cover's far distance ([`Cover::distance_range`]),
 /// poison where the carrier has no cover over the span.
@@ -1474,6 +1481,7 @@ impl<T: SpanLocate> EdgeReach<T> {
         };
         let ends = [chord(span.0), chord(span.1)];
         Self {
+            // cover-reader: two-sided — a curved edge's reach from its vertex, from below its samples' and from above the far distance of the region its caller read: a corner's arm is the lesser of two such reaches and every corner predicate decides at both bounds and acts only where they agree, so a looser cover only turns agreement into a straddle, which refuses; on a line or a circle arc the reach is the far distance itself, exact, where a looser cover lengthens the arm and reads a definite sign sooner
             bounds: edge_reach_bounds(carrier, span, vertex, above),
             from: vertex,
             underflowed: ends.iter().any(|&(_, under)| under)
@@ -1690,6 +1698,7 @@ pub fn span_reach_bounds<T: SpanLocate>(
 ) -> LeverBounds<T> {
     let cover = carrier.cover_over(ParamWindow::new(t0, t1)).ok();
     let above = ExtentBall::of_cover_from(cover.as_ref(), pivot).lever();
+    // cover-reader: two-sided — the door itself: a carrier span's reach from a point, its cover over the span from above and the samples from below; each reader takes the bound its verdict is owed and is registered for it
     edge_reach_bounds(carrier, (t0, t1), pivot, above)
 }
 
@@ -1912,6 +1921,7 @@ impl<T: Real> Reach<T> {
                 let off_axis = off_perp.norm();
                 let m = n - a.get() * n.dot(a.get());
                 let len = m.norm().max(T::from_f64(f64::MIN_POSITIVE));
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 let along_normal =
                     (off_perp.dot(m).abs() + off_axis * T::from_f64(8.0 * f64::EPSILON)) / len;
                 (across.length() + off_axis.min(along_normal)) * c.abs() / (T::one() + cos)

@@ -86,11 +86,11 @@ fn cube_topped(surface: Surface<f64>) -> (Body<f64>, FaceKey) {
                 Tol::witness(),
             )
             .expect("the bowed patch's offset certifies"),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         _ => FaceSurface::New {
             surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     };
     body.set_face_surface_unvouched_for_tests(cube.seed.face, spec)
