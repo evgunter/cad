@@ -5132,7 +5132,8 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 if let BoundaryMember::Edge { he, edge, .. } = member {
                     if let Some(row) = body.pcurve(he) {
                         eprintln!(
-                            "TMPWIN   edge {edge:?} he {he:?} pcurve {:?} env {:?} res {:?}",
+                            "TMPWIN   edge {:?} he {he:?} pcurve {:?} env {:?} res {:?}",
+                            edge.key(),
                             row.pcurve(),
                             row.certificate().envelope,
                             row.certificate().max_residual
