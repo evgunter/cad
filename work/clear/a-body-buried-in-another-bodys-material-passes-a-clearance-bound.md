@@ -8,6 +8,7 @@ priority: P1
 cost: M
 closed: 2026-12-17
 branch: clear/buried-body-violates
+pr: 9569
 ---
 
 
