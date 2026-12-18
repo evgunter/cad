@@ -2887,3 +2887,7 @@ Times in this entry are clock readings where given. The first three items happen
   - the merge resolution and lever-doors are clean;
   - all four reds of the run are main's.
   The reviewer is released. The lane adds n2 (the pin's 1.6× margin) to the body and holds. **PR 9031 is ready, and merges after the admission-floor unit.**
+- 23:58Z PR 9591 fix pass 1 stopped on fix 2's gap-band condition, nothing pushed. The three-valued end rule refuses exactly the P0 issue's 17 gap-band rows (an arc's start in ε < |d| ≤ Kε, main answering 0 meetings). Elsewhere: the 13 P0 rows refuse (the fix); 395 refused within ε become answered; 24 past Kε become answered; 0 clear rows regress, after the run's two ends are read first.
+  - Ruled (ii): an end read in the gap keeps main's reading (decided off), so this PR moves no gap-band row.
+  - What the gap owes at an end stays the issue's open question, for the design fork on its own; it no longer blocks 9591.
+  - The lane re-runs the battery under (ii), and reports `Span::place_root`'s other callers (convert them only where nothing moves).
