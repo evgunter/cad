@@ -85,7 +85,7 @@ fn a_keyway_refuses_at_the_door_and_measures_in_the_flux_lane() {
         mer(0.0, 1.0, 0.0, 3, 0),
     ];
     assert_eq!(require_iso_rectangle(&cylinder(), &rect, band()), Ok(()));
-    assert!(curved_face(&cylinder(), &rect, true, band()).is_ok());
+    assert!(curved_face(&cylinder(), &rect, geom_brep::FaceSense::ALONG, band()).is_ok());
     let keyway = vec![
         rim(0.0, 0.0, 1.5, 0, 1),
         mer(1.5, 0.0, 1.0, 1, 2),
@@ -100,7 +100,8 @@ fn a_keyway_refuses_at_the_door_and_measures_in_the_flux_lane() {
         what: "props_rim_level",
     });
     assert_eq!(require_iso_rectangle(&cylinder(), &keyway, band()), want);
-    let c = curved_face(&cylinder(), &keyway, true, band()).expect("the keyway measures");
+    let c = curved_face(&cylinder(), &keyway, geom_brep::FaceSense::ALONG, band())
+        .expect("the keyway measures");
     assert!((c.area - 1.3).abs() < 1e-15, "area {}", c.area);
     assert!((c.flux - 1.3).abs() < 1e-15, "flux {}", c.flux);
 }
@@ -121,7 +122,8 @@ fn a_rimless_lune_passes_the_door_and_measures() {
     // Interior-left about the outward normal: with `sense = true` this
     // loop (northward at `u = 0`) bounds the three-quarter lune of the
     // unit sphere.
-    let fc = curved_face(&sphere(), &lune, true, band()).expect("the flux lane measures the lune");
+    let fc = curved_face(&sphere(), &lune, geom_brep::FaceSense::ALONG, band())
+        .expect("the flux lane measures the lune");
     let exact = 2.0 * 3.0 * half;
     assert!(
         (fc.area - exact).abs() / exact < 1e-12,
@@ -168,7 +170,8 @@ fn an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lan
             what: "props_rim_axis_parallel",
         })
     );
-    let fc = curved_face(&sphere(), &cap, true, band()).expect("the flux lane measures the cap");
+    let fc = curved_face(&sphere(), &cap, geom_brep::FaceSense::ALONG, band())
+        .expect("the flux lane measures the cap");
     let area = 2.0 * core::f64::consts::PI * (1.0 - d);
     assert!((fc.area - area).abs() < 1e-12, "area {} != {area}", fc.area);
     assert!((fc.flux - area).abs() < 1e-12, "flux {} != {area}", fc.flux);
@@ -186,10 +189,11 @@ fn an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lan
         })
         .collect();
     assert_eq!(
-        curved_face(&sphere(), &rev, true, band()).map(|_| ()),
+        curved_face(&sphere(), &rev, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
         Err(PropsError::SenseContradicted)
     );
-    let fc = curved_face(&sphere(), &rev, false, band()).expect("the cap, reversed");
+    let fc = curved_face(&sphere(), &rev, geom_brep::FaceSense::AGAINST, band())
+        .expect("the cap, reversed");
     assert!((fc.area - area).abs() < 1e-12, "area {} != {area}", fc.area);
     assert!(
         (fc.flux + area).abs() < 1e-12,
@@ -199,7 +203,7 @@ fn an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lan
     // A loop whose arcs do not meet is refused, not integrated.
     let open = vec![section(0.0, 3.0, 0, 1), section(3.0, 6.0, 1, 0)];
     assert_eq!(
-        curved_face(&sphere(), &open, true, band()).map(|_| ()),
+        curved_face(&sphere(), &open, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
         Err(PropsError::SphereLoop {
             what: "props_loop_closed",
         })
@@ -298,13 +302,19 @@ fn bits(c: geom_brep::props::FaceContribution<f64>) -> (u64, u64) {
 #[test]
 fn a_meridian_in_pieces_folds_by_lineage_into_the_edge_it_came_from() {
     let s = torus();
-    let ctl = bits(curved_face(&s, &control(), true, band()).expect("the control rectangle"));
+    let ctl = bits(
+        curved_face(&s, &control(), geom_brep::FaceSense::ALONG, band())
+            .expect("the control rectangle"),
+    );
     let side = boundary_material_sign(&s, &control(), band()).expect("the control's side");
     assert!(matches!(side, MaterialSign::Encoded(_)));
     let loop_ = pieced(Some(1), Some(2));
     assert_eq!(require_iso_rectangle(&s, &loop_, band()), Ok(()));
     assert_eq!(
-        bits(curved_face(&s, &loop_, true, band()).expect("the pieced rectangle")),
+        bits(
+            curved_face(&s, &loop_, geom_brep::FaceSense::ALONG, band())
+                .expect("the pieced rectangle")
+        ),
         ctl,
         "flux and area bitwise: the fold reads the edge's own interval and anchor"
     );
@@ -317,7 +327,7 @@ fn a_meridian_in_pieces_folds_by_lineage_into_the_edge_it_came_from() {
             Ok(()),
             "rotation {k}"
         );
-        let c = curved_face(&s, &rot, true, band())
+        let c = curved_face(&s, &rot, geom_brep::FaceSense::ALONG, band())
             .unwrap_or_else(|e| panic!("rotation {k}: refused {e:?}"));
         assert_eq!(bits(c), ctl, "rotation {k}: bitwise the control");
     }
@@ -345,7 +355,8 @@ fn pieces_from_distinct_edges_never_fold() {
     let rim_level = PropsError::NotIsoRectangle {
         what: "props_rim_level",
     };
-    let ctl = curved_face(&s, &control(), true, band()).expect("the control rectangle");
+    let ctl = curved_face(&s, &control(), geom_brep::FaceSense::ALONG, band())
+        .expect("the control rectangle");
     let side = boundary_material_sign(&s, &control(), band()).expect("the control's side");
     let measures = |name: &str, loop_: &[LoopEdge<f64>]| {
         assert_eq!(
@@ -353,7 +364,7 @@ fn pieces_from_distinct_edges_never_fold() {
             Err(rim_level.clone()),
             "{name}: door"
         );
-        let c = curved_face(&s, loop_, true, band())
+        let c = curved_face(&s, loop_, geom_brep::FaceSense::ALONG, band())
             .unwrap_or_else(|e| panic!("{name}: flux lane refused {e:?}"));
         assert!(
             (c.flux - ctl.flux).abs() <= 1e-12 * ctl.flux.abs()
@@ -392,7 +403,7 @@ fn pieces_from_distinct_edges_never_fold() {
         "corner: door"
     );
     assert_eq!(
-        curved_face(&s, &corner, true, band()).map(|_| ()),
+        curved_face(&s, &corner, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
         Err(open.clone()),
         "corner: flux lane"
     );
@@ -460,8 +471,9 @@ fn the_door_refuses_a_face_whose_rims_encode_different_sides() {
     let zone = vec![srim(lo, 0.0, tau, 0, 0), srim(hi, tau, 0.0, 1, 1)];
     assert_eq!(require_iso_rectangle(&sphere(), &zone, band()), Ok(()));
     let loops: [&[LoopEdge<f64>]; 2] = [&zone[..1], &zone[1..]];
-    let fc = geom_brep::props::curved_face_loops(&sphere(), &loops, true, band())
-        .expect("the zone measures");
+    let fc =
+        geom_brep::props::curved_face_loops(&sphere(), &loops, geom_brep::FaceSense::ALONG, band())
+            .expect("the zone measures");
     let exact = tau * (hi.sin() - lo.sin());
     assert!(
         (fc.area - exact).abs() < 1e-12,
@@ -492,10 +504,16 @@ fn the_one_rim_divergence_survives_the_residue() {
         "one rim states no contradiction"
     );
     assert_eq!(
-        curved_face(&sphere(), &complement, true, band()).map(|_| ()),
+        curved_face(&sphere(), &complement, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
         Err(PropsError::SenseContradicted)
     );
-    let fc = curved_face(&sphere(), &complement, false, band()).expect("the half-cap");
+    let fc = curved_face(
+        &sphere(),
+        &complement,
+        geom_brep::FaceSense::AGAINST,
+        band(),
+    )
+    .expect("the half-cap");
     let exact = pi * (1.0 - v0.sin());
     assert!(
         (fc.area - exact).abs() < 1e-12,

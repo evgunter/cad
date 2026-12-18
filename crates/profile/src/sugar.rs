@@ -1171,8 +1171,10 @@ impl<T: Real> Leg<T> {
                 let radius = to_corner.norm_squared().sqrt();
                 // The tangent at the corner: τ·(C − O)⟂ / R.
                 let dir = left_normal(to_corner) * (turn / radius);
+                // atan2: user — an angle the user states or reads
                 let corner_angle = to_corner.y.atan2(to_corner.x);
                 let to_far = far - center;
+                // atan2: user — an angle the user states or reads
                 let far_angle = to_far.y.atan2(to_far.x);
                 let extent = match side {
                     FilletLeg::Incoming => swept(far_angle, corner_angle, turn),
@@ -1244,6 +1246,7 @@ impl<T: Real> Leg<T> {
     /// ([`signed_swept`]).
     fn turned(arc: ArcCarrier<T>, side: FilletLeg, q: Point2<T>) -> T {
         let spoke = q - arc.center;
+        // atan2: user — an angle the user states or reads
         let at = spoke.y.atan2(spoke.x);
         let turn = arc.sweep.sign::<T>();
         match side {

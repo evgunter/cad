@@ -49,14 +49,12 @@
 //!   pose's crossing, and larger off it) — the NEAR extreme's error, plus
 //!   only a share `|near|/(hi − lo)` of the far one's — so
 //!   the root moves by `δR / |R′|`, `|R′| = √(−lo·hi)` at both roots;
-//!   the phase's error moves it by itself, and the angle arithmetic
-//!   rounds by [`geom_core::SHORT_CHAIN_ULPS`] half-ulps of a turn. That
-//!   arc length must be definitely inside the band, or the span and trim
-//!   decisions the caller makes on the point are made on the wrong
+//!   the phase's error moves it by itself. That arc length must be
+//!   definitely inside the band, or the span and trim decisions the
+//!   caller makes on the point are made on the wrong
 //!   point. An unreadable reading refuses here too. A door whose only
 //!   account is one uniform `noise` charges it to both extremes and
-//!   nothing to the phase, and the slack is then `noise / |R′|` plus the
-//!   angle charge.
+//!   nothing to the phase, and the slack is then `noise / |R′|`.
 //!
 //! The half-chord is measured from the extreme nearer zero,
 //! `2·asin(√(|near|/(hi − lo)))` past it, which reads the near extreme
@@ -190,6 +188,7 @@ impl<T: Decide> FirstHarmonic<T> {
     /// larger of the extremes' error bounds, a bound on the residual's
     /// error at every `θ`.
     pub fn noise(&self) -> T {
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         geom_core::running::widest_bound([self.lo, self.hi])
     }
 }
@@ -230,10 +229,11 @@ pub fn harmonic_roots_as<T: Decide>(
     // roots.
     let swing = hi_value - lo_value;
     let slope = ((T::zero() - lo_value) * hi_value).max(T::zero()).sqrt();
+    // bare-rounding: re-pose — a door read in a computation owed a re-posing.
     let at_root =
         geom_core::running::weighted_bound([(hi_value / swing, lo), (lo_value / swing, hi)]);
     let phase = phase_noise / (cos_part.powi(2) + sin_part.powi(2)).sqrt();
-    let angle = at_root / slope + phase + geom_core::rounding_charge(T::tau());
+    let angle = at_root / slope + phase;
     let held = matches!(
         decide(root_slack, Margin::of(speed * angle), band),
         Ok(Sign::Zero | Sign::Negative)

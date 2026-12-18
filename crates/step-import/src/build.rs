@@ -603,6 +603,7 @@ fn choose(
         _ => None,
     });
     let extent = apexes.fold(run, |extent, apex| {
+        // cover-reader: two-sided — the edge's reach from a cone's apex is read as bounds and each joins its side of the faces' run: the half from below levers readings that build on a definite sign and refuse on Zero, and on a line or a circle arc it is the cover's far distance itself, so a bigger cover there would decide a reading the band holds; on every other kind that half is the samples' and a bigger cover raises only the half from above
         let reach =
             geom_brep::edge_reach_bounds(&spec.carrier, span, apex, region.lever_from(apex));
         geom_brep::LeverBounds::Between {
@@ -950,7 +951,7 @@ fn served_pair(
     region: &geom_brep::Reach<f64>,
     extent: geom_brep::LeverBounds<f64>,
     (file, eps_band): (FileBand, geom_core::Band),
-    elsewhere: impl FnOnce(geom_brep::ClosedDoor<f64>) -> Result<Chosen, StepImportError>,
+    elsewhere: impl FnOnce(geom_brep::ClosedDoor) -> Result<Chosen, StepImportError>,
 ) -> Result<Chosen, StepImportError> {
     let ball = Some(region.ball());
     let classified =

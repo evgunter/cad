@@ -310,7 +310,7 @@ pub(crate) fn sliver_text(
         ),
         WedgeRung::Span => format!(
             "whether {what} meets its spline face the same way between the points it is read \
-             at, which the kernel does not yet bound"
+             at, which its normal bound does not carry there"
         ),
         WedgeRung::Sign => format!("whether the corner at {what} is convex or concave{at}"),
         WedgeRung::Pairing => {
@@ -1081,7 +1081,7 @@ pub(crate) fn plant_hole_ring<T: Decide + topo::AtRestPolicy>(
 pub(crate) fn transient_disc<T: Real>(cap: SurfaceKey) -> FaceSurface<T> {
     FaceSurface::Shared {
         key: cap,
-        sense: false,
+        sense: geom_brep::FaceSense::AGAINST,
     }
 }
 
@@ -1688,14 +1688,14 @@ where
     let mut early: Vec<Option<R>> = (0..loops.len()).map(|_| None).collect();
     let outer = loops[0];
     let (seed, start_face, anchor) = if profile::is_full_turn(outer) {
-        let seed = body.mvfs(far(0), true)?;
+        let seed = body.mvfs(far(0), geom_brep::FaceSense::ALONG)?;
         let (turn, swept) = full_turn(body, 0, seed.r#loop, start_cap)?;
         hes.push(vec![turn.near_in_wall]);
         verts.push(vec![start_of(body, turn.near_in_wall)]);
         early[0] = Some(swept);
         (seed, turn.near_face, turn.far_kept)
     } else {
-        let seed = body.mvfs(points[0][0], true)?;
+        let seed = body.mvfs(points[0][0], geom_brep::FaceSense::ALONG)?;
         let chain = build_chain(
             body,
             place,

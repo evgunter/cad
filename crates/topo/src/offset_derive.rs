@@ -213,7 +213,8 @@ impl<T: Real> core::fmt::Display for CornerVerdict<T> {
         match self {
             Self::Graze { sine } => write!(
                 f,
-                "the moved surface grazes the edge (the sine between them is {sine:?})"
+                "the moved surface grazes the edge (the sine between them is {sine})",
+                sine = geom_core::prose::computed(sine, geom_core::Dimension::Dimensionless)
             ),
             Self::NoRoot => f.write_str("the moved surface does not meet the edge near the corner"),
             Self::Unread { why } => write!(
@@ -969,13 +970,6 @@ fn closed_candidates<T: Decide>(
                 (_, false) => Err(SectionVerdict::Tangent),
             }
         }
-        ClosedSection::PlaneTorus(section) => match section {
-            c5::PlaneTorusSection::MeridianCircles { c1, c2 }
-            | c5::PlaneTorusSection::ConcentricCircles { c1, c2 }
-            | c5::PlaneTorusSection::SpiricOvals { s1: c1, s2: c2 } => Ok(vec![c1, c2]),
-            c5::PlaneTorusSection::TangentCircle(_) => Err(SectionVerdict::Tangent),
-            c5::PlaneTorusSection::Empty => Err(SectionVerdict::NoBranch),
-        },
     })
 }
 
@@ -1219,6 +1213,7 @@ pub(crate) fn analytic_root<T: Decide>(
 ) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
     let ends = (edge.eval(span.0), edge.eval(span.1));
     let read = |sine: T, at: Point3<T>| {
+        // cover-reader: two-sided — the edge's reach from the Newton's point, from below, levers the corner graze, whose Positive takes the point as transversal: a looser cover reaches the samples only, so it does not reach the verdict on an inexact kind, and on a line or circle arc the cover is exact
         let arm = crate::cover::piece_reach_bounds(edge, span, ends, at).below();
         (
             decide("offset_corner_graze", Margin::levered(sine, arm), band),
@@ -1621,6 +1616,8 @@ fn level_row(
         let (u0, _) = net.knots_u_f64_interim().domain();
         let column = match geom_brep::interior_iso_u(&net, u0) {
             Ok(c) => c,
+            // discard: not-a-search — a net with no interior iso column is no planar-offset
+            // candidate; a structural refusal, not an escalation.
             Err(_) => continue,
         };
         let speed = certified_speed(&column);

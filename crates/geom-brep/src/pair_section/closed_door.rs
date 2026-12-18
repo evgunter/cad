@@ -9,10 +9,10 @@
 use geom::Surface;
 use geom_core::{Band, Decide, Lever, Point3, Real};
 
-use super::{PairSide, PlaneTorusPose};
+use super::PairSide;
 use crate::intersect::{
-    ConeSphereSection, ConeTorusSection, PlaneConeSection, PlanePlaneSection, PlaneTorusSection,
-    SectionError, cone_sphere_section, cone_torus_section, plane_cone_section, plane_plane_section,
+    ConeSphereSection, ConeTorusSection, PlaneConeSection, PlanePlaneSection, SectionError,
+    cone_sphere_section, cone_torus_section, plane_cone_section, plane_plane_section,
 };
 use crate::{LeverBounds, Reach};
 
@@ -20,7 +20,7 @@ use crate::{LeverBounds, Reach};
 /// the pose the value decided: one variant per door, with the side its
 /// first named surface stands on where the door is not symmetric.
 #[derive(Clone, Debug)]
-pub enum ClosedDoor<T: Real> {
+pub enum ClosedDoor {
     /// Two planes: their line, or none ([`plane_plane_section`]).
     PlanePlane,
     /// A plane and a cone, every pose ([`plane_cone_section`]).
@@ -40,9 +40,6 @@ pub enum ClosedDoor<T: Real> {
         /// Which of the two is the cone.
         cone: PairSide,
     },
-    /// A plane against a torus in a pose the value reads closed: the pose,
-    /// holding the closed form's reading ([`PlaneTorusPose::closed_form`]).
-    PlaneTorusClosed(PlaneTorusPose<T>),
     /// No reading classifies the pair in this pose, for the reason given:
     /// two cones through one apex or of one aperture on parallel axes, and
     /// the kind pairs with no section lane.
@@ -65,8 +62,6 @@ pub enum ClosedSection<T: Real> {
     ConeSphere(ConeSphereSection<T>),
     /// [`ClosedDoor::ConeTorusCoaxial`]'s.
     ConeTorus(ConeTorusSection<T>),
-    /// [`ClosedDoor::PlaneTorusClosed`]'s.
-    PlaneTorus(PlaneTorusSection<T>),
 }
 
 /// **What a [`ClosedDoor`] reads its pose rows across.**
@@ -123,7 +118,7 @@ impl<'r, T: Real> DoorReach<'r, T> {
     }
 }
 
-impl<T: Decide> ClosedDoor<T> {
+impl ClosedDoor {
     /// **The section of `a` and `b`** (in the order the value was asked
     /// of) through this door, its pose rows read across `reach`.
     ///
@@ -131,7 +126,7 @@ impl<T: Decide> ClosedDoor<T> {
     ///
     /// The door's own [`SectionError`]; [`SectionError::RoutesToGeneralRung`]
     /// naming why for [`Self::Unclassified`].
-    pub fn read(
+    pub fn read<T: Decide>(
         &self,
         a: &Surface<T>,
         b: &Surface<T>,
@@ -164,9 +159,6 @@ impl<T: Decide> ClosedDoor<T> {
                 cone_torus_section(cone, torus, reach.about(a, b), band)
                     .map(ClosedSection::ConeTorus)
             }
-            Self::PlaneTorusClosed(pose) => pose
-                .closed_form()
-                .map(|section| ClosedSection::PlaneTorus(section.clone())),
             &Self::Unclassified { which, why } => {
                 Err(SectionError::RoutesToGeneralRung { pair: which, why })
             }

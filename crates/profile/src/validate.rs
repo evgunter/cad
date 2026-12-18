@@ -2440,8 +2440,8 @@ fn lex_less<T: Decide>(p: Point2<T>, q: Point2<T>) -> Result<bool, Escalation> {
 /// The index of a chain's lexicographically minimal vertex — the
 /// containment representative point.
 ///
-/// **Not the decided argmin** (`scripts/gates/argmin-folds.tsv`,
-/// lex-total): the order is strict and total on what this fold reads, so
+/// **Not the decided argmin** (`argmin-folds.sh`, class lex-total):
+/// the order is strict and total on what this fold reads, so
 /// the fold's n − 1 reads find the minimum the door's every-pair read
 /// would. Its band is `prove`'s hairline (the exact-order band, module
 /// docs), not the tolerance band: a tie there is two coordinates at most
@@ -2458,6 +2458,8 @@ fn lex_min_index<T: Decide>(
     vertices: &[Point2<T>],
     loop_index: usize,
 ) -> Result<usize, ProfileError> {
+    // argmin-fold: lex-total — a strict total order on what the fold reads, so its n − 1 reads
+    // find the door's minimum (the doc above)
     let mut best = 0;
     for i in 1..vertices.len() {
         if lex_less(vertices[i], vertices[best]).map_err(|source| {

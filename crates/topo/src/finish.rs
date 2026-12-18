@@ -438,6 +438,9 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     /// # Errors
     ///
     /// [`AssembleError`].
+    // pcurve-posture: Transfers — an arrival grafted into a `⊔`'s aggregate — see `graft_placed`
+    // tier1: survives — sugar over an asserting operator: calls `graft_placed` on the aggregate it
+    // holds — same body, same assertion; the records it carries beside are no part of the body
     pub fn graft_finished(
         &mut self,
         arrival: &T::Finished,
@@ -457,6 +460,9 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     /// # Errors
     ///
     /// [`AssembleError`].
+    // pcurve-posture: Transfers — an arrival grafted into a `⊔`'s aggregate — see `graft_placed`
+    // tier1: survives — sugar over an asserting operator: calls `graft_placed` on the aggregate it
+    // holds — same body, same assertion; the records it carries beside are no part of the body
     pub fn graft_leaf(
         &mut self,
         arrival: &T::Leaf,
@@ -2208,7 +2214,9 @@ impl FindingFamily {
     /// where the family decides a fact of the shape up to isometry (a
     /// distance, an angle, a side or an incidence of the body with
     /// itself, or a fact of the run), so the image keeps the verdict; the
-    /// question where it does not. Only the session box is asked again.
+    /// question where it does not. Only the session box is asked again,
+    /// and an edge's certification refused by the box is the box's
+    /// finding ([`ValidationError::family`]).
     /// A new family states its answer here.
     const fn under_isometry(self) -> Option<AskedAgain> {
         match self {
@@ -2349,9 +2357,19 @@ impl ValidationError {
     pub const fn family(&self) -> FindingFamily {
         use FindingFamily as F;
         match self {
+            // An edge's certification refused by the session box is the
+            // box's finding, read at its first door: whether the edge
+            // stands in the box is no fact of the shape up to isometry.
             Self::OutsideSessionBox { .. }
             | Self::SessionBoxUnshown { .. }
-            | Self::SessionBoxUncovered { .. } => F::SessionBox,
+            | Self::SessionBoxUncovered { .. }
+            | Self::EdgeCertification {
+                error:
+                    geom_brep::CertifyError::OutsideSessionBox { .. }
+                    | geom_brep::CertifyError::SessionBoxUnshown { .. }
+                    | geom_brep::CertifyError::SessionBoxUncovered { .. },
+                ..
+            } => F::SessionBox,
             Self::Band { .. } => F::Tolerance,
             Self::DanglingTopology { .. }
             | Self::DanglingGeometry { .. }
@@ -2436,6 +2454,8 @@ impl ValidationError {
             | Self::EssentialCyclesUnpaired { .. }
             | Self::RingMeetsRing { .. }
             | Self::RingPairContactEscalated { .. }
+            | Self::RingInsideRing { .. }
+            | Self::RingPairNestingUndecided { .. }
             | Self::PinchCornerCrossed { .. }
             | Self::PinchCornerEscalated { .. } => F::FaceRegion,
             Self::NegativeVolume { .. }
@@ -2597,6 +2617,39 @@ mod tests {
         let declared: Vec<FindingFamily> =
             <FindingFamily as strum::IntoEnumIterator>::iter().collect();
         assert_eq!(FindingFamily::ALL.to_vec(), declared);
+    }
+
+    /// **An edge's certification the session box refused is the box's
+    /// finding**: every sampled `EdgeCertification` whose error is one
+    /// of the box's three (past it, not shown inside, no cover) is in
+    /// family `SessionBox`, so a move asks it again, and every other is
+    /// in family `Certificate`, a fact of the shape up to isometry.
+    /// *Breaks if* a boxed certification falls back to `Certificate`, so
+    /// a body moved past the box keeps an edge's stale verdict.
+    #[test]
+    fn a_boxed_edge_certification_is_the_boxs_finding() {
+        use geom_brep::CertifyError as C;
+        let mut boxed = 0;
+        for (label, finding) in crate::test_support_samples::validation_error_samples() {
+            let crate::ValidationError::EdgeCertification { error, .. } = &finding else {
+                continue;
+            };
+            let is_boxed = matches!(
+                error,
+                C::OutsideSessionBox { .. }
+                    | C::SessionBoxUnshown { .. }
+                    | C::SessionBoxUncovered { .. }
+            );
+            boxed += usize::from(is_boxed);
+            let want = if is_boxed {
+                FindingFamily::SessionBox
+            } else {
+                FindingFamily::Certificate
+            };
+            assert_eq!(finding.family(), want, "{label}");
+            assert_eq!(finding.family().up_to_isometry(), !is_boxed, "{label}");
+        }
+        assert_eq!(boxed, 5, "the samples hold each box refusal and cause");
     }
 
     /// **Only the session box is asked again of a moved body**.
@@ -2909,6 +2962,7 @@ pub(crate) mod standing_tests {
         ("RingMeetsOuter", "a hole decided touching its outline"),
         ("RingMeetsRing", "two holes decided touching"),
         ("RingOutsideOuter", "a hole decided outside its outline"),
+        ("RingInsideRing", "a hole decided inside another hole"),
         ("CycleOffFaceSide", "a loop decided off its face's region"),
         (
             "UnrecordedContact",

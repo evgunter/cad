@@ -557,7 +557,7 @@ impl<T: Real> Settler<'_, T> {
             self.fusions,
             Cell::Vertex(vertex),
             |c| self.rows.get(c),
-            |c| holds(self.body, c),
+            |c| c.held_by(self.body),
         )
         .map_err(|reached| SettleError::Dead { vertex, reached })
     }
@@ -608,15 +608,6 @@ impl core::fmt::Display for SettleError {
 
 impl std::error::Error for SettleError {}
 
-/// Whether `body` holds `cell`.
-pub(super) fn holds<T: Real>(body: &Body<T>, cell: Cell) -> bool {
-    match cell {
-        Cell::Vertex(v) => body.get_vertex(v).is_some(),
-        Cell::Edge(e) => body.get_edge(e).is_some(),
-        Cell::Face(f) => body.get_face(f).is_some(),
-    }
-}
-
 /// The typed result of a boolean op: a body, or the typed empty
 /// success (F8: ∅ is a value, not an error).
 // Size skew vs `Empty` is inherent (same posture as `SplitPart`).
@@ -651,6 +642,8 @@ impl<T: AtRestPolicy> BooleanResult<T> {
 /// # Errors
 ///
 /// [`BooleanError`] — every stage's typed refusals pass through.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub fn union<F: crate::FinishedBody>(
     a: &F,
     b: &F,
@@ -673,6 +666,8 @@ where
 /// # Errors
 ///
 /// [`BooleanError`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub fn intersect<F: crate::FinishedBody>(
     a: &F,
     b: &F,
@@ -695,6 +690,8 @@ where
 /// # Errors
 ///
 /// [`BooleanError`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub fn subtract<F: crate::FinishedBody>(
     a: &F,
     b: &F,
@@ -761,6 +758,8 @@ where
 /// # Errors
 ///
 /// [`BooleanError`] — identical to [`union`] and friends.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub fn boolean_op_with<F: crate::FinishedBody>(
     op: BooleanOp,
     a: &F,
@@ -905,6 +904,8 @@ pub enum PlacedBooleanError {
 ///
 /// [`PlacedBooleanError::Placed`]: an operand's image past the box;
 /// [`PlacedBooleanError::Boolean`]: as [`boolean_op_with`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub fn boolean_placed<'p, F: crate::FinishedBody>(
     op: BooleanOp,
     (a, b): (Placed<'p, F>, Placed<'p, F>),
@@ -943,6 +944,8 @@ where
 /// the operation's only coincidences, and it decides none of its own.
 /// The operation puts its operand clones as its cuts left them in
 /// `clones`, where given ([`Glue::clones`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a: &T::Finished,
@@ -1015,7 +1018,7 @@ fn rows_name_input_cells<T: Real>(rows: &[crate::Coincidence], inputs: [&Body<T>
     for row in rows {
         for cell in row.every_cell() {
             if let crate::RowCell::Input { input, cell } = cell
-                && !super::records::holds(inputs[input.index()], cell)
+                && !cell.held_by(inputs[input.index()])
             {
                 unreachable!(
                     "row {row:?} names {input:?}'s {cell:?}, which that input does not hold, \
@@ -1028,6 +1031,8 @@ fn rows_name_input_cells<T: Real>(rows: &[crate::Coincidence], inputs: [&Body<T>
 }
 
 /// [`boolean_op_with`]'s body.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a: &T::Finished,
@@ -1057,6 +1062,8 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// [`BooleanError::Revert`]: such a line or curve. [`BooleanError::Escalated`]
 /// ([`BooleanDecision::LineEdges`]): a pair the band cannot read, an
 /// in-band reading of the input.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn no_unjoined_coincidence<T: geom::StoresFoot + Bounds>(
     body: &crate::body::Body<T>,
     band: Band,
@@ -1069,6 +1076,7 @@ fn no_unjoined_coincidence<T: geom::StoresFoot + Bounds>(
         });
     }
     let pad = crate::boxes::sweep_pad(band);
+    // cover-reader: prunes — the curved edges' padded boxes pick the pairs the one-curve reading is asked of before ∖ reverts its operand part: a loose box only asks more pairs
     let boxed = |e| crate::boxes::edge_box(body, e, pad);
     match crate::census::curved_overlaps(body, band, boxed).first() {
         Some(&(edges, at)) => Err(BooleanError::Revert {
@@ -1129,6 +1137,8 @@ pub(super) fn collinear_escalated(
 /// `a_doubled_line_does_not_revert::a_minted_edges_in_band_gap_is_the_operands_own`).
 /// So a reading in band is a near-coincidence of the operands' geometry,
 /// and moving it reaches the reading.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn coincident_wedges_disjoint<T: Decide + Bounds>(
     result: &Body<T>,
     band: Band,
@@ -1264,6 +1274,8 @@ fn cuts_in_result<T: crate::props::AtRestPolicy>(
 
 /// The pipeline behind the front door, on the caller's operands or on
 /// the ones the no-crossings sphere cut-in (M5 S13) made ([`Pass`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a: &Body<T>,
@@ -1804,6 +1816,8 @@ pub(super) enum Joined<T: crate::props::AtRestPolicy> {
 /// The reduction's, the no-crossings path's and the join's refusals.
 ///
 /// The reduction sweeps by `strategy`.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a: &Body<T>,
@@ -1851,8 +1865,8 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
         //   exactly on the section value's circle. Both spheres
         //   of a crossing pair are cut in, so the circle lands as
         //   chords on both and neither keeps it as a ring.
-        // - **uncertifiable** (NURBS re-gate, a circle the section
-        //   certificate does not place inside one face, sphere faces
+        // - **uncertifiable** (a pair the section certificate refuses,
+        //   a circle it does not place inside one face, sphere faces
         //   meeting other than across a verified `Rest`, tangency,
         //   boundary-grazing circles, a cut its face cannot take):
         //   typed refusal — the S12 silence never re-opens.
@@ -1985,6 +1999,8 @@ fn cut_in_made<C>(made: Result<C, BooleanError>) -> Result<Result<C, BooleanErro
 /// # Errors
 ///
 /// The re-entered op's refusals, and the respelling's.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     (a2, b2): (&Body<T>, &Body<T>),
@@ -2061,6 +2077,8 @@ fn guard_refusal(op: BooleanOp, p: &PairVerdict) -> BooleanError {
 /// **The crossings path's section pairs**, as the interior-loop guard
 /// reads them: the reduction's sections and events, the glued pairs
 /// exempt, every pair walked.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
@@ -2300,10 +2318,12 @@ pub(crate) enum SectionPath {
     /// The crossings path: every pair with a face that is not a plane.
     Crossings,
     /// The no-crossings fallback: every pair with a face that is not a
-    /// plane, except a sphere against a plane, a sphere or a spline —
-    /// those are the extent scan's ([`sphere_extent_scan`]), which runs
-    /// first and keeps its cut-in. A sphere against a cylinder, a torus
-    /// or a cone is certified here: none is ever an escape face, so the
+    /// plane, except a sphere against a face [`section_pass_takes`]
+    /// does not take (a plane, a sphere, a spindle or an approximated
+    /// face) — those are the extent scan's ([`sphere_extent_scan`]),
+    /// which runs first and keeps its cut-in. A sphere against a
+    /// cylinder, a torus, a cone or a NURBS face is certified here:
+    /// none is ever an escape face, so the
     /// scan's only question of the pair is disjointness, and with no
     /// event anywhere "every component cleared" is disjointness.
     Fallback,
@@ -2333,10 +2353,8 @@ impl SectionPath {
 fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
     use geom::Surface as S;
     match s {
-        S::Cylinder { .. } | S::Torus { .. } | S::Cone { .. } => true,
-        S::Plane { .. } | S::Sphere { .. } | S::Spindle { .. } | S::Nurbs(_) | S::Approx(_) => {
-            false
-        }
+        S::Cylinder { .. } | S::Torus { .. } | S::Cone { .. } | S::Nurbs(_) => true,
+        S::Plane { .. } | S::Sphere { .. } | S::Spindle { .. } | S::Approx(_) => false,
     }
 }
 
@@ -2461,6 +2479,8 @@ pub(crate) struct FaceRow<T: Real> {
 /// # Errors
 ///
 /// The box builder's own errors.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(crate) fn face_rows<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     band: Band,
@@ -2469,7 +2489,9 @@ pub(crate) fn face_rows<T: geom_brep::ScalarLanes + Bounds>(
     body.face_views()
         .map(|fd| {
             let (face, surface) = (fd.key(), fd.expect_described().clone());
+            // cover-reader: examines — one box per face for the section certificate's pair scan: a loose box sends a separated pair through the classification and lengthens its reach lever
             let cover = crate::cover::face_cover(body, face, band);
+            // cover-reader: examines — one box per face for the section certificate's pair scan: a loose box sends a separated pair through the classification and lengthens its reach lever
             let bbox = boxes::cover_box(&cover, pad);
             Ok(FaceRow {
                 face,
@@ -2490,6 +2512,7 @@ fn overlap_reach<T: Real>(
     b: &crate::cover::FaceCovered<T>,
     band: Band,
 ) -> geom_brep::Reach<T> {
+    // cover-reader: two-sided — two faces' covers met within the band are the section certificate's reach, which pivots and levers the angular margins the classification reads on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower one misses the section
     geom_brep::Reach::Ball(crate::cover::meet_within(
         a,
         b,
@@ -2511,6 +2534,8 @@ fn overlap_reach<T: Real>(
 /// [`ChartCache::describes`]'s, for a torn face; or
 /// [`BooleanError::ClassificationInvariant`] (`WITNESS_OFF_CARRIER`),
 /// where a witness reads off a curved face's carrier ([`witness_pair`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, &FaceRow<T>),
     (b, fb): (&Body<T>, &FaceRow<T>),
@@ -2636,6 +2661,8 @@ fn witness_pair(
 /// point) does not resolve, or a loop walk does not close
 /// ([`crate::live::NAMES_ONLY_LIVE`] / [`crate::body::WALKS_CLOSE`];
 /// [`crate::live::OPERATORS_KEEP_LINKS`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 #[track_caller]
 fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
@@ -2647,10 +2674,12 @@ fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
 ) -> bool {
     let view = body.proven_face(face);
     for member in view.boundary() {
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let BoundaryMember::Edge { edge, .. } = member else {
             continue;
         };
         let ek = edge.key();
+        // cover-reader: refuses — a plane face's boundary edge boxes against the section circle's box: a bigger box sends the pair to FallbackExtentUnsupported unless the narrow phase parts it
         if boxes::edge_box(body, ek, pad).overlaps(region)
             && !crate::separating::apart(
                 (body, crate::separating::Item::Edge(ek)),
@@ -2683,6 +2712,8 @@ const WALK_PAIRS_BOXES: geom_core::k_stats::TestSite = geom_core::k_stats::TestS
 /// # Errors
 ///
 /// [`pair_verdict`]'s.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
     (a, a_rows): (&Body<T>, impl IntoIterator<Item = &'r FaceRow<T>>),
@@ -2757,6 +2788,8 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
 /// [`BooleanError::ClassificationInvariant`] for a face whose surface
 /// or loops do not resolve, or whose loop walk reads it torn
 /// ([`ChartCache::describes`]), and the box builder's own errors.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
@@ -2928,6 +2961,8 @@ enum NoCrossings<T: Real> {
 /// them**: the sphere extent scan, then, where it asks for no cut-in,
 /// the section pass, both over what the reduction holds
 /// ([`Evidence::of`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn no_crossings_pass<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
@@ -3020,6 +3055,8 @@ fn section_extent_pass(
 /// [`section_extent_pass`] reads them: a verified `Rest` pair, and a
 /// glued junction whose held section is its lone tangent parallel, exempt
 /// ([`Exempt::NoCrossings`]); the sweep's touches as events.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
@@ -4553,7 +4590,7 @@ impl Descendants {
             Cell::Edge(e) => view.edge(e).map(Cell::Edge),
             Cell::Face(f) => view.face(f).map(Cell::Face),
         };
-        self.cells.chase(start?, |c| holds(body, c)).ok()
+        self.cells.chase(start?, |c| c.held_by(body)).ok()
     }
 }
 
@@ -5191,9 +5228,19 @@ fn carried<T: Decide + AtRestPolicy>(
                     Some(Already::Structure) => {}
                     Some(Already::Decided(k)) => cites = cites.union(&Cites::decided(k)),
                     None => {
-                        let margin = minted_meeting(body, l.at, band)?;
-                        let k =
-                            met_at_the_door(pending, [(side, cells[0]), (side, cells[1])], margin);
+                        let (margin, site) = match l.meeting {
+                            Some(met) => (met.margin, crate::DecisionSite::MintedEdgesMeet),
+                            None => (
+                                minted_meeting(body, l.at, band)?,
+                                crate::DecisionSite::VertexFusion,
+                            ),
+                        };
+                        let k = met_at_the_door(
+                            pending,
+                            [(side, cells[0]), (side, cells[1])],
+                            margin,
+                            site,
+                        );
                         cites = cites.union(&Cites::decided(k));
                     }
                 }
@@ -5323,8 +5370,8 @@ fn operand_fate<T: Real>(
 }
 
 /// A cell's fate from its live pieces and minted cells and the clone
-/// cells it lost: removed where none is left, kept where it is neither
-/// divided nor lost any part, and otherwise divided, the lost cells its
+/// cells it lost: removed where none is left, held by its pieces where it
+/// is neither divided nor lost any part, and otherwise divided, the lost cells its
 /// removed members. Minted cells are read as a division's are
 /// ([`super::records::minted_read`]): one whose live image is one of the
 /// pieces is that piece. A face reaches `minted` only that way, where
@@ -5358,12 +5405,12 @@ fn fate_of(
         minted,
         removed: gone,
     } = division;
-    Ok(match pieces.split_first() {
-        None if minted.is_empty() => crate::Fate::Removed,
-        Some((&at, copies)) if !divided && gone.is_empty() => crate::Fate::Kept {
-            at,
-            copies: copies.to_vec(),
-        },
+    Ok(match (pieces.is_empty(), !divided && gone.is_empty()) {
+        (true, _) if minted.is_empty() => crate::Fate::Removed,
+        (false, true) => crate::Fate::Held(
+            crate::Holders::of(pieces)
+                .unwrap_or_else(|| unreachable!("a cell with a piece is held by one")),
+        ),
         _ => crate::Fate::Divided(Division {
             pieces,
             minted,
@@ -5770,7 +5817,7 @@ fn cite_rows(
             cells,
             more,
             relation,
-            site: crate::DecisionSite::VertexFusion,
+            site: row.site,
             margin,
             discharge: crate::Discharge::of(margin),
         });
@@ -5994,7 +6041,7 @@ pub(super) fn output_input_end<T: Real>(
             Cell::Vertex(_) => return None,
         };
         let end = input_end((input, key), &ledger.mints);
-        if super::records::holds(inputs[end.0.index()], end.1) {
+        if end.1.held_by(inputs[end.0.index()]) {
             return Some(end);
         }
         if let Cell::Edge(e) = key {
@@ -6264,6 +6311,36 @@ impl Chains {
                 .filter(|(x, y, _)| on_chain(x, y) || on_chain(y, x))
                 .flat_map(|(_, _, c)| c.iter()),
         )
+    }
+}
+
+#[cfg(test)]
+mod met_at_the_door_rows {
+    use super::{Cell, Operand, PendingRow, met_at_the_door};
+    use crate::DecisionSite;
+    use geom_core::MarginDiag;
+
+    /// **The door folds a meeting into a row only within one site.** The
+    /// same two cells met twice at one site are one row, whichever order
+    /// they come in; met at another site they are a row of their own.
+    /// Red where a minted edges' meeting folds into a vertex fusion of
+    /// the same cells, which would cite it under the wrong site.
+    #[test]
+    fn a_meeting_folds_into_a_row_only_at_its_own_site() {
+        let mut keys = slotmap::SlotMap::<crate::FaceKey, ()>::with_key();
+        let (f, g) = (keys.insert(()), keys.insert(()));
+        let cells = [(Operand::A, Cell::Face(f)), (Operand::A, Cell::Face(g))];
+        let swapped = [cells[1], cells[0]];
+        let margin = MarginDiag::value(0.0);
+        let mut pending: Vec<PendingRow> = Vec::new();
+        let a = met_at_the_door(&mut pending, cells, margin, DecisionSite::MintedEdgesMeet);
+        let b = met_at_the_door(&mut pending, swapped, margin, DecisionSite::MintedEdgesMeet);
+        let c = met_at_the_door(&mut pending, cells, margin, DecisionSite::VertexFusion);
+        assert_eq!(a, b, "one site, either order: one row");
+        assert_ne!(a, c, "another site: a row of its own");
+        assert_eq!(pending.len(), 2, "two rows: {pending:?}");
+        assert_eq!(pending[a as usize].site, DecisionSite::MintedEdgesMeet);
+        assert_eq!(pending[c as usize].site, DecisionSite::VertexFusion);
     }
 }
 
@@ -6675,15 +6752,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             let lineage = crate::Lineage::new()
                 .glued()
                 .with(cells[i], fate)
-                .and_then(|l| {
-                    l.with(
-                        cells[1 - i],
-                        crate::Fate::Kept {
-                            at: other,
-                            copies: Vec::new(),
-                        },
-                    )
-                })
+                .and_then(|l| l.with(cells[1 - i], crate::Fate::Held(crate::Holders::one(other))))
                 .map_err(|_| BooleanError::JoinDesync {
                     what: "a row the reduction found names one cell twice",
                 })?;
@@ -6796,9 +6865,12 @@ fn met_at_the_door(
     pending: &mut Vec<PendingRow>,
     cells: [End; 2],
     margin: geom_core::MarginDiag,
+    site: crate::DecisionSite,
 ) -> u32 {
     let same = |p: &PendingRow| {
-        p.relation == crate::Relation::Meet && (p.cells == cells || p.cells == [cells[1], cells[0]])
+        p.relation == crate::Relation::Meet
+            && p.site == site
+            && (p.cells == cells || p.cells == [cells[1], cells[0]])
     };
     let k = match pending.iter().position(same) {
         Some(k) => {
@@ -6811,6 +6883,7 @@ fn met_at_the_door(
                 cells,
                 relation: crate::Relation::Meet,
                 margin: Some(margin),
+                site,
             });
             pending.len() - 1
         }
@@ -6822,12 +6895,19 @@ fn met_at_the_door(
 /// cells meet by**, decided at the carry's door: two vertices by their
 /// gap ([`vertices_meet`]), a vertex inside an edge by the census's own
 /// reading of a vertex on an edge's interior
-/// ([`crate::census::on_edge_interior_margin`]).
+/// ([`crate::census::on_edge_interior_margin`]). Two minted edges the
+/// carry read meeting at one point take the margin that reading decided
+/// ([`super::records::Landing::meeting`]) and do not come here. Two that
+/// reach here are a conventional vertex read as its closed edge beside
+/// an edge the reading put along it, a minted meeting by the vertex
+/// alone with no point the reading names: no arm reads them, and they
+/// refuse `JoinDesync` (`work/heldrecords/a-conventional-vertex-read-along-a-minted-edge-refuses-as-a-kernel-defect.md`).
 ///
 /// # Errors
 ///
 /// As [`vertices_meet`]; [`BooleanError::JoinDesync`] for a meeting
-/// that is neither, or one this reading does not put on the other cell.
+/// that is none of these, or one this reading does not put where the
+/// carry did.
 /// The carry's placement confirmed the landing by this same reading at
 /// `band`, and refused it `Unread` wherever the reading escalated, so a
 /// vertex on an edge the door reads otherwise is a kernel defect.
@@ -6868,7 +6948,7 @@ fn minted_meeting<T: geom::StoresFoot>(
         }
         _ => Err(desync(
             "two cells the boolean minted on a carried record meet at a point that is \
-             neither two vertices nor a vertex inside an edge",
+             neither two vertices, a vertex inside an edge, nor two edges the carry read",
         )),
     }
 }
@@ -7068,7 +7148,7 @@ impl GluedClasses {
             let sense = result
                 .faces()
                 .find(|(_, g)| g.surface == first)
-                .is_none_or(|(f, _)| result.proven_face(f).record().sense);
+                .is_none_or(|(f, _)| result.proven_face(f).record().sense.same_sense());
             facing.insert(first, sense);
             let mut members = vec![first];
             let mut pending = vec![first];
@@ -7271,6 +7351,8 @@ impl<'a> Held<'a> {
 /// [`coincident_wedges_disjoint`]'s overlap; [`BooleanError::ResultInvalid`]
 /// carrying the gate's findings; [`coincident_wedges_disjoint`]'s other
 /// refusals.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     body: Body<T>,
     held: &Held<'_>,
@@ -7292,8 +7374,10 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     // the sort reads the body whole and unsorted where its probe met the
     // unfilled face.
     let pad = crate::boxes::sweep_pad(band);
+    // cover-reader: refuses — the cylinder-face arm clears a face box against the ball's extent before refusing by kind: a bigger box refuses an operation whose faces never meet
     let face_box = |body: &Body<T>, f| Some(crate::boxes::face_box(body, f, pad, band));
     crate::finish::fed(&mut body, Some(held.contacts), tol, |body| {
+        // cover-reader: refuses — the cylinder-face arm clears a face box against the ball's extent before refusing by kind: a bigger box refuses an operation whose faces never meet
         crate::pieces::sort_into_pieces(body, band, tol, T::quad_lane(), Some(&face_box))
     })
     .map_err(|fed| match fed {
@@ -7504,12 +7588,12 @@ fn extent_scan_refusal(e: ContainError, sphere_is: Operand, face: FaceKey) -> Bo
 ///   whether their FACES meet ([`sphere_faces_apart`]); a crossing
 ///   circle inside both faces is an escape of each sphere through the
 ///   other, and both are cut in.
-/// - **Torus, cylinder and cone**: no closed-group extent exists, so
-///   their pairs are certified per pair by the section certificate
-///   ([`section_extent_pass`]), which runs after this scan. A sphere's
-///   pairs with a cylinder, torus or cone face are the pass's too: none
-///   is an escape face, so disjointness is all the scan would ask of
-///   them.
+/// - **Torus, cylinder, cone and spline**: no closed-group extent
+///   exists, so their pairs are certified per pair by the section
+///   certificate ([`section_extent_pass`]), which runs after this scan.
+///   A sphere's pairs with a cylinder, torus, cone or spline face are
+///   the pass's too: none is an escape face, so disjointness is all the
+///   scan would ask of them.
 ///
 /// Determinism (D9): face-arena order throughout, so the cuts come in
 /// arena order.
@@ -7517,8 +7601,10 @@ fn extent_scan_refusal(e: ContainError, sphere_is: Operand, face: FaceKey) -> Bo
 /// # Panics
 ///
 /// Where an arena face's surface does not resolve (D2 row 4): a torn
-/// surface is neither NURBS nor a sphere. The operands are at rest
+/// surface is no sphere. The operands are at rest
 /// (gated).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
@@ -7546,37 +7632,6 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let axes = crate::separating::OperandAxes::new(boxes::axis_key);
     let mut section_charts = ChartCache::default();
     let rows = [face_rows(a, band)?, face_rows(b, band)?];
-    // The NURBS re-gate (M5 S13, pinned), REACH FIRST: a NURBS face
-    // whose certified box (its control net's hull) meets no face of the
-    // other operand is certified disjoint from it, and every other
-    // fallback entry with a NURBS face refuses before a vertex is
-    // probed — the extent test is unwritable for the kind (variant docs).
-    for (operand, x, x_rows, y, y_rows) in [
-        (Operand::A, a, &rows[0], b, &rows[1]),
-        (Operand::B, b, &rows[1], a, &rows[0]),
-    ] {
-        for row in x_rows {
-            if !matches!(row.surface, geom::Surface::Nurbs(_)) {
-                continue;
-            }
-            let reaches = y_rows.iter().any(|y_row| {
-                row.bbox.overlaps(&y_row.bbox)
-                    && !crate::census::faces_apart(
-                        (x, row.face),
-                        (y, y_row.face),
-                        axes.of(a, b, band),
-                        pad,
-                        band,
-                    )
-            });
-            if reaches {
-                return Err(BooleanError::NurbsExtentUnsupported {
-                    operand,
-                    face: row.face,
-                });
-            }
-        }
-    }
     let mut cut_ins: Vec<SphereCutIn<T>> = Vec::new();
     for (x_is, x, x_rows, y, y_rows) in [
         (Operand::A, a, &rows[0], b, &rows[1]),
@@ -7602,6 +7657,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // alike: the section certificate places the circle inside
             // one face (R-loop), and that face takes the cut
             // ([`SphereCutIn`]).
+            // cover-reader: refuses — the sphere ball's box and each section circle's box decide the extent fallback: a bigger box turns a separated pair into a typed refusal
             let ball_box = boxes::centred_box(center, radius.get(), pad);
             for (y_row, (yf, _)) in y_rows.iter().zip(y.faces()) {
                 if y_row.face != yf {
@@ -7664,6 +7720,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                     frame: frame.with_origin(foot),
                                     radius: rho,
                                 };
+                                // cover-reader: refuses — the sphere ball's box and each section circle's box decide the extent fallback: a bigger box turns a separated pair into a typed refusal
                                 if face_boundary_meets(
                                     y,
                                     yf,
@@ -7855,12 +7912,8 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             }
                         }
                     }
-                    // The re-gate above certified the face clear of
-                    // every face of this operand, the sphere's among
-                    // them, or refused.
-                    geom::Surface::Nurbs(_) => {}
                     // `Approx` joins the no-wired-arm refusal, not the
-                    // NURBS lane: the pair-scoped operand gate refuses
+                    // section pass: the pair-scoped operand gate refuses
                     // it by kind before this scan runs.
                     geom::Surface::Approx(_) => {
                         // REACH FIRST, kind second. This arm asks
@@ -8027,12 +8080,14 @@ fn sphere_pair_cut<T: Decide>(
 /// faces on it keep: a reach of those faces is a subset of the ball, and
 /// a face clear of that subset may still lie inside the ball.
 fn ball_may_reach<T: geom_brep::ScalarLanes>(
+    // cover-reader: refuses — the approximated-face fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
     (y, yf, face_box): (&Body<T>, FaceKey, &bvh::Aabb),
     (center, radius, ball_box): (Point3<T>, T, &bvh::Aabb),
     axes: &[geom_core::UnitVec3<T>],
     pad: f64,
     band: Band,
 ) -> bool {
+    // cover-reader: refuses — the approximated-face fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
     face_box.overlaps(ball_box)
         && !crate::separating::apart(
             (y, crate::separating::Item::Face(yf)),
@@ -8054,6 +8109,8 @@ fn ball_may_reach<T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// [`walk_pairs`]'.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (x_is, x, x_rows): (Operand, &Body<T>, &[FaceRow<T>]),
     surface: SurfaceKey,
@@ -8838,6 +8895,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         // below, so the turn about `w` from one to the other is in
         // `(0, π]`: the cross term's sign is known, and where both ends
         // are poles it is a rounded zero of either sign.
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         let span = w.dot(u_arc.cross(to_hi)).abs().atan2(u_arc.dot(to_hi));
         let carrier = geom::Curve3::Circle(geom::Circle::new(
             meridian_arc(cut.center, k_dir.reversed(), p_lo - cut.center, band).map_err(
@@ -9006,6 +9064,8 @@ fn classify_shells<T: Decide + crate::props::AtRestPolicy>(
 /// shells, keep per Eq. 15.1's sides, and assemble the typed result.
 /// It runs only where the reduction minted no null pair, which is what
 /// certifies a deferred pair's sides ([`OnDeferred::answered`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
@@ -9425,6 +9485,7 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
                     face,
                     by: fe.kept,
                     kind: e.kind(),
+                    // reads-at: build — an uncut face's cause is the Boolean's, read at its build
                     what: e.render(geom_brep::recourse::Reading::Build),
                 }));
             }
@@ -9494,6 +9555,8 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
 /// Finishes a single-operand fallback result (the merge output stage
 /// is a documented no-op on a maximal-faced operand but runs anyway —
 /// the contract is uniform), applying ∖'s B-side revert when needed.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     op: BooleanOp,
@@ -9987,8 +10050,8 @@ mod tests {
         );
     }
     use crate::boolean::{BooleanDecision, BooleanError, LeverArm};
-    use crate::splitting::reassembly::quad_prism;
     use crate::test_support::finished;
+    use crate::test_support_fixtures::quad_prism;
 
     /// The result gate refuses a scaffold at rest: a box whose chords
     /// were never described is a closed solid (tiers 1 and 2 pass), and
@@ -10188,22 +10251,16 @@ mod tests {
         );
     }
 
-    /// **The NURBS re-gate, pinned (M5 S13 §1), and the pending face's
-    /// own door.** The fallback's curved-extent test is UNWRITABLE for
-    /// NURBS today (`implicit_residual` is poison there, and no
-    /// projection-based extent argument has been written — the
-    /// `NurbsSurface::project` half of the old blocker retired at
-    /// M6-2's lift), so the class is re-gated AT THE FALLBACK with a
-    /// typed refusal naming its TRUE blocker — a future NURBS body
-    /// constructor inherits this door, never the vertex-probe silence
-    /// the S12 finding executed. That re-gate is pinned here at the
-    /// mechanism, on a finite NURBS face. A body whose faces are still
-    /// pending cannot reach the boolean at all: it is not a finished
-    /// body, and the at-rest gate refuses each of its faces, by the
-    /// session box, as having no surface described yet. Both are pinned below; what neither may become is
-    /// a silent assembly.
+    /// **A NURBS face reaches the section certificate on the fallback, and
+    /// a pending face reaches no boolean.** A body whose faces are still
+    /// pending is not a finished body: the at-rest gate refuses each of
+    /// its faces, by the session box, as having no surface described yet.
+    /// A finite NURBS face that may meet a face of the other operand is
+    /// left by the extent scan, which reads spheres alone, to the section
+    /// pass ([`SectionPath::Fallback`]), which reads the pair before any
+    /// vertex is probed. What neither may become is a silent assembly.
     #[test]
-    fn nurbs_faces_refuse_typed_at_both_doors() {
+    fn a_nurbs_face_reaches_the_section_pass_and_a_pending_one_no_door() {
         use crate::test_support_fixtures::{FaceGeometry, UNIT_SQUARE, declined_cube, prism_ops};
         use geom_core::Point3;
 
@@ -10253,13 +10310,12 @@ mod tests {
             );
         }
 
-        // Door 2 — the fallback's own re-gate, at the mechanism: a
-        // fallback entry carrying a NURBS face whose box may meet a face
-        // of the other operand refuses BEFORE a vertex is probed. Two
-        // certified cubes, one face of `a` re-described as a finite
-        // NURBS patch whose net reaches past `b`'s near face, so its box
-        // meets `b`'s. `sweep`'s `s16_box_soundness` pins the re-gate end
-        // to end on a lofted operand.
+        // Door 2 — the fallback's section pass, at the mechanism: two
+        // certified cubes, one face of `a` re-described as a finite NURBS
+        // patch whose net reaches past `b`'s near face, so its box meets
+        // `b`'s. The extent scan cuts nothing in and leaves the patch to
+        // the section pass, which reads a verdict on each pair it may
+        // meet.
         let mut a = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let b = far_cube(10.0, FaceGeometry::Certified);
         let wall = a.faces().next().map(|(k, f)| (k, f.surface)).unwrap();
@@ -10271,18 +10327,24 @@ mod tests {
             )
         ));
         let band = Band::linear(Tol::witness()).unwrap();
-        let Err(err) = super::sphere_extent_scan(&a, &b, &super::Evidence::NONE, band) else {
-            panic!("the NURBS fallback must be re-gated, never vertex-probed");
-        };
-        let BooleanError::NurbsExtentUnsupported { .. } = err else {
-            panic!("expected the NURBS re-gate, got {err:?}");
-        };
-        // The refusal names the face kind that stopped it and ends on
-        // what the person can do; the lift blocker is the variant's
-        // rustdoc, not the sentence.
-        let msg = err.render(geom_brep::recourse::Reading::Build);
-        assert!(msg.contains("spline (NURBS) face"), "{msg}");
-        assert!(msg.contains("Recourse: "), "{msg}");
+        let (cut_ins, _) = super::sphere_extent_scan(&a, &b, &super::Evidence::NONE, band)
+            .expect("the extent scan reads no sphere here");
+        assert!(cut_ins.is_empty(), "no sphere to cut in");
+        let read = super::section_pairs(
+            &a,
+            &b,
+            &crate::boolean::section_table::SectionTable::default(),
+            band,
+            super::SectionPath::Fallback,
+            super::Exempt::Nothing,
+            |_, _| false,
+            false,
+        )
+        .expect("the section pass reads the pairs");
+        assert!(
+            read.iter().any(|p| p.a_face == wall.0),
+            "the NURBS patch's pairs with the far cube are the section pass's: {read:?}"
+        );
     }
 
     /// The D5 descendant chase, pinned at the mechanism level (M3
@@ -11523,7 +11585,7 @@ mod tests {
         let undescribed = |payload: &str, ending: &str| {
             (
                 format!(
-                    "merge_coplanar_faces: kept face {face:?}'s boundary edge {edge:?} cannot \
+                    "merge_coplanar_faces: kept face {face}'s boundary edge {edge} cannot \
                      be re-described against the two faces it now lies between: its two faces' \
                      intersection does not certify on its curve ({payload}). The body is \
                      untouched. {ending}"
@@ -11639,7 +11701,7 @@ mod tests {
                         ),
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -11725,7 +11787,7 @@ mod tests {
 }
 
 /// **`sphere_extent_scan`: a torn surface panics**, where it read as a
-/// face that is neither NURBS nor a sphere; **the face boundary walks
+/// face that is no sphere; **the face boundary walks
 /// panic on a ring link that does not resolve**, where they stepped
 /// over it.
 #[cfg(test)]
@@ -11940,7 +12002,9 @@ mod found_on_a_divided_face {
 
     /// A lone vertex at `(x, y, z)`.
     fn lone(body: &mut Body<f64>, x: f64, y: f64, z: f64) -> VertexKey {
-        body.mvfs(Point3::new(x, y, z), true).unwrap().vertex
+        body.mvfs(Point3::new(x, y, z), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .vertex
     }
 
     /// `vertex` recorded resting on `top`, carried with `top`'s division
@@ -12112,7 +12176,9 @@ mod found_on_a_divided_face {
                     || (at(ends[1], 1.2, 0.2) && at(ends[0], 1.8, 0.2))
             })
             .expect("the stand's edge along y = 0.2 on the top's plane");
-        let taken = body.mvfs(Point3::new(1.5, 0.2, 1.0), true).unwrap();
+        let taken = body
+            .mvfs(Point3::new(1.5, 0.2, 1.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         body.kvfs(taken.solid).unwrap();
         let records: ContactRecords = [crate::Cited::new(
             Contact::of(Cell::Vertex(taken.vertex), Cell::Face(top)).unwrap(),
@@ -12259,7 +12325,7 @@ mod spline_seam_rows {
                 face,
                 crate::euler::FaceSurface::New {
                     surface,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -12369,7 +12435,9 @@ mod spline_seam_rows {
             let (body, faces, edge) = two_spline_faces(top);
             let reverted = body.revert().unwrap();
             assert!(
-                faces.iter().all(|&f| !reverted.get_face(f).unwrap().sense),
+                faces
+                    .iter()
+                    .all(|&f| (!reverted.get_face(f).unwrap().sense).same_sense()),
                 "both reverted faces are sense-false"
             );
             assert_eq!(reading(&body, edge), Ok(want), "as built");

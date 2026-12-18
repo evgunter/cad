@@ -2,13 +2,13 @@
 id: a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget
 kind: issue
 title: A thin plane face Kε wide is read by no presentation (its strip's cap reads its rise in the band), so the tight rim's faces still spend the pair budget
-status: parked
+status: review
 opened: 2026-12-10
 priority: P1
 cost: M
-blocked_on: [a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk]
-pr: 9056
-branch: embedcorner/strip-middle
+branch: embedcorner/thin-face-cap
+refs: [9056]
+pr: 9513
 ---
 
 
@@ -189,3 +189,18 @@ So the strip arm already reads any width the band can decide.
 **Filed beside it:**
 - `a-slab-whose-cap-and-thickness-are-both-near-k-eps-spends-the-pair-budget-at-its-end-specks` (P2): designer A's measured finding, still `Budget(Pairs)` when both extents are near K·ε.
 - `the-bands-edge-reads-more-than-k-eps-in-one-clause-and-at-least-in-another` (P3, design): the one text question, which is optional and Ev's.
+
+## The slab's caps no longer stand first (2026-12-15, `embedwalk/slab-caps`)
+
+The row this one waited on is closed. Two faces that share nothing are
+now read by one bracket of their own, and do not spend the pair budget.
+On `embedgate/gate` `9cc11090d2` with that bracket carried onto it
+(`embedwalk/slab-caps-probe-gate2`, MEASUREMENT ONLY, runs 49662947567
+and 49665968745), two tests still refuse `Budget(Pairs)` on `1v1`/`6v1`:
+`review_fillet_h6_r1_probes::worst_admitted_obliquity_on_a_tight_rim_is_the_faces_corner`
+(f = 1.002, K = 10) and
+`fillet_h6_cap_rim::the_cap_rim_arm_is_unreachable_on_both_sides_of_the_crossover`
+(K = 3). A per-root trace of the first finds that `1v1`/`6v1` shares an
+edge. The body's only pair that shares nothing is `1v1`/`2v1`. So it is
+a cap and a thin face along one edge: this row's shape.
+

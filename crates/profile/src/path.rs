@@ -1650,8 +1650,9 @@ pub enum PathError<T: Real> {
     /// would run the side BACKWARD, detaching the tip's anchored
     /// on-path points from the final path (§4 item 3's invariant,
     /// broken silently — the verify layer cannot see intent); a
-    /// sub-ε_input length is a degenerate segment. Classified through
-    /// the funnel (`path_leg_length`).
+    /// sub-ε_input length is a degenerate segment. A written length is
+    /// classified through the funnel (`path_leg_length`); a `line_to`
+    /// chord of exactly zero is refused here with no band asked.
     NonpositiveLeg {
         /// The refused length, meters (scalar-typed payload).
         length: Told,
@@ -1812,8 +1813,8 @@ pub enum PathError<T: Real> {
         offset: Told,
     },
     /// An arc leg's endpoints are within ε_input of each other: the
-    /// chord is degenerate, so neither the via nor the centre form
-    /// determines an arc (a full turn is a closed carrier, which is
+    /// chord is degenerate, so neither the via, the centre nor the bulge
+    /// form determines an arc (a full turn is a closed carrier, which is
     /// [`circle`]'s business, not a chain leg's — PQ4). A tangent arc
     /// (`tangent_arc_to`, `arc_onto`) with one end on the line tangent at
     /// the other, on the side only a full turn reaches, refuses here too:
@@ -5628,8 +5629,9 @@ fn unit_from_components<T: Decide>(dx: T, dy: T, tol: Tol) -> Result<UnitVec2<T>
 /// is the lever the junction gates ask about and the length the
 /// segment's shape validation asks about, each under its own name, and
 /// a chord out of the format's range is refused where its vertex is
-/// validated or drawn; a question here would be a second one about the
-/// same length, pre-empting the refusals that name it.
+/// validated or drawn; a band asked here would pre-empt the refusals
+/// that name it (a straight leg's exact-zero chord, which no band
+/// decides, is refused by [`line_director`]).
 ///
 /// The chord is normalized through [`Vec2::normalize`]'s exact
 /// power-of-two prescale, so no finite chord overflows its squares or
@@ -5639,14 +5641,20 @@ fn unit_from_components<T: Decide>(dx: T, dy: T, tol: Tol) -> Result<UnitVec2<T>
 /// one; a component past the range (a tip that overflowed) keeps
 /// `atan2`'s reading of its heading, the limit along its infinite axis.
 fn chord_director<T: Real>(d: Vec2<T>) -> UnitVec2<T> {
-    let witness = d.norm_witness();
-    if !is_finite_length(witness) {
+    if !is_finite_length(d.norm_witness()) {
+        // atan2: user — an angle the user states or reads
         return UnitVec2::of_angle(d.y.atan2(d.x));
     }
-    if geom_core::is_exact_zero(witness) {
+    if chord_is_exactly_zero(d) {
         return UnitVec2::exact_x();
     }
     UnitVec2::normalized(d)
+}
+
+/// Whether the chord `d` is exactly zero: the tip already at the
+/// authored point, at every value. Asks no band.
+fn chord_is_exactly_zero<T: Real>(d: Vec2<T>) -> bool {
+    geom_core::is_exact_zero(d.norm_witness())
 }
 
 /// **A hop's director**: the direction of the line a point-to-point
@@ -5662,6 +5670,25 @@ fn chord_director<T: Real>(d: Vec2<T>) -> UnitVec2<T> {
 fn hop_director<T: Decide>(d: Vec2<T>) -> Result<UnitVec2<T>, PathError<T>> {
     seg::mint_director(d, chord_director(d))
         .map_err(|unsigned| PathError::escalated(unsigned.source))
+}
+
+/// **A straight leg's director**: its hop's ([`hop_director`]).
+///
+/// # Errors
+///
+/// [`PathError::NonpositiveLeg`] where the chord is exactly zero (the
+/// tip already at the target): no leg is drawn, and the stand-in ray
+/// [`chord_director`] gives such a chord is no direction a junction,
+/// a seam or a following `.tangent()` may read. The leg's length is
+/// otherwise decided by the lever gates and validation, so no band is
+/// asked here. [`hop_director`]'s.
+fn line_director<T: Decide>(d: Vec2<T>) -> Result<UnitVec2<T>, PathError<T>> {
+    if chord_is_exactly_zero(d) {
+        return Err(PathError::NonpositiveLeg {
+            length: length(T::zero()),
+        });
+    }
+    hop_director(d)
 }
 
 /// The vector `v` rotated by `by` radians — the one spelling of a
@@ -6448,7 +6475,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         let pos = self.tip_pos()?;
         let at = pos.at;
         let d = p - at;
-        let gamma = hop_director(d)?;
+        let gamma = line_director(d)?;
         if self.core.pending.is_some() {
             self.core
                 .resolve_fillet(at, gamma, ArrivalKind::Continues, false, tol)?;
@@ -6485,7 +6512,12 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         })?;
         let at = self.tip_pos()?.at;
         let d = start_pos - at;
-        let gamma = hop_director(d)?;
+        if self.core.pending.is_none() {
+            // With nothing drawn, the tip is the entry at every value: the
+            // seam's want of a first leg is the refusal, not the length.
+            order::seam_reads_a_first_leg(self.core.verts.len() >= 2)?;
+        }
+        let gamma = line_director(d)?;
         if self.core.pending.is_some() {
             self.core
                 .resolve_fillet(at, gamma, ArrivalKind::Continues, true, tol)?;
@@ -6648,13 +6680,21 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     /// ratio, and its sign is what is asked, not its size against a
     /// length). An enclosure that band itself reads as zero is no wider
     /// than the least positive `f64` about zero and is refused
-    /// degenerate ([`PathError::DegenerateArcSpec`]).
+    /// degenerate ([`PathError::DegenerateArcSpec`]). A chord exactly
+    /// zero (the tip already at the end) spans no arc and no line, and
+    /// is refused [`PathError::DegenerateArcChord`] before a tangent is
+    /// read off it; its length is otherwise the gates' downstream too.
     pub(super) fn arc_bulge(
         &self,
         end: Point2<T>,
         bulge: T,
     ) -> Result<Option<BuiltArc<T>>, PathError<T>> {
         let at = self.tip_pos()?.at;
+        if chord_is_exactly_zero(end - at) {
+            return Err(PathError::DegenerateArcChord {
+                chord: length(T::zero()),
+            });
+        }
         if crate::is_exact_zero(bulge) {
             return Ok(None);
         }
@@ -7455,22 +7495,29 @@ mod tests {
         let anchor_lever = |setback: f64, fit_reach: f64| {
             LegFit::new(FilletLegCarrier::Line, setback, 1.0, fit_reach)
                 .anchor_at_least
+                .told_in(Notation::CANONICAL)
                 .to_string()
         };
         assert_eq!(anchor_lever(0.400_000_000_12, 5e-10), "0.4000000002 m");
         // A reach finer than the grid holds the spelling inside it.
         assert_eq!(anchor_lever(0.400_000_000_123_4, 5e-12), "0.400000000124 m");
         assert_eq!(
-            radius_lever(0.15_f64, 0.15 - 3.75e-10).to_string(),
+            radius_lever(0.15_f64, 0.15 - 3.75e-10)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "0.15 m"
         );
         assert_eq!(
-            radius_lever(0.361_629_480_311_458_f64, 0.361_629_480_0).to_string(),
+            radius_lever(0.361_629_480_311_458_f64, 0.361_629_480_0)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "0.3616294803 m"
         );
         // A radius window finer than the grid holds the spelling too.
         assert_eq!(
-            radius_lever(0.361_629_480_311_4_f64, 0.361_629_480_311_4 - 5e-12).to_string(),
+            radius_lever(0.361_629_480_311_4_f64, 0.361_629_480_311_4 - 5e-12)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "0.36162948031 m"
         );
     }
@@ -7491,12 +7538,12 @@ mod tests {
         };
         assert_ne!(0.7_f64 / 0.1, 7.0, "the premise: the quotient is noisy");
         assert_eq!(angle.as_given(), None, "len / r is derived, not authored");
-        assert_eq!(angle.to_string(), "7 rad");
+        assert_eq!(angle.told_in(Notation::CANONICAL).to_string(), "7 rad");
         let PathError::DegenerateArcSpec { value } = gates(0.0) else {
             panic!("a zero length names no arc");
         };
         assert_eq!(value.as_given(), Some(0.0));
-        assert_eq!(value.to_string(), "0 m");
+        assert_eq!(value.told_in(Notation::CANONICAL).to_string(), "0 m");
         // A sweep angle is the author's own.
         let Err(PathError::ArcSweepNotShortOfFullTurn { angle }) =
             verbs::sweep_gates(0.1, verbs::SweepDatum::Angle(7.0_f64), band)

@@ -210,7 +210,7 @@ fn face_frame_sense_matches_the_stored_flag_on_every_corpus_face() {
                             "{}: node {} face {key:?}",
                             cd.name, node.0
                         );
-                        seen[usize::from(face.sense)] = true;
+                        seen[usize::from(face.sense.same_sense())] = true;
                     }
                     Err(readback::ReadbackError::NoCanonicalFrame { .. }) => {}
                     Err(other) => panic!("{}: {other}", cd.name),
@@ -237,7 +237,10 @@ fn face_frame_sense_matches_the_stored_flag_on_every_corpus_face() {
     let (doc, cube) = box_doc();
     let ev = eval(&doc);
     for name in all_edges(&ev, cube) {
-        assert!(edge_frame(&ev, cube, &name).expect("a line edge").sense);
+        assert_eq!(
+            edge_frame(&ev, cube, &name).expect("a line edge").sense,
+            geom_brep::FaceSense::ALONG
+        );
     }
 }
 
