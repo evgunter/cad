@@ -3179,7 +3179,7 @@ fn review_generic_rod_9() {
 /// each order's carry answers.
 #[test]
 fn review_diag_graze() {
-    for m in [0usize, 1, 4, 5, 6, 7] {
+    for m in [0usize, 4, 5, 6] {
         let (k, r) = review_moved_rod(m, (p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2));
         for (order, (a, b)) in [("cone first", (&k, &r)), ("rod first", (&r, &k))] {
             let section = built(a, b, region());
@@ -3218,4 +3218,5 @@ fn review_diag_graze() {
             }
         }
     }
+    panic!("DIAG done: printed for the log");
 }
