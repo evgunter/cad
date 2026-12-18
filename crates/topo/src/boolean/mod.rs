@@ -11253,6 +11253,58 @@ mod tests {
         );
     }
 
+    /// **Review probe (PR 9565): a Zero run decides a side at the bound's
+    /// own reach.** The near-equal bore at δ ten thousand bands, the wall
+    /// on one side of the ruling and the bore's sheet on the other, so the
+    /// two meet only on the locus: the run is Zero, and tier 3′ says the
+    /// pair has no second order to read. `SecondArm::LocusOnly` still reads
+    /// the carriers' second order at the bound's own half-radian reach and
+    /// answers a definite side; levered at a short reach it holds `On`.
+    #[test]
+    fn review_probe_a_zero_run_decides_a_side_at_the_bounds_own_reach() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let d = 1e4 * band.escalate();
+        let windows = ((0.0, 0.5), (-0.5, 0.0));
+        let run = bore_run(d, windows);
+        eprintln!("run: {run:?}");
+        eprintln!("door: {}", door_said(&bore_door(d, windows, 0.0)));
+        let read = DeclarationRead::Spent(GlueClass::Tangent);
+        let second = sectors::SecondArm::of(Some(run), read).expect("the run reads");
+        assert!(
+            matches!(second, sectors::SecondArm::LocusOnly),
+            "the sheets meet only on the ruling: {second:?}"
+        );
+        let ((a, fa), (b, fb)) = near_equal_bore(d, windows, 0.0);
+        let wall = a.proven_face(fa).surface().unwrap();
+        let bore = b.proven_face(fb).surface().unwrap();
+        let bore_out = geom_brep::OutwardNormal::from_chart(
+            geom_core::Vec3::new(1.0, 0.0, 0.0),
+            geom_brep::FaceSense::of_same_sense(false),
+        );
+        let p = Point3::new(1.0, 0.0, 0.5);
+        let across = geom_core::Vec3::new(0.0, 1.0, 0.0);
+        let side = |reach: f64| {
+            sectors::tangent_relative_side(
+                wall,
+                bore,
+                bore_out,
+                p,
+                across,
+                (second, geom_core::test_support::fixture_lever(reach)),
+                read,
+                band,
+            )
+        };
+        let long = side(0.5);
+        let short = side(1e-4);
+        eprintln!("own reach 0.5: {long:?}; own reach 1e-4: {short:?}");
+        assert!(
+            matches!(long, Ok(SideCode::In | SideCode::Out)),
+            "a Zero run decides a side at the bound's own reach: {long:?}"
+        );
+        assert_eq!(short.unwrap(), SideCode::On, "at a short reach it holds");
+    }
+
     /// **The pose Ev's answer on the sliver run decides** (`[ev]` PR 9384,
     /// three-arm): the near-equal bore at δ a hundred bands, each sheet
     /// ending 0.6·Kε past the ruling on the side the other runs on, so the
