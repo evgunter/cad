@@ -2693,3 +2693,8 @@ Times in this entry are clock readings where given. The first three items happen
   - **M1:** at `f64`, envelopes sit under the true distance by the frame's distance from its rotation times the lever. Against a polar-factor oracle: 87 of 1,665 certified cases under at 1e-9, and 5 of 100 on long levers at 2e-13. The worst is 128× under, at 0.94ε. None is past ε, and `Interval` gives 0 of 2,702.
   - **Ruled at 19:37Z:** this is the ratified reading (PR 9007: "at `f64` a reader reads the stored axes as that rotation"). The body's soundness claim is corrected, the size stated at the code, and the case pinned. The chain (32u at the box's edge, 3.5e-12) exceeds main's floor (1.8e-12) and fits only under PR 9580's 32·u·D. So **PR 9031 merges after the admission-floor unit**, whose lane was asked to add the composed-frame family.
   - The fix list (M1 body and pin, m1–m6, style, the unexecuted tilted-seam sections) went to `session_01EdpJs5SnawwRmafKLRF5rN`.
+- **PR 9413 (no-carrier-edge): review in at 19:36:48Z** (Fable; `oneround/review-no-carrier-edge-88a79ea0` @ `bf9e04c59e`). Verdict: APPROVE-WITH-FIXES, no MAJOR, 8 MINOR.
+  - Measured base against head: 8,685 rows per side over three ε. 0 bodies the base decided are refused on the head, 0 panics, and every newly built body is tier-3 valid.
+  - Six of the reviewer's eight mutants survive. M1: `fuse` writes the move before two refusals of a joint.
+  - The fix list went at 19:38Z to `session_01EdpJs4NcXrQwGXFCXDLRBb`: M1 is fixed in code (decide both refusals before writing), with rows killing the six mutants, M6 and M7, the body's missing newly-building class, and style.
+  - Merge on my read of the diff and `gate ok`; then PR 8277 closes unmerged.
