@@ -3952,6 +3952,9 @@ pub(crate) fn march_cone_ruled(
             vec![march::NodeCube { point, half }]
         }
         (crate::pair_section::ConeStance::Sheets, None, true) => Vec::new(),
+        (crate::pair_section::ConeStance::Sheets, Some(_), false) if crate::review_mutant(6) => {
+            Vec::new()
+        }
         (crate::pair_section::ConeStance::Sheets, Some(_), false) => nodes
             .iter()
             .enumerate()
@@ -4028,9 +4031,16 @@ fn crossing_cube(
     while reach >= seed {
         if let crossing::Reading::Node(zero) = crossing::tangency_in(a, b, about.pad(reach), band) {
             return Ok(march::NodeCube {
-                point: zero.center(),
+                point: if crate::review_mutant(4) {
+                    listed
+                } else {
+                    zero.center()
+                },
                 half,
             });
+        }
+        if crate::review_mutant(8) {
+            break;
         }
         reach *= 0.5;
     }
@@ -6398,5 +6408,62 @@ mod crossing_cube_tests {
             matches!(refused, Err(SsiError::NodeUnisolated { node: 3, half: h }) if h == half),
             "{refused:?}"
         );
+    }
+
+    // Review probe (sectcone/review-9559-r2): each row under each mutant.
+    #[test]
+    fn review_m1_cube_about_zero() {
+        crate::review_mutant_set(1);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m2_cube_about_zero() {
+        crate::review_mutant_set(2);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m3_cube_about_zero() {
+        crate::review_mutant_set(3);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m4_cube_about_zero() {
+        crate::review_mutant_set(4);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m5_cube_about_zero() {
+        crate::review_mutant_set(5);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m6_cube_about_zero() {
+        crate::review_mutant_set(6);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m7_cube_about_zero() {
+        crate::review_mutant_set(7);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m8_cube_about_zero() {
+        crate::review_mutant_set(8);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m9_cube_about_zero() {
+        crate::review_mutant_set(9);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m10_cube_about_zero() {
+        crate::review_mutant_set(10);
+        a_crossings_cube_is_about_its_zero();
+    }
+    #[test]
+    fn review_m12_cube_about_zero() {
+        crate::review_mutant_set(12);
+        a_crossings_cube_is_about_its_zero();
     }
 }

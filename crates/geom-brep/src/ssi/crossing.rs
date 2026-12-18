@@ -300,7 +300,7 @@ enum Isolated {
 /// [`KRAWCZYK_ROUNDS`] times, each cut keeping every zero of `z`, so a
 /// zero proved alone in a cut box is `z`'s only one.
 fn isolate(sys: &System, mut z: [Interval; 4]) -> Isolated {
-    let mut proved = false;
+    let mut proved = crate::review_mutant(3);
     for _ in 0..KRAWCZYK_ROUNDS {
         let (next, inside) = match krawczyk(sys, z) {
             None => break,
@@ -374,10 +374,22 @@ pub(crate) fn tangency_in<T: CertifiedBounds>(
     let p = [cube.x, cube.y, cube.z];
     let (sys, partner, lambda) = if let Some(l) = multiplier(&q1, &q2, &p) {
         (System { f: q1, g: q2 }, s2, l)
-    } else if let Some(l) = multiplier(&q2, &q1, &p) {
+    } else if let Some(l) = (!crate::review_mutant(10))
+        .then(|| multiplier(&q2, &q1, &p))
+        .flatten()
+    {
         (System { f: q2, g: q1 }, s1, l)
     } else {
         return Reading::Unproved;
+    };
+    let lambda = if crate::review_mutant(12) {
+        let (m, w) = (
+            0.5 * (lambda.lo() + lambda.hi()),
+            0.05 * (lambda.hi() - lambda.lo()),
+        );
+        Interval::from_bounds(m - w, m + w)
+    } else {
+        lambda
     };
     let z = match isolate(&sys, [p[0], p[1], p[2], lambda]) {
         Isolated::NoZero => return Reading::NoTangency,
@@ -399,10 +411,16 @@ pub(crate) fn tangency_in<T: CertifiedBounds>(
         band,
     ) {
         Ok(Magnitude::Zero) => {}
-        Ok(Magnitude::Positive) => return Reading::OffPartner,
+        Ok(Magnitude::Positive) if !crate::review_mutant(2) => return Reading::OffPartner,
+        Ok(Magnitude::Positive) => {}
         Err(_) => return Reading::Undecided,
     }
     let det = sys.tangent_determinant(&z);
+    let det = if crate::review_mutant(1) {
+        Interval::point(0.0) - det
+    } else {
+        det
+    };
     if !det.is_certified() {
         Reading::Undecided
     } else if det.hi() < 0.0 {
@@ -543,5 +561,143 @@ mod tests {
             !matches!(read, Reading::Node(_) | Reading::Touch),
             "{read:?}"
         );
+    }
+
+    /// Review probe: the module docs say a cube holding a cone's apex
+    /// reads none. A rod whose wall passes through the apex, its axis
+    /// along `z` at `(0.3, 0, 0)`, cuts the cone's two rulings there.
+    #[test]
+    fn review_a_cube_about_the_apex_on_a_rod_reads_no_tangency() {
+        let k = cone();
+        for (what, through) in [
+            (
+                "along z",
+                rod(Point3::new(0.3, 0.0, 0.0), geom_core::Vec3::unit_z(), 0.3),
+            ),
+            (
+                "along x",
+                rod(Point3::new(0.0, 0.0, 0.3), geom_core::Vec3::unit_x(), 0.3),
+            ),
+        ] {
+            for (a, b) in [(&k, &through), (&through, &k)] {
+                let read = tangency_in(a, b, cube(Point3::origin(), 1e-3), band());
+                assert!(
+                    !matches!(read, Reading::Node(_) | Reading::Touch),
+                    "{what}: a cube about the apex reads {read:?}"
+                );
+            }
+        }
+    }
+
+    // Review probe (sectcone/review-9559-r2): each row under each mutant.
+    #[test]
+    fn review_m1_crossing_node() {
+        crate::review_mutant_set(1);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m2_crossing_node() {
+        crate::review_mutant_set(2);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m3_crossing_node() {
+        crate::review_mutant_set(3);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m4_crossing_node() {
+        crate::review_mutant_set(4);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m5_crossing_node() {
+        crate::review_mutant_set(5);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m6_crossing_node() {
+        crate::review_mutant_set(6);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m7_crossing_node() {
+        crate::review_mutant_set(7);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m8_crossing_node() {
+        crate::review_mutant_set(8);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m9_crossing_node() {
+        crate::review_mutant_set(9);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m10_crossing_node() {
+        crate::review_mutant_set(10);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m12_crossing_node() {
+        crate::review_mutant_set(12);
+        a_crossing_is_the_cubes_one_tangency_a_node();
+    }
+    #[test]
+    fn review_m1_crossing_touch() {
+        crate::review_mutant_set(1);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m2_crossing_touch() {
+        crate::review_mutant_set(2);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m3_crossing_touch() {
+        crate::review_mutant_set(3);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m4_crossing_touch() {
+        crate::review_mutant_set(4);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m5_crossing_touch() {
+        crate::review_mutant_set(5);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m6_crossing_touch() {
+        crate::review_mutant_set(6);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m7_crossing_touch() {
+        crate::review_mutant_set(7);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m8_crossing_touch() {
+        crate::review_mutant_set(8);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m9_crossing_touch() {
+        crate::review_mutant_set(9);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m10_crossing_touch() {
+        crate::review_mutant_set(10);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
+    }
+    #[test]
+    fn review_m12_crossing_touch() {
+        crate::review_mutant_set(12);
+        a_touch_reads_a_touch_and_two_tangencies_or_the_apex_no_node();
     }
 }

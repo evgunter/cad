@@ -3111,7 +3111,12 @@ pub(crate) fn coverage(
     // names the cell it stopped in (`[lo, hi]`), which an `Exhausted`
     // cannot. The walk halves only while it has cells left, so the reads
     // that implies never bind first.
-    let most = COVERAGE_CELLS.max(COVERAGE_CELLS_PER_BOX.saturating_mul(tubes.len()));
+    let per_box = if crate::review_mutant(14) {
+        8 * COVERAGE_CELLS_PER_BOX
+    } else {
+        COVERAGE_CELLS_PER_BOX
+    };
+    let most = COVERAGE_CELLS.max(per_box.saturating_mul(tubes.len()));
     let mut reads = Budget::implied_by_halvings(COVERAGE_START as usize, most);
     let walked = bisect_within(roots, &mut reads, |(lo, hi, depth)| {
         read.cells += 1;

@@ -54,6 +54,19 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+/// Review probe only: the mutant this process runs under (0 none).
+#[doc(hidden)]
+pub static REVIEW_MUTANT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+/// Review probe only: whether mutant `n` is on.
+#[doc(hidden)]
+pub fn review_mutant(n: u32) -> bool {
+    REVIEW_MUTANT.load(core::sync::atomic::Ordering::Relaxed) == n
+}
+/// Review probe only: turn mutant `n` on for this process.
+#[doc(hidden)]
+pub fn review_mutant_set(n: u32) {
+    REVIEW_MUTANT.store(n, core::sync::atomic::Ordering::Relaxed);
+}
 pub mod carrier_eq;
 mod carrier_net;
 pub mod carrier_pose;

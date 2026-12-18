@@ -3763,7 +3763,8 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
                 Ok(geom_core::k_stats::Magnitude::Zero)
             )
     };
-    let crossings = [s1, s2].iter().all(|s| super::crossing::is_quadric(*s))
+    let crossings = !crate::review_mutant(5)
+        && [s1, s2].iter().all(|s| super::crossing::is_quadric(*s))
         && [s1, s2].iter().any(|s| matches!(s, Surface::Cone { .. }));
     let crossing = |cube: Box3| match super::crossing::tangency_in(s1, s2, cube, band) {
         super::crossing::Reading::Node(zero) => Some(zero),
@@ -3792,7 +3793,7 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
         };
         let claims = |cube: Box3| match apex {
             Some((cone, partner, _)) => super::enclose::apex_alone(cone, partner, cube),
-            None => crossing(cube).is_some(),
+            None => crate::review_mutant(7) || crossing(cube).is_some(),
         };
         if !(reach(link.raw, end) > 0.0 && link.raw.contained_in(end.pad(widest))) {
             return CubeEnd::Arc;
@@ -3805,6 +3806,9 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
             }
             if claims(cube) {
                 return CubeEnd::Node(half);
+            }
+            if crate::review_mutant(9) {
+                return CubeEnd::Unclaimed(node, widest);
             }
             half *= 0.5;
         }
@@ -7432,6 +7436,63 @@ mod node_cube_rows {
             [CubeEnd::Arc; 2],
             "into a touch"
         );
+    }
+
+    // Review probe (sectcone/review-9559-r2): each row under each mutant.
+    #[test]
+    fn review_m1_cert_end() {
+        crate::review_mutant_set(1);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m2_cert_end() {
+        crate::review_mutant_set(2);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m3_cert_end() {
+        crate::review_mutant_set(3);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m4_cert_end() {
+        crate::review_mutant_set(4);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m5_cert_end() {
+        crate::review_mutant_set(5);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m6_cert_end() {
+        crate::review_mutant_set(6);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m7_cert_end() {
+        crate::review_mutant_set(7);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m8_cert_end() {
+        crate::review_mutant_set(8);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m9_cert_end() {
+        crate::review_mutant_set(9);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m10_cert_end() {
+        crate::review_mutant_set(10);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
+    }
+    #[test]
+    fn review_m12_cert_end() {
+        crate::review_mutant_set(12);
+        an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node();
     }
 
     /// **The pad narrows toward the node in proportion to the distance**

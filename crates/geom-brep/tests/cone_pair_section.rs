@@ -2728,3 +2728,411 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
         }
     }
 }
+
+// -------------------------------------------------------------------
+// Review probe (sectcone/review-9559-r2)
+// -------------------------------------------------------------------
+
+#[test]
+fn review_m1_graze() {
+    geom_brep::review_mutant_set(1);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+
+#[test]
+fn review_m2_graze() {
+    geom_brep::review_mutant_set(2);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+
+#[test]
+fn review_m3_graze() {
+    geom_brep::review_mutant_set(3);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+
+#[test]
+fn review_m4_graze() {
+    geom_brep::review_mutant_set(4);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+
+#[test]
+fn review_m5_graze() {
+    geom_brep::review_mutant_set(5);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+
+#[test]
+fn review_m6_graze() {
+    geom_brep::review_mutant_set(6);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+
+#[test]
+fn review_m7_graze() {
+    geom_brep::review_mutant_set(7);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+
+#[test]
+fn review_m8_graze() {
+    geom_brep::review_mutant_set(8);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+
+#[test]
+fn review_m9_graze() {
+    geom_brep::review_mutant_set(9);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+
+#[test]
+fn review_m10_graze() {
+    geom_brep::review_mutant_set(10);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+
+#[test]
+fn review_m12_graze() {
+    geom_brep::review_mutant_set(12);
+    a_crossing_tangencys_arcs_are_carried_to_it();
+}
+
+#[test]
+fn review_m1_lobes() {
+    geom_brep::review_mutant_set(1);
+    a_crossings_lobes_are_carried_to_it();
+}
+
+#[test]
+fn review_m2_lobes() {
+    geom_brep::review_mutant_set(2);
+    a_crossings_lobes_are_carried_to_it();
+}
+
+#[test]
+fn review_m3_lobes() {
+    geom_brep::review_mutant_set(3);
+    a_crossings_lobes_are_carried_to_it();
+}
+
+#[test]
+fn review_m4_lobes() {
+    geom_brep::review_mutant_set(4);
+    a_crossings_lobes_are_carried_to_it();
+}
+
+#[test]
+fn review_m5_lobes() {
+    geom_brep::review_mutant_set(5);
+    a_crossings_lobes_are_carried_to_it();
+}
+
+#[test]
+fn review_m6_lobes() {
+    geom_brep::review_mutant_set(6);
+    a_crossings_lobes_are_carried_to_it();
+}
+
+#[test]
+fn review_m7_lobes() {
+    geom_brep::review_mutant_set(7);
+    a_crossings_lobes_are_carried_to_it();
+}
+
+#[test]
+fn review_m8_lobes() {
+    geom_brep::review_mutant_set(8);
+    a_crossings_lobes_are_carried_to_it();
+}
+
+#[test]
+fn review_m9_lobes() {
+    geom_brep::review_mutant_set(9);
+    a_crossings_lobes_are_carried_to_it();
+}
+
+#[test]
+fn review_m10_lobes() {
+    geom_brep::review_mutant_set(10);
+    a_crossings_lobes_are_carried_to_it();
+}
+
+#[test]
+fn review_m12_lobes() {
+    geom_brep::review_mutant_set(12);
+    a_crossings_lobes_are_carried_to_it();
+}
+
+#[test]
+fn review_m1_moved() {
+    geom_brep::review_mutant_set(1);
+    a_moved_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m2_moved() {
+    geom_brep::review_mutant_set(2);
+    a_moved_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m3_moved() {
+    geom_brep::review_mutant_set(3);
+    a_moved_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m4_moved() {
+    geom_brep::review_mutant_set(4);
+    a_moved_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m5_moved() {
+    geom_brep::review_mutant_set(5);
+    a_moved_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m6_moved() {
+    geom_brep::review_mutant_set(6);
+    a_moved_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m7_moved() {
+    geom_brep::review_mutant_set(7);
+    a_moved_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m8_moved() {
+    geom_brep::review_mutant_set(8);
+    a_moved_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m9_moved() {
+    geom_brep::review_mutant_set(9);
+    a_moved_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m10_moved() {
+    geom_brep::review_mutant_set(10);
+    a_moved_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m12_moved() {
+    geom_brep::review_mutant_set(12);
+    a_moved_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m1_narrow() {
+    geom_brep::review_mutant_set(1);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m2_narrow() {
+    geom_brep::review_mutant_set(2);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m3_narrow() {
+    geom_brep::review_mutant_set(3);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m4_narrow() {
+    geom_brep::review_mutant_set(4);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m5_narrow() {
+    geom_brep::review_mutant_set(5);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m6_narrow() {
+    geom_brep::review_mutant_set(6);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m7_narrow() {
+    geom_brep::review_mutant_set(7);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m8_narrow() {
+    geom_brep::review_mutant_set(8);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m9_narrow() {
+    geom_brep::review_mutant_set(9);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m10_narrow() {
+    geom_brep::review_mutant_set(10);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+
+#[test]
+fn review_m12_narrow() {
+    geom_brep::review_mutant_set(12);
+    a_cone_pairs_crossing_is_carried_to_it();
+}
+
+/// A rotation by `angle` about `axis`, then a move by `by` (Rodrigues).
+fn review_motion(
+    axis: Vec3<f64>,
+    angle: f64,
+    by: Vec3<f64>,
+) -> impl Fn(Point3<f64>, Vec3<f64>) -> (Point3<f64>, Vec3<f64>) {
+    let k = axis.normalize();
+    let (s, c) = angle.sin_cos();
+    let rot = move |v: Vec3<f64>| v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c));
+    move |x: Point3<f64>, d: Vec3<f64>| (Point3::origin() + rot(x - Point3::origin()) + by, rot(d))
+}
+
+/// The motions the generic rows read.
+fn review_motions() -> [(Vec3<f64>, f64, Vec3<f64>); 4] {
+    [
+        (Vec3::new(0.3, -0.7, 0.65), 0.7, Vec3::new(0.4, -0.3, 0.2)),
+        (Vec3::new(-0.9, 0.2, 0.4), 2.1, Vec3::new(-0.6, 0.1, 0.5)),
+        (Vec3::new(0.1, 0.1, -1.0), -1.3, Vec3::new(0.0, 0.7, -0.4)),
+        (Vec3::new(0.5, 0.5, 0.7), 2.9, Vec3::new(1.1, 0.2, 0.3)),
+    ]
+}
+
+/// The unit cone and a rod, moved by motion `m`.
+fn review_moved_rod(
+    m: usize,
+    (origin, axis, r): (Point3<f64>, Vec3<f64>, f64),
+) -> (Surface<f64>, Surface<f64>) {
+    let (ax, an, by) = review_motions()[m];
+    let go = review_motion(ax, an, by);
+    let (apex, z) = go(Point3::origin(), Vec3::unit_z());
+    let (o, a) = go(origin, axis);
+    (cone_about(apex, z, FRAC_PI_4), cylinder(o, a, r))
+}
+
+/// The graze moved: two crossings, four arcs.
+fn review_graze(m: usize) {
+    let (k, r) = review_moved_rod(m, (p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2));
+    carried_either_way(&format!("the graze under motion {m}"), (&k, &r), 2, 4);
+}
+
+/// A crossing rod at `theta` toward the generator, radius `r`, moved.
+fn review_rod(m: usize, theta: f64, r: f64) {
+    let (at, n, g) = crossing_point();
+    let axis = Vec3::unit_x() * theta.cos() + g * theta.sin();
+    let (k, rod) = review_moved_rod(m, (at + n * r, axis, r));
+    carried_either_way(
+        &format!("the rod at {theta} of radius {r} under motion {m}"),
+        (&k, &rod),
+        1,
+        0,
+    );
+}
+
+/// The narrow cone of half-angle `beta`, both moved by motion `m`.
+fn review_narrow(m: usize, beta: f64) {
+    let (at, n, _) = crossing_point();
+    let (ax, an, by) = review_motions()[m];
+    let go = review_motion(ax, an, by);
+    let (apex, z) = go(Point3::origin(), Vec3::unit_z());
+    let (na, nx) = go(
+        at - Vec3::unit_x() * 2.0,
+        Vec3::unit_x() * beta.cos() + n * beta.sin(),
+    );
+    let (big, narrow) = (cone_about(apex, z, FRAC_PI_4), cone_about(na, nx, beta));
+    carried_either_way(
+        &format!("the narrow cone {beta} under motion {m}"),
+        (&big, &narrow),
+        1,
+        0,
+    );
+}
+
+#[test]
+fn review_generic_graze_0() {
+    review_graze(0);
+}
+#[test]
+fn review_generic_graze_1() {
+    review_graze(1);
+}
+#[test]
+fn review_generic_graze_2() {
+    review_graze(2);
+}
+#[test]
+fn review_generic_graze_3() {
+    review_graze(3);
+}
+#[test]
+fn review_generic_rod_0() {
+    review_rod(0, 0.3, 0.35);
+}
+#[test]
+fn review_generic_rod_1() {
+    review_rod(1, 0.9, 0.7);
+}
+#[test]
+fn review_generic_rod_2() {
+    review_rod(2, -0.5, 0.5);
+}
+#[test]
+fn review_generic_rod_3() {
+    review_rod(3, 0.0, 0.25);
+}
+#[test]
+fn review_generic_narrow_0() {
+    review_narrow(0, 0.2);
+}
+#[test]
+fn review_generic_narrow_1() {
+    review_narrow(1, 0.3);
+}
+#[test]
+fn review_generic_narrow_2() {
+    review_narrow(2, 0.2);
+}
+
+/// The 60° rod at every band, the coverage's budget eight times wider.
+#[test]
+fn review_m14_sixty_unskipped() {
+    geom_brep::review_mutant_set(14);
+    carried_either_way(
+        "the rod at 60°, budget x8",
+        (&unit_cone(), &crossing_rod(FRAC_PI_3, 0.5)),
+        1,
+        0,
+    );
+}
+
+/// The 60° rod at every band, the coverage's budget as shipped.
+#[test]
+fn review_sixty_unskipped() {
+    carried_either_way(
+        "the rod at 60°",
+        (&unit_cone(), &crossing_rod(FRAC_PI_3, 0.5)),
+        1,
+        0,
+    );
+}
