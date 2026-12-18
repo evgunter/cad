@@ -224,8 +224,7 @@ fn a_located_root_whose_readings_disagree_refuses_over_the_end() {
             at_start.iter().all(|m| located_at(m, SpanEnd::Start)),
             "{past:e}: a meeting at the start is the root's by its run, got {meetings:?}"
         );
-        let joined =
-            super::carrier_distance::run_on(&surface, &carrier, (root, params.0), band());
+        let joined = super::carrier_distance::run_on(&surface, &carrier, (root, params.0), band());
         if joined {
             assert_eq!(
                 at_start.len(),

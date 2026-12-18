@@ -659,7 +659,12 @@ fn certified_near_gap(family: &[geom::Curve3<f64>]) -> usize {
                 other => panic!("{c:?}: answered neither certified nor a typed refusal: {other:?}"),
             };
             let truth = exact::truth(c, &wall(1.0));
-            assert_eq!(found.count(), truth.roots.len(), "{c:?}: {:?}", found.roots());
+            assert_eq!(
+                found.count(),
+                truth.roots.len(),
+                "{c:?}: {:?}",
+                found.roots()
+            );
             for &t in found.roots() {
                 let p = c.eval(t);
                 let off = (p.x.hypot(p.y) - 1.0).abs();

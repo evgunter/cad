@@ -92,7 +92,7 @@ pub fn ellipse_torus_roots<T: crate::ScalarLanes>(
 /// the distance, its zero set of `degree`, under `rows`, every value and
 /// sign the distance's; a root is admitted on its monotone piece alone,
 /// with no slack meter (module docs).
-pub(super) fn distance_walk<T: Decide>(
+pub(super) fn torus_walk<T: Decide>(
     conic: &dyn geom::Conic<T>,
     (center, axis, major_radius, minor_radius): (
         geom_core::Point3<T>,
@@ -592,7 +592,7 @@ mod torus_rows {
             (
                 door_answer(ellipse_torus_roots(&e, t0, t1, &s, band)),
                 door_answer(
-                    distance_walk(&conic, torus, (t0, t1), (4, &TORUS_ROWS), band)
+                    torus_walk(&conic, torus, (t0, t1), (4, &TORUS_ROWS), band)
                         .map_err(DoorRefusal::Invariant)
                         .and_then(|walked| {
                             crate::curve_face::circle_roots::door_shape(
@@ -692,7 +692,12 @@ mod torus_rows {
         for (k, (pose, truth)) in cases.iter().enumerate() {
             let (e, s) = pose.build();
             let exact = exact::truth(&e, &s);
-            assert_eq!(exact.roots.len(), truth.len(), "case {k}: {:?}", exact.roots);
+            assert_eq!(
+                exact.roots.len(),
+                truth.len(),
+                "case {k}: {:?}",
+                exact.roots
+            );
             match pose.answers(band).0 {
                 Err(_) => {}
                 Ok(CircleRoots::Certified(found)) => {
@@ -803,12 +808,9 @@ mod torus_rows {
                 match pose.answers(band).0 {
                     Ok(CircleRoots::Certified(found)) => {
                         let (count, thetas) = (found.count(), found.roots());
-                        if let Err(why) = crate::curve_face::conic_oracle::settled(
-                            thetas,
-                            &exact,
-                            (t0, t1),
-                            eps,
-                        ) {
+                        if let Err(why) =
+                            crate::curve_face::conic_oracle::settled(thetas, &exact, (t0, t1), eps)
+                        {
                             panic!("{label}: {why}");
                         }
                         assert!(count == 6 || count == 4, "{label}: {thetas:?}");

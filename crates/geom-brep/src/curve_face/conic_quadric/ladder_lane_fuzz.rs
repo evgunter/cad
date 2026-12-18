@@ -196,8 +196,14 @@ fn judge(
         crate::curve_face::conic_oracle::cross_reading(c, (m - h, m + h), s, band).as_door()
     }));
     let (got, why) = [got, production].into_iter().find_map(|got| {
-        contradiction(&got, (&truth, &on_arc), (m - h, m + h), (nearest, farthest), eps)
-            .map(|why| (got, why))
+        contradiction(
+            &got,
+            (&truth, &on_arc),
+            (m - h, m + h),
+            (nearest, farthest),
+            eps,
+        )
+        .map(|why| (got, why))
     })?;
     Some(format!(
         "{what}, ε {eps:e}: {why}: {got:?}\n  truth: {} roots {:?}, depth {:.3e}, \

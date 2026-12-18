@@ -315,7 +315,7 @@ impl Truth {
 /// multiple of `π/8`, the remainder's Taylor series, and the reduction
 /// undone by the sixteenth turn's exact half-angle values.
 fn sin_cos(theta: f64) -> (Dd, Dd) {
-    const PI8: (f64, f64) = (0.392_699_081_698_724_14, 1.530_808_498_934_191_5e-17);
+    const PI8: (f64, f64) = (core::f64::consts::FRAC_PI_8, 1.530_808_498_934_191_5e-17);
     let k = (theta / PI8.0).round();
     let t = Dd::of(theta).sub(Dd::of(k).mul(Dd::of(PI8.0).add(Dd::of(PI8.1))));
     let t2 = t.mul(t);
@@ -323,8 +323,14 @@ fn sin_cos(theta: f64) -> (Dd, Dd) {
     let (mut term_s, mut term_c) = (t, Dd::of(1.0));
     for n in 1..12 {
         let n = f64::from(n);
-        term_s = term_s.mul(t2).div(Dd::of((2.0 * n) * (2.0 * n + 1.0))).neg();
-        term_c = term_c.mul(t2).div(Dd::of((2.0 * n - 1.0) * (2.0 * n))).neg();
+        term_s = term_s
+            .mul(t2)
+            .div(Dd::of((2.0 * n) * (2.0 * n + 1.0)))
+            .neg();
+        term_c = term_c
+            .mul(t2)
+            .div(Dd::of((2.0 * n - 1.0) * (2.0 * n)))
+            .neg();
         sn = sn.add(term_s);
         cs = cs.add(term_c);
     }
@@ -333,7 +339,6 @@ fn sin_cos(theta: f64) -> (Dd, Dd) {
     let c1 = Dd::of(2.0).add(r2).sqrt().mul(half);
     let s1 = Dd::of(2.0).sub(r2).sqrt().mul(half);
     let c2 = r2.mul(half);
-    // period: fixture — a test oracle or fixture compiled for test support
     let j = (k as i64).rem_euclid(16) as usize;
     let (c, s) = match j % 4 {
         0 => (Dd::of(1.0), Dd::ZERO),

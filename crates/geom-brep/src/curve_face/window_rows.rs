@@ -1039,9 +1039,8 @@ fn every_crossing_answered(
     let near = |t: f64, u: f64| match truth {
         Some(truth) => {
             let u = t + (u - t + PI).rem_euclid(TAU) - PI;
-            let stands = (0..=16).all(|k| {
-                truth.distance_at(t + (u - t) * f64::from(k) / 16.0).abs() <= eps
-            });
+            let stands =
+                (0..=16).all(|k| truth.distance_at(t + (u - t) * f64::from(k) / 16.0).abs() <= eps);
             if stands { 0.0 } else { arc(t, u) }
         }
         None => arc(t, u),
@@ -1192,7 +1191,15 @@ fn a_window_across_the_seam_holds_its_crossings_at_either_end() {
                 for (name, c, s) in &cases {
                     let label = format!("{name}, ε {eps:e}, dip {dip:e}, span {span:?}");
                     let truth = exact::truth(c, s);
-                    every_crossing_answered(&label, (c, Some(&truth)), s, span, &truth.roots, 0.5, b);
+                    every_crossing_answered(
+                        &label,
+                        (c, Some(&truth)),
+                        s,
+                        span,
+                        &truth.roots,
+                        0.5,
+                        b,
+                    );
                 }
             }
         }

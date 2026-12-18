@@ -284,7 +284,12 @@ pub fn on_arc((t0, t1): (f64, f64), t: f64) -> bool {
 /// of the surface at seventeen points from one to the other; and each
 /// root's own point lies within `eps`. Where along the arc a root stands
 /// is not judged. `Err` names the first failure.
-pub fn settled(found: &[f64], truth: &exact::Truth, (t0, t1): (f64, f64), eps: f64) -> Result<(), String> {
+pub fn settled(
+    found: &[f64],
+    truth: &exact::Truth,
+    (t0, t1): (f64, f64),
+    eps: f64,
+) -> Result<(), String> {
     use core::f64::consts::TAU;
     let mid = geom::mid_param(t0, t1);
     // period: fixture — a test oracle or fixture compiled for test support
@@ -301,7 +306,11 @@ pub fn settled(found: &[f64], truth: &exact::Truth, (t0, t1): (f64, f64), eps: f
     };
     let (got, want) = (along(found), along(&truth.roots));
     if got.len() != want.len() {
-        return Err(format!("{} roots on the arc, the oracle {}: {got:?} {want:?}", got.len(), want.len()));
+        return Err(format!(
+            "{} roots on the arc, the oracle {}: {got:?} {want:?}",
+            got.len(),
+            want.len()
+        ));
     }
     for (&t, &x) in got.iter().zip(&want) {
         let off = truth.distance_at(t).abs();

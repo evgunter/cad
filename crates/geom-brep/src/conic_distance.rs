@@ -430,7 +430,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let z_hi = z.abs() + self.z1 * w;
         let d_hi = self.value(m).abs() + self.conic.speed_hi() * w;
         let two = T::from_f64(2.0);
-        (d_hi + two * r) * ((rho_hi + big).powi(2) + z_hi.powi(2) - r * r)
+        (d_hi + two * r) * ((rho_hi + big).powi(2) + z_hi.powi(2) - r.powi(2))
     }
 }
 

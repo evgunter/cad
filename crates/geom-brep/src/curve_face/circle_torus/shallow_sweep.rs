@@ -257,7 +257,8 @@ fn judge(
         )),
         Ok(roots) => {
             let ends = |end: fn(&(f64, f64)) -> f64| roots.iter().map(end).collect::<Vec<_>>();
-            let settled = |at: &[f64]| crate::curve_face::conic_oracle::settled(at, exact, arc, eps);
+            let settled =
+                |at: &[f64]| crate::curve_face::conic_oracle::settled(at, exact, arc, eps);
             settled(&ends(|r| r.0))
                 .and_then(|()| settled(&ends(|r| r.1)))
                 .err()

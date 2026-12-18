@@ -285,9 +285,14 @@ fn no_certified_root_of_a_shallow_ladder_crossing_is_placed_past_the_band() {
                         truth_roots.len()
                     )),
                     Ok(roots) => {
-                        let ends = |end: fn(&(f64, f64)) -> f64| roots.iter().map(end).collect::<Vec<_>>();
-                        let judge = |at: &[f64]| crate::curve_face::conic_oracle::settled(at, &truth, arc, eps);
-                        judge(&ends(|r| r.0)).and_then(|()| judge(&ends(|r| r.1))).err()
+                        let ends =
+                            |end: fn(&(f64, f64)) -> f64| roots.iter().map(end).collect::<Vec<_>>();
+                        let judge = |at: &[f64]| {
+                            crate::curve_face::conic_oracle::settled(at, &truth, arc, eps)
+                        };
+                        judge(&ends(|r| r.0))
+                            .and_then(|()| judge(&ends(|r| r.1)))
+                            .err()
                     }
                     Err(what) if what == "Miss" => (!truth_roots.is_empty())
                         .then(|| format!("Miss on {} true roots", truth_roots.len())),
