@@ -344,8 +344,8 @@ pub enum PointInLoopError {
         /// The loop being tested.
         r#loop: LoopKey,
     },
-    /// The loop is not a walkable cycle of resolvable geometry — a
-    /// whole-turn scaffold circle included ([`carrier_loop`]).
+    /// The loop is not a walkable cycle of resolvable geometry
+    /// ([`carrier_loop`]).
     CorruptLoop {
         /// The loop.
         r#loop: LoopKey,
@@ -1366,10 +1366,9 @@ fn step_cover<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`PointInLoopError::CorruptLoop`] for an edge with no cover, a conic
-/// wound past a period, or a whole-turn SCAFFOLD conic;
-/// [`PointInLoopError::Escalated`] for an ellipse's span the band cannot
-/// place, or a scaffold conic's span in the band.
+/// [`PointInLoopError::CorruptLoop`] for an edge with no cover, or a
+/// conic wound past a period; [`PointInLoopError::Escalated`] for an
+/// ellipse's span the band cannot place.
 pub(crate) fn carrier_loop<T: Decide>(
     lp: CycleLoop<'_, T>,
     conic: ConicRows,
