@@ -1,0 +1,40 @@
+== 1e-12_geom-brep: base 19502372 decisions in 2213 tests over 735 names; head 19505179 in 2221 tests; cells moved in aggregate 10; tests only on head 8, only on base 0, in both and differing 0
+   head only: claim::rows::a_claim_is_used_only_where_it_holds 7
+   head only: claim::rows::an_all_claim_holds_over_a_curved_reach 5
+   head only: claim::rows::an_all_nonzero_holds_its_floors_margin 2
+   head only: claim::rows::an_unsigned_read_is_below_the_distance_and_has_no_side 18
+   head only: claim::rows::the_doors_bounds_hold_every_sampled_point 2761
+   head only: claim::rows::the_grazed_cylinder_answers_at_the_doors 5
+   head only: claim::rows::the_hinged_slab_answers_at_the_doors 8
+   head only: claim::rows::the_strip_and_tool_answer_at_the_doors 1
+   aggregate cells moved outside the head-only tests: 0 []
+== 1e-12_step-import: base 4259113 decisions in 376 tests over 689 names; head 4259113 in 376 tests; cells moved in aggregate 0; tests only on head 0, only on base 0, in both and differing 0
+   aggregate cells moved outside the head-only tests: 0 []
+== 1e-12_sweep: base 97987017 decisions in 2897 tests over 1344 names; head 97987017 in 2897 tests; cells moved in aggregate 0; tests only on head 0, only on base 0, in both and differing 0
+   aggregate cells moved outside the head-only tests: 0 []
+== 1e-12_topo: base 53996198 decisions in 4379 tests over 1276 names; head 53999038 in 4379 tests; cells moved in aggregate 10; tests only on head 0, only on base 0, in both and differing 4
+   DIFFERS: validate::tests::ngon_pillows_validate_cleanly [(('carrier_endpoint_end', 'Zero'), 1190, 1197), (('carrier_endpoint_start', 'Zero'), 1190, 1197), (('carrier_matches_mapped_source', 'Zero'), 10710, 10773), (('interval_span_forward', 'Positive'), 1190, 1197)] ...
+   DIFFERS: validate::tests::prisms_validate_cleanly [(('carrier_endpoint_end', 'Zero'), 3810, 3948), (('carrier_endpoint_start', 'Zero'), 3810, 3948), (('carrier_matches_mapped_source', 'Zero'), 34290, 35532), (('interval_span_forward', 'Positive'), 3810, 3948)] ...
+   DIFFERS: validate::tests::random_op_sequences_stay_tier1_valid_at_every_step [(('carrier_endpoint_end', 'Positive'), 56, 64), (('carrier_endpoint_end', 'Zero'), 1785, 1579), (('carrier_endpoint_start', 'Positive'), 73, 80), (('carrier_endpoint_start', 'Zero'), 1841, 1643)] ...
+   DIFFERS: validate::tests::random_sequences_then_teardown_validate_vacuously [(('carrier_endpoint_end', 'Positive'), 49, 54), (('carrier_endpoint_end', 'Zero'), 1573, 1865), (('carrier_endpoint_start', 'Positive'), 70, 83), (('carrier_endpoint_start', 'Zero'), 1622, 1919)] ...
+   aggregate cells moved outside the head-only tests: 10 [('carrier_endpoint_end', 'Positive'), ('carrier_endpoint_end', 'Zero'), ('carrier_endpoint_start', 'Positive'), ('carrier_endpoint_start', 'Zero'), ('carrier_matches_mapped_source', 'Zero'), ('interval_span_forward', 'Positive')]
+== 1e-9_geom-brep: base 18032147 decisions in 2217 tests over 735 names; head 18034954 in 2225 tests; cells moved in aggregate 10; tests only on head 8, only on base 0, in both and differing 0
+   head only: claim::rows::a_claim_is_used_only_where_it_holds 7
+   head only: claim::rows::an_all_claim_holds_over_a_curved_reach 5
+   head only: claim::rows::an_all_nonzero_holds_its_floors_margin 2
+   head only: claim::rows::an_unsigned_read_is_below_the_distance_and_has_no_side 18
+   head only: claim::rows::the_doors_bounds_hold_every_sampled_point 2761
+   head only: claim::rows::the_grazed_cylinder_answers_at_the_doors 5
+   head only: claim::rows::the_hinged_slab_answers_at_the_doors 8
+   head only: claim::rows::the_strip_and_tool_answer_at_the_doors 1
+   aggregate cells moved outside the head-only tests: 0 []
+== 1e-9_step-import: base 4312367 decisions in 377 tests over 690 names; head 4312367 in 377 tests; cells moved in aggregate 0; tests only on head 0, only on base 0, in both and differing 0
+   aggregate cells moved outside the head-only tests: 0 []
+== 1e-9_sweep: base 95821772 decisions in 2904 tests over 1344 names; head 95821772 in 2904 tests; cells moved in aggregate 0; tests only on head 0, only on base 0, in both and differing 0
+   aggregate cells moved outside the head-only tests: 0 []
+== 1e-9_topo: base 45456623 decisions in 4393 tests over 1280 names; head 45449969 in 4393 tests; cells moved in aggregate 12; tests only on head 0, only on base 0, in both and differing 4
+   DIFFERS: validate::tests::ngon_pillows_validate_cleanly [(('carrier_endpoint_end', 'Zero'), 1117, 1210), (('carrier_endpoint_start', 'Zero'), 1117, 1210), (('carrier_matches_mapped_source', 'Zero'), 10053, 10890), (('interval_span_forward', 'Positive'), 1117, 1210)] ...
+   DIFFERS: validate::tests::prisms_validate_cleanly [(('carrier_endpoint_end', 'Zero'), 3933, 3774), (('carrier_endpoint_start', 'Zero'), 3933, 3774), (('carrier_matches_mapped_source', 'Zero'), 35397, 33966), (('interval_span_forward', 'Positive'), 3933, 3774)] ...
+   DIFFERS: validate::tests::random_op_sequences_stay_tier1_valid_at_every_step [(('carrier_endpoint_end', 'Positive'), 71, 50), (('carrier_endpoint_end', 'Zero'), 1992, 1524), (('carrier_endpoint_start', 'Positive'), 99, 73), (('carrier_endpoint_start', 'Zero'), 2063, 1574)] ...
+   DIFFERS: validate::tests::random_sequences_then_teardown_validate_vacuously [(('carrier_endpoint_end', 'Positive'), 37, 56), (('carrier_endpoint_end', 'Zero'), 1716, 1734), (('carrier_endpoint_start', 'Positive'), 87, 77), (('carrier_endpoint_start', 'Zero'), 1753, 1790)] ...
+   aggregate cells moved outside the head-only tests: 12 [('carrier_endpoint_end', 'Positive'), ('carrier_endpoint_end', 'Zero'), ('carrier_endpoint_start', 'Positive'), ('carrier_endpoint_start', 'Zero'), ('carrier_matches_mapped_source', 'Zero'), ('curve_pair_span_end_chord', 'Positive')]
