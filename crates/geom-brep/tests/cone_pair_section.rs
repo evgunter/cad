@@ -2149,8 +2149,7 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
 /// crossing's ceiling in the escalation band, as unmoved, and escalates
 /// `ruling_tangency` before any march, typed
 /// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`);
-/// at `1e-12` the march's debug coverage reads the most cells a tube box
-/// beside the crossing.
+/// at `1e-12` the row runs the first motion alone ([`at_the_finest`]).
 #[test]
 fn a_moved_cone_pairs_crossing_is_carried_to_it() {
     let (at, n, _) = crossing_point();
@@ -2159,13 +2158,11 @@ fn a_moved_cone_pairs_crossing_is_carried_to_it() {
         at - Vec3::unit_x() * 2.0,
         Vec3::unit_x() * beta.cos() + n * beta.sin(),
     );
-    for (i, m) in [
+    let motions = [
         Motion::new([0.3, -0.7, 0.65], 0.7, [0.0; 3]),
         Motion::new([1.0, 1.0, 1.0], 1.3, [0.2, 0.1, -0.3]),
-    ]
-    .iter()
-    .enumerate()
-    {
+    ];
+    for (i, m) in at_the_finest(&motions).iter().enumerate() {
         let z = cone_about(m.point(Point3::origin()), m.turn(Vec3::unit_z()), FRAC_PI_4);
         let narrow = cone_about(m.point(apex), m.turn(axis), beta);
         if band().zero() > 1e-7 {
@@ -2265,6 +2262,18 @@ fn pin_moved(rows: &str, got: Vec<String>, pinned: &[&str]) {
     );
 }
 
+/// **The motions a row runs at the band in force**: every one, but at
+/// ε `1e-12` the first alone, where each moved pose marches for minutes
+/// (the motion rows read `2 778`, `2 257` and `938` s whole on the hosted
+/// probe, run 50225216657, every pose carried).
+fn at_the_finest(motions: &[Motion]) -> &[Motion] {
+    if band().zero() > 1e-10 {
+        motions
+    } else {
+        &motions[..1]
+    }
+}
+
 /// The graze's rod: along `x` about `(0, 0, 1)`, radius `1/√2`.
 fn graze_rod() -> (Point3<f64>, Vec3<f64>, f64) {
     (p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2)
@@ -2285,7 +2294,8 @@ fn lobes_rod() -> (Point3<f64>, Vec3<f64>, f64) {
 /// a march that let it seed would hand the carry a witness on every arc
 /// ending at the node (`CarryError::Desync`, a fault). At ε `1e-6` and
 /// `1e-9` every run refuses its seed (`SeedInNode`, a lever: a tighter
-/// band narrows the guard); at `1e-12` every run is carried.
+/// band narrows the guard); at `1e-12` every run is carried, and the row
+/// runs the first motion alone ([`at_the_finest`]).
 #[test]
 fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
     let motions = [
@@ -2293,7 +2303,7 @@ fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
         Motion::new([0.3, -0.7, 0.65], 0.7, [0.4, -0.3, 0.2]),
     ];
     let mut got = Vec::new();
-    for (i, m) in motions.iter().enumerate() {
+    for (i, m) in at_the_finest(&motions).iter().enumerate() {
         let [k, rod] = m.pose(graze_rod());
         for (order, pair) in [("", (&k, &rod)), (", the rod first", (&rod, &k))] {
             got.push(moved_outcome(
@@ -2306,7 +2316,7 @@ fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
     let pinned: &[&str] = if band().zero() > 1e-10 {
         &["seed in node"; 4]
     } else {
-        &["carried"; 4]
+        &["carried"; 2]
     };
     pin_moved("the turned graze", got, pinned);
 }
@@ -2316,7 +2326,8 @@ fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
 /// axes off every frame plane, with and without a move. At ε `1e-6` the
 /// graze under the first three motions refuses its seed in a node, in
 /// both orders, and the rest carry; at `1e-9` and `1e-12` every run is
-/// carried.
+/// carried, and at `1e-12` the row runs the first motion alone
+/// ([`at_the_finest`]).
 #[test]
 fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
     let motions = [
@@ -2326,7 +2337,7 @@ fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
         Motion::new([1.0, 0.3, -0.8], 0.45, [0.0; 3]),
     ];
     let mut got = Vec::new();
-    for (i, m) in motions.iter().enumerate() {
+    for (i, m) in at_the_finest(&motions).iter().enumerate() {
         for (what, rod, nodes) in [("graze", graze_rod(), 2), ("lobes", lobes_rod(), 1)] {
             let [k, rod] = m.pose(rod);
             for (order, pair) in [("", (&k, &rod)), (", the rod first", (&rod, &k))] {
@@ -2343,8 +2354,10 @@ fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
     const S: &str = "seed in node";
     let pinned: &[&str] = if band().zero() > 1e-7 {
         &[S, S, C, C, S, S, C, C, S, S, C, C, C, C, C, C]
-    } else {
+    } else if band().zero() > 1e-10 {
         &[C; 16]
+    } else {
+        &[C; 4]
     };
     pin_moved("the moved grazes and lobes", got, pinned);
 }

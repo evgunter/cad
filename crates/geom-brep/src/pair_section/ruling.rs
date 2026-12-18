@@ -2943,7 +2943,9 @@ pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// boxes) close within 34 cells a box and run past `COVERAGE_CELLS`; a
 /// cone's crossing tangency whose lines close on the generator, and a
 /// narrow cone pair's crossing moved off the frames, at ε `1e-12`, run
-/// past 128 a box beside the crossing and close within 1 024.
+/// past 128 a box beside the crossing and close within 1 024 (hosted
+/// probe, run 50225216657: the first row `728` s in debug, a row that
+/// never ran past 128 no slower than at 128).
 pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
 
 /// **The ruling angle's coverage of a pair with a ruled cylinder or cone**, a
