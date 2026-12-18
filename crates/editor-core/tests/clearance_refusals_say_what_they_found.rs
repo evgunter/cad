@@ -117,9 +117,9 @@ fn a_corner_opening_within_the_band_names_its_vertex_and_edge() {
     assert_eq!(
         opens.to_string(),
         "face FaceKey(null) of the first side and face FaceKey(null) of the second side share \
-         VertexKey(null), where edge EdgeKey(null) and the other face's edge there run on at a \
-         chord the certificate's lever reads within the band, so no first-order separator \
-         parts them in a cell holding it",
+         VertexKey(null) and an edge from it, where edge EdgeKey(null) and the other face's \
+         other edge there part at a chord that, levered, reads within the band, and no reading \
+         at the shared edge's far end parts them in a cell holding it",
         "the engine's words name the pair, the vertex and the edge"
     );
     assert_eq!(
@@ -133,7 +133,7 @@ fn a_corner_opening_within_the_band_names_its_vertex_and_edge() {
         format!(
             "whether the thin solid's inner walls stay clear of each other could not be \
              certified: two walls meet at a corner where they open within the ambiguity band of \
-             each other, so the certificate cannot part them there. {}",
+             each other, and the certificate cannot part them there. {}",
             geom_core::NOT_YET_ENDING
         ),
         "the cavity says the corner in the user's words, and that it is not yet read"

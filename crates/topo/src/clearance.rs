@@ -1188,9 +1188,10 @@ impl EngineRefusal {
                 second(f)?;
                 write!(
                     f,
-                    " share {vertex:?}, where edge {edge:?} and the other face's edge there run \
-                     on at a chord the certificate's lever reads within the band, so no \
-                     first-order separator parts them in a cell holding it"
+                    " share {vertex:?} and an edge from it, where edge {edge:?} and the other \
+                     face's other edge there part at a chord that, levered, reads within the \
+                     band, and no reading at the shared edge's far end parts them in a cell \
+                     holding it"
                 )
             }
             Self::CollapsedChart { face, side, vertex } => {
