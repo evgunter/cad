@@ -2771,3 +2771,13 @@ Times in this entry are clock readings where given. The first three items happen
   - (L3) a few rows the unit owns: certify's 1e6 m anchor now lies past the 3.47 km reach, and asm4 builds at ε/2.
 
   The lane re-pins all three groups at the least ε. It then takes base-vs-head per-decision tallies at 1e-9 and 1.37e-12, to separate the verdicts the floor moved from those that the ε change alone moved.
+- 2026-12-18, 21:22Z — (ONEROUND orchestrator) **Corner readings: a natural body refuses under the agreed state, so PR 9588 is held and the fork is re-opened (round 4).** The lane diagnosed the cut rod ∪ stub (mirrored, at `f64`; branch head `069093baf`).
+  - A seam vertex is stored 1.5e-15 past 2π.
+  - With no `chart_slack`, the face's copy one turn back reaches into the canonical window by that sliver, so two copies meet one cell.
+  - Splitting never resolves the sliver, and the pair runs to the 65,536 budget.
+  - Main's slack read that copy as missing. This is the concession its own doc names.
+  - The answer to "do ulp-wide cells always certify" is therefore no.
+- **Ruled:** this is a design question, not a defect in the build. The bullet, applied faithfully, refuses the body. So:
+  - **PR 9588:** `[ev]` came off the title at about 21:22Z (Ev's own request on PR 9013 for a held question). A comment explains, and asks Ev to hold.
+  - **Round 4:** both designers re-dispatched at about 21:23Z with the body and the lane's probe, but not the lane's options. Briefs: `briefs/corner-r4-to-{A,B}.md` @ `75c6697dfad`. Recorded on `analysis/design-fork/oneround-corner-readings`.
+  - **The lane** finishes its measurement on `-wip` and sends the full tally of refusals of this kind. It changes neither the rule nor the row, and opens no PR yet.
