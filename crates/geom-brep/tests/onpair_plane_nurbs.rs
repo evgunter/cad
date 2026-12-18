@@ -402,8 +402,10 @@ fn an_arc_rim_off_its_wall_refuses_with_both_causes() {
         panic!("the stated image's certificate reads the rim off the wall: {refused:?}");
     };
     // The read's margin is the rim's distance from the wall, `off`, kept
-    // with the exact image's check: its hull floor, which the convex hull
-    // holds below the distance and an `f64` read takes as exact.
+    // with the exact image's check: its hull floor, below the distance in
+    // ℝ and read at `f64` as if exact, so above it by at most the rounding
+    // of the wall's unit-sized coordinates (measured `1.00000008e-9` for a
+    // rim `1e-9` off, `8.3e-17` over), which the ceiling allows ten times.
     let read = match e.decision() {
         Some((
             geom_brep::CertCheck::PlaneNurbsHullValue,
@@ -416,9 +418,10 @@ fn an_arc_rim_off_its_wall_refuses_with_both_causes() {
             panic!("the refusal reads as the exact image's check, by the read's margin: {other:?}")
         }
     };
+    let ceiling = off + 1e-15;
     assert!(
-        read > 0.5 * off && read < 1.5 * off,
-        "the read's margin {read:e} is the rim's distance {off:e}"
+        read > 0.5 * off && read <= ceiling,
+        "the read's margin {read:e} is the rim's distance {off:e}, at most {ceiling:e}"
     );
     assert!(
         e.to_string()

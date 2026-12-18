@@ -52,11 +52,12 @@
 //! pieces, and every query read against them, about the start of the
 //! chart's knot domain ([`Trim::origin`]), so a chart whose domain lies
 //! far from zero against its width is cut at the domain's own size. A
-//! cell's floor is its box gap; a piece's box is the hull of its nodes.
-//! At an enclosure scalar a node is the enclosure the cut leaves (each
-//! homogeneous channel a bracket), and a run's ends also hold the image's
-//! enclosure at its span's bracketed ends, so the box holds every curve
-//! the enclosure stands for. `geom_brep`'s spline incidence test cuts its
+//! cell's floor is its box gap; a piece's box is the hull of its nodes out
+//! of homogeneous form. The pieces are cut, halved, shifted and divided at
+//! the chart's value scalar: at `f64` as if exact, and at `Interval` in its
+//! own outward arithmetic, where a run's ends are also hulled with the
+//! image's enclosure at its span's bracketed ends, so there a box encloses
+//! every curve the image stands for. `geom_brep`'s spline incidence test cuts its
 //! cells the same way
 //! (`work/splice/the-spline-chart-cell-walk-is-written-twice.md`); its
 //! floor adds a slab.

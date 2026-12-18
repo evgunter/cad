@@ -800,8 +800,8 @@ fn a_way_out_of_the_window_within_the_band_keeps_a_query_near() {
 /// reads near, where halving the piece once would clear both halves and
 /// read the query out. The piece is a quadratic arc whose control box
 /// touches the query at a corner while the arc keeps away from it, and
-/// the query is cut to the piece's box, widened by its rounding, so the
-/// two sizes agree bit for bit. A stop that took only a box strictly
+/// the query is cut to the piece's box, so the two sizes agree bit for
+/// bit. A stop that took only a box strictly
 /// narrower than the query (`<` for `<=`) reads this query out.
 #[test]
 fn a_piece_exactly_the_querys_size_that_meets_it_keeps_it_near() {

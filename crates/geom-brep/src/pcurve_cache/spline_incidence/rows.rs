@@ -501,8 +501,8 @@ fn refine_agrees_at_duals(
 }
 
 /// **A refined row is the scanned row's, bit for bit**
-/// ([`super::refined`] against [`super::refined_by_scan`]), value-only
-/// and tracked, at `f64` and at `Interval`. The table is the knots a
+/// ([`super::refined`] against [`super::refined_by_scan`]), at `f64`, at
+/// `Interval` and at the duals. The table is the knots a
 /// lookup can misread: simple and repeated interior knots, one of full
 /// multiplicity, breakpoints a rounding apart, a zero breakpoint entered
 /// with either sign, a clamp and an interior knot wider than a point, a

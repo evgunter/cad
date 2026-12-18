@@ -2,8 +2,9 @@
 //! NURBS chart (a [`geom::Surface::Nurbs`] payload, or an
 //! [`geom::Surface::Approx`]'s fit, which is its geometry), read at the
 //! samples [`super::incidence_over_span_as`] reads an analytic chart at,
-//! and decided one-sidedly as that test is: `Off` only on a certified
-//! LOWER bound on a sample's distance from the chart past the band.
+//! and decided one-sidedly as that test is: `Off` only on a lower bound on
+//! a sample's distance from the chart past the band (an enclosure at
+//! `Interval`; at `f64` the hull gap computed as if exact, *Conditioning*).
 //!
 //! # The bound
 //!
@@ -891,8 +892,7 @@ fn box_key<T: SpanLocate>(cell: &Cell<T>, q: [f64; 3], pu: usize, pv: usize) -> 
 /// **A homogeneous row refined to a Bézier cut along `knots`**: every
 /// interior knot raised to the degree by Boehm's insertion, each ratio
 /// formed from the held knots and each step a [`blend`], so an enclosure
-/// holds the exact refined row and the `f64` bound follows the
-/// arithmetic. On point knots the insertions run in place
+/// holds the exact refined row. On point knots the insertions run in place
 /// ([`refine_in_place`]); knots wider than a point take the kernel's
 /// insertion plans ([`geom_core::spline::plan_inputs::refine_plan`])
 /// applied in the scalar
