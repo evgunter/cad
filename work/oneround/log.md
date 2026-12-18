@@ -2718,3 +2718,8 @@ Times in this entry are clock readings where given. The first three items happen
   - `gate ok` is red on one test, which the lane says is main's: `enclosure_mints::every_variant_of_held_is_a_named_mint`, held by SPLICE's P1 row.
   - The lane reports no newly refusing natural class.
   - **Delta read dispatched at 20:07Z** to `session_01EdpJs5YWd4BqChLnzqwPKy`, with the brief `briefs/spline-drift-delta-1.md` @ `9b31540b295`.
+- **Admission floor, count (4b), first cut (20:21:12Z): one class is natural geometry.**
+  - **N1:** a cone whose apex lies past the rounding reach. Example: a revolve whose profile has a wall nearly parallel to the axis, apex ≈ r·L/δ. At the least ε (reach 3.47 km), any draft below about 0.008° at r = 0.5 m is refused. Main admits it.
+  - Every other new refusal is a body placed 1e4 to 1e17 m outside the box. The reach is now asked after the box, so those keep the box's refusal.
+  - **Ruled at 20:21Z, (b), not put to Ev:** the cone comes to be held about a point of its piece, as PR 9580's own text allows ("unless held about a point of the piece") and as "Float rounding" says of a stored form that loses digits. The floor unit does not land refusing N1.
+  - The lane scopes the cone's placement first: readers of the apex, what the placed cone holds, which construction fixes it, and the cost and cut. PR 9031 still merges after the floor unit.
