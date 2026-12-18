@@ -471,6 +471,79 @@ fn a_zero_fit_lands_on_the_incoming_anchor_too() {
     );
 }
 
+/// A [`nested`] corner whose two anchors both stand a short run past
+/// their joints: `run_in` before the incoming joint and `run_out` after
+/// the outgoing one.
+fn nested_both(rho_in: f64, rho_out: f64, r: f64, run_in: f64, run_out: f64) -> Nested {
+    let p = Point2::new(0.3, -0.2);
+    let (al, be) = (0.4_f64, 2.1_f64);
+    let (o1, o2) = (on(p, -rho_in, al), on(p, -rho_out, be));
+    let (r1, r2) = (rho_in + r, rho_out + r);
+    let (head, next) = (on(o1, r1, al - run_in / r1), on(o2, r2, be + run_out / r2));
+    let w = tol();
+    let built = (|| {
+        Ok(Open
+            .arc_fillet_arc(
+                Center {
+                    c: o1,
+                    winding: ArcSweep::Ccw,
+                    p: head,
+                },
+                r,
+                Center {
+                    c: o2,
+                    winding: ArcSweep::Ccw,
+                    p: next,
+                },
+                w,
+            )?
+            .line_to(Start, w)?
+            .loop_
+            .into_loop())
+    })()
+    .map_err(|e: PathError<f64>| e.refusal().clone());
+    Nested {
+        built,
+        anchors: [head, next],
+        centres: [o1, o2],
+    }
+}
+
+/// **Where both legs fit Zero the fillet runs anchor to anchor.** Both
+/// legs nested at ρ = 1e-4 (R ≈ 0.6), each anchor 100ε past its joint,
+/// inside both windows: the fillet starts and ends at the authored
+/// anchors, and it is the one tangent at the incoming anchor, its centre
+/// that anchor's landed centre rather than the crossing a run away.
+#[test]
+fn where_both_legs_fit_zero_the_fillet_runs_anchor_to_anchor() {
+    let (rho, r) = (1e-4, 0.6);
+    let eps = tol().eps();
+    let design = nested_both(rho, rho, r, 100.0 * eps, 100.0 * eps);
+    let lp = design.built.expect("runs within both windows build");
+    let (i, centre) = fillet(&lp, r);
+    let n = lp.vertices().len();
+    let (start, end) = (lp.vertices()[i], lp.vertices()[(i + 1) % n]);
+    for (got, want, side) in [
+        (start, design.anchors[0], "starts"),
+        (end, design.anchors[1], "ends"),
+    ] {
+        assert_eq!(
+            (got.x.to_bits(), got.y.to_bits()),
+            (want.x.to_bits(), want.y.to_bits()),
+            "the fillet {side} at its authored anchor"
+        );
+    }
+    let (o, a) = (design.centres[0], design.anchors[0]);
+    let landed = Point2::new(
+        o.x + (a.x - o.x) * rho / (rho + r),
+        o.y + (a.y - o.y) * rho / (rho + r),
+    );
+    assert!(
+        dist(centre, landed) <= 8.0 * f64::EPSILON,
+        "the centre is the incoming anchor's landed centre: {centre:?} against {landed:?}"
+    );
+}
+
 /// **ρ in its band escalates; just past Kε it is decided.** On the
 /// incoming fixture of the Zero row, r = R − 5ε puts ρ in the band
 /// (`fillet_enclosing_carrier` escalates) and r = R − 2Kε decides it
