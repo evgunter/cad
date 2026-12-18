@@ -632,16 +632,18 @@ fn a_tilted_split_of_a_sphere_body_refuses_at_the_reduce() {
 /// near-pole circle).
 #[test]
 fn a_section_passing_near_a_pole_or_through_it_builds() {
-    // Pinned red at ε 1e-12: at δ 1e-4 the radical circle encloses the
-    // pole, and on the one band it is one closed edge whose image sweeps
-    // exactly one turn, read `1.25e-12` short, in band at ε 1e-12 only
+    // Pinned red at the least ε: the radical circle's image sweeping one
+    // turn is read short of it in band
     // (`work/lathe/a-section-circle-enclosing-a-one-band-spheres-pole-reads-its-one-turn-sweep-in-band.md`).
-    // δ 1e-4 runs last, so every other δ still runs at that ε.
+    // At 1e-12 that was δ 1e-4, `1.25e-12` short; at the least ε
+    // (1.37e-12, its escalate edge 1.37e-11) δ 1e-5 is read `1.249e-11`
+    // short and refuses too, as it does on main at that ε. δ 1e-5 runs
+    // last, so every other δ still runs at that ε.
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[test_utils::least_eps()],
-        "the section enclosing the pole at δ 1e-4",
-        &["δ 0.0001: the section refused", "AzimuthPeriod"],
+        "the section nearest the pole at δ 1e-5",
+        &["δ 0.00001: the section refused", "AzimuthPeriod"],
         || {
             let c = Vec3::new(2.0, 2.0, 0.5);
             let pair = |d: f64| {
@@ -650,7 +652,7 @@ fn a_section_passing_near_a_pole_or_through_it_builds() {
                 (ball(1.0, c), ball(1.0, c + lean))
             };
             let expected = 2.0 * ball_volume(1.0) - lens_volume(1.0, 1.0, 1.4);
-            for d in [0.0, 1e-5, 3e-4, 1e-4] {
+            for d in [0.0, 3e-4, 1e-4, 1e-5] {
                 let (a, b) = pair(d);
                 let got = run(BooleanOp::Union, &a, &b);
                 // At δ 1e-4 an edge of the section leaves a shared vertex
@@ -703,6 +705,25 @@ fn a_section_passing_near_a_pole_or_through_it_builds() {
 /// through the pole does there.
 #[test]
 fn the_section_nearest_a_pole_splits_at_the_poles_joint() {
+    // At the least ε the section's image is read `1.249e-11` short of
+    // its one turn, in band of 1.37e-11, and refuses on the azimuth
+    // period before the split is reached (the row above, and on main at
+    // that ε); the joint is read at the other ε rows.
+    if Tol::witness().eps() <= test_utils::least_eps() {
+        let c = Vec3::new(2.0, 2.0, 0.5);
+        let s = 0.7 + 1e-5_f64;
+        let lean = Vec3::new(1.4 * (1.0 - s * s).sqrt(), 1.4 * s, 0.0);
+        let got = format!("{:?}", run(BooleanOp::Union, &ball(1.0, c), &ball(1.0, c + lean)));
+        assert!(
+            got.contains("AzimuthPeriod"),
+            "δ 1e-5 at the least ε: pinned to refuse on the azimuth period, got {got}"
+        );
+        test_utils::vacuity::stood_down(
+            "the section nearest a pole at the least ε",
+            "the split at the pole's joint: the section refuses on the azimuth period first",
+        );
+        return;
+    }
     let c = Vec3::new(2.0, 2.0, 0.5);
     let d: f64 = 1e-5;
     let s = 0.7 + d;

@@ -749,6 +749,9 @@ fn fillet_turn_recourse_at_a_box_corner() {
 /// larger blend size, and the tolerance the ending offers.
 #[test]
 fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
+    if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "the_corner_independence_recourse_is_followed_by_each_of_its_levers") {
+        return;
+    }
     let vertex = topo::VertexKey::default();
     let band = Band::linear(tol()).unwrap();
     let k = band.k();

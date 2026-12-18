@@ -1171,7 +1171,9 @@ mod tests {
     /// frustum wall). A wall of radius 1 m tapered 1 mm over 10 m, at the
     /// origin, has its apex 10 km off; a band of the unit cone, its apex
     /// 0.2 m and 0.4 m past the box, every rim point inside it. Both are in
-    /// the box, at the gate's ask and through a motion. *Breaks if* a face
+    /// the box, at the gate's ask and through a motion (at the least ε the
+    /// slender wall's apex is past the rounding reach, and refused for
+    /// that alone). *Breaks if* a face
     /// with two winding loops on one nappe is read as holding its apex
     /// (then the slender wall refuses as a limit 9 km past the box).
     #[test]
@@ -1180,17 +1182,34 @@ mod tests {
         let tol = Tol::witness();
         let band = geom_core::Band::linear(tol).unwrap();
         let (slender, _) = seamless_cone_band_on((-1.0e4, 1.0e-4), 0.0, 10.0, tol);
-        assert_eq!(
-            in_session_box(&slender, band),
-            Ok(()),
-            "the slender wall at the origin"
-        );
+        // The box admits the slender wall. Its cone stores its apex 10 km
+        // off, which is within the rounding reach at every ε but the
+        // least (the reach there is about 3.5 km): there the reach
+        // refuses the apex by name, and nothing of the box's.
+        let past_reach_alone = |got: &Result<(), Vec<ValidationError>>| match got {
+            Ok(()) => tol.rounding_reach() >= 1.0e4,
+            Err(found) => {
+                tol.rounding_reach() < 1.0e4
+                    && found.iter().all(|e| {
+                        matches!(
+                            e,
+                            ValidationError::PastRoundingReach { past, .. }
+                                if past.what == geom::StoredLength::Apex
+                        )
+                    })
+            }
+        };
+        let got = in_session_box(&slender, band);
+        assert!(past_reach_alone(&got), "the slender wall at the origin: {got:?}");
         let still =
             geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, 0.0)).unwrap();
-        assert!(
-            in_session_box_at(&slender, &still, band).is_ok(),
-            "placed where it stands"
-        );
+        let got = in_session_box_at(&slender, &still, band);
+        let findings = match &got {
+            Ok(()) => Ok(()),
+            Err(crate::MoveError::NotFinished(nf)) => Err(nf.as_slice().to_vec()),
+            Err(other) => panic!("placed where it stands: {other:?}"),
+        };
+        assert!(past_reach_alone(&findings), "placed where it stands: {got:?}");
         let (unit, _) = seamless_cone_band(0.5, 1.5, tol);
         for dz in [-1000.2, -1000.4] {
             let at =

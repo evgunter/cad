@@ -8240,6 +8240,13 @@ mod tests {
     /// drift the residual IS `|dz|`, linear in the mint's error, and
     /// any re-association shows at full strength.
     fn d2_iso_delta(anchor: f64) -> (i64, ChartCurve<f64>) {
+        d2_iso_certified(anchor).expect("the nurbs iso certifies")
+    }
+
+    /// [`d2_iso_delta`], or the certification's refusal: an anchor past
+    /// the run's rounding reach stores its line's origin past it, and
+    /// check 0 refuses it (the geom-core README, "Stored lengths").
+    fn d2_iso_certified(anchor: f64) -> Result<(i64, ChartCurve<f64>), CertifyError> {
         // Fixture "nurbs-iso": an iso curve of a described NURBS
         // wall over an interval that does NOT start at zero.
         //
@@ -8300,8 +8307,7 @@ mod tests {
             crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             d2_band(2.5e-10),
             NurbsLane::certified(),
-        )
-        .expect("the nurbs iso certifies");
+        )?;
         let iso_chart = iso_cert
             .description()
             .chart()
@@ -8319,7 +8325,22 @@ mod tests {
         );
         let iso_delta = ulps(iso_cert.max_residual, iso_legacy);
 
-        (iso_delta, iso_chart)
+        Ok((iso_delta, iso_chart))
+    }
+
+    /// Whether `anchor` stores the iso fixture's line origin past the
+    /// run's rounding reach, where its certification refuses at check 0.
+    /// Pins the refusal for such an anchor.
+    fn d2_past_the_reach(anchor: f64) -> bool {
+        let past = anchor > 0.5 * geom_core::Tol::witness().rounding_reach();
+        if past {
+            let got = d2_iso_certified(anchor).map(|_| ());
+            assert!(
+                matches!(got, Err(CertifyError::PastRoundingReach { .. })),
+                "anchor {anchor:e} past the reach: {got:?}"
+            );
+        }
+        past
     }
 
     /// The iso fixture's minted chart image at a given anchor — the
@@ -8472,7 +8493,15 @@ mod tests {
                 0x3fd5_5555_5555_5145,
             ),
         ];
-        let measured: Vec<(f64, u64, u64)> = PINNED
+        // An anchor past the run's rounding reach (1e6 m at the least ε)
+        // refuses at check 0 and mints nothing; its pin stands at the
+        // other ε.
+        let pinned: Vec<(f64, u64, u64)> = PINNED
+            .iter()
+            .copied()
+            .filter(|&(anchor, _, _)| !d2_past_the_reach(anchor))
+            .collect();
+        let measured: Vec<(f64, u64, u64)> = pinned
             .iter()
             .map(|&(anchor, _, _)| {
                 let (chart, _) = d2_iso_chart(anchor);
@@ -8484,7 +8513,7 @@ mod tests {
             .collect();
         assert_eq!(
             measured,
-            PINNED.to_vec(),
+            pinned,
             "the iso mint's arithmetic moved. The mint is \
              `(v0 − slope·t0) + slope·t`, written that way ON PURPOSE — \
              re-expressing it is what D2 forbids, and restating these \
@@ -8494,11 +8523,15 @@ mod tests {
 
     #[test]
     fn d2_iso_move_is_unbounded_in_the_anchor_offset() {
-        let measured: Vec<(f64, i64)> = D2_ANCHOR_SWEEP
+        let pinned: Vec<(f64, i64)> = D2_ANCHOR_SWEEP
+            .iter()
+            .copied()
+            .filter(|&(t0, _)| !d2_past_the_reach(t0))
+            .collect();
+        let measured: Vec<(f64, i64)> = pinned
             .iter()
             .map(|&(t0, _)| (t0, d2_iso_delta(t0).0))
             .collect();
-        let pinned: Vec<(f64, i64)> = D2_ANCHOR_SWEEP.to_vec();
         assert_eq!(
             measured, pinned,
             "the anchor-offset sweep moved: measured (t0, iso ULP) = {measured:?}, \

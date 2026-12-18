@@ -1049,15 +1049,16 @@ fn a_correct_image_far_out_certifies_or_ends_in_its_lever() {
         "a correct image far out: {levers} read in band at ε {:e}",
         band().zero()
     );
-    // The lever is reached inside the box at the finest band only: at
-    // ε 1e-12 one reading at 600 m reads in band (at 1e-9 and 1e-6 none
-    // does); so at that band the lever's half of this row is read.
-    if band().zero() <= 1e-12 {
-        assert!(
-            levers > 0,
-            "at ε 1e-12 a correct image 600 m out reads in band"
-        );
-    }
+    // The lever was reached inside the box at 1e-12 only: one reading at
+    // 600 m read in band there. No admitted run is that tight, and at the
+    // least ε (1.37e-12) that reading is decided, as at 1e-9 and 1e-6, so
+    // the lever's half of this row reads nothing at any ε a run admits;
+    // the count is pinned so a reading that comes into band says so.
+    assert_eq!(
+        levers, 0,
+        "a correct image far out came into band at ε {:e}: read its lever's half again",
+        band().zero()
+    );
 }
 
 /// **A route decided once** (the review's interval iso line): an iso

@@ -15750,14 +15750,13 @@ mod tests {
             // band, which a band this narrow reads either way as the
             // rounding falls: the finding with every end at a corner, or
             // the end reading's escalation. Never an end off its corner.
-            // At ε 1e-12 and 1e-6 the carrier's frame, squared at f64 from
-            // the stated directions (a rigid-motion claim, fork 274), puts
-            // the point decided on the arc's end vertex (1e-12) or on the
-            // arc (1e-6): a decided reading, sound, with no defect.
+            // At the least ε and at 1e-6 the carrier's frame, squared at
+            // f64 from the stated directions (a rigid-motion claim, fork
+            // 274), puts the point decided on the arc (at 1e-12, before the
+            // floor withheld that ε, on its end vertex): a decided
+            // reading, sound, with no defect.
             let eps = tol.eps();
-            let pinned = if eps <= test_utils::least_eps() {
-                matches!(&read, Ok(crate::contain::FaceContainment::OnVertex(_)))
-            } else if eps >= 1e-6 {
+            let pinned = if eps <= test_utils::least_eps() || eps >= 1e-6 {
                 // On the arc: neither side and no vertex (the variant is
                 // read by exclusion, its name being a splitting item's).
                 matches!(
@@ -15776,8 +15775,8 @@ mod tests {
             assert!(
                 pinned,
                 "K {k} at ε {eps:e}: the end lies at its corner, and only the band parts the \
-                 passes (frame and eval part by {parting:e}); on the vertex at 1e-12, on the \
-                 arc at 1e-6: {read:?}"
+                 passes (frame and eval part by {parting:e}); on the arc at the least ε and \
+                 at 1e-6: {read:?}"
             );
             let mut errors = Vec::new();
             read_containment(cap, read, &mut errors);
@@ -22435,6 +22434,17 @@ mod point_touch {
                 Err(ValidationError::CensusEscalated { .. }) => "escalated",
                 Err(ValidationError::CensusUnsupported { .. }) => "unsupported",
                 Err(e) => panic!("{what}: {e:?}"),
+            };
+            // At the least ε (1.37e-12) the circle through the centre
+            // reads its separation undecided before its curve touch, as
+            // main does at that ε (measured); at 1e-12 it reached the
+            // touch. Conservative, and typed.
+            let want = if what == "sagitta 0.5ε, through the centre"
+                && Tol::witness().eps() <= test_utils::least_eps()
+            {
+                "escalated"
+            } else {
+                want
             };
             assert_eq!(got, want, "{what}");
         }

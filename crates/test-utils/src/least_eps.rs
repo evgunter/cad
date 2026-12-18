@@ -38,6 +38,23 @@ pub fn eps_row(eps: f64) -> String {
     }
 }
 
+/// **Whether a row about an offered tolerance stands down at `eps`**:
+/// at the least ε an in-band margin `m` offers a tolerance below `m / K`,
+/// under ε itself and so under ε_min, and the offer is withheld (D4 ¶4).
+/// A row whose subject is the offer says so through
+/// [`crate::vacuity::stood_down`] and returns; at every other ε it runs.
+#[must_use]
+pub fn the_offer_stands_down(eps: f64, what: &str) -> bool {
+    let down = eps <= least_eps();
+    if down {
+        crate::vacuity::stood_down(
+            what,
+            "at the least ε an in-band margin's offer is under ε_min and withheld (D4 ¶4)",
+        );
+    }
+    down
+}
+
 #[cfg(test)]
 mod tests {
     /// The file holds one positive number.

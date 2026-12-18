@@ -177,9 +177,10 @@ fn the_instantiate_log_is_schedule_independent() {
 
 /// **A part inside a part**: two nested part evaluations, shielded. The
 /// outer instantiate nodes' logs are their own op's — equal to each
-/// other and to the same document under the parallel schedule — and,
-/// like a leaf's, one decision: a copy of the middle assembly's two
-/// solids shares them, and its placement asks once where it stands.
+/// other and to the same document under the parallel schedule: a copy
+/// of the middle assembly's two solids shares them, its placement asks
+/// once where it stands, and then asks the six plane carriers of each
+/// of its two boxes against the rounding reach, `1 + 2·6`.
 #[test]
 fn a_part_inside_a_part_keeps_the_outer_log_its_own_under_both_schedules() {
     let mut store = PartStore::default();
@@ -194,7 +195,8 @@ fn a_part_inside_a_part_keeps_the_outer_log_its_own_under_both_schedules() {
     let seq = logs(&run(&top, &opts), &top_ids);
     assert_eq!(seq[0], seq[1], "the two outer instances differ: {seq:?}");
     assert_eq!(
-        seq[0], INSTANCE_LOG,
+        seq[0],
+        1 + 2 * (INSTANCE_LOG - 1),
         "the outer op's own log over a two-solid part, and its pin's"
     );
     let par = logs(

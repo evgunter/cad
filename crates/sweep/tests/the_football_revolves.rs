@@ -1032,25 +1032,17 @@ fn a_thin_lemon_drawn_as_two_arcs_meshes_closed_and_wound() {
 /// gains points off its boundary), or one with a single singular row
 /// does (the half lemon's band does).
 ///
-/// Pinned red at ε 1e-12: the lune's spindle edge refuses limb 2 of its
-/// rung-3 certificate
-/// (`work/conic/the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus.md`).
+/// At 1e-12 the lune's spindle edge refused limb 2 of its rung-3
+/// certificate, its bound `1.350767731087229e-12` m past that ε
+/// (`work/conic/the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus.md`);
+/// no admitted run is that tight, and at the least ε (1.37e-12) the
+/// bound is within it, so the row runs at every ε.
 #[test]
 fn a_thin_lemons_lune_and_half_take_no_row() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "a thin lemon's lune and half",
-        &[
-            "the lune, R -0.99999, r 1: an Euler operation refused: edge EdgeKey(3v1)",
-            "limb 2 (control-hull sup-norm bound) bounds the carrier's distance from \
-             the spindle by 1.350767731087229e-12 m",
-        ],
-        thin_lemons_lune_and_half_take_no_row,
-    );
+    thin_lemons_lune_and_half_take_no_row();
 }
 
-/// The row [`a_thin_lemons_lune_and_half_take_no_row`] runs, under its pin.
+/// The row [`a_thin_lemons_lune_and_half_take_no_row`] runs.
 fn thin_lemons_lune_and_half_take_no_row() {
     let tol = Tol::witness();
     let lune: fn(f64, f64) -> profile::ProfileLoop<f64> = |big, r| football(big, r);

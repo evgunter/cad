@@ -601,8 +601,11 @@ fn an_in_band_reading_is_offered_the_tolerance_exactly_where_its_sign_passes() {
                 },
             }
             .render(geom_brep::recourse::Reading::Build);
-            let want =
-                !NO_TOLERANCE.contains(&decision) && (!negative || TWO_SIDED.contains(&decision));
+            // At the least ε an in-band margin's offer, below ε itself, is
+            // under ε_min and withheld (D4 ¶4).
+            let want = !NO_TOLERANCE.contains(&decision)
+                && (!negative || TWO_SIDED.contains(&decision))
+                && Tol::witness().eps() > test_utils::least_eps();
             assert_eq!(
                 text.contains("tighten the tolerance below "),
                 want,
@@ -678,6 +681,9 @@ fn a_decided_zero_chain_arm_ends_as_its_in_band_sibling_does() {
 /// the dihedral's sine levered by the arm, "wedge opening", in metres.
 #[test]
 fn the_convexity_sign_offer_names_the_wedge_opening() {
+    if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "the_convexity_sign_offer_names_the_wedge_opening") {
+        return;
+    }
     let b = Band::linear(Tol::witness()).expect("the run's band forms");
     let mid = (b.zero() + b.escalate()) / 2.0;
     let text = BlendError::Escalated {
@@ -702,6 +708,9 @@ fn the_convexity_sign_offer_names_the_wedge_opening() {
 /// tolerance decides positive.
 #[test]
 fn the_material_side_offer_names_the_margin_it_carries() {
+    if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "the_material_side_offer_names_the_margin_it_carries") {
+        return;
+    }
     let b = Band::linear(Tol::witness()).expect("the run's band forms");
     let mid = (b.zero() + b.escalate()) / 2.0;
     let below = mid / b.k();
@@ -747,6 +756,9 @@ fn nothing_in_src_is_invisible_to_the_reader() {
 /// (`boolean::refusal_routes`).
 #[test]
 fn the_split_param_escalation_reads_whole_through_the_blend_door() {
+    if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "the_split_param_escalation_reads_whole_through_the_blend_door") {
+        return;
+    }
     use test_utils::refusal::{recourse_markers, stage_prefixes, subjectless_escalations};
     let text = BlendError::Op {
         site: "meridian split",

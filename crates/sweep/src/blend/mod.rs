@@ -3232,6 +3232,9 @@ mod recourse_tests {
     /// either definite sign passes.
     #[test]
     fn a_contact_escalation_ends_as_the_decision_its_reading_asks() {
+        if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "a_contact_escalation_ends_as_the_decision_its_reading_asks") {
+            return;
+        }
         use crate::swept::must_carry_fixtures::{arm, second_order, wedge};
         for (escalation, want, offers) in [
             (arm(), BlendDecision::ContactArm, false),

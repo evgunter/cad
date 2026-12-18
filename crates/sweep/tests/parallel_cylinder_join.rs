@@ -735,19 +735,10 @@ fn a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings() {
 /// tip of [`a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings`].
 #[test]
 fn a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures() {
-    // Pinned red: the rod's volume escalates in band
-    // (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "the rod tipped 30°",
-        &[
-            "the tipped rod is not a finished body",
-            "VolumeUncomputable",
-            "props_cylinder_circle_off_axis",
-        ],
-        a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures_row,
-    );
+    // Pinned red at ε = 1e-12, where the rod's volume escalated in band
+    // (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12.md`);
+    // that ε is below the floor, and at the least ε the rod measures.
+    a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures_row();
 }
 
 /// The row [`a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures`]

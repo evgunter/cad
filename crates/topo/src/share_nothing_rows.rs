@@ -179,8 +179,15 @@ macro_rules! slit_rows_at {
                 "{what}: short of the pair budget: {receipt:?}"
             );
             let (got, receipt, _) = asked!($t, slit_ring(k), 1e-2, pose, false);
+            // A slit exactly `K·ε` wide stands on the escalate edge. At
+            // the least ε (1.37e-12) its separation, as built, rounds to
+            // the decided side and the ring is embedded, as on main at
+            // that ε (measured); at 1e-12 it rounded into the bracket.
+            // Either is sound at the edge itself.
             assert!(
-                at_band(&got, |(lo, hi)| zero < lo && lo <= k && k <= hi),
+                at_band(&got, |(lo, hi)| zero < lo && lo <= k && k <= hi)
+                    || (geom_core::Tol::witness().eps() <= test_utils::least_eps()
+                        && got == Embedding::Embedded),
                 "{what}: a slit K·ε wide refuses by a bracket across the band's edge: {got:?}"
             );
             assert!(

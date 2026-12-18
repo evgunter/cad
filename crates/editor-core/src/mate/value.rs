@@ -3026,7 +3026,12 @@ mod tests {
             );
             wide
         };
-        for tau in [hi * 1.2, hi * 10.0, hi * 1e3] {
+        // The rate is the near-pole growth, `1/chord`; far from the pole
+        // the width's absolute part (some tens of u) passes it, so the
+        // tilts stop at 0.05 rad. At the least ε the edge sits at about
+        // 2.9e-4 (the reach there is about 3.5e3), and `hi·1e3` would read
+        // a chord of 0.29, where the rate is 1.2e-14 and the width 1.7e-14.
+        for tau in [hi * 1.2, hi * 10.0, hi * 1e3].map(|t| t.min(0.05)) {
             width(tau);
         }
         let at_edge = width(hi);

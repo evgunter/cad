@@ -454,6 +454,9 @@ mod tests {
     /// arms' radius guards gave, at the mint that replaced them.)
     #[test]
     fn a_refused_mint_tells_its_radius_its_lever_and_its_tolerance() {
+        if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "a_refused_mint_tells_its_radius_its_lever_and_its_tolerance") {
+            return;
+        }
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
         let refusal = Radius::given(mid, b)

@@ -31,8 +31,11 @@ use topo::splitting::{SplitError, SplitFinishError, split};
 
 use crate::common::differential::nt_prisms;
 
-/// `(ε, prism, edge, sixteenths, tilt)`, each beside its site.
-const POSES: [(f64, &str, usize, f64, f64); 21] = [
+/// `(ε, prism, edge, sixteenths, tilt)`, each beside its site; the
+/// least ε's row ([`test_utils::least_eps`]) last.
+fn poses() -> [(f64, &'static str, usize, f64, f64); 21] {
+    let l = test_utils::least_eps();
+    [
     (1e-9, "Ltop", 0, 5.0, 1e-9),       // surface
     (1e-9, "w345", 2, 10.0, 1e-9),      // surface
     (1e-9, "asym", 2, 14.0, -1e-9),     // surface
@@ -47,14 +50,15 @@ const POSES: [(f64, &str, usize, f64, f64); 21] = [
     (1e-6, "vee300", 2, 0.0, 1e-6),     // chart
     (1e-6, "Ltop", 0, 12.0, -1e-6),     // rechart
     (1e-6, "convex", 1, 1.0, 1e-6),     // rechart
-    (1e-12, "w345", 2, 13.0, 1e-12),    // surface
-    (1e-12, "w345", 2, 13.0, -1e-12),   // surface
-    (1e-12, "Ltop", 2, 0.0, 1e-12),     // chart
-    (1e-12, "notch307", 2, 0.0, 1e-12), // chart
-    (1e-12, "Ltop", 0, 12.0, 1e-12),    // rechart
-    (1e-12, "convex", 1, 0.0, 1e-12),   // rechart
-    (1e-12, "asym", 2, 4.0, -1e-12),    // rechart
-];
+    (l, "w345", 2, 13.0, l),    // surface
+    (l, "w345", 2, 13.0, -l),   // surface
+    (l, "Ltop", 2, 0.0, l),     // chart
+    (l, "notch307", 2, 0.0, l), // chart
+    (l, "Ltop", 0, 12.0, l),    // rechart
+    (l, "convex", 1, 0.0, l),   // rechart
+    (l, "asym", 2, 4.0, -l),    // rechart
+    ]
+}
 
 const LEVER: &str = "Recourse: move the split plane or the geometry so each edge and vertex that \
                      meets the plane lies clearly on it or clearly off it, and an edge that ends on \
@@ -76,13 +80,14 @@ const CLEARLY_OFF: f64 = 1e-2;
 fn an_edge_at_the_zero_bands_edge_refuses_typed_and_its_lever_builds() {
     let tol = Tol::witness();
     let eps = tol.eps();
-    let rows: Vec<_> = POSES
+    let poses = poses();
+    let rows: Vec<_> = poses
         .iter()
         .filter(|p| (p.0 - eps).abs() <= 1e-3 * eps)
         .collect();
     assert!(
         !rows.is_empty(),
-        "no poses are pinned at ε = {eps:e}: the rows are ε = 1e-9, 1e-6 and 1e-12"
+        "no poses are pinned at ε = {eps:e}: the rows are ε = 1e-9, 1e-6 and the least ε"
     );
     let prisms = nt_prisms();
     let mut wrong = Vec::new();

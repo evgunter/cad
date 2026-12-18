@@ -2555,7 +2555,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
                         } else {
                             CertCheck::PlaneNurbsHullValue
                         };
-                        marches && (tol.eps() == 1e-6 || tol.eps() <= 1e-12) && *check == pinned
+                        marches && (tol.eps() == 1e-6 || tol.eps() < 1e-9) && *check == pinned
                     }
                     // PINNED, not wanted: a scalar handed no march lane (the
                     // K sweep's) reads the ridge wall's section one refusal

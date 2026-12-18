@@ -604,6 +604,9 @@ fn the_near_osculating_family_is_screened_by_the_battery_before_the_rule() {
 /// at either end of the octave the headroom gate leaves open).
 #[test]
 fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever() {
+    if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever") {
+        return;
+    }
     let b = band();
     let die = cube::<f64>(1.0, tol());
     let r = 1.5 * b.escalate();

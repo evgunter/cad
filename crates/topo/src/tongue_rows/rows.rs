@@ -668,8 +668,8 @@ fn a_face_through_its_neighbour_past_their_edge_is_told_it_crosses() {
             ("Interval", 1e-6, census(18, [3, 6, 0, 0])),
             ("f64", 1e-9, census(27, [0; 4])),
             ("Interval", 1e-9, census(27, [0; 4])),
-            ("f64", 1e-12, census(27, [0; 4])),
-            ("Interval", 1e-12, census(21, [0, 0, 5, 1])),
+            ("f64", test_utils::least_eps(), census(27, [0; 4])),
+            ("Interval", test_utils::least_eps(), census(21, [0, 0, 5, 1])),
         ],
     );
 }
@@ -755,8 +755,8 @@ fn a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded() {
             ("Interval", 1e-6, census(27, [36, 9, 0, 0])),
             ("f64", 1e-9, census(72, [0; 4])),
             ("Interval", 1e-9, census(72, [0; 4])),
-            ("f64", 1e-12, census(72, [0; 4])),
-            ("Interval", 1e-12, census(56, [0, 0, 12, 4])),
+            ("f64", test_utils::least_eps(), census(72, [0; 4])),
+            ("Interval", test_utils::least_eps(), census(56, [0, 0, 12, 4])),
         ],
     );
 }
@@ -830,8 +830,8 @@ fn a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses() {
             ("Interval", 1e-6, census(6, [15, 3, 0, 0])),
             ("f64", 1e-9, census(24, [0; 4])),
             ("Interval", 1e-9, census(24, [0; 4])),
-            ("f64", 1e-12, census(24, [0; 4])),
-            ("Interval", 1e-12, census(18, [0, 0, 6, 0])),
+            ("f64", test_utils::least_eps(), census(24, [0; 4])),
+            ("Interval", test_utils::least_eps(), census(18, [0, 0, 6, 0])),
         ],
     );
 }
@@ -882,8 +882,8 @@ fn a_dip_no_deeper_than_the_band_is_never_told_it_crosses() {
             ("Interval", 1e-6, census(0, [1, 1, 0, 0])),
             ("f64", 1e-9, census(2, [0; 4])),
             ("Interval", 1e-9, census(2, [0; 4])),
-            ("f64", 1e-12, census(2, [0; 4])),
-            ("Interval", 1e-12, census(2, [0; 4])),
+            ("f64", test_utils::least_eps(), census(2, [0; 4])),
+            ("Interval", test_utils::least_eps(), census(2, [0; 4])),
         ],
     );
 }
@@ -952,7 +952,7 @@ type HingeUnbuilt = (&'static str, f64, &'static [(&'static str, &'static str)])
 /// (`work/embedcorner/the-control-tongue-posed-off-its-axes-does-not-build-at-some-eps-its-newell-planes-undecided.md`),
 /// and the row reads no verdict of that pose. Which poses do not build is
 /// pinned at each leg measured (`unbuilt`, by pose and by the builder's
-/// message), and at a leg measured ([`MEASURED_EPS`]) a pose not pinned
+/// message), and at a leg measured ([`measured_eps`]) a pose not pinned
 /// there must build: a pose unbuilt where none is pinned, or built where
 /// one is, is red. At an ε not measured a pose may fail at `Interval` at
 /// either message, but at least one pose is read. Where a pin says no pose builds, the row reads no
@@ -966,7 +966,7 @@ fn the_hinge_is_embedded(
 ) {
     let eps = tol().eps();
     let at = |e: f64| (e / eps - 1.0).abs() < 1e-9;
-    let measured = MEASURED_EPS.iter().any(|&e| at(e));
+    let measured = measured_eps().iter().any(|&e| at(e));
     let pinned: &[(&str, &str)] = unbuilt
         .iter()
         .find(|&&(scalar, e, _)| scalar == SCALAR && at(e))
@@ -1034,8 +1034,10 @@ fn the_hinge_is_embedded(
 }
 
 /// The ε legs the hinge rows were measured at: the default and CI's two
-/// ε legs.
-const MEASURED_EPS: [f64; 3] = [1e-6, 1e-9, 1e-12];
+/// ε legs, the tighter of them the least ε (`.config/least-eps`).
+fn measured_eps() -> [f64; 3] {
+    [1e-6, 1e-9, test_utils::least_eps()]
+}
 
 /// **A thin wedge whose hinge ends at an obtuse corner is `Embedded`**.
 /// `A` and `B` open five bands of angle about a hinge one long and run
@@ -1049,7 +1051,7 @@ const MEASURED_EPS: [f64; 3] = [1e-6, 1e-9, 1e-12];
 /// refused at no cell the walk reaches. Red if `OpensWithinBand` fires
 /// on a pair whose cells can still be read at the shared edge's other
 /// end: it was refused there at depth 0 when the refusal read the chord
-/// at `c1` alone. At `Interval` at `ε = 1e-12` neither pose builds
+/// at `c1` alone. At `Interval` at the least ε neither pose builds
 /// (each refused at `newell_plane_residual`), so on that leg the row
 /// reads no body: it holds both poses to that refusal and is no guard
 /// there. Every other leg measured reads both poses.
@@ -1065,7 +1067,7 @@ fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
         true,
         &[(
             "Interval",
-            1e-12,
+            test_utils::least_eps(),
             &[
                 ("as built", "newell_plane_residual"),
                 ("mirrored", "newell_plane_residual"),
@@ -1092,10 +1094,10 @@ fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
 /// (`work/embedcorner/the-opens-within-band-refusals-line-and-single-opening-guards-have-no-red-row.md`).
 /// The row reads `A`, `B` alone: the wall `c4–c0–d4` is a needle
 /// `0.03·phi` across, which `B` against it leaves `Uncertified` at the
-/// depth floor at `Interval` at `ε = 1e-12`, a reading this row is not
-/// about. On that leg the hinge mirrored does not build (refused at
-/// `carrier_on_surface`), and the row reads the hinge as built alone;
-/// every other leg measured reads both poses.
+/// depth floor at `Interval` at a tight ε, a reading this row is not
+/// about. At 1e-12 the hinge mirrored did not build (refused at
+/// `carrier_on_surface`); at every leg measured, the least ε included,
+/// both poses build and are read.
 #[test]
 fn a_thin_wedge_whose_hinge_ends_at_an_acute_corner_is_embedded() {
     the_hinge_is_embedded(
@@ -1103,10 +1105,6 @@ fn a_thin_wedge_whose_hinge_ends_at_an_acute_corner_is_embedded() {
         120.0 * band(),
         [[0.1022, 0.0628], [0.0242, 0.0451], [0.0054, 0.0303]],
         false,
-        &[(
-            "Interval",
-            test_utils::least_eps(),
-            &[("mirrored", "carrier_on_surface")],
-        )],
+        &[],
     );
 }

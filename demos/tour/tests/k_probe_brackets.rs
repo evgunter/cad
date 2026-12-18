@@ -10,7 +10,7 @@
 //! bracketed: the long lofted leaf `lily_leaf_a` was until PR 6092
 //! (QUAD's round-zero schedules per knot span), whose per-span cells
 //! narrow its enclosure (width 6.55e-6 to 2.26e-6 at 1e-9, nested in the
-//! old one) to meet the target. The 1e-12 row is pinned red (its test
+//! old one) to meet the target. The least-ε row is pinned red (its test
 //! says where it is filed).
 //!
 //! The sweep writes one stderr record per body (`probe.rs`'s module
@@ -87,7 +87,7 @@ fn sweep(eps: &str) -> Vec<Reading> {
 /// 9.8e-8 (`b`) and 7.9e-8 (`c`) relative, and the same leaves on five
 /// stations sit 14× and 12× further off, the fourth order of a cubic
 /// fit (2⁴ = 16) — a fit's offset, not an enclosure's miss. Twice the
-/// larger is the slack, at 1e-12 only.
+/// larger is the slack, at the least ε only.
 const FIT_REL: f64 = 2e-7;
 
 /// The swept leaves' Pappus volumes: a rigid lens carried along the
@@ -134,8 +134,8 @@ fn check(eps: &str, readings: &[Reading], expect: &[&str]) {
             .find(|r| r.label == name)
             .unwrap_or_else(|| panic!("eps {eps}: no volume record for {name}"));
         // The fit's offset shows only where the enclosure is narrower
-        // than it: at 1e-12. Every looser row holds Pappus outright.
-        let slack = if eps == "1e-12" { FIT_REL * v } else { 0.0 };
+        // than it: at the least ε. Every looser row holds Pappus outright.
+        let slack = if eps == "least" { FIT_REL * v } else { 0.0 };
         assert!(
             r.lo - slack <= v && v <= r.hi + slack,
             "eps {eps}: {name}: Pappus {v:e} outside [{:e}, {:e}] by more than the fit's {slack:e}",
@@ -156,19 +156,20 @@ fn check(eps: &str, readings: &[Reading], expect: &[&str]) {
 }
 
 #[test]
-fn k_probe_brackets_the_lofted_leaf_and_the_sepals_at_eps_1e_12() {
-    // Pinned red: at 1e-12 the lily brackets no body, its enclosures
+fn k_probe_brackets_the_lofted_leaf_and_the_sepals_at_the_least_eps() {
+    // Pinned red: at the least ε the lily brackets no body, its enclosures
     // reading what they read at 1e-9
     // (`work/quad/the-lilys-leaves-and-sepals-read-no-bracket-at-1e-12.md`).
+    let least = test_utils::least_eps();
     test_utils::pinned_red::row(
-        1e-12,
-        &[test_utils::least_eps()],
-        "the lily's brackets at 1e-12",
-        &["bracketed bodies at eps 1e-12"],
+        least,
+        &[least],
+        "the lily's brackets at the least eps",
+        &["bracketed bodies at eps least"],
         || {
-            let readings = sweep("1e-12");
+            let readings = sweep(&least.to_string());
             check(
-                "1e-12",
+                "least",
                 &readings,
                 &[
                     "lily_leaf_a",

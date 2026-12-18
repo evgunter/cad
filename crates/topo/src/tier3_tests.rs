@@ -3505,6 +3505,34 @@ fn volume_role_of(body: &Body<f64>, tol: Tol) -> crate::ShellRole {
         .expect("the volume's sign decides a role")
 }
 
+/// Whether a slab anchored `far` away stores its planes' origins past
+/// the run's rounding reach (`Tol::rounding_reach`; at the least ε about
+/// 3.5 km, past the 5 km these rows anchor at): if so, `body` is refused
+/// at its carriers' stored lengths, each an axis point, and nothing else,
+/// and the row stands down at that anchor. A plane's origin is a point
+/// of its carrier the reach asks; whether a plane is held about a point
+/// of its piece instead is the unit's ruling (class N2 of its count).
+fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bool {
+    if far <= tol.rounding_reach() {
+        return false;
+    }
+    let got = validate_geometric(body, tol);
+    assert!(
+        matches!(&got, Err(found) if !found.is_empty() && found.iter().all(|e| matches!(
+            e,
+            ValidationError::PastRoundingReach { past, .. }
+                if past.what == geom::StoredLength::AxisPoint
+        ))),
+        "{what}, anchored {far} m away: past the reach {:e}, refused there alone: {got:?}",
+        tol.rounding_reach()
+    );
+    test_utils::vacuity::stood_down(
+        &format!("{what}, anchored {far} m away"),
+        "the slab's reading: its records' anchors are past the rounding reach",
+    );
+    true
+}
+
 /// **A sign is read off the exact volume, not off a record's anchor.**
 /// The slab of 1 mm × 1 mm × 100 nm whose records are anchored 5 km
 /// away: each face is read at the face (`[tolerance.epsilon]`), so the
@@ -3526,6 +3554,9 @@ fn a_sign_is_read_off_the_exact_volume_not_its_rounding() {
         return;
     }
     let upright = far_anchored_slab::<f64>(0.0, 1e-3, 1e-7, 5e3, tol);
+    if far_anchor_past_reach(5e3, &upright, tol, "the measured slab") {
+        return;
+    }
     let exact = 1e-3 * 1e-3 * 1e-7;
     let read = crate::mass_properties(
         &crate::test_support::finished("the measured body", upright.clone(), tol),
@@ -3613,6 +3644,9 @@ fn the_census_gate_reads_a_shell_role_as_the_classification_does() {
     }
     let band = geom_core::Band::linear(tol).expect("a band");
     let upright = far_anchored_slab::<f64>(0.0, 1e-3, 1e-7, 5e3, tol);
+    if far_anchor_past_reach(5e3, &upright, tol, "the upright slab") {
+        return;
+    }
     let shell = upright.shells.iter().next().expect("one shell").0;
     assert_eq!(
         crate::props::shell_volume_role(&upright, shell, band, tol, None),
@@ -3656,6 +3690,9 @@ fn an_inside_out_slab_just_past_the_band_is_refused() {
         let inverted = far_anchored_slab::<f64>(0.0, 1e-3, t, far, tol)
             .revert()
             .unwrap();
+        if far_anchor_past_reach(far, &inverted, tol, "the inside-out slab") {
+            continue;
+        }
         let solid = inverted.solids().next().expect("one solid").0;
         assert_eq!(
             validate_geometric(&inverted, tol),
