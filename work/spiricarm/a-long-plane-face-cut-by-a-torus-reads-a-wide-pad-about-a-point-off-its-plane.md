@@ -37,6 +37,8 @@ B5 is pinned at these numbers by
 `a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region`, which
 guards the region partition and is not this item's row.
 
+(2026-12-18, GREEN lane B, PR 9576.) This table is per-face resolution's. Since PR 7884 reads the pinned resolution over the whole surface, B5 reads 2.52×, 2.52× and 10.5× apart at 1e-6, 1e-9 and 1e-12, and the guard is pinned there; the other bodies have not been re-measured.
+
 For the first body at 1e-12, the two wide rotations put `c` on the end cap
 at `(0.3, 0.5, 3.268)`, 2.73 m below the top face's plane. Per face
 (`mass_properties_with_face_terms`):
