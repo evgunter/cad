@@ -80,73 +80,83 @@
 //! # The ε concessions
 //!
 //! A presentation drops points of the face in eight places, each stated
-//! where it is decided. Every point dropped lies within a few ulps, in
-//! the chart, of a line the face's boundary is placed on, or within the
-//! rounding of `τ`, in the curve's parameter, of a closed edge's vertex,
-//! or within the band, in metres, of a corner's other edge or of a
-//! vertex two edges of one line meet at. Where a chart value is moved
-//! by whole turns it is moved by their enclosure ([`wrap_by`]), the line
-//! and the extent alike, and an extent wraps where it spans a whole turn
-//! ([`whole_turn`]):
+//! where it is decided. Every point dropped lies within the enclosure of
+//! one value, in the chart, of a cell's side that value is read at, or
+//! within the rounding of `τ`, in the curve's parameter, of a closed
+//! edge's vertex, or within the band, in metres, of a corner's other edge
+//! or of a vertex two edges of one line meet at. Where a chart value is
+//! moved by whole turns it is moved by their enclosure ([`wrap_by`]), the
+//! line and the extent alike, and an extent wraps where it spans a whole
+//! turn ([`whole_turn`]).
 //!
-//! - **the sheet's overlap** ([`sheets`]): a cell overlapping a copy of
-//!   the face's extent on a periodic axis by no more than
-//!   [`chart_slack`] meets none of it. A whole-turn window is a turn's
-//!   enclosure wide, so a cell at its end holds a sliver of the next copy
-//!   that is the window's start again. On an axis with no period the
-//!   overlap is read exactly. A span of boxes lies on a sphere's or a
-//!   spindle's canonical sheet ([`on_canonical_sheet`]) to [`chart_slack`]
-//!   of its singular latitudes, as a box of a row reaching a pole runs
-//!   past it by its own width. [`vacuous`] reads the cell clipped to the
-//!   sheet, so the face's points past the extent's met corners (the
-//!   joint, below) go unread there, as they do where the cell misses the
-//!   extent;
-//! - **the touch** ([`vacuous`], [`present_chart`]): a line within
-//!   [`few_ulps`] of the cell's side touches it, and a cell reaching no
-//!   more than [`few_ulps`] past a line onto its face side lies outside
-//!   it. A clip's line at the cell's own side, or outside it by no more
-//!   than [`few_ulps`], cuts nothing, so its edges need not cover it
-//!   ([`Clip::open`]); the rectangle reaches the line and drops no point
-//!   of the cell, so this grants nothing past the touch, and the count
-//!   stays eight. A shared chart corner whose two lines lie at the
-//!   cell's sides, or outside them by no more than [`few_ulps`], is the
+//! **One comparison.** The sheet's overlap, the touch, the cover and the
+//! reach each meet a chart value with a walk cell's side, an exact `f64`
+//! the walk chose, and read it three ways: certainly before the side,
+//! certainly past it, or at it ([`Against`]). A value is held as one of
+//! two enclosures. An enclosure of one value ([`One`]) is read at the side
+//! where it holds it, and what that concedes is its own width: a rounding
+//! for a stored line, and for an edge's end at a corner the joint
+//! concession's bound (below), as the end is its joint's one enclosure. A
+//! hull of many values ([`Many`]: a pose's line, an edge's end at a pole
+//! or an apex, an extent's end a row's box decides) is never read as the
+//! same as a value it holds; it is read on the side its reading cannot
+//! drop the face on. No reading holds a count of ulps, widens an
+//! enclosure, or flattens it to one outward bound before it is met
+//! (geom-core's "Float rounding", *An enclosure met with an exact
+//! value*). A run along a line, the face's extent and its copies are
+//! spans between two enclosed ends ([`Span`]), read where they certainly
+//! run ([`Span::reach`]) or where they may ([`Span::cover`]).
+//!
+//! - **the sheet's overlap** ([`sheets`]): a cell meets a copy of the
+//!   face's extent on a periodic axis, or the extent on an axis with no
+//!   period, where the copy certainly runs into it, so a cell up to a
+//!   copy's end, which holds the cell's side, misses that copy. The
+//!   canonical whole-turn window runs from `0` a turn's enclosure on
+//!   ([`full_turn`], [`turn_from`]), so a cell at its end holds the next
+//!   copy's start, which is the window's start moved a turn on, at its
+//!   side. A span of boxes lies on a sphere's or a spindle's canonical
+//!   sheet ([`on_canonical_sheet`]) to [`chart_slack`] of its singular
+//!   latitudes, as a box of a row reaching a pole runs past it by its own
+//!   width. [`vacuous`] reads the cell clipped to the sheet, so the face's
+//!   points past the extent's met corners (the joint, below) go unread
+//!   there, as they do where the cell misses the extent;
+//! - **the touch** ([`vacuous`], [`present_chart`]): a line at the cell's
+//!   side touches it, and a cell whose far side the line is at, onto the
+//!   face side, lies outside it. A clip's line at the cell's own side cuts
+//!   nothing, so its edges need not cover it ([`Clip::open`]); the
+//!   rectangle reaches the line and drops no point of the cell, so this
+//!   grants nothing past the touch, and the count stays eight. A shared
+//!   chart corner whose two lines are at the cell's sides is the
 //!   rectangle's corner ([`rect_corners`]), its sides moved out to the
-//!   lines as a clip's are. Every reading of it is
-//!   [`within_touch`]. The touch
-//!   is read in a pose ([`present_posed`]) too, where a
-//!   line is an enclosure of its edge's lift: it touches only where
-//!   every point of the enclosure does (its far bound), so the pose's
-//!   touch is the stored one's, no wider; a posed extent's overlap is
-//!   read as a stored one's;
-//! - **the cover** ([`covered`]): an edge whose range stops within
-//!   [`few_ulps`] of the cell's side covers it. (A side's edge is first
-//!   run on past a corner it makes with a line on the other axis, to
-//!   that line's far bound ([`run_on`]). That rests on the joint, below,
-//!   not on structure: the edge's end and the other line are two
-//!   readings of one vertex, read by its key, which the body's
-//!   certificates alone bind.)
-//! - **the reach** ([`meets`], read by [`present_chart`]): an edge that
-//!   runs no more than [`few_ulps`] into the cell's span along its line
-//!   reaches none of it, so its line neither clips the cell nor has it
-//!   on its face side, and [`vacuous`] may read the cell empty. It is
-//!   granted in the opposite sense to the cover's: there a range that
-//!   stops that short of the cell's side reads as reaching it, here one
-//!   that runs that far into the cell reads as stopping short. What it
-//!   drops is the face beside that stub, within [`few_ulps`] of the
-//!   cell's side the edge enters by. An edge's end is read as its
-//!   joint's one enclosure (`clearance::image_ends`,
-//!   `crate::pcurves::Lift::joint_reading`): the hull of the joint's
-//!   point (at a corner, where the edge's line meets a line on the other
-//!   axis, the meet, the other line's own value) and of both images' own
-//!   values there. It holds the image's own end, so what the reach drops
-//!   stays within [`few_ulps`] of the image, and the two uses at a joint
-//!   hold the same enclosure (save a loop that winds a period, whose
-//!   closure joint each use reads as its own image's end). The touch
-//!   does not read it: it reads the other line's held value ([`Iso`]'s
-//!   `at`), so where an image's map runs past the meet the reach can
-//!   read the edge into a cell whose side the touch reads that line
-//!   outside of
-//!   (`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`);
+//!   lines as a clip's are. Every reading of it is [`line_on_side`]. In a
+//!   pose ([`present_posed`]) a line is a hull of its edge's lift: it
+//!   touches only where every value of it is at the side or within, so the
+//!   pose's touch is never wider than the stored one's; a posed extent's
+//!   overlap is read as a stored one's, its ends hulls;
+//! - **the cover** ([`covered`]): an edge whose end holds the cell's side
+//!   covers it. (A side's edge is first run on past a corner it makes
+//!   with a line on the other axis, to that line ([`run_on`]). That rests
+//!   on the joint, below, not on structure: the edge's end and the other
+//!   line are two readings of one vertex, read by its key, which the
+//!   body's certificates alone bind.)
+//! - **the reach** ([`meets`], read by [`present_chart`]): an edge whose
+//!   end holds the cell's side, along its line, stops there and reaches
+//!   none of the cell, so its line neither clips the cell nor has it on
+//!   its face side, and [`vacuous`] may read the cell empty. It is the
+//!   cover's reading in the other sense: there an end at the side reads
+//!   as reaching it, here as stopping at it. What it drops is the face
+//!   beside that stub, within the end's enclosure of the cell's side. An
+//!   edge's end is read as its joint's one enclosure
+//!   (`clearance::image_ends`, `crate::pcurves::Lift::joint_reading`):
+//!   the hull of the joint's point (at a corner, where the edge's line
+//!   meets a line on the other axis, the meet, the other line's own
+//!   value) and of both images' own values there. It holds the image's
+//!   own end and the other line's value, so where the touch reads that
+//!   line at a side the reach reads the edge's end at it too, and the two
+//!   uses at a joint hold the same enclosure (save a loop that winds a
+//!   period, whose closure joint each use reads as its own image's end).
+//!   What equality concedes there is that enclosure's width, which the
+//!   joint concession bounds, not a rounding;
 //! - **the joint** ([`joints`], read by [`vacuous`], [`run_on`] and
 //!   [`present_chart`]'s merge and zero side): two edges of one family
 //!   of coordinate lines, the face on the same side of each, the one
@@ -2837,6 +2847,11 @@ impl One {
 pub(crate) struct Many(Interval);
 
 impl Many {
+    #[cfg(test)]
+    pub(crate) fn of(x: Interval) -> Self {
+        Self(x)
+    }
+
     /// Where every value lies against `x`; `None` where it holds `x`
     /// with any width, undecided.
     pub(crate) fn against(self, x: f64) -> Option<Against> {
@@ -3003,11 +3018,11 @@ impl Span {
         }
     }
 
-    /// The whole line.
+    /// The whole line: from the least `f64` to the greatest.
     pub(crate) fn whole() -> Self {
         Self {
-            lo: Enclosed::one(at(f64::NEG_INFINITY)),
-            hi: Enclosed::one(at(f64::INFINITY)),
+            lo: Enclosed::one(at(f64::MIN)),
+            hi: Enclosed::one(at(f64::MAX)),
         }
     }
 
@@ -3080,12 +3095,8 @@ impl Span {
 /// [`lens_parts`] encloses the bend over.
 const PIECES: usize = 64;
 
-/// **A few ulps of `x`**, never less than a few of 1: the slack the
-/// touch, the cover and the reach read a cell's side with, where a line
-/// placed by whole turns, or an edge's end read as its joint's enclosure,
-/// can pass a side the walk cut at another reading of the same value by
-/// a rounding. Every reading that grants it is an ε concession and says
-/// so where it does (the module docs list them).
+/// **A few ulps of `x`**, never less than a few of 1: what
+/// [`chart_slack`] scales.
 pub(crate) fn few_ulps(x: f64) -> f64 {
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     8.0 * f64::EPSILON * x.abs().max(1.0)
@@ -4058,28 +4069,24 @@ fn chart_corners(b: &Boundary) -> BTreeMap<VertexKey, [HalfLine<'_>; 2]> {
 /// where the face lies on three of its quadrants: an edge runs from the
 /// vertex away from the side of the other's line the face is on
 /// (decided). It is **in the cell** where its line on `axis`, moved by
-/// whole turns to the cell on a periodic axis, lies inside the cell past
-/// the touch ([`few_ulps`]), and its other line inside the cell or on
-/// its side up to the touch: a reflex corner on a cell's side (or a
-/// rounding inside it) is cut at its line across that side, which puts
+/// whole turns to the cell on a periodic axis, lies certainly inside the
+/// cell ([`One::against`]), and its other line inside the cell or at its
+/// side: a reflex corner at a cell's side (or inside it) is cut at its
+/// line across that side, which puts
 /// the vertex on the halves' common side as well; whether a half then
 /// reads it as a corner is the presentation's ([`rect_corners`]), and
 /// where it does not the half is split again.
 ///
 /// Only a reflex corner: a convex one strictly inside a cell is its
 /// quadrant, which a rectangle presents, and one at the end of the
-/// face's extent is where its window's slack lies, so a cut there
-/// leaves a strip of slack beside the face's edge.
+/// face's extent is where its window ends, so a cut there leaves a strip
+/// beside the face's edge.
 ///
-/// The bound on the face's side: the half of the cell on that side
-/// has the whole enclosure of the line at or outside its side, so the
-/// line is that side ([`on_cell_side`]), and at `f64` the bound is the
-/// stored value. The other half holds the enclosure, so it reaches past
-/// the true line onto the face's side by up to the enclosure's width.
-/// That holds only where the enclosure is within the touch of the cut
-/// ([`line_on_side`], the presentation's own test, on the face-side
-/// half); a line enclosed wider stays inside that half at every depth,
-/// so no corner of it is cut and the cell is halved at its midpoint.
+/// The bound on the face's side: the line's enclosure holds it, so both
+/// halves read the line at their common side ([`on_cell_side`]), and at
+/// `f64` the bound is the stored value. The half the face leaves reaches
+/// past the true line onto the face's side by up to the enclosure's
+/// width, the width that reading concedes.
 ///
 /// The corner's edge along the line may run on to a convex corner the
 /// cell also holds. The half the face leaves at the line then holds
@@ -4141,17 +4148,7 @@ pub(crate) fn corner_cut(
             }
             let at = inside(held, at)?;
             let above = side? > 0.0;
-            let cut = if above { at.hi() } else { at.lo() };
-            // The half on the face's side reads the line as its side
-            // only where the line's whole enclosure is within the touch
-            // of the cut; a wider one stays inside that half at every
-            // depth, so the cell is halved instead.
-            let half = if above { (cut, hi) } else { (lo, cut) };
-            let half = match axis {
-                Axis::U => (half, cell.1),
-                Axis::V => (cell.0, half),
-            };
-            line_on_side(Enclosed::one(at), Side::of(held, above), half).then_some(cut)
+            Some(if above { at.hi() } else { at.lo() })
         })
         .min_by(|x, y| (x - middle).abs().total_cmp(&(y - middle).abs()))
 }
@@ -4227,9 +4224,7 @@ fn end_along(b: &Boundary, v: VertexKey, x: Interval, held: Axis) -> Enclosed {
 /// periodic, moved by whole turns ([`Span::turned`]) to sit nearest
 /// `near`, and a turn either side of that. The whole line is itself.
 fn turned_copies(r: Span, near: f64, periodic: bool) -> impl Iterator<Item = Span> {
-    let (lo, hi) = r.outer();
-    let k =
-        (periodic && lo.is_finite() && hi.is_finite()).then(|| turns_toward(iv((lo, hi)), near));
+    let k = (periodic && r != Span::whole()).then(|| turns_toward(iv(r.outer()), near));
     core::iter::once(r).chain(
         k.into_iter()
             .flat_map(move |k| [r.turned(k - 1.0), r.turned(k), r.turned(k + 1.0)]),
@@ -4292,8 +4287,8 @@ struct Clip {
     /// each an index into the boundary's edges and which end; empty for
     /// any other side.
     ends_here: Vec<(usize, usize)>,
-    /// The line is the cell's own side, at it or outside it by the touch
-    /// ([`on_cell_side`]), and its edges do not cover it: the face goes on
+    /// The line is the cell's own side, at it ([`on_cell_side`]), and its
+    /// edges do not cover it: the face goes on
     /// across the line there, outside the cell ([`sides_are_the_faces`]).
     /// Set once the clips are merged; such a side carries no zero read
     /// by membership ([`zero_of`]).
@@ -5124,15 +5119,12 @@ enum Sheet {
 }
 
 /// **The slack a chart extent is read with**: [`few_ulps`] of the largest
-/// of `values` and a whole turn. [`sheets`] reads a copy's overlap with
-/// it on a periodic axis: a whole-turn window is a turn's enclosure wide
-/// ([`turn_from`]), a rounding past a turn, so a cell at its end holds a
-/// sliver of the next copy that is the window's start read again, and a
-/// cell overlapping a copy by no more than this reads it missed.
-/// [`on_canonical_sheet`] reads a span of boxes against the singular
-/// latitudes with it: a box enclosing a row that reaches a pole runs past
-/// the pole's latitude by its own width. Each is an ε concession, listed
-/// in the module docs.
+/// of `values` and a whole turn. [`on_canonical_sheet`] reads a span of
+/// boxes against the singular latitudes with it: a box enclosing a row
+/// that reaches a pole runs past the pole's latitude by its own width.
+/// The pole readers read it too ([`sphere_pole_slivers`],
+/// [`meridian_of`], [`one_sphere_meets_on_shared`]'s clusters). Each is
+/// an ε concession, listed in the module docs.
 fn chart_slack(values: &[f64]) -> f64 {
     few_ulps(values.iter().fold(TURN, |m, x| m.max(x.abs())))
 }
@@ -5824,9 +5816,10 @@ fn placed(
 /// unread here, as it does where [`sheets`] reads the cell
 /// [`Sheets::Missed`].
 ///
-/// A line within [`few_ulps`] of the cell's side touches it, as a line
-/// placed by whole turns is rounded. **That is an ε concession**: a
-/// face that truly comes back in a gap that narrow goes unread.
+/// A line at the cell's side touches it: a stored line, an enclosure of
+/// one value, where it holds the side ([`Enclosed::at_or_before`]).
+/// **That is an ε concession**: a face that truly comes back in a gap no
+/// wider than the line's enclosure goes unread.
 ///
 /// **The touching line's edges run on past the corners they end at**
 /// ([`run_on`]): an edge that ends at a vertex it shares, by key, with a
@@ -6053,12 +6046,12 @@ fn edge_ranges(b: &Boundary, edges: &[usize], held: Axis) -> Option<Vec<Span>> {
 /// where they are, else `None`.
 ///
 /// **A clip on the cell's own side cuts nothing** ([`on_cell_side`]: its
-/// line at the side or outside it, by the touch), so its edges need not
+/// line at the side), so its edges need not
 /// cover it. Where they do not, the face goes on across the line, outside
 /// the cell, and the cell up to the side is still the face's: that clip
 /// is open. It is the cell at a reflex corner whose vertex lies on the
 /// cell's side: the face fills the cell, and the corner's other edge
-/// leaves the vertex away from it. A line a rounding inside the cell is
+/// leaves the vertex away from it. A line certainly inside the cell is
 /// no side of it: it cuts, and is asked to cover like any other.
 ///
 /// **A side's edges run on past a corner** ([`run_on`]): an edge that
@@ -7734,9 +7727,9 @@ struct RectCorner {
 /// **The rectangle's corners at shared vertices**: each of
 /// `near_vertices` that is a chart corner of the face
 /// ([`chart_corners`]) whose two lines, placed in the cell as a clip's
-/// are ([`placed`]), are each the rectangle's side by [`on_cell_side`]'s
-/// touch: at the side or outside it by no more than [`few_ulps`]. A line
-/// inside the rectangle by any amount is no side.
+/// are ([`placed`]), are each the rectangle's side ([`line_on_side`]): at
+/// the side. A line certainly inside the rectangle, or outside it, is no
+/// side.
 ///
 /// Named where no clip holds the vertex ([`zero_of`]): the quadrant
 /// opposite a reflex corner, which the face holds whole while both its
@@ -7925,8 +7918,8 @@ fn zero_of(
     // A rectangle's corner where no two clips make one: a loose vertex at
     // a corner adds a zero and never cancels the clips'. Read only where
     // `zeros` is empty, so every listed vertex is loose there. The
-    // corner's lines are the vertex's own, each at the cell's side or
-    // outside it by the touch ([`rect_corners`]): the corner is the
+    // corner's lines are the vertex's own, each at the cell's side
+    // ([`rect_corners`]): the corner is the
     // vertex and the cell lies on the rectangle's side of it, which is
     // what the point's reading rests on ([`sign_on`]). A clip holding the
     // vertex carries one of those lines' edges, so its side is one of the
@@ -22975,6 +22968,218 @@ mod corner_reach_rows {
     }
 }
 
+/// **A chart value meets a cell's side three ways, and only an
+/// enclosure of one value is read at a value it holds** ([`One`],
+/// [`Many`], [`Span`]): the touch ([`line_on_side`], the cell past a line
+/// [`Enclosed::at_or_past`]), the reach ([`meets`]), the cover
+/// ([`covered`]) and the sheet's overlap ([`overlaps`]), each at a value
+/// certainly before the side, at it, and certainly past it by an ulp.
+#[cfg(test)]
+mod enclosure_rows {
+    use super::{
+        Against, Enclosed, Many, One, Side, Span, covered, full_turn, line_on_side, meets, overlaps,
+    };
+    use geom_core::interval::Interval;
+
+    const SIDE: f64 = 1.5707963267948966;
+
+    /// An enclosure from `a` ulps to `b` ulps off the side.
+    fn off(a: i32, b: i32) -> Interval {
+        let step = |n: i32| {
+            (0..n.unsigned_abs()).fold(SIDE, |x, _| if n < 0 { x.next_down() } else { x.next_up() })
+        };
+        Interval::from_bounds(step(a), step(b))
+    }
+
+    /// One value three ways, holding read as at; a hull never at a value
+    /// it holds with width, only at a value it is alone. Red if a hull of
+    /// many values is offered the equality reading.
+    #[test]
+    fn one_value_meets_a_side_three_ways_and_a_hull_is_never_the_same() {
+        assert_eq!(
+            One::of(off(-2, -1)).against(SIDE),
+            Against::Before,
+            "before"
+        );
+        assert_eq!(
+            One::of(off(-1, 1)).against(SIDE),
+            Against::At,
+            "holding: at"
+        );
+        assert_eq!(
+            One::of(off(0, 2)).against(SIDE),
+            Against::At,
+            "from the side: at"
+        );
+        assert_eq!(One::of(off(1, 2)).against(SIDE), Against::Past, "past");
+        assert_eq!(
+            Many::of(off(-2, -1)).against(SIDE),
+            Some(Against::Before),
+            "before"
+        );
+        assert_eq!(
+            Many::of(off(-1, 1)).against(SIDE),
+            None,
+            "a hull holding it: undecided"
+        );
+        assert_eq!(
+            Many::of(off(0, 0)).against(SIDE),
+            Some(Against::At),
+            "the value alone"
+        );
+        assert_eq!(
+            Many::of(off(1, 2)).against(SIDE),
+            Some(Against::Past),
+            "past"
+        );
+        let (one, many) = (Enclosed::one(off(-1, 1)), Enclosed::many(off(-1, 1)));
+        assert!(
+            one.at_or_past(SIDE, 1.0) && one.at_or_before(SIDE, 1.0),
+            "one: at"
+        );
+        assert!(
+            !many.at_or_past(SIDE, 1.0) && !many.at_or_before(SIDE, 1.0),
+            "a hull holding the side is neither"
+        );
+        let apart = Enclosed::least(Enclosed::one(off(-3, -2)), Enclosed::many(off(1, 2)));
+        assert_eq!(
+            apart,
+            Enclosed::one(off(-3, -2)),
+            "the lesser decided and one"
+        );
+        let tied = Enclosed::least(Enclosed::one(off(-1, 1)), Enclosed::many(off(0, 2)));
+        assert_eq!(
+            tied,
+            Enclosed::many(off(-1, 1)),
+            "undecided against a hull: a hull"
+        );
+    }
+
+    /// The touch: a line holding the cell's side is that side; one an ulp
+    /// either side of it is not; a pose's line, a hull, only where it is
+    /// the side alone. The cell past a line by an ulp is not outside it.
+    /// Red if the touch keeps a slack of ulps.
+    #[test]
+    fn the_touch_reads_a_line_three_ways() {
+        let cell = ((SIDE, 2.0), (0.0, 1.0));
+        let on = |line: Enclosed| line_on_side(line, Side::XLo, cell);
+        assert!(
+            !on(Enclosed::one(off(-2, -1))),
+            "a line before the side: outside"
+        );
+        assert!(
+            on(Enclosed::one(off(-1, 1))),
+            "a line holding the side: the side"
+        );
+        assert!(
+            !on(Enclosed::one(off(1, 2))),
+            "a line past the side: inside, it cuts"
+        );
+        assert!(
+            !on(Enclosed::many(off(-1, 1))),
+            "a hull holding the side is not it"
+        );
+        assert!(
+            on(Enclosed::many(off(0, 0))),
+            "a hull that is the side alone"
+        );
+        // The cell `(SIDE − 1, SIDE)` beside a line whose face is above it.
+        let outside = |line: Interval| Enclosed::one(line).at_or_past(SIDE, 1.0);
+        assert!(outside(off(1, 2)), "the line past the cell's far side");
+        assert!(outside(off(-1, 1)), "the line at it");
+        assert!(
+            !outside(off(-2, -1)),
+            "the cell an ulp past the line: not outside"
+        );
+    }
+
+    /// The reach and the cover of a span ending before, at and past a
+    /// cell's side: an end of one value holding the side stops there for
+    /// the reach and reaches it for the cover; a hull's end is read the
+    /// other way in each. Red if either reads the cell's span moved in or
+    /// out by ulps.
+    #[test]
+    fn the_reach_and_the_cover_read_a_spans_end_three_ways() {
+        let want = (SIDE, 2.0);
+        let up_to = |end: Enclosed| {
+            [Span {
+                lo: Enclosed::one(Interval::from_bounds(1.0, 1.0)),
+                hi: end,
+            }]
+        };
+        let reach = |end| meets(want, &up_to(end), false);
+        let cover = |end| covered((1.2, SIDE), &up_to(end), false);
+        assert!(!reach(Enclosed::one(off(-2, -1))), "reach: before");
+        assert!(
+            !reach(Enclosed::one(off(-1, 1))),
+            "reach: at the side, it stops"
+        );
+        assert!(
+            reach(Enclosed::one(off(1, 2))),
+            "reach: an ulp past, it runs in"
+        );
+        assert!(
+            reach(Enclosed::many(off(-1, 1))),
+            "reach: a hull holding it may run in"
+        );
+        assert!(!cover(Enclosed::one(off(-2, -1))), "cover: short");
+        assert!(
+            cover(Enclosed::one(off(-1, 1))),
+            "cover: at the side, it reaches"
+        );
+        assert!(cover(Enclosed::one(off(1, 2))), "cover: past");
+        assert!(
+            !cover(Enclosed::many(off(-1, 1))),
+            "cover: a hull holding it may not"
+        );
+    }
+
+    /// The sheet's overlap: a copy ending at the cell's side misses it; one
+    /// an ulp past meets it; a copy whose end a hull holds meets it. Red if
+    /// the overlap is read with a slack.
+    #[test]
+    fn the_sheets_overlap_reads_a_copys_end_three_ways() {
+        let cell = (SIDE, 2.0);
+        let ending = |end: Enclosed| Span {
+            lo: Enclosed::one(Interval::from_bounds(1.0, 1.0)),
+            hi: end,
+        };
+        assert!(
+            !overlaps(ending(Enclosed::one(off(-2, -1))), cell),
+            "before: missed"
+        );
+        assert!(
+            !overlaps(ending(Enclosed::one(off(-1, 1))), cell),
+            "at the side: missed"
+        );
+        assert!(
+            overlaps(ending(Enclosed::one(off(1, 2))), cell),
+            "an ulp past: met"
+        );
+        assert!(
+            overlaps(ending(Enclosed::many(off(-1, 1))), cell),
+            "a hull's end: met"
+        );
+    }
+
+    /// **The canonical turn starts at `0`**: a line at `u = 0` is the
+    /// side of the window's first cell. Red if the window starts an ulp
+    /// below `0`, where the line lies inside every cell along it.
+    #[test]
+    fn a_line_at_zero_is_the_canonical_windows_side() {
+        let (lo, _) = full_turn();
+        let first = ((lo, 0.5), (0.0, 1.0));
+        assert!(
+            line_on_side(
+                Enclosed::one(Interval::from_bounds(0.0, 0.0)),
+                Side::XLo,
+                first
+            ),
+            "the line u = 0 at the first cell's side"
+        );
+    }
+}
+
 /// **`by_kind` reads a spindle sheet's range**: a ring torus is
 /// injective by construction (its surface holds a
 /// [`geom::RingTorus`]), so only the sheet's datums are asked.
@@ -24067,11 +24272,8 @@ mod presentation_rows {
 
     /// The copy of the extent `(lo, hi)` moved by `k` whole turns, as
     /// [`sheets`] moves it: by the enclosure of its turns, ends outward.
-    fn copy_by((lo, hi): (f64, f64), k: f64) -> Sheet {
-        Sheet::Copy(Span::exact((
-            wrap_by(at(lo), k).lo(),
-            wrap_by(at(hi), k).hi(),
-        )))
+    fn copy_by(span: (f64, f64), k: f64) -> Sheet {
+        Sheet::Copy(Span::exact(span).turned(k))
     }
 
     /// A torus face's boundary of `edges`, its outer loop's lift closing
@@ -40664,7 +40866,7 @@ mod presentation_rows {
             .with_runs()
         };
         let v_of = |s: &Surface<Interval>, b: &Boundary| match face_extent(s, b, band()) {
-            Ok(Extent::Known([Some(_), Some(v)])) => Some(v),
+            Ok(Extent::Known([Some(_), Some(v)])) => Some(v.outer()),
             _ => None,
         };
         let short = q - 1e-3;
@@ -40688,17 +40890,13 @@ mod presentation_rows {
                 "at the south pole",
             ),
         ] {
-            assert_eq!(
-                v_of(&sphere, &lone(z, stored)),
-                Some(Span::exact(want)),
-                "{what}"
-            );
+            assert_eq!(v_of(&sphere, &lone(z, stored)), Some(want), "{what}");
         }
         let cylinder = cylinder();
         let stored = (0.5, q.next_down());
         assert_eq!(
             v_of(&cylinder, &lone(1.0, stored)),
-            Some(Span::exact(stored)),
+            Some(stored),
             "a cylinder has no pole"
         );
         // The octant cut off at the latitude `v = 1.5`: no vertex at the
@@ -40711,7 +40909,7 @@ mod presentation_rows {
         );
         assert_eq!(
             v_of(&s, &b),
-            Some(Span::exact((0.0, 1.5))),
+            Some((0.0, 1.5)),
             "the cut octant's extent"
         );
         let local = Local {
@@ -55423,13 +55621,14 @@ mod presentation_rows {
     /// **The walk cuts a cell at a reflex corner in it, and nowhere
     /// else** ([`corner_cut`]): the L's reflex corner `(1, 1)` on its
     /// face-side bound, on either axis; no cut where the cell holds only
-    /// a convex corner, nor along the line a cell's side holds within
-    /// the touch, which the cell is then cut across instead, at the
-    /// corner's other line, so each half holds it at a corner. Red if the
-    /// reflex test is dropped (the convex corner `(2, 1)` cuts), the
-    /// touch is (the corner a rounding inside the cell cuts it into a
-    /// sliver), a corner on a side is not cut across it, or a cut line
-    /// enclosed wider than the touch cuts.
+    /// a convex corner, nor along the line at a cell's side, which the
+    /// cell is then cut across instead, at the corner's other line, so
+    /// each half holds it at a corner. A line an ulp inside the cell is
+    /// certainly inside it, and cuts an ulp-wide half off; a line with
+    /// width cuts at its bound on the face's side. Red if the reflex test
+    /// is dropped (the convex corner `(2, 1)` cuts), a line at the side
+    /// cuts along it, a line an ulp inside is read at the side (a slack),
+    /// or a corner on a side is not cut across it.
     #[test]
     fn a_cell_is_cut_at_a_reflex_corner_strictly_inside_it() {
         let l = staircase(&[
@@ -55458,28 +55657,33 @@ mod presentation_rows {
             None,
             "a convex corner is no cut"
         );
-        let touch = ((1.0f64.next_down(), 2.0), (0.0, 2.0));
+        let touch = ((1.0, 2.0), (0.0, 2.0));
         assert_eq!(
             corner_cut(&l, &s, Axis::U, touch),
             None,
-            "a corner within the touch of the cell's side is on it"
+            "a corner at the cell's side is on it"
         );
         assert_eq!(
             corner_cut(&l, &s, Axis::V, touch),
             Some(1.0),
             "a corner on the cell's side is cut across it"
         );
-        // The corner's `u` line enclosed wider than the touch: the half
-        // on the face's side would hold it inside at every depth, so
-        // the cell is halved instead; its thin `v` line still cuts.
+        let an_ulp_in = ((1.0f64.next_down(), 2.0), (0.0, 2.0));
+        assert_eq!(
+            corner_cut(&l, &s, Axis::U, an_ulp_in),
+            Some(1.0),
+            "a corner an ulp inside the cell is cut at, an ulp from the side"
+        );
+        // The corner's `u` line with width: it holds the cut, its bound
+        // on the face's side (the face lies below `u = 1` there).
         let mut wide = l.clone();
         if let Some(iso) = wide.edges[3].uses[0].iso.as_mut() {
             iso.at = Interval::from_bounds(1.0 - 1e-14, 1.0 + 1e-14);
         }
         assert_eq!(
             corner_cut(&wide, &s, Axis::U, whole),
-            None,
-            "a cut line wider than the touch is no side of the half"
+            Some(1.0 - 1e-14),
+            "a line with width cuts at its bound on the face's side"
         );
         assert_eq!(
             corner_cut(&wide, &s, Axis::V, whole),
@@ -55573,12 +55777,10 @@ mod presentation_rows {
     /// chart. Red if the corner is read only where two clips make it:
     /// there the zero is none.
     ///
-    /// A cell an ulp short of the lines on both axes names the corner
-    /// too, its rectangle moved out to the lines (red if the sides stay
-    /// where the cell has them: the corner would be an ulp off the
-    /// vertex). A line inside the cell by an ulp, or past the touch
-    /// outside it, names no zero (red if the touch is dropped, or read
-    /// both ways).
+    /// A cell an ulp short of the lines on both axes holds no corner: the
+    /// lines lie certainly past its sides (red if the touch reads them at
+    /// the sides with a slack). A line inside the cell by an ulp, or
+    /// farther outside it, names no zero either.
     #[test]
     fn a_cell_opposite_a_reflex_corner_names_the_corner() {
         let opposite = ((0.25, 0.5), (0.25, 0.5));
@@ -55593,14 +55795,14 @@ mod presentation_rows {
         let (down, up) = (0.5f64.next_down(), 0.5f64.next_up());
         let got = notched_read(&s, ((0.25, down), (0.25, down)));
         assert!(
-            matches!(got, Some((Zero::Point(Side::XHi, Side::YHi, _), r)) if r == opposite),
-            "an ulp short: the corner, the sides at the lines: {got:?}"
+            matches!(got, Some((Zero::None, r)) if r == ((0.25, down), (0.25, down))),
+            "an ulp short: the lines past the cell's sides, no corner in it: {got:?}"
         );
         for (what, cell) in [
             ("an ulp inside on u", ((0.25, up), (0.25, 0.5))),
             ("an ulp inside on v", ((0.25, 0.5), (0.25, up))),
-            ("past the touch on u", ((0.25, 0.45), (0.25, 0.5))),
-            ("past the touch on both", ((0.25, 0.45), (0.25, 0.45))),
+            ("short on u", ((0.25, 0.45), (0.25, 0.5))),
+            ("short on both", ((0.25, 0.45), (0.25, 0.45))),
         ] {
             let got = notched_read(&s, cell);
             assert!(
@@ -55830,30 +56032,40 @@ mod presentation_rows {
         assert_eq!(got, Some(Sign::Positive), "the corner beside the notch");
     }
 
-    /// **A cell beside a reflex corner an ulp short of the shared line
-    /// names the corner, its rectangle moved out to the line**
-    /// ([`rect_corners`], [`present_chart_in`]): [`notched`]'s cell below
-    /// the notch starting an ulp past `u = ½` (edge 3's line, shared, on
-    /// the cell's `XLo` side by the touch) names the corner `(XLo, YHi)`,
-    /// and the rectangle's `XLo` side is moved out to `½`, so the corner
-    /// is the vertex. Red if the side stays where the cell has it.
+    /// **A cell beside a reflex corner at the shared line names the
+    /// corner; one an ulp short of it holds none** ([`rect_corners`],
+    /// [`present_chart_in`]): [`notched`]'s cell below the notch starting
+    /// at `u = ½` (edge 3's line, shared, the cell's `XLo` side) names the
+    /// corner `(XLo, YHi)`, which is the vertex. Starting an ulp past
+    /// `½`, the line lies certainly outside the cell, which holds no point
+    /// of the shared edge and names no zero. Red if the touch reads the
+    /// line at the side with a slack.
     #[test]
     fn beside_a_reflex_corner_an_ulp_short_names_the_corner_moved_out() {
-        let cell = ((0.5f64.next_up(), 0.75), (0.25, 0.5));
-        let got = presented_near(
-            &sheet(),
-            &notched(),
-            &[2, 3],
-            (&[3], &[vertex(4)]),
-            cell,
-            |p| match p {
-                Ok(Presentation::Of(p)) => Some((p.zero, (p.x, p.y))),
-                _ => None,
-            },
-        );
+        let read = |cell| {
+            presented_near(
+                &sheet(),
+                &notched(),
+                &[2, 3],
+                (&[3], &[vertex(4)]),
+                cell,
+                |p| match p {
+                    Ok(Presentation::Of(p)) => Some((p.zero, (p.x, p.y))),
+                    _ => None,
+                },
+            )
+        };
+        let at = ((0.5, 0.75), (0.25, 0.5));
+        let got = read(at);
         assert!(
-            matches!(got, Some((Zero::Point(Side::XLo, Side::YHi, _), r)) if r == ((0.5, 0.75), (0.25, 0.5))),
-            "{got:?}"
+            matches!(got, Some((Zero::Point(Side::XLo, Side::YHi, _), r)) if r == at),
+            "at the line: {got:?}"
+        );
+        let short = ((0.5f64.next_up(), 0.75), (0.25, 0.5));
+        let got = read(short);
+        assert!(
+            matches!(got, Some((Zero::None, r)) if r == short),
+            "an ulp short: {got:?}"
         );
     }
 

@@ -9913,8 +9913,8 @@ mod extent_rows {
             extent_of([true, true], super::Meet::Enclosed, chain.into_iter()).expect("an extent");
         assert_eq!(h.met, h.unmet, "the disjoint joint is not met");
         assert_eq!(
-            h.met[1],
-            crate::injective::Span::exact((-PI, held.1)),
+            h.met[1].outer(),
+            (-PI, held.1),
             "v from −π to the held line"
         );
     }
