@@ -370,12 +370,13 @@ impl ShapeFault {
 /// segment departing along a straight segment's own ray (a straight
 /// continuation, a station kept on a side, a fillet's run in after its
 /// leg), a straight close declared to arrive tangent onto a straight
-/// first piece, every station of a `circle` or a `circle_split`, and both
-/// joints of a loop of two arcs whose closing `tangent_arc_to` leaves
-/// the first along its own tangent. Every other joint is a corner at
-/// generic values: no verb reads an incoming arc's circle but that
-/// closer, and an undeclared `line_to` computes its direction, so two pieces on one
-/// carrier there is a coincidence of values.
+/// first piece, every station of a `circle` or a `circle_split`, and
+/// both joints of a loop of two arcs whose closing `tangent_arc_to`
+/// leaves the first along its own tangent. Every other joint is a
+/// corner at generic values: no verb reads an incoming arc's circle
+/// but that closer, and an undeclared `line_to` computes its
+/// direction, so two pieces on one carrier there is a coincidence of
+/// values.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChainShape {
     /// Per written step, what it fills and settles.

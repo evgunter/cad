@@ -13,17 +13,22 @@ asks each component of a chord whether its expression is zero
 (`geom_core::Expression::proves_zero`). Where BOTH are proved, or one
 is proved and the other reads Zero, the chord has no length; the mint
 gives it no axis and hands back the quotient, which is no direction
-there. What refuses the document is whatever reads that quotient next:
+there. What refuses the document is whatever reads that quotient next,
+except at a value, where the chord is exactly zero and `line_to`
+refuses the leg by name before a direction is read (`line_director`,
+`crates/profile/src/path.rs`, since 2026-12-17, from
+`chain-shape-random-a-closing-tangent-arc-chain-reads-piece-0-against-its-replay`):
 
 | lane | the answer |
 |---|---|
-| `f64`, `Interval` at a point, `Sym<f64>` | `PathError::JunctionTurnWithinTolerance` from the verb's junction gate |
+| `f64`, `Interval` at a point, `Sym<f64>` | `PathError::NonpositiveLeg`, by name |
 | `Sym<Interval>` over a box, both proved or the other the point 0 | `Escalated { gate: PathJunctionTurn }` |
 | `Sym<Interval>`, the other component straddling 0 | `Escalated { gate: SegmentDirectionAxis }` |
 
 Pinned by `a_chord_with_no_length_is_refused_in_every_lane`
-(`crates/profile/tests/recorded_directions.rs`). None of these names
-the fact: a hop from a point to itself. Over a box it is an escalation
+(`crates/profile/tests/recorded_directions.rs`). No box lane names
+the fact: a hop from a point to itself, since an enclosure of the
+chord is not the exact zero `line_director` asks. Over a box it is an escalation
 (a cue to bisect) where the answer is definite at every valuation: the
 chord is zero as an expression.
 
@@ -34,19 +39,7 @@ has no length" (the verbs read length at `vertex_separation` in
 validation, after the junction gate has read the direction). That is
 the profile's gate order, not the mint's.
 
-**What would close it.** `line_to` and its siblings refuse a hop whose
-chord is proved zero in both components by name, before the direction
-is minted or read; over a box that is a definite refusal, not an
-escalation.
-
-## The value lanes name it (2026-12-17)
-
-`line_to` now refuses an exactly zero chord as `NonpositiveLeg`
-(`line_director`, `crates/profile/src/path.rs`, from
-`chain-shape-random-a-closing-tangent-arc-chain-reads-piece-0-against-its-replay`).
-So the first table row (`f64`, `Interval` at a point, every `Sym<f64>`
-lane) refuses by name. The box lanes are unchanged:
-`Sym<Interval>` still escalates `PathJunctionTurn` or
-`SegmentDirectionAxis`, since an enclosure of the chord is not the
-exact zero the test reads. What is left is the proved-zero hop over a
-box.
+**What would close it.** Over a box, `line_to` and its siblings
+refuse a hop whose chord is proved zero in both components by name,
+as the value lanes now do, before the direction is minted or read: a
+definite refusal, not an escalation.

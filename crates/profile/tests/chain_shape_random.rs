@@ -373,15 +373,19 @@ enum Kind {
     ContinueTo,
     /// A station of a `circle` or a `circle_split`.
     Station,
+    /// A loop's first piece, which its close arrives along.
+    Seam,
 }
 
-const KINDS: usize = 5;
+const KINDS: usize = 6;
 
-/// The construction of `piece`, which continues the piece before it.
-fn kind(steps: &[Step<f64>], piece: profile::Piece) -> Kind {
+/// The construction of piece `k`, `piece`, which continues the piece
+/// before it.
+fn kind(steps: &[Step<f64>], piece: profile::Piece, k: usize) -> Kind {
     match (piece.role, &steps[piece.step]) {
-        (profile::PieceRole::RunIn, _) => Kind::RunIn,
         (profile::PieceRole::Piece(_), _) => Kind::Station,
+        _ if k == 0 => Kind::Seam,
+        (profile::PieceRole::RunIn, _) => Kind::RunIn,
         (_, Step::ContinueTo(_)) => Kind::ContinueTo,
         _ if piece.step > 0 && matches!(steps[piece.step - 1], Step::Tangent) => Kind::Tangent,
         _ => Kind::Line,
@@ -753,7 +757,7 @@ fn compare(r: &mut Rng, steps: &[Step<f64>], end: End) -> Result<Compared, Strin
             if generic {
                 let pieces = shape.pieces();
                 for k in (0..continues.len()).filter(|&k| continues[k]) {
-                    kinds[kind(steps, pieces[k]) as usize] += 1;
+                    kinds[kind(steps, pieces[k], k) as usize] += 1;
                 }
             }
             Ok(Compared::Drawn(kinds, left))
@@ -947,7 +951,8 @@ fn every_continuing_construction_is_the_replays_at_random_values() {
             Step::Toward { dx: 1.0, dy: 0.0 },
             Step::Line(a),
         ];
-        match r.below(KINDS) {
+        // Every construction but the seam, which no box here closes onto.
+        match r.below(Kind::Seam as usize) {
             0 => steps.extend([Step::Line(b), north, Step::Line(h)]),
             1 => steps.extend([Step::Tangent, Step::Line(b), north, Step::Line(h)]),
             2 => steps.extend([
@@ -1010,13 +1015,15 @@ fn every_continuing_construction_is_the_replays_at_random_values() {
                 test_utils::fuzz::replay()
             );
             if continues[k] {
-                held[kind(&steps, pieces[k]) as usize] += 1;
+                held[kind(&steps, pieces[k], k) as usize] += 1;
             }
         }
     }
-    // Each kind is drawn about a fifth of the time.
+    // Each kind but the seam is drawn about a fifth of the time.
     assert!(
-        held.iter().all(|&n| n >= chains / 10),
+        held[..Kind::Seam as usize]
+            .iter()
+            .all(|&n| n >= chains / 10),
         "the run held {held:?} continuing joints of each construction over {chains} chains: \
          the generator no longer reaches them all"
     );
@@ -1146,10 +1153,11 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
 /// straight piece departing along a straight piece's own ray continues
 /// it (a line off a leg end, `.tangent()` then a line, `continue_to`,
 /// a fillet's run in off its leg), and so does a straight close
-/// declared to arrive tangent, onto a straight first piece; a direction bound by a `turn`, a
-/// director or a `line_to`'s target is a corner, as is a line leaving
-/// an arc; every station of a circle continues it, as both joints of a
-/// lone arc closed by a tangent arc off its own tangent do.
+/// declared to arrive tangent, onto a straight first piece; a
+/// direction bound by a `turn`, a director or a `line_to`'s target is
+/// a corner, as is a line leaving an arc; every station of a circle
+/// continues it, as both joints of a lone arc closed by a tangent arc
+/// off its own tangent do.
 #[test]
 fn each_continuation_the_shape_reads_is_the_replays_construction() {
     let p = Point2::new;
@@ -1600,16 +1608,16 @@ fn each_chain_the_search_found_is_compared_alike() {
         .concat()
     };
     // Each row: the seed that found it, how the chain ends, the chain,
-    // and the step the replay refuses for a chord of no length and how
-    // (`None` where it draws the chain and the seam continues the first
-    // piece).
+    // and either which pieces the shape says continue the one before
+    // where the replay draws the chain, or the step the replay refuses
+    // for a chord of no length and how.
     type Row = (
         &'static str,
         End,
         Vec<Step<f64>>,
-        Option<(usize, PathErrorKind)>,
+        Result<Vec<bool>, (usize, PathErrorKind)>,
     );
-    let leg = |at| Some((at, PathErrorKind::NonpositiveLeg));
+    let leg = |at| Err((at, PathErrorKind::NonpositiveLeg));
     let bulge = |b: f64, to: Point2<f64>| {
         Step::ArcTo(ArcData::Bulge {
             target: Target::Point(to),
@@ -1628,7 +1636,7 @@ fn each_chain_the_search_found_is_compared_alike() {
                 Step::TangentArcTo(Target::Point(p(2.0, -5.0))),
                 Step::LineTo(Target::StartArriving),
             ],
-            None,
+            Ok(vec![true, false, false]),
         ),
         (
             "0x7df3af42a0e9010d",
@@ -1646,7 +1654,7 @@ fn each_chain_the_search_found_is_compared_alike() {
                 Step::Toward { dx: -1.0, dy: -0.5 },
                 Step::LineTo(Target::StartArriving),
             ],
-            None,
+            Ok(vec![true, false, false, false]),
         ),
         (
             "0xee83961c89a3c19d",
@@ -1692,6 +1700,19 @@ fn each_chain_the_search_found_is_compared_alike() {
             leg(3),
         ),
         (
+            "a closing line_to whose chord is exactly zero",
+            End::Loop,
+            vec![
+                Step::At(p(0.0, 0.0)),
+                Step::Angle(0.0),
+                Step::Line(2.0),
+                Step::LineTo(Target::Point(p(2.0, 2.0))),
+                Step::LineTo(Target::Point(p(0.0, 0.0))),
+                Step::LineTo(Target::Start),
+            ],
+            leg(5),
+        ),
+        (
             "a bulge arc onto the tip as a chain's first leg",
             End::Path,
             vec![
@@ -1699,7 +1720,7 @@ fn each_chain_the_search_found_is_compared_alike() {
                 bulge(0.5, p(0.0, 0.0)),
                 Step::Line(1.0),
             ],
-            Some((1, PathErrorKind::DegenerateArcChord)),
+            Err((1, PathErrorKind::DegenerateArcChord)),
         ),
         (
             "a bulge of zero onto the tip after a leg",
@@ -1710,28 +1731,34 @@ fn each_chain_the_search_found_is_compared_alike() {
                 Step::Line(1.0),
                 bulge(0.0, p(1.0, 0.0)),
             ],
-            Some((3, PathErrorKind::DegenerateArcChord)),
+            Err((3, PathErrorKind::DegenerateArcChord)),
         ),
     ];
-    // The redraws a corner the replay put on one circle asks for; no
-    // row reaches one, so the seed is never read.
+    // The rng feeds the redraws that ask whether a zero arc chord is
+    // refused at every value (the two bulge rows): a row is a fixture,
+    // so the seed is fixed, and a redraw lands its arc's ends on one
+    // point at most once in 121 draws, so no seed redraws all there.
     let mut r = test_utils::fuzz::Rng::from_seed(0);
-    for (what, end, steps, empty) in rows {
+    for (what, end, steps, expected) in rows {
         let compared = compare(&mut r, &steps, end);
-        match (empty, compared) {
-            (None, Ok(Compared::Drawn(..))) => {
+        match (expected, compared) {
+            (Ok(continues), Ok(Compared::Drawn(..))) => {
                 let forms: Vec<StepForm> = steps.iter().map(Step::form).collect();
                 let shape = chain_shape(&forms).unwrap_or_else(|e| panic!("{what}: {e:?}"));
-                assert!(
-                    shape.continues()[0],
-                    "{what}: the seam continues the first piece: {:?}",
-                    shape.continues()
+                assert_eq!(
+                    shape.continues(),
+                    continues,
+                    "{what}: the seam continues the first piece, and no other piece continues"
                 );
             }
-            (Some((at, kind)), Ok(Compared::Geometry)) => {
+            (Err((at, kind)), Ok(Compared::Geometry)) => {
                 let refused = refusal(&steps, end);
+                let named = matches!(
+                    &refused,
+                    Some((s, ReplayErrorKind::Path(e))) if *s == at && e.kind() == kind
+                );
                 assert!(
-                    matches!(&refused, Some((s, ReplayErrorKind::Path(e))) if *s == at && e.kind() == kind),
+                    named,
                     "{what}: the replay refuses the chord of no length at step {at} as {kind:?}: \
                      {refused:?}"
                 );

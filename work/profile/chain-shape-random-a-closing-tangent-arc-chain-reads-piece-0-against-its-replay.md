@@ -111,4 +111,8 @@ rows of `each_continuation_the_shape_reads_is_the_replays_construction`.
 `recorded_directions::a_chord_with_no_length_is_refused_in_every_lane`
 re-pinned: the value lanes now name the leg.
 
-Search: 24 runs of `chain_shape_random::` at `CAD_FUZZ_EFFORT=50`, no hit.
+Search: at `CAD_FUZZ_EFFORT=50`, no run meets either class of this row.
+About 4% of runs still go red in `joint_agrees` on two arcs on one
+circle by grid coincidence that the redraws fail to dispel, a residue
+of the check, not of the shape:
+`chain-shape-random-two-arcs-on-one-circle-by-grid-coincidence-outlast-the-redraws`.
