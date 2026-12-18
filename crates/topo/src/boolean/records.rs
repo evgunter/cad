@@ -953,7 +953,6 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
     confirms: &mut Confirms<'b, T>,
     band: geom_core::Band,
     region: Option<T::RegionLane>,
-    tol: geom_core::Tol,
 ) -> Result<Vec<Landing>, CarryRefusal> {
     let mut out = Vec::new();
     for (k, &cells) in rows.iter().enumerate() {
@@ -1048,7 +1047,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                     if !unread {
                         read = true;
                         let confirm = confirm.get_or_insert_with(|| {
-                            crate::census::RecordConfirm::of(body, band, region, tol)
+                            crate::census::RecordConfirm::of(body, band, region)
                         });
                         if !confirm.meets(pair).map_err(|_| CarryRefusal::Unread {
                             record,
@@ -1091,7 +1090,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                     .is_none_or(|c| !core::ptr::eq(c.body(), removed.body))
                 {
                     confirms.removed =
-                        Some(crate::census::RecordConfirm::of(removed.body, band, region, tol));
+                        Some(crate::census::RecordConfirm::of(removed.body, band, region));
                 }
                 let confirm = confirms
                     .removed

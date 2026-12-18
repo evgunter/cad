@@ -1113,7 +1113,6 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         band,
         (region, Reading::Record),
         &mut errors,
-        tol,
     );
     errors
 }
@@ -11652,7 +11651,7 @@ fn confirm_records<T: crate::props::AtRestPolicy>(
             ContactKind::EdgeEdge(a, b) => {
                 confirm_edge_edge(body, geo, (a, b), (band, reading), errors);
             }
-            ContactKind::EdgeFace(e, f) => confirm_edge_face(body, geo, e, f, band, errors, tol),
+            ContactKind::EdgeFace(e, f) => confirm_edge_face(body, geo, e, f, band, errors),
             ContactKind::FaceFace(a, b) => {
                 confirm_face_pair(body, geo, (a, b), (band, region), reading, errors);
             }
@@ -12296,22 +12295,15 @@ pub(crate) struct RecordConfirm<'b, T: crate::props::AtRestPolicy> {
     geo: Geo<T>,
     band: Band,
     region: Option<T::RegionLane>,
-    tol: Tol,
 }
 
 impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
-    pub(crate) fn of(
-        body: &'b Body<T>,
-        band: Band,
-        region: Option<T::RegionLane>,
-        tol: Tol,
-    ) -> Self {
+    pub(crate) fn of(body: &'b Body<T>, band: Band, region: Option<T::RegionLane>) -> Self {
         Self {
             body,
             geo: snapshot(body),
             band,
             region,
-            tol,
         }
     }
 
@@ -12360,7 +12352,6 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
             self.band,
             (self.region, Reading::Record),
             &mut errors,
-            self.tol,
         );
         read_of(errors)
     }

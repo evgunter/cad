@@ -417,7 +417,6 @@ fn across_tangent<T: geom_brep::ScalarLanes>(
     loci: (super::Locus, super::Locus),
     (a, b): (&[BoolSector<T>], &[BoolSector<T>]),
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<PairRecord, BooleanError> {
     let across = |sectors: &[BoolSector<T>], i: usize, read: (SideCode, SideCode), locus| {
         let super::Locus::InFace(f) = locus else {
@@ -442,7 +441,7 @@ fn across_tangent<T: geom_brep::ScalarLanes>(
     if (moved.a, moved.b) == (r.a, r.b) {
         return Ok(moved);
     }
-    let (fa, fb) = super::sectors::pair_codes(&a[moved.a], &b[moved.b], band, tol)?;
+    let (fa, fb) = super::sectors::pair_codes(&a[moved.a], &b[moved.b], band)?;
     let stands = |kept: (SideCode, SideCode), fresh: (SideCode, SideCode)| {
         [(kept.0, fresh.0), (kept.1, fresh.1)]
             .into_iter()
@@ -492,7 +491,6 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
     op: BooleanOp,
     lead: Operand,
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<NullPlan<T>, BooleanError> {
     let (mut survivors, mut raw): (Vec<&PairRecord>, Vec<&PairRecord>) = records
         .iter()
@@ -560,7 +558,7 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
         .iter()
         .zip(&raw)
         .zip(&loci)
-        .map(|((&&r, w), &l)| across_tangent(r, w, l, (a_sectors, b_sectors), band, tol))
+        .map(|((&&r, w), &l)| across_tangent(r, w, l, (a_sectors, b_sectors), band))
         .collect::<Result<_, _>>()?;
     // A germ along an edge runs along it: its two flankers may be
     // coplanar (an edge-edge germ is the pair of the two solids' own

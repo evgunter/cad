@@ -1391,7 +1391,6 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         [&discarded[0], &discarded[1]],
         [&fin.clone_a, &fin.clone_b],
         band,
-        tol,
     )?;
     let mut read_back = ReadBack::new(|c| output_input_end(c, &ledger, views, &desc, [a, b]));
     coincidences.extend(join_rows(&class_zeros, &read_back));
@@ -1608,7 +1607,6 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
         &mut super::records::Confirms::new(1),
         band,
         T::region_lane(),
-        tol,
     )
     .map_err(|refusal| BooleanError::CarryRefused {
         row: super::RefusedRow::PartingMerge,
@@ -5043,7 +5041,6 @@ pub(super) fn carry<T: Decide + AtRestPolicy>(
     discarded: [&BTreeSet<FaceKey>; 2],
     clones: [&Body<T>; 2],
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<Carried, BooleanError> {
     let mut pending = ledger.pending.clone();
     let [a, b] = carried(
@@ -5054,7 +5051,6 @@ pub(super) fn carry<T: Decide + AtRestPolicy>(
         (discarded, clones),
         &mut pending,
         band,
-        tol,
     )?;
     let joint = std::cell::OnceCell::new();
     let records = carry_rows(
@@ -5105,7 +5101,6 @@ fn carried<T: Decide + AtRestPolicy>(
     (discarded, clones): ([&BTreeSet<FaceKey>; 2], [&Body<T>; 2]),
     pending: &mut Vec<PendingRow>,
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<[Rows; 2], BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     let mut out = [Rows::default(), Rows::default()];
@@ -5147,7 +5142,6 @@ fn carried<T: Decide + AtRestPolicy>(
             &mut confirms,
             band,
             T::region_lane(),
-            tol,
         )
         .map_err(|refusal| {
             // A carried record cites the operand's record it is; a ring
@@ -6704,7 +6698,6 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
         confirms,
         band,
         T::region_lane(),
-        geom_core::Tol::witness(),
     )
     .map_err(refused)?;
     landed
@@ -9175,7 +9168,6 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 [&discarded[0], &discarded[1]],
                 [&red.a, &red.b],
                 band,
-                geom_core::Tol::witness(),
             )?;
             let mut read_back = ReadBack::new(|c| {
                 output_input_end(c, &ledger, views, &desc, [a_pristine, b_pristine])
@@ -9558,7 +9550,6 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         [&discarded[0], &discarded[1]],
         [&red.a, &red.b],
         band,
-        geom_core::Tol::witness(),
     )?;
     coincidences.extend(join_rows(
         &class_zeros,

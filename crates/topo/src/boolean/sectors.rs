@@ -1535,9 +1535,8 @@ pub(super) fn within_curve<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     bound: (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>),
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<bool, BooleanError> {
-    let reads = within_curve_signs(s, bound, band, tol)?;
+    let reads = within_curve_signs(s, bound, band)?;
     Ok(reads.iter().all(|&(side, _)| side != Sign::Negative))
 }
 
@@ -1559,7 +1558,6 @@ fn within_curve_signs<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     (dir, reach, curve): (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>),
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<[(Sign, ReadBy); 2], BooleanError> {
     let (t1, t2) = within_signs(s, (dir, Some(reach.lever())), DeclarationRead::Moot, band)?;
     let (mut t1, mut t2) = ((t1, ReadBy::Direction), (t2, ReadBy::Direction));
@@ -1569,13 +1567,13 @@ fn within_curve_signs<T: geom_brep::ScalarLanes>(
         let at = carried.at;
         if let Some(bound) = &carried.start
             && let Some(left) =
-                curve_side(curve, (dir, reach), bound, s.start_reach, n.vec(), at, band, tol)?
+                curve_side(curve, (dir, reach), bound, s.start_reach, n.vec(), at, band)?
         {
             t1 = left;
         }
         if let Some(bound) = &carried.end
             && let Some((left, by)) =
-                curve_side(curve, (dir, reach), bound, s.end_reach, n.vec(), at, band, tol)?
+                curve_side(curve, (dir, reach), bound, s.end_reach, n.vec(), at, band)?
         {
             let right = match left {
                 Sign::Positive => Sign::Negative,
@@ -1603,12 +1601,11 @@ fn curve_side<T: geom_brep::ScalarLanes>(
     n: Vec3<T>,
     at: Point3<T>,
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<Option<(Sign, ReadBy)>, BooleanError> {
     if curve.carrier.as_line().is_some() && bound.carrier.as_line().is_some() {
         return Ok(None);
     }
-    if let Some(side) = wall_side(curve, bound, n, at, along.lever(), band, tol)? {
+    if let Some(side) = wall_side(curve, bound, n, at, along.lever(), band)? {
         return Ok(Some((side, ReadBy::Wall)));
     }
     charged_side(curve, (dir, reach), bound, n, band).map(|side| Some((side, ReadBy::Charged)))
@@ -1641,7 +1638,6 @@ fn wall_side<T: geom_brep::ScalarLanes>(
     at: Point3<T>,
     arm: Lever<T>,
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<Option<Sign>, BooleanError> {
     use geom_brep::curve_face::carrier_distance::{
         DepartureRefusal, Leaves, departure, distance, wall,
@@ -1667,7 +1663,7 @@ fn wall_side<T: geom_brep::ScalarLanes>(
         Sign::Zero => return Ok(None),
     };
     let span = Span::new(&curve.carrier, curve.params);
-    let leaves = match departure(&span, curve.from, &surface, band, tol) {
+    let leaves = match departure(&span, curve.from, &surface, band) {
         Ok(leaves) => leaves,
         Err(DepartureRefusal::InBand(Some(diag))) => return Err(escalate(diag)),
         Err(_) => return Ok(None),
@@ -2521,9 +2517,8 @@ pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     (dir, reach, curve): (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>),
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<bool, BooleanError> {
-    if !within_curve(s, (dir, reach, curve), band, tol)? {
+    if !within_curve(s, (dir, reach, curve), band)? {
         return Ok(false);
     }
     for (bound, along, is_edge) in [
@@ -2613,10 +2608,9 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
     b: Corner<'_, T>,
     contacts: &super::ReductionContacts,
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<bool, BooleanError> {
     let (sa, sb) = (a.sector, b.sector);
-    match bounds_overlap(sa, sb, band, tol)? {
+    match bounds_overlap(sa, sb, band)? {
         BoundsOverlap::Overlap => Ok(true),
         BoundsOverlap::Touch => Ok(false),
         BoundsOverlap::Tied(_)
@@ -2654,7 +2648,6 @@ fn bounds_overlap<T: geom_brep::ScalarLanes>(
     a: &BoolSector<T>,
     b: &BoolSector<T>,
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<BoundsOverlap, BooleanError> {
     let ([a_start_curve, a_end_curve], [b_start_curve, b_end_curve]) =
         (bound_curves(a), bound_curves(b));
@@ -2691,7 +2684,7 @@ fn bounds_overlap<T: geom_brep::ScalarLanes>(
     let (b_start, b_end) = ((b.start, b.start_reach), (b.end, b.end_reach));
     let climbed = climb(Answering::Any, 0..readings.len() + 2, |k| {
         let held = match readings.get(k) {
-            Some(&(s, bound, pairs)) => within_curve_signs(s, bound, band, tol).map(|reads| {
+            Some(&(s, bound, pairs)) => within_curve_signs(s, bound, band).map(|reads| {
                 if reads.iter().all(|&(side, _)| side != Sign::Negative) {
                     for (read, pair) in reads.iter().zip(pairs) {
                         if *read == (Sign::Zero, ReadBy::Charged) && !tied.contains(&pair) {
@@ -3207,9 +3200,8 @@ pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
     which: Which,
     other: &BoolSector<T>,
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<SideCode, BooleanError> {
-    side_read(s, which, other, band, tol).map(|read| read.code)
+    side_read(s, which, other, band).map(|read| read.code)
 }
 
 /// **A bound's side of another sector's face, the one reading every
@@ -3226,13 +3218,12 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
     which: Which,
     other: &BoolSector<T>,
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<BoundRead, BooleanError> {
     let (dir, reach) = match which {
         Which::Start => (s.start, s.start_reach),
         Which::End => (s.end, s.end_reach),
     };
-    match departure_side(s, which, other, band, tol)? {
+    match departure_side(s, which, other, band)? {
         // Where the bound goes is the departure's; whether its direction
         // lies in the face's tangent plane is the first order's, which a
         // reader keying on the tangency reads.
@@ -3350,7 +3341,6 @@ pub(super) fn departure_side<T: geom_brep::ScalarLanes>(
     which: Which,
     other: &BoolSector<T>,
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<Option<SideCode>, BooleanError> {
     let edge = s.carried.as_deref().and_then(|c| match which {
         Which::Start => c.start.as_ref(),
@@ -3359,7 +3349,7 @@ pub(super) fn departure_side<T: geom_brep::ScalarLanes>(
     let face = other.carried.as_deref().and_then(|c| c.face.as_ref());
     match (edge, face, other.at_vertex) {
         (Some(edge), Some(surface), StarFace::Tangent(normal)) => {
-            departure_code(edge, surface, normal, band, tol)
+            departure_code(edge, surface, normal, band)
         }
         _ => Ok(None),
     }
@@ -3375,13 +3365,12 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     surface: &geom::Surface<T>,
     normal: OutwardNormal<T>,
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<Option<SideCode>, BooleanError> {
     use geom_brep::curve_face::carrier_distance::{DepartureRefusal, Leaves, departure, distance};
     let span = geom_brep::curve_pair::Span::new(&edge.carrier, edge.params);
     let escalate =
         |diag| BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag);
-    let leaves = match departure(&span, edge.from, surface, band, tol) {
+    let leaves = match departure(&span, edge.from, surface, band) {
         Ok(leaves) => leaves,
         Err(DepartureRefusal::InBand(Some(diag))) => return Err(escalate(diag)),
         // The crossing reading decided no meeting of the end: no stretch
@@ -3425,9 +3414,8 @@ pub(super) fn pair_codes<T: geom_brep::ScalarLanes>(
     sa: &BoolSector<T>,
     sb: &BoolSector<T>,
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<(SidePair, SidePair), BooleanError> {
-    let code = |s, which, other| bound_code(s, which, other, band, tol);
+    let code = |s, which, other| bound_code(s, which, other, band);
     Ok((
         (code(sa, Which::Start, sb)?, code(sa, Which::End, sb)?),
         (code(sb, Which::Start, sa)?, code(sb, Which::End, sa)?),
@@ -3460,7 +3448,6 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     contacts: &super::ReductionContacts,
     glued: impl Fn(FaceKey, FaceKey) -> Option<super::CarrierUse>,
     band: Band,
-    tol: geom_core::Tol,
 ) -> Result<Vec<PairRecord>, BooleanError> {
     let mut records = Vec::new();
     let corner = |k: usize, sector| Corner {
@@ -3493,7 +3480,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     let overlap = if sa.apex().is_some() {
                         super::fan::fans_overlap(sa, sb, band)?
                     } else {
-                        sector_overlap(corner(0, sa), corner(1, sb), contacts, band, tol)?
+                        sector_overlap(corner(0, sa), corner(1, sb), contacts, band)?
                     };
                     if overlap {
                         records.push(PairRecord::coincident(i, j, by));
@@ -3501,7 +3488,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     continue;
                 }
                 super::fan::Meeting::Parallel(zero) => {
-                    if sector_overlap(corner(0, sa), corner(1, sb), contacts, band, tol)? {
+                    if sector_overlap(corner(0, sa), corner(1, sb), contacts, band)? {
                         return Err(super::fan::unglued_parallel(zero, band));
                     }
                     continue;
@@ -3522,7 +3509,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     continue;
                 }
             }
-            let (sa_codes, sb_codes) = pair_codes(sa, sb, band, tol)?;
+            let (sa_codes, sb_codes) = pair_codes(sa, sb, band)?;
             // A curved bound's code reads the edge, which can lie
             // wholly off the plane where its tangent holds the line.
             if one_side(sa_codes) || one_side(sb_codes) {
