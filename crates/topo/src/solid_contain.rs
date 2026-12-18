@@ -1210,42 +1210,93 @@ const PAST_EVERY_REACH: &str = "bool_point_past_every_reach";
 /// before it is read as a unit axis.
 pub(crate) const POINT_AXIS: &str = "bool_point_axis";
 
+/// **The hull of a selection's face reaches** (`census::face_reach_in`,
+/// the box rules' one map), read along directions that turn with the
+/// body: each planar face's outward normal, and the axis from the
+/// faces' anchor to the point asked ([`crate::separating`]'s
+/// candidates, each read both ways; this scalar carries no bracket to
+/// merge a normal with its negation by). World axes are not read: a
+/// turned body's world hull widens with the turn, so a verdict read on
+/// them would be the pose's. The hull is padded by the sweep pad, as
+/// [`crate::separating`] pads each item it reads; a point asked is
+/// exact and takes none.
+///
+/// The planar faces' supports are read once, so a reader asking after
+/// many points pays for them once.
+pub(crate) struct FaceReach<'b, T: geom_brep::ScalarLanes> {
+    body: &'b Body<T>,
+    faces: &'b [FaceKey],
+    /// Each planar face's direction along which every face has a claim
+    /// to make, with the selection's support along it.
+    fixed: Vec<(UnitVec3<T>, (T, T))>,
+    anchor: Option<Point3<T>>,
+    band: Band,
+}
+
+impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
+    /// The reach of `faces` of `body`.
+    pub(crate) fn of(body: &'b Body<T>, faces: &'b [FaceKey], band: Band) -> Self {
+        use crate::separating::{self, Item};
+        let items = || faces.iter().map(|&f| Item::Face(f));
+        let fixed = separating::face_axes(faces.iter().map(|&f| (body, f)), band, None)
+            .into_iter()
+            .filter_map(|dir| Some((dir, separating::support_along(body, items(), dir, band)?)))
+            .collect();
+        let anchor = separating::mean(items().filter_map(|i| separating::anchor(body, i)));
+        Self {
+            body,
+            faces,
+            fixed,
+            anchor,
+            band,
+        }
+    }
+
+    /// Whether `q`, in the body's own coordinates, lies definitely
+    /// outside the hull. A direction along which a face has no claim to
+    /// make answers nothing.
+    pub(crate) fn past(&self, q: Point3<T>) -> bool {
+        use crate::separating::{self, Item};
+        let band = self.band;
+        let pad = crate::boxes::sweep_pad_width(band).at::<T>();
+        let past_along = |dir: UnitVec3<T>, (lo, hi): (T, T)| {
+            let at = dir.get().dot(Vec3::new(q.x, q.y, q.z));
+            let past = |m: T| {
+                matches!(
+                    decide(PAST_EVERY_REACH, Margin::of(m - pad), band),
+                    Ok(Sign::Positive)
+                )
+            };
+            past(at - hi) || past(lo - at)
+        };
+        if self
+            .fixed
+            .iter()
+            .any(|&(dir, support)| past_along(dir, support))
+        {
+            return true;
+        }
+        let Some(dir) = self
+            .anchor
+            .and_then(|a| UnitVec3::new(q - a, POINT_AXIS, band).ok())
+        else {
+            return false;
+        };
+        let items = self.faces.iter().map(|&f| Item::Face(f));
+        separating::support_along(self.body, items, dir, band).is_some_and(|s| past_along(dir, s))
+    }
+}
+
 /// Whether `q` lies definitely outside the hull of every face's
-/// certified reach (`census::face_reach_in`, the box rules' one map),
-/// along some direction that turns with the body: a planar face's
-/// outward normal, or the axis from the faces' anchor to `q`
-/// ([`crate::separating`]'s candidates, each read both ways; this
-/// scalar carries no bracket to merge a normal with its negation by).
-/// World axes are not read: a turned body's world hull widens with the
-/// turn, so a verdict read on them would be the pose's. The hull is
-/// padded by the sweep pad, as [`crate::separating`] pads each item it
-/// reads; `q` is exact and takes none. A face with no claim to make
-/// answers `false`.
+/// certified reach ([`FaceReach`]). A face with no claim to make answers
+/// `false`.
 fn past_every_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: &[FaceKey],
     q: Point3<T>,
     band: Band,
 ) -> bool {
-    use crate::separating::{self, Item};
-    let items = || faces.iter().map(|&f| Item::Face(f));
-    let mut dirs = separating::face_axes(faces.iter().map(|&f| (body, f)), band, None);
-    let anchor = separating::mean(items().filter_map(|i| separating::anchor(body, i)));
-    dirs.extend(anchor.and_then(|a| geom_core::UnitVec3::new(q - a, POINT_AXIS, band).ok()));
-    let pad = crate::boxes::sweep_pad_width(band).at::<T>();
-    dirs.into_iter().any(|dir| {
-        let Some((lo, hi)) = separating::support_along(body, items(), dir, band) else {
-            return false;
-        };
-        let at = dir.get().dot(Vec3::new(q.x, q.y, q.z));
-        let past = |m: T| {
-            matches!(
-                decide(PAST_EVERY_REACH, Margin::of(m - pad), band),
-                Ok(Sign::Positive)
-            )
-        };
-        past(at - hi) || past(lo - at)
-    })
+    FaceReach::of(body, faces, band).past(q)
 }
 
 /// **Whether the ray test has an arm for a surface kind** — the one

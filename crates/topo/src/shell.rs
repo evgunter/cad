@@ -917,6 +917,11 @@ fn cavity_refusal_said(
              question never asks"
                 .into()
         }
+        R::MaterialUnread { .. } => {
+            "a part of one side was not read against the other's material, which the \
+             cavity's question never asks"
+                .into()
+        }
     }
 }
 
@@ -943,6 +948,7 @@ fn cavity_refusal_ending(
         R::PoisonEnclosure { .. }
         | R::EmptyScope { .. }
         | R::BoxDependent { .. }
+        | R::MaterialUnread { .. }
         | R::TurnContradicted { .. } => KERNEL_DEFECT_ENDING.into(),
     }
 }
