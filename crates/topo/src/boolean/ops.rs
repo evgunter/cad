@@ -7367,6 +7367,23 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
         });
     }
     let mut body = body;
+    if crate::review_9560::RECORD.load(std::sync::atomic::Ordering::SeqCst) == 1 {
+        let (v, e, f, l, sh) = (
+            body.vertices().count(),
+            body.edges().count(),
+            body.faces().count(),
+            body.loops().count(),
+            body.shells().count(),
+        );
+        let closed = match crate::validate::validate_closed(&body) {
+            Ok(()) => "closed ok".to_owned(),
+            Err(errs) => format!("closed ERR x{}: {:?}", errs.len(), errs.first()),
+        };
+        let chi = v as i64 - e as i64 + 2 * f as i64 - l as i64;
+        crate::review_9560::note(format!(
+            "gate body: V {v} E {e} F {f} L {l} shells {sh} V-E+2F-L {chi}; {closed}"
+        ));
+    }
     // The sort reads stored rows on a spline face, which no closed-form
     // lift derives, so it reads them completed. A face completion leaves
     // short is the finish's to report: the gate answers with the finish's

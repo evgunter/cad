@@ -143,6 +143,32 @@ mod lane_seal {
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ShellDoor<T> {}
 }
 
+/// Review 9560 r2 probe instrumentation (never merged).
+#[doc(hidden)]
+pub mod review_9560 {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+    /// The mutant switched on (0: none).
+    pub static MUTANT: AtomicU8 = AtomicU8::new(0);
+    /// One-vertex seams read, smooth (`|e + a|` small).
+    pub static ZIP_SMOOTH: AtomicUsize = AtomicUsize::new(0);
+    /// One-vertex seams read at a node or cusp.
+    pub static ZIP_KINKED: AtomicUsize = AtomicUsize::new(0);
+    /// Notes recorded by the kernel for the probe.
+    pub static NOTES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    /// Whether to record the built body's topology before the finish.
+    pub static RECORD: AtomicU8 = AtomicU8::new(0);
+    /// The mutant.
+    pub fn m() -> u8 {
+        MUTANT.load(Ordering::SeqCst)
+    }
+    /// Record a note.
+    pub fn note(s: String) {
+        if let Ok(mut v) = NOTES.lock() {
+            v.push(s);
+        }
+    }
+}
 pub mod attach;
 pub mod body;
 pub mod boolean;

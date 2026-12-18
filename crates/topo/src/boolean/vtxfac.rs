@@ -875,10 +875,16 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     let curved_apex = pierced_bend.shape() != super::sectors::FaceShape::Plane
         && sectors.iter().any(|s| s.apex().is_some());
     if curved_apex {
+        if crate::review_9560::m() == 1 {
+            return Err(unbuilt());
+        }
         if n_analytic.is_none() {
             return Err(unbuilt());
         }
-        for s in sectors.iter().filter(|s| s.apex().is_some()) {
+        for s in sectors
+            .iter()
+            .filter(|s| s.apex().is_some() && crate::review_9560::m() != 6)
+        {
             let pair = match piercing {
                 Operand::A => ((orbit_body, s.face), (pierced_body, contact.face)),
                 Operand::B => ((pierced_body, contact.face), (orbit_body, s.face)),

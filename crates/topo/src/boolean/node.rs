@@ -878,7 +878,11 @@ pub(super) fn apex_arc<T: Decide + crate::props::AtRestPolicy>(
             band,
         )
         .map_err(escalated)?
-            == Sign::Positive
+            == (if crate::review_9560::m() == 2 {
+                Sign::Negative
+            } else {
+                Sign::Positive
+            })
             && along.replace(j).is_some()
         {
             return Err(desync(
@@ -887,7 +891,15 @@ pub(super) fn apex_arc<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     along
-        .map(|j| (geom_brep::SectionPick::Component(arcs[j]), rays[j]))
+        .map(|j| match crate::review_9560::m() {
+            7 => (
+                geom_brep::SectionPick::Component(arcs[(j + 2) % 4]),
+                rays[j],
+            ),
+            8 => (geom_brep::SectionPick::Component(arcs[j ^ 1]), rays[j]),
+            9 => (geom_brep::SectionPick::Component(arcs[j ^ 1]), rays[j ^ 1]),
+            _ => (geom_brep::SectionPick::Component(arcs[j]), rays[j]),
+        })
         .ok_or(desync(
             "a germ at a cone's apex runs along no ray of the node its pair lists",
         ))

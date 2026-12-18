@@ -1176,6 +1176,50 @@ fn one_vertex_sense<T: Decide>(
     .lever();
     let against = backing(outer_curve) - leaving(outer_curve);
     let margin = geom_core::Margin::levered(leaving(ring_curve).dot(against), arm);
+    {
+        use std::sync::atomic::Ordering;
+        let old = crate::validate::decide(
+            "bool_zip_one_vertex_sense",
+            geom_core::Margin::levered(leaving(outer_curve).dot(leaving(ring_curve)), arm),
+            band,
+        );
+        let new = crate::validate::decide("bool_zip_one_vertex_sense", margin, band);
+        let smooth = crate::validate::decide(
+            "bool_zip_one_vertex_sense",
+            geom_core::Margin::levered((backing(outer_curve) + leaving(outer_curve)).norm(), arm),
+            band,
+        );
+        let is_smooth = matches!(smooth, Ok(geom_core::Sign::Zero));
+        let counter = if is_smooth {
+            &crate::review_9560::ZIP_SMOOTH
+        } else {
+            &crate::review_9560::ZIP_KINKED
+        };
+        counter.fetch_add(1, Ordering::SeqCst);
+        let old_v = match &old {
+            Ok(geom_core::Sign::Negative) => "pass",
+            Ok(_) => "orient",
+            Err(_) => "escalate",
+        };
+        let new_v = match &new {
+            Ok(geom_core::Sign::Positive) => "pass",
+            Ok(_) => "orient",
+            Err(_) => "escalate",
+        };
+        crate::review_9560::note(format!(
+            "zip one-vertex: smooth={is_smooth} old={old_v} new={new_v}"
+        ));
+        if is_smooth && old_v != new_v && crate::review_9560::m() == 0 {
+            panic!(
+                "REVIEW9560 ZIP: a smooth one-vertex seam's verdict changed: old {old_v}, new {new_v}"
+            );
+        }
+    }
+    let margin = if crate::review_9560::m() == 4 {
+        geom_core::Margin::levered(leaving(outer_curve).dot(-leaving(ring_curve)), arm)
+    } else {
+        margin
+    };
     match crate::validate::decide("bool_zip_one_vertex_sense", margin, band) {
         Ok(geom_core::Sign::Positive) => Ok(()),
         Ok(_) => Err(BooleanError::SeamOrientation { a_face, b_face }),
