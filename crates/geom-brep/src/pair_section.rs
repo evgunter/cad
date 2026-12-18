@@ -75,8 +75,8 @@
 //!
 //! Cylinder × sphere, the five torus pairs (a ring torus against a
 //! sphere, a cylinder or another ring torus, [`torus`], against a cone
-//! off its axis, [`cone_torus`], and against a plane tilted from its
-//! axis, [`plane_torus`]), two cylinders ([`cylinders`]),
+//! off its axis, [`cone_torus`], and against a plane in every pose,
+//! [`plane_torus`]), two cylinders ([`cylinders`]),
 //! which have no bounded side and are read over the operation's region,
 //! and the closed-form conic pairs ([`conic_pairs`]): plane × sphere and
 //! sphere × sphere, read over a sphere's ball, and plane × cylinder, read
@@ -1465,7 +1465,7 @@ pub enum SectionRead<T: Real> {
     Built(PairSection<T>),
     /// The pair's section in this pose is not built by this value: the
     /// closed form that reads it, or that none does ([`ClosedDoor`]).
-    Elsewhere(ClosedDoor<T>),
+    Elsewhere(ClosedDoor),
 }
 
 /// **The section of `a` and `b`** (module docs): the one dispatch on
@@ -1530,15 +1530,7 @@ pub fn pair_section<T: Decide>(
             None => wrong("a cone and a torus"),
         },
         Arm::PlaneTorus => match PlaneTorusPose::decide(a, b, band) {
-            Some(pose) => {
-                let pose = pose?;
-                match pose.stance() {
-                    PtStance::Closed => {
-                        Ok(SectionRead::Elsewhere(ClosedDoor::PlaneTorusClosed(pose)))
-                    }
-                    PtStance::Tilted(_) => plane_torus::plane_torus(pose).map(SectionRead::Built),
-                }
-            }
+            Some(pose) => plane_torus::plane_torus(pose?).map(SectionRead::Built),
             None => wrong("a plane and a torus"),
         },
         Arm::CylinderCylinder => {
@@ -1692,10 +1684,8 @@ pub fn spline_pair_section<T: Decide>(
 /// through [`pair_section`]'s march door ([`spline_pair_section`] where
 /// rows are handed in) by the reader that asks it ([`builds`]). A
 /// cone against a torus is among them, though its coaxial pose is read
-/// elsewhere ([`ConeTorusPose`]), as a sphere on a cone's axis is, and
-/// so is a plane against a torus, though its axis-aligned poses are
-/// ([`PlaneTorusPose`]), so a reader of a served pair still meets
-/// `Elsewhere` there.
+/// elsewhere ([`ConeTorusPose`]), as a sphere on a cone's axis is, so a
+/// reader of a served pair still meets `Elsewhere` there.
 #[must_use]
 pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
     match arm(a, b) {
@@ -2586,8 +2576,8 @@ impl<T: Decide> PairSection<T> {
     /// **A closed component, seated at the parameter `at`** of its
     /// carrier, so that no chord cut from it straddles its span's ends:
     /// the span is `at` to `at` plus a turn, and the carrier is as it
-    /// is. A circle or an ellipse, whose parameter is an angle, takes its
-    /// witness at the new span's middle; a fitted loop, a periodic cubic
+    /// is. A circle, an ellipse or a spiric, whose parameter is an angle,
+    /// takes its witness at the new span's middle; a fitted loop, a periodic cubic
     /// with no start, keeps its own, which its reach is read about. A
     /// component that is open is returned as it is.
     ///
@@ -2605,7 +2595,7 @@ impl<T: Decide> PairSection<T> {
         let (lo, hi) = component.span;
         let turn = hi - lo;
         match &component.carrier {
-            Curve3::Circle(_) | Curve3::Ellipse(_) => {
+            Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
                 let span = (at, at + turn);
                 Ok(CarriedComponent {
                     span,
@@ -2624,7 +2614,7 @@ impl<T: Decide> PairSection<T> {
                     ..component.clone()
                 })
             }
-            Curve3::Line(_) | Curve3::Spiric { .. } | Curve3::Nurbs(_) => Err(CarryError::Desync(
+            Curve3::Line(_) | Curve3::Nurbs(_) => Err(CarryError::Desync(
                 "a closed component's carrier has no period to be seated by",
             )),
         }
@@ -4601,12 +4591,6 @@ pub enum SectionPick {
     /// serves, or one line; or the site runs along an edge and rides
     /// that edge's own curve.
     Only,
-    /// Of a section of two loops told apart by a signed margin read at
-    /// a point of the section (a plane cutting a torus in two circles
-    /// or two ovals): the loop on which that margin is positive.
-    Positive,
-    /// The loop on which it is negative.
-    Negative,
     /// The component with this index in [`CarriedSection::components`]:
     /// the one the site has its foot on ([`SiteFoot::component`]). At a
     /// node, which is on several, the arc whose end the site was read
