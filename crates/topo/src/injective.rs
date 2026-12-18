@@ -1168,7 +1168,7 @@ impl Shared {
     pub(crate) fn as_near(&self) -> Near {
         Near {
             edges: self.edges.clone(),
-            vertices: if self.edges.is_empty() {
+            vertices: if tmp_mut() == "asnear_all" { self.vertices.clone() } else if tmp_mut() == "asnear_none" { Vec::new() } else if self.edges.is_empty() {
                 self.vertices.clone()
             } else {
                 Vec::new()
@@ -19870,11 +19870,24 @@ fn pieces_parted(
     extent: Option<Lever<Interval>>,
     band: Band,
 ) -> bool {
-    planes_through(x, y, near, qx, qy)
+    let r = if planes_through(x, y, near, qx, qy)
         .into_iter()
         .any(|sep| read_apart(qx, qy, sep, extent, band))
-        || graphs_part(x, y, near, qx, qy, extent, band)
-        || tied_apart(x, y, near, qx, qy, band)
+    {
+        Some("planes")
+    } else if graphs_part(x, y, near, qx, qy, extent, band) {
+        Some("graphs")
+    } else if tied_apart(x, y, near, qx, qy, band) {
+        Some("tied")
+    } else {
+        None
+    };
+    if let Some(arm) = r
+        && TMP_ROUTED_V.with(|c| c.get())
+    {
+        tmp_log(&format!("ROUTEDV_ARM {arm} zx={:?} zy={:?}", qx.zero, qy.zero));
+    }
+    r.is_some()
 }
 
 /// **A torus face at a notch parted from its partner piece by piece**
@@ -66786,5 +66799,25 @@ mod one_sphere_steps {
             None,
             "`1e-6` apart"
         );
+    }
+}
+
+/// MEASUREMENT ONLY: the mutant switch.
+pub(crate) fn tmp_mut() -> &'static str {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("TMP_MUT").unwrap_or_default())
+}
+
+thread_local! {
+    /// MEASUREMENT ONLY: set while a routed vertex-alone pair is read.
+    pub(crate) static TMP_ROUTED_V: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+/// MEASUREMENT ONLY: log a line to TMP_LOG.
+pub(crate) fn tmp_log(line: &str) {
+    if let Some(path) = std::env::var_os("TMP_LOG") {
+        use std::io::Write;
+        let test = std::thread::current().name().unwrap_or("?").to_string();
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).expect("log");
+        writeln!(f, "{line} test={test}").expect("write");
     }
 }

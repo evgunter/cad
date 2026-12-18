@@ -2818,7 +2818,7 @@ where
             // none of the distance path's clears (`parted_in_depth` at the
             // root, `parted_on_faces`, `one_sphere`, `parted_about_loci`)
             // clears it: what distance clears is no crossing.
-            let near = if meet || sh.is_empty() || apart {
+            let near = if meet || (sh.is_empty() && crate::injective::tmp_mut() != "widen") || apart {
                 None
             } else {
                 let la = self.locals.get(false, task.i, x, pair.a, band);
@@ -2827,7 +2827,7 @@ where
                 if !near.is_empty() {
                     Some((near, la, lb, false))
                 } else if !same
-                    && (sh.shares_edge_tmp() || std::env::var_os("TMP_NOROUTE").is_none())
+                    && (sh.shares_edge_tmp() || (std::env::var_os("TMP_NOROUTE").is_none() && crate::injective::tmp_mut() != "noroute"))
                     && !{
                         let region = &mut self.region;
                         let mut off = |side_b: bool, p: (f64, f64)| {
@@ -2880,9 +2880,22 @@ where
                         // not certify, on its own cells. Its `near` is the
                         // faces' shared edges, or where they share none
                         // their shared vertices, which no strip is grown to.
-                        injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
+                        let vonly = !sh.is_empty() && sh.as_near().side(false).is_empty();
+                        injective::TMP_ROUTED_V.with(|c| c.set(vonly));
+                        let r = injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
                             injective::certify_pair_in(&px, &py, near, band, faces)
-                        })
+                        });
+                        injective::TMP_ROUTED_V.with(|c| c.set(false));
+                        if vonly {
+                            injective::tmp_log(&format!("ROUTEDV_READ {}", match &r {
+                                Outcome::Certified { .. } => "Certified".to_string(),
+                                Outcome::Split { arm, .. } => format!("Split {arm:?}"),
+                                Outcome::Refuse(e) => format!("Refuse {e:?}"),
+                                Outcome::Crosses(_) => "Crosses".to_string(),
+                                Outcome::Cusp { .. } => "Cusp".to_string(),
+                            }));
+                        }
+                        r
                     } else {
                         // Two faces of one sphere the departure does not
                         // part may still be read as one chart: where they
