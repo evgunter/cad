@@ -1,0 +1,39 @@
+## 1 against reads its reaches from below at both sides: ['Summary [ 189.383s] 5029 tests run: 5028 passed, 1 failed, 556 skipped'] 
+   RED link::dir_fuzz::a_decision_at_both_bounds_holds_at_every_length_between
+## 2 clears reads from below at both sides: ['Summary [ 149.787s] 5029 tests run: 5029 passed, 556 skipped'] 
+## 3 offset from above: ['Summary [  81.958s] 5029 tests run: 5028 passed, 1 failed, 556 skipped'] 
+   RED link::probe_rows::a_directions_readers_take_the_extents_the_base_drew_at
+## 4 carried is the identity: ['Summary [  76.368s] 5029 tests run: 5028 passed, 1 failed, 556 skipped'] 
+   RED link::probe_rows::a_directions_readers_take_the_extents_the_base_drew_at
+## 5 cut at the lesser reach (the withdrawn rule): ['Summary [  72.432s] 5029 tests run: 5028 passed, 1 failed, 556 skipped'] 
+   RED link::probe_rows::a_directions_readers_take_the_extents_the_base_drew_at
+## 6 bisector reference is a second centroid: ['Summary [  73.366s] 5029 tests run: 5028 passed, 1 failed, 556 skipped'] 
+   RED link::probe_rows::a_directions_readers_take_the_extents_the_base_drew_at
+## 7 a probe weighted by the reaches from above: ['Summary [  76.755s] 5029 tests run: 5028 passed, 1 failed, 556 skipped'] 
+   RED link::probe_rows::an_extrapolated_meets_extent_is_a_length_bounded_from_both_sides_or_none
+## 8 a chord first end from below at both sides: ['Summary [  69.482s] 5029 tests run: 5029 passed, 556 skipped'] 
+## 9 direction picture has one parity reach: ['Summary [  70.191s] 5029 tests run: 5028 passed, 1 failed, 556 skipped'] 
+   RED census::self_touch_curved::a_corner_in_a_thorn_with_edges_3e5_apart_rests_as_the_base_read_it
+## 10 the far reach is the near one: ['Summary [  69.690s] 5029 tests run: 5027 passed, 2 failed, 556 skipped'] 
+   RED census::self_touch_curved::a_corner_in_a_thorn_with_edges_3e5_apart_rests_as_the_base_read_it
+   RED link::probe_rows::a_directions_readers_take_the_extents_the_base_drew_at
+## 11 an edgeless face stops at its lone vertex: ['Summary [  68.983s] 5029 tests run: 5027 passed, 2 failed, 556 skipped'] 
+   RED census::self_touch_curved::a_box_edge_off_a_whole_ball_rests_wherever_its_lone_vertex_stands
+   RED census::self_touch_curved::a_whole_balls_tangent_plane_is_read_at_both_bounds_of_its_reach
+## 12 a negative weight does not swap the bounds: ['Summary [  78.738s] 5029 tests run: 5028 passed, 1 failed, 556 skipped'] 
+   RED link::probe_rows::an_extrapolated_meets_extent_is_a_length_bounded_from_both_sides_or_none
+## 13 far_side does not ask the least sum positive: ['Summary [  71.793s] 5029 tests run: 5028 passed, 1 failed, 556 skipped'] 
+   RED link::probe_rows::an_extrapolated_meets_extent_is_a_length_bounded_from_both_sides_or_none
+## 14 parts arm not lowered to the bound: ['Summary [  77.157s] 5029 tests run: 5029 passed, 556 skipped'] 
+## 15 settle_at_sides reads below only whatever is exact: ['Summary [  74.631s] 5029 tests run: 5015 passed, 14 failed, 556 skipped'] 
+   RED boolean::fate::corner_bounds_rows::a_corner_whose_arm_is_known_from_both_sides_refuses_where_they_disagree
+   RED boolean::fate::corner_bounds_rows::a_tangent_edge_read_one_order_down_refuses_where_its_reach_straddles
+   RED link::dir_fuzz::a_decision_at_both_bounds_holds_at_every_length_between
+   RED link::dir_rows::a_directions_side_is_agreed_at_both_bounds_of_its_arm
+   RED offset_axial::frame_extent_rows::a_charts_alignment_straddling_its_reach_escalates
+   RED offset_axial::frame_extent_rows::a_latitudes_posture_straddling_its_reach_escalates
+   RED offset_axial::frame_extent_rows::a_planes_alignment_straddling_its_reach_escalates
+   RED offset_axial::frame_extent_rows::an_axis_parallel_plane_straddling_its_reach_escalates
+   (+6 more)
+## 16 kind at first end arm: ['Summary [  81.271s] 5029 tests run: 5029 passed, 556 skipped'] 
+DONE
