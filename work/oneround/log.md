@@ -2656,3 +2656,9 @@ Times in this entry are clock readings where given. The first three items happen
   - **The unit is dispatched** (18:51:57Z): `the-admission-floor-is-a-distance-budget-at-the-box-diagonal`, building on PR 9580's branch, implementer `session_01EdpJs4u2dbk4DiZ5NB1vpa` (Opus 5.5). It sets the constant, adds the family interval tests and the reach refusal at the session-box doors, counts what newly refuses, and moves CI's least ε. **Tier: dual review**, because the change is broad: every admitted run's least ε and every session-box door. Classes past the reach that are natural geometry go back to Ev before landing.
   - The two-chain argument is filed as `a-stored-number-is-held-to-the-construction-that-made-it` (P3, design).
   - **Merge order to watch:** the walk lane now measures its `f64` sum against both floors. If the walk's unit is ready before the floor's unit lands, it lands only where its sum fits the floor on main at that time.
+- **`oneround/ev-definite-sign` (PR 7948's branch) merged with main (`befffd1d891`).** The 9004 lane raised the conflict and held its push. Main's PR 8972 had re-ordered the consumed-extent bullet that PR 7948 rewrote, and both texts are Ev's. Resolution:
+  - 7948's claims text is kept through the tilt sentences.
+  - 7948's two sentences on two directions, and on a direction drawn between them, give way to 8972's sub-bullets verbatim. They say the same, with the wedge's segment joining the far points made explicit, which is 8972's later ruling.
+  - The record sentence takes main's "read from below and from above" and its converse, and PR 8315's sentence follows it as on main.
+
+  No meaning is dropped from either side. PR 7948's body must say this when it goes to merge. The lane merges the base and pushes its pass once.
