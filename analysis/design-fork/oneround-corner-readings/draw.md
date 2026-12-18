@@ -19,3 +19,7 @@
 | B | One rule for C1 and C2: an enclosure meets a cell's side three ways (before, past, holds), and "holds" is equality at the side; no slack, and no enclosure flattened to an outward `f64` bound. Span ends, extents and copies are enclosures; the window starts at 0, its end stays `turn_from`'s. | Every slack stands where an enclosure was flattened before meeting the side. A prototype with every slack deleted embeds all eight bodies at `f64`, keeps `sweep`'s fast set at 2,952/2,952, and embeds two valid bodies main refuses at `Interval`. | likely (the rule); sure that C1 and C2 are one question | y (two readings of one vertex is not the root; the window's overhang is not what refuses class 2) | n (one sentence added to "Float rounding"; agent-written module doc rewritten) |
 
 Agree: partly. Both find two class-1 bodies already holding on main, both delete every slack in the brief, and both name `full_turn`'s guard below 0. Split on the corner (A: the meet, reversing the ratified joint enclosure; B: keep the enclosure, read three ways) and on turns (A: an exact turn count; B: enclosed turns read three ways).
+
+## Round 2
+
+- Dispatched 19:16Z by message to both designers: each reads its own brief on `oneround/briefs` @ `185bac8bf5a` (`briefs/corner-r2-to-A.md`, `briefs/corner-r2-to-B.md`). Each brief holds the same round-2 questions but for the letter, followed by the other designer's first report, whole.
