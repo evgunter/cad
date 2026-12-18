@@ -2785,3 +2785,11 @@ Times in this entry are clock readings where given. The first three items happen
   - **Working:** the fix passes of 9031, 9413, 9015, 9032, 9004 and 9012; the floor, corner-readings, U9 and loop-stops lanes; 9017's delta read; and corner designer A.
   - **The walk lane** has opened its unit PR, 9591, and is polling its hosted run. Its session showed a question it never sent: whether to clear the `cover-kind-match` gate by restructuring the code, or raise the gate's base. Answered with the default: do not reshape correct code to satisfy a gate whose count is a known misclassification (its CIW row). Raise the base by what the change adds, and name the row.
   - The next check-in is at 23:30Z.
+- 2026-12-18, 21:37Z — (ONEROUND orchestrator) **PR 9413 (no-carrier-edge) MERGED** at 21:37:14Z (merge `69ded2eee4`; head `af65c92d02`).
+  - **The fix pass** (report 21:36:34Z) is read in its diff:
+    - M1: `fuse` decides `keep` and the joint's site refusals before the move writes. The refusal blocks now have one home each, `Body::chords_site` and `Body::cycles_site`, which `mef` and `mekr` call too.
+    - A row kills each of the six surviving mutants.
+    - M6, M7 and M8 are fixed, and the style items are taken or declined with reasons.
+    - The pass took two pushes: the second fixed a rustdoc link only.
+  - **`gate ok`** was red only on main's slow-set row `every_withdrawn_tolerance_stays_withdrawn` (GREEN's open row). This is annotated on the PR.
+  - The unit row is closed, and PR 8277 was already closed unmerged.
