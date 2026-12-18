@@ -635,9 +635,13 @@ jobs:
       # the same build used up to 6.4 GB of swap. That the kills which land
       # in this window are this exhaustion is a correlation, not a caught
       # kill. The swap goes on the free disk so the peak can page out.
-      - name: add 12 GB of swap
+      # Capped in its cgroup (the build step), the build pages more of
+      # itself out: 13.7 GB of swap in use at its peak on dispatched nightly
+      # 50394791717 (2026-12-18), against the 15 GB that 12 GB here gave. So
+      # it is 20 GB.
+      - name: add 20 GB of swap
         run: |
-          sudo fallocate -l 12G /nightly.swap
+          sudo fallocate -l 20G /nightly.swap
           sudo chmod 600 /nightly.swap
           sudo mkswap /nightly.swap
           sudo swapon /nightly.swap
@@ -678,7 +682,10 @@ jobs:
       # memory.high (BUILD_MEMORY_HIGH) sits under the runner's 16 GB, so the
       # build reclaims its own pages to swap and the agent's stay resident.
       # The step prints the cgroup's memory.events: `high` counts the times
-      # the build was held at the cap.
+      # the build was held at the cap. On dispatched nightly 50394791717
+      # (2026-12-18) the cgroup peaked at 12290 MB, was held 49837 times,
+      # the runner kept at least 2.8 GB available throughout, and the build
+      # took 103 min, inside the 95-137 min of the nights before.
       - name: build and archive every test binary
         id: build
         env:
