@@ -4684,8 +4684,9 @@ pub enum BooleanError {
     /// form, its arcs minted per window as rational-quadratic NURBS
     /// (`geom_brep`'s C1), which carry no certificate of lying on both
     /// surfaces: the section value lists each branch with no carrier, so
-    /// the pair is refused where its section is carried
-    /// (`join::section_unbuilt`).
+    /// the pair's germs ride the plane wall lane, and a germ whose frame
+    /// the join reads is refused there, as the carry refuses the branch
+    /// (`join::face_pair_section_loops`, `join::section_unbuilt`).
     ///
     /// A limit: a section not built (row 2).
     GermSectionOpenConic {

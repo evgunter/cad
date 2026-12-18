@@ -1,12 +1,13 @@
-//! **A plane × cone pair rides the carried lane in every pose**: the
-//! operation's section table holds the pair's section, a germ inside
-//! both faces rides its components, and no frame is read of it, by its
-//! kinds or through the production path the germ takes. A plane through
-//! the apex is the apex's node, each of whose four rays is a component of
-//! its own; a germ at the node names no arc here. A pose that carries
-//! nothing refuses on the carried lane, typed: the open conic by its
-//! conic ([`BooleanError::GermSectionOpenConic`]), the tangent generator
-//! as the carry's refusal.
+//! **A plane × cone pair rides the carried lane where its section
+//! carries**: the operation's section table holds the pair's section, a
+//! germ inside both faces rides its components, and no frame is read of
+//! it, by its kinds or through the production path the germ takes. A
+//! plane through the apex is the apex's node, each of whose four rays is
+//! a component of its own; a germ at the node names no arc here. A pose
+//! that carries nothing is refused typed: the open conic, whose germs
+//! ride the plane wall lane as before, where its frame is read, by its
+//! conic ([`BooleanError::GermSectionOpenConic`]); the tangent generator
+//! at a germ's branch, as the carry's refusal.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -351,16 +352,20 @@ fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
     }
 }
 
-/// **A pose that carries nothing refuses on the carried lane, typed**:
-/// against the cone about `z`, the plane `x = 0.3` (a hyperbola) and the
-/// plane through `(0.3, 0, 0)` parallel to a generator (a parabola) refuse
-/// a germ's branch naming the conic ([`BooleanError::GermSectionOpenConic`],
-/// whose text names it and not the other), and the plane through the apex
-/// tangent along a generator refuses as the carry's refusal of the
+/// **A pose that carries nothing is refused typed**: against the cone
+/// about `z`, the plane `x = 0.3` (a hyperbola) and the plane through
+/// `(0.3, 0, 0)` parallel to a generator (a parabola) carry no component,
+/// so a germ inside both faces names none (`SectionPick::Only`, the plane
+/// wall lane's, as before the pair was on the value) and its frame refuses
+/// naming the conic ([`BooleanError::GermSectionOpenConic`], whose text
+/// names it and not the other); the plane through the apex tangent along
+/// a generator refuses the germ's branch as the carry's refusal of the
 /// tangent generator ([`BooleanError::GermSectionUnbuilt`]). Both member
 /// orders. Red against a `section_unbuilt` that reads the open conic's
-/// carry refusal as any other (the open conic then refuses unbuilt), and
-/// against one that reads every unminted carrier as an open conic.
+/// carry refusal as any other (the open conic then refuses unbuilt),
+/// against one that reads every unminted carrier as an open conic, and
+/// against a branch that reads an open conic's carry (it then refuses at
+/// the mint, where the plane wall lane took it before).
 #[test]
 fn a_pose_that_carries_nothing_refuses_typed() {
     let cone = cone_about_z();
@@ -406,13 +411,18 @@ fn a_pose_that_carries_nothing_refuses_typed() {
             );
             match named {
                 Some((conic, name, other)) => {
+                    assert!(
+                        matches!(got, Ok(SectionPick::Only)),
+                        "{what}: an open conic names no component, got {got:?}"
+                    );
+                    let framed = face_pair_section_loops(&table, (&a, fa), (&b, fb), band());
                     let Err(
                         refused @ BooleanError::GermSectionOpenConic {
                             conic: got_conic, ..
                         },
-                    ) = &got
+                    ) = &framed
                     else {
-                        panic!("{what}: the open conic refuses by name, got {got:?}");
+                        panic!("{what}: the open conic's frame refuses by name, got {framed:?}");
                     };
                     assert_eq!(*got_conic, conic, "{what}: the conic the refusal names");
                     let text = refused.render(geom_brep::recourse::Reading::Build);

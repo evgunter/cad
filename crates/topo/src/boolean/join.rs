@@ -2794,6 +2794,20 @@ pub(super) fn face_pair_section_loops<T: crate::props::AtRestPolicy>(
             what: "a cylinder pair read by its carried components was asked for its loops",
         });
     }
+    // A plane × cone open conic has no frame: refused as its carry is,
+    // naming the conic ([`open_conic_pose`]).
+    if held_open_conic(sections, (body_a, face_a), (body_b, face_b)) {
+        return match sections.carried((body_a, face_a), (body_b, face_b)) {
+            Some(Err(why)) => Err(faces_section_unbuilt(
+                why,
+                (body_a, face_a),
+                (body_b, face_b),
+            )),
+            _ => Err(BooleanError::JoinDesync {
+                what: "a plane × cone open conic the table holds carried",
+            }),
+        };
+    }
     let ((_, sa), (_, sb)) = (keyed_surface(body_a, face_a), keyed_surface(body_b, face_b));
     let refused = |e| frame_refusal(e, (face_a, sa), (face_b, sb));
     let extent = frame_extent((sa, body_a, face_a), (sb, body_b, face_b), band);
@@ -3164,6 +3178,11 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
                 return Ok(SectionPick::Only);
             }
         }
+        // A plane × cone open conic carries no component
+        // ([`open_conic_pose`]).
+        (None, None) if held_open_conic(sections, (body_a, face_a), (body_b, face_b)) => {
+            return Ok(SectionPick::Only);
+        }
         (None, None) => {}
     }
     if let Some(carried) = sections.carried((body_a, face_a), (body_b, face_b)) {
@@ -3520,14 +3539,8 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             | P::SphereSphere(_)
             | P::PlaneCylinder(_) => true,
             // A parabola or a hyperbola has no carrier on the value
-            // (`NoCarrier::Parabola`, `Hyperbola`): a germ along a
-            // straight edge on it rides that edge's own curve, the plane
-            // wall lane's, as it did before plane × cone was on the
-            // value, and a germ inside both faces refuses at its branch
-            // ([`germ_branch`], [`section_unbuilt`]'s open conic).
-            P::PlaneCone(pose) => {
-                !matches!(pose.section(), geom_brep::PlaneConeSection::OpenConic(_))
-            }
+            // ([`open_conic_pose`]).
+            P::PlaneCone(pose) => !open_conic_pose(pose),
             P::CylinderCylinder(_) => {
                 return Err(BooleanError::JoinDesync {
                     what: "a cylinder pair's pose read past its cylinder reading",
@@ -3535,6 +3548,32 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             }
         },
     })
+}
+
+/// **Whether a plane × cone pose is cut in a parabola or a hyperbola**,
+/// which has no carrier on the value (`NoCarrier::Parabola`,
+/// `Hyperbola`), so its germs ride no carried component. They are read
+/// where they were before plane × cone was on the value: a germ along a
+/// straight edge, or inside both faces, names no component
+/// ([`germ_branch`]: `SectionPick::Only`) and rides the plane wall lane,
+/// and a germ whose frame is read refuses there, naming the conic
+/// ([`face_pair_section_loops`], [`BooleanError::GermSectionOpenConic`]
+/// through the carry's refusal, [`section_unbuilt`]).
+fn open_conic_pose<T: geom_core::Real>(pose: &geom_brep::PlaneConePose<T>) -> bool {
+    matches!(pose.section(), geom_brep::PlaneConeSection::OpenConic(_))
+}
+
+/// [`open_conic_pose`] of the pair `a`, `b` the table holds; `false` for a
+/// pair it does not hold on a plane × cone pose.
+fn held_open_conic<T: crate::props::AtRestPolicy>(
+    sections: &super::section_table::SectionTable<T>,
+    a: (&Body<T>, FaceKey),
+    b: (&Body<T>, FaceKey),
+) -> bool {
+    matches!(
+        sections.held(a, b),
+        Some(Ok(section)) if matches!(section.pose(), geom_brep::PairPose::PlaneCone(pose) if open_conic_pose(pose))
+    )
 }
 
 /// [`section_unbuilt`] on the faces `fa` of `a` and `fb` of `b`.
