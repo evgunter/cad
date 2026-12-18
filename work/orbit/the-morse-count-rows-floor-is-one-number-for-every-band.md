@@ -16,7 +16,7 @@ at ε 1e-6 (`work/green/main-red-the-morse-count-row-counts-418-transverse-poses
 ## Measured
 
 `geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height`
-(`crates/geom-brep/tests/pair_section.rs`), at `CAD_TOLERANCE_EPS=1e-6`:
+(`crates/geom-brep/tests/pair_section.rs:1283`; its floor, `checked >= 500`, at `:1364`), at `CAD_TOLERANCE_EPS=1e-6`:
 
 ```
 418 transverse poses counted of 594
@@ -31,7 +31,7 @@ against the row's floor of 500.
   2026-12-17), 82 s there.
 
 The count is the poses whose value builds and decides no tangency. The row's
-heights include critical values offset by `±1e-4` and `±1e-6`, and at a
+heights include critical values offset by `±1e-4` and `±1e-6` (`pair_section.rs:1322`), and at a
 band of 1e-6 more of those escalate or decide a tangency than the floor of
 500 allows. The floor is one number for every band.
 
