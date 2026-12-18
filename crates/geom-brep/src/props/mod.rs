@@ -973,8 +973,13 @@ pub fn face_anchor<T: Real>(
 }
 
 /// [`face_anchor`] of a face's loops.
-pub fn loops_anchor<T: SpanLocate>(loops: &[Vec<LoopEdge<T>>]) -> Option<FaceAnchor<T>> {
-    face_anchor(loops.iter().flatten().map(LoopEdge::traversal_start))
+pub fn loops_anchor<T: SpanLocate, L: AsRef<[LoopEdge<T>]>>(loops: &[L]) -> Option<FaceAnchor<T>> {
+    face_anchor(
+        loops
+            .iter()
+            .flat_map(|l| l.as_ref().iter())
+            .map(LoopEdge::traversal_start),
+    )
 }
 
 /// The flux and area of a **planar** face from its loops (outer +

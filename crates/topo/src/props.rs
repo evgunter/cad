@@ -1863,7 +1863,9 @@ pub(crate) fn certify_role<T: Decide>(
 /// the face's loop points about `c` (their distance from the point the
 /// face is read about, from above), and `D_f` the larger of the loop
 /// points' box and their 1-norm distance from the anchor (the spread of
-/// the vectors the closed form crosses, from above).
+/// the vectors the closed form crosses, from above). A loop's points are
+/// all of each edge, read off its cover's box: a whole rim's two ends
+/// are one point.
 ///
 /// The model: a face's flux is a sum over its edges of cross products of
 /// vectors `D_f` long, each rounding by about `u · D_f²`, levered by a
@@ -1890,9 +1892,11 @@ fn rounding_bound<T: Decide>(
             clippy::disallowed_methods,
             reason = "anchor_place: NOT admitted. The lever below reads the slid origin back as a point, a second place read whose number differs with the place (work/boxfinish/the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point.md)"
         )]
-        let surface = match face_anchor {
-            Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
-            None => surface.clone(),
+        let surface = match (face_anchor, surface) {
+            (Some(anchor), Surface::Plane { .. }) => {
+                geom_brep::surface_anchored_at(surface, anchor.at(), place)
+            }
+            _ => surface.clone(),
         };
         let c = run.about.point();
         let about = |p: Point3<T>| one_norm(p.x - c.x, p.y - c.y, p.z - c.z);
@@ -1926,18 +1930,35 @@ fn rounding_bound<T: Decide>(
         for lp in &loops {
             for e in lp {
                 terms = terms + T::one();
-                for p in [e.carrier.eval(e.t0), e.carrier.eval(e.t1)] {
-                    reach = reach.max(about(p));
-                    if let Some(a) = anchor {
-                        spread = spread.max(one_norm(p.x - a.x, p.y - a.y, p.z - a.z));
-                    }
-                    box_lo = Some(
-                        box_lo.map_or(p, |b| Point3::new(b.x.min(p.x), b.y.min(p.y), b.z.min(p.z))),
-                    );
-                    box_hi = Some(
-                        box_hi.map_or(p, |b| Point3::new(b.x.max(p.x), b.y.max(p.y), b.z.max(p.z))),
-                    );
+                // The edge's own box, not its ends: a rim's points run
+                // round its circle, and a whole rim's ends are one point.
+                let ends = (e.carrier.eval(e.t0), e.carrier.eval(e.t1));
+                // cover-reader: refuses — the box sizes the stated rounding bound, which widens the sign bracket: a looser box only widens it and refuses more, never decides a sign wrongly
+                let (lo, hi) = crate::cover::edge_cover_over(&e.carrier, (e.t0, e.t1), ends)
+                    .map_err(|_| MassPropsError::Face {
+                        face: run.face,
+                        source: PropsError::Defect {
+                            what: "a face edge's cover is not finite",
+                        },
+                    })?
+                    .box_in(&geom::cover::BoxAxes::World);
+                let far = |q: Point3<T>| {
+                    one_norm(
+                        (lo.x - q.x).abs().max((hi.x - q.x).abs()),
+                        (lo.y - q.y).abs().max((hi.y - q.y).abs()),
+                        (lo.z - q.z).abs().max((hi.z - q.z).abs()),
+                    )
+                };
+                reach = reach.max(far(c));
+                if let Some(a) = anchor {
+                    spread = spread.max(far(a));
                 }
+                box_lo = Some(box_lo.map_or(lo, |b| {
+                    Point3::new(b.x.min(lo.x), b.y.min(lo.y), b.z.min(lo.z))
+                }));
+                box_hi = Some(box_hi.map_or(hi, |b| {
+                    Point3::new(b.x.max(hi.x), b.y.max(hi.y), b.z.max(hi.z))
+                }));
             }
         }
         if let (Some(lo), Some(hi)) = (box_lo, box_hi) {
@@ -11203,6 +11224,77 @@ mod lifted_pass_rows {
                 assert_eq!(what, "the row's planted refusal of the lifted pass");
             }
             other => panic!("the re-derivation did not refuse the wall by its payload: {other:?}"),
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod rounding_bound_rows {
+    use super::*;
+
+    /// **The stated rounding bound reads a rim's whole circle**: a
+    /// seamless drum's wall and caps are bounded by whole rims, each
+    /// rim's two ends one point, so a bound read off loop ends alone saw
+    /// the drum as a segment its height long and stated `9e3` to `8e15`
+    /// times under the walk's own miss; read off each edge's cover box,
+    /// it states `1e3` to `2e8` times over. Read at home, turned 0.9 rad
+    /// about `(1, 2, 3)`, and turned and moved 700 m, a 100 m and a 1 km
+    /// drum a metre high and a millimetre high each bound the miss of
+    /// the walk's `f64` volume from `πR²h`.
+    #[test]
+    fn the_stated_bound_holds_a_turned_drum_s_rounding() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let turn = geom_core::Affine3::rotation_about_axis(
+            Point3::new(0.0, 0.0, 0.0),
+            geom_core::Vec3::new(1.0, 2.0, 3.0),
+            0.9,
+        );
+        let moved =
+            geom_core::Affine3::translation(geom_core::Vec3::new(600.0, -300.0, 200.0)) * turn;
+        for (r, h) in [(100.0, 1.0), (1000.0, 1.0), (100.0, 1e-3), (1000.0, 1e-3)] {
+            // Below an ε of `1e-9` a 1 km drum's wall is refused its
+            // rung-3 description at the fixture, before any reading.
+            if r > 100.0 && tol.eps() < 1e-9 {
+                test_utils::vacuity::stood_down(
+                    "eps is below 1e-9",
+                    "the 1 km drums' stated rounding bound",
+                );
+                continue;
+            }
+            let drum = crate::test_support_fixtures::seamless_drum::<f64>(r, h, tol);
+            for (pose, body) in [
+                ("at home", drum.clone()),
+                (
+                    "turned",
+                    crate::transform_rigid(&drum, &geom_core::test_support::rigid(&turn, tol))
+                        .unwrap(),
+                ),
+                (
+                    "turned and moved",
+                    crate::transform_rigid(&drum, &geom_core::test_support::rigid(&moved, tol))
+                        .unwrap(),
+                ),
+            ] {
+                let faces = crate::query::all_faces(&body);
+                let walked = SignCertificate::at_round_zero(
+                    &body,
+                    &faces,
+                    band,
+                    tol,
+                    None,
+                    FaceWalk::Mapped,
+                    Budget::KERNEL,
+                )
+                .unwrap();
+                let miss = (walked.props().volume - core::f64::consts::PI * r * r * h).abs();
+                let bound = rounding_bound(&body, &walked.runs, f64::anchor_place()).unwrap();
+                assert!(
+                    bound >= miss,
+                    "R {r:e}, h {h:e}, {pose}: the stated bound {bound:e} under the miss {miss:e}"
+                );
+            }
         }
     }
 }

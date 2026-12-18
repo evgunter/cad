@@ -304,6 +304,14 @@ fn a_band_reads_its_holes_by_winding_in_any_loop_order() {
             "the hole at {h}: area {} against {area}",
             fc.area
         );
+        // Its axis runs through the origin, so every point of its wall
+        // stands `x·n = 1` off it: its flux is its area. The rims' whole
+        // turns and the hole's span carry no chord residue into it.
+        assert!(
+            ((fc.flux - area) / area).abs() <= 4.0 * f64::EPSILON,
+            "the hole at {h}: flux {} against {area}",
+            fc.flux
+        );
         let got = order(&with);
         assert!(
             matches!(got, Err(PropsError::RingWoundWithFace)),
