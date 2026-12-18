@@ -19,4 +19,4 @@ The question refuses it: `Refused(Uncertified { a: 3v1, b: 5v1, shared: Vertex(<
 
 ## Next
 
-Spec a line-and-arc arm for `planes_through` at a shared vertex: the plane through the line and the arc's tangent there, listing the line's piece and the vertex, with the arc's second-order departure read by the arc's curvature. Then pin `crossing_wedge` `Embedded` (`record_ties::a_line_crossing_a_drums_rim_is_one_vertex_there_and_only_there`, where it is the known refusal today).
+Spec a line-and-arc arm for `planes_through` at a shared vertex: the plane through the line and the arc's tangent there, listing the line's piece and the vertex, with the arc's second-order departure read by the arc's curvature. Then pin `crossing_wedge` `Embedded` (`record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex`, where it is the known refusal today).

@@ -397,6 +397,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // the result and ∖ of an operand part it reverts unjoined
         // (`census::collinear_overlaps`).
         "pm_census_ee_parallel" => "whether two straight edges of one solid are parallel",
+        "pm_census_ee_meeting_transversal" => {
+            "whether two edges of one solid cross at first order where a record ties them"
+        }
         "pm_census_ee_line_gap" => "whether two straight edges of one solid lie on one line",
         "pm_census_span_order" => "the order of two points along a straight edge",
         "pm_census_ee_overlap" => "whether two edges on one line overlap along a length",

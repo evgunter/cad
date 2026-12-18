@@ -5321,7 +5321,7 @@ impl<T: Real> PointTies<T> {
         if vs.is_none() && ms.is_none() {
             return Some(Vec::new());
         }
-        if carrier.as_line().is_none() && carrier.as_circle().is_none() {
+        if !crate::census::cut_carrier(carrier) {
             return None;
         }
         let inside = |t: Interval| t.is_certified() && span.0.hi() < t.lo() && t.hi() < span.1.lo();
@@ -5406,7 +5406,8 @@ type PieceOf = (EdgeKey, usize);
 /// from it ([`Pieces::of`]).
 type Parents = BTreeMap<PieceOf, (PieceOf, bool)>;
 
-/// **A line edge read as pieces** ([`boundary_of`]): its lifted carrier,
+/// **An edge read as pieces** ([`boundary_of`]): a line, or a circle a
+/// tie cuts ([`crate::census::cuttable`]), with its lifted carrier,
 /// the parameters of its ends and cuts in order, their class names, and
 /// the cuts.
 #[derive(Clone, Debug)]
@@ -5603,14 +5604,15 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             (periodic, meet)
         });
         let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
-        // A puncture, a span and a slit are read on a plane alone; a cut
-        // on a plane, or on a cylinder whose rim it is is one of its
+        // A puncture, a span and a slit are read on a plane alone; a cut,
+        // on a plane or on a cylinder where the cut rim is one of its
         // coordinate lines (`census::cut_on_its_face`, tier 3′'s own).
         let plane = crate::census::planar(body, face);
         // Each edge of the face a tie cuts ([`PointTies::cuts`]) or ties
         // along a span ([`PointTies::spans`]), read as pieces, each piece
-        // named by its class ([`Pieces`]). Each piece is read off its
-        // carrier and span alone, as a plane reads a rim.
+        // named by its class ([`Pieces`]). On a plane each piece is read
+        // off its carrier and span alone, as a plane reads a whole rim; on
+        // a cylinder, by the rim's row over the piece's span (below).
         let on_face = |ek: EdgeKey| crate::census::bounds_face(body, ek, face);
         let pieced: BTreeSet<EdgeKey> = ties
             .resting
@@ -5840,8 +5842,11 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 let read = pieces.lined.get(&least)?;
                 let key = piece_key(body, least, at)?;
                 named.edges.entry(key).or_default().insert(ek);
-                // A plane reads no chart image or row of a rim: its chart
-                // curve is derived from the rim's carrier and span. A
+                // A plane reads no chart image or row of a rim, whole or
+                // piece: it stores no rows, and its readers take a rim's
+                // kind and chart curve from its carrier over its span
+                // (`injective::is_curved`, `injective::plane_curve`), an
+                // arc piece's as a whole arc's. A
                 // cylinder reads each piece by the rim's own row over the
                 // piece's span: its chart ends the row's values at the cuts
                 // (the whole image's at an end of the edge), its coordinate
@@ -5859,6 +5864,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                         })
                         .collect()
                 } else {
+                    // No piece off a plane is turned: `turned` marks a
+                    // piece tied along a span to another edge's, and spans
+                    // are read on planes alone (`pieced` above).
                     hes.iter()
                         .zip(&uses)
                         .map(|(he, whole)| {

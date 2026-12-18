@@ -3185,34 +3185,49 @@ fn a_vertex_resting_on_a_drums_rim_is_shared_and_only_there() {
     );
 }
 
-/// **Tier 3′ reads a decided tangent of a line on a drum's rim as a
-/// meeting tie**: the unit drum and [`tangent_wedge`] with a decided
-/// edge–edge record of the wedge's edge and the top rim, read where the
-/// census reads the pair (the curved lane), at the tangent point, its
-/// sides one material. The question then reads it `Crosses`
+/// **Tier 3′ refuses a decided tangent of a line on a drum's rim,
+/// typed**: the unit drum and [`tangent_wedge`] with a decided edge–edge
+/// record of the wedge's edge and the top rim. The census reads the
+/// pair meeting at the tangent point (the curved lane), but the two
+/// edges' tangents there are one direction, so the meeting is not shown
+/// to cross at first order, and the question would read the two faces'
+/// second-order parting as a crossing
 /// (`work/embedgate/a-line-tangent-to-a-rim-circle-at-a-tied-point-reads-crosses-on-a-valid-body.md`).
+/// The tie refuses `EdgeMeetingTangent` rather than be read. The
+/// square crossing on the same rim ([`crossing_wedge`]) still ties.
 #[test]
-fn tier_three_prime_reads_a_decided_tangent_on_a_drums_rim() {
-    let (body, corners, top) = drum_and_parts(&[tangent_wedge()]);
-    let end = body
-        .vertex_points()
-        .find(|(_, p)| p.equals_exactly(Point3::new(0.5, -1.0, 1.0)))
-        .map(|(v, _)| v)
-        .expect("the wedge edge's far end");
-    let edge = edge_between(&body, corners[0], end);
-    let read = crate::census::self_ties(
-        &body,
-        &decided(&[(crate::Cell::Edge(top), crate::Cell::Edge(edge))]),
-        false,
-        band(),
+fn tier_three_prime_refuses_a_decided_tangent_on_a_drums_rim_typed() {
+    let read = |part: Part, far: [f64; 3]| {
+        let (body, corners, top) = drum_and_parts(&[part]);
+        let end = body
+            .vertex_points()
+            .find(|(_, p)| p.equals_exactly(Point3::from_array(far)))
+            .map(|(v, _)| v)
+            .expect("the wedge edge's far end");
+        let edge = edge_between(&body, corners[0], end);
+        crate::census::self_ties(
+            &body,
+            &decided(&[(crate::Cell::Edge(top), crate::Cell::Edge(edge))]),
+            false,
+            band(),
+        )
+    };
+    let tangent = read(tangent_wedge(), [0.5, -1.0, 1.0]);
+    assert!(
+        tangent.ties.meetings.is_empty(),
+        "the tangent is no tie: {tangent:?}"
     );
-    let [m] = read.ties.meetings.as_slice() else {
-        panic!("one meeting tie: {read:?}");
+    assert_eq!(
+        tangent.unread.iter().map(|&(_, _, kind)| kind).collect::<Vec<_>>(),
+        [crate::UnreadTie::EdgeMeetingTangent],
+        "the tangent refuses typed: {tangent:?}"
+    );
+    let crossing = read(crossing_wedge(), [0.0, -0.5, 1.5]);
+    let [m] = crossing.ties.meetings.as_slice() else {
+        panic!("the crossing is one meeting tie: {crossing:?}");
     };
     assert!(
-        read.unread.is_empty()
-            && read.sides.is_empty()
-            && (m.at - Point3::new(0.0, -1.0, 1.0)).norm() < 1e-9,
-        "the tangent reads at (0, −1, 1), its sides one material: {read:?}"
+        crossing.unread.is_empty() && (m.at - Point3::new(0.0, -1.0, 1.0)).norm() < 1e-9,
+        "the crossing reads at (0, −1, 1): {crossing:?}"
     );
 }

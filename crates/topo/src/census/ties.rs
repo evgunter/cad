@@ -350,7 +350,10 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
 ///   along a run, or does not decide: the decision the record cites is
 ///   not the edges' meeting now;
 /// - [`UnreadTie::EdgePointOffPlanes`] where the meeting reads at one
-///   point and the question cannot cut either edge there ([`cuttable`]).
+///   point and the question cannot cut either edge there ([`cuttable`]);
+/// - [`UnreadTie::EdgeMeetingTangent`] where either edge is curved and
+///   the two are not shown to cross at first order there
+///   ([`crosses_at_first_order`]).
 fn meeting_of<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &super::Geo<T>,
@@ -367,11 +370,54 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
     if !read.edges.iter().all(|&e| cuttable(body, e)) {
         return Err(UnreadTie::EdgePointOffPlanes);
     }
+    if crosses_at_first_order(body, read.edges, met.params, band) != Some(true) {
+        return Err(UnreadTie::EdgeMeetingTangent);
+    }
     Ok(MeetingTie {
         edges: read.edges,
         at: met.point,
         params: met.params,
     })
+}
+
+/// **Whether two edges meeting at a point cross there at first order**
+/// ([`meeting_of`]): the sine of their tangents' angle at their
+/// parameters, levered by the shorter edge's extent, is decided against
+/// the band (`pm_census_ee_meeting_transversal`). `Some(true)` where it
+/// clears the band, `Some(false)` where it is zero (tangent), `None`
+/// where it escalates or a tangent does not read.
+///
+/// Two lines that meet at one point are read apart by the census's
+/// reading already (`pm_census_ee_parallel`), so the pair reads `true`
+/// without a second decision. A curved edge can meet another tangent
+/// to it, the two faces then parting only to second order, which the
+/// question's shared-vertex departure does not read.
+fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edges: [EdgeKey; 2],
+    params: [T; 2],
+    band: Band,
+) -> Option<bool> {
+    let read = |e: EdgeKey, t: T| {
+        let curve = body.edge(e)?.certified()?;
+        let line = curve.carrier().as_line().is_some();
+        let (dir, _) = curve.carrier().deriv(t).checked_direction().ok()?;
+        let (t0, t1) = curve.params();
+        Some((line, dir, geom_brep::edge_extent_inf(curve.carrier(), t0, t1)))
+    };
+    let (la, da, xa) = read(edges[0], params[0])?;
+    let (lb, db, xb) = read(edges[1], params[1])?;
+    if la && lb {
+        return Some(true);
+    }
+    let mut escalated = Vec::new();
+    super::gap_is_zero_as(
+        "pm_census_ee_meeting_transversal",
+        geom_core::Margin::levered(da.cross(db).norm(), xa.min(xb)),
+        band,
+        &mut escalated,
+    )
+    .map(|zero| !zero)
 }
 
 /// **The one cell of line edge `e` in planar face `f`'s interior, and the
@@ -458,12 +504,19 @@ pub(crate) fn cuttable<T: geom_core::Decide>(body: &Body<T>, e: EdgeKey) -> bool
     let Some(curve) = body.edge(e).and_then(|view| view.certified()) else {
         return false;
     };
-    if curve.carrier().as_line().is_none() && curve.carrier().as_circle().is_none() {
+    if !cut_carrier(curve.carrier()) {
         return false;
     }
     [edge.he_plus, edge.he_minus]
         .iter()
         .all(|&he| cut_on_its_face(body, he))
+}
+
+/// **Whether the question cuts a rim on carrier `c`** ([`cuttable`],
+/// `clearance::PointTies::cuts`): a line or a circle, whose cut it
+/// places at a parameter (a projection, or an angle).
+pub(crate) fn cut_carrier<S: geom_core::Real>(c: &geom::Curve3<S>) -> bool {
+    c.as_line().is_some() || c.as_circle().is_some()
 }
 
 /// **Whether half-edge `he`'s face reads its rim in pieces**
