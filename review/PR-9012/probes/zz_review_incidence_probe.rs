@@ -5,7 +5,8 @@
 use std::io::Write;
 use std::sync::Arc;
 
-use geom::{KnotVector, NurbsSurface, Surface};
+use geom::{NurbsSurface, Surface};
+use geom_core::spline::KnotVector;
 use geom_brep::read_point_incidence;
 use geom_core::{Band, Point3};
 
