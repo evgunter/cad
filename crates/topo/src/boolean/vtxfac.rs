@@ -902,9 +902,20 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             } else if apex_line_pair(&declared.sections, pair_of(s.face)) {
                 apex_nodes[t] =
                     super::node::apex_node(&declared.sections, pair_of(s.face), p, band)?;
-                panic!("DEBUG apex_line_pair reached, node {}", apex_nodes[t].is_some());
+                panic!(
+                    "DEBUG apex_line_pair reached, node {}",
+                    apex_nodes[t].is_some()
+                );
             } else {
-                panic!("DEBUG plane apex, no line pair: {:?}", declared.sections.held(pair_of(s.face).0, pair_of(s.face).1).map(|r| r.as_ref().map(|s| format!("{:?}", core::mem::discriminant(s.pose())))));
+                panic!(
+                    "DEBUG plane apex, no line pair: {:?}",
+                    declared
+                        .sections
+                        .held(pair_of(s.face).0, pair_of(s.face).1)
+                        .map(|r| r
+                            .as_ref()
+                            .map(|s| format!("{:?}", core::mem::discriminant(s.pose()))))
+                );
             }
         }
     }
