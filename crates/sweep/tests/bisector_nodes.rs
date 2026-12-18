@@ -1200,6 +1200,29 @@ fn arc_tangent(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> Option<top
     }
 }
 
+/// Whether `r` is the join's refusal to mint a chord whose faces' angle
+/// is metered across an arm read in band: its certification's arm gate,
+/// quoted at the wedge it meters (`dihedral_arm_wedge`). Its cell, `A's
+/// cap δ = 1e-8, direct (B, A), ∪`, comes after the cell the row's pin
+/// stops at (`… direct (A, B), ∪`), so while the pin holds no run reaches
+/// this reading.
+fn chord_arm_refused(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
+    let Err(topo::BooleanError::Join(join)) = r else {
+        return false;
+    };
+    matches!(
+        join.error(),
+        topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
+            error: geom_brep::CertifyError::Escalated {
+                check: geom_brep::CertCheck::TransversalityArm,
+                cause,
+                ..
+            },
+            ..
+        }) if cause.predicate == Some("dihedral_arm_wedge")
+    )
+}
+
 /// Whether `r` is a pcurve's chart map refusing its residual, at the
 /// merge or at rest.
 fn map_residual(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
@@ -1229,22 +1252,24 @@ fn map_residual(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
 ///   escalate, or their rims' placement does; a single cap builds at its
 ///   closed form, or its rim's placement escalates where
 ///   its margin of about `δ` rounds inside the edge (9.999999995e-9 in one
-///   re-posed order). D4's ε < δ < K·ε.
+///   re-posed order), or the chord its cap's plane cuts on the other wall,
+///   `2δ` long, refuses its mint: its faces cross square, and the arm the
+///   angle is metered across is the chord's half-span `δ`, read in band
+///   (9.9999999e-9). D4's ε < δ < K·ε.
 #[test]
 fn the_near_node_poses_at_the_witness_band() {
-    // Pinned red: a single cap's rim at δ = 1e-8 refuses on its rebased
-    // carrier's dihedral arm, not its placement
-    // (`work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section`).
+    // Pinned red: a single cap's union and difference refuse the result's
+    // ties as narrow, at 1e-6 as at 1e-8
+    // (`work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`, item 3).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[1e-9],
         "the near-node poses",
         &[
-            "A's cap δ = 1e-8, direct (B, A), ∪: the rim's placement in band, got \
-             Err(Euler(RebasedCarrier { edge: EdgeKey(15v3), error: Escalated { check: \
-             TransversalityArm, sample: 1, cause: Indeterminate { margin: \
-             MarginDiag(Value(9.999999911469715e-9, None, ZeroWord(0)))",
-            "predicate: Some(\"dihedral_arm_wedge\")",
+            "A's cap δ = 1e-8, direct (A, B), ∪: the rim's placement or the chord's arm in \
+             band, got Err(ResultInvalid { findings: NotFinished { findings: \
+             [TiedVertexUnread { vertex: VertexKey(11v1), edges: [EdgeKey(7v1), EdgeKey(21v1)], \
+             cause: Narrow(Zero) }",
         ],
         the_near_node_poses_at_the_witness_band_row,
     );
@@ -1373,15 +1398,19 @@ fn the_near_node_poses_at_the_witness_band_row() {
                                 continue;
                             }
                             // A single cap: its rim's placement in the
-                            // partner's face, `δ` off its boundary, lands
-                            // either side of the edge by its rounding.
+                            // partner's face, `δ` off its boundary, or the
+                            // `2δ` chord the cap's plane cuts on the
+                            // partner's wall, whose faces cross square
+                            // across an arm of `δ`, lands either side of
+                            // the edge by its rounding.
                             if r.is_err() {
                                 assert!(
                                     matches!(
                                         decision,
                                         Some(topo::BooleanDecision::Containment { .. })
-                                    ),
-                                    "{cut}: the rim's placement in band, got {r:?}"
+                                    ) || chord_arm_refused(&r),
+                                    "{cut}: the rim's placement or the chord's arm in band, got \
+                                     {r:?}"
                                 );
                                 continue;
                             }
@@ -1995,23 +2024,6 @@ fn mesh_agrees(body: &topo::AtRestBody<f64>, tol: Tol, what: &str) {
 /// both, an edge four triangles hold that the body has no counterpart of.
 #[test]
 fn slanted_bores_build_every_operation_one_difference_pinched_to_itself() {
-    // Pinned red: every cell of the 3° pose escalates its volume in band
-    // (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[1e-12],
-        "the slanted bores",
-        &[
-            "3° (A, B), ∩: the node builds",
-            "VolumeUncomputable",
-            "props_chart_junction_closed",
-        ],
-        slanted_bores_build_every_operation_one_difference_pinched_to_itself_row,
-    );
-}
-
-/// The row [`slanted_bores_build_every_operation_one_difference_pinched_to_itself`] runs, under its pin.
-fn slanted_bores_build_every_operation_one_difference_pinched_to_itself_row() {
     let tol = Tol::witness();
     let measure = |b: &topo::AtRestBody<f64>| {
         let m = topo::mass_properties(b, tol, topo::test_support::pinned_resolution(tol)).unwrap();
@@ -2395,34 +2407,23 @@ fn a_seam_builds_from_twice_root_band_off_a_node() {
     }
 }
 
-/// **At ε 1e-12 the 3° slanted bores refuse their volume in every cell,
-/// and the glued rod escalates its section straddle in both orders.**
-/// What stands behind the two rows' pins
-/// ([`slanted_bores_build_every_operation_one_difference_pinched_to_itself`],
-/// [`a_rod_glued_in_its_bore_answers_alike_in_either_order`]), each of
-/// which stops at its row's first cell:
-///
-/// - all six cells of the 3° pose (∩, ∪, ∖, both orders) return
-///   `ResultInvalid { NotFinished { VolumeUncomputable } }` on
-///   `props_chart_junction_closed`; none stops in the pieces probe or
-///   reaches tier 3′'s census;
-/// - the rod along `y` at `1e-8°`, ∩ and ∪, escalates
-///   `Coincidence(Section, Moot)` on `curve_carrier_straddle` in both
-///   operand orders, its margin an enclosure.
-///
-/// Pinned red at what main produces, waiting on
-/// `work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12`
-/// and
+/// **At ε 1e-12 the glued rod escalates its section straddle in both
+/// orders**, what stands behind
+/// [`a_rod_glued_in_its_bore_answers_alike_in_either_order`]'s 1e-12 pin,
+/// which stops at its row's first cell: the rod along `y` at `1e-8°`, ∩
+/// and ∪, escalates `Coincidence(Section, Moot)` on
+/// `curve_carrier_straddle` in both operand orders, its margin an
+/// enclosure. Pinned red at what main produces, waiting on
 /// `work/sectarms/a-glued-rod-escalates-a-section-straddle-at-1e-12-since-the-cylinder-node-listing`:
-/// red when either moves, which is the day those rows owe a re-measure.
+/// red when it moves, which is the day that row owes a re-measure.
 /// Stands down off ε 1e-12.
 #[test]
-fn at_1e_12_the_slanted_bores_refuse_every_cell_and_the_glued_rod_escalates_in_both_orders() {
+fn at_1e_12_the_glued_rod_escalates_its_section_straddle_in_both_orders() {
     let tol = Tol::witness();
     if tol.eps() != 1e-12 {
         test_utils::vacuity::stood_down(
             "ε 1e-12 only",
-            "what stands behind the two rows' 1e-12 pins; the rows hold every other ε",
+            "what stands behind the glued rod's 1e-12 pin; the row holds every other ε",
         );
         return;
     }
@@ -2434,33 +2435,6 @@ fn at_1e_12_the_slanted_bores_refuse_every_cell_and_the_glued_rod_escalates_in_b
         ),
         tol,
     );
-    let b = finished(
-        "B",
-        bored(
-            [(-1.5, 1.5), (-3.0, 3.0), (-1.5, 1.5)],
-            spin(
-                &rod_y(8.0),
-                Vec3::new(1.0, 0.0, 0.0),
-                PI / 2.0 - 3.0_f64.to_radians(),
-            ),
-        ),
-        tol,
-    );
-    for (order, x, y) in [("A, B", &a, &b), ("B, A", &b, &a)] {
-        for (op, r) in [
-            ("∩", topo::intersect(x, y, tol)),
-            ("∪", topo::union(x, y, tol)),
-            ("∖", topo::subtract(x, y, tol)),
-        ] {
-            let text = format!("{:?}", r.map(|_| ()));
-            assert!(
-                text.contains("ResultInvalid")
-                    && text.contains("VolumeUncomputable")
-                    && text.contains("props_chart_junction_closed"),
-                "3° ({order}), {op}: refuses its volume at the chart junction, got {text}"
-            );
-        }
-    }
     let rod = finished(
         "the rod",
         spin(

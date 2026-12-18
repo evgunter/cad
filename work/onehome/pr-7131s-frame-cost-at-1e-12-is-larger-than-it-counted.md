@@ -110,3 +110,5 @@ All three are still polar: mutant A finishes or builds each one.
 Seven band rims are back on BAND's own touch escalation, and four stay unadmitted. The section-ellipse table is retired: every pose builds.
 
 PR 7131's own pin `pcurve_cache::ruling_reading_rows::a_true_ruling_keeps_the_closed_form_on_both_nappes` (both jointly) read 1.112e-12 against (1.0, 1.1]e-12. It is re-pinned to (1.05, 1.2]e-12.
+
+**Two of these pins are lifted (NEARPOINT, PR 9506, 2026-12-18).** PR 9506 reads a cylinder rim's centre across the axis (`props_cylinder_circle_off_axis`), so the far-origin rods it measured finish at ε 1e-12. It removes `ROD_FRAME_COST` from `torus_touch_off_faces` and the far-off carrier's pin in editor-core's `union_fold_face_face_touch`. The tipped-rod rows' `TIPPED_ROD_FRAME_COST` was already gone from main. Along an oblique axis the reading still refuses: a rod tipped 30° is pinned red in `parallel_cylinder_join` under NEARPOINT's `a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12`.

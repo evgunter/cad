@@ -98,7 +98,7 @@ fn masqueraded(
         wall,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(masq.clone())),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -209,16 +209,6 @@ fn n2r2_props_mass_properties() {
         topo::test_support::pinned_resolution(tol()),
     );
     eprintln!("[props.rs:1349 y-poison] mass_properties -> {mp:?}");
-}
-
-#[test]
-fn n2r2_class2_tessellate() {
-    let (body, _, _) = masqueraded(poison_x);
-    let m = mesh::tessellate(&body, 1e-2, tol());
-    match &m {
-        Ok(mesh) => eprintln!("[class 2 x-poison] tessellate -> Ok: {mesh:?}"),
-        Err(e) => eprintln!("[class 2 x-poison] tessellate -> Err: {e}"),
-    }
 }
 
 #[test]

@@ -730,6 +730,7 @@ impl crate::spoken::Say for NodePickError {
             ),
             // The tessellator reads the body at rest.
             Self::Tessellate(error) => {
+                // reads-at: at_rest — the tessellator reads the body at rest
                 write!(f, "{}", error.render(geom_brep::recourse::Reading::AtRest))
             }
             Self::Index(error) => write!(f, "{error}"),
@@ -1297,8 +1298,8 @@ impl NodePick {
         else {
             return Err(NodePickError::NoSuchBody { node, body });
         };
-        let mesh =
-            mesh::tessellate(body_arc.body(), delta, tol).map_err(NodePickError::Tessellate)?;
+        let mesh = mesh::tessellate(body_arc.holding().at_f64(), delta, tol)
+            .map_err(NodePickError::Tessellate)?;
         let pick = MeshPick::build_every_table(&mesh).map_err(NodePickError::Index)?;
         Ok(Self {
             document: eval.document,
@@ -1381,8 +1382,9 @@ impl NodePick {
             return Ok(pick);
         }
         memo.node_misses += 1;
-        let tessellation = tessellate_with(body_arc.body(), delta, tol, &mut memo.patches)
-            .map_err(NodePickError::Tessellate)?;
+        let tessellation =
+            tessellate_with(body_arc.holding().at_f64(), delta, tol, &mut memo.patches)
+                .map_err(NodePickError::Tessellate)?;
         let pick = MeshPick::build_with(&tessellation.mesh, &tessellation.keys, memo)
             .map_err(NodePickError::Index)?;
         let pick = Self {
@@ -2528,8 +2530,8 @@ fn crossed(ray: &Ray, tri: &[Point3<f64>; 3], from: f64) -> Option<(f64, Point3<
 /// ([`geom_core::exact::line_side`]). Swapping `p` and `q` negates that
 /// value exactly, so two triangles sharing an edge read opposite sides
 /// of it, and the sides about one vertex are the one exact line's, so a
-/// ray through a vertex meets its fan. `None` where the exact value is
-/// out of reach.
+/// ray through a vertex meets its fan. `None` where a coordinate is not
+/// finite.
 fn side_of(ray: &Ray, p: Point3<f64>, q: Point3<f64>) -> Option<i8> {
     let arr = |x: Point3<f64>| [x.x, x.y, x.z];
     let dir = [ray.dir.x, ray.dir.y, ray.dir.z];
@@ -2710,7 +2712,6 @@ mod tests {
     use geom_core::{Point3, Tol, Tolerance, Vec3};
     use mesh::tessellate_with;
     use test_utils::fuzz;
-    use topo::Body;
 
     use crate::test_support::{aimed, det_and_conditioning, down_from};
 
@@ -2723,8 +2724,9 @@ mod tests {
         Tol::witness().get()
     }
 
-    fn unit_prism() -> Body<f64> {
-        sweep::test_support::cube(1.0, Tol::witness())
+    fn unit_prism() -> topo::AtRestBody<f64> {
+        let cube = sweep::test_support::cube::<f64>(1.0, Tol::witness());
+        topo::test_support::finished("the unit prism", cube, Tol::witness())
     }
 
     /// A patch the memo holds no entry for is built every time and
@@ -2783,7 +2785,11 @@ mod tests {
     /// a build of every table makes.
     #[test]
     fn a_patch_split_where_the_patches_join_is_built_every_picture() {
-        let body = sweep::test_support::rod_sliver(Tol::witness());
+        let body = topo::test_support::finished(
+            "the rod sliver",
+            sweep::test_support::rod_sliver(Tol::witness()),
+            Tol::witness(),
+        );
         let mut memo = PickMemo::new();
         for picture in 0..3 {
             let tess = tessellate_with(&body, 2e-2, Tol::witness(), &mut memo.patches)

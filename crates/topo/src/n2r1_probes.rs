@@ -38,7 +38,7 @@ fn probe_class9_tier3_stops_refusing_the_poisoned_face() {
                 st.face,
                 FaceSurface::New {
                     surface: s,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -47,6 +47,7 @@ fn probe_class9_tier3_stops_refusing_the_poisoned_face() {
             &st.body,
             &mut marks,
             &mut crate::Tier3Facts::default(),
+            &mut crate::rest_facts::Coincidences::default(),
             tol,
             crate::validate::PlusVCheck::NotMade,
             // This probe is concrete at `f64`, so it names the offset
@@ -59,13 +60,19 @@ fn probe_class9_tier3_stops_refusing_the_poisoned_face() {
     let with_pending = {
         let mut st = crate::fixtures::mvfs_state();
         st.body
-            .set_face_surface(st.face, FaceSurface::Pending { sense: true })
+            .set_face_surface(
+                st.face,
+                FaceSurface::Pending {
+                    sense: geom_brep::FaceSense::ALONG,
+                },
+            )
             .unwrap();
         let mut marks = slotmap::SecondaryMap::new();
         crate::validate::tier3_local_checks_marked::<f64>(
             &st.body,
             &mut marks,
             &mut crate::Tier3Facts::default(),
+            &mut crate::rest_facts::Coincidences::default(),
             tol,
             crate::validate::PlusVCheck::NotMade,
             Some(geom_brep::OffsetFitLane::fit()),

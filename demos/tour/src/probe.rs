@@ -13,7 +13,9 @@
 //! or plain tier 3 otherwise, the gate's certificate continued to the
 //! volume through [`crate::gated`] — a number, or a bracket where the
 //! schedule cannot reach the reporting target at this ε) — minus the
-//! mesh/STL/STEP export lanes, which decide nothing at kernel level.
+//! mesh/STL/STEP export lanes: they are not in the K sweep's corpus
+//! (the mesh lanes do decide against the band, under their own funnel
+//! names, which `crates/mesh/tests/route_rows.rs` pins).
 //! Each body's volume reading goes to stderr as one tab-separated
 //! record, `k_probe(demo)\tvolume\t<scene>\t<label>\t<number|bracket>\t<lo>\t<hi>`
 //! (`lo`/`hi` the enclosure's ends), which
@@ -65,11 +67,12 @@ fn seamed(name: &str, bb: pncad::topo::BooleanBody<Probe>) -> ProbeBody {
     (name.to_string(), bb.body.into_body(), Some(contacts))
 }
 
-/// `run_body`'s validation ladder, export lanes omitted: tiers 1 and
-/// 2, then the gate a body that is not at rest passes, continued to
-/// the number through [`crate::gated`] — the tour's own door, so a
-/// body whose volume has only a bracket at this ε comes back as that
-/// bracket here exactly as it does there.
+/// Tiers 1 and 2, then the gate a body that is not at rest passes,
+/// continued to the number through [`gated`] at `Probe`. This is not
+/// `run_body`'s path: the tour measures the certificate its finish
+/// already holds (`AtRestBody::measure`), while the K sweep measures
+/// through [`gated`] so that every sample the gate and the measurement
+/// take lands in the sweep's counts.
 fn validate_probe(
     label: &str,
     body: &Body<Probe>,
@@ -79,7 +82,7 @@ fn validate_probe(
     pncad::topo::validate(body).unwrap_or_else(|e| panic!("{label}: tier 1 at Probe: {e:?}"));
     pncad::topo::validate_closed(body)
         .unwrap_or_else(|e| panic!("{label}: tier 2 at Probe: {e:?}"));
-    crate::gated(label, body, contacts, tol)
+    gated(label, body, contacts, tol)
 }
 
 fn outcome_str(o: SampleOutcome) -> &'static str {
@@ -402,8 +405,10 @@ pub fn run(out: Option<String>, tol: Tol) {
         Vec::new()
     };
     // At `Probe` wall 2's lantern weld refuses at the interior-loop
-    // guard at every row, where `f64` welds
-    // (`work/sectcone/the-lily-lanterns-weld-still-refuses-at-the-interior-loop-guard-at-1e-6.md`).
+    // guard at every row, where `f64` welds: the neck cone × arch torus
+    // section is the march's, and the recording scalar has none
+    // (`NoLane { scalar: "telemetry probe" }`,
+    // `work/sect/the-recording-scalar-has-no-ssi-lane.md`).
     pinned_stop(
         "lily_walls",
         eps,
@@ -434,4 +439,53 @@ pub fn run(out: Option<String>, tol: Tol) {
         unnamed, UNNAMED_PINNED,
         "<unnamed> must be unreachable from shipped decide paths, save the pinned count"
     );
+}
+
+/// A gate's certificate, measured on at the printed precision.
+///
+/// Both gates run a certified quadrature (tier 3's check 7 and 3′'s
+/// are the same check), so every body here is measured by the gate it
+/// was already going to pass through and by nothing else. A body whose
+/// faces stop short of the precision is VALID, and what the tour reports
+/// for it is the bracket its measurement reached; a refusal is a body
+/// with no volume at all, and stays fail-loud.
+fn continued<T: Gated>(
+    label: &str,
+    certificate: pncad::topo::SignCertificate<'_, T>,
+) -> MassMeasurement<T> {
+    certificate
+        .measure(crate::printed())
+        .unwrap_or_else(|refusal| panic!("{label}: mass properties failed: {refusal}"))
+}
+
+/// The scalars a body is gated and measured at: the K sweep's
+/// recording `Probe`.
+trait Gated: pncad::geom_core::CertifiedBounds + pncad::topo::CertifiedPolicy {}
+
+impl<T> Gated for T where T: pncad::geom_core::CertifiedBounds + pncad::topo::CertifiedPolicy {}
+
+/// The tier-3 or tier-3′ gate a body that is not at rest passes — 3′
+/// with the op's contact records for a boolean result, plain tier 3
+/// otherwise (on contact-free bodies the two agree) — continued to the
+/// number where the quadrature can reach it: the same gates the tour's
+/// finish runs, at the K sweep's scalar.
+fn gated<T: Gated>(
+    label: &str,
+    body: &Body<T>,
+    contacts: Option<&ContactRecords>,
+    tol: Tol,
+) -> MassMeasurement<T> {
+    match contacts {
+        Some(contacts) => continued(
+            label,
+            pncad::topo::validate_pseudomanifold_certificate(body, contacts, tol).unwrap_or_else(
+                |e| panic!("{label}: tier-3' (contact-record) validation failed: {e:?}"),
+            ),
+        ),
+        None => continued(
+            label,
+            pncad::topo::validate_geometric_certificate(body, tol)
+                .unwrap_or_else(|e| panic!("{label}: tier-3 geometric validation failed: {e:?}")),
+        ),
+    }
 }

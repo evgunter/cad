@@ -350,14 +350,25 @@ jobs:
         run: |
           # viewer's `app` feature is the eframe/wgpu graph; the viewer job
           # lints it when the diff seeds viewer, pncad or bvh.
-          # `--force-warn clippy::disallowed_methods` reports every use of
-          # a door `clippy.toml` lists, whatever attribute sits over it,
-          # as a warning that `-D warnings` does not raise. The second
-          # invocation takes the same arguments, so it replays the first's
-          # diagnostics from cargo's cache, as JSON, and
-          # scripts/conic_centre_census.py holds the production reads of
-          # the crates this run checked at their pins
-          # (scripts/gates/conic-centre-reads.sh holds this wiring), and
+          # The first invocation is the gate, and it is NOT forced: every
+          # library and binary root denies clippy::disallowed_methods
+          # outside cfg(test), so a production use of a path
+          # `clippy.toml` lists reds here unless an `#[expect(…, reason)]`
+          # over it says why (scripts/gates/README.md, "What a census
+          # compares the tree against": a hazard site carries its
+          # decision). It reds a use in a scope with no such expect of its
+          # own; a use under an expect written for another listed path, an
+          # arm under cfg(not(feature = …)) (this pass is --all-features),
+          # and examples and demos/tour, which deny nothing, are out of its
+          # sight. A forced run cannot do this, since
+          # `--force-warn clippy::disallowed_methods` reports every use,
+          # annotated or not, as a warning that `-D warnings` does not
+          # raise. The censuses read the forced runs that follow. The second
+          # invocation reports every use as JSON, and
+          # scripts/conic_centre_census.py holds the production uses of
+          # geom::Centre's two datum doors, a closed list of callers, at
+          # their pins (scripts/gates/conic-centre-reads.sh holds this
+          # wiring), and
           # scripts/system_libm_census.py holds the production calls
           # into the system libm at zero, read off two library-only passes
           # (scripts/gates/system-libm-calls.sh holds that wiring).
@@ -367,7 +378,7 @@ jobs:
             [ "$TOOLKIT" = true ] || SCOPE="$(echo " $SCOPE " | sed 's/ -p viewer / /')"
           fi
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          cargo clippy $SCOPE --all-targets --all-features -- -D warnings --force-warn clippy::disallowed_methods
+          cargo clippy $SCOPE --all-targets --all-features -- -D warnings
           DIAGNOSTICS="$RUNNER_TEMP/clippy-diagnostics.json"
           # shellcheck disable=SC2086
           cargo clippy $SCOPE --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods > "$DIAGNOSTICS"
@@ -442,6 +453,8 @@ jobs:
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
             echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+            # Opt-0 frames need a larger test thread stack (the wrapper says why).
+            echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
       - name: install cargo-nextest (pinned, official prebuilt)
@@ -603,6 +616,8 @@ jobs:
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
             echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+            # Opt-0 frames need a larger test thread stack (the wrapper says why).
+            echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
       - name: install cargo-nextest (pinned, official prebuilt)
@@ -611,6 +626,14 @@ jobs:
           version: ${{ env.NEXTEST_VERSION }}
       - name: the scope resolves every member with the --workspace features
         run: python3 scripts/check-gate-features.py ${{ needs.filter.outputs.slow_scope }}
+      # Four big test crates compiling at once peak past the runner's 16 GB and its 3 GB swap, and the runner is killed (exit 143): runs 50173121924 (killed) and 50176681920 (built with this swap).
+      - name: a 16 GB swap file (several big test crates may compile at once)
+        run: |
+          if ! swapon --show=NAME --noheadings | grep -qx /swapfile2; then
+            [ -f /swapfile2 ] || { sudo fallocate -l 16G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null; }
+            sudo swapon /swapfile2
+          fi
+          free -m
       - name: build
         run: cargo nextest run --no-run --profile ci ${{ needs.filter.outputs.slow_scope }} ${{ needs.filter.outputs.slow_targets }}
       - name: every integration binary built went through the opt-level-0 wrapper
@@ -903,9 +926,14 @@ jobs:
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
+      # The `budget` arm compiles only the tour's `tess-budget` mode, which
+      # the nightly's `release-budget` row runs; checking it here costs a
+      # re-check of `mesh` and what depends on it, and keeps that mode from
+      # going uncompiled until the night after a tour change.
       - name: fmt + clippy
         run: |
           (cd demos/tour && cargo fmt --check && cargo clippy --all-targets -- -D warnings)
+          (cd demos/tour && cargo clippy --all-targets --features budget -- -D warnings)
           (cd demos/wild && cargo fmt --check && cargo clippy --all-targets -- -D warnings)
       # The `ci` profile (demos/tour/.config/nextest.toml) leaves out the
       # tour rows that run only nightly. The `ci-tour` cargo profile is
@@ -1082,6 +1110,7 @@ jobs:
               CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false cargo test --release -p topo --lib --no-run ;;
             demos)
               for d in demos/tour demos/wild; do (cd "$d" && cargo clippy --all-targets); done
+              (cd demos/tour && cargo clippy --all-targets --features budget)
               (cd demos/tour && cargo test --no-run --profile ci-tour) ;;
             tools)
               for t in k-lint tess-lint tess-meter; do

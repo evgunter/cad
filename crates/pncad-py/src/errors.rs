@@ -629,12 +629,9 @@ impl ErrorClass {
 /// not a raise in a file that does not exist yet. The word itself is
 /// minted in `typed_err` from [`crate::tags::eval_reason_tag`], whose
 /// `match` is exhaustive over this enum, so an arm added here stops
-/// the build until a word is written into `src/tags.rs`; and that
-/// file is what
-/// `tests::the_whole_tag_table_matches_its_committed_inventory`
-/// reads, so the word reds against the committed inventory when it
-/// lands. The alternative — a word spelled at a construction site
-/// under `src/py/` — is public Python vocabulary no inventory reads.
+/// the build until a word is written into `src/tags.rs`. The
+/// alternative — a word spelled at a construction site under
+/// `src/py/` — is public Python vocabulary no exhaustive map holds.
 ///
 /// **What the wall does not cover, measured rather than assumed.**
 /// A raise site may still pass a field of its own named `reason`.
@@ -735,14 +732,12 @@ impl ValidationRefusal {
     /// it writes are DERIVED from the enum rather than restated.
     ///
     /// Held to the enum by
-    /// `tests::validation_refusals_are_the_roster_the_inventory_reads`:
+    /// `tests::validation_refusals_are_the_roster_the_map_speaks`:
     /// the words this roster maps to through
-    /// `crate::tags::validation_refusal_tag` are compared against that
-    /// map's row in `TAG_INVENTORY`, which is derived by READING
-    /// `src/tags.rs`. So a sixth refusal is an arm in that map — a
-    /// compile error until it is written — then a word the reader sees
-    /// — a red row until the inventory names it — and then a member
-    /// here, a red row until it joins.
+    /// `crate::tags::validation_refusal_tag` are compared against the
+    /// words that map's arms spell, read off `src/tags.rs`. So a sixth
+    /// refusal is an arm in that map — a compile error until it is
+    /// written — and then a member here, a red row until it joins.
     pub const ALL: &'static [Self] = &[
         Self::Validate,
         Self::Closed,
@@ -779,10 +774,8 @@ impl ValidationRefusal {
     /// second, which
     /// `tests::the_discriminant_attribute_names_are_declared_in_the_stub`
     /// holds as a gap the stub has not closed. Neither word is a TAG:
-    /// `TAG_INVENTORY`'s population is the tag words
-    /// `src/tags.rs`'s maps mint, and an attribute NAME is not one, so
-    /// the inventory cannot read this map however it grows. The two
-    /// tests named above are the pin instead, and the routing — which
+    /// an attribute NAME is not a word `src/tags.rs`'s maps mint. The
+    /// two tests named above are the pin instead, and the routing — which
     /// refusal writes which — is
     /// `tests::every_validation_refusal_writes_the_attribute_it_is_committed_to`,
     /// because moving a variant between these arms changes a Python
@@ -801,8 +794,8 @@ impl ValidationRefusal {
 ///
 /// Taken by `crate::py::doc`'s boundary raise instead of a
 /// `&'static str`, so the refusals this crate decides for itself are a
-/// closed set: another is a variant here, an arm in
-/// `crate::tags::boundary_edit_tag`, and a word the tag inventory sees.
+/// closed set: another is a variant here and an arm in
+/// `crate::tags::boundary_edit_tag`.
 ///
 /// Every variant but [`Self::NameSerialize`] carries the KERNEL VALUE
 /// behind it, and that is the rule `crate::py::doc`'s boundary raise
@@ -853,20 +846,22 @@ pub enum UnmirroredSelect {
 
 /// Everything that can refuse a `to_stl_*` call, as ONE value.
 ///
-/// Four refusals share the `StlError` exception class because they
-/// refuse the same CALL — the writers' own, the two validated option
-/// newtypes' (which are this call's keyword arguments), and the
-/// boundary's own non-UTF-8 residue. Naming them together is what lets
-/// the projection in `crate::py::mesh` be a single exhaustive match
-/// instead of four, so an arm added to any of the three kernel enums
-/// arrives there as a compile error.
+/// Five refusals share the `StlError` exception class because they
+/// refuse the same CALL — the writers' door (`mesh::read_bounds`), the
+/// writers' own, the two validated option newtypes' (which are this
+/// call's keyword arguments), and the binding's own non-UTF-8 residue.
+/// Naming them together is what lets the projection in `crate::py::mesh`
+/// be a single exhaustive match instead of five, so an arm added to any
+/// of the four kernel enums arrives there as a compile error.
 ///
 /// It lives here rather than beside that projection so that
-/// `crate::tags::stl_refusal_tag` — which is what the tag inventory
-/// reads — can match on it: this module compiles on the no-Python
+/// `crate::tags::stl_refusal_tag` can match on it: this module compiles on the no-Python
 /// path, and `crate::py` does not.
 #[derive(Debug, Clone, Copy)]
 pub enum StlRefusal<'a> {
+    /// The writers' door: a mesh whose solids do not each bound a
+    /// region (`mesh::read_bounds`).
+    Bounds(&'a pncad::mesh::Unbounded),
     /// The writers' refusal: the mesh and the sink.
     Write(&'a pncad::stl::StlError),
     /// The `solid <name>` name the ASCII writer was handed.

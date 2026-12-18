@@ -55,8 +55,9 @@ question — is a PR titled `[ev] ...` ("Ev's channel" in
   `memories/orchestration-model.md`.
 
 - The PR states the question by editing the doc it concerns, and is
-  updated in place with the answer. Its body is a decision document
-  (`memories/ev-profile.md`).
+  updated in place with the answer. **Before you open or rewrite one,
+  read `docs/prompts/ev-pr.md` in full**: it says what to ask and how
+  the body and the diff read.
 - Ev answers in the PR's comments, so arrange to be woken by them (a PR
   subscription on a remote box, the away-channel monitor locally).
   Never ask on a merged PR: Ev does not scan them.
@@ -95,6 +96,13 @@ Design decisions get discussed in chat, refined through Ev's pushback,
 then ratified into `docs/DESIGN.md` and committed — keep the doc synced.
 Details: `memories/cad-working-style.md`, `memories/ev-profile.md`.
 
+**Ratified text states a principle; a detail in it is the current
+means** (Ev, PR 9181, 2026-12-14). Where a ratified sentence names a
+detail (a bracket's form, a constant, a mechanism), read the detail as
+how the principle is met today, not as a rule of its own that cannot
+change. Write new ratified text the same way: the principle first, and
+each detail marked as its current means. Never call a sentence final.
+
 **Ignore 7-day usage warnings.** They currently fire when 20% of the
 weekly usage remains, which is about enough for an entire program, so
 a warning is no reason to stop, shrink or hand back work. If there is
@@ -109,6 +117,11 @@ changing this note.
   are the record of actual work done.
 - The sanitized/logical documentation of a change lives in the **PR
   description**, not in commit messages.
+- **A PR is its body and its comments.** Whoever reads a PR to act
+  on it (to review it, build on it, answer it or merge it) reads its
+  comments and review threads as well, oldest to newest: Ev answers
+  there, and a body can lag behind them. "The GitHub surface" above
+  still says whose comments count.
 - Agents own this codebase and merge their own PRs to main. **The
   exception is text that binds future work rather than describing this
   change** — it waits for Ev's sign-off before merging. That is the

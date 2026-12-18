@@ -151,7 +151,7 @@ pub fn reanchor_cone(body: &mut Body<f64>, group: &[FaceKey], apex_y: f64) -> Su
             group[0],
             topo::construction::FaceSurface::New {
                 surface: moved.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the face takes a re-anchored cone");
@@ -159,7 +159,10 @@ pub fn reanchor_cone(body: &mut Body<f64>, group: &[FaceKey], apex_y: f64) -> Su
         // Lifts RechartStrandsDescriptions: the re-anchored cone is geometric nonsense on purpose.
         body.set_face_surface_unvouched_for_tests(
             other,
-            topo::construction::FaceSurface::Shared { key, sense: true },
+            topo::construction::FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
         )
         .expect("its neighbours share it");
     }

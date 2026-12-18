@@ -4,7 +4,7 @@
 //! sampled densely against the box the clearance gate folds for them.
 
 test_utils::gated_to![
-    "crates/topo/src/splitting/containment.rs",
+    "crates/topo/src/containment.rs",
     "crates/geom/src/curves.rs",
     "crates/geom/src/curves/",
     "crates/geom-core/src/linalg/",
@@ -144,6 +144,7 @@ fn every_arc_lies_in_its_footprint_box() {
             n,
         };
         let ends = (curve.eval(t0), curve.eval(t1));
+        // cover-reader: examines — a fuzz row's oracle reads the edge's cover over a span to check the footprint box holds the arc: it decides nothing
         let cover = crate::cover::edge_cover_over(&curve, (t0, t1), ends).unwrap();
         let [(ulo, vlo), (uhi, vhi)] = cover_box_in(&cover, &frame);
         for k in 0..=400 {

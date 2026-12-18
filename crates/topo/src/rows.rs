@@ -501,7 +501,7 @@ geom_core::row_registry! {
         advance: "chart_region_advance",
     };
 
-    /// The point-in-loop walk (`splitting::containment`).
+    /// The point-in-loop walk (`containment`).
     pub(crate) const POINT_IN_LOOP: ParityRows = ParityRows {
         segment: "point_in_loop_segment",
         boundary: "point_in_loop_boundary",
@@ -509,7 +509,7 @@ geom_core::row_registry! {
         advance: "point_in_loop_advance",
     };
 
-    /// The point-in-arc-loop walk's line edges (`splitting::containment`).
+    /// The point-in-arc-loop walk's line edges (`containment`).
     pub(crate) const ARC_LOOP: ParityRows = ParityRows {
         segment: "point_in_arc_loop_segment",
         boundary: "point_in_arc_loop_boundary",
@@ -535,7 +535,7 @@ geom_core::row_registry! {
 
     // ------------------------------------------------- loop boundaries
 
-    /// The point-in-arc-loop walk's boundary rows (`splitting::containment`).
+    /// The point-in-arc-loop walk's boundary rows (`containment`).
     pub(crate) const ARC_LOOP_WALK: BoundaryRows = BoundaryRows {
         line: &ARC_LOOP,
         conic: ConicRows::bounded(
@@ -619,7 +619,7 @@ geom_core::row_registry! {
         ConicRows::bounded("bool_ruled_region_arc_span", "bool_ruled_region_arc_straddle");
 
     /// The census's edge-face crossing, a conic arc's span read by
-    /// `splitting::containment::carrier_loop` (`census`).
+    /// `containment::carrier_loop` (`census`).
     pub(crate) const EF_CROSS_CONIC: ConicRows =
         ConicRows::bounded("pm_census_ef_cross_arc_span", "pm_census_ef_cross_arc_straddle");
 
@@ -757,7 +757,7 @@ geom_core::row_registry! {
         advance: "test_ray_walk_advance",
     };
 
-    /// The spline arc's own rows (`splitting::spline_arc`'s tests).
+    /// The spline arc's own rows (`spline_arc`'s tests).
     pub(crate) const TEST_SPLINE_ARC: ArcRows = ArcRows {
         end: "test_spline_end",
         clear: "test_spline_clear",
@@ -765,7 +765,7 @@ geom_core::row_registry! {
         leaf: "test_spline_leaf",
     };
 
-    /// The spiric arc's own rows (`splitting::spiric_arc`'s tests).
+    /// The spiric arc's own rows (`spiric_arc`'s tests).
     pub(crate) const TEST_SPIRIC_ARC: ArcRows = ArcRows {
         end: "test_spiric_end",
         clear: "test_spiric_clear",
@@ -773,7 +773,7 @@ geom_core::row_registry! {
         leaf: "test_spiric_leaf",
     };
 
-    /// The spline arc fuzz's rows (`splitting::spline_arc::fuzz`).
+    /// The spline arc fuzz's rows (`spline_arc::fuzz`).
     pub(crate) const FUZZ_SPLINE_ARC: ArcRows = ArcRows {
         end: "fuzz_spline_end",
         clear: "fuzz_spline_clear",
@@ -781,7 +781,7 @@ geom_core::row_registry! {
         leaf: "fuzz_spline_leaf",
     };
 
-    /// The spiric arc fuzz's rows (`splitting::spiric_arc::fuzz`).
+    /// The spiric arc fuzz's rows (`spiric_arc::fuzz`).
     pub(crate) const FUZZ_SPIRIC_ARC: ArcRows = ArcRows {
         end: "fuzz_spiric_end",
         clear: "fuzz_spiric_clear",

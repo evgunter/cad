@@ -21,7 +21,7 @@ four gates stay greps.
 
 | Gate | The rule |
 | --- | --- |
-| `bounds-allowlist.sh` | which files may name a compound `Bounds` bound |
+| `bounds-allowlist.sh` | where a compound `Bounds` bound may be named: at a site marked with its ruling |
 | `evalscalar-allowlist.sh` | the same rule over the name `EvalScalar` |
 | `no-extra-real-bounds.sh` | no second bound on a type parameter carrying `Real` |
 | `interval-square-allowlist.sh` | no `x * x` where the enclosure may straddle zero |
@@ -117,9 +117,10 @@ checked against a register of dispositioned sites.
 is the appearance of a text, and the ban has a measured receipt.
 
 **`bounds-allowlist.sh` and `evalscalar-allowlist.sh` are, for the rule they
-actually enforce.** That rule is *which files may name a bound*, which is not a
-type question and not a resolution question — it is a question about file
-paths, and a file path is exactly what a grep reads. `evalscalar-allowlist.sh`
+actually enforce.** That rule is *where a bound may be named* (at a site whose
+marker names its ruling, or in a listed file), which is not a type question and
+not a resolution question — it is a question about text at a path, and that is
+exactly what a grep reads. `evalscalar-allowlist.sh`
 is what the encoded alternative costs: the trait is `pub`, so without that step
 any file in any crate acquires a compound `Bounds` bound invisibly to the gate
 beside it. Encoding the rule in the type needs MORE grep, not less.
@@ -155,6 +156,12 @@ exactly like a careless one, both are fixed by editing the copy, and two
 branches that each edit it merge to a number neither tree holds. What a census
 holds instead depends on what kind of thing its subject is.
 
+Name the hazard before choosing the shape. A census whose needle is a proxy for
+its hazard (every naming of a type, every placeholder, every token of a word)
+has sites that are mostly not decisions, and marking them restates one reason
+at each. Re-aim the check at the hazard itself: a type that makes it
+unrepresentable, or a narrower rule whose every hit is a decision.
+
 - **A hazard site**: a use that needs a decision each time. Where a type or an
   API can make the hazard a compile error, that is the check, and the census
   goes. Otherwise the site carries its decision where it is written:
@@ -175,9 +182,13 @@ holds instead depends on what kind of thing its subject is.
   conventional part is derived from the code it restates. Only the real
   exceptions are written down, each at its site with its reason.
 
-A source-reading check is a gate here, or a clippy lint, never a test in
-nextest's slow set: the slow set runs a test on the PRs that edit its file, and
-the PR that adds a site to a census does not.
+A source-reading check runs inside the merge gate on every PR that can change
+what it reads. A gate here or a clippy lint does. A test in nextest's slow set
+does not: the slow set runs a test on the PRs that edit its file, and the PR
+that adds a site to a census does not. Nor does a test that reads another
+crate's files: a PR seeds only the crates it edits, and their dependents are
+tested in `closure.yml`, outside the merge gate. A test that reads only its own
+crate's source runs on every PR that can change it.
 
 ## What a gate proves, and what it does not
 

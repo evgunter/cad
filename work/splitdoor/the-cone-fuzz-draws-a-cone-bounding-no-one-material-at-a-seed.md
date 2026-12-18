@@ -109,5 +109,24 @@ glibc 2.39; red/green before → after, and whether the output is the same:
 - `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0x1b29dd259aa2977b` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
 - `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0x1b8581440f2a68bb` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
 - `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0x4374899374838d3a` (effort 1): default: red → red, 1e-6: red → red, 1e-12: red → red.
+- `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0x76915e181378191b` (effort 1): default: red → red (hosted base run 47858097817, `ε 1e-12, cone 39`; replayed on PR 8724's head).
 
 No seed of this row draws a different input that is red: every red above has the same text on both sides, so its recorded input stands as written.
+
+## 2026-12-16 — another seed (HELDRECORDS, PR 9314's round 11)
+
+`link::cone_fuzz::the_consumers_paths_never_contradict_the_exact_oracle`
+failed on PR 9314's hosted slow-set probe (run 49888896398) with
+`CAD_FUZZ_SEED=0xbabd2f0ed9117af1 CAD_FUZZ_EFFORT=1`:
+- `ε 1e-6, cone 3, split: the drawn cone bounds no one material (a fixture defect)`;
+- `ε 1e-6, cone 3, conic: the drawn cone bounds no one material (a fixture defect)`.
+
+The same seed fails the same two lines locally at PR 9314's head
+`90c93e3db4` and at its merge base `fa80041d69`, so it is the seed's draw,
+not the PR.
+
+**Seen again (2026-12-17, PR 9507's slow set, run 50058119627):**
+`CAD_FUZZ_SEED=0x40c13cbd00ed9fa4` (effort 1), `ε 1e-9, cone 24`,
+split and conic: "the drawn cone bounds no one material (a fixture
+defect)". The PR touches no cone code (plane × torus on the section
+value).

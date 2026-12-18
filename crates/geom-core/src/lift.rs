@@ -20,7 +20,7 @@
 use crate::real::{Bounds, CertifiedBounds, CertifiedEnclosure};
 use crate::{Interval, Real};
 
-mod sealed {
+pub(crate) mod sealed {
     pub trait Sealed {}
 }
 
@@ -81,6 +81,8 @@ pub struct Bracket;
 
 impl sealed::Sealed for Bracket {}
 
+// sole-bounds: impl — a sealed lift whose bound is the door itself: the bracket's two ends become
+// the enclosure's, the driver's spelling beside `Certified`'s certified one
 impl<T: Bounds> Lift<T, Interval> for Bracket {
     fn of(&self, x: T) -> Interval {
         Interval::from_bounds(x.lo(), x.hi())
@@ -148,6 +150,9 @@ pub struct LowerEnd;
 
 impl sealed::Sealed for LowerEnd {}
 
+// sole-bounds: selection — a sealed fallible lift: it reads a bracket's ends to SELECT whether the
+// value holds one side of zero, and answers with the lower end there; a size, whose upper end is
+// positive, crosses only as a size, and a straddle has no image
 impl<T: Bounds> TryLift<T, f64> for LowerEnd {
     fn try_of(&self, x: T) -> Option<f64> {
         let (lo, hi) = (x.lo(), x.hi());
@@ -159,6 +164,23 @@ impl<T: CertifiedEnclosure> TryLift<T, f64> for CertifiedPoint {
     fn try_of(&self, x: T) -> Option<f64> {
         x.certified_bracket()
             .and_then(|(lo, hi)| (lo == hi && !lo.is_nan()).then_some(lo))
+    }
+}
+
+/// **A value's value channel** ([`Real::without_tangent`]): a dual's
+/// value part, bit for bit; every other scalar itself (a `Sym` node for
+/// node over its numeric channel's read). The lift a dual body is copied
+/// out to its base scalar by ([`crate::scalar_map`]). It carries the
+/// value a decision at the scalar reads, so a size and a decided sign
+/// cross with it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ValueChannel;
+
+impl sealed::Sealed for ValueChannel {}
+
+impl<T: Real> Lift<T, T::Value> for ValueChannel {
+    fn of(&self, x: T) -> T::Value {
+        x.without_tangent()
     }
 }
 

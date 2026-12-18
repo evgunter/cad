@@ -767,7 +767,7 @@ impl<T: Real> Cover<T> {
         let stored = ellipse.point_at(window.lo) - Point3::origin();
         (finite_vec(stored)
             && finite_vec(ellipse.axis())
-            && finite_vec(ellipse.u_ref())
+            && finite_vec(ellipse.plane_basis().0)
             && finite(&[semi_u, semi_v])
             && window.finite())
         .then(|| Self::piece(Piece::HeldArc(HeldArc { ellipse, window })))
@@ -1391,6 +1391,8 @@ impl<T: Real> Pieced<T> {
     }
 }
 
+// sole-bounds: payload — `Cover::aabb`: the cover's world box read at its brackets' outer ends, an
+// f64 box and nothing else; a dual's bracket is its value channel's
 impl<T: Bounds> Cover<T> {
     /// **The world box, bracketed and padded by `pad`**: each end of
     /// [`Cover::box_in`] at [`BoxAxes::World`] taken at its bracket's outer

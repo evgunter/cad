@@ -23,11 +23,9 @@
 use crate::fixture::{self, Recorder, len};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::{
-    Bodies, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, TargetAxis, UnitSym, VarName,
-    evaluate,
+    Bodies, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
+    ProfileProgram, RecipeNodeId, TargetAxis, UnitSym, VarName,
 };
-use geom_core::{Interval, Tol};
 
 /// The document: the turned copy, the clear copy and their union.
 fn turned_disc_union() -> (ProfileDoc, [RecipeNodeId; 3]) {
@@ -83,7 +81,7 @@ fn a_turned_discs_union_refuses_on_the_widened_copy_in_the_boolean() {
         param_box: Some(std::sync::Arc::new(ParamBox::of(&analyzed))),
         ..EvalOptions::default()
     };
-    let ev: Evaluation<Interval> = evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+    let ev = fixture::run_over(&doc, &opts);
     assert!(ev.node_error(turned).is_none(), "the turned copy builds");
     assert!(ev.node_error(clear).is_none(), "the clear copy builds");
     let refusal = ev.node_error(union).expect("the union refuses");

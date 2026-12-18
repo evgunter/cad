@@ -52,7 +52,8 @@ const WAIST_R: f64 = 0.05;
 fn rim_link(body: &Body<f64>, arcs: &[EdgeKey], r: f64) -> sweep::blend::Link<f64> {
     let req = BlendRequest {
         body,
-        edges: arcs.to_vec(),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(arcs.to_vec()),
         size: geom_core::Size::fixture(r),
     };
     let verdict = run_battery(&req, band()).unwrap_or_else(|e| panic!("the battery passes: {e:?}"));
@@ -202,11 +203,11 @@ fn the_plane_sphere_fold_is_an_xnor_in_all_four_quadrants() {
             sphere_c,
             big_r,
             geom_core::Size::fixture(r),
-            sphere_convex,
+            geom_brep::FaceSense::of_same_sense(sphere_convex),
             convexity,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .minted(geom_core::Tol::witness());
+        .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
         let Surface::Torus {
             frame: carrier_frame,
             ring,
@@ -223,16 +224,20 @@ fn the_plane_sphere_fold_is_an_xnor_in_all_four_quadrants() {
 
         // (1) `r` from the plane, on the side the chain picks.
         let signed_depth = (ball - origin).dot(n);
-        let want_depth = if convex { -r } else { r };
+        let want_depth = convex.signed(-r);
         assert!(
             (signed_depth - want_depth).abs() < 1e-15,
             "({sphere_convex}, {convexity}): the ball is r {} the plane, got {signed_depth}",
-            if convex { "into" } else { "out of" }
+            if convex.same_sense() {
+                "into"
+            } else {
+                "out of"
+            }
         );
 
         // (2) `r` from the sphere, inside it exactly on the XNOR.
         let dist = (ball - sphere_c).norm();
-        let inner = sphere_convex == convex;
+        let inner = sphere_convex == convex.same_sense();
         let want = if inner { big_r - r } else { big_r + r };
         assert!(
             (dist - want).abs() < 1e-15,
@@ -317,7 +322,7 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
                 "the ceiling is the sphere centred on the axis at the floor, got {center:?} {radius}"
             );
             assert!(
-                !f.sense,
+                f.sense == geom_brep::FaceSense::AGAINST,
                 "a POCKET: the sphere face's material is outside it"
             );
         }

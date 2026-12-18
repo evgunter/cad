@@ -2,11 +2,14 @@
 id: no-tour-scene-authors-a-datum
 kind: issue
 title: No tour scene authors a Node::Datum: every sketch and mate in the tour sits on a body's own face or frame
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
 refs: [no-corpus-document-holds-a-datum]
+closed: 2026-12-11
+pr: 8979
+branch: doctail/tour-datum
 ---
 
 
@@ -33,3 +36,13 @@ any body.
 
 If one document serves both rows, it can close
 `ciw/no-corpus-document-holds-a-datum` too.
+
+## Closed (2026-12-11, PR 8979)
+
+Option 1: the bracket (`demos/tour/src/bracket.rs`) sets up its trim
+plane `x + y = 2.75`, which lies on no face of the part, as a
+`Node::Datum` on the extrude's own space, and `Node::Split` reads the
+datum's xy. It does not close CIW's `no-corpus-document-holds-a-datum`:
+the bracket is not a corpus document. The same corner-read idiom left in
+impeller and diefillet is filed as
+`a-frame-built-from-corner-reads-where-a-datum-reads-naturally` (P3).
