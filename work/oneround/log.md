@@ -2698,3 +2698,10 @@ Times in this entry are clock readings where given. The first three items happen
   - Six of the reviewer's eight mutants survive. M1: `fuse` writes the move before two refusals of a joint.
   - The fix list went at 19:38Z to `session_01EdpJs4NcXrQwGXFCXDLRBb`: M1 is fixed in code (decide both refusals before writing), with rows killing the six mutants, M6 and M7, the body's missing newly-building class, and style.
   - Merge on my read of the diff and `gate ok`; then PR 8277 closes unmerged.
+- **Walk lane: the 16-value sum at `f64` is measured (19:45:50Z).** The lane compared the sum against an exact, double-double sum over the walks of v2 and v3 and a new family of nearly closed rings, at ε 1e-8, 1e-9, 1e-12 and 1.37e-12.
+  - The worst error in verdict units is 3.8e-4 of 16u·box, or 5.5e-5 of 32u·D. The largest clear-margin change is 1.1e-15 m.
+  - With the exact sum in place, 0 cell verdicts and 0 answers change.
+  - Pinned by `conic_distance::the_sixteen_value_sum_fits_under_the_admission_floor`.
+  - Both gate rulings are built. The cover-kind-match issue is filed on CIW (`cover-kind-match-counts-a-distance-reading-as-a-region`).
+  - The 18 rows are restated through `conic_oracle::settled`. One slack-end row, refused before, is now answered by C5's end rule.
+  - `-wip` is at `44b9c1db39`. The lane opens the unit's PR once the workspace suite is green. It merges with PR 9001 after a dual review.
