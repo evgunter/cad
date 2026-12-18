@@ -908,3 +908,31 @@ fn r2p_c_mutual_apexes() {
     r1_runs("C2 mutual apexes", &k, &k2, &R1_ALL, tol, &mut out);
     panic!("PROBE-REPORT\n{}", out.join("\n"));
 }
+
+/// J: the apex in and near the band of the sphere (off it by `d` along the normal).
+#[test]
+fn r3p_j_apex_near_the_band() {
+    let tol = Tol::witness();
+    let k = cone(Affine3::identity(), tol);
+    let mut out = Vec::new();
+    let n = Vec3::new(1.0, 0.3, 0.5).normalize();
+    for d in [3e-10_f64, 8e-10, 2e-9, 5e-9, 9e-9, 2e-8, 1e-7, 1e-5] {
+        for sign in [1.0, -1.0] {
+            let centre = r1_apex() + n * (0.4 + sign * d);
+            let ball = finished(
+                "the ball",
+                ball_poled_z(0.4, centre - Point3::origin(), tol),
+                tol,
+            );
+            r1_runs(
+                &format!("J apex off the sphere by {:e}", sign * d),
+                &k,
+                &ball,
+                &[1, 3],
+                tol,
+                &mut out,
+            );
+        }
+    }
+    panic!("PROBE-REPORT\n{}", out.join("\n"));
+}
