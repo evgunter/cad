@@ -33,3 +33,8 @@ The unit building the agreed state (`oneround/corner-readings-wip` @ `069093baf`
 - Briefs `briefs/corner-r6-to-{A,B}.md` @ `5c083e33cee` on `oneround/briefs`, identical but for the label; sent to both designers' sessions at 22:38Z.
 - B's round-6 report in at 22:56:58Z: `round-6/B.md` (verbatim). Its measurements forwarded to the lane at 22:57Z without its recommendation.
 - A's round-6 report in at 23:05:50Z: `round-6/A.md` (verbatim).
+
+## Round 7 (dispatched 23:06Z on 2026-12-18)
+
+- Agreed in round 6: the bullet unchanged; both refusals are the bullet reading two values of one corner correctly. Split: the cause of `3.33e-16` (A a halving midpoint, B a turn-moved bound; the lane asked for provenance), and the landing (A: the walk cuts on lines before halving, and the mint blocks; B: keep main's slack at the two sites, named in the body, until each corner reaches them as one enclosure).
+- Briefs `briefs/corner-r7-to-{A,B}.md` @ `f173543f477`, each carrying the other's round-6 report whole.
