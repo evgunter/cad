@@ -404,13 +404,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "pm_census_ee_line_gap" => "whether two straight edges of one solid lie on one line",
         "pm_census_span_order" => "the order of two points along a straight edge",
         "pm_census_ee_overlap" => "whether two edges on one line overlap along a length",
-        "pm_census_span_precision" => {
-            "whether two edges on one line are short enough to read their ends uncharged at this \
-             tolerance"
-        }
-        crate::census::SPAN_ORDER_CHARGED
-        | crate::census::EE_OVERLAP_CHARGED
-        | crate::census::SPAN_ROUNDING => BooleanDecision::LineSpanPrecision.subject(),
         // The census's other readings, which a finish's tier 3′ takes of
         // the whole body.
         "pm_census_vv_gap" => "whether two vertices of the body lie at one point",
@@ -448,17 +441,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "pm_census_ef_curved_wall_side" => {
             "which side of a straight edge lying in a curved face that face's material lies on"
         }
-        "pm_census_ef_pierce_lever" | "pm_census_ef_pierce_lever_straddle" => {
+        "pm_census_ef_pierce_lever" => {
             "where the line of an edge of the body crosses the plane of a face of it"
-        }
-        "pm_census_ef_pierce_span"
-        | "pm_census_ef_pierce_span_straddle"
-        | "pm_census_ef_pierce_place"
-        | "pm_census_ef_pierce_straddle"
-        | "pm_census_ef_pierce_height"
-        | "pm_census_ef_pierce_height_straddle"
-        | "pm_census_ef_pierce_curve_clear" => {
-            "whether an edge of the body pierces a face of it inside the face"
         }
         "pm_census_confined_carrier" => {
             "whether the point where two faces' boundary edges cross lies on the faces' shared \

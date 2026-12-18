@@ -1947,10 +1947,6 @@ pub enum CensusDecision {
     /// Whether two of the body's cells touch as their record states
     /// ([`ValidationError::CensusEscalated`]).
     Touch,
-    /// Whether two long straight edges on one line overlap, read past
-    /// their ends' rounding ([`ValidationError::CensusEscalated`] on a
-    /// span-precision predicate): a precision limit, not a pose.
-    SpanOverlap,
     /// Whether two faces touch, as the contact certifier reads a
     /// recorded pair ([`crate::contact::ContactRefusal::Escalated`]).
     FacesTouch,
@@ -1975,7 +1971,6 @@ impl CensusDecision {
     pub const fn subject(self) -> &'static str {
         match self {
             Self::Touch => crate::validate::BODY_TOUCH_SUBJECT,
-            Self::SpanOverlap => crate::validate::SPAN_OVERLAP_SUBJECT,
             Self::FacesTouch => crate::validate::FACES_TOUCH_SUBJECT,
             Self::RegionsOverlap => crate::chart_region::OVERLAP_SUBJECT,
             Self::Containment { decision, .. } => crate::contain::placement_subject(decision),
@@ -2007,14 +2002,7 @@ impl CensusEscalation {
         use crate::contact::ContactRefusal as Lane;
         use crate::validate::CensusUnsupportedCause as Cause;
         let (decision, cause) = match finding {
-            ValidationError::CensusEscalated { cause } => (
-                if crate::census::is_span_precision(cause.predicate) {
-                    CensusDecision::SpanOverlap
-                } else {
-                    CensusDecision::Touch
-                },
-                *cause,
-            ),
+            ValidationError::CensusEscalated { cause } => (CensusDecision::Touch, *cause),
             ValidationError::CensusUnsupported { cause, .. } => match cause {
                 Cause::ContactLane(Lane::Escalated { diag }) => (CensusDecision::FacesTouch, *diag),
                 Cause::ContactLane(Lane::NotCertifiable { .. }) => return None,
@@ -2527,13 +2515,6 @@ mod tests {
                 "plane_eq_offset",
             ),
             (
-                ValidationError::CensusEscalated {
-                    cause: cause(crate::census::SPAN_ROUNDING),
-                },
-                CensusDecision::SpanOverlap,
-                crate::census::SPAN_ROUNDING,
-            ),
-            (
                 unsupported(Cause::ContactLane(
                     crate::contact::ContactRefusal::Escalated {
                         diag: cause("contact_gap"),
@@ -2586,7 +2567,7 @@ mod tests {
                 decision.subject()
             );
         }
-        let (touch, faces) = (rows[0].0.clone(), rows[2].0.clone());
+        let (touch, faces) = (rows[0].0.clone(), rows[1].0.clone());
         let fault = ValidationError::NegativeVolume {
             solid: Default::default(),
         };

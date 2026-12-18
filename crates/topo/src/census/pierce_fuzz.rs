@@ -131,11 +131,31 @@ impl<'b, T: Decide> Pair<'b, T> {
         errors
     }
 
-    /// Where [`pierce_span`] places the crossing.
-    fn span(&self, band: Band) -> Option<PierceSpan<T>> {
+    /// Where [`pierce_span`] places the crossing, as the parameter `t`
+    /// of the edge's chord.
+    fn span(&self, band: Band) -> Option<T> {
         let f = self.f();
         let r = [self.e.p0, self.e.p1].map(|p| (p - f.origin).dot(f.normal));
         pierce_span(&self.e, f, r, band, &mut Vec::new())
+    }
+}
+
+impl Pair<'_, f64> {
+    /// How far the edge stands off the face's plane, exactly, at the
+    /// crossing [`pierce_span`] places at `f64`: where it is within
+    /// [`geom_core::tolerance::ADMISSION_FLOOR`], the edge passes the face within
+    /// rounding there, and a verdict read at that place is admitted.
+    fn placed_height(&self, band: Band) -> Option<f64> {
+        let t = self.span(band)?;
+        let f = self.f();
+        let q = self.e.p0 + self.e.dir.get() * (t * self.e.len);
+        Some(
+            ratio(
+                &exact_residual(q, f.origin, f.normal),
+                &(BigInt::from(1) << 2148_usize),
+            )
+            .abs(),
+        )
     }
 }
 
@@ -240,10 +260,25 @@ fn depth_below_top(o: Point3<f64>, n: Vec3<f64>, ends: [Point3<f64>; 2]) -> Opti
     exact_crossing(o, n, ends).map(|x| 1.0 - x.z)
 }
 
+/// How far the stored edge stands off the stored plane where it passes
+/// the face's top edge's height `z = 1`, in metres, measured exactly.
+fn top_height(pose: &Pose) -> f64 {
+    let (o, n) = plane(pose);
+    let [p0, p1] = ends(pose, n);
+    let (r0, r1) = (exact_residual(p0, o, n), exact_residual(p1, o, n));
+    let (z0, z1) = (big(p0.z), big(p1.z));
+    let dz = &z1 - &z0;
+    let num = &r0 * &dz + (&r1 - &r0) * (big(1.0) - &z0);
+    ratio(&num, &(dz << 2148_usize)).abs()
+}
+
 /// The pose read at both scalars: `f64`'s reading, and what was wrong,
 /// a pierce read where the crossing stands outside the face or nothing
 /// read where it stands inside. A pose within `2Kε` of the edge is not
-/// read.
+/// read. At `f64` the crossing is placed by the residuals' rounding over
+/// the edge's slope ([`pierce_span`]), so its reading may differ from
+/// the exact crossing's only where the edge passes the top edge within
+/// the admission floor of the plane, the edge–edge pass's contact.
 fn wrong(pose: &Pose, band: Band) -> Option<(Found, Option<String>)> {
     let depth = exact_depth(pose);
     let margin = 2.0 * band.escalate();
@@ -256,9 +291,10 @@ fn wrong(pose: &Pose, band: Band) -> Option<(Found, Option<String>)> {
     };
     let (f, iv) = (read::<f64>(pose, band), read::<Interval>(pose, band));
     let bad = |got: Found| got != Found::Refused && got != truth;
+    let past_floor = || top_height(pose) > geom_core::tolerance::ADMISSION_FLOOR;
     Some((
         f,
-        (bad(f) || bad(iv)).then(|| {
+        ((bad(f) && past_floor()) || bad(iv)).then(|| {
             format!(
                 "{pose:?}: the crossing {depth:e} below the top edge, f64 {f:?}, Interval {iv:?}"
             )
@@ -268,7 +304,9 @@ fn wrong(pose: &Pose, band: Band) -> Option<(Found, Option<String>)> {
 
 /// **An edge grazing a face whose stored origin is metres away is
 /// pierced where it pierces**: every pose drawn, at each ε, read right
-/// or refused at both scalars.
+/// or refused at `Interval`, and at `f64` read right, refused, or read
+/// where the edge passes the face's boundary within the floor of it
+/// ([`wrong`]).
 #[test]
 fn a_grazing_edge_is_read_pierced_where_it_pierces() {
     let label = "census_grazing_pierce";
@@ -311,16 +349,16 @@ fn draw(r: &mut Rng, eps: f64) -> Pose {
 }
 
 /// **A grazing edge through a face whose stored origin is metres away
-/// refuses near the face's boundary, and is read away from it**: the
-/// origin moved 3 m across the plane and 3 m up it, each end `1.5e-11`
-/// off the plane, at ε = 1e-12. Two of these poses read wrong at `f64`
-/// with the crossing placed off the residuals uncharged, its point
-/// moved ~1e-5 by their rounding over a lever of `3e-11`: one crossing
-/// 1.4e-6 inside the top edge read no pierce, one 6.3e-8 outside it
-/// read one. Charged, both refuse; 0.3 m in, the edge pierces, and
-/// 0.3 m out, it does not.
+/// is read at the crossing it places**: the origin moved 3 m across the
+/// plane and 3 m up it, each end `1.5e-11` off the plane, at ε = 1e-12.
+/// The residuals' rounding over the lever of `3e-11` moves the placed
+/// crossing some `1e-4` along the edge. A crossing `3e-4` inside or
+/// outside the top edge is read as it is, where a charge of that
+/// rounding refused both. The two poses nearer the edge, `1.4e-6` inside
+/// and `6.3e-8` outside, are read right, or read where the edge passes
+/// the top edge within the admission floor of the plane.
 #[test]
-fn a_grazing_edge_refuses_near_a_far_origined_faces_boundary_and_reads_away_from_it() {
+fn a_grazing_edge_through_a_far_origined_face_is_read_at_its_placed_crossing() {
     let band = Band::new(1e-12, 1e-11).unwrap();
     let pose = |depth, across| Pose {
         far: (3.0, 3.0),
@@ -335,12 +373,23 @@ fn a_grazing_edge_refuses_near_a_far_origined_faces_boundary_and_reads_away_from
         "the poses stand where they are named: {inside:e} inside, {outside:e} outside"
     );
     for (what, p, want) in [
-        ("1.4e-6 inside", missed, Found::Refused),
-        ("6.3e-8 outside", false_pierce, Found::Refused),
+        ("3e-4 inside", pose(3e-4, 0.5), Found::Pierce),
+        ("3e-4 outside", pose(-3e-4, 0.5), Found::Nothing),
         ("0.3 inside", pose(0.3, 0.5), Found::Pierce),
         ("0.3 outside", pose(-0.3, 0.5), Found::Nothing),
     ] {
         assert_eq!(read::<f64>(&p, band), want, "{what}");
+    }
+    for (what, p, truth) in [
+        ("1.4e-6 inside", missed, Found::Pierce),
+        ("6.3e-8 outside", false_pierce, Found::Nothing),
+    ] {
+        let got = read::<f64>(&p, band);
+        let height = top_height(&p);
+        assert!(
+            got == truth || height <= geom_core::tolerance::ADMISSION_FLOOR,
+            "{what}: read {got:?}, the edge {height:e} off the plane at the top edge"
+        );
     }
 }
 
@@ -356,17 +405,30 @@ mod rows;
 #[path = "pierce_tilted.rs"]
 mod tilted;
 
-/// **Each residual's rounding stays inside half its charge, and the
-/// placement's enclosure holds the exact crossing**: poses as the
-/// grazing fuzzer draws them, the origin up to a kilometre off, each
-/// residual, the lever `|r₀ − r₁|` and the fraction `r₀/(r₀ − r₁)`
-/// measured exactly against what [`pierce_span`] reads at `f64`.
+/// **The pierce's family test: its residuals, its lever and its place
+/// fit under the admission floor across the box.** Poses as the grazing
+/// fuzzer draws them, the stored origin up to a kilometre off along the
+/// plane: each residual `(p − o)·n` and the lever `(p₀ − p₁)·n` as
+/// [`pierce_span`] reads them at `f64`, measured exactly, and the point
+/// it places, `p₀ + d̂·(t·len)`, whose exact residual off the stored plane
+/// is its distance from it. Each stays within
+/// [`geom_core::tolerance::ADMISSION_FLOOR`]: the placed point is a point
+/// of the edge on the plane to the floor, wherever along the edge the
+/// lever's slope put it.
 #[test]
-fn each_residual_stays_inside_its_charge_and_the_span_holds_the_crossing() {
-    let label = "census_pierce_span_encloses";
+fn the_pierces_readings_fit_under_the_admission_floor() {
+    let floor = geom_core::tolerance::ADMISSION_FLOOR;
+    let label = "census_pierce_floor";
     let mut r = test_utils::fuzz::start(label);
     let mut bad = Vec::new();
     let mut placed = 0usize;
+    let off = |read: f64, exact: &BigInt| {
+        ratio(
+            &((big(read) << 1074_usize) - exact),
+            &(BigInt::from(1) << 2148_usize),
+        )
+        .abs()
+    };
     for eps in EPS {
         let band = Band::new(eps, K * eps).unwrap();
         for _ in 0..test_utils::fuzz::scaled(4 * COUNT) {
@@ -387,60 +449,46 @@ fn each_residual_stays_inside_its_charge_and_the_span_holds_the_crossing() {
             let e = segment((p0, p1));
             let read = [e.p0, e.p1].map(|p| (p - o).dot(n));
             let exact = [p0, p1].map(|p| exact_residual(p, o, n));
-            for i in 0..2 {
-                let charge = geom_core::rounding_charge(([p0, p1][i] - o).norm());
-                let off = (big(read[i]) << 1074_usize) - &exact[i];
-                let room = big(charge / 2.0) << 1074_usize;
-                if off.magnitude() > room.magnitude() {
-                    bad.push(format!(
-                        "ε {eps:e} {pose:?}: residual {i} off past half its charge"
-                    ));
+            let lever = (e.p0 - e.p1).dot(n);
+            for (what, got) in [
+                ("residual 0", off(read[0], &exact[0])),
+                ("residual 1", off(read[1], &exact[1])),
+                ("lever", off(lever, &(&exact[0] - &exact[1]))),
+            ] {
+                if got > floor {
+                    bad.push(format!("ε {eps:e} {pose:?}: {what} off by {got:e}"));
                 }
             }
-            let mut errors = Vec::new();
-            let Some(PierceSpan {
-                t: [lo, hi],
-                lever: reach,
-            }) = pierce_span(&e, &f, read, band, &mut errors)
-            else {
+            let Some(t) = pierce_span(&e, &f, read, band, &mut Vec::new()) else {
                 continue;
             };
             placed += 1;
-            let lever = &exact[0] - &exact[1];
-            let (num, lever) = if lever < BigInt::from(0) {
-                (-&exact[0] << 1074_usize, -lever)
-            } else {
-                (exact[0].clone() << 1074_usize, lever)
-            };
-            if (big(reach) << 1074_usize) < lever {
+            let q = e.p0 + e.dir.get() * (t * e.len);
+            let height = off(0.0, &exact_residual(q, o, n));
+            if height > floor {
                 bad.push(format!(
-                    "ε {eps:e} {pose:?}: the lever's bound {reach:e} under the lever"
-                ));
-            }
-            if !(big(lo) * &lever <= num && num <= big(hi) * &lever) {
-                bad.push(format!(
-                    "ε {eps:e} {pose:?}: [{lo:e}, {hi:e}] misses the crossing"
+                    "ε {eps:e} {pose:?}: the place stands {height:e} off"
                 ));
             }
         }
     }
-    println!("[fuzz] {label}: {placed} spans placed");
+    println!("[fuzz] {label}: {placed} crossings placed");
+    assert!(placed > 0, "{label}: no crossing placed");
     assert!(
         bad.is_empty(),
-        "{label}: {} readings outside their charge; {}:\n{}",
+        "{label}: {} readings past the floor; {}:\n{}",
         bad.len(),
         test_utils::fuzz::replay(),
         bad[..bad.len().min(8)].join("\n")
     );
 }
 
-/// **A residual rounded 2.7u of its lever stays inside half its
-/// charge**: the worst of 300 000 random residuals `(p − o)·n`, `o` up
-/// to a kilometre off, measured exactly. Its rounding is `2.67u·|p − o|`
-/// against [`residual_charge`]'s `16u`, so the charge has sixfold
-/// headroom here and the reading has under half of it.
+/// **The worst residual drawn fits under the admission floor**: the
+/// worst of 300 000 random residuals `(p − o)·n`, `o` up to a kilometre
+/// off, measured exactly. It rounds `2.67u·|p − o|`, about a tenth of the
+/// floor at its 620 m.
 #[test]
-fn the_worst_residual_drawn_stays_inside_half_its_charge() {
+fn the_worst_residual_drawn_fits_under_the_admission_floor() {
     let p = Point3::new(
         -2.367_246_549_859_963,
         -0.825_544_484_523_304_9,
@@ -456,15 +504,6 @@ fn the_worst_residual_drawn_stays_inside_half_its_charge() {
         0.035_422_402_105_880_754,
         0.149_638_299_957_186_22,
     );
-    let f = FaceGeo {
-        key: FaceKey::default(),
-        origin: o,
-        normal: n,
-        boundary: BTreeSet::new(),
-        loops: Vec::new(),
-        polygon: false,
-        walked: Ok(()),
-    };
     let exact = exact_residual(p, o, n);
     let off = (big((p - o).dot(n)) << 1074_usize) - exact;
     let lever = (p - o).norm() * f64::EPSILON / 2.0;
@@ -474,9 +513,6 @@ fn the_worst_residual_drawn_stays_inside_half_its_charge() {
         "the pose rounds {:.2}u, not its 2.67u",
         err / lever
     );
-    assert!(
-        err <= residual_charge(&f, p) / 2.0,
-        "{err:e} past half the charge {:e}",
-        residual_charge(&f, p)
-    );
+    let floor = geom_core::tolerance::ADMISSION_FLOOR;
+    assert!(err <= floor, "{err:e} past the floor {floor:e}");
 }

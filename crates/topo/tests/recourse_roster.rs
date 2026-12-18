@@ -364,7 +364,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("ring_outer_contact_about_as"),
     NameCarrier::Call("side_at_closest_as"),
     NameCarrier::Call("signed_is_zero_as"),
-    NameCarrier::Call("span_clear_as"),
     // The identity data's names ([`IDENTITY`]).
     NameCarrier::Const("BOOL_WRAP_RIM"),
     NameCarrier::Const("POINT_IN_LOOP_NORMAL"),
@@ -401,7 +400,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SELF_INTERSECTION_SECOND_ORDER"),
     NameCarrier::Const("SELF_INTERSECTION_SPANS"),
     NameCarrier::Const("DEPTH_GAP"),
-    NameCarrier::Const("EE_OVERLAP_CHARGED"),
     NameCarrier::Const("END_VERTEX"),
     NameCarrier::Const("FACTORED_PLANE_SIDE"),
     NameCarrier::Const("FACTORED_IN_BISECTOR"),
@@ -453,8 +451,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SECTOR_APEX_WINDOW_STRADDLE"),
     NameCarrier::Const("CELL_REGION_SINGULAR"),
     NameCarrier::Const("SELF_INTERSECTION_SPAN"),
-    NameCarrier::Const("SPAN_ORDER_CHARGED"),
-    NameCarrier::Const("SPAN_ROUNDING"),
     NameCarrier::Const("SPHERE_SEAM"),
     NameCarrier::Const("RING_PLACE_ARM"),
     NameCarrier::Const("RING_PLACE_CLEAR"),
@@ -495,7 +491,6 @@ const CARRIERS: &[NameCarrier] = &[
     // The funnels that hand on the name their caller gives them, each
     // spelled so that no other call shares its token: `*_as` reads
     // "decided as" the row it is handed.
-    NameCarrier::Call("charged_cmp"),
     NameCarrier::Call("clear_as"),
     NameCarrier::Call("contains_step"),
     NameCarrier::Call("decided_as"),
@@ -774,7 +769,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ("cell_region.rs: cell_region_lifted: row", CLOSURE_FORWARDS),
     ("cell_region.rs: clear_as: row", FORWARDS),
     ("cell_region.rs: clear_of_arc_as: row", CLOSURE_FORWARDS),
-    ("census.rs: charged_cmp: name", FORWARDS),
     ("census.rs: enclosure_reading: straddle", FORWARDS),
     ("census.rs: face_holds: body", NOT_FIRST),
     ("census.rs: gap_is_zero_as: name", FORWARDS),
@@ -788,21 +782,9 @@ const INDIRECT: &[(&str, &str)] = &[
         "census.rs: meeting_point: e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along)",
         SAME_NAMED,
     ),
-    ("census.rs: pierce_inside: body", CARRIER_CALL),
     ("census.rs: signed_is_zero_as: name", FORWARDS),
     ("census.rs: signed_zero_reading: name", FORWARDS),
-    ("census.rs: span_clear_as: [T::zero(), reach]", NOT_FIRST),
-    ("census.rs: span_clear_as: name", FORWARDS),
     ("census/curved.rs: decided_as: name", FORWARDS),
-    (
-        "census/pierce_rows.rs: a_side_with_no_closed_form_clearance_is_not_read_clear: pair.body",
-        CARRIER_CALL,
-    ),
-    (
-        "census/pierce_rows.rs: a_spans_reach_counts_the_band_and_the_slope: pair.body",
-        CARRIER_CALL,
-    ),
-    ("census/pierce_rows.rs: clear: pair.body", CARRIER_CALL),
     (
         "chart_region.rs: cylinder_pair_overlap: name",
         CLOSURE_FORWARDS,

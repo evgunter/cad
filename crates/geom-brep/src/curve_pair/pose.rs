@@ -25,7 +25,7 @@
 //!   **The parallel argument runs first, whatever the tilt reads**: where
 //!   `offset − rate·(L/2 + ρ + 2e)` decides positive
 //!   (`curve_pair_pose_parallel`), the pair is [`Pose::Parallel`], `ρ` the
-//!   overlap ends' rounding charge ([`OnOneLine`]), which by `one_line`'s
+//!   overlap ends' rounding charge (the router's `noise`), which by its
 //!   accounting outgrows the pad's spare `rate·(2e − z)` only beyond about
 //!   270 m of coordinates at the admission floor, so no row at a fixture's
 //!   coordinates can catch its removal. A meeting is two points
@@ -1426,7 +1426,8 @@ enum Route {
 /// magnitude is the most metres the offset moves per metre along the
 /// first line for every caller, `offset`
 /// the second's distance (or the plane's height) at the overlap's middle,
-/// `at` the overlap ([`OnOneLine`], carrying its own rounding), `lever`
+/// `at` the overlap ([`OnOneLine`]) and `noise` the rounding its ends
+/// carry, the carrier origins' metres the ends were evaluated at, `lever`
 /// the farther span's reach from the overlap's middle from below and
 /// `over` the nearer's from above ([`span_reaches`]).
 ///
@@ -1455,18 +1456,18 @@ enum Route {
 fn route<T: Decide>(
     tilt: T,
     (offset, offset_is): (T, Offset),
-    at: OnOneLine<T>,
+    (at, noise): (OnOneLine<T>, T),
     (lever, over): (Lever<T>, Lever<T>),
     band: Band,
 ) -> Result<Route, MeetFault> {
     let length = at.extent().max(T::zero());
     let e = band.escalate_width().at::<T>();
-    let half = length * T::from_f64(0.5) + at.noise + e * T::from_f64(2.0);
+    let half = length * T::from_f64(0.5) + noise + e * T::from_f64(2.0);
     let parallel = Margin::of(offset - tilt.abs() * half);
     if decide(row::PARALLEL, parallel, band) == Ok(Sign::Positive) {
         return Ok(Route::Parallel);
     }
-    if decide(row::GAP, Margin::of(at.apart()), band) == Ok(Sign::Positive) {
+    if decide(row::GAP, Margin::of(at.apart() - noise), band) == Ok(Sign::Positive) {
         return Ok(Route::Apart);
     }
     if decide(row::TILT, Margin::levered(tilt, over), band) != Ok(Sign::Zero) {
@@ -1545,15 +1546,18 @@ fn line_line<T: Decide>(
     // Read from `a`'s span start along its carrier, never from either
     // carrier's origin, and charged for how each end was evaluated:
     // `origin + dir·t` rounds at `|origin| + |dir|·|t|`, which a far
-    // origin makes far larger than the end's own distance
-    // (`geom_core::one_line`, "The charge").
+    // origin makes far larger than the end's own distance, and for the
+    // projections, at the ends' distances from `a`'s start.
     let (ends_a, ends_b) = (line_ends(a)?, line_ends(b)?);
     let produced = |geom::Line { origin: o, dir: d }: geom::Line<T>, s: &Span<'_, T>| {
         let (t0, t1) = s.params();
         (o - Point3::origin()).norm() * T::from_f64(2.0) + d.get().norm() * (t0.abs() + t1.abs())
     };
-    let (a0, _) = ends_a;
-    let at = on_one_line(u1.get(), ends_a, ends_b, produced(la, a) + produced(lb, b));
+    let (a0, a1) = ends_a;
+    let at = on_one_line(u1.get(), ends_a, ends_b);
+    let spans = (a1 - a0).norm() + (ends_b.0 - a0).norm() + (ends_b.1 - a0).norm();
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let noise = geom_core::rounding_charge(produced(la, a) + produced(lb, b) + spans);
     let (unit1, unit2) = (
         geom::Line {
             origin: o1,
@@ -1577,7 +1581,7 @@ fn line_line<T: Decide>(
             bound: None,
         }])
     };
-    match route(s, (off, Offset::Distance), at, (arm, over), band)? {
+    match route(s, (off, Offset::Distance), (at, noise), (arm, over), band)? {
         Route::Apart => Ok(Pose::Apart),
         Route::Parallel => Ok(Pose::Parallel),
         Route::Crossing => Ok(crossing()),
@@ -1617,16 +1621,19 @@ fn line_conic<T: geom::StoresFoot>(
     // charges the carrier origin's metres once, where a read from the
     // span's start would charge both ends' evaluation, twice as many
     // (`work/cpair/the-line-conic-router-reads-its-projections-from-the-lines-carrier-origin`).
+    let at = OnOneLine::of(on_line(unit, ends_a), extent);
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let at = OnOneLine::of(
-        on_line(unit, ends_a),
-        extent,
-        geom_core::rounding_charge(ends(ends_a)),
-    );
+    let noise = geom_core::rounding_charge(ends(ends_a));
     let mid = o + u.get() * at.mid();
     let height = k.height_of(mid);
     let (arm, over) = span_reaches(a, b, mid);
-    match route(den, (height.abs(), Offset::Height), at, (arm, over), band)? {
+    match route(
+        den,
+        (height.abs(), Offset::Height),
+        (at, noise),
+        (arm, over),
+        band,
+    )? {
         Route::Apart => return Ok(Pose::Apart),
         Route::Parallel => return Ok(Pose::Parallel),
         Route::Crossing => {

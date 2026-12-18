@@ -1,5 +1,5 @@
-//! Check 9's gap read against the real gap, on stored points far from
-//! the origin (`lines_meet`'s [`super::gaps_apart`]). Its own file so
+//! Check 9's gap read against the real gap, on stored points across the
+//! session box (`lines_meet`'s [`super::gaps_apart`]). Its own file so
 //! that its `Interval` oracle's bracket read stays out of
 //! `validate.rs`, whose bracket reads the `Bounds` scope rule counts
 //! (`tests/r1_lane1_bracket_read_census.rs`).
@@ -9,26 +9,23 @@ use geom_core::{Band, Point3, Real};
 
 use super::gaps_apart;
 
-/// **A gap read apart is a real gap, on stored points far from the
-/// origin** (the non-exact companion of `validate::tests`' T-junction
-/// row, `an_end_touching_the_middle_of_a_square_segment_is_never_read_apart_by_the_gap`).
-/// Two segments in one plane whose coordinates are
-/// arbitrary `f64`s up to `10⁶` m out, `b` starting a step of
-/// `10⁻¹³` … `10⁻⁷` m (either sign) along `a`'s line past its end and
-/// in band across it. Wherever [`gaps_apart`] reads them apart at the
-/// fine band, the `Interval` enclosure of the real gap (the stored
-/// points against either segment's real unit chord, the larger) lies
-/// past the band's zero: the segments are apart in ℝ by more than `ε`,
-/// as the reading claims.
-///
-/// **The lengths reach `3·10⁶` m because the charge is only visible
-/// there.** For stored points near one another `p − a0` is nearly
-/// exact, so a projection rounds by about `u` of the segment's
-/// length, not `u·|p|`; below about `10⁵` m that stays under the
-/// fine band, and a dropped charge would pass. Red where the gap's
-/// charge is dropped.
+/// **A gap read apart is a real gap, across the session box** (the
+/// non-exact companion of `validate::tests`' T-junction row,
+/// `an_end_touching_the_middle_of_a_square_segment_is_never_read_apart_by_the_gap`).
+/// Two segments in one plane whose coordinates are arbitrary `f64`s
+/// within the box (`a`'s start up to `200` m out, lengths up to `400`
+/// m), `b` starting a step of `10⁻¹³` … `10⁻⁷` m (either sign) along
+/// `a`'s line past its end and in band across it. Wherever
+/// [`gaps_apart`] reads them apart at the fine band, the `Interval`
+/// enclosure of the real gap (the stored points against either
+/// segment's real unit chord, the larger) lies past the band's zero:
+/// the segments are apart in ℝ by more than `ε`, as the reading claims.
+/// The projections are read from a segment's own start, so their
+/// rounding stays within [`geom_core::tolerance::ADMISSION_FLOOR`], under
+/// the `(K − 1)ε` between a gap read apart and `ε`
+/// (`geom_core::one_line`'s own fit row measures it).
 #[test]
-fn a_gap_read_apart_is_a_real_gap_on_points_far_from_the_origin() {
+fn a_gap_read_apart_is_a_real_gap_across_the_box() {
     use geom_core::{Bounds, Interval};
     let band = Band::new(1e-12, 1e-11).unwrap();
     let mut rng = test_utils::fuzz::start("check-9-gap-far");
@@ -42,7 +39,7 @@ fn a_gap_read_apart_is_a_real_gap_on_points_far_from_the_origin() {
         .normalize()
     };
     for _ in 0..test_utils::fuzz::scaled(20_000) {
-        let far = 10f64.powf(rng.range(0.0, 6.0));
+        let far = 10f64.powf(rng.range(0.0, 2.3));
         let a0 = Point3::new(
             far * rng.range(-1.0, 1.0),
             far * rng.range(-1.0, 1.0),
@@ -50,7 +47,7 @@ fn a_gap_read_apart_is_a_real_gap_on_points_far_from_the_origin() {
         );
         let d = unit(&mut rng);
         let n = d.cross(unit(&mut rng)).normalize();
-        let len = 10f64.powf(rng.range(-2.0, 6.5));
+        let len = 10f64.powf(rng.range(-2.0, 2.6));
         let a1 = a0 + d * len;
         let step = rng.range(-1.0, 1.0) * 10f64.powf(rng.range(-13.0, -7.0));
         let across = n.cross(d) * (rng.range(-1.0, 1.0) * 5e-12);

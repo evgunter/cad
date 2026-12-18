@@ -2157,15 +2157,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             },
         ));
     }
-    s.push((
-        "CensusEscalated/SpanRounding".to_owned(),
-        ValidationError::CensusEscalated {
-            cause: Indeterminate {
-                predicate: Some(crate::census::SPAN_ROUNDING),
-                ..diag()
-            },
-        },
-    ));
     for refusal in [
         crate::merge_faces::MergeCoplanarError::InputNotClosed { errors: Vec::new() },
         crate::merge_faces::MergeCoplanarError::ResultNotClosed { errors: Vec::new() },

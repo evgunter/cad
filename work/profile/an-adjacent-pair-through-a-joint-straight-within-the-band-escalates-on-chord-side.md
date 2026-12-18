@@ -109,7 +109,10 @@ in the pass is read.
   The witness is
   `seg::a_straight_continuation_straddling_its_overlaps_charge_still_escalates`
   (a `5.4·10⁵` m leg into `(4195.4, 1159.4)`, a `960` m leg on); a
-  candidate if a real body ever needs it.
+  candidate if a real body ever needs it. That row went with the
+  overlap's charge (`oneround/span-projection`): the overlap is decided
+  on its plain value, so it has no straddle, and the leg lies past the
+  session box.
 - **One door, not both.** topo's check 9 has no adjacent pair to read:
   it pairs a ring's edges with its outer loop's, and a vertex the two
   loops share is its arm 1's contact (`ring_outer_vertex_gap`) before any
