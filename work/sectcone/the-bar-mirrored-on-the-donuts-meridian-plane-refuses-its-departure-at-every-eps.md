@@ -2,7 +2,9 @@
 id: the-bar-mirrored-on-the-donuts-meridian-plane-refuses-its-departure-at-every-eps
 kind: issue
 title: Regression from plane × torus on the section value — the bar on the donut's meridian plane, mirrored, refuses its departure across the shared meridian at Interval at the default ε and 1e-6, where main embeds it
-status: dispatched
+status: closed
+pr: 9577
+closed: 2026-12-18
 opened: 2026-12-17
 priority: P1
 cost: M
@@ -99,3 +101,63 @@ with its fix.
 **The question** is which side owes the fix: the meridian circles'
 chart reading (SECTCONE, this item) or the presentation of a cell whose
 window side lies just past a shared edge (EMBED).
+
+## Traced and fixed (2026-12-18, lane `sectcone/mirrored-bar`)
+
+**The trace's question had a different answer.** The wider corner is
+not the face's window. Instrumented on the head (`757137dc6e`) and on
+PR 9507's merge base (`b80710906e`, probe branch
+`sectcone/mirrored-bar-probe1`, runs 50247543493, 50249214842 and
+50252907434), the band `4v1`'s chart window is the same on both:
+`u ∈ (3π/2, 7π/2)`, its `v` end `π/2 + 1.2e-12` on the head and
+`π/2 + 1.27e-12` on the base. That `v` end is the window's chord slack
+(its allowance is the band's widest row envelope, the concentric row
+`10v5`'s: `1.87e-13` on the head, `1.84e-13` on the base). The cell corner the fix pass read
+as the window (`u = 9.424777960769386`) is a cut.
+
+**What moved is the walk's first cut.** The meridian `17v1`'s chart
+line `u = 3π` is enclosed in `[9.424777960769372, 9.424777960769386]`
+on the head (width `1.4e-14`), against `[9.42477796076937,
+9.424777960769388]` on the base. At the band's whole window the walk
+cuts at the reflex corner `11v1` (`topo::clearance`'s `corner_cut`):
+on the head the tighter line passes `line_on_side`'s touch
+(`few_ulps(3π) = 1.67e-14`), and the cut lands on its far bound
+`9.424777960769386`; on the base the corner is not read, and the cut
+is the midpoint `9.424777960769383`, inside the line's enclosure.
+
+**Why the head's off-face half refuses at every depth.** The half on
+the meridian's non-face side reaches the convex vertex `7v1`, where the
+meridian meets the band's parallel `v = π/2`. Its cells beside `7v1`
+read the meridian as `outside` (within the touch) and the parallel as
+`beside`, cutting the cell (the window's `v` end lies `1.2e-12` past it).
+The parallel's edge leaves `7v1` onto the meridian's face side, but its
+stored `u` range starts at its own reading of `7v1`, inside the
+meridian's enclosure and so inside the cell's span past `meets`'s
+inward concession: the parallel reads as reaching the cell, clips it at
+`v = π/2`, its edges do not cover the cell's side, and the cell is
+`Local` at every depth. On the base the midpoint cut leaves the cell's
+side short of the parallel's start, and the cell is presented whole.
+With `corner_cut` switched off on the head, both ops embed.
+
+**So SECTCONE's side could not close it.** The head's meridian is the
+tighter and the better-centred enclosure; widening it again would only
+move the cut off the corner. The fix is in the presentation, EMBEDCHART's
+ground in `topo/src/injective.rs`.
+
+**The fix.** `present_chart_in`'s near lines read their reach through
+`reaching_ranges`: an edge's range is stopped where it leaves a vertex,
+by key, of a line the cell lies outside of, onto that line's face side,
+at that line's bound on its face side. That is the joint concession
+`run_on` already makes the other way (two readings of one vertex, by
+key). An edge leaving a reflex corner into the cell keeps its whole
+range, and so does one whose vertex is not the outside line's. The
+off-face cells beside `7v1` now read `Vacuous` through `vacuous`'s
+run-on.
+
+**Rows.** `the_bar_on_the_meridian_plane_at_interval` pins the mirrored
+`T ∪ P` and `T − P` at 1e-12 alone again (`mirrored_and_tight`): both
+embed at the default ε and at 1e-6. At 1e-12 they still refuse as the
+1e-12 item says; this fix does not reach it. New unit rows in
+`topo` `injective::presentation_rows`:
+`a_cell_beside_a_convex_corner_its_other_edge_is_stored_into_is_vacuous`
+and `an_edge_leaving_a_reflex_corner_into_a_cell_keeps_its_range`.

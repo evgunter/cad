@@ -216,3 +216,11 @@ Dual tier, letter H; draw byte 244 → arm FO (record on `analysis/second-review
 - **Decided (orchestrator):** the motion rows run only their first motion at ε 1e-12 (run whole they took 2778, 2257 and 938 s); the other bands run every motion. The apex's seed guard stays at the march's cube (filed P3, `an-apex-nodes-seeds-are-guarded-at-the-marchs-cube-only`).
 - `gate ok` on `cc354d3924` (50234031049): red only on the filed main-red `offer_rows::every_withdrawn_tolerance_stays_withdrawn`.
 Seam: `ssi/*` is SSIARITH and SSIEDGE ground; the seam note is on SSIEDGE's log. `topo` `boolean/node.rs` gains one block in `mint_nodes` (shared ground; PR 9560 edits the apex readers in the same file). (SECTCONE orchestrator)
+
+## 2026-12-18 — PR 9577 (mirrored bar): the presentation, not the meridian circles
+Lane `sectcone/mirrored-bar`, row `the-bar-mirrored-on-the-donuts-meridian-plane-refuses-its-departure-at-every-eps` (closed by this PR).
+- **Trace.** The band's chart window is the same on PR 9507's base and on main. What moved is the walk's first cut: main's meridian `u = 3π` is enclosed tighter (`1.4e-14` against `1.8e-14`), so `corner_cut` reads the reflex corner and cuts on the line's far bound. The off-face half's cells at the convex vertex on `v = π/2` then read the parallel's edge, stored starting a rounding inside them, as reaching them, and refuse at every depth. With `corner_cut` off, both ops embed. SECTCONE's side holds the better enclosure, so nothing there to fix.
+- **Fix (EMBEDCHART's ground, `topo/src/injective.rs`).** `reaching_ranges`: a near line's edge leaving a vertex, by key, of a line the cell lies outside of, onto that line's face side, is read from that line's face-side bound (the joint concession, as `run_on` reads it). Two unit rows; three named mutants each turn a row red.
+- **Rows.** `the_bar_on_the_meridian_plane_at_interval` pins the mirrored two at 1e-12 alone (`mirrored_and_tight`); the 1e-12 item is untouched.
+- **Filed.** GREEN `main-red-the-endpoint-census-reads-sectcones-ruling-and-ssi-reads-unpinned` (P2): the endpoint census is red on main for PRs 9527 and 9559's reads.
+Seam: `topo/src/injective.rs` is EMBEDCHART's; notes on EMBEDCHART's and EMBED's logs. (SECTCONE mirrored-bar lane)
