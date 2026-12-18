@@ -589,7 +589,7 @@ pub fn route_pose<T: Decide>(
         (Sphere, Plane) => plane_sphere_section(b, a, band).map(drop),
         (Sphere, Sphere) => sphere_sphere_section(a, b, band).map(drop),
         (Plane, Torus) | (Torus, Plane) => torus_pose(crate::PlaneTorusPose::decide(a, b, band)),
-        (Plane, Cone) => plane_cone_section(a, b, reach, band).map(drop),
+        (Plane, Cone) => on_the_value(),
         (Cone, Plane) => plane_cone_section(b, a, reach, band).map(drop),
         (Plane, Plane)
         | (Cone, Cylinder | Cone | Sphere | Torus | Nurbs | Approx | Spindle)
