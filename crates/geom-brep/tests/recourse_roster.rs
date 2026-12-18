@@ -52,7 +52,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SQUARE_EDGE_OVER"),
     NameCarrier::Const("SPHERE_NEAR"),
     NameCarrier::Const("SPHERE_FAR"),
-    NameCarrier::Const("WALL_FRAME"),
     NameCarrier::Const("PC_PARALLEL_GAP"),
     NameCarrier::Const("EXTERNAL"),
     NameCarrier::Const("INTERNAL"),
@@ -126,6 +125,11 @@ const CARRIERS: &[NameCarrier] = &[
     // `curve_face::carrier_distance`'s wall frame, decided under its
     // constant.
     NameCarrier::Const("WALL_FRAME"),
+    // The crossing's node ray and its partner read on and off it
+    // (`pair_section`, `ssi::crossing`), each decided under its constant.
+    NameCarrier::Const("NODE_RAY_SENSE"),
+    NameCarrier::Const("OFF_PARTNER"),
+    NameCarrier::Const("ON_PARTNER"),
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
     NameCarrier::Call("frame_seam"),

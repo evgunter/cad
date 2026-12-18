@@ -37,3 +37,5 @@ its gate runs them: the `INDIRECT` entry re-spelled
 `sym/scalar.rs: sign_within: band`, and `WALL_FRAME` declared a carrier.
 Both rows pass at that head.
 
+
+- 2026-12-18 — main fixed both lines itself before PR 9012 merged; PR 9012's edits merged into main's.

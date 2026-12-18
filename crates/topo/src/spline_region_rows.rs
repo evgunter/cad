@@ -1588,7 +1588,7 @@ fn an_interval_pieces_boxes_hold_its_member_curves() {
                 let pick = |i: usize, salt: usize| match m {
                     0 => false,
                     1 => true,
-                    _ => (i * 7 + salt * 3 + m) % 2 == 0,
+                    _ => (i * 7 + salt * 3 + m).is_multiple_of(2),
                 };
                 (
                     (0..=p)
