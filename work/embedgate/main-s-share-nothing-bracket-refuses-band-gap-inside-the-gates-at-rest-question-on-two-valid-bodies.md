@@ -51,6 +51,10 @@ It keeps each side's rule in its own questions. It does not merge the two.
     at every ε;
   - `sweep::all shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root`,
     at 1e-6, `separation: (1.62e-6, 0.466)`.
+
+  Measured on the merge under `Walks` (opt 1, `--profile ci`): the fillet
+  turn passes in 2.7 s at default ε and 0.8 s at 1e-6, and the dome in
+  0.43 s and 0.33 s. Neither walks to the pair budget.
 - **The cost.** Under `Walks` a stalled pair costs the walk's price. That
   was the reason main's bracket refuses at the stall: the gate measured
   its notch ask at 1,669 s on the pair budget.
