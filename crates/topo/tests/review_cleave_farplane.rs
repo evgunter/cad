@@ -8,7 +8,7 @@
 
 test_utils::gated_to![
     "crates/topo/src/solid_contain.rs",
-    "crates/topo/src/splitting/containment.rs",
+    "crates/topo/src/containment.rs",
     "crates/topo/src/ray_walk.rs",
 ];
 

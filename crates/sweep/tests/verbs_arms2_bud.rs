@@ -380,7 +380,8 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
     // Baseline: coaxial, and the battery passes.
     let req = BlendRequest {
         body: &source,
-        edges: vec![mouth],
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![mouth]),
         size: geom_core::Size::fixture(R),
     };
     run_battery(&req, band()).expect("the coaxial mouth passes the battery");
@@ -412,14 +413,15 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
                     ),
                     half_angle,
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("planting a surface certifies nothing");
 
     let req = BlendRequest {
         body: &source,
-        edges: vec![mouth],
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![mouth]),
         size: geom_core::Size::fixture(R),
     };
     match run_battery(&req, band()) {

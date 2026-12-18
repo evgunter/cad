@@ -16,21 +16,21 @@ use std::sync::{Arc, Weak};
 
 use pncad::document::{
     Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopProgram, Node,
-    ProfileProgram, RecipeNodeId, RecordedProgramError, SlotId, Speaker, StepArg, StepId, VarId,
-    VarName, slot_admits,
+    ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker, SpokenNode,
+    StepArg, StepId, VarId, VarName, slot_admits,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target};
 use pncad::quantity::UnitDef;
-use pncad::trace::TraceMarks;
 
 use crate::blend::BlendKindChoice;
 use crate::combine::{AssertionMeasure, PatternOutputChoice};
 use crate::forms::{PatternLayoutChoice, ShapeKind};
 use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
-use crate::session::{FaceSelection, Refusal, SessionOp, SketchTraceFault};
+use crate::session::{FaceSelection, Refusal, SessionOp, SketchTrace, SketchTraceFault};
 use crate::sketch::{self, HeldRefusal, HeldStep, HeldStepFault};
+use crate::tools::FormKind;
 use crate::tree::HeldPick;
 
 /// Transient text a panel is mid-edit on.
@@ -90,6 +90,21 @@ pub(crate) struct Drafts {
     /// drawing**, once: the value a creation inserted at a default the
     /// person is meant to type over ([`Self::creation_landed`]).
     pub(crate) slot_focus: Option<(RecipeNodeId, SlotId)>,
+    /// **The profile step (loop, place) the editor brings into view and
+    /// focuses on its next drawing**, once: a segment of the edited
+    /// profile clicked in the viewport.
+    pub(crate) step_focus: Option<(usize, usize)>,
+    /// **The profile step (loop, place) the viewport lights** on the
+    /// edited profile's drawing: the step being edited, else the one
+    /// whose row the pointer is over. Written by the editor each frame
+    /// it draws.
+    ///
+    /// Not the app's `step_edited`, which lights the walls a committed
+    /// step swept: that one names a committed step by its id and follows
+    /// the keyboard only, while this one names a row by its place —
+    /// a step the draft made has no id yet — and follows the pointer
+    /// too, on the profile's own drawing rather than on a body.
+    pub(crate) step_lit: Option<(usize, usize)>,
     /// The name an unknown-variable refusal offered to create
     /// ([`crate::recourse::Heard::CreateVariable`]); shown over the form while the
     /// name field still says it.
@@ -130,9 +145,23 @@ pub(crate) struct Drafts {
     /// Held as every face pick is ([`HeldPick`]), its nodes spoken again
     /// from each later document ([`Self::respeak`]).
     pub(crate) on_face: Option<HeldPick>,
+    /// **The datum the profile is drawn on**, in place of a face: a
+    /// datum selected or picked while the form is open
+    /// ([`Self::latch_on_datum`]), the node as the document last spoke
+    /// it. At most one of it and [`Self::on_face`] is held.
+    pub(crate) on_datum: Option<SpokenNode>,
     /// The face the profile traces, latched the same way: the form's
     /// optional pick, without which the profile traces nothing.
     pub(crate) trace_face: Option<HeldPick>,
+    /// The last face selected while the form was open that it did not
+    /// latch, being curved ([`Self::selection_landed`]): what the form
+    /// says while that face stays the selection.
+    pub(crate) on_face_curved: Option<FaceSelection>,
+    /// What the `on` latch held before the last selection re-pointed it
+    /// ([`Self::selection_landed`]): selecting a face to latch it as the
+    /// face to trace re-points `on` first, and the trace's button puts
+    /// it back ([`Self::latch_trace`]).
+    on_face_before: Option<Option<HeldPick>>,
     /// The trace's branches: which crossing, and which sense.
     pub(crate) trace_gesture: sketch::TraceGesture,
     /// The trace the two latches show, as last read against the landed
@@ -348,7 +377,13 @@ pub(crate) enum Change {
     /// A loop removed.
     RemoveLoop(usize),
     /// A loop added, starting as these steps.
-    AddLoop(Vec<Step<f64>>),
+    AddLoop {
+        /// The loop's steps.
+        steps: Vec<Step<f64>>,
+        /// What a radius among them reads instead of its number: the
+        /// named variable the last circle's radius reads.
+        radius: Option<Formula>,
+    },
 }
 
 /// **Where the profile editor's draft stands with the document** — the
@@ -785,6 +820,46 @@ impl ProfileEdit {
         Ok(())
     }
 
+    /// **The unit the author writes `arg`'s quantity in**: the unit
+    /// most of the profile's arguments of that quantity read in
+    /// ([`props::rendering_unit`], the one choice every reader makes),
+    /// the working `notation`'s on a tie or where none has the
+    /// quantity. A literal zero does not count. A profile whose numbers were typed in `mm` under a
+    /// notation of `m` takes a new loop's numbers in `mm` too, so one
+    /// loop does not read `0.015` beside `5`; one hole typed in `in`
+    /// does not turn the rest's `mm`. A row made in a field is written
+    /// in the notation the field showed it in, and does not read this.
+    pub(crate) fn authored_unit(&self, arg: StepArg, notation: Notation) -> Option<UnitDef> {
+        let dimension = arg.dimension();
+        let working = props::rendering_unit(dimension, None, notation)?;
+        let mut counts: Vec<(UnitDef, usize)> = Vec::new();
+        for (each, formula) in self.loops.iter().flatten().flat_map(HeldStep::args) {
+            // A zero reads the same in every unit, and says nothing
+            // of the one its author writes in.
+            if each.dimension() != dimension || formula.literal_value() == Some(0.0) {
+                continue;
+            }
+            let Some(unit) = props::rendering_unit(dimension, formula.display_unit(), notation)
+            else {
+                continue;
+            };
+            match counts.iter_mut().find(|(seen, _)| *seen == unit) {
+                Some((_, count)) => *count += 1,
+                None => counts.push((unit, 1)),
+            }
+        }
+        let most = counts.iter().map(|(_, count)| *count).max().unwrap_or(0);
+        let leading: Vec<UnitDef> = counts
+            .into_iter()
+            .filter(|(_, count)| *count == most)
+            .map(|(unit, _)| unit)
+            .collect();
+        Some(match leading.as_slice() {
+            [one] => *one,
+            _ => working,
+        })
+    }
+
     /// Apply a row edit to held loop `loop_`, and to what each of its
     /// rows was loaded as; a row it makes is written in `notation`.
     ///
@@ -807,7 +882,7 @@ impl ProfileEdit {
             RowEdit::Replace { step, .. } | RowEdit::Insert { step, .. } => {
                 Some(HeldStep::fresh(*step, notation, &|_| None)?)
             }
-            RowEdit::Remove(_) | RowEdit::Swap(..) | RowEdit::Clear | RowEdit::Blank(_) => None,
+            RowEdit::Remove(_) | RowEdit::Move(..) | RowEdit::Clear | RowEdit::Blank(_) => None,
         };
         let rows = &mut self.rows[loop_];
         let blank = |rows: &[Row], row: usize| rows.get(row) == Some(&Row::Blank);
@@ -819,10 +894,6 @@ impl ProfileEdit {
             }
             RowEdit::Remove(index) if blank(rows, index) => {
                 rows.remove(index);
-                return Ok(());
-            }
-            RowEdit::Swap(a, b) if blank(rows, a) || blank(rows, b) => {
-                rows.swap(a, b);
                 return Ok(());
             }
             RowEdit::Replace { index, step } if blank(rows, index) => {
@@ -844,7 +915,17 @@ impl ProfileEdit {
                 rows.insert(at, Row::Step);
                 RowEdit::Insert { at: step_at, step }
             }
-            RowEdit::Swap(a, b) => RowEdit::Swap(step_of(rows, a), step_of(rows, b)),
+            RowEdit::Move(from, to) if blank(rows, from) => {
+                let moved = rows.remove(from);
+                rows.insert(to, moved);
+                return Ok(());
+            }
+            RowEdit::Move(from, to) => {
+                let from_step = step_of(rows, from);
+                let moved = rows.remove(from);
+                rows.insert(to, moved);
+                RowEdit::Move(from_step, step_of(rows, to))
+            }
             RowEdit::Clear => {
                 rows.clear();
                 RowEdit::Clear
@@ -858,8 +939,10 @@ impl ProfileEdit {
     }
 
     /// Append a loop of `steps`, every one a row the editor made,
-    /// written in `notation` — or, for no steps, a loop of one blank
-    /// row, which the person starts by picking its verb.
+    /// written in the author's unit ([`Self::authored_unit`]), else in
+    /// `notation` — or, for no steps, a loop of one blank row, which
+    /// the person starts by picking its verb. A radius among `steps`
+    /// is written as `radius` where that is given.
     ///
     /// # Errors
     ///
@@ -867,11 +950,19 @@ impl ProfileEdit {
     pub(crate) fn add_loop(
         &mut self,
         steps: Vec<Step<f64>>,
+        radius: Option<Formula>,
         notation: Notation,
     ) -> Result<(), RecordedProgramError> {
         let held = steps
             .into_iter()
-            .map(|step| HeldStep::fresh(step, notation, &|_| None))
+            .map(|step| -> Result<HeldStep, RecordedProgramError> {
+                let fresh =
+                    HeldStep::fresh(step, notation, &|arg| self.authored_unit(arg, notation))?;
+                Ok(radius
+                    .clone()
+                    .and_then(|radius| fresh.with_arg(StepArg::Radius, radius))
+                    .unwrap_or(fresh))
+            })
             .collect::<Result<Vec<_>, _>>()?;
         self.rows.push(if held.is_empty() {
             vec![Row::Blank]
@@ -980,7 +1071,10 @@ impl ProfileEdit {
     /// it reads nothing. Its expression did not evaluate (a variable it
     /// reads deleted, say), or it reads an index and has a value per
     /// member where a step holds one.
-    pub(crate) fn unread_drivers(&self, landed: &Doc<ProfileProgram>) -> Vec<(SlotId, String)> {
+    pub(crate) fn unread_drivers(
+        &self,
+        landed: &Doc<ProfileProgram>,
+    ) -> Vec<(SlotId, pncad::document::Sentence)> {
         let mut unread = Vec::new();
         for (loop_, steps) in self.loops.iter().enumerate() {
             for (row, held) in steps.iter().enumerate() {
@@ -999,13 +1093,17 @@ impl ProfileEdit {
                                 .iter()
                                 .map(crate::tree::spelled_var)
                                 .collect();
-                            format!(
+                            pncad::document::Sentence::from(format!(
                                 "it reads index {}, so it has a value per member and the editor \
                                  holds one",
                                 indices.join(", ")
-                            )
+                            ))
                         }
-                        Err(fault) => fault.to_string(),
+                        // Its variables mentions, said by `landed`.
+                        Err(fault) => {
+                            pncad::document::Said(fault, pncad::document::Speaker::of(landed))
+                                .sentence()
+                        }
                     };
                     unread.push((found.slot, why));
                 }
@@ -1082,7 +1180,7 @@ impl ProfileEdit {
                 self.remove_loop(loop_);
                 Ok(())
             }
-            Change::AddLoop(steps) => self.add_loop(steps, notation),
+            Change::AddLoop { steps, radius } => self.add_loop(steps, radius, notation),
         }
     }
 
@@ -1247,8 +1345,9 @@ pub(crate) enum RowEdit {
         /// The fresh step.
         step: Step<f64>,
     },
-    /// Two rows trade places.
-    Swap(usize, usize),
+    /// The row at the first index is taken out and put back so that it
+    /// stands at the second: a step dragged to another place.
+    Move(usize, usize),
     /// Every row goes.
     Clear,
     /// A row with no verb yet goes in at `at` ([`Row::Blank`]).
@@ -1265,7 +1364,10 @@ impl RowEdit {
                 rows.remove(*index);
             }
             Self::Insert { at, step } => rows.insert(*at, fresh(step)),
-            Self::Swap(a, b) => rows.swap(*a, *b),
+            Self::Move(from, to) => {
+                let moved = rows.remove(*from);
+                rows.insert(*to, moved);
+            }
             Self::Clear => rows.clear(),
             // A blank row is no held step's.
             Self::Blank(_) => {}
@@ -1355,6 +1457,8 @@ impl Default for Drafts {
             new_variable_dimension: None,
             variable_focus: None,
             slot_focus: None,
+            step_focus: None,
+            step_lit: None,
             new_variable_offer: None,
             placement_value_edits: Vec::new(),
             mate_offset_edits: Vec::new(),
@@ -1362,7 +1466,10 @@ impl Default for Drafts {
             new_doc_name: None,
             on_face_open: false,
             on_face: None,
+            on_datum: None,
             trace_face: None,
+            on_face_curved: None,
+            on_face_before: None,
             trace_gesture: sketch::TraceGesture::default(),
             trace_shown: None,
             pattern_kind: PatternLayoutChoice::Linear,
@@ -1418,7 +1525,10 @@ impl Drafts {
             SessionOp::CreateLabelled { creation, .. } => creation.op(),
             op => op,
         };
-        if matches!(op, SessionOp::DrawOnFace { .. }) {
+        if matches!(
+            op,
+            SessionOp::DrawOnFace { .. } | SessionOp::DrawOnDatum { .. }
+        ) {
             self.close_on_face();
         }
         // A reshaped program renumbers its slots, so text held for a
@@ -1639,19 +1749,37 @@ impl Drafts {
     /// **The committed profile the edit door is drawing in place of
     /// its committed loops** — the draft's node, whenever the edit
     /// door took a preview this frame (`edit_preview`, taken from
-    /// [`Self::door_loops`]'s `edit`). The committed-profile pass
-    /// leaves it out (`sketch::committed`'s `except`), so the node
-    /// shows only the edit: what its preview draws, which for a
-    /// refused step is the prefix before it and may be nothing, beside
-    /// the form's sentence. Whether the committed shape shows does not
-    /// turn on whether a prefix happened to replay.
+    /// [`Self::door_loops`]'s `edit`) and something in the draft waits:
+    /// a change the document does not hold yet, a row with no verb, or
+    /// a change the document holds whose run has not landed (`landed`,
+    /// the document the picture was drawn from, holds another program
+    /// for the node than `committed`).
+    /// The committed-profile pass leaves it out (`sketch::committed`'s
+    /// `except`), so the node shows only the edit: what its preview
+    /// draws, which for a refused step is the prefix before it and may
+    /// be nothing, beside the form's sentence. Whether the committed
+    /// shape shows does not turn on whether a prefix happened to
+    /// replay. Where nothing waits, the node is drawn as the document
+    /// has it: its evaluated loops, or the loops a failed profile
+    /// wrote, standing in for it.
     pub(crate) fn edited_in_place(
         &self,
         edit_preview: Option<&Result<sketch::ProfilePreview, sketch::PreviewError>>,
+        committed: &Doc<ProfileProgram>,
+        landed: Option<&Doc<ProfileProgram>>,
     ) -> Option<RecipeNodeId> {
+        let written = |doc: &Doc<ProfileProgram>, node| match doc.node(node) {
+            Some(Node::Profile(program)) => Some(sketch::written_program(doc, program)),
+            _ => None,
+        };
+        let drawn =
+            |node| landed.is_some_and(|landed| written(landed, node) == written(committed, node));
         self.profile_edit
             .as_ref()
-            .filter(|_| edit_preview.is_some())
+            .filter(|edit| {
+                edit_preview.is_some()
+                    && (edit.holds_changes() || edit.has_blank() || !drawn(edit.node))
+            })
             .map(|edit| edit.node)
     }
 
@@ -1821,6 +1949,12 @@ impl Drafts {
             }
             crate::recourse::Lead::EditPlacement { placement, .. } => tools
                 .open_placement_or_news(crate::placement::PlacementEditor::edit(doc, placement)),
+            // The node's own rows hold the field; its bound is drawn
+            // beside it off the node's failure.
+            crate::recourse::Lead::Slot { node, slot, .. } => {
+                self.slot_focus = Some((node, slot));
+                None
+            }
         }
     }
 
@@ -1896,11 +2030,16 @@ impl Drafts {
             new_variable_offer: _,
             variable_focus: _,
             slot_focus: _,
+            step_focus: _,
+            step_lit: _,
             placement_value_edits: _,
             mate_offset_edits: _,
             placement_value_door: _,
             on_face: _,
+            on_datum: _,
             trace_face: _,
+            on_face_curved: _,
+            on_face_before: _,
             trace_shown: _,
             profile_edit: _,
             label_text: _,
@@ -1924,8 +2063,14 @@ impl Drafts {
         };
     }
 
-    /// **The faces the forms latch**, the one list of them: what an
-    /// operation speaks again and a takeover moves.
+    /// **The faces the forms latch**, the one list of them: what a
+    /// takeover moves ([`Self::held`]) and an operation speaks again
+    /// ([`Self::respeak`]). The datum the profile-on-a-face form draws on
+    /// is a node, not a pick, so it is not on it: no takeover moves a
+    /// node; [`Self::respeak`] speaks it again beside these, and
+    /// [`Self::survive`] lets it go once the document holds no such
+    /// datum, which a face, a name judged where the form reads it, never
+    /// needs.
     fn latches(&mut self) -> [&mut Option<HeldPick>; 2] {
         [&mut self.on_face, &mut self.trace_face]
     }
@@ -1947,6 +2092,9 @@ impl Drafts {
     pub(crate) fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
         for held in self.latches().into_iter().flatten() {
             *held = held.respoken(doc);
+        }
+        if let Some(datum) = &mut self.on_datum {
+            *datum = datum.respoken(doc);
         }
     }
 
@@ -2031,7 +2179,7 @@ impl Drafts {
         &mut self,
         (plane, face): (FaceSelection, FaceSelection),
         landed: Option<&Arc<Evaluation<f64>>>,
-        read: Result<TraceMarks, SketchTraceFault>,
+        read: Result<SketchTrace, SketchTraceFault>,
     ) {
         self.trace_shown = Some(TraceShown {
             plane,
@@ -2041,12 +2189,147 @@ impl Drafts {
         });
     }
 
+    /// **A pick landed while the profile-on-a-face form is open**: a
+    /// flat face picked is the face drawn on, latched over whatever the
+    /// form held, as a tool takes its picks from the viewport; a curved
+    /// face is not latched, and the form says so while it stays selected
+    /// ([`Self::on_face_curved`]). Only a `Select` is a pick: a link
+    /// followed to a face moves the selection and no latch, as it seats
+    /// nothing in an open tool. Read where the pick lands, not where the
+    /// form paints, so each new pick re-points the latch once; the
+    /// form's door latches the face selected when it opens
+    /// (`CreatePanel::profile_on_face_ui`).
+    #[must_use = "a datum latched over a face says what it let go"]
+    pub(crate) fn selection_landed(
+        &mut self,
+        op: &SessionOp,
+        doc: &Doc<ProfileProgram>,
+        evaluation: Option<&Evaluation<f64>>,
+    ) -> Option<Sentence> {
+        if !self.on_face_open {
+            return None;
+        }
+        // select-pick: admitted — `Drafts::selection_landed` reads a picked face, or datum, into
+        // the open profile-on-a-face form, as `Tools::feed` reads picks
+        let SessionOp::Select(selection) = op else {
+            return None;
+        };
+        let face = match selection {
+            crate::session::Selection::Face(face) => face,
+            crate::session::Selection::Node(node) => {
+                let let_go: Vec<HeldPick> = [&self.on_face, &self.trace_face]
+                    .into_iter()
+                    .flatten()
+                    .cloned()
+                    .collect();
+                if !self.latch_on_datum(*node, doc) || let_go.is_empty() {
+                    return None;
+                }
+                return Some(let_go_said(&let_go, Speaker::of(doc)));
+            }
+            _ => return None,
+        };
+        let before = self.on_face.clone();
+        if self.latch_on_face(face, doc, evaluation) {
+            self.on_face_before = Some(before);
+        }
+        None
+    }
+
+    /// **`face` latched as the face to trace**, by its button: the face
+    /// selected to latch it re-pointed `on` as it landed
+    /// ([`Self::selection_landed`]), so `on` gets back what it held; a
+    /// curved face selected to latch it was refused as the face drawn on
+    /// ([`Self::on_face_curved`]), and latched here it is a refusal no
+    /// longer.
+    pub(crate) fn latch_trace(&mut self, face: &FaceSelection, doc: &Doc<ProfileProgram>) {
+        if self
+            .on_face
+            .as_ref()
+            .is_some_and(|held| held.face() == face)
+            && let Some(before) = self.on_face_before.take()
+        {
+            self.on_face = before;
+        }
+        if self.on_face_curved.as_ref() == Some(face) {
+            self.on_face_curved = None;
+        }
+        latch(&mut self.trace_face, doc, face);
+    }
+
+    /// **`face` latched as the face drawn on**, where it is flat; a
+    /// curved face is remembered instead ([`Self::on_face_curved`]).
+    /// A face whose carrier does not read is latched: the form's own
+    /// read of it says why. Whether it latched.
+    pub(crate) fn latch_on_face(
+        &mut self,
+        face: &FaceSelection,
+        doc: &Doc<ProfileProgram>,
+        evaluation: Option<&Evaluation<f64>>,
+    ) -> bool {
+        let flat = evaluation.is_none_or(|evaluation| {
+            // standing-read: admitted — asks only whether a picked face is flat, to latch it; one
+            // that does not read is latched, and the form's own read of it says why
+            pncad::select::face_carrier_kind(evaluation, face.node, &face.name)
+                .map_or(true, |kind| kind == pncad::prelude::SurfaceKind::Plane)
+        });
+        if flat {
+            latch(&mut self.on_face, doc, face);
+            self.on_datum = None;
+            self.on_face_curved = None;
+            self.on_face_before = None;
+        } else {
+            self.on_face_curved = Some(face.clone());
+        }
+        flat
+    }
+
+    /// **The form's survival step** for the datum it draws on: a datum the
+    /// document `doc` no longer holds as a datum (a delete, an undo of its
+    /// insert) is let go, and the sentence saying so answered, by the
+    /// label it last had. A latched face is a name, judged where the form reads it; a
+    /// datum is a node, so it is judged here, once per frame as the open
+    /// tool's picks are (`ViewerApp::survive_tools`).
+    pub(crate) fn survive(&mut self, doc: &Doc<ProfileProgram>) -> Option<Sentence> {
+        let datum = self
+            .on_datum
+            .take_if(|datum| !doc.node(datum.id()).is_some_and(Node::is_datum))?;
+        Some(pncad::document::sentence!(
+            format_args!(
+                "{}: the {} (",
+                FormKind::ProfileOnFace.label(),
+                FaceRole::DrawnOn.name()
+            ),
+            // As it was last spoken: the document holds it no longer.
+            Speaker::of(doc).mention(&datum),
+            ") is no longer in the document as a datum; the form let it go"
+        ))
+    }
+
+    /// **`node` latched as the datum drawn on**, where it is one, in
+    /// place of a face; the form draws on a datum tracing nothing, so a
+    /// face to trace goes. Whether it latched.
+    pub(crate) fn latch_on_datum(&mut self, node: RecipeNodeId, doc: &Doc<ProfileProgram>) -> bool {
+        if !doc.node(node).is_some_and(Node::is_datum) {
+            return false;
+        }
+        self.on_datum = Some(doc.spoken(node));
+        self.on_face = None;
+        self.on_face_curved = None;
+        self.on_face_before = None;
+        self.trace_face = None;
+        self.trace_shown = None;
+        true
+    }
+
     /// **The profile-on-a-face form closes**, by its commit or its
     /// Cancel, and lets its face to trace go, with the trace it showed.
     pub(crate) fn close_on_face(&mut self) {
         self.on_face_open = false;
         self.trace_face = None;
         self.trace_shown = None;
+        self.on_face_curved = None;
+        self.on_face_before = None;
     }
 
     /// **Whether the profile-on-a-face form is open**, and so reads a
@@ -2055,8 +2338,9 @@ impl Drafts {
         self.on_face_open
     }
 
-    /// **The profile-on-a-face form's op**: a profile drawn on the
-    /// latched face's chart. Where a face to trace is latched too, it
+    /// **The profile-on-a-face form's op**: an empty profile drawn on the
+    /// latched datum ([`SessionOp::DrawOnDatum`]), or a profile drawn on
+    /// the latched face's chart. Where a face to trace is latched too, it
     /// traces that face, its one chain the traced template
     /// ([`traced_template`]) with the trace's steps between its halves;
     /// otherwise it is an empty profile the editor fills.
@@ -2064,9 +2348,12 @@ impl Drafts {
     /// # Errors
     ///
     /// [`SeatError::NoFace`] naming [`FaceRole::DrawnOn`] while no face
-    /// is latched to draw on, and the template's chain refused at the
+    /// or datum is latched to draw on, and the template's chain refused at the
     /// lift.
     pub(crate) fn on_face_op(&self, notation: Notation) -> Result<SessionOp, CommitFault> {
+        if let Some(datum) = &self.on_datum {
+            return Ok(SessionOp::DrawOnDatum { datum: datum.id() });
+        }
         let on = self.on_face.as_ref().ok_or(SeatError::NoFace {
             role: FaceRole::DrawnOn,
         })?;
@@ -2087,49 +2374,260 @@ impl Drafts {
     }
 }
 
-/// **The steps a loop added in the profile editor starts as**, inside
-/// `within` — the existing loops' bounding box, `[min, max]` — or on
-/// the origin when the profile has none.
+/// **Where a loop added in the profile editor is put, and its size
+/// before placement**: the loops the preview drew, the radius of the
+/// last circle the author drew, and the length unit the author writes
+/// in, as its size in metres.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TemplateRoom<'d> {
+    /// Each drawn loop's polyline, in sketch-plane metres.
+    pub(crate) drawn: &'d [Vec<[f64; 2]>],
+    /// The radius of the last circle loop, where there is one.
+    pub(crate) like: Option<f64>,
+    /// The author's length unit, in metres: what the place and the size
+    /// are round numbers of.
+    pub(crate) unit: f64,
+}
+
+/// **The steps a loop added in the profile editor starts as**, and
+/// whether a circle took the radius of the last circle (`room.like`),
+/// so it is written as that circle's is.
 ///
-/// Inside a box, a template is centred in it and sized to the box's
-/// shorter side `m`: a circle of radius `m / 4`, a rectangle half the
-/// box's width and height. So a loop added to a profile anywhere
-/// starts inside it, clear of its outline, rather than across it. On
-/// no box, a circle of diameter [`sketch::NOTHING_DRAWN`] or a square
-/// of that side on the origin. The centre of the box is not always
-/// inside every loop (a central hole, a concave outline); the editor's
-/// door says so then.
+/// **A loop is put where it is valid**: inside the outer outline (the
+/// drawn loop of greatest area), clear of every other loop by half its
+/// own size, at the spot of a grid farthest from every drawn loop. The
+/// grid is a round number of the author's unit, so the centre reads as
+/// a number the author would type. A circle takes the last circle's
+/// radius where that fits there, else the largest round radius that
+/// does; a rectangle is half the outline's width and height, scaled
+/// down to fit. A size too small for the grid is the largest round
+/// number that fits. With nothing drawn, a circle of diameter
+/// [`sketch::NOTHING_DRAWN`] or a square of that side on the origin.
+///
+/// **A new loop never crosses one drawn**: with no room inside the
+/// outline, `None`, which the editor says rather than add a loop that
+/// fails the profile.
 ///
 /// A path starts as no steps: one row with no verb yet
 /// ([`ProfileEdit::add_loop`]), whose verb the person picks.
-pub(crate) fn template_steps(kind: ShapeKind, within: Option<[[f64; 2]; 2]>) -> Vec<Step<f64>> {
-    let (centre, side) = match within {
-        Some([lo, hi]) => (
-            Point2::new(
-                pncad::geom::mid_param(lo[0], hi[0]),
-                pncad::geom::mid_param(lo[1], hi[1]),
-            ),
-            Some([hi[0] - lo[0], hi[1] - lo[1]]),
-        ),
-        None => (Point2::origin(), None),
-    };
-    let short = side.map(|[w, h]| w.min(h));
-    match kind {
-        ShapeKind::Circle => vec![Step::Circle {
-            centre,
-            radius: short.map_or(0.5 * sketch::NOTHING_DRAWN, |m| 0.25 * m),
-        }],
-        ShapeKind::Rectangle => {
-            let [width, height] =
-                side.map_or([sketch::NOTHING_DRAWN; 2], |[w, h]| [0.5 * w, 0.5 * h]);
-            vec![Step::Rectangle {
-                centre,
-                width,
-                height,
-            }]
-        }
-        ShapeKind::Path => Vec::new(),
+pub(crate) fn template_steps(
+    kind: ShapeKind,
+    room: TemplateRoom<'_>,
+) -> Option<(Vec<Step<f64>>, bool)> {
+    if kind == ShapeKind::Path {
+        return Some((Vec::new(), false));
     }
+    let Some(outer) = room
+        .drawn
+        .iter()
+        .filter(|points| points.len() >= 3)
+        .max_by(|a, b| polygon_area(a).abs().total_cmp(&polygon_area(b).abs()))
+    else {
+        return Some((
+            match kind {
+                ShapeKind::Circle => vec![Step::Circle {
+                    centre: Point2::origin(),
+                    radius: 0.5 * sketch::NOTHING_DRAWN,
+                }],
+                _ => vec![Step::Rectangle {
+                    centre: Point2::origin(),
+                    width: sketch::NOTHING_DRAWN,
+                    height: sketch::NOTHING_DRAWN,
+                }],
+            },
+            false,
+        ));
+    };
+    let Some([lo, hi]) = sketch::span(outer.iter().map(|&at| [at, at])) else {
+        unreachable!("an outline of three points spans a box")
+    };
+    let [w, h] = [hi[0] - lo[0], hi[1] - lo[1]];
+    let step = round_step(w.min(h) / 16.0, room.unit);
+    let (spot, clear) = free_spot(outer, room.drawn, [lo, hi], step)?;
+    // What fits at the spot, a round number of `step` where one does.
+    let within = |room_for: f64| round_within(room_for, step, room.unit);
+    match kind {
+        ShapeKind::Circle => {
+            let wanted = room
+                .like
+                .unwrap_or_else(|| round_down(0.25 * w.min(h), step));
+            let fits = clear >= 1.5 * wanted;
+            let radius = if fits { wanted } else { within(clear / 1.5)? };
+            Some((
+                vec![Step::Circle {
+                    centre: spot,
+                    radius,
+                }],
+                fits && room.like.is_some(),
+            ))
+        }
+        _ => {
+            let (width, height) = (round_down(0.5 * w, step), round_down(0.5 * h, step));
+            let half_diagonal = 0.5 * length_of(width, height);
+            let scale = (clear / (1.5 * half_diagonal)).min(1.0);
+            let shrink = |side: f64| {
+                if scale < 1.0 {
+                    within(scale * side)
+                } else {
+                    Some(side)
+                }
+            };
+            Some((
+                vec![Step::Rectangle {
+                    centre: spot,
+                    width: shrink(width)?,
+                    height: shrink(height)?,
+                }],
+                false,
+            ))
+        }
+    }
+}
+
+/// **The grid spot inside `outer` and outside every other drawn loop
+/// that is farthest from all of them**, and that distance; the nearer
+/// to the box's centre of two equally clear. `None` where no spot of
+/// the grid is inside with room around it.
+fn free_spot(
+    outer: &[[f64; 2]],
+    drawn: &[Vec<[f64; 2]>],
+    [lo, hi]: [[f64; 2]; 2],
+    step: f64,
+) -> Option<(Point2<f64>, f64)> {
+    let centre = [
+        pncad::geom::mid_param(lo[0], hi[0]),
+        pncad::geom::mid_param(lo[1], hi[1]),
+    ];
+    let span = |from: f64, to: f64| {
+        let first = (from / step).ceil() as i64;
+        let last = (to / step).floor() as i64;
+        first..=last
+    };
+    // A loop spanning the outline's own box is the outline drawn again
+    // (the last preview's beside the rows' own), not a hole in it.
+    let size = (hi[0] - lo[0]).max(hi[1] - lo[1]);
+    let holds_out = |other: &Vec<[f64; 2]>| {
+        sketch::span(other.iter().map(|&at| [at, at])).is_none_or(|[a, b]| {
+            [a[0] - lo[0], a[1] - lo[1], b[0] - hi[0], b[1] - hi[1]]
+                .iter()
+                .any(|gap| gap.abs() > 1e-6 * size)
+        })
+    };
+    let mut best: Option<([f64; 2], f64, f64)> = None;
+    for i in span(lo[0], hi[0]) {
+        for j in span(lo[1], hi[1]) {
+            let at = [i as f64 * step, j as f64 * step];
+            if !inside(outer, at)
+                || drawn
+                    .iter()
+                    .any(|other| holds_out(other) && inside(other, at))
+            {
+                continue;
+            }
+            let clear = drawn
+                .iter()
+                .map(|points| distance_to(points, at))
+                .fold(f64::INFINITY, f64::min);
+            let off = length_of(at[0] - centre[0], at[1] - centre[1]);
+            if best.is_none_or(|(_, was, was_off)| clear > was || (clear == was && off < was_off)) {
+                best = Some((at, clear, off));
+            }
+        }
+    }
+    best.filter(|(_, clear, _)| *clear > 0.0)
+        .map(|(at, clear, _)| (Point2::from_array(at), clear))
+}
+
+/// **A round grid step near `about`**, in metres: 1, 2 or 5 times a
+/// power of ten of `unit`, at most `about`.
+fn round_step(about: f64, unit: f64) -> f64 {
+    let in_unit = about / unit;
+    if !(in_unit.is_finite() && in_unit > 0.0) {
+        return unit;
+    }
+    let mut decade = 1.0;
+    while decade * 10.0 <= in_unit {
+        decade *= 10.0;
+    }
+    while decade > in_unit {
+        decade /= 10.0;
+    }
+    let mantissa = [5.0, 2.0, 1.0]
+        .into_iter()
+        .find(|&each| each * decade <= in_unit)
+        .unwrap_or(1.0);
+    mantissa * decade * unit
+}
+
+/// The length of `(dx, dy)`.
+fn length_of(dx: f64, dy: f64) -> f64 {
+    (dx.powi(2) + dy.powi(2)).sqrt()
+}
+
+/// `value` rounded down to a whole number of `step`s, at least one; a
+/// quotient a rounding short of whole counts as whole.
+fn round_down(value: f64, step: f64) -> f64 {
+    ((value / step + 1e-9).floor() * step).max(step)
+}
+
+/// **The largest round size at most `value`**: a whole number of
+/// `step`s where one fits, else 1, 2 or 5 times a power of ten of
+/// `unit` ([`round_step`]). `None` below a hundredth of `step`, a size
+/// too small to see beside the loops the grid was laid over: no room.
+fn round_within(value: f64, step: f64, unit: f64) -> Option<f64> {
+    if !(value.is_finite() && value >= 0.01 * step) {
+        return None;
+    }
+    Some(if value >= step {
+        round_down(value, step)
+    } else {
+        round_step(value, unit)
+    })
+}
+
+/// A closed polyline's signed area.
+fn polygon_area(points: &[[f64; 2]]) -> f64 {
+    let n = points.len();
+    0.5 * (0..n)
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum::<f64>()
+}
+
+/// Whether `at` is inside the closed polyline `points` (even-odd).
+fn inside(points: &[[f64; 2]], at: [f64; 2]) -> bool {
+    let n = points.len();
+    let mut odd = false;
+    for i in 0..n {
+        let (a, b) = (points[i], points[(i + 1) % n]);
+        if (a[1] > at[1]) != (b[1] > at[1]) {
+            let x = a[0] + (at[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+            if at[0] < x {
+                odd = !odd;
+            }
+        }
+    }
+    odd
+}
+
+/// The distance from `at` to the closed polyline `points`.
+fn distance_to(points: &[[f64; 2]], at: [f64; 2]) -> f64 {
+    let n = points.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let length = dx.powi(2) + dy.powi(2);
+            let t = if length > 0.0 {
+                (((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / length).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            length_of(at[0] - a[0] - t * dx, at[1] - a[1] - t * dy)
+        })
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// **The chain a traced profile starts as**, and the row the trace's
@@ -2158,7 +2656,7 @@ pub(crate) struct TraceShown {
     face: FaceSelection,
     against: Weak<Evaluation<f64>>,
     /// The trace's points, or why it shows none.
-    pub(crate) read: Result<TraceMarks, SketchTraceFault>,
+    pub(crate) read: Result<SketchTrace, SketchTraceFault>,
 }
 
 /// Why a creation form's commit did not produce an op.
@@ -2245,6 +2743,9 @@ impl std::fmt::Display for CommitFault {
     }
 }
 
+/// Each fault's words; a refusal's through [`crate::tree::said`].
+impl crate::tree::Plain for CommitFault {}
+
 /// **A form's face latch takes `face`**: held as a pick is
 /// ([`HeldPick::new`]), its nodes as `doc` speaks them now. The face it already holds is kept as held, so its labels
 /// stay the ones it kept while the selection stays on it (a later edit
@@ -2256,13 +2757,27 @@ pub(crate) fn latch(slot: &mut Option<HeldPick>, doc: &Doc<ProfileProgram>, face
     *slot = Some(HeldPick::new(doc, face.clone()));
 }
 
+/// **What a datum latched over the form's faces says**: that it draws on
+/// the datum now, and which faces it let go, each as it was said.
+fn let_go_said(let_go: &[HeldPick], by: Speaker<'_>) -> Sentence {
+    let faces: Vec<String> = let_go
+        .iter()
+        .map(|held| crate::tree::said(&pncad::document::Said(held, by).sentence()))
+        .collect();
+    Sentence::from(format!(
+        "{}: drawing on the selected datum; let go: {}",
+        FormKind::ProfileOnFace.label(),
+        faces.join(", ")
+    ))
+}
+
 /// **A form's latch row, said**: the held pick by `by` ([`HeldPick`]), a
 /// node `by` no longer holds as the latch kept it; the empty pick's one
 /// spelling ([`crate::seats::NONE_PICKED`]) while nothing is held.
 pub(crate) fn latch_said(held: Option<&HeldPick>, by: Speaker<'_>) -> String {
     held.map_or_else(
         || crate::seats::NONE_PICKED.to_owned(),
-        |held| pncad::document::Said(held, by).sentence().to_string(),
+        |held| crate::tree::said(&pncad::document::Said(held, by).sentence()),
     )
 }
 
@@ -2529,7 +3044,246 @@ mod tests {
         ));
     }
 
-    /// **Loops added as templates preview every one, holes included.**
+    fn rev_circle(cx: f64, cy: f64, r: f64) -> Vec<[f64; 2]> {
+        (0..64)
+            .map(|i| {
+                let t = f64::from(i) * core::f64::consts::TAU / 64.0;
+                [cx + r * t.cos(), cy + r * t.sin()]
+            })
+            .collect()
+    }
+
+    fn rev_rect(cx: f64, cy: f64, w: f64, h: f64) -> Vec<[f64; 2]> {
+        vec![
+            [cx - w / 2.0, cy - h / 2.0],
+            [cx + w / 2.0, cy - h / 2.0],
+            [cx + w / 2.0, cy + h / 2.0],
+            [cx - w / 2.0, cy + h / 2.0],
+        ]
+    }
+
+    /// distance from p to closed polyline
+    fn rev_dist(points: &[[f64; 2]], p: [f64; 2]) -> f64 {
+        super::distance_to(points, p)
+    }
+
+    /// The circle placed among `drawn`, `None` where there is no room.
+    fn rev_try_place(drawn: &[Vec<[f64; 2]>], like: Option<f64>) -> Option<(f64, f64, f64, bool)> {
+        let (steps, took) = super::template_steps(
+            ShapeKind::Circle,
+            super::TemplateRoom {
+                drawn,
+                like,
+                unit: 0.001,
+            },
+        )?;
+        let [Step::Circle { centre, radius }] = steps.as_slice() else {
+            panic!("{steps:?}")
+        };
+        Some((centre.x, centre.y, *radius, took))
+    }
+
+    fn rev_place(drawn: &[Vec<[f64; 2]>], like: Option<f64>) -> (f64, f64, f64, bool) {
+        let (steps, took) = super::template_steps(
+            ShapeKind::Circle,
+            super::TemplateRoom {
+                drawn,
+                like,
+                unit: 0.001,
+            },
+        )
+        .expect("room for a circle");
+        let [Step::Circle { centre, radius }] = steps.as_slice() else {
+            panic!("{steps:?}")
+        };
+        (centre.x, centre.y, *radius, took)
+    }
+
+    /// REVIEW: a tight ring: is the new circle clear of every loop?
+    #[test]
+    fn rev_a_tight_room_gets_a_circle_that_fits_or_none() {
+        let drawn = vec![
+            rev_rect(0.0, 0.0, 0.08, 0.05),
+            rev_rect(0.0, 0.0, 0.076, 0.046),
+        ];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        let clear = drawn
+            .iter()
+            .map(|l| rev_dist(l, [x, y]))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            r < clear,
+            "circle at ({x}, {y}) r {r} crosses a loop {clear} away"
+        );
+        // No room at all: a hole filling the outline but for a gap
+        // narrower than any grid spot.
+        let full = vec![
+            rev_rect(0.0, 0.0, 0.08, 0.05),
+            rev_rect(0.0, 0.0, 0.07998, 0.04998),
+        ];
+        let placed = rev_try_place(&full, None);
+        assert_eq!(placed, None, "no room: no circle");
+    }
+
+    /// **A loop added while the preview draws nothing is placed among
+    /// the last preview's loops and the rows' own shapes**, which draw
+    /// the outline and the hole twice: the copy of the outline is not a
+    /// hole, and the circle lands inside it, clear of the hole.
+    #[test]
+    fn a_loop_placed_among_the_outline_drawn_twice_lands_inside_it() {
+        let drawn = vec![
+            rev_rect(0.0, 0.0, 0.08, 0.05),
+            rev_circle(0.0, 0.0, 0.012),
+            rev_rect(0.0, 0.0, 0.08, 0.05),
+            rev_circle(0.0, 0.0, 0.012),
+        ];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        let clear = drawn
+            .iter()
+            .map(|l| rev_dist(l, [x, y]))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            super::inside(&drawn[0], [x, y]),
+            "inside the outline: ({x}, {y})"
+        );
+        assert!(
+            !super::inside(&drawn[1], [x, y]),
+            "outside the hole: ({x}, {y})"
+        );
+        assert!(r < clear, "clear: ({x}, {y}) r {r}, {clear} away");
+    }
+
+    /// REVIEW: an L-shaped outline: inside, clear.
+    #[test]
+    fn rev_an_l_outline_gets_a_circle_inside() {
+        let l = vec![
+            [0.0, 0.0],
+            [0.06, 0.0],
+            [0.06, 0.02],
+            [0.02, 0.02],
+            [0.02, 0.06],
+            [0.0, 0.06],
+        ];
+        let drawn = vec![l.clone()];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        assert!(super::inside(&l, [x, y]), "inside the L: ({x},{y})");
+        assert!(r < rev_dist(&l, [x, y]), "clear: ({x},{y}) r {r}");
+        // with a 4mm like
+        let (x, y, r, took) = rev_place(&drawn, Some(0.004));
+        assert!(
+            super::inside(&l, [x, y]) && r < rev_dist(&l, [x, y]),
+            "({x},{y}) r {r} {took}"
+        );
+    }
+
+    /// REVIEW: a circular outline with an off-centre hole.
+    #[test]
+    fn rev_a_round_outline_with_a_hole() {
+        let outer = rev_circle(0.0, 0.0, 0.03);
+        let hole = rev_circle(0.0, 0.0, 0.01);
+        let drawn = vec![outer.clone(), hole.clone()];
+        for like in [None, Some(0.004), Some(0.02)] {
+            let (x, y, r, took) = rev_place(&drawn, like);
+            let clear = drawn
+                .iter()
+                .map(|l| rev_dist(l, [x, y]))
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                super::inside(&outer, [x, y]) && !super::inside(&hole, [x, y]),
+                "{like:?} ({x},{y})"
+            );
+            assert!(
+                r < clear,
+                "{like:?}: ({x},{y}) r {r} clear {clear} took {took}"
+            );
+            eprintln!("round {like:?}: ({x},{y}) r {r} took {took}");
+        }
+    }
+
+    /// REVIEW: two outer boundaries side by side: inside the bigger, clear of the smaller.
+    #[test]
+    fn rev_two_outers() {
+        let big = rev_rect(-0.03, 0.0, 0.04, 0.04);
+        let small = rev_rect(0.03, 0.0, 0.03, 0.03);
+        let drawn = vec![small.clone(), big.clone()];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        assert!(super::inside(&big, [x, y]), "({x},{y})");
+        assert!(r < rev_dist(&big, [x, y]), "({x},{y}) r {r}");
+        eprintln!("two outers: ({x},{y}) r {r}");
+    }
+
+    /// REVIEW: the place written in mm reads as round mm.
+    #[test]
+    fn rev_grid_spots_are_round_in_the_unit_at_the_bits() {
+        let drawn = vec![rev_rect(0.0, 0.0, 0.08, 0.05), rev_circle(0.0, 0.0, 0.0125)];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        for v in [x, y, r] {
+            let shortest = format!("{}", v / 0.001);
+            eprintln!("{v} m -> {shortest} mm");
+        }
+    }
+
+    /// **A circle added to a plate with a hole lands inside the plate,
+    /// clear of the hole, at round millimetres**, with the radius of
+    /// the last circle; and with no circle to copy, at a radius that
+    /// fits there.
+    #[test]
+    fn a_new_circle_is_put_inside_the_outline_clear_of_the_others() {
+        let outline = vec![
+            [-0.04, -0.025],
+            [0.04, -0.025],
+            [0.04, 0.025],
+            [-0.04, 0.025],
+        ];
+        let hole: Vec<[f64; 2]> = (0..64)
+            .map(|i| {
+                let t = f64::from(i) * core::f64::consts::TAU / 64.0;
+                [0.0125 * t.cos(), 0.0125 * t.sin()]
+            })
+            .collect();
+        let drawn = vec![outline, hole];
+        for (like, took) in [(Some(0.0025), true), (None, false)] {
+            let (steps, copied) = super::template_steps(
+                ShapeKind::Circle,
+                super::TemplateRoom {
+                    drawn: &drawn,
+                    like,
+                    unit: 0.001,
+                },
+            )
+            .expect("room in the plate");
+            let [Step::Circle { centre, radius }] = steps.as_slice() else {
+                panic!("one circle: {steps:?}");
+            };
+            assert_eq!(
+                copied, took,
+                "{like:?}: whether the radius was the last circle's"
+            );
+            if let Some(like) = like {
+                assert_eq!(
+                    *radius, like,
+                    "the last circle's radius fits, so it is taken"
+                );
+            }
+            assert!(
+                centre.x.abs() + radius < 0.04 && centre.y.abs() + radius < 0.025,
+                "{like:?}: inside the plate: {centre:?} r {radius}"
+            );
+            assert!(
+                centre.x.hypot(centre.y) > 0.0125 + radius,
+                "{like:?}: clear of the hole: {centre:?} r {radius}"
+            );
+            let placed = like.map_or(*radius, |_| 0.0);
+            for value in [centre.x, centre.y, placed] {
+                let mm = value / 0.001;
+                assert!(
+                    (mm - mm.round()).abs() < 1e-9,
+                    "{like:?}: {value} is round in mm"
+                );
+            }
+        }
+    }
+
     /// A 40 × 20 mm rectangle with two circle templates moved apart:
     /// the preview draws three whole loops in description order, each
     /// hole's polyline on its own circle, and validation passes —
@@ -2545,7 +3299,15 @@ mod tests {
             height: 0.02,
         }]];
         for centre in holes {
-            let mut hole = super::template_steps(ShapeKind::Circle, None);
+            let (mut hole, _) = super::template_steps(
+                ShapeKind::Circle,
+                super::TemplateRoom {
+                    drawn: &[],
+                    like: None,
+                    unit: 1.0,
+                },
+            )
+            .expect("nothing drawn: room everywhere");
             if let [Step::Circle { centre: at, .. }] = hole.as_mut_slice() {
                 *at = Point2::from_array(centre);
             }
@@ -2894,7 +3656,7 @@ mod tests {
         let ids = edit.ids();
         edit.edit_row(0, RowEdit::Blank(1), Notation::CANONICAL)
             .expect("blank");
-        edit.edit_row(0, RowEdit::Swap(1, 2), Notation::CANONICAL)
+        edit.edit_row(0, RowEdit::Move(1, 2), Notation::CANONICAL)
             .expect("the blank moves past a step");
         assert_eq!(edit.rows(0), [Held, Held, Blank, Held, Held, Held]);
         assert_eq!(edit.ids(), ids, "no held step moved");
@@ -3054,7 +3816,7 @@ mod tests {
             vec![vec![Some(a), Some(b), None, Some(c), Some(d), Some(e)]],
             "an inserted row is new"
         );
-        edit.edit_row(0, RowEdit::Swap(3, 4), notation)
+        edit.edit_row(0, RowEdit::Move(3, 4), notation)
             .expect("finite");
         assert_eq!(
             edit.ids(),
@@ -3067,6 +3829,20 @@ mod tests {
             edit.ids(),
             vec![vec![Some(a), None, Some(d), Some(c), Some(e)]],
             "a removed row's id is dropped"
+        );
+        edit.edit_row(0, RowEdit::Move(1, 4), notation)
+            .expect("finite");
+        assert_eq!(
+            edit.ids(),
+            vec![vec![Some(a), Some(d), Some(c), Some(e), None]],
+            "a row dragged past three others lands after them, carrying its id"
+        );
+        edit.edit_row(0, RowEdit::Move(4, 1), notation)
+            .expect("finite");
+        assert_eq!(
+            edit.ids(),
+            vec![vec![Some(a), None, Some(d), Some(c), Some(e)]],
+            "and dragged back, lands where it was"
         );
         edit.set_step(&doc, (0, 2), point(0.0, 0.02));
         edit.set_step(&doc, (0, 4), Step::LineTo(Target::StartArriving));
@@ -3154,15 +3930,17 @@ mod tests {
         assert_eq!(edit.ids(), vec![vec![None]], "its count moved");
     }
 
-    /// **The profile being edited shows only its live preview.** The
-    /// edit door's preview stands in for the node, which the
-    /// committed-profile pass then leaves out; with no preview taken,
-    /// nothing stands in and the committed drawing stays. A refused
-    /// preview's rows are the viewport's
+    /// **The profile being edited shows its live preview only while a
+    /// change waits in it.** Opened, the draft holds nothing the
+    /// document does not, so the node is drawn as the document has it
+    /// and the committed drawing stays. A held change makes the edit
+    /// door's preview stand in for the node, which the committed-profile
+    /// pass then leaves out; with no preview taken, nothing stands in.
+    /// A refused preview's rows are the viewport's
     /// (`a_refused_edit_hides_the_committed_profile_with_or_without_a_prefix`),
     /// where the lanes it paints can be read.
     #[test]
-    fn the_edited_profile_is_drawn_only_as_its_preview() {
+    fn the_edited_profile_is_drawn_as_its_preview_only_while_a_change_waits() {
         let tol = Tol::witness();
         let chord = 1.0e-4;
         let (doc, mut drafts, profile) = authored_as_a_square();
@@ -3185,19 +3963,77 @@ mod tests {
             vec![profile],
             "the control: drawn when nothing edits it"
         );
+        let preview_of = |drafts: &Drafts| {
+            let held = drafts
+                .door_loops(&doc, tol)
+                .expect("the editor holds loops");
+            sketch::preview(sketch::profile_plane(), &held.loops, tol, chord)
+        };
         drafts.profile_edit(&doc, profile).expect("held");
-        let held = drafts
-            .door_loops(&doc, tol)
-            .expect("the editor holds loops");
-        let placement = sketch::profile_plane();
-        let preview = sketch::preview(placement, &held.loops, tol, chord);
+        let preview = preview_of(&drafts);
         assert!(
             matches!(&preview, Ok(p) if !p.loops.is_empty()),
             "the live preview draws"
         );
-        let except = drafts.edited_in_place(Some(&preview));
-        assert_eq!(except, Some(profile));
+        assert_eq!(
+            drafts.edited_in_place(Some(&preview), &doc, Some(&doc)),
+            None,
+            "opened, nothing waits: the document's drawing is the picture"
+        );
+        drafts.profile_edit.as_mut().expect("held").set_step(
+            &doc,
+            (0, 2),
+            crate::test_support::line_to(0.02, 0.01),
+        );
+        let preview = preview_of(&drafts);
+        let except = drafts.edited_in_place(Some(&preview), &doc, Some(&doc));
+        assert_eq!(except, Some(profile), "a held change stands in");
         assert!(drawn(except).is_empty(), "the committed loops are left out");
-        assert_eq!(drafts.edited_in_place(None), None, "no preview taken");
+        assert_eq!(
+            drafts.edited_in_place(None, &doc, Some(&doc)),
+            None,
+            "no preview taken"
+        );
+    }
+
+    /// **A change that landed in the document is drawn as the editor's
+    /// preview until its run lands**: the draft reloads over the
+    /// program it wrote and holds nothing, but while the picture was
+    /// drawn from the document before it, the committed drawing is the
+    /// old shape, so the preview stays in place. Once the landed
+    /// document holds the program, the document's drawing is the
+    /// picture.
+    #[test]
+    fn a_landed_change_is_drawn_as_the_preview_until_its_run_lands() {
+        let tol = Tol::witness();
+        let (doc, mut drafts, profile) = authored_as_a_square();
+        drafts.profile_edit(&doc, profile).expect("held");
+        drafts.profile_edit.as_mut().expect("held").set_step(
+            &doc,
+            (0, 2),
+            crate::test_support::line_to(0.02, 0.01),
+        );
+        let committed = applied(&doc, drafts.profile_edit.as_ref().expect("held"));
+        drafts.sync_profile_edit(&committed, Some(profile));
+        let edit = drafts
+            .profile_edit
+            .as_ref()
+            .expect("reloaded over the landed program");
+        assert!(
+            !edit.holds_changes(),
+            "the premise: the draft holds nothing"
+        );
+        let held = drafts.door_loops(&committed, tol).expect("loops");
+        let preview = sketch::preview(sketch::profile_plane(), &held.loops, tol, 1.0e-4);
+        assert_eq!(
+            drafts.edited_in_place(Some(&preview), &committed, Some(&doc)),
+            Some(profile),
+            "the picture still draws the old square: the preview stands in"
+        );
+        assert_eq!(
+            drafts.edited_in_place(Some(&preview), &committed, Some(&committed)),
+            None,
+            "the run landed: the document's drawing is the picture"
+        );
     }
 }

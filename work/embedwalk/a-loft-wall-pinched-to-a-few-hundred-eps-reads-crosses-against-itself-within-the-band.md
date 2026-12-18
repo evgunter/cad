@@ -2,9 +2,13 @@
 id: a-loft-wall-pinched-to-a-few-hundred-eps-reads-crosses-against-itself-within-the-band
 kind: issue
 title: A loft wall pinched to a few hundred ε at a circle elbow reads Crosses against itself at under the band, and its self pairs spend the pair budget: two chart points one short ruling apart, and monotone fails across the pinch
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
+closed: 2026-12-15
+branch: embedwalk/loft-cut
+cost: H
+pr: 9448
 ---
 
 
@@ -18,7 +22,7 @@ run 48704418242 (`sweep`, slow set, default ε; the test ran whole in
 288 s). Run 48707744177 traced more and timed out at 360 s.
 
 **The body.** `sweep`
-`pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds`:
+`pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`:
 `loft_body` between the unit circle and the same circle turned by
 `0.1`, `0.4` or `1.2` rad about an axis through `(1 + d, 0, 0)`, tilted
 `0` to `1` rad out of the plane, with `d` of 300, 1000 and 3000 ε. The
@@ -168,3 +172,112 @@ loft's rulings pair the two sections at equal parameters (the sections
 are one profile placed twice). The monotone arm's failing eigenvalue
 across the pinch was not logged on these heads. The residue trace
 measured `9.3e-9` at one cell.
+
+## Fixed in part (2026-12-11, `embedwalk/loft-crosses`): no `Crosses`; the 36 asks refuse `Budget(Pairs)`
+
+**The change** (`clearance.rs`, the verdict door's verifier in
+`embedded`, and `Enclosure::joins`). The verifier takes the station
+pairs in order of their separation's upper end, as before, and passes
+over a pair the face itself joins within the band: one face read
+against its own whole patch (`Region::Whole`, so every chart rectangle
+between two of its points lies in the face), whose chart path from one
+station to the other, read as 1, 4, 16 or 64 legs, has every
+restricted control point of every leg's rectangle (`rect_net`) decided
+within the band of the path's middle point at `SELF_INTERSECTION_GAP`.
+The first pair it does not pass over is confirmed or declined as
+before. A declined offer is what it was: the exhibit arm splits on, and
+the definite-reading arm keeps `WitnessUnverified`. So the guard never
+yields `Embedded`. Within the one cell pair offered, the verifier keeps
+any pair whose path leaves the band, or that it cannot read. That is a
+claim about the verifier on that offer, not about the walk: where every
+confirming pair of an offered cell pair is joined, the offer declines,
+and whether the walk then reaches a cell pair holding a true crossing
+within its budget is the walk's own matter (the regression below).
+
+**A ball, not a path length.** "Proposed fix" above bounds the image's
+length, an enclosure of `∫|S′|` along the segment. The criterion built
+departs from it: it asks that the image lie in the ball of radius
+`band.zero()` about the path's middle point. That containment is what
+"one point at the band" says, a length bound is only a sufficient
+condition for it, and the hulls of `rect_net`'s restricted control
+points decide it with no enclosure of the derivative.
+
+**Cost.** One `joins` call reads at most 85 leg rectangles (1 + 4 + 16
++ 64), each afresh (`NurbsSurface::without_rect_memo`), so the walk's
+per-question memo does not grow by them. An offer calls `joins` once
+per confirming station pair; on the pinch every pair confirms and
+joins. Measured on the elbow row's three asks (probe counters,
+48903741742): 833 to 12,408 `joins` calls an ask, at most 23 in one
+offer, and one leg read a call bar 56, against about 65,500 splits.
+
+**What moved** (hosted `probe.yml`, `sweep`, harness
+`embedwalk/loft-crosses-probe36b`, 48862784070): all 36 asks refuse
+`Budget(Pairs)` on Nurbs `6v1` against itself. None reads `Crosses`.
+Each takes about 7 s to reach the budget. The 26 that read `Crosses`
+on main (this row's 48828295598) are refusals now, as expected.
+
+**A single rectangle was not enough.** The first cut read the one chart
+rectangle the two stations span, about the first station
+(48856516099). That withdrew the in-plane asks. The tilted ones still
+read `Crosses` (17 of 36), at stations a few `1e-10` apart in `u` and a
+few `1e-3` in `v`. There the ruling is oblique to the `u` iso, so the
+rectangle's corner stands past the band while the path does not.
+
+**Still open.** All 36 now spend the pair budget at the pinch: the
+`Budget(Pairs)` half of this row, a design question (`## Traced`,
+"Proposed fix", second bullet), is unchanged and is now the whole
+residue.
+
+**A regression it brings.** A true crossing of one face whose nearest
+exhibit is a joined artifact now costs more, and can refuse: on a thin
+fold (`thin_fold`, a loop a few bands high) asked against itself the
+guard withdraws the artifact pair that main confirmed, and the genuine
+pair sits in a cell pair the walk reaches late or not at all (PR 8991's
+review: at ε `1e-12` it refuses `Uncertified { arm: Monotone }` after
+about 64,760 splits where main read `Crosses`; at the default ε it
+still reads `Crosses`, after 60,269 splits, about 21 s an ask). Filed
+as `work/embedwalk/a-one-face-crossing-beside-a-joined-pair-refuses-or-costs-the-walk.md`.
+
+## Closed (2026-12-15, `embedwalk/loft-cut`): the touching split cuts across the rulings
+
+**The decision.** The `Budget(Pairs)` residue went through a
+three-designer weighing (record on branch
+`analysis/design-fork/a-short-ruled-walls-own-chart`, `record.md`). The
+cause, agreed by all three: `split_axis`'s collapse reading under
+`Axes::Metric` (`clearance.rs`). Where the nine stations' axis speeds
+differed by more than 8×, it took the relative rule, which at the pinch
+halves `v` along the short rulings. Two halves of a ruling are apart in
+the chart and within the band in space; distance cannot clear them and
+the monotone arm is not asked of cells that do not touch, so the walk
+spent the pair budget on them. The converged rule, taken as an
+implementation decision (an axis choice decides no verdict): the turn
+rule first; the relative rule only where the cell meets the chart's
+singular set (`geom_brep::chart_singularity::singular_points`: a pole,
+an apex, a spline net's collapsed side), keyed per cell
+(`Window::singular`, `meets_singular_set`); else metres at the centre.
+The 8× ratio is gone. The row's "Proposed fix" second bullet (a frame
+for `monotone`, or a ruled reading) is superseded: the existing monotone
+arm certifies the narrow strips across the rulings.
+
+**What moved.** `sweep`'s
+`pinned_corners_at_the_loft_door::a_circle_elbows_pinched_wall_is_embedded`
+asks all 21 elbows that build (the 15 others refuse `MixedDihedral` at
+the door, as before):
+- default ε: all 21 `Embedded`, 13 s for the row (`probe.yml`
+  49711385545); on main all 21 refuse `Budget(Pairs)` on `6v1`/`6v1`,
+  158 s (49711402536);
+- `1e-6`: all `Embedded` (49711393907; main red, 49713631268);
+- `1e-9`: all `Embedded` (49717668759);
+- `1e-12`: the 9 untilted `Embedded`; the 12 tilted refuse
+  `Uncertified { 1v1, 6v1, Edge(12v1), Departure }`, a cap against the
+  wall, in 30 s (49711113414). On main they spend `Budget(Pairs)` on the
+  self pair, 426 s (49713640766), and behind it the same cap/wall
+  refusal (designer B, 49694064750). Filed as
+  `a-tilted-circle-elbows-cap-against-its-wall-refuses-departure-at-1e-12`;
+  the row admits exactly that refusal on a tilted pose below `1e-10`
+  (green at `1e-12`, 49718838217).
+
+**Not done here.** A certificate that names the axis it fails on
+(`a-monotone-failure-names-no-axis-to-halve`), and an arm for one face's
+chart-apart in-band pair (`one-faces-chart-apart-in-band-pair-that-does-not-cross-has-no-arm`),
+each filed, neither needed by this row.

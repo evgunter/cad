@@ -69,7 +69,7 @@ fn brick_at(top: Boxed, right: Boxed, inside_out: bool, tol: Tol) -> Body<Boxed>
                         u_ref.map(iv),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the face takes its plane");

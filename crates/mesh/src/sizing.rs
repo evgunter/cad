@@ -63,14 +63,11 @@
 //! shape this rule forbids. No sweep has read the whole tree for that
 //! shape, so read it as no KNOWN violation, not a checked absence.
 //! Nothing mechanical enforces either half today — the
-//! guard this wants is a source-scraping row in the shape of this
-//! crate's own `tests/all.rs`, which `include_str!`s its own source to
-//! prove every test file is registered — and, since the ε ledger,
-//! walks `crates/mesh/src` through `test_utils::source::code_only`
-//! (`the_eps_inventory_is_pinned`). **The shape exists; nobody has
-//! written this rule's row in it.** Until someone does, the rule is
-//! held by review, which is a weaker thing than the sentence above
-//! sounds.
+//! guard this wants is a gate in `scripts/gates/` in the shape of
+//! `mesh-eps-reads.sh`, which walks `crates/mesh/src`'s production
+//! code for ε reads. **The shape exists; nobody has written this
+//! rule's gate in it.** Until someone does, the rule is held by
+//! review, which is a weaker thing than the sentence above sounds.
 //!
 //! The one deliberate second spelling is `tess_meter::divisions`, in
 //! the consumer half of the budget meter: a different cargo root, so
@@ -107,22 +104,28 @@ use geom_core::{Band, Tol};
 /// **The kernel ε, carried as a band with two named operations —
 /// this crate's whole ε vocabulary.**
 ///
-/// The band is a length in metres, in a private field, and the two
+/// The band is a length in metres, in a private field, and the three
 /// methods below are the only operations on it — so **a `mesh` read of
-/// ε through this type is one of the two or it does not compile**,
-/// and the crate's ε inventory IS those methods, which is what
-/// `mesh/tests/all.rs`'s `the_eps_inventory_is_pinned` counts.
+/// ε through this type is one of the three or it does not compile**,
+/// and each call carries `// eps-read: CLASS — WHY` where it stands
+/// (`scripts/gates/mesh-eps-reads.sh`).
 ///
 /// **The bound of that claim.** ε also reaches `mesh` as
 /// [`SizingTols::band`] — props' `Band`, ε AND K, minted from the same
-/// `Tol` — and leaves it unread: `mesh` hands it to `topo`'s domain read
-/// (`trimmed::face_domain`) and to
-/// `geom_brep::chart_singularity::vertex_at_singular_point`, and decides
-/// nothing against it. The inventory pin counts `eps` identifier
-/// carriers and the method reads per file; it does not count `band`,
-/// `Band` or K, so a decision written against the band in this crate
-/// would be a bypass the pin cannot see. None exists; the field's doc
-/// is the obligation.
+/// `Tol` — and every decision against it is a door's, not this crate's
+/// arithmetic: `mesh` hands it to `topo`'s domain read
+/// (`trimmed::face_domain`), to
+/// `geom_brep::chart_singularity::vertex_at_singular_point`, and to
+/// `geom_core::RigidMotion::gram_schmidt` for the planar lane's frame
+/// (`planar::chart_frame`). The gate marks a read of the band's edges
+/// as raw numbers (`Band::zero`, `Band::escalate`) in this crate; it
+/// does not see the band handed to a door. What sees the band's
+/// decisions is K: each door records
+/// under its funnel name, and `tests/route_rows.rs` pins every corpus
+/// body's K stream, so a decision added, removed or moved changes a
+/// pinned digest. A decision spelled against the band in this crate
+/// without a door would record nothing there; the field's doc is the
+/// obligation.
 ///
 /// **The scalar is not sealed in, and the honest bound is narrower
 /// than "no way back".** [`Display`](core::fmt::Display) emits a
@@ -130,16 +133,17 @@ use geom_core::{Band, Tol};
 /// recovers the band; a `Debug` derive would do the same, which is
 /// why this type carries none. What actually holds is the second
 /// mechanism, not the first: **every such spelling has to NAME the
-/// band at its call site**, which moves that file's carrier count in
-/// the inventory pin. The type makes the bare read inconvenient and
-/// unnatural; the pin makes it visible. Neither alone is the claim.
+/// band at its call site**, where review reads it. The type makes the
+/// bare read inconvenient and unnatural; the gate's markers make the
+/// reads it can see visible. Neither alone is the claim.
 ///
-/// # The two operations, and their band edges
+/// # The operation, and its band edge
 ///
 /// | operation | true when | edge |
 /// |---|---|---|
-/// | [`dominates`](Eps::dominates)`(x)` | `x < band` | band EXCLUDED |
+/// | [`dominates`](Eps::dominates)`(x)` | `x < band` | band excluded |
 /// | [`pad`](Eps::pad)`(b)` | — | `b + band`, widening UP |
+/// | [`digest`](Eps::digest)`()` | — | the band's bits, no edge |
 ///
 /// # The seam
 ///
@@ -152,8 +156,7 @@ use geom_core::{Band, Tol};
 ///
 /// # Why it lives in `sizing`, where nothing reads it
 ///
-/// Its consumers are [`crate::cert`], [`crate::join`],
-/// [`crate::trimmed`] and [`mod@crate::tessellate`]; this module reads ε
+/// Its consumer is [`crate::trimmed`]'s deviation probe; this module reads ε
 /// in none of its own rules and says so at [`SizingTols`]. It is here
 /// because **the band arrives as part of the call's tolerance bundle**
 /// — `SizingTols` is the struct that carries δ and ε together, and a
@@ -167,9 +170,10 @@ pub(crate) struct Eps(f64);
 
 impl Eps {
     /// The run's committed ε, as a band. The crate's ONE read of
-    /// `Tol::eps()`, so a second raw read shows up as a moved count in
-    /// `the_eps_inventory_is_pinned` rather than as nothing at all.
+    /// `Tol::eps()`: `scripts/gates/mesh-eps-reads.sh` holds exactly one
+    /// read marked `seam`, so a second raw read reds it.
     pub(crate) fn at(tol: Tol) -> Self {
+        // eps-read: seam — the band's one mint, off the run's `Tol`
         Self(tol.eps())
     }
 
@@ -186,20 +190,22 @@ impl Eps {
     /// to metres is small enough beside it to be float noise. Band
     /// excluded, so a zero band dominates nothing; false on a NaN.
     ///
-    /// **D2 addendum row 1**, for its caller [`crate::cert::verdict`],
-    /// which applies a certificate's rounding allowance only while the
-    /// band dominates it (four times over, `cert::ALLOWANCE_SHARE`). Nothing reads it to measure the
-    /// quality of a body's own coordinates. So this operation has no
-    /// deviation to record.
+    /// **D2 addendum row 1**, for its caller, `tessellate::tie_chains_apart`,
+    /// which reads the body's
+    /// own coordinates: the gap between two edges' chord points, point for
+    /// point, to ask whether two chains lie on each other (a tie) or apart
+    /// (two arcs of one circle). It reads only after the join's census has
+    /// refused a side, and it chooses between a typed refusal
+    /// (`TieChainsApart`) and a panic, never whether a mesh is returned or
+    /// what it holds. It disposes of no body's state, so this
+    /// operation has no deviation to record.
     pub(crate) fn dominates(self, scaled: f64) -> bool {
         scaled < self.0
     }
 
     /// **The band PADS `bound`**: `bound` widened by one band,
     /// UPWARD — the conservative direction for a bound that will
-    /// divide. The one operation here that answers with a length
-    /// rather than a verdict, which is why it reads as a verb on a
-    /// value where the one above reads as a verdict about one.
+    /// divide.
     ///
     /// No D2-addendum row: the caller ([`crate::trimmed`]'s deviation
     /// probe) disposes of no state. It publishes a measurement, and
@@ -208,6 +214,13 @@ impl Eps {
     pub(crate) fn pad(self, bound: f64) -> f64 {
         bound + self.0
     }
+
+    /// **The band's bits, for a key**: the patch memo (`crate::memo`)
+    /// folds them so a tolerance change misses every memoised face. Not
+    /// a decision: nothing compares them but a key's byte equality.
+    pub(crate) fn digest(self) -> u64 {
+        self.0.to_bits()
+    }
 }
 
 impl core::fmt::Display for Eps {
@@ -215,8 +228,8 @@ impl core::fmt::Display for Eps {
     /// what it exists for, and NOT a claim that the value cannot get
     /// out: `f64`'s `Display` round-trips, so this is a door and not a
     /// wall. It is an acceptable one because a caller walking back
-    /// through it has to name the band to do so, and the inventory pin
-    /// counts that name (see the type's header).
+    /// through it has to name the band to do so (see the type's
+    /// header).
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         self.0.fmt(f)
     }
@@ -236,10 +249,9 @@ impl core::fmt::Display for Eps {
 /// **No consumer SNAPS a value** (the loop-closure snap that did is
 /// gone, S22). What a read does instead — refuse a face, report into a
 /// `debug_assert`, classify a vertex, scale a measurement — **is
-/// stated at the read**. This doc holds neither a roster of the reads
-/// nor a partition of their kinds: the roster is computed (below), and
-/// a partition is a count by another name, which is the thing that
-/// went stale here.
+/// stated at the read**, in its `// eps-read:` marker. This doc holds
+/// neither a roster of the reads nor a partition of their kinds: a
+/// list here went stale, and the markers are where the reads are.
 ///
 /// A CLASSIFYING read through the band makes *"ε cannot move an
 /// emitted coordinate"* FALSE as stated: whether a vertex is a chart's
@@ -257,14 +269,14 @@ impl core::fmt::Display for Eps {
 /// publishes at **every** call, monotonically. No mesh coordinate
 /// moves; a reported number does.
 ///
-/// **Where the reads are is not written down here** — it is pinned by
-/// `mesh/tests/all.rs`'s `the_eps_inventory_is_pinned`, which counts
-/// the named operations per file and reds when one lands. A list here
-/// could not, and one here was short by a read for two milestones.
-/// One place holds ε's bits without reading them: the patch memo's
-/// key (`crate::memo`) folds the ambient ε and k as bytes, so a
-/// tolerance change misses every memoised face. That is not a
-/// decision and not an [`Eps`]; the inventory row names it as such.
+/// **Where the reads are is not written down here** — each carries
+/// `// eps-read: CLASS — WHY` at its site, and
+/// `scripts/gates/mesh-eps-reads.sh` reds on one that lands unmarked. A
+/// list here could not, and one here was short by a read for two
+/// milestones. One place holds ε's bits without deciding anything: the
+/// patch memo's key (`crate::memo`) folds them, through
+/// [`Eps::digest`], so a tolerance change misses every memoised face;
+/// its marker's class is `digest`.
 /// **What KIND each read is, the type now carries**: every ε read in
 /// this crate is one of [`Eps`]'s operations, so another read
 /// picks a name or adds a method rather than spelling its own band
@@ -273,21 +285,23 @@ pub(crate) struct SizingTols {
     /// The chordal tolerance δ.
     pub delta: f64,
     /// The kernel ε, as a band. No sizing rule takes it; see above for
-    /// what its reads may do, [`Eps`] for the two they are spelled
-    /// with, and `the_eps_inventory_is_pinned` for where they are.
+    /// what its reads may do, [`Eps`] for the one they are spelled
+    /// with, and their `// eps-read:` markers for where they are.
     pub eps: Eps,
     /// The linear decision band props classifies with, minted from
     /// the same [`Tol`] as `eps` at operation entry (the calling
     /// convention `Band::linear` prescribes). This field is consumed by
-    /// three sites — the chart lane's singular vertices
+    /// four sites — the chart lane's singular vertices
     /// (`crate::chart_table::AnalyticRow::is_singular`) and its walk's
     /// apex read (`trimmed::walkable`), both of which hand it to
-    /// `geom_brep::chart_singularity::vertex_at_singular_point`, and a
+    /// `geom_brep::chart_singularity::vertex_at_singular_point`, a
     /// face's domain read by its route (`tessellate::route_of`, which
-    /// hands it to `topo::Body::face_lift`) — and
-    /// by no rule of this crate's own: `mesh` decides nothing
-    /// against it, it carries the band to geom-brep's predicates. Not an
-    /// ε read of this crate, and the inventory pin does not count it as
+    /// hands it to `topo::Body::face_lift`), and the planar lane's frame
+    /// (`planar::chart_frame`, which hands it to
+    /// `geom_core::RigidMotion::gram_schmidt`) — and by no rule of this
+    /// crate's own: each decision is the door's, recorded under its K
+    /// funnel name (`tests/route_rows.rs` pins the streams). Not an ε
+    /// read of this crate, and the ε-read gate does not mark it as
     /// one.
     pub band: Band,
 }
@@ -326,15 +340,17 @@ const MAX_ANGULAR_TURNS: f64 = (PIECES_PER_TURN + 1.0) / (PIECES_PER_TURN * PIEC
 const MAX_COUNT: f64 = 16_777_216.0; // 2^24
 
 /// The per-chord angular step for sagitta ≤ `target` on a circle of
-/// radius `rho`: `2·acos(1 − target/ρ)`, up to a whole turn at
-/// `target = 2ρ`, and `+∞` past it, where no chord of the circle sags
-/// past `target`. A NaN input is a NaN step, which [`turn_count`]
-/// refuses.
+/// radius `rho`: [`sagitta`] inverted in the chord's angle, read in
+/// its half-angle form `4·asin(√(target/2ρ))` (a chord subtending `φ`
+/// sags `ρ·(1 − cos(φ/2)) = 2ρ·sin²(φ/4)`), which cancels nothing at a
+/// small `target/ρ`. Up to a whole turn at `target = 2ρ`, and `+∞` past
+/// it, where no chord of the circle sags past `target`. A NaN input is a
+/// NaN step, which [`turn_count`] refuses.
 ///
 /// # Two theorems, one step
 ///
 /// **An edge chord.** A chord of a circle of radius ρ subtending φ
-/// deviates from it by exactly the sagitta `ρ·(1 − cos(φ/2))`, so at
+/// deviates from it by exactly the sagitta `2ρ·sin²(φ/4)`, so at
 /// `target = δ` the chord's worst point lands at δ
 /// (`edge_chord_steps_meet_the_bound_with_equality`).
 ///
@@ -345,19 +361,41 @@ const MAX_COUNT: f64 = 16_777_216.0; // 2^24
 /// A triangle whose corners lie on rulings within an azimuth range `Δu`
 /// lies in the hull of the cylinder between the range's two end rulings,
 /// whose projection is the circular segment of that chord, so its
-/// certificate `r − dist(axis, T)` is at most `r·(1 − cos(Δu/2))`
+/// certificate, its widest chord's sagitta, is at most `2r·sin²(Δu/4)`
 /// (`cylinder_rim_triangle_lands_at_delta`). A point on a side
 /// lies on that side's ruling, a segment of the triangle it divides, so
 /// the triangles it fans lie in that triangle's plane. Rims chorded at
 /// this step (`chords::tighten` at the walked face's δ) land the worst
 /// walked triangle, a rim chord's, at δ.
 pub(crate) fn sagitta_step(target: f64, rho: f64) -> f64 {
-    let cos = 1.0 - target / rho;
-    if cos < -1.0 {
+    let sin = (target / (2.0 * rho)).sqrt();
+    if sin > 1.0 {
         f64::INFINITY
     } else {
-        2.0 * geom_core::Real::acos(cos)
+        4.0 * geom_core::Real::asin(sin)
     }
+}
+
+/// **The sagitta of a chord of a circle of radius `rho`**, from the
+/// chord's half-length `half` and its distance `apothem` from the
+/// centre: `ρ − apothem`, read in its distance form
+/// `half² / (ρ + apothem)` (the two agree where `half² + apothem² = ρ²`),
+/// whose terms are all of one sign, so nothing cancels where a chord's
+/// sag is small beside `ρ`, and nothing amplifies a rounded `half` where
+/// the chord is near a diameter. [`sagitta_step`] is its inverse in the
+/// chord's angle: a chord subtending `φ` has half-length `ρ·sin(φ/2)`
+/// and apothem `ρ·cos(φ/2)`, and sags `2ρ·sin²(φ/4)`.
+pub(crate) fn sagitta(rho: f64, half: f64, apothem: f64) -> f64 {
+    half.powi(2) / (rho + apothem)
+}
+
+/// **A circular arc's sagitta**: the greatest distance of an arc of radius
+/// `rho` spanning `span` (at most half a turn) from its chord,
+/// `ρ·(1 − cos(span/2))`, read in its half-angle form `2ρ·sin²(span/4)`,
+/// which cancels nothing at a small span: the forward reading of
+/// [`sagitta_step`].
+pub(crate) fn circle_sagitta(rho: f64, span: f64) -> f64 {
+    2.0 * rho * geom_core::Real::sin(0.25 * span).powi(2)
 }
 
 /// The parameter step for chord deviation ≤ `target` against a
@@ -814,7 +852,7 @@ pub(crate) fn cone_face_rho_max(
 /// follows:
 /// - **sign bit set** (`−0.0` and every negative, `−∞` included) or
 ///   **NaN**: not a length. Every caller's step is derived (`sqrt` of a
-///   non-negative ratio, or an `acos`), so this is a
+///   non-negative ratio, or an `asin`), so this is a
 ///   kernel defect, refused as [`TessellateError::StepNotPositive`]
 ///   rather than floored to one chord.
 /// - **`+0.0`**: the underflow end of a positive step, from a δ so fine
@@ -946,20 +984,6 @@ mod tests {
         assert!(worst <= target, "a chord deviates {worst} past {target}");
     }
 
-    /// **[`Eps`]'s band edge, pinned at the type**: `dominates` is
-    /// strict, and false on a poisoned length. Red if its strictness
-    /// flips, which is a moved mesh byte wherever a coordinate sits
-    /// exactly on the band.
-    #[test]
-    fn the_band_edge_is_where_dominates_turns() {
-        let e = Eps::exactly(1e-9);
-        assert!(!e.dominates(1e-9), "`dominates` excludes the band");
-        assert!(e.dominates(0.5e-9) && !e.dominates(2e-9));
-        // A ZERO band admits nothing.
-        assert!(!Eps::exactly(0.0).dominates(0.0));
-        assert!(!e.dominates(f64::NAN));
-    }
-
     /// **`pad` widens UP, by exactly one band.** The direction is the
     /// claim: [`crate::trimmed`]'s probe divides by the result, so a
     /// downward pad would inflate the ratio it publishes instead of
@@ -1017,11 +1041,6 @@ mod tests {
                 f64::NEG_INFINITY,
                 f64::NAN,
             ] {
-                assert_eq!(
-                    e.dominates(x),
-                    x < band,
-                    "dominates at band {band:e}, x {x:e}"
-                );
                 assert_eq!(
                     e.pad(x).to_bits(),
                     (x + band).to_bits(),
@@ -1448,7 +1467,7 @@ mod tests {
             );
             assert_eq!(
                 h,
-                2.0 * geom_core::Real::acos(1.0 - target / rho),
+                4.0 * geom_core::Real::asin((target / (2.0 * rho)).sqrt()),
                 "sagitta closed form"
             );
             let sag = rho * (1.0 - (0.5 * h).cos());

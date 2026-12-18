@@ -2,10 +2,11 @@
 id: a-cylinder-wall-reads-its-vector-area-at-the-axis-origins-radial-lever
 kind: issue
 title: A cylinder wall's closed form sums its vector area about the axis origin, a radius from the wall, so a turned wall of a large bulge misses with pad 0
-status: open
+status: dispatched
 opened: 2026-10-19
 priority: P1
 cost: M
+branch: nearpoint/cylinder-shape
 ---
 
 

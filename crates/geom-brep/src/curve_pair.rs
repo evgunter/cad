@@ -59,7 +59,8 @@ mod walk;
 
 pub use pose::{Candidate, Pose, PoseRefusal, Sense, WindowBound, WindowSpans, pose};
 pub use span::{
-    AtFoot, GapMeter, Hit, OffBy, PastBy, Place, Reading, RootPlace, Span, SpanEnd, SpanRefusal,
+    AtFoot, EndRun, GapMeter, Hit, Joins, OffBy, PastBy, Place, Reading, RootPlace, Span, SpanEnd,
+    SpanRefusal,
 };
 
 use geom::CurveKind;
@@ -182,13 +183,13 @@ pub enum MeetFault {
 
 impl MeetFault {
     /// What this refusal is to a ladder over the readings that meet it
-    /// ([`crate::ladder::Refusal`]): its group's ([`MeetKind::refusal`]).
+    /// ([`geom_core::ladder::Refusal`]): its group's ([`MeetKind::refusal`]).
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a carrier the arm misread or two
+    /// [`geom_core::ladder::Aborts`] for a carrier the arm misread or two
     /// readings that contradict: a kernel fault, never a pose.
-    pub fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         self.kind().refusal()
     }
 }
@@ -214,16 +215,16 @@ pub enum MeetKind {
 }
 
 impl MeetKind {
-    /// What this group is to a ladder ([`crate::ladder::Refusal`]): an
+    /// What this group is to a ladder ([`geom_core::ladder::Refusal`]): an
     /// escalation or a touch ranked by its margin, an unread reading as
     /// it stands ([`MeetUnread::refusal`]), a kernel fault an abort. The
     /// one table of a meeting refusal's standing.
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a kernel fault.
-    pub fn refusal(self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
-        use crate::ladder::{Aborts, Refusal};
+    /// [`geom_core::ladder::Aborts`] for a kernel fault.
+    pub fn refusal(self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated(diag) | Self::Touch(diag) => Ok(Refusal::Margin(diag)),
             Self::Unread(why) => why.refusal(),
@@ -266,13 +267,13 @@ impl MeetUnread {
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] where the finder's does
+    /// [`geom_core::ladder::Aborts`] where the finder's does
     /// ([`Unsettled::refusal`]).
-    pub fn refusal(self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+    pub fn refusal(self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         match self.0 {
             MeetFault::Unsettled(why) => why.refusal(),
             MeetFault::Unwalked(why) => Ok(why.refusal()),
-            MeetFault::Unsupported { .. } => Ok(crate::ladder::Refusal::Limit),
+            MeetFault::Unsupported { .. } => Ok(geom_core::ladder::Refusal::Limit),
             MeetFault::Escalated(_)
             | MeetFault::Touch(_)
             | MeetFault::Desync
@@ -310,15 +311,15 @@ impl MeetUnread {
     }
 
     /// The recourse its rendering ends with: its standing's
-    /// ([`crate::ladder::Refusal::recourse`]). A reason that aborts is a
+    /// ([`geom_core::ladder::Refusal::recourse`]). A reason that aborts is a
     /// payload that mixes classes and aborts until it is split (a meeting
     /// at a spline's crease): its ending is the unbuilt split's, no way
     /// through yet, not a kernel defect.
     #[must_use]
-    pub fn recourse(self) -> crate::ladder::Ending {
+    pub fn recourse(self) -> geom_core::ladder::Ending {
         match self.refusal() {
             Ok(standing) => standing.recourse(),
-            Err(crate::ladder::Aborts) => crate::ladder::Ending::NotYet,
+            Err(geom_core::ladder::Aborts) => geom_core::ladder::Ending::NotYet,
         }
     }
 }
@@ -398,7 +399,7 @@ impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
 /// # Errors
 ///
 /// [`MeetRefusal`], as [`MeetFault`] says.
-pub fn meet<T: Decide>(
+pub fn meet<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
@@ -413,14 +414,14 @@ pub fn meet<T: Decide>(
 /// divides the roots they found out of its equation ([`pose::closed`]);
 /// a pair read as one curve meets along its shared run, which takes the
 /// ends' meetings with it.
-fn closed<T: Decide>(
+fn closed<T: geom::StoresFoot>(
     arm: Arm,
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     let mut found = Found::default();
-    for c in pose::end_candidates(a, b) {
+    for c in pose::end_candidates(a, b, band) {
         found.read(a, b, c, band);
     }
     let known: Vec<_> = found.points.iter().map(|m| candidate(a, b, m)).collect();
@@ -458,7 +459,7 @@ fn closed<T: Decide>(
 /// point ([`Found::read`]). A pose read with the spans swapped gives back
 /// the other carrier's point, so the pair's point is the first carrier's
 /// at its parameter.
-fn posed<T: Decide>(
+fn posed<T: geom::StoresFoot>(
     found: &mut Found<T>,
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -659,7 +660,10 @@ impl<T: Decide> Found<T> {
     /// with a window is a polished pair, read as that pair
     /// ([`Self::read_pair`], [`Self::read_posed`]); handed here it is a
     /// desync, held at its point.
-    fn read(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band) {
+    fn read(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band)
+    where
+        T: geom::StoresFoot,
+    {
         if c.bound.is_some() {
             self.held.push((c.point, MeetFault::Desync));
             return;
@@ -692,7 +696,9 @@ impl<T: Decide> Found<T> {
         c: Candidate<T>,
         places: (PlaceRead, PlaceRead),
         band: Band,
-    ) {
+    ) where
+        T: geom::StoresFoot,
+    {
         self.read_with(a, b, c, CandidateRead::Pair(Box::new(places)), band);
     }
 
@@ -711,7 +717,10 @@ impl<T: Decide> Found<T> {
     /// place's, whichever end that names. The walk snaps because its
     /// pieces' polish lands within rounding of a joint it must read as
     /// held.
-    fn read_posed(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band) {
+    fn read_posed(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band)
+    where
+        T: geom::StoresFoot,
+    {
         let places = (PlaceRead::of(a, c.ta, band), PlaceRead::of(b, c.tb, band));
         self.read_with(a, b, c, CandidateRead::Posed(Box::new(places)), band);
     }
@@ -731,7 +740,9 @@ impl<T: Decide> Found<T> {
         c: Candidate<T>,
         how: CandidateRead,
         band: Band,
-    ) {
+    ) where
+        T: geom::StoresFoot,
+    {
         let posed = matches!(how, CandidateRead::Posed(_));
         let on_both = |how: CandidateRead| -> (Both<T>, GapRead) {
             let (CandidateRead::Pair(places) | CandidateRead::Posed(places)) = how;
@@ -796,7 +807,10 @@ impl<T: Decide> Found<T> {
         b: &Span<'_, T>,
         shared: Option<Sense>,
         band: Band,
-    ) -> Result<Meetings<T>, MeetRefusal<T>> {
+    ) -> Result<Meetings<T>, MeetRefusal<T>>
+    where
+        T: geom::StoresFoot,
+    {
         let mut this = self;
         if shared.is_none() {
             this.points = joined_to_ends(a, b, this.points, band);
@@ -848,7 +862,7 @@ impl<T: Decide> Found<T> {
 /// parameter's place read it past its span and no end read near: the two
 /// readings disagree at rounding, and that refuses typed,
 /// `Meter { row: "curve_pair_meet_window_contact" }`.
-fn window_off<T: Decide>(
+fn window_off<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     c: Candidate<T>,
@@ -960,7 +974,7 @@ fn joined_to_ends<T: Decide>(
 /// escalates (`curve_pair_meet_stretch`). On a span with no ends the last
 /// meeting is next to the first, across the carrier's seam. A stretch is
 /// one span's, so the answer reads them along each span in turn.
-fn stretches<T: Decide>(
+fn stretches<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     points: &[Meeting<T>],
@@ -1091,8 +1105,16 @@ mod one_curve_rows;
 #[cfg(test)]
 mod order_rows;
 #[cfg(test)]
+mod parallel_margin_rows;
+#[cfg(test)]
 mod plane_rows;
 #[cfg(test)]
+mod section_side_oracle_rows;
+#[cfg(test)]
+mod section_side_rows;
+#[cfg(test)]
 mod span_rows;
+#[cfg(test)]
+mod thin_far_rows;
 #[cfg(test)]
 mod touch_spread_rows;

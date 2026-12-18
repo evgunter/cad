@@ -113,10 +113,10 @@ fn the_approx_face_mints_its_iso_caches() {
     assert_eq!(hes, 4, "the wall is a quadrilateral");
 }
 
-/// **The never-trust posture, at the body.** Degrade the stored fit
-/// behind an otherwise-valid body — the surface keeps a certificate
-/// that says it is fine — and tier 3 reports `ApproxCertification`
-/// naming the face. The stored certificate is never consulted.
+/// **A moved support, at the body.** Degrade the stored fit behind an
+/// otherwise-valid body, the slot keeping a certificate that says it is
+/// fine with the support it was derived on, and tier 3 derives on the
+/// face's surface and reports `ApproxCertification` naming the face.
 #[test]
 fn a_degraded_fit_on_a_face_goes_red_at_tier_three() {
     let d = 0.05;
@@ -129,9 +129,7 @@ fn a_degraded_fit_on_a_face_goes_red_at_tier_three() {
     let base = Arc::clone(base);
     let honest =
         geom_brep::approx_offset_surface_at(Arc::clone(&base), d, MINT_TARGET, band()).unwrap();
-    let Surface::Approx(good) = &honest else {
-        panic!("the door mints the variant")
-    };
+    let good = &honest;
 
     // Coarsen one control point of the FIT by a millimetre, and keep
     // the honest certificate: a planted claim.
@@ -145,22 +143,19 @@ fn a_degraded_fit_on_a_face_goes_red_at_tier_three() {
         fit.weights().to_vec(),
     )
     .unwrap();
-    let planted = geom::ApproxSurface::certify(
-        geom::SurfaceSpec {
-            description: geom::SurfaceDescription::Offset { base, d },
-            fit: coarsened,
-            window: good.window(),
-        },
-        |_, _, _| Ok::<_, geom_brep::OffsetFitError>(*good.certificate()),
-    )
-    .unwrap();
+    let planted = plant(
+        geom::SurfaceDescription::Offset { base, d },
+        coarsened,
+        good.window(),
+        *good.certificate(),
+    );
 
     // Lifts RechartStrandsDescriptions: the degraded fit behind an honest certificate is the row.
     body.set_face_surface_unvouched_for_tests(
         face,
-        FaceSurface::New {
-            surface: Surface::Approx(Arc::new(planted)),
-            sense: true,
+        FaceSurface::Slot {
+            slot: planted,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -257,7 +252,12 @@ fn the_boolean_gate_refuses_an_approx_operand_by_kind() {
 fn the_approx_face_tessellates_through_the_delegate_path() {
     let (body, faces) = prism_with_approx_walls(0.05, MINT_TARGET);
     let face = faces[0];
-    let mesh = mesh::tessellate(&body, 0.05, Tol::witness()).expect("an Approx-faced body meshes");
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        0.05,
+        Tol::witness(),
+    )
+    .expect("an Approx-faced body meshes");
     let patch = mesh
         .patches
         .iter()
@@ -287,6 +287,15 @@ fn rigid() -> Affine3<f64> {
 }
 
 /// The approximating surface `face` wears.
+/// The certificate `face`'s slot holds.
+fn held(body: &Body<f64>, face: FaceKey) -> geom::OffsetCertificate {
+    let record = body.get_face(face).unwrap().surface;
+    *body
+        .surface_slot(record)
+        .and_then(topo::SurfaceSlot::certificate)
+        .expect("an approximating face's slot holds a certificate")
+}
+
 fn approx_face_surface(body: &Body<f64>, face: FaceKey) -> Arc<geom::ApproxSurface<f64>> {
     match body.face_surface(face) {
         Ok(Surface::Approx(a)) => Arc::clone(a),
@@ -318,26 +327,26 @@ fn same_net(a: &NurbsSurface<f64>, b: &NurbsSurface<f64>, what: &str) {
     }
 }
 
-/// Re-mint an `ApproxSurface` from parts behind a certifier that just
-/// hands back `cert` — the planted-claim primitive every corruption row
-/// below uses. It is the only way to build a surface whose stored
-/// certificate is not a certificate of its stored pair, which is
-/// exactly the shape the never-trust posture exists for.
+/// A slot on parts holding `cert` as a stale certificate
+/// (`SurfaceSlot::stale_for_tests`, which forges) — the planted-claim
+/// primitive every corruption row below uses: a certificate that is not
+/// one of the slot's surface, whose support is not that surface, which
+/// is the shape a finish derives on (O5).
 fn plant(
     description: geom::SurfaceDescription<f64>,
     fit: NurbsSurface<f64>,
     window: geom::ApproxWindow,
     cert: geom::OffsetCertificate,
-) -> geom::ApproxSurface<f64> {
-    geom::ApproxSurface::certify(
+) -> topo::SurfaceSlot<f64> {
+    topo::SurfaceSlot::stale_for_tests(
         geom::SurfaceSpec {
             description,
             fit,
             window,
         },
-        |_, _, _| Ok::<_, geom_brep::OffsetFitError>(cert),
+        cert,
+        geom_brep::run_classification(Tol::witness()).unwrap(),
     )
-    .unwrap()
 }
 
 /// **The end-to-end row, both signs of `d`: an `Approx`-faced body
@@ -395,7 +404,7 @@ fn an_approx_faced_body_moves_under_a_rigid_map() {
             "the fit",
         );
 
-        let (c0, c1) = (before.certificate(), after.certificate());
+        let (c0, c1) = (&held(&body, face), &held(&moved, face));
         assert_eq!(
             c1.distance, c0.distance,
             "d = {d}: the certificate is about the same distance"
@@ -504,10 +513,7 @@ fn the_mapped_face_is_a_certified_fit_of_the_mapped_description() {
                     e_at = e.render(geom_brep::recourse::Reading::Build)
                 )
             });
-        let Surface::Approx(fresh) = &fresh else {
-            panic!("the door mints the variant")
-        };
-        let (a, b) = (after.certificate(), fresh.certificate());
+        let (a, b) = (&held(&moved, face), fresh.certificate());
         // Same frame, same base, same `d`: here the two runs really do
         // measure the same quantities, so both limbs are compared —
         // and tightly, at a thousandth of the mint target rather than
@@ -571,14 +577,14 @@ fn a_degraded_fit_is_moved_and_refused_at_rest() {
         geom::SurfaceDescription::Offset { base, d },
         coarsened,
         good.window(),
-        *good.certificate(),
+        held(&body, face),
     );
     // Lifts RechartStrandsDescriptions: the degraded fit behind an honest certificate is the row.
     body.set_face_surface_unvouched_for_tests(
         face,
-        FaceSurface::New {
-            surface: Surface::Approx(Arc::new(planted)),
-            sense: true,
+        FaceSurface::Slot {
+            slot: planted,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -659,14 +665,14 @@ fn a_narrowed_window_refuses_at_rest_either_side_of_the_map() {
         good.description().clone(),
         good.fit().clone(),
         narrowed,
-        *good.certificate(),
+        held(&body, face),
     );
     // Lifts RechartStrandsDescriptions: the narrowed window behind an honest surface is the row.
     body.set_face_surface_unvouched_for_tests(
         face,
-        FaceSurface::New {
-            surface: Surface::Approx(Arc::new(planted)),
-            sense: true,
+        FaceSurface::Slot {
+            slot: planted,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -721,14 +727,14 @@ fn a_micro_edit_of_an_interior_control_point_is_refused_at_rest() {
         good.description().clone(),
         nudged,
         good.window(),
-        *good.certificate(),
+        held(&body, face),
     );
     // Lifts RechartStrandsDescriptions: the nudged fit control point is the row.
     body.set_face_surface_unvouched_for_tests(
         face,
-        FaceSurface::New {
-            surface: Surface::Approx(Arc::new(planted)),
-            sense: true,
+        FaceSurface::Slot {
+            slot: planted,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -757,7 +763,6 @@ fn a_planted_certificate_is_carried_by_the_map() {
         hull_sup: 0.0,
         normal_floor: 0.0,
         curvature_reach: 0.0,
-        rounds: 7,
     };
     let planted = plant(
         good.description().clone(),
@@ -768,9 +773,9 @@ fn a_planted_certificate_is_carried_by_the_map() {
     // Lifts RechartStrandsDescriptions: the planted certificate behind a good pair is the row.
     body.set_face_surface_unvouched_for_tests(
         face,
-        FaceSurface::New {
-            surface: Surface::Approx(Arc::new(planted)),
-            sense: true,
+        FaceSurface::Slot {
+            slot: planted,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -779,9 +784,8 @@ fn a_planted_certificate_is_carried_by_the_map() {
         &geom_core::test_support::rigid(&rigid(), Tol::witness()),
     )
     .expect("a good pair moves");
-    let after = approx_face_surface(&moved, face);
     assert_eq!(
-        format!("{:?}", after.certificate()),
+        format!("{:?}", held(&moved, face)),
         format!("{bogus:?}"),
         "the map carries the certificate it is handed, field by field"
     );
@@ -790,13 +794,13 @@ fn a_planted_certificate_is_carried_by_the_map() {
 /// **An `Approx` face moves at a scalar with no fit lane.** The offset
 /// fit is derived at `f64` only, and the map derives nothing: it carries
 /// the face's certificate, which bounds a distance the isometry keeps.
-/// The surface is an `f64`-certified one read at `Interval`
-/// (`ApproxSurface::map_scalar`, a structural lift), which is how such
-/// a face becomes reachable at a scalar with no fit lane.
+/// The face is an `f64`-certified one read at `Interval` with its
+/// certificate carried (`topo::test_support::stale_approx_slot`):
+/// no door of the kernel mints one at a scalar with no fit lane.
 #[test]
 fn an_approx_face_moves_at_a_scalar_with_no_fit_lane() {
     use common::approx::{planar_patch, pulled_back};
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::{Bounds, Interval};
     use profile::{Profile, SketchPlane, test_support::bulge_loop};
 
     let approx_f64 = geom_brep::approx_offset_surface_at(
@@ -806,10 +810,8 @@ fn an_approx_face_moves_at_a_scalar_with_no_fit_lane() {
         band(),
     )
     .expect("a planar patch's offset fits");
-    let Surface::Approx(a) = &approx_f64 else {
-        panic!("the door mints the variant")
-    };
-    let lifted = a.map_scalar(Interval::from_f64);
+    let slot =
+        topo::test_support::stale_approx_slot::<Interval>(&approx_f64, geom_core::Tol::witness());
 
     use crate::common::interval::{iv, p2, v3};
 
@@ -846,9 +848,9 @@ fn an_approx_face_moves_at_a_scalar_with_no_fit_lane() {
     // Lifts RechartStrandsDescriptions: the Approx face at a scalar with no fit lane is the row.
     body.set_face_surface_unvouched_for_tests(
         face,
-        FaceSurface::New {
-            surface: Surface::Approx(Arc::new(lifted)),
-            sense: true,
+        FaceSurface::Slot {
+            slot,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the attach-layer door accepts a live face");
@@ -947,15 +949,16 @@ fn the_walls_a_placed_approx_capped_part_still_meets() {
 fn a_rim_stated_as_a_row_in_another_chart_takes_its_own_image() {
     let d = 0.05;
     let (mut body, face) = box_with_approx_cap(d, MINT_TARGET);
-    let same = approx_face_surface(&body, face);
+    let record = body.get_face(face).unwrap().surface;
+    let same = body.surface_slot(record).unwrap().clone();
     // Lifts RechartStrandsDescriptions: the cap on a fresh key holding
-    // the same surface, its rims still described in the old chart, is
-    // the row's premise.
+    // the same slot, its rims still described in the old chart, is the
+    // row's premise.
     body.set_face_surface_unvouched_for_tests(
         face,
-        FaceSurface::New {
-            surface: Surface::Approx(same),
-            sense: true,
+        FaceSurface::Slot {
+            slot: same,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

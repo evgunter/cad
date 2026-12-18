@@ -298,7 +298,7 @@ MACRO='crates/viewer/src/vocab.rs'
 # `thread_local!` cell, a `OnceLock` or an atomic — so the arm costs
 # nothing on this tree and is there for the next one.)
 #
-# NO BACKSLASH APPEARS IN EITHER, per `loop-boundary-discards.sh:222-234`
+# NO BACKSLASH APPEARS IN EITHER, per the matcher block of `loop-boundary-discards.sh`
 # and `lib.sh:230-235`: `[(]` and `[)]`, not `\(` and `\)`. Both
 # spellings of the population were derived under `gawk` 5.2.1 AND `mawk`
 # 1.3.4 and agree line for line.

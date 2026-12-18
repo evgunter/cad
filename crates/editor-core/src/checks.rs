@@ -669,6 +669,7 @@ impl SaidFinding<'_> {
             ),
             CheckEvidence::Escalated { source } => {
                 write!(f, "the component count is unknowable: {}", source.payload())?;
+                // reads-at: at_rest — the component-count check reads its escalation at rest
                 match source.recourse(geom_brep::recourse::Reading::AtRest) {
                     Some(recourse) => write!(f, ". {recourse}"),
                     None => Ok(()),
@@ -679,6 +680,7 @@ impl SaidFinding<'_> {
                 "the component count cannot be computed for this body: {}",
                 // The shell door's reading, at a build, as the component
                 // count's check reads it.
+                // reads-at: build — the shell door's refusal, read at the build the check ran
                 source.render(geom_brep::recourse::Reading::Build)
             ),
             CheckEvidence::NotAtRest { errors } => match errors.as_slice() {
@@ -689,12 +691,14 @@ impl SaidFinding<'_> {
                 [first] => write!(
                     f,
                     "the component count is not read: the body does not pass validation: {}",
+                    // reads-at: at_rest — the at-rest gate's finding, read at its own door
                     first.render(geom_brep::recourse::Reading::AtRest)
                 ),
                 [first, rest @ ..] => write!(
                     f,
                     "the component count is not read: the body does not pass validation: {} \
                      (and {} more)",
+                    // reads-at: at_rest — the at-rest gate's finding, read at its own door
                     first.render(geom_brep::recourse::Reading::AtRest),
                     rest.len()
                 ),
@@ -726,11 +730,11 @@ impl SaidFinding<'_> {
                     f,
                     crate::coincide::statement_words(row, cell),
                     format_args!(
-                        ", decided from values ({}, margin {:e}), is not proven structural: \
-                         {residual}",
+                        ", decided from values ({}, margin {:e}), is not proven structural: ",
                         crate::coincide::site_words(row.site),
                         row.margin,
-                    )
+                    ),
+                    crate::Said(&**residual, by)
                 )?;
                 if let Some(axes) = &residual.axes {
                     axes_words(f, axes, by)?;
@@ -1457,6 +1461,8 @@ impl<T: topo::AtRestPolicy + Decide> Subject<'_, T> {
 /// and disagreed is a FINDING, not an error. [`ChecksError::Canceled`]
 /// once `stop`'s token cancels the coincidence door, which `stop` holds
 /// to its member budget.
+// bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
+// doors reading at_rest::LocalizeLane
 pub fn run_checks<
     P: crate::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
@@ -1511,6 +1517,8 @@ pub fn run_checks<
 /// have answered, so their refusals still come first; and
 /// [`ChecksError::Canceled`] once `stop`'s token cancels the
 /// coincidence door.
+// bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
+// doors reading at_rest::LocalizeLane
 pub fn run_checks_on<
     P: crate::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
@@ -1542,6 +1550,8 @@ pub fn run_checks_on<
 /// # Errors
 ///
 /// As [`run_checks_on`].
+// bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
+// doors reading at_rest::LocalizeLane
 pub fn run_checks_at_rest_on<
     P: crate::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
@@ -1957,6 +1967,8 @@ fn door_findings<P: crate::ProfilePayload>(
 /// The connectedness resident's own pass (I1(0b)) — [`run_checks`]'s
 /// body before the registry grew a second resident, moved out
 /// unchanged so each resident is independently `Off`-able.
+// bounds: checks — 2026-08-29, the advisory-check registry: connectedness, the check the registry's
+// doors run
 fn connectedness<P: crate::ProfilePayload, T: Decide + CertifiedBounds + topo::CertifiedPolicy>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,

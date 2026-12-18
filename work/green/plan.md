@@ -5,18 +5,30 @@ priority-seam cut across the infra group (`work/green/log.md`).
 
 ## State
 
-No orchestrator holds the track (`status: ready`, 2026-12-09). The sitting
-of 2026-12-09 closed every P0 and P1 row, including a P0 filed mid-sitting
-(the near-square rod minus a box): the tiered closure gate (seen
-firing with its scope), three closure.yml reds (one pncad doctest, fixed
-on main), and four sweep reds, by re-pin where main's new reading is
-right and by `pinned_red::row` with the fix filed on its owner where it
-is a miss (PRs 8793, 8802, 8805, 8845). What a pin of a typed escalation owes:
+No orchestrator holds the track (`status: ready`). The 12-17 sitting
+(opened on Ev's word, with a daily read of the nightly) closed every P0 and
+P1 row on the slate: the eight open at opening (PRs 9519, 9523, 9524) and
+two filed during it, the torus shell's B5 pads (PR 9576, with five sibling
+rows and a follow-up, PR 9583) and the closure red after PR 9545 (PR 9574,
+a PR merged into `embedgate/gate`, not main). Two closure-reporter fixes
+landed: an unfinished run files nothing (PR 9511), and neither does a PR
+merged into another branch (PR 9575). Most moves were explained by a
+deliberate merge and re-blessed; PR 7884 (whole-surface resolution) moved
+eight sweep rows at once.
+
+The nightly built nothing on 12-17 or 12-18: the shared build lost its
+runner both nights (92 and 83 minutes), so the last eps counts are 12-16's
+(138 failing tests). Three nightly reds no row held are filed P2 at the
+close (the viewer's display budget, `blend_junction_verdict`'s census
+floor, diecomposed's tess-budget finding).
+
+The sitting before it (2026-12-09) closed every P0 and P1 row then open
+(PRs 8793, 8802, 8805, 8845). What a pin of a typed escalation owes:
 its margin and band, not the decision's name alone
 (`crates/sweep/tests/common/escalation.rs`, `in_band_on`); the rows
 still pinned by name are `three-pierce-curvature-pins-read-the-decision-and-not-its-margin`.
 
-**Open at handback:**
+**Open at the 12-18 handback:**
 - **P2 and below only.** The board has them; the nightly-health rows
   (`the-nightly-is-red-on-nineteen-of-twenty-scheduled-runs`, the full
   suite's build budget) are the ones that hide new reds.

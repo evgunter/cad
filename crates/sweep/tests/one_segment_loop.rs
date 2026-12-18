@@ -1256,7 +1256,7 @@ fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
             wall,
             topo::construction::FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(tube)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the attach-layer door accepts a live face");

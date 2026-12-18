@@ -1176,7 +1176,7 @@ impl RevolveError {
             }
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
-                "along the join {edge:?}, {mixed}. {}",
+                "along the join {edge}, {mixed}. {}",
                 geom_core::MOVE_RECOURSE
             ),
             Self::PinnedRunStation {

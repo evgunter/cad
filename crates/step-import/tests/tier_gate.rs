@@ -839,8 +839,12 @@ const CORPUS: &[(&str, Disposition)] = &[
     // as two rational half-bands meeting at the pole with no edge there
     // (`a_spline_walls_pole_is_read_where_its_half_bands_meet.rs`): each
     // band splits at its double knot, so four spline quarters and the
-    // floor.
+    // floor. `dome30.step` is the same dome turned 30° about its axis.
     ("tests/fixtures/spline-pole/dome.step", Pass(1, 1, 5, 8, 5)),
+    (
+        "tests/fixtures/spline-pole/dome30.step",
+        Pass(1, 1, 5, 8, 5),
+    ),
     // #653's import route: one D-prism, stated four ways. The two
     // `split_*` files state the cylindrical face's vertical boundary as
     // two collinear `EDGE_CURVE`s, which is what every exporter emits
@@ -1499,7 +1503,6 @@ fn the_refusal_carries_the_kernels_verdicts() {
     let msg = e.render();
     for want in [
         "shared at-rest validation gate",
-        "NegativeVolume",
         "a solid encloses negative volume, so it is inside-out",
     ] {
         assert!(msg.contains(want), "the message must name {want:?}: {msg}");

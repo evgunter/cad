@@ -101,7 +101,7 @@ use crate::sym::Sym;
 /// ```
 pub trait CertifyHalf<T: Real> {
     /// What the checks certify: the record a certifying scalar holds.
-    type Record: Copy + Debug + Send + Sync + 'static;
+    type Record: Clone + Debug + Send + Sync + 'static;
     /// The checks' refusal.
     type Finding;
 
@@ -110,6 +110,8 @@ pub trait CertifyHalf<T: Real> {
     /// # Errors
     ///
     /// The first check that refuses.
+    // bounds: certify-half — 2026-12-03 (PR 8100), the certify half (geom-core README DL5.3): the
+    // clause on CertifyHalf::run, which makes a half no function at a dual; reads no bracket
     fn run(self) -> Result<Self::Record, Self::Finding>
     where
         T: Certifies + CertifiedBounds;
@@ -124,6 +126,8 @@ impl<T: Real, D: CertifyHalf<Sym<T>>> CertifyHalf<T> for UnderTheTier<D> {
     type Record = D::Record;
     type Finding = D::Finding;
 
+    // bounds: certify-half — 2026-12-03 (PR 8100), the certify half (geom-core README DL5.3): the
+    // symbolic tier's forwarding of a half, at the same clause; reads no bracket
     fn run(self) -> Result<D::Record, D::Finding>
     where
         T: Certifies + CertifiedBounds,
