@@ -1013,7 +1013,7 @@ fn behind_a_built_fillet_an_undecided_candidate_decides_nothing() {
         test_utils::vacuity::stood_down("battery A", "a body is built about each pinned ε");
         return;
     };
-    let lp = body_hex(line, None)
+    let lp = arc_arc_hex(line)
         .unwrap_or_else(|e| panic!("the asked fillet ranks first and builds: got {e}"));
     assert_eq!(
         lp.vertices().len(),
