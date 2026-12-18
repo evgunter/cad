@@ -61,6 +61,12 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("EXTERNAL"),
     NameCarrier::Const("INTERNAL"),
     NameCarrier::Const("TANGENCY"),
+    // A section node's ray sense (`pair_section.rs`) and the crossing
+    // reader's two partner decisions (`ssi/crossing.rs`), each a `const`
+    // its `decide` call names.
+    NameCarrier::Const("NODE_RAY_SENSE"),
+    NameCarrier::Const("ON_PARTNER"),
+    NameCarrier::Const("OFF_PARTNER"),
     // The closed decision types' name tables (`fn name/floor/straddle/
     // row/predicate`), read as the census reads them. A type whose
     // `fn name` spells a label (`PcurveKind`, `SsiLimb`, `FloorKind`) is

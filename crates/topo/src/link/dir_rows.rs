@@ -20,8 +20,6 @@ fn unit(x: f64, y: f64, z: f64) -> UnitVec3<f64> {
     UnitVec3::squared(Vec3::new(x, y, z))
 }
 
-const NAMES: (&str, &str) = (super::LINK_PLANE, super::LINK_PLANE_STRADDLE);
-
 /// **A direction's extent is its sum over its spread, at each bound**:
 /// the far side [`Dir`] holds beside its spread agrees with `|v| /
 /// Σ(wᵢ / lᵢ)` from below and from above, for a ray at its reach and for
@@ -72,7 +70,13 @@ fn a_directions_extent_is_its_sum_over_its_spread_at_each_bound() {
 fn a_directions_side_is_agreed_at_both_bounds_of_its_arm() {
     let n = Vec3::new(0.0, 0.0, 1.0);
     let rd = Reading::plain(band());
-    let side = |t: f64| Dir::at(unit(1.0, 0.0, t), between(1.0, 2.0)).side(NAMES, n, rd);
+    let side = |t: f64| {
+        Dir::at(unit(1.0, 0.0, t), between(1.0, 2.0)).side(
+            (super::LINK_PLANE, super::LINK_PLANE_STRADDLE),
+            n,
+            rd,
+        )
+    };
     assert_eq!(
         side(1e-6).ok(),
         Some(Sign::Positive),
@@ -105,8 +109,22 @@ fn a_turn_is_levered_at_the_lesser_of_its_two_arms() {
         unit(1.0, 5e-10, 0.0),
         LeverBounds::Exact(fixture_lever(1.0)),
     );
-    assert_eq!(long.turn(NAMES, m, short, rd).ok(), Some(Sign::Zero));
-    assert_eq!(short.turn(NAMES, m, long, rd).ok(), Some(Sign::Zero));
+    assert_eq!(
+        long.turn(
+            (super::LINK_PLANE, super::LINK_PLANE_STRADDLE),
+            m,
+            short,
+            rd
+        )
+        .ok(),
+        Some(Sign::Zero)
+    );
+    assert_eq!(
+        short
+            .turn((super::LINK_PLANE, super::LINK_PLANE_STRADDLE), m, long, rd)
+            .ok(),
+        Some(Sign::Zero)
+    );
     // Drawn between them, the direction reads the wedge's far side
     // along it, `|v| / (1/1e3 + 1/1)`: about 2, past the short arm,
     // short of the long one.
