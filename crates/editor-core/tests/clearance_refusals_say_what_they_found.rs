@@ -448,7 +448,7 @@ fn a_named_scope_asks_what_a_name_denotes_before_how_many_answer() {
         let editor_core::EntityKey::Face(k) = c.key else {
             panic!("a tied face name's candidates are faces: {c:?}");
         };
-        let listed = format!("face {k:?} of body 0");
+        let listed = format!("face {k} of body 0");
         assert!(
             said.contains(&listed),
             "the tie's words list {listed}: {said}"
