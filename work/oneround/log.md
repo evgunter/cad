@@ -2636,3 +2636,6 @@ Times in this entry are clock readings where given. The first three items happen
   - Both designers' round-16 reports agree the PR is Ev's to sign for that reason alone, with no fork in it.
   - The fork-log row's rounds 15 and 16 and the restated question are committed (`7054600135f`).
   - A stale staged hunk in the `oneround-ev-walk` worktree (the withdrawn double-double sentence) is stashed, not dropped.
+- **PR 9413 (no-carrier-edge): single FULL review on Fable dispatched at 18:26:55Z**, `session_01EdpJs78VYwyXsJQsgBKy7d`, frozen `7f5f15e5a2`. The lane merged main (eleven conflicted files). Its hosted run 50354851620 is green but for one slow-set row, `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, which is main's red (GREEN's open row; the lane's probe run 49591309512 is red on main). Two changes went beyond conflict resolution, and each is a claim (C12) in the brief:
+  - main's `check_9_reads_a_whole_turn_disc_ring_against_another_ring` is restated, because the scaffold arm it pinned is deleted. The ring beside the triangle is now decided valid, where it was `RingPairNestingUndecided`.
+  - `mutation-doors.sh` markers are on three new doors.
