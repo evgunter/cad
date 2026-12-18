@@ -3010,15 +3010,20 @@ fn review_motion(
 }
 
 /// The motions the generic rows read.
-fn review_motions() -> [(Vec3<f64>, f64, Vec3<f64>); 4] {
+fn review_motions() -> [(Vec3<f64>, f64, Vec3<f64>); 10] {
     [
         (Vec3::new(0.3, -0.7, 0.65), 0.7, Vec3::new(0.4, -0.3, 0.2)),
         (Vec3::new(-0.9, 0.2, 0.4), 2.1, Vec3::new(-0.6, 0.1, 0.5)),
         (Vec3::new(0.1, 0.1, -1.0), -1.3, Vec3::new(0.0, 0.7, -0.4)),
         (Vec3::new(0.5, 0.5, 0.7), 2.9, Vec3::new(1.1, 0.2, 0.3)),
+        (Vec3::new(0.3, -0.7, 0.65), 0.7, Vec3::new(0.0, 0.0, 0.0)),
+        (Vec3::new(0.3, -0.7, 0.65), 0.0, Vec3::new(0.4, -0.3, 0.2)),
+        (Vec3::new(0.0, 0.0, 1.0), 0.7, Vec3::new(0.0, 0.0, 0.0)),
+        (Vec3::new(1.0, 0.0, 0.0), 0.4, Vec3::new(0.0, 0.0, 0.0)),
+        (Vec3::new(0.7, 0.2, -0.3), 1.7, Vec3::new(-0.2, 0.5, 0.1)),
+        (Vec3::new(-0.2, 0.9, 0.1), -2.4, Vec3::new(0.3, 0.3, -0.6)),
     ]
 }
-
 /// The unit cone and a rod, moved by motion `m`.
 fn review_moved_rod(
     m: usize,
@@ -3135,4 +3140,82 @@ fn review_sixty_unskipped() {
         1,
         0,
     );
+}
+
+#[test]
+fn review_generic_graze_4() {
+    review_graze(4);
+}
+#[test]
+fn review_generic_graze_5() {
+    review_graze(5);
+}
+#[test]
+fn review_generic_graze_6() {
+    review_graze(6);
+}
+#[test]
+fn review_generic_graze_7() {
+    review_graze(7);
+}
+#[test]
+fn review_generic_graze_8() {
+    review_graze(8);
+}
+#[test]
+fn review_generic_graze_9() {
+    review_graze(9);
+}
+#[test]
+fn review_generic_rod_8() {
+    review_rod(8, 0.0, 0.5);
+}
+#[test]
+fn review_generic_rod_9() {
+    review_rod(9, 0.0, 0.5);
+}
+
+/// Where the moved graze's witnesses stand from its crossings, and what
+/// each order's carry answers.
+#[test]
+fn review_diag_graze() {
+    for m in [0usize, 1, 4, 5, 6, 7] {
+        let (k, r) = review_moved_rod(m, (p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2));
+        for (order, (a, b)) in [("cone first", (&k, &r)), ("rod first", (&r, &k))] {
+            let section = built(a, b, region());
+            let nodes: Vec<Point3<f64>> = section.nodes().iter().map(|n| n.point).collect();
+            eprintln!(
+                "DIAG motion {m} {order}: widest {:e}, escalate {:e}, zero {:e}, nodes {nodes:?}",
+                widest_cube(10.0),
+                band().escalate(),
+                band().zero()
+            );
+            for (i, c) in section.counted().unwrap().iter().enumerate() {
+                if let Some(w) = c.witness {
+                    let d: Vec<f64> = nodes
+                        .iter()
+                        .map(|n| {
+                            (w - *n)
+                                .to_array()
+                                .iter()
+                                .fold(0.0_f64, |m, x| m.max(x.abs()))
+                        })
+                        .collect();
+                    eprintln!(
+                        "DIAG   component {i} {:?} witness {w:?}, max-norm from nodes {d:?}",
+                        c.shape
+                    );
+                } else {
+                    eprintln!(
+                        "DIAG   component {i} {:?} no witness, cut ends {:?}",
+                        c.shape, c.cut_ends
+                    );
+                }
+            }
+            match section.carry(Some(SsiLane::marched()), band()) {
+                Ok(c) => eprintln!("DIAG   carried {} components", c.components().len()),
+                Err(e) => eprintln!("DIAG   refused {e:?}"),
+            }
+        }
+    }
 }
