@@ -6921,13 +6921,20 @@ mod end_at_rows {
         {
             assert_eq!(reads(d).unwrap(), Some(i), "ray {i}");
         }
+        // The offsets are read off the run's band, so the row holds at
+        // every ε: far inside its zero, and between its zero and its
+        // escalation.
+        let (zero, escalate) = (
+            band().zero_width().at::<f64>(),
+            band().escalate_width().at::<f64>(),
+        );
         // Off a ray by far less than the band at the lever: that ray.
-        assert_eq!(reads(Vec3::new(1.0, 1e-12, 0.0)).unwrap(), Some(0));
+        assert_eq!(reads(Vec3::new(1.0, 1e-3 * zero, 0.0)).unwrap(), Some(0));
         // Between the rays: none.
         assert_eq!(reads(Vec3::new(1.0, 1.0, 0.0).normalize()).unwrap(), None);
         // Off a ray by a sine in the band's sliver: escalated.
         assert!(matches!(
-            reads(Vec3::new(1.0, 5e-9, 0.0)),
+            reads(Vec3::new(1.0, (zero * escalate).sqrt(), 0.0)),
             Err(SiteRefusal::Escalated(_))
         ));
         // Two lines one: two rays along `+x`.
