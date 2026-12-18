@@ -1063,7 +1063,16 @@ reparents only within one shell (`EulerOpError::CrossShell`).
      (`crates/geom-core/README.md`, the consumed extent). A touch is
      used only on its locus, so a face–face tangency is read over the
      two faces' meet (the region both can occupy), at the door that
-     records it and at rest alike. A coincidence makes the two cells
+     records it and at rest alike. Its second order is the faces' parting
+     where they run beside each other off the locus, so it is levered at
+     how far both run off it: on each side of the locus, the lesser of
+     the two faces' runs across it in the plane they share there, and
+     the greater of the two sides. That run is a margin like any other:
+     two faces whose run is Zero meet only on the locus, have no second
+     order to read, and hold their tangency on the first-order readings
+     alone; a run in the sliver band refuses; a definite run levers the
+     second order. A run that cannot be read across the locus is not
+     certifiable, and no wider extent stands in for it. A coincidence makes the two cells
      one over all of both, so it is read over their union.
    - Certification runs **both directions and never scans-to-bless in
      either**: a census finding with no backing record is never silently

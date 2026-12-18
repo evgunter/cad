@@ -1603,14 +1603,14 @@ pub fn probe_pick<T: Decide>(
 }
 
 /// **The first candidate whose margin decides Zero**, in order: the
-/// ladder ([`crate::ladder::climb`], [`Answering::First`]: which
+/// ladder ([`geom_core::ladder::climb`], [`Answering::First`]: which
 /// candidate answers is the answer) whose answer is a margin decided
 /// within. A candidate whose margin is in band does not stop the search,
 /// and refuses only where no candidate decides Zero; where a later one
 /// does, the in-band one's escalation stays live, since it may truly be
 /// within and the answer. `Ok(None)` where every margin is decided off.
 ///
-/// [`Answering::First`]: crate::ladder::Answering::First
+/// [`Answering::First`]: geom_core::ladder::Answering::First
 ///
 /// # Errors
 ///
@@ -1622,7 +1622,7 @@ pub fn first_within<C, T: Decide>(
     band: Band,
     margin: impl Fn(&C) -> geom_core::Margin<T>,
 ) -> Result<Option<C>, Indeterminate> {
-    use crate::ladder::{Answering, Climb, Rung, climb};
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
     match climb(Answering::First, candidates, |cand| {
         let m = margin(&cand);
         Rung::decide(name, m, band, |d| (d.sign == Sign::Zero).then_some(cand))
@@ -2005,6 +2005,9 @@ pub(crate) enum FeetRefusal<T> {
     Poisoned(Indeterminate),
 }
 
+// sole-bounds: payload — `lane` folds a spline pair's transversality refusal into the lane's: the
+// lever's reach is read at its low end into the refusal's `PointLever` and stops there; the verdict
+// it travels with was decided before
 impl<T: Bounds> FeetRefusal<T> {
     /// The lane's refusal, its lever named by the reach's bracket.
     pub(crate) fn lane(self) -> PlaneNurbsRefusal {
@@ -2578,7 +2581,7 @@ fn free_residual<T: Decide>(
 ///   about the input.
 ///
 /// Both ends passing certify the edge (`Some(Ok)`). The ends are an
-/// identity ([`crate::ladder::climb`], `Any`): a miss at either answers
+/// identity ([`geom_core::ladder::climb`], `Any`): a miss at either answers
 /// (`Some(Err)`) with the larger of the two ends' misses
 /// ([`MarginDiag::larger`]), whichever end answers, and with none an
 /// escalation refuses (`Some(Err)`); an end that is only an upper bound
@@ -2592,7 +2595,7 @@ fn measured_ends(
     ends: [(geom_core::Interval, geom_core::Interval); 2],
     band: Band,
 ) -> Option<Result<MarginDiag, AnalyticRung3Refusal>> {
-    use crate::ladder::{Answering, Climb, Rung, climb};
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
     // One end's distance from the plane, decided.
     let decide = |(measure, lever): (geom_core::Interval, geom_core::Interval)| {
         let distance = measure.abs();
@@ -2610,6 +2613,7 @@ fn measured_ends(
     // An identity over the two ends: either one decided off the plane
     // says the edge is not on it. An escalation is kept by its margin and
     // a bare end as unsettled (ranked after it), the composite's stall.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb(Answering::Any, ends, |end| {
         let (distance, decided) = decide(end);
         if let Some(margin) = off(&decided) {
@@ -3580,6 +3584,9 @@ where
                 0 => first.clone(),
                 _ => match rung_feet(&foot, feet) {
                     Ok(path) => path,
+                    // discard: not-a-search — a finer rung whose foot projection does not converge
+                    // keeps the coarser rung's image, a structure choice the image's certificate
+                    // then reads; the first rung's foot refuses.
                     Err(_) => break,
                 },
             };
@@ -3661,6 +3668,10 @@ type KnotLine = (usize, f64);
 /// at a run of multiplicity `m` in a degree-`p` direction, is below
 /// `C^degree`: the lines a degree-`degree` interpolant cannot follow the
 /// path across. Read off the held runs, at their midpoints.
+// sole-bounds: payload — each interior knot run's bracket midpoint becomes the f64 line at which
+// `general_chart_image`'s climb breaks its f64 path; the breaks are nodes of an image lifted back
+// through `from_computed`, evidence its certificate decides. Which runs are lines is read off the
+// held structure's multiplicities, never off the bracket
 fn knot_lines<T: Bounds>(wall: &NurbsSurface<T>, degree: usize) -> Vec<KnotLine> {
     [wall.knot_values_u(), wall.knot_values_v()]
         .into_iter()
@@ -4207,6 +4218,10 @@ mod tests {
             OneArcRefusal::Undecided(undecided),
             OneArcRefusal::AlongSide { chart: 1 },
             OneArcRefusal::EndOnSides { sides: 4 },
+            OneArcRefusal::NodeUnclaimed {
+                end: 1,
+                half: 5.06e-5,
+            },
         ] {
             let refusal = PlaneNurbsRefusal::TubeNotOneArc { rungs: 20, cause };
             for reading in [Reading::Build, Reading::AtRest] {

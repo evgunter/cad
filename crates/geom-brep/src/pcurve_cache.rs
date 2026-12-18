@@ -192,7 +192,6 @@ pub use geom::{ANGLE_WINDOW_START, Azimuth, LATITUDE_WINDOW_START};
 
 use crate::certify::{CERT_SAMPLES, sample_param};
 use crate::harmonic::{harmonic_sup, harmonic_sup_scalar};
-use crate::ladder::{IdentityLadder, read_identity};
 use crate::locus_certificate::{Certified, Got};
 #[cfg(test)]
 use crate::recourse::Reading;
@@ -201,6 +200,7 @@ use crate::recourse::{
     SizedDecision, SpanDecision, Unsized,
 };
 use crate::ssi::{SsiDecision, SsiLimb};
+use geom_core::ladder::{IdentityLadder, read_identity};
 
 /// **One chart coordinate of a harmonic image** ([`Pcurve::Harmonic`]).
 ///
@@ -853,6 +853,7 @@ pub enum Pcurve<T: Real> {
 /// docs), at the eccentric anomaly `e = t − t0`.
 fn focal_section_azimuth<T: Real>(u0: T, beta: T, sense: T, e: T) -> T {
     let (s, c) = e.sin_cos();
+    // atan2: chart — the chart's own closed form
     let lead = (beta * s).atan2(T::one() - beta * c);
     u0 + sense * (e + lead + lead)
 }
@@ -2001,6 +2002,7 @@ impl<T: SpanLocate> Pcurve<T> {
                         torus,
                     } => {
                         let u_sense = *sense * torus.mu::<T>();
+                        // atan2: chart — the chart's own closed form
                         Point2::new(*u0 + u_sense * f.atan2(*offset), *v0 + *sense * t)
                     }
                 }
@@ -2151,6 +2153,7 @@ impl<T: SpanLocate> Pcurve<T> {
                         torus,
                     } => {
                         let u_sense = *sense * torus.mu::<T>();
+                        // atan2: chart — the chart's own closed form
                         let (a_lo, a_hi) = (f_min.atan2(*offset), f_max.atan2(*offset));
                         let (u_a, u_b) = (*u0 + u_sense * a_lo, *u0 + u_sense * a_hi);
                         let (v_a, v_b) = (*v0 + *sense * t0, *v0 + *sense * t1);
@@ -3088,14 +3091,17 @@ impl PcurveCertifyError {
             ),
             Self::ChannelKindMismatch { chart } => write!(
                 f,
-                "pcurve certification: the image's channels are not the {chart:?} chart's \
+                "pcurve certification: the image's channels are not the {} chart's \
                  — an angle is stored where the chart's coordinate has no period, or the \
-                 other way round"
+                 other way round",
+                chart.word()
             ),
             Self::WindingMismatch { stored, derived } => write!(
                 f,
-                "pcurve certification: the row winds {stored:?} times, and its carrier \
-                 winds {derived:?} times on this chart"
+                "pcurve certification: the row winds {} times, and its carrier winds {} \
+                 times on this chart",
+                Windings(stored),
+                Windings(derived)
             ),
             Self::SectorRefused { piece, channel } => write!(
                 f,
@@ -3126,6 +3132,17 @@ impl PcurveCertifyError {
 
 /// The payload alone: the ending is read at the door that reports the
 /// refusal ([`PcurveCertifyError::render`]).
+/// A pair of per-channel winding counts as a sentence reads them,
+/// `(1, unwound)`: a channel with no count reads `unwound`.
+struct Windings<'a>(&'a [Option<i32>; 2]);
+
+impl core::fmt::Display for Windings<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let one = |w: Option<i32>| w.map_or_else(|| "unwound".to_owned(), |n| n.to_string());
+        write!(f, "({}, {})", one(self.0[0]), one(self.0[1]))
+    }
+}
+
 impl core::fmt::Display for PcurveCertifyError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         self.write_payload(f)
@@ -5200,6 +5217,8 @@ mod limb2_quick {
     /// is `τ/2ᵈ` halved exactly, so `2j·τ/2ᵈ⁺¹` and `j·τ/2ᵈ` round the
     /// same real.
     fn dyadic(d: u32, k: i64) -> (f64, f64) {
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let h = core::f64::consts::TAU / f64::from(1u32 << d);
         #[allow(clippy::cast_precision_loss)]
         ((k as f64) * h, ((k + 1) as f64) * h)
@@ -5214,6 +5233,8 @@ mod limb2_quick {
 
     /// The level-`d` spans meeting `[lo, hi]`; `None` past [`WORK`].
     fn cover(d: u32, (lo, hi): (f64, f64)) -> Option<Vec<(u32, i64)>> {
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let h = core::f64::consts::TAU / f64::from(1u32 << d);
         let (first, last) = ((lo / h).floor(), (hi / h).ceil());
         #[allow(clippy::cast_precision_loss)]
@@ -5417,6 +5438,8 @@ fn closed_form_grid<T: Real>(carrier: &Curve3<T>, lo: f64, hi: f64) -> Vec<f64> 
         return Vec::new();
     }
     #[allow(clippy::cast_precision_loss)]
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let turn = core::f64::consts::TAU / crate::ssi::SSI_CERT_SPANS as f64;
     let reach = ((hi - lo) / turn).ceil();
     if !reach.is_finite() || reach < 2.0 {
@@ -5638,6 +5661,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::FootPointInconclusive { .. }
         | E::TubeLadderEmpty { .. }
         | E::TubeProbeSilent { .. }
+        | E::NodeGradesExhausted { .. }
         | E::ChartSpeed(_)
         | E::TubeDegenerate(_)
         | E::TubeNotOneArc { .. }
@@ -5654,6 +5678,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::StepUnusable { .. }
         | E::SeedRefinementFailed { .. }
         | E::SeedOffDomain { .. }
+        | E::SeedInNode { .. }
         | E::StepRefinementFailed { .. }
         | E::SelfCrossingLocus { .. }
         | E::Fit(_)
@@ -8500,6 +8525,10 @@ fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surfa
 /// the axis is. The reference is the coordinate axis least along the
 /// surface's, read on the axis's value channel (a selection of a basis,
 /// no decision), its part normal to the axis formed in the scalar.
+// sole-bounds: selection — limb 2's twin frame takes its reference direction as the coordinate axis
+// least along the surface's axis, compared on the axis's bracket midpoints: a selection of a basis,
+// no decision, and the frame it builds reads only the chart's canonical form, so which axis is
+// chosen moves the frame's rounding, never what the chart is
 pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<T> {
     let Some(stated) = surface.frame() else {
         unreachable!("limb2_twin: a spline chart has no frame")
@@ -10202,7 +10231,7 @@ fn run_spiric_checks_as<T: Decide>(
                 ("pcurve_spiric_chart_minor", Margin::of(s_minor - r_minor)),
                 ("pcurve_spiric_chart_tilt", Margin::levered(sin_tilt, arm)),
             ];
-            // Read as an identity ladder (`crate::ladder`): a gate
+            // Read as an identity ladder (`geom_core::ladder`): a gate
             // decided apart answers past an earlier in-band one.
             match read_identity(gates, band) {
                 IdentityLadder::Zero(_) => {}
@@ -11604,6 +11633,8 @@ fn side_of<T: Decide>(
 ) -> Result<Option<(bool, T)>, PcurveCertifyError> {
     if let Sign::Zero = decide(
         "pcurve_iso_boundary",
+        // span-end-gap: chart-domain — the chart coordinate against its domain's low end, metered
+        // at the chart's sup arm; no carrier span
         Margin::metered_sup(w - lo, arm),
         band,
     )
@@ -11613,6 +11644,8 @@ fn side_of<T: Decide>(
     }
     if let Sign::Zero = decide(
         "pcurve_iso_boundary",
+        // span-end-gap: chart-domain — the chart coordinate against its domain's high end, metered
+        // at the chart's sup arm; no carrier span
         Margin::metered_sup(w - hi, arm),
         band,
     )
@@ -14077,15 +14110,15 @@ fn derive_class_zero<T: Decide>(
                     let (s_m, c_m) = place.mid().sin_cos();
                     let at_mid = radial(form.a * c_m + form.b * s_m);
                     // The ladder over the frame's two axes
-                    // ([`crate::ladder::climb`]): `u_ref` chooses where it
+                    // ([`geom_core::ladder::climb`]): `u_ref` chooses where it
                     // decides, `cv` only where it does not (`First`).
                     // Neither deciding is the tie-break's case, not a
                     // refusal.
-                    let turned = crate::ladder::climb(
-                        crate::ladder::Answering::First,
+                    let turned = geom_core::ladder::climb(
+                        geom_core::ladder::Answering::First,
                         [u_ref, cv],
                         |along| {
-                            crate::ladder::Rung::decide(
+                            geom_core::ladder::Rung::decide(
                                 "pcurve_sphere_chart_meridian_frame",
                                 Margin::levered(
                                     d_hat.dot(along),
@@ -15029,7 +15062,7 @@ fn torus_oblique_circle<T: Decide>(
         ),
         ("pcurve_torus_villarceau_radius", Margin::of(radius - big)),
     ];
-    // Read as an identity ladder (`crate::ladder`), the spiric chart's
+    // Read as an identity ladder (`geom_core::ladder`), the spiric chart's
     // rule: a gate decided apart answers past an earlier in-band one.
     // What reaches these gates through `chart_pcurve`, as measured:
     // - On `R = 2`, `r = 0.7`, a circle's first-order departure from the
@@ -16743,6 +16776,8 @@ mod tests {
         let cyl = cylinder(r);
         let carrier = Curve3::line(Point3::new(r, 0.0, 0.0), geom_core::UnitVec3::exact_z());
         let base = chart_pcurve(&carrier, &cyl, band()).unwrap();
+        // chart-branch: mover — a certification row moving an image a period, to show the
+        // certificate follows
         let wrapped = base.shift_branch(1, Period::new(TAU));
         let wrapped_for_shift = wrapped.clone();
         let Some((a, _, _, _)) = base.harmonic_form() else {

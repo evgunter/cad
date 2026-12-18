@@ -126,7 +126,7 @@ fn boundary_of<T: Real>(body: &Body<T>, face: FaceKey) -> Option<Boundary> {
         loops.push((role.is_outer(), slots.len() - before));
     }
     Some(Boundary {
-        sense: f.sense(),
+        sense: f.sense().same_sense(),
         loops,
         slots,
     })

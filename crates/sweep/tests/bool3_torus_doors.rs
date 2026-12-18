@@ -857,8 +857,11 @@ fn a_boolean_on_a_torus_decides_no_ring() {
 /// brick (clear of the donut, then through its tube), in the order
 /// `on_surface_circle_frame`, `curve_face_pose_belly_graze`,
 /// `curve_face_pose_plane_parallel`: what the boolean reads beyond tier 3
-/// is its at-rest walk's.
-const READINGS: [[(usize, usize); 3]; 2] = [[(0, 0); 3], [(53, 0), (41, 1), (4, 0)]];
+/// is its at-rest walk's. Re-pinned on each merge of main into the gate
+/// that moves the walk's readings: `(53, 0), (41, 1), (4, 0)` until main
+/// `2c4601fa37`, whose merge reads four more legs of each of the first two
+/// at every ε and leaves tier 3's alone.
+const READINGS: [[(usize, usize); 3]; 2] = [[(0, 0); 3], [(57, 0), (45, 1), (4, 0)]];
 
 /// **The refusal that stays.** The torus arm retires `KindUnsupported`
 /// for `Torus` and for nothing else; a spindle sheet's kind keeps the

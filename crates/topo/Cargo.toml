@@ -89,7 +89,7 @@ geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }
 # for `geom_core::test_support::fixture_lever`, a row's stated arm.
 geom-core = { path = "../geom-core", features = ["sym-revalue-testing", "test-support"] }
 # Exact rationals for the gathered cone's oracle
-# (`link/cone_fuzz.rs`) and the fin crown's exact crossing
+# (`boolean/cone_fuzz.rs`) and the fin crown's exact crossing
 # test (`tests/the_fin_crown_winds_as_a_solid.rs`).
 num-bigint = { workspace = true }
 # The explicit-width pools the face walks' thread-count rows run under

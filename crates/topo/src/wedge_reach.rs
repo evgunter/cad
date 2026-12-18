@@ -936,7 +936,7 @@ mod wedge_reach_rows {
             None,
             (0.0, 1.5),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             tol,
         );
         let edge = described_edge(&mut body, face, cyl);
@@ -987,7 +987,7 @@ mod wedge_reach_rows {
             None,
             (0.0, 1.5),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             tol,
         );
         let reads: Vec<_> = body
@@ -1036,7 +1036,7 @@ mod wedge_reach_rows {
             None,
             (0.0, core::f64::consts::TAU - 0.01),
             (0.0, 0.01),
-            true,
+            geom_brep::FaceSense::ALONG,
             tol,
         );
         let ruling = body
@@ -1163,7 +1163,10 @@ mod wedge_reach_rows {
     #[should_panic(expected = "does not hold a stored vertex of the face")]
     fn a_plane_faces_cover_that_misses_a_vertex_panics() {
         let mut body = Body::<f64>::new();
-        let face = body.mvfs(Point3::origin(), true).unwrap().face;
+        let face = body
+            .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .face;
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
@@ -1177,7 +1180,10 @@ mod wedge_reach_rows {
     #[test]
     fn a_curved_faces_cover_that_misses_a_vertex_is_no_bound() {
         let mut body = Body::<f64>::new();
-        let face = body.mvfs(Point3::origin(), true).unwrap().face;
+        let face = body
+            .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .face;
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, Tol::witness()),
@@ -1268,7 +1274,7 @@ mod wedge_reach_rows {
             None,
             (0.0, 1.5),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             tol,
         );
         let edge = described_edge(&mut body, face, cyl);

@@ -337,7 +337,11 @@ pub(crate) fn winding(
             }
             total += delta;
         }
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let whole = (total / core::f64::consts::TAU).round();
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         if (total - whole * core::f64::consts::TAU).abs() > CLOSING_SLACK {
             return Err(WindsRefusal::Open);
         }

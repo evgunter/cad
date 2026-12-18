@@ -7,7 +7,7 @@
 
 use geom::Curve3;
 use geom_brep::curve_pair::{self, Hit, MeetKind, Span, SpanEnd};
-use geom_brep::ladder::read_identity;
+use geom_core::ladder::read_identity;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Tol, Vec3};
 use profile::{SketchPlane, ValidatedProfile};
 

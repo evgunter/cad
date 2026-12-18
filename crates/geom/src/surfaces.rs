@@ -754,6 +754,8 @@ fn revolved_jet<T: Real>(
 /// gives it a zero, and at `Interval` an enclosure of `R` that holds
 /// no zero gives the point `±1`, never the hull.
 pub fn meridian_side<T: Real>(major_radius: T) -> T {
+    // copysign-mint: asked — meridian_side, a revolved circle's sgn R, decided clear of zero at
+    // rest
     major_radius.unit_sign()
 }
 
@@ -780,6 +782,7 @@ pub fn sheet_apex<T: Real>(major_radius: T, minor_radius: T) -> SheetApex<T> {
     let radicand = ((minor_radius - major_radius) * (minor_radius + major_radius)).max(T::zero());
     let height = radicand.sqrt();
     SheetApex {
+        // atan2: upper-half — y is never negative, so the read lies clear of the cut
         height,
         v: height.atan2(-major_radius),
     }

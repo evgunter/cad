@@ -3159,11 +3159,13 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Extrude(e) => write!(
                 f,
                 "the extrude op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Revolve(e) => write!(
                 f,
                 "the revolve op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             // The kernel error says which tube it is (solid or
@@ -3172,11 +3174,13 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Tube(e) => write!(
                 f,
                 "the tube op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Split(e) => write!(
                 f,
                 "the split op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::ContactCarry { refusal } => refusal.write_at_a_door(f),
@@ -3187,6 +3191,7 @@ impl crate::spoken::Say for NodeErrorKind {
             // instead (`NodeError::failure`), whose headline spells none.
             Self::Blend { verb, error, site } => {
                 let told = crate::spoken::ToldText::new(
+                    // reads-at: build — a node's refusal is read at the build that ran it
                     error.told_at(geom_brep::recourse::Reading::Build),
                 );
                 match site.entries.iter().find_map(|e| match &e.cited {
@@ -3208,16 +3213,19 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Boolean { error: e, .. } => write!(
                 f,
                 "the Boolean op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Transform(e) => write!(
                 f,
                 "the transform op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Mirror(e) => write!(
                 f,
                 "the mirror refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Motion(e) => write!(f, "the placement's motion refused: {e}"),
@@ -3225,11 +3233,13 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Loft(e) => write!(
                 f,
                 "the loft assembly refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::PathSweep(e) => write!(
                 f,
                 "the path sweep refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::MissingInput { input } => {
@@ -3298,6 +3308,7 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::NotFinished { findings } => write!(
                 f,
                 "the body this operation produced is not a finished body: {}",
+                // reads-at: at_rest — the findings are the at-rest gate's
                 findings.render(geom_brep::recourse::Reading::AtRest)
             ),
             Self::PastSessionBox { stood, found } => {
@@ -3376,6 +3387,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 write!(
                     f,
                     "{}",
+                    // reads-at: at_rest — the findings are the at-rest gate's
                     findings.render(geom_brep::recourse::Reading::AtRest)
                 )
             }
@@ -3573,6 +3585,7 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Shell(e) => write!(
                 f,
                 "the shell op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::ShellLaneUnsupported { scalar } => write!(
@@ -4418,6 +4431,8 @@ impl ComputingTwist {
             self.axis
         };
         Self {
+            // period: angle — an angle by construction at f64, where Period::angle() would read the
+            // same τ
             axis,
             // An exact `fmod` into `[0, τ)` of any magnitude, read only as
             // a turn's angle: `Period::at_or_above` would name the same
@@ -4732,6 +4747,7 @@ where
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
+        // atan2: user — an angle the user states or reads
         let angle = geom_core::Real::atan2(y, x);
         Self {
             value: T::solve_atan2(y.value, x.value),

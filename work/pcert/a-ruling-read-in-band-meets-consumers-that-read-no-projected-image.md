@@ -127,3 +127,17 @@ corner is met on (the mover's end there becomes the overlap of the two
 rows' end enclosures).
 
 For this row: read `monotone_axes` and `iso_of` where it names `monotone_line` and `iso_of`.
+
+## 2026-12-17: a slab face a hair inside a cylinder's wall, turned `1e-12`, refuses at props' inventory (SECTCONE, PR 9526's review)
+
+A review probe of PR 9526 (`sectcone/judge-7354-moves`, head
+`ba0f63707`, default ε) posed `sweep`'s `section_end_poses` slab off its
+row: the unit cylinder (`0 ≤ z ≤ 1`) against the slab
+`[1 + dd, 3] × [−2, 2] × [0.25, 0.75]`, `dd = −5e-8`, turned `1e-12`
+about `y` through `(1 + dd, 0, 0.5)`. The face `x = 1 + dd` cuts the
+wall in two rulings a hair apart. ∪, ∩ and ∖, in both orders, refuse
+`ResultInvalid { VolumeUncomputable { Face { Escalated {
+props_meridian_axial, Value(1.5812796307722196e-9) }, check: Inventory } }
+}`: props' cylinder inventory reading the result's ruling in band, the
+third consumer above. At `t = 0` every op builds; at the row's
+`t = 1e-9` the pair's section refuses first (`pc_axis_plane_parallel`).

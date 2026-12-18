@@ -318,6 +318,7 @@ mod wall_gap_support {
             budgets: Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: pncad::topo::clearance::GATE_MAX_CELL_PAIRS,
+                max_decisions: pncad::topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         for (a, b) in apart {

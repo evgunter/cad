@@ -76,6 +76,8 @@ pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
             if !matches!(x, geom::Surface::Sphere { .. }) {
                 continue;
             }
+            // question-mark: not-a-search — cut_in over every refusing pair; each pair's sphere
+            // faces all cut or none.
             let Some(cut) = cut_in((operand, face), x, y, sections, band)? else {
                 return Ok(None);
             };

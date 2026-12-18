@@ -1000,6 +1000,8 @@ pub(crate) fn read_back_arc<T: Decide>(
             Ok(Sign::Positive | Sign::Negative) => {}
             Ok(Sign::Zero) => return Ok(()),
             Err(_) if !bow.is_poison() => return Ok(()),
+            // discard: not-a-search — a poisoned straightness reading falls through to the
+            // carrier's checks after it, which read the same segment.
             Err(_) => {}
         }
     }
@@ -2330,6 +2332,7 @@ fn arc_arc<T: Decide>(
             // where no other end overlaps; an end at a span's end is a
             // touch.
             let ends = [(g1, s2.a), (g1, s2.b), (g2, s1.a), (g2, s1.b)];
+            // any-climb: pin — an_end_inside_answers_past_an_end_in_band
             match climb(Answering::Any, ends, |(host, q)| {
                 match arc_span(host, q, band) {
                     Ok(Sign::Positive) => Rung::Answers(()),

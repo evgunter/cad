@@ -278,7 +278,7 @@ fn r1_e2e_direct_door_over_one_of_two_with_an_unmintable_neighbour() {
                 ),
                 radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the chart attaches");
