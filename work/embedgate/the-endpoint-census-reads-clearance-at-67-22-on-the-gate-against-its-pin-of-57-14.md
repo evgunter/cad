@@ -2,10 +2,12 @@
 id: the-endpoint-census-reads-clearance-at-67-22-on-the-gate-against-its-pin-of-57-14
 kind: issue
 title: The certified-endpoint census reads topo's clearance.rs at (67, 22) on the gate against its pin of (57, 14)
-status: open
+status: closed
 opened: 2026-12-17
 priority: P1
 cost: E
+pr: 9561
+closed: 2026-12-17
 ---
 
 
@@ -47,3 +49,19 @@ Name the new endpoint reads in `clearance.rs` and disposition each: say
 whether it asks `is_certified()` by name or is argued safe at its site.
 Then re-pin the row. Do this after the gate's next merge of main, so
 that main's (60, 18) is counted in once.
+
+## Closed (2026-12-17, PR 9561)
+
+The gate's merge of main `2c4601fa37` re-pins `clearance.rs` at (70, 26)
+against main's (60, 18). The reads named in that pin's roster note:
+- **`PointTies::cuts`' 8.** Each cut's parameter is read once its
+  `inside` test has asked `is_certified()`: the span test's 4, the sort's
+  2 and the apart test's 2.
+- **`blocking_width`'s 2.** A lifted vertex coordinate's width is read
+  against the band's escalation, only to name which width blocked a
+  refusal.
+- **`embedded_asking`'s 3.** These are `embedded`'s three, moved with its
+  body.
+
+The `injective.rs` pin came in with main's (427, 176).
+
