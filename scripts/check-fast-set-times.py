@@ -85,7 +85,7 @@ import sys
 import tempfile
 import time
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path, PurePosixPath
 
 import fast_set_alone as alone
@@ -223,7 +223,7 @@ def _git_referrers(root: Path) -> Callable[[list[str]], list[str]]:
     return referrers
 
 
-def diff_tokens(base: str, root: Path, carried: list[str] = ()) -> set[str]:
+def diff_tokens(base: str, root: Path, carried: Sequence[str] = ()) -> set[str]:
     """Every token `--new-since` prints, for the diff `base..HEAD` of the
     checkout at `root`, less what HEAD carries in from each `carried` ref
     (main: WHAT A MERGE CARRIES IN). Packages are read from the checkout's
@@ -754,7 +754,12 @@ def merge_selftest() -> None:
         git("add", "-A")
         git("commit", "-qm", "base")
         git("branch", "gate")
-        put("crates/geom/tests/all/main_only.rs", "fn first_row() {}\nfn main_row() {}\n")
+        # main's file also spells `gate_side`, which every carried diff reads
+        # on both.rs's gate-side lines: only the file filter drops it.
+        put(
+            "crates/geom/tests/all/main_only.rs",
+            "fn first_row() {}\nfn main_row() {}\nfn calls() { gate_side(); }\n",
+        )
         put("crates/geom/tests/all/both.rs", "fn first_row() {}\nfn main_side() {}\n")
         git("commit", "-qam", "main moves")
         git("checkout", "-q", "gate")
@@ -848,8 +853,10 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if args == ["--selftest"]:
         sys.exit(selftest())
-    if len(args) >= 2 and args[0] == "--new-since" and args[2:3] in ([], ["--carried-from"]):
+    if args[:1] == ["--new-since"] and len(args) >= 2 and args[2:3] in ([], ["--carried-from"]):
         sys.exit(new_since(args[1], args[3:]))
+    if args[:1] == ["--new-since"]:
+        args = []  # malformed: the usage below, not the four-argument form
     save = None
     if len(args) == 6 and args[4] == "--save":
         save, args = Path(args[5]), args[:4]
