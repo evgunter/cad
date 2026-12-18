@@ -1095,20 +1095,28 @@ fn align<T: Decide>(
 /// is the ring half's departure on `e − a`, levered by the outer half's
 /// span's extent so it is a length at every scale of the span. On a
 /// smooth loop `e = −a`, the margin twice the cosine of the two
-/// departures reversed; at a node the two rays differ and `e − a` stands
-/// off zero, at a cusp (`e = a`) the reading is in band and escalates. A
-/// half that runs with the outer one is
+/// departures reversed; at a node the two rays differ and the margin is
+/// `(1 − a·e)` of the arm, which shrinks as the node's two lines close.
+/// A half that runs with the outer one is
 /// [`BooleanError::SeamOrientation`]. A half between two vertices is
 /// [`align`]'s and passes.
 ///
+/// A reading decided Zero where the outer half's own two rays are not
+/// parted at the arm either (`bool_zip_one_vertex_rays`: `(1 − a·e)` of
+/// it decided Zero, a node whose lines the band does not part) reads no
+/// sense of the input's, and refuses as the node unbuilt
+/// ([`super::NodeWhy::SeamRaysUnparted`]); decided Zero with the rays
+/// parted, the ring half leaves square to both, a kernel fault
+/// ([`BooleanError::SeamOrientation`]).
+///
 /// A degenerate seam escalates as the kernel's own self-check
 /// ([`super::SelfCheck::SeamSense`]) rather than reading a sense: a zero
-/// tangent normalizes to poison, and so does the arm of a conic whose
-/// cover does not read ([`geom_brep::ExtentBall::of_covered`]). The arm
-/// only moves a verdict where the cosine is within `ε/R` of zero, `R`
-/// the conic's extent; two halves along one conic read `±1`, so it bites
-/// only for a conic smaller than the band, which no fixture reaches and
-/// no row pins.
+/// tangent normalizes to poison, and so does the arm of a span whose
+/// cover does not read ([`geom_brep::ExtentBall::of_covered`]); so does a
+/// reading in band, whose margin stands within a few `ε` of zero: on a
+/// smooth loop only a span smaller than the band, at a node also one
+/// whose lines close to within a few `√(ε/R)` of each other, `R` the
+/// span's extent.
 fn one_vertex_sense<T: Decide>(
     body: &Body<T>,
     (a_face, b_face): (FaceKey, FaceKey),
@@ -1137,23 +1145,15 @@ fn one_vertex_sense<T: Decide>(
         Ok((curve, data.record().he_plus == he))
     };
     // The unit direction a half leaves its start along: its carrier's
-    // tangent at the start parameter, reversed on the minus half; and the
-    // one it leaves its end along backwards, its tangent there reversed.
+    // tangent at the start parameter, reversed on the minus half. The
+    // reversed half's leaves the half's end back along it: the half's
+    // arrival reversed.
     let leaving = |(curve, plus): (&geom_brep::EdgeCurve<T>, bool)| {
         let (t0, t1) = curve.params();
         let tangent = if plus {
             curve.carrier().deriv(t0)
         } else {
             -curve.carrier().deriv(t1)
-        };
-        tangent.normalize()
-    };
-    let backing = |(curve, plus): (&geom_brep::EdgeCurve<T>, bool)| {
-        let (t0, t1) = curve.params();
-        let tangent = if plus {
-            -curve.carrier().deriv(t1)
-        } else {
-            curve.carrier().deriv(t0)
         };
         tangent.normalize()
     };
@@ -1174,15 +1174,31 @@ fn one_vertex_sense<T: Decide>(
             .ok(),
     )
     .lever();
-    let against = backing(outer_curve) - leaving(outer_curve);
-    let margin = geom_core::Margin::levered(leaving(ring_curve).dot(against), arm);
-    match crate::validate::decide("bool_zip_one_vertex_sense", margin, band) {
-        Ok(geom_core::Sign::Positive) => Ok(()),
-        Ok(_) => Err(BooleanError::SeamOrientation { a_face, b_face }),
-        Err(diag) => Err(BooleanError::Escalated {
-            decision: super::BooleanDecision::SelfCheck(super::SelfCheck::SeamSense),
-            diag,
-        }),
+    let (a, e) = (
+        leaving(outer_curve),
+        leaving((outer_curve.0, !outer_curve.1)),
+    );
+    let margin = geom_core::Margin::levered(leaving(ring_curve).dot(e - a), arm);
+    let escalated = |diag| BooleanError::Escalated {
+        decision: super::BooleanDecision::SelfCheck(super::SelfCheck::SeamSense),
+        diag,
+    };
+    match crate::validate::decide("bool_zip_one_vertex_sense", margin, band).map_err(escalated)? {
+        geom_core::Sign::Positive => Ok(()),
+        geom_core::Sign::Negative => Err(BooleanError::SeamOrientation { a_face, b_face }),
+        geom_core::Sign::Zero => {
+            let parted = geom_core::Margin::levered(<T as geom_core::Real>::one() - a.dot(e), arm);
+            match crate::validate::decide("bool_zip_one_vertex_rays", parted, band)
+                .map_err(escalated)?
+            {
+                geom_core::Sign::Zero => Err(BooleanError::NodeUnbuilt {
+                    a_face,
+                    b_face,
+                    why: super::NodeWhy::SeamRaysUnparted,
+                }),
+                _ => Err(BooleanError::SeamOrientation { a_face, b_face }),
+            }
+        }
     }
 }
 

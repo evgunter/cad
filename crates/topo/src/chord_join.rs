@@ -3229,6 +3229,17 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     }))
 }
 
+/// The ray a site at node `n` is read leaving or arriving along, where
+/// one is named, by its line and sense
+/// ([`geom_brep::CarriedComponent::place_leaving`]).
+type NodeRayOf<'r, T> = &'r dyn Fn(
+    usize,
+    &geom_brep::SectionNode<T>,
+) -> Result<
+    Option<(geom_brep::NodeLine, geom_brep::RaySense)>,
+    geom_brep::SiteRefusal,
+>;
+
 /// **A carried chord** ([`JoinLane::Carried`]): the arc of the
 /// component's carrier from `u1`'s site to `u2`'s, the way the section
 /// leaves `u1` (`chord_carried_leave`, levered at the section's scale),
@@ -3342,7 +3353,9 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         // which an arc with both ends there names by its ray.
         let leaving = |n: usize, node: &geom_brep::SectionNode<T>| match component.shape {
             geom_brep::ComponentShape::Open { ends } if ends.nodes.nodes() == [Some(n); 2] => {
-                leaving_ray(node, leave.dir, ctx.lever, band)
+                Ok(node
+                    .ray_running(leave.dir, ctx.lever.without_tangent(), band)?
+                    .map(|j| geom_brep::SectionNode::<T>::RAYS[j]))
             }
             _ => Ok(None),
         };
@@ -8659,60 +8672,6 @@ mod run_edge_carrier_rows {
             }
         }
     }
-}
-
-/// A node's ray, by its line and sense ([`geom_brep::SectionNode::RAYS`]).
-type NodeRay = (geom_brep::NodeLine, geom_brep::RaySense);
-
-/// The ray a site at node `n` is read leaving along, where one is named
-/// ([`geom_brep::CarriedComponent::place_leaving`]).
-type NodeRayOf<'r, T> = &'r dyn Fn(
-    usize,
-    &geom_brep::SectionNode<T>,
-) -> Result<Option<NodeRay>, geom_brep::SiteRefusal>;
-
-/// **The ray of `node` a chord leaving it along `dir` takes**: the one
-/// whose sine with `dir` is decided Zero at `lever` and whose dot is
-/// decided Positive (its line's other ray leaves the other way). `None`
-/// where no ray is named, which [`geom_brep::CarriedComponent::end_at`]
-/// reads as the arc's one end at the node.
-///
-/// # Errors
-///
-/// [`geom_brep::SiteRefusal::Escalated`] where a reading is in band;
-/// a desync where two rays run along `dir`.
-pub(crate) fn leaving_ray<T: Decide>(
-    node: &geom_brep::SectionNode<T>,
-    dir: Vec3<T::Value>,
-    lever: geom_core::Lever<T>,
-    band: Band,
-) -> Result<Option<NodeRay>, geom_brep::SiteRefusal> {
-    let lever = lever.without_tangent();
-    let mut along = None;
-    for (j, ray) in node.rays().into_iter().enumerate() {
-        let ray = ray.map(Real::without_tangent);
-        let sine = decide(
-            "chord_node_ray",
-            Margin::levered(dir.cross(ray).norm(), lever),
-            band,
-        )
-        .map_err(geom_brep::SiteRefusal::Escalated)?;
-        if sine != Sign::Zero {
-            continue;
-        }
-        let sense = decide(
-            "chord_node_ray_sense",
-            Margin::levered(dir.dot(ray), lever),
-            band,
-        )
-        .map_err(geom_brep::SiteRefusal::Escalated)?;
-        if sense == Sign::Positive && along.replace(j).is_some() {
-            return Err(geom_brep::SiteRefusal::Desync(
-                "a chord leaves a node along two of its rays",
-            ));
-        }
-    }
-    Ok(along.map(|j| geom_brep::SectionNode::<T>::RAYS[j]))
 }
 
 #[cfg(test)]
