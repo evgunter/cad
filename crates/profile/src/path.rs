@@ -5669,6 +5669,25 @@ fn hop_director<T: Decide>(d: Vec2<T>) -> Result<UnitVec2<T>, PathError<T>> {
         .map_err(|unsigned| PathError::escalated(unsigned.source))
 }
 
+/// **A straight leg's director**: its hop's ([`hop_director`]).
+///
+/// # Errors
+///
+/// [`PathError::NonpositiveLeg`] where the chord is exactly zero (the
+/// tip already at the target): no leg is drawn, and the stand-in ray
+/// [`chord_director`] gives such a chord is no direction a junction,
+/// a seam or a following `.tangent()` may read. The leg's length is
+/// otherwise decided by the lever gates and validation, so no band is
+/// asked here. [`hop_director`]'s.
+fn line_director<T: Decide>(d: Vec2<T>) -> Result<UnitVec2<T>, PathError<T>> {
+    if geom_core::is_exact_zero(d.norm_witness()) {
+        return Err(PathError::NonpositiveLeg {
+            length: length(T::zero()),
+        });
+    }
+    hop_director(d)
+}
+
 /// The vector `v` rotated by `by` radians — the one spelling of a
 /// rotation in the plane.
 fn rotated<T: Real>(v: Vec2<T>, by: T) -> Vec2<T> {
@@ -6453,7 +6472,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         let pos = self.tip_pos()?;
         let at = pos.at;
         let d = p - at;
-        let gamma = hop_director(d)?;
+        let gamma = line_director(d)?;
         if self.core.pending.is_some() {
             self.core
                 .resolve_fillet(at, gamma, ArrivalKind::Continues, false, tol)?;
@@ -6490,7 +6509,12 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         })?;
         let at = self.tip_pos()?.at;
         let d = start_pos - at;
-        let gamma = hop_director(d)?;
+        if self.core.pending.is_none() {
+            // With nothing drawn, the tip is the entry at every value: the
+            // seam's want of a first leg is the refusal, not the length.
+            order::seam_reads_a_first_leg(self.core.verts.len() >= 2)?;
+        }
+        let gamma = line_director(d)?;
         if self.core.pending.is_some() {
             self.core
                 .resolve_fillet(at, gamma, ArrivalKind::Continues, true, tol)?;
@@ -6653,13 +6677,21 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     /// ratio, and its sign is what is asked, not its size against a
     /// length). An enclosure that band itself reads as zero is no wider
     /// than the least positive `f64` about zero and is refused
-    /// degenerate ([`PathError::DegenerateArcSpec`]).
+    /// degenerate ([`PathError::DegenerateArcSpec`]). A chord exactly
+    /// zero (the tip already at the end) spans no arc and no line, and
+    /// is refused [`PathError::DegenerateArcChord`] before a tangent is
+    /// read off it; its length is otherwise the gates' downstream too.
     pub(super) fn arc_bulge(
         &self,
         end: Point2<T>,
         bulge: T,
     ) -> Result<Option<BuiltArc<T>>, PathError<T>> {
         let at = self.tip_pos()?.at;
+        if geom_core::is_exact_zero((end - at).norm_witness()) {
+            return Err(PathError::DegenerateArcChord {
+                chord: length(T::zero()),
+            });
+        }
         if crate::is_exact_zero(bulge) {
             return Ok(None);
         }

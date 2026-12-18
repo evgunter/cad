@@ -2,10 +2,12 @@
 id: chain-shape-random-a-closing-tangent-arc-chain-reads-piece-0-against-its-replay
 kind: issue
 title: chain_shape_random: seed 0xcf882d40c459f94b finds chain_shape and replay disagreeing on whether piece 0 continues, on a chain closed by a tangent arc and LineTo(StartArriving)
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: M
+closed: 2026-12-17
+branch: profile/chain-shape-closing-arrival
 ---
 
 
@@ -74,3 +76,39 @@ reads a zero-length leg's joints as no evidence. The loop check
 `joint_agrees` still reds on it, as this row's second seed shows. One
 fix decides both: the replay refusing a zero-length straight leg (the
 walk then refusing it too), or both checks reading one as no evidence.
+
+## Closed
+
+Two defects, one on each side.
+
+**The shape was wrong on the closing seeds** (`0xcf882d40c459f94b`,
+`0x7df3af42a0e9010d`). A straight close declared to arrive tangent
+(`line_to` or `continue_to` with `Start.arrives_tangent()`) passes the
+replay's check only where it runs along the entry's direction, and the
+replay constructs the seam's joint (`seam_joint`, `SeamArrival::Checked`).
+Onto a straight first piece, a leg or a fillet's run in, the two pieces
+then lie on one line, which validation and the sweep read as one run.
+`chain_shape`'s walk now says the seam continues there
+(`Walk::arrive_along_the_first_line`, `crates/profile/src/path/shape.rs`),
+so the edit door's partition draws the run the sweep builds.
+
+**The replay was wrong on the zero-length seeds** (`0xee83961c89a3c19d`
+and the three path seeds). A `line_to` onto the point the tip holds drew
+a leg of no length and read the `+x` stand-in of `chord_director` off
+it, as the joint a following `.tangent()` constructs. `line_to` now
+refuses an exactly zero chord as `NonpositiveLeg` (`line_director`,
+`crates/profile/src/path.rs`), as `line` and `continue_to` refuse theirs;
+a close from the entry with nothing drawn still refuses for its order
+first. Its sibling, an `arc_to` by bulge onto the tip (as a path's first
+leg it built), refuses `DegenerateArcChord` in `arc_bulge`. The test's
+zero-leg escape in `path_joint_agrees` is gone.
+
+Pinned (`crates/profile/tests/chain_shape_random.rs`):
+`each_chain_the_search_found_is_compared_alike` (every seed of this row
+written out, the two bulge siblings, and the after-a-leg case of
+`a-zero-length-line-leg-refuses-as-a-tangent-junction`), and three new
+rows of `each_continuation_the_shape_reads_is_the_replays_construction`.
+`recorded_directions::a_chord_with_no_length_is_refused_in_every_lane`
+re-pinned: the value lanes now name the leg.
+
+Search: 24 runs of `chain_shape_random::` at `CAD_FUZZ_EFFORT=50`, no hit.

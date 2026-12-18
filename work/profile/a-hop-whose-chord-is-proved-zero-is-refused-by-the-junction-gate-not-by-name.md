@@ -38,3 +38,15 @@ the profile's gate order, not the mint's.
 chord is proved zero in both components by name, before the direction
 is minted or read; over a box that is a definite refusal, not an
 escalation.
+
+## The value lanes name it (2026-12-17)
+
+`line_to` now refuses an exactly zero chord as `NonpositiveLeg`
+(`line_director`, `crates/profile/src/path.rs`, from
+`chain-shape-random-a-closing-tangent-arc-chain-reads-piece-0-against-its-replay`).
+So the first table row (`f64`, `Interval` at a point, every `Sym<f64>`
+lane) refuses by name. The box lanes are unchanged:
+`Sym<Interval>` still escalates `PathJunctionTurn` or
+`SegmentDirectionAxis`, since an enclosure of the chord is not the
+exact zero the test reads. What is left is the proved-zero hop over a
+box.

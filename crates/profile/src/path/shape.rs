@@ -369,11 +369,12 @@ impl ShapeFault {
 /// step order constructs it onto that piece's carrier: a straight
 /// segment departing along a straight segment's own ray (a straight
 /// continuation, a station kept on a side, a fillet's run in after its
-/// leg), every station of a `circle` or a `circle_split`, and both
+/// leg), a straight close declared to arrive tangent onto a straight
+/// first piece, every station of a `circle` or a `circle_split`, and both
 /// joints of a loop of two arcs whose closing `tangent_arc_to` leaves
 /// the first along its own tangent. Every other joint is a corner at
 /// generic values: no verb reads an incoming arc's circle but that
-/// closer, and a `line_to` computes its direction, so two pieces on one
+/// closer, and an undeclared `line_to` computes its direction, so two pieces on one
 /// carrier there is a coincidence of values.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChainShape {
@@ -574,6 +575,16 @@ impl Walk {
     fn close_on_the_first_circle(&mut self, rounds: bool) {
         if rounds && self.first == Some(Seg::Arc) && self.filled == 2 {
             self.schedule.continue_the_one_joint();
+            self.seam_continues = true;
+        }
+    }
+
+    /// **A straight close declared to arrive tangent**
+    /// (`Start.arrives_tangent()`), where the first piece is straight:
+    /// the closing line runs through the entry along the first piece's
+    /// own ray, so the seam continues it.
+    fn arrive_along_the_first_line(&mut self, target: TargetKind) {
+        if target == TargetKind::StartArriving && self.first == Some(Seg::Straight) {
             self.seam_continues = true;
         }
     }
@@ -952,6 +963,7 @@ fn walk_step(
                 .map_err(order)?;
             let along = matches!(step, StepForm::ContinueTo(_));
             walk.leg(i, Seg::Straight, along);
+            walk.arrive_along_the_first_line(target);
             reaches(target, S::DirectedPoint)
         }
         (S::DirectedPlain | S::DirectedIncoming, StepForm::ArcTo(_)) => {

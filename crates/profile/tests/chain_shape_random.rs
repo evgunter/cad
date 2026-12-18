@@ -670,7 +670,7 @@ fn window_holds(shape: &profile::ChainShape, e: &profile::PathError<f64>) -> Res
 /// `k - 1` and `k`: the first piece starts at the path's end and
 /// continues nothing; between two pieces straight by construction, it
 /// continues exactly where the replay constructed the joint tangent and
-/// they run one way, unless a leg has no length; elsewhere it
+/// they run one way; elsewhere it
 /// continues nothing, since only a loop's close puts two arcs on one
 /// circle by construction.
 fn path_joint_agrees(
@@ -690,15 +690,8 @@ fn path_joint_agrees(
             if straight(steps, pieces[j]) && straight(steps, pieces[k]) =>
         {
             let (a, b) = (legs[j].to - legs[j].from, legs[k].to - legs[k].from);
-            // A zero-length leg (`line_to` the point the tip holds) has no
-            // way to run, so its joints say nothing here; the replay
-            // keeping one is `work/profile/chain-shape-random-a-closing-
-            // tangent-arc-chain-reads-piece-0-against-its-replay`.
-            let zero = |x: f64, y: f64| x == 0.0 && y == 0.0;
             let tangent = matches!(joint, Some(profile::JointKind::Tangent));
-            zero(a.x, a.y)
-                || zero(b.x, b.y)
-                || continues == (tangent && a.x * b.x + a.y * b.y > 0.0)
+            continues == (tangent && a.x * b.x + a.y * b.y > 0.0)
         }
         _ => !continues,
     }
@@ -1152,7 +1145,8 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
 /// against the replay's own construction ([`joint_agrees`]). A
 /// straight piece departing along a straight piece's own ray continues
 /// it (a line off a leg end, `.tangent()` then a line, `continue_to`,
-/// a fillet's run in off its leg); a direction bound by a `turn`, a
+/// a fillet's run in off its leg), and so does a straight close
+/// declared to arrive tangent, onto a straight first piece; a direction bound by a `turn`, a
 /// director or a `line_to`'s target is a corner, as is a line leaving
 /// an arc; every station of a circle continues it, as both joints of a
 /// lone arc closed by a tangent arc off its own tangent do.
@@ -1255,6 +1249,51 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
                 Step::LineTo(Target::Start),
             ],
             vec![false; 3],
+        ),
+        (
+            "a straight close arriving along a straight first side",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::Line(2.0),
+                north,
+                Step::Line(2.0),
+                Step::LineTo(Target::Point(p(-2.0, 0.0))),
+                Step::LineTo(Target::StartArriving),
+            ],
+            vec![true, false, false, false],
+        ),
+        (
+            "a continuation closing along a straight first side",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::Line(2.0),
+                north,
+                Step::Line(2.0),
+                Step::LineTo(Target::Point(p(-4.0, 0.0))),
+                east,
+                Step::Line(2.0),
+                Step::ContinueTo(Target::StartArriving),
+            ],
+            vec![true, false, false, false, true],
+        ),
+        (
+            "a straight close arriving along a fillet's straight run in",
+            vec![
+                Step::Toward { dx: 0.0, dy: 0.5 },
+                Step::At(p(1.0, -2.0)),
+                Step::FilletArc {
+                    radius: 0.721_729_784_022_532_5,
+                    spec: ArcData::Via {
+                        q: p(-5.0, 0.0),
+                        target: Target::Point(p(1.0, -5.0)),
+                    },
+                },
+                Step::Toward { dx: -1.0, dy: -0.5 },
+                Step::LineTo(Target::StartArriving),
+            ],
+            vec![true, false, false, false],
         ),
         (
             "a split circle",
@@ -1540,4 +1579,164 @@ fn a_fillet_at_a_corner_renames_no_other_steps_piece() {
         "the run held {legs} steps' legs and {held} pieces under a filleted corner over \
          {chains} chains: the generator no longer reaches them"
     );
+}
+
+/// **The chains the search found disagreeing, pinned.** A straight
+/// close declared to arrive tangent (`Start.arrives_tangent()`) onto a
+/// straight first piece continues it, a leg or a fillet's run in; a
+/// `line_to` onto the point the tip holds draws no leg, so the replay
+/// refuses it as one of no length rather than keep it and read a
+/// stand-in ray off it, at a chain's first leg as after another; a
+/// bulge arc onto the tip, which the search cannot tell from a corner,
+/// is refused for its zero chord alike.
+#[test]
+fn each_chain_the_search_found_is_compared_alike() {
+    let p = Point2::new;
+    let on_the_tip = |at: Point2<f64>, rest: &[Step<f64>]| -> Vec<Step<f64>> {
+        [
+            vec![Step::At(at), Step::LineTo(Target::Point(at))],
+            rest.to_vec(),
+        ]
+        .concat()
+    };
+    // Each row: the seed that found it, how the chain ends, the chain,
+    // and the step the replay refuses for a chord of no length and how
+    // (`None` where it draws the chain and the seam continues the first
+    // piece).
+    type Row = (
+        &'static str,
+        End,
+        Vec<Step<f64>>,
+        Option<(usize, PathErrorKind)>,
+    );
+    let leg = |at| Some((at, PathErrorKind::NonpositiveLeg));
+    let bulge = |b: f64, to: Point2<f64>| {
+        Step::ArcTo(ArcData::Bulge {
+            target: Target::Point(to),
+            b,
+        })
+    };
+    let rows: Vec<Row> = vec![
+        (
+            "0xcf882d40c459f94b",
+            End::Loop,
+            vec![
+                Step::At(p(-4.0, -2.0)),
+                Step::Toward { dx: -1.0, dy: 0.5 },
+                Step::Line(0.873_674_174_975_456_9),
+                Step::Angle(core::f64::consts::FRAC_PI_4),
+                Step::TangentArcTo(Target::Point(p(2.0, -5.0))),
+                Step::LineTo(Target::StartArriving),
+            ],
+            None,
+        ),
+        (
+            "0x7df3af42a0e9010d",
+            End::Loop,
+            vec![
+                Step::Toward { dx: 0.0, dy: 0.5 },
+                Step::At(p(1.0, -2.0)),
+                Step::FilletArc {
+                    radius: 0.721_729_784_022_532_5,
+                    spec: ArcData::Via {
+                        q: p(-5.0, 0.0),
+                        target: Target::Point(p(1.0, -5.0)),
+                    },
+                },
+                Step::Toward { dx: -1.0, dy: -0.5 },
+                Step::LineTo(Target::StartArriving),
+            ],
+            None,
+        ),
+        (
+            "0xee83961c89a3c19d",
+            End::Loop,
+            on_the_tip(
+                p(4.0, 5.0),
+                &[
+                    Step::Tangent,
+                    Step::Line(2.0),
+                    Step::LineTo(Target::Point(p(4.0, 7.0))),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            leg(1),
+        ),
+        (
+            "0x94118b6453c515e5",
+            End::Path,
+            on_the_tip(p(-4.0, 1.0), &[Step::Tangent, Step::Line(1.99)]),
+            leg(1),
+        ),
+        (
+            "0x752091cd9381dd7a",
+            End::Path,
+            on_the_tip(p(0.0, -1.0), &[Step::Line(0.70)]),
+            leg(1),
+        ),
+        (
+            "0xabe4cee9020d1dd1",
+            End::Path,
+            on_the_tip(p(2.0, -5.0), &[Step::Line(2.87)]),
+            leg(1),
+        ),
+        (
+            "a line_to onto the tip after a leg",
+            End::Path,
+            vec![
+                Step::At(p(0.0, 0.0)),
+                Step::Angle(0.0),
+                Step::Line(1.0),
+                Step::LineTo(Target::Point(p(1.0, 0.0))),
+            ],
+            leg(3),
+        ),
+        (
+            "a bulge arc onto the tip as a chain's first leg",
+            End::Path,
+            vec![
+                Step::At(p(0.0, 0.0)),
+                bulge(0.5, p(0.0, 0.0)),
+                Step::Line(1.0),
+            ],
+            Some((1, PathErrorKind::DegenerateArcChord)),
+        ),
+        (
+            "a bulge of zero onto the tip after a leg",
+            End::Path,
+            vec![
+                Step::At(p(0.0, 0.0)),
+                Step::Angle(0.0),
+                Step::Line(1.0),
+                bulge(0.0, p(1.0, 0.0)),
+            ],
+            Some((3, PathErrorKind::DegenerateArcChord)),
+        ),
+    ];
+    // The redraws a corner the replay put on one circle asks for; no
+    // row reaches one, so the seed is never read.
+    let mut r = test_utils::fuzz::Rng::from_seed(0);
+    for (what, end, steps, empty) in rows {
+        let compared = compare(&mut r, &steps, end);
+        match (empty, compared) {
+            (None, Ok(Compared::Drawn(..))) => {
+                let forms: Vec<StepForm> = steps.iter().map(Step::form).collect();
+                let shape = chain_shape(&forms).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                assert!(
+                    shape.continues()[0],
+                    "{what}: the seam continues the first piece: {:?}",
+                    shape.continues()
+                );
+            }
+            (Some((at, kind)), Ok(Compared::Geometry)) => {
+                let refused = refusal(&steps, end);
+                assert!(
+                    matches!(&refused, Some((s, ReplayErrorKind::Path(e))) if *s == at && e.kind() == kind),
+                    "{what}: the replay refuses the chord of no length at step {at} as {kind:?}: \
+                     {refused:?}"
+                );
+            }
+            (_, compared) => panic!("{what}: the comparison reached {compared:?}"),
+        }
+    }
 }
