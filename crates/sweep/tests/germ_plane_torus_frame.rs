@@ -7,16 +7,17 @@
 //! square bar whose start cap is the named plane. What each pose meets:
 //!
 //! - a plane through the axis, square to it, or parallel to it short of
-//!   the inner equator passes the frame, which serves each germ its own
-//!   loop's frame, and the germ-pair dispatch, which takes the torus as
-//!   a wall. The chord layer takes an arc of the meridian circle, the
-//!   concentric circle or the spiric oval the chord's sites lie on, and
-//!   the op builds, or stops past the join (`germ_plane_torus_chord` and
-//!   `germ_plane_torus_spiric` hold the bodies to the truth);
+//!   the inner equator cuts the closed form's two meridian circles,
+//!   concentric circles or spiric ovals, which the section value lists
+//!   whole; a germ inside both faces rides the one it lies on, carried,
+//!   and the op builds, or stops past the join (`germ_plane_torus_chord`
+//!   and `germ_plane_torus_spiric` hold the bodies to the truth);
 //! - any other transverse plane cuts a general spiric quartic, which
 //!   the section value marches and the join reads by its components;
-//! - a plane touching the torus keeps its on-carrier refusal, ahead of
-//!   the frame.
+//! - a plane touching the torus keeps its on-carrier refusal.
+//!
+//! The spec's frame arms are retired: no germ of these poses is read by
+//! a frame.
 //!
 //! The matcher's segments are read too: on a two-loop section each
 //! joins two sites of one loop.
@@ -871,24 +872,19 @@ fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row() {
     }
 }
 
-/// **The tie bar's unions and its torus less the bar refuse on a plane
-/// against the torus; its other ops are embedded.** Away from the band
-/// where every op escalates, the bar `x = 0.0053`, `w = 0.277` across the
+/// **Every op of the tie bar is embedded.** Away from the band where
+/// every op escalates, the bar `x = 0.0053`, `w = 0.277` across the
 /// donut's hole builds every op. `T ∪ P`, `P ∪ T` and `T ∖ P` each hold
-/// a plane curve read alone through a corner whose other edge, the bar's
-/// side `y = ±w`, misses the curve's own reading of the vertex by a few
-/// ulps: two readings of one vertex, neither enclosing the other, which
-/// are one vertex only through the vertex concession on either side of
-/// the reading, so no stop is recorded (`injective`'s `corner_extreme`).
-/// Neither graph of the run signs the torus there, the graph square to
-/// both faces nor the graph over the carrier's direction (`injective`'s
-/// `graphs_of`, each read for its own signs by `graphs_part`; the census
-/// door stamps it `unsigned`), and the door refuses `Departure` at the
-/// depth floor. Red if one of them moves off a plane against the torus,
-/// or if an op that holds stops holding: among others, if a graph is
-/// taken without its own reading, the pinned refusal moves.
+/// a plane cap curve read alone through a corner whose other edge, the
+/// bar's side `y = ±w`, misses the curve's own reading of the vertex by
+/// a few ulps, so no stop is recorded (`injective`'s `corner_extreme`).
+/// There the cap's side is the spiric's cap image, which the torus's
+/// carrier signs (`injective`'s `CapImage`). Red if that image is read
+/// by its enclosures alone (the three then refused `Departure` on a
+/// plane against the torus at the depth floor), or if any op stops
+/// holding.
 #[test]
-fn the_tie_bars_unions_and_torus_difference_refuse_on_the_plane() {
+fn the_tie_bars_every_op_is_embedded() {
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let tie = 3.2e-6;
     if band.zero() < tie && tie < band.escalate() {
@@ -906,30 +902,11 @@ fn the_tie_bars_unions_and_torus_difference_refuse_on_the_plane() {
         let Ok(topo::BooleanResult::Body(r)) = run(op, a, b) else {
             panic!("{label}: the op builds");
         };
-        let body = r.body.clone().into_body();
         for v in crate::germ_plane_torus_spiric::solid_verdicts(&r.body) {
-            if ["T ∪ P", "P ∪ T", "T ∖ P"].contains(&label) {
-                let topo::clearance::Embedding::Refused(
-                    topo::clearance::EngineRefusal::Uncertified { a, b, arm, .. },
-                ) = v
-                else {
-                    panic!("{label}: refuses uncertified: {v:?}");
-                };
-                assert_eq!(arm, topo::clearance::CertificateArm::Departure, "{label}");
-                let kind = |f| match body.face_surface(f) {
-                    Ok(geom::Surface::Plane { .. }) => "plane",
-                    Ok(geom::Surface::Torus { .. }) => "torus",
-                    _ => "other",
-                };
-                let mut kinds = [kind(a), kind(b)];
-                kinds.sort_unstable();
-                assert_eq!(kinds, ["plane", "torus"], "{label}");
-            } else {
-                assert!(
-                    matches!(v, topo::clearance::Embedding::Embedded),
-                    "{label}: {v:?}"
-                );
-            }
+            assert!(
+                matches!(v, topo::clearance::Embedding::Embedded),
+                "{label}: {v:?}"
+            );
         }
     }
 }

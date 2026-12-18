@@ -475,7 +475,10 @@ fn witness_distance(report: &ClearanceReport) -> f64 {
     let ClearanceVerdict::Violated(v) = report.verdict() else {
         panic!("expected a violation, got {}", report.verdict().label());
     };
-    let (a, b) = (v.geometry.a_point, v.geometry.b_point);
+    let (a, b) = (
+        crate::fixture::pair(v).a_point,
+        crate::fixture::pair(v).b_point,
+    );
     let (dx, dy, dz) = (a.x - b.x, a.y - b.y, a.z - b.z);
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
@@ -563,9 +566,9 @@ fn the_bound_the_neck_breaks_is_violated_with_a_verified_witness() {
     // true gap.
     let recomputed = witness_distance(&report);
     assert!(
-        (recomputed - v.geometry.distance).abs() <= 1e-12,
+        (recomputed - crate::fixture::pair(v).distance).abs() <= 1e-12,
         "the report's distance {} is not the distance between its own points {recomputed}",
-        v.geometry.distance
+        crate::fixture::pair(v).distance
     );
     // A witness is A violating configuration, not the extremal one:
     // the engine reports the first cell pair its deterministic walk
@@ -576,7 +579,10 @@ fn the_bound_the_neck_breaks_is_violated_with_a_verified_witness() {
         recomputed >= 0.4 - 1e-9,
         "and no closer than the geometry allows: {recomputed}"
     );
-    assert!(v.geometry.a != v.geometry.b, "a pair of distinct faces");
+    assert!(
+        crate::fixture::pair(v).a != crate::fixture::pair(v).b,
+        "a pair of distinct faces"
+    );
     let r = report.receipt();
     assert!(r.holds(), "receipt identity under a violation: {r:?}");
     assert!(r.violated > 0);
@@ -1541,9 +1547,13 @@ fn a_lofts_walls_have_windows_and_its_boundary_is_injective() {
 }
 
 /// **A band is one subdivision** (the fused sweep). The tube's walls
-/// are 0.5 apart, and a bound under that by more than the depths' pads
-/// is answered at the root, so the two bounds here sit inside the pads:
-/// `≥ 0.5 − 2·escalate` and `≤ 0.5 − escalate`, each undecided at every
+/// are 0.5 apart, and the walk's radial reading (`topo::clearance`'s
+/// depths about a curved carrier's locus, PR 8948) reads two coaxial
+/// walls' gap exactly at the root, so a bound under 0.5 by more than the
+/// escalation band is answered there (`≥ 0.5 − 2·escalate` holds with no
+/// split, and one `escalate` short is decided at the band's edge at
+/// ε 1e-6 and 1e-12). The two bounds here sit strictly inside the band:
+/// `≥ 0.5 − escalate/2` and `≤ 0.5 − escalate/4`, each undecided at every
 /// cell pair until a split would take a cell below `2^-6` of its window,
 /// where each refuses. Asked as one
 /// band, the sweep splits as often as either bound alone, not as often
@@ -1575,7 +1585,7 @@ fn a_band_costs_the_larger_of_its_bounds_not_their_sum() {
     let step = geom_core::Band::linear(Tol::witness())
         .expect("the witness tolerance forms a band")
         .escalate();
-    let (lo, hi) = (0.5 - 2.0 * step, 0.5 - step);
+    let (lo, hi) = (0.5 - 0.5 * step, 0.5 - 0.25 * step);
     let lower = run(ClearanceBound::AtLeast(at(lo)));
     let upper = run(ClearanceBound::AtMost(at(hi)));
     let band = run(ClearanceBound::Within {

@@ -563,7 +563,7 @@ impl ExtrudeError {
             ),
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
-                "along the join {edge:?}, {mixed}. {}",
+                "along the join {edge}, {mixed}. {}",
                 geom_core::MOVE_RECOURSE
             ),
             Self::Op { source } => {
@@ -616,7 +616,7 @@ pub(crate) struct WallSeg<T: Real> {
     /// circle alone, so the extrusion direction (the swept reversal)
     /// never enters. Line walls face outward by construction:
     /// always `true`.
-    pub(crate) wall_sense: bool,
+    pub(crate) wall_sense: geom_brep::FaceSense,
 }
 
 /// Builds the swept traversal of one canonical loop and attaches each
@@ -645,10 +645,12 @@ pub(crate) fn wall_segments<T: Real>(lp: &ValidatedLoop<T>, reverse: bool) -> Ve
 /// from the chord — which is [`swept::centre_on_material_side`], the
 /// same rule and the same body revolve's arc walls use. Line walls are
 /// outward by construction.
-fn wall_sense_of<T: Real>(s: &profile::ValidatedSegment<T>) -> bool {
+fn wall_sense_of<T: Real>(s: &profile::ValidatedSegment<T>) -> geom_brep::FaceSense {
     match s.kind {
-        SegmentKind::Line { .. } => true,
-        SegmentKind::Arc { turn, .. } => swept::centre_on_material_side(turn),
+        SegmentKind::Line { .. } => geom_brep::FaceSense::ALONG,
+        SegmentKind::Arc { turn, .. } => {
+            geom_brep::FaceSense::of_same_sense(swept::centre_on_material_side(turn))
+        }
     }
 }
 
@@ -1116,7 +1118,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     let mut body = built.begin_surgery();
     let bottom_cap = FaceSurface::New {
         surface: cap_plane(ctx.place, reverse, CapEnd::Start),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let loops: Vec<&[WallSeg<T>]> = runs.iter().map(|lp| &lp.segs[..]).collect();
     let lamina = swept::lay_lamina(
@@ -1166,7 +1168,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         top_face,
         FaceSurface::New {
             surface: cap_plane(ctx.top_place, reverse, CapEnd::End),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )?;
 

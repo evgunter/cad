@@ -2,10 +2,12 @@
 id: a-zero-length-line-leg-refuses-as-a-tangent-junction
 kind: issue
 title: A LineTo onto the tip itself is classified against a stand-in +x ray, so it refuses as a tangent junction (or passes) instead of naming the empty leg
-status: open
+status: closed
 opened: 2026-10-19
 priority: P3
 cost: E
+closed: 2026-12-17
+branch: profile/chain-shape-closing-arrival
 ---
 
 
@@ -43,3 +45,12 @@ stand-in.
 Moved from `work/paths/` to PROFILETAIL (`work/profiletail/`) when PATHS closed. PATHS's live rows went to four programs opened at this close and cut along the priority seam (PROFILE, PROFILEREST, PROFILETAIL, PROFILEPROSE; `docs/doc-ledger/paths-leaves-the-tracker.md`). The item's id, content and history are unchanged.
 
 Moved from PROFILETAIL to PROFILE on 2026-11-20, by `git mv`, when PROFILETAIL merged into PROFILE: PROFILETAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+## Closed
+
+Fixed with `chain-shape-random-a-closing-tangent-arc-chain-reads-piece-0-against-its-replay`.
+`line_to` (to a point or to `Start`) refuses an exactly zero chord as
+`NonpositiveLeg` before any junction or seam reads a direction
+(`line_director`, `crates/profile/src/path.rs`). No band is asked, so
+`SeamArrivalLeverTooShort` keeps its short closing leg. The measured
+case is a row of `chain_shape_random::each_chain_the_search_found_is_compared_alike`.

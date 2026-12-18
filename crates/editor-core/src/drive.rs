@@ -3857,7 +3857,9 @@ mod tests {
     /// depth on a budget of four leaves, at the pair with every symbolic
     /// rule off so no identity certifies it. Four leaves certify none,
     /// so each refuses on the budget and the mass budget follows, priced
-    /// and conservative. Pins the
+    /// and conservative. The decision count includes the session box's
+    /// ask of each certified edge (`session_box_reach`), 35 of the 482
+    /// (447 before certification asked it). Pins the
     /// report's text ([`ParamBoxVerdict::render`] and the
     /// [`crate::report::MassBudget::render`] under it), so a break or a
     /// word moved is red here.
@@ -3888,7 +3890,7 @@ mod tests {
             lines.to_string(),
             format!(
                 "drive over 1 axis/axes: 0 certified, 4 refused (3 splits; receipt holds)\n  4 \
-                 leaf/leaves refused budget\n  0 of 447 decisions were proven zero by the \
+                 leaf/leaves refused budget\n  0 of 482 decisions were proven zero by the \
                  symbolic tier (0.0%); 0 form(s) frozen\n{budget_text}"
             ),
             "the drive's report"

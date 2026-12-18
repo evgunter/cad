@@ -102,18 +102,6 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
             fields[2] = ("bound", b);
             float(*requested).map(|r| fields[3] = ("requested", r))
         }),
-        T::RoundingUnresolved {
-            bound,
-            requested,
-            allowance,
-            ..
-        } => float(*bound).and_then(|b| {
-            fields[2] = ("bound", b);
-            float(*requested).and_then(|r| {
-                fields[3] = ("requested", r);
-                float(*allowance).map(|a| fields[1] = ("value", a))
-            })
-        }),
         // The triangle's height rides as the value and the allowance it
         // does not exceed as the bound; its corners are in the message.
         T::UnresolvedWinding { unresolved, .. } => float(unresolved.height).and_then(|h| {
@@ -164,6 +152,7 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
         | T::ChordedLoopsDoNotBoundFace { .. }
         | T::TrimLoopOrientation { .. }
         | T::FoldedTriangle { .. }
+        | T::ChordLensUncut { .. }
         | T::TieChainsApart { .. } => Ok(()),
     };
     if let Err(failed) = projected {
@@ -173,6 +162,7 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
     typed_err(
         py,
         ErrorClass::Tessellate,
+        // reads-at: at_rest — the tessellator reads the body at rest
         err.render(pncad::geom_brep::recourse::Reading::AtRest),
         &fields,
     )
@@ -195,10 +185,10 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
 /// The `variant` is [`crate::tags::stl_refusal_tag`] over the whole
 /// refusal, read once above the match: this door's arms decide the
 /// PAYLOAD, and the word is the tag module's for every arm including
-/// the binding's own. That is what puts each of them where the tag
-/// inventory reads it. It pins those words; it does not stop a raise
-/// site elsewhere spelling one, and what makes this the only site is
-/// that nothing else raises `ErrorClass::StlExport`.
+/// the boundary's own, so each of them is spelled in one map. That
+/// does not stop a raise site elsewhere spelling one, and what makes
+/// this the only site is that nothing else raises
+/// `ErrorClass::StlExport`.
 fn stl_err(py: Python<'_>, mesh: &mesh::Mesh, refusal: StlRefusal<'_>) -> PyErr {
     use StlRefusal as R;
     use mesh::BoundaryFailure as F;

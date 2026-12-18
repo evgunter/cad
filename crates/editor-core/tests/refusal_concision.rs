@@ -446,13 +446,6 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
-            "NurbsExtentUnsupported",
-            BooleanError::NurbsExtentUnsupported {
-                operand: Operand::B,
-                face,
-            },
-        ),
-        (
             "FallbackExtentUnsupported",
             BooleanError::FallbackExtentUnsupported {
                 operand: Operand::A,
@@ -575,6 +568,22 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 a_face: face,
                 b_face: face,
                 why: topo::NodeWhy::EdgeAlongBranch(topo::Operand::A),
+            },
+        ),
+        (
+            "NodeUnbuilt (a seam's rays unparted)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::SeamRaysUnparted,
+            },
+        ),
+        (
+            "NodeUnbuilt (a cone face's crossing)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::ConeCrossing,
             },
         ),
         (

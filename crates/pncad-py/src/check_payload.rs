@@ -160,6 +160,7 @@ pub fn check_payload(evidence: &CheckEvidence) -> CheckEvidencePayload<'_> {
                 // The shell door's reading, at a build, as the check
                 // reads it.
                 reason: Some(Cow::Owned(
+                    // reads-at: build — the shell door's refusal, read at the build the check ran
                     source.render(pncad::geom_brep::recourse::Reading::Build),
                 )),
                 inner_variant: Some(shell_classify_error_tag(source)),
@@ -171,6 +172,7 @@ pub fn check_payload(evidence: &CheckEvidence) -> CheckEvidencePayload<'_> {
         CheckEvidence::NotAtRest { errors } => CheckEvidencePayload {
             reason: errors
                 .first()
+                // reads-at: at_rest — the finish's finding, read at the at-rest gate
                 .map(|e| Cow::Owned(e.render(pncad::geom_brep::recourse::Reading::AtRest))),
             inner_variant: errors.first().map(validation_error_tag),
             ..none

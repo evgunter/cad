@@ -39,3 +39,11 @@ Per-copy slack carried by `turned_copies`, read by `meets` and
 `few_ulps(τ)` into a cell near `0` reads as not reaching; one stored
 near `0` read a turn up keeps the cell's), and the census door on the
 witnesses.
+
+## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`)
+
+`sheets` moves a copy by enclosed turns and still reads its overlap on a
+periodic axis with `chart_slack`; `inward`, `covered` and `meets` keep
+`few_ulps` at the cell's scale. Both were kept by U13 (deleting them
+refused valid classes, `work/oneround/the-touch-reach-and-cover-read-a-corners-two-readings-within-few-ulps.md`),
+so the mismatch this row names stands.

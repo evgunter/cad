@@ -185,6 +185,8 @@ impl<T: Real> CornerArcs<T> {
 ///   trimlines whose in-plane direction is read off the traversal, and
 ///   the patch's chart normal is folded outward against the supports'
 ///   own normal sum ([`crate::blend::arms`]).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the planar
+// band, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
     body: &Body<T>,
     links: CornerLinks<'a, T>,
@@ -558,6 +560,8 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
 /// on that support is the one keyed to it by
 /// `Link::face_a`/`Link::face_b` — read by support key, never by slot
 /// order.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the planar
+// band, reading brackets only through the piece meters and seam_split_param's window test
 fn chamfer_feet<T: Decide + Bounds>(
     faces: &CornerFaces,
     links: &CornerLinks<'_, T>,
@@ -801,6 +805,8 @@ pub(in crate::blend) struct CutOffPlan<'a, T: Real> {
 ///
 /// [`EndCut::plan`]'s, and [`BlendError::UnsupportedGeometry`] when a
 /// trimline is not a line or a fillet's band is not a cylinder.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the planar
+// band, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn cut_off_plan<'a, T: Decide + Bounds>(
     body: &Body<T>,
     link: AdmittedOpen<'a, T>,
@@ -900,6 +906,8 @@ const MITRE_NOT_AN_ELLIPSE: &str = "a turn's two cylinder bands do not meet in a
 /// surface or the section door refuses the pair definitely;
 /// [`BlendError::Escalated`] when it cannot decide the pair;
 /// [`cut_off_plan`]'s for an overrun's cut-off.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the planar
+// band, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
     body: &Body<T>,
     turn: &'a Turn<T>,
@@ -1004,6 +1012,7 @@ fn mitre_region<T: Decide>(
 ) -> ExtentBall<T> {
     let band_cover = |l: &Link<T>| -> Option<geom::cover::Cover<T>> {
         let far = point_of(body, l.far_end(turn.vertex))?;
+        // cover-reader: two-sided — each link's edge cover is hulled with its trimlines' covers as the region a fillet turn's mitre section is read across, which levers cc_axes_parallel: its Zero refuses the mitre (parallel rulings, no ellipse) and its nonzero serves the bisector ellipse, so a looser cover decides nonzero sooner and serves the ellipse on a tilt the band holds, and a tighter one decides parallel on a tilt the bands exceed
         let edge = topo::edge_cover(body, l.edge()).ok()?;
         l.supports().into_iter().try_fold(edge, |hull, face| {
             let ended = turn.trim_end(face)?;
@@ -1051,6 +1060,8 @@ fn half_from<T: Decide>(
     Ok(he)
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the planar
+// band, reading brackets only through the piece meters and seam_split_param's window test
 #[allow(clippy::type_complexity, clippy::too_many_lines)]
 pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
@@ -2027,8 +2038,16 @@ mod tests {
         };
         let (conv_sense, cc, conv_feet, ax, p) = plan_with(false);
         let (conc_sense, kc, conc_feet, kx, _) = plan_with(true);
-        assert!(conv_sense, "a convex octant is outward");
-        assert!(!conc_sense, "a concave octant faces its ball centre");
+        assert_eq!(
+            conv_sense,
+            geom_brep::FaceSense::ALONG,
+            "a convex octant is outward"
+        );
+        assert_eq!(
+            conc_sense,
+            geom_brep::FaceSense::AGAINST,
+            "a concave octant faces its ball centre"
+        );
         assert!(
             (kc - (p + (p - cc))).norm() < 1e-14,
             "the concave rest is the convex one reflected through the vertex"

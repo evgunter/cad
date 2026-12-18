@@ -108,7 +108,7 @@ impl OneRecord {
 /// turns its material side to its chart's normal: they face one way
 /// where the materials agree and the senses do, or where neither does.
 /// The one spelling every act's token takes. Reads no value.
-pub(crate) fn charts_agree(materials_agree: bool, [a, b]: [bool; 2]) -> bool {
+pub(crate) fn charts_agree(materials_agree: bool, [a, b]: [geom_brep::FaceSense; 2]) -> bool {
     materials_agree == (a == b)
 }
 
@@ -310,7 +310,7 @@ impl core::fmt::Display for ClassUnheld {
         write!(
             f,
             "faces the act would leave on one record (each link read one carrier, or a \
-             record declared it one) are no one record: {claim}: {cell} {against}, read against the record of face {kept:?}: {blame}. {}",
+             record declared it one) are no one record: {claim}: {cell} {against}, read against the record of face {kept}: {blame}. {}",
             geom_core::lever_recourse(lever, None)
         )
     }
@@ -629,6 +629,7 @@ pub(crate) fn boundary_pieces<T: geom_brep::ScalarLanes>(
             }
             continue;
         }
+        // cover-reader: refuses — a planar face's curved boundary edge is a piece of the face's region as its cover (geom_brep::plane_gap::RegionPiece), over which the class reading and the face-pair door read one plane gap (geom_brep::plane_gap::PlaneGap): a looser cover reads the edge farther off, so the class refuses sooner and the door's gap leaves Zero sooner, which refuses the pair (the gap decides only Zero or an undecided straddle), never holds either the edge leaves
         match crate::cover::edge_cover(body, edge) {
             Ok(cover) => visit(EntityId::Edge(edge), RegionPiece::cover(cover)),
             Err(crate::cover::EdgeUncovered::Scaffold) => {}
@@ -658,6 +659,7 @@ fn region_bound<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<T, ClassUnread> {
     let record = body.proven_face(f).record();
+    // cover-reader: refuses — a moved face's cover ball is the region the class reading bounds the distance between its own description and the kept record over (carrier_eq::displacement_over): a bigger cover levers the tilt over a longer reach and raises the bound, so it refuses more classes and never holds one wrongly
     let ball = crate::cover::face_cover(body, f, band)
         .ok()
         .and_then(|cover| geom_brep::ExtentBall::of_cover(&cover).readable())
@@ -1141,6 +1143,13 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// of them; [`EulerOpError::ClassUnheld`] where neither record holds
     /// the other face's cells ([`mint`]); the re-chart's
     /// ([`Body::one_record`]).
+    // pcurve-posture: Transfers — `set_face_surfaces_describing`'s move of a smooth join's moved
+    // faces onto the kept record (`one_record`), on its terms: the moved faces' rows are dropped
+    // where the two charts differ, for the caller's re-mint
+    // tier1: survives — a setter declaring the tier-1 postcondition: reads its verdict's edge and
+    // two faces' keys and writes only through `one_record`, whose re-chart
+    // (`set_face_surfaces_certifying`, `set_face_surfaces_describing`'s body) declares the tier-1
+    // postcondition
     pub fn one_record_across(
         &mut self,
         verdict: SmoothAcross,
@@ -1187,7 +1196,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                 Wearer {
                     record: record.surface,
                     face: f,
-                    facing: record.sense,
+                    facing: record.sense.same_sense(),
                     moves: moved_closure(self, &[f]),
                 }
             })
@@ -1302,7 +1311,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                 None => class.push(Wearer {
                     record: record.surface,
                     face: f,
-                    facing: record.sense,
+                    facing: record.sense.same_sense(),
                     moves: moved_closure(self, &on),
                 }),
             }

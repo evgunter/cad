@@ -76,7 +76,7 @@
 //! # The boundary first
 //!
 //! Before any path, `p` is read against every edge on its own carrier
-//! ([`ConicArc::hit`](crate::splitting::containment::ConicArc::hit) for a circle, [`PiecedArc::contact`](crate::splitting::pieced_arc::PiecedArc::contact) for an oval or a spline):
+//! ([`ConicArc::hit`](crate::containment::ConicArc::hit) for a circle, [`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact) for an oval or a spline):
 //! on an edge, or within the band of one of its ends, is the point on
 //! the boundary ([`None`]); in the band of one refuses.
 //!
@@ -138,18 +138,18 @@ use geom_core::{Band, Decide, Margin, Point3, Vec3};
 
 use geom_brep::curve_pair::on_surface::{Charted, SurfaceCurve};
 
+use crate::UncrossableCarrier;
 use crate::body::Body;
+use crate::containment::ConicRows;
 use crate::entity::FaceKey;
+use crate::pieced_arc::ArcRows;
 use crate::region::{
     self, End, Fault, Legs, Paths, QueryFoot, Region, RegionEdge, RegionRefusal, Round,
     circle_edge_hit, pieced_edge_hit, spline_edge_hit,
 };
 use crate::solid_contain::PointInSolidError;
+use crate::spiric_arc::SpiricArc;
 use crate::spiric_oval::SpiricOval;
-use crate::splitting::UncrossableCarrier;
-use crate::splitting::containment::ConicRows;
-use crate::splitting::pieced_arc::ArcRows;
-use crate::splitting::spiric_arc::SpiricArc;
 
 /// The row a point's distance from the axis is read on.
 const FRAME_RADIUS: &str = "bool_torus_frame_radius";
@@ -182,7 +182,7 @@ pub(crate) struct TorusFaceRegion<T: geom_core::Real> {
     apex: Option<T>,
     /// The face's sense bit: `false` points its outward normal into the
     /// tube.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     edges: Vec<Edge<T>>,
 }
 
@@ -252,7 +252,7 @@ impl<T: Decide> TorusFaceRegion<T> {
     ///
     /// Where `charted` is not a torus or a spindle sheet: the caller reads
     /// the record first.
-    fn on(charted: Charted<T>, sense: bool, edges: Vec<Edge<T>>) -> Self {
+    fn on(charted: Charted<T>, sense: geom_brep::FaceSense, edges: Vec<Edge<T>>) -> Self {
         let (frame, minor, apex) = match *charted.surface() {
             geom::Surface::Torus { frame, ring } => (frame, ring.minor_radius(), None),
             geom::Surface::Spindle { frame, sheet, .. } => {
@@ -379,7 +379,7 @@ impl<T: geom::StoresFoot> Region<T> for TorusFaceRegion<T> {
     }
 
     /// A circle on its own carrier, an oval or a spline by its contact
-    /// ([`PiecedArc::contact`](crate::splitting::pieced_arc::PiecedArc::contact)).
+    /// ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)).
     fn on_edge(&self, edge: &Edge<T>, p: Point3<T>, band: Band) -> Result<bool, RegionRefusal> {
         match edge.carrier {
             geom::Curve3::Circle(..) => {
@@ -588,7 +588,11 @@ mod tests {
             ),
             ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         };
-        TorusFaceRegion::on(Charted::record(Default::default(), &torus), true, edges)
+        TorusFaceRegion::on(
+            Charted::record(Default::default(), &torus),
+            geom_brep::FaceSense::ALONG,
+            edges,
+        )
     }
 
     /// The band of the torus between the minor angles `v0 < v1`, every
@@ -691,7 +695,11 @@ mod tests {
                 frame: self.frame,
                 sheet: geom::SpindleSheet::fixture(self.big, 1.0, geom_core::Tol::witness()),
             };
-            TorusFaceRegion::on(Charted::record(Default::default(), &sheet), true, edges)
+            TorusFaceRegion::on(
+                Charted::record(Default::default(), &sheet),
+                geom_brep::FaceSense::ALONG,
+                edges,
+            )
         }
     }
 
@@ -1544,7 +1552,8 @@ mod tests {
     /// only where both are the same bits on every platform. With the
     /// patch's points and frames built on the workspace's pure-Rust
     /// `libm` ([`sin_cos`]) and the belly's `hypot` taken from it too,
-    /// 19, still none answering against another.
+    /// 19, still none answering against another ([`KEPT_TORUS`] says
+    /// what the count is now).
     /// What is left is the frame a curve
     /// carries in its section and plane
     /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
@@ -1553,19 +1562,25 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let regions = patch_on_frames();
         let class = crate::region::refusal_class;
-        let by_frame = patch_edge_queries(&[-1e-8, 1e-8])
-            .into_iter()
-            .filter(|&(_, p)| {
-                let first = class(regions[0].contains(p, band));
-                regions
-                    .iter()
-                    .skip(1)
-                    .any(|r| class(r.contains(p, band)) != first)
-            })
-            .count();
+        let mut by_frame = Vec::new();
+        for (what, p) in patch_edge_queries(&[-1e-8, 1e-8]) {
+            let classes: Vec<_> = regions.iter().map(|r| class(r.contains(p, band))).collect();
+            if classes.iter().any(|c| *c != classes[0]) {
+                by_frame.push(format!("{what}: {classes:?}"));
+            }
+            // A frame may refuse where another answers; none answers
+            // against another.
+            let answers: Vec<bool> = classes.iter().filter_map(|c| c.ok().flatten()).collect();
+            assert!(
+                answers.iter().all(|&a| a == answers[0]),
+                "{what}: frames answer against each other: {classes:?}"
+            );
+        }
         assert_eq!(
-            by_frame, KEPT_TORUS,
-            "queries a frame answers at the escalation"
+            by_frame.len(),
+            KEPT_TORUS,
+            "queries a frame answers at the escalation:\n{}",
+            by_frame.join("\n")
         );
     }
 
@@ -1576,8 +1591,14 @@ mod tests {
     /// normal alone) puts it back to 35. With the plane door's roots
     /// posed from the belly ([`geom::ConicPoly::roots_from`]) beside it,
     /// 20 (the roots alone gave 19) on the system's `hypot` and sines;
-    /// 19 with both from the pinned `libm`.
-    const KEPT_TORUS: usize = 19;
+    /// 19 with both from the pinned `libm`; 28 since the patch's frames'
+    /// seams are squared as `a × (u × a)`: the 19 stand, and nine more
+    /// queries on the parallel legs `v0` and `v1` (stations 0.02 to 0.95,
+    /// eight `1e-8` inside and one outside) have one frame refuse at
+    /// `curve_face_pose_plane_offset` where another answers, the frames'
+    /// last bits choosing which. The row asserts that no frame answers
+    /// against another.
+    const KEPT_TORUS: usize = 28;
 
     /// The frame pins' patch, `0.4 < u < 2.9`, `−0.5 < v < 0.8`, on each of
     /// [`geom::test_support::CHART_FRAMES`], its 3D edges fixed.
@@ -1603,7 +1624,7 @@ mod tests {
                 };
                 TorusFaceRegion::on(
                     Charted::record(Default::default(), &torus),
-                    true,
+                    geom_brep::FaceSense::ALONG,
                     vec![
                         parallel_arc(vs.0, us, true, 1),
                         meridian(us.1, true, 2),
@@ -1663,7 +1684,11 @@ mod tests {
             .map(crate::region::fixture_spline_of_arc)
             .collect();
         let torus = circles.charted.surface().clone();
-        let splines = TorusFaceRegion::on(Charted::record(Default::default(), &torus), true, edges);
+        let splines = TorusFaceRegion::on(
+            Charted::record(Default::default(), &torus),
+            geom_brep::FaceSense::ALONG,
+            edges,
+        );
         let clear = |x: f64, ends: (f64, f64)| {
             let gap = |e: f64| (x - e).rem_euclid(TAU).min((e - x).rem_euclid(TAU));
             gap(ends.0) > 0.05 && gap(ends.1) > 0.05
@@ -1726,7 +1751,7 @@ mod tests {
         ];
         TorusFaceRegion::on(
             Charted::record(Default::default(), &torus),
-            true,
+            geom_brep::FaceSense::ALONG,
             circles
                 .iter()
                 .map(crate::region::fixture_spline_of_arc)

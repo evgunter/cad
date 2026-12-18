@@ -134,6 +134,7 @@ fn edge_clears<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> bool {
     let e = crate::live::proven(&body.edges, edge, crate::entity::EntityId::Edge);
+    // cover-reader: refuses — an unarmed edge's cover in the plane's frame: a looser box reaches the plane and refuses the cut by kind
     let reach = crate::cover::edge_cover(body, edge)
         .ok()
         .map(|cover| cover.range_along(plane.normal.get()));
@@ -261,10 +262,10 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
     let mut offsets = SecondaryMap::new();
     let mut zero = Vec::new();
     for (vertex_key, p) in body.vertex_points() {
-        let offset = geom::plane_offset_rounded(plane.origin, plane.normal.get(), p);
+        let offset = geom::plane_offset(plane.origin, plane.normal.get(), p);
         let decided = crate::validate::decide_reported(
             "split_vertex_side",
-            geom_core::Margin::of(offset.value),
+            geom_core::Margin::of(offset),
             band,
         )
         .map_err(|diag| SplitReduceError::SliverVertex {
@@ -318,6 +319,15 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
                 diag,
             },
             VertexRefusal::Walk(e) => e,
+            VertexRefusal::Tangent { face, .. } => SplitReduceError::TangencyUnsupported {
+                face,
+                vertex: vertex_key,
+            },
+            VertexRefusal::TangencyUndecided(diag) => SplitReduceError::SliverSection {
+                vertex: vertex_key,
+                diag,
+            },
+            VertexRefusal::Reach { face, why } => SplitReduceError::UncoveredFace { face, why },
             VertexRefusal::Star(fault) => fault.split_refusal(vertex_key, band),
             VertexRefusal::Side { face, diag } => SplitReduceError::SliverSector {
                 vertex: vertex_key,
@@ -885,7 +895,7 @@ mod tests {
                 None,
                 (u0, u0 + 0.2),
                 (0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
                 tol,
             );
             if moved {
@@ -1088,7 +1098,7 @@ mod thin_ellipse_rows {
         let span = (half, 3.0 * half);
         let (p0, p1) = (carrier.eval(span.0), carrier.eval(span.1));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p0, true).unwrap();
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
         let wall = body.add_surface(Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -1122,7 +1132,7 @@ mod thin_ellipse_rows {
             EdgeCurveSpec::line_between(p1, p0),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )

@@ -1205,6 +1205,7 @@ fn told_turns<const N: usize>(
     read: impl Fn(usize) -> [Interval; N],
     capped: impl Fn(usize) -> bool,
 ) -> [Interval; N] {
+    // period: angle — an angle by construction at f64, where Period::angle() would read the same τ
     let eighth = core::f64::consts::TAU / 8.0;
     let told = |t: Interval| t.is_certified() && t.width() < eighth;
     let mut scale = 1;
@@ -1329,6 +1330,7 @@ enum RoundZero {
 impl RoundZero {
     /// Whether `self` and `other` name one integrand, bit for bit.
     fn same(self, other: Self) -> bool {
+        // An identity check, asserted only: no enclosure rests on it.
         let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
         match (self, other) {
             (
@@ -2501,7 +2503,7 @@ fn end_slack(e: &EdgeTermQ, entry: &EdgeEntry, end: bool) -> f64 {
         EdgeTermQ::Projected(p) => (p.env, 0.0),
         EdgeTermQ::Spiric(w) => (w.image.env, 0.0),
     };
-    (1.5 * certified_hi(env) + bracket) * (1.0 + 1e-12)
+    1.5 * certified_hi(env) + bracket
 }
 
 /// Per loop its turns `[W_u, W_v]`, and per loop each junction's whole

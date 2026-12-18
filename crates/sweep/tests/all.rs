@@ -196,6 +196,8 @@ mod a_pole_and_an_apex_join_nothing;
 mod a_profile_swept_along_a_chain_is_one_body;
 #[path = "a_profile_touching_its_axis_twice_revolves.rs"]
 mod a_profile_touching_its_axis_twice_revolves;
+#[path = "a_pyramid_apex_touching_a_spline_wall.rs"]
+mod a_pyramid_apex_touching_a_spline_wall;
 #[path = "a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk.rs"]
 mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 #[path = "a_ray_meets_a_curved_edge_once_for_both_faces.rs"]
@@ -218,6 +220,8 @@ mod a_rim_in_a_face_beside_a_resting_ridge;
 mod a_ring_on_a_cone_face;
 #[path = "a_ring_on_a_sphere_face.rs"]
 mod a_ring_on_a_sphere_face;
+#[path = "a_rod_crossing_a_cones_side_at_a_tangency.rs"]
+mod a_rod_crossing_a_cones_side_at_a_tangency;
 #[path = "a_rod_unions_with_what_ends_on_its_rim.rs"]
 mod a_rod_unions_with_what_ends_on_its_rim;
 #[path = "a_ruling_lying_on_a_wall.rs"]
@@ -536,6 +540,8 @@ mod sheets_part_on_slanted_rims;
 mod shellfix1_bitdump;
 #[path = "shellfix1_r1_probes.rs"]
 mod shellfix1_r1_probes;
+#[path = "sine_pose_battery.rs"]
+mod sine_pose_battery;
 #[path = "spheres_crossing_off_every_edge.rs"]
 mod spheres_crossing_off_every_edge;
 #[path = "spiric_faces_fuzz.rs"]
@@ -570,6 +576,8 @@ mod trimmed_sphere_aims;
 mod tube_rim_touch_rows;
 #[path = "two_rims_review_probes.rs"]
 mod two_rims_review_probes;
+#[path = "two_rods_one_tilted_union.rs"]
+mod two_rods_one_tilted_union;
 #[path = "two_tubes_in_the_zero_band.rs"]
 mod two_tubes_in_the_zero_band;
 #[path = "two_walls_hinged_on_a_short_edge_are_an_operand_whatever_the_edges_length.rs"]
@@ -996,6 +1004,8 @@ mod shell_general_door;
 #[path = "tangent_cover_on_cylinder_pairs.rs"]
 mod tangent_cover_on_cylinder_pairs;
 
+#[path = "a_lens_cell_wide_past_its_ball.rs"]
+mod a_lens_cell_wide_past_its_ball;
 #[path = "run_walls_built.rs"]
 mod run_walls_built;
 #[path = "section_ellipse_seam_poses.rs"]
@@ -1610,6 +1620,8 @@ mod a_ball_with_no_room_at_its_rim_refuses_typed;
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
 mod a_loops_lift_runs_through_its_poles;
+#[path = "a_notch_beside_a_tangent_ruling_reads_its_run.rs"]
+mod a_notch_beside_a_tangent_ruling_reads_its_run;
 #[path = "a_partner_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
 mod a_partner_across_a_lofted_wall_is_joined_on_its_section_value;
 #[path = "a_peg_in_a_two_segment_bore_moves_only_its_wall.rs"]
@@ -1630,3 +1642,5 @@ mod completion_keeps_what_a_face_stores;
 mod completion_refuses_a_stale_row;
 #[path = "separation_reads_turned_directions.rs"]
 mod separation_reads_turned_directions;
+#[path = "the_walk_cuts_where_its_cells_read.rs"]
+mod the_walk_cuts_where_its_cells_read;

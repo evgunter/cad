@@ -301,7 +301,7 @@ fn reading(body: &Body<f64>) -> Vec<String> {
     }
     for (k, f) in body.faces() {
         out.push(format!(
-            "face {k:?} shell={:?} sense={} surface={:?}",
+            "face {k:?} shell={:?} sense={:?} surface={:?}",
             f.shell,
             f.sense,
             body.face_surface(k)

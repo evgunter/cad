@@ -2,10 +2,11 @@
 id: spiric-oval-turn-centre-and-ball-belong-on-the-curve
 kind: issue
 title: geom: a spiric oval's turn centre k_σ and its closed-form ball are derived in topo's join from Curve3::Spiric's fields
-status: open
+status: closed
 opened: 2026-10-11
 priority: P3
 cost: E
+closed: 2026-12-17
 ---
 
 
@@ -45,3 +46,7 @@ germ-pair dispatch has a torus arm (U-T2).
 From CURVED, which closed (Ev, in chat: "curved can close without a walk, and rows to germcert is good"; `docs/doc-ledger/curved-leaves-the-tracker.md`). Both rows came from GERM lanes and are about the spiric carrier's own facts.
 
 Moved from GERMCERT to GERM on 2026-11-02, by `git mv`, when GERMCERT merged into GERM: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so GERM, GERMCERT, ROOTS and APEX came in under one budget.
+
+## Closed (2026-12-17, PR 9507)
+
+Its reader is gone. PR 9507 moved plane × torus onto the section value, and the spiric ovals now ride the carried lane by foot parameter, so `pt_germ_frame`, its turn centre `k_σ` and its ball are deleted. No reader in topo derives either fact from `Curve3::Spiric`'s fields.

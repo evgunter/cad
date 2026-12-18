@@ -609,6 +609,13 @@ impl ExtentBall<f64> {
     }
 }
 
+/// **How far two faces both run off a shared locus, as a lever**
+/// ([`crate::shared_run()`]): the run read from above off the faces' covers
+/// or meridian windows, a consumed extent of the pair.
+pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
+    Lever::of_consumed_extent(run)
+}
+
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
 /// `pivot`**: its cover's far distance ([`Cover::distance_range`]),
 /// poison where the carrier has no cover over the span.
@@ -982,20 +989,37 @@ fn sampled_along<T: SpanLocate, const N: usize>(
         })
 }
 
-/// **Whether the region an edge's cover holds is the edge's own**, so a
-/// far distance or a coordinate range read off it is exact: on a line
-/// and on a circle arc, on no other kind. The one home of that split,
-/// which [`edge_reach_bounds`], [`edge_coordinate_along_below`] and
-/// topo's arc distance floor (whether a piece walk follows the cover)
-/// read.
+/// **What an edge's cover reads exactly**: its far or near distance
+/// from a point, or only its coordinate range along the world axes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoverRead {
+    /// A distance from a point: [`edge_reach_bounds`]' far distance, and
+    /// topo's arc distance floor (whether a piece walk follows the cover).
+    Distance,
+    /// The range along each world axis ([`edge_coordinate_along_below`]).
+    Coordinates,
+}
+
+/// **Whether a read off an edge's cover is exact for the edge**: the one
+/// home of that split, which [`edge_reach_bounds`],
+/// [`edge_coordinate_along_below`] and topo's arc distance floor read. On
+/// a line and on a circle arc the region the cover holds is the edge's
+/// own, so both reads are exact. On an ellipse arc the cover is bounded
+/// by the arc's exact support along each direction (the sinusoid's
+/// extent over the span), so its world-axis box is the arc's own
+/// coordinate range, while a distance read off it is not exact. On no
+/// other kind is either.
 #[must_use]
-pub fn cover_is_exact<T: Real>(carrier: &Curve3<T>) -> bool {
-    match carrier {
+pub fn cover_is_exact<T: Real>(carrier: &Curve3<T>, read: CoverRead) -> bool {
+    let own_region = match carrier {
         Curve3::Line(_) | Curve3::Circle(..) => true,
         Curve3::Ellipse(..) | Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => {
             false
         }
-    }
+    };
+    // A conic's cover is its exact support along each direction, so its
+    // world-axis box is the arc's own range: the ellipse's case.
+    own_region || (read == CoverRead::Coordinates && carrier.conic().is_some())
 }
 
 /// **An edge's farthest coordinate along each of `alongs`, bounded from
@@ -1005,8 +1029,9 @@ pub fn cover_is_exact<T: Real>(carrier: &Curve3<T>) -> bool {
 /// coordinate (`p.x`, `-p.x`, …). `world_box` is the box the region the
 /// edge occupies spans along the world axes, which the caller reads off
 /// that region (topo reads its edge's cover, `Cover::box_in` at
-/// `BoxAxes::World`). Where the cover is the edge's own
-/// ([`cover_is_exact`]) the box's corner is exact (a signed coordinate
+/// `BoxAxes::World`). Where the cover's box is the edge's own
+/// coordinate range ([`cover_is_exact`] at [`CoverRead::Coordinates`]: on a
+/// line and on a conic arc) the box's corner is exact (a signed coordinate
 /// is largest at one of its two corners); otherwise, and where there is
 /// no box, the largest of the edge's sampled points, read off one
 /// sampling, each a point of the edge. So a missing cover reads the
@@ -1017,10 +1042,19 @@ pub fn edge_coordinate_along_below<T: SpanLocate, const N: usize>(
     world_box: Option<(Point3<T>, Point3<T>)>,
     alongs: [&dyn Fn(Point3<T>) -> T; N],
 ) -> [T; N] {
-    match world_box.filter(|_| cover_is_exact(carrier)) {
+    match world_box.filter(|_| cover_is_exact(carrier, CoverRead::Coordinates)) {
         Some((lo, hi)) => alongs.map(|along| T::zero().max(along(lo)).max(along(hi))),
         None => sampled_along(carrier, span, alongs),
     }
+}
+
+/// **The largest `|coordinate|` of a box** `(lo, hi)` along the world
+/// axes: the one spelling of it, which the session box's reading of a
+/// cover (`crate::session_box::cover_reach`) and an exact edge's reach
+/// ([`edge_coordinate_along_below`]) both read.
+pub fn box_reach<T: Real>((lo, hi): (Point3<T>, Point3<T>)) -> T {
+    let origin = Point3::origin();
+    (lo - origin).norm_inf().max((hi - origin).norm_inf())
 }
 
 /// **A lever known exactly, or only between two bounds.** A reading
@@ -1447,6 +1481,7 @@ impl<T: SpanLocate> EdgeReach<T> {
         };
         let ends = [chord(span.0), chord(span.1)];
         Self {
+            // cover-reader: two-sided — a curved edge's reach from its vertex, from below its samples' and from above the far distance of the region its caller read: a corner's arm is the lesser of two such reaches and every corner predicate decides at both bounds and acts only where they agree, so a looser cover only turns agreement into a straddle, which refuses; on a line or a circle arc the reach is the far distance itself, exact, where a looser cover lengthens the arm and reads a definite sign sooner
             bounds: edge_reach_bounds(carrier, span, vertex, above),
             from: vertex,
             underflowed: ends.iter().any(|&(_, under)| under)
@@ -1636,7 +1671,7 @@ pub fn edge_reach_bounds<T: SpanLocate>(
     pivot: Point3<T>,
     above: Lever<T>,
 ) -> LeverBounds<T> {
-    if cover_is_exact(carrier) {
+    if cover_is_exact(carrier, CoverRead::Distance) {
         LeverBounds::Exact(above)
     } else {
         LeverBounds::Between {
@@ -1663,6 +1698,7 @@ pub fn span_reach_bounds<T: SpanLocate>(
 ) -> LeverBounds<T> {
     let cover = carrier.cover_over(ParamWindow::new(t0, t1)).ok();
     let above = ExtentBall::of_cover_from(cover.as_ref(), pivot).lever();
+    // cover-reader: two-sided — the door itself: a carrier span's reach from a point, its cover over the span from above and the samples from below; each reader takes the bound its verdict is owed and is registered for it
     edge_reach_bounds(carrier, (t0, t1), pivot, above)
 }
 
@@ -1885,6 +1921,7 @@ impl<T: Real> Reach<T> {
                 let off_axis = off_perp.norm();
                 let m = n - a.get() * n.dot(a.get());
                 let len = m.norm().max(T::from_f64(f64::MIN_POSITIVE));
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 let along_normal =
                     (off_perp.dot(m).abs() + off_axis * T::from_f64(8.0 * f64::EPSILON)) / len;
                 (across.length() + off_axis.min(along_normal)) * c.abs() / (T::one() + cos)
@@ -2521,9 +2558,17 @@ mod tests {
     /// `[0, 10]` spans, reads each signed coordinate at that box's
     /// corners, worked by hand: `7` toward `+x`, `3` toward `-x`, `2`
     /// toward `+y`, `0` toward `-y` (never below zero), `0` toward `+z`,
-    /// `5` toward `-z`; an ellipse handed a box past its own points
-    /// reads its samples instead. *Breaks if* the corner arm reads one
-    /// corner alone, or the box of a carrier whose cover is not its own.
+    /// `5` toward `-z`. An ellipse's cover's world box is its own
+    /// coordinate range ([`cover_is_exact`] at [`CoverRead::Coordinates`]),
+    /// so a box handed for it is read at its corners too; with no box the
+    /// ellipse reads its samples, which reach its own extremes here. A
+    /// spline's cover is not its own on either read, so the same loose box
+    /// handed for a degree-1 spline over the line's segment is ignored and
+    /// its samples read the line's numbers. *Breaks if* the corner arm
+    /// reads one corner alone, an ellipse's box is not read as its own, a
+    /// spline's box is read as its own (`cover_is_exact` true at
+    /// `CoverRead::Coordinates` for every kind), or a missing box reads
+    /// anything but the edge's points.
     #[test]
     fn an_exact_cover_reads_each_signed_coordinate_at_its_corners() {
         let line = Curve3::Line(geom::Line {
@@ -2547,10 +2592,20 @@ mod tests {
             Point3::new(50.0, 50.0, 50.0),
         );
         let read = toward_each_face(&ellipse, (0.0, core::f64::consts::TAU), Some(loose));
+        assert_eq!(read, [50.0; 6], "an ellipse's box is read at its corners");
+        let read = toward_each_face(&ellipse, (0.0, core::f64::consts::TAU), None);
         for (got, want) in read.into_iter().zip([2.0, 2.0, 1.0, 1.0, 0.0, 0.0]) {
             assert!(
                 (got - want).abs() < 1e-9,
-                "an inexact cover reads samples: {read:?}"
+                "with no box the ellipse reads its samples: {read:?}"
+            );
+        }
+        let spline = geom::test_support::nurbs_segment(span.0, span.1);
+        let read = toward_each_face(&spline, (0.0, 1.0), Some(loose));
+        for (got, want) in read.into_iter().zip([7.0, 3.0, 2.0, 0.0, 0.0, 5.0]) {
+            assert!(
+                (got - want).abs() < 1e-9,
+                "a spline's box is not its own, so its samples are read: {read:?}"
             );
         }
     }

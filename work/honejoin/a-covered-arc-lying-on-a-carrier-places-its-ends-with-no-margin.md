@@ -47,6 +47,32 @@ that face's edges", the other two with an unclosed section join. None
 reaches `cite_rows`, so the `ClassificationInvariant` is still not
 reached. No corpus, test, tour or Python scene reaches it.
 
+## A planar sibling
+
+The planar edge-face lane has the same shape. A conic that
+`geom_brep::curve_face::cross` reads lying in a plane face
+(`Pose::Lies`, in `reduce.rs`'s conic arm beside the line lane) hands
+both its ends to `vertex_on_face` with `on_plane: None`, so an end placed
+`In` the face is pushed with no margin. Here the margin is already in
+hand: `Pose::Lies` carries the
+`MarginDiag` its within-band reader decided the whole span on, so each
+end is on the plane by it. Not reached either: a cylinder standing on a
+block, its rim in the block's top, unions to one solid with no surviving
+record (measured on `sectarms/apex-contact-cites`, 2026-12-15).
+
+A spline face's end placement was a third instance of this shape, and
+was reached: `work/sectarms/a-pyramid-apex-touching-a-spline-wall-unions-to-a-contact-record-citing-no-decision.md`.
+That one is closed by citing the spline placement's in-trim foot
+(`spline_region::Foot`). The foot does not reach the two lanes here,
+because their faces are analytic or planar.
+
+One lane does hold the foot and drops it: the lying-arc lane's call to
+`vertex_on_curved_face_at` with `on_carrier: None`
+(`crates/topo/src/boolean/reduce.rs:7186-7190`) receives `Some(foot)`
+on a spline face and still pushes `None`. Whether `lying_on` can reach
+a spline face is not established. If it can, cite `foot.margin` there
+too, the way `reduce.rs:4472` does (PR 9416 review, 2026-12-15).
+
 ## The fix
 
 Carry the `OnSurface` decision's margin out of the circle root doors

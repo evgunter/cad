@@ -252,7 +252,7 @@ fn outward(body: &Body<f64>, face: topo::FaceKey) -> geom_core::Vec3<f64> {
     };
     let normal = frame.axis();
     let n = normal;
-    if f.sense { n } else { -n }
+    if f.sense.same_sense() { n } else { -n }
 }
 
 /// **An area contact is one face pair, and a flush side is its own row**

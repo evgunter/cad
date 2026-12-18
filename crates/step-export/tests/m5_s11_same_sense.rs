@@ -110,7 +110,7 @@ fn notched_body_exports_with_exactly_one_reversed_cylinder_wall() {
     .body;
     // The kernel-side fact this row mirrors: one reversed face.
     assert_eq!(
-        body.faces().filter(|(_, f)| !f.sense).count(),
+        body.faces().filter(|(_, f)| !f.sense.same_sense()).count(),
         1,
         "the notched prism has exactly one concave wall"
     );

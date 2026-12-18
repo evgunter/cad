@@ -83,7 +83,7 @@ fn a_lone_rings_vertex_is_one_of_the_faces_tips() {
 fn a_face_with_no_outline_is_refused_by_every_area_reader() {
     let mut body = Body::<f64>::new();
     let seed = body
-        .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
         .expect("a skeleton");
     let no = body
         .proven_face(seed.face)

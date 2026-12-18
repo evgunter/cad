@@ -681,3 +681,100 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// **The verdict door certifies the near-tangent bodies whose shared
+/// vertex lies within ε off a face, and refuses the same poses past ε.**
+/// In each of the first three bodies the Boolean merged the cube face's
+/// contact with the prism's edge at ε (the cube placed `d = ±1e-9` off
+/// it), so the shared vertex lies just inside ε off the cube face's
+/// plane (9.9999997e-10, 9.99999999947e-10 and −9.9999997e-10 m), and
+/// the two faces meet 1.0–2.1e-9 off the shared edge, along a segment
+/// 1.87e-9 long (checked outside the kernel at 50 digits): the ε-merge's
+/// own residue. A plane through the vertex reads the cube face's corner
+/// there by `ψ`'s value at the corner, decided within ε, which DESIGN's
+/// "A side, and the order it is read at" concedes ("Order zero is among
+/// the lower orders"), so these certify `Embedded`. The same three poses
+/// at `d = ±1.5e-9` and `±3e-9`, past ε, do not build: the Boolean reads
+/// the vertex between the band's zero and its escalation, on neither side
+/// of the face, and refuses typed (`Coincidence(VertexOnFace, _)`), so
+/// no body whose vertex lies past ε off a face reaches the door. The apart bodies, `prism ∩ cube` of an
+/// [`EDGE_ON_FACES`] pose and of a [`BAND_EDGE_RUNS`] pose, are
+/// `Embedded`. The corner reading is pinned in topo's
+/// `injective::presentation_rows`
+/// (`a_corner_at_a_shared_vertex_is_read_on_the_plane_through_it_within_the_band`).
+#[test]
+fn the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face() {
+    let tol = Tol::witness();
+    if (tol.eps() - 1e-9).abs() > 1e-18 {
+        println!("SKIPPED at this ε: the bodies are poses of ε = 1e-9");
+        return;
+    }
+    let prisms = nt_prisms();
+    // The op, and the door's verdict on what it built.
+    let door = |name: &str, edge: usize, a: f64, d: f64, op: &str| {
+        let pr = prisms.iter().find(|p| p.name == name).unwrap();
+        let body = pr.body(tol);
+        let cube = nt_cube(pr.v, pr.near_normal(edge, a, d), tol);
+        let r = match op {
+            "prism ∪ cube" => topo::union(&body, &cube, tol),
+            "prism ∩ cube" => topo::intersect(&body, &cube, tol),
+            "cube ∖ prism" => topo::subtract(&cube, &body, tol),
+            other => panic!("no such op {other}"),
+        };
+        r.map(|built| {
+            let bb = built.body().expect("a body");
+            let geometric = topo::geometric(&bb.body, tol).expect("tier 3");
+            topo::clearance::embedded(
+                &geometric,
+                bb.body.faces().map(|(k, _)| k).collect(),
+                geom_core::Band::linear(tol).expect("a linear band"),
+                topo::clearance::Budgets {
+                    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 1 << 16,
+                },
+            )
+            .verdict
+        })
+    };
+    let within = [
+        ("Ltop", 2, 13.0, -1e-9, "cube ∖ prism"),
+        ("Lbot", 2, 9.0, 1e-9, "prism ∪ cube"),
+        ("Lmirror", 2, 9.0, -1e-9, "cube ∖ prism"),
+    ];
+    for (name, edge, a, d, op) in within {
+        let v = door(name, edge, a, d, op);
+        assert!(
+            matches!(v, Ok(topo::clearance::Embedding::Embedded)),
+            "{name} e{edge} a{a} d{d:e} {op}: a vertex within ε off a face read {v:?}"
+        );
+    }
+    // Past ε the Boolean reads the vertex in the band between the zero
+    // and the escalation, on neither side of the face, and refuses typed:
+    // no body reaches the door.
+    for (name, edge, a, d, op) in within {
+        for k in [1.5, 3.0] {
+            let d = d * k;
+            let v = door(name, edge, a, d, op);
+            assert!(
+                matches!(
+                    v,
+                    Err(BooleanError::Escalated {
+                        decision: BooleanDecision::Coincidence(topo::Coincide::VertexOnFace, _),
+                        ..
+                    })
+                ),
+                "{name} e{edge} a{a} d{d:e} {op}: a pose past ε read {v:?}"
+            );
+        }
+    }
+    for (name, edge, a, d, op) in [
+        ("Ltop", 2, 13.0, -1e-9, "prism ∩ cube"),
+        ("Ltop", 0, 12.0, 1e-9, "prism ∩ cube"),
+    ] {
+        let v = door(name, edge, a, d, op);
+        assert!(
+            matches!(v, Ok(topo::clearance::Embedding::Embedded)),
+            "{name} e{edge} a{a} d{d:e} {op}: an apart body read {v:?}"
+        );
+    }
+}
