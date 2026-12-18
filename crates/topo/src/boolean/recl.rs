@@ -1873,13 +1873,18 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                         .transpose()?
                     {
                         Some(TouchSide::Second(read)) => Some(read.code),
-                        Some(TouchSide::FirstOrder) => super::sectors::departure_side(
-                            own_sec,
-                            which,
-                            sheet,
-                            InBandDeparture::Holds,
-                            band,
-                        )?,
+                        Some(TouchSide::FirstOrder) => {
+                            let zero = super::sectors::PROBE_ZERO.with(|c| c.replace(false));
+                            let d = super::sectors::departure_side(
+                                own_sec,
+                                which,
+                                sheet,
+                                InBandDeparture::Holds,
+                                band,
+                            );
+                            if zero { eprintln!("PROBE2 line-cone: zero-run bound departure = {d:?}"); }
+                            d?
+                        }
                         Some(TouchSide::Untied) | None => super::sectors::departure_side(
                             own_sec,
                             which,

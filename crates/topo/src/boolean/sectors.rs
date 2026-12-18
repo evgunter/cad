@@ -1314,6 +1314,8 @@ pub(super) fn junction_bound_side<T: Decide>(
 /// carrier's, at the bound's own `reach`, and in band it holds its
 /// first-order tie, `On`.
 #[allow(clippy::too_many_arguments)]
+thread_local! { pub(super) static PROBE_ZERO: core::cell::Cell<bool> = const { core::cell::Cell::new(false) }; }
+
 pub(super) fn tangent_relative_side<T: Decide>(
     sector_surface: &geom::Surface<T>,
     other_surface: &geom::Surface<T>,
@@ -1348,6 +1350,7 @@ pub(super) fn tangent_relative_side<T: Decide>(
         SecondArm::LocusOnly => {
             if std::env::var_os("PROBE_SPLIT").is_some() {
                 eprintln!("PROBE: true Zero run -> On");
+                PROBE_ZERO.with(|c| c.set(true));
                 return Ok(SideCode::On);
             }
             return Ok(side(reach).unwrap_or(SideCode::On));
@@ -3359,7 +3362,10 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
         },
         None => InBandDeparture::Refuses,
     };
-    let departure = departure_side(s, which, other, in_band, band)?;
+    let zero = PROBE_ZERO.with(|c| c.replace(false));
+    let departure = departure_side(s, which, other, in_band, band);
+    if zero { eprintln!("PROBE2 side_read: zero-run bound departure = {departure:?}"); }
+    let departure = departure?;
     match departure {
         // Where the bound goes is the departure's; whether its direction
         // lies in the face's tangent plane is the first order's, which a
