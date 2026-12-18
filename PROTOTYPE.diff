@@ -1,0 +1,290 @@
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index b05616b5f..610c22f44 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -2707,7 +2707,7 @@ pub(crate) fn turn_from(lo: f64) -> (f64, f64) {
+ /// The canonical full turn: from an ulp under `0` to a turn's enclosure
+ /// ([`turns`]).
+ pub(crate) fn full_turn() -> (f64, f64) {
+-    (0.0f64.next_down(), turns(1.0).hi())
++    (if corner_mode() == 2 { 0.0 } else { 0.0f64.next_down() }, turns(1.0).hi())
+ }
+ 
+ /// **The range from `lo`'s least to `hi`'s greatest**: a box's two ends,
+@@ -2802,6 +2802,25 @@ const PIECES: usize = 64;
+ /// can pass a side the walk cut at another reading of the same value by
+ /// a rounding. Every reading that grants it is an ε concession and says
+ /// so where it does (the module docs list them).
++pub(crate) fn corner_mode() -> u8 {
++    static M: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
++    *M.get_or_init(|| match std::env::var("CORNER_MODE").as_deref() {
++        Ok("exact") => 1,
++        Ok("encl") => 2,
++        _ => 0,
++    })
++}
++fn trace(site: &str, msg: impl FnOnce() -> String) {
++    use std::sync::atomic::{AtomicUsize, Ordering};
++    static N: AtomicUsize = AtomicUsize::new(0);
++    if std::env::var_os("CORNER_TRACE").is_some() && N.fetch_add(1, Ordering::Relaxed) < 400 {
++        eprintln!("TRACE {site}: {}", msg());
++    }
++}
++/// The touch slack, by mode.
++fn fu(x: f64) -> f64 {
++    if corner_mode() == 0 { few_ulps(x) } else { 0.0 }
++}
+ pub(crate) fn few_ulps(x: f64) -> f64 {
+     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+     8.0 * f64::EPSILON * x.abs().max(1.0)
+@@ -3825,7 +3844,7 @@ pub(crate) fn corner_cut(
+         } else {
+             at
+         };
+-        (lo + few_ulps(lo) < at.lo() && at.hi() < hi - few_ulps(hi)).then_some(at)
++        (lo + fu(lo) < at.lo() && at.hi() < hi - fu(hi)).then_some(at)
+     };
+     // In the closed cell: inside, or on its side up to the touch.
+     let within = |held: Axis, at: Interval| {
+@@ -3835,7 +3854,11 @@ pub(crate) fn corner_cut(
+         } else {
+             at
+         };
+-        lo - few_ulps(lo) <= at.lo() && at.hi() <= hi + few_ulps(hi)
++        if corner_mode() == 2 {
++            lo <= at.hi() && at.lo() <= hi
++        } else {
++            lo - fu(lo) <= at.lo() && at.hi() <= hi + fu(hi)
++        }
+     };
+     let (lo, hi) = axis.of(cell);
+     let middle = geom::mid_param(lo, hi);
+@@ -3927,7 +3950,7 @@ fn along(u: &Use, iso: Iso) -> Option<Interval> {
+ /// turns ([`wrap`]) is rounded outward: what [`covered`] and [`meets`]
+ /// read a range against.
+ fn inward(want: (f64, f64)) -> (f64, f64) {
+-    (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1))
++    (want.0 + fu(want.0), want.1 - fu(want.1))
+ }
+ 
+ /// **The copies of a range along its line that a span about `near` is
+@@ -5410,7 +5433,9 @@ fn sheets(
+         };
+         let (clo, chi) = axis.of(cell);
+         let slack = chart_slack(&[lo, hi, clo, chi]);
+-        let meets = |copy: (f64, f64)| overlaps(copy, (clo, chi), slack);
++        let slack0 = slack;
++        let slack = if corner_mode() == 0 { slack } else { 0.0 };
++        let meets = |copy: (f64, f64)| overlaps(copy, (clo, chi), if corner_mode() == 2 { slack0 } else { slack });
+         if !periodic(surface, axis) {
+             if !overlaps((lo, hi), (clo, chi), 0.0) {
+                 return Ok(Sheets::Missed);
+@@ -5424,8 +5449,48 @@ fn sheets(
+         }
+         let copies: Vec<(f64, f64)> = core::iter::successors(Some(k0), |k| Some(k + 1.0))
+             .take_while(|&k| k <= k1)
++            .filter(|&k| {
++                if corner_mode() != 2 {
++                    return true;
++                }
++                let encl = |bound: f64, high: bool| -> Interval {
++                    b.edges
++                        .iter()
++                        .flat_map(|e| e.uses.iter().map(move |u| (e, u)))
++                        .flat_map(|(e, u)| {
++                            let line = u.iso.filter(|i| i.held == axis).map(|i| i.at);
++                            let ends = u
++                                .image
++                                .into_iter()
++                                .flatten()
++                                .enumerate()
++                                .filter(move |(k, _)| {
++                                    !b.facts
++                                        .as_ref()
++                                        .is_some_and(|f| f.singular.contains(&e.ends[*k]))
++                                })
++                                .map(|(_, p)| match axis {
++                                    Axis::U => p.x,
++                                    Axis::V => p.y,
++                                });
++                            line.into_iter().chain(ends)
++                        })
++                        .filter(|c| c.is_certified())
++                        .filter(|c| if high { c.hi() == bound } else { c.lo() == bound })
++                        .fold(at(bound), |a, c| {
++                            Interval::from_bounds(a.lo().min(c.lo()), a.hi().max(c.hi()))
++                        })
++                };
++                let (s, e) = (wrap_by(encl(lo, false), k), wrap_by(encl(hi, true), k));
++                let new = clo.max(s.hi()) < chi.min(e.lo());
++                let old = meets((s.lo(), e.hi()));
++                if new != old {
++                    trace("sheet", || format!("old={old} k={k} cell=({clo:e},{chi:e}) s=[{:e},{:e}] e=[{:e},{:e}]", s.lo(), s.hi(), e.lo(), e.hi()));
++                }
++                new
++            })
+             .map(|k| (wrap_by(at(lo), k).lo(), wrap_by(at(hi), k).hi()))
+-            .filter(|&c| meets(c))
++            .filter(|&c| corner_mode() == 2 || meets(c))
+             .take(2)
+             .collect();
+         match copies.as_slice() {
+@@ -5562,9 +5627,9 @@ fn vacuous(
+         let (near, far) = if side.low() { (near, far) } else { (far, near) };
+         let x = if posed { far } else { near };
+         let touches = if side.low() {
+-            x <= hi + few_ulps(hi)
++            x <= hi + fu(hi)
+         } else {
+-            x >= lo - few_ulps(lo)
++            x >= lo - fu(lo)
+         };
+         let (held, axis) = (side.axis(), side.axis().other());
+         let same = same_side(side, outside.iter().map(|&(s, _, e)| (s, e)));
+@@ -5729,6 +5794,73 @@ fn line_ranges(
+     Some(out)
+ }
+ 
++/// The certain ranges: each edge from its low end's far bound to its
++/// high end's near bound, and each joint's range.
++fn line_cores(
++    b: &Boundary,
++    lines: Lines,
++    edges: &[usize],
++    held: Axis,
++    through: Option<usize>,
++) -> Option<Vec<(f64, f64)>> {
++    let joints = joints(b, lines, edges, held);
++    let run = through.map(|ei| run_through(&joints, ei));
++    let on = |e: &usize| run.as_ref().is_none_or(|run| run.contains(e));
++    let mut out = Vec::new();
++    for &ei in run.as_deref().unwrap_or(edges) {
++        let e = b.edges.get(ei)?;
++        for u in &e.uses {
++            let iso = u.iso?;
++            if iso.held != held {
++                continue;
++            }
++            if iso.full {
++                out.push((f64::NEG_INFINITY, f64::INFINITY));
++            } else {
++                let [p, q] = u.image?;
++                let (a, c) = (iso.moving(p), iso.moving(q));
++                if !(a.is_certified() && c.is_certified()) {
++                    return None;
++                }
++                let (low, high) = if mid(a) <= mid(c) { (a, c) } else { (c, a) };
++                out.push((low.hi(), high.lo()));
++            }
++        }
++    }
++    out.extend(
++        joints
++            .iter()
++            .filter(|(i, j, _)| on(i) && on(j))
++            .map(|&(.., r)| (r.lo(), r.hi())),
++    );
++    Some(out)
++}
++
++fn inward_old(want: (f64, f64)) -> (f64, f64) {
++    (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1))
++}
++/// The reach on certain ranges.
++fn meets_core(want: (f64, f64), cores: &[(f64, f64)], periodic: bool) -> bool {
++    if want.0 >= want.1 {
++        return true;
++    }
++    let near = geom::mid_param(want.0, want.1);
++    cores.iter().any(|&(lo, hi)| {
++        if !(lo.is_finite() && hi.is_finite()) {
++            return lo < want.1 && want.0 < hi;
++        }
++        let mut ks = vec![0.0];
++        if periodic && lo.is_finite() && hi.is_finite() {
++            let k = ((near - geom::mid_param(lo, hi)) / TURN).round();
++            ks.extend([k - 1.0, k, k + 1.0]);
++        }
++        ks.into_iter().any(|k| {
++            let (l, h) = (wrap_by(at(lo), k).hi(), wrap_by(at(hi), k).lo());
++            l < want.1 && want.0 < h
++        })
++    })
++}
++
+ /// The ranges the uses of `edges` holding `held` run over on the other
+ /// axis: a whole turn's image covers everything.
+ fn edge_ranges(b: &Boundary, edges: &[usize], held: Axis) -> Option<Vec<Interval>> {
+@@ -5861,7 +5993,15 @@ fn on_cell_side(c: &Clip, cell: ChartRect) -> bool {
+ fn line_on_side(line: Interval, side: Side, cell: ChartRect) -> bool {
+     let (lo, hi) = side.axis().of(cell);
+     let at = if side.low() { lo } else { hi };
+-    within_touch(line, at, -side.into(), (0.0, few_ulps(at)))
++    if corner_mode() == 2 {
++        let new = line.lo() <= at && at <= line.hi();
++        let old = within_touch(line, at, -side.into(), (0.0, few_ulps(at)));
++        if new != old {
++            trace("on_side", || format!("old={old} line=[{:e},{:e}]-at at={at:e} side={side:?}", line.lo() - at, line.hi() - at));
++        }
++        return new;
++    }
++    within_touch(line, at, -side.into(), (0.0, fu(at)))
+ }
+ 
+ /// **A rectangle's side moved to a line**, its bound outward: where a
+@@ -6196,7 +6336,17 @@ fn present_chart_in<'a>(
+             // A cell past the line on its face side by no more than
+             // [`few_ulps`] lies outside it: the touch's ε concession.
+             let (far, out) = if sigma > 0.0 { (hi, 1.0) } else { (lo, -1.0) };
+-            if within_touch(line, far, out, (few_ulps(far), f64::INFINITY)) {
++            let past = if corner_mode() == 2 {
++                let new = ((line.lo() - far) * out).max((line.hi() - far) * out) >= 0.0;
++                let old = within_touch(line, far, out, (few_ulps(far), f64::INFINITY));
++                if new != old {
++                    trace("past", || format!("old={old} line-far=[{:e},{:e}] far={far:e} out={out} cell=({lo:e},{hi:e})", line.lo() - far, line.hi() - far));
++                }
++                new
++            } else {
++                within_touch(line, far, out, (fu(far), f64::INFINITY))
++            };
++            if past {
+                 outside.push((side, line, ei));
+                 continue;
+             }
+@@ -6220,7 +6370,20 @@ fn present_chart_in<'a>(
+         let Some(ranges) = line_ranges(b, lines, &same, held, Some(ei)) else {
+             return Err(Unpresented::Local(None));
+         };
+-        if !meets(along.of((x, y)), &ranges, lines.periodic[along.index()]) {
++        let reaches = if corner_mode() == 2 {
++            let Some(cores) = line_cores(b, lines, &same, held, Some(ei)) else {
++                return Err(Unpresented::Local(None));
++            };
++            let new = meets_core(along.of((x, y)), &cores, lines.periodic[along.index()]);
++            let old = meets(inward_old(along.of((x, y))), &ranges, lines.periodic[along.index()]);
++            if new != old {
++                trace("reach", || format!("old={old} want={:?} cores={cores:?} ranges={:?}", along.of((x, y)), ranges.iter().map(|r| (r.lo(), r.hi())).collect::<Vec<_>>()));
++            }
++            new
++        } else {
++            meets(along.of((x, y)), &ranges, lines.periodic[along.index()])
++        };
++        if !reaches {
+             continue;
+         }
+         inside = true;
+@@ -6352,7 +6515,13 @@ fn present_chart_in<'a>(
+     // one of the parts, or neither line. A whole patch keeps its cell.
+     // The width is read at the touch's scale, never wider, as
+     // `a_filleted_drum_certifies_across_its_fillet` pins.
+-    let no_width = |(lo, hi): (f64, f64)| hi - lo <= few_ulps(lo).max(few_ulps(hi));
++    let no_width = |(lo, hi): (f64, f64)| {
++        let (new, old) = (hi - lo <= fu(lo).max(fu(hi)), hi - lo <= few_ulps(lo).max(few_ulps(hi)));
++        if new != old {
++            trace("width", || format!("old={old} lo={lo:e} w={:e}", hi - lo));
++        }
++        new
++    };
+     if !piece.whole && (no_width(x) || no_width(y)) {
+         return Err(Unpresented::Local(None));
+     }
