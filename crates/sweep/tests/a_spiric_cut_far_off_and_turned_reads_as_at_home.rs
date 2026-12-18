@@ -182,7 +182,8 @@ fn every_op_far_off_and_turned_keeps_its_pads_at_home() {
 fn one_solid_in_two_face_orders_carries_nearly_one_pad() {
     let tol = Tol::witness();
     let (bar_bound, turned_bound, turned_pin) = match tol.eps() {
-        1e-6 | 1e-9 | 1e-12 => (f64::INFINITY, f64::INFINITY, 0.0),
+        1e-6 | 1e-9 => (1.1, 3.8, 3.2e-5),
+        1e-12 => (1.1, 3.8, 1.02e-7),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -340,7 +341,8 @@ pub(crate) fn two_tori_on_a_bar() -> topo::Body<f64> {
 fn a_shells_pad_reads_alike_whichever_quadrature_face_it_stores_first() {
     let tol = Tol::witness();
     let (pin, turned, turned_pin) = match tol.eps() {
-        1e-6 | 1e-9 | 1e-12 => (f64::INFINITY, f64::INFINITY, 0.0),
+        1e-6 | 1e-9 => (4.52e-6, 3.8, 3.2e-5),
+        1e-12 => (4.52e-6, 2.2, 2.6e-7),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -356,7 +358,7 @@ fn a_shells_pad_reads_alike_whichever_quadrature_face_it_stores_first() {
     let pads = pads_over_rotations(&two_tori_on_a_bar());
     let widest = pads.iter().copied().fold(0.0, f64::max);
     assert!(
-        widest <= pin,
+        ratio(&pads) <= 1.1 && widest <= pin,
         "two tori a kilometre apart: pads {pads:?}, {}× apart, past {pin}",
         ratio(&pads)
     );

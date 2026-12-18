@@ -964,10 +964,9 @@ pub fn face_anchor<T: Real>(
         .fold((Vec3::zero(), T::zero()), |(sum, n), &p| {
             (sum + (p - lever), n + T::one())
         });
-    let _ = (lever, sum, n);
     Some(FaceAnchor {
-        lever: first,
-        offset: Vec3::zero(),
+        lever,
+        offset: sum * (T::one() / n),
     })
 }
 
