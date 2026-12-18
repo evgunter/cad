@@ -487,7 +487,7 @@ fn r2_poses_cones() {
         (
             "K's apex on K2's side, d (0.3,−1,0.6), ruling turned 0.7",
             Vec3::new(0.3, -1.0, 0.6),
-            0.7,
+            0.7f64,
             1.0,
         ),
         (
