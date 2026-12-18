@@ -124,3 +124,9 @@ failed on PR 9314's hosted slow-set probe (run 49888896398) with
 The same seed fails the same two lines locally at PR 9314's head
 `90c93e3db4` and at its merge base `fa80041d69`, so it is the seed's draw,
 not the PR.
+
+**Seen again (2026-12-17, PR 9507's slow set, run 50058119627):**
+`CAD_FUZZ_SEED=0x40c13cbd00ed9fa4` (effort 1), `ε 1e-9, cone 24`,
+split and conic: "the drawn cone bounds no one material (a fixture
+defect)". The PR touches no cone code (plane × torus on the section
+value).

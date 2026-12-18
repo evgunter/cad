@@ -177,6 +177,8 @@ mod material;
 #[cfg(test)]
 mod node_probe_rows;
 #[cfg(test)]
+mod plane_torus_carried_rows;
+#[cfg(test)]
 mod r2_probes;
 pub(crate) mod recl;
 pub(crate) mod records;
@@ -196,8 +198,6 @@ mod standing_rows;
 pub mod tables;
 #[cfg(test)]
 mod torn_hop_rows;
-#[cfg(test)]
-mod torus_frame_rows;
 pub mod trace;
 pub mod voids;
 pub(crate) mod vtxfac;

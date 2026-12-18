@@ -722,119 +722,191 @@ const TORUS_SQUARE: [(f64, f64); 5] = [
     (1e-12, 0.2),
 ];
 
-/// **A torus cut square to its axis is read square.** At each ε row the
-/// concentric circles the table stands in for the face refuse in every
-/// op and order as [`SectionEndReading::SquareToAxis`], with its
-/// question and lever, or, through the torus's centre, where the face
-/// stands off the rim by exactly the band's zero, at the rings' homing. The face moved square builds in every op and
-/// order; turned clearly off square it cuts the spiric quartic, which
-/// the section value marches, and the union and the intersection build
-/// valid bodies at their volumes.
-#[test]
-fn a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds() {
-    let tol = Tol::witness();
-    let eps = tol.eps();
-    let torus = finished(
+/// The ring torus `R = 2`, `r = 0.5` about `y`.
+fn square_torus(tol: Tol) -> AtRestBody<f64> {
+    finished(
         sweep::test_support::revolved_about_y(
             vec![(Point2::new(2.0, -0.5), 1.0), (Point2::new(2.0, 0.5), 1.0)],
             sweep::Revolution::Full,
             tol,
         ),
         tol,
-    );
-    let block = |h: f64, t: f64| {
-        let rect = [(-4.0, -4.0), (4.0, -4.0), (4.0, h), (-4.0, h)]
-            .map(|(x, y)| (Point2::new(x, y), 0.0))
-            .to_vec();
-        let upright = sweep::test_support::prism_at(rect, -4.0, 8.0, tol);
-        let turned = topo::transform_rigid(
-            &upright,
-            &geom_core::test_support::rigid(
-                &Affine3::rotation_about_axis(Point3::new(0.0, h, 0.0), Vec3::unit_z(), t),
-                tol,
-            ),
-        )
-        .unwrap();
-        finished(turned, tol)
-    };
-    let mut wrong = Vec::new();
-    for (_, h) in rows(&TORUS_SQUARE, |r| r.0, eps) {
-        let t = eps / 2.5;
-        let other = block(h, t);
-        for (order, a, b) in [("ab", &torus, &other), ("ba", &other, &torus)] {
-            for (op, f) in OPS {
-                let tag = format!("h{h} {order} {op}");
-                match f(a, b, tol) {
-                    Err(e @ BooleanError::Join(_))
-                        if matches!(
-                            &e,
-                            BooleanError::Join(j) if matches!(j.error(),
-                            JoinError::SectionEndEscalated {
-                                reading: SectionEndReading::SquareToAxis,
-                                ..
-                            })
-                        ) =>
-                    {
-                        let text = e.render(geom_brep::recourse::Reading::Build);
-                        if !text.contains(SQUARE) || !text.ends_with(SQUARE_LEVER) {
-                            wrong.push(format!("{tag}: reads otherwise: {text}"));
-                        }
+    )
+}
+
+/// The block whose face `y = h` is turned `t` about `z`.
+fn square_block(h: f64, t: f64, tol: Tol) -> AtRestBody<f64> {
+    let rect = [(-4.0, -4.0), (4.0, -4.0), (4.0, h), (-4.0, h)]
+        .map(|(x, y)| (Point2::new(x, y), 0.0))
+        .to_vec();
+    let upright = sweep::test_support::prism_at(rect, -4.0, 8.0, tol);
+    let turned = topo::transform_rigid(
+        &upright,
+        &geom_core::test_support::rigid(
+            &Affine3::rotation_about_axis(Point3::new(0.0, h, 0.0), Vec3::unit_z(), t),
+            tol,
+        ),
+    )
+    .unwrap();
+    finished(turned, tol)
+}
+
+/// The face `y = h` turned `ε/(R + r)`, read square, refuses in every op
+/// and order as [`SectionEndReading::SquareToAxis`] with its question and
+/// lever; through the torus's centre (`h = 0`), at the rings' homing too.
+fn torus_read_square(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec<String>) {
+    let other = square_block(h, tol.eps() / 2.5, tol);
+    for (order, a, b) in [("ab", torus, &other), ("ba", &other, torus)] {
+        for (op, f) in OPS {
+            let tag = format!("h{h} {order} {op}");
+            match f(a, b, tol) {
+                Err(e @ BooleanError::Join(_))
+                    if matches!(
+                        &e,
+                        BooleanError::Join(j) if matches!(j.error(),
+                        JoinError::SectionEndEscalated {
+                            reading: SectionEndReading::SquareToAxis,
+                            ..
+                        })
+                    ) =>
+                {
+                    let text = e.render(geom_brep::recourse::Reading::Build);
+                    if !text.contains(SQUARE) || !text.ends_with(SQUARE_LEVER) {
+                        wrong.push(format!("{tag}: reads otherwise: {text}"));
                     }
-                    // Through the torus's centre the face stands off the
-                    // rim by exactly `ε`, the band's zero: the rings'
-                    // homing reads that stand-off first, and whether it
-                    // reads Zero (then the section end, read square) or
-                    // in band is the frames' last bit.
-                    Err(BooleanError::Join(j))
-                        if h == 0.0
-                            && matches!(j.error(), JoinError::RingHoming(e)
-                                if format!("{e:?}").contains("point_in_loop_plane")) => {}
-                    got => wrong.push(format!("{tag}: got {:?}", got.err())),
                 }
-            }
-        }
-        let square = block(h, 0.0);
-        for (order, a, b) in [("ab", &torus, &square), ("ba", &square, &torus)] {
-            for (op, f) in OPS {
-                if let Err(e) = f(a, b, tol) {
-                    wrong.push(format!("h{h} moved square {order} {op}: {e:?}"));
-                }
-            }
-        }
-        // Each op marches the tilted face's section, so ∪ and ∩ in one
-        // order and at one tilt stand for the lever
-        // (`work/orbit/the-torus-square-lever-row-reads-one-tilt-one-order.md`
-        // names what they stand for), held to the block's volume and a
-        // quadrature of the torus past its face.
-        let tilted = block(h, CLEARLY_TILTED);
-        let (st, ct) = CLEARLY_TILTED.sin_cos();
-        let past = crate::germ_plane_torus_frame::torus_past_a_plane(
-            Point3::new(0.0, h, 0.0),
-            Vec3::new(-st, ct, 0.0),
-        );
-        let (torus_v, block_v) = (core::f64::consts::PI.powi(2), 64.0 * (h + 4.0));
-        for (op, got, want) in [
-            ("∪", topo::union(&torus, &tilted, tol), block_v + past),
-            ("∩", topo::intersect(&torus, &tilted, tol), torus_v - past),
-        ] {
-            match got {
-                Ok(r) => match r.body() {
-                    Some(b) => {
-                        if let Err(e) = topo::validate_geometric(&b.body, tol) {
-                            wrong.push(format!("h{h} turned off square, {op}: invalid {e:?}"));
-                        }
-                        let v = topo::test_support::pinned_volume(op, &b.body, tol).volume;
-                        if (v - want).abs() > 1e-5 * torus_v {
-                            wrong.push(format!(
-                                "h{h} turned off square, {op}: volume {v} against {want}"
-                            ));
-                        }
-                    }
-                    None => wrong.push(format!("h{h} turned off square, {op}: empty")),
-                },
-                Err(e) => wrong.push(format!("h{h} turned off square, {op}: {e:?}")),
+                // Through the torus's centre the face stands off the
+                // rim by exactly `ε`, the band's zero: the rings'
+                // homing reads that stand-off first, and whether it
+                // reads Zero (then the section end, read square) or
+                // in band is the frames' last bit.
+                Err(BooleanError::Join(j))
+                    if h == 0.0
+                        && matches!(j.error(), JoinError::RingHoming(e)
+                            if format!("{e:?}").contains("point_in_loop_plane")) => {}
+                got => wrong.push(format!("{tag}: got {:?}", got.err())),
             }
         }
     }
+}
+
+/// The face `y = h` moved square builds in every op and order.
+fn torus_moved_square(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec<String>) {
+    let square = square_block(h, 0.0, tol);
+    for (order, a, b) in [("ab", torus, &square), ("ba", &square, torus)] {
+        for (op, f) in OPS {
+            if let Err(e) = f(a, b, tol) {
+                wrong.push(format!("h{h} moved square {order} {op}: {e:?}"));
+            }
+        }
+    }
+}
+
+/// The face `y = h` turned clearly off square cuts the spiric quartic,
+/// which the section value marches: each op marches the tilted face's
+/// section, so ∪ and ∩ in one order and at one tilt stand for the lever
+/// (`work/orbit/the-torus-square-lever-row-reads-one-tilt-one-order.md`
+/// names what they stand for), held valid at the block's volume and a
+/// quadrature of the torus past its face.
+fn torus_square_lever(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec<String>) {
+    let tilted = square_block(h, CLEARLY_TILTED, tol);
+    let (st, ct) = CLEARLY_TILTED.sin_cos();
+    let past = crate::germ_plane_torus_frame::torus_past_a_plane(
+        Point3::new(0.0, h, 0.0),
+        Vec3::new(-st, ct, 0.0),
+    );
+    let (torus_v, block_v) = (core::f64::consts::PI.powi(2), 64.0 * (h + 4.0));
+    for (op, got, want) in [
+        ("∪", topo::union(torus, &tilted, tol), block_v + past),
+        ("∩", topo::intersect(torus, &tilted, tol), torus_v - past),
+    ] {
+        match got {
+            Ok(r) => match r.body() {
+                Some(b) => {
+                    if let Err(e) = topo::validate_geometric(&b.body, tol) {
+                        wrong.push(format!("h{h} turned off square, {op}: invalid {e:?}"));
+                    }
+                    let v = topo::test_support::pinned_volume(op, &b.body, tol).volume;
+                    if (v - want).abs() > 1e-5 * torus_v {
+                        wrong.push(format!(
+                            "h{h} turned off square, {op}: volume {v} against {want}"
+                        ));
+                    }
+                }
+                None => wrong.push(format!("h{h} turned off square, {op}: empty")),
+            },
+            Err(e) => wrong.push(format!("h{h} turned off square, {op}: {e:?}")),
+        }
+    }
+}
+
+/// **A torus cut square to its axis is read square, and its lever
+/// builds**, at each ε row of [`TORUS_SQUARE`]. Through the torus's centre
+/// (`h = 0`), where the face stands off the rim by exactly the band's
+/// zero, the face turned `ε/(R + r)` refuses in every op and order as
+/// [`SectionEndReading::SquareToAxis`], with its question and lever, or
+/// at the rings' homing; the face moved square builds in every op and
+/// order; turned clearly off square, the union and the intersection
+/// build valid bodies at their volumes. Off the centre (`h = 0.2`) the
+/// face moved square builds; its read square and its lever are their own
+/// rows, [`a_torus_section_read_square_off_its_centre_refuses_as_the_inputs`]
+/// and [`the_torus_square_lever_off_its_centre_builds_at_its_volumes`].
+#[test]
+fn a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds() {
+    let tol = Tol::witness();
+    let torus = square_torus(tol);
+    let mut wrong = Vec::new();
+    for (_, h) in rows(&TORUS_SQUARE, |r| r.0, tol.eps()) {
+        if h == 0.0 {
+            torus_read_square(&torus, h, tol, &mut wrong);
+        }
+        torus_moved_square(&torus, h, tol, &mut wrong);
+        if h == 0.0 {
+            torus_square_lever(&torus, h, tol, &mut wrong);
+        }
+    }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// **Off the torus's centre a face read square refuses as the inputs**:
+/// the face `y = 0.2` turned `ε/(R + r)` reads as
+/// [`SectionEndReading::SquareToAxis`], with its question and lever, in
+/// every op and order.
+#[test]
+fn a_torus_section_read_square_off_its_centre_refuses_as_the_inputs() {
+    let tol = Tol::witness();
+    let torus = square_torus(tol);
+    let mut wrong = Vec::new();
+    torus_read_square(&torus, 0.2, tol, &mut wrong);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// **Off the torus's centre the square read's lever builds**: the face
+/// `y = 0.2` turned clearly off square, the union and the intersection
+/// valid at their volumes ([`torus_square_lever`]). Pinned red at 1e-12,
+/// where both refuse the ring homing on a spline edge
+/// (`work/green/main-red-the-torus-square-lever-meets-an-uncrossable-spline-ring-at-1e-12.md`).
+/// The row reads those two alone, so the pin names every stop it makes.
+#[test]
+fn the_torus_square_lever_off_its_centre_builds_at_its_volumes() {
+    let eps = Tol::witness().eps();
+    let says = ["∪", "∩"].map(|op| {
+        format!(
+            "h0.2 turned off square, {op}: Join(BooleanJoin(RingHoming(Uncrossable(\
+             Uncrossable {{ loop: LoopKey(9v1), edge: EdgeKey(15v1), carrier: Spline }}))))"
+        )
+    });
+    test_utils::pinned_red::row(
+        eps,
+        &[1e-12],
+        "the torus square lever off its centre",
+        &says.iter().map(String::as_str).collect::<Vec<_>>(),
+        || {
+            let tol = Tol::witness();
+            let torus = square_torus(tol);
+            let mut wrong = Vec::new();
+            torus_square_lever(&torus, 0.2, tol, &mut wrong);
+            assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        },
+    );
 }

@@ -223,7 +223,7 @@ pub enum ConeRead<T: Real> {
     /// [`super::ClosedDoor::ConeSphereCoaxial`]), or two cones through one
     /// apex or on parallel axes with one aperture, which no reading
     /// classifies ([`CONES_UNCLASSIFIED`]).
-    Elsewhere(super::ClosedDoor<T>),
+    Elsewhere(super::ClosedDoor),
 }
 
 /// Why two cones the section value reads elsewhere are not classified.
