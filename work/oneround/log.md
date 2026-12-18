@@ -2666,3 +2666,9 @@ Times in this entry are clock readings where given. The first three items happen
   - (1) bare-rounding-allowlist reds at `conic_distance.rs` 486 and 488 (`jet.map(Rounded::exact)`): `half_angle::Local` gains a plain `[T; 4]` jet. `Rounded::exact` on an `f64` jet claims zero error, which is false; the settled state claims nothing about the jet's rounding; a `pose` marker would be false too. If `Local`'s `Rounded` arm keeps callers, they are listed against the re-posing row, and if it has none it is deleted.
   - (2) The cover-kind-match ratchet (0 → 3 arms) is cleared by putting the kind match in the walk's own `Surface` type (a `steps_the_quartic()` predicate, with the radii passed in), per the gate's "Move the code; do not raise the count" and `[one-way.readings]`. The lane checks whether `speed_hi()` reads a region outside the cover. If it judges the gate's pattern wrong to count δ (an arm naming "distance") as a region, it files that on the gate's program.
   - The lane's `-wip` is at `b51daaf73f`. The 32 restated rows pass under a new judge, `conic_oracle::settled` (count, which root, the exact |δ|).
+- **PR 9031 (frame-rotation): single FULL review on Fable dispatched at 19:11:14Z**, `session_01EdpJs6MDkVHcWvzqZrYFoj`, frozen `d54f9ad9a9`. The lane merged main `71ff35a37c` (five conflicts). In three cases main had added `bare-rounding:` markers to charge sites this PR deletes; the deletions are taken. Hosted run 50363150550 is red only on main's rows, each replayed red on main by the lane and held by an open row:
+  - `enclosure_mints::every_variant_of_held_is_a_named_mint` (SPLICE);
+  - `recourse_roster::every_decided_name_is_read` (CIW);
+  - `square_search::the_square_wall_arm_agrees_with_the_traced_section` (GREEN).
+
+  The brief adds C12 on the merge. The unit builds PR 9007's recommendation (what a stored frame means), which is with Ev, so it merges only after Ev answers there.
