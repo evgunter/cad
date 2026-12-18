@@ -11241,7 +11241,9 @@ mod rounding_bound_rows {
     /// it states `1e3` to `2e8` times over. Read at home, turned 0.9 rad
     /// about `(1, 2, 3)`, and turned and moved 700 m, a 100 m and a 1 km
     /// drum a metre high and a millimetre high each bound the miss of
-    /// the walk's `f64` volume from `πR²h`.
+    /// the walk's `f64` volume from `πR²h`. At home, three of the four
+    /// drums read their volume exactly, so those poses hold with no miss
+    /// to bound; they stay as the records the turned poses are read from.
     #[test]
     fn the_stated_bound_holds_a_turned_drum_s_rounding() {
         let tol = Tol::witness();

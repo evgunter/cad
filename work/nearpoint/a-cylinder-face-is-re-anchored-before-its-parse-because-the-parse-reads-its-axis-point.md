@@ -13,19 +13,23 @@ Filed by the cylinder-shape lane (PR 9570) on review.
 
 ## What
 
-`topo`'s `props::closed_form_of` (`crates/topo/src/props.rs:5222`)
+`topo`'s `props::closed_form_of` (`crates/topo/src/props.rs:5215`)
 still slides a cylinder's axis point to the face's mean vertex
 (`surface_anchored_at`) before `curved_face_holding` reads it. Since
 PR 9570 the cylinder's reading levers nothing off its axis origin, so
 the slide no longer serves the flux; it is kept because the parse
 before any reading measures each rim against the axis origin:
-`require_rim_incidence`'s `props_rim_center_on_axis` reads `w − â(w·â)`
-with `w` the rim centre less the axis origin
-(`crates/geom-brep/src/props/curved.rs:1191`), and `props_cylinder_circle_off_axis`
-(line 2553) likewise. With the axis origin standing far along the axis
+`require_rim_incidence`'s `props_rim_center_on_axis` reads `w`'s
+distance across the axis (`across_axis`, `‖w × â‖ / ‖â‖`), with `w` the
+rim centre less the axis origin
+(`crates/geom-brep/src/props/curved.rs:1210`), and `props_cylinder_circle_off_axis`
+(line 2569) likewise. With the axis origin standing far along the axis
 from the face, `w` rounds at that distance, and at an ε of `1e-12`
 the parse refuses records it admits once slid (the lane's first cut
-without the slide failed topo's records at `1e-12`). So the `.datum`
+without the slide failed topo's records at `1e-12`; that was measured
+while the centre test still read `w − â(w·â)`, before `across_axis`,
+which cancels a width along the axis to first order, so it wants
+measuring again). So the `.datum`
 half of `[geom-brep.face-anchored]` is not met at the parse: an axis
 origin's place along the axis still decides whether a cylinder face is
 read at all.

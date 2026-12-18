@@ -14,7 +14,7 @@ Filed by the cylinder-shape lane (PR 9570) on review: the exact
 
 ## What
 
-`cylinder_shape` (`crates/geom-brep/src/props/curved.rs:1785`) reads
+`cylinder_shape` (`crates/geom-brep/src/props/curved.rs:1788`) reads
 the anchor's offset from the axis through `Real::axis_foot`, passing
 the anchor's lever and offset. At `Interval` the method takes its
 exact path only where every input is a stated point within `2^±100`
