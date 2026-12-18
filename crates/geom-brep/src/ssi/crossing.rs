@@ -434,7 +434,7 @@ mod tests {
     use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4};
 
     use geom::Surface;
-    use geom_core::{Band, Point3, Vec3};
+    use geom_core::{Band, Bounds as _, Point3, Vec3};
 
     use super::{Box3, Isolated, Quadric, Reading, System, isolate, multiplier, tangency_in};
 
