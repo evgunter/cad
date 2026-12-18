@@ -7180,6 +7180,20 @@ fn cut_at<T: Real>(
     shared: Option<(&[usize], f64)>,
 ) -> f64 {
     let (lo, hi) = cell.along(axis);
+    if matches!(root.surface, Surface::Torus { .. })
+        && cell.u.0 <= 9.4248
+        && cell.u.1 >= 9.4247
+        && cell.v.0 <= 1.5709
+        && cell.v.1 >= 1.5707
+    {
+        eprintln!(
+            "TMPCUT face {:?} axis {axis:?} cell u {:?} v {:?} corner {:?}",
+            root.face,
+            cell.u,
+            cell.v,
+            injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
+        );
+    }
     injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
         .filter(|&at| lo < at && at < hi)
         .or_else(|| {

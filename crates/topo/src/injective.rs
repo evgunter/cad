@@ -6067,7 +6067,30 @@ fn present_chart<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
-    present_chart_in(piece, near_edges, near_vertices, band, false)
+    let got = present_chart_in(piece, near_edges, near_vertices, band, false);
+    if matches!(piece.surface, Surface::Torus { .. })
+        && piece.u.0 <= 9.4248
+        && piece.u.1 >= 9.4247
+        && piece.v.0 <= 1.5709
+        && piece.v.1 >= 1.5707
+        && piece.u.1 - piece.u.0 < 1.0
+    {
+        let what = match &got {
+            Ok(Presentation::Vacuous) => "Vacuous".to_string(),
+            Ok(p) => p
+                .pieces()
+                .iter()
+                .map(|q| format!("[x {:?} y {:?} zero {:?}]", q.x, q.y, q.zero))
+                .collect::<Vec<_>>()
+                .join(" "),
+            Err(e) => format!("Err {e:?}"),
+        };
+        eprintln!(
+            "TMPPRES face {:?} u {:?} v {:?} near_e {near_edges:?} near_v {near_vertices:?} -> {what}",
+            piece.face, piece.u, piece.v
+        );
+    }
+    got
 }
 
 /// [`present_chart`], in the stored chart or, `posed`, in a pose of a
