@@ -15085,13 +15085,12 @@ pub(crate) fn tmp_gate<
         if let Some(path) = std::env::var_os("TMP_LOG") {
             use std::io::Write;
             let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).expect("log");
-            writeln!(
-                f,
-                "TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={} verdict={:?}",
+            let line = format!(
+                "TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={} verdict={:?}\n",
                 faces.len(),
                 r.verdict,
-            )
-            .expect("write");
+            );
+            f.write_all(line.as_bytes()).expect("write");
         }
     }
 }
