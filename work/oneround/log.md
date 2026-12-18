@@ -2737,3 +2737,12 @@ Times in this entry are clock readings where given. The first three items happen
   - **m-A, ruled here and not put to Ev.** At ε ≥ 1e-12 none of 690 points on or near the chart moves. At ε 2.5e-13, 2 of 230 points placed on the chart by its own `f64` evaluation newly refuse. Those two lie 1.04ε and 1.78ε from the exact chart, so the head's refusal is correct and the base's "on" was not. That ε is also below the least ε that PR 9580's floor admits. The body is to state this.
   - m-B: the `Interval` row's `% 3` never draws 0.45. NOTEs, and 7 style items.
   - **Final pass out at 21:05Z** to `session_01EdpJs8D4g2Rv5iAAPCvTKn` (`briefs/spline-drift-fix-2.md` @ `7d83e347a4c`): one push, then merge on `gate ok`. The reviewer session is released.
+- 2026-12-18, 21:02Z — (ONEROUND orchestrator) **PR 9017 (fillet-centre): pass 2 is in** (report 21:02:08Z, addendum 21:06:40Z; head `b98d73433a`; hosted run 50383217526 green).
+  - **Built under both answers:** a pointwise fit, and a Zero fit that emits the fillet at the anchor. The half-turn refusal is one commit, `3efadf8c4a`; the "no" state is the tree at `34bc502d89`.
+  - **One deviation, accepted.** The window is K·ε·R/(|ρ|·s), not my K·ε·R/(min(R,|ρ|)·s). It applies the stated principle exactly: a unit of run moves the arc by ρ/R. So on an outside tangency the window is narrower than main's K·ε, by R/ρ.
+  - **Half-turn factor:** both legs' roundings, as `least_turn` counts them. The class runs to 2·asin(box/reach): 0.023° at 1e-9, 22.7° at 1e-12.
+  - **Against main** (grid A, 18,144 fillets): 0 moved at 1e-6 and 1e-9. At 1e-12, 27 built→refused, all `NearHalfTurn` (class 2 of PR 9013). The line×arc grid is unchanged. 8 of 9 mutants are red.
+  - **Downstream at 1e-12:** 16 of 643 fillet-named rows red, not re-run on main. The lane says they are 3-D `Interval` certification refusals, plus slow tests killed at the run's time limit.
+  - Line×line near a half turn is filed on PROFILE: `a-line-line-fillet-near-a-half-turn-carries-the-meets-lever-unread` (P2).
+  - **PR 9013's body was corrected in place at 21:08Z:** class 1's window and class 2's factor, with the 27-of-18,144 tally. A comment says what changed. The question is unchanged.
+  - **Delta read dispatched at 21:10Z** to the first reviewer, `session_01EdpJs6RGLeKkRQSXR3544R` (Fable 5.2). The brief is `briefs/fillet-centre-delta-1.md` @ `b64c9392d53`; the fix-2 message as sent is filed beside it. The read covers both states and asks whether the 16 downstream reds are on main. The PR merges after Ev answers PR 9013.
