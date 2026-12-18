@@ -146,7 +146,13 @@
 //!   `at`), so where an image's map runs past the meet the reach can
 //!   read the edge into a cell whose side the touch reads that line
 //!   outside of
-//!   (`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`);
+//!   (`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`).
+//!   Where the cell lies outside that line (the touch) and the edge
+//!   leaves the vertex it shares with the line's edge, by key, onto the
+//!   line's face side, the reach reads the edge from the line's bound on
+//!   that side instead ([`reaching_ranges`]): that rests on the joint,
+//!   below, as the cover's run-on does. An edge leaving the vertex the
+//!   other way, into the cell, is read from its joint's enclosure;
 //! - **the joint** ([`joints`], read by [`vacuous`], [`run_on`] and
 //!   [`present_chart`]'s merge and zero side): two edges of one family
 //!   of coordinate lines, the face on the same side of each, the one
