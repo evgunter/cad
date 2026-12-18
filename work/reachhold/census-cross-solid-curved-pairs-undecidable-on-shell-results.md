@@ -537,3 +537,35 @@ census reads them.
   solids touching at the nodes alone, one edge–edge record per node.
 
 Each as built and re-posed. The pieces touch at the nodes only.
+
+## 2026-12-14 — a witness: a ball less an inside tube, two solids touching along a rim (HELDRECORDS, `heldrecords/ball-tube-rims`)
+
+Measured on main `98ddaa265` (HELDRECORDS `heldrecords/ball-tube-rims`), with `crates/topo/src/boolean/slit.rs`'s `EdgeInFaceGap::PartsTouch` check switched off locally, not committed. The ball of radius `√2` less a `z`-axis tube inside it with one rim on the sphere (`crates/sweep/tests/a_tube_ending_on_a_ball.rs`, the inside poses: upright at `a = 1` and `0.7`, tilted at `a = 1`) builds two solids at the closed form (`8.706095181`, `9.956065530`). Tier 2 and the certificate pass, with one edge–edge record per rim arc. The pieces touch only along the rim. Tier 3′ refuses `CensusUndecidable { MayOverlap }` from `census::sweep_cross_solid_backstop`:
+- arm 1 (`Undecided::CurvedWithinReach`) fires on the five curved face pairs of the two pieces in reach;
+- arm 2 fires on the solid pair.
+
+The records license no deferral: they name edges, not face pairs or placements. Parked here: `work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md` (P1).
+
+## 2026-12-16 — a witness: a rod in a near-equal bore (HELDRECORDS, PR 9314)
+
+The delta review of PR 9314 asked for its Q5 pose end to end: a plate
+`[−2, 2]² × [0, 1]` with a bore of radius 1 about the origin, and a rod
+of radius `1 − δ` about `(δ, 0)`, `z ∈ [−1, 2]`, tangent inside the bore
+along the ruling `x = 1, y = 0`. The bore was built twice: once round,
+and once with a slot over `(0, 0.0032)` rad at the ruling, so the bore's
+wall leaves the ruling, wraps, and comes back to 0.0032 rad short of it.
+
+The union in both orders builds at the closed form. Tier 2 and the
+certificate pass. Tier 3′ against the union's own records refuses
+`CensusUndecidable` (arm 1, `a curved face of one is within reach of the
+other`, on the curved face pairs in reach, and arm 2 on the solid pair). This
+holds at δ ten bands (slot and round) and at δ a hundred bands (round).
+With the slot at a hundred bands, the union refuses `Escalated` at the
+sectors. Intersection and both subtractions build sound.
+
+The readings are the same at HELDRECORDS' head `7d88dfc86b` and at its
+earlier head `67bd06e373`: hosted probe runs 49831757392 and 49831762717,
+on throwaway branches holding the probe
+(`heldrecords/arr-q5-{head,base}`). The slot changes nothing the census
+reads: this is the cross-solid backstop this row is about, not a
+near-coincidence the union records nothing for.

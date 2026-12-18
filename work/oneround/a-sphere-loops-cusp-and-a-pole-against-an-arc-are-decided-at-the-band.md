@@ -4,7 +4,7 @@ kind: unit
 title: a sphere loop's cusp and a pole against an arc are decided at the band on re-posed quantities, and import's closed-form side reading stops reading past them
 status: dispatched
 opened: 2026-12-11
-priority: P0
+priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/sphere-cusp
@@ -84,6 +84,24 @@ the census rules out and move to refusals. A legal tangent junction
 (two edges leaving a vertex along one ray and parting at second order)
 is refused by props today and stays so. Any other body that newly
 refuses goes to the orchestrator before the PR branch is pushed.
+
+## The height against the distance, on stored circles
+
+From PR 9018's review (its NOTE 1). A pole's height over an arc's plane
+and its distance to the arc's circle share a sign on a circle exactly on
+the sphere. On stored data they do not: the plane's zero set stands
+`δh / sin β` from the circle, `δh` the stored centre's rounding. Read at
+60 digits on the stored numbers, the two signs differ up to 3.9e-10 m
+from the circle on a unit sphere at the origin (`β = 1e-7`), 1e-8 m on
+a unit sphere centred about 900 m out, and 9.9e-7 m at `R = 1 km`.
+
+The door that still decides on the height after PR 9018 is
+`sphere_pole_left` (reached through `chart_singularity::locate`): it
+reads each arc's circulation from `plane_side`'s height
+(`chart_singularity_pole_plane`). `pole_side` reads the distance
+(`pole_against_arc`). This unit moves `sphere_pole_left` onto
+`pole_against_arc` and deletes `plane_side`. No body was built for that
+door.
 
 ## Not this unit
 

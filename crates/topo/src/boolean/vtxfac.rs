@@ -293,17 +293,25 @@ pub(crate) struct PierceDatum<T: geom_core::Real> {
     pub lever: PierceLever<T>,
 }
 
-impl<T: Decide> PierceDatum<T> {
+/// The datum is the value channel's, its normal read at a place
+/// ([`crate::face_normal::spline_outward_normal_at`]), so every reading
+/// of it decides there: a bound handed at the build's scalar is read on
+/// its value, and what comes back is a selection.
+impl<V: Decide> PierceDatum<V> {
     /// **A bound's side of the face** on the reading `rd`: the run band
     /// alone, or a cone's over its tie where the side is handed to that
     /// cone ([`crate::link::Cone::reading`]); its lever the face's within
     /// the bound's own reach ([`super::sectors::pierce_side`]).
-    pub(super) fn side(
+    pub(super) fn side<T: geom_core::Real<Value = V>>(
         self,
         dir: Vec3<T>,
         reach: super::sectors::BoundSupport<T>,
-        rd: crate::link::metric::Reading<T>,
+        rd: crate::link::metric::Reading<V>,
     ) -> Result<SideCode, BooleanError> {
+        let (dir, reach) = (
+            dir.map(geom_core::Real::without_tangent),
+            reach.without_tangent(),
+        );
         let lever = self.lever.within(reach.lever().length());
         super::sectors::pierce_side(dir, reach, self.normal, self.bend, lever, rd)
             .map(|(code, _)| code)
@@ -312,11 +320,11 @@ impl<T: Decide> PierceDatum<T> {
     /// [`Self::side`] as a cone is handed it on the reading `rd`
     /// ([`super::sectors::given_side`]): a held face at an edge-edge
     /// site, on its line cone's reading, a bound unparted from it on it.
-    pub(super) fn given(
+    pub(super) fn given<T: geom_core::Real<Value = V>>(
         self,
         dir: Vec3<T>,
         reach: super::sectors::BoundSupport<T>,
-        rd: crate::link::metric::Reading<T>,
+        rd: crate::link::metric::Reading<V>,
     ) -> Option<Sign> {
         self.given_as(dir, reach, rd, Unparted::OnTheFace)
     }
@@ -328,7 +336,7 @@ impl<T: Decide> PierceDatum<T> {
     /// unparted from it is handed nothing: it tied at first order on the
     /// band, so the cone's own reading of its point is that Zero and holds
     /// it on the face, as the pierce does.
-    pub(super) fn touched_side(
+    pub(super) fn touched_side<T: geom_core::Real<Value = V>>(
         self,
         dir: Vec3<T>,
         reach: super::sectors::BoundSupport<T>,
@@ -343,13 +351,17 @@ impl<T: Decide> PierceDatum<T> {
     }
 
     /// [`super::sectors::given_side`] against this face.
-    fn given_as(
+    fn given_as<T: geom_core::Real<Value = V>>(
         self,
         dir: Vec3<T>,
         reach: super::sectors::BoundSupport<T>,
-        rd: crate::link::metric::Reading<T>,
+        rd: crate::link::metric::Reading<V>,
         unparted: Unparted,
     ) -> Option<Sign> {
+        let (dir, reach) = (
+            dir.map(geom_core::Real::without_tangent),
+            reach.without_tangent(),
+        );
         let lever = self.lever.within(reach.lever().length());
         super::sectors::given_side(
             dir,
@@ -363,7 +375,7 @@ impl<T: Decide> PierceDatum<T> {
     /// Whether the face holds a line along `dir`, read off its bound
     /// ([`Self::side`]): a decided zero holds it, a definite side does
     /// not, and a reading within the band refuses typed.
-    pub(super) fn holds_line(
+    pub(super) fn holds_line<T: geom_core::Real<Value = V>>(
         self,
         dir: Vec3<T>,
         reach: super::sectors::BoundSupport<T>,
@@ -424,7 +436,7 @@ pub(super) enum PartnerRead {
 pub(super) fn partner_side<T: Decide>(
     partner: &Partner<T>,
     own_at: Point3<T>,
-    datum: PierceDatum<T>,
+    datum: PierceDatum<T::Value>,
     flush: bool,
     band: Band,
 ) -> Result<PartnerRead, BooleanError> {
@@ -438,11 +450,12 @@ pub(super) fn partner_side<T: Decide>(
         .sectors
         .iter()
         .flat_map(|s| [(s.start, s.start_reach), (s.end, s.end_reach)]);
-    let read = |(dir, reach)| match datum.side(dir, reach, rd) {
+    let read = |(dir, reach)| match datum.side(dir, reach, rd.without_tangent()) {
         Ok(code) => Rung::Answers(Ok(code)),
         Err(e) => Rung::refused(e, BooleanError::refusal, Err),
     };
     let across = |a: &Result<SideCode, _>, b: &Result<SideCode, _>| matches!((a, b), (Ok(x), Ok(y)) if *x != SideCode::On && *y != SideCode::On && x != y);
+    // any-climb: pin — a_partners_side_of_a_face_is_read_off_its_bounds
     let codes: Vec<SideCode> = match climb_differing(bounds, read, across) {
         Differing::Differ(_) => return Ok(PartnerRead::Across),
         Differing::Undecided(e) => return Err(e),
@@ -486,8 +499,8 @@ pub(crate) struct Partner<T: geom_core::Real> {
 /// read its side against ([`VtxFacOut::read_against`]).
 pub(crate) type Touched<'a, T> = (
     FaceKey,
-    OutwardNormal<T>,
-    &'a [(HalfEdgeKey, PierceDatum<T>)],
+    OutwardNormal<<T as geom_core::Real>::Value>,
+    &'a [(HalfEdgeKey, PierceDatum<<T as geom_core::Real>::Value>)],
 );
 
 /// **The classes of a vertex's edges against the other solid, read
@@ -560,15 +573,24 @@ pub(crate) fn cone_classes<T: Decide>(
         .map(|s| s.face)
         .chain(touched.map(|(face, _, _)| face))
         .collect();
-    let cone = crate::link::Cone::gathered(p, corners, touched.map(|(_, normal, _)| normal.vec()))
-        .map_err(|_| invariant("a vertex's partners and touched face hold no face at its point"))?;
+    // The cone is read on the value channel, where the touched face's
+    // normal is: what it returns is a class.
+    let v = geom_core::Real::without_tangent;
+    let cone = crate::link::Cone::gathered(
+        p.map(v),
+        corners.into_iter().map(crate::link::Fan::without_tangent),
+        touched.map(|(_, normal, _)| normal.vec()),
+    )
+    .map_err(|_| invariant("a vertex's partners and touched face hold no face at its point"))?;
     let rd = cone.reading(band);
     let disc = cone.inside(0);
     let mut rows = Vec::with_capacity(bounds.len());
     for (he, dir, reach) in bounds {
         let mut given = Vec::with_capacity(faces.len());
+        let (dir, reach) = (dir.map(v), reach.without_tangent());
         for (k, s) in heads.iter().enumerate() {
-            let side = super::sectors::given_side(dir, reach, s.datum(), rd, Unparted::Nothing);
+            let datum = s.datum().without_tangent();
+            let side = super::sectors::given_side(dir, reach, datum, rd, Unparted::Nothing);
             given.extend(side.map(|side| (k, side)));
         }
         if let (Some(disc), Some((_, _, against))) = (disc, touched) {
@@ -579,7 +601,7 @@ pub(crate) fn cone_classes<T: Decide>(
             let side = datum.touched_side(dir, reach, band);
             given.extend(side.map(|side| (disc, side)));
         }
-        let class = match cone.reads_tied(reach.point(p, dir), &given, band) {
+        let class = match cone.reads_tied(reach.point(p.map(v), dir), &given, band) {
             Ok(crate::link::Material::In) => SideCode::In,
             Ok(crate::link::Material::Out) => SideCode::Out,
             Ok(crate::link::Material::On(_) | crate::link::Material::Boundary) => SideCode::On,
@@ -625,9 +647,9 @@ pub(super) struct VtxFacOut<T: geom_core::Real> {
     /// Each edge of `classes`, by the half-edge leaving the vertex, with
     /// the datum its side was read against: the pierced face's, or the
     /// wall's through the bisector plane the pierce was found on.
-    pub read_against: Vec<(HalfEdgeKey, PierceDatum<T>)>,
+    pub read_against: Vec<(HalfEdgeKey, PierceDatum<T::Value>)>,
     /// The pierced face's datum.
-    pub datum: PierceDatum<T>,
+    pub datum: PierceDatum<T::Value>,
     /// Whether a sector reads on the face at both bounds: lies in its
     /// plane, the lump's candidate.
     pub flush: bool,
@@ -689,7 +711,7 @@ pub(super) struct PierceRead<T: geom_core::Real> {
     contact: VfContact,
     piercing: Operand,
     point: geom_core::Point3<T>,
-    normal: Vec3<T>,
+    normal: Vec3<T::Value>,
     /// For a wall's second face, what its mint stands on ([`WallRead`]).
     wall_first: Option<SecondFace>,
     /// The bounds the runs' sites were read off.
@@ -735,8 +757,8 @@ struct ReadRun<T: geom_core::Real> {
         crate::star::TipSide,
     )>,
     germs: (Germ<T>, Germ<T>),
-    order: [(Leaned<T>, geom_core::Lever<T>); 2],
-    bends: [Option<GermBend<T>>; 2],
+    order: [OrderedGerm<T>; 2],
+    bends: [Option<GermBend<T::Value>>; 2],
 }
 
 /// Classifies `contact.vertex` (in the piercing body) against
@@ -796,77 +818,81 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         kind: pierced_kind,
     };
     let refused = |refusal| BooleanError::of_pierced_normal(refusal, pierced_op, contact.face);
-    let n_pierced =
-        match crate::face_normal::face_outward_normal_at(pierced_body, contact.face, p, band) {
-            Ok(Some(n)) => n,
-            // A spline face, read at the chart point the sweep placed the
-            // pierce at (`chart`); one it placed at none refuses C5's
-            // typed refusal, naming the kind. The placement certifies no
-            // second in-trim sheet within the band of `p`, so this reads
-            // one sheet's normal as the face's
-            // (`work/splice/the-spline-placement-read-certifies-no-second-in-trim-foot`).
-            // The chart point is a place, so the normal every germ and
-            // side below is built on exists at a scalar that holds the
-            // lane, which carries no tangent. A scalar with none reads no
-            // lever of this face either (`pierced_lever` below), and is
-            // refused here by that refusal, `NoLane`: before this face's
-            // normal is read, and so before the sectors are built
-            // (`build_sectors`), the cone-apex refusal
-            // (`CurvedBooleanUnsupported`) and the lever, each of which
-            // main reached first at a dual. An interim
-            // (`work/scalar/a-dual-pierces-a-spline-face-on-the-value-channel.md`).
-            Ok(None) => {
-                use crate::face_normal::{PierceNormalRefusal, SplineNormalError};
-                let uv = chart.ok_or_else(unbuilt)?;
-                crate::face_normal::spline_pierce_normal(
-                    T::nurbs_lane(),
-                    pierced_body,
-                    contact.face,
-                    uv,
-                    p,
-                    band,
-                )
+    let at_point = crate::face_normal::face_outward_normal_at(pierced_body, contact.face, p, band);
+    let n_analytic = at_point.as_ref().ok().copied().flatten();
+    let n_pierced = match at_point {
+        Ok(Some(n)) => n.without_tangent(),
+        // A spline face, read at the chart point the sweep placed the
+        // pierce at (`chart`); one it placed at none refuses C5's
+        // typed refusal, naming the kind. The placement certifies no
+        // second in-trim sheet within the band of `p`, so this reads
+        // one sheet's normal as the face's
+        // (`work/splice/the-spline-placement-read-certifies-no-second-in-trim-foot`).
+        // The chart point is a place, so the normal is the value
+        // channel's, and every side and germ below is decided on it.
+        Ok(None) => {
+            use crate::face_normal::SplineNormalError;
+            let uv = chart.ok_or_else(unbuilt)?;
+            crate::face_normal::spline_outward_normal_at(pierced_body, contact.face, uv, p, band)
                 .map_err(|e| match e {
-                    PierceNormalRefusal::NoLane => BooleanError::PierceLeverUnread {
-                        operand: pierced_op,
-                        face: contact.face,
-                        cause: geom_brep::ChartArmRefusal::NoLane,
-                    },
-                    PierceNormalRefusal::Read(SplineNormalError::At(refusal)) => refused(refusal),
+                    SplineNormalError::At(refusal) => refused(refusal),
                     // A pending face has no surface: the kind has no arm.
-                    PierceNormalRefusal::Read(SplineNormalError::PlaceholderChart) => unbuilt(),
-                    PierceNormalRefusal::Read(
-                        SplineNormalError::StaleFace | SplineNormalError::NotSpline,
-                    ) => BooleanError::ClassificationInvariant {
-                        what: "a pierced face the point door read no arm for is not a \
-                               live spline face",
-                    },
+                    SplineNormalError::PlaceholderChart => unbuilt(),
+                    SplineNormalError::StaleFace | SplineNormalError::NotSpline => {
+                        BooleanError::ClassificationInvariant {
+                            what: "a pierced face the point door read no arm for is not a \
+                                       live spline face",
+                        }
+                    }
                 })?
-            }
-            Err(refusal) => return Err(refused(refusal)),
-        };
-    let pierced_bend = super::sectors::FaceBend::at(pierced_surface, pierced_face.sense(), p);
+        }
+        Err(refusal) => return Err(refused(refusal)),
+    };
+    let p_value = p.map(geom_core::Real::without_tangent);
+    let pierced_values = pierced_surface.value_view();
+    let pierced_bend = super::sectors::FaceBend::at(&pierced_values, pierced_face.sense(), p_value);
     // A corner at a cone's apex is subdivided where the pierced face's
-    // tangent plane turns its side along the cone's rulings.
-    let sectors = build_sectors(
-        orbit_body,
-        piercing,
-        vertex,
-        tips,
-        &[crate::star::Datum::Plane(n_pierced.vec())],
-        band,
-    )?;
+    // tangent plane turns its side along the cone's rulings: a divider's
+    // direction, built at `T` on an analytic face's normal. A spline
+    // face hands no datum, which only an apex sector reads, and a curved
+    // pierced face at an apex refuses below.
+    let datum: Vec<_> = n_analytic
+        .map(|n| crate::star::Datum::Plane(n.vec()))
+        .into_iter()
+        .collect();
+    let sectors = build_sectors(orbit_body, piercing, vertex, tips, &datum, band)?;
     let n = sectors.len();
-    // At a cone's apex the pierce reads the pierced face's plane: a
-    // curved face's section of the cone there curves off the ruling its
-    // tangent plane cuts, and nothing reads that bend. A cylinder wall
-    // resting on the apex reaches it, and would otherwise refuse later,
-    // unnamed, at the extent fallback
-    // (`a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall`).
-    if pierced_bend.shape() != super::sectors::FaceShape::Plane
-        && sectors.iter().any(|s| s.apex().is_some())
-    {
-        return Err(unbuilt());
+    // At a cone's apex on a curved face the corner is subdivided by the
+    // face's tangent plane, and each germ is the face pair's section
+    // node's (C5): it rides the arc the node lists along the ruling,
+    // so the section's curving off the ruling is the arc's, not read
+    // here. A spline face hands no tangent-plane datum, and an apex no
+    // node of a carried section reads (`node::apex_node`: a touch, as a
+    // cylinder wall resting there makes,
+    // `a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall`; or a
+    // pair the value reads elsewhere, as a ball centred on the cone's
+    // axis) has no arc to leave along: both refuse C5's typed refusal,
+    // naming the pierced kind.
+    let curved_apex = pierced_bend.shape() != super::sectors::FaceShape::Plane
+        && sectors.iter().any(|s| s.apex().is_some());
+    // The face pair of a sector's face and the pierced face, A's first.
+    let pair_of = |face| match piercing {
+        Operand::A => ((orbit_body, face), (pierced_body, contact.face)),
+        Operand::B => ((pierced_body, contact.face), (orbit_body, face)),
+    };
+    // Each apex sector's node, by sector, read once.
+    let mut apex_nodes = vec![None; n];
+    if curved_apex {
+        if n_analytic.is_none() {
+            return Err(unbuilt());
+        }
+        for (t, s) in sectors.iter().enumerate() {
+            if s.apex().is_none() {
+                continue;
+            }
+            let node = super::node::apex_node(&declared.sections, pair_of(s.face), p, band)?;
+            apex_nodes[t] = Some(node.ok_or_else(unbuilt)?);
+        }
     }
     // The pierced face's smallest radius of curvature within each
     // bound's reach — the lever the sector side verdicts charge their
@@ -877,8 +903,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     // verdicts are unmoved. A spline face's is its chart's certified arm
     // over the sectors' farthest reach, which rests on the placement's
     // single sheet as the normal does; where none is read, no side is.
-    let pierced_lever = match pierced_surface.spline_chart() {
-        None => PierceLever::of(pierced_surface, p),
+    let pierced_lever = match pierced_values.spline_chart() {
+        None => PierceLever::of(&pierced_values, p_value),
         Some(chart) => {
             let reach = sectors
                 .iter()
@@ -887,17 +913,14 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .ok_or(BooleanError::ClassificationInvariant {
                     what: "a pierce has no sector",
                 })?;
-            let arm = T::nurbs_lane()
-                .ok_or(geom_brep::ChartArmRefusal::NoLane)
-                .and_then(|lane| geom_brep::NurbsLaneOf::chart_arm(lane, chart, p, reach.length()))
-                .map_err(|cause| BooleanError::PierceLeverUnread {
+            let arm = T::chart_arm(chart, p_value, reach.without_tangent().length()).map_err(
+                |cause| BooleanError::PierceLeverUnread {
                     operand: pierced_op,
                     face: contact.face,
                     cause,
-                })?;
-            // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — read_vertex_on_face:
-            //   PierceLever::Within(T::from_computed(arm))
-            PierceLever::Within(T::from_computed(arm))
+                },
+            )?;
+            PierceLever::Within(arm)
         }
     };
 
@@ -964,7 +987,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // is sector `k`'s end and sector `k − 1`'s start.
         let datum = match on_wall[k].or(on_wall[(k + n - 1) % n]) {
             Some(plane) => PierceDatum {
-                normal: plane,
+                normal: plane.without_tangent(),
                 bend: super::sectors::FaceBend::Plane,
                 lever: PierceLever::Everywhere(super::sectors::NO_CURVATURE()),
             },
@@ -989,12 +1012,13 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             },
             _ => None,
         };
+        let end_reach = s.end_reach.without_tangent();
         let first = pierce_side(
-            s.end,
-            s.end_reach,
+            s.end.map(geom_core::Real::without_tangent),
+            end_reach,
             datum.normal,
             datum.bend,
-            datum.lever.within(s.end_reach.lever().length()),
+            datum.lever.within(end_reach.lever().length()),
             crate::link::metric::Reading::plain(band),
         );
         let side = match departs {
@@ -1130,19 +1154,25 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 &[],
             );
             let reach = declared.reach_of(piercing, s.face, pierced_op, contact.face)?;
+            // Read on the value channel, where the pierced face's normal
+            // is: the lump is a side code.
+            let v = geom_core::Real::without_tangent;
             let lump = super::sectors::tangent_lump(
-                &s_sector,
-                &s_pierced,
-                reach,
+                &s_sector.value_view(),
+                &s_pierced.value_view(),
+                reach.without_tangent(),
                 n_pierced,
-                s.tangent(),
-                p,
+                s.tangent().without_tangent(),
+                p_value,
                 op,
                 piercing,
                 s.face,
-                s.reached_bounds(),
-                s.arm,
-                declared.tangent_locus(piercing, s.face, pierced_op, contact.face),
+                s.reached_bounds()
+                    .map(|(dir, l)| (dir.map(v), l.without_tangent())),
+                s.arm.without_tangent(),
+                declared
+                    .tangent_locus(piercing, s.face, pierced_op, contact.face)
+                    .map(|c| c.map_scalar(geom_core::lift::ValueChannel)),
                 read,
                 band,
             )?;
@@ -1338,6 +1368,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     // with the ring strut below).
     // Every run's germs are read before any run is minted: a mint moves
     // the orbit the germ loci are read from.
+    let v = geom_core::Real::without_tangent;
     let germ_of = |t: usize, out: CutEnd| -> Result<Germ<T>, BooleanError> {
         let s = &sectors[t];
         let codes = (read[(t + 1) % n], read[t]);
@@ -1359,39 +1390,64 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             Operand::B => ((contact.face, s.face), (pierced, own)),
         };
         let dir = match on_wall[t] {
-            Some(plane) => pierce_germ_dir(s, plane.vec(), out, band)?,
+            Some(plane) => pierce_germ_dir(s, plane.without_tangent().vec(), out, band)?,
             None => {
                 // A tangent sector's germ runs along its bound on the
                 // tangency locus, where its plane and the pierced face's
                 // tangent plane are one.
                 match (tangent[t], codes, s.apex()) {
-                    (true, (SideCode::On, _), _) => Leaned::upright(s.start.normalize()),
-                    (true, (_, SideCode::On), _) => Leaned::upright(s.end.normalize()),
+                    (true, (SideCode::On, _), _) => Leaned::upright(s.start.map(v).normalize()),
+                    (true, (_, SideCode::On), _) => Leaned::upright(s.end.map(v).normalize()),
                     // At a cone's apex a bound the plane holds is a section
                     // ruling, and the germ the fold put there.
-                    (false, (SideCode::On, _), Some(_)) => Leaned::upright(s.start.normalize()),
-                    (false, (_, SideCode::On), Some(_)) => Leaned::upright(s.end.normalize()),
-                    (false, _, Some(apex)) => Leaned::upright(pierce_apex_germ(
-                        (orbit_body, piercing),
-                        (vertex, s, apex),
-                        (p, n_pierced),
-                        band,
-                    )?),
+                    (false, (SideCode::On, _), Some(_)) => {
+                        Leaned::upright(s.start.map(v).normalize())
+                    }
+                    (false, (_, SideCode::On), Some(_)) => {
+                        Leaned::upright(s.end.map(v).normalize())
+                    }
+                    // A face reaching an apex is analytic (a spline face
+                    // refuses there above), so its normal is the analytic
+                    // one; on a curved face this ruling is the node ray's
+                    // approximant, which the germ below replaces.
+                    (false, _, Some(apex)) => {
+                        let plane = n_analytic.ok_or(BooleanError::ClassificationInvariant {
+                            what: "a pierced face at a cone's apex has no analytic normal",
+                        })?;
+                        let ruling = pierce_apex_germ(
+                            (orbit_body, piercing),
+                            (vertex, s, apex),
+                            (p, plane),
+                            band,
+                        )?;
+                        Leaned::upright(ruling.map(v))
+                    }
                     _ => pierce_germ_dir(s, n_pierced.vec(), out, band)?,
                 }
             }
         };
         // The germ's branch is its site's reading on the pair's section,
         // the plane the sweep found it on included.
-        let branch = germ_branch(
-            &declared.sections,
-            (orbit_body, pierced_body),
-            piercing,
-            cells,
-            (p, dir.dir),
-            band,
-        )?;
-        if on_wall[t].is_none() && !tangent[t] && s.apex().is_some() {
+        // At a cone's apex on a curved face the germ is the node's: the
+        // arc the pair's section lists leaving the apex along the ruling
+        // read above, and that arc's ray (C5: a germ leaving a node is
+        // minted from its arc end).
+        let (dir, branch) = if let Some(node) = apex_nodes[t] {
+            let (branch, ray) =
+                super::node::apex_arc(node, dir.dir, s.arm.without_tangent(), band)?;
+            (Leaned::upright(ray), branch)
+        } else {
+            let branch = germ_branch(
+                &declared.sections,
+                (orbit_body, pierced_body),
+                piercing,
+                cells,
+                (p, dir.dir),
+                band,
+            )?;
+            (dir, branch)
+        };
+        if on_wall[t].is_none() && !tangent[t] && s.apex().is_some() && !curved_apex {
             apex_germ_on_a_line(cells.1, branch)?;
         }
         // The plane the sweep found the pierce a root of and the arc the
@@ -1445,17 +1501,18 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     // The germs the ring orders its struts by ([`mint_ring`]). A germ
     // running in the bisector plane the sweep found its pierce on
     // (`on_wall`) has no bend in the face.
-    let bend_of = |t: usize, d: Vec3<T>| {
+    let bend_of = |t: usize, d: Vec3<T::Value>| {
         let face = sectors[t].face;
         let surface = orbit_body.proven_face(face).expect_described();
         // At a cone's apex the germ is a ruling, which the pierced plane
         // holds: the section runs straight along it.
         let bend = match sectors[t].apex() {
-            Some(_) => T::zero(),
+            Some(_) if curved_apex => return None,
+            Some(_) => geom_core::Real::zero(),
             None => geom_brep::implicit_section_acceleration(
-                pierced_surface,
-                surface,
-                p,
+                &pierced_values,
+                &surface.value_view(),
+                p_value,
                 d,
                 n_pierced.vec().cross(d),
             ),
@@ -1472,7 +1529,10 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         .map(|(&run, (s, e))| {
             let [t0, t1] = run.cut_sectors(n);
             (
-                [(s.1, sectors[t0].arm), (e.1, sectors[t1].arm)],
+                [
+                    (s.1, sectors[t0].arm.without_tangent()),
+                    (e.1, sectors[t1].arm.without_tangent()),
+                ],
                 [bend_of(t0, s.1.dir), bend_of(t1, e.1.dir)],
             )
         })
@@ -1665,8 +1725,9 @@ pub(super) struct RingPlan<T: geom_core::Real> {
     /// bitwise; every other member's is one with it by
     /// `bool_contact_vertex` ([`ring_groups`]).
     pub point: geom_core::Point3<T>,
-    /// The pierced face's outward normal at `point`.
-    pub normal: Vec3<T>,
+    /// The pierced face's outward normal at `point`, on the value
+    /// channel: its readers decide.
+    pub normal: Vec3<T::Value>,
     /// The side the ring's struts take, the run's other: In, or Out
     /// where the runs are a wall's second face's In runs ([`WallRead`]).
     pub strut_side: NewVertexSide,
@@ -1681,9 +1742,9 @@ struct PlannedRun<T: geom_core::Real> {
     germs: (Germ<T>, Germ<T>),
     /// Its start and end germs' directions with their leans, each with
     /// its arm, for [`germ_order`].
-    order: [(Leaned<T>, geom_core::Lever<T>); 2],
+    order: [OrderedGerm<T>; 2],
     /// Its start and end germs' bends, where [`germ_order`] reads one.
-    bends: [Option<GermBend<T>>; 2],
+    bends: [Option<GermBend<T::Value>>; 2],
 }
 
 /// **How a pierce germ's section curves in the pierced face**: how fast
@@ -1921,7 +1982,7 @@ pub(super) fn mint_ring<T: Decide + crate::props::AtRestPolicy>(
 #[allow(clippy::type_complexity)] // (struts, ties)
 fn ring_struts<T: Decide>(
     runs: &[(usize, &RingPlan<T>, &PlannedRun<T>)],
-    normal: Vec3<T>,
+    normal: Vec3<T::Value>,
     site: (Operand, crate::entity::FaceKey),
     band: Band,
 ) -> Result<(Vec<crate::star::RingStrut>, Vec<[usize; 2]>), BooleanError> {
@@ -1939,7 +2000,7 @@ fn ring_struts<T: Decide>(
     let bends: Vec<_> = runs.iter().flat_map(|(.., run)| run.bends).collect();
     let member: Vec<usize> = runs.iter().flat_map(|&(k, ..)| [k, k]).collect();
     let curving = |Turn { from, to }: Turn,
-                   arm: geom_core::Lever<T>|
+                   arm: geom_core::Lever<T::Value>|
      -> Result<Option<Sign>, BooleanError> {
         let (Some(x), Some(y)) = (bends[from], bends[to]) else {
             return Ok(None);
@@ -1948,7 +2009,11 @@ fn ring_struts<T: Decide>(
             Ok(Sign::Zero) => Ok(None),
             Ok(sign) => Ok(Some(sign)),
             Err(geom_brep::TiedGermsError::Singular) => {
-                let at = if x.bend.is_bounded() { y } else { x };
+                let at = if geom_core::Real::is_bounded(x.bend) {
+                    y
+                } else {
+                    x
+                };
                 Err(BooleanError::CurvedBooleanUnsupported {
                     operand: site.0,
                     face: at.face,
@@ -2043,7 +2108,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
             (crate::entity::FaceKey, crate::entity::FaceKey),
             (super::Locus, super::Locus),
             Point3<T>,
-            Vec3<T>,
+            Vec3<T::Value>,
         ) -> Result<SectionPick, BooleanError>,
         (&super::reduce::LineSides, &super::Mints),
     ),
@@ -2293,7 +2358,11 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         let faces = (fa, fb);
         let cells = |faces| (faces, (la, lb));
         let germ: Germ<T> = match g {
-            NodeGerm::OnRay(i) => (cells(faces), Leaned::upright(rays[i]), arc(i, faces)?),
+            NodeGerm::OnRay(i) => (
+                cells(faces),
+                Leaned::upright(rays[i].map(geom_core::Real::without_tangent)),
+                arc(i, faces)?,
+            ),
             NodeGerm::Trace(x, q) => {
                 let dir = match x {
                     Operand::A => stars.0.as_ref(),
@@ -2301,7 +2370,8 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 }
                 .and_then(|s| s.rim)
                 .and_then(|r| r.halves.iter().find(|h| h.0 == q).map(|h| h.1))
-                .ok_or(invariant("a node's trace germ stands beside no rim half"))?;
+                .ok_or(invariant("a node's trace germ stands beside no rim half"))?
+                .map(geom_core::Real::without_tangent);
                 (
                     cells(faces),
                     Leaned::upright(dir),
@@ -2319,7 +2389,11 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                     ));
                 }
                 let dir = if forward { caps.line } else { -caps.line };
-                (cells(faces), Leaned::upright(dir), SectionPick::Only)
+                (
+                    cells(faces),
+                    Leaned::upright(dir.map(geom_core::Real::without_tangent)),
+                    SectionPick::Only,
+                )
             }
         };
         germs.insert(g, germ);
@@ -2338,9 +2412,11 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     let planned = |edge: crate::entity::EdgeKey, (s, e): (Germ<T>, Germ<T>)| PlannedRun {
         edge,
         germs: (s, e),
-        order: [(s.1, arm), (e.1, arm)],
+        order: [(s.1, arm.without_tangent()), (e.1, arm.without_tangent())],
         bends: [None, None],
     };
+    // The ring orders its germs on the value channel, where they are.
+    let ring_normal = normal.map(geom_core::Real::without_tangent);
     // The runs' starts and the tree's facing turn about B's normal, and
     // `mev_null_run` reads a run in A's own turn (the sense theorem's
     // forward wedge, `join`'s module docs). Where the normals agree that
@@ -2398,7 +2474,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 },
                 piercing: Operand::A,
                 point,
-                normal,
+                normal: ring_normal,
                 strut_side: NewVertexSide::Below,
                 runs: run_germs
                     .iter()
@@ -2407,7 +2483,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
             };
             let runs: Vec<(usize, &RingPlan<T>, &PlannedRun<T>)> =
                 plan.runs.iter().map(|run| (0, &plan, run)).collect();
-            let (tree, _) = ring_struts(&runs, normal, (Operand::A, lead.1), band)?;
+            let (tree, _) = ring_struts(&runs, ring_normal, (Operand::A, lead.1), band)?;
             crate::star::hang_ring(a, (wa, loop_a), &tree, run_side, |strut, mint| {
                 a_minted(strut.run, mint, true);
                 Ok::<_, BooleanError>(())
@@ -2459,7 +2535,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 },
                 piercing: Operand::A,
                 point,
-                normal,
+                normal: ring_normal,
                 strut_side: NewVertexSide::Below,
                 runs: run_germs
                     .iter()
@@ -3486,11 +3562,12 @@ struct HeldRead<T: geom_core::Real> {
     piercing: Operand,
     pierced: crate::entity::FaceKey,
     point: geom_core::Point3<T>,
-    /// The pierced face's outward normal at the point.
-    normal: Vec3<T>,
+    /// The pierced face's outward normal at the point, on the value
+    /// channel.
+    normal: Vec3<T::Value>,
     /// The run's start germ, the line `n × n_pierced` ([`Leaned`]).
-    dir: Leaned<T>,
-    arm: geom_core::Lever<T>,
+    dir: Leaned<T::Value>,
+    arm: geom_core::Lever<T::Value>,
     cells: (
         (crate::entity::FaceKey, crate::entity::FaceKey),
         (super::Locus, super::Locus),
@@ -3512,7 +3589,9 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<Vec<Result<HeldRead<T>, BooleanError>>, BooleanError> {
     let (p, piercing, pierced) = (plan.point, plan.piercing, plan.contact.face);
     // The pierce's own neighbourhood meters each reading: the shortest
-    // arm its runs were ordered at.
+    // arm its runs were ordered at, on the value channel, where the
+    // pierced face's normal is and every reading below decides.
+    let p_value = p.map(geom_core::Real::without_tangent);
     let arm = plan
         .runs
         .iter()
@@ -3566,7 +3645,8 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 if matches!(side, Some(Ok(ref d)) if d.sign != Sign::Zero) {
                     return Ok(None);
                 }
-                let held_lever = PierceLever::of(surface, p).within(arm.length());
+                let held_lever =
+                    PierceLever::of(&surface.value_view(), p_value).within(arm.length());
                 // A face on one of their carriers is their sibling there,
                 // which a valid body never lets overlap them: it holds
                 // the point outside.
@@ -3675,12 +3755,20 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 return Err(unbuilt(face, geom::SurfaceKind::Plane, true));
             }
             (None, _) => Some(
-                PierceLever::of(pierced_body.proven_face(pierced).expect_described(), p)
-                    .within(arm.length()),
+                PierceLever::of(
+                    &pierced_body
+                        .proven_face(pierced)
+                        .expect_described()
+                        .value_view(),
+                    p_value,
+                )
+                .within(arm.length()),
             ),
             (Some(_), _) => return Err(unbuilt(face, kind_of(piercing_body, face), true)),
         };
-        let int = held_normal.cross(plan.normal);
+        let int = held_normal
+            .map(geom_core::Real::without_tangent)
+            .cross(plan.normal);
         match decide("bool_germ_line", Margin::levered(int.norm(), arm), band) {
             Ok(Sign::Positive) => {}
             Ok(_) => {
@@ -4153,19 +4241,25 @@ fn resolve_on_entries(entries: &mut [Entry], band: Band) -> Result<(), BooleanEr
 /// neither is multiplied again here.
 pub(super) fn pierce_germ_dir<T: geom_brep::ScalarLanes>(
     s: &super::sectors::BoolSector<T>,
-    pierced_normal: geom_core::Vec3<T>,
+    pierced_normal: geom_core::Vec3<T::Value>,
     out: CutEnd,
     band: Band,
-) -> Result<Leaned<T>, BooleanError> {
-    let line = crate::star::germ_line(s.tangent().vec(), pierced_normal, out, s.span(), band)
-        .map_err(|fault| match fault {
-            crate::star::GermLineFault::Coplanar => BooleanError::ClassificationInvariant {
-                what: "pierce transition on a coplanar sector",
-            },
-            crate::star::GermLineFault::Undecided(diag) => {
-                BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-            }
-        })?;
+) -> Result<Leaned<T::Value>, BooleanError> {
+    let line = crate::star::germ_line(
+        s.tangent().without_tangent().vec(),
+        pierced_normal,
+        out,
+        s.span().without_tangent(),
+        band,
+    )
+    .map_err(|fault| match fault {
+        crate::star::GermLineFault::Coplanar => BooleanError::ClassificationInvariant {
+            what: "pierce transition on a coplanar sector",
+        },
+        crate::star::GermLineFault::Undecided(diag) => {
+            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
+        }
+    })?;
     // The germ is the transition's (`out`), not a membership reading: a
     // bound read by its departure can stand on the side its direction
     // does not.
@@ -4247,6 +4341,13 @@ pub(super) fn apex_germ_on_a_line(
     }
 }
 
+/// A germ's direction with its lean, and its arm, as [`germ_order`]
+/// orders it: on the value channel.
+type OrderedGerm<T> = (
+    Leaned<<T as geom_core::Real>::Value>,
+    geom_core::Lever<<T as geom_core::Real>::Value>,
+);
+
 /// A pierce germ as a run reads it: `(A face, B face)` and
 /// `(A locus, B locus)`, then its direction and its branch.
 type Germ<T> = (
@@ -4254,7 +4355,7 @@ type Germ<T> = (
         (crate::entity::FaceKey, crate::entity::FaceKey),
         (super::Locus, super::Locus),
     ),
-    super::sectors::Leaned<T>,
+    super::sectors::Leaned<<T as geom_core::Real>::Value>,
     SectionPick,
 );
 
@@ -4269,7 +4370,7 @@ fn germ_branch<T: crate::props::AtRestPolicy>(
         (crate::entity::FaceKey, crate::entity::FaceKey),
         (super::Locus, super::Locus),
     ),
-    (p, dir): (geom_core::Point3<T>, Vec3<T>),
+    (p, dir): (geom_core::Point3<T>, Vec3<T::Value>),
     band: Band,
 ) -> Result<SectionPick, BooleanError> {
     let (a, b) = match piercing {
@@ -4581,7 +4682,7 @@ mod tests {
         use geom_brep::OutwardNormal;
         use geom_core::{ErrorTextReading, Vec3};
         let band = Band::linear(Tol::witness()).unwrap();
-        let up = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let up = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         for f in [-0.7, 0.2, 0.9] {
             let rise = f * band.zero();
             let dir = Vec3::new((1.0 - rise * rise).sqrt(), 0.0, rise);
@@ -4699,13 +4800,13 @@ mod tests {
             face: crate::entity::FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 Vec3::new(0.0, -1.0, 0.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(l),
             bend: FaceBend::Plane,
         }];
         let datum = PierceDatum {
-            normal: OutwardNormal::from_chart(z, true),
+            normal: OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
             bend: FaceBend::ball(z, radius),
             lever: PierceLever::Everywhere(radius),
         };
@@ -4792,13 +4893,13 @@ mod tests {
             face: crate::entity::FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 Vec3::new(0.0, -1.0, 0.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
         }];
         let datum = |bend| PierceDatum {
-            normal: OutwardNormal::from_chart(z, true),
+            normal: OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
             bend,
             lever: PierceLever::Everywhere(NO_CURVATURE()),
         };
@@ -4853,7 +4954,7 @@ mod tests {
             face: crate::entity::FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 Vec3::new(0.0, 0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -4929,7 +5030,7 @@ mod tests {
                     face: crate::entity::FaceKey::from(key(100 + first + k as u64)),
                     at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                         start.cross(end).normalize(),
-                        true,
+                        geom_brep::FaceSense::ALONG,
                     )),
                     arm: geom_core::test_support::fixture_lever(1.0),
                     bend: crate::bound_side::FaceBend::Plane,
@@ -4971,7 +5072,7 @@ mod tests {
             face: crate::entity::FaceKey::from(key(901)),
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 Vec3::new(1.0, 0.0, 0.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -5022,7 +5123,8 @@ mod tests {
         let band = Band::new(zero, 1.4 * zero).unwrap();
         let key = |n: u64| slotmap::KeyData::from_ffi((1 << 32) | n);
         let o = Point3::new(0.0, 0.0, 0.0);
-        let normal = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let normal =
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let d = Vec3::new(-1.0, 0.2, 1.5 * zero);
         let own = [BoolSector {
             carried: None,
@@ -5105,7 +5207,7 @@ mod tests {
             face: crate::entity::FaceKey::from(key(900 + n)),
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 Vec3::new(1.0, 0.0, 0.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -5123,7 +5225,7 @@ mod tests {
             edge(5, Vec3::new(0.0, -1.0, 0.0)),
         ];
         let he: Vec<HalfEdgeKey> = own.iter().map(|s| s.he).collect();
-        let face = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let face = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let touched_face = crate::entity::FaceKey::from(key(999));
         // The touched face's datum each edge is read against: its plane,
         // and for the last a ball bending down from it, which a bound
@@ -5208,7 +5310,8 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let z = band.zero();
         let o = Point3::new(0.0, 0.0, 0.0);
-        let normal = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let normal =
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let cone = |rays: &[[f64; 3]]| -> Vec<BoolSector<f64>> {
             (0..rays.len())
                 .map(|k| {
@@ -5434,7 +5537,10 @@ mod tests {
                 start_reach: chord(start),
                 end_reach: chord(end),
                 face: crate::entity::FaceKey::default(),
-                at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(z, true)),
+                at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                    z,
+                    geom_brep::FaceSense::ALONG,
+                )),
                 arm: geom_core::test_support::fixture_lever(1.0),
                 bend: crate::bound_side::FaceBend::Plane,
             };
@@ -5456,7 +5562,7 @@ mod tests {
                         let c = side_code(
                             d,
                             chord(d),
-                            OutwardNormal::from_chart(n_p, true),
+                            OutwardNormal::from_chart(n_p, geom_brep::FaceSense::ALONG),
                             NO_CURVATURE(),
                             band,
                         )
@@ -5527,7 +5633,7 @@ mod tests {
             for el in [-1.2_f64, -0.5, 0.2, 0.7, 1.3] {
                 let n_p = Vec3::new(el.cos() * az.cos(), el.cos() * az.sin(), el.sin());
                 let label = format!("az {az:.3}, el {el}");
-                let outward = OutwardNormal::from_chart(n_p, true);
+                let outward = OutwardNormal::from_chart(n_p, geom_brep::FaceSense::ALONG);
                 let mut entries: Vec<Entry> = sectors
                     .iter()
                     .map(|s| {

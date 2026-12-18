@@ -22,7 +22,7 @@ use sweep::test_support::try_revolved_about_y_at;
 /// (`SliverAxisClearance { ApexEnd }`) or the spindle's description past
 /// its kernel limit (`KernelLimit` on a `Spindle`). The row stands that
 /// body down saying so; any other refusal, or one at any other ε, is red.
-fn lemon(bulge: f64, rev: Revolution<f64>, tol: Tol) -> Option<topo::Body<f64>> {
+fn lemon(bulge: f64, rev: Revolution<f64>, tol: Tol) -> Option<topo::AtRestBody<f64>> {
     match try_revolved_about_y_at(
         vec![
             (Point2::new(0.0, -1.0), bulge),
@@ -31,7 +31,11 @@ fn lemon(bulge: f64, rev: Revolution<f64>, tol: Tol) -> Option<topo::Body<f64>> 
         rev,
         tol,
     ) {
-        Ok(body) => Some(body),
+        Ok(body) => Some(topo::test_support::finished(
+            "the body",
+            body,
+            geom_core::Tol::witness(),
+        )),
         Err(e) => {
             let read = format!("{e:?}");
             let sliver = read.contains("SliverAxisClearance") && read.contains("ApexEnd");

@@ -180,6 +180,10 @@ impl<T: Real> MovedPlane<T> {
 /// [`ReplaceFaceError`], the body untouched on every one: the whole
 /// plan is decided before anything is written, and the writes go to a
 /// clone that replaces `body` only on success.
+// pcurve-posture: Transfers — re-charts and re-describes through `set_face_surfaces_describing`, on
+// that entry's terms
+// tier1: survives — a pipeline of asserting operators: runs `offset_planes_together_staged`, whose
+// asserting door works on a staging clone that `join_edges` finishes before it is adopted
 pub fn offset_planes_together<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],
@@ -529,9 +533,12 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
         };
         charts.push(crate::replace_face::offset_rechart(
             &work,
-            Surface::Plane {
-                frame: carrier_frame.with_origin(carrier_frame.origin() + p.delta),
-            },
+            crate::SurfaceSlot::of(crate::replace_face::exact_offset(
+                first,
+                Surface::Plane {
+                    frame: carrier_frame.with_origin(carrier_frame.origin() + p.delta),
+                },
+            )?),
             &m.faces,
         )?);
     }
@@ -692,6 +699,7 @@ fn corner_arms<T: Decide>(
         .map(|he| {
             let key = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
             let edge = body.linked_edge(key, EntityId::HalfEdge(he), "edge");
+            // cover-reader: two-sided — each edge's reach from the corner, from below, levers the corner's determinant, which resolves only on a definite sign: on a line edge the cover is the reach itself, so a looser one lengthens the arm and resolves a corner sooner
             crate::cover::edge_reach_bounds(body, edge, here)
                 .map(geom_brep::LeverBounds::below)
                 .ok_or(ReplaceFaceError::CarrierLaneUnsupported {
@@ -1063,9 +1071,8 @@ pub(crate) fn scope_of_moves<T: Real>(
 #[cfg(test)]
 mod scope_walks {
     //! The scope walk and the doors over it, pinned on a two-solid
-    //! body: the scope's construction and re-scoping, the doors'
-    //! closing pcurve pass, and what a door does with a solid outside
-    //! its scope that is malformed or cannot be charted.
+    //! body: the scope's construction and re-scoping, and what a door
+    //! does with a solid outside its scope that is malformed.
 
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -1073,8 +1080,8 @@ mod scope_walks {
     use crate::body::Body;
     use crate::entity::{EntityId, HalfEdgeKey, LoopBoundary, ShellKey, SolidKey};
     use crate::replace_face::ReplaceFaceError;
-    use crate::splitting::reassembly::quad_prism;
     use crate::test_support_fixtures::UNIT_SQUARE;
+    use crate::test_support_fixtures::quad_prism;
     use geom_core::{Band, Point3, Tol, Vec3};
 
     /// Two unit boxes, ten apart, as two solids of one body — grafted
@@ -1186,49 +1193,6 @@ mod scope_walks {
         }
     }
 
-    /// **An out-of-scope face the pcurve lane cannot chart is not this
-    /// call's either** — the same shape as the row above, in the walk
-    /// that IS fully narrowed, so the door builds.
-    ///
-    /// The out-of-scope box wears a cylinder on one face: structurally
-    /// sound (tier 2 is clean), and a whole-body mint refuses it. The
-    /// door's scope-sized pass never reaches it.
-    #[test]
-    fn an_out_of_scope_faces_unmintable_chart_does_not_refuse_the_door() {
-        let tol = Tol::witness();
-        let (mut body, first, second) = two_boxes();
-        let victim = body.faces_of_solid(second).expect("a live solid")[0];
-        body.set_face_surface(
-            victim,
-            crate::euler::FaceSurface::New {
-                surface: geom::Surface::Cylinder {
-                    frame: geom::Frame::new(
-                        Point3::new(10.5, 0.5, 0.0),
-                        Vec3::new(0.0, 0.0, 1.0),
-                        Vec3::new(1.0, 0.0, 0.0),
-                    ),
-                    radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
-                },
-                sense: true,
-            },
-        )
-        .unwrap();
-        assert!(
-            crate::validate::validate_closed(&body).is_ok(),
-            "the operand is structurally sound; only its charting is not"
-        );
-        let mut whole = body.clone();
-        assert!(
-            crate::pcurves::mint_pcurves(&mut whole, tol).is_err(),
-            "a whole-body mint refuses this body"
-        );
-
-        let moves = moves_of(&body, first, 0.0);
-        let mut work = body.clone();
-        offset_planes_together(&mut work, &moves, Band::linear(tol).unwrap(), tol)
-            .expect("the door reads its scope, and its scope charts");
-    }
-
     /// **A corner levered by an edge with no curve refuses, naming the
     /// lever.** The first box with one of its edges null scaffolding: the
     /// corner solve reads each edge's reach from its corner, and the
@@ -1281,7 +1245,9 @@ mod scope_walks {
         // a stale key is the case this door promises to catch, and a
         // foreign key is the case it documents that it does not, so
         // only the first witnesses the refusal under test.
-        let scratch = body.mvfs(Point3::new(0.0, 0.0, 9.0), true).unwrap();
+        let scratch = body
+            .mvfs(Point3::new(0.0, 0.0, 9.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let dead = scratch.face;
         body.kvfs(scratch.solid)
             .expect("the scratch solid dies whole");

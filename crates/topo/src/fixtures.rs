@@ -562,7 +562,7 @@ pub(crate) fn ngon_pillow(n: usize, tol: Tol) -> NgonPillow {
     );
     let face_a = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface: surface_a,
             outer: loop_a,
             rings: vec![],
@@ -572,7 +572,7 @@ pub(crate) fn ngon_pillow(n: usize, tol: Tol) -> NgonPillow {
     );
     let face_b = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface: surface_b,
             outer: loop_b,
             rings: vec![],
@@ -637,7 +637,9 @@ pub(crate) fn pillow(tol: Tol) -> NgonPillow {
 /// seed face is the shell's first face.
 pub(crate) fn detached_digons(n: usize) -> (Body<f64>, ShellKey, FaceKey, Vec<FaceKey>) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -684,7 +686,11 @@ pub(crate) fn detached_digons(n: usize) -> (Body<f64>, ShellKey, FaceKey, Vec<Fa
             Tol::witness(),
         )
         .unwrap();
-        promoted.push(body.mfkrh_plug(kill.ring, true).unwrap().face);
+        promoted.push(
+            body.mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+                .unwrap()
+                .face,
+        );
     }
     assert_eq!(body.get_shell(seed.shell).unwrap().faces[0], seed.face);
     (body, seed.shell, seed.face, promoted)
@@ -866,7 +872,7 @@ pub(crate) fn raw_prism(n: usize, tol: Tol) -> RawPrism {
     let mut face = |surface: SurfaceKey, outer: LoopKey| {
         body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer,
                 rings: vec![],
@@ -1001,7 +1007,7 @@ pub(crate) fn mvfs_state() -> MvfsState {
     );
     let face = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface,
             outer: lone_loop,
             rings: vec![],
@@ -1348,7 +1354,9 @@ pub(crate) fn ops_strut_cube(tol: Tol) -> OpsStrutCube {
 /// `Lone` site to `(1, 0, 0)` — one loop `[he_plus, he_minus]`.
 pub(crate) fn ops_segment(tol: Tol) -> (Body<f64>, MvfsCreated, MevCreated) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let site = MevSite::Lone {
         r#loop: seed.r#loop,
     };
@@ -1456,31 +1464,41 @@ pub(crate) fn bowed_patch() -> geom::NurbsSurface<f64> {
     geom::NurbsSurface::new(kv.clone(), kv, control, vec![1.0; 9]).unwrap()
 }
 
-/// The certified `Approx` surface of [`bowed_patch`]'s `+0.05` offset,
-/// at the RUN's tolerance — the smallest subject that reaches the
-/// offset-fit door, lifted to `T` verbatim
-/// (`geom::ApproxSurface::map_scalar`, which carries the stored
-/// certificate rather than re-deriving it, so the lift is available at
-/// scalars that have no fit).
+/// The `Approx` surface of [`bowed_patch`]'s `+0.05` offset, fitted at
+/// the RUN's tolerance — the smallest subject that reaches the
+/// offset-fit door — read at `T`.
 pub(crate) fn bowed_offset_approx<T: geom_core::Real>() -> geom::ApproxSurface<T> {
-    let tol = Tol::witness();
-    let approx = geom_brep::approx_offset_surface(std::sync::Arc::new(bowed_patch()), 0.05, tol)
-        .expect("the bowed patch's offset fits at every eps row the gate commits");
-    approx.map_scalar(T::from_f64)
+    geom::ApproxSurface::new(bowed_offset_fitted().surface().spec_at(T::from_f64))
+}
+
+/// The bowed patch's offset as the fit door hands it back, with the
+/// certificate derived on it.
+pub(crate) fn bowed_offset_fitted() -> geom_brep::CertifiedOffset {
+    geom_brep::approx_offset_surface(std::sync::Arc::new(bowed_patch()), 0.05, Tol::witness())
+        .expect("the bowed patch's offset fits at every eps row the gate commits")
 }
 
 /// The `mvfs` seed body with [`bowed_offset_approx`] on its one face —
-/// the smallest body whose check-1 walk reaches the offset-fit door.
+/// the smallest body whose check-1 walk reaches the offset-fit door. Its
+/// slot is stamped with the `f64` fit's certificate
+/// ([`crate::test_support::stale_approx_slot`]), so at `T` it is the
+/// body a carry from the `f64` build would hold.
 pub(crate) fn approx_faced_body<T: geom_core::Decide>() -> (Body<T>, FaceKey) {
     let mut body = Body::<T>::new();
     let created = body
-        .mvfs(Point3::new(T::zero(), T::zero(), T::zero()), true)
+        .mvfs(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            geom_brep::FaceSense::ALONG,
+        )
         .expect("mvfs has no preconditions");
     body.set_face_surface(
         created.face,
-        crate::euler::FaceSurface::New {
-            surface: geom::Surface::Approx(std::sync::Arc::new(bowed_offset_approx::<T>())),
-            sense: true,
+        crate::euler::FaceSurface::Slot {
+            slot: crate::test_support::stale_approx_slot::<T>(
+                &bowed_offset_fitted(),
+                geom_core::Tol::witness(),
+            ),
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the seed face takes a fresh surface");
@@ -1575,7 +1593,7 @@ mod tests {
                 "face",
                 Box::new(|b| {
                     let face = Face {
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                         surface: s.surface,
                         outer: s.lone_loop,
                         rings: vec![],
@@ -1769,7 +1787,7 @@ mod tests {
 pub(crate) fn describe_pending_as(body: &mut crate::Body<f64>, surface: &geom::Surface<f64>) {
     for (_, slot) in body.surfaces.iter_mut() {
         if slot.is_pending() {
-            *slot = crate::SurfaceSlot::Described(surface.clone());
+            *slot = crate::SurfaceSlot::plain(surface.clone()).expect("a plain surface");
         }
     }
 }

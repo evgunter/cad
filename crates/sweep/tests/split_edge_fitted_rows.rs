@@ -186,7 +186,7 @@ fn general_seam_at_rest<T: AtRestPolicy>() -> (Body<T>, HalfEdgeKey, EdgeKey, Su
                         Vec3::new(T::one(), T::zero(), T::zero()),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the exactly-planar wall restates as a plane");
@@ -200,7 +200,7 @@ fn general_seam_at_rest<T: AtRestPolicy>() -> (Body<T>, HalfEdgeKey, EdgeKey, Su
             bowed_face,
             FaceSurface::New {
                 surface: widened(&net),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the wall takes its widened chart");
@@ -221,7 +221,7 @@ fn general_seam_at_rest<T: AtRestPolicy>() -> (Body<T>, HalfEdgeKey, EdgeKey, Su
 /// chart keep the parent's image, of the same variant, over their own
 /// sub-intervals, with the parent's check-4 certificate, and the pcurve
 /// phase of tier 3 reads the split body clean.
-fn split_carries<T: AtRestPolicy + geom_core::Bounds>(
+fn split_carries<T: AtRestPolicy + geom_core::CertifiedBounds>(
     mut body: Body<T>,
     parent_half: HalfEdgeKey,
     edge: EdgeKey,
@@ -318,7 +318,7 @@ fn split_carries<T: AtRestPolicy + geom_core::Bounds>(
 }
 
 /// The minted `General` row, split.
-fn general_row<T: AtRestPolicy + geom_core::Bounds>() {
+fn general_row<T: AtRestPolicy + geom_core::CertifiedBounds>() {
     let (body, he, edge, chart) = general_seam_at_rest::<T>();
     assert!(
         matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::General(_)),
@@ -329,7 +329,7 @@ fn general_row<T: AtRestPolicy + geom_core::Bounds>() {
 
 /// The same image stated through `certify_fitted` and attached as a
 /// caller would, split.
-fn fitted_row<T: AtRestPolicy + geom_core::Bounds>() {
+fn fitted_row<T: AtRestPolicy + geom_core::CertifiedBounds>() {
     let (mut body, he, edge, chart) = general_seam_at_rest::<T>();
     let Pcurve::General(image) = body.pcurve(he).unwrap().pcurve().clone() else {
         panic!("the mint stores the interior column's General image")
@@ -375,7 +375,7 @@ fn a_split_carries_an_attached_fitted_row_to_each_child_at_the_interval_scalar()
 
 /// Every stored row of `body`, keyed, in full: image, interval and
 /// certificate.
-fn rows<T: Real>(body: &Body<T>) -> Vec<String> {
+fn rows(body: &Body<f64>) -> Vec<String> {
     let mut rows: Vec<String> = body
         .edges()
         .flat_map(|(_, e)| [e.he_plus, e.he_minus])

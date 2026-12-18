@@ -297,7 +297,7 @@ fn an_upper_bound_over_a_notch_is_proved_only_by_face_points() {
     let editor_core::clearance::ClearanceVerdict::Within(w) = report.verdict() else {
         panic!("the faces are within 0.3: {}", report.render());
     };
-    let (d, truth) = (w.geometry.distance, true_notch_clearance());
+    let (d, truth) = (crate::fixture::pair(w).distance, true_notch_clearance());
     assert!(
         truth - band().zero() <= d && d <= 0.3,
         "the proving pair is two face points, no closer than the faces' {truth}: {d}"
@@ -868,8 +868,7 @@ fn a_wall_against_itself_reads_zero_and_violates_its_at_least_bound() {
         .certified()
         .first()
         .expect("the assertion builds, so the leaf certifies");
-    let ev = eval_over::<geom_core::Interval>(&doc, Some(leaf.box_.clone()));
-    let v = assertion_verdict(&ev, assertion);
+    let v = on_lane(&doc, &verdict, leaf, assertion);
     assert_eq!(v.holds(), Some(false), "{v:?}");
 }
 

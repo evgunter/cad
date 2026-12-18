@@ -1240,6 +1240,7 @@ dependencies = [
  "proptest",
  "quantity",
  "rayon",
+ "scalar-map-derive",
  "source-scope",
  "strum",
  "test-utils",
@@ -2039,12 +2040,15 @@ dependencies = [
 name = "mesh"
 version = "0.0.0"
 dependencies = [
+ "bvh",
  "geom",
  "geom-brep",
  "geom-core",
+ "interval-transcendentals",
  "libm",
  "profile",
  "rayon",
+ "slotmap",
  "spade",
  "sweep",
  "test-utils",
@@ -3445,6 +3449,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "scalar-map-derive"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "scoped-tls"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3785,6 +3798,7 @@ dependencies = [
  "mesh",
  "profile",
  "quantity",
+ "slotmap",
  "step-export",
  "sweep",
  "test-utils",

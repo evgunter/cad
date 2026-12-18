@@ -34,3 +34,7 @@ takes as the piece being gone.
 `at`, `rate` and `deck` return `Option` (or a typed refusal), so each of
 their readers states which way a refused row reads at its site, rather
 than every reader being safe on one shared sentinel by inspection.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+Shape only, not re-measured: a typing finding (`at`, `rate` and `deck` answer a shared sentinel), with no failing case.

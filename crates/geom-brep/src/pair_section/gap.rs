@@ -128,8 +128,8 @@ use geom_core::{
     rounding_charge,
 };
 
-use crate::ladder::{Answering, Climb, Rung, climb};
-use crate::piece::{Taylor, sign_change};
+use crate::piece::{Side, Taylor, sign_change};
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 
 /// The cells the first cut makes of the turn.
 const GAP_START: usize = 32;
@@ -137,6 +137,8 @@ const GAP_START: usize = 32;
 const GAP_CELLS: usize = 1 << 14;
 /// The window sizes a turn is tried at, each half the last.
 const GAP_WINDOWS: u32 = 32;
+/// `D′`'s sign at a halving towards a turn, proved.
+const GAP_TURN_SLOPE: &str = "pair_gap_turn_slope";
 
 /// **A torus's core circle**, swept by its angle, on the torus's own
 /// frame, whose basis is unit and square.
@@ -300,22 +302,29 @@ fn read<T: Real>(core: Core<T>, spine: Spine<T>, far: bool, phi: T) -> Reading<T
         + (anchor - Point3::origin()).norm()
         + spread;
     // The charges of the offset's own products (module docs, `Rounding`).
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let e_w = rounding_charge(size);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let e1 = rounding_charge(four * big * size);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let e2 = rounding_charge(two * big * (big + two * size));
     match spine {
         Spine::Line(line) => {
             let [g, g1, g2] = squared(p - line.origin, dp, ddp, Some(line.dir.get()));
             let d = g.sqrt();
             Reading {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 d: Rounded {
                     value: d,
+                    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                     error: e_w + rounding_charge(d),
                 },
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 g1: Rounded {
                     value: g1,
                     error: e1,
                 },
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 g2: Rounded {
                     value: g2,
                     error: e2,
@@ -348,14 +357,18 @@ fn read<T: Real>(core: Core<T>, spine: Spine<T>, far: bool, phi: T) -> Reading<T
             let across = rho + sigma * radius;
             let d = (across.powi(2) + h.powi(2)).sqrt();
             Reading {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 d: Rounded {
                     value: d,
+                    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                     error: e_rho + e_w + rounding_charge(d),
                 },
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 g1: Rounded {
                     value: n1 + two * sigma * radius * r1,
                     error: e1 + two * radius * e_r1,
                 },
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 g2: Rounded {
                     value: n2 + two * sigma * radius * r2,
                     error: e2 + two * radius * e_r2,
@@ -388,18 +401,24 @@ fn read<T: Real>(core: Core<T>, spine: Spine<T>, far: bool, phi: T) -> Reading<T
             let g = rho * cos - tilt * w.dot(axis.get());
             let g1 = r1 * cos - tilt * dp.dot(axis.get());
             let g2 = r2 * cos - tilt * ddp.dot(axis.get());
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let e_g = cos * e_rho + sin * e_w + rounding_charge(g.abs());
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let e_g1 = cos * e_r1 + sin * rounding_charge(big) + rounding_charge(g1.abs());
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let e_g2 = cos * e_r2 + sin * rounding_charge(big) + rounding_charge(g2.abs());
             Reading {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 d: Rounded {
                     value: g.abs(),
                     error: e_g,
                 },
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 g1: Rounded {
                     value: two * g * g1,
                     error: two * (g.abs() * e_g1 + g1.abs() * e_g),
                 },
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 g2: Rounded {
                     value: two * (g1.powi(2) + g * g2),
                     error: two * (two * g1.abs() * e_g1 + g.abs() * e_g2 + g2.abs() * e_g),
@@ -437,8 +456,11 @@ fn radial<T: Real>(
     let rho = s0.sqrt();
     let r1 = s1 / (two * rho);
     let r2 = s2 / (two * rho) - s1.powi(2) / (four * rho.powi(3));
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let e_rho = e_w + rounding_charge(rho);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let e_r1 = (e1 / two + big * e_rho) / rho + rounding_charge(r1.abs());
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let e_r2 = e2 / (two * rho)
         + s2.abs() * e_rho / (two * rho.powi(2))
         + (big * e1 + T::from_f64(3.0) * big.powi(2) * e_rho) / rho.powi(2)
@@ -457,7 +479,9 @@ fn radial<T: Real>(
 /// `ρ₁ + ρ₂` and `|ρ₁ − ρ₂|` are two-term sums of stored radii, a short
 /// division-free chain the run's admission rule covers.
 fn nearest<T: Real>(d: Rounded<T>, levels: [T; 2]) -> Rounded<T> {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let [a, b] = levels.map(|level| d - Rounded::exact(level));
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     Rounded::select_le_zero(a.value.abs() - b.value.abs(), a, b)
 }
 
@@ -608,7 +632,15 @@ impl<T: Decide> Sweep<'_, T> {
         let big = self.core.circle.radius();
         let two = T::from_f64(2.0);
         let slope = |phi: T| read(self.core, self.spine, far, phi).g1.value;
-        let (a, b) = sign_change(&slope, lo, hi);
+        let side = |phi: T| geom_core::k_stats::prove(GAP_TURN_SLOPE, Margin::sign_of(slope(phi)));
+        let (a, b) = match side(lo) {
+            Ok(start @ (Sign::Positive | Sign::Negative)) => {
+                sign_change(&|phi| Side::of(side(phi), start), (lo, hi))
+            }
+            // The turn is located inside `[lo, hi]` and bounds nothing:
+            // an end whose slope is not proved leaves the whole of it.
+            _ => (lo, hi),
+        };
         let mid = (a + b) / two;
         let r = read(self.core, self.spine, far, mid);
         let mut h = w;

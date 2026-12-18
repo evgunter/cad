@@ -102,6 +102,8 @@ const CLUSTER_BUDGET: usize = 8;
 ///
 /// The placement's escalation, a stale face, and an edge of the face
 /// with no certified carrier.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading;
+// the bound is not a certifying one, its reads prune and stop a bisection
 pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
@@ -157,6 +159,7 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     // off answers `false`, whatever an earlier cluster read ([`climb`],
     // [`Answering::Any`]). A cluster in band is kept by its standing
     // ([`BooleanError::refusal`]), refusing only where every other is off.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let not_off = climb(Answering::Any, clusters, |(a, b)| {
         let Some((foot, radius)) = ball((a, b)) else {
             return Rung::Answers(Ok(()));
@@ -239,6 +242,8 @@ pub(super) struct Walk<'a, T: geom_core::Real> {
     band: Band,
 }
 
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading;
+// the bound is not a certifying one, its reads prune and stop a bisection
 impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
     /// The walk over `span`'s carrier against `surface`, of reach `rho`.
     fn over(
@@ -451,7 +456,7 @@ pub(super) fn gap_clears<T: Decide>(gap: T, radius: T, band: Band) -> bool {
 /// `at`.** Its certified box, padded by the sweep's pad, clear of the
 /// ball's box answers at once. Otherwise a lower bound on the distance
 /// is decided against `radius`, read on the edge's own carrier
-/// ([`crate::splitting::containment::arc_distance_floor`]: a segment's
+/// ([`crate::containment::arc_distance_floor`]: a segment's
 /// or a circle arc's cover, any other carrier's cover and then its arc's
 /// pieces). A carrier with no cover over its span (a spline net carrying
 /// poison) is not clear.
@@ -460,6 +465,8 @@ pub(super) fn gap_clears<T: Decide>(gap: T, radius: T, band: Band) -> bool {
 ///
 /// [`BooleanError::ClassificationInvariant`] for an edge with no
 /// certified carrier.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading;
+// the bound is not a certifying one, its reads prune and stop a bisection
 pub(super) fn edge_clear_of_ball<T: Decide + Bounds>(
     y: &Body<T>,
     edge: EdgeKey,
@@ -468,6 +475,7 @@ pub(super) fn edge_clear_of_ball<T: Decide + Bounds>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let pad = boxes::sweep_pad(band);
+    // cover-reader: prunes — an edge box clear of the touch ball's box is clear at once, any other is decided on its floor: a bigger box costs that floor, and refuses only where the edge has none
     if !boxes::edge_box(y, edge, pad).overlaps(&boxes::centred_box(at, radius, pad)) {
         return Ok(true);
     }
@@ -483,7 +491,7 @@ pub(super) fn edge_clear_of_ball<T: Decide + Bounds>(
 
 /// **Whether the arc `span` of `carrier` stays definitely farther than
 /// `radius` from `at`**: its distance floor
-/// ([`crate::splitting::containment::arc_distance_floor`]) decided past
+/// ([`crate::containment::arc_distance_floor`]) decided past
 /// `radius`. A carrier with no cover over the span is not clear.
 pub(super) fn arc_clear_of_ball<T: Decide>(
     carrier: &geom::Curve3<T>,
@@ -492,7 +500,7 @@ pub(super) fn arc_clear_of_ball<T: Decide>(
     radius: T,
     band: Band,
 ) -> bool {
-    crate::splitting::containment::arc_distance_floor(carrier, span, at)
+    crate::containment::arc_distance_floor(carrier, span, at)
         .is_some_and(|floor| floor.clears(|gap| gap_clears(gap, radius, band)))
 }
 

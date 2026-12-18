@@ -2,10 +2,12 @@
 id: main-red-a-cylinder-wall-through-a-prism-corner-union-is-volume-uncomputable-at-1e-12
 kind: issue
 title: Main red (ε = 1e-12): sweep's a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta builds a union whose volume escalates Indeterminate
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
+pr: 8835
+closed: 2026-12-13
 ---
 
 
@@ -41,3 +43,15 @@ nightly 1e-12 leg that reported it from 11-23 on; green on 11-21 and
 on "the union builds at eps 0.000000000001", `VolumeUncomputable` and
 `props_chart_junction_closed`, citing this row, and closes GREEN's twin
 onto it. The default and 1e-6 rows run as written.
+
+## Closed (2026-12-13, PR 8835)
+
+The union builds at 1e-12, and the test's `pinned_red` at 1e-12 is lifted. Bisected to PR 7354: its re-phase moved the trim limits onto offsets where `props::trig::trig_at`'s enclosure was wide enough to straddle `props_chart_junction_closed`'s band. `trig_at` now reduces by quarter turns and sums a ten-term series on the remainder, with the tail enclosed. The enclosure is ~6e-15, against a margin of 2.8e-12.
+
+Moved by the same change:
+- `bisector_nodes`' slanted bores build at 1e-12, and their pin is lifted.
+- `a_pierce_held_in_a_curved_face`'s 0.14° grazing pose builds at 1e-12 (MEASUREDOOR's row is noted).
+- `a_vertex_on_a_grazing_plane`'s split pads move in the 8th digit.
+- `section_end_poses`' junction poses are re-pinned closed in band.
+
+The junction-closure class (a harmonic's end width times its amplitude) is filed as `work/nearpoint/a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude.md`. The eps-sweep reds on main that are red with the old `trig.rs` are filed as `work/green/main-red-eps-sweep-rows-red-with-the-old-trig-at-1ba48c089a.md`.

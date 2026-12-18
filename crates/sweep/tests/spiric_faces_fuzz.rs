@@ -6,9 +6,9 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
 test_utils::gated_to![
-    "crates/topo/src/splitting/spiric_arc.rs",
+    "crates/topo/src/spiric_arc.rs",
     "crates/geom-core/src/bisect.rs",
-    "crates/topo/src/splitting/containment.rs",
+    "crates/topo/src/containment.rs",
     "crates/topo/src/solid_contain.rs",
     "crates/geom/src/curves.rs",
     "crates/geom-core/src/predicate.rs",

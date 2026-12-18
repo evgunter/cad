@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # argmin-folds.sh — a minimum over decided comparisons is read through
 # its one door, `geom_core::ladder::argmin_decided`; every hand-rolled
-# fold that keeps an incumbent across a decided reading has a row here,
-# keyed by its function, with the reason it is not the door's question.
-# A row is meant only to be lowered; ONE home; ci.yml's `lint` job runs
-# every gate in this directory.
+# fold that keeps an incumbent across a decided reading carries a marker
+# at its incumbent's `let mut`, `// argmin-fold: CLASS — WHY`, with the
+# reason it is not the door's question (the census rule,
+# `scripts/gates/README.md`). ONE home; ci.yml's `lint` job runs every
+# gate in this directory.
 #
 # THE RULE (`work/onecopy/an-argmin-by-decided-comparison-is-spelled-three-ways.md`).
 # An argmin whose comparison is a decided reading (a margin through
@@ -14,11 +15,12 @@
 # it), the ending by what the caller is free of (`FreeOf`), and the
 # recording. A fold that keeps an incumbent answers it again, its own
 # way, and the answer depends on the candidates' order. This gate is a
-# backstop for the door: a new fold raises its function above its row
-# and fails, and one that went away lowers it and fails until the row is
-# lowered.
+# backstop for the door: a new fold with no marker fails, and a marker
+# whose fold went away is stale and fails. The marker is read by
+# `site_markers.py`: on the `let mut` line or above it in the same
+# statement, the nearest one wins.
 #
-# THE CLASSES. Each row names one; the class says why the site is not
+# THE CLASSES. Each marker names one; the class says why the site is not
 # the door's question.
 #   nearest-unique  a nearest certified against EVERY other candidate, a
 #                   tie with it a refusal of its own kind and an undecided
@@ -31,7 +33,7 @@
 #                   (`ray_walk::Crossings::first_count`)
 #   refusal-only    a best kept only to say which refusal a search
 #                   reports, every definite answer certified elsewhere
-#                   (the row's site cites the step)
+#                   (the marker cites the step)
 #   lex-total       a minimum under a strict total order on what the fold
 #                   reads (no two candidates tie, every undecided read
 #                   escalates), so its n − 1 reads find the door's answer;
@@ -48,25 +50,25 @@
 # function, a binding declared `let mut NAME` that is reassigned
 # (`NAME = …`, or `NAME.0 = …`, not `==`) within six lines after a
 # decided call (`decide(`, `decide_reported(`, `decide_magnitude(`,
-# `prove(`, `sign_within(`, `nearest_sign(`, `along_sign(`, the
-# named deciding helper `lex_less(`, and every local closure of the
-# function whose own text makes one of these calls, `let cmp = |a, b|
-# decide(..)`, a closure over such a closure counting too) whose
+# `decide_reaching_signed(`, `prove(`, `sign_within(`, `nearest_sign(`,
+# `along_sign(`, the named deciding helper `lex_less(`, and every local
+# closure of the function whose own text makes one of these calls,
+# `let cmp = |a, b| decide(..)`, a closure over such a closure counting
+# too) whose
 # argument text names NAME, or what an `Option` incumbent is read
 # through (the bindings of `Some(..) = NAME` and of a `match NAME`'s
 # `Some(..)` arms): the fold compares a candidate against its
 # incumbent. ALSO, by name alone: a `let mut` binding named best, least,
 # nearest, closest, incumbent, winner or min, in a function holding a
-# loop and a decided call. Each (file, function) counts its matching
-# bindings once.
+# loop and a decided call. The site is the binding's `let mut`.
 #
 # BLIND SPOTS, stated as this gate's own: a fold whose comparison is
 # a helper's that the list above does not name (a fn, not a local
 # closure), and whose binding has none of the names above; a fold over
 # `.min_by`/`.fold` with a decided closure; an incumbent reassigned more than six lines
-# after its comparison; a call through a path or a macro. A raised
-# count, a new row, or a class changed within a row passes here; the
-# table's diff is read in review, and that is where it is held.
+# after its comparison; a call through a path or a macro. A new marker,
+# or a class changed within one, passes here; the marker is in the
+# diff, and review is where it is held.
 #
 # WHAT IS READ: every `crates/*/src/**/*.rs`, comments and literals out,
 # `#[cfg(test)]` modules out, files declared test-only by a
@@ -77,25 +79,25 @@ set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-TABLE=scripts/gates/argmin-folds.tsv
+MARKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/site_markers.py"
+CLASSES_RE='^(nearest-unique|cluster|refusal-only|pair|lex-total|recompute)$'
 
 gate() {
-  gate_require_file "$TABLE"
   gate_require_crate_sources
-  local report
-  if ! report=$(python3 - "$TABLE" <<'PY'
+  local sites=$GATE_VIEW_FILE.fold-sites lines=$GATE_VIEW_FILE.fold-lines files=$GATE_VIEW_FILE.fold-files
+  local total
+  if ! total=$(python3 - "$sites" "$lines" "$files" <<'PY'
 import glob, os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
 
-table_path = sys.argv[1]
+sites_path, lines_path, files_path = sys.argv[1:4]
 EXEMPT = {"crates/geom-core/src/ladder.rs"}
-CLASSES = {"nearest-unique", "cluster", "refusal-only", "pair", "lex-total", "recompute"}
 TEST_NAME = re.compile(r"(?:_rows|_fuzz)\.rs$|^test_support")
 # The decided calls, and the named helpers that decide (a helper's own
 # decide is in another function, out of this gate's sight).
-DECIDED = re.compile(r"\b(?:decide|decide_reported|decide_magnitude|prove|sign_within|nearest_sign|along_sign|lex_less)\s*\(")
+DECIDED = re.compile(r"\b(?:decide|decide_reported|decide_magnitude|decide_reaching_signed|prove|sign_within|nearest_sign|along_sign|lex_less)\s*\(")
 NAMES = {"best", "least", "nearest", "closest", "incumbent", "winner", "min"}
 LOOP = re.compile(r"\b(?:for|while|loop)\b")
 
@@ -120,12 +122,16 @@ CFG_TEST = r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\
 
 
 def without_test_mods(text):
+    """The text with every `#[cfg(test)] mod NAME { .. }` blanked, its
+    newlines kept, so a line keeps its number."""
     out, at = [], 0
     for m in re.finditer(CFG_TEST + r"\{", text):
         if m.start() < at:
             continue
         out.append(text[at:m.start()])
-        at = matching(text, m.end() - 1) + 1
+        end = matching(text, m.end() - 1) + 1
+        out.append("\n" * text.count("\n", m.start(), end))
+        at = end
     out.append(text[at:])
     return "".join(out)
 
@@ -134,8 +140,9 @@ FN = re.compile(r"\bfn\s+(\w+)[^{;]*\{")
 
 
 def functions(text):
-    """(name, body) of every fn with a body, innermost bodies counted in
-    their own fn and not again in the outer."""
+    """(name, body, where) of every fn with a body, innermost bodies
+    counted in their own fn and not again in the outer. `where` maps an
+    offset in the body back to one in `text`."""
     spans = []
     for m in FN.finditer(text):
         open_at = m.end() - 1
@@ -143,14 +150,22 @@ def functions(text):
     out = []
     for name, a, b in spans:
         inner = [(x, y) for _, x, y in spans if a < x and y <= b]
-        body, at = [], a
+        body, at, pieces, length = [], a, [], 0
         for x, y in sorted(inner):
             if x < at:
                 continue
             body.append(text[at:x])
+            pieces.append((length, at))
+            length += x - at
             at = y + 1
         body.append(text[at:b + 1])
-        out.append((name, "".join(body)))
+        pieces.append((length, at))
+
+        def where(offset, pieces=pieces):
+            start, origin = [p for p in pieces if p[0] <= offset][-1]
+            return origin + offset - start
+
+        out.append((name, "".join(body), where))
     return out
 
 
@@ -204,9 +219,10 @@ def aliases(body, name):
 
 
 def folds(body):
+    """The (offset, name) of each `let mut` in `body` that is a fold."""
     lines = body.split("\n")
     decided = deciding(body)
-    found = set()
+    found = []
     for m in re.finditer(r"\blet\s+mut\s+(\w+)", body):
         name = m.group(1)
         if name == "_":
@@ -229,7 +245,7 @@ def folds(body):
         if not hit and name in NAMES and LOOP.search(body) and decided.search(body):
             hit = True
         if hit:
-            found.add(name)
+            found.append((m.start(), name))
     return found
 
 
@@ -255,71 +271,70 @@ for path, text in code.items():
         test_only.add(os.path.join(base, m.group(1) + ".rs"))
         test_dirs.add(os.path.join(base, m.group(1)) + os.sep)
 
-counts, bindings = {}, {}
-for path in files:
-    if (path in EXEMPT or path in test_only or TEST_NAME.search(os.path.basename(path))
-            or any(path.startswith(d) for d in test_dirs)):
-        continue
-    for fn, body in functions(without_test_mods(code[path])):
-        found = folds(body)
-        if found:
-            key = (path, fn)
-            counts[key] = counts.get(key, 0) + len(found)
-            bindings.setdefault(key, set()).update(found)
-
-table, bad = {}, []
-with open(table_path, encoding="utf-8") as fh:
-    for number, line in enumerate(fh, 1):
-        line = line.split("#", 1)[0].strip()
-        if not line:
+total = 0
+read = []
+with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", encoding="utf-8") as view:
+    for path in files:
+        if (path in EXEMPT or path in test_only or TEST_NAME.search(os.path.basename(path))
+                or any(path.startswith(d) for d in test_dirs)):
             continue
-        fields = line.split()
-        if len(fields) != 4 or not fields[2].isdigit():
-            bad.append(f"{table_path}:{number}: a row is `path function count class`")
-            continue
-        path, fn, n, cls = fields
-        if cls not in CLASSES:
-            bad.append(f"{table_path}:{number}: {path}: `{cls}` is not a class (the header lists them)")
-        if (path, fn) in table:
-            bad.append(f"{table_path}:{number}: {path} {fn}: one row per (file, function)")
-        table[(path, fn)] = int(n)
-
-for b in bad:
-    print("BAD " + b)
-for key in sorted(set(counts) | set(table)):
-    now, was = counts.get(key, 0), table.get(key, 0)
-    if now > was:
-        print(f"ROSE {key[0]} {key[1]}: {was} -> {now} (`let mut` {', '.join(sorted(bindings[key]))})")
-    elif now < was:
-        print(f"FELL {key[0]} {key[1]}: {was} -> {now}")
-print(f"TOTAL {sum(counts.values())}")
+        read.append(path)
+        text = without_test_mods(code[path])
+        rows = text.split("\n")
+        for n, row in enumerate(rows, 1):
+            if row.strip():
+                view.write(f"{path}:{n}:{row}\n")
+        for fn, body, where in functions(text):
+            for offset, name in folds(body):
+                # A site as `site_markers.py` reads it: the file, the line
+                # of the incumbent's `let mut`, its name, its ordinal among
+                # that name's words on the line, the fn, and the line.
+                at = where(offset)
+                n = text.count("\n", 0, at) + 1
+                row_start = text.rfind("\n", 0, at) + 1
+                head_end = at + re.match(r"let\s+mut\s+\w+", text[at:]).end()
+                ordinal = len(re.findall(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])", text[row_start:head_end]))
+                sites.write(f"{path}\t{n}\t{name}\t{ordinal}\t{fn}\t{rows[n - 1].replace(chr(9), ' ')}\n")
+                total += 1
+with open(files_path, "w", encoding="utf-8") as fh:
+    fh.write("\n".join(read) + "\n")
+print(total)
 PY
   ); then
     gate_error "$(gate_name): the counter failed under $PWD (its own message is above, if it had one) — the gate could not read its subject, which is not a pass"
     exit 1
   fi
-  if grep -q '^BAD ' <<<"$report"; then
-    sed -n 's/^BAD //p' <<<"$report"
-    gate_error "$TABLE has a row this gate refuses (above)"
-    exit 1
+  local marked status=0
+  marked=$(python3 -I "$MARKERS" argmin-fold "$sites" "$lines" "$files") || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
+  local verdicts
+  verdicts=$(printf '%s\n' "$marked" | awk -F'\t' -v OK="$CLASSES_RE" '
+    /^STALE / { print; next }
+    /^MALFORMED / { print "CLASS " substr($0, 11) " (not // argmin-fold: CLASS — WHY)"; next }
+    # path, the fn, FILE:LINE, CLASS, REASON
+    NF >= 4 {
+      if ($4 == "-") print "UNMARKED " $3 " in " $2
+      else if ($4 !~ OK) print "CLASS " $3 ": `" $4 "` is not a class (the header lists them)"
+      else if ($5 ~ /^[ \t]*$/) print "CLASS " $3 ": " $4 " with no reason"
+    }' | sort -u)
+  local failed=0
+  if grep -q '^UNMARKED ' <<<"$verdicts"; then
+    grep '^UNMARKED ' <<<"$verdicts"
+    gate_error "a fold keeping an incumbent across a decided reading arrived with no marker (above) — read the minimum through geom_core::ladder::argmin_decided, declaring what it is free of (FreeOf) with its proof; only a fold that is not the door's question is marked '// argmin-fold: CLASS — WHY' at its let mut"
+    failed=1
   fi
-  if grep -q '^ROSE ' <<<"$report"; then
-    grep '^ROSE ' <<<"$report"
-    gate_error "a fold keeping an incumbent across a decided reading arrived — read the minimum through geom_core::ladder::argmin_decided, declaring what it is free of (FreeOf) with its proof, not a new table row: a row is meant only to be lowered"
-    exit 1
+  if grep -q '^CLASS ' <<<"$verdicts"; then
+    grep '^CLASS ' <<<"$verdicts"
+    gate_error "an argmin-fold marker has a class the header does not list, no reason, or does not parse (above)"
+    failed=1
   fi
-  if grep -q '^FELL ' <<<"$report"; then
-    grep '^FELL ' <<<"$report"
-    gate_error "folds went away — lower (or delete) their rows in $TABLE, so the ratchet holds them there"
-    exit 1
+  if grep -q '^STALE ' <<<"$verdicts"; then
+    grep '^STALE ' <<<"$verdicts"
+    gate_error "an argmin-fold marker covers no fold (above; the walk up from every site stops before it, or its site is gone): remove it with the fold it was about"
+    failed=1
   fi
-  gate_ok "folds over decided comparisons outside geom_core::ladder at their table ($(sed -n 's/^TOTAL //p' <<<"$report") in all)"
-}
-
-gate_plant_clean() {
-  gate_plant_clean_sources "$1"
-  mkdir -p "$1/scripts/gates"
-  printf '# path function count class\n' > "$1/$TABLE"
+  [ "$failed" = 0 ] || exit 1
+  gate_ok "every fold over decided comparisons outside geom_core::ladder is marked with its class ($total in all)"
 }
 
 # A fold that keeps its incumbent unless a candidate decides nearer.
@@ -339,36 +354,33 @@ plant_closure_option_fold() {
   printf 'pub fn pick(xs: &[f64]) -> Option<f64> {\n    let nearer = |a: f64, b: f64| decide("row", Margin::of(a - b), band);\n    let cmp = |a: f64, b: f64| nearer(a, b);\n    let mut cur = None;\n    for &x in xs {\n        if let Some(c) = cur {\n            if cmp(x, c) == Ok(Sign::Negative) {\n                cur = Some(x);\n            }\n        } else {\n            cur = Some(x);\n        }\n    }\n    cur\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
-plant_at_table() {
-  printf 'crates/clean/src/lib.rs pick 1 nearest-unique\n' >> "$1/$TABLE"
-  plant_fold "$1"
+plant_marked() {
+  printf 'pub fn pick(xs: &[f64]) -> usize {\n    // argmin-fold: nearest-unique — certified against every other below\n    let mut best = 0;\n    for i in 1..xs.len() {\n        if decide("row", Margin::of(xs[i] - xs[best]), band) == Ok(Sign::Negative) {\n            best = i;\n        }\n    }\n    best\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
 # A recompute: one value re-read, and replaced by a recomputation of
-# itself. At its `recompute` row it passes.
+# itself. Under its `recompute` marker it passes.
 plant_recompute() {
   printf 'pub fn axis(a: f64, b: f64) -> f64 {\n    let mut k = a;\n    if decide("row", Margin::of(k), band) == Ok(Sign::Zero) {\n        k = b;\n    }\n    k\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
-plant_recompute_at_row() {
-  printf 'crates/clean/src/lib.rs axis 1 recompute\n' >> "$1/$TABLE"
-  plant_recompute "$1"
+plant_recompute_marked() {
+  printf 'pub fn axis(a: f64, b: f64) -> f64 {\n    // argmin-fold: recompute — one value re-read\n    let mut k = a;\n    if decide("row", Margin::of(k), band) == Ok(Sign::Zero) {\n        k = b;\n    }\n    k\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
 # Past the line: the same function also keeps an incumbent across a
-# comparison of two candidates, and its count rises past the row.
+# comparison of two candidates, which the recompute's marker does not
+# cover.
 plant_recompute_and_fold() {
-  printf 'crates/clean/src/lib.rs axis 1 recompute\n' >> "$1/$TABLE"
-  printf 'pub fn axis(xs: &[f64], b: f64) -> f64 {\n    let mut k = xs[0];\n    if decide("row", Margin::of(k), band) == Ok(Sign::Zero) {\n        k = b;\n    }\n    let mut best = 0;\n    for i in 1..xs.len() {\n        if decide("row", Margin::of(xs[i] - xs[best]), band) == Ok(Sign::Negative) {\n            best = i;\n        }\n    }\n    k + xs[best]\n}\n' >> "$1/crates/clean/src/lib.rs"
+  printf 'pub fn axis(xs: &[f64], b: f64) -> f64 {\n    // argmin-fold: recompute — one value re-read\n    let mut k = xs[0];\n    if decide("row", Margin::of(k), band) == Ok(Sign::Zero) {\n        k = b;\n    }\n    let mut best = 0;\n    for i in 1..xs.len() {\n        if decide("row", Margin::of(xs[i] - xs[best]), band) == Ok(Sign::Negative) {\n            best = i;\n        }\n    }\n    k + xs[best]\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
-plant_stale_row() {
-  printf 'crates/clean/src/lib.rs pick 1 cluster\n' >> "$1/$TABLE"
+plant_stale() {
+  printf 'pub fn pick(xs: &[f64]) -> usize {\n    // argmin-fold: cluster — a fold that went\n    let n = xs.len();\n    n\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
 plant_bad_class() {
-  printf 'crates/clean/src/lib.rs pick 1 incumbent\n' >> "$1/$TABLE"
-  plant_fold "$1"
+  printf 'pub fn pick(xs: &[f64]) -> usize {\n    // argmin-fold: incumbent — no such class\n    let mut best = 0;\n    for i in 1..xs.len() {\n        if decide("row", Margin::of(xs[i] - xs[best]), band) == Ok(Sign::Negative) {\n            best = i;\n        }\n    }\n    best\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
 # A comment, a string, a test module, a rows file, the door's own file,
@@ -386,17 +398,17 @@ plant_not_folds() {
 
 gate_selftest() {
   gate_selftest_clean
-  gate_selftest_case "fold keeping an incumbent" plant_fold
-  gate_selftest_case "fold keeping an incumbent" plant_renamed_fold
-  gate_selftest_case "fold keeping an incumbent" plant_closure_option_fold
-  gate_selftest_case "fold keeping an incumbent" plant_recompute
-  gate_selftest_case "fold keeping an incumbent" plant_recompute_and_fold
-  gate_selftest_case "went away" plant_stale_row
+  gate_selftest_case "arrived with no marker" plant_fold
+  gate_selftest_case "arrived with no marker" plant_renamed_fold
+  gate_selftest_case "arrived with no marker" plant_closure_option_fold
+  gate_selftest_case "arrived with no marker" plant_recompute
+  gate_selftest_case "in axis" plant_recompute_and_fold
+  gate_selftest_case "covers no fold" plant_stale
   gate_selftest_case "is not a class" plant_bad_class
-  gate_selftest_passes "a fold at its row" plant_at_table
-  gate_selftest_passes "a recompute at its row" plant_recompute_at_row
+  gate_selftest_passes "a marked fold" plant_marked
+  gate_selftest_passes "a marked recompute" plant_recompute_marked
   gate_selftest_passes "comments, strings, test modules, rows files, the door's file, a plain minimum and a decided filter" plant_not_folds
-  printf '%s selftest OK: passes a clean fixture, a fold at its row, a recompute at its row, and non-folds (comments, strings, test modules, rows files, the door, a plain minimum, a decided filter); fires on a new fold, a renamed one, one through a local closure over an Option incumbent, an unregistered recompute, a fold beside a registered recompute, a stale row and an unknown class\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture, a marked fold, a marked recompute, and non-folds (comments, strings, test modules, rows files, the door, a plain minimum, a decided filter); fires on a new fold, a renamed one, one through a local closure over an Option incumbent, an unmarked recompute, a fold beside a marked recompute, a stale marker and an unknown class\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

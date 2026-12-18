@@ -1,15 +1,17 @@
 //! **The span × spline face arm** of the curve × face table
 //! ([`super::Door::SplineFace`]): a line, circle, ellipse or NURBS span
 //! against a NURBS chart, settled on boxes of the state `(t, u, v)` on
-//! `F = C(t) − S(u, v)`. A line or a conic reads `C` and `C′` over a
-//! parameter window in closed form; a NURBS span reads them off its
+//! `F = C(t) − S(u, v)`. A line reads `C` and `C′` over a parameter
+//! window in closed form, and a conic its evaluation there met, per
+//! axis, with each one's range as a first harmonic over the window
+//! ([`ArcWindow::extent`]); a NURBS span reads them off its
 //! ruled sheet (`sheet`), whose enclosures are the span's control hull
 //! and its hodograph's quotient bound, cut to the window.
 //!
 //! `F` is a displacement in metres, so a box is read against the band
 //! with no meter: the box is **clear** where `|F|` over it is decided
 //! past the band, its enclosure the meet of the componentwise one
-//! (`C` over the parameter window minus the chart's first-order box,
+//! (`C` over the parameter window minus the chart's box,
 //! [`NurbsBoxes::rect_box`]) and the mean-value one `F(m) + J(X)(X − m)`.
 //! A box that is not clear is read by the **Krawczyk operator**
 //! ([`crate::krawczyk`]), `J = [C′ | −S_u | −S_v]`: where its image lies
@@ -85,7 +87,8 @@
 
 use core::num::NonZeroUsize;
 
-use geom::{Curve3, NurbsSurface};
+use geom::curves::boxes::ArcWindow;
+use geom::{Conic, ConicPoly, Curve3, NurbsSurface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::interval::dot;
 use geom_core::k_stats::decide;
@@ -283,29 +286,48 @@ fn exact(x: f64) -> Interval {
     Interval::from_bounds(x, x)
 }
 
+/// **A conic's first harmonic per world axis, read over the window
+/// `t`**: `read` of the conic's height along each axis
+/// ([`Conic::height_along`], `c + p·cos θ + q·sin θ` about the point it
+/// stores) over the window's [`ArcWindow`], from the low end's floor to
+/// the high end's ceiling. The point and the tangent along an axis are
+/// each such a harmonic, which an evaluation at the interval `t` reads as
+/// two independent enclosures of `cos θ` and `sin θ`. Refused (meeting
+/// nothing) on a point window, and where `t` does not certify: the
+/// window is built from `t`'s ends as exact points, which would carry no
+/// refusal of `t`'s.
+fn window_harmonics(
+    c: &dyn Conic<Interval>,
+    t: Interval,
+    read: impl Fn(&ConicPoly<Interval>, &ArcWindow<Interval>) -> (Interval, Interval),
+) -> [Interval; 3] {
+    let Some(window) =
+        (t.is_certified() && t.lo() < t.hi()).then(|| ArcWindow::new(exact(t.lo()), exact(t.hi())))
+    else {
+        return poison();
+    };
+    [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(|n| {
+        let (lo, hi) = read(&c.height_along(Point3::origin(), n), &window);
+        // Each end certified, so the rebuild carries no refusal away.
+        if lo.is_certified() && hi.is_certified() {
+            Interval::from_bounds(lo.lo(), hi.hi())
+        } else {
+            poison()[0]
+        }
+    })
+}
+
 /// The span's carrier crossed into certification arithmetic:
-/// `C(t) = o + d·t`, `C(θ) = c + e₁·cos θ + e₂·sin θ`, or a NURBS
+/// `C(t) = o + d·t`, a conic lifted to its certified enclosure and read
+/// through its own evaluator (about the point it stores), or a NURBS
 /// carrier read off its ruled sheet ([`sheet`]).
 enum Path<'a, T: CertifiedBounds> {
-    Line {
-        o: [Interval; 3],
-        d: [Interval; 3],
-    },
-    Conic {
-        c: [Interval; 3],
-        e1: [Interval; 3],
-        e2: [Interval; 3],
-    },
-    Spline {
-        boxes: Box<NurbsBoxes<'a, T>>,
-    },
+    Line { o: [Interval; 3], d: [Interval; 3] },
+    Conic { curve: Box<Curve3<Interval>> },
+    Spline { boxes: Box<NurbsBoxes<'a, T>> },
 }
 
 impl<'a, T: CertifiedBounds> Path<'a, T> {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     fn of(carrier: &'a SpanCarrier<'a, T>) -> Option<Self> {
         let (sheet, carrier) = (carrier.sheet.as_ref(), carrier.curve);
         let p = |p: Point3<T>| [p.x, p.y, p.z].map(Interval::from_certified);
@@ -315,18 +337,9 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
                 o: p(origin),
                 d: v(dir.get()),
             },
-            Curve3::Circle(_) | Curve3::Ellipse(_) => {
-                let lifted = carrier.map_scalar(geom_core::lift::Certified);
-                let conic = lifted.conic()?;
-                let (e1, e2) = conic.semi_axis_vectors();
-                let at = |v: Vec3<Interval>| [v.x, v.y, v.z];
-                let c = conic.frame().origin();
-                Self::Conic {
-                    c: [c.x, c.y, c.z],
-                    e1: at(e1),
-                    e2: at(e2),
-                }
-            }
+            Curve3::Circle(_) | Curve3::Ellipse(_) => Self::Conic {
+                curve: Box::new(carrier.map_scalar(geom_core::lift::Certified)),
+            },
             Curve3::Nurbs(_) => {
                 return sheet.map(|s| Self::Spline {
                     boxes: Box::new(NurbsBoxes::new(s)),
@@ -338,7 +351,15 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
         };
         let all = match &path {
             Self::Line { o, d } => o.iter().chain(d).all(|c| c.is_certified()),
-            Self::Conic { c, e1, e2 } => c.iter().chain(e1).chain(e2).all(|c| c.is_certified()),
+            // A datum that does not certify leaves every reading of the
+            // lifted conic uncertified.
+            Self::Conic { .. } => {
+                let zero = Interval::zero();
+                path.at(zero)
+                    .iter()
+                    .chain(&path.tangent(zero))
+                    .all(|c| c.is_certified())
+            }
             Self::Spline { .. } => true,
         };
         all.then_some(path)
@@ -347,10 +368,11 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
     fn at(&self, t: Interval) -> [Interval; 3] {
         match self {
             Self::Line { o, d } => core::array::from_fn(|k| o[k] + d[k] * t),
-            Self::Conic { c, e1, e2 } => {
-                let (s, co) = Real::sin_cos(t);
-                core::array::from_fn(|k| c[k] + e1[k] * co + e2[k] * s)
-            }
+            Self::Conic { curve } => curve.conic().map_or_else(poison, |c| {
+                let p = c.point_at(t);
+                let read = window_harmonics(c, t, |height, window| height.extent(window));
+                meet3([p.x, p.y, p.z], read).unwrap_or([p.x, p.y, p.z])
+            }),
             Self::Spline { boxes, .. } => match certified_window(t) {
                 Some(w) => {
                     let b = boxes.rect_box(w);
@@ -364,10 +386,14 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
     fn tangent(&self, t: Interval) -> [Interval; 3] {
         match self {
             Self::Line { d, .. } => *d,
-            Self::Conic { e1, e2, .. } => {
-                let (s, co) = Real::sin_cos(t);
-                core::array::from_fn(|k| e2[k] * co - e1[k] * s)
-            }
+            Self::Conic { curve } => curve.conic().map_or_else(poison, |c| {
+                let d = c.derivative_at(t);
+                let read = window_harmonics(c, t, |height, window| {
+                    let (p, q) = height.pair();
+                    window.extent(Interval::zero(), q, -p)
+                });
+                meet3([d.x, d.y, d.z], read).unwrap_or([d.x, d.y, d.z])
+            }),
             Self::Spline { boxes, .. } => match certified_window(t) {
                 Some(w) => {
                     let b = boxes.deriv_box(w, true);
@@ -387,7 +413,10 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
     fn speeds(&self, domain: (f64, f64)) -> (f64, f64) {
         let (a, b) = match self {
             Self::Line { d, .. } => (norm(*d), norm(*d)),
-            Self::Conic { e1, e2, .. } => (norm(*e1), norm(*e2)),
+            Self::Conic { curve } => curve.conic().map_or(
+                (Interval::from_bounds(f64::NAN, f64::NAN), Interval::zero()),
+                |c| (c.speed_hi(), c.speed_lo()),
+            ),
             Self::Spline { boxes } => {
                 let fast =
                     window(domain, (0.0, 0.0)).map_or(f64::NAN, |w| boxes.speed_sup(w, true));
@@ -453,7 +482,8 @@ struct Pair<'a, T: CertifiedBounds> {
 }
 
 impl<T: CertifiedBounds> Pair<'_, T> {
-    /// `C` over `t` minus the chart's first-order box over `w`.
+    /// `C` over `t` minus the chart's box over `w`
+    /// ([`NurbsBoxes::rect_box`]).
     fn gap(&self, t: Interval, w: UvWindow) -> [Interval; 3] {
         let s = self.boxes.rect_box(w);
         let c = self.path.at(t);
@@ -1135,43 +1165,68 @@ fn held(found: &[Found], ends: &[Cell], x: Cell) -> bool {
 /// A meeting's box that does not hold its own middle: the walk's fault.
 const BOX_MISSES_ITS_MIDDLE: &str = "spline face: a meeting's box does not hold its middle";
 
-/// What [`admit_in_box`] admits: the parameter with the check's reach,
-/// and the carrier's point there.
-type InBox<T> = (Admitted<T>, Point3<T>);
-
-/// **The check a meeting's stored parameter is admitted by**
-/// ([`settle`]): `candidate` lies in `within`, the parameters of the box
-/// the walk proved the meeting the one solution of, and the carrier's
-/// point there is within the band's zero of `foot`, the chart's point at
-/// the box's middle (`spline_face_root_on`).
-///
-/// The reach it states is the span's length over the box, `speed` times
-/// its width, and it is the check's own: no parameter outside the box is
-/// admitted, whatever its point reads, so every candidate the check
-/// admits lies within that length of any other. `None` for a candidate
-/// outside the box, which is no candidate of this meeting.
-fn admit_in_box<T: geom_core::Certifies>(
-    carrier: &Curve3<T>,
-    foot: Point3<T>,
+/// **The enclosure a meeting's stored parameter is admitted inside**
+/// (`geom_core::solved::Encloses`): the carrier's parameters of the box
+/// [`isolate`] proved holds the meeting as the one solution, and an upper
+/// bound on the carrier's speed wherever the walk read it. The walk's own
+/// result: only [`Isolated::meeting_box`] makes one.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MeetingBox {
     within: (f64, f64),
     speed: f64,
-    candidate: f64,
-    band: Band,
-) -> Option<Result<InBox<T>, Unadmitted>> {
-    if !(within.0 <= candidate && candidate <= within.1) {
-        return None;
-    }
-    let along = (exact(speed) * (exact(within.1) - exact(within.0))).hi();
-    // Definitely off at the located meeting: the enclosure's point is not
-    // resolved to the band.
-    Some(decide_admit("spline_face_root_on", candidate, band, |t| {
-        let point = carrier.eval(t);
-        Checked {
-            residual: Margin::of((point - foot).norm()),
-            reach: along,
-            witness: point,
+}
+
+impl Isolated {
+    /// The enclosure of the meeting whose box is `root`, one of
+    /// [`Isolated::roots`].
+    fn meeting_box(&self, root: Cell) -> MeetingBox {
+        MeetingBox {
+            within: root.0[0],
+            speed: self.speed,
         }
-    }))
+    }
+}
+
+impl geom_core::solved::Encloses for MeetingBox {
+    fn over(&self) -> (f64, f64) {
+        self.within
+    }
+
+    /// The span's length over the box: its speed times its width, rounded
+    /// outward.
+    fn length(&self) -> f64 {
+        (exact(self.speed) * (exact(self.within.1) - exact(self.within.0))).hi()
+    }
+}
+
+impl MeetingBox {
+    /// A box a row states, as the walk would have isolated it.
+    #[cfg(test)]
+    pub(super) const fn stated(within: (f64, f64), speed: f64) -> Self {
+        Self { within, speed }
+    }
+
+    /// **The check a meeting's stored parameter is admitted by**
+    /// ([`settle`]): `candidate` lies in the box, and the carrier's point
+    /// there is within the band's zero of `foot`, the chart's point at the
+    /// box's middle (`spline_face_root_on`). The admitted parameter leaves
+    /// with the box's length along the span for its reach, beside the
+    /// carrier's point there.
+    pub(super) fn admit<T: geom_core::Certifies>(
+        self,
+        carrier: &Curve3<T>,
+        foot: Point3<T>,
+        candidate: f64,
+        band: Band,
+    ) -> Result<(Admitted<T>, Point3<T>), Unadmitted> {
+        decide_admit("spline_face_root_on", candidate, &self, band, |t| {
+            let point = carrier.eval(t);
+            Checked {
+                residual: Margin::of((point - foot).norm()),
+                witness: point,
+            }
+        })
+    }
 }
 
 /// **The meetings strictly inside the span**, ascending, from what
@@ -1181,8 +1236,8 @@ fn admit_in_box<T: geom_core::Certifies>(
 /// parameter whose point reads ON the chart, with the chart point it was
 /// found at, not an enclosure of the true meeting.
 ///
-/// The stored parameter is the middle of the meeting's box, and its
-/// check admits no parameter outside the box ([`admit_in_box`]), so each
+/// The stored parameter is the middle of the meeting's box, and the
+/// door admits no parameter outside the box ([`MeetingBox`]), so each
 /// placing is decided for all the box holds
 /// ([`geom_core::solved::decide_reaching`]): the span's length over the
 /// box is the meeting's reach, and a meeting is apart from an end, or
@@ -1213,9 +1268,14 @@ pub fn settle<T: geom_core::Certifies>(
         }
         let [tm, um, vm] = root.mid();
         let foot = chart.eval_at(um, vm);
-        let (t, point) = admit_in_box(carrier, foot, root.0[0], isolated.speed, tm, band)
-            .ok_or(SplineFaceRefusal::Fault(BOX_MISSES_ITS_MIDDLE))?
-            .map_err(|refused| unadmitted(refused, SplineFaceRefusal::Escalated))?;
+        let (t, point) = isolated
+            .meeting_box(root)
+            .admit(carrier, foot, tm, band)
+            .map_err(|refused| {
+                unadmitted(refused, SplineFaceRefusal::Escalated, || {
+                    SplineFaceRefusal::Fault(BOX_MISSES_ITS_MIDDLE)
+                })
+            })?;
         let (t, reach) = t.into_parts();
         let along = reach.along();
         let mut at_end = false;

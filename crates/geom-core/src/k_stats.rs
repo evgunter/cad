@@ -235,6 +235,7 @@ use core::cell::{Cell, RefCell};
 use core::marker::PhantomData;
 use core::mem::ManuallyDrop;
 
+use crate::decision::{Mint, Names};
 use crate::predicate::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, Sign, SizedPass,
 };
@@ -387,9 +388,9 @@ where
 /// carry those. The caller owes the argument that the answer is not
 /// stated by any verdict it recorded otherwise; a second record of a
 /// decided sign would read as two choices.
-pub fn answered(name: &'static str, sign: Sign) {
+pub fn answered(name: impl Names, sign: Sign) {
     record_verdict(Verdict {
-        predicate: name,
+        predicate: name.predicate().name(),
         sign,
         role: current_role(),
     });
@@ -813,23 +814,24 @@ fn classify_gated_reported<T: Decide, A: MarginTerms, R>(
 ///
 /// Where `decided` is no verdict classification reaches on its margin
 /// against `band`, or one `passes` admits: neither is a rejection.
-pub fn gate_rejection(
-    name: &'static str,
+pub fn gate_rejection<N: Names>(
+    name: N,
     decided: Decided,
     band: Band,
     passes: SizedPass,
-) -> Indeterminate {
+) -> N::Escalation {
+    let key = name.predicate().name();
     let Decided { sign, margin } = decided;
     if !margin.admits_verdict(sign, band) || passes.admits(sign) {
         unreachable!(
-            "`{name}` handed the gate a {sign:?} verdict on {margin:e} against the band \
+            "`{key}` handed the gate a {sign:?} verdict on {margin:e} against the band \
              ({:e}, {:e}) with pass set {passes:?}: a rejection is of a verdict the funnel \
              reached on that margin, and one the gate does not pass",
             band.zero(),
             band.escalate()
         )
     }
-    mint_rejection(name, decided, band, passes)
+    name.escalation(mint_rejection(key, decided, band, passes), Mint(()))
 }
 
 /// The one mint of a gate's rejection, and its record on the frame.
@@ -866,7 +868,8 @@ fn mint_rejection(
 /// against `band`, or the lower bound's verdict is not below the
 /// upper's: two bounds that agree leave the quantity decided, and a lower
 /// bound decided above its upper one is no bound.
-pub fn straddle(name: &'static str, lower: Decided, upper: Decided, band: Band) -> Indeterminate {
+pub fn straddle<N: Names>(name: N, lower: Decided, upper: Decided, band: Band) -> N::Escalation {
+    let key = name.predicate().name();
     let margin = lower
         .margin
         .hull(upper.margin)
@@ -877,7 +880,7 @@ pub fn straddle(name: &'static str, lower: Decided, upper: Decided, band: Band) 
         })
         .unwrap_or_else(|| {
             unreachable!(
-                "`{name}` handed the straddle door a lower bound {:?} on {:e} and an upper \
+                "`{key}` handed the straddle door a lower bound {:?} on {:e} and an upper \
                  bound {:?} on {:e} against the band ({:e}, {:e}): a straddle is two decided \
                  bounds, the lower decided below the upper",
                 lower.sign,
@@ -888,12 +891,13 @@ pub fn straddle(name: &'static str, lower: Decided, upper: Decided, band: Band) 
                 band.escalate()
             )
         });
-    record_escalation(Indeterminate {
+    let source = record_escalation(Indeterminate {
         margin,
         band,
-        predicate: Some(name),
+        predicate: Some(key),
         terminal_sliver: false,
-    })
+    });
+    name.escalation(source, Mint(()))
 }
 
 /// **Runs `work` under a frame of its own and discards what the frame
@@ -924,6 +928,46 @@ pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
     out
 }
 
+/// **Runs `work` with its verdicts and marks held off the log, and its
+/// escalations forwarded where its outcome is a refusal** — [`unlogged`]
+/// for a reading whose ROUTE is the scalar's but whose undecided outcome
+/// is the node's. The verdicts would part the two lanes' vectors (rows
+/// one lane has and the other cannot). An escalation is the subdivision
+/// driver's cue to refine, or wholly in the band a sliver it names:
+/// where `refused` says the outcome is a refusal, the outcome rests on
+/// the scope's escalations and they reach this thread's open frame, so
+/// the node does not read as one that decided; where it says the work
+/// decided, they were superseded by that decision, as
+/// [`splice_superseded`] argues, and go with the verdicts. K samples
+/// reach the installed sink as under [`unlogged`].
+///
+/// **The caller owes that argument at its own site**, as
+/// [`splice_superseded`]'s caller does: this door cannot tell a
+/// superseded escalation from a live one, so a reading that defaults on
+/// an escalation and still reports a decided outcome has it dropped
+/// here, and the node reads, to the driver, as one that decided.
+///
+/// `ledger_row` is the audit row in `docs/predicate-dimension-audit.md`
+/// that argues why the verdicts are taken outside the log.
+pub fn unlogged_but_escalations<R>(
+    ledger_row: &'static str,
+    work: impl FnOnce() -> R,
+    refused: impl FnOnce(&R) -> bool,
+) -> R {
+    let _ = ledger_row;
+    let scope = Bracket::open();
+    let out = work();
+    let recorded = scope.finish();
+    if refused(&out) {
+        relog(&Recorded {
+            verdicts: Vec::new(),
+            escalations: recorded.escalations,
+            marks: Vec::new(),
+        });
+    }
+    out
+}
+
 /// **One check named for the recorder and NOT logged**: [`unlogged`]
 /// around a single classification. Its sites are a ruled decision that
 /// is not part of what a certificate states, such as `geom_brep`'s
@@ -931,13 +975,16 @@ pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
 /// closed form at the driver's point witness and not at the box leaf
 /// (C4; ledger row F20), and limb 2's image-miss tell, which names a
 /// refusal the certificate has already made (ledger row F21).
-pub fn check_unlogged<T: Decide>(
-    name: &'static str,
+pub fn check_unlogged<T: Decide, N: Names>(
+    name: N,
     margin: T,
     band: Band,
     ledger_row: &'static str,
-) -> Result<Sign, Indeterminate> {
-    unlogged(ledger_row, || classify(name, Margin::of(margin), band)).map(|d| d.sign)
+) -> Result<Sign, N::Escalation> {
+    let key = name.predicate().name();
+    unlogged(ledger_row, || classify(key, Margin::of(margin), band))
+        .map(|d| d.sign)
+        .map_err(|e| name.escalation(e, Mint(())))
 }
 
 /// The one classification funnel of the kernel: notes `name` for the
@@ -967,12 +1014,14 @@ pub fn check_unlogged<T: Decide>(
 ///
 /// The [`Indeterminate`] from [`Decide::sign_within`], with `name`
 /// attached.
-pub fn decide<T: Decide, A: MarginTerms>(
-    name: &'static str,
+pub fn decide<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
     margin: Margin<T, A>,
     band: Band,
-) -> Result<Sign, Indeterminate> {
-    classify(name, margin, band).map(|d| d.sign)
+) -> Result<Sign, N::Escalation> {
+    classify(name.predicate().name(), margin, band)
+        .map(|d| d.sign)
+        .map_err(|e| name.escalation(e, Mint(())))
 }
 
 /// **[`decide`] for a decision on a size the user may intend that
@@ -985,13 +1034,15 @@ pub fn decide<T: Decide, A: MarginTerms>(
 /// # Errors
 ///
 /// [`decide`]'s, its reading tagged with `passes`.
-pub fn decide_passing<T: Decide, A: MarginTerms>(
-    name: &'static str,
+pub fn decide_passing<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
     margin: Margin<T, A>,
     band: Band,
     passes: SizedPass,
-) -> Result<Sign, Indeterminate> {
-    decide(name, margin, band).map_err(|e| e.undecided_passing(passes))
+) -> Result<Sign, N::Escalation> {
+    classify(name.predicate().name(), margin, band)
+        .map(|d| d.sign)
+        .map_err(|e| name.escalation(e.undecided_passing(passes), Mint(())))
 }
 
 /// **A proof's inequality, read exactly**, and logged under `name`: the
@@ -1012,10 +1063,10 @@ pub fn decide_passing<T: Decide, A: MarginTerms>(
 /// # Errors
 ///
 /// [`decide`]'s, at the least band: an enclosure that holds zero.
-pub fn prove<T: Decide, A: MarginTerms>(
-    name: &'static str,
+pub fn prove<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
     margin: Margin<T, A>,
-) -> Result<Sign, Indeterminate> {
+) -> Result<Sign, N::Escalation> {
     decide(name, margin, Band::least())
 }
 
@@ -1033,7 +1084,7 @@ pub fn prove<T: Decide, A: MarginTerms>(
 /// # Errors
 ///
 /// [`prove`]'s, where an enclosure of `s − t` holds zero.
-pub fn param_order<T: Decide>(name: &'static str, s: T, t: T) -> Result<Sign, Indeterminate> {
+pub fn param_order<T: Decide, N: Names>(name: N, s: T, t: T) -> Result<Sign, N::Escalation> {
     prove(name, Margin::of(s - t))
 }
 
@@ -1067,11 +1118,25 @@ pub enum Pick {
 /// `Azimuth::near`'s cut side) is the compound form: that reader runs
 /// inside [`unlogged`] under its row, at [`Band::least`].
 pub fn choose<T: Decide, A: MarginTerms>(
-    name: &'static str,
+    name: impl Names,
     margin: Margin<T, A>,
     ledger_row: &'static str,
 ) -> Pick {
-    match unlogged(ledger_row, || classify(name, margin, Band::least())).map(|d| d.sign) {
+    choose_at(name, margin, ledger_row, Band::least())
+}
+
+/// [`choose`] on a band the caller names: an order that has always been
+/// read on another band than the least (`geom-brep`'s
+/// `chart_singularity` order of two distances, F53, on
+/// [`Band::enclosure_sign`]) keeps it, and reads through the one door.
+pub fn choose_at<T: Decide, A: MarginTerms>(
+    name: impl Names,
+    margin: Margin<T, A>,
+    ledger_row: &'static str,
+    band: Band,
+) -> Pick {
+    let key = name.predicate().name();
+    match unlogged(ledger_row, || classify(key, margin, band)).map(|d| d.sign) {
         Ok(Sign::Positive) => Pick::Positive,
         Ok(Sign::Negative) => Pick::Negative,
         Ok(Sign::Zero) | Err(_) => Pick::Tie,
@@ -1089,12 +1154,12 @@ pub fn choose<T: Decide, A: MarginTerms>(
 /// # Errors
 ///
 /// As [`decide`].
-pub fn decide_reported<T: Decide, A: MarginTerms>(
-    name: &'static str,
+pub fn decide_reported<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
     margin: Margin<T, A>,
     band: Band,
-) -> Result<Decided, Indeterminate> {
-    classify(name, margin, band)
+) -> Result<Decided, N::Escalation> {
+    classify(name.predicate().name(), margin, band).map_err(|e| name.escalation(e, Mint(())))
 }
 
 /// The classify seam's **finding lane** — [`decide`] for a shipped
@@ -1128,17 +1193,19 @@ pub fn decide_reported<T: Decide, A: MarginTerms>(
 /// # Errors
 ///
 /// As [`decide`].
-pub fn decide_flagged<T: Decide>(
-    name: &'static str,
+pub fn decide_flagged<T: Decide, N: Names>(
+    name: N,
     margin: T,
     band: Band,
     ledger_row: &'static str,
-) -> Result<Sign, Indeterminate> {
+) -> Result<Sign, N::Escalation> {
     // Nothing computes with the row at runtime, by design: it is read
     // from the source text by `geom-core/tests/flagged_census.rs`, which
     // is where a citation can be checked against the document it cites.
     let _ = ledger_row;
-    classify(name, Margin::of(margin), band).map(|d| d.sign)
+    classify(name.predicate().name(), Margin::of(margin), band)
+        .map(|d| d.sign)
+        .map_err(|e| name.escalation(e, Mint(())))
 }
 
 /// [`decide_flagged`], keeping the reporting margin the classifier
@@ -1150,14 +1217,15 @@ pub fn decide_flagged<T: Decide>(
 /// # Errors
 ///
 /// As [`decide`].
-pub fn decide_flagged_reported<T: Decide>(
-    name: &'static str,
+pub fn decide_flagged_reported<T: Decide, N: Names>(
+    name: N,
     margin: T,
     band: Band,
     ledger_row: &'static str,
-) -> Result<Decided, Indeterminate> {
+) -> Result<Decided, N::Escalation> {
     let _ = ledger_row;
-    classify(name, Margin::of(margin), band)
+    classify(name.predicate().name(), Margin::of(margin), band)
+        .map_err(|e| name.escalation(e, Mint(())))
 }
 
 /// **The collapsed-arm gate**: [`decide`] for a predicate whose
@@ -1195,15 +1263,17 @@ pub fn decide_flagged_reported<T: Decide>(
 /// [`decide`]'s [`Indeterminate`] for an in-band or invalid margin;
 /// otherwise, for a definite non-positive sign, an [`Indeterminate`]
 /// carrying the decided margin under `name`.
-pub fn decide_positive<T: Decide, A: MarginTerms>(
-    name: &'static str,
+pub fn decide_positive<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
     margin: Margin<T, A>,
     band: Band,
-) -> Result<(), Indeterminate> {
-    classify_gated(name, margin, band, SizedPass::Positive, |sign| match sign {
+) -> Result<(), N::Escalation> {
+    let key = name.predicate().name();
+    classify_gated(key, margin, band, SizedPass::Positive, |sign| match sign {
         Sign::Positive => Some(()),
         Sign::Zero | Sign::Negative => None,
     })
+    .map_err(|e| name.escalation(e, Mint(())))
 }
 
 /// **The mirrored gate**: [`decide_positive`] for a predicate whose
@@ -1219,15 +1289,17 @@ pub fn decide_positive<T: Decide, A: MarginTerms>(
 /// [`decide`]'s [`Indeterminate`] for an in-band or invalid margin;
 /// otherwise, for a definite non-negative sign, an [`Indeterminate`]
 /// carrying the decided margin under `name`.
-pub fn decide_negative<T: Decide, A: MarginTerms>(
-    name: &'static str,
+pub fn decide_negative<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
     margin: Margin<T, A>,
     band: Band,
-) -> Result<(), Indeterminate> {
-    classify_gated(name, margin, band, SizedPass::Negative, |sign| match sign {
+) -> Result<(), N::Escalation> {
+    let key = name.predicate().name();
+    classify_gated(key, margin, band, SizedPass::Negative, |sign| match sign {
         Sign::Negative => Some(()),
         Sign::Zero | Sign::Positive => None,
     })
+    .map_err(|e| name.escalation(e, Mint(())))
 }
 
 use crate::predicate::NonzeroSign;
@@ -1244,16 +1316,18 @@ use crate::predicate::NonzeroSign;
 /// [`decide`]'s [`Indeterminate`] for an in-band or invalid margin;
 /// otherwise, for a definite `Zero`, an [`Indeterminate`] carrying the
 /// decided margin under `name`.
-pub fn decide_nonzero<T: Decide, A: MarginTerms>(
-    name: &'static str,
+pub fn decide_nonzero<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
     margin: Margin<T, A>,
     band: Band,
-) -> Result<NonzeroSign, Indeterminate> {
-    classify_gated(name, margin, band, SizedPass::NonZero, |sign| match sign {
+) -> Result<NonzeroSign, N::Escalation> {
+    let key = name.predicate().name();
+    classify_gated(key, margin, band, SizedPass::NonZero, |sign| match sign {
         Sign::Positive => Some(NonzeroSign::Positive),
         Sign::Negative => Some(NonzeroSign::Negative),
         Sign::Zero => None,
     })
+    .map_err(|e| name.escalation(e, Mint(())))
 }
 
 /// [`decide_nonzero`], keeping the reporting margin the passing sign was
@@ -1263,16 +1337,18 @@ pub fn decide_nonzero<T: Decide, A: MarginTerms>(
 /// # Errors
 ///
 /// As [`decide_nonzero`].
-pub fn decide_nonzero_reported<T: Decide, A: MarginTerms>(
-    name: &'static str,
+pub fn decide_nonzero_reported<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
     margin: Margin<T, A>,
     band: Band,
-) -> Result<(NonzeroSign, MarginDiag), Indeterminate> {
-    classify_gated_reported(name, margin, band, SizedPass::NonZero, |sign| match sign {
+) -> Result<(NonzeroSign, MarginDiag), N::Escalation> {
+    let key = name.predicate().name();
+    classify_gated_reported(key, margin, band, SizedPass::NonZero, |sign| match sign {
         Sign::Positive => Some(NonzeroSign::Positive),
         Sign::Negative => Some(NonzeroSign::Negative),
         Sign::Zero => None,
     })
+    .map_err(|e| name.escalation(e, Mint(())))
 }
 
 /// A definite sign a [`decide_magnitude`] decision can reach. `Negative`
@@ -1315,11 +1391,11 @@ pub enum Magnitude {
 /// # Panics
 ///
 /// On a definite `Negative`, which the precondition rules out.
-pub fn decide_magnitude<T: Decide, A: MarginTerms>(
-    name: &'static str,
+pub fn decide_magnitude<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
     margin: Margin<T, A>,
     band: Band,
-) -> Result<Magnitude, Indeterminate> {
+) -> Result<Magnitude, N::Escalation> {
     decide_magnitude_reported(name, margin, band).map(|(magnitude, _)| magnitude)
 }
 
@@ -1334,17 +1410,19 @@ pub fn decide_magnitude<T: Decide, A: MarginTerms>(
 /// # Panics
 ///
 /// As [`decide_magnitude`].
-pub fn decide_magnitude_reported<T: Decide, A: MarginTerms>(
-    name: &'static str,
+pub fn decide_magnitude_reported<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
     margin: Margin<T, A>,
     band: Band,
-) -> Result<(Magnitude, MarginDiag), Indeterminate> {
-    let Decided { sign, margin } = classify(name, margin, band)?;
+) -> Result<(Magnitude, MarginDiag), N::Escalation> {
+    let key = name.predicate().name();
+    let Decided { sign, margin } =
+        classify(key, margin, band).map_err(|e| name.escalation(e, Mint(())))?;
     match sign {
         Sign::Zero => Ok((Magnitude::Zero, margin)),
         Sign::Positive => Ok((Magnitude::Positive, margin)),
         Sign::Negative => unreachable!(
-            "`{name}` decided a magnitude Negative (margin {margin:e}, band ({:e}, {:e})): the \
+            "`{key}` decided a magnitude Negative (margin {margin:e}, band ({:e}, {:e})): the \
              quantity is nonnegative by construction (a norm, a sqrt, a max from zero), so no \
              finite margin and no sound enclosure of it lies at or below -escalate",
             band.zero(),
@@ -1878,6 +1956,22 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
     )
 }
 
+/// **A trial run whose every per-node record is dropped**: `work` framed
+/// by [`detached`] (verdicts, escalations, marks and samples) and by
+/// [`crate::sym::trial`] (the symbolic node state, its mints under a
+/// scope of their own named by `words`, and the per-decision logs), and
+/// all of it dropped on the way out. The one door for a run whose
+/// decisions are not the node's: one frame for every record a node
+/// carries, so a record added to the node later is framed here, or
+/// missed in one place only.
+pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
+    crate::sym::trial(words, || {
+        let (out, recorded) = detached(work);
+        drop(recorded);
+        out
+    })
+}
+
 /// **Appends a detached run's recording to this thread's open frame and
 /// installed sink**, in the order the calls are made.
 ///
@@ -2329,7 +2423,7 @@ impl Real for Probe {
 
     const NAME: &'static str = "telemetry probe";
 
-    type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = C;
+    type Carries<C: Clone + core::fmt::Debug + Send + Sync + 'static> = C;
 
     fn certified<D: crate::CertifyHalf<Self>>(
         half: D,
@@ -2519,11 +2613,11 @@ impl crate::real::CertifiedEnclosure for Probe {
         crate::real::CertifiedEnclosure::certified_bracket(self.0)
     }
 
-    fn carried<C: Copy + core::fmt::Debug + Send + Sync + 'static>(record: C) -> C {
+    fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(record: C) -> C {
         record
     }
 
-    fn held<C: Copy + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
+    fn held<C: Clone + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
         held
     }
 
@@ -2740,6 +2834,52 @@ mod tests {
         assert_eq!(names, ["scope_before", "scope_after"]);
         assert!(log.escalations.is_empty(), "{:?}", log.escalations);
         assert_eq!(open_frames(), 0);
+    }
+
+    /// **The route scope forwards a refusal's escalations and nothing
+    /// else**: a verdict taken inside [`unlogged_but_escalations`] is
+    /// gone either way, and its escalation reaches the caller's frame
+    /// where the scope's outcome is a refusal and not where it decided.
+    /// Red where the scope drops a refusal's escalations ([`unlogged`]'s
+    /// rule), forwards a decision's, or keeps its verdicts.
+    #[test]
+    fn a_route_scope_forwards_a_refusals_escalations_and_drops_its_verdicts() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        for refused in [true, false] {
+            let bracket = Bracket::open();
+            assert_eq!(
+                decide("route_before", Margin::of(1.0f64), b),
+                Ok(Sign::Positive)
+            );
+            let inside = unlogged_but_escalations(
+                "F54",
+                || {
+                    assert_eq!(open_frames(), 2, "the scope runs under a frame of its own");
+                    (
+                        decide("route_verdict", Margin::of(-1.0f64), b),
+                        decide("route_escalation", Margin::of(mid), b).is_err(),
+                    )
+                },
+                |_| refused,
+            );
+            assert_eq!(
+                inside,
+                (Ok(Sign::Negative), true),
+                "the scope hands its readings back"
+            );
+            let log = bracket.finish();
+            let names: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
+            assert_eq!(names, ["route_before"], "refused {refused}");
+            let escalated: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
+            let want: &[Option<&str>] = if refused {
+                &[Some("route_escalation")]
+            } else {
+                &[]
+            };
+            assert_eq!(escalated, want, "refused {refused}");
+            assert_eq!(open_frames(), 0);
+        }
     }
 
     /// The K stream does not move across the scope: its samples reach

@@ -220,18 +220,30 @@ fn both_sweeps_evaluate_in_one_document() {
 ///
 /// **Pinned, unjudged** in
 /// [`the_sweep_documents_evaluate_to_their_committed_digests`]:
-/// `corner_table`, on
-/// `work/cleavetail/corner-tables-body-moved-at-5848-and-is-pinned-unjudged.md`,
-/// and `boss_union`, on
-/// `work/onecopy/boss-unions-body-moved-at-6710-and-is-pinned-unjudged.md`
-/// and, for PR 7354's later move,
-/// `work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`.
+/// `boss_union`, on
+/// `work/onecopy/boss-unions-body-moved-at-6710-and-is-pinned-unjudged.md`.
+/// PR 7354's move of it is judged: only the boss rim's arcs on the top
+/// plane moved. One is re-seated a whole turn lower (`[2π/3, 4π/3]`
+/// reads `[-4π/3, -2π/3]`, the same points), so the rim's three arcs
+/// now run on one unbroken parameter span; its neighbour's start at
+/// `−2π/3`, which it now shares, moved an ulp, and so did that arc's
+/// extent. Every vertex, face, edge and description reads as it did, and
+/// the two arcs' largest residual rose from `1.39e-16` to `4.44e-16`.
 /// `cut_cylinder`, `boss_union` and `kitchen_sink` moved again when conic
 /// radii became minted sizes, on
 /// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
 /// `kitchen_sink`'s earlier pin was blessed without that move, on
 /// `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`.
-/// `die` is judged.
+/// All three moved again at PR 9108, on
+/// `work/boxfinish/the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged.md`,
+/// and `cut_cylinder` once more at PR 9159, on
+/// `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`,
+/// and at PR 9006, on
+/// `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
+/// `die` and `corner_table` are judged. `corner_table`'s body is the
+/// table's exact point set (volume 4, area 35.5, the oracles in
+/// `corpus/table.rs`), and each of its four merged side faces wears the
+/// top's plane, the first-written operand's (`[coincidence.booleans]`).
 ///
 /// `boss_union` moved again when an arc's carrier and wall frames turned
 /// onto the radial its construction recorded
@@ -247,9 +259,9 @@ fn the_sweep_documents_evaluate_to_their_committed_digests() {
         ("die", 0xb452_9986_25d0_1cab),
         ("corner_table", 0x79a8_e5ee_1be4_a914),
         // This and the two below: pinned unjudged (the doc's `Pinned, unjudged` paragraph).
-        ("cut_cylinder", 0x99c1_525e_17a3_bba9),
-        ("boss_union", 0x38bc_596c_0ed0_7f95),
-        ("kitchen_sink", 0x1981_eade_2e8c_0957),
+        ("cut_cylinder", 0xf03d_a07d_3174_c8c9),
+        ("boss_union", 0x9af2_d73e_091f_b731),
+        ("kitchen_sink", 0x839c_73b9_6345_e555),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {

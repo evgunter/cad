@@ -91,6 +91,8 @@ pub(in crate::blend) struct RuledPlan<'a, T: Real> {
     ends: [EndCut<T>; 2],
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the ruled
+// band, reading brackets only through the piece meters and seam_split_param's window test
 impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
     /// Plan one ruled link's carve.
     ///
@@ -114,7 +116,7 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
         band: Band,
     ) -> Result<Self, BlendError> {
         let l = link.link();
-        let edge = l.edge;
+        let edge = l.edge();
         let Surface::Cylinder { frame, .. } = l.blend.surface else {
             return Err(unbuilt_geometry(
                 EntityId::Edge(edge),
@@ -160,7 +162,7 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
         }
 
         let mut ends = Vec::with_capacity(2);
-        for v in [l.start, l.end] {
+        for v in [l.start(), l.end()] {
             // The battery's classification, read rather than re-made:
             // predicate 6 tagged this end `EndFace` and the verdict
             // carries it.
@@ -224,6 +226,8 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
 /// [`BlendError::UnbuiltEnd`] / [`BlendError::UnsupportedGeometry`]
 /// from a cut-off ([`cut_off`]); [`BlendError::BodyNotIntact`] where a
 /// cycle read disagrees with the plan.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the ruled
+// band, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     plan: &RuledPlan<'_, T>,
@@ -232,7 +236,7 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(FaceKey, Described<T>), BlendError> {
     let l = plan.link.link();
-    let crease = l.edge;
+    let crease = l.edge();
     let mut described: Described<T> = Vec::new();
 
     // ---- (1) Per cap: the cut-off ([`cut_off`]) — both rims split at
@@ -280,7 +284,7 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
         described.push((
             created.edge,
             ContactCarrier::TrimLine(open_trimline(l, face)?),
-            crease,
+            crate::blend::chain::LinkAt::edge(crease),
         ));
         rec.trims.push((created.edge, crease, face));
         trims.push(created.edge);

@@ -504,7 +504,20 @@ the table.
   `Line` and `Circle` edges; where an edge is an `Ellipse`, `Spiric` or
   NURBS carrier that crossing passes (a vertex standing on a vertex is
   still seen; why the nesting arm does not answer a crossing itself:
-  `validate::ring_nesting`'s doc).
+  `validate::ring_side`'s doc).
+
+  **Two rings are read against each other the same way**: on every
+  pair of rings of a planar face the contact arms clear, each ring's
+  vertices are read against the other's region by the same instrument,
+  and a vertex of one inside the other is refused
+  (`ValidationError::RingInsideRing`, naming both rings and the
+  vertex), since the face covers neither hole; a pair neither reading
+  decides, where a query refused, is
+  `ValidationError::RingPairNestingUndecided`. A lone-vertex ring is
+  read as its one vertex: on another ring, inside it, or on another
+  lone vertex's point, it is refused. A ring that is one whole-turn
+  circle on one vertex is a loop the walk refuses, so a ring whose box
+  meets it is undecided unless a vertex places the pair.
 
   **Why nothing caught it, and the transferable lesson.** Not "the rim
   lift never had a consumer": `offd2_r1_probes::probe_opened_vessel_cup`
@@ -565,8 +578,10 @@ the table.
 
 The kernel's standing frontier entries, moved here from `docs/DESIGN.md`
 (its D1 at commit `95c77e152a`, cited elsewhere as "frontier (c)" through
-"frontier (f)"; (a) composition surgery and (b) the SSI generic-`T` lift
-are discharged). Each refuses typed with a message naming its blocker
+"frontier (f)"; (a) composition surgery, (b) the SSI generic-`T` lift
+and (e) the NURBS extent test are discharged, the last since a NURBS
+face's pairs on the containment fallback are the section pass's, as a
+torus's are). Each refuses typed with a message naming its blocker
 (DESIGN [failure.taxonomy], row 2); the tracker schedules them.
 
 - **(c) the oblique analytic-chart classes** — a carrier with no
@@ -593,7 +608,6 @@ are discharged). Each refuses typed with a message naming its blocker
   the germs' rotational-sense test (`boolean::join::pair_section_frame`).
   Every cone pair but plane × cone, and every torus pair, refuses at the
   join alongside it.
-- **(e) the NURBS extent test** — `NurbsExtentUnsupported`, above.
 - **(f) the canal-surface general blend** — an approximating surface
   for fillet chains whose rolling-ball spine is neither a line nor a
   circle (`BlendError::SpineUnsupported`). Parked, not scheduled: no
@@ -624,7 +638,5 @@ quadrature lane), not in the body.
   conic. Cone and torus operands answer where their face
   pairs are certified with no event on them; every other curved pair
   with an event on it refuses typed at its section frame or at the
-  join. The curved
-  extent test refuses typed `NurbsExtentUnsupported` on NURBS faces — a
-  certified extent needs a foot point plus a bound on the patch's
-  reach past it, a derivation not yet written (C12.1).
+  join. On the containment fallback a NURBS face's pairs answer, as a
+  cone's or a torus's do, where the section certificate clears them.

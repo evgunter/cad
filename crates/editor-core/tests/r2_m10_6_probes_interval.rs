@@ -471,7 +471,7 @@ fn a_clearance_between_two_separated_bodies_reads_their_gap() {
     let ClearanceVerdict::Within(w) = proved.verdict() else {
         panic!("a 0.1 gap is within 0.15: {}", proved.render());
     };
-    let d = w.geometry.distance;
+    let d = crate::fixture::pair(w).distance;
     assert!(
         truth - band().zero() <= d && d <= 0.15,
         "the proving pair is two face points, so no closer than the solids' {truth}: {d}"

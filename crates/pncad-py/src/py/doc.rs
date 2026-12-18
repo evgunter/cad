@@ -209,7 +209,7 @@ fn edit_err_saying(py: Python<'_>, err: &d::EditError, message: String) -> PyErr
 /// keeps one map the only speller of its words. Where
 /// none does — a `serde_json` failure, a mate head or parameter name
 /// whose constructor refuses with one struct — the word is minted in
-/// `crate::tags`, where the tag inventory reads it.
+/// `crate::tags`.
 ///
 /// **This door's set of refusals is closed** because it takes a
 /// [`BoundaryEdit`] rather than a word: another boundary refusal is a
@@ -4700,6 +4700,48 @@ impl DocEdit {
                 members: members.bodies(),
             },
         }
+    }
+
+    /// **Put a live profile on a frame, or take it off one**: the frame
+    /// it is drawn on (a `Frame` read: a datum, or a `PoseDef` such as a
+    /// face's chart) and the faces it traces, written whole; `frame`
+    /// `None` makes it free, in its own coordinates. Every reader of the
+    /// profile moves with it. `DocEdit.set_param` at its `frame` slot
+    /// re-points the frame alone and keeps what it traces.
+    ///
+    /// Every check `Doc.insert` makes of a profile is remade of the
+    /// rewritten one: `slot_var_kind` for a read of the wrong kind,
+    /// `would_cycle` for a frame that reads the profile through its reads,
+    /// `reads_its_reader` for one that reads it through a space it reads
+    /// by name (a datum placed into the space of what is drawn on it, which
+    /// every edit door refuses), and `profile_program_refused`
+    /// for a step that reads a trace the new frame and list do not hold:
+    /// any trace, on a profile drawn free. A node that is no profile refuses
+    /// `set_drawn_on_non_profile`. Raises `ValueError` for faces traced
+    /// with no frame: a free profile traces nothing.
+    #[staticmethod]
+    #[pyo3(signature = (node, frame, traced = None))]
+    fn set_drawn_on(
+        node: &NodeId,
+        frame: Option<OperandArg>,
+        traced: Option<Vec<OperandArg>>,
+    ) -> PyResult<Self> {
+        let traced = traced.unwrap_or_default();
+        let on = match frame {
+            Some(frame) => Some(d::DrawnOn {
+                frame: frame.read(),
+                faces: traced.into_iter().map(OperandArg::read).collect(),
+            }),
+            None if traced.is_empty() => None,
+            None => {
+                return Err(pyo3::exceptions::PyValueError::new_err(
+                    "a free profile traces no face: give the frame its faces are on",
+                ));
+            }
+        };
+        Ok(Self {
+            inner: d::DocEdit::SetDrawnOn { node: node.0, on },
+        })
     }
 
     /// **Write a `Node.loft`'s sections whole, each with its

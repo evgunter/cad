@@ -16,11 +16,15 @@
 //! design contract this crate implements.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
+// `#[derive(MapScalar)]` names this crate by its path, here as elsewhere.
+extern crate self as geom_core;
 pub mod arc;
 pub mod bisect;
 pub mod bit_identity;
 pub mod certify_half;
 pub mod constant;
+pub mod decision;
 pub mod dual;
 pub mod exact;
 pub mod interval;
@@ -33,10 +37,12 @@ pub mod one_line;
 mod param;
 pub mod period;
 pub mod predicate;
+pub mod prose;
 pub mod readable;
 pub mod real;
 pub mod rows;
 pub mod running;
+pub mod scalar_map;
 pub mod size;
 pub mod solved;
 pub mod spline;
@@ -68,7 +74,10 @@ pub const GOLDEN_SECTION: f64 = 0.618_033_988_749_895;
 pub use arc::{Arc2, ArcSweep, Circles, Circles2, CirclesAt};
 pub use certify_half::CertifyHalf;
 pub use constant::{Constant, Integer, Lit, Natural, Share};
-pub use dual::{Dual, Dual64, DualInterval};
+pub use decision::{Decision, Escalation, Names, Predicate};
+pub use dual::{
+    CompiledSlotCount, Dual, Dual64, Dual64x4, DualInterval, SlotCount, Slots, Tangent, TangentSlot,
+};
 pub use interval::Interval;
 #[cfg(feature = "probe")]
 pub use k_stats::{MarginSample, Probe, SampleOutcome};
@@ -89,7 +98,7 @@ pub use predicate::{
     KERNEL_OR_FILE_DEFECT_ENDING, Lever, MOVE_RECOURSE, Margin, MarginDiag, MarginKind,
     MarginTerms, MissReading, MissSource, MissingRecourse, NOT_YET_ENDING, NonzeroSign,
     RANGE_ENDING, RANGE_RECOURSE, Recourse, RefusedReading, SPLIT_PLANE_RECOURSE, Sign, SizedPass,
-    SizedWords, StoredCulprit, SupSpeed, UNNAMED_DECISION, UNNAMED_PREDICATE,
+    SizedWords, StoredCulprit, Story, SupSpeed, UNNAMED_DECISION, UNNAMED_PREDICATE,
     UNREADABLE_FILE_MARGIN_NOTE, UNREADABLE_MARGIN_NOTE, UNREADABLE_STORED_MARGIN_NOTE,
     UndecidedRefusal, UnderTail, floor_note, lever_recourse, noted,
 };
@@ -102,6 +111,7 @@ pub use real::{
     poison, pow2, radius_gap, width,
 };
 pub use running::{Rounded, SHORT_CHAIN_ULPS, UNIT_ROUNDOFF, rounding_charge};
+pub use scalar_map_derive::MapScalar;
 pub use size::{Size, SizeRefusal, SizeRole};
 pub use spline::{KnotVector, SpanLocate, SpanSet, SplineError};
 pub use structure::{structure_ascends, structure_nonzero};

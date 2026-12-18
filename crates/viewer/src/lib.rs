@@ -73,6 +73,7 @@ pub fn shown_said(
 
 /// The reading [`shown`] and [`shown_said`] end a refusal at.
 fn shown_at() -> pncad::geom_brep::recourse::ReadAt {
+    // reads-at: at_rest — the viewer shows a body at rest
     pncad::geom_brep::recourse::Reading::AtRest.into()
 }
 

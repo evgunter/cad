@@ -217,7 +217,8 @@ fn r1_inside_out_torus_band_never_imports_green() {
     );
     let msg = e.render();
     assert!(
-        msg.contains("shared at-rest validation gate") && msg.contains("NegativeVolume"),
+        msg.contains("shared at-rest validation gate")
+            && msg.contains("a solid encloses negative volume"),
         "the message names the gate and the failing check: {msg}"
     );
 }

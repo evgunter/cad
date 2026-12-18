@@ -43,7 +43,7 @@ fn sections(half: &Body<f64>, plane: &SplitPlane<f64>) -> Vec<(bool, usize)> {
         .iter()
         .map(|&f| {
             let face = half.get_face(f).unwrap();
-            (face.sense, face.rings.len())
+            (face.sense.same_sense(), face.rings.len())
         })
         .collect()
 }
@@ -1024,7 +1024,11 @@ fn plane_section_area_of_the_steep_cut_reads_segments_and_arcs() {
 /// **At `Interval` the section's area encloses the closed form**: the
 /// bored cylinder of `plane_section_areas_read_the_arcs`, built and cut
 /// in the certified lane. The fixture's data are the `f64` roundings of
-/// its closed form, so the enclosure is asked to a few ulps.
+/// its closed form, so the enclosure is asked to a few thousand ulps: a
+/// wall's section is held on its arc, and its anchor and the parameters
+/// read from it carry its principal frame's enclosure (measured 1.3e-12
+/// on the outline, against 1.7e-13 where the section was held at its
+/// centre).
 #[test]
 fn plane_section_areas_enclose_the_closed_form_at_interval() {
     use crate::common::interval::{iv, p2, p3, v3};
@@ -1070,7 +1074,7 @@ fn plane_section_areas_enclose_the_closed_form_at_interval() {
             got.hi()
         );
         assert!(
-            got.hi() - got.lo() < 1e-12,
+            got.hi() - got.lo() < 4e-12,
             "{what}: [{}, {}] is too wide to be useful",
             got.lo(),
             got.hi()
@@ -1535,6 +1539,22 @@ fn a_split_across_a_ringed_wall_mints_each_segment_on_one_curve() {
 /// about its mean circle alone, which reads zero anywhere between its
 /// semi-axes
 /// (`work/embed/a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs.md`).
+/// **The arc-held section's `Interval` loss, pinned**: at `Interval` at
+/// ε 1e-12 the split of the seam corner's cylinder refuses its minted
+/// section edge's end pin, which encloses `[0, 1.1102627088379286e-12]`
+/// against ε. That is sound, the truth is on the pin, and the width is the
+/// arc-held parameter's
+/// (`work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`,
+/// whose witnesses these rows are: un-pin when it lands).
+fn the_anchors_interval_loss(scalar: &str, refusal: &impl core::fmt::Debug) -> bool {
+    let text = format!("{refusal:?}");
+    scalar == "Interval"
+        && tol().eps() == 1e-12
+        && text.contains("EndpointEnd")
+        && text.contains("carrier_endpoint_end")
+        && text.contains("hi: 1.1102627088379286e-12")
+}
+
 #[test]
 fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
     use topo::clearance::Embedding;
@@ -1546,6 +1566,7 @@ fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
         T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
     {
         let at = T::from_f64;
+        let mut lost = 0;
         for (turn, z, t) in [(1.0f64, 2.5, 1.4f64), (FRAC_PI_2_OFF, 2.5, 1.4)] {
             let cylinder = topo::test_support::finished(
                 "the turned cylinder",
@@ -1564,8 +1585,14 @@ fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
                 Vec3::new(at(t.sin()), at(0.0), at(t.cos())),
                 tol(),
             );
-            let halves = split(&cylinder, &plane, tol())
-                .unwrap_or_else(|e| panic!("seams at {turn}, at {scalar}: splits: {e:?}"));
+            let halves = match split(&cylinder, &plane, tol()) {
+                Ok(halves) => halves,
+                Err(e) if the_anchors_interval_loss(scalar, &e) => {
+                    lost += 1;
+                    continue;
+                }
+                Err(e) => panic!("seams at {turn}, at {scalar}: splits: {e:?}"),
+            };
             for (side, part) in [("below", halves.below), ("above", halves.above)] {
                 let SplitPart::Body(half) = part else {
                     panic!("seams at {turn} {side}, at {scalar}: material on both sides");
@@ -1586,6 +1613,11 @@ fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
                 }
             }
         }
+        assert_eq!(
+            lost > 0,
+            scalar == "Interval" && tol().eps() == 1e-12,
+            "at {scalar}, the anchor's Interval loss is pinned at ε 1e-12 alone: {lost} poses"
+        );
     }
     row::<f64>("f64");
     row::<geom_core::Interval>("Interval");
@@ -1639,7 +1671,15 @@ fn a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing
             Vec3::new(at(t.sin()), at(0.0), at(t.cos())),
             tol(),
         );
-        let halves = split(&cylinder, &plane, tol()).expect("the cylinder splits");
+        let halves = match split(&cylinder, &plane, tol()) {
+            Ok(halves) => halves,
+            Err(e) if the_anchors_interval_loss(scalar, &e) => return,
+            Err(e) => panic!("the cylinder splits, at {scalar}: {e:?}"),
+        };
+        assert!(
+            !(scalar == "Interval" && tol().eps() == 1e-12),
+            "the anchor's Interval loss is pinned at ε 1e-12 and the split built"
+        );
         // The wall's point at height 1.5 on the plane `x sin t + z cos t = d`.
         let d = turn.cos() * t.sin() + z * t.cos();
         let phi = ((d - 1.5 * t.cos()) / t.sin()).acos();

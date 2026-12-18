@@ -400,7 +400,7 @@ fn at_a_dual_a_point_reads_what_it_reads_at_f64_across_the_band() {
                 "({u}, {v}) lifted {lift}: the dual reads what f64 reads"
             );
             match at_f64 {
-                Ok(super::Incidence::On(_)) => on += 1,
+                Ok(super::Incidence::On) => on += 1,
                 Ok(super::Incidence::Off(_)) => off += 1,
                 Err(_) => refused += 1,
             }

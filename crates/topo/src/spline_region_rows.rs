@@ -73,13 +73,13 @@ fn holed_sheet(
     let (u_lo, u_hi) = chart.knot_values_u().domain();
     let at = |(u, v): (f64, f64)| chart.eval(u_lo + (u - u_lo).rem_euclid(u_hi - u_lo), v);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(uv[0]), true).unwrap();
+    let seed = body.mvfs(at(uv[0]), geom_brep::FaceSense::ALONG).unwrap();
     let key = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: Surface::Nurbs(std::sync::Arc::new(chart.clone())),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -159,7 +159,10 @@ fn holed_sheet(
                     he2: first.he_plus,
                 },
                 side(poly[poly.len() - 1], poly[0]),
-                FaceSurface::Shared { key, sense: true },
+                FaceSurface::Shared {
+                    key,
+                    sense: geom_brep::FaceSense::ALONG,
+                },
                 tol,
             )
             .unwrap()

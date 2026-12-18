@@ -856,18 +856,15 @@ impl<T: Decide, L: SectionLoop<T>> SectionsAtT<'_, T, L> {
     /// point is finite.
     fn first_not_finite(&self) -> Option<usize> {
         match self {
-            Self::Loops(sections) => sections.iter().position(|loops| {
-                !loops
-                    .iter()
-                    .all(|lp| loop_all(lp.as_profile_loop(), T::is_bounded))
-            }),
+            Self::Loops(sections) => sections
+                .iter()
+                .position(|loops| !loops.iter().all(|lp| loop_all(lp, T::is_bounded))),
             Self::Validated(sections) => {
                 sections.iter().position(|p| !profile_all(p, T::is_bounded))
             }
-            Self::Swept(profile) => (!profile
-                .iter()
-                .all(|lp| loop_all(lp.as_profile_loop(), T::is_bounded)))
-            .then_some(0),
+            Self::Swept(profile) => {
+                (!profile.iter().all(|lp| loop_all(lp, T::is_bounded))).then_some(0)
+            }
         }
     }
 }
@@ -1428,7 +1425,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         surface: Surface::Nurbs(Arc::clone(&walls[li][j][s])),
         // The skinned chart's normal points out of the material
         // (module docs).
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
 
     // ---- Phases 1–2: the bottom lamina and its hole rings, extrude's
@@ -1444,7 +1441,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     let mut body = built.begin_surgery();
     let bottom_cap = FaceSurface::New {
         surface: cap_plane(place_bottom.frame(), false, CapEnd::Start),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let lamina_loops: Vec<&[SweptSeg<T>]> = bloops.iter().map(|segs| &segs[..]).collect();
     let lamina = crate::swept::lay_lamina(
@@ -1541,7 +1538,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         top_face,
         FaceSurface::New {
             surface: cap_plane(place_top.frame(), false, CapEnd::End),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )?;
 
@@ -1772,11 +1769,11 @@ pub(crate) fn loft_profiles_construction<T: Decide + topo::AtRestPolicy>(
 }
 
 /// Whether `holds` of every value of `lp`.
-fn loop_all<T: Real>(lp: &profile::ProfileLoop<T>, holds: impl Fn(T) -> bool + Copy) -> bool {
+fn loop_all<T: Decide, L: SectionLoop<T>>(lp: &L, holds: impl Fn(T) -> bool + Copy) -> bool {
     lp.vertices().iter().all(|p| point_all(p, holds))
-        && lp.segments().iter().all(|s| match s {
+        && lp.stored_segments().all(|s| match s {
             profile::Segment::Line => true,
-            profile::Segment::Arc(arc) => arc_all(arc, holds),
+            profile::Segment::Arc(arc) => arc_all(&arc, holds),
         })
 }
 

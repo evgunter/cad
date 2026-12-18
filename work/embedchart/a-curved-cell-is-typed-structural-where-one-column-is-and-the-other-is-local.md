@@ -50,3 +50,18 @@ reads the run. `present_curved`'s column loop now joins
 `Local`, which is the join this row asks for. What is left is to
 confirm it on the witnesses' census (the donuts 8, the chord 1, the
 reflex tests' 4–8 each) and close the row.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+CHANGED. Re-measured through the census door of `embedchart/run-junction-measure-final` `a9195069a8` (clearance.rs and validate.rs only), dev opt-level 1, on `embedchart/p2-triage-measure`, `f64`:
+
+| witness | before (2026-12-02) | now |
+|---|---|---|
+| `germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies` | 67 E / 42 R (8 at this typing) | 103 E / 6 R |
+| `germ_torus_doors::a_chord_across_the_hole_is_pierced_not_passed` | 2 E / 1 R (the 1 at this typing) | 3 E / 0 R |
+| the six `a_torus_wall_corner_against_its_cutting_plane::*` tests | refusing | 0 R at both scalars (99 asks) |
+
+All 6 donut refusals are `Uncertified { Departure }` across an edge:
+4 on `4v1` × `5v5` across `3v1`, and 2 on `8v5` × `12v3` across `1v3`.
+They are not stamped, so whether any of them is this row's column typing
+is not known.

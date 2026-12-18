@@ -5,9 +5,7 @@
 //! The reader is `test_utils::source::predicate_census`, the tree's one
 //! home for this walk, and the checks every roster makes of it are
 //! `test_utils::source::roster_violations` — the harness every crate's
-//! roster runs, and the one the tree-wide coverage row
-//! (`test-utils/tests/predicate_name_coverage.rs`) asks a deciding crate
-//! for. It reads a name at a `decide*` call, or out of a carrier
+//! roster runs. It reads a name at a `decide*` call, or out of a carrier
 //! declared in [`CARRIERS`]. **What it cannot read it reports**, and
 //! each is a red row here: a site whose name is a `const` this file does
 //! not declare, an indirect site not in [`INDIRECT`] (keyed by the `fn`
@@ -75,6 +73,8 @@ const CARRIER_CALL: &str = "a declared carrier's call holding no literal name: t
                             its enclosing function's caller or a binding, named here by the call's \
                             first argument";
 const NOT_A_NAME: &str = "another `decide*` call, whose first argument is not a name";
+const TYPED: &str = "a `Decision` variant: the compiler reads it, and its key is derived from its \
+                     type (`geom_core::decision`)";
 
 const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its callers' names, read where \
                                 its callers call it (a declared carrier, or a `decide*` spelling); \
@@ -83,10 +83,29 @@ const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its caller
 
 /// The indirect sites, as `<file>: <expr>`, with what carries the name.
 const INDIRECT: &[(&str, &str)] = &[
+    (
+        "decision.rs: a_door_handed_a_decision_returns_its_escalation: Row::Order",
+        TYPED,
+    ),
+    (
+        "exact/ring.rs: a_cancellation_the_enclosure_holds_is_decided_exactly: &f::<DInterval>()",
+        NOT_A_NAME,
+    ),
+    (
+        "exact/ring.rs: a_cancellation_the_enclosure_holds_is_decided_exactly: &iv",
+        NOT_A_NAME,
+    ),
+    (
+        "exact/ring.rs: an_enclosure_decides_only_what_it_holds: &straddle",
+        NOT_A_NAME,
+    ),
+    (
+        "exact/ring.rs: the_instances_agree_on_the_determinant: &iv",
+        NOT_A_NAME,
+    ),
     ("k_stats.rs: decide_across: names", FORWARDS),
     ("k_stats.rs: decide_across_reported: floor", FORWARDS),
     ("k_stats.rs: decide_magnitude: name", FORWARDS),
-    ("k_stats.rs: decide_passing: name", FORWARDS),
     ("k_stats.rs: prove: name", PROVE_DOOR),
     (
         "ladder.rs: a_differing_ladder_answers_on_two_decided_answers_that_differ: name",
@@ -158,6 +177,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("running.rs: divisor: name", FORWARDS),
     ("solved.rs: decide_admit: row", FORWARDS),
     ("solved.rs: decide_reaching: row", FORWARDS),
+    ("solved.rs: decide_reaching_signed: row", FORWARDS),
     (
         "sym.rs: register_equal: return SymRegistration::Witnessed;",
         NOT_A_NAME,

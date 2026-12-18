@@ -102,6 +102,8 @@ mod bool12_probes;
 #[path = "bool12_r1_probes.rs"]
 mod bool12_r1_probes;
 
+#[path = "a_reversed_constructed_loop_keeps_its_joints.rs"]
+mod a_reversed_constructed_loop_keeps_its_joints;
 #[path = "bool12r2_probes.rs"]
 mod bool12r2_probes;
 #[path = "bool8_r1_probes.rs"]
@@ -232,3 +234,6 @@ mod cusp_fillet_keeps_its_leg;
 mod fillet_radius_at_anchor;
 #[path = "fillet_run_fit.rs"]
 mod fillet_run_fit;
+
+#[path = "a_recorded_radial_points_at_its_own_vertex.rs"]
+mod a_recorded_radial_points_at_its_own_vertex;

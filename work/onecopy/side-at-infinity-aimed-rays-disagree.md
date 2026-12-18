@@ -63,7 +63,7 @@ past outer faces reading `Out` is this one.
 - tier3_tests::the_census_gate_finds_a_far_slab_nested_in_another_solid
 
 To reproduce: swap the site's `climb(Answering::Any, &geos, ..)` for
-`geom_brep::ladder::climb_agreeing(&geos, .., same)`, where `same` holds
+`geom_core::ladder::climb_agreeing(&geos, .., same)`, where `same` holds
 for two `Ok` answers that are equal, have its `Err(Disagree { .. })`
 panic, and run `cargo nextest run -p topo --profile ci`.
 
