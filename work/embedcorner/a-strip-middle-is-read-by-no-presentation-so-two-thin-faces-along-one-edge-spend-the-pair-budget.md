@@ -2,12 +2,13 @@
 id: a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget
 kind: issue
 title: A thin plane face Kε wide is read by no presentation (its strip's cap reads its rise in the band), so the tight rim's faces still spend the pair budget
-status: dispatched
+status: review
 opened: 2026-12-10
 priority: P1
 cost: M
 branch: embedcorner/thin-face-cap
 refs: [9056]
+pr: 9513
 ---
 
 
