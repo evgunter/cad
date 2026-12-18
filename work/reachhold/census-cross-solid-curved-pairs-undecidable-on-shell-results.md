@@ -545,3 +545,27 @@ Measured on main `98ddaa265` (HELDRECORDS `heldrecords/ball-tube-rims`), with `c
 - arm 2 fires on the solid pair.
 
 The records license no deferral: they name edges, not face pairs or placements. Parked here: `work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md` (P1).
+
+## 2026-12-16 — a witness: a rod in a near-equal bore (HELDRECORDS, PR 9314)
+
+The delta review of PR 9314 asked for its Q5 pose end to end: a plate
+`[−2, 2]² × [0, 1]` with a bore of radius 1 about the origin, and a rod
+of radius `1 − δ` about `(δ, 0)`, `z ∈ [−1, 2]`, tangent inside the bore
+along the ruling `x = 1, y = 0`. The bore was built twice: once round,
+and once with a slot over `(0, 0.0032)` rad at the ruling, so the bore's
+wall leaves the ruling, wraps, and comes back to 0.0032 rad short of it.
+
+The union in both orders builds at the closed form. Tier 2 and the
+certificate pass. Tier 3′ against the union's own records refuses
+`CensusUndecidable` (arm 1, `a curved face of one is within reach of the
+other`, on the curved face pairs in reach, and arm 2 on the solid pair). This
+holds at δ ten bands (slot and round) and at δ a hundred bands (round).
+With the slot at a hundred bands, the union refuses `Escalated` at the
+sectors. Intersection and both subtractions build sound.
+
+The readings are the same at HELDRECORDS' head `7d88dfc86b` and at its
+earlier head `67bd06e373`: hosted probe runs 49831757392 and 49831762717,
+on throwaway branches holding the probe
+(`heldrecords/arr-q5-{head,base}`). The slot changes nothing the census
+reads: this is the cross-solid backstop this row is about, not a
+near-coincidence the union records nothing for.

@@ -581,7 +581,7 @@ fn rest_patches(body: &Body<f64>) -> Vec<topo::Contact> {
         .filter_map(|(k, f)| match body.face_surface(k) {
             Ok(geom::Surface::Plane { frame, .. }) => {
                 let (origin, normal) = (frame.origin(), frame.axis());
-                let s = if f.sense { 1.0 } else { -1.0 };
+                let s = if f.sense.same_sense() { 1.0 } else { -1.0 };
                 let n = [normal.x * s, normal.y * s, normal.z * s];
                 let d = n[0] * origin.x + n[1] * origin.y + n[2] * origin.z;
                 Some((k, body.get_shell(f.shell).unwrap().solid, n, d))

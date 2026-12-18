@@ -601,7 +601,7 @@ fn p5_seam_azimuth_rotation_certifies_identically() {
 #[test]
 fn p6_reversed_pip_walls_carry_through() {
     let (pipped, box_edges) = one_pip(0.5, 0.5);
-    let sphere_senses: Vec<(topo::FaceKey, bool)> = pipped
+    let sphere_senses: Vec<(topo::FaceKey, geom_brep::FaceSense)> = pipped
         .faces()
         .filter(|(fk, _)| matches!(pipped.face_surface(*fk), Ok(Surface::Sphere { .. })))
         .map(|(k, f)| (k, f.sense))

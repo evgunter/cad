@@ -2,11 +2,12 @@
 id: prose-census-judges-an-unrelated-type-when-the-meant-one-is-unindexed
 kind: issue
 title: the prose census's bare-name fallback judges an unrelated same-name type when the meant one is declared through a macro metavariable, so 'never soundness' is false
-status: open
+status: closed
 opened: 2026-09-26
 priority: P3
 cost: M
 refs: [prose-census-undecided-residue]
+closed: 2026-12-17
 ---
 
 (GATHER lane, from PR 3259's review.) `crates/pncad-py/src/prose_census.rs`
@@ -70,3 +71,7 @@ sentence true, and the silent-direction tree above is the test that
 should go red first.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged; priced M (was legacy D) in the move (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed
+
+2026-12-17. `crates/pncad-py/src/prose_census.rs` is deleted (PR 9505 point 2, Ev approved): its type resolver, its `UNDECIDED`, `KNOWN_BRACED` and `KNOWN_DEBUG_RAISES` rosters and its four slow-set rows. The rule it approximated is now held whole by `scripts/gates/prose-no-debug.sh`: no renderer formats with `Debug`, so no type has to be resolved and nothing is undecided.

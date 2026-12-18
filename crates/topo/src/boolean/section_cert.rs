@@ -798,8 +798,9 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
         (S::Torus { .. }, S::Cone { .. }) | (S::Cone { .. }, S::Torus { .. }) => {
             cone_torus(f, g, band, marched)
         }
-        // Served, every pose read here on the certificate's own plane
-        // rows.
+        // A pair the section table does not hold (a sweep-only door's,
+        // or a row's), read on the certificate's own plane rows; a held
+        // one is read on its section (`ops::pair_verdict`).
         (S::Torus { .. }, S::Plane { .. }) => torus_pair(f, g, band),
         (S::Plane { .. }, S::Torus { .. }) => swapped(torus_pair(g, f, band)),
         (S::Cone { .. }, S::Cylinder { .. } | S::Cone { .. })
@@ -1737,7 +1738,8 @@ pub(super) fn of_pair_section<T: Decide>(
 /// It covers a cylinder and a sphere of one radius, and a sphere or a
 /// cylinder coaxial with a ring torus and tangent to its tube. It does
 /// not cover two tori (coaxial or not), a cone and a torus, a plane and a
-/// torus (the section table holds no axis-normal plane × torus pose), a
+/// torus (the table holds its tangent circle, but its pose names no
+/// tangent parallel, [`geom_brep::PairPose::tangent_parallel`]), a
 /// spindle torus (whose tube crosses the axis), or a touch at a point;
 /// each of these reads no claim here and stays R-tan.
 ///

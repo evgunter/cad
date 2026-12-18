@@ -600,19 +600,19 @@ impl PointInLoopError {
             ),
             Self::RayExhausted { r#loop } => write!(
                 f,
-                geom_core::undecided!("whether a point lies in loop {:?}", payload),
+                geom_core::undecided!("whether a point lies in loop {}", payload),
                 r#loop,
                 ray_walk::NoRaySettled
             ),
             Self::CorruptLoop { r#loop } => {
-                write!(f, "loop {loop:?} is not walkable")
+                write!(f, "loop {loop} is not walkable")
             }
             Self::LoneLoop { r#loop } => {
-                write!(f, "loop {loop:?} is a lone vertex, which bounds no region")
+                write!(f, "loop {loop} is a lone vertex, which bounds no region")
             }
             Self::Uncrossable(u) => write!(
                 f,
-                geom_core::undecided!("whether a point lies in loop {:?} at edge {:?}", payload),
+                geom_core::undecided!("whether a point lies in loop {} at edge {}", payload),
                 u.r#loop, u.edge, u
             ),
             Self::OffPlane(o) => write!(f, "{o}"),
@@ -3101,7 +3101,9 @@ mod tests {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let circ = body
             .mef_chord(
                 crate::euler::MefSite::Lone {
@@ -3505,7 +3507,9 @@ mod spline_cap_rows {
             geom::NurbsCurve3::new(cubic(), ctrl.to_vec(), vec![1.0; 4]).unwrap(),
         ));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(ctrl[0], true).expect("a seed");
+        let seed = body
+            .mvfs(ctrl[0], geom_brep::FaceSense::ALONG)
+            .expect("a seed");
         let sheet = body.add_surface(geom::Surface::Nurbs(std::sync::Arc::new(
             geom::NurbsSurface::new(
                 geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -3542,7 +3546,7 @@ mod spline_cap_rows {
                 EdgeCurveSpec::line_between(ctrl[3], ctrl[0]),
                 crate::euler::FaceSurface::Shared {
                     key: sheet,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )

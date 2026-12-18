@@ -219,9 +219,9 @@ impl OverlapRefusal {
         match self {
             Self::SplineCarrier { face } => write!(
                 f,
-                "face {face:?} lies on a spline carrier, whose trim the overlap door does not read"
+                "face {face} lies on a spline carrier, whose trim the overlap door does not read"
             ),
-            Self::StaleFace { face } => write!(f, "face {face:?} does not resolve"),
+            Self::StaleFace { face } => write!(f, "face {face} does not resolve"),
             Self::OppositeSenses => {
                 write!(f, "the two faces face opposite ways on their one carrier")
             }

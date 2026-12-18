@@ -26,7 +26,9 @@ fn sector<T: Real + AtRestPolicy>(alpha: f64) -> Result<Body<T>, String> {
     let apex = p(0.0, 0.0, 0.0);
     let (a, b) = (p(r, 0.0, h), p(0.0, r, h));
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(apex, true).map_err(|e| format!("mvfs {e:?}"))?;
+    let seed = body
+        .mvfs(apex, geom_brep::FaceSense::ALONG)
+        .map_err(|e| format!("mvfs {e:?}"))?;
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -34,7 +36,7 @@ fn sector<T: Real + AtRestPolicy>(alpha: f64) -> Result<Body<T>, String> {
                 frame: geom::Frame::new(apex, v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
                 half_angle: geom::HalfAngle::fixture(f(alpha)),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .map_err(|e| format!("surface {e:?}"))?;
@@ -174,7 +176,9 @@ fn truncated<T: Real + AtRestPolicy>(alpha: f64, inner: f64) -> Result<Body<T>, 
         )
     };
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(a1, true).map_err(|e| format!("mvfs {e:?}"))?;
+    let seed = body
+        .mvfs(a1, geom_brep::FaceSense::ALONG)
+        .map_err(|e| format!("mvfs {e:?}"))?;
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -182,7 +186,7 @@ fn truncated<T: Real + AtRestPolicy>(alpha: f64, inner: f64) -> Result<Body<T>, 
                 frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
                 half_angle: geom::HalfAngle::fixture(f(alpha)),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .map_err(|e| format!("surface {e:?}"))?;

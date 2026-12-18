@@ -7,16 +7,17 @@
 //! square bar whose start cap is the named plane. What each pose meets:
 //!
 //! - a plane through the axis, square to it, or parallel to it short of
-//!   the inner equator passes the frame, which serves each germ its own
-//!   loop's frame, and the germ-pair dispatch, which takes the torus as
-//!   a wall. The chord layer takes an arc of the meridian circle, the
-//!   concentric circle or the spiric oval the chord's sites lie on, and
-//!   the op builds, or stops past the join (`germ_plane_torus_chord` and
-//!   `germ_plane_torus_spiric` hold the bodies to the truth);
+//!   the inner equator cuts the closed form's two meridian circles,
+//!   concentric circles or spiric ovals, which the section value lists
+//!   whole; a germ inside both faces rides the one it lies on, carried,
+//!   and the op builds, or stops past the join (`germ_plane_torus_chord`
+//!   and `germ_plane_torus_spiric` hold the bodies to the truth);
 //! - any other transverse plane cuts a general spiric quartic, which
 //!   the section value marches and the join reads by its components;
-//! - a plane touching the torus keeps its on-carrier refusal, ahead of
-//!   the frame.
+//! - a plane touching the torus keeps its on-carrier refusal.
+//!
+//! The spec's frame arms are retired: no germ of these poses is read by
+//! a frame.
 //!
 //! The matcher's segments are read too: on a two-loop section each
 //! joins two sites of one loop.
