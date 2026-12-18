@@ -3633,6 +3633,7 @@ fn piece_of<'a, T: Real>(w: &'a Window<'_, T>, c: Cell, local: &'a Local) -> Pie
         v: c.v,
         local,
         ball: ball_of(&w.surface, c),
+        toward: None,
     }
 }
 
