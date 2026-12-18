@@ -12,8 +12,8 @@ use geom_core::{
 
 use crate::fillet_recourse::{
     FILLET_ANCHOR_TURN_RECOURSE, FILLET_ENCLOSING_RECOURSE, FILLET_FIT_RECOURSE,
-    FILLET_HALF_TURN_RECOURSE, FILLET_LEG_EXTENT_RECOURSE, FILLET_NO_CORNER_RECOURSE,
-    FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, JUNCTION_TURN_LEVER,
+    FILLET_LEG_EXTENT_RECOURSE, FILLET_NO_CORNER_RECOURSE, FILLET_STORED_FORM_INBAND_RECOURSE,
+    FILLET_TURN_INBAND_RECOURSE, JUNCTION_TURN_LEVER,
 };
 use crate::validate::{ARC_READ_BACK_UNDECIDED_RECOURSE, ARC_SCENE_RESOLUTION_RECOURSE};
 
@@ -130,8 +130,6 @@ gates! {
     FilletCornerTurn => "fillet_corner_turn", Sized(FILLET_TURN_INBAND_RECOURSE), FILLET_CORNER_SUBJECT;
     /// The offset radius rho = R - sigma tau r of a leg's carrier, whose sign says whether the fillet swallows it.
     FilletEnclosingCarrier => "fillet_enclosing_carrier", Sized(FILLET_ENCLOSING_RECOURSE), FILLET_CORNER_SUBJECT;
-    /// A crossing fillet's chord from the half turn, `|u₁ + u₂|`, times the run's rounding reach, against both legs' arms over the session box (`least_turn`'s conditioning).
-    FilletHalfTurn => "fillet_half_turn", Lever(FILLET_HALF_TURN_RECOURSE), FILLET_CORNER_SUBJECT;
     /// A leg's length less the fillet's setback on it — the run the fillet leaves on that leg — at the run's linear band.
     FilletLegFit => "fillet_leg_fit", Sized(FILLET_FIT_RECOURSE), FILLET_CORNER_SUBJECT;
     /// A tangent point's setback along its leg's carrier, at the exact-order band.

@@ -981,11 +981,8 @@ fn line_into_circle(frame: Frame, radius: f64, r: f64, margin: f64) -> Lens {
 /// On the 1e-12 row the carriers of 30 and 100 may refuse at both
 /// scalars: the stored arcs' landing reads resolve to the scene's
 /// magnitude, and at that band a 100 m scene sits within a few dozen
-/// ulps of it. A lens whose offset carriers cross past the band turns
-/// within a few degrees of a half turn, and at 1e-9 and 1e-12 it may
-/// refuse `NearHalfTurn` (`fillet_half_turn`): its centre's lever on the
-/// arc's middle passes the run's rounding reach. Every other case at
-/// every row builds at both scalars, which the row asserts.
+/// ulps of it. Every other case at every row builds at both scalars,
+/// which the row asserts.
 #[test]
 fn near_half_turn_and_extreme_sweep_fillets_meet_the_oracle_at_both_scalars() {
     let (eps, k) = (tol().eps(), tol().k());
@@ -1000,9 +997,6 @@ fn near_half_turn_and_extreme_sweep_fillets_meet_the_oracle_at_both_scalars() {
             .iter()
             .filter(|&&m| m > 2.0 * k * eps),
     );
-    // A crossing past the band turns near a half turn, where at 1e-9
-    // and 1e-12 it may refuse `NearHalfTurn`.
-    let half_turn = |m: f64| m > 2.0 * k * eps && eps <= 1e-9;
     let lane = |may: bool| {
         if may {
             IntervalLane::MayEscalate
@@ -1029,7 +1023,7 @@ fn near_half_turn_and_extreme_sweep_fillets_meet_the_oracle_at_both_scalars() {
                 format!("internal lens {r_in}/{r_out}/{r} at margin {m:e}"),
                 internal_lens(frame, r_in, r_out, r, m),
                 lane(m == past_band || (fine && near_equal)),
-                (fine && r_in >= 30.0) || half_turn(m),
+                fine && r_in >= 30.0,
             ));
         }
         for (radius, r) in [(1.0, 0.25), (30.0, 7.5), (100.0, 25.0)] {
@@ -1037,14 +1031,14 @@ fn near_half_turn_and_extreme_sweep_fillets_meet_the_oracle_at_both_scalars() {
                 format!("external lens {radius}/{r} at margin {m:e}"),
                 external_lens(Frame::LOCAL, radius, radius, r, m),
                 IntervalLane::Builds,
-                (fine && radius >= 30.0) || half_turn(m),
+                fine && radius >= 30.0,
             ));
         }
         cases.push((
             format!("line into circle at margin {m:e}"),
             line_into_circle(Frame::LOCAL, 1.0, 0.25, m),
             lane(m == past_band),
-            half_turn(m),
+            false,
         ));
     }
     for turn in [0.05, 1.0, FRAC_PI_2, PI - 0.05, PI - 1e-2] {
@@ -1876,17 +1870,14 @@ fn the_lattice_door_never_emits_an_enclosing_tangency() {
                     "{name}: the endorsed bound {bound} is above the class bound {tightest}, \
                      so it endorses the very class this refusal rules out"
                 );
-                let mut endorsed = 0.99 * bound;
-                let lp = crate::common::below_the_bound(bound, |r| {
-                    endorsed = r;
-                    build_corner(case.corner, case.leg_in, case.leg_out, r)
-                })
-                .unwrap_or_else(|e| {
-                    panic!(
-                        "{name}: the refusal endorses radii below {bound}, but {endorsed} \
+                let endorsed = 0.99 * bound;
+                let lp = build_corner(case.corner, case.leg_in, case.leg_out, endorsed)
+                    .unwrap_or_else(|e| {
+                        panic!(
+                            "{name}: the refusal endorses radii below {bound}, but {endorsed} \
                              refuses with {e:?} — a dead recourse"
-                    )
-                });
+                        )
+                    });
                 let ctx = || format!("{name} @ endorsed radius");
                 let (t1, t2, b, _) = fillet_segment(&lp, endorsed, &ctx);
                 let (pf, _) = circle_from_bulge(t1, t2, b);
@@ -2264,12 +2255,8 @@ fn enclosing_fillet_swallows_both_leg_carriers() {
                 (bound - (r1 + r2 - d) / 2.0).abs() < 1e-15,
                 "the endorsed bound {bound} is not this corner's largest tangent radius"
             );
-            let mut endorsed = 0.99 * bound;
-            let lp = crate::common::below_the_bound(bound, |r| {
-                endorsed = r;
-                build_corner(corner, leg_in, leg_out, r)
-            })
-            .unwrap_or_else(|e| {
+            let endorsed = 0.99 * bound;
+            let lp = build_corner(corner, leg_in, leg_out, endorsed).unwrap_or_else(|e| {
                 panic!("the endorsed radius {endorsed} refuses with {e:?} — a dead recourse")
             });
             let ctx = || "enclosing_fillet_swallows_both_leg_carriers @ endorsed".to_string();

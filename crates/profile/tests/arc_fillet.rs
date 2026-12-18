@@ -593,8 +593,7 @@ fn an_arc_arc_radius_larger_than_both_carriers_refuses_as_the_enclosing_class() 
                 bound < carrier_radius,
                 "the endorsed bound {bound} must sit below the class bound {carrier_radius}"
             );
-            crate::common::below_the_bound(bound, arc_arc_at)
-                .expect("the endorsed radius must build");
+            arc_arc_at(0.99 * bound).expect("the endorsed radius must build");
         }
         None => panic!("expected an enclosing entry, got {err:?}"),
     }

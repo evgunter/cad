@@ -317,8 +317,8 @@ fn every_fillet_gate_has_its_own_sentence_and_never_the_shared_one() {
         .collect();
     assert_eq!(
         family.len(),
-        9,
-        "the fillet gate family is nine gates: {family:?}"
+        8,
+        "the fillet gate family is eight gates: {family:?}"
     );
     for gate in family {
         let err = PathError::<f64>::Escalated {
@@ -484,10 +484,7 @@ fn the_enclosing_recourse_endorses_a_bound_that_builds() {
     };
     carries_no_fillet_recourse(&err, "the enclosing class");
     let bound = largest_tangent_radius.expect("both carriers swallowed, so the bound exists");
-    builds_and_validates(
-        crate::common::below_the_bound(bound, two_lobes),
-        "the endorsed bound",
-    );
+    builds_and_validates(two_lobes(0.99 * bound), "the endorsed bound");
 
     // The in-band sibling — the arm this constant was written for, and
     // the one a caller reads it from.
@@ -570,15 +567,10 @@ fn the_turn_in_band_recourse_names_both_of_its_situations() {
     );
     // The lever the sentence names at THIS site, followed: the identical
     // carriers with a leg long enough to take the setback.
-    // The corner turns 179.4°: at 1e-12 every radius lies in the
-    // half-turn class (`fillet_half_turn`), which refuses in its words.
-    let longer = short_leg_at_angle(1.0, 1e-4, 0.05);
-    match &longer {
-        Err(e) if crate::common::half_turn_radius(e).is_some() => {
-            test_utils::vacuity::stood_down("the longer leg", "a hairpin in the half-turn class");
-        }
-        _ => builds_and_validates(longer, "the same corner with a longer leg"),
-    }
+    builds_and_validates(
+        short_leg_at_angle(1.0, 1e-4, 0.05),
+        "the same corner with a longer leg",
+    );
 }
 
 /// **`FILLET_LEG_EXTENT_RECOURSE` — "give the leg a real extent".**
