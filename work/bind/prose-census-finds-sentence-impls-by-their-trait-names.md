@@ -23,3 +23,5 @@ The census now also reads every inherent method taking `self` and a `Formatter`,
 - a free function writing into a `Formatter`. None renders a `Debug` placeholder today; the check is stated in the module doc.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+- 2026-12-17: `prose_census` is deleted (PR 9505 point 2). Its successor `scripts/gates/prose-no-debug.sh` finds renderer bodies the same way (an `impl` whose trait path ends `Display` or `Say`, and inherent methods taking a `Formatter`), so this row now stands against the gate.
