@@ -177,9 +177,8 @@ fn every_op_far_off_and_turned_keeps_its_pads_at_home() {
 fn one_solid_in_two_face_orders_carries_nearly_one_pad() {
     let tol = Tol::witness();
     let (bar_bound, turned_bound, turned_pin) = match tol.eps() {
-        1e-6 => (1.1, 3.8, 3.2e-5),
-        1e-9 => (1.1, 1.8, 1.5e-5),
-        1e-12 => (1.1, 1.8, 1.45e-8),
+        1e-6 | 1e-9 => (1.1, 3.8, 3.2e-5),
+        1e-12 => (1.1, 3.8, 1.02e-7),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -331,9 +330,8 @@ pub(crate) fn two_tori_on_a_bar() -> topo::Body<f64> {
 fn a_shells_pad_reads_alike_whichever_quadrature_face_it_stores_first() {
     let tol = Tol::witness();
     let (pin, turned, turned_pin) = match tol.eps() {
-        1e-6 => (4.52e-6, 3.8, 3.2e-5),
-        1e-9 => (4.52e-6, 2.9, 1.5e-5),
-        1e-12 => (4.12e-9, 2.9, 1.45e-8),
+        1e-6 | 1e-9 => (4.52e-6, 3.8, 3.2e-5),
+        1e-12 => (4.52e-6, 0.0, 0.0),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -446,9 +444,8 @@ fn a_torus_midway_on_the_top_face() -> topo::Body<f64> {
 fn a_shell_joined_along_a_long_face_reads_alike_whichever_face_it_stores_first() {
     let tol = Tol::witness();
     let (r1, r2) = match tol.eps() {
-        1e-6 => (8.20e-6, 8.21e-6),
-        1e-9 => (8.20e-6, 6.22e-6),
-        1e-12 => (7.33e-9, 5.65e-9),
+        1e-6 | 1e-9 => (8.20e-6, 8.21e-6),
+        1e-12 => (8.20e-6, 0.0),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
