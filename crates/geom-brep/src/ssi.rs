@@ -484,11 +484,12 @@ pub enum SsiError {
         margin: f64,
     },
     /// Newton refinement settled a seed of the ℝ³ march inside the cube
-    /// about a node of the section, the cone's apex on its partner or a
-    /// crossing tangency, that the certificate may claim for the node
-    /// (C2's node end, [`march::NodeCube::guard`]): the march ends on
-    /// entering a narrower cube and never steps in it, and a witness in
-    /// the certificate's would lie on every arc ending at the node. The
+    /// about a node of the section that its guard holds
+    /// ([`march::NodeCube::guard`], C2's node end): at a crossing
+    /// tangency, the widest cube the certificate may claim for the node,
+    /// in which a witness would lie on every arc ending at the node; at
+    /// the cone's apex on its partner, the march's own cube. The march
+    /// ends on entering its own cube and never steps in it. The
     /// component the seed witnesses lies, or is witnessed, within the
     /// cube's reach of the node at this band, and is not marched: a
     /// refusal, where marching on past the seed would leave the count's
@@ -1070,8 +1071,8 @@ impl core::fmt::Display for SsiError {
             Self::SeedInNode { mode, node, depth } => write!(
                 f,
                 "ssi: Newton refinement settled a {mode} seed onto the surface pair {depth:e} m \
-                 inside the cube about node {node} of the section that its certificate may \
-                 claim for the node, so the component it witnesses is not marched"
+                 inside the widest cube the certificate may claim about node {node} of the \
+                 section, so the component it witnesses is not marched"
             ),
             Self::NodeUnisolated {
                 node,
@@ -3979,9 +3980,13 @@ pub(crate) fn march_cone_ruled(
     let listed = !nodes.is_empty();
     let nodes: Vec<march::NodeCube> = match (pose.stance(), tangency.is_some(), listed) {
         (crate::pair_section::ConeStance::Touch { .. }, ..) => return Err(wrong),
-        (crate::pair_section::ConeStance::Node { .. }, false, _) => {
-            vec![cube(enclose::cone_apex(ruled.0).ok_or(wrong)?)]
-        }
+        // The apex's seeds are guarded at the march's own cube only: at
+        // the certificate's widest, two apex rows at ε 1e-6 refuse their
+        // seeds (work/sectcone/an-apex-nodes-seeds-are-guarded-at-the-marchs-cube-only.md).
+        (crate::pair_section::ConeStance::Node { .. }, false, _) => vec![march::NodeCube::bare(
+            enclose::cone_apex(ruled.0).ok_or(wrong)?,
+            half,
+        )],
         (crate::pair_section::ConeStance::Sheets, false, false) => Vec::new(),
         (crate::pair_section::ConeStance::Sheets, true, true) => nodes
             .iter()

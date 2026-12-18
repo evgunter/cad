@@ -1228,6 +1228,17 @@ impl NodeCube {
         }
     }
 
+    /// The cube of half-width `half` about `point`, its seeds guarded at
+    /// the cube itself: a cone's apex, whose certificate's widest cube the
+    /// march does not yet guard.
+    pub(crate) fn bare(point: Point3<f64>, half: f64) -> Self {
+        Self {
+            point,
+            half,
+            guard: half,
+        }
+    }
+
     /// Whether `x` lies in the cube (closed).
     fn holds(&self, x: &[f64; 3]) -> bool {
         Self::reach(self.point, x) <= self.half

@@ -2090,16 +2090,18 @@ fn a_moved_crossing_is_carried_to_it() {
 /// **A crossing whose lines close on the generator is carried to it**:
 /// the rod at `60°` to `x` toward the generator, its relative form's
 /// determinant a quarter of the lobes', in both orders
-/// ([`carried_either_way`]), one crossing and its two lobes. At ε
-/// `1e-12` the march's debug coverage check (`ruling::coverage`) reads
-/// the most cells a tube box beside the crossing.
+/// ([`carried_either_way`]), one crossing and three arcs: a lobe closed
+/// at the crossing, and the other branch's two arcs from the crossing to
+/// the region's cut, where the rod leaves the cone. At ε `1e-12` the
+/// march's debug coverage check (`ruling::coverage`) reads the most cells
+/// a tube box beside the crossing.
 #[test]
 fn a_crossing_near_the_generator_is_carried_to_it() {
     carried_either_way(
         "the rod at 60°",
         (&unit_cone(), &crossing_rod(FRAC_PI_3, 0.5)),
         1,
-        2,
+        3,
     );
 }
 
@@ -2281,8 +2283,9 @@ fn lobes_rod() -> (Point3<f64>, Vec3<f64>, f64) {
 /// A count's witness there stands `4.6·10⁻³` from a crossing at ε `1e-9`,
 /// outside the march's own cube and inside the certificate's widest, so
 /// a march that let it seed would hand the carry a witness on every arc
-/// ending at the node (`CarryError::Desync`, a fault). Each motion's
-/// outcome at each band is pinned.
+/// ending at the node (`CarryError::Desync`, a fault). At ε `1e-6` and
+/// `1e-9` every run refuses its seed (`SeedInNode`, a lever: a tighter
+/// band narrows the guard); at `1e-12` every run is carried.
 #[test]
 fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
     let motions = [
@@ -2300,13 +2303,20 @@ fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
             ));
         }
     }
-    pin_moved("the turned graze", got, &["carried"; 4]);
+    let pinned: &[&str] = if band().zero() > 1e-10 {
+        &["seed in node"; 4]
+    } else {
+        &["carried"; 4]
+    };
+    pin_moved("the turned graze", got, pinned);
 }
 
 /// **Generic motions of the graze and the lobes end carried or on a seed
 /// in a node's guard, never on a desync, in both orders**: turns about
-/// axes off every frame plane, with and without a move. Each pose's
-/// outcome at each band is pinned.
+/// axes off every frame plane, with and without a move. At ε `1e-6` the
+/// graze under the first three motions refuses its seed in a node, in
+/// both orders, and the rest carry; at `1e-9` and `1e-12` every run is
+/// carried.
 #[test]
 fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
     let motions = [
@@ -2328,7 +2338,15 @@ fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
             }
         }
     }
-    pin_moved("the moved grazes and lobes", got, &["carried"; 16]);
+    // Per motion: the graze in both orders, then the lobes.
+    const C: &str = "carried";
+    const S: &str = "seed in node";
+    let pinned: &[&str] = if band().zero() > 1e-7 {
+        &[S, S, C, C, S, S, C, C, S, S, C, C, C, C, C, C]
+    } else {
+        &[C; 16]
+    };
+    pin_moved("the moved grazes and lobes", got, pinned);
 }
 
 // -------------------------------------------------------------------
