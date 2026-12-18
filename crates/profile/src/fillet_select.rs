@@ -46,7 +46,7 @@
 //! a selection rule and not a predicate, and why the lift inherits that
 //! status unchanged.
 
-use crate::sugar::ArcFilletCandidate;
+use crate::sugar::{ArcFilletCandidate, UndecidedCandidate};
 use geom_core::Bounds;
 
 /// Nearest-the-authored-corner branch selection (M5 S8; Ev's ruling,
@@ -185,6 +185,42 @@ pub(crate) fn nearest_joint<T: Bounds>(joints: &[ArcFilletCandidate<T>]) -> usiz
     nearest_candidate(&setbacks)
 }
 
+/// What the ladder ranks first over a joint space with undecided
+/// members ([`first_in_ladder`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Pick {
+    /// The survivor at this index builds.
+    Joint(usize),
+    /// The undecided candidate at this index ranks first, so the call
+    /// answers with its escalation.
+    Undecided(usize),
+}
+
+/// **The pick over survivors and undecided candidates alike**: the
+/// [`nearest_joint`] ladder over every corner-side candidate whose fit
+/// was read and not decided Negative, the survivors first and the
+/// undecided after them. A call asks for the fillet the ladder ranks
+/// first, so a candidate whose fit is undecided answers only where the
+/// ladder ranks it ahead of every survivor; behind one, it could not be
+/// the fillet asked for whichever way its fit were decided.
+pub(crate) fn first_in_ladder<T: Bounds>(
+    joints: &[ArcFilletCandidate<T>],
+    undecided: &[UndecidedCandidate<T>],
+) -> Pick {
+    let read = |s: [T; 2]| [s[0].lo(), s[1].lo()];
+    let setbacks: Vec<[f64; 2]> = joints
+        .iter()
+        .map(|c| read(c.setbacks))
+        .chain(undecided.iter().map(|u| read(u.setbacks)))
+        .collect();
+    let first = nearest_candidate(&setbacks);
+    if first < joints.len() {
+        Pick::Joint(first)
+    } else {
+        Pick::Undecided(first - joints.len())
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -222,7 +258,7 @@ mod tests {
     /// at a LATER corner).
     #[test]
     fn nearest_joint_is_the_same_ladder_over_the_flattened_pairs() {
-        use crate::sugar::ArcFilletCandidate;
+        use crate::sugar::{ArcFilletCandidate, UndecidedCandidate};
         use geom_core::{Point2, Sign};
         let mk = |sb: [f64; 2]| ArcFilletCandidate {
             t1: Point2::new(0.0, 0.0),

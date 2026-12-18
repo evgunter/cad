@@ -267,8 +267,9 @@ fn a_nested_run_shorter_than_its_window_ends_the_fillet_at_the_anchor() {
 /// **A candidate that is never emitted does not decide the fillet.**
 /// Arc × arc corners (r = 0.001, both legs nested) where the offset
 /// pair's other centre has a fit in the band while the fillet's own
-/// runs are decided. In B1 (fit margins 221ε and 51ε at ε = 1e-6) and
-/// B2 (a landing and 206ε at ε = 1e-9, both legs clockwise) the rival
+/// runs are decided. In B1 (733ε and 727ε at ε = 1e-6, the review's
+/// body as authored) and B2 (a landing and 206ε at ε = 1e-9, both legs
+/// clockwise) the rival
 /// stands past the corner on one leg; in B3 (71ε and a landing at ε = 1e-6, both legs
 /// counter-clockwise) it stands on the corner's side but overruns the
 /// outgoing leg by 71ε. All three build; read the rival's fit and they
@@ -283,7 +284,7 @@ fn a_candidate_past_the_corner_does_not_decide_the_fillet() {
             ArcSweep::Cw,
             (
                 p(1.754697229249029, 0.7254182426348718),
-                p(1.7537062209816041, 0.7261937866548902),
+                p(1.7539796718192038, 0.7264520111041111),
             ),
             (
                 p(1.7546213527906935, 0.7256409457375187),
@@ -447,13 +448,24 @@ fn a_zero_fit_lands_on_the_incoming_anchor_too() {
     let eps = tol().eps();
     let design = nested_at(1e-4, 0.5, 0.6, Some(100.0 * eps), 0.1, HERE);
     let lp = design.built.expect("a run within the window builds");
-    let (i, _) = fillet(&lp, 0.6);
+    let (i, centre) = fillet(&lp, 0.6);
     let n = lp.vertices().len();
     let (start, end) = (lp.vertices()[i], lp.vertices()[(i + 1) % n]);
     assert_eq!(
         (start.x.to_bits(), start.y.to_bits()),
         (design.anchors[0].x.to_bits(), design.anchors[0].y.to_bits()),
         "the fillet starts at the incoming anchor"
+    );
+    // It is the fillet tangent at that anchor: its centre is the anchor
+    // pushed in along its spoke to the offset circle.
+    let (o, a) = (design.centres[0], design.anchors[0]);
+    let landed = Point2::new(
+        o.x + (a.x - o.x) * 1e-4 / (1e-4 + 0.6),
+        o.y + (a.y - o.y) * 1e-4 / (1e-4 + 0.6),
+    );
+    assert!(
+        dist(centre, landed) <= 8.0 * f64::EPSILON,
+        "the centre is the incoming anchor's landed centre: {centre:?} against {landed:?}"
     );
     let Segment::Arc(arc) = lp.segments()[i] else {
         panic!("the fillet is an arc")
@@ -805,4 +817,166 @@ fn a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep() {
         "built, 4 vertices",
         "2Kε/s is a leg piece"
     );
+}
+
+/// The battery M body of the review's delta read (ε = 1e-9, r = 1, both
+/// legs nested, a sweep of 1 rad): its incoming leg ends where the
+/// landed centre stands 3ε of clearance short of the offset curves'
+/// other crossing P′, 1.7468 m past its joint (`run_in` the incoming
+/// anchor), and the fillet asked for is centred at (0.3, −0.2).
+fn by_the_other_crossing(head: Point2<f64>) -> Result<ProfileLoop<f64>, PathError<f64>> {
+    let w = tol();
+    (|| {
+        Ok(Open
+            .arc_fillet_arc(
+                Center {
+                    c: Point2::new(-0.16053049700144253, -0.39470917115432524),
+                    winding: ArcSweep::Ccw,
+                    p: head,
+                },
+                1.0,
+                Center {
+                    c: Point2::new(0.36816062840792607, -0.49215428926345856),
+                    winding: ArcSweep::Ccw,
+                    p: Point2::new(-0.28813930757188855, 0.6300178873800774),
+                },
+                w,
+            )?
+            .line_to(Start, w)?
+            .loop_
+            .into_loop())
+    })()
+    .map_err(|e: PathError<f64>| e.refusal().clone())
+}
+
+/// **A leg that ends by the other crossing reads the distance between
+/// the centres.** The landed fillet's clearance from the other leg is
+/// zero at the asked centre P and again at the other crossing P′, so it
+/// reads only where the landed centre is nearer P. The review's body
+/// whose incoming leg ends 3ε of clearance short of P′ (a run of
+/// 1.7468 m) builds the asked fillet with its run, and so does the same
+/// body 0.3ε short, where a reading by the clearance landed the fillet
+/// about P′, 0.55 m off. Read to the far crossing, the first refuses
+/// and the second builds the other fillet.
+#[test]
+fn a_leg_that_ends_by_the_other_crossing_reads_the_distance_between_the_centres() {
+    for (what, head) in [
+        (
+            "3ε short",
+            Point2::new(0.9220243527353614, -1.433013075274562),
+        ),
+        (
+            "0.3ε short",
+            Point2::new(0.9220243470457347, -1.433013081206672),
+        ),
+    ] {
+        let lp = by_the_other_crossing(head)
+            .unwrap_or_else(|e| panic!("{what}: the asked fillet builds, got {e}"));
+        let (_, centre) = fillet(&lp, 1.0);
+        assert!(
+            dist(centre, Point2::new(0.3, -0.2)) < 1e-9,
+            "{what}: the fillet is the one asked for, centred at (0.3, −0.2), not {centre:?}"
+        );
+        assert_eq!(
+            lp.vertices().len(),
+            4,
+            "{what}: the incoming leg's run stays"
+        );
+    }
+}
+
+/// **By the other crossing a design reads one verdict in every frame.**
+/// The review's group 2520: a ray into a clockwise circle of radius
+/// 0.6684, the fillet of radius 1 outside it turning 0.1 rad, the arc
+/// leg ending 0.14 m past its joint, at the other crossing's joint to
+/// rounding, the ray's run 3.005 µm. In the review's six frames it
+/// builds the asked fillet, centred at (0.3, −0.2) moved with the frame,
+/// with both runs.
+#[test]
+fn by_the_other_crossing_a_design_reads_one_verdict_in_every_frame() {
+    let frames = [
+        (0.0, (0.0, 0.0)),
+        (0.0, (0.39, 0.11)),
+        (0.0, (500.0, -300.0)),
+        (0.7, (0.0, 0.0)),
+        (2.3, (900.0, -900.0)),
+        (-1.1, (0.02, 3.0)),
+    ];
+    let mut seen = Vec::new();
+    for (turn, (tx, ty)) in frames {
+        let (sin, cos) = f64::sin_cos(turn);
+        let point = |x: f64, y: f64| Point2::new(cos * x - sin * y + tx, sin * x + cos * y + ty);
+        let w = tol();
+        let built = (|| {
+            Ok(Open
+                .at(point(1.2210621642072776, 0.189415574514985))
+                .toward(
+                    cos * -0.3894183423086505 - sin * 0.9210609940028851,
+                    sin * -0.3894183423086505 + cos * 0.9210609940028851,
+                    w,
+                )?
+                .fillet_arc(
+                    1.0,
+                    Center {
+                        c: point(1.7918903552136336, 0.6150234156271451),
+                        winding: ArcSweep::Cw,
+                        p: point(1.1231548128257094, 0.4081592709642074),
+                    },
+                    w,
+                )?
+                .line_to(Start, w)?
+                .loop_
+                .into_loop())
+        })()
+        .map_err(|e: PathError<f64>| e.refusal().clone());
+        let lp =
+            built.unwrap_or_else(|e| panic!("turned {turn} moved ({tx}, {ty}): builds, got {e}"));
+        let (_, centre) = fillet(&lp, 1.0);
+        assert!(
+            dist(centre, point(0.3, -0.2)) < 1e3 * tol().eps(),
+            "turned {turn} moved ({tx}, {ty}): the asked fillet, not one centred at {centre:?}"
+        );
+        seen.push(lp.vertices().len());
+    }
+    assert!(
+        seen.iter().all(|&n| n == seen[0]),
+        "one verdict in all six frames: {seen:?}"
+    );
+}
+
+/// **A candidate the selection ranks behind the pick decides nothing.**
+/// The review's body 536 at ε = 1e-6: the asked fillet fits (a landing
+/// and 747ε), and the pair's other corner holds a candidate on its own
+/// corner's side whose fit is in band (−8.087ε on its outgoing leg).
+/// The selection ranks it behind the asked fillet, so the fillet builds,
+/// as on main.
+#[test]
+fn a_candidate_ranked_behind_the_pick_decides_nothing() {
+    if tol().eps().to_bits() != 1e-6_f64.to_bits() {
+        test_utils::vacuity::stood_down("body 536", "the body is built about ε = 1e-6");
+        return;
+    }
+    let w = tol();
+    let built = (|| {
+        Ok(Open
+            .arc_fillet_arc(
+                Center {
+                    c: Point2::new(0.00027236817017991345, -0.00021168255026925953),
+                    winding: ArcSweep::Ccw,
+                    p: Point2::new(0.0012276139395498936, 0.00017355182008306846),
+                },
+                0.001,
+                Center {
+                    c: Point2::new(-0.0009621152614996436, 0.0019580234166221844),
+                    winding: ArcSweep::Cw,
+                    p: Point2::new(-0.000621312119460013, 0.0004972519703048917),
+                },
+                w,
+            )?
+            .line_to(Start, w)?
+            .loop_
+            .into_loop())
+    })()
+    .map_err(|e: PathError<f64>| e.refusal().clone());
+    built.unwrap_or_else(|e| panic!("the asked fillet builds, got {e}"));
 }

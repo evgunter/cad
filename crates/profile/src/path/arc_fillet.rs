@@ -76,13 +76,14 @@ use super::{
     PathNoCornerReason, TurnLever, UnitVec2, angle, authored_length, length, linear_band,
     radius_lever, ratio,
 };
-use crate::fillet_select::{nearest_candidate, nearest_joint};
+use crate::fillet_select::{Pick, first_in_ladder, nearest_candidate, nearest_joint};
 use crate::structure::{
     CornerGate, Decision, DecisionValue, FilletDecision, Guide, StructureRefusal,
 };
 use crate::sugar::{
     ArcFilletCandidate, ArcFilletOutcome, ArcSweep, ArcTrimRefusal, AtAnchor, FilletLegAt,
-    FilletLegShape, OverrunCandidate, OverrunLeg, arc_fillet_trims, signed_swept,
+    FilletLegShape, OverrunCandidate, OverrunLeg, UndecidedCandidate, arc_fillet_trims,
+    signed_swept,
 };
 use crate::validate::FilletLegCarrier;
 
@@ -895,6 +896,9 @@ pub(crate) fn resolve<T: Decide + Bounds>(
     let (in_shape, out_shape) = (incoming.carrier.leg_shape(), arrival.carrier.leg_shape());
     let mut joints: Vec<ArcFilletCandidate<T>> = Vec::new();
     let mut legs_of: Vec<Option<(Point2<T>, ArcSweep)>> = Vec::new();
+    // The corner-side candidates whose fit was undecided, in corner
+    // order: they stand in the selection beside the survivors.
+    let mut undecided: Vec<UndecidedCandidate<T>> = Vec::new();
     for corner in kept {
         let outcome = arc_fillet_trims(
             [
@@ -914,7 +918,20 @@ pub(crate) fn resolve<T: Decide + Bounds>(
             tol,
         );
         match outcome {
-            Ok(ArcFilletOutcome::Arc { legs, survivors }) => {
+            Ok(ArcFilletOutcome::Arc {
+                legs,
+                survivors,
+                undecided: pending,
+            }) => {
+                // A guided pass that cannot classify a fit has not
+                // reached the sign it is to compare.
+                if let (Some((fillet, _)), Some(first)) = (&consumed, pending.first()) {
+                    return Err(structure(StructureRefusal::escalated(
+                        Decision::FilletConstruction { fillet: *fillet },
+                        first.escalation,
+                    )));
+                }
+                undecided.extend(pending);
                 // `legs` is `[incoming, outgoing]`; the door re-emits the
                 // trimmed incoming piece along its own carrier.
                 let in_arc = legs[0].arc.map(|a| (a.center, a.sweep));
@@ -958,7 +975,16 @@ pub(crate) fn resolve<T: Decide + Bounds>(
             },
         }
     }
-    // (4) the lifted ladder over the flattened joint space.
+    // (4) the lifted ladder over the flattened joint space. A call asks
+    // for the fillet the ladder ranks first, over every corner-side
+    // candidate whose fit was read and not decided Negative: one whose
+    // fit is undecided answers with its escalation where it ranks first,
+    // and behind a survivor it decides nothing.
+    if !undecided.is_empty()
+        && let Pick::Undecided(k) = first_in_ladder(&joints, &undecided)
+    {
+        return Err(PathError::escalated(undecided[k].escalation));
+    }
     if joints.is_empty() {
         // A whole-pair refusal OUTRANKS the envelope, as it did before
         // the envelope existed. It is a fact about the pair — the turn
@@ -1031,6 +1057,8 @@ pub(crate) fn resolve<T: Decide + Bounds>(
     // indexes into still has the shape the index was written against.
     let (picked, fit_in, fit_out) = match &consumed {
         None => {
+            // The ladder over the survivors alone: every undecided
+            // candidate ranks behind them (above).
             let picked = nearest_joint(&joints);
             (picked, joints[picked].fit_in, joints[picked].fit_out)
         }

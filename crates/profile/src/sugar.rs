@@ -355,14 +355,31 @@ pub(crate) enum ArcFilletOutcome<T: Real> {
     /// this helper does, exactly as the shipped constructor did.
     LineLine,
     /// At least one circular leg: the resolved legs (their carriers are
-    /// what the door re-emits the trimmed piece along) and the surviving
-    /// candidates in enumeration order — never empty.
+    /// what the door re-emits the trimmed piece along), the surviving
+    /// candidates and the undecided ones in enumeration order — the two
+    /// lists never both empty.
     Arc {
         /// `[incoming, outgoing]`, resolved at the corner.
         legs: [Leg<T>; 2],
         /// The corner-side, fitting candidates, in construction order.
         survivors: Vec<ArcFilletCandidate<T>>,
+        /// The corner-side candidates whose fit is undecided on a leg
+        /// neither of whose fits is decided Negative, in construction
+        /// order, each with its `[incoming, outgoing]` setbacks: the
+        /// selection reads them beside the survivors, and one that it
+        /// ranks first answers with its escalation.
+        undecided: Vec<UndecidedCandidate<T>>,
     },
+}
+
+/// A corner-side candidate whose fit could not be classified: its
+/// escalation, and the setbacks the selection ranks it by.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct UndecidedCandidate<T: Real> {
+    /// The fit gate's escalation.
+    pub escalation: Escalation,
+    /// The `[incoming, outgoing]` tangent setbacks from the corner.
+    pub setbacks: [T; 2],
 }
 
 /// A refusal from [`arc_fillet_trims`], carried at the scalar so the
@@ -675,7 +692,6 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     let OffsetCentres {
         centres: centers,
         held: centre_held,
-        spread,
     } = match (leg_in.arc, leg_out.arc) {
         (None, None) => return Ok(ArcFilletOutcome::LineLine),
         (Some(arc), None) => leg_out.offset_line_circle(corner, sgn, radius, arc, band)?,
@@ -688,16 +704,21 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     // their legs' corner-side extents — on the corner's side
     // (`fillet_leg_reach`, SIGNED on both leg kinds, so "past the
     // corner" really does classify Negative) and short of the far end
-    // (`fillet_leg_fit`). Both read the centre ([`Leg::reach`],
-    // [`Leg::fit`]), never the joint's place along a circular leg.
+    // (`fillet_leg_fit`). Reach reads the centre ([`Leg::reach`]). Fit
+    // reads the centre, the legs' authored ends, the fillets tangent at
+    // those ends and the offset curves' other crossing ([`Leg::fit`]),
+    // never a joint's place along its leg.
     //
     // A centre whose reach is decided Negative on either leg rounds
     // nothing at this corner and is never emitted, so its fit is not
     // read; one whose fit is decided Negative on one leg is never
     // emitted either, and its other leg's escalation answers only where
-    // nothing survives. Any other escalation aborts,
-    // naming its predicate: a candidate that may be emitted and cannot
-    // be classified cannot be ranked.
+    // nothing survives. One whose fit is otherwise undecided is handed
+    // back with its setbacks, and the selection reads it beside the
+    // survivors: it answers only where it would be the pick
+    // ([`crate::fillet_select::first_in_ladder`]). A reach that cannot
+    // be classified aborts, naming its predicate: such a centre may be
+    // the corner's or not, and has no place in the ladder.
     //
     // The bulge is computed per SURVIVOR rather than once for the pick:
     // it is pure evaluation (no gate, no sample), and it is the same
@@ -706,7 +727,8 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     let mut survivors: Vec<ArcFilletCandidate<T>> = Vec::with_capacity(centers.len());
     let mut overruns: [Option<OverrunCandidate<T>>; 2] = [None, None];
     let mut undecided: Option<Escalation> = None;
-    for center in centers {
+    let mut pending: Vec<UndecidedCandidate<T>> = Vec::new();
+    for (index, &center) in centers.iter().enumerate() {
         let t1 = leg_in.tangent_point(center, sgn, radius);
         let t2 = leg_out.tangent_point(center, sgn, radius);
         let reach_in = prove(
@@ -722,41 +744,22 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
         if reach_in == Sign::Negative || reach_out == Sign::Negative {
             continue;
         }
-        // r²·cos(sweep), from the joints' radii: it picks each leg's fit
-        // reading ([`Leg::fit`]). A decided tangency's offset curves touch,
-        // so the clearance grows with the run squared and carries no side;
-        // its one centre stands on the line of centres, where nothing
-        // slides, and it reads the distance between the centres.
-        let span = match centre_held {
-            crate::Held::ByConstruction => (t1 - center).dot(t2 - center),
-            crate::Held::ByDecision => -radius.powi(2),
+        let pose = FitPose {
+            centre: center,
+            other_crossing: match centre_held {
+                crate::Held::ByConstruction => centers
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .find(|&(k, _)| k != index)
+                    .map(|(_, far)| far),
+                crate::Held::ByDecision => None,
+            },
+            span: (t1 - center).dot(t2 - center),
+            turning: sgn * (t1 - center).perp_dot(t2 - center),
         };
-        // r²·sin(sweep) in the turn's sense: the sign the clearance grows
-        // by as a leg's end runs past this candidate's joint.
-        let turning = sgn * (t1 - center).perp_dot(t2 - center);
-        // The clearance reads runs short of the other crossing and of the
-        // fillet's radius ([`Leg::fit`]).
-        let reach = spread.map_or(radius, |spread| spread.min(radius));
-        let at_in = leg_in.fit(
-            center,
-            corner,
-            head,
-            &leg_out,
-            sgn,
-            radius,
-            [span, turning],
-            reach,
-        );
-        let at_out = leg_out.fit(
-            center,
-            corner,
-            next,
-            &leg_in,
-            sgn,
-            radius,
-            [span, turning],
-            reach,
-        );
+        let at_in = leg_in.fit(pose, corner, head, &leg_out, sgn, radius);
+        let at_out = leg_out.fit(pose, corner, next, &leg_in, sgn, radius);
         let fit = |at: LegFitAt<T>| {
             decide_passing(Gate::FilletLegFit, Margin::of(at.margin), band, RUN_PASSES)
                 .map_err(ArcTrimRefusal::Escalated)
@@ -769,6 +772,16 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
             (Ok(Sign::Negative), Err(ArcTrimRefusal::Escalated(escalation)))
             | (Err(ArcTrimRefusal::Escalated(escalation)), Ok(Sign::Negative)) => {
                 undecided.get_or_insert(escalation);
+                continue;
+            }
+            // Undecided with neither leg decided Negative: it may be
+            // the fillet asked for, which only the selection can say.
+            (Err(ArcTrimRefusal::Escalated(escalation)), _)
+            | (_, Err(ArcTrimRefusal::Escalated(escalation))) => {
+                pending.push(UndecidedCandidate {
+                    escalation,
+                    setbacks: [at_in.setback, at_out.setback],
+                });
                 continue;
             }
             (Err(refusal), _) | (_, Err(refusal)) => return Err(refusal),
@@ -862,6 +875,13 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
             }
         }
     }
+    if survivors.is_empty() && !pending.is_empty() {
+        return Ok(ArcFilletOutcome::Arc {
+            legs: [leg_in, leg_out],
+            survivors,
+            undecided: pending,
+        });
+    }
     if survivors.is_empty() {
         if let Some(escalation) = undecided {
             return Err(ArcTrimRefusal::OverrunUndecided(escalation));
@@ -905,6 +925,7 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     Ok(ArcFilletOutcome::Arc {
         legs: [leg_in, leg_out],
         survivors,
+        undecided: pending,
     })
 }
 
@@ -1151,8 +1172,10 @@ impl<T: Real> Leg<T> {
     /// and still fit exactly**: [`exact_fit_reach`] in fit margin, read
     /// as a run. The fit margin grows by at most `ρ/R` per unit of run
     /// (ρ the offset radius on a circular leg, 1 on a straight one;
-    /// [`Self::fit`]), so a run within `reach·R/max(R, ρ)` has a margin
-    /// within the reach.
+    /// [`Self::fit`]): under a quarter turn by `s` times that, s ≤ 1 the
+    /// sweep's sine, which this leaves out. So a run within
+    /// `reach·R/max(R, ρ)` has a margin within the reach, and errs toward
+    /// the anchor by up to 1/s.
     fn exact_run(&self, band: Band, sgn: T, radius: T) -> T {
         let reach = exact_fit_reach::<T>(band);
         match self.arc {
@@ -1345,59 +1368,57 @@ impl<T: Real> Leg<T> {
         }
     }
 
-    /// **How the fillet centred at `center` fits on this leg**, whose
-    /// authored end is `end`: the joint's setback from the corner along
-    /// the leg (meters, told and not decided), the fit margin
-    /// `fillet_leg_fit` decides, the angle at a circular leg's centre
-    /// from the joint to the end (told), and the centre of the fillet
-    /// that ends exactly at `end` ([`Self::landed`]).
+    /// **How the fillet of `pose` fits on this leg**, whose authored end
+    /// is `end`: the joint's setback from the corner along the leg
+    /// (meters, told and not decided), the fit margin `fillet_leg_fit`
+    /// decides, the angle at a circular leg's centre from the joint to
+    /// the end (told), and the centre of the fillet that ends exactly at
+    /// `end` ([`Self::landed`]).
     ///
     /// The margin is how far the fillet's arc would move if the fillet
     /// ended exactly at the leg's end, positive where the leg runs on
-    /// past the joint. `span` is `(t₁ − P)·(t₂ − P)`, `r²` times the
-    /// cosine of the fillet's sweep, and picks the reading; the two
-    /// agree to first order at a quarter turn, so the pick is a choice
-    /// and not a decision. `turning` is `σ·(t₁ − P) × (t₂ − P)`, `r²`
-    /// times the sweep's sine in the turn's sense, the sign the
-    /// clearance grows by at this candidate:
+    /// past the joint:
     ///
-    /// - **under a quarter turn**, the landed fillet's clearance from
-    ///   `other`'s offset curve ([`Self::clearance`]), which reads no
-    ///   crossing and no place along either curve. The landed centre
-    ///   moves along this leg's offset curve by `ρ/R` per unit of run (1
-    ///   on a straight leg, ρ the offset radius on a circular one), and
-    ///   its clearance grows by `s` times that, `s` the sweep's sine, so
-    ///   a margin within the band is a run within `K·ε·R/(ρ·s)`. It
-    ///   reads runs and overruns whose distance between centres is within
-    ///   `reach`,
-    ///   the lesser of the fillet's radius and the distance between the
-    ///   offset curves' two crossings; a longer run reads that distance,
-    ///   as below;
-    /// - **from a quarter turn up**, the distance between the landed
-    ///   centre and `center`, signed by the run: `len − setback` on a
+    /// - **the distance between the centres**, the landed one P_A and
+    ///   the candidate's P, signed by the run: `len − setback` on a
     ///   straight leg, the chord `2ρ·sin(Δθ/2)` of the offset circle on a
-    ///   circular one, Δθ the angle at the leg's centre from `center` to
-    ///   the end.
+    ///   circular one (Δθ the angle at the leg's centre from P to the
+    ///   end). It is the reading from a quarter turn up, on a decided
+    ///   tangency, and wherever P_A is nearer the offset curves' other
+    ///   crossing P′ than P: the landed fillet then stands about P′, and
+    ///   the arc moves by at least `|P_A − P|`;
+    /// - **the landed fillet's clearance from `other`'s offset curve**
+    ///   ([`Self::clearance`]), where the sweep is under a quarter turn
+    ///   and P_A is nearer P than P′. It reads no crossing and no place
+    ///   along either curve, and is zero at P and again at P′, which is
+    ///   why its domain stops halfway. P_A moves along this leg's offset
+    ///   curve by `ρ/R` per unit of run (1 on a straight leg), and the
+    ///   clearance grows by `s` times that (s the sweep's sine, oriented
+    ///   by [`FitPose::turning`]), so a margin within the band is a run
+    ///   within `K·ε·R/(ρ·s)`.
+    ///
+    /// The pick by the sweep, on [`FitPose::span`], is a choice and not a
+    /// decision: the two readings agree to first order at a quarter turn.
+    /// The pick by the nearer crossing switches between readings that do
+    /// not agree there, and is a decision about which fillet the landing
+    /// would be: at the halfway point the distance reads half the
+    /// crossings' distance apart, which the crossing's decision put past
+    /// the band.
     ///
     /// A margin within ε is a Zero fit: the fillet emitted is the
-    /// landed one, tangent at `end`, its arc within ε of the asked one
-    /// ([`arc_fillet_trims`]). A margin in the band refuses, and one past
-    /// it builds at `center`.
-    #[allow(clippy::too_many_arguments)]
+    /// landed one, tangent at `end` ([`arc_fillet_trims`]). A margin in
+    /// the band refuses, and one past it builds at P.
     fn fit(
         &self,
-        center: Point2<T>,
+        pose: FitPose<T>,
         corner: Point2<T>,
         end: Point2<T>,
         other: &Self,
         sgn: T,
         radius: T,
-        [span, turning]: [T; 2],
-        reach: T,
     ) -> LegFitAt<T> {
+        let center = pose.centre;
         let landed = self.landed(end, sgn, radius);
-        let height = other.clearance(landed, corner, sgn, radius);
-        let clearance = turning.select_le_zero(-height, height);
         let (setback, between, arc) = match self.arc {
             None => {
                 let setback = self.setback(center, corner);
@@ -1411,19 +1432,21 @@ impl<T: Real> Leg<T> {
                 (arc.radius * theta, chord, Some((arc.radius, angle)))
             }
         };
-        // The clearance changes sign again where the landed centre passes
-        // the offset curves' other crossing, which may stand ahead of the
-        // joint (the other corner's fillet on a lens), so it reads only
-        // runs and overruns within `reach`; past that the run is the distance between
-        // the centres, which no slide of the crossing inside the band
-        // moves across zero.
-        let near = (between - reach).select_le_zero(
-            (-between - reach).select_le_zero(clearance, between),
-            between,
-        );
+        let margin = match pose.other_crossing {
+            None => between,
+            Some(far) => {
+                let height = other.clearance(landed, corner, sgn, radius);
+                let clearance = pose.turning.select_le_zero(-height, height);
+                // Nearer P than P′: the clearance; nearer P′: the landed
+                // fillet stands about P′, and the distance reads.
+                let nearer = (landed - center).norm() - (landed - far).norm();
+                let small_sweep = nearer.select_le_zero(clearance, between);
+                pose.span.select_le_zero(between, small_sweep)
+            }
+        };
         LegFitAt {
             setback,
-            margin: span.select_le_zero(between, near),
+            margin,
             arc,
             landed,
         }
@@ -1474,6 +1497,24 @@ struct LegFitAt<T: Real> {
     /// The centre of the fillet that ends exactly at the leg's end
     /// ([`Leg::landed`]).
     landed: Point2<T>,
+}
+
+/// What a candidate tells its legs' fit readings ([`Leg::fit`]).
+#[derive(Clone, Copy, Debug)]
+struct FitPose<T: Real> {
+    /// The candidate's centre P.
+    centre: Point2<T>,
+    /// The offset curves' other crossing P′ where P is a crossing, or
+    /// `None` on a decided tangency, whose one centre stands on the line
+    /// of centres and whose clearance grows with the run squared and
+    /// carries no side.
+    other_crossing: Option<Point2<T>>,
+    /// `(t₁ − P)·(t₂ − P)`, r² times the cosine of the fillet's sweep.
+    span: T,
+    /// `σ·(t₁ − P) × (t₂ − P)`, r² times the sweep's sine in the turn's
+    /// sense: the sign the clearance grows by as a leg's end runs past
+    /// this candidate's joint.
+    turning: T,
 }
 
 // The two offset-carrier intersections live as inherent methods on the
@@ -1626,22 +1667,16 @@ impl<T: Real> ArcCarrier<T> {
 /// link, where their place is ill-conditioned in `g`. The decision
 /// says tangent, so one candidate is returned, and on that side `g` is
 /// a bound on its rims rather than the least they could be.
-///
-/// A crossing also carries the distance between its two centres: the
-/// fit's clearance reading holds only short of the other crossing
-/// ([`Leg::fit`]).
 struct OffsetCentres<T: Real> {
     centres: Vec<Point2<T>>,
     held: crate::Held,
-    spread: Option<T>,
 }
 
 impl<T: Real> OffsetCentres<T> {
-    fn crossing([a, b]: [Point2<T>; 2]) -> Self {
+    fn crossing(centres: [Point2<T>; 2]) -> Self {
         Self {
-            centres: vec![a, b],
+            centres: centres.to_vec(),
             held: crate::Held::ByConstruction,
-            spread: Some((b - a).norm()),
         }
     }
 
@@ -1649,7 +1684,6 @@ impl<T: Real> OffsetCentres<T> {
         Self {
             centres: vec![centre],
             held: crate::Held::ByDecision,
-            spread: None,
         }
     }
 }
