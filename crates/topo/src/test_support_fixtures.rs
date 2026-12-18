@@ -475,6 +475,9 @@ const FIXTURE_SPLIT_NORMAL: &str = "fixture_split_normal";
 /// # Panics
 ///
 /// Where the `mef` refuses: a fixture's circle certifies.
+// pcurve-posture: Maintains — `mef` with a stated circle, already sorted above; it attaches no
+// pcurve of its own
+// tier1: survives — a test-support fixture builder: one `mef`, which asserts
 pub fn mef_unit_circle(
     body: &mut Body<f64>,
     site: crate::euler::MefSite,

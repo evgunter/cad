@@ -146,6 +146,10 @@ pub(crate) fn fuse<T: Decide + crate::props::AtRestPolicy, E: From<EulerOpError>
 impl<T: Decide> Body<T> {
     /// The door [`Construct::fuse`](crate::construction::Construct::fuse) forwards to; documented
     /// there.
+    // pcurve-posture: Neither — the move rebinds keys and certifies again, then `mef`/`mekr` and
+    // `kev_describing`, every one of them already sorted; it attaches no pcurve of its own
+    // tier1: survives — a pipeline of asserting operators: the move writes only point keys of
+    // vertices it decided coincident, then `mef`/`mekr` and `kev_describing`, each asserting
     pub(crate) fn fuse(
         &mut self,
         joint: Joint,

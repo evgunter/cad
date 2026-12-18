@@ -2453,6 +2453,7 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mev_copy`](crate::construction::Construct::mev_copy) forwards to;
     /// documented there.
+    // pcurve-posture: Maintains — Euler operator (`mev` with its new vertex on the old one's point)
     pub(crate) fn mev_copy(
         &mut self,
         site: MevSite,
