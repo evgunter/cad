@@ -1306,7 +1306,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // pose's root, posed from the span's own data), not
                         // interpolated between the ends' offsets.
                         let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
-                        let answer = geom_brep::curve_face::cross(&span, &surface, band, tol);
+                        let answer = geom_brep::curve_face::cross(&span, &surface, band);
                         let verdict = span_verdict(
                             (y, x_is.other(), face),
                             &surface,
@@ -1506,7 +1506,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
             let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
             let verdict = if carrier.conic().is_some() {
                 use geom_brep::curve_face::{Crossings, Pose};
-                match geom_brep::curve_face::cross(&span, &surface, band, tol) {
+                match geom_brep::curve_face::cross(&span, &surface, band) {
                     Ok(Crossings {
                         pose: Pose::Apart, ..
                     }) => continue,
@@ -3400,7 +3400,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     t1,
                     band,
                     &escalate,
-                    tol,
                 ) && parents_distinct_from(x, edge, y, face, band)
                 {
                     let arc = ArcOnCarrier {
@@ -3444,7 +3443,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 Some(
                     match covered_posture(
                         &span,
-                        geom_brep::curve_face::cross(&span, &surface, band, tol),
+                        geom_brep::curve_face::cross(&span, &surface, band),
                         !curve.carrier().is_curved(),
                         band,
                     ) {
@@ -3801,7 +3800,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         b,
                         band,
                         &escalate,
-                        tol,
                     )? {
                         // The rest of the span stands off the carrier.
                         SpanVerdict::Miss => SpanVerdict::NoInterior,
@@ -3818,7 +3816,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     t1,
                     band,
                     &escalate,
-                    tol,
                 )?,
             };
             match verdict {
@@ -3953,7 +3950,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     b,
                     band,
                     &escalate,
-                    tol,
                 )
             };
             let windowed = wu.is_some() || wv.is_some();
@@ -4014,7 +4010,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 t1,
                 band,
                 &escalate,
-                tol,
             )?;
             straddle_event(verdict, frontier, at_apex)
         }
@@ -4054,7 +4049,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 t1,
                 band,
                 &escalate,
-                tol,
             )? {
                 SpanVerdict::Pierce { t, p, at, on } => Ok(CurvedEvent::Pierce {
                     t,
@@ -4107,7 +4101,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 t1,
                 band,
                 &covered_escalate,
-                tol,
             )? {
                 SpanVerdict::Pierce { t, p, at, on } => Ok(CurvedEvent::Pierce {
                     t,
@@ -5651,8 +5644,7 @@ fn spline_cross<T: crate::props::AtRestPolicy>(
     site: super::EdgeCarrierSite,
     band: Band,
 ) -> Result<SplineAnswer<T>, BooleanError> {
-    let span = geom_brep::curve_pair::Span::new(carrier, params);
-    let (Some(_), Some(spline)) = (net, geom_brep::curve_face::SplineSpan::of(&span)) else {
+    if net.is_none() {
         return Err(BooleanError::EdgeCarrierUnsupported {
             operand: x_is,
             edge: x
@@ -5662,8 +5654,9 @@ fn spline_cross<T: crate::props::AtRestPolicy>(
             face_of: x_is.other(),
             site,
         });
-    };
-    Ok(geom_brep::curve_face::cross_spline(spline, surface, band))
+    }
+    let span = geom_brep::curve_pair::Span::new(carrier, params);
+    Ok(geom_brep::curve_face::cross(&span, surface, band))
 }
 
 /// **A spline span's event against an analytic face**, for both lanes
@@ -6061,10 +6054,9 @@ fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
         BooleanDecision,
         geom_core::Indeterminate,
     ) -> Result<SpanVerdict<T>, BooleanError>,
-    tol: geom_core::Tol,
 ) -> Result<SpanVerdict<T>, BooleanError> {
     let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
-    let answer = geom_brep::curve_face::cross(&span, surface, band, tol);
+    let answer = geom_brep::curve_face::cross(&span, surface, band);
     span_verdict(
         (y, operand, face),
         surface,

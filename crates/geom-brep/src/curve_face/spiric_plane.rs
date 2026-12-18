@@ -300,13 +300,8 @@ mod tests {
         count: usize,
     ) -> Pose<f64> {
         let curve = oval();
-        let got = cross(
-            &Span::new(&curve, SPAN),
-            &plane(origin, normal),
-            band(),
-            geom_core::Tol::witness(),
-        )
-        .unwrap_or_else(|refusal| panic!("{label}: refused {refusal:?}"));
+        let got = cross(&Span::new(&curve, SPAN), &plane(origin, normal), band())
+            .unwrap_or_else(|refusal| panic!("{label}: refused {refusal:?}"));
         let ts: Vec<f64> = got
             .meetings
             .iter()
@@ -396,14 +391,9 @@ mod tests {
     fn a_plane_parallel_to_the_spirics_lies_or_stands_apart() {
         let curve = oval();
         let read = |origin, normal| {
-            cross(
-                &Span::new(&curve, SPAN),
-                &plane(origin, normal),
-                band(),
-                geom_core::Tol::witness(),
-            )
-            .unwrap()
-            .pose
+            cross(&Span::new(&curve, SPAN), &plane(origin, normal), band())
+                .unwrap()
+                .pose
         };
         for normal in [Vec3::unit_x(), -Vec3::unit_x()] {
             let got = read(Point3::new(OFFSET, 3.0, -2.0), normal);
@@ -447,14 +437,7 @@ mod tests {
         let curve = oval();
         let tilt = 0.5 * (band().zero() + band().escalate()) / lever();
         let normal = Vec3::new(1.0, tilt, 0.0);
-        let read = |origin| {
-            cross(
-                &Span::new(&curve, SPAN),
-                &plane(origin, normal),
-                band(),
-                geom_core::Tol::witness(),
-            )
-        };
+        let read = |origin| cross(&Span::new(&curve, SPAN), &plane(origin, normal), band());
         let clear = read(Point3::new(OFFSET + 0.5, 0.0, 0.0));
         assert!(
             matches!(clear, Ok(ref c) if matches!(c.pose, Pose::Apart)),
@@ -515,12 +498,7 @@ mod tests {
         origin: Point3<f64>,
         normal: Vec3<f64>,
     ) -> Result<Option<usize>, String> {
-        let Ok(got) = cross(
-            &Span::new(curve, span),
-            &plane(origin, normal),
-            band(),
-            geom_core::Tol::witness(),
-        ) else {
+        let Ok(got) = cross(&Span::new(curve, span), &plane(origin, normal), band()) else {
             return Ok(None);
         };
         if got.meetings.len() != want.len() {
@@ -597,12 +575,7 @@ mod tests {
             for side in [1.0, -1.0] {
                 for delta in [1e-11, 1e-10, 1e-9, 5e-9] {
                     let origin = curve.eval(v) + normal * (side * delta);
-                    let got = cross(
-                        &Span::new(&curve, SPAN),
-                        &plane(origin, normal),
-                        band(),
-                        geom_core::Tol::witness(),
-                    );
+                    let got = cross(&Span::new(&curve, SPAN), &plane(origin, normal), band());
                     if got.is_ok() {
                         wrong.push(format!("v {v}, δ {}: {got:?}", side * delta));
                     }
@@ -614,7 +587,6 @@ mod tests {
             &Span::new(&curve, SPAN),
             &plane(Point3::new(0.0, 0.0, MINOR + 0.05), Vec3::unit_z()),
             band(),
-            geom_core::Tol::witness(),
         );
         assert!(
             matches!(got, Ok(ref c) if c.meetings.is_empty()),
@@ -723,12 +695,7 @@ mod tests {
                             normal,
                         );
                         let label = format!("s {s}, v {v}, δ {}·escalate", side * k);
-                        let got = cross(
-                            &Span::new(&curve, SPAN),
-                            &plane(origin, normal),
-                            band(),
-                            geom_core::Tol::witness(),
-                        );
+                        let got = cross(&Span::new(&curve, SPAN), &plane(origin, normal), band());
                         if gap < escalate {
                             in_band += 1;
                             let tangency = matches!(
@@ -876,12 +843,8 @@ mod tests {
                             );
                             if gap < escalate {
                                 wholly += usize::from(reach < escalate);
-                                let got = cross(
-                                    &Span::new(&curve, span),
-                                    &plane(origin, normal),
-                                    band(),
-                                    geom_core::Tol::witness(),
-                                );
+                                let got =
+                                    cross(&Span::new(&curve, span), &plane(origin, normal), band());
                                 if got.is_ok() {
                                     wrong
                                         .push(format!("{label}: a gap {gap} in band read {got:?}"));
@@ -926,12 +889,7 @@ mod tests {
             let normal = Vec3::new(1.0, 0.0, s).normalize();
             let origin = Point3::new(4.85, 1.0, -0.1) - normal * (0.02 * escalate);
             let (_, reach, _) = extremes_oracle(|v| oval_at(torus, v), span, origin, normal);
-            let got = cross(
-                &Span::new(&curve, span),
-                &plane(origin, normal),
-                band(),
-                geom_core::Tol::witness(),
-            );
+            let got = cross(&Span::new(&curve, span), &plane(origin, normal), band());
             if reach >= escalate || got.is_ok() {
                 wrong.push(format!(
                     "the review's pose at s {s}: the oval reaches {reach} off, read {got:?}"
@@ -954,7 +912,6 @@ mod tests {
             &Span::new(&curve, SPAN),
             &plane(Point3::new(0.0, -far, 0.0), Vec3::unit_y()),
             band(),
-            geom_core::Tol::witness(),
         );
         assert!(got.is_err(), "{got:?}");
     }
@@ -970,7 +927,6 @@ mod tests {
             &Span::new(&curve, SPAN),
             &plane(Point3::new(0.0, 0.0, MINOR), Vec3::unit_z()),
             band(),
-            geom_core::Tol::witness(),
         );
         let Err(refusal) = got else {
             panic!("a graze reads as a crossing: {got:?}");
@@ -998,12 +954,7 @@ mod tests {
     fn a_graze_across_the_ovals_seam_is_held_at_both_ends() {
         let curve = oval();
         let top = plane(Point3::new(0.0, 0.0, MINOR), Vec3::unit_z());
-        let Err(on_span) = cross(
-            &Span::new(&curve, SPAN),
-            &top,
-            band(),
-            geom_core::Tol::witness(),
-        ) else {
+        let Err(on_span) = cross(&Span::new(&curve, SPAN), &top, band()) else {
             panic!("the graze refuses")
         };
         let w = on_span.windows[0].window;
@@ -1013,12 +964,7 @@ mod tests {
         };
         let period = period.length();
         let span = (at, at + period);
-        let Err(seam) = cross(
-            &Span::new(&curve, span),
-            &top,
-            band(),
-            geom_core::Tol::witness(),
-        ) else {
+        let Err(seam) = cross(&Span::new(&curve, span), &top, band()) else {
             panic!("the graze at the seam refuses")
         };
         let starts = seam.windows.iter().any(|x| x.window.0 == span.0);
@@ -1042,7 +988,6 @@ mod tests {
                 &Span::new(&curve, SPAN),
                 &plane(Point3::new(0.0, 5.0, 0.0), Vec3::unit_y()),
                 band(),
-                geom_core::Tol::witness(),
             );
             let Err(refusal) = got else {
                 panic!("offset {offset}: read {got:?}");

@@ -2439,7 +2439,8 @@ fn plane_roots<T: geom_brep::ScalarLanes>(
     let carrier = p.carrier();
     let span = geom_brep::curve_pair::Span::new(&carrier, p.span);
     let n = plane.axis();
-    let meetings = match geom_brep::curve_face::cross_plane(&span, *plane, band) {
+    let plane = geom::Surface::Plane { frame: *plane };
+    let meetings = match geom_brep::curve_face::cross(&span, &plane, band) {
         Ok(read) => match read.pose {
             Pose::Apart | Pose::Isolated(_) => read.meetings,
             Pose::Lies(_) | Pose::Tangent(_) | Pose::Through(_) => return Ok(PlaneMeet::Along),

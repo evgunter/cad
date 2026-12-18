@@ -329,13 +329,7 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
                 CircleRoots::of(&all).unwrap_or_else(|| unreachable!("at most four roots"))
             })
         }
-        Pose::Isolated(form) => shaped(conic_quadric_method(
-            &span,
-            surface,
-            form.0,
-            band,
-            Some(geom_core::Tol::witness()),
-        ))?,
+        Pose::Isolated(form) => shaped(conic_quadric_method(&span, surface, form.0, band))?,
     })
 }
 
