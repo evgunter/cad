@@ -515,15 +515,9 @@ fn a_duals_poisoned_sign_refuses_as_poisoned() {
 /// A record for `a-roles-certificate-has-no-body-that-tells-it-from-the-bare-sum`,
 /// pinned to what the certificate does today: at ε 1e-12 a needle
 /// cylinder `r = 10.5ε`, `h = 1`, turned off the axes, whose `f64`
-/// closed-form sum is `π r² h` to 6 digits and whose interval
+/// closed-form sum is `π r² h` to 12 digits and whose interval
 /// re-derivation holds zero, so its role is refused where the sum
-/// decides it. The wall's flux is read about its own anchor
-/// (`[geom-brep.face-anchored.shape]`), its vector area summed about the
-/// least corner of its vertices' box, which for this tilted needle
-/// stands about `0.05` across the axis; a whole rim's chord, its end
-/// evaluated a turn on, rounds to about `ε·r`, so the wall reads
-/// `2π r² h` to about `ε·0.05/r ≈ 5e-7` (measured `3.4e-8`, `2.3e-8` on
-/// the volume).
+/// decides it.
 #[test]
 fn the_certificate_is_open_where_the_sum_decides() {
     let tol = Tol::witness();
@@ -557,7 +551,10 @@ fn the_certificate_is_open_where_the_sum_decides() {
     .props()
     .volume;
     let exact = std::f64::consts::PI * r * r;
-    assert!(((sum - exact) / exact).abs() < 1e-6, "{sum:e} vs {exact:e}");
+    assert!(
+        ((sum - exact) / exact).abs() < 1e-12,
+        "{sum:e} vs {exact:e}"
+    );
     assert!(
         shell_volume_role(&body, shell, band, tol, None).is_err(),
         "the certificate decides it now: re-state this row"

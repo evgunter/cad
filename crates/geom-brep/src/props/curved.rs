@@ -36,7 +36,8 @@ use geom_core::{
 
 use super::closure::{self, ChartLoop, EdgeTurn, Joint, turn_about, turn_arms};
 use super::{
-    FaceAnchor, FaceContribution, LoopEdge, PropsCheck, PropsError, face_anchor, loop_vector_area,
+    FaceAnchor, FaceContribution, LoopEdge, PropsCheck, PropsError, arc_segment_term, face_anchor,
+    loop_vector_area,
 };
 use crate::dihedral::decide;
 use crate::implicit::cone_offset;
@@ -1639,7 +1640,7 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
 /// face (`[geom-brep.face-anchored.shape]`): its flux about the world
 /// origin `c` is `(a − c)·A⃗ + S(a)`, `a` the face's anchor ([`face_anchor`]
 /// over its traversal starts), `A⃗` its boundary's vector area summed about
-/// the anchor's lever ([`loop_vector_area`]), and `S(a) = ∫(x − a)·n dA`
+/// the anchor's lever ([`cylinder_vector_area`]), and `S(a) = ∫(x − a)·n dA`
 /// the face's own shape term ([`cylinder_shape`]); its area is `R·|A|`,
 /// `A` the chart area ([`cylinder_chart`]). Each loop is summed with its own
 /// winding and no sense bit is read: the traversal carries the side. The
@@ -1655,15 +1656,62 @@ fn cylinder_face<T: Decide>(
 ) -> Result<FaceContribution<T>, PropsError> {
     let anchor = cylinder_anchor(loops)?;
     let chart = cylinder_chart(origin, axis, radius, loops, anchor, band)?;
-    let mut va = Vec3::new(T::zero(), T::zero(), T::zero());
-    for edges in loops {
-        va = va + loop_vector_area(edges, anchor.lever)?;
-    }
+    let va = cylinder_vector_area(loops, anchor.lever)?;
     let shape = cylinder_shape(origin, axis.get(), radius, anchor, &chart.rims, va);
     Ok(FaceContribution {
         flux: anchor.from(Point3::origin()).dot(va) + shape,
         area: radius * chart.area.abs(),
     })
+}
+
+/// **A cylinder face's boundary vector area**, `Σ_loops (1/2)∮(p − l)×dp`
+/// about `l`, its anchor's lever, as [`loop_vector_area`] reads it, but
+/// with each rim's chord read at the rim's own ends: a rim that makes
+/// whole turns (or is within an eighth of one) has the chord of what is
+/// left of its span past them, its end read that many turns back, so a
+/// whole rim's chord is exactly zero. Its end read a turn on rounds to about `ε·R` off its start, and
+/// crossed with the lever (as far as the face's own extent) that would
+/// leave `ε·R·h` in the flux of a band whose vector area is zero: a
+/// needle's `R²·h` to `ε·h/R`. A part of a turn keeps its stored end.
+fn cylinder_vector_area<T: Decide>(
+    loops: &[&[LoopEdge<T>]],
+    lever: Point3<T>,
+) -> Result<Vec3<T>, PropsError> {
+    let half = T::from_f64(0.5);
+    let mut va = Vec3::new(T::zero(), T::zero(), T::zero());
+    for edges in loops {
+        for e in edges.iter() {
+            // Any other edge is [`loop_vector_area`]'s own, its
+            // traversal's sign taken there.
+            let term = match e.carrier {
+                Curve3::Circle(circle) => {
+                    // Whole turns counted from an eighth of a turn
+                    // short of each: a half or three-quarter rim, as
+                    // common as a whole one, stands nowhere near the
+                    // count's step, so an interval span never straddles it.
+                    let span = e.t1 - e.t0;
+                    let turns = (span / T::tau() + T::from_f64(0.125)).floor();
+                    let p0 = e.carrier.eval(e.t0);
+                    let back = e.carrier.eval(e.t0 + (span - T::tau() * turns));
+                    let stored = e.carrier.eval(e.t1);
+                    // A part of a turn (no whole turn to take back) keeps
+                    // its stored end.
+                    let whole = turns.abs() - half;
+                    let p1 = Point3::new(
+                        whole.select_le_zero(stored.x, back.x),
+                        whole.select_le_zero(stored.y, back.y),
+                        whole.select_le_zero(stored.z, back.z),
+                    );
+                    let segment = arc_segment_term(circle.axis(), circle.radius().powi(2), span);
+                    let term = ((p0 - lever).cross(p1 - p0) + segment) * half;
+                    if e.forward { term } else { -term }
+                }
+                _ => loop_vector_area(core::slice::from_ref(e), lever)?,
+            };
+            va = va + term;
+        }
+    }
+    Ok(va)
 }
 
 /// A cylinder face's anchor: [`face_anchor`] over the traversal start of
