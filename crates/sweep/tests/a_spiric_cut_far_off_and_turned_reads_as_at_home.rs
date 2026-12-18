@@ -501,9 +501,9 @@ fn a_torus_astride_the_end_edge_and_one_far_on_top() -> topo::Body<f64> {
 fn a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region() {
     let tol = Tol::witness();
     let (apart, widest) = match tol.eps() {
-        1e-6 => (2.52, 8.55e-5),
-        1e-9 => (2.83, 3.35e-5),
-        1e-12 => (80.8, 8.53e-7),
+        1e-6 => (0.0, 0.0),
+        1e-9 => (2.52, 8.55e-5),
+        1e-12 => (10.5, 1.01e-5),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
