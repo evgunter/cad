@@ -1345,7 +1345,11 @@ pub(super) fn tangent_relative_side<T: Decide>(
     };
     let (near, far) = match second {
         SecondArm::Beside { near, far } => (near, far),
-        SecondArm::LocusOnly => return Ok(side(reach).unwrap_or(SideCode::On)),
+        // Experiment (options A and D): a Zero run never answers a side.
+        SecondArm::LocusOnly => {
+            let _ = reach;
+            return Ok(SideCode::On);
+        }
         SecondArm::Unkept => return side(reach),
     };
     let at_near = side(near)?;
@@ -3353,7 +3357,13 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
         },
         None => InBandDeparture::Refuses,
     };
-    let departure = departure_side(s, which, other, in_band, band)?;
+    // Experiment option A: a bound the touch holds reads no departure.
+    let skip = in_band == InBandDeparture::Holds && zero_run_skips_departure();
+    let departure = if skip {
+        None
+    } else {
+        departure_side(s, which, other, in_band, band)?
+    };
     match departure {
         // Where the bound goes is the departure's; whether its direction
         // lies in the face's tangent plane is the first order's, which a
@@ -3467,6 +3477,12 @@ pub(super) fn charge_clears<T: Decide>(
         ) => Err(refused),
         _ => Ok(()),
     }
+}
+
+/// Experiment switch: option A (`TLSR_ZERO=A`) reads no departure for a
+/// bound the touch holds; option D (default here) reads it, holding in band.
+pub(super) fn zero_run_skips_departure() -> bool {
+    std::env::var("TLSR_ZERO").is_ok_and(|v| v == "A")
 }
 
 /// **A glued tangency between a bound's face and the face it is read

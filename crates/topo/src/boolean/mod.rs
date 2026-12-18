@@ -11299,10 +11299,9 @@ mod tests {
         let short = side(1e-4);
         eprintln!("own reach 0.5: {long:?}; own reach 1e-4: {short:?}");
         assert!(
-            matches!(long, Ok(SideCode::In | SideCode::Out)),
-            "a Zero run decides a side at the bound's own reach: {long:?}"
+            matches!(long, Ok(SideCode::On)) && matches!(short, Ok(SideCode::On)),
+            "option D: a Zero run answers no side at any reach: {long:?}, {short:?}"
         );
-        assert_eq!(short.unwrap(), SideCode::On, "at a short reach it holds");
     }
 
     /// **The pose Ev's answer on the sliver run decides** (`[ev]` PR 9384,

@@ -1873,6 +1873,11 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                         .transpose()?
                     {
                         Some(TouchSide::Second(read)) => Some(read.code),
+                        Some(TouchSide::FirstOrder)
+                            if super::sectors::zero_run_skips_departure() =>
+                        {
+                            None
+                        }
                         Some(TouchSide::FirstOrder) => super::sectors::departure_side(
                             own_sec,
                             which,
