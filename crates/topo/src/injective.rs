@@ -677,7 +677,8 @@ pub(crate) struct Boundary {
     /// [`Self::loops`]'s, and nothing bounds a periodic axis or, on a
     /// chart with one (a sphere cap, a cone face), any axis here.
     /// `None` where the loop has no lift, a row's box or end does not
-    /// certify, or a superset spans a whole turn on a periodic axis
+    /// certify, or the hull wraps a periodic axis while a row that is no
+    /// coordinate line spans a whole turn of it by its own hull
     /// (`clearance::extent_of`). Read only through
     /// [`face_extent`], which reads it against the face's own lines.
     ///
