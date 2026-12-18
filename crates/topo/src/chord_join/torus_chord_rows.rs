@@ -43,13 +43,7 @@ fn pick(
     (loops, split): &([SectionCurve<f64>; 2], LoopSplit<f64>),
     sites: [Point3<f64>; 2],
 ) -> Result<SectionCurve<f64>, JoinError> {
-    section_loop(
-        FaceKey::default(),
-        loops.clone(),
-        (*split, None),
-        sites,
-        band(),
-    )
+    section_loop(FaceKey::default(), loops.clone(), *split, sites, band())
 }
 
 /// The circle a loop of a meridian or concentric section is.

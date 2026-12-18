@@ -233,8 +233,8 @@ pub use geom_brep::Convexity;
 /// already the outward one; on a concave chain the ball rolls in the
 /// void, the blend adds material, and the bit is `false`.
 #[must_use]
-pub fn blend_sense(convexity: Convexity) -> bool {
-    matches!(convexity, Convexity::Convex)
+pub fn blend_sense(convexity: Convexity) -> geom_brep::FaceSense {
+    geom_brep::FaceSense::of_same_sense(matches!(convexity, Convexity::Convex))
 }
 
 /// **The ONE sign fold, homed.** `+radius` on a convex chain,
@@ -251,7 +251,7 @@ pub fn blend_sense(convexity: Convexity) -> bool {
 /// there as `-signed(..)`, the one negation the fold keeps.
 #[must_use]
 pub fn signed<T: Real>(convexity: Convexity, radius: T) -> T {
-    sided(ball_side(convexity, true), radius)
+    sided(ball_side(convexity, geom_brep::FaceSense::ALONG), radius)
 }
 
 /// **The same fold as a SIDE.** A support's stored sense bit says
@@ -266,7 +266,7 @@ pub fn signed<T: Real>(convexity: Convexity, radius: T) -> T {
 /// INSIDE the sphere exactly when it rests on the sphere's material
 /// side).
 #[must_use]
-pub fn ball_side(convexity: Convexity, sense: bool) -> SurfaceSide {
+pub fn ball_side(convexity: Convexity, sense: geom_brep::FaceSense) -> SurfaceSide {
     if sense == blend_sense(convexity) {
         SurfaceSide::Inner
     } else {
@@ -1054,7 +1054,7 @@ impl BallRoom {
         sphere_c: Point3<T>,
         sphere_r: T,
         size: Size<T>,
-        (sphere_convex, convexity): (bool, Convexity),
+        (sphere_convex, convexity): (geom_brep::FaceSense, Convexity),
         band: Band,
     ) -> Result<ArmRecord<T>, OrthonormalizeError> {
         plane_sphere_blend(
@@ -1578,7 +1578,7 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
     sb: &Surface<T>,
     n_b: Vec3<T>,
     // The two supports' stored sense bits, in `(sa, sb)` order.
-    senses: (bool, bool),
+    senses: (geom_brep::FaceSense, geom_brep::FaceSense),
     carrier: &Curve3<T>,
     p: Point3<T>,
     tau: Vec3<T>,
@@ -1725,7 +1725,7 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
 /// flipped where the face is reversed, the direction
 /// [`geom_brep::implicit_outward_normal`] reads off the plane's
 /// gradient, here kept as the unit it already is.
-fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: bool) -> UnitVec3<T> {
+fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: geom_brep::FaceSense) -> UnitVec3<T> {
     UnitVec3::held(geom_brep::OutwardNormal::from_chart(frame.axis_unit().get(), sense).vec())
 }
 
@@ -1754,7 +1754,7 @@ fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: bool) -> UnitVec3<T> {
 fn frustum_arm<T: Decide>(
     (sa, sb): (&Surface<T>, &Surface<T>),
     (n_a, n_b): (Vec3<T>, Vec3<T>),
-    senses: (bool, bool),
+    senses: (geom_brep::FaceSense, geom_brep::FaceSense),
     circle: &geom::Circle<T>,
     (p, tau): (Point3<T>, Vec3<T>),
     radius: T,
@@ -1878,7 +1878,7 @@ fn ruling_arm<T: Real>(sa: &Surface<T>, sb: &Surface<T>) -> Option<BlendArm> {
 fn curved_arm<T: Decide + Bounds>(
     sa: &Surface<T>,
     sb: &Surface<T>,
-    senses: (bool, bool),
+    senses: (geom_brep::FaceSense, geom_brep::FaceSense),
     convexity: Convexity,
     branch: Branch<T>,
     carrier: &Curve3<T>,
@@ -2322,13 +2322,14 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
                 let missed = |f: FaceKey, miss| surface_missed(f, "a contact's support face", miss);
                 let lower = |c: super::contact::CrescentRead<T>| {
                     let (face_a, face_b) = c.faces;
-                    let read = |f: FaceKey| -> Result<(Surface<T>, bool), BlendError> {
-                        let s = body.face_surface(f).cloned().map_err(|m| missed(f, m))?;
-                        let sense = body.get_face(f).map(|d| d.sense).ok_or_else(|| {
-                            invariant_broken(EntityId::Face(f), "a contact's support face")
-                        })?;
-                        Ok((s, sense))
-                    };
+                    let read =
+                        |f: FaceKey| -> Result<(Surface<T>, geom_brep::FaceSense), BlendError> {
+                            let s = body.face_surface(f).cloned().map_err(|m| missed(f, m))?;
+                            let sense = body.get_face(f).map(|d| d.sense).ok_or_else(|| {
+                                invariant_broken(EntityId::Face(f), "a contact's support face")
+                            })?;
+                            Ok((s, sense))
+                        };
                     let ((sa, sense_a), (sb, sense_b)) = (read(face_a)?, read(face_b)?);
                     let tau = c.carrier.ders1(T::zero()).1;
                     let p = c.carrier.eval(c.length * T::from_f64(0.5));

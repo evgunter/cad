@@ -2481,7 +2481,6 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    of the section's pcurve, which a rung's narrower pad never
     //    narrows
     //    (`work/ssiedge/the-chart-tube-never-narrows-a-window-below-its-pcurve-span.md`).
-    //    At 1e-6 wall 2 stops the probes before this one.
     //
     //    At 1e-12 the torus × spline section marches and the join mints
     //    its edge, whose at-rest certificate escalates on the leaf wall's
@@ -2538,23 +2537,25 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
                     _ => false,
                 };
                 match e {
-                    // At 1e-12, the minted section edge's at-rest certificate
-                    // on the leaf wall's image of the arc.
+                    // At 1e-6, the minted section edge's chart tube; at
+                    // 1e-12, its at-rest certificate on the leaf wall's
+                    // image of the arc.
                     BooleanError::Join(join) => {
                         use pncad::geom_brep::{CertCheck, CertifyError};
                         use pncad::topo::{EulerOpError, JoinError};
-                        marches
-                            && tol.eps() <= 1e-12
-                            && matches!(
-                                join.error(),
-                                JoinError::Euler(EulerOpError::DescriptionUncertified {
-                                    error: CertifyError::Escalated {
-                                        check: CertCheck::PlaneNurbsHullValue,
-                                        ..
-                                    },
-                                    ..
-                                })
-                            )
+                        let JoinError::Euler(EulerOpError::DescriptionUncertified {
+                            error: CertifyError::Escalated { check, .. },
+                            ..
+                        }) = join.error()
+                        else {
+                            return false;
+                        };
+                        let pinned = if tol.eps() == 1e-6 {
+                            CertCheck::TransversalityTube
+                        } else {
+                            CertCheck::PlaneNurbsHullValue
+                        };
+                        marches && (tol.eps() == 1e-6 || tol.eps() <= 1e-12) && *check == pinned
                     }
                     // PINNED, not wanted: a scalar handed no march lane (the
                     // K sweep's) reads the ridge wall's section one refusal

@@ -721,8 +721,8 @@ kernel validity decision. The tessellation promise is
 guarantee the mesh lies within δ of the true surface (honestly δ+ε,
 plus ≤1 ulp per coordinate from STL's f32 narrowing) — an export
 promise, not a kernel invariant. The mesh layer never reads ε for
-sizing (the inventory is a computed pin,
-`mesh/tests/all.rs::the_eps_inventory_is_pinned`); the one ε read
+sizing (each production ε read carries its class at its site, held by
+`scripts/gates/mesh-eps-reads.sh`); the one ε read
 that is a classification — pole identification — owes a guard so an
 ε flip can never move emitted coordinates with δ held fixed (#896).
 **The tessellation criterion is DISTANCE-ONLY**, as ε is
