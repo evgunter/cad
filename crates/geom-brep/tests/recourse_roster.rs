@@ -26,10 +26,7 @@
 //! each name, by its prefix; geom-brep's names do not yet carry one,
 //! and the table is
 //! `work/onecopy/geom-brep-predicate-names-carry-no-door.md`. What this
-//! row holds today is that the census reads every site it meets, which
-//! is what the tree-wide coverage row
-//! (`test-utils/tests/predicate_name_coverage.rs`) resolves every
-//! referenced name against.
+//! row holds today is that the census reads every site it meets.
 //!
 //! **When it runs.** The walk takes seconds, so this row is in the slow
 //! set: a PR runs it only when the PR names it, and the nightly runs it

@@ -174,7 +174,7 @@ impl core::fmt::Display for PairRowRefusal {
             Self::NotOnASide(chart) => write!(
                 f,
                 "a row handed to the spline pair's reading is not a row on a side of the \
-                 {chart:?} chart's rectangle"
+                 {chart} chart's rectangle"
             ),
             Self::Span => write!(
                 f,

@@ -34,8 +34,8 @@ use geom_brep::recourse::{
 };
 use geom_core::Indeterminate;
 
+use crate::Escalation;
 use crate::boolean::ContainDecision;
-use crate::splitting::Escalation;
 
 use crate::contact::GlueClass;
 
@@ -1056,8 +1056,9 @@ pub enum SelfCheck {
     RingWinding,
     /// Which way a one-vertex seam edge runs against its partner
     /// (`bool_zip_one_vertex_sense`, `zip::one_vertex_sense`): the two
-    /// halves leave one point along one conic, so a tangent too short
-    /// to read is a degenerate seam.
+    /// halves leave one point along one closed curve, or one arc between
+    /// two rays of a node, so a tangent or a span too short to read, or
+    /// a reading in band, is a degenerate seam.
     SeamSense,
 }
 
@@ -1216,6 +1217,7 @@ pub(crate) const NEIGHBOUR_OFFSET: SizedDecision = SizedDecision {
 /// The maximal-faces gate's ending for an offset in band: the lever,
 /// and the tolerance its margin gives.
 pub(crate) fn neighbour_ending(offset: &Indeterminate) -> String {
+    // reads-at: build — the maximal-faces gate runs inside the Boolean's build
     NEIGHBOUR_OFFSET.recourse(RefusedArm::Undecided(offset), Reading::Build)
 }
 
@@ -1250,8 +1252,11 @@ impl Ending {
     fn recourse(self, diag: &Indeterminate) -> String {
         let arm = RefusedArm::Undecided(diag);
         match self {
+            // reads-at: build — the ending is read at the Boolean that built the geometry
             Self::Sized(decision) => decision.recourse(arm, Reading::Build),
+            // reads-at: build — the ending is read at the Boolean that built the geometry
             Self::Lever(lever) => LeverOnly { lever }.recourse(arm, Reading::Build),
+            // reads-at: build — the ending is read at the Boolean that built the geometry
             Self::Unsized(decision) => decision.recourse(arm, Reading::Build),
             Self::Placement(decision, escalation) => decision.lever_ending(escalation, diag),
             Self::Census(decision) => crate::CensusEscalation {
@@ -3318,7 +3323,7 @@ pub(in crate::boolean) mod tests {
                         along,
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -3398,7 +3403,7 @@ pub(in crate::boolean) mod tests {
             half.face,
             crate::euler::FaceSurface::New {
                 surface: plane(p0, along, diagonal),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a face takes a plane through its diagonal");

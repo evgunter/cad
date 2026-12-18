@@ -97,6 +97,7 @@ impl crate::spoken::Say for AtRestEvidence {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::NoLane(error) | Self::Malformed(error) | Self::InsideArrival(error) => {
+                // reads-at: at_rest — the at-rest check's evidence, read at its door
                 write!(f, "{}", error.render(geom_brep::recourse::Reading::AtRest))
             }
             Self::NotGathered(refusal) => say!(
@@ -1860,6 +1861,7 @@ fn intersection(
             })
         }
         Err(topo::PlacedBooleanError::Boolean(refusal)) => Err(Unlocalized::Refused {
+            // reads-at: build — the Boolean the check runs to place the copy is a build
             refusal: refusal.render(geom_brep::recourse::Reading::Build),
         }),
     }
@@ -2197,6 +2199,7 @@ fn crossing(
     let kept = match topo::intersect(&result.body, &beyond, tol) {
         Ok(topo::BooleanResult::Empty) => return Ok(BTreeSet::new()),
         Ok(topo::BooleanResult::Body(kept)) => kept,
+        // reads-at: build — the intersection the check runs is a build
         Err(refusal) => return Err(refusal.render(geom_brep::recourse::Reading::Build)),
     };
     let descent = topo::FaceDescent::of(&kept.naming);
@@ -2304,7 +2307,7 @@ fn beyond(
             // A concave face (a bore) has its material outside the
             // carrier, so the region past it is the solid cylinder; a
             // convex one (a pin) the tube around it.
-            let loops = if sense {
+            let loops = if sense.same_sense() {
                 vec![circle(radius + 2.0 * span), circle(radius)]
             } else {
                 vec![circle(radius)]
@@ -2341,6 +2344,7 @@ fn beyond(
         },
         tol,
     )
+    // reads-at: build — the extrusion the check runs is a build
     .map_err(|e| e.render(geom_brep::recourse::Reading::Build))?;
     Ok(swept.body)
 }

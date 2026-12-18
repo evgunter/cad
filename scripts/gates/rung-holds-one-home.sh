@@ -19,8 +19,7 @@
 # literals blanked, one record per statement, so a call rustfmt splits
 # over lines is read whole), for:
 #   * an arm `Ok(true) => Rung::Answers`, the hand-rolled `Rung::holds`
-#     (the path written `ladder::Rung`, `geom_core::ladder::Rung` or the
-#     transitional `geom_brep::ladder::Rung`, the
+#     (the path written `ladder::Rung` or `geom_core::ladder::Rung`, the
 #     body a `return`), in either order against its `Ok(false)` arm, since
 #     a match is one record;
 #   * `rung_or_abort(X.refusal(), X, Err)` (or `X.1.refusal()`; the abort
@@ -68,9 +67,8 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 HOME_FILE=crates/geom-core/src/ladder.rs
-# A path to the ladder's `Rung`: bare, `ladder::`, `geom_core::ladder::`
-# or the transitional `geom_brep::ladder::`.
-LADDER='((geom_core::|geom_brep::)?ladder::)?'
+# A path to the ladder's `Rung`: bare, `ladder::` or `geom_core::ladder::`.
+LADDER='((geom_core::)?ladder::)?'
 # The reading `true`, bare or one element of a tuple (`Ok((_, true))`,
 # a reading that carries what it read beside the bool).
 HELD='(true|[(]([^(),]*,[[:space:]]*)*true([[:space:]]*,[^(),]*)*[)])'
@@ -151,7 +149,7 @@ plant_refused_as_a_match() {
 
 plant_holds_by_path_in_another_order() {
   mkdir -p "$1/crates/planted/src"
-  printf 'pub fn f(r: Result<bool, E>) -> R { match r { Ok(false) => ladder::Rung::Passes, Ok(true) => return geom_brep::ladder::Rung::Answers(Ok(())), Err(e) => e.rung() } }\n' \
+  printf 'pub fn f(r: Result<bool, E>) -> R { match r { Ok(false) => ladder::Rung::Passes, Ok(true) => return geom_core::ladder::Rung::Answers(Ok(())), Err(e) => e.rung() } }\n' \
     > "$1/crates/planted/src/lib.rs"
 }
 

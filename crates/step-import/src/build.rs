@@ -951,7 +951,7 @@ fn served_pair(
     region: &geom_brep::Reach<f64>,
     extent: geom_brep::LeverBounds<f64>,
     (file, eps_band): (FileBand, geom_core::Band),
-    elsewhere: impl FnOnce(geom_brep::ClosedDoor<f64>) -> Result<Chosen, StepImportError>,
+    elsewhere: impl FnOnce(geom_brep::ClosedDoor) -> Result<Chosen, StepImportError>,
 ) -> Result<Chosen, StepImportError> {
     let ball = Some(region.ball());
     let classified =

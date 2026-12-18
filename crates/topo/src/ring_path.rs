@@ -90,7 +90,7 @@
 //! another.
 
 use geom::Conic;
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Lever, Margin, Point3, Real, Sign, Vec3};
 use geom_core::{UnitVec3, UnitVec3Error};
 
@@ -201,7 +201,7 @@ impl<T: Decide> Quadric<T> {
 
     /// The outward normal at `p` of a face of sense `sense`
     /// ([`Self::chart_normal`] folded by the sense).
-    pub(crate) fn outward(&self, p: Point3<T>, sense: bool) -> Vec3<T> {
+    pub(crate) fn outward(&self, p: Point3<T>, sense: geom_brep::FaceSense) -> Vec3<T> {
         geom_brep::OutwardNormal::from_chart(self.chart_normal(p), sense).vec()
     }
 
@@ -274,6 +274,7 @@ impl<T: Decide> Quadric<T> {
                     return Ok(Vec::new());
                 }
                 let arc = CircleArc {
+                    // atan2: turn — the angle between two directions, atan2(cross, dot)
                     circle: geom::Circle::new(great_circle(centre, axis, a), size),
                     span: (T::zero(), sine.atan2(a.dot(b))),
                 };
@@ -593,6 +594,7 @@ fn parallel<T: Decide>(
         },
     })?;
     let w = to - centre;
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     let phi = w.dot(axis.cross(u)).atan2(w.dot(u));
     // The way round is a raw pick: either is a path between the same
     // ends, and the parity is the same on every path.
@@ -793,13 +795,17 @@ impl<T: Decide> CarrierPath<T> {
         match self {
             Self::Quadric(quadric, path, to) => read(
                 path.arrival,
-                quadric.outward(*to, sense).cross(travel),
+                quadric
+                    .outward(*to, geom_brep::FaceSense::of_same_sense(sense))
+                    .cross(travel),
                 quadric.lever(surface, *to),
                 band,
             ),
             Self::Wall(path) => {
-                let (arrival, left, reach) =
-                    path.arriving(sense, travel.map(Real::without_tangent));
+                let (arrival, left, reach) = path.arriving(
+                    geom_brep::FaceSense::of_same_sense(sense),
+                    travel.map(Real::without_tangent),
+                );
                 read(arrival, left, reach, band)
             }
         }
@@ -1254,8 +1260,8 @@ struct SectionArc<T: Real> {
 
 /// **Which of two loops of one plane section a point lies on**: the sign
 /// of a margin in metres, definite at every point of a served section.
-/// The boolean join reads it at a germ site (`boolean::join`'s
-/// `SectionLoops`), and the ring lane at a crossing of a torus loop
+/// The split lane's chord reads it at its sites (`chord_join`'s
+/// `section_loop`), and the ring lane at a crossing of a torus loop
 /// arc's plane ([`ArcLoop`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum LoopSplit<T: Real> {
@@ -1286,11 +1292,10 @@ impl<T: Real> LoopSplit<T> {
         }
     }
 
-    /// **The split of a plane×torus section's two loops**, the one
-    /// reading the boolean join's frame (`boolean::join`'s
-    /// `pt_germ_frame`) and the chord (`chord_join::section_case`) both
-    /// take, so that they name one loop. The torus is `(centre, axis,
-    /// R)` and `n` the plane's normal.
+    /// **The split of a plane×torus section's two loops**, the one the
+    /// split lane's chord (`chord_join::section_case`) takes to name the
+    /// loop its sites lie on. The torus is `(centre, axis, R)` and `n`
+    /// the plane's normal.
     ///
     /// - The meridian circles and the spiric ovals: the side of the
     ///   plane through the axis square to the cut, the first loop on the
@@ -1660,6 +1665,9 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     let roots = match plane_roots(&p, &sec.plane, arrival, band) {
                         Ok(PlaneMeet::Meets(roots)) => roots,
                         Ok(PlaneMeet::Along) => {
+                            // question-mark: premise — `misses_in_plane` is read only where
+                            // `plane_roots` found the planes grazing (its apart arm answers past a
+                            // plane meeting in band, with no `?`).
                             if let LoopArc::Conic(conic) = arc
                                 && !arrival
                                 && misses_in_plane(&p, conic, slack, band)?
@@ -1848,6 +1856,8 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     // Either end decided on the plane lets the miss answer
                     // without the other end, so the miss is read before
                     // either end's refusal; past it, both ends are needed.
+                    // question-mark: premise — `segment_misses` is read on an end already decided
+                    // on the plane; an arm that reads a segment's two ends reads them together.
                     if [s0, s1].contains(&Ok(Sign::Zero))
                         && let LoopArc::Conic(conic) = arc
                         && segment_misses((from, to), conic, slack, band)?
@@ -1856,6 +1866,8 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     }
                     let (s0, s1) = (s0?, s1?);
                     if s0 == Sign::Zero && s1 == Sign::Zero {
+                        // question-mark: premise — the lead's length is read on an end already
+                        // decided on the plane.
                         let point =
                             decide_m("split_ring_path_lead_point", Margin::of((to - from).norm()))?
                                 == Sign::Zero;
@@ -1985,6 +1997,7 @@ fn pairs_parity<'a, P, A>(
         .enumerate()
         .flat_map(|piece| arcs.iter().enumerate().map(move |arc| (piece, arc)));
     let mut odd = false;
+    // any-climb: pin — a_pair_that_says_nothing_answers_past_a_pair_in_band
     let climbed = climb(Answering::Any, pairs, |((i, piece), (j, arc))| {
         match pair(piece, arc, i == last && arrives_on == Some(j)) {
             Ok(None) => Rung::Answers(()),

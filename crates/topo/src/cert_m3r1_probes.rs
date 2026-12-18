@@ -94,7 +94,7 @@ pub(crate) fn m7_8_cube() -> (
             front,
             FaceSurface::New {
                 surface: nurbs_wall(0.0),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

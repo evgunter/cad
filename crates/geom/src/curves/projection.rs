@@ -129,6 +129,9 @@ macro_rules! nurbs_project {
 
         /// The seeding sweep is not a certification door and keeps the
         /// sole bracket bound — module docs' `# Scalars` for why.
+        // sole-bounds: selection — inside the projection macro body: the seed and box doors that
+        // keep the sole bound, the ones that freeze a derivative having tightened to
+        // CertifiedBounds
         impl<T: Bounds> $Curve<T> {
             /// The fixed-count seeding sweep (module docs: the seeding
             /// rule). Public for warm-start consumers and the planted

@@ -22,6 +22,17 @@ pub enum Cell {
     Face(FaceKey),
 }
 
+/// The cell as a sentence names it: its kind and its key, `face 3v1`.
+impl core::fmt::Display for Cell {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Vertex(v) => write!(f, "vertex {v}"),
+            Self::Edge(e) => write!(f, "edge {e}"),
+            Self::Face(k) => write!(f, "face {k}"),
+        }
+    }
+}
+
 impl Cell {
     /// Whether `body` holds this cell.
     pub(crate) fn held_by<T: geom_core::Real>(self, body: &crate::Body<T>) -> bool {

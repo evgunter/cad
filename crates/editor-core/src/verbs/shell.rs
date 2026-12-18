@@ -77,6 +77,8 @@ pub(crate) enum BracketEnd {
 /// same at every scalar, and the end reading is [`geom_core::Bounds`].
 /// A scalar that never forms the shell call still folds — it simply
 /// never holds a `ShellError` of its own to fold.
+// sole-bounds: payload — the shell refusal's total fold to f64: each numeric field is read at the
+// bracket end it declares and becomes an error field, displayed and tagged, never compared
 pub(crate) fn fold_shell_error_at<T: geom_core::Bounds>(error: ShellError<T>) -> ShellError<f64> {
     fold_shell_error(error, |x, end| match end {
         BracketEnd::Infimum => x.lo(),

@@ -75,3 +75,7 @@ so `T ∪ P`, `P ∪ T` and `T ∖ P` are `Embedded`
 never reach a zero read alone through the corner. This row now has no
 body witness at all, the fat corner bar's stamps aside (as above, none
 past the vertex).
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+Shape only, not re-measured: the chart-line half has no witness (the row's 2026-12-15 section).

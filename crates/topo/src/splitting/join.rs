@@ -168,7 +168,6 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
             origin: red.plane.origin,
             normal: red.plane.normal,
             plane_key: None,
-            branch: None,
         },
     };
 
@@ -454,7 +453,7 @@ fn leave_on<T: Decide>(
     plane_normal: geom_core::UnitVec3<T>,
     above_set: &SecondaryMap<VertexKey, ()>,
     half: HalfEdgeKey,
-    (wall, sense): (&geom::Surface<T>, bool),
+    (wall, sense): (&geom::Surface<T>, geom_brep::FaceSense),
 ) -> Result<geom_core::Vec3<T>, JoinError> {
     let start = body
         .get_half_edge(half)
@@ -797,13 +796,15 @@ fn conic_pairs<T: Decide>(
         == Sign::Zero
     {
         // WHICH, not a search a later gap may answer past
-        // ([`geom_brep::ladder::Answering::First`]'s rule, several rungs may answer): the cut
+        // ([`geom_core::ladder::Answering::First`]'s rule, several rungs may answer): the cut
         // `k` rotates the walk, and the pairing below reads which crossings it put past the
         // seam, so a gap in band ahead of a later one decided apart may be the true cut, and
         // its escalation refuses.
         let mut cut = None;
         for k in 1..n {
             let step = gap(&walk, order[k], order[k - 1]);
+            // question-mark: which — the first cut rotates the pairing (PR 6553's place_off ruling;
+            // the comment above the loop says so).
             if decide("split_join_line_gap", Margin::of(step), band).map_err(escalate)?
                 != Sign::Zero
             {
@@ -1132,6 +1133,7 @@ impl<T: Decide> Sweep<T> {
             perimeter = perimeter + (b - a).norm();
         }
         // The conic excess pass (adds nothing for all-planar loops).
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let LoopBoundary::Cycle { first } = body
             .get_loop(below_loop)
             .ok_or_else(|| corrupt_loop(below_loop))?
@@ -1454,6 +1456,7 @@ impl From<LoopStartsFault> for JoinError {
 fn loop_starts<T: Decide>(body: &Body<T>, l: LoopKey) -> Result<Vec<VertexKey>, LoopStartsFault> {
     let record = |entity| LoopStartsFault::Unresolved(Unresolved::Record(entity));
     let loop_data = body.get_loop(l).ok_or(record(EntityId::Loop(l)))?;
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = loop_data.boundary else {
         return Err(LoopStartsFault::LoneVertex {
             face: loop_data.face,
@@ -1697,7 +1700,6 @@ mod torn_hop_rows {
                 origin: red.plane.origin,
                 normal: red.plane.normal,
                 plane_key: None,
-                branch: None,
             },
         };
         let certify =
@@ -1740,7 +1742,9 @@ mod placeholder_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let lone = body
             .mef_chord(
                 crate::euler::MefSite::Lone {
@@ -1764,7 +1768,6 @@ mod placeholder_rows {
                     origin: plane.origin,
                     normal: plane.normal,
                     plane_key: None,
-                    branch: None,
                 },
             };
             for (face, lp) in [(seed.face, seed.r#loop), (lone.face, lone.r#loop)] {
@@ -1859,7 +1862,6 @@ mod curved_section_rows {
                 origin: red.plane.origin,
                 normal: red.plane.normal,
                 plane_key: None,
-                branch: None,
             },
         };
         let certify =
@@ -1899,7 +1901,7 @@ mod curved_section_rows {
         use geom_brep::EdgeCurveSpec;
         let (p0, p1) = (carrier.eval(span.0), carrier.eval(span.1));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p0, true).unwrap();
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
         let arc = body
             .mev(
                 crate::euler::MevSite::Lone {
@@ -1939,7 +1941,6 @@ mod curved_section_rows {
                 origin: plane.origin,
                 normal: plane.normal,
                 plane_key: None,
-                branch: None,
             },
         }
     }

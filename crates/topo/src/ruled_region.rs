@@ -119,6 +119,7 @@ use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 use geom_brep::curve_pair::on_surface::{Charted, SurfaceCurve};
 
 use crate::body::Body;
+use crate::containment::ConicRows;
 use crate::entity::FaceKey;
 use crate::ray_walk::{self, RayFault, SegmentRows};
 use crate::region::{
@@ -126,7 +127,6 @@ use crate::region::{
     circle_edge_hit, in_band, spline_edge_hit, targets,
 };
 use crate::solid_contain::PointInSolidError;
-use crate::splitting::containment::ConicRows;
 use crate::validate::decide;
 
 /// A conic edge's boundary reading's rows (module docs).
@@ -227,7 +227,7 @@ pub(crate) struct RuledFaceRegion<T: geom_core::Real> {
     surface: Ruled<T>,
     /// The face's sense bit: `false` points its outward normal at the
     /// axis.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     /// The face's reach: the cylinder's radius, or the cone face's ball
     /// about the apex. Its scale is the lever of the crossing's sine.
     reach: RuledReach<T>,
@@ -459,6 +459,8 @@ impl<T: Decide> RuledFaceRegion<T> {
             }
         };
         if at_apex {
+            // question-mark: premise — `apex_generator` builds the generator `read_leg` reads (a
+            // reader `ray_walk::walk` reads through its parameter).
             return ray_walk::walk(
                 targets(&self.edges),
                 |target| region::read_leg(self, &self.apex_generator(target, band)?, band),

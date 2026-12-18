@@ -88,6 +88,8 @@ impl Aabb {
     /// Fold order is the iterator's order with a fixed left fold —
     /// min/max folds are order-insensitive in value, but the
     /// association order is fixed anyway (D9 discipline).
+    // sole-bounds: payload — the vertex-extent box constructor: every `geom` box funnels into it
+    // and the endpoints go into an f64 `Aabb` and stop
     pub fn from_points<T: Bounds>(points: impl IntoIterator<Item = Point3<T>>) -> Option<Self> {
         let mut it = points.into_iter();
         let first = it.next()?;

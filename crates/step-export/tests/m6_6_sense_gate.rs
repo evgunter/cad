@@ -45,7 +45,7 @@ fn faces_where(body: &Body<f64>, pred: fn(&Surface<f64>) -> bool) -> Vec<(FaceKe
     body.faces()
         .filter_map(|(k, f)| {
             let s = body.face_surface(k).ok()?;
-            pred(s).then_some((k, f.sense))
+            pred(s).then_some((k, f.sense.same_sense()))
         })
         .collect()
 }

@@ -1995,7 +1995,13 @@ mod tests {
             );
             let turned: Vec<_> = parts(&solid, sense)
                 .into_iter()
-                .map(|(n, a)| (n, PolygonOrientation::of_face(sense).to_interior(a)))
+                .map(|(n, a)| {
+                    (
+                        n,
+                        PolygonOrientation::of_face(geom_brep::FaceSense::of_same_sense(sense))
+                            .to_interior(a),
+                    )
+                })
                 .collect();
             assert_eq!(
                 turned.iter().map(|p| p.0).collect::<Vec<_>>(),

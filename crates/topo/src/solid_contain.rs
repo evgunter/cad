@@ -1,6 +1,6 @@
 //! Trilean **point-in-solid** containment (F8): the ray design of
 //! profile's 2-D machinery and the planar loop walk
-//! ([`crate::splitting::containment::point_in_loop`]) promoted to 3-D.
+//! ([`crate::containment::point_in_loop`]) promoted to 3-D.
 //! Its consumers: the boolean's containment fallback for operands
 //! whose boundaries do not intersect (the case §15.9 names), the
 //! split-join's role resolution for a region its section cannot place
@@ -15,7 +15,7 @@
 //! Cast a ray from `q` along a direction of the fixed schedule — the
 //! same 16-member table of dyadic directions as the planar loop walk, and
 //! literally the same const (`SCHEDULE`, read from
-//! `splitting::containment`), used here as space directions
+//! `containment`), used here as space directions
 //! **directly**: this module normalizes the raw triple, where
 //! the loop walk projects it into the loop's plane and skips the
 //! near-parallel members. One table, two different sweeps — the
@@ -117,7 +117,7 @@
 //!   ray aside).
 //! - The in-face walk's rows are its own module's (`point_in_loop_*`
 //!   for a loop of lines, `point_in_arc_loop_*` for a loop with arcs —
-//!   [`crate::splitting::containment::point_in_loop`] lists them).
+//!   [`crate::containment::point_in_loop`] lists them).
 //! - **`bool_point_in_solid_order`**: two crossings' advances, the
 //!   least found and every other asked against it (Zero ⇒ a tie with
 //!   the closest ⇒ graze, retry). The winning crossing's
@@ -210,21 +210,21 @@
 //!   faces' anchor to `q`, before it is read as one of those directions.
 
 pub(crate) use crate::rows::RayRows;
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
 use geom_core::UnitVec3;
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::period::{Exact, Extent, Period, TurnRows, Within};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real as _, Sign, Vec3};
 
 use crate::body::Body;
 use crate::chart_groups::ChartGroups;
+use crate::containment::{
+    Escalation, LoopContainment, PointInLoopError, SCHEDULE, point_in_loop_projected,
+};
 use crate::entity::{EntityId, FaceKey, SolidKey};
 use crate::face_normal::plane_desc_of;
 use crate::live::proven;
 use crate::ray_walk::{self, Crossings, RayFault};
 use crate::side_reader::{SideUnread, side_at_infinity};
-use crate::splitting::containment::{
-    Escalation, LoopContainment, PointInLoopError, SCHEDULE, point_in_loop_projected,
-};
 use crate::validate::decide;
 use geom_brep::PlaneDesc;
 use geom_brep::curve_face::line_quadric::{
@@ -435,7 +435,7 @@ pub enum PointInSolidError {
         /// loop walk, or a torus face's boundary reading of an oval arc.
         face: FaceKey,
         /// The loop, and the edge whose reading ran out.
-        cause: crate::splitting::Uncrossable,
+        cause: crate::Uncrossable,
     },
     /// Every test ray that could settle met a curved face where it
     /// crosses a spline edge of the face's boundary at a crossing the
@@ -520,7 +520,7 @@ impl PointInSolidError {
     }
 
     /// What this refusal is to a ladder over several points
-    /// ([`geom_brep::ladder::Refusal`]), derived from the partition above,
+    /// ([`geom_core::ladder::Refusal`]), derived from the partition above,
     /// the type's one classification: a reading in band is ranked by its
     /// margin where it carries one; a spline crossing the kernel could
     /// not place is unsettled, as `geom_brep::roots::Unsettled::Reach`
@@ -529,13 +529,13 @@ impl PointInSolidError {
     /// not [`Self::inconclusive`] answers the same at any point (a face
     /// kind with no arm, a corrupt or inside-out body, a solid that is
     /// not there), so a ladder over points reading it again gains
-    /// nothing: it aborts ([`geom_brep::ladder::Aborts`]).
+    /// nothing: it aborts ([`geom_core::ladder::Aborts`]).
     ///
     /// # Errors
     ///
-    /// [`geom_brep::ladder::Aborts`], for a refusal of the whole query.
-    pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use geom_brep::ladder::{Aborts, Refusal};
+    /// [`geom_core::ladder::Aborts`], for a refusal of the whole query.
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         if matches!(self, Self::SplineCrossingUnread { .. }) {
             // As `geom_brep::roots::Unsettled::Reach` stands.
             return Ok(Refusal::Unsettled);
@@ -860,7 +860,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// The face's orientation sense: `false` means the material is
         /// INSIDE the wall, so the radial gradient at a hit points
         /// into material and the crossing sign flips.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A CLOSED sphere wall (M5 PR 9c): the faces sharing this sphere
     /// surface together cover the whole chart, so there is no chart
@@ -887,7 +887,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// across the group is a tier-3 obligation, not re-checked
         /// here (at a dual, [`crate::Replay`]'s "A tier-3 premise at a dual").) `false` swaps the
         /// near/far crossing pair below.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A cone face: the ray/double-cone quadratic's roots, each tested
     /// against the face's own region, read from its boundary edges
@@ -903,7 +903,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         region: RuledFaceRegion<T>,
         /// The face's orientation sense (S10), applied to the sign
         /// derived from the chart normal.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A TRIMMED sphere face: the same ray/sphere quadratic as
     /// [`FaceGeo::Sphere`], with each root tested against the face's own
@@ -922,7 +922,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         region: SphereFaceRegion<T>,
         /// The face's orientation sense (S10) — `false` swaps the
         /// near/far crossing pair, as for the closed group.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A CLOSED torus group: the faces sharing this torus surface
     /// together cover the whole torus, as [`FaceGeo::Sphere`]'s do the
@@ -943,7 +943,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         representative: FaceKey,
         /// The representative's orientation sense (S10), applied to the
         /// sign derived from the chart normal.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A torus face outside a closed group: the same ray/torus quartic as
     /// [`FaceGeo::Torus`], with each root tested against the face's own
@@ -960,7 +960,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// The face's region on the torus.
         region: TorusFaceRegion<T>,
         /// The face's orientation sense (S10).
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A spline face, its chart a NURBS surface's or an approximating
     /// surface's fit (the chart every spline door reads it on): the line
@@ -979,7 +979,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         trim: Trim,
         /// The face's orientation sense (S10), applied to the crossing's
         /// incidence on the chart's `S_u × S_v`.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// A cone face whose region this door cannot read
     /// ([`crate::ruled_region::ruled_face_region`]'s `None`: an edge that
@@ -1210,42 +1210,93 @@ const PAST_EVERY_REACH: &str = "bool_point_past_every_reach";
 /// before it is read as a unit axis.
 pub(crate) const POINT_AXIS: &str = "bool_point_axis";
 
+/// **The hull of a selection's face reaches** (`census::face_reach_in`,
+/// the box rules' one map), read along directions that turn with the
+/// body: each planar face's outward normal, and the axis from the
+/// faces' anchor to the point asked ([`crate::separating`]'s
+/// candidates, each read both ways; this scalar carries no bracket to
+/// merge a normal with its negation by). World axes are not read: a
+/// turned body's world hull widens with the turn, so a verdict read on
+/// them would be the pose's. The hull is padded by the sweep pad, as
+/// [`crate::separating`] pads each item it reads; a point asked is
+/// exact and takes none.
+///
+/// The planar faces' supports are read once, so a reader asking after
+/// many points pays for them once.
+pub(crate) struct FaceReach<'b, T: geom_brep::ScalarLanes> {
+    body: &'b Body<T>,
+    faces: &'b [FaceKey],
+    /// Each planar face's direction along which every face has a claim
+    /// to make, with the selection's support along it.
+    fixed: Vec<(UnitVec3<T>, (T, T))>,
+    anchor: Option<Point3<T>>,
+    band: Band,
+}
+
+impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
+    /// The reach of `faces` of `body`.
+    pub(crate) fn of(body: &'b Body<T>, faces: &'b [FaceKey], band: Band) -> Self {
+        use crate::separating::{self, Item};
+        let items = || faces.iter().map(|&f| Item::Face(f));
+        let fixed = separating::face_axes(faces.iter().map(|&f| (body, f)), band, None)
+            .into_iter()
+            .filter_map(|dir| Some((dir, separating::support_along(body, items(), dir, band)?)))
+            .collect();
+        let anchor = separating::mean(items().filter_map(|i| separating::anchor(body, i)));
+        Self {
+            body,
+            faces,
+            fixed,
+            anchor,
+            band,
+        }
+    }
+
+    /// Whether `q`, in the body's own coordinates, lies definitely
+    /// outside the hull. A direction along which a face has no claim to
+    /// make answers nothing.
+    pub(crate) fn past(&self, q: Point3<T>) -> bool {
+        use crate::separating::{self, Item};
+        let band = self.band;
+        let pad = crate::boxes::sweep_pad_width(band).at::<T>();
+        let past_along = |dir: UnitVec3<T>, (lo, hi): (T, T)| {
+            let at = dir.get().dot(Vec3::new(q.x, q.y, q.z));
+            let past = |m: T| {
+                matches!(
+                    decide(PAST_EVERY_REACH, Margin::of(m - pad), band),
+                    Ok(Sign::Positive)
+                )
+            };
+            past(at - hi) || past(lo - at)
+        };
+        if self
+            .fixed
+            .iter()
+            .any(|&(dir, support)| past_along(dir, support))
+        {
+            return true;
+        }
+        let Some(dir) = self
+            .anchor
+            .and_then(|a| UnitVec3::new(q - a, POINT_AXIS, band).ok())
+        else {
+            return false;
+        };
+        let items = self.faces.iter().map(|&f| Item::Face(f));
+        separating::support_along(self.body, items, dir, band).is_some_and(|s| past_along(dir, s))
+    }
+}
+
 /// Whether `q` lies definitely outside the hull of every face's
-/// certified reach (`census::face_reach_in`, the box rules' one map),
-/// along some direction that turns with the body: a planar face's
-/// outward normal, or the axis from the faces' anchor to `q`
-/// ([`crate::separating`]'s candidates, each read both ways; this
-/// scalar carries no bracket to merge a normal with its negation by).
-/// World axes are not read: a turned body's world hull widens with the
-/// turn, so a verdict read on them would be the pose's. The hull is
-/// padded by the sweep pad, as [`crate::separating`] pads each item it
-/// reads; `q` is exact and takes none. A face with no claim to make
-/// answers `false`.
+/// certified reach ([`FaceReach`]). A face with no claim to make answers
+/// `false`.
 fn past_every_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: &[FaceKey],
     q: Point3<T>,
     band: Band,
 ) -> bool {
-    use crate::separating::{self, Item};
-    let items = || faces.iter().map(|&f| Item::Face(f));
-    let mut dirs = separating::face_axes(faces.iter().map(|&f| (body, f)), band, None);
-    let anchor = separating::mean(items().filter_map(|i| separating::anchor(body, i)));
-    dirs.extend(anchor.and_then(|a| geom_core::UnitVec3::new(q - a, POINT_AXIS, band).ok()));
-    let pad = crate::boxes::sweep_pad_width(band).at::<T>();
-    dirs.into_iter().any(|dir| {
-        let Some((lo, hi)) = separating::support_along(body, items(), dir, band) else {
-            return false;
-        };
-        let at = dir.get().dot(Vec3::new(q.x, q.y, q.z));
-        let past = |m: T| {
-            matches!(
-                decide(PAST_EVERY_REACH, Margin::of(m - pad), band),
-                Ok(Sign::Positive)
-            )
-        };
-        past(at - hi) || past(lo - at)
-    })
+    FaceReach::of(body, faces, band).past(q)
 }
 
 /// **Whether the ray test has an arm for a surface kind** — the one
@@ -1922,7 +1973,7 @@ fn latitude_extremes<T: Decide>(
 /// face may hold a vertex off that plane by more than a tightened band),
 /// and any boundary is `None`, a graze the walk retries on another ray.
 /// Both walk each loop on the one core
-/// (`splitting::containment::carrier_walk`); they differ around it, on
+/// (`containment::carrier_walk`); they differ around it, on
 /// whether the point is decided on the plane and on how a boundary is
 /// read.
 ///
@@ -2226,6 +2277,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
     // geometry is built as the pass reaches it, so a point on an earlier
     // face answers before a later face is resolved.
     let mut geos: FaceGeos<T> = Vec::with_capacity(faces.len());
+    // any-climb: pin — a_face_holding_the_point_answers_past_a_face_in_band
     let climbed = climb(Answering::Any, faces, |&face| {
         let geo = match face_geo(body, face, &sel.charts, band) {
             Ok(geo) => geo,
@@ -2281,6 +2333,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
             //   held as f64): a fixed ray direction of the schedule
             let d = UnitVec3::squared(r.map(T::from_f64));
+            // question-mark: premise — `missed_side` is read only where `cast_ray` found no hit.
             match cast_ray(body, &geos, ball, d, band)? {
                 Some(side) => Ok(side),
                 None => missed_side(body, sel, band, tol, &read),
@@ -2667,8 +2720,8 @@ pub(crate) fn selection_ball<T: geom_brep::ScalarLanes>(
 /// two enum values — no comparison, no tolerance, nothing for the
 /// k-lint. `Zero` is fixed: a grazing incidence grazes from either
 /// side, so the retry it triggers is sense-independent.
-const fn oriented(sign: Sign, sense: bool) -> Sign {
-    if sense {
+const fn oriented(sign: Sign, sense: geom_brep::FaceSense) -> Sign {
+    if sense.same_sense() {
         sign
     } else {
         match sign {
@@ -2734,7 +2787,7 @@ fn clear_of_carrier<T: Decide>(
 /// face? The ray lies in the plane through `q` spanned by `d` and
 /// `normal`, whose normal is `m = normal × d`; the face lies in the hull
 /// of its outer loop's vertices and its edges' covers
-/// ([`loop_hull`](crate::splitting::containment::loop_hull)), so when
+/// ([`loop_hull`](crate::containment::loop_hull)), so when
 /// every one of them is definitely on one side of that plane, no point
 /// of the face is on the ray. `bool_point_in_solid_beside` decides the
 /// larger of the two sides' clearances; anything but Positive abandons
@@ -2753,7 +2806,7 @@ fn ray_passes_beside<T: Decide>(
         .ok_or(RayFault::Fatal(PointInSolidError::CorruptFace { face }))?
         .area_loops()
         .map_err(|no| RayFault::Fatal(no_outline(no)))?;
-    let (verts, covers) = crate::splitting::containment::loop_hull(area.outer())
+    let (verts, covers) = crate::containment::loop_hull(area.outer())
         .map_err(|e| RayFault::Fatal(PointInSolidError::Loop(e)))?;
     let m = normal.cross(d.get());
     let m = m.normalize();
@@ -3506,6 +3559,7 @@ fn loop_turn<T: Decide>(
     };
     let angle = |a: Point3<T>, b: Point3<T>| {
         let (cross, dot) = planar_cross_dot(normal, a - p, b - p);
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         cross.atan2(dot)
     };
     let mut turn = T::zero();
@@ -3574,6 +3628,7 @@ fn arc_turn<T: Decide>(
     };
     let ((pr, pi), (mr, mi)) = (numerator(p), numerator(m));
     let zero = T::zero();
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     mi.atan2(zero - mr) - (zero - (pi * mr - pr * mi)).atan2(zero - (pr * mr + pi * mi))
 }
 
@@ -4343,6 +4398,8 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
         // The cosine levered by the selection's ball: how far the ray
         // rises off the plane over every length at which it could meet
         // the face ([`selection_ball`]).
+        // question-mark: not-a-search — ray_crossings' denominator: a crossing count needs every
+        // face (point_in_faces' on-face reads climb).
         let outward = decide(rows.denom(), Margin::levered(denom, arm), band).map_err(escalate)?;
         if outward == Sign::Zero {
             // A ray parallel to the plane within the band rises off it
@@ -4934,7 +4991,7 @@ fn as_ray_fault(e: PointInSolidError) -> RayFault<PointInSolidError> {
 /// ([`VolumeReads`]); the quadrature's refusal supersedes the closed
 /// form's. An aimed reading in band refuses as the far face's
 /// escalation. Where neither the rays nor the volume read, the refusal
-/// is ranked as a walk ranks ([`geom_brep::ladder::Evidence`]): the first limit
+/// is ranked as a walk ranks ([`geom_core::ladder::Evidence`]): the first limit
 /// an aimed ray met, or the volume's own refusal.
 ///
 /// A selection read as given ([`SolidFaces::read_as_given`]) whose side at
@@ -4979,7 +5036,7 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
                 volume, set_aside, ..
             },
         )) => {
-            let mut kept = geom_brep::ladder::Evidence::default();
+            let mut kept = geom_core::ladder::Evidence::default();
             match as_ray_fault(volume.clone()) {
                 RayFault::Fatal(e) => return Err(RayFault::Fatal(e)),
                 RayFault::InBand(e) => kept.in_band(e),
@@ -5000,11 +5057,11 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
                 }
             }
             return Err(match kept.ranked() {
-                geom_brep::ladder::Ranked::Blocked(e) => RayFault::Blocked(e),
-                geom_brep::ladder::Ranked::InBand(e) | geom_brep::ladder::Ranked::Unsettled(e) => {
+                geom_core::ladder::Ranked::Blocked(e) => RayFault::Blocked(e),
+                geom_core::ladder::Ranked::InBand(e) | geom_core::ladder::Ranked::Unsettled(e) => {
                     RayFault::InBand(e)
                 }
-                geom_brep::ladder::Ranked::Neither => RayFault::Unread,
+                geom_core::ladder::Ranked::Neither => RayFault::Unread,
             });
         }
     };
@@ -5170,7 +5227,7 @@ const AT_INFINITY_ENCLOSURE: crate::props::RoleNames =
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod boundary_pre_pass_climbs {
-    use geom_brep::ladder::{Answering, Climb, Rung, climb};
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
     use geom_core::{Band, Indeterminate, MarginDiag, Point3, Tol};
 
     use super::{PointInSolidError, SolidContainment, point_in_solid};
@@ -5477,7 +5534,7 @@ mod per_solid_entry_tests {
     //! shared across the selection boundary written by an in-crate hand.
 
     use super::*;
-    use crate::splitting::reassembly::quad_prism;
+    use crate::test_support_fixtures::quad_prism;
 
     fn two_cubes() -> Body<f64> {
         let tol = Tol::witness();
@@ -5774,7 +5831,7 @@ mod pair_margin_rows {
     //! zero.
 
     use super::*;
-    use crate::splitting::reassembly::quad_prism;
+    use crate::test_support_fixtures::quad_prism;
     use geom_core::Tol;
 
     /// **Two crossings within each other's slack are no gap**: `1e-8`

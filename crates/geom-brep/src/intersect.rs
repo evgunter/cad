@@ -817,12 +817,12 @@ impl SectionError {
         // Read off the ladder's standing ([`Self::refusal`]), the one
         // place the escalation set is spelled: its margin.
         match self.refusal() {
-            Ok(crate::ladder::Refusal::Margin(diag)) => Some(diag),
+            Ok(geom_core::ladder::Refusal::Margin(diag)) => Some(diag),
             _ => None,
         }
     }
 
-    /// **What this refusal is to a ladder** ([`crate::ladder::Refusal`]),
+    /// **What this refusal is to a ladder** ([`geom_core::ladder::Refusal`]),
     /// per cause and exhaustive, so a cause added here states its
     /// standing before it compiles: an escalation by its margin, a
     /// reading the band may part in band, an arm not built (or not built
@@ -840,10 +840,10 @@ impl SectionError {
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a caller's defect, an invalid
+    /// [`geom_core::ladder::Aborts`] for a caller's defect, an invalid
     /// operand, a constructor's disagreement or a mixed cause.
-    pub const fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
-        use crate::ladder::{Aborts, Refusal};
+    pub const fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated(diag)
             | Self::ApexStandOff(diag)
@@ -1263,6 +1263,9 @@ fn tilted_section_anchor<T: Decide>(
         dir: pc.a,
     });
     let v = n.cross(u_major);
+    // copysign-mint: owed — the cone section's in-plane direction turned by the sign of c, the
+    // normal's axial component; the nominal census not re-asked since it arrived;
+    // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
     let w = v.cross(a) * c.unit_sign();
     let wn = w.dot(n);
     let one = T::one();
@@ -1271,6 +1274,9 @@ fn tilted_section_anchor<T: Decide>(
     // `cos θ₀`: `ξ` itself unheld, the hold's own value held (exact, so
     // an enclosure of `ξ` does not reach it twice); `ξ − cos θ₀` is zero,
     // exactly, where `ξ` is not held.
+    // copysign-mint: owed — the held cos θ₀ takes ξ's sign; the nominal census not re-asked since
+    // it arrived;
+    // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
     let c0 = (xi.abs() - held).select_le_zero(xi, xi.unit_sign() * held);
     let excess = xi - c0;
     let s0 = ((one - c0) * (one + c0)).max(T::zero()).sqrt();
@@ -2404,6 +2410,7 @@ impl<T: Real> ApexFan<T> {
     /// The azimuth of `n`'s part square to the axis: the ruling there
     /// reads `g·n` greatest round the fan.
     fn azimuth(&self, n: Vec3<T>) -> T {
+        // atan2: harmonic — a harmonic's phase, read once
         self.v.dot(n).atan2(self.u.dot(n))
     }
 
@@ -2905,6 +2912,9 @@ pub fn plane_cone_section<T: Decide>(
                 // arm: D Zero puts |c| at tan α·s, and the aperture
                 // guard decided sin α.
                 let half_turn = T::pi() * T::from_f64(0.5);
+                // copysign-mint: asked — the plane × cone graze: the one generator lies a quarter
+                // turn either side of the normal's azimuth by the sign of c, which the apex-reach
+                // decision has made definite on this arm
                 PlaneConeSection::ApexTangentLine(gen_at(phi + half_turn.copysign(c) + half_turn))
             } else {
                 // Clamped acos argument (outward-rounding can push
@@ -2989,8 +2999,14 @@ pub fn plane_cone_section<T: Decide>(
                     // arc there is stored at its own scale however far
                     // the centre lies; the centre lies from it along
                     // `δσ·û` and is not computed here.
+                    // copysign-mint: owed — the apex gap signed by c (δσ), naming the near vertex;
+                    // the nominal census not re-asked since it arrived;
+                    // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
                     let delta_sigma = apex_gap * tilt.c.unit_sign();
                     let vertex = apex - n * apex_gap + u_major * tilt.near_vertex(delta_sigma);
+                    // copysign-mint: owed — the major axis turned toward the apex by δσ's sign; the
+                    // nominal census not re-asked since it arrived;
+                    // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
                     let toward = u_major * (T::zero() - delta_sigma.unit_sign());
                     // `pn_conic_type` decided the tilt short of the
                     // generators, so both semi-axes are the apex's gap
@@ -3222,11 +3238,9 @@ pub enum PlaneTorusSection<T: Real> {
     /// Axis-normal plane at `|h| = r`: the tangency circle of radius
     /// `R` — **classification data, not a constructible edge** (the
     /// `TangentLine`/`TangentPoint` lineage, C7: the transversality
-    /// margin dies along the whole locus). No production consumer of
-    /// this arm exists yet (tests only); when one arrives, the
-    /// pattern is the sphere-pair join dispatch's — match the
-    /// tangency variant and refuse typed (`topo::boolean/join.rs`'s
-    /// "is not a locus" refusal).
+    /// margin dies along the whole locus). The section value lists it
+    /// as the tangency's locus ([`crate::ClassCarrier::Tangent`], under
+    /// `pt_cap_gap`), which no section carries.
     TangentCircle(Curve3<T>),
     /// Axis-normal plane at `|h| > r`: no intersection.
     Empty,
@@ -3299,6 +3313,22 @@ pub fn plane_torus_section<T: Decide>(
     extent: geom_core::Lever<T>,
     band: Band,
 ) -> Result<PlaneTorusSection<T>, SectionError> {
+    plane_torus_section_read(plane, torus, extent, band).map(|(section, _)| section)
+}
+
+/// [`plane_torus_section`], with the cap gap's `Zero` margin where it
+/// decided the tangent circle ([`PlaneTorusSection::TangentCircle`]): the
+/// tangency the section value lists that circle's component under.
+///
+/// # Errors
+///
+/// As [`plane_torus_section`].
+pub(crate) fn plane_torus_section_read<T: Decide>(
+    plane: &impl SectionPlane<T>,
+    torus: &Surface<T>,
+    extent: geom_core::Lever<T>,
+    band: Band,
+) -> Result<ReportedSection<T>, SectionError> {
     plane_torus_read(plane, torus, extent, band, ClassRead::Lane)
 }
 
@@ -3397,7 +3427,7 @@ fn plane_torus_read<T: Decide>(
     extent: geom_core::Lever<T>,
     band: Band,
     class: ClassRead,
-) -> Result<PlaneTorusSection<T>, SectionError> {
+) -> Result<ReportedSection<T>, SectionError> {
     let parts = plane_torus_parts(plane, torus)?;
     let (site, [big_r, r], ring) = (parts.site, parts.radii, parts.ring);
     let n = site.normal();
@@ -3437,10 +3467,13 @@ fn plane_torus_read<T: Decide>(
                     let m = n.cross(a).normalize();
                     let circle_at =
                         |center: Point3<T>| section_circle(center, (n, a), ring.minor());
-                    Ok(PlaneTorusSection::MeridianCircles {
-                        c1: circle_at(c + m * big_r),
-                        c2: circle_at(c - m * big_r),
-                    })
+                    Ok((
+                        PlaneTorusSection::MeridianCircles {
+                            c1: circle_at(c + m * big_r),
+                            c2: circle_at(c - m * big_r),
+                        },
+                        None,
+                    ))
                 }
                 Sign::Positive | Sign::Negative => {
                     // Off the axis: the spiric's regime, read with the
@@ -3478,19 +3511,24 @@ fn plane_torus_read<T: Decide>(
                             }
                         })
                     };
-                    Ok(PlaneTorusSection::SpiricOvals {
-                        s1: oval(n, d)?,
-                        s2: oval(-n, -d)?,
-                    })
+                    Ok((
+                        PlaneTorusSection::SpiricOvals {
+                            s1: oval(n, d)?,
+                            s2: oval(-n, -d)?,
+                        },
+                        None,
+                    ))
                 }
             }
         }
-        false => axis_normal(&parts, band, class)?.ok_or(SectionError::RoutesToGeneralRung {
-            pair: "plane×torus",
-            why: "generic tilt cuts a spiric quartic — the bitangent \
+        false => {
+            axis_normal_reported(&parts, band, class)?.ok_or(SectionError::RoutesToGeneralRung {
+                pair: "plane×torus",
+                why: "generic tilt cuts a spiric quartic — the bitangent \
                   (Villarceau) two-circle configuration included — which is \
                   the general rung's pose (crate::PlaneTorusPose)",
-        }),
+            })
+        }
     }
 }
 
@@ -3505,8 +3543,8 @@ fn axis_normal<T: Decide>(
     axis_normal_reported(parts, band, class).map(|read| read.map(|(section, _)| section))
 }
 
-/// An axis-normal section with the cap gap's margin where it read `Zero`
-/// ([`axis_normal_reported`]).
+/// A plane × torus section with the cap gap's margin where it read
+/// `Zero` ([`axis_normal_reported`]).
 type ReportedSection<T> = (PlaneTorusSection<T>, Option<MarginDiag>);
 
 /// [`axis_normal`], with the margin the cap gap was decided on where it
@@ -3907,6 +3945,7 @@ fn coaxial_cone_torus<T: Decide>(
                 Sign::Positive
             ))
         };
+        // question-mark: not-a-search — the reach on each nappe; the section needs both.
         match decide("kot_reach", Margin::of(reach), band).map_err(SectionError::Escalated)? {
             Sign::Positive => {
                 let root = (reach * (r + d)).sqrt();
@@ -4373,7 +4412,7 @@ mod apex_fan_rows {
 #[allow(clippy::expect_used)]
 mod section_error_standing_rows {
     use super::*;
-    use crate::ladder::{Aborts, Refusal};
+    use geom_core::ladder::{Aborts, Refusal};
 
     /// **Each section refusal stands by its cause**
     /// ([`SectionError::refusal`]): an escalation by its margin, a

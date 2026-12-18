@@ -146,7 +146,7 @@ fn assert_period_closures<'a>(label: &str, bb: &'a BooleanBody<f64>) -> Vec<&'a 
 fn bore_radius_faces(body: &Body<f64>) -> Vec<(topo::FaceKey, bool)> {
     walls_at(body, BORE_R)
         .into_iter()
-        .map(|f| (f, body.get_face(f).unwrap().sense))
+        .map(|f| (f, body.get_face(f).unwrap().sense.same_sense()))
         .collect()
 }
 
@@ -219,7 +219,7 @@ fn on_a_key_of_its_own(
     face: topo::FaceKey,
     surface: geom::Surface<f64>,
 ) -> topo::SurfaceKey {
-    let charts = vec![Rechart::new(surface, face, true)];
+    let charts = vec![Rechart::new(surface, face, geom_brep::FaceSense::ALONG)];
     let specs = body.carried_redescriptions(&charts).unwrap();
     // Lifts RechartUnvouched: the generators between sectors name the key the neighbours keep, on a curved chart whose residuals no door reads; the sectors on keys of their own are the row.
     let [key] = body
@@ -438,7 +438,7 @@ fn distinct_keys(
             b,
             FaceSurface::New {
                 surface: described,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -528,7 +528,7 @@ fn a_surface_with_no_live_face_glues_nothing() {
             f,
             FaceSurface::New {
                 surface: described,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
