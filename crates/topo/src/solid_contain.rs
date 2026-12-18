@@ -976,7 +976,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// trim's reading.
         cells: Vec<Patch<T::Value>>,
         /// The face's trim in its chart.
-        trim: Trim,
+        trim: Trim<T::Value>,
         /// The face's orientation sense (S10), applied to the crossing's
         /// incidence on the chart's `S_u × S_v`.
         sense: geom_brep::FaceSense,
