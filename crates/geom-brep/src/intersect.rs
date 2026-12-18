@@ -3081,10 +3081,16 @@ pub fn plane_cone_section<T: Decide>(
 ///    rounding, so a body shows it only on a knife edge built for it.
 /// 5. *The lines' own rounding*, which near tangency amplifies, read
 ///    with `u` per operation on unit vectors. The frame's axis is
-///    charged `u` and its stored seam a tilt `τ = 65u` off square to it:
-///    each stored axis stands within the mint invariant's 32 u of its
-///    rotation's (`geom_core::RigidMotion`), so with `e_w`, `e_u` those
-///    distances `w·u = R̂z·e_u + e_w·R̂x + e_w·e_u ≤ 64u + 1024u²`.
+///    charged `u` and its seam a tilt `τ = 6u` off square to it, the tilt
+///    `Frame::square` charged on the frame it re-squared. The reader now
+///    takes the stored seam, which the mint invariant holds within
+///    `64u + 1024u²` of square to the stored axis (each stored axis within
+///    32 u of its rotation's, `geom_core::RigidMotion`; with `e_w`, `e_u`
+///    those distances, `w·u = R̂z·e_u + e_w·R̂x + e_w·e_u`). The rest of
+///    that tilt is rounding of the stored frame, read as its rotation as
+///    every reader reads it (`pcurve_cache::periodic_envelope_shown` states
+///    the same reading at `f64`), and is not charged here; this step's
+///    charge as a whole is owed a re-posing.
 ///    `ĉ` is `3u` off and `s` `4u` off, each a further `u` for the axis,
 ///    so `cos γ` is `4u·cot α/s + (5u/s + 6u)·|cos γ|` off; `acos` turns
 ///    that by `s/σ` (`sin γ = σ/s`) and adds `2u`. `φ`, the `atan2` of
@@ -3155,8 +3161,8 @@ fn pair_bound<T: geom_core::spline::SpanLocate>(
     let floor = T::from_f64(f64::MIN_POSITIVE);
     let lean = T::from_f64(2.0) * s * size / (sin_a * rho.max(floor));
     let offset = T::from_f64(2.0) * size / (sigma_sq.sqrt() + (sigma_sq - lean).max(zero).sqrt());
-    // The stored seam's tilt `τ/u` off square to the stored axis (step 5).
-    let tau = T::from_f64(65.0);
+    // The seam's tilt `τ/u` (step 5).
+    let tau = T::from_f64(6.0);
     let turn = (T::from_f64(4.0) * cos_a + T::from_f64(5.0) * sin_a + T::from_f64(6.0) * s * sin_a)
         / sigma_sq.sqrt()
         + (T::from_f64(6.0) + tau) * sin_a / s
