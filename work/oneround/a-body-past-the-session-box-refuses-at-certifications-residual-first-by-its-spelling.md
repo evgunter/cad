@@ -2,12 +2,14 @@
 id: a-body-past-the-session-box-refuses-at-certifications-residual-first-by-its-spelling
 kind: issue
 title: A body past the session box refuses at certification's residual before the box gate, by the luck of its spelling
-status: dispatched
+status: closed
 opened: 2026-11-14
 priority: P2
 cost: M
 branch: oneround/box-certify-ask
 parent: the-session-box-reach-misses-a-curved-faces-bulge
+closed: 2026-12-15
+pr: 7272
 ---
 
 
@@ -44,3 +46,7 @@ No form changed, only the order in which those reads build theirs, so the new di
 - `Plain/Assertion` `1051 → 1099` (forms `12382 → 15991`), `Early/Assertion` `1051 → 1099` (`12832 → 16240`), `Door/Decision` `554 → 578` (`12524 → 17835`);
 - `Plain/Decision` and `Early/Decision` keep their calls over fewer forms (`33088 → 32611`, `22928 → 22700`), the covers' forms built first and shared;
 - every digest moves.
+
+## Closed
+
+Merged as PR 7272 on 2026-12-15. The row was left open on the tracker by an oversight and closed on 2026-12-18 (found by the definite-sign re-scoping).
