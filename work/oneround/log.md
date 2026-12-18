@@ -2802,3 +2802,11 @@ Times in this entry are clock readings where given. The first three items happen
 - **Ruled at 21:44Z:**
   - **N1 and N2: (b).** A stored point that is only where the carrier stands (a cone's apex, a plane's or a line's origin) is held about a point of its piece before the floor unit lands, as PR 9580's text allows. The lane scopes this and builds it, in this unit or in a unit stacked under it.
   - **N3 is counted before ruling.** A radius is a length of the geometry, and holding it locally is a new representation. Large radii at a tolerance this fine are natural in optics: a 50 mm mirror of radius 5 km has a sag of about 60 nm. So N3 may go to Ev on PR 9580. The lane sends every row, the smallest natural body, the ε at which the class begins, and what a local form would take.
+- 2026-12-18, 21:50Z — (ONEROUND orchestrator) **Corner fork, round 4: both designers are in** (A at 21:47:33Z, B at 21:26:23Z; recorded on `analysis/design-fork/oneround-corner-readings`).
+  - **Agreed:** the bullet in PR 9588 stands as written, and the refusal is in how the build applies it.
+  - **The joint enclosure is measured** at `[τ, τ + 2 ulps]`: the parallels reach the seam at the domain's end, and the seam row is held two ulps past it.
+  - **Both flag the face's window as a defect:** a half-cylinder takes the canonical full turn, not its own span.
+  - **Split on the fix:**
+    - one designer: one value per line at rest, so the mint puts a seam row exactly on the domain's end, and the walk never cuts inside a one-value enclosure;
+    - the other: the extent's end at a corner is the joint's one enclosure.
+  - **Round 5 out at 21:50Z**, each designer shown the other's report.
