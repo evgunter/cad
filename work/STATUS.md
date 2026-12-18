@@ -8432,7 +8432,6 @@ No open items.
 | 25 | `a-refusals-corner-point-is-read-as-a-number-by-the-viewer-and-python` | told | open | A profile refusal's positions stay Point2<T>: the viewer draws them and the Python door exposes them as numbers |
 | 25 | `a-replay-that-nearly-certifies-costs-fifty-times-one-that-stops-early` | certread | open | An interval replay that gets past its first indeterminacy costs 10x to 50x one that stops early, certified or not |
 | 25 | `a-ring-on-a-torus-face-bounded-by-a-marched-edge-has-no-ring-run-winding` | orbit | open | A ring on a torus face bounded by a marched plane × torus edge refuses EdgeCarrierUnsupported at the ring run |
-| 25 | `a-rod-touching-a-big-donut-off-its-face-stops-at-the-extent-scan-at-1e-12` | orbit | open | A rod touching the donut's outer equator past its end refuses FallbackExtentUnsupported at ×100–×250 at ε 1e-12 |
 | 25 | `a-round-hole-tangent-to-a-slot-refuses-or-fails-its-census-by-which-cut-meets-the-tangency-first` | tang | open | A plate cut by a round hole tangent to a slot refuses or fails its census by which cut meets the tangency first |
 | 25 | `a-row-on-a-merged-face-of-a-cuts-material-names-one-tool-face` | seal | open | A row naming a merged face of a cut's material is restated on the first tool face that face holds |
 | 25 | `a-second-big-integer-beside-num-bigint` | told | open | quantity carries its own natural-number type beside num-bigint, to stay a zero-dependency leaf |
