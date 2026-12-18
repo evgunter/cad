@@ -587,3 +587,93 @@ fn a_seat_re_pointed_to_a_source_of_the_same_body_is_named_through_it() {
         "the content key holds: the body read is the same"
     );
 }
+
+/// A name of one wall of `tall`'s member 0, in the member's own
+/// spelling.
+fn a_face(doc: &ProfileDoc, tall: RecipeNodeId) -> StableName {
+    let ev = evaluate::<f64>(doc, None);
+    let table = ev
+        .table(doc.output(tall, 0).expect("tall's read"))
+        .expect("tall's table");
+    table
+        .iter()
+        .find_map(|(name, entry)| {
+            let [RoleSeg::Member { of, .. }] = name.path.as_slice() else {
+                return None;
+            };
+            matches!(
+                entry,
+                editor_core::Entry::Unique(editor_core::EntityRef {
+                    body: 0,
+                    key: editor_core::EntityKey::Face(_),
+                })
+            )
+            .then(|| (**of).clone())
+        })
+        .expect("member 0 names a face")
+}
+
+/// **A clearance per member asks no rebuild of a body it is nowhere
+/// near** (`topo::clearance::buried`'s gate): `clearance(tall[k].f,
+/// far)` per member, `far` a prism 5 m along x placed in `tall`'s space,
+/// at `Interval`. A member's evaluation has no `f64` rebuild beside it,
+/// and the face stands past every reach of `far`, so `≥ 1 mm` holds
+/// and `≤ 1 mm` is exceeded at each member. Red if the material read
+/// asks for the rebuild before its gate: each member then refuses
+/// `material_unread`.
+#[test]
+fn a_clearance_per_member_holds_against_a_far_body_with_no_rebuild() {
+    let (doc, k, tall) = tall("member-read-key-clearance-far");
+    let face = a_face(&doc, tall);
+    let target = fixture::space(&doc, tall);
+    let (doc, far) = prism(doc, 5.0, fixture::len(1.0));
+    let still = editor_core::Placed::of(&doc, Vec::new(), Vec::new());
+    let (doc, far) = insert(
+        doc,
+        Node::place(
+            BodyRead::plain(Operand::Node(far)),
+            Operand::Var(target),
+            still.bundle(),
+        ),
+    );
+    for (bounds, holds) in [
+        (
+            editor_core::ClearanceBounds::AtLeast(fixture::len(0.001)),
+            true,
+        ),
+        (
+            editor_core::ClearanceBounds::AtMost(fixture::len(0.001)),
+            false,
+        ),
+    ] {
+        let (doc, reader) = insert(
+            doc.clone(),
+            Node::clearance(
+                Operand::select(BodyRead::indexed(tall, vec![var(k)]), vec![face.clone()]),
+                far,
+                bounds,
+            ),
+        );
+        let ev = evaluate::<Interval>(&doc, None);
+        let verdicts = members(&ev, reader);
+        assert_eq!(verdicts.len(), 2, "one verdict per member");
+        for (m, member) in verdicts.into_iter().enumerate() {
+            let ValuePayload::Assertion(editor_core::AssertionVerdict::Clearance(report)) =
+                &member.payload
+            else {
+                panic!("member {m}: a clearance's value is its report");
+            };
+            let verdict = report.verdict();
+            assert!(
+                if holds {
+                    matches!(verdict, editor_core::clearance::ClearanceVerdict::Holds)
+                } else {
+                    matches!(verdict, editor_core::clearance::ClearanceVerdict::Exceeded)
+                },
+                "member {m}: a face 4 m from far {} ≥ 1 mm and is past ≤ 1 mm: {}",
+                if holds { "holds" } else { "exceeds" },
+                report.render()
+            );
+        }
+    }
+}
