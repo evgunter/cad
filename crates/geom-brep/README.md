@@ -1363,7 +1363,8 @@ components are the general rung's, marched in ℝ³ from the count's
 witnesses (`ssi::cone_ruled_ssi`), the branches ending at the region
 or, for a sphere, closing in its ball. A crossing tangency is a node,
 its arcs one node-joined set; the apex on the partner is another. The
-ℝ³ march ends a branch at the apex's node (C2's node end). The
+ℝ³ march ends a branch at the apex's node or at a crossing tangency's
+(C2's node end). The
 principle: the arc is carried on to the node, and the node's own box
 holds the rest of the section about it, where the node's arcs meet and
 the cone's gradient vanishes, so no Krawczyk zero of `∇φ` could stand;
@@ -1393,9 +1394,22 @@ chain's end, a chain whose cube is claimed at no width refusing naming
 that end and the widest cube (`OneArcRefusal::NodeUnclaimed`), and it
 absorbs the boxes it holds before the tube is read;
 the boxes beside it narrow in proportion to their distance from the
-apex; and the carry names each end's ray as the chart lane does. It
-ends no branch at a crossing tangency, so an arc ending at one is
-classified and not carried.
+apex; and the carry names each end's ray as the chart lane does. A
+crossing tangency of a cone against a cylinder or a cone has no closed
+form, so its cube's claim is a Krawczyk proof (`ssi::crossing`): the
+tangency's Lagrange system in the point and the multiplier, `∇G = λ∇F`
+with `F = 0`, holds one zero in the cube widened by the multiplier's
+range there, so the cube holds the pair's only tangency; the partner's
+value there is decided zero at the band (`ssi_crossing_on_partner`), and
+the sign of the bordered Hessian's determinant decides a node (the
+partner's form indefinite on the tangent plane) from a touch. The march's
+cube about a listed crossing has the apex's reach, centred on the zero's
+box of the first claim that reads a node about the listed point, from
+that reach halved down to the seed floor; a listed crossing no such
+claim reads refuses naming it
+(`SsiError::NodeUnisolated`), and the certificate's cube about a chain's
+end that no apex holds is claimed the same way. A sphere's crossing is
+still refused at the section (`kc_sphere_tangency`).
 A cone off a torus's axis (`ConeTorusPose`) reads its apex
 against the torus before its gap, the apex's residual there a
 closed-form margin whose Zero is a node or a touch by the cone's form

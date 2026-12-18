@@ -3404,8 +3404,8 @@ impl SlitFaceGap {
     }
 }
 
-/// **Why a node of an equal cylinder pair is not built**
-/// ([`BooleanError::NodeUnbuilt`]).
+/// **Why a node of an equal cylinder pair, or a cone face's crossing
+/// tangency, is not built** ([`BooleanError::NodeUnbuilt`]).
 ///
 /// **NOT carried to the façade's curated list, and that is a decision
 /// rather than an omission** (`scripts/payload-rung-sweep.py` names
@@ -3462,6 +3462,10 @@ pub enum NodeWhy {
     /// An edge of the operand leaves the node along one of the section's
     /// two ellipses.
     EdgeAlongBranch(Operand),
+    /// The node is a crossing tangency of a cone face with a cylinder,
+    /// cone or sphere face, inside both: the node pass mints nodes on
+    /// two cylinder walls only.
+    ConeCrossing,
 }
 
 thread_local! {
@@ -6416,6 +6420,16 @@ impl BooleanError {
                         "move or turn the parts so that no edge of either part runs along \
                          the other's wall from a crossing point",
                     ),
+                    // Not an equal cylinder pair's node: its own sentence.
+                    NodeWhy::ConeCrossing => {
+                        return write!(
+                            f,
+                            "a cone face of one part is tangent to a curved face of the other \
+                             at a point where the two faces cross, and the Boolean cannot yet \
+                             build that point. Recourse: move or turn the parts so that the \
+                             curved face cuts the cone's side rather than resting tangent on it"
+                        );
+                    }
                 };
                 write!(
                     f,
