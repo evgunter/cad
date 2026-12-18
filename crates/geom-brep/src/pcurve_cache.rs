@@ -5679,6 +5679,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::SeedOffDomain { .. }
         | E::SeedInNode { .. }
         | E::NodeUnisolated { .. }
+        | E::NodeTouches { .. }
         | E::StepRefinementFailed { .. }
         | E::SelfCrossingLocus { .. }
         | E::Fit(_)

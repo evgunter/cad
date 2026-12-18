@@ -233,7 +233,8 @@ pub enum SsiTube<T> {
         /// nobody carries.
         narrow: Option<NarrowRung<T>>,
         /// At each end of the carrier, start first, that is a node (C2's
-        /// node end, at a cone's apex): the half-width of the cube about
+        /// node end, at a cone's apex or a crossing tangency): the
+        /// half-width of the cube about
         /// the carrier's end that the node's own reading holds, the
         /// chain's last box ([`cube_ends`]); `None` at any other end.
         nodes: CubeHalves,
@@ -2983,19 +2984,25 @@ pub enum OneArcRefusal {
         sides: u32,
     },
     /// The chain ends at a node of the section, a cone's apex on the
-    /// partner, and the node's reading claims no cube about the carrier's
-    /// end there: across every cube holding the chain's end span, the
-    /// partner's gradient is not proved to keep the apex the pair's only
-    /// tangency (C2's node end). The unit row
+    /// partner or a crossing tangency, and the node's reading claims no
+    /// cube about the carrier's end there (C2's node end): at the apex,
+    /// across every cube holding the chain's end span, the partner's
+    /// gradient is not proved to keep the apex the pair's only tangency;
+    /// at a crossing, the Krawczyk operator proves no tangency a node
+    /// alone in such a cube, or reads the cube about the end at the seed
+    /// reach undecided. The unit rows
     /// `an_end_at_the_apex_is_the_nodes_only_where_the_partner_holds_it`
-    /// reads it, against a plane touching the cone at its apex; no section
-    /// row does. A section the count lists as noded at the apex has its
+    /// and `an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node`
+    /// read it, against a plane touching the cone at its apex and a rod
+    /// whose crossing stands off the cone within the band's escalation; no
+    /// section row does. A section the count lists as noded at the apex has its
     /// partner's tangent plane cutting the cone in two rulings, where the
     /// claim holds on a narrow enough cube, and the carrier's grading into
     /// the cube leaves the end link a share of the widest
     /// (`NODE_CUBE_GRADE_SHARE`); in the poses read, a partner whose claim
     /// needs a cube narrower than that, near the critical tilt, holds a
-    /// count's witness inside the march's cube first, which refuses
+    /// count's witness inside the widest cube first, which the march
+    /// refuses
     /// (`SsiError::SeedInNode`) before any tube is read
     /// (`a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node`).
     NodeUnclaimed {
@@ -3686,6 +3693,12 @@ impl CubeEnd {
 ///   the pair's one tangency, on the partner and a node
 ///   ([`super::crossing::tangency_in`], `ssi_crossing_on_partner`): a
 ///   crossing tangency, the Krawczyk zero of the pair's tangency system.
+///   Where that cube's reading is not made (no zero isolated, or one whose
+///   partner value or kind is not decided) the end may be at a crossing
+///   the reading cannot claim, and it is [`CubeEnd::Unclaimed`], naming
+///   the crossing; where it is decided no node (no tangency, a critical
+///   point decided off the partner, a touch) or a gradient vanishes
+///   there, the end is an arc's.
 /// - **The cube is the node's:** the cube about the end holds the end
 ///   link's hull and the node (the apex, or the box the crossing's zero
 ///   was contracted to), and no other point of it is a tangency of the
@@ -3715,7 +3728,8 @@ impl CubeEnd {
 ///
 /// The apex is the node's closed form: the cone's gradient has no value
 /// there, so no Krawczyk zero can stand for it, and the tangency system
-/// reads no cube that holds it. A crossing is no closed form: its cube is
+/// reads no node in a cube that holds it, the cone's value there being
+/// refused ([`super::crossing`]). A crossing is no closed form: its cube is
 /// not centred on a known point but on the carrier's end, and its claim
 /// is the operator's. The reading is
 /// the geometry's, not the march's, as the chart chain's node ends are
@@ -3765,10 +3779,7 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
     };
     let crossings = [s1, s2].iter().all(|s| super::crossing::is_quadric(*s))
         && [s1, s2].iter().any(|s| matches!(s, Surface::Cone { .. }));
-    let crossing = |cube: Box3| match super::crossing::tangency_in(s1, s2, cube, band) {
-        super::crossing::Reading::Node(zero) => Some(zero),
-        _ => None,
-    };
+    let crossing = |cube: Box3| super::crossing::tangency_in(s1, s2, cube, band);
     core::array::from_fn(|k| {
         let Some((link, end)) = base.end(k) else {
             return CubeEnd::Arc;
@@ -3784,19 +3795,32 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
         // The node and what its cube must hold: the apex, or the box the
         // crossing's zero was contracted to.
         let (node, held) = match apex {
-            Some((_, _, apex)) => (CubeNode::Apex, apex),
-            None => match crossings.then(|| crossing(end.pad(seed))).flatten() {
-                Some(zero) => (CubeNode::Crossing, zero),
-                None => return CubeEnd::Arc,
-            },
+            Some((_, _, apex)) => (CubeNode::Apex, Some(apex)),
+            None if !crossings => return CubeEnd::Arc,
+            None => {
+                use super::crossing::{CrossingRefusal as R, Reading};
+                match crossing(end.pad(seed)) {
+                    Reading::Node(zero) => (CubeNode::Crossing, Some(zero)),
+                    Reading::Refused(R::NotIsolated | R::PartnerUndecided | R::KindUndecided) => {
+                        (CubeNode::Crossing, None)
+                    }
+                    Reading::Touch
+                    | Reading::Refused(
+                        R::NotQuadric | R::NoGradient | R::NoTangency | R::OffPartner,
+                    ) => return CubeEnd::Arc,
+                }
+            }
         };
         let claims = |cube: Box3| match apex {
             Some((cone, partner, _)) => super::enclose::apex_alone(cone, partner, cube),
-            None => crossing(cube).is_some(),
+            None => matches!(crossing(cube), super::crossing::Reading::Node(_)),
         };
         if !(reach(link.raw, end) > 0.0 && link.raw.contained_in(end.pad(widest))) {
             return CubeEnd::Arc;
         }
+        let Some(held) = held else {
+            return CubeEnd::Unclaimed(node, widest);
+        };
         let mut half = widest;
         loop {
             let cube = end.pad(half);
@@ -7364,11 +7388,17 @@ mod node_cube_rows {
     /// whose critical point stands off the cone by a hundred thousand
     /// widths of the band, it ends as an arc's; and a carrier into the
     /// touch of a rod of radius `0.3` resting on the cone at `(0, 1, 1)`
-    /// ends as an arc's, a touch being no node. Red under the crossing's
-    /// claim skipped (every end an arc's, the march's crossings left
-    /// unclaimed), under the partner's value unread (the wider rod's
-    /// node), and under the kinds read the other way (the touch's node,
-    /// the crossing's arc).
+    /// ends as an arc's, a touch being no node. Against the rod `3·10⁻⁹`
+    /// wider, whose crossing's partner value stands in the band, the end
+    /// is the crossing's and unclaimed, naming it. Over a domain `10⁶`
+    /// across, whose widest cube holds the other crossing, the cone's
+    /// apex and the rod's axis, the cube claimed is a narrower one. Red
+    /// under the crossing's claim skipped (every end an arc's, the
+    /// march's crossings left unclaimed), under the partner's value unread
+    /// (the wider rod's node), under the kinds read the other way (the
+    /// touch's node, the crossing's arc), under an undecided seed reading
+    /// read as an arc's end, under the cube claimed without reading it
+    /// (the widest claimed), and under the cube never halved (unclaimed).
     #[test]
     fn an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node() {
         use super::{CoverBase, CubeEnd, cube_ends};
@@ -7425,6 +7455,29 @@ mod node_cube_rows {
         let at = Point3::new(0.0, 1.0, 1.0);
         let normal = Vec3::new(0.0, 1.0, -1.0).normalize();
         let touching = rod(at + normal * 0.3, 0.3);
+        // The rod `3·10⁻⁹` wider: its crossing stands off the cone within
+        // the band's escalation, so the cube about the end reads its
+        // partner value undecided, and the end is the crossing's,
+        // unclaimed.
+        let near = rod(Point3::new(0.0, 0.0, 1.0), FRAC_1_SQRT_2 + 3e-9);
+        assert_eq!(
+            cube_ends(&base, (&cone, &near), (band, 1.0)),
+            [
+                CubeEnd::Arc,
+                CubeEnd::Unclaimed(super::CubeNode::Crossing, widest)
+            ],
+            "against a rod whose crossing stands in the band off the cone"
+        );
+        // Over a domain `10⁶` across the widest cube reaches `1.6` about
+        // the node, holding the cone's apex, the rod's axis and the
+        // other crossing at `(0, −½, ½)`: the cube claimed is one that
+        // holds none of them.
+        let far = crate::ssi::march::node_cube_half(band.escalate(), 1e6);
+        let read = cube_ends(&base, (&cone, &graze), (band, 1e6));
+        assert!(
+            matches!(read, [CubeEnd::Arc, CubeEnd::Node(h)] if h < 0.5 && h < far),
+            "into the crossing over a wide domain, the widest {far:e}: {read:?}"
+        );
         let carrier = into([at + Vec3::unit_x() * 0.1, at + Vec3::unit_x() * 1e-4, at]);
         let base = CoverBase::of(&carrier);
         assert_eq!(

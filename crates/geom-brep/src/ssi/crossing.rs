@@ -25,9 +25,11 @@
 //! the ratio `(M_G·q_G)·(M_F·q_F)/|M_F·q_F|²` over the cube, which every
 //! critical point in the cube takes, so the zero alone in `X` is the
 //! cube's one critical point of `G` on `F = 0`, and so its one tangency.
-//! `F` is the surface whose gradient the cube keeps off zero: a cube
-//! holding a cone's apex, where the cone has no tangent plane, reads none
-//! (`super::enclose::apex_alone` reads that node).
+//! `F` is the surface whose gradient the cube keeps off zero, the first
+//! operand where both are. A cube holding a cone's apex reads no node of
+//! it: the cone is then `G`, its apex a zero of `Φ` with `λ = 0` where
+//! the partner holds it, and the cone's value there, read in metres, is
+//! refused (`super::enclose::apex_alone` reads that node).
 //!
 //! At the zero, `G` on `F = 0` has the Hessian `M_G − λM_F` on the tangent
 //! plane `(M_F·q_F)⊥`, whose determinant has the sign of
@@ -42,10 +44,17 @@ use geom_core::k_stats::Magnitude;
 use geom_core::{Band, Bounds, CertifiedBounds, Interval, Margin, Point3};
 
 use super::enclose::{Box3, cone_angle, constv, implicit_enclosure};
-use super::node::{KRAWCZYK_ROUNDS, mid, range};
+use super::node::{KRAWCZYK_ROUNDS, range};
+use crate::krawczyk::{inverse, midpoint, midpoints};
 
-/// The decision a tangency's partner value is read on ([`tangency_in`]).
+/// The decision a tangency's partner value is read on Zero on
+/// ([`tangency_in`]): its greatest magnitude over the zero's box.
 pub(crate) const ON_PARTNER: &str = "ssi_crossing_on_partner";
+
+/// The decision a tangency's partner value is read off zero on
+/// ([`tangency_in`]): its least magnitude over the zero's box, which is
+/// zero where the enclosure straddles zero.
+pub(crate) const OFF_PARTNER: &str = "ssi_crossing_off_partner";
 
 /// **A cone, cylinder or sphere as a quadric** (module docs):
 /// `c|q|² − s(a·q)² + k`, `q = p − o`.
@@ -202,39 +211,6 @@ impl System {
     }
 }
 
-/// The inverse of a 4×4 matrix by Gauss–Jordan elimination with partial
-/// pivoting, `None` where it is singular or not finite. A selection: the
-/// operator's `Y` need only be some matrix, its soundness coming from
-/// the enclosures it multiplies.
-fn inverse4(mut m: [[f64; 4]; 4]) -> Option<[[f64; 4]; 4]> {
-    let mut inv: [[f64; 4]; 4] =
-        core::array::from_fn(|i| core::array::from_fn(|j| if i == j { 1.0 } else { 0.0 }));
-    for col in 0..4 {
-        let pivot = (col..4).max_by(|&a, &b| m[a][col].abs().total_cmp(&m[b][col].abs()))?;
-        let p = m[pivot][col];
-        if !p.is_finite() || p == 0.0 {
-            return None;
-        }
-        m.swap(col, pivot);
-        inv.swap(col, pivot);
-        for j in 0..4 {
-            m[col][j] /= p;
-            inv[col][j] /= p;
-        }
-        for row in 0..4 {
-            if row == col {
-                continue;
-            }
-            let factor = m[row][col];
-            for j in 0..4 {
-                m[row][j] -= factor * m[col][j];
-                inv[row][j] -= factor * inv[col][j];
-            }
-        }
-    }
-    inv.iter().flatten().all(|x| x.is_finite()).then_some(inv)
-}
-
 /// **What the Krawczyk operator reads over a box `z`.**
 enum Step {
     /// `K ∩ z` is empty: `Φ` has no zero in `z`.
@@ -244,17 +220,20 @@ enum Step {
 }
 
 /// **The Krawczyk box of `z`** ([`Step`]); `None` where a reading does not
-/// certify or the Jacobian's midpoint is singular.
+/// certify or the Jacobian's midpoint is singular. The operator of
+/// [`crate::krawczyk`] in ℝ⁴: that module's image is of a square system
+/// in ℝ³, and this one also reads an empty meet and whether `K` lies
+/// strictly inside `z`, which [`isolate`] needs and its callers do not;
+/// the midpoint and the inverse are its.
 fn krawczyk(sys: &System, z: [Interval; 4]) -> Option<Step> {
-    let m = z.map(mid);
-    let mp = m.map(Interval::point);
+    let mp = midpoint(&z).map(Interval::point);
     let r = sys.residual(&mp);
     let j = sys.jacobian(&z);
     let certified = |i: &Interval| i.is_certified();
     if !(r.iter().all(certified) && j.iter().flatten().all(certified)) {
         return None;
     }
-    let y = inverse4(j.map(|row| row.map(mid)))?;
+    let y = inverse(midpoints(&j))?;
     let mut k = [Interval::point(0.0); 4];
     for (i, ki) in k.iter_mut().enumerate() {
         let mut acc = mp[i];
@@ -335,21 +314,50 @@ fn multiplier(f: &Quadric, g: &Quadric, p: &[Interval; 3]) -> Option<Interval> {
     lambda.is_certified().then_some(lambda)
 }
 
+/// **Why a cube reads no tangency of the pair a node or a touch**
+/// ([`tangency_in`]), named in the march's refusal
+/// ([`super::SsiError::NodeUnisolated`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CrossingRefusal {
+    /// A surface is no cone, cylinder or sphere.
+    NotQuadric,
+    /// Neither surface's gradient is kept off zero over the cube: it
+    /// holds a point where both may vanish.
+    NoGradient,
+    /// The operator proved neither one zero alone nor none.
+    NotIsolated,
+    /// The operator proved the cube holds no tangency.
+    NoTangency,
+    /// The cube's one critical point, its partner value decided off zero
+    /// by its sign: no point of the section.
+    OffPartner,
+    /// The cube's one critical point, its partner value neither decided
+    /// zero nor decided off it.
+    PartnerUndecided,
+    /// The cube's one tangency, on the partner, its kind not decided.
+    KindUndecided,
+}
+
+impl CrossingRefusal {
+    /// The refusal in a sentence's words.
+    pub(crate) const fn words(self) -> &'static str {
+        match self {
+            Self::NotQuadric => "a surface is no cone, cylinder or sphere",
+            Self::NoGradient => "neither surface's gradient stays off zero over it",
+            Self::NotIsolated => "the Krawczyk operator isolated no zero there",
+            Self::NoTangency => "it holds no tangency of the pair",
+            Self::OffPartner => "its one critical point is decided off the partner",
+            Self::PartnerUndecided => "its one critical point's partner value is not decided",
+            Self::KindUndecided => "its one tangency is not decided a node or a touch",
+        }
+    }
+}
+
 /// **What a cube reads of the pair's tangencies** ([`tangency_in`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Reading {
-    /// The operator proves the cube holds no tangency.
-    NoTangency,
-    /// Nothing proved: the operator did not isolate one zero, the cube
-    /// holds a point where neither surface's gradient is kept off zero (a
-    /// cone's apex), or a surface is no quadric.
-    Unproved,
-    /// The cube's one critical point, its partner value decided past the
-    /// band: no point of the section.
-    OffPartner,
-    /// The cube's one critical point, its partner value or its kind not
-    /// decided.
-    Undecided,
+    /// No tangency read a node or a touch, and why.
+    Refused(CrossingRefusal),
     /// The cube's one tangency, a touch.
     Touch,
     /// The cube's one tangency, a crossing of the section's arcs, a node:
@@ -359,17 +367,20 @@ pub(crate) enum Reading {
 
 /// **The pair's tangencies in `cube`, read** (module docs): the one zero
 /// of the tangency system the Krawczyk operator proves alone there, its
-/// partner value in metres decided zero ([`ON_PARTNER`]) and its kind by
-/// the sign of the tangent determinant, over the box the operator
-/// contracted to. `s1` and `s2` are each a cone, a cylinder or a sphere.
+/// partner value in metres decided zero ([`ON_PARTNER`]) on its greatest
+/// magnitude over the box the operator contracted to, or decided off zero
+/// ([`OFF_PARTNER`]) on its least, and its kind by the sign of the tangent
+/// determinant over that box. `s1` and `s2` are each a cone, a cylinder
+/// or a sphere.
 pub(crate) fn tangency_in<T: CertifiedBounds>(
     s1: &Surface<T>,
     s2: &Surface<T>,
     cube: Box3,
     band: Band,
 ) -> Reading {
+    use CrossingRefusal as R;
     let (Some(q1), Some(q2)) = (Quadric::of(s1), Quadric::of(s2)) else {
-        return Reading::Unproved;
+        return Reading::Refused(R::NotQuadric);
     };
     let p = [cube.x, cube.y, cube.z];
     let (sys, partner, lambda) = if let Some(l) = multiplier(&q1, &q2, &p) {
@@ -377,11 +388,11 @@ pub(crate) fn tangency_in<T: CertifiedBounds>(
     } else if let Some(l) = multiplier(&q2, &q1, &p) {
         (System { f: q2, g: q1 }, s1, l)
     } else {
-        return Reading::Unproved;
+        return Reading::Refused(R::NoGradient);
     };
     let z = match isolate(&sys, [p[0], p[1], p[2], lambda]) {
-        Isolated::NoZero => return Reading::NoTangency,
-        Isolated::Unproved => return Reading::Unproved,
+        Isolated::NoZero => return Reading::Refused(R::NoTangency),
+        Isolated::Unproved => return Reading::Refused(R::NotIsolated),
         Isolated::Alone(z) => z,
     };
     let held = Box3 {
@@ -391,26 +402,34 @@ pub(crate) fn tangency_in<T: CertifiedBounds>(
     };
     let value = implicit_enclosure(partner, held);
     if !value.is_certified() {
-        return Reading::Undecided;
+        return Reading::Refused(R::PartnerUndecided);
     }
-    match crate::dihedral::decide_magnitude(
-        ON_PARTNER,
-        Margin::of(value.lo().abs().max(value.hi().abs())),
-        band,
-    ) {
+    let (least, most) = if value.lo() > 0.0 {
+        (value.lo(), value.hi())
+    } else if value.hi() < 0.0 {
+        (-value.hi(), -value.lo())
+    } else {
+        (0.0, value.lo().abs().max(value.hi().abs()))
+    };
+    let decide = |site, margin| crate::dihedral::decide_magnitude(site, Margin::of(margin), band);
+    match decide(ON_PARTNER, most) {
         Ok(Magnitude::Zero) => {}
-        Ok(Magnitude::Positive) => return Reading::OffPartner,
-        Err(_) => return Reading::Undecided,
+        _ => {
+            return Reading::Refused(match decide(OFF_PARTNER, least) {
+                Ok(Magnitude::Positive) => R::OffPartner,
+                _ => R::PartnerUndecided,
+            });
+        }
     }
     let det = sys.tangent_determinant(&z);
     if !det.is_certified() {
-        Reading::Undecided
+        Reading::Refused(R::KindUndecided)
     } else if det.hi() < 0.0 {
         Reading::Node(held)
     } else if det.lo() > 0.0 {
         Reading::Touch
     } else {
-        Reading::Undecided
+        Reading::Refused(R::KindUndecided)
     }
 }
 
@@ -428,7 +447,9 @@ mod tests {
     use geom::Surface;
     use geom_core::{Band, Point3, Vec3};
 
-    use super::{Box3, Isolated, Quadric, Reading, System, isolate, multiplier, tangency_in};
+    use super::{
+        Box3, CrossingRefusal, Isolated, Quadric, Reading, System, isolate, multiplier, tangency_in,
+    };
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()
@@ -486,7 +507,10 @@ mod tests {
             FRAC_1_SQRT_2 + 1e-4,
         );
         let read = tangency_in(&k, &moved, cube(Point3::new(0.0, 0.5, 0.5), 1e-3), band());
-        assert!(matches!(read, Reading::OffPartner), "{read:?}");
+        assert!(
+            matches!(read, Reading::Refused(CrossingRefusal::OffPartner)),
+            "{read:?}"
+        );
         // A point of the section: on the rod at `x = 0.3` and on the cone.
         let (x, s) = (0.3_f64, FRAC_1_SQRT_2);
         // `y² + (z − 1)² = ½` and `x² + y² = z²`: `z = ½ ± x/√2`.
@@ -494,7 +518,10 @@ mod tests {
         let y = (z * z - x * x).sqrt();
         assert!(((y * y + (z - 1.0).powi(2)).sqrt() - s).abs() < 1e-12);
         let read = tangency_in(&k, &graze, cube(Point3::new(x, y, z), 1e-3), band());
-        assert!(matches!(read, Reading::NoTangency), "{read:?}");
+        assert!(
+            matches!(read, Reading::Refused(CrossingRefusal::NoTangency)),
+            "{read:?}"
+        );
     }
 
     /// **A touch reads as a touch, a box holding two tangencies proves
@@ -543,5 +570,127 @@ mod tests {
             !matches!(read, Reading::Node(_) | Reading::Touch),
             "{read:?}"
         );
+    }
+
+    /// The rod of radius `r` tangent to the 45° cone from inside at
+    /// height `h` on its meridian at azimuth `φ`, its axis at `θ` from the
+    /// tangent plane's horizontal toward the generator: a crossing for
+    /// every `θ` short of a right angle.
+    fn inside_rod(phi: f64, h: f64, theta: f64, r: f64) -> (Point3<f64>, Surface<f64>) {
+        let at = Point3::new(h * phi.cos(), h * phi.sin(), h);
+        let g = Vec3::new(phi.cos(), phi.sin(), 1.0).normalize();
+        let n = Vec3::new(-phi.cos(), -phi.sin(), 1.0).normalize();
+        let x = g.cross(n).normalize();
+        (at, rod(at + n * r, x * theta.cos() + g * theta.sin(), r))
+    }
+
+    /// **A critical point whose partner value straddles zero is not read
+    /// off the partner** ([`tangency_in`], `ssi_crossing_off_partner`):
+    /// a crossing of the cone and a rod of radius `1.7` tangent to it
+    /// from inside, read over a cube `0.05` across half about it, where
+    /// the operator proves the zero alone in a box `1.5·10⁻³` wide and
+    /// the partner's value there encloses `±10⁻³`. The crossing is on the
+    /// partner, so no order reads it off it, and one reads its partner
+    /// value undecided. Red under the partner read off zero on its
+    /// greatest magnitude (`OffPartner` for a tangency on the partner).
+    #[test]
+    fn a_partner_value_straddling_zero_is_not_read_off_the_partner() {
+        let k = cone();
+        let (at, wide) = inside_rod(
+            2.231_949_332_699_181,
+            0.616_544_285_612_710_6,
+            1.024_085_246_171_264_2,
+            1.698_601_990_778_681_3,
+        );
+        let reads = [(&k, &wide), (&wide, &k)].map(|(a, b)| tangency_in(a, b, cube(at, 0.05), band()));
+        assert!(
+            reads
+                .iter()
+                .all(|r| !matches!(r, Reading::Refused(CrossingRefusal::OffPartner))),
+            "{reads:?}"
+        );
+        assert!(
+            reads
+                .iter()
+                .any(|r| matches!(r, Reading::Refused(CrossingRefusal::PartnerUndecided))),
+            "FIXTURE: an order proves the zero alone in a box whose partner value is undecided: \
+             {reads:?}"
+        );
+        assert!(
+            matches!(tangency_in(&k, &wide, cube(at, 1e-3), band()), Reading::Node(_)),
+            "FIXTURE: the pose is a crossing"
+        );
+    }
+
+    /// **The constraint falls to the other surface where the first's
+    /// gradient is not kept off zero** ([`tangency_in`]): a rod of radius
+    /// `0.01` tangent to the cone from inside at `(0, ½, ½)` along `x`,
+    /// read over a cube `0.01` across half that holds the rod's axis,
+    /// where its gradient vanishes, reads a node with the rod first, the
+    /// cone then the constraint. Red under no fallback (no gradient).
+    #[test]
+    fn the_constraint_falls_to_the_surface_whose_gradient_stands_off_zero() {
+        let k = cone();
+        let (at, thin) = inside_rod(core::f64::consts::FRAC_PI_2, 0.5, 0.0, 0.01);
+        let c = cube(at, 0.01);
+        let (f, g) = (Quadric::of(&thin).unwrap(), Quadric::of(&k).unwrap());
+        assert!(
+            multiplier(&f, &g, &[c.x, c.y, c.z]).is_none(),
+            "FIXTURE: the cube holds the rod's axis"
+        );
+        let read = tangency_in(&thin, &k, c, band());
+        assert!(matches!(read, Reading::Node(_)), "{read:?}");
+    }
+
+    /// **The tangency system's form and the partner's enclosure are one
+    /// surface's two spellings** (`Quadric::of`, `super::implicit_enclosure`):
+    /// the constraint is read as a quadric `c|q|² − s(â·q)² + k`, the
+    /// partner's value in metres off [`super::super::enclose`]'s own forms,
+    /// and the two agree in sign wherever the enclosure decides one, on a
+    /// cone, a cylinder and a sphere set obliquely, at points off each
+    /// surface on both sides. Red where either spelling drifts: a sign
+    /// read across the surface the other does not.
+    #[test]
+    fn the_quadric_and_the_enclosure_agree_in_sign() {
+        let axis = Vec3::new(1.0, -2.0, 0.5).normalize();
+        let origin = Point3::new(0.3, -0.2, 0.7);
+        let surfaces = [
+            Surface::Cone {
+                frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
+                half_angle: geom::HalfAngle::fixture(0.4),
+            },
+            rod(origin, axis, 0.6),
+            Surface::Sphere {
+                frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
+                radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
+            },
+        ];
+        let mut read = 0;
+        for s in &surfaces {
+            let q = Quadric::of(s).unwrap();
+            for i in 0..64_u32 {
+                let t = f64::from(i);
+                let p = origin
+                    + Vec3::new((1.3 * t).sin(), (0.7 * t + 1.0).cos(), (2.1 * t).sin())
+                        * (0.2 + 1.5 * f64::from(i % 7) / 7.0);
+                let b = Box3::between(p, p);
+                let (form, metres) = (q.value(&[b.x, b.y, b.z]), super::implicit_enclosure(s, b));
+                let sign = |v: geom_core::Interval| {
+                    use geom_core::Bounds as _;
+                    if v.lo() > 0.0 {
+                        Some(1)
+                    } else if v.hi() < 0.0 {
+                        Some(-1)
+                    } else {
+                        None
+                    }
+                };
+                if let (Some(a), Some(b)) = (sign(form), sign(metres)) {
+                    read += 1;
+                    assert_eq!(a, b, "{s:?} at {p:?}: {form:?} against {metres:?}");
+                }
+            }
+        }
+        assert!(read >= 150, "FIXTURE: {read} points read a sign both ways");
     }
 }

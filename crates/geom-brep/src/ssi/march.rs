@@ -1175,7 +1175,8 @@ pub const NODE_CUBE_REACH: f64 = 16.0;
 /// [`NODE_CUBE_REACH`]` · √(scale·extent)`. The march ends at the cube of
 /// its own tolerance ([`NodeExit`]); the certificate's widest cube is the
 /// one at the band's escalation (`super::certify`'s `cube_ends`), which
-/// holds the march's. The certificate halves it while the node's claim
+/// holds the march's, and in which no seed of the march settles
+/// ([`NodeCube::guard`]). The certificate halves it while the node's claim
 /// fails, so the cube it claims may be narrower than the march's: the
 /// states the march settled toward the node outside it lie on the
 /// carrier, in the chain's boxes beside the cube.
@@ -1196,8 +1197,9 @@ pub(crate) fn node_cube_half(scale: f64, extent: f64) -> f64 {
 pub(crate) const NODE_SETTLE_FLOOR_R3: f64 = 64.0;
 
 /// **A node of the section an ℝ³ march ends at** (C2's node end): its
-/// point, and the half-width of the cube about it, along each axis, in
-/// metres. The march ends on entering the cube ([`NodeExit`]); no state
+/// point, the half-width of the cube about it, along each axis, in
+/// metres, and the half-width of the cube about it no seed may settle
+/// in. The march ends on entering the cube ([`NodeExit`]); no state
 /// inside it is in the domain.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct NodeCube {
@@ -1205,20 +1207,42 @@ pub(crate) struct NodeCube {
     pub(crate) point: Point3<f64>,
     /// The cube's half-width.
     pub(crate) half: f64,
+    /// The half-width of the widest cube the certificate may claim for
+    /// the node ([`node_cube_half`] at the band's escalation), padded by
+    /// the escalation a carried tube's box is read at, and never narrower
+    /// than `half`: every arc ending at the node carries the cube it
+    /// claims as its end box, so a witness there would lie on each of
+    /// them, and a seed settled in it is refused ([`NodeExit::seed`]).
+    pub(crate) guard: f64,
 }
 
 impl NodeCube {
-    /// Whether `x` lies in the cube (closed).
-    fn holds(&self, x: &[f64; 3]) -> bool {
-        let p = self.point.to_array();
-        (0..3).all(|i| (x[i] - p[i]).abs() <= self.half)
+    /// The cube of half-width `half` about `point`, its seeds guarded at
+    /// the band's widest cube over a domain `extent` across.
+    pub(crate) fn at(point: Point3<f64>, half: f64, band: Band, extent: f64) -> Self {
+        let widest = node_cube_half(band.escalate(), extent) + band.escalate();
+        Self {
+            point,
+            half,
+            guard: widest.max(half),
+        }
     }
 
-    /// How far inside the cube `x` stands, along the axis that comes
-    /// nearest a face, in metres: negative outside.
+    /// Whether `x` lies in the cube (closed).
+    fn holds(&self, x: &[f64; 3]) -> bool {
+        Self::reach(self.point, x) <= self.half
+    }
+
+    /// The max-norm distance from `p` to `x`.
+    fn reach(p: Point3<f64>, x: &[f64; 3]) -> f64 {
+        let p = p.to_array();
+        (0..3).map(|i| (x[i] - p[i]).abs()).fold(0.0, f64::max)
+    }
+
+    /// How far inside the seed's guard `x` stands, along the axis that
+    /// comes nearest a face, in metres: negative outside.
     fn depth(&self, x: &[f64; 3]) -> f64 {
-        let p = self.point.to_array();
-        self.half - (0..3).map(|i| (x[i] - p[i]).abs()).fold(0.0, f64::max)
+        self.guard - Self::reach(self.point, x)
     }
 
     /// Where the chord from `a` to `b` enters the cube (closed), if it
@@ -1261,8 +1285,9 @@ impl<E> NodeExit<'_, E> {
     /// The march's last states into the cube of `node`, entered at `at`
     /// ([`NodeExit`]): a copy of the chart lane's `super::ends::Ends::enter`,
     /// kept apart because that one settles toward a node read off the
-    /// chart's state and stops on `|∇φ|·d`, this one toward the apex in
-    /// space and on the distance itself ([`NODE_SETTLE_FLOOR_R3`]).
+    /// chart's state and stops on `|∇φ|·d`, this one toward the node's
+    /// point in space (the apex, or a crossing tangency's zero) and on
+    /// the distance itself ([`NODE_SETTLE_FLOOR_R3`]).
     fn enter<S: LocalSystem<2, 3>>(
         &self,
         sys: &S,
@@ -1306,10 +1331,11 @@ impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for No
     type End = SlabEnd;
     const CLOSED: SlabEnd = SlabEnd::Closed;
 
-    /// The inner exit's seed, outside every node's cube: a seed settled
-    /// in one is refused ([`SsiError::SeedInNode`]), which no march
-    /// skips, since the count's component it witnesses would be left
-    /// without its branch.
+    /// The inner exit's seed, outside every node's guard
+    /// ([`NodeCube::guard`]): a seed settled in one is refused
+    /// ([`SsiError::SeedInNode`]), which no march skips, since the
+    /// count's component it witnesses would be left without its branch,
+    /// or lie on every branch ending at the node.
     fn seed(
         &self,
         sys: &S,
@@ -1319,7 +1345,7 @@ impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for No
         band: Band,
     ) -> Result<(), SsiError> {
         self.inner.seed(sys, x, ctx, mode, band)?;
-        match self.nodes.iter().position(|n| n.holds(x)) {
+        match self.nodes.iter().position(|n| n.depth(x) >= 0.0) {
             Some(node) => Err(SsiError::SeedInNode {
                 mode: mode.name(),
                 node,
@@ -3105,6 +3131,7 @@ pub(crate) mod tests {
         super::NodeCube {
             point: Point3::new(0.5, 0.0, 0.0),
             half: 0.05,
+            guard: 0.05,
         }
     }
 
@@ -3112,7 +3139,9 @@ pub(crate) mod tests {
     /// node and how deep in it the seed stands**, and one outside every
     /// cube is the inner exit's: the march takes no step in a cube, so
     /// a seed there is a component it cannot follow, which no caller
-    /// may read as no branch ([`SsiError::SeedInNode`]).
+    /// may read as no branch ([`SsiError::SeedInNode`]). A seed past
+    /// the cube but in its guard is refused too: red under the seed read
+    /// against the march's cube alone.
     #[test]
     fn a_seed_in_a_nodes_cube_is_refused_naming_the_node() {
         use super::{Exit, NodeExit, SlabExit};
@@ -3135,6 +3164,23 @@ pub(crate) mod tests {
             other => panic!("a seed in the cube: {other:?}"),
         }
         assert!(exit.seed(&sys, &[0.0; 3], &ctx, mode, band).is_ok());
+        // The guard wider than the march's cube: a seed outside the cube
+        // and inside the guard, which the certificate's cube may hold, is
+        // refused all the same, its depth read against the guard.
+        let narrow = [super::NodeCube {
+            half: 0.01,
+            ..node()
+        }];
+        let exit = NodeExit {
+            inner: &SlabExit,
+            nodes: &narrow,
+        };
+        match exit.seed(&sys, &[0.52, 0.0, 0.0], &ctx, mode, band) {
+            Err(SsiError::SeedInNode { node: 0, depth, .. }) => {
+                assert!((depth - 0.03).abs() < 1e-15, "the seed stands {depth:e} m in");
+            }
+            other => panic!("a seed past the cube in its guard: {other:?}"),
+        }
     }
 
     /// **A march into a node's cube ends at the node, on the cube's

@@ -143,6 +143,7 @@ pub use certify::{
     CoverStop, CubeNode, NarrowRung, OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS, SSI_HULL_WORK,
     SSI_TUBE_RADIUS, SsiCertificate, SsiLimb, SsiTube,
 };
+pub use crossing::CrossingRefusal;
 pub use ends::NODE_GRADE_LEVELS;
 pub use exhaust::{
     ExhaustLane, Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal,
@@ -484,11 +485,14 @@ pub enum SsiError {
     },
     /// Newton refinement settled a seed of the ℝ³ march inside the cube
     /// about a node of the section, the cone's apex on its partner or a
-    /// crossing tangency, which the march ends on entering and never steps in (C2's node end,
-    /// [`march::NodeExit`]). The component the seed witnesses lies, or is
-    /// witnessed, within the cube's reach of the node at this tolerance,
-    /// and is not marched: a refusal, where marching on past the seed
-    /// would leave the count's component without its branch.
+    /// crossing tangency, that the certificate may claim for the node
+    /// (C2's node end, [`march::NodeCube::guard`]): the march ends on
+    /// entering a narrower cube and never steps in it, and a witness in
+    /// the certificate's would lie on every arc ending at the node. The
+    /// component the seed witnesses lies, or is witnessed, within the
+    /// cube's reach of the node at this band, and is not marched: a
+    /// refusal, where marching on past the seed would leave the count's
+    /// component without its branch, or match it to several.
     SeedInNode {
         /// Which stepper.
         mode: &'static str,
@@ -501,14 +505,27 @@ pub enum SsiError {
     /// The Krawczyk operator proved no crossing tangency of the cone
     /// pair alone, a node of the section the sweep listed, in any cube
     /// about the point the section lists it at, from the march's cube
-    /// down to the band's seed reach ([`crossing::tangency_in`]): the
-    /// march has no point of the geometry's own to end the node's arcs
-    /// at (C2's node end), and marches none.
+    /// down to the band's seed reach ([`crossing::tangency_in`]), and read
+    /// none a touch: the march has no point of the geometry's own to end
+    /// the node's arcs at (C2's node end), and marches none.
     NodeUnisolated {
         /// The node, by the index its ends name.
         node: usize,
         /// The widest cube read about the listed point, in metres
         /// across half; each narrower one read is half the last.
+        half: f64,
+        /// What the narrowest cube read, at the band's seed reach.
+        reading: CrossingRefusal,
+    },
+    /// The Krawczyk operator proved the one tangency of the cone pair in
+    /// a cube about a point the section lists a crossing tangency at a
+    /// touch ([`crossing::tangency_in`]): the section's sweep decided the
+    /// surfaces' form there indefinite, the operator definite, and the two
+    /// readings of one point disagree.
+    NodeTouches {
+        /// The node, by the index its ends name.
+        node: usize,
+        /// The cube read a touch, in metres across half.
         half: f64,
     },
     /// A step from a state already on the locus would not settle back
@@ -1053,14 +1070,25 @@ impl core::fmt::Display for SsiError {
             Self::SeedInNode { mode, node, depth } => write!(
                 f,
                 "ssi: Newton refinement settled a {mode} seed onto the surface pair {depth:e} m \
-                 inside the cube about node {node} of the section, where the march takes no \
-                 step, so the component it witnesses is not marched"
+                 inside the cube about node {node} of the section that its certificate may \
+                 claim for the node, so the component it witnesses is not marched"
             ),
-            Self::NodeUnisolated { node, half } => write!(
+            Self::NodeUnisolated {
+                node,
+                half,
+                reading,
+            } => write!(
                 f,
                 "ssi: no cube up to {half:e} m across half about node {node} of the section, a \
                  crossing tangency, holds the pair's one tangency proved, a node, so the march \
-                 has no point to end its arcs at"
+                 has no point to end its arcs at; at the narrowest, {}",
+                reading.words()
+            ),
+            Self::NodeTouches { node, half } => write!(
+                f,
+                "ssi: the cube {half:e} m across half about node {node} of the section, which \
+                 the section lists as a crossing tangency, holds the pair's one tangency proved, \
+                 a touch"
             ),
             Self::StepRefinementFailed { mode, step_meters } => write!(
                 f,
@@ -1778,12 +1806,14 @@ impl SsiError {
             // certifying doors read it as no branch, so only a door seeded
             // by its caller reports it.
             Self::SeedOffDomain { .. } => End::lever(SEED_OFF_DOMAIN_RECOURSE),
-            // The cube is the march tolerance's (`march::node_cube_half`),
+            // The cube is the band's (`march::NodeCube::guard`),
             // sign-certain on the settled seed's coordinates.
             Self::SeedInNode { .. } => End::lever(SEED_IN_NODE_RECOURSE),
-            // The operator read no zero alone: an undecided reading, not a
-            // defect of the section's listing.
+            // The operator read no node or touch: a reading it could not
+            // make, not a defect of the section's listing.
             Self::NodeUnisolated { .. } => End::NotYet(RefusedArm::SignCertain(None)),
+            // Two certified readings of one point disagree.
+            Self::NodeTouches { .. } => End::Defect,
             // Settling a coordinate scale cannot resolve refuses first
             // (`SettlingUnresolvable`), so a step that still will not
             // settle is the march's own limit.
@@ -3922,8 +3952,8 @@ pub fn cone_ruled_ssi(
 ///
 /// # Errors
 ///
-/// [`march_seeds`]'s; [`SsiError::NodeUnisolated`] for a crossing no
-/// cube about its listed point isolates; [`SsiError::WrongLane`] for a
+/// [`march_seeds`]'s; [`crossing_cube`]'s for a crossing no cube about
+/// its listed point reads a node; [`SsiError::WrongLane`] for a
 /// tangent pose with no crossing listed, or one whose apex touches the
 /// partner.
 pub(crate) fn march_cone_ruled(
@@ -3945,19 +3975,26 @@ pub(crate) fn march_cone_ruled(
         crate::PairSide::Second => (b, a),
     };
     let half = march::node_cube_half(tol.meters(), domain.extent);
-    let nodes: Vec<march::NodeCube> = match (pose.stance(), tangency, nodes.is_empty()) {
+    let cube = |point| march::NodeCube::at(point, half, band, domain.extent);
+    let listed = !nodes.is_empty();
+    let nodes: Vec<march::NodeCube> = match (pose.stance(), tangency.is_some(), listed) {
         (crate::pair_section::ConeStance::Touch { .. }, ..) => return Err(wrong),
-        (crate::pair_section::ConeStance::Node { .. }, None, _) => {
-            let point = enclose::cone_apex(ruled.0).ok_or(wrong)?;
-            vec![march::NodeCube { point, half }]
+        (crate::pair_section::ConeStance::Node { .. }, false, _) => {
+            vec![cube(enclose::cone_apex(ruled.0).ok_or(wrong)?)]
         }
-        (crate::pair_section::ConeStance::Sheets, None, true) => Vec::new(),
-        (crate::pair_section::ConeStance::Sheets, Some(_), false) => nodes
+        (crate::pair_section::ConeStance::Sheets, false, false) => Vec::new(),
+        (crate::pair_section::ConeStance::Sheets, true, true) => nodes
             .iter()
             .enumerate()
-            .map(|(k, &listed)| crossing_cube((a, b), (k, listed), half, band))
-            .collect::<Result<_, _>>()?,
-        _ => return Err(wrong),
+            .map(|(k, &listed)| Ok(cube(crossing_cube((a, b), (k, listed), half, band)?)))
+            .collect::<Result<_, SsiError>>()?,
+        // An apex node beside a decided tangency: the section reads the
+        // tangency of the apex's pose alone.
+        (crate::pair_section::ConeStance::Node { .. }, true, _)
+        // A tangency with no crossing listed is a touch, never marched;
+        // crossings listed with no tangency decided are no section's.
+        | (crate::pair_section::ConeStance::Sheets, true, false)
+        | (crate::pair_section::ConeStance::Sheets, false, true) => return Err(wrong),
     };
     let (branches, tubes, ball) = match pose.sphere() {
         Some(sphere) => {
@@ -4001,40 +4038,46 @@ pub(crate) fn march_cone_ruled(
     Ok(branches)
 }
 
-/// **The march's cube about a crossing tangency** (C2's node end), the
-/// node of index `node` among the section's, listed at `listed`: of
-/// half-width `half`, about the middle of the box the tangency system's
-/// zero is contracted to where the Krawczyk operator proves it alone, on
-/// the partner and a node, in a cube about `listed`
+/// **The point a march ends a crossing tangency's arcs at** (C2's node
+/// end), the node of index `node` among the section's, listed at
+/// `listed`: the middle of the box the tangency system's zero is
+/// contracted to where the Krawczyk operator proves it alone, on the
+/// partner and a node, in a cube about `listed`
 /// ([`crossing::tangency_in`]): `half` first, then each half of the last
 /// down to [`node::NODE_END_SEED`] escalations of the band, the reach a
 /// certificate seeds its own reading at. The sweep lists the point at a
 /// ruling angle it decided in band, so the zero's own point, which the
 /// certificate reads again about the carrier's end, is the one the
-/// march's arcs end at.
+/// march's arcs end at, in a cube of half-width `half` about it.
 ///
 /// # Errors
 ///
-/// [`SsiError::NodeUnisolated`] where no cube isolates it.
+/// [`SsiError::NodeTouches`] where a cube reads the tangency a touch,
+/// and [`SsiError::NodeUnisolated`] where none reads it a node, naming
+/// what the narrowest read.
 fn crossing_cube(
     (a, b): (&Surface<f64>, &Surface<f64>),
     (node, listed): (usize, Point3<f64>),
     half: f64,
     band: Band,
-) -> Result<march::NodeCube, SsiError> {
+) -> Result<Point3<f64>, SsiError> {
     let seed = node::NODE_END_SEED * band.escalate();
     let about = Box3::between(listed, listed);
     let mut reach = half;
+    let mut reading = crossing::CrossingRefusal::NotIsolated;
     while reach >= seed {
-        if let crossing::Reading::Node(zero) = crossing::tangency_in(a, b, about.pad(reach), band) {
-            return Ok(march::NodeCube {
-                point: zero.center(),
-                half,
-            });
+        match crossing::tangency_in(a, b, about.pad(reach), band) {
+            crossing::Reading::Node(zero) => return Ok(zero.center()),
+            crossing::Reading::Touch => return Err(SsiError::NodeTouches { node, half: reach }),
+            crossing::Reading::Refused(why) => reading = why,
         }
         reach *= 0.5;
     }
-    Err(SsiError::NodeUnisolated { node, half })
+    Err(SsiError::NodeUnisolated {
+        node,
+        half,
+        reading,
+    })
 }
 
 /// **The ℝ³ march of a decided cylinder × cylinder pose**, from the
@@ -5358,6 +5401,11 @@ mod ending_tests {
             ),
             ("node unisolated", NOT_YET_ENDING, NOT_YET_ENDING),
             (
+                "node touches",
+                KERNEL_DEFECT_ENDING,
+                KERNEL_OR_FILE_DEFECT_ENDING,
+            ),
+            (
                 "step refinement",
                 KERNEL_LIMIT_RECOURSE,
                 KERNEL_OR_FILE_DEFECT_ENDING,
@@ -5512,7 +5560,7 @@ mod ending_tests {
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
-    const ARMS: usize = 52;
+    const ARMS: usize = 53;
 
     /// Each arm's number. No wildcard: a new arm does not compile until
     /// it is numbered, and [`each_ssi_ending_is_its_decisions`] then
@@ -5571,6 +5619,7 @@ mod ending_tests {
             SsiError::SeedInNode { .. } => 49,
             SsiError::NodeGradesExhausted { .. } => 50,
             SsiError::NodeUnisolated { .. } => 51,
+            SsiError::NodeTouches { .. } => 52,
         }
     }
 
@@ -5807,6 +5856,14 @@ mod ending_tests {
             (
                 "node unisolated",
                 SsiError::NodeUnisolated {
+                    node: 1,
+                    half: 1.6e-3,
+                    reading: super::CrossingRefusal::PartnerUndecided,
+                },
+            ),
+            (
+                "node touches",
+                SsiError::NodeTouches {
                     node: 1,
                     half: 1.6e-3,
                 },
@@ -6355,17 +6412,21 @@ mod crossing_cube_tests {
 
     use super::{SsiError, crossing_cube};
 
-    /// **The march's cube about a listed crossing is about the tangency's
-    /// zero, not the listed point** (`crossing_cube`): the 45° cone about
-    /// `z` and the rod along `x` about `(0, 0, 1)` of radius `1/√2` cross
-    /// at `(0, ½, ½)`; listed `10⁻⁶` off it, as the sweep's estimate may
-    /// be, the cube keeps the reach it is given and stands within `10⁻¹²`
-    /// of the crossing, in either order; listed at the touch of a rod of
-    /// radius `0.3` resting on the cone at `(0, 1, 1)`, no cube is claimed
-    /// down to the seed floor, and the refusal names the node and the
-    /// reach. Red under the cube centred on the listed point (the arcs'
-    /// ends `10⁻⁶` apart from the node's, the carry's coincidence test),
-    /// and under a touch read as a node.
+    /// **The march's point at a listed crossing is the tangency's zero,
+    /// not the listed point** (`crossing_cube`): the 45° cone about `z`
+    /// and the rod along `x` about `(0, 0, 1)` of radius `1/√2` cross at
+    /// `(0, ½, ½)`; listed `10⁻⁶` off it, as the sweep's estimate may be,
+    /// the point stands within `10⁻¹²` of the crossing, in either order.
+    /// Listed at the touch of a rod of radius `0.3` resting on the cone at
+    /// `(0, 1, 1)`, the widest cube reads a touch, and the refusal names
+    /// the disagreement, the node and the reach; listed at a point of the
+    /// graze's section clear of its crossings, no cube reads a tangency
+    /// down to the seed floor, and the refusal names the node, the reach
+    /// and what the narrowest cube read. Red under the point read off the
+    /// listed one (the arcs' ends `10⁻⁶` apart from the node's, the
+    /// carry's coincidence test), under a touch read as a node, under a
+    /// touch refused as a reading not made, and under the cube never
+    /// halved (the widest cube's no gradient).
     #[test]
     fn a_crossings_cube_is_about_its_zero() {
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -6381,21 +6442,42 @@ mod crossing_cube_tests {
         let node = Point3::new(0.0, 0.5, 0.5);
         let listed = node + Vec3::new(1.0, -2.0, 2.0).normalize() * 1e-6;
         let half = super::march::node_cube_half(band.escalate(), 10.0);
+        // The march's cube over a domain `10⁶` across reaches `1.6` about
+        // the node, holding the cone's apex and the rod's axis, where no
+        // constraint's gradient stands off zero: the cube halves to one
+        // the operator reads.
+        let widest = super::march::node_cube_half(band.escalate(), 1e6);
         for pair in [(&cone, &graze), (&graze, &cone)] {
-            let cube = crossing_cube(pair, (3, listed), half, band).unwrap();
-            assert_eq!(cube.half, half);
-            assert!(
-                (cube.point - node).norm() <= 1e-12,
-                "the cube stands {:e} from the crossing",
-                (cube.point - node).norm()
-            );
+            for half in [half, widest] {
+                let point = crossing_cube(pair, (3, listed), half, band).unwrap();
+                assert!(
+                    (point - node).norm() <= 1e-12,
+                    "the point stands {:e} from the crossing, {half:e} across half",
+                    (point - node).norm()
+                );
+            }
         }
         let at = Point3::new(0.0, 1.0, 1.0);
         let normal = Vec3::new(0.0, 1.0, -1.0).normalize();
         let touching = rod(at + normal * 0.3, 0.3);
         let refused = crossing_cube((&cone, &touching), (3, at), half, band);
         assert!(
-            matches!(refused, Err(SsiError::NodeUnisolated { node: 3, half: h }) if h == half),
+            matches!(refused, Err(SsiError::NodeTouches { node: 3, half: h }) if h == half),
+            "{refused:?}"
+        );
+        // On the graze's section at `x = 0.3`: `z = ½ + x/√2`.
+        let (x, z) = (0.3_f64, 0.5 + 0.3 * FRAC_1_SQRT_2);
+        let clear = Point3::new(x, (z * z - x * x).sqrt(), z);
+        let refused = crossing_cube((&cone, &graze), (2, clear), half, band);
+        assert!(
+            matches!(
+                refused,
+                Err(SsiError::NodeUnisolated {
+                    node: 2,
+                    half: h,
+                    reading: super::CrossingRefusal::NoTangency,
+                }) if h == half
+            ),
             "{refused:?}"
         );
     }
