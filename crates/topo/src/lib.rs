@@ -197,6 +197,8 @@ pub(crate) mod source_walk;
 pub(crate) mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
+#[cfg(test)]
+mod review_a_probe;
 pub use tied_vertex::{TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]

@@ -2818,7 +2818,8 @@ where
             // none of the distance path's clears (`parted_in_depth` at the
             // root, `parted_on_faces`, `one_sphere`, `parted_about_loci`)
             // clears it: what distance clears is no crossing.
-            let near = if meet || sh.is_empty() || apart {
+            let widen = injective::review_mut("REVIEW_WIDEN");
+            let near = if meet || (sh.is_empty() && !widen) || apart {
                 None
             } else {
                 let la = self.locals.get(false, task.i, x, pair.a, band);
@@ -2827,6 +2828,7 @@ where
                 if !near.is_empty() {
                     Some((near, la, lb, false))
                 } else if !same
+                    && (!injective::review_mut("REVIEW_NOROUTE") || sh.review_shares_edge())
                     && !{
                         let region = &mut self.region;
                         let mut off = |side_b: bool, p: (f64, f64)| {

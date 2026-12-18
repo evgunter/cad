@@ -1160,7 +1160,17 @@ impl Shared {
     /// vertex, where they share an edge, the edges the pair may part
     /// along; else the shared vertices, the cells a pair of faces that
     /// share a vertex alone may part from.
+    pub(crate) fn review_shares_edge(&self) -> bool {
+        !self.edges.is_empty()
+    }
+
     pub(crate) fn as_near(&self) -> Near {
+        if review_mut("REVIEW_NEAR_EDGES_ONLY") {
+            return Near { edges: self.edges.clone(), vertices: Vec::new() };
+        }
+        if review_mut("REVIEW_NEAR_ALL") {
+            return Near { edges: self.edges.clone(), vertices: self.vertices.clone() };
+        }
         Near {
             edges: self.edges.clone(),
             vertices: if self.edges.is_empty() {
@@ -1522,6 +1532,11 @@ pub(crate) fn certify_self(
             refine: None,
         },
     }
+}
+
+/// Review-A mutant switch (never merged).
+pub(crate) fn review_mut(name: &str) -> bool {
+    std::env::var("REVIEW_MUT").is_ok_and(|v| v == name)
 }
 
 /// **A touching pair of two faces**: the departure arm, its separators
