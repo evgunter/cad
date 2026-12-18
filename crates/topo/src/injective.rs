@@ -1597,7 +1597,30 @@ pub(crate) fn strip(
     faces: (&FacePoses, &FacePoses),
 ) -> Option<Outcome> {
     shared.edges.iter().find_map(|&(i, j)| {
-        let ((ux, vx), (uy, vy)) = (strip_rect(x, i)?, strip_rect(y, j)?);
+        let (Some((ux, vx)), Some((uy, vy))) = (strip_rect(x, i), strip_rect(y, j)) else {
+            if std::env::var_os("TMP_NOTOWARD").is_some() {
+                return None;
+            }
+            // MEASUREMENT ONLY: present each cell toward the shared edge.
+            let toward = |l: &Local, k: usize| {
+                let mut l = l.clone();
+                if !l.edges.contains(&k) {
+                    l.edges.push(k);
+                }
+                l
+            };
+            let (lx, ly) = (toward(x.local, i), toward(y.local, j));
+            let (hx, hy) = (x.grown((x.u, x.v), &lx, x.ball), y.grown((y.u, y.v), &ly, y.ball));
+            let near = Near { edges: vec![(i, j)], vertices: Vec::new() };
+            let got = certify_pair_in(&hx, &hy, &near, band, faces);
+            if std::env::var_os("TMP_TOWARD_LOG").is_some() {
+                eprintln!("TMPTOWARD {:?}x{:?} e=({i},{j}) -> {:?}", x.face, y.face, got);
+            }
+            return match got {
+                certified @ Outcome::Certified { .. } => Some(certified),
+                _ => None,
+            };
+        };
         let (bx, by) = (chart_ball(x.surface, ux, vx), chart_ball(y.surface, uy, vy));
         let (lx, ly) = (
             Local::of(x.boundary, bx, band),
