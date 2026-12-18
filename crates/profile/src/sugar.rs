@@ -776,7 +776,7 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
         // slides, and it reads the distance between the centres.
         let span = match centre_held {
             crate::Held::ByConstruction => (t1 - center).dot(t2 - center),
-            crate::Held::ByDecision => -(radius * radius),
+            crate::Held::ByDecision => -radius.powi(2),
         };
         // r²·sin(sweep) in the turn's sense: the sign the clearance grows
         // by as a leg's end runs past this candidate's joint.
