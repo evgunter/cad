@@ -2650,3 +2650,9 @@ Times in this entry are clock readings where given. The first three items happen
   - `[ev]` is off, the body is rewritten in place to say so, and comment 7850146111 confirms it.
   - The fork-log row's second half is committed on the PR (`1ac8a1e34f1`): the decision, a match with both designers on the round-16 state and neither first report, and bytes 165, 54 (A = Opus 5.5, B = Fable 5.2).
   - The PR merges together with the walk's unit after the unit's dual review. The 16-value sum's measurement comes first.
+- **Ev on PR 9580 (18:49Z): "this plan sounds good!"** That approves question 1, the admission floor as a distance budget at the box's diagonal.
+  - `[ev]` is off and the body leads with the decision. Comment 7850236081 confirms it.
+  - The fork-log row's second half is committed on the PR (`7406e990d10`): a match with both designers on the round-5 text and with B's first report nearly whole; bytes 252, 64 (A = Opus 5.5, B = Fable 5.2).
+  - **The unit is dispatched** (18:51:57Z): `the-admission-floor-is-a-distance-budget-at-the-box-diagonal`, building on PR 9580's branch, implementer `session_01EdpJs4u2dbk4DiZ5NB1vpa` (Opus 5.5). It sets the constant, adds the family interval tests and the reach refusal at the session-box doors, counts what newly refuses, and moves CI's least ε. **Tier: dual review**, because the change is broad: every admitted run's least ε and every session-box door. Classes past the reach that are natural geometry go back to Ev before landing.
+  - The two-chain argument is filed as `a-stored-number-is-held-to-the-construction-that-made-it` (P3, design).
+  - **Merge order to watch:** the walk lane now measures its `f64` sum against both floors. If the walk's unit is ready before the floor's unit lands, it lands only where its sum fits the floor on main at that time.
