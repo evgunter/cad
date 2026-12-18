@@ -2794,3 +2794,11 @@ Times in this entry are clock readings where given. The first three items happen
   - **`gate ok`** was red only on main's slow-set row `every_withdrawn_tolerance_stays_withdrawn` (GREEN's open row). This is annotated on the PR.
   - The unit row is closed, and PR 8277 was already closed unmerged.
 - 2026-12-18, 21:38Z — (ONEROUND orchestrator) **Correction:** PR 8277 was not closed unmerged. GitHub recorded it as merged at 21:37Z, because its head is in PR 9413's history, which landed. The unit row now says so.
+- 2026-12-18, 21:44Z — (ONEROUND orchestrator) **Admission floor (4b): three classes at the least ε**, where the reach equals the 3.47 km diagonal. At the default ε, only N1 trips.
+  - **N1:** a cone's apex past the reach. Again, now with `a_seamless_frustum_band_does_not_hold_its_apex`.
+  - **N2:** a plane whose stored origin lies past the reach: three tier-3 slab rows, with planes anchored 5 km out.
+  - **N3:** a circle, sphere or cylinder whose radius exceeds the reach: `a_far_centred_arcs_sliver_is_read_at_its_own_size`, with a centre about 4 km out.
+  - The unit's own certify rows (a line origin 1e6 m off) are now pinned as refusals at the least ε.
+- **Ruled at 21:44Z:**
+  - **N1 and N2: (b).** A stored point that is only where the carrier stands (a cone's apex, a plane's or a line's origin) is held about a point of its piece before the floor unit lands, as PR 9580's text allows. The lane scopes this and builds it, in this unit or in a unit stacked under it.
+  - **N3 is counted before ruling.** A radius is a length of the geometry, and holding it locally is a new representation. Large radii at a tolerance this fine are natural in optics: a 50 mm mirror of radius 5 km has a sag of about 60 nm. So N3 may go to Ev on PR 9580. The lane sends every row, the smallest natural body, the ε at which the class begins, and what a local form would take.
