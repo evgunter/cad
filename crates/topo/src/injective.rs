@@ -5565,6 +5565,17 @@ fn vacuous(
             .filter(|&(s, _, _)| s.axis() != held)
             .map(|(s, at, e)| Clip::line(s, at, vec![e]))
             .collect();
+        if rect.0.0 <= 9.4248
+            && rect.0.1 >= 9.4247
+            && rect.1.0 <= 1.5709
+            && rect.1.1 >= 1.5707
+        {
+            eprintln!(
+                "TMPVAC rect {rect:?} side {side:?} line {line:?} touches {touches} run_on {:?} partners {:?}",
+                run_on(b, lines, &c, &partners),
+                partners.iter().map(|p| (p.side, p.at, p.edges.clone())).collect::<Vec<_>>()
+            );
+        }
         touches
             && run_on(b, lines, &c, &partners)
                 .is_some_and(|r| covered(axis.of(rect), &r, lines.periodic[axis.index()]))
@@ -6370,6 +6381,21 @@ fn present_chart_in<'a>(
     }
     // Every clip's side must be the edges' own, run on past its corners,
     // and every corner convex ([`sides_are_the_faces`]).
+    if matches!(piece.surface, Surface::Torus { .. })
+        && piece.u.0 <= 9.4248
+        && piece.u.1 >= 9.4247
+        && piece.v.0 <= 1.5709
+        && piece.v.1 >= 1.5707
+        && piece.u.1 - piece.u.0 < 1.0
+    {
+        eprintln!(
+            "TMPDET face {:?} cell {cell:?} rect {:?} outside {outside:?} beside {beside:?} merged {:?} sides {:?}",
+            piece.face,
+            (x, y),
+            merged.iter().map(|c| (c.side, c.at, c.edges.clone())).collect::<Vec<_>>(),
+            (!piece.whole).then(|| sides_are_the_faces(b, lines, &merged, (x, y), cell))
+        );
+    }
     if !piece.whole {
         let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
             return Err(Unpresented::Local(None));
