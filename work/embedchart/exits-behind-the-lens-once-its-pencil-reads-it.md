@@ -215,6 +215,94 @@ two questions it is:
   pencil a node the cells do not hold is a new reading, so a design
   question for Ev before any code.
 
-The trace above stops short of choosing between them. **B** (1) is the vertex-alone row's first bullet. **D and E**
+The section below traces cause A: it is neither question. **B** (1) is the vertex-alone row's first bullet. **D and E**
 (16) are a self-touch read by a door that ignores records. They are
 not this program's reading.
+
+## Cause A traced 2026-12-18 (`embedchart/lens-cause-a`)
+
+Main `b80710906e`, the seam and oblique seam tests through the census
+door of `a9195069a8`, dev opt-level 1, `f64`. Probes on
+`embedchart/lens-cause-a-measure` (never merges) print, for each
+refusing pair, its near set, each face's presentation, and every
+separator of `first_order` with its sign on each face. The tally
+matches the table above: 8 and 4 `Departure` at a vertex.
+
+**All 12 refuse in one way.** In each:
+- Both cells are routed (`Near::of` is empty), so the near set is the
+  faces' two shared crease arcs.
+- Both faces are presented with no zero (`Zero::None`). Neither cell
+  holds either arc.
+- Separator 1 reads each face's carrier over the other face's cell by
+  value. That value is the gap between the faces, and it reads 1.5e-9 to
+  1.16e-8 (absolute value). That is inside the band's escalation zone
+  `[1e-9, 1e-8]` (zero, escalate) or across its top. So no side is
+  decided.
+- The planes of the two arcs each sign both faces to the same side.
+  This is right: the cells lie inside the lens, between the arcs'
+  planes, 3e-5 off one and 3e-4 off the other.
+- The graphs and the tie read nothing, and the cusp, the notch and the
+  seam do not apply. The pair splits (`presented-unparted`).
+
+| test | pair | depth | gap read by separator 1 | off the near arc's plane |
+|---|---|---|---|---|
+| seam | `6v3` × `7v3` (×2), `6v3` × `9v3` (×2), `3v1` × `10v9` (×2), `3v1` × `8v13` (×2) | 80 | 0.77e-8 to 1.16e-8 | 2.8e-5 to 4.4e-5 |
+| oblique seam | `5v7` × `10v3` (×2), `3v1` × `8v5` (×2) | 79, 80 | 0.15e-8 to 1.12e-8 | 2.3e-5 to 6.0e-5 |
+
+**The witness pair**: seam test, `6v3` × `7v3`, depth 80. `6v3` is A's
+wall (`x² + y² = 1`, `u_ref` turned `δ = 2e-4` about `z`). Its cell is
+`u ∈ [2π − 3e-6, 2π]`, `v ∈ [2.000244, 2.000248]`, about
+`(1, 2.0e-4, 2.44e-4)`. `7v3` is B's wall (`x² + z² = 1`), and its cell
+is beside it. The node `26v1` is at `(1, 0, 0)`. The lens's arcs lie on
+`y = ±z`. A's seam meets the arc `y = z` at `9v1`, `(1, 2e-4, 2e-4)`.
+There the shared arc runs on from `23v1` (`u < 2π`) to `33v1`, which on
+`6v3`'s chart is at `u = 0⁺`. So the cell lies beside `33v1` in space,
+3.3e-5 off it, but across `6v3`'s seam in the chart. It is 4e-5 off
+`9v1` and 3e-4 off the node.
+- Separator 1 (`6v3`'s carrier over `7v3`'s cell) reads
+  `[−1.063e-8, −0.912e-8]`.
+- Separator 1 (`7v3`'s carrier over `6v3`'s cell) reads
+  `[0.980e-8, 1.134e-8]`.
+- The arc planes read both faces at `[−3.6e-5, −2.9e-5]` and at
+  `[3.12e-4, 3.17e-4]`.
+
+**How the walk gets there.** These are the ancestors of the witness
+pair (`TMP_TRACE` on `6v3` × `7v3`).
+- At depths 0 to 53, every ancestor holds the node and `9v1`. The pencil
+  reads it `crowded` and answers `Smaller`.
+- At depth 54 the halving at `v = 2.000244` leaves `6v3`'s cell holding
+  neither the node nor `9v1`. `7v3`'s cell keeps the node (presented
+  `Structural` at `26v1`). The two cells hold no shared feature in
+  common, so the pair is routed from there on.
+- Each later halving keeps a child about 3e-5 off the arc. That child is
+  never wide enough to hold the arc, and never far enough for the gap to
+  clear the band.
+
+**Why no separator parts it.** No separator misreads. Off the node the
+faces open at a sine of about `κ·s ≈ 3e-4`, so they stay within `K·ε`
+(1e-8) of each other out to about `K·ε / 3e-4 ≈ 3.3e-5` beside the arc.
+A floor cell is 3e-6 wide, and no cell narrower than that strip both
+holds the arc and lies inside the strip. A cell beside the arc that
+does not hold it is read by value alone, so the gap sits in the
+escalation band at every depth. A cell holding the arc would be read
+by its rate instead, through separator 1's `Zero::Curve`. That rate is
+about 3e-4, levered at the extent 1.47. This is about 4e4 times the
+band's escalation threshold, so the pair is owed its certificate. The routed walk's second
+reading, `injective::strip`, grows a piece to the shared edge only on a
+plane face whose edge is a line (`strip_rect`). These are cylinders
+and ellipse arcs, so it returns `None`.
+
+**Outcome: stopped.** This is
+`work/embed/a-curved-pair-parting-within-two-bands-of-a-shared-edge-is-not-read-on-the-strip`
+(EMBED, P2). The row had no measured body, and these 12 are one. Its
+note on what a curved strip needs, "the copy nearest the cell on a
+periodic axis", is this case: the arc the cell lies beside is on the
+far copy of `6v3`'s seam. The evidence is added to that row. It is not
+a routing question about the node. The pair is 3e-4 off the node, past
+the pencil's ball of 5.48e-5, and it is the arc, not the node, that
+parts it. A fix is a new reading, the curved strip: where to grow a
+curved piece (to the part of the arc beside the cell, not to the whole
+arc, which reaches the node, where the pencil answers `Smaller`) and
+across which copy of a periodic chart. So it is reported, not decided.
+No code changed.
+

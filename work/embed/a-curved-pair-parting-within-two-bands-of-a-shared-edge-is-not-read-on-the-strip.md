@@ -35,3 +35,35 @@ What a curved strip would need: the shared edge's chart box on each
 face (the rows' `chart_box` over the span, on the copy nearest the cell
 on a periodic axis; a closed shared curve spans the whole periodic
 axis), and a body whose verdict rests on it.
+
+## A measured body (embedchart/lens-cause-a, 2026-12-18)
+
+Twelve refusals are this row's class, on main `b80710906e` through the
+census door of `a9195069a8`. They are the cause-A refusals of
+`work/embedchart/exits-behind-the-lens-once-its-pencil-reads-it.md`,
+whose section "Cause A traced 2026-12-18" has the full trace:
+- `bisector_nodes::a_seam_builds_from_twice_root_band_off_a_node`: 8
+  `Departure`, at depth 80.
+- `bisector_nodes::an_oblique_seam_near_a_node_builds`: 4
+  `Departure`, at depths 79 and 80.
+
+Two unit rods cross at right angles. Off their tangency node the walls
+open at a sine of about 3e-4. So the walls stay within `K·ε` of each
+other out to about 3.3e-5 beside each shared crease arc, which is wider
+than any floor cell (3e-6). The refusing pairs are routed. Each cell
+lies 2.3e-5 to 6e-5 off the arc's plane and holds no shared feature.
+Both faces are presented with no zero. Separator 1 reads the gap by
+value, at 1.5e-9 to 1.16e-8, which is in the escalation band, so it
+decides no side. The arcs' planes sign both faces to one side, and
+`strip_rect` returns `None` (cylinders, ellipse arcs). Read on a cell
+holding the arc, the rate, levered at the extent 1.47, would part the
+pair by about 4e4 times the band's escalation threshold (1e-8).
+
+The witness pair (`6v3` × `7v3`, depth 80, `6v3`'s cell
+`u ∈ [2π − 3e-6, 2π]`) lies beside the arc in space, 3.3e-5 off it. But
+on `6v3`'s chart that part of the arc is across the seam, at `u = 0⁺`:
+the copy-across-a-periodic-axis case named above. The whole arc runs to
+the lens's node, where the pencil answers `Smaller` on a cell that
+reaches past its ball. So a strip grown to the whole edge would not
+certify here, and growing to the part of the arc beside the cell is
+the open choice.
