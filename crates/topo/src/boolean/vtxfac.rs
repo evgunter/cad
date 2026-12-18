@@ -511,8 +511,9 @@ pub(crate) type Touched<'a, T> = (
 /// that face's outward normal at the point and the datum each edge was
 /// read against by the pierce.
 ///
-/// Each edge of `edges` is read at its bound's point
-/// ([`crate::bound_side::BoundSupport::point`]): in the material `In`, outside it
+/// Each edge of `edges` is read as its bound's direction over its reach
+/// from the vertex at both bounds ([`crate::link::Dir::of_bound`]): in
+/// the material `In`, outside it
 /// `Out`, on one face or along the material's boundary `On`. The edge's
 /// side of every face of the cone is the edge's bound's, read through
 /// the one bound-side reading ([`super::sectors::given_side`]) and handed
@@ -559,7 +560,11 @@ pub(crate) fn cone_classes<T: Decide>(
     }
     let corners: Vec<_> = partners
         .iter()
-        .flat_map(|partner| super::sectors::fans(&partner.sectors, partner.at))
+        .map(|partner| super::sectors::fans(&partner.sectors, partner.at))
+        .collect::<Option<Vec<_>>>()
+        .ok_or(invariant("a partner's divider has no extent"))?
+        .into_iter()
+        .flatten()
         .collect();
     // Each partner corner's first sector, in the cone's order.
     let heads: Vec<&BoolSector<T>> = partners
@@ -601,7 +606,9 @@ pub(crate) fn cone_classes<T: Decide>(
             let side = datum.touched_side(dir, reach, band);
             given.extend(side.map(|side| (disc, side)));
         }
-        let class = match cone.reads_tied(reach.point(p.map(v), dir), &given, band) {
+        let q = crate::link::Dir::of_bound(dir, reach)
+            .ok_or(invariant("a vertex's edge reads as a divider"))?;
+        let class = match cone.reads_tied(q, &given, band) {
             Ok(crate::link::Material::In) => SideCode::In,
             Ok(crate::link::Material::Out) => SideCode::Out,
             Ok(crate::link::Material::On(_) | crate::link::Material::Boundary) => SideCode::On,
@@ -4887,6 +4894,7 @@ mod tests {
             },
             end_reach: BoundSupport::Conic {
                 extent,
+                reach: geom_brep::LeverBounds::Exact(extent),
                 bend,
                 arc: crate::bound_side::ConicArc::on(&arc, 0.0, span),
             },

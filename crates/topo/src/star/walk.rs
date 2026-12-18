@@ -42,10 +42,12 @@ pub(crate) enum Leaves<T: Real> {
     Divider(Divider<T>),
 }
 
-/// **A divider**: a direction a corner is cut at. It has no reach of its
-/// own: a verdict on it is levered at the arm of the corner it divides,
-/// which the sectors on either side of it hold ([`Sector::arm`]); how the
-/// face bends along it is its face's normal section there.
+/// **A divider**: a direction a corner is cut at. It has no edge behind
+/// it: the bound-side reading levers a verdict on it at the arm of the
+/// corner it divides, which the sectors on either side of it hold
+/// ([`Sector::arm`]); how the face bends along it is its face's normal
+/// section there. A cone of directions reads it over the extent it is
+/// drawn in ([`Divider::reach`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Divider<T: Real> {
     /// The corner's lever as the bound-side reading and the boolean's
@@ -54,20 +56,35 @@ pub(crate) struct Divider<T: Real> {
     /// The face's normal section's curvature vector along the divider,
     /// `None` on a spline face, whose bend is not certified.
     section: Option<Vec3<T>>,
+    /// The extent the divider is read over, from below and from above:
+    /// a corner's bisector or quarter, turned past half a turn, at the
+    /// lesser of the corner's two edges' reaches; a cut strictly inside a
+    /// piece of a tangent plane at the piece's far side along it, the
+    /// segment joining its two bounds' far points
+    /// ([`geom_brep::Spread::far_side`]). `None` at a cone's apex, whose
+    /// rulings no cone of directions holds, and for a cut whose far side
+    /// has no extent.
+    reach: Option<geom_brep::LeverBounds<T>>,
 }
 
 impl<T: Decide> Divider<T> {
-    /// A divider of a corner of `sector`'s along the unit `dir`: on a
-    /// tangent plane with outward unit normal `n` it bends as the face's
-    /// normal section along it; at a cone's apex (`n` `None`) along a
-    /// ruling, straight.
-    fn of(sector: &Sector<T>, dir: Vec3<T>, n: Option<Vec3<T>>) -> Self {
+    /// A divider of a corner of `sector`'s along the unit `dir`, read
+    /// over `reach`: on a tangent plane with outward unit normal `n` it
+    /// bends as the face's normal section along it; at a cone's apex (`n`
+    /// `None`) along a ruling, straight.
+    fn of(
+        sector: &Sector<T>,
+        dir: Vec3<T>,
+        n: Option<Vec3<T>>,
+        reach: Option<geom_brep::LeverBounds<T>>,
+    ) -> Self {
         Self {
             seam: sector.seam,
             section: match n {
                 Some(n) => sector.bend.section(dir, n).map(|a| n * a),
                 None => Some(Vec3::zero()),
             },
+            reach,
         }
     }
 }
@@ -90,7 +107,18 @@ impl<T: Real> Bound<T> {
             Leaves::Divider(d) => BoundSupport::Bisector {
                 arm: d.seam,
                 bend: d.section,
+                reach: d.reach,
             },
+        }
+    }
+
+    /// The extent the bound is read over in a cone of directions, from
+    /// below and from above: an edge's reach from the vertex, a divider's
+    /// ([`Divider::reach`]).
+    fn reach(&self) -> Option<geom_brep::LeverBounds<T>> {
+        match self.leaves {
+            Leaves::Edge(departure) => Some(departure.reach().outside_the_arm()),
+            Leaves::Divider(d) => d.reach,
         }
     }
 }
@@ -295,12 +323,21 @@ impl<T: Decide> Orbit<T> {
             seam,
         };
         let mut bounds = vec![edge];
+        // A corner's dividers are turned past half a turn (a reflex or
+        // straight corner's bisector, a whole turn's quarters) and read at
+        // the lesser of its two edges' reaches; at an apex they are
+        // rulings, which no cone of directions holds.
+        let turned = own
+            .reach()
+            .outside_the_arm()
+            .min(next.reach().outside_the_arm());
         let mut divide = |dir: Vec3<T>, n: Option<Vec3<T>>, at| {
             let dir = UnitVec3::squared(dir);
+            let reach = n.map(|_| turned);
             bounds.push(Bound {
                 he,
                 dir,
-                leaves: Leaves::Divider(Divider::of(&sector(at), dir.get(), n)),
+                leaves: Leaves::Divider(Divider::of(&sector(at), dir.get(), n, reach)),
             });
         };
         let at = match resolved.at_vertex {
@@ -428,18 +465,37 @@ impl<T: Decide> Star<T> {
                 StarFace::Apex(_) => None,
             };
             let he = self.bounds[k].he;
+            let reach = n.and_then(|n| self.cut_reach(k, dir, n));
             self.bounds.insert(
                 k + 1,
                 Bound {
                     he,
                     dir: UnitVec3::squared(dir),
-                    leaves: Leaves::Divider(Divider::of(&s, dir, n)),
+                    leaves: Leaves::Divider(Divider::of(&s, dir, n, reach)),
                 },
             );
             self.sectors.insert(k + 1, s);
             pieces += 1;
         }
         Ok(())
+    }
+
+    /// **The far side along `dir` of sector `k` of a tangent plane of
+    /// unit normal `n`**, `dir` strictly inside it: `dir` is along
+    /// `wₑ·ê + wₛ·ŝ` over the sector's end and start with
+    /// `wₑ = (ŝ × dir)·n` and `wₛ = (dir × ê)·n`, the two readings that
+    /// decided `dir` inside
+    /// ([`tangent_extrema_inside`]), and it reads the segment joining the
+    /// two bounds' far points ([`geom_brep::Spread::far_side`]). `None`
+    /// where a bound has no extent or the far side has none.
+    fn cut_reach(&self, k: usize, dir: Vec3<T>, n: Vec3<T>) -> Option<geom_brep::LeverBounds<T>> {
+        let (end, start) = (self.bounds[k], *self.start(k));
+        let (e, s) = (end.dir.get(), start.dir.get());
+        let (we, ws) = (s.cross(dir).dot(n), dir.cross(e).dot(n));
+        let spread = geom_brep::Spread::of_reach(end.reach()?)
+            .weighted(we)?
+            .plus(geom_brep::Spread::of_reach(start.reach()?).weighted(ws)?);
+        spread.far_side((e * we + s * ws).norm())
     }
 
     /// The first extremum of `datum`'s side strictly inside sector `k`,

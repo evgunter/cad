@@ -1691,9 +1691,13 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             secs_of(slot)[i].plane(operand_of(slot))?;
         }
         let at = points[slot];
-        let line = axis_reach.point(at, axis);
+        let no_extent = || BooleanError::ClassificationInvariant {
+            what: "a line cone's ray has no extent",
+        };
+        let line = crate::link::Dir::of_bound(axis, axis_reach).ok_or_else(no_extent)?;
         let (mut from, fans): (Vec<Sheet<T>>, Vec<_>) =
             super::sectors::line_fans(secs_of(slot), &sheets, at, line)
+                .ok_or_else(no_extent)?
                 .into_iter()
                 .map(|(i, fan)| (Sheet::Sector(i), fan))
                 .unzip();
@@ -1881,10 +1885,13 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 (_, _, None) => unreachable!("`line_unread_of` takes every unescalated cause"),
             }
         };
-        let at = reach.without_tangent().point(
-            points[own].map(geom_core::Real::without_tangent),
+        let at = crate::link::Dir::of_bound(
             dir.map(geom_core::Real::without_tangent),
-        );
+            reach.without_tangent(),
+        )
+        .ok_or(BooleanError::ClassificationInvariant {
+            what: "a flanker's bound has no extent",
+        })?;
         match cone.reads_tied_departed(at, &given, &departed, band) {
             Ok(Material::In) => Ok(true),
             Ok(Material::Out) => Ok(false),
@@ -2337,15 +2344,16 @@ mod tests {
 
     /// The line cone of `wedge` about +z at the origin
     /// ([`super::super::sectors::line_fans`]).
-    fn line_cone_of(wedge: &[BoolSector<f64>]) -> crate::link::Cone<f64> {
+    fn line_cone_of(wedge: &[BoolSector<f64>]) -> crate::link::Cone<f64, crate::link::Dir<f64>> {
         use super::super::sectors::{LineSheet, line_fans};
         let o = geom_core::Point3::new(0.0, 0.0, 0.0);
         let fans = line_fans(
             wedge,
             &[LineSheet::Start(0), LineSheet::End(1)],
             o,
-            o + Vec3::new(0.0, 0.0, 1.0),
-        );
+            crate::link::point_ray(o, o + Vec3::new(0.0, 0.0, 1.0)),
+        )
+        .expect("every ray has an extent");
         crate::link::Cone::gathered(o, fans.into_iter().map(|(_, f)| f), []).expect("a line cone")
     }
 
@@ -2401,7 +2409,8 @@ mod tests {
             let cone = line_cone_of(&wedge);
             for (q, want) in probes {
                 assert_eq!(
-                    cone.reads_tied(q, &[], band).ok(),
+                    cone.reads_tied(crate::link::point_ray(Point3::origin(), q), &[], band)
+                        .ok(),
                     Some(want),
                     "{label}: {q:?}"
                 );
@@ -2424,14 +2433,19 @@ mod tests {
         let tilt = 1e3 * band.escalate();
         let bound = Vec3::new(1.0, -tilt, 1.0).normalize();
         assert_eq!(
-            cone.reads_tied(Point3::origin() + bound, &[], band).ok(),
+            cone.reads_tied(
+                crate::link::point_ray(Point3::origin(), Point3::origin() + bound),
+                &[],
+                band
+            )
+            .ok(),
             Some(Material::In),
             "a metre-long edge stands a thousand bands inside the first face"
         );
         let mid = (band.zero() + band.escalate()) / 2.0;
         let short = Point3::origin() + bound * (mid / (tilt * bound.x));
         let unread = cone
-            .reads_tied(short, &[], band)
+            .reads_tied(crate::link::point_ray(Point3::origin(), short), &[], band)
             .expect_err("the same tilt on an edge whose far end stands in band");
         assert!(
             matches!(unread, crate::link::Unread::Side { sector: 0, .. }),
@@ -2449,7 +2463,12 @@ mod tests {
             "the margin {margin:e} lies in the band"
         );
         assert_eq!(
-            cone.reads_tied(Point3::new(0.0, 0.0, 1.0), &[], band).ok(),
+            cone.reads_tied(
+                crate::link::point_ray(Point3::origin(), Point3::new(0.0, 0.0, 1.0)),
+                &[],
+                band
+            )
+            .ok(),
             Some(Material::Boundary),
             "a bound along the line"
         );
@@ -2474,7 +2493,11 @@ mod tests {
         let turned = [d.cos(), -d.sin(), 0.0];
         let cone = line_cone_of(&wedge_about_z(sliver, turned, 1.0));
         let unread = cone
-            .reads_tied(Point3::new(-1.0, 0.0, 0.7), &[], band)
+            .reads_tied(
+                crate::link::point_ray(Point3::origin(), Point3::new(-1.0, 0.0, 0.7)),
+                &[],
+                band,
+            )
             .expect_err("the sliver reads nothing across the line");
         assert!(
             matches!(unread, crate::link::Unread::ReferenceInBand),
@@ -2623,10 +2646,16 @@ mod tests {
                 l,
             ),
         ];
-        let fans = line_fans(&secs, &[LineSheet::Start(0), LineSheet::End(1)], o, o + l);
+        let fans = line_fans(
+            &secs,
+            &[LineSheet::Start(0), LineSheet::End(1)],
+            o,
+            crate::link::point_ray(o, o + l),
+        )
+        .unwrap();
         let cone = crate::link::Cone::gathered(o, fans.into_iter().map(|(_, f)| f), []).unwrap();
         let q = Point3::new(-0.5008053050815183, -0.4874724522590562, 0.3905195472673006);
-        match cone.reads_tied(q, &[], band) {
+        match cone.reads_tied(crate::link::point_ray(o, q), &[], band) {
             Ok(m) => assert_eq!(m, crate::link::Material::Out),
             Err(unread) => assert!(
                 matches!(unread, crate::link::Unread::ReferenceInBand),
@@ -2692,20 +2721,30 @@ mod tests {
         let w = o + Vec3::new(0.0, 1.0, 1.0).normalize();
         let line = Cone::gathered(
             o,
-            line_fans(&secs, &[LineSheet::Start(0), LineSheet::End(1)], o, o + e1)
-                .into_iter()
-                .map(|(_, f)| f),
+            line_fans(
+                &secs,
+                &[LineSheet::Start(0), LineSheet::End(1)],
+                o,
+                crate::link::point_ray(o, o + e1),
+            )
+            .expect("every ray has an extent")
+            .into_iter()
+            .map(|(_, f)| f),
             [],
         )
         .expect("a line cone");
         assert_eq!(
-            line.reads_tied(w, &[], band).ok(),
+            line.reads_tied(crate::link::point_ray(o, w), &[], band)
+                .ok(),
             Some(Material::In),
             "about the line, w lies between the two faces holding it"
         );
-        let vertex = Cone::gathered(o, fans(&secs, o), []).expect("a vertex cone");
+        let vertex = Cone::gathered(o, fans(&secs, o).expect("every ray has an extent"), [])
+            .expect("a vertex cone");
         assert_eq!(
-            vertex.reads_tied(w, &[], band).ok(),
+            vertex
+                .reads_tied(crate::link::point_ray(o, w), &[], band)
+                .ok(),
             Some(Material::Out),
             "from the apex, w leaves the pyramid"
         );
@@ -3308,6 +3347,7 @@ mod tests {
             tangent.normalize() * extent.length(),
             BoundSupport::Conic {
                 extent,
+                reach: geom_brep::LeverBounds::Exact(extent),
                 bend: ConicBend::of(&circle, tangent, circle.deriv2(0.0), span),
                 arc: crate::bound_side::ConicArc::on(&circle, 0.0, span),
             },

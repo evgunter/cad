@@ -132,11 +132,17 @@ impl<T: Real> Departure<T> {
     /// unit gives them this record
     /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`):
     /// a line's chord, a curved edge's extent from below with its bend
-    /// and its arc, as they read it before the record.
+    /// and its arc, as they read it before the record, and its reach at
+    /// both bounds, which the Boolean's gathered cone reads.
     pub(crate) fn support(&self) -> BoundSupport<T> {
         match self.behind {
             Behind::LineEdge { base, far } => BoundSupport::Chord { base, far },
-            Behind::CurvedEdge { bend, arc, extent } => BoundSupport::Conic { extent, bend, arc },
+            Behind::CurvedEdge { bend, arc, extent } => BoundSupport::Conic {
+                extent,
+                reach: self.reach.outside_the_arm(),
+                bend,
+                arc,
+            },
         }
     }
 }

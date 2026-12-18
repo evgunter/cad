@@ -1079,6 +1079,19 @@ pub enum LeverBounds<T> {
 }
 
 impl<T: Real> LeverBounds<T> {
+    /// These bounds on the value channel
+    /// ([`geom_core::Real::without_tangent`] of each).
+    #[must_use]
+    pub fn without_tangent(self) -> LeverBounds<T::Value> {
+        match self {
+            Self::Exact(x) => LeverBounds::Exact(x.without_tangent()),
+            Self::Between { below, above } => LeverBounds::Between {
+                below: below.without_tangent(),
+                above: above.without_tangent(),
+            },
+        }
+    }
+
     /// The bound at `side`.
     pub fn at(self, side: LeverSide) -> Lever<T> {
         match side {
@@ -1171,6 +1184,9 @@ impl<T: Real> EdgeReach<T> {
     ///
     /// - `topo::splitting::neighborhood`'s section germs, at the
     ///   departure's reach;
+    /// - `topo::bound_side::BoundSupport`'s `Conic` and a star's
+    ///   divider, a curved bound's and a divider's reach as the Boolean's
+    ///   gathered cone reads it, through `topo::link::Dir`;
     /// - `topo::link::Dir`, a bound's direction in a cone of directions,
     ///   every reading of which is levered at its two bounds or at the
     ///   lesser of two directions' (`topo::link::metric::settle_at_arm`);
@@ -1630,6 +1646,19 @@ pub struct Spread<T> {
     most: T,
     least: T,
     exact: bool,
+}
+
+impl<T: Real> Spread<T> {
+    /// This sum on the value channel
+    /// ([`geom_core::Real::without_tangent`] of each bound).
+    #[must_use]
+    pub fn without_tangent(self) -> Spread<T::Value> {
+        Spread {
+            most: self.most.without_tangent(),
+            least: self.least.without_tangent(),
+            exact: self.exact,
+        }
+    }
 }
 
 impl<T: geom_core::Decide> Spread<T> {
