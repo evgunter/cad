@@ -61,8 +61,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("EXTERNAL"),
     NameCarrier::Const("INTERNAL"),
     NameCarrier::Const("TANGENCY"),
-    // `curve_face/carrier_distance.rs`'s wall frame row.
-    NameCarrier::Const("WALL_FRAME"),
     // The closed decision types' name tables (`fn name/floor/straddle/
     // row/predicate`), read as the census reads them. A type whose
     // `fn name` spells a label (`PcurveKind`, `SsiLimb`, `FloorKind`) is
@@ -309,8 +307,10 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("signs_as"),
     NameCarrier::Call("require_on_loop"),
     NameCarrier::Call("data_beneath_sum"),
-    // `dihedral_side.rs` hands its caller's name to a decide site.
-    NameCarrier::Call("unread"),
+    // `pair_section.rs` and `ssi/crossing.rs` decide under these constants.
+    NameCarrier::Const("NODE_RAY_SENSE"),
+    NameCarrier::Const("OFF_PARTNER"),
+    NameCarrier::Const("ON_PARTNER"),
     // The claims' doors (`claim.rs`) decide as the rows their callers name.
     NameCarrier::Call("all_points_as"),
     NameCarrier::Call("some_point_as"),
