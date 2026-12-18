@@ -984,9 +984,13 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             s.carried.as_deref(),
         ) {
             (None, Some(carried)) => match &carried.end {
-                Some(span) => {
-                    super::sectors::departure_code(span, pierced_surface, n_pierced, band)?
-                }
+                Some(span) => super::sectors::departure_code(
+                    span,
+                    pierced_surface,
+                    n_pierced,
+                    super::sectors::InBandDeparture::Refuses,
+                    band,
+                )?,
                 None => None,
             },
             _ => None,
@@ -1151,7 +1155,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 piercing,
                 s.face,
                 (
-                    [s.start, s.end].map(|dir| dir.map(v)),
+                    s.reached_bounds()
+                        .map(|(dir, l)| (dir.map(v), l.without_tangent())),
                     second.map(super::sectors::SecondArm::without_tangent),
                 ),
                 s.arm.without_tangent(),

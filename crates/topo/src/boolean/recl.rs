@@ -202,12 +202,21 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                         declared.shared_run(super::Operand::A, sa.face, super::Operand::B, sb.face),
                         read,
                     )?;
-                    let side = |own: &geom::Surface<T>, other: &geom::Surface<T>, n, d| {
-                        super::sectors::tangent_relative_side(
-                            own, other, n, p, d, second, read, band,
-                        )
-                    };
-                    let (a_start, a_end, b_start, b_end) = (sa.start, sa.end, sb.start, sb.end);
+                    let side =
+                        |own: &geom::Surface<T>, other: &geom::Surface<T>, n, (d, reached)| {
+                            super::sectors::tangent_relative_side(
+                                own,
+                                other,
+                                n,
+                                p,
+                                d,
+                                (second, reached),
+                                read,
+                                band,
+                            )
+                        };
+                    let [a_start, a_end] = sa.reached_bounds();
+                    let [b_start, b_end] = sb.reached_bounds();
                     Some((
                         (
                             side(&s_a, &s_b, sb.plane(super::Operand::B)?, a_start)?,
@@ -1785,7 +1794,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 op,
                 own_op,
                 own_sec.face,
-                ([own_sec.start, own_sec.end], second),
+                (own_sec.reached_bounds(), second),
                 arm,
                 declared.tangent_locus(own_op, own_sec.face, other_op, other_sec.face),
                 read,
@@ -1858,15 +1867,26 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                         operand_of(other),
                         sheet.face,
                     );
+                    use super::sectors::InBandDeparture;
                     let departure = match touch
                         .map(|touch| super::sectors::touch_side(own_sec, which, sheet, touch, band))
                         .transpose()?
                     {
                         Some(TouchSide::Second(read)) => Some(read.code),
-                        Some(TouchSide::FirstOrder) => None,
-                        Some(TouchSide::Untied) | None => {
-                            super::sectors::departure_side(own_sec, which, sheet, band)?
-                        }
+                        Some(TouchSide::FirstOrder) => super::sectors::departure_side(
+                            own_sec,
+                            which,
+                            sheet,
+                            InBandDeparture::Holds,
+                            band,
+                        )?,
+                        Some(TouchSide::Untied) | None => super::sectors::departure_side(
+                            own_sec,
+                            which,
+                            sheet,
+                            InBandDeparture::Refuses,
+                            band,
+                        )?,
                     };
                     match departure {
                         Some(code) if code != SideCode::On => {
@@ -2187,7 +2207,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
                 op,
                 comparison,
                 own_sec.face,
-                ([own_sec.start, own_sec.end], second),
+                (own_sec.reached_bounds(), second),
                 arm,
                 declared.tangent_locus(own_op, own_sec.face, ref_op, ref_sector.face),
                 read,

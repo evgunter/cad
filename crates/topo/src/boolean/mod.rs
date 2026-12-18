@@ -2619,7 +2619,9 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// **The (operand-tagged) pair as a glued touch**, for a bound of
     /// `f1`'s read against `f2` ([`sectors::touch_side`]): its shared
     /// run ([`Self::shared_run`]) and what the caller holds of it; `None`
-    /// where the pair is not glued `Tangent`.
+    /// where the pair is not glued `Tangent` along a locus the door kept
+    /// (a rim both faces end on, read on the rim's routing, keeps none),
+    /// whose bounds read as any pair's.
     pub(in crate::boolean) fn touch(
         &self,
         o1: Operand,
@@ -2627,8 +2629,11 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
         o2: Operand,
         f2: FaceKey,
     ) -> Option<sectors::TangentTouch<T>> {
-        (self.class_of(o1, f1, o2, f2) == Some(GlueClass::Tangent)).then(|| sectors::TangentTouch {
-            run: self.shared_run(o1, f1, o2, f2),
+        if self.class_of(o1, f1, o2, f2) != Some(GlueClass::Tangent) {
+            return None;
+        }
+        Some(sectors::TangentTouch {
+            run: self.shared_run(o1, f1, o2, f2)?,
             read: self.read(&[(o1, f1, o2, f2)], Coincide::TangentSide, &[]),
         })
     }
@@ -11222,7 +11227,16 @@ mod tests {
         let p = Point3::new(1.0, 0.0, 0.5);
         let across = geom_core::Vec3::new(0.0, 1.0, 0.0);
         let side = |second| {
-            sectors::tangent_relative_side(wall, bore, bore_out, p, across, second, read, band)
+            sectors::tangent_relative_side(
+                wall,
+                bore,
+                bore_out,
+                p,
+                across,
+                (second, geom_core::test_support::fixture_lever(0.5)),
+                read,
+                band,
+            )
         };
         match side(second) {
             Err(BooleanError::Escalated {
