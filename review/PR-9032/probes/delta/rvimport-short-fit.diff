@@ -1,0 +1,69 @@
+diff --git a/home/user/cad/review/PR-9032/probes/rvimport.rs b/crates/step-import/examples/rvimport.rs
+index e26fc14c4f..f82313cae7 100644
+--- a/home/user/cad/review/PR-9032/probes/rvimport.rs
++++ b/crates/step-import/examples/rvimport.rs
+@@ -16,12 +16,12 @@ fn unit(a: V3) -> V3 { mul(a, 1.0 / dot(a, a).sqrt()) }
+ fn f(p: V3) -> String { format!("({:.17E},{:.17E},{:.17E})", p[0], p[1], p[2]) }
+ 
+ /// `r` and `w` in the file's unit (mm); `d` the lens's middle direction, `t` its chord's.
+-fn wedge(r: f64, w: f64, half: f64, d: V3, t: V3, centre: V3, unc: f64) -> String {
++fn wedge(r: f64, w: f64, half: f64, d: V3, t: V3, centre: V3, unc: f64) -> String { wedge_phi(r, w / (2.0 * r * (1.0 - half.cos())), half, d, t, centre, unc) }
++fn wedge_phi(r: f64, phi: f64, half: f64, d: V3, t: V3, centre: V3, unc: f64) -> String {
+     let (d, t) = (unit(d), unit(t));
+     let g = cross(d, t);
+     let p = add(mul(d, half.cos()), mul(t, -half.sin()));
+     let q = add(mul(d, half.cos()), mul(t, half.sin()));
+-    let phi = w / (2.0 * r * (1.0 - half.cos()));
+     let n1 = add(mul(g, phi.cos()), mul(d, phi.sin()));
+     let n2 = add(mul(g, -phi.cos()), mul(d, phi.sin()));
+     let circle = |n: V3| {
+@@ -29,6 +29,7 @@ fn wedge(r: f64, w: f64, half: f64, d: V3, t: V3, centre: V3, unc: f64) -> Strin
+         (add(centre, mul(n, r * h)), r * (1.0 - h * h).sqrt())
+     };
+     let ((c1, r1), (c2, r2)) = (circle(n1), circle(n2));
++    let r1 = r1 + std::env::var("RVFIT").ok().and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0);
+     let (pp, qq) = (add(centre, mul(p, r)), add(centre, mul(q, r)));
+     let x1 = unit([pp[0] - c1[0], pp[1] - c1[1], pp[2] - c1[2]]);
+     let x2 = unit([qq[0] - c2[0], qq[1] - c2[1], qq[2] - c2[2]]);
+@@ -119,6 +120,41 @@ END-ISO-10303-21;
+ fn main() {
+     let tol = Tol::witness();
+     println!("tol {tol:?}");
++    if std::env::args().nth(1).as_deref() == Some("fit") {
++        let (d, t) = ([0.8, 0.0, 0.6], [0.0, 1.0, 0.0]);
++        let text = wedge(10.0, 1.0, 0.3, d, t, [0.0, 0.0, 0.0], 1e-7);
++        let out = match import_step(&text, &ImportOptions::default(), tol) {
++            Ok(StepImport::Solid { body, .. }) => match topo::validate_geometric(&*body, tol) {
++                Ok(()) => "imported+tier3".to_string(),
++                Err(e) => format!("imported, tier3 refuses: {}", format!("{e:?}").chars().take(160).collect::<String>()),
++            },
++            Ok(_) => "imported (not a solid)".to_string(),
++            Err(e) => format!("refused: {}", e.render().replace('\n', " ").chars().take(260).collect::<String>()),
++        };
++        println!("{out}");
++        return;
++    }
++    if std::env::args().nth(1).as_deref() == Some("short") {
++        for (r, centre) in [(10.0, [0.0, 0.0, 0.0]), (0.25, [0.0, 0.0, 0.0])] {
++            for phi in [0.3, 1.0] {
++                for e in -26..=-2 {
++                    let c = 10f64.powf(e as f64 / 2.0);
++                    let (d, t) = ([0.8, 0.0, 0.6], [0.0, 1.0, 0.0]);
++                    let text = wedge_phi(r, phi, c / (2.0 * r), d, t, centre, 1e-7);
++                    let out = match import_step(&text, &ImportOptions::default(), tol) {
++                        Ok(StepImport::Solid { body, .. }) => match topo::validate_geometric(&*body, tol) {
++                            Ok(()) => "imported+tier3".to_string(),
++                            Err(e) => format!("imported, tier3 refuses: {}", format!("{e:?}").chars().take(160).collect::<String>()),
++                        },
++                        Ok(_) => "imported (not a solid)".to_string(),
++                        Err(e) => format!("refused: {}", e.render().replace('\n', " ").chars().take(230).collect::<String>()),
++                    };
++                    println!("short/R{r}/phi{phi}/c1e{:.1}\t{out}", e as f64 / 2.0);
++                }
++            }
++        }
++        return;
++    }
+     let poses: [(V3, V3); 3] = [
+         ([0.8, 0.0, 0.6], [0.0, 1.0, 0.0]),
+         ([0.5, 0.5, 0.4], [0.3, -0.5, 0.25]),

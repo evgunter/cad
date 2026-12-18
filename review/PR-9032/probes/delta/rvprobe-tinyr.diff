@@ -1,0 +1,46 @@
+diff --git a/home/user/cad/review/PR-9032/probes/rvprobe.rs b/crates/geom-brep/examples/rvprobe.rs
+index c81721b7d2..b98863268d 100644
+--- a/home/user/cad/review/PR-9032/probes/rvprobe.rs
++++ b/crates/geom-brep/examples/rvprobe.rs
+@@ -655,6 +655,31 @@ fn tiny(rng: &mut Lcg) {
+     }
+ }
+ 
++/// Delta: random asymmetric tiny lenses and crescents at band scale.
++fn tinyr(rng: &mut Lcg) {
++    let band = Band::new(1e-9, 1e-8).unwrap();
++    let esc = band.escalate();
++    let s = Sph { c: Point3::new(0.0, 0.0, 0.0), r: 1.0 };
++    for i in 0..3000 {
++        let kc = 0.3 + 4.7 * rng.next();
++        let k1 = kc * (0.51 + 10f64.powf(-1.5 + 3.5 * rng.next()));
++        let k2 = kc * (0.51 + 10f64.powf(-1.5 + 3.5 * rng.next()));
++        let same = rng.next() < 0.4;
++        let d = off_poles(rng);
++        let t = { let x = d.cross(rng.dir()); x / x.norm() };
++        let g = d.cross(t);
++        let (c, r1, r2) = (kc * esc, k1 * esc, k2 * esc);
++        let (d1, d2) = ((r1 * r1 - c * c / 4.0).sqrt(), (r2 * r2 - c * c / 4.0).sqrt());
++        let (n1, n2) = (rot(d, g, d1), rot(d, g, if same { d2 } else { -d2 }));
++        let (p, q) = {
++            let (x, y) = (d + g * (c / 2.0), d - g * (c / 2.0));
++            (x / x.norm(), y / y.norm())
++        };
++        let lp = vec![tiny_edge(s, n1, r1, p, q, (0, 1)), tiny_edge(s, n2, r2, q, p, (1, 0))];
++        report(&format!("tinyr/{i}/c{kc:.3}/r{k1:.3}/r{k2:.3}/same{same}"), s, lp, band);
++    }
++}
++
+ fn main() {
+     let which = std::env::args().nth(1).unwrap_or_else(|| "all".into());
+     let mut rng = Lcg(0x5EED_0001);
+@@ -671,6 +696,9 @@ fn main() {
+     if which == "case58" {
+         case58();
+     }
++    if which == "tinyr" {
++        tinyr(&mut rng);
++    }
+     if which == "tiny" {
+         tiny(&mut Lcg(0x5EED_0007));
+     }

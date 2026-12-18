@@ -1,0 +1,119 @@
+diff --git a/crates/geom-brep/src/extent.rs b/crates/geom-brep/src/extent.rs
+index 5edb547d56..813e801771 100644
+--- a/crates/geom-brep/src/extent.rs
++++ b/crates/geom-brep/src/extent.rs
+@@ -1985,7 +1985,7 @@ pub fn span_gap_from_below<T: geom_core::Decide>(
+                 past_ends: far.past_ends.max(to_ends),
+                 gap: far
+                     .gap
+-                    .max((beside - to_ends).select_le_zero(to_b, T::zero())),
++                    .max(if crate::rvmut("shared") { to_b } else { (beside - to_ends).select_le_zero(to_b, T::zero()) }),
+             }
+         },
+     )
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 971783edb5..30f437b66a 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -350,4 +350,9 @@ pub use tangent::{
+     TANGENT_DRIFT_COAXIAL, TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
+     tangent_span_bounds,
+ };
++/// Reviewer mutant switch.
++pub(crate) fn rvmut(name: &str) -> bool {
++    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("RVMUT").unwrap_or_default()) == name
++}
+ pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
+diff --git a/crates/geom-brep/src/props/curved.rs b/crates/geom-brep/src/props/curved.rs
+index a2cb152466..e1f88574d4 100644
+--- a/crates/geom-brep/src/props/curved.rs
++++ b/crates/geom-brep/src/props/curved.rs
+@@ -4484,7 +4484,7 @@ fn sphere_loop<T: Decide>(
+             cause,
+             check: PropsCheck::Exact,
+         },
+-        CuspRefused::Zero { what, .. } => PropsError::SphereLoop { what },
++        CuspRefused::Zero { what, .. } => PropsError::SphereLoop { what: if crate::rvmut("whatcusp") { "props_sphere_loop_cusp" } else { what } },
+     })?;
+     Ok(lp)
+ }
+@@ -4636,7 +4636,7 @@ impl CuspRefused {
+     /// What the chart-singularity reading calls a zero premise
+     /// ([`crate::chart_singularity::CuspKind`]).
+     fn kind(what: &'static str) -> crate::chart_singularity::CuspKind {
+-        if what == "props_sphere_loop_turn" {
++        if what == "props_sphere_loop_turn" && !crate::rvmut("kindswap") {
+             crate::chart_singularity::CuspKind::Tangent
+         } else {
+             crate::chart_singularity::CuspKind::Sliver
+@@ -4701,10 +4701,12 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
+         let (ab, ba) = (gap(arc, next), gap(next, arc));
+         // Neither arc reaching past the band from the other's ends is a
+         // sliver the band holds.
++        if !crate::rvmut("oldgate") {
+         passes(
+             "props_sphere_loop_cusp_reach",
+             Margin::of(ab.past_ends.max(ba.past_ends)),
+         )?;
++        }
+         // An arc within the band of the other's ends gives no reading;
+         // at least one does, past the check above.
+         let reads = |g: &crate::SpanGap<T>| {
+@@ -4715,18 +4717,26 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
+             ) == Ok(Sign::Positive)
+         };
+         let number = match (reads(&ab), reads(&ba)) {
++            _ if crate::rvmut("first") => ab.gap,
++            (true, true) if crate::rvmut("max") => ab.gap.max(ba.gap),
+             (true, true) => ab.gap.min(ba.gap),
++            (true, false) if crate::rvmut("swaparm") => ba.gap,
++            (false, _) if crate::rvmut("swaparm") => ab.gap,
+             (true, false) => ab.gap,
+             (false, _) => ba.gap,
+         };
++        if !(crate::rvmut("oldgate") && !(reads(&ab) && reads(&ba))) {
+         passes("props_sphere_loop_cusp", Margin::of(number))?;
++        }
++        if !crate::rvmut("noturn") {
+         passes(
+             "props_sphere_loop_turn",
+             Margin::levered(
+                 (next.depart + arc.arrive).norm(),
+-                arc.reach_at.min(next.reach_from),
++                if crate::rvmut("firstreach") { arc.reach_at } else { arc.reach_at.min(next.reach_from) },
+             ),
+         )?;
++        }
+     }
+     Ok(())
+ }
+@@ -5479,6 +5489,7 @@ pub(crate) fn sphere_pole_left<T: Decide>(
+         Ok(lp) => lp,
+         // A premise in band holds a reading this one cannot take, and the
+         // walk would read past it.
++        Err(PropsError::Escalated { .. }) if crate::rvmut("premwalk") => return PoleLeft::NoClosedForm,
+         Err(PropsError::Escalated { cause, .. }) => return PoleLeft::Banded(cause),
+         Err(_) => return PoleLeft::NoClosedForm,
+     };
+@@ -5496,7 +5507,10 @@ pub(crate) fn sphere_pole_left<T: Decide>(
+             Ok(AgainstArc::Clear) => circulations.push(None),
+             // The caller decided the pole off the loop past the band, so
+             // an arc holding it is a reading this one cannot take.
++            Ok(AgainstArc::On) if crate::rvmut("onclear") => circulations.push(None),
+             Ok(AgainstArc::On) => return PoleLeft::Straddle,
++            Err(PropsError::Escalated { .. }) if crate::rvmut("escclear") => circulations.push(None),
++            Err(PropsError::Escalated { .. }) if crate::rvmut("escwalk") => return PoleLeft::NoClosedForm,
+             Err(PropsError::Escalated { cause, .. }) => return PoleLeft::Banded(cause),
+             Err(_) => return PoleLeft::NoClosedForm,
+         }
+@@ -5783,6 +5797,9 @@ fn span_membership<T: Real>(ps: T, pc: T, dt: T) -> T {
+     // — the point at a span endpoint, chord ≈ 0.
+     // copysign-mint: asked — the arc span membership: the sphere-meridian pole margins and the
+     // sphere side reader's pole on an arc, one helper
++    if crate::rvmut("nofold") {
++        return (T::tau() - dt).select_le_zero(-chord_a.min(chord_b), chord_a.min(chord_b).copysign(f));
++    }
+     chord_a.min(chord_b).copysign(f)
+ }
+ 
