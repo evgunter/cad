@@ -1201,7 +1201,7 @@ fn the_elliptic_lever_holds_the_arc_whichever_semi_axis_is_larger() {
 fn wrong_cache_at_rest_is_rejected_by_tier3() {
     let tol = Tol::witness();
     // Certified body; then swap one edge's stored curve for a certified
-    // curve of DIFFERENT data (the scaffolding circle at a far point).
+    // curve of DIFFERENT data (a whole-turn circle at a far point).
     // Attachment can't see it (raw arenas); tier 3's re-certification
     // must.
     let (mut body, split) = coplanar_pillow(tol);

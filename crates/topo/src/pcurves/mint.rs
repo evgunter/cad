@@ -37,7 +37,7 @@ pub enum PcurveMintError {
         key: EntityId,
     },
     /// `half_edge`'s edge is null scaffolding
-    /// ([`crate::null::CurveGeom::NullScaffold`], minted by
+    /// ([`crate::null::CurveGeom::NoCarrier`], minted by
     /// [`crate::Body::mev_null`](crate::construction::Construct::mev_null)): it has no carrier yet, so there is
     /// no chart image to derive over it. Scaffolding is a legal state
     /// mid-surgery; tier 2 refuses it at rest.
