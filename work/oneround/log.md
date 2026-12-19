@@ -3489,3 +3489,8 @@ Times in this entry are clock readings where given. The first three items happen
   - **The key:** A says land N's key, with A's as its reason; B says A's key if N′ holds. The measurement decides.
   - **Two cheap, conservative `sheets` parts land here:** a boundary without facts reads Unknown, and a posed or many-hull end reads its plain outward bound. The `extent_of` form is filed.
   - **The lane runs N1 and N2** (both keys with INNER confined): key legs first, then the full list.
+- 17:59Z — **PR 9031 merged head `164193d64e`**, run 50517036575.
+  - **The hosted reds all read red on main 289bf39827,** replayed by hand: enclosure_mints; the wide_barred_wall d9 digests; three m10_bulge rows; square_wall_arm; and tier_gate's TAIL_TURBINE, which now refuses at entity #170.
+  - **Filed on the wip branch:** the TAIL_TURBINE issue, to land with the post-9580 merge.
+  - **The conflicts** were doc-only in `projected.rs`; in `mutants.rs`, SITES = 56.
+  - **Delta read 3** is out.
