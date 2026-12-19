@@ -3195,7 +3195,10 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         &geom::NurbsSurface<T>,
         Point3<T>,
         Band,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>>,
+    ) -> Result<
+        crate::stopped_foot::Foot<geom::SurfaceProjection<T>>,
+        geom::SurfaceProjectionRun<T>,
+    >,
     /// [`NurbsLane::chart_arm`] at `T`.
     chart_arm: fn(&geom::NurbsSurface<T>, Point3<T>, T) -> Result<f64, crate::ChartArmRefusal>,
     /// [`NurbsLane::window_normal_turn`] at `T`.
@@ -3238,9 +3241,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         surface: &geom::NurbsSurface<T>,
         point: Point3<T>,
         band: Band,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>> {
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
+    {
         crate::stopped_foot::foot(surface.project(point), band, "nurbs_lane_surface_foot")
-            .map(crate::stopped_foot::Foot::into_iterate)
     }
 
     /// [`crate::offset_meters::chart_arm`] at `T`, read where every
@@ -3384,7 +3387,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 let (t, foot) = decide_admit(row, candidate, held, band, |at: T| {
                     let (residual, witness) = match lane.surface_foot(chart, carrier.eval(at), band)
                     {
-                        Ok(foot) => (geom_core::Margin::of(foot.distance), true),
+                        Ok(foot) => (geom_core::Margin::of(foot.iterate().distance), true),
                         Err(_) => (geom_core::Margin::of(T::zero()), false),
                     };
                     Checked { residual, witness }
@@ -3498,7 +3501,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds + geom::StoresFoot> Sp
 impl<T: geom_core::Certifies> NurbsLane<T> {
     /// The foot of `point` on a NURBS surface ([`geom::NurbsSurface::project`]),
     /// read as a foot at `band` ([`crate::stopped_foot::foot`]): its
-    /// along-surface residuals read zero there. Its distance is the
+    /// along-surface residuals read zero there. It is handed back as the
+    /// door's [`crate::stopped_foot::Foot`], not a bare projection, so a
+    /// caller holds a foot, not a foot on the point: its distance is the
     /// caller's to decide.
     ///
     /// # Errors
@@ -3510,7 +3515,8 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
         surface: &geom::NurbsSurface<T>,
         point: Point3<T>,
         band: Band,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>> {
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
+    {
         (self.surface_foot)(surface, point, band)
     }
 
@@ -3735,7 +3741,7 @@ where
 ///         _s: &geom::NurbsSurface<Dual64>,
 ///         _p: Point3<Dual64>,
 ///         _band: geom_core::Band,
-///     ) -> Result<geom::SurfaceProjection<Dual64>, geom::SurfaceProjectionRun<Dual64>> {
+///     ) -> Result<geom_brep::stopped_foot::Foot<geom::SurfaceProjection<Dual64>>, geom::SurfaceProjectionRun<Dual64>> {
 ///         unimplemented!()
 ///     }
 ///     fn chart_arm(
@@ -3779,7 +3785,7 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         surface: &geom::NurbsSurface<T>,
         point: Point3<T>,
         band: Band,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>>;
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>;
 
     /// [`NurbsLane::chart_arm`].
     ///
@@ -3826,7 +3832,8 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
         surface: &geom::NurbsSurface<T>,
         point: Point3<T>,
         band: Band,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>> {
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
+    {
         (self.surface_foot)(surface, point, band)
     }
 
@@ -3870,7 +3877,8 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
         _surface: &geom::NurbsSurface<T>,
         _point: Point3<T>,
         _band: Band,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>> {
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
+    {
         match self {}
     }
 

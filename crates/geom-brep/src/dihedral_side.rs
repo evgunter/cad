@@ -287,7 +287,10 @@ fn foot_normal<T: Decide>(
     role: SideRole,
     p: Point3<T>,
     reach: Lever<T>,
-    foot: Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>>,
+    foot: Result<
+        crate::stopped_foot::Foot<geom::SurfaceProjection<T>>,
+        geom::SurfaceProjectionRun<T>,
+    >,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), SideEscalation> {
     // A run that is no foot, whose best iterate's distance is in band:
@@ -304,6 +307,7 @@ fn foot_normal<T: Decide>(
             },
         }
     })?;
+    let foot = foot.iterate();
     // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — foot_normal: a foot
     //   the side's normal is read at, to decide; a place held at T
     let uv = (T::from_computed(foot.u), T::from_computed(foot.v));

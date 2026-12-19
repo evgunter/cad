@@ -2484,11 +2484,13 @@ fn step_budget_end(bound: StepBound) -> End<'static> {
 }
 
 /// [`SsiError::RefinementExhausted`]'s ending where the step budget
-/// stopped a refinement whose refused residual had stopped falling: the
-/// stall, and the tolerance alone.
+/// stopped a refinement whose refused residual, over its last two
+/// rounds, stayed undecided in the band or kept a bound that did not
+/// fall ([`ResidualTrend::Stalled`], what `stopped_falling` reads): that
+/// reading, and the tolerance alone.
 const STEP_BUDGET_STALL_RECOURSE: &str = concat!(
-    "Recourse: loosen the tolerance; the refused residual had stopped falling over the last two ",
-    "rounds when the step budget stopped refinement, ",
+    "Recourse: loosen the tolerance; over the last two rounds the refused residual stayed ",
+    "undecided in the band, or its bound did not fall, when the step budget stopped refinement, ",
     geom_core::kernel_limit_last_resort!()
 );
 
@@ -5258,9 +5260,9 @@ mod ending_tests {
             (
                 &budget,
                 format!(
-                    "Recourse: loosen the tolerance; the refused residual had stopped falling \
-                     over the last two rounds when the step budget stopped refinement, \
-                     {KERNEL_LIMIT_LAST_RESORT}"
+                    "Recourse: loosen the tolerance; over the last two rounds the refused \
+                     residual stayed undecided in the band, or its bound did not fall, when \
+                     the step budget stopped refinement, {KERNEL_LIMIT_LAST_RESORT}"
                 ),
             ),
             (&size, super::STEP_BUDGET_CURVATURE_RECOURSE.to_owned()),
