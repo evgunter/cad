@@ -1822,3 +1822,8 @@ mod pending_face_rows;
 mod revolved_notch_bodies;
 #[cfg(test)]
 mod share_nothing_rows;
+
+/// Probe (round 13): the count of vacuous presentations so far.
+pub fn cr13_vacuous_reads() -> usize {
+    injective::cr13::vacuous_reads()
+}

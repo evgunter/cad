@@ -2701,13 +2701,30 @@ pub(crate) fn chart_has_no_singular_set<T: Real>(surface: &Surface<T>) -> bool {
 /// ([`wrap_by`]), so at least one true turn whatever the sum rounds to,
 /// and every angle has a value in it.
 pub(crate) fn turn_from(lo: f64) -> (f64, f64) {
+    if inner_turn() {
+        return (lo, wrap_by(at(lo), 1.0).lo());
+    }
     (lo, wrap_by(at(lo), 1.0).hi())
+}
+
+/// Probe (round 12): a whole-turn window ends at the inner bound of the
+/// turn, under env `CR_INNER`.
+pub(crate) fn inner_turn() -> bool {
+    std::env::var_os("CR_INNER").is_some()
+}
+
+/// Probe (round 12): `x` moved by `k` turns, enclosed.
+pub(crate) fn turn_moved(x: Interval, k: f64) -> Interval {
+    wrap_by(x, k)
 }
 
 /// The canonical full turn: from an ulp under `0` to a turn's enclosure
 /// ([`turns`]).
 pub(crate) fn full_turn() -> (f64, f64) {
-    (if corner_mode() == 2 { 0.0 } else { 0.0f64.next_down() }, turns(1.0).hi())
+    (
+        if corner_mode() == 2 { 0.0 } else { 0.0f64.next_down() },
+        if inner_turn() { turns(1.0).lo() } else { turns(1.0).hi() },
+    )
 }
 
 /// **The range from `lo`'s least to `hi`'s greatest**: a box's two ends,
@@ -4074,6 +4091,21 @@ impl Clip {
 /// so it would turn a presented cell unpresented, a split or a refusal,
 /// never a certificate.
 fn present<'a: 'h, 'h>(
+    piece: &Piece<'a>,
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+    poses: &'h Poses<'_>,
+) -> Result<Presentation<'h>, Unpresented> {
+    cr13::FACE.with(|c| *c.borrow_mut() = format!("{:?}", piece.face));
+    let r = present_dispatch(piece, near_edges, near_vertices, band, poses);
+    if matches!(r, Ok(Presentation::Vacuous)) {
+        cr13::vacuous();
+    }
+    r
+}
+
+fn present_dispatch<'a: 'h, 'h>(
     piece: &Piece<'a>,
     near_edges: &[usize],
     near_vertices: &[VertexKey],
@@ -5494,7 +5526,11 @@ fn sheets(
                 }
                 new
             })
-            .map(|k| (wrap_by(at(lo), k).lo(), wrap_by(at(hi), k).hi()))
+            .map(|k| {
+                // Probe mutant: one lune's sheet copy shifted by a turn.
+                let k = if axis == Axis::U && cr13::mutant_here() { k + 1.0 } else { k };
+                (wrap_by(at(lo), k).lo(), wrap_by(at(hi), k).hi())
+            })
             .filter(|&c| corner_mode() == 2 || meets(c))
             .take(2)
             .collect();
@@ -5998,6 +6034,11 @@ fn on_cell_side(c: &Clip, cell: ChartRect) -> bool {
 fn line_on_side(line: Interval, side: Side, cell: ChartRect) -> bool {
     let (lo, hi) = side.axis().of(cell);
     let at = if side.low() { lo } else { hi };
+    if corner_mode() == 2 && cr13::on("CR_NEAR") && !cr13::POSED.with(|c| c.get()) {
+        // Round 13: on the side only where the line's near end is at the
+        // side or beyond it.
+        return within_touch(line, at, -side.into(), (0.0, f64::INFINITY));
+    }
     if corner_mode() == 2 {
         let new = line.lo() <= at && at <= line.hi();
         let old = within_touch(line, at, -side.into(), (0.0, few_ulps(at)));
@@ -6237,6 +6278,14 @@ fn present_chart_in<'a>(
     band: Band,
     posed: bool,
 ) -> Result<Presentation<'a>, Unpresented> {
+    let was_posed = cr13::POSED.with(|c| c.replace(posed));
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            cr13::POSED.with(|c| c.set(self.0));
+        }
+    }
+    let _restore = Restore(was_posed);
     let b = piece.boundary;
     let cell = (piece.u, piece.v);
     let sheet = if piece.whole {
@@ -6341,7 +6390,10 @@ fn present_chart_in<'a>(
             // A cell past the line on its face side by no more than
             // [`few_ulps`] lies outside it: the touch's ε concession.
             let (far, out) = if sigma > 0.0 { (hi, 1.0) } else { (lo, -1.0) };
-            let past = if corner_mode() == 2 {
+            let past = if corner_mode() == 2 && cr13::on("CR_NEAR") && !posed {
+                // Round 13: every value at or past the far side.
+                within_touch(line, far, out, (0.0, f64::INFINITY))
+            } else if corner_mode() == 2 {
                 let new = ((line.lo() - far) * out).max((line.hi() - far) * out) >= 0.0;
                 let old = within_touch(line, far, out, (few_ulps(far), f64::INFINITY));
                 if new != old {
@@ -6522,6 +6574,9 @@ fn present_chart_in<'a>(
     // `a_filleted_drum_certifies_across_its_fillet` pins.
     let no_width = |(lo, hi): (f64, f64)| {
         let (new, old) = (hi - lo <= fu(lo).max(fu(hi)), hi - lo <= few_ulps(lo).max(few_ulps(hi)));
+        if new && cr13::on("CR_NEAR") && !piece.whole {
+            eprintln!("CRZERO face {:?} cell u=({:e},{:e}) v=({:e},{:e}) piece x={x:?} y={y:?} strip ({lo:e},{hi:e}) width {:e}", piece.face, piece.u.0, piece.u.1, piece.v.0, piece.v.1, hi - lo);
+        }
         if new != old {
             trace("width", || format!("old={old} lo={lo:e} w={:e}", hi - lo));
         }
@@ -67400,4 +67455,84 @@ mod narrows_rows {
             assert!(!narrows(arcs, false), "{arcs:?} inside the ball");
         }
     }
+}
+
+pub(crate) mod cr_print {
+    use super::*;
+    thread_local! { pub(crate) static LAST: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
+    pub(crate) fn want(a: FaceKey, b: FaceKey) -> bool {
+        std::env::var("CR_PRINT").is_ok_and(|s| {
+            let f = format!("{a:?},{b:?}");
+            let g = format!("{b:?},{a:?}");
+            s == "all" || s == f || s == g
+        })
+    }
+    fn piece(p: &Piece<'_>, near_edges: &[usize], near_vertices: &[VertexKey], band: Band, poses: &Poses<'_>) -> String {
+        use std::fmt::Write;
+        let mut s = String::new();
+        let kind = format!("{:?}", p.surface);
+        let _ = writeln!(s, "  face {:?} {} cell u=({:e}, {:e}) v=({:e}, {:e}) local edges {:?} vertices {:?} near {:?}",
+            p.face, &kind[..kind.find(|c: char| c == ' ' || c == '{').unwrap_or(kind.len())], p.u.0, p.u.1, p.v.0, p.v.1, p.local.edges, p.local.vertices, near_edges);
+        for (ei, e) in p.boundary.edges.iter().enumerate() {
+            for (ui, u) in e.uses.iter().enumerate() {
+                let Some(iso) = u.iso else { continue };
+                let (lo, hi) = iso.held.of((p.u, p.v));
+                let at = iso.at;
+                let periodic = periodic(p.surface, iso.held);
+                let near = |x: f64| if periodic { wrap(at, x) } else { at };
+                let (al, ah) = (near(lo), near(hi));
+                let dl = (al.lo() - lo).abs().min((al.hi() - lo).abs());
+                let dh = (ah.lo() - hi).abs().min((ah.hi() - hi).abs());
+                if dl < 1e-6 || dh < 1e-6 || (lo < at.hi() && at.lo() < hi) {
+                    let kl = ((al.lo() - at.lo()) / TURN).round();
+                    let kh = ((ah.lo() - at.lo()) / TURN).round();
+                    let img = u.image.map(|[a, b]| (iso.moving(a).lo(), iso.moving(a).hi(), iso.moving(b).lo(), iso.moving(b).hi()));
+                    let _ = writeln!(s, "    line edge {ei} use {ui} held {:?} stored [{:e}, {:e}] full {} local {}: lo-side copy k={kl} [{:e},{:e}] gap {:e}; hi-side copy k={kh} [{:e},{:e}] gap {:e}; moving ends {img:?}",
+                        iso.held, at.lo(), at.hi(), iso.full, p.local.edges.contains(&ei), al.lo(), al.hi(), dl, ah.lo(), ah.hi(), dh);
+                }
+            }
+        }
+        let _ = writeln!(s, "    near vertices {near_vertices:?}");
+        match present(p, near_edges, near_vertices, band, poses) {
+            Err(e) => { let _ = writeln!(s, "    present: Err({e:?})"); }
+            Ok(r) => {
+                let what = match &r { Presentation::Vacuous => "Vacuous", Presentation::Of(_) => "Of", Presentation::Pair(..) => "Pair", Presentation::Sectors(_) => "Sectors" };
+                let _ = writeln!(s, "    present: Ok({what})");
+                for q in r.pieces() {
+                    let z = format!("{:?}", q.zero);
+                    let _ = writeln!(s, "      map {:?} x=({:e}, {:e}) y=({:e}, {:e}) corner {} zero {}", q.map, q.x.0, q.x.1, q.y.0, q.y.1, q.corner, &z[..z.len().min(300)]);
+                }
+            }
+        }
+        s
+    }
+    pub(crate) fn record(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band, faces: (&FacePoses, &FacePoses), read: &str, depth: u32) {
+        let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
+        let (ex, ey) = (near.side(false), near.side(true));
+        let s = format!("CRPRINT depth {depth} read {read}\n{}{}  near vertices {:?}\n",
+            piece(x, &ex, &near.vertices, band, &sx), piece(y, &ey, &near.vertices, band, &sy), near.vertices);
+        if std::env::var_os("CR_PRINT_ALL").is_some() { eprintln!("{s}"); }
+        LAST.with(|l| *l.borrow_mut() = s);
+    }
+    pub(crate) fn dump() { LAST.with(|l| eprintln!("{}", l.borrow())); }
+}
+
+/// Probe (round 13) state: the face being presented, the posed flag of
+/// the presentation in hand, and a count of vacuous presentations.
+pub(crate) mod cr13 {
+    use std::cell::{Cell, RefCell};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    thread_local! {
+        pub(crate) static FACE: RefCell<String> = const { RefCell::new(String::new()) };
+        pub(crate) static POSED: Cell<bool> = const { Cell::new(false) };
+    }
+    pub(crate) static VACUOUS: AtomicUsize = AtomicUsize::new(0);
+    pub(crate) fn on(name: &str) -> bool {
+        std::env::var_os(name).is_some()
+    }
+    pub(crate) fn mutant_here() -> bool {
+        std::env::var("CR_MUT_LUNE").is_ok_and(|f| FACE.with(|c| *c.borrow() == f))
+    }
+    pub(crate) fn vacuous() { VACUOUS.fetch_add(1, Ordering::Relaxed); }
+    pub fn vacuous_reads() -> usize { VACUOUS.load(Ordering::Relaxed) }
 }

@@ -2454,6 +2454,15 @@ fn walk<T: Real, Q: Question<T>>(
         next: Vec::new(),
     };
     let mut deepest = 0;
+    CR_WALKS.with(|c| c.set(c.get() + 1));
+    CR_WALK_PAIRS.with(|c| c.set(0));
+    if std::env::var_os("CR_WALKTRACE").is_some() {
+        if let (Some(t), true) = (frontier.first(), true) {
+            if let (Some(x), Some(y)) = (wa.get(t.i), wb.get(t.j)) {
+                eprintln!("CRWALKSTART walk={} faces={:?},{:?} frontier={}", CR_WALKS.with(|c| c.get()), x.face, y.face, frontier.len());
+            }
+        }
+    }
     while !frontier.is_empty() {
         // The whole-frontier budget check, the driver's own: every task
         // on it becomes at least one leaf, so when they cannot fit none
@@ -2474,7 +2483,21 @@ fn walk<T: Real, Q: Question<T>>(
                 continue;
             };
             deepest = deepest.max(task.pair.depth);
-            if q.pair(&mut w, task, x, y).is_break() {
+            let cr_t0 = std::time::Instant::now();
+            let cr_n = CR_WALK_PAIRS.with(|c| { c.set(c.get() + 1); c.get() });
+            let cr_seen = if std::env::var_os("CR_WALKTRACE").is_some() {
+                CR_SEEN.with(|m| { let mut m = m.borrow_mut(); let e = m.entry(format!("{:?}{:?}{:?}{:?}", x.face, y.face, (task.pair.a.u, task.pair.a.v), (task.pair.b.u, task.pair.b.v))).or_insert(0usize); *e += 1; *e })
+            } else { 0 };
+            if std::env::var_os("CR_WALKTRACE").is_some() && (cr_n % 2048 == 0 || cr_seen > 1) {
+                let r = &w.receipt;
+                eprintln!("CRWALK walk={} n={} faces={:?},{:?} depth={} disch={} viol={} ref={} splits={} left={} next={} seen={} a={:?} b={:?}",
+                    CR_WALKS.with(|c| c.get()), cr_n, x.face, y.face, task.pair.depth, r.discharged, r.violated, r.refused, r.splits, w.left, w.next.len(), cr_seen, task.pair.a, task.pair.b);
+            }
+            let cr_brk = q.pair(&mut w, task, x, y).is_break();
+            if std::env::var_os("CR_WALKTRACE").is_some() && cr_t0.elapsed().as_millis() > 200 {
+                eprintln!("CRSLOW {}ms walk={} faces={:?},{:?} depth={} gaps={} a={:?} b={:?}", cr_t0.elapsed().as_millis(), CR_WALKS.with(|c| c.get()), x.face, y.face, task.pair.depth, CR_GAPS.with(|c| c.get()), (task.pair.a.u, task.pair.a.v), (task.pair.b.u, task.pair.b.v));
+            }
+            if cr_brk {
                 w.receipt.abandoned += w.left + w.next.len();
                 return (w.receipt, deepest);
             }
@@ -2977,6 +3000,9 @@ where
                             other => other,
                         }
                     };
+                    if injective::cr_print::want(x.face, y.face) && matches!(read, Outcome::Split { .. }) {
+                        injective::cr_print::record(&px, &py, near, band, faces, &format!("{read:?}"), pair.depth as u32);
+                    }
                     // A pair of two faces the certificate splits may be
                     // shown to cross instead; no pair the certificate
                     // certifies or refuses is asked.
@@ -3079,6 +3105,10 @@ where
                             })
                         };
                         if let Err(stop) = split {
+                            if injective::cr_print::want(x.face, y.face) {
+                                eprintln!("CRPRINT refused at a=({:?},{:?}) b=({:?},{:?}) {stop:?}", pair.a.u, pair.a.v, pair.b.u, pair.b.v);
+                                injective::cr_print::dump();
+                            }
                             return self.refuse_below(match stop {
                                 CellBudget::Depth { .. } => EngineRefusal::Uncertified {
                                     a: x.face,
@@ -5208,6 +5238,67 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     if !(u.0.is_finite() && u.1.is_finite() && v.0.is_finite() && v.1.is_finite()) {
         return unsupported("a face whose carrier window is not a finite rectangle");
     }
+    // Probe (round 11, candidate 2): a whole-turn window on a face with a
+    // seam line starts at that line's stored lower bound and is one turn
+    // wide from there, its far end outward.
+    let (u, v) = if std::env::var_os("CR_SEAMSTART").is_some() && !matches!(region, Region::Whole) {
+        let start = |w: (f64, f64), axis: Axis| -> (f64, f64) {
+            if !injective::periodic(&charted, axis) || w.1 - w.0 < injective::TURN {
+                return w;
+            }
+            let mut lines: Vec<(usize, f64, Vec<Interval>)> = Vec::new();
+            for e in &boundary.edges {
+                let ats: Vec<Interval> = e.uses.iter().filter_map(|u| u.iso).filter(|i| i.held == axis && !i.full).map(|i| i.at).collect();
+                if let Some(i) = ats.first() {
+                    if i.is_certified() {
+                        lines.push((ats.len(), i.lo(), ats.clone()));
+                    }
+                }
+            }
+            // A seam (an edge the face uses twice on the axis) first.
+            lines.sort_by(|a, b| b.0.cmp(&a.0));
+            if std::env::var_os("CR_SEAM2").is_some() {
+                // Round 13: only a seam; its bound nearest the face.
+                let Some((_, _, ats)) = lines.iter().find(|l| l.0 == 2).cloned() else {
+                    let t = full_turn();
+                    if std::env::var_os("CR_SEAMWIN").is_some() {
+                        eprintln!("CRSEAM face {face:?} axis {axis:?} was ({:e}, {:e}) now ({:e}, {:e}) no seam", w.0, w.1, t.0, t.1);
+                    }
+                    return t;
+                };
+                let t = injective::turn_from(ats[0].hi());
+                if std::env::var_os("CR_SEAMWIN").is_some() {
+                    eprintln!("CRSEAM face {face:?} axis {axis:?} was ({:e}, {:e}) now ({:e}, {:e}) seam {ats:?}", w.0, w.1, t.0, t.1);
+                }
+                return t;
+            }
+            let Some((n, lo, ats)) = lines.first().cloned() else { return w };
+            let t = injective::turn_from(lo);
+            if injective::inner_turn() && std::env::var_os("CR_SEAMWIN").is_some() {
+                // A's end: the seam edge's other stored use, at its copy
+                // nearest start + τ; B's: the turn's inner bound.
+                let b_end = injective::turn_moved(Interval::from_bounds(lo, lo), 1.0).lo();
+                let a_end = ats.iter().find(|x| x.lo() != lo).or(ats.get(1)).map(|o| {
+                    let k = ((lo + injective::TURN - geom::mid_param(o.lo(), o.hi())) / injective::TURN).round();
+                    let c = if k == 0.0 { *o } else { injective::turn_moved(*o, k) };
+                    (c.lo(), c.hi(), k)
+                });
+                eprintln!("CRAB face {face:?} axis {axis:?} start {lo:e} B {b_end:e} A {a_end:?} {}", match a_end {
+                    Some((l, h, _)) if l == b_end && h == b_end => "EQUAL",
+                    Some((l, h, _)) if l <= b_end && b_end <= h => "A-HOLDS-B",
+                    Some(_) => "DIFFER",
+                    None => "NO-SEAM-PAIR",
+                });
+            }
+            if std::env::var_os("CR_SEAMWIN").is_some() {
+                eprintln!("CRSEAM face {face:?} axis {axis:?} was ({:e}, {:e}) now ({:e}, {:e}) from a line used {n}x", w.0, w.1, t.0, t.1);
+            }
+            t
+        };
+        (start(u, Axis::U), start(v, Axis::V))
+    } else {
+        (u, v)
+    };
     // Read through a motion, the window's carrier is the stored one
     // mapped into the question's frame, then lifted; its rectangle is the
     // stored one's, a rigid motion keeping every chart parameter.
@@ -6887,7 +6978,14 @@ fn support_separation(
 /// of `n`'s two orientations: a lower bound on the two cells'
 /// separation ([`support_separation`]). `None` where `n` is zero or not
 /// finite, or either support is poisoned.
+thread_local! {
+    static CR_WALKS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    static CR_WALK_PAIRS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    static CR_GAPS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    static CR_SEEN: core::cell::RefCell<std::collections::HashMap<String, usize>> = core::cell::RefCell::new(std::collections::HashMap::new());
+}
 fn support_gap(ha: &Hull, hb: &Hull, n: Vec3<f64>) -> Option<Interval> {
+    CR_GAPS.with(|c| c.set(c.get() + 1));
     n.checked_nonzero_length().ok()?;
     // from_f64: concrete — the support direction's f64 components, exactly
     let n = n.map(Interval::from_f64);
