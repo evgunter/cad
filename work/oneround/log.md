@@ -3119,3 +3119,8 @@ Times in this entry are clock readings where given. The first three items happen
   - No soundness guard fails.
   - Aside: the seam-start window flips the wedge–collar (Interval embeds; f64 refuses 4 poses); not traced.
   - So the cone top and the wedge–collar are the whole of what is left against main. The round-12 measurement (inner far end) is next.
+- 11:31Z U9 fix pass 2 stopped on a second point, separate from D1: ruling (b) worsened escalations at two `CarrierSpan` sites.
+  - **The probe:** km line edges ending on a turned prism's stored corner, at ε_min. 55 and 52 of 100 escalate on head, against 7 and 2 with main's `len` at both sites.
+  - **The cause:** a carrier span's bound is evaluated at `p0 + û·s` on the rounded axis, so t(p1) lands 2δ·len past the stored point, where `len` lands δ·len past it.
+  - **Ruled:** main's `len` goes back at census.rs:5078 and 3577, listed as kept uses (an evaluation parameter is an arc length). It is pinned with the probe, red with t(p1). A P3 issue is filed on the projection/evaluation split.
+  - D1 (ii) was restated, since the lane had not seen it.
