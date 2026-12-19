@@ -2,13 +2,14 @@
 id: a-tangent-joint-is-a-point-of-both-curves-and-a-fillets-doors-read-its-centre
 kind: unit
 title: a tangent joint is a point of both curves and a fillet's doors read its centre
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: H
 design: true
 branch: oneround/fillet-centre
 refs: [9013]
+closed: 2026-12-19
 ---
 
 
