@@ -8633,6 +8633,7 @@ fn present_plane<'a>(
         // Every edge of the face, whichever the cell lists: the hull is
         // the face's only where no vertex stands off any edge's line.
         let mut thin = false;
+        let mut convex = true;
         for e in 0..b.edges.len() {
             let ((p, _), (q, _)) = segment(e).ok()?;
             let n = toward_face([q.x - p.x, q.y - p.y], orientation);
@@ -8642,9 +8643,7 @@ fn present_plane<'a>(
                 .filter(|(k, _)| !ends.contains(k))
                 .map(|(_, w)| lean(n, [w.x - p.x, w.y - p.y]))
                 .collect();
-            if !leans.iter().all(|&l| leans_in(l)) {
-                return None;
-            }
+            convex &= leans.iter().all(|&l| leans_in(l));
             thin |= !leans
                 .iter()
                 .any(|&l| positive(l * Interval::from_f64(0.5), SELF_INTERSECTION_SPAN));
@@ -8699,6 +8698,9 @@ fn present_plane<'a>(
         // of the face, which lies on the face side of both.
         if x.hi() <= 0.0 || y.hi() <= 0.0 {
             return Some(Ok(Presentation::Vacuous));
+        }
+        if !convex {
+            return None;
         }
         let (right, top) = (far.0.min(x.hi()), far.1.min(y.hi()));
         let on = |e: usize, (v, w): (Interval, Interval), hi: f64| {
