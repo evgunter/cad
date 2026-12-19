@@ -219,26 +219,26 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   walls' extent they cross clearly.
 const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
     // -- tests/fixtures/wild/stepcode/TAIL_TURBINE.stp -----------------
-    // Its cylinder × sphere section, at its own ε_in: the edge across the
-    // marched loop's start at the default and fine bands, its sibling's
-    // certificate at 1e-6.
+    // Its cylinder × sphere section, at its own ε_in: pinned red at every
+    // band on the section edge `#170`'s end foot (see
+    // `TAIL_TURBINE_END_FOOT_OFF`), which is read before `#217`'s ends.
     (
         TAIL_TURBINE,
         1e-9,
         "file",
-        Refused(TAIL_TURBINE_SECTION_ENDS),
+        Refused(TAIL_TURBINE_END_FOOT_OFF),
     ),
     (
         TAIL_TURBINE,
         1e-6,
         "file",
-        Refused(TAIL_TURBINE_SECTION_UNCERTIFIED),
+        Refused(TAIL_TURBINE_END_FOOT_OFF),
     ),
     (
         TAIL_TURBINE,
         1e-12,
         "file",
-        Refused(TAIL_TURBINE_SECTION_ENDS),
+        Refused(TAIL_TURBINE_END_FOOT_OFF),
     ),
     // -- tests/fixtures/cert1-r1/nearpolar_*.step ---------------------
     // The AMBIENT sweep only, at the files' own ε_in (they state
@@ -390,15 +390,17 @@ const CYL_DECLINED_LOOSE_IN_BAND: &str = "(step_edge_on_description), in the ban
 /// FTC11's rim vertex beside the seam azimuth, read in the file's band.
 const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_band_seam_vertex) lies in the";
 pub(crate) const TAIL_TURBINE: &str = "tests/fixtures/wild/stepcode/TAIL_TURBINE.stp";
-/// TAIL_TURBINE's refusal at the default and fine bands: its two records
-/// of one cylinder are one, and the cylinder × sphere section edge `#217`
-/// reads its built end before its start
-/// (`work/importgate/a-marched-section-edge-across-its-loops-start-refuses-at-import.md`).
-const TAIL_TURBINE_SECTION_ENDS: &str = "edge #217: a built spline carrier whose end reads at or \
-     before its start";
-/// TAIL_TURBINE's refusal at ambient 1e-6: the other edge of that
-/// section, `#170`, does not certify.
-const TAIL_TURBINE_SECTION_UNCERTIFIED: &str = "edge #170: no intensional description certifies";
+/// TAIL_TURBINE's refusal at every band, pinned red at main's reading:
+/// its two records of one cylinder are one, and the cylinder × sphere
+/// section edge `#170`'s end has no foot on the built marched loop that
+/// the file's band reads as on the point (`build.rs`, `spline_end_param`,
+/// which reads the foot's distance since ONEROUND's PR 9446). It refused
+/// before that on `#217`'s ends at the default and fine bands
+/// (`work/importgate/a-marched-section-edge-across-its-loops-start-refuses-at-import.md`)
+/// and on `#170`'s certificate at 1e-6; whether `#170`'s end really stands
+/// off its carrier is `work/oneround/tail-turbines-edge-170-refuses-at-its-end-foot-since-the-foot-reads-its-distance.md`.
+const TAIL_TURBINE_END_FOOT_OFF: &str =
+    "entity #170: a built spline carrier whose end does not project onto it";
 pub(crate) const NEARPOLAR_SPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_split.step";
 const NEARPOLAR_NOSPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_nosplit.step";
 /// The nearpolar twins' coarse-band reason: at ambient 1e-6 the file is
