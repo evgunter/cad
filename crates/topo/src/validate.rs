@@ -4432,7 +4432,7 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
                     crate::pcurves::PLACEHOLDER_RECOURSE.into(),
                     Err(Aborts),
                 ),
-                (CopyStop::NullScaffold(_), _) => {
+                (CopyStop::NoCarrier(_), _) => {
                     ("its structure is incomplete", DEFECT.into(), Err(Aborts))
                 }
                 (CopyStop::Other, source) => match source {

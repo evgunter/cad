@@ -130,8 +130,8 @@ pub(crate) enum CopyStop {
     /// A face pending its surface: the face where the copy names it, else
     /// the pending surface's key.
     PendingFace(Result<crate::entity::FaceKey, SurfaceKey>),
-    /// A row on a half-edge whose edge holds no carrier (null scaffolding).
-    NullScaffold(HalfEdgeKey),
+    /// A row on a half-edge whose edge holds no carrier.
+    NoCarrier(HalfEdgeKey),
     /// Any other refusal: the copy's own.
     Other,
 }
@@ -148,7 +148,7 @@ impl CopyOutError {
             Self::RowCarrier {
                 half_edge,
                 error: crate::pcurves::PcurveMintError::NoCarrier { .. },
-            } => CopyStop::NullScaffold(*half_edge),
+            } => CopyStop::NoCarrier(*half_edge),
             _ => CopyStop::Other,
         }
     }

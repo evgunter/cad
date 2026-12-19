@@ -5205,7 +5205,7 @@ fn uncopied_refusal<T: Decide>(
                 .find(|(_, f)| f.surface == surface)
                 .map_or(first, |(k, _)| k),
         },
-        CopyStop::NullScaffold(half_edge) => PointInSolidError::CorruptFace {
+        CopyStop::NoCarrier(half_edge) => PointInSolidError::CorruptFace {
             face: body.face_of_half_edge(half_edge).unwrap_or(first),
         },
         CopyStop::Other => PointInSolidError::BaseUncopied {
