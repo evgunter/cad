@@ -2,11 +2,12 @@
 id: the-booleans-cones-take-the-direction-picture
 kind: unit
 title: The Boolean's gathered cones take the direction picture: its four sites hand the cone departures at both bounds
-status: dispatched
+status: review
 opened: 2026-12-05
 priority: P1
 cost: H
 branch: oneround/boolean-cones
+pr: 9597
 ---
 
 
