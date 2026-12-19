@@ -1,8 +1,7 @@
-//! **A chart's frame rounding is never read under its residual.** A
+//! **A chart's frame is read as the rotation it holds, in each lane.** A
 //! chart's frame is a rigid motion, so no row here builds one off its
-//! convention: one row pins the rounding a frame carries at a far
-//! placement, at each scalar's mint, and one the rounding a composed frame
-//! carries at a large radius, which check 4 charges at `f64`.
+//! convention: the rows pin a frame on a rounded unit axis at a far
+//! placement, and a composed frame levered 900 m, at each scalar's mint.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -99,117 +98,112 @@ fn a_rounded_unit_axis_at_a_far_placement_is_never_under_its_residual() {
     assert!(minted > 0, "at least the f64 mint images the ruling");
 }
 
-/// `o + Σ cᵢ·vᵢ`, each coordinate exact ([`geom_core::exact::Expansion`]),
-/// the [`a_composed_frames_rounding_is_charged_at_a_large_radius`] oracle's
-/// point.
-fn exact_point(o: Point3<f64>, terms: &[(f64, Vec3<f64>)]) -> [geom_core::exact::Expansion; 3] {
-    use geom_core::exact::Expansion;
-    let mut out = [o.x, o.y, o.z].map(|x| Expansion::product(x, 1.0));
-    for &(c, v) in terms {
-        for (k, x) in [v.x, v.y, v.z].into_iter().enumerate() {
-            out[k].add_expansion(&Expansion::product(c, x));
-        }
-    }
-    out
-}
-
-/// The distance between two exact points, rounded once per coordinate.
-fn exact_distance(
-    p: &[geom_core::exact::Expansion; 3],
-    q: &[geom_core::exact::Expansion; 3],
-) -> f64 {
-    let d = |k: usize| {
-        let mut e = p[k].clone();
-        e.add_expansion(&q[k].negated());
-        e.components().iter().sum::<f64>()
-    };
-    (d(0).powi(2) + d(1).powi(2) + d(2).powi(2)).sqrt()
-}
-
-/// **A composed frame's rounding is charged at a large radius** (check 4's
-/// `EnvelopeTerm::Frame`, read off [`geom::Frame::rounding`]). Composition
-/// adds rounding at every turn, so a cylinder whose frame is 256 random
-/// turns composed stores axes a measurable distance `d` off the rotation
-/// they hold, their polar factor
-/// ([`geom_core::test_support::polar_distance`]). At a radius that levers
-/// it to a tenth of the band's zero, the rim drawn on the frame's squared
-/// twin
-/// images on the chart, and check 4's envelope covers the residual,
-/// measured exactly but for `f64` trigonometry (each `cos` and `sin`
-/// within an ulp, `2u·R` a point; [`SLACK_ULPS`] of the radius covers
-/// both points). Red where the frame's `f64` rounding is read as zero:
-/// the envelope then falls under the stored chart's slip off its twin.
+/// **A cylinder rim 1.2 km up a composed frame's axis: the two lanes
+/// never contradict, and the `f64` lane does not charge the frame.** The
+/// frame is stated by its stored numbers: one of 6,000 composed or
+/// carried in the review's probe (PR 9031), 10.1 u from its rotation
+/// (axis 5.3 u, seam 10.1 u, `polar_distance`). The chart is a unit
+/// cylinder on it at `(3, −2, 1)`, and the rim circle carries the same
+/// axes 1,200 m up its axis, its farthest coordinate `794` m, in the
+/// session box. At
+/// `f64` the lemma reads the stored axes as
+/// the rotation they hold; at `Interval` each frame is the enclosure of
+/// its rotation (`map_scalar`). The row pins:
+///
+/// - the rim on the chart: the `f64` lane certifies at every ε row, at ε
+///   1e-12 with an envelope of `7.1e-13`. An envelope that also charges the
+///   frame's distance from its rotation at the lever passes ε there and
+///   escalates (`Envelope`, measured on the tree that charged it), so the
+///   row goes red at ε 1e-12 on such a tree;
+/// - the same rim, then: the `Interval` lane certifies, or refuses only
+///   in band, never a definite miss;
+/// - the rim off the chart by ten times the escalation band: the
+///   `Interval` lane reads a definite miss (its enclosure clear of 0) and
+///   the `f64` lane does not certify. Where `Interval` is definite, `f64`
+///   agrees.
 #[test]
-fn a_composed_frames_rounding_is_charged_at_a_large_radius() {
-    use geom_core::{RigidMotion, UnitVec3};
-    /// The oracle's own error, in `u` of the radius: two points, each
-    /// `cos` and `sin` within an ulp.
-    const SLACK_ULPS: f64 = 4.0;
-    let b = band();
-    let mut seed = 0x2545_f491_4f6c_dd1d_u64;
-    let mut next = || {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        #[allow(clippy::cast_precision_loss)]
-        let x = (seed >> 11) as f64 / (1u64 << 53) as f64;
-        x
-    };
-    let mut motion = RigidMotion::<f64>::world();
-    for _ in 0..256 {
-        let axis = Vec3::new(next() - 0.5, next() - 0.5, next() - 0.5);
-        let axis = UnitVec3::new(axis, "test_composed_axis", b).unwrap();
-        let turn = RigidMotion::rotation(axis, 6.0 * next()).unwrap();
-        motion = turn.compose(motion).unwrap();
-    }
-    let frame = geom::Frame::of_motion(&motion);
-    let (to_axis, to_seam) = geom_core::test_support::polar_distance(&motion);
-    let defect = to_axis.max(to_seam);
-    assert!(
-        defect > 4e-16,
-        "256 turns carry a defect to charge: {defect:e}"
+fn a_rim_far_up_a_composed_frames_axis_is_never_contradicted_between_lanes() {
+    let tol = geom_core::Tol::witness();
+    let col = |x: f64, y: f64, z: f64| Vec3::new(x, y, z);
+    let linear = geom_core::Mat3::from_cols(
+        col(
+            -0.873_211_056_587_237_3,
+            -0.038_233_867_939_806_99,
+            -0.485_840_119_788_561_8,
+        ),
+        col(
+            -0.297_567_152_057_344_46,
+            -0.747_674_877_656_442_1,
+            0.593_663_260_896_197_6,
+        ),
+        col(
+            -0.385_948_494_841_324_93,
+            0.662_963_384_104_873_8,
+            0.641_500_826_707_129,
+        ),
     );
-    let radius = 0.1 * b.zero() / defect;
+    let axis = linear.c2;
+    let at = |h: f64| {
+        let m = geom_core::RigidMotion::check_rigid(&geom_core::Affine3::from_parts(
+            linear,
+            Vec3::new(3.0, -2.0, 1.0) + axis * h,
+        ))
+        .expect("the stored numbers are a rigid motion within rounding");
+        geom::Frame::of_motion(&m)
+    };
+    let (lever, radius) = (1200.0_f64, 1.0_f64);
+    let mint = 8.0 * geom_core::UNIT_ROUNDOFF;
+    let (d_axis, d_seam) = geom_core::test_support::polar_distance(&at(0.0).motion());
+    assert!(
+        d_axis.max(d_seam) <= mint,
+        "the frame within the mint invariant of its rotation: ({d_axis:e}, {d_seam:e})"
+    );
     let cyl = Surface::Cylinder {
-        frame,
-        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+        frame: at(0.0),
+        radius: geom::Radius::fixture(radius, tol),
     };
-    let square = frame.square();
-    let twin = geom::Frame::new(frame.origin(), square.axis, square.u_ref);
-    let rim = Curve3::Circle(geom::Circle::new(twin, geom_core::Size::fixture(radius)));
-    let image = chart_pcurve(&rim, &cyl, b).expect("the rim images on its cylinder");
-    let (t0, t1) = (0.0, core::f64::consts::TAU);
-    let cache = PcurveCache::certify(image.clone(), t0, t1, &rim, &cyl, b)
-        .expect("the rim certifies on its cylinder");
-    let envelope = cache.certificate().envelope;
-    let on = |f: &geom::Frame<f64>, u: f64, v: f64| {
-        let (s, c) = u.sin_cos();
-        exact_point(
-            f.origin(),
-            &[
-                (radius * c, f.u_ref()),
-                (radius * s, f.v_ref()),
-                (v, f.axis()),
-            ],
-        )
+    let rim = |r: f64| Curve3::Circle(geom::Circle::new(at(lever), geom_core::Size::fixture(r)));
+    let embed = geom_core::lift::Embed;
+    let iv = <Interval as Real>::from_f64;
+    let si = cyl.map_scalar(embed);
+    let tau = core::f64::consts::TAU;
+    let f64_lane = |c: &Curve3<f64>| {
+        chart_pcurve(c, &cyl, band())
+            .and_then(|p| PcurveCache::certify(p, 0.0, tau, c, &cyl, band()))
+            .map(|cache| cache.certificate().envelope)
     };
-    let mut residual = 0.0f64;
-    for i in 0..=4096 {
-        let t = t0 + (t1 - t0) * f64::from(i) / 4096.0;
-        let q = image.eval(t);
-        residual = residual.max(exact_distance(&on(&frame, q.x, q.y), &on(&twin, t, 0.0)));
+    let interval_lane = |c: &Curve3<f64>| {
+        let ci = c.map_scalar(embed);
+        chart_pcurve(&ci, &si, band())
+            .and_then(|p| PcurveCache::certify(p, iv(0.0), iv(tau), &ci, &si, band()))
+            .map(|cache| cache.certificate().envelope.hi())
+    };
+    let definite = |e: &PcurveCertifyError| {
+        geom_brep::IncidenceRead::of(e).is_some_and(|read| read.is_definite())
+            || matches!(e, PcurveCertifyError::ResidualExceeded { .. })
+    };
+
+    let on = rim(radius);
+    let envelope = f64_lane(&on)
+        .unwrap_or_else(|e| panic!("the f64 lane certifies the rim on its chart: {e:?}"));
+    let at_interval = interval_lane(&on);
+    println!("[rim 1.2 km up] on: f64 envelope {envelope:e}; Interval {at_interval:?}");
+    if let Err(e) = &at_interval {
+        assert!(
+            !definite(e),
+            "the Interval lane refuses only in band where f64 certifies: {e:?}"
+        );
     }
-    let slack = SLACK_ULPS * 0.5 * f64::EPSILON * radius;
-    println!(
-        "defect {defect:e}, radius {radius:e}: envelope {envelope:e}, residual {residual:e}, \
-         slack {slack:e}"
+
+    let off = rim(radius + 10.0 * band().escalate());
+    let (off_f64, off_interval) = (f64_lane(&off), interval_lane(&off));
+    println!("[rim 1.2 km up] off: f64 {off_f64:?}; Interval {off_interval:?}");
+    assert!(
+        off_interval.as_ref().is_err_and(definite),
+        "the Interval lane reads the rim 10·Kε off its chart as a definite miss: {off_interval:?}"
     );
     assert!(
-        residual > 2.0 * slack,
-        "the stored chart slips off its twin measurably"
-    );
-    assert!(
-        envelope >= residual - slack,
-        "UNSOUND: envelope {envelope:e} under the residual {residual:e} less its slack {slack:e}"
+        off_f64.is_err(),
+        "where Interval is definite, the f64 lane does not certify: {off_f64:?}"
     );
 }

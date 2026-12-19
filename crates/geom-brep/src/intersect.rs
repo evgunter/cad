@@ -113,7 +113,7 @@
 //! them (the split/boolean lanes do, typed).
 
 use geom::Surface;
-use geom::{Curve3, EllipseInvalid, Frame, SpiricInvalid, SquareFrame, SurfaceKind};
+use geom::{Curve3, EllipseInvalid, Frame, SpiricInvalid, SurfaceKind};
 use geom_core::{
     Band, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Size, SizeRefusal,
     UnitVec3, Vec3,
@@ -2331,8 +2331,9 @@ pub enum PlaneConeSection<T: Real> {
     /// Apex on the plane, plane cutting inside the cone, and the real
     /// plane's section starting within the zero band of the apex on both
     /// nappes: two generator lines through the apex, each along a ruling
-    /// over the cone's squared frame, unit to rounding and never the zero
-    /// vector, so a reader needs no decision that it has a direction.
+    /// over the cone's stored frame read as its rotation, unit to rounding
+    /// and never the zero vector, so a reader needs no decision that it
+    /// has a direction.
     ApexLinePair {
         /// The generator at azimuth `φ + δ`.
         l1: Curve3<T>,
@@ -2380,8 +2381,8 @@ pub enum PlaneConeSection<T: Real> {
     OpenConic(OpenConicSection<T>),
 }
 
-/// A cone's rulings out of its apex, by azimuth about its squared axis
-/// from its seam: the apex lane's one frame ([`plane_cone_section`],
+/// A cone's rulings out of its apex, by azimuth about its axis from its
+/// seam: the apex lane's one frame ([`plane_cone_section`],
 /// [`plane_cone_apex_extrema`]).
 struct ApexFan<T: Real> {
     a: Vec3<T>,
@@ -2394,14 +2395,12 @@ struct ApexFan<T: Real> {
 impl<T: Real> ApexFan<T> {
     /// The fan of `cone`'s rulings on the nappe of its axis.
     fn of(frame: &Frame<T>, half_angle: T) -> Self {
-        let SquareFrame {
-            axis: a, u_ref: u, ..
-        } = frame.square();
+        let (a, u) = (frame.axis(), frame.u_ref());
         let (sin_a, cos_a) = half_angle.sin_cos();
         Self {
             a,
             u,
-            v: a.cross(u),
+            v: frame.v_ref(),
             sin_a,
             cos_a,
         }
@@ -2415,17 +2414,18 @@ impl<T: Real> ApexFan<T> {
     }
 
     /// The ruling at azimuth `phi`: `a·cos α + (u·cos φ + v·sin φ)·sin α`
-    /// over the [squared](geom::Frame::square) frame, whose `a`, `u` and
-    /// `v` are orthonormal, so it is unit to rounding at every `φ` and
+    /// over the cone's frame, whose `a`, `u` and `v` are orthonormal, so it is unit to rounding at every `φ` and
     /// never the zero vector. A line built along it names a direction
     /// with no decision (`work/onecopy/an-axis-reads-its-direction-as-unit-by-convention-not-type.md`):
     /// [`PlaneConeSection::ApexLinePair`]'s and
     /// [`PlaneConeSection::ApexTangentLine`]'s readers rely on it.
     fn ruling(&self, phi: T) -> UnitVec3<T> {
         let (s, c) = phi.sin_cos();
-        // Over the squared frame's `a`, `u` (Gram–Schmidt in interval
-        // arithmetic) and `v = a × u`, weighted by one angle's sine and
-        // cosine: an enclosure of a unit vector by that construction.
+        // Over the stored frame's `a`, `u` and `v = a × u`, read as the
+        // rotation they hold (each within the mint invariant of its
+        // column; at `Interval` the enclosure of it, `Frame::map_scalar`),
+        // weighted by one angle's sine and cosine: unit to rounding, and
+        // at `Interval` an enclosure of a unit vector.
         UnitVec3::checked(self.a * self.cos_a + (self.u * c + self.v * s) * self.sin_a)
     }
 }
@@ -2774,15 +2774,7 @@ pub fn plane_cone_section<T: Decide>(
         });
     };
     let apex = carrier_frame.origin();
-    // The cone's frame, squared once: nothing holds a stored cone's axis
-    // unit or its seam square to it, and the arm reads the axis and
-    // half-angle as the geometric cone, so the seam only places azimuth
-    // zero ([`Frame::square`]).
-    let SquareFrame {
-        axis: a,
-        u_ref: cone_u,
-        width: seam_width,
-    } = frame.square();
+    let (a, cone_u) = (frame.axis(), frame.u_ref());
 
     let extent = reach.lever_from(apex);
     let (sin_a, cos_a) = half_angle.sin_cos();
@@ -2793,7 +2785,6 @@ pub fn plane_cone_section<T: Decide>(
     // here has classified no pose — `route_pose` reads it as unserved.
     const PN_APERTURE_SIN: &str = "pn_aperture_sin";
     const PN_APERTURE_COS: &str = "pn_aperture_cos";
-    const PN_SEAM_OFF_AXIS: &str = "pn_seam_off_axis";
     // Each clause's words for a margin decided `Zero` (at the
     // convention's edge) and decided negative (outside it).
     for (name, margin, at_edge, outside) in [
@@ -2811,13 +2802,6 @@ pub fn plane_cone_section<T: Decide>(
              axis-normal circle's division by cos α is not decided",
             "the cone's half-angle is past a right angle, outside its convention \
              0 < α < π/2",
-        ),
-        (
-            PN_SEAM_OFF_AXIS,
-            seam_width,
-            "the cone's seam lies along its axis within the tolerance, so where its \
-             azimuth zero lies is not decided",
-            "the cone's seam width reads negative, which no frame holds",
         ),
     ] {
         match decide(name, Margin::levered(margin, extent), band)
@@ -2872,7 +2856,7 @@ pub fn plane_cone_section<T: Decide>(
                 PN_APEX_PAIR_REACH,
                 pair_bound(
                     reach,
-                    (apex, a, half_angle.get(), seam_width),
+                    (apex, frame.axis_unit(), half_angle.get()),
                     (discr, steep, s),
                     (apex_gap, c),
                 ),
@@ -3088,10 +3072,13 @@ pub fn plane_cone_section<T: Decide>(
 ///    No row can pin a charge on it: the move is under `D`'s own
 ///    rounding, so a body shows it only on a knife edge built for it.
 /// 5. *The lines' own rounding*, which near tangency amplifies, read
-///    with `u` per operation on unit vectors. The frame is the stored
-///    one squared ([`Frame::square`]): its unit axis stands `u` off the
-///    stored axis' direction, and its seam `τ` off square to it, `τ < 6u`
-///    where the seam's `width ≥ 16u` and charged whole (`τ = 1`) below.
+///    with `u` per operation on unit vectors. The frame's axis is
+///    charged `u` and its seam a tilt `τ = 6u`, the value `Frame::square`
+///    charged on the frame it re-squared. It bounds neither reading now:
+///    read as its rotation the stored seam is square (tilt 0), read as
+///    stored it stands up to `16u` off (the mint invariant, 8 u per
+///    column); the difference is uncharged rounding of the stored frame,
+///    as at every reader. Owed a re-posing with this step's charge.
 ///    `ĉ` is `3u` off and `s` `4u` off, each a further `u` for the axis,
 ///    so `cos γ` is `4u·cot α/s + (5u/s + 6u)·|cos γ|` off; `acos` turns
 ///    that by `s/σ` (`sin γ = σ/s`) and adds `2u`. `φ`, the `atan2` of
@@ -3125,7 +3112,7 @@ pub fn plane_cone_section<T: Decide>(
 #[allow(clippy::many_single_char_names)] // the derivation's own symbols
 fn pair_bound<T: geom_core::spline::SpanLocate>(
     reach: &Reach<T>,
-    (apex, a, half_angle, seam_width): (Point3<T>, Vec3<T>, T, T),
+    (apex, a, half_angle): (Point3<T>, UnitVec3<T>, T),
     (d, m, s): (T, T, T),
     (gap, c): (T, T),
 ) -> Margin<T> {
@@ -3140,8 +3127,8 @@ fn pair_bound<T: geom_core::spline::SpanLocate>(
     } = reach.generator_lever(
         geom::Line {
             origin: apex,
-            // `Frame::square`'s axis, a normalization: checked.
-            dir: UnitVec3::checked(a),
+            // The cone's frame axis, its witness.
+            dir: a,
         },
         half_angle,
     );
@@ -3162,10 +3149,8 @@ fn pair_bound<T: geom_core::spline::SpanLocate>(
     let floor = T::from_f64(f64::MIN_POSITIVE);
     let lean = T::from_f64(2.0) * s * size / (sin_a * rho.max(floor));
     let offset = T::from_f64(2.0) * size / (sigma_sq.sqrt() + (sigma_sq - lean).max(zero).sqrt());
-    // The seam's tilt `τ/u` (step 5): `6` where `width ≥ 16u`, else whole.
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let tau = (seam_width - T::from_f64(8.0 * f64::EPSILON))
-        .select_le_zero(T::from_f64(2.0 / f64::EPSILON), T::from_f64(6.0));
+    // The seam's tilt `τ/u` (step 5).
+    let tau = T::from_f64(6.0);
     let turn = (T::from_f64(4.0) * cos_a + T::from_f64(5.0) * sin_a + T::from_f64(6.0) * s * sin_a)
         / sigma_sq.sqrt()
         + (T::from_f64(6.0) + tau) * sin_a / s
@@ -3218,8 +3203,7 @@ pub enum PlaneTorusSection<T: Real> {
     /// `R ± √((r−|h|)(r+|h|))`, common centre `c + a·h` on the axis,
     /// carrier axis the torus axis, `u_ref` the torus's own seam
     /// direction as stored: ⊥ the axis by the torus's [`geom::Frame`],
-    /// rigid by its type to its rounding (`Frame::rounding`), so the
-    /// circles stand in their plane to that rounding at `R + r`.
+    /// rigid by its type.
     /// Zero-residual-by-construction against both implicit forms in ℝ.
     ConcentricCircles {
         /// The outer circle, radius `R + √(r² − h²)`.
@@ -3706,7 +3690,7 @@ fn coaxial_cone_sphere<T: Decide>(
     below: geom_core::Lever<T>,
     band: Band,
 ) -> Result<ConeSphereSection<T>, SectionError> {
-    let (apex, SquareFrame { axis: a, .. }) = (frame.origin(), frame.square());
+    let (apex, a) = (frame.origin(), frame.axis());
     let (sin_a, cos_a) = half_angle.sin_cos();
     for (name, margin, at_edge, outside) in [
         (
@@ -3861,7 +3845,7 @@ fn coaxial_cone_torus<T: Decide>(
     below: geom_core::Lever<T>,
     band: Band,
 ) -> Result<ConeTorusSection<T>, SectionError> {
-    let (apex, SquareFrame { axis: a, .. }) = (frame.origin(), frame.square());
+    let (apex, a) = (frame.origin(), frame.axis());
     let (big_r, r) = (ring.major_radius(), ring.minor_radius());
     let (sin_a, cos_a) = half_angle.sin_cos();
     for (name, margin, at_edge, outside) in [
@@ -4081,12 +4065,7 @@ pub fn cone_cylinder_section<T: Decide>(
         return Err(wrong());
     };
     let apex = carrier_frame.origin();
-    // The cone's frame, squared once ([`Frame::square`]).
-    let SquareFrame {
-        axis: a,
-        width: seam_width,
-        ..
-    } = frame.square();
+    let a = frame.axis();
     let &Surface::Cylinder {
         frame,
         radius: big_r,
@@ -4100,18 +4079,16 @@ pub fn cone_cylinder_section<T: Decide>(
     let (o, b) = (frame.origin(), frame.axis_unit());
 
     let (sin_a, cos_a) = half_angle.sin_cos();
-    // **These three are NOT the admission criterion**; `coc_station_reach`
+    // **These two are NOT the admission criterion**; `coc_station_reach`
     // below is. `coc_aperture_sin` exists because the station DIVIDES by
     // `sin α` and a division needs its divisor decided; `coc_aperture_cos`
     // because a half-angle at or past a right angle turns `cot α`'s sign
     // and with it the `c1`/`c2` nappe assignment this arm documents, so
     // it is the cone convention's own clause rather than a conditioning
-    // question; `coc_seam_off_axis` because the circles' seam is the
-    // cone's own, which must stand off its axis. All three meter through the operand extent, the lever every
+    // question. Both meter through the operand extent, the lever every
     // angular margin here takes.
     const COC_APERTURE_SIN: &str = "coc_aperture_sin";
     const COC_APERTURE_COS: &str = "coc_aperture_cos";
-    const COC_SEAM_OFF_AXIS: &str = "coc_seam_off_axis";
     // Each clause's words for a margin decided `Zero` (at the
     // convention's edge) and decided negative (outside it).
     for (name, margin, at_edge, outside) in [
@@ -4129,13 +4106,6 @@ pub fn cone_cylinder_section<T: Decide>(
              sign — and with it which nappe each circle is on — is not decided",
             "the cone's half-angle is past a right angle, outside its convention \
              0 < α < π/2",
-        ),
-        (
-            COC_SEAM_OFF_AXIS,
-            seam_width,
-            "the cone's seam lies along its axis within the tolerance, so the circles' \
-             azimuth zero is not decided",
-            "the cone's seam width reads negative, which no frame holds",
         ),
     ] {
         match decide(name, Margin::levered(margin, below), band).map_err(SectionError::Escalated)? {

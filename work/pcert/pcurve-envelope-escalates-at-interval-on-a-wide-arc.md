@@ -83,3 +83,12 @@ reason. Two ways out:
   normalisation done where the chart is read).
 
 - 2026-11-02 — moved from PCTAIL to PCERT by `git mv` when PCTAIL merged into PCERT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and PCTAIL had fallen far under it).
+
+## 2026-12-18 — the frame term is gone (ONEROUND, PR 9031)
+
+`EnvelopeTerm::Frame` and the Gram–Schmidt twin it measured against are
+deleted. A chart's frame means the rotation it holds: at `Interval` it is
+the enclosure of that rotation (`geom::Frame::map_scalar`), and at `f64`
+its stored axes are read as it. So the wide-arc cells' Interval envelope
+no longer carries the `u_ref·u_ref − 1` term described above; whether
+they now certify at 1e-9 is for this row's next read.

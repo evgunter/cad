@@ -155,7 +155,7 @@ pub(crate) struct GermFoot<T: Real> {
 /// ([`SectionTable::plane_cone`]): the apex, the lines' directions in
 /// the order `geom_brep::plane_cone_section` returns them, and the
 /// lever its decisions were read at. Each direction is a ruling of the
-/// cone's squared frame (`PlaneConeSection::ApexLinePair`), unit to
+/// cone's stored frame read as its rotation (`PlaneConeSection::ApexLinePair`), unit to
 /// rounding and never the zero vector, so a reader takes it as a line's
 /// direction with no decision.
 #[derive(Clone, Copy, Debug)]

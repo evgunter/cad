@@ -33,7 +33,7 @@ use super::{
     AxisMap, Channel, ChartMap, Derivation, EnvelopeTerm, EnvelopeTerms, FocalImage, IncidenceRead,
     Pcurve, PcurveCache, PcurveCertifyError, PcurveCheck, Period, angle_rate, carrier_harmonic,
     channels_of, chart_image_harmonic, chart_pcurve, derive_harmonic, focal_section_envelope,
-    incidence, orthonormal_chart, periodic_envelope,
+    incidence, periodic_envelope,
 };
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide;
@@ -447,10 +447,11 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
     }
 }
 
-/// The chart with its frame moved off the convention by up to `delta`,
-/// one respect at a time or all three: the axis lengthened, `u_ref`
-/// lengthened, `u_ref` tilted toward the axis. What `Frame` meters.
-fn frame_moved(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface<f64> {
+/// The chart with its stated axis and seam moved by up to `delta`, one
+/// respect at a time or all three (the axis lengthened, `u_ref`
+/// lengthened, `u_ref` tilted toward the axis), squared again: a chart
+/// turned by about `delta`, a genuine miss the incidence terms meter.
+fn chart_turned(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface<f64> {
     let which = s.below(4);
     let off = |s: &mut fuzz::Rng, axis: Vec3<f64>, u_ref: Vec3<f64>| {
         let mut nudge = |field: usize| {
@@ -670,14 +671,7 @@ fn arm(derivation: Derivation) -> &'static str {
 /// the two every arm carries that a row can load (`FidelityU`,
 /// `FidelityV`).
 ///
-/// Left out: `Frame`, which every arm carries too. It meters a chart's
-/// frame against its orthonormal twin, and a stored frame is a rigid
-/// motion (`work/onehome/carrier-frames-the-types-and-the-lift.md`): a
-/// frame moved off unit or off square is squared back where it is minted
-/// ([`frame_moved`] reaches the same chart it started from, to rounding),
-/// so no row carries the term over its noise and it is defence.
-///
-/// Left out too: `Line` on an arm only circles and ellipses reach (a
+/// Left out: `Line` on an arm only circles and ellipses reach (a
 /// turning cylinder, every rim, parallel and meridian). Their harmonic
 /// form has `l = 0` identically and a line's has `a = b = 0`, so no
 /// carrier the arm admits has a linear term; the term is defence, zero
@@ -914,7 +908,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     let mode = s.below(5);
     let delta = magnitude(s);
     let surface = if mode == 4 {
-        frame_moved(s, &chart, delta)
+        chart_turned(s, &chart, delta)
     } else {
         chart
     };
@@ -935,7 +929,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     );
     let derivation = derive_harmonic(
         &carrier,
-        &orthonormal_chart(&surface),
+        &surface,
         super::Placement::own(&carrier, &surface),
         band(),
     );
@@ -1029,17 +1023,16 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     // tolerance and no term can see it; at the door check 2 refuses such
     // a circle's span before check 4
     // (`work/pcert/a-lifted-copy-of-a-circle-whose-turn-is-within-the-band-certifies.md`).
-    // The arm is the term's own: `fidelity`'s, over the orthonormalised
-    // chart, at the nearer of the two images' slant reaches (on a cone
+    // The arm is the term's own: `fidelity`'s, over the stored chart, at
+    // the nearer of the two images' slant reaches (on a cone
     // the nearer slant levers the azimuth).
     let reach_of = |image: &Pcurve<f64>| {
         let (u, v) = channels_of(image);
         let (c0, ca, cb, cl) = super::harmonic_form_of(u, v);
         super::harmonic_span_box(c0, ca, cb, cl, t0, t1).v_reach()
     };
-    let (arm_u, _) = super::chart_sup_arms_over(&super::orthonormal_chart(&surface), || {
-        reach_of(&stored).min(reach_of(&derived))
-    });
+    let (arm_u, _) =
+        super::chart_sup_arms_over(&surface, || reach_of(&stored).min(reach_of(&derived)));
     let turn_in_band = matches!(
         decide(
             "pcurve_envelope_term",
@@ -1375,7 +1368,7 @@ fn zero_winding_axis_circle(chart: &Surface<f64>, floors: f64) -> (Row, f64) {
     });
     let (_, derivation) = derive_harmonic(
         &carrier,
-        &orthonormal_chart(chart),
+        chart,
         super::Placement::own(&carrier, chart),
         band(),
     )
@@ -2268,7 +2261,7 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
             exact.clone()
         };
         let surface = if mode == 2 {
-            frame_moved(&mut s, &chart, delta)
+            chart_turned(&mut s, &chart, delta)
         } else {
             chart
         };

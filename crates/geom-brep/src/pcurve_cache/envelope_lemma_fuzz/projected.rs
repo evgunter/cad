@@ -281,15 +281,14 @@ fn lift(c: &Curve3<f64>) -> Curve3<Interval> {
 ///
 /// At ε 1e-12 a draw's `Interval` certificate may escalate
 /// `pcurve_envelope` with its margin in `(1.0e-12, 2.0e-12]` (a ceiling
-/// across seeds). Cause: polar, a stored frame read as its polar
-/// enclosure (decision 1, #7131): mutant A alone certifies every such
-/// draw. The bracket cause no longer reaches this sweep: under mutant
-/// F1X alone each of the 16 escalating seeds found in a 2,700-seed scan
-/// (2026-12-19, PR 9446) still escalates. F1X's own rows are
-/// `RigidMotion`'s bracket-squaring rows in `geom-core`. Such a draw is
-/// counted, not certified; any other refusal is a failure.
-/// [`a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses`]
-/// replays the seed that draws one.
+/// across seeds; a torus spline at [`EXACTNESS_FRAME_COST_SEED`] drew
+/// one), counted, not certified; any other refusal is a
+/// failure. Its cause was the stored frame read as its polar enclosure
+/// with the frame's distance charged on a re-squared twin (decision 1,
+/// #7131; mutant A alone certified every such draw, and the bracket
+/// cause, mutant F1X, no longer reached the sweep, PR 9446). With the
+/// charge gone, the seed that drew it certifies every draw at every ε
+/// row ([`a_carrier_on_its_chart_at_the_frame_cost_seed_certifies_every_draw`]).
 #[test]
 fn a_carrier_on_its_chart_images_exactly_at_f64_and_interval() {
     exactness_sweep(fuzz::start("projected_exactness"));
@@ -299,22 +298,21 @@ fn a_carrier_on_its_chart_images_exactly_at_f64_and_interval() {
 /// drew a torus spline whose `Interval` certificate escalates at ε 1e-12.
 const EXACTNESS_FRAME_COST_SEED: u64 = 0xbb3d_a7f6_656d_a9e2;
 
-/// **The exactness sweep at the seed that draws the frame cost**: at
-/// ε 1e-12 at least one draw's `Interval` certificate escalates
-/// `pcurve_envelope` in `(1.0e-12, 2.0e-12]`. Cause: polar, a stored
-/// frame read as its polar enclosure (decision 1, #7131): mutant A alone
-/// certifies every draw and turns this pin red; under mutant F1X alone
-/// the draw still escalates (measured 2026-12-19, PR 9446). At ε 1e-9
-/// and 1e-6 every draw certifies.
+/// **The exactness sweep at the seed that drew the frame cost certifies
+/// every draw**: at ε 1e-12 a torus spline's `Interval` certificate here
+/// escalated `pcurve_envelope` at 1.237e-12 while the chart was read on
+/// its frame squared again at the scalar (an orthonormal twin) with that
+/// frame's distance charged; read on the stored chart, the enclosure of
+/// the rotation its frame holds, every draw certifies at every ε row.
 #[test]
-fn a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses() {
+fn a_carrier_on_its_chart_at_the_frame_cost_seed_certifies_every_draw() {
     let escalated = exactness_sweep(fuzz::pinned_sweep(
         "projected_exactness",
         EXACTNESS_FRAME_COST_SEED,
     ));
     assert!(
-        !super::super::frame_cost::at_the_least_band() || escalated > 0,
-        "pinned to escalate pcurve_envelope at Interval on some draw at ε 1e-12; none did"
+        escalated == 0,
+        "{escalated} draws escalated pcurve_envelope at Interval at the seed that drew the frame cost"
     );
 }
 
@@ -1504,13 +1502,13 @@ fn an_off_chart_spline_refuses_by_incidence() {
 /// At ε 1e-12 a draw's `Interval` certificate may escalate
 /// `pcurve_envelope` with its margin in `(1.0e-12, 2.0e-12]` (measured
 /// 1.070e-12 and 1.514e-12 on two draws, a ceiling across seeds).
-/// Cause: polar, a stored frame read as its polar enclosure (decision
-/// 1, #7131): mutant A alone certifies the companion row's draws; under
-/// mutant F1X alone they still escalate (measured 2026-12-19, PR 9446).
-/// Such a draw is counted, not certified; any other refusal is a
-/// failure.
-/// [`a_line_near_a_ruling_pinned_where_the_frame_cost_refuses`] replays
-/// the seed that draws one.
+/// Counted, not certified; any other refusal is a failure. Its cause was
+/// the stored frame read as its polar enclosure with the frame's distance
+/// charged on a re-squared twin (decision 1, #7131; mutant A alone
+/// certified the draws, and under mutant F1X alone they still escalated,
+/// PR 9446). With the charge gone, the seed that drew it certifies every
+/// draw at every ε row
+/// ([`a_line_near_a_ruling_at_the_frame_cost_seed_certifies_every_draw`]).
 #[test]
 fn a_line_near_a_ruling_certifies_and_its_envelope_dominates() {
     line_near_a_ruling_sweep(fuzz::start("projected_cylinder_line"));
@@ -1520,22 +1518,21 @@ fn a_line_near_a_ruling_certifies_and_its_envelope_dominates() {
 /// drew a line whose `Interval` certificate escalates at ε 1e-12.
 const LINE_FRAME_COST_SEED: u64 = 0x2464_932a_c03c_aa76;
 
-/// **The line-near-a-ruling sweep at the seed that draws the frame
-/// cost**: at ε 1e-12 at least one draw's `Interval` certificate
-/// escalates `pcurve_envelope` in `(1.0e-12, 2.0e-12]`. Cause: polar, a
-/// stored frame read as its polar enclosure (decision 1, #7131): mutant
-/// A alone certifies every draw and turns this pin red; under mutant F1X
-/// alone the draw still escalates (measured 2026-12-19, PR 9446). At ε
-/// 1e-9 and 1e-6 every draw certifies.
+/// **The line-near-a-ruling sweep at the seed that drew the frame cost
+/// certifies every draw**: at ε 1e-12 a draw's `Interval` certificate
+/// here escalated `pcurve_envelope` in `(1.0e-12, 2.0e-12]` while the
+/// chart was read on its frame squared again at the scalar with that
+/// frame's distance charged; read on the stored chart every draw
+/// certifies at every ε row.
 #[test]
-fn a_line_near_a_ruling_pinned_where_the_frame_cost_refuses() {
+fn a_line_near_a_ruling_at_the_frame_cost_seed_certifies_every_draw() {
     let escalated = line_near_a_ruling_sweep(fuzz::pinned_sweep(
         "projected_cylinder_line",
         LINE_FRAME_COST_SEED,
     ));
     assert!(
-        !super::super::frame_cost::at_the_least_band() || escalated > 0,
-        "pinned to escalate pcurve_envelope at Interval on some draw at ε 1e-12; none did"
+        escalated == 0,
+        "{escalated} draws escalated pcurve_envelope at Interval at the seed that drew the frame cost"
     );
 }
 
@@ -2559,12 +2556,11 @@ fn an_uncertified_part_refuses_only_inside_the_edges_interval() {
     let FramedCarrier::Net(net) = &image.carrier else {
         unreachable!("a spline carrier")
     };
-    let twin = super::super::orthonormal_chart(&cylinder);
     let hull = lane
         .projected_hull(
             &image,
             net,
-            &twin,
+            &cylinder,
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
             &[],
         )
@@ -2575,7 +2571,7 @@ fn an_uncertified_part_refuses_only_inside_the_edges_interval() {
             hull,
             edge,
             image.chart.locus(),
-            &twin,
+            &cylinder,
             0.0,
             b,
             false,
@@ -2617,12 +2613,11 @@ fn an_uncertified_sector_bound_escalates() {
     let FramedCarrier::Net(net) = &image.carrier else {
         unreachable!("a spline carrier")
     };
-    let twin = super::super::orthonormal_chart(&torus);
     let hull = lane
         .projected_hull(
             &image,
             net,
-            &twin,
+            &torus,
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
             &[],
         )
@@ -2675,12 +2670,11 @@ fn the_hull_lane_reads_an_uncertified_control_as_escalating() {
     )
     .unwrap();
     image.carrier = FramedCarrier::Net(Arc::new(corrupt.clone()));
-    let twin = super::super::orthonormal_chart(&torus);
     let hull = lane
         .projected_hull(
             &image,
             &corrupt,
-            &twin,
+            &torus,
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
             &[],
         )
@@ -2726,12 +2720,11 @@ fn a_corrupt_net_escalates_the_azimuth_sector_on_a_cylinder() {
     )
     .unwrap();
     image.carrier = FramedCarrier::Net(Arc::new(corrupt.clone()));
-    let twin = super::super::orthonormal_chart(&cylinder);
     let hull = lane
         .projected_hull(
             &image,
             &corrupt,
-            &twin,
+            &cylinder,
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
             &[],
         )

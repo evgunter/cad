@@ -145,8 +145,7 @@ fn twin_net(
     Surface<f64>,
     CanonicalSurface,
 ) {
-    let twin = orthonormal_chart(surface);
-    let (o, e) = projected::chart_frame(&twin).unwrap();
+    let (o, e) = projected::chart_frame(surface).unwrap();
     let Curve3::Nurbs(n) = carrier else {
         panic!("the rows' carriers are nets")
     };
@@ -180,7 +179,7 @@ fn twin_net(
         }
         _ => panic!("the rows' charts are analytic"),
     };
-    (net.curve().unwrap(), twin, form)
+    (net.curve().unwrap(), surface.clone(), form)
 }
 
 /// Per knot span of `carrier`'s twin on `surface`, the parts
@@ -200,13 +199,13 @@ fn by_turn(carrier: &Curve3<f64>, surface: &Surface<f64>) -> Vec<usize> {
 /// The widest part's metres, `carrier`'s twin on `surface` read in
 /// `parts`.
 fn widest(carrier: &Curve3<f64>, surface: &Surface<f64>, parts: Parts) -> f64 {
-    let (net, twin, _) = twin_net(carrier, surface);
+    let (net, chart, _) = twin_net(carrier, surface);
     let locus = if matches!(surface, Surface::Cone { .. }) {
         projected::Locus::Nappe(crate::offset::Nappe::Opening)
     } else {
         projected::Locus::Carrier
     };
-    twin_span_hulls(&net, &twin, locus, parts, &[])
+    twin_span_hulls(&net, &chart, locus, parts, &[])
         .unwrap()
         .iter()
         .map(|s| s.meters)
@@ -364,9 +363,9 @@ fn a_short_span_on_a_cone_or_a_torus_decides_at_the_first_reading() {
 #[test]
 fn a_chord_of_short_spans_reads_one_part_a_span() {
     let (c, s) = (chord(40), cylinder());
-    let (net, twin, _) = twin_net(&c, &s);
+    let (net, chart, _) = twin_net(&c, &s);
     let parts =
-        twin_span_hulls(&net, &twin, projected::Locus::Carrier, Parts::ByTurn, &[]).unwrap();
+        twin_span_hulls(&net, &chart, projected::Locus::Carrier, Parts::ByTurn, &[]).unwrap();
     assert_eq!(parts.len(), 40, "one part a span");
     let one = widest(&c, &s, Parts::ByTurn);
     let band = Band::new(4.0 * one, 40.0 * one).unwrap();
@@ -517,7 +516,7 @@ fn check_4_reads_a_625_span_chord_in_one_part_a_span() {
     assert!(envelope <= 1e-4, "the envelope {envelope:e} clears");
     assert_eq!(composed, 1, "check 4 composes once");
     let at = Interval::from_f64;
-    let twin = orthonormal_chart(&s.map_scalar(geom_core::lift::Stated(&at)));
+    let twin = s.map_scalar(geom_core::lift::Stated(&at));
     let (o, e) = projected::chart_frame(&twin).unwrap();
     let Curve3::Nurbs(n) = c.map_scalar(geom_core::lift::Stated(at)) else {
         panic!("the chord is a net")
