@@ -6217,6 +6217,40 @@ fn extent_of(
                 }
             }
         }
+        if true {
+            // Probe 3b: at a seam, the end is the hull of the stored values
+            // of the line's copies brought to one sheet. The copies are
+            // told apart from other lines by landing within 8 ulps of the
+            // end (probe-only identification; rows carry no line identity).
+            for k in 0..2 {
+                if !periodic[k] {
+                    continue;
+                }
+                let axis = if k == 0 { Axis::U } else { Axis::V };
+                for e in 0..2 {
+                    let Some((mut a, mut b)) = ends[k][e] else { continue };
+                    for r in rows.iter().filter(|r| r.held == Some(axis)) {
+                        for end in r.ends {
+                            let y = end[k];
+                            let m = ((a - y.lo()) / injective::TURN).round();
+                            if m == 0.0 {
+                                continue;
+                            }
+                            let (cl, ch) = (y.lo() + m * injective::TURN, y.hi() + m * injective::TURN);
+                            let ulp = 8.0 * f64::EPSILON * a.abs().max(1.0);
+                            if (cl - a).abs() <= ulp || (ch - b).abs() <= ulp {
+                                if std::env::var_os("CR_WIN").is_some() {
+                                    eprintln!("CR3B axis {k} end {e} ({a:e},{b:e}) copy ({cl:e},{ch:e}) from {:e}", y.lo());
+                                }
+                                a = a.min(cl);
+                                b = b.max(ch);
+                            }
+                        }
+                    }
+                    ends[k][e] = Some((a, b));
+                }
+            }
+        }
         HELD_ENDS.with(|h| *h.borrow_mut() = ends);
     }
     let wraps =
