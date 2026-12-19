@@ -38,7 +38,20 @@ use crate::geometry::PointKey;
 use crate::live::{CycleLoop, proven};
 
 /// Why [`loop_self_contact`] could not decide whether two edges of one
-/// loop meet.
+/// loop meet ([`crate::ValidationError::LoopSelfContactUndecided`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph), as `TieRefused` is
+/// not: `pncad` re-exports `topo` whole, so a Rust caller can match it,
+/// and the prelude row and the Python word are the façade crate's to
+/// write (`work/bind/self-contact-unread-is-a-rung-under-loop-self-contact-undecided.md`).
+///
+/// **The falsifier is a Python caller who must tell apart a contact in
+/// band from a reading that did not finish**: the first's recourse is the
+/// scalar's, the second's the meeting reader's own, and today that caller
+/// reads which one out of the sentence. When the façade carries it,
+/// delete this paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SelfContactUnread {
     /// A decision fell in the band's gap, or the reader read the two in
