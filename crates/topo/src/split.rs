@@ -413,6 +413,9 @@ impl<T: Decide> Body<T> {
         // ---- Mutation (infallible from here on). ----
         // Minting order (documented above): point (none on a held key),
         // curve1, curve2, vertex, edge, he_plus, he_minus.
+        // The record names `edge`, minted before the key it is written
+        // on, so the records only ever point to older keys and never
+        // cycle (`Provenance::SplitEdge`).
         let provenance = Provenance::SplitEdge { edge };
         let point = held.unwrap_or_else(|| self.add_point(p_new));
         let first_curve = self.add_curve(cert1);

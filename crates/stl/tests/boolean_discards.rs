@@ -191,16 +191,9 @@ fn an_edge_split_and_joined_away_in_one_step_records_its_parent() {
         // The parent, followed through any parent the join also
         // killed, lies on the result edge `g` was joined into: the long
         // edge the cut divided.
-        let mut up = *from;
-        let mut hops = 0;
-        while let Some(&p) = naming.killed_lineage.get(&up) {
-            up = p;
-            hops += 1;
-            assert!(
-                hops <= naming.killed_lineage.len(),
-                "{g:?}'s lineage cycles"
-            );
-        }
+        let up =
+            topo::split_lineage_root(*from, |k| naming.killed_lineage.get(&k).copied(), |_| false)
+                .unwrap_or_else(|c| panic!("{g:?}'s lineage cycles: {c}"));
         assert_eq!(
             naming.joined_edge(up),
             naming.joined_edge(*g),
@@ -259,16 +252,9 @@ fn an_edge_split_and_merged_away_in_one_step_records_its_parent() {
         assert!(out.body.get_edge(g).is_none(), "{g:?} is dead");
         // Its parent, followed through any parent the output stage also
         // killed, is a live edge: the rim stretch the merge kept.
-        let mut up = from;
-        let mut hops = 0;
-        while let Some(&p) = naming.killed_lineage.get(&up) {
-            up = p;
-            hops += 1;
-            assert!(
-                hops <= naming.killed_lineage.len(),
-                "{g:?}'s lineage cycles"
-            );
-        }
+        let up =
+            topo::split_lineage_root(from, |k| naming.killed_lineage.get(&k).copied(), |_| false)
+                .unwrap_or_else(|c| panic!("{g:?}'s lineage cycles: {c}"));
         let live = naming.joined_edge(up);
         let (start, end) = out
             .body
@@ -334,10 +320,7 @@ fn an_edge_the_carve_kills_records_its_parent() {
     let parents: BTreeSet<EdgeKey> = out
         .body
         .edges()
-        .filter_map(|(e, _)| match out.body.edge_provenance_of(e) {
-            Some(topo::Provenance::SplitEdge { edge }) => Some(*edge),
-            _ => None,
-        })
+        .filter_map(|(e, _)| out.body.split_parent(e))
         .collect();
     let held: Vec<(EdgeKey, EdgeKey)> = carved
         .iter()
@@ -352,20 +335,12 @@ fn an_edge_the_carve_kills_records_its_parent() {
         assert!(out.body.get_edge(g).is_none(), "{g:?} is dead");
         // Its parent, followed through the result's records and the
         // copy, is an edge of the block.
-        let mut up = from;
-        let mut hops = 0;
-        loop {
-            up = match (out.body.edge_provenance_of(up), carved.get(&up)) {
-                (Some(topo::Provenance::SplitEdge { edge }), _) => *edge,
-                (_, Some(&p)) => p,
-                _ => break,
-            };
-            hops += 1;
-            assert!(
-                hops <= carved.len() + out.body.edges().count(),
-                "{g:?}'s lineage cycles"
-            );
-        }
+        let up = topo::split_lineage_root(
+            from,
+            |k| out.body.split_parent(k).or_else(|| carved.get(&k).copied()),
+            |_| false,
+        )
+        .unwrap_or_else(|cycle| panic!("{g:?}: {cycle}"));
         // The block's own edge, read in the block: its top `+x` edge,
         // both ends at x = 20, z = 10, one at each y = ±10 (mm).
         let (start, end) = block

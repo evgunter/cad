@@ -2,11 +2,14 @@
 id: the-split-edge-lineage-walk-has-four-homes
 kind: issue
 title: The SplitEdge lineage walk is written four times, each with its own stop, bound and cycle refusal
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-18
 priority: P1
 cost: M
 refs: [a-split-half-loses-the-lineage-of-a-twice-crossed-edge, 5086]
+pr: 9601
+branch: origin/one-split-edge-walk
 ---
 
 
@@ -97,3 +100,54 @@ message names the rows and why they cannot cycle.
 That is `topo`'s published refusal and stays with this row. When the
 `topo` walk this row asks for lands, `to_root`'s callers can take it
 as their step.
+
+## Closed
+
+One walk, `topo::split_lineage_root(edge, parent, stop)`
+(`crates/topo/src/provenance.rs`): `parent` is the record lookup,
+`stop` is asked of every key the walk reaches, and Brent's cycle
+detection refuses `SplitLineageCycle` exactly, with no bound.
+`Body::split_parent` is the one read of an edge's split parent.
+`Body::split_root`, `discard_row`'s chains, editor-core's obstacle
+chase (`Obstacles::up_lineage`) and naming chases (`chase_edge_until`,
+`chase_split_lineage`), and three more copies in `topo`
+(`slit::split_reaches`, `material`'s tool-edge and read-back chases)
+call it; `names::chase` is deleted. PR 9601 lists the sweep and its
+hits.
+
+Refusals, decided by `[failure.taxonomy]` row 4 (a kernel bug
+observable in a branch panics): a cycle in `chase_edge_until`, through
+the records or the kills' hops, now panics where a record cycle used to
+refuse `NamingError::SplitLineage` and a hop cycle used to panic;
+nothing reads that path's typed refusal (the tests and `pncad-py` that
+name the variant build it directly, and `chase_b` and `fused_seam`
+still pass `Body::split_root`'s refusal through). `material`'s
+tool-edge chase panics on a cycle too.
+
+One answer moves on valid input: `material`'s tool-edge chase used to
+stop after `hops.len() + 1` steps, and `hops` leaves out seams, so a
+lineage through seams with records (seam `e` split off seam `p`, split
+off tool edge `q`, `hops` empty) found no tool edge and `e` read back
+as two faces. The walk has no bound, so `e` now reads back as `q`'s
+tool edge, as the comment there says it should
+(`material::tool_edge_rows`).
+
+This row decides the write site and the copies: `Body::split_edge`
+states why its records never cycle rather than checking, and the copies
+stay `pub`, since the kernel's readers (editor-core's emitters,
+`pub(crate)`) read only tables the kernel's own split or boolean wrote,
+so a cycle a caller writes into one reaches only a walk the caller runs,
+which refuses it.
+
+Tests: `provenance::lineage_walk_rows` (chains to 70 hops; cycles of
+1–40 after tails of 0–40, capped so a broken walk fails rather than
+hangs); `material::tool_edge_rows`; editor-core
+`emit_topo::tests::a_lineage_cycling_through_the_kills_hops_panics`
+and `a_split_lineage_cycling_through_the_joined_copies_panics`,
+`borders::tests::a_lineage_cycle_panics_under_a_stop_at_seen_keys`;
+`stl` `boolean_discards`, whose three lineage reads use the walk.
+
+What stays open elsewhere:
+`work/cleavetail/a-split-half-loses-the-lineage-of-a-twice-crossed-edge.md`
+and `work/origin/body-split-root-stops-at-a-parent-an-output-stage-killed.md`;
+each can now pass its fallback lookup to `split_lineage_root`.
