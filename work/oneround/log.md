@@ -3352,3 +3352,24 @@ Times in this entry are clock readings where given. The first three items happen
   - Mutants: (a) and (b) turn the extent clause and row 3 red; (c) turns row 3 red through the ±turn clauses; (d) turns row 3 red on the fixed state. The verdict holds under all four, as agreed.
   - Runs P and Q (r13 + SEAM3 + SHEETFIX, Q with the equality CR_NEAR) are going. My 13:35–13:48 messages reached the lane only at 15:05.
 - 2026-12-19 15:17Z — PR 9580: R2's report is in (oneround/review-admission-floor-7ccd20cb @ 2c580e77c1). NOT-MERGEABLE-AS-IS, five MAJORs: the family rows are hand copies; the door admits inputs past the family criterion; the refusal advises loosening ε; the count to Ev understates N1 (r/2.53e6 rad, so a 100 m radius with 0.3 mm taper over 10 m refuses); the door is unpinned. R1 is still out.
+- 2026-12-19 15:58Z — **PR 9580: R1's report is in** (`oneround/review-admission-floor-a872c582` @ `edcd82b137`). NOT-MERGEABLE-AS-IS, four MAJORs:
+  1. rows keyed to 1e-12 left behind, three red at the least ε (geom-brep `ladder_rows`, sweep `near_tangent_census_edge_face_lane`, sweep `shell_general_door`), with the class read in eight more;
+  2. the family rows are copies of the sites' formulas (a site mutant leaves them green);
+  3. 11 of 23 door mutants survive (`certify` check 0's reach ask deletable, a 1.4·reach decision, a spindle's radius, box-before-reach order);
+  4. each stored length is asked alone, so a reading between two admitted carriers reads 33–38 u·D on the family instrument against 32, while the true error stays under 10.
+  - **Class, logged:** an ε sweep that matches spellings misses a float-keyed table, a format string printed into pinned text, and an ε handed to a child through the environment. The fix pass sweeps by shape.
+- **SR record** (`analysis/second-reviewer/oneround-admission-floor`, `PR-9580.md` @ `3b7cca9dd3d`): the pre-note, A/B byte 61 (A = R2), the blind coding. **Tally 1**: R1 MAJOR 1 (the left-behind rows), unilateral, demonstrated. The pre-note expected 0, reading R2's NOTE 15 (`tier_gate`'s 1e-12 pin) as the same class; the coder records that reading as caveat 1. Slips: the A/B byte was drawn a few minutes before the pre-note was written, and the pre-note's time was first guessed; both are noted in the record.
+- **Adjudication.** Three findings go back to the reach-lengths designers before anything is built:
+  - **N1 reaches double-precision geometry at large radius.** Round 3 agreed "precision alone tilts no wall", and the body told Ev that sketches never reach the class. The window is `ε/L < lean < r/R`, open whenever `r·L > ε·R`. A 100 m-radius wall tapering 2 mm over 100 m is refused at the default ε, and main builds it.
+  - **The door's criterion between two carriers** (R1 MAJOR 4, R2 MAJOR 2).
+  - **The refusal names a looser ε.** This is against DESIGN `[tolerance.recourse]`. Round 2 agreed to name it and I passed that on without checking the clause: my error.
+- **Reach-lengths fork, round 4** sent to A (`session_01EdpJs8Mh5Ps8UQnXKv1suj`) and B (`session_01EdpJs8jjtbSjdJdQ7YipZY`) at 15:57Z (`briefs/reach-lengths-r4.md` @ `a8ad22186f6`). No new draw: this is the same fork, reopened.
+- **Fix pass 1 sent to the floor lane** (`admission-floor-fix-1.md` @ `74777df742e`), with the held findings left alone. It covers:
+  - the left-behind rows, swept by shape;
+  - family rows that call the sites' own generic functions;
+  - every door survivor pinned;
+  - moved edges asked;
+  - non-finite and straddling lengths;
+  - the kink row;
+  - the docs and the stand-downs.
+  - **Item 9 comes back first:** base against head for the frusta, the half-reach arc, the least-ε "kernel defect" frusta and the Earth arc.
