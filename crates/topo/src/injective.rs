@@ -8642,9 +8642,6 @@ fn present_plane<'a>(
                 .filter(|(k, _)| !ends.contains(k))
                 .map(|(_, w)| lean(n, [w.x - p.x, w.y - p.y]))
                 .collect();
-            if !leans.iter().all(|&l| leans_in(l)) {
-                return None;
-            }
             thin |= !leans
                 .iter()
                 .any(|&l| positive(l * Interval::from_f64(0.5), SELF_INTERSECTION_SPAN));
