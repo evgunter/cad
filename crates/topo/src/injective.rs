@@ -10272,14 +10272,19 @@ fn present_curved_as<'a>(
         }
         Err(unread.unwrap_or(Unpresented::Local(None)))
     };
-    fixprobe::mark(format!("present_curved ei {ei} through {:?}", through.map(|t| (t.corner.vertex, t.corner.read, t.corner.other, t.corner.on))));
+    fixprobe::mark(format!(
+        "present_curved ei {ei} through {:?}",
+        through.map(|t| (t.corner.vertex, t.corner.read, t.corner.other, t.corner.on))
+    ));
     let one = read(through);
     let ft = through.and_then(|th| far_through(piece.boundary, ei, &th, (t0, t1), near_edges));
-    fixprobe::mark(format!("one ok {} err {:?}; far_through {}", one.is_ok(), one.as_ref().err(), ft.is_some()));
-    match (
-        one,
-        ft,
-    ) {
+    fixprobe::mark(format!(
+        "one ok {} err {:?}; far_through {}",
+        one.is_ok(),
+        one.as_ref().err(),
+        ft.is_some()
+    ));
+    match (one, ft) {
         (Err(Unpresented::Local(axis)), Some(far)) => {
             read(Some(far)).map_err(|_| Unpresented::Local(axis))
         }
@@ -15788,7 +15793,10 @@ fn horn_graph(
     let ([uo], Some((line, (t0, t1)))) =
         (o.uses.as_slice(), o.arc.as_ref().filter(|_| line_edge(o)))
     else {
-        fixprobe::mark(format!("horn_graph: not one use / no line ({} uses)", o.uses.len()));
+        fixprobe::mark(format!(
+            "horn_graph: not one use / no line ({} uses)",
+            o.uses.len()
+        ));
         return false;
     };
     if !line_advances(l, column, toward(!onward)) {
@@ -15817,7 +15825,10 @@ fn horn_graph(
     };
     let got = LensVertex::tied(b, th.corner.vertex, vertex, o.key, e.key)
         .map(|end| lens_leaves(e, &cell, h, (n, 1.0), &[end], band));
-    fixprobe::mark(format!("horn_graph: tie/lens_leaves {:?}", got.as_ref().map(|r| r.is_ok())));
+    fixprobe::mark(format!(
+        "horn_graph: tie/lens_leaves {:?}",
+        got.as_ref().map(|r| r.is_ok())
+    ));
     got.is_some_and(|r| r.is_ok())
 }
 
@@ -16243,11 +16254,17 @@ fn graph(
 pub(crate) mod fixprobe {
     use std::cell::RefCell;
     thread_local! { pub(crate) static TRACE: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) }; }
-    pub(crate) fn mark(s: String) { TRACE.with(|t| t.borrow_mut().push(s)); }
-    pub(crate) fn take() -> Vec<String> { TRACE.with(|t| core::mem::take(&mut *t.borrow_mut())) }
+    pub(crate) fn mark(s: String) {
+        TRACE.with(|t| t.borrow_mut().push(s));
+    }
+    pub(crate) fn take() -> Vec<String> {
+        TRACE.with(|t| core::mem::take(&mut *t.borrow_mut()))
+    }
 }
 #[cfg(not(test))]
-pub(crate) mod fixprobe { pub(crate) fn mark(_: String) {} }
+pub(crate) mod fixprobe {
+    pub(crate) fn mark(_: String) {}
+}
 fn graph_read(
     piece: &Piece<'_>,
     ei: usize,
@@ -16256,7 +16273,12 @@ fn graph_read(
     through: Option<&Through>,
     band: Band,
 ) -> Option<Result<Graph, Unpresented>> {
-    fixprobe::mark(format!("graph_read col {:?} through {} far {}", p.column, through.is_some(), through.is_some_and(|t| t.far.is_some())));
+    fixprobe::mark(format!(
+        "graph_read col {:?} through {} far {}",
+        p.column,
+        through.is_some(),
+        through.is_some_and(|t| t.far.is_some())
+    ));
     let (column, other) = (p.column, p.column.other());
     let surface = piece.surface;
     let own = (piece.u, piece.v);
@@ -16413,7 +16435,10 @@ fn graph_read(
         beside_of(piece, ei, &edges, &vertices, &local).map(|w| (x, y, w, local))
     };
     let rb = (b0.min(g.lo()), b1.max(g.hi()));
-    let Some((x, y, beside, local)) = clear(rb, far, far_o) else { fixprobe::mark("clear refused".into()); return None; };
+    let Some((x, y, beside, local)) = clear(rb, far, far_o) else {
+        fixprobe::mark("clear refused".into());
+        return None;
+    };
     fixprobe::mark(format!("cleared, beside {:?}", beside));
     // Step 3: the face's side.
     let above = piece
@@ -64163,17 +64188,26 @@ mod lens_reading_rows {
             Ok(_) => Err(None),
             Err(e) => Err(Some(e)),
         };
-        let alone = matches!(&read, Ok(Zero::Curve(_, c)) if c.along.edges == [key(2)] && c.run.is_none());
+        let alone =
+            matches!(&read, Ok(Zero::Curve(_, c)) if c.along.edges == [key(2)] && c.run.is_none());
         let short = match &read {
             Ok(Zero::Curve(side, c)) => format!(
                 "Curve({side:?}, edges {:?}, run {}, past {})",
-                c.along.edges, c.run.is_some(), c.past.is_some()
+                c.along.edges,
+                c.run.is_some(),
+                c.past.is_some()
             ),
-            Ok(z) => format!("Ok({})", format!("{z:?}").chars().take(60).collect::<String>()),
+            Ok(z) => format!(
+                "Ok({})",
+                format!("{z:?}").chars().take(60).collect::<String>()
+            ),
             Err(e) => format!("Err({e:?})"),
         };
         let trace = super::fixprobe::take();
-        (format!("alone {alone} {short}\n      {}", trace.join("\n      ")), alone)
+        (
+            format!("alone {alone} {short}\n      {}", trace.join("\n      ")),
+            alone,
+        )
     }
 
     /// The reviewer's horn along the ray at `theta`, with the line's uses
@@ -64264,7 +64298,13 @@ mod lens_reading_rows {
             let m = tilt.abs();
             for (what, cell) in [
                 ("tenth", ((-m / 100.0, m / 10.0), (-m / 100.0, m / 100.0))),
-                ("four", ((-m, 4.0 * m), (-m * m * 20.0 - m / 100.0, m * m * 20.0 + m / 100.0))),
+                (
+                    "four",
+                    (
+                        (-m, 4.0 * m),
+                        (-m * m * 20.0 - m / 100.0, m * m * 20.0 + m / 100.0),
+                    ),
+                ),
             ] {
                 for theta in [0.0, 0.8] {
                     let (s, _) = fx_horn(theta, 1.0, &[true], 1.0, tilt, cell, true);
@@ -64282,12 +64322,36 @@ mod lens_reading_rows {
         for phi in [0.2_f64, 0.5] {
             let f = (0.5 * phi.sin(), 0.5 * (1.0 - phi.cos()));
             for arm in [0.03, 0.1] {
-                for q in [(1.0, 0.1), (1.0, 0.0001), (f.0 + 0.3, f.1 + 0.3 * 0.5 * phi.tan())] {
+                for q in [
+                    (1.0, 0.1),
+                    (1.0, 0.0001),
+                    (f.0 + 0.3, f.1 + 0.3 * 0.5 * phi.tan()),
+                ] {
                     for (cell, local_v, near_v, cw) in [
-                        (((-0.01, f.0 + 0.05), (-0.01, f.1 + 0.02)), vec![11, 12], vec![11], "V,F in; V shared"),
-                        (((-0.01, f.0 + 0.05), (-0.01, f.1 + 0.02)), vec![11, 12], vec![], "V,F in; none shared"),
-                        (((-0.01, f.0 + 0.05), (-0.01, f.1 + 0.02)), vec![11, 12], vec![11, 12], "V,F in; both shared"),
-                        (((0.001, f.0 + 0.05), (-0.01, f.1 + 0.02)), vec![12], vec![], "F in only"),
+                        (
+                            ((-0.01, f.0 + 0.05), (-0.01, f.1 + 0.02)),
+                            vec![11, 12],
+                            vec![11],
+                            "V,F in; V shared",
+                        ),
+                        (
+                            ((-0.01, f.0 + 0.05), (-0.01, f.1 + 0.02)),
+                            vec![11, 12],
+                            vec![],
+                            "V,F in; none shared",
+                        ),
+                        (
+                            ((-0.01, f.0 + 0.05), (-0.01, f.1 + 0.02)),
+                            vec![11, 12],
+                            vec![11, 12],
+                            "V,F in; both shared",
+                        ),
+                        (
+                            ((0.001, f.0 + 0.05), (-0.01, f.1 + 0.02)),
+                            vec![12],
+                            vec![],
+                            "F in only",
+                        ),
                     ] {
                         let arc = (
                             circle_from((0.0, 0.5), (0.0, 0.0), 0.5, 1.0),

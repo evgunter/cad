@@ -58,12 +58,12 @@ mod reversal_contract;
 mod revolve_common;
 mod seam_region_common;
 
-#[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
-mod a_bar_tangent_to_a_pipe_is_read_at_its_horns;
 #[path = "a_ball_and_rod_boolean_reads_what_its_doors_keep.rs"]
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
+#[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
+mod a_bar_tangent_to_a_pipe_is_read_at_its_horns;
 #[path = "a_blend_leaves_a_smooth_edge_as_it_is.rs"]
 mod a_blend_leaves_a_smooth_edge_as_it_is;
 #[path = "a_blend_names_a_line_contact_as_its_site.rs"]

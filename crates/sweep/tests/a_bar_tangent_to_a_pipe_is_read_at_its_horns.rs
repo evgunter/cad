@@ -2,7 +2,9 @@
 //! in the five poses at both scalars, whole and pair by pair.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Affine3, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Real, Tol, Vec3};
+use geom_core::{
+    Affine3, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Real, Tol, Vec3,
+};
 use profile::{Profile, SketchPlane};
 use sweep::test_support::{brick, finished};
 use sweep::{ExtrudeSide, Extrusion, extrude};
@@ -38,7 +40,9 @@ impl<
 fn pipe<T: Scalar>() -> AtRestBody<T> {
     let lp = profile::circle(Point2::new(T::zero(), T::zero()), T::one(), tol()).unwrap();
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, -2.0).map(T::from_f64));
-    let profile = Profile::new(plane, vec![lp.into()]).validate(tol()).unwrap();
+    let profile = Profile::new(plane, vec![lp.into()])
+        .validate(tol())
+        .unwrap();
     let body = extrude(
         &profile,
         Extrusion::Distance {
@@ -53,7 +57,11 @@ fn pipe<T: Scalar>() -> AtRestBody<T> {
 }
 
 fn bar<T: Scalar>() -> AtRestBody<T> {
-    finished("the bar", brick::<T>((-3.0, 3.0), (-1.0, 1.0), (-0.3, 0.3), tol()), tol())
+    finished(
+        "the bar",
+        brick::<T>((-3.0, 3.0), (-1.0, 1.0), (-0.3, 0.3), tol()),
+        tol(),
+    )
 }
 
 fn moved<T: Scalar>(b: &AtRestBody<T>, m: &Affine3<f64>) -> AtRestBody<T> {
@@ -107,7 +115,10 @@ fn table<T: Scalar>(scalar: &str, out: &mut String) {
         ..Budgets::MIN_SEPARATION
     };
     let band = geom_core::Band::linear(tol()).unwrap();
-    for (op, a, b) in [("pipe ∪ bar", pipe::<T>(), bar::<T>()), ("bar ∪ pipe", bar::<T>(), pipe::<T>())] {
+    for (op, a, b) in [
+        ("pipe ∪ bar", pipe::<T>(), bar::<T>()),
+        ("bar ∪ pipe", bar::<T>(), pipe::<T>()),
+    ] {
         let built = match topo::union(&a, &b, tol()) {
             Ok(topo::BooleanResult::Body(o)) => o.body,
             other => {
