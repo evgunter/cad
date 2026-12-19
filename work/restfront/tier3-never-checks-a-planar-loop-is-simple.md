@@ -2,11 +2,11 @@
 id: tier3-never-checks-a-planar-loop-is-simple
 kind: issue
 title: tier 3 never checks a planar loop is simple - a section face whose loop runs through its own vertex passes every tier
-status: closed
+status: open
 opened: 2026-10-01
-closed: 2026-12-19
 priority: P1
 cost: M
+design: true
 branch: restfront/planar-loop-simple
 pr: 9602
 ---
@@ -48,39 +48,82 @@ middle of the first ellipse edge. The split defect is fixed
 Related: the curved-surface half of the same statement is
 `validate-tier3-curved-boundary-containment`.
 
-## Closed
+## Design question (2026-12-19, lane `restfront/planar-loop-simple`, PR 9602)
 
-Check 9 has a simple-loop arm (`crates/topo/src/loop_simple.rs`, called
-by `validate`'s `loop_self_contact_errors` from check 9's face loop on
-every planar face): every two distinct edges of one loop whose padded
-boxes meet are read through the kernel's curve-pair meeting reader
-(`geom_brep::curve_pair::meet`), each span named at its vertices'
-points. A meeting at an end of each whose vertices share a point key is
-the loop's corner, or a pinch the corner arm reads; any other meeting
-refuses `ValidationError::LoopMeetsItself { face, loop, edges }`, and a
-reading in band or one the reader cannot finish refuses
-`LoopSelfContactUndecided { .., why: SelfContactUnread }` (escalated,
-or unread). An edge walked both ways is read once; a shared run from an
-end the two edges share is the coincidence tier 3 hands on; one from no
-shared end refuses.
+PR 9602 built the arm as the acceptance above words it
+(`crates/topo/src/loop_simple.rs`). It refuses
+`ValidationError::LoopMeetsItself` wherever two edges of one loop of a
+planar face meet other than at an end they share (by point key). A
+contact in band refuses `LoopSelfContactUndecided`. Hosted CI showed
+that the acceptance contradicts ratified README text: a loop meeting
+itself at a point is a legal at-rest form when a contact record backs
+it.
 
-Pinned by `tier3_tests::check_9_refuses_a_planar_loop_that_meets_itself`
-(a bowtie touching at a vertex inside an edge, two lines crossing, and
-the plane × cone section's shape by hand: a loop through its own vertex
-in the middle of a circle arc and of an ellipse arc; each with a simple
-twin that passes) and `tier3_tests::check_9_escalates_a_loop_contact_in_band`
-(the vertex moved a band's width off the line and the ellipse arc).
+- `crates/topo/README.md`, C-clauses ("A contact record is a pair of
+  cells, one from each touching shell (or two of one shell, where a
+  piece touches itself; vertex, edge or face) … A vertex resting on an
+  edge's interior is the record (vertex, edge)"). The output stage's
+  join turns a v-v record into that (vertex, edge) record when it joins
+  a vertex away.
+- "Vertex-on-edge at rest" (CENSUS-REST-CLOSURE). The census reads
+  every non-adjacent vertex–edge pair (`census.rs`
+  `sweep_vertex_edge`), same loop included, backed by its record or
+  refused `UnrecordedContact`.
+- Tier 3′ admits "vertex-on-edge/vertex" and entirely coincident
+  distinct edges as touches.
 
-Rows restated, where tier 3 now refuses a loop within the band of
-itself before the clearance door is asked: `narrow_faces_rows` (the dip
-to its base), `share_nothing_rows` (the in-band slit ring), the tongue's
-far-corner rows, check 9's two corner-crossing rows (their walks cross
-themselves away from the pinch, now refused there too) and the
-osculating pinch (the arm escalates or passes; the corner arm's words
-are unchanged). Disabled red: `holdings_rows::a_face_parted_after_a_substitution_holds_the_tile_only_where_it_lies`,
-whose union leaves a cap loop through its own vertex
-(`work/cleavetail/a-union-leaves-an-edge-unsplit-under-a-vertex-the-other-operand-touches-it-at.md`).
+Against this, `docs/DESIGN.md` `[topology.tiers]` ("one region per
+face": "Its cycles are simple and disjoint") and this row's acceptance
+("edge interior against edge or vertex") refuse the same shapes.
 
-Residue: a loop's `Spiric`, NURBS and periodic edges
-(`work/restfront/check-9-simple-loop-arm-skips-spiric-nurbs-and-periodic-edges.md`),
-and faces off the plane (`validate-tier3-curved-boundary-containment`).
+**Census of what the arm refuses that the tree builds and holds legal**
+(CI run 50450811699; local `cargo test -p topo --lib`):
+- recorded point touches of a piece with itself:
+  - `topo` `a_figure_eight_hole_cut_through_its_pinch` (two vertices at
+    one place on two point keys, recorded v-v; two coincident edges
+    along the pinch line, recorded edge–edge);
+  - `vertex_on_edge_records::a_split_at_the_crossing_records_its_vertex_on_the_other_edge`
+    (a vertex on an edge after the join);
+  - `boolean::holdings_rows::a_face_parted_after_a_substitution_holds_the_tile_only_where_it_lies`
+    (the keel tip's vertex on the brick's joined cap edge; left red on
+    the PR, not disabled, since under options 1 and 3 it is no defect);
+  - `sweep` `face_face_touch` ×4 (the rod-on-plate bridge's union);
+- bodies other tiers refuse later, now refused at tier 3 first:
+  - `a_face_inside_an_edges_wedge_refuses_at_tier_3_prime::the_keel_in_the_floor_refuses_at_tier_3_prime`;
+  - `review_m3_pr6::r5_straddle_*`;
+  - `review_s6_probe::probe_census_pair_e2e`;
+  - `a_doubled_line_does_not_revert::a_sliver_corner_refuses_unrecorded_on_one_line_and_finishes_at_an_in_band_angle`;
+- ε-thin planar faces the clearance door was asked about (restated in
+  the PR):
+  - `narrow_faces_rows`, `share_nothing_rows`' slit ring, the tongue's
+    far-corner rows;
+  - `sweep` `shell_cavity_embedded::the_curved_dumbbell_waits_on_the_offset_door_at_interval`;
+- escalations at a shared end, an implementation gap of the PR rather
+  than of the design:
+  - `sweep` `bisector_nodes::a_pierce_with_no_recorded_branch_lies_flat_in_the_tangent_plane`
+    and `band_open_mixed_chain_shapes::a_kinked_junction_refuses_chain_not_g1`
+    (`curve_pair_span_past_reach_straddle` at a joint read at Interval);
+  - `session_box_reach::line_and_arc_edges_in_the_box_read_their_exact_reach`
+    (`curve_pair_pose_one_curve` on two arcs of one circle at the
+    kernel limit).
+
+**Options** (not chosen here):
+1. **Tier 3 refuses only what no record can back.** That is two edges'
+   interiors crossing (the face overlapping itself), and perhaps a
+   shared run with no shared end. A vertex on an edge, two vertices at
+   one place, and coincident runs stay tier 3′'s, read against the
+   records. The evidence above is a vertex inside an edge, so tier 3
+   does not catch it. It is caught only where a gate runs the census
+   on a body handed no record, which waits on
+   `work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`.
+   DESIGN's "its cycles are simple" is then read modulo recorded
+   touches, and the sentence is re-worded.
+2. **Tier 3 refuses every self-contact (the acceptance as written).**
+   The producers stop leaving recorded touches inside one loop: the
+   join keeps a vertex where its face's loop touches it, and a pinch is
+   two vertices on one point key. That retires or rewrites the
+   README's join and vertex-on-edge clauses and the rows above.
+3. **Tier 3 refuses a self-contact no record backs.** It reads the
+   records it is handed (`AtRestBody`'s) and refuses everything on a
+   body handed none. Record reading moves into tier 3 from tier 3′, and
+   the evidence's shape is caught wherever no record backs it.
