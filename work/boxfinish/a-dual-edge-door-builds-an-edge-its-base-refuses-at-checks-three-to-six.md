@@ -2,12 +2,12 @@
 id: a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six
 kind: issue
 title: A dual's edge door runs the mint's checks alone, so it builds an edge its base refuses at checks 3 to 6, and no finish repeats them
-status: parked
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
 refs: [a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual, a-sensitivity-request-is-one-gated-build-and-the-record-goes]
-blocked_on: [a-replay-finish-admits-a-body-the-builds-own-finish-refuses]
+closed: 2026-12-19
 ---
 
 
@@ -42,3 +42,15 @@ So this row waits on the switch. Its review is asked to falsify that a
 document whose base refuses an edge at checks 3 to 6 refuses at the
 dual's finish (a note is on the switch's row). If the switch lands and
 that holds, this row closes with it.
+
+## Closed (2026-12-19)
+
+Nothing is left of it after the switch. A dual's edge door still runs
+the mint's checks alone, and the dual's finish copies the body out,
+where the base's own edge door earns every edge again (checks 1 to 6),
+and refuses a copy it does not earn as the base validator's finding for
+that edge (`CopyOutError::finding`: `ValidationError::EdgeCertification`).
+Shown at `Dual64` and at `Dual<Interval>` on a rim split with its new
+vertex 1e-3 off the carrier, which the base's door refuses at endpoint
+pinning and a dual's door mints
+(`topo` `over_base::rows::an_edge_the_base_refuses_at_checks_three_to_six_refuses_at_a_duals_finish`).

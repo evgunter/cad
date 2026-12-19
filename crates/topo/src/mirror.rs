@@ -107,6 +107,15 @@ impl<T: Real> Reflection<T> {
     }
 }
 
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for Reflection<T> {
+    type At<U: Real> = Reflection<U>;
+    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> Reflection<U> {
+        Reflection {
+            map: self.map.crossed_to(lift),
+        }
+    }
+}
+
 /// The mirror image of `body` across `reflection`'s plane (module docs):
 /// a new body with the source's keys, every certificate carried and no
 /// pcurve row. It is the construction-state map; a finished body mirrors

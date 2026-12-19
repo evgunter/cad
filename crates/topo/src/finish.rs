@@ -10,9 +10,9 @@
 //! the way [`geom_core::Real::Carries`] names what an edge carries. At
 //! the scalars with certification rights (`f64`, `Probe`, `Interval`,
 //! `Sym`) it is [`AtRestBody`], which only a certifying scalar can
-//! construct. At a dual it is [`Replay`]: a body that passed tier 2
-//! alone and holds no verdict of its own, so nothing that reads a verdict
-//! accepts one (DUAL-DESIGN DL3).
+//! construct. At a dual no body is finished: it is the pair
+//! ([`crate::OverBase`]), the base scalar's finished body of the dual
+//! body's copy, beside the dual body (DUAL-DESIGN DL3).
 //!
 //! The refusal is [`NotFinished`]: every finding the gate made, none
 //! folded into another, each read through its family's one text and
@@ -20,9 +20,10 @@
 //!
 //! A sweep door's result is the scalar's **leaf**
 //! ([`AtRestPolicy::Leaf`], [`LeafBody`]): its finished body wherever
-//! the switch at [`AtRestPolicy::leaf`] finishes it, and a [`Replay`]
+//! the switch at [`AtRestPolicy::leaf`] finishes it, a [`Replay`]
 //! (tier 2 alone) at the box scalars, where a consumer that takes a
-//! finished body finishes it ([`take`]).
+//! finished body finishes it ([`take`]), and the base's leaf beside the
+//! dual body at a dual.
 
 use core::fmt;
 use core::ops::Deref;
@@ -893,7 +894,9 @@ fn closed<T: Real>(body: &Body<T>) -> Result<(), NotFinished> {
 }
 
 /// Completion's refusals as findings.
-fn refusals(completed: Result<(), Vec<crate::pcurves::PcurveMintError>>) -> Vec<ValidationError> {
+pub(crate) fn refusals(
+    completed: Result<(), Vec<crate::pcurves::PcurveMintError>>,
+) -> Vec<ValidationError> {
     completed
         .err()
         .unwrap_or_default()
@@ -1006,37 +1009,17 @@ pub(crate) fn fed<T: AtRestPolicy, E>(
     )))
 }
 
-/// **A body that passed tier 2 alone** ([`crate::validate_closed`]),
-/// holding no verdict of its own. A `⊔`'s replay at a box scalar also
-/// holds what the `⊔` knows of its arrivals ([`Arrivals`]), their kept
-/// verdicts among them, unread, in its body's keys and frame: its taker's
-/// gate carries them ([`Self::assembled`]), and its move moves them with
-/// the body ([`Self::moved_by`]). At a dual no arrival holds a verdict,
-/// so a replay there holds none.
+/// **A box scalar's leaf: a body that passed tier 2 alone**
+/// ([`crate::validate_closed`]), holding no verdict of its own. A `⊔`'s
+/// leaf also holds what the `⊔` knows of its arrivals ([`Arrivals`]),
+/// their kept verdicts among them, unread, in its body's keys and frame:
+/// its taker's gate carries them ([`Self::assembled`]), and its move moves
+/// them with the body ([`Self::moved_by`]).
 ///
-/// # A tier-3 premise at a dual
-///
-/// A reader that states its premise as tier 3's ("tier 3 refuses it
-/// first", "tier 3 places each edge on its carriers", "the operand is a
-/// finished body") holds it at a certifying scalar, whose finished body
-/// passed tier 3. At a dual the finished body is this replay, tier 2
-/// alone (DUAL-DESIGN DL3), and the premise is held one level up: a dual
-/// evaluates only bound to its build of record (`editor_core`'s
-/// `evaluate_recorded`), which refuses every node that record built no
-/// value at, inside each part as at the top. So an operand a dual's Boolean, split, blend or shell reads through the
-/// evaluation service is the same bits a certifying finish validated, and
-/// the readers that cite this section need no check of their own. That
-/// no production caller reaches this crate's doors at a dual another way
-/// is held by a gate, not by type (`scripts/gates/dual-doors-only-through-the-record.sh`);
-/// the type-level form waits on a ruling
-/// (`work/onecopy/topos-doors-at-a-dual-take-no-tier-3-evidence-by-type.md`).
-///
-/// At a dual it is the finished body: the base-scalar evaluation it
-/// replays is the validation of record (DUAL-DESIGN DL3). At the box
-/// scalars (`Interval`, `Sym`) it is a sweep door's leaf, not a
-/// finished body ([`AtRestPolicy::leaf`]): no door that takes a
-/// finished body accepts it, and the consumer that needs one finishes
-/// it ([`take`]).
+/// It is a sweep door's leaf at the box scalars (`Interval`, `Sym`), not
+/// a finished body ([`AtRestPolicy::leaf`]): no door that takes a
+/// finished body accepts it, and the consumer that needs one finishes it
+/// ([`take`]).
 #[derive(Clone)]
 pub struct Replay<T: AtRestPolicy> {
     body: Body<T>,
@@ -1557,37 +1540,6 @@ pub(crate) fn moved_body<T: AtRestPolicy>(
         crate::Isometry::Improper(r) => {
             crate::mirror::mirror_body(body, r).map(|b| (b, Owed::Whole))
         }
-    }
-}
-
-impl<T: AtRestPolicy<Finished = Self>> FinishedBody for Replay<T> {
-    type Scalar = T;
-    const MOVE_LOGS_ITS_ASK: bool = !T::TAKE_FINISHES;
-
-    fn into_body(self) -> Body<T> {
-        Replay::into_body(self)
-    }
-
-    fn records(&self) -> &ContactRecords {
-        Replay::records(self)
-    }
-
-    fn try_recite<E>(
-        &mut self,
-        _: KernelOnly,
-        f: impl FnMut(crate::Backing) -> Result<Vec<crate::Backing>, E>,
-        uncited: impl FnOnce(usize) -> E,
-    ) -> Result<(), E> {
-        self.records = self.records.clone().try_recited(f, uncited)?;
-        Ok(())
-    }
-
-    fn kept_verdict(&self, _: KernelOnly) -> Option<KeptVerdict<T>> {
-        None
-    }
-
-    fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
-        Replay::moved_by(self, iso, tol)
     }
 }
 

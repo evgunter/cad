@@ -1889,7 +1889,7 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     // The flush pairs between copies are rows of their own, which no
     // record cites (`topo::AtRestPolicy::flush_at_rest`).
     let flush = match geom_core::Band::linear(tol) {
-        Ok(band) => T::flush_at_rest(&aggregate, &|solid| groups.get(&solid).copied(), band),
+        Ok(band) => T::flush_at_rest(&aggregate, &|solid| groups.get(&solid).copied(), band, tol),
         Err(error) => topo::FlushAtRest {
             findings: vec![ValidationError::Band { error }],
             ..topo::FlushAtRest::default()

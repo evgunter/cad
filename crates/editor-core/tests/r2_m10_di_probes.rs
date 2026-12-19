@@ -470,13 +470,10 @@ fn threaded_prior_never_contaminates_values_at_dual64() {
 /// `AtRestPolicy::census_at_rest`) at `Dual64`, over the whole
 /// corpus — including the mate-carrying documents: a document gathers
 /// at `Dual64` exactly where it gathers at `f64`, with a bit-identical
-/// value channel, and its census is structurally absent there (no
-/// finding kept, and the product's body is a `topo::Replay`, which
-/// carries no verdict), so a dual's product certifies nothing. The E4 pairing discipline — a dual
-/// pass rides BESIDE a validated base-scalar run — is what makes that
-/// sound.
+/// value channel, and its census is the base's, over the base body its
+/// finish copied out: finding for finding the `f64` product's.
 #[test]
-fn the_census_door_is_absent_at_dual64_and_the_gather_matches_f64() {
+fn the_census_at_dual64_is_the_bases_and_the_gather_matches_f64() {
     let tol = Tol::witness();
     let mut gathered = 0usize;
     for doc in documents() {
@@ -490,8 +487,11 @@ fn the_census_door_is_absent_at_dual64_and_the_gather_matches_f64() {
                 a.body(&f.body);
                 b.body(&d.body);
                 assert_eq!(a.0, b.0, "{}: the product's value channel", doc.name);
-                let _: &topo::Replay<Dual64> = &d.body;
-                assert!(d.census.is_empty(), "{}: and keeps no finding", doc.name);
+                assert_eq!(
+                    d.census, f.census,
+                    "{}: and its census is the base's",
+                    doc.name
+                );
                 gathered += 1;
             }
             (Err(_), Err(_)) => {}
@@ -600,11 +600,10 @@ fn direct_validation_door_behavior_at_dual64() {
     // entry carries the +V invariant's certified bound and cannot be
     // called at a dual at all.
     let direct = topo::validate_geometric_structural(&body, tol);
-    let policy: Result<topo::Replay<Dual64>, _> =
-        <Dual64 as topo::AtRestPolicy>::finish(topo::Built::of(body.clone()), tol);
+    let policy = <Dual64 as topo::AtRestPolicy>::finish(topo::Built::of(body.clone()), tol);
     assert!(
         policy.is_ok(),
-        "the policy arm replays tier 2 and grants nothing: {policy:?}"
+        "the policy arm finishes the copy at the base: {policy:?}"
     );
     if let Some(nurbs) = docs.iter().find(|d| d.name == "loft_prism")
         && let Some(result) = nurbs.result
