@@ -2986,3 +2986,12 @@ Times in this entry are clock readings where given. The first three items happen
   - Open: MINORs 3–5, and the demos rebuild.
   - Fix list 3 (`briefs/loop-stops-fix-3.md` @ `af1aea4400`) went to the lane. I read that pass and merge on `gate ok`.
 - 02:25Z Corner lane interim: designer A's narrow cut (variant D), on round 5, embeds the cut rod at all 16 op × pose at default ε, and the notched T−P mirrored f64 at 1e-12 and 2e-13. Variant D cuts, after the corner and shared cuts and before the midpoint, at the stored exact point line of the split axis nearest the middle, strictly inside the middle half. Form B plus the side-of-cell extension does **not** fix the cut rod: ruling 4 is dropped, then the corner at 10v5 fails in `graph_read`. Still to run: the seam at 2e-13, the cut rod at the other ε, and the full table.
+- 03:14Z **U2a classes report** (`oneround/split-plane-claims-wip` @ `0e028a2825`; base `c7a0fd77a3` against head `e64e116a11` on topo, sweep, step-import and editor-core at three ε).
+  1. A grazed long cylinder and cone: a join error on base becomes a typed `ClearOnItsNeighboursSide` refusal (16 / 16 / 8 poses).
+  2. The 100×1 strip at ±0.5ε turns to AllZero in-plane, as intended.
+  3. The strip at ±0.05ε now refuses at `enters_material`, an open row.
+  4. A bulge within Kε is newly in band.
+  5. A small oblique curved wall with no known point past the band is newly refused.
+  6. The k = 5 strip refuses earlier on both trees.
+
+  Classes 4 and 5 are reached only by door-level rows, and no suite split changes. All accepted: none is natural geometry answered on base. The one check before the push is topo's cube "neither grazed" row, where the lane must stop if base built it. The lane updates U2b's row for its renamed file. Mutants are red at three ε. Review on push: single FULL on Fable.
