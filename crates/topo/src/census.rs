@@ -22326,85 +22326,159 @@ mod edge_pairs_as_segments {
         );
     }
 
-    /// **Where the census reads, no verdict flips past the band.**
-    /// Collinear pairs of stored, non-exact `f64` points in the session
-    /// box at `ε = 10⁻¹²`, `b` overlapping `a`'s end by `0` … `60·ε` and
-    /// lying within `ε` of `a`'s line in ℝ (`Interval`): half spans
-    /// 300–450 m long, `b` reaching up to twice that past `a`'s start,
-    /// and half shorter. Wherever [`collinear_overlap`] reads, a real
-    /// overlap past `Kε` is never read as none, and an overlap read is
-    /// never one whose real length is at most `ε`: the projections'
-    /// rounding is under the admission floor, so no more is owed. An
-    /// in-band real may read Zero or escalate
+    /// One draw of the rows below: `a` running `len` along `d` from `a0`,
+    /// and `b` overlapping `a`'s end by `0` … `60·ε` (scaled with the span
+    /// past 2 km) and running on `b_len`, all stored, non-exact `f64`
+    /// points. `None` where `b`'s start is not within `ε` of `a`'s line in
+    /// ℝ (`Interval`) or [`collinear_overlap`] escalates; else the points,
+    /// and the misread, if any: a real overlap past `Kε` read as none, or
+    /// one of at most `ε` read as an overlap.
+    fn overlap_misread(
+        rng: &mut test_utils::fuzz::Rng,
+        (a0, d, len): (Point3<f64>, Vec3<f64>, f64),
+        b_len: f64,
+    ) -> Option<([Point3<f64>; 4], Option<String>)> {
+        use geom_core::Interval;
+        let (z, k) = AT_1E12;
+        let a1 = a0 + d * len;
+        let b0 = a1 - d * (rng.range(0.0, 60.0) * z * (len / 2e3).max(1.0));
+        let b1 = b0 + d * b_len;
+        let iv = |p: Point3<f64>| p.map(Interval::from_f64);
+        let (ia0, ia1) = (iv(a0), iv(a1));
+        let chord = ia1 - ia0;
+        let unit = chord * (Interval::one() / chord.norm());
+        let w = iv(b0) - ia0;
+        // The distance from `a`'s line as `|w × chord| / |chord|`: no
+        // rounded unit in it, so its enclosure stays inside ε at
+        // kilometre spans.
+        if (w.cross(chord).norm() / chord.norm()).hi() > z {
+            return None;
+        }
+        let over = chord.norm() - w.dot(unit);
+        let (sa, sb) = (segment((a0, a1)), segment((b0, b1)));
+        let mut errors = Vec::new();
+        let read = collinear_overlap(&sa, &sb, band(AT_1E12), &mut errors)?;
+        let misread = match read {
+            None if over.lo() > k => Some(format!("a real overlap past Kε read as none: {over:?}")),
+            Some(_) if over.hi() <= z => {
+                Some(format!("a real overlap of at most ε read as an overlap: {over:?}"))
+            }
+            _ => None,
+        };
+        Some(([a0, a1, b0, b1], misread))
+    }
+
+    /// A unit direction drawn over the cube's directions.
+    fn direction(rng: &mut test_utils::fuzz::Rng) -> Vec3<f64> {
+        Vec3::new(
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+        )
+        .normalize()
+    }
+
+    /// Whether every point lies in the session box.
+    fn in_box(points: &[Point3<f64>]) -> bool {
+        let extent = geom_core::tolerance::SESSION_BOX_EXTENT;
+        points.iter().all(|p| [p.x, p.y, p.z].iter().all(|c| c.abs() <= extent))
+    }
+
+    /// **Where the census reads, no verdict flips past the band, across
+    /// the session box.** [`overlap_misread`]'s pairs at `ε = 10⁻¹²`, every
+    /// point in the box: half with `a` 1.5 km to 3.1 km long and `b` up to
+    /// a tenth of that, the pair placed anywhere it fits; half with `a`
+    /// from a decimetre to a kilometre and `b` up to as long. Wherever
+    /// [`collinear_overlap`] reads, a real overlap past `Kε` is never read
+    /// as none, and an overlap read is never one whose real length is at
+    /// most `ε`: the projections' rounding is under the admission floor,
+    /// so no more is owed. An in-band real may read Zero or escalate
     /// (`an_overlap_in_band_is_read_in_band`), and the oracle's enclosure
     /// is too wide to see that slice in any case.
     #[test]
     fn where_the_census_reads_no_comparison_misreads() {
-        use geom_core::Interval;
         let mut rng = test_utils::fuzz::start("census-overlap-misreads");
-        let (z, k) = AT_1E12;
-        let mut read_pairs = 0usize;
+        let (mut read_pairs, mut long_pairs) = (0usize, 0usize);
         for _ in 0..test_utils::fuzz::scaled(20_000) {
             let long = rng.range(0.0, 1.0) < 0.5;
-            let len = if long {
-                rng.range(300.0, 450.0)
+            let (len, b_len) = if long {
+                let len = rng.range(1.5e3, 3.1e3);
+                (len, len * rng.range(0.01, 0.1))
             } else {
-                10f64.powf(rng.range(-1.0, 2.5))
+                let len = 10f64.powf(rng.range(-1.0, 3.0));
+                (len, len * rng.range(0.1, 1.0))
             };
-            // Every end within twice the span of `a0`, so in the box.
-            let far = 1e3 - 2.0 * len;
+            let d = direction(&mut rng);
+            let total = len + b_len;
+            // `a0` per axis where the pair's far end stays in the box too.
+            let axis = |c: f64, rng: &mut test_utils::fuzz::Rng| {
+                let (lo, hi) = (-1e3 - (c * total).min(0.0), 1e3 - (c * total).max(0.0));
+                (lo < hi).then(|| rng.range(lo, hi))
+            };
+            let (Some(x), Some(y), Some(z)) =
+                (axis(d.x, &mut rng), axis(d.y, &mut rng), axis(d.z, &mut rng))
+            else {
+                continue;
+            };
+            let Some((points, misread)) = overlap_misread(&mut rng, (pt([x, y, z]), d, len), b_len)
+            else {
+                continue;
+            };
+            assert!(in_box(&points), "a draw past the box: {points:?}");
+            read_pairs += 1;
+            long_pairs += usize::from(long);
+            assert!(
+                misread.is_none(),
+                "{} — {}",
+                misread.unwrap_or_default(),
+                test_utils::fuzz::replay()
+            );
+        }
+        assert!(
+            read_pairs > 1000 && long_pairs > 100,
+            "only {read_pairs} pairs read, {long_pairs} past 1.5 km"
+        );
+    }
+
+    /// **No verdict flips past the box either, to `10⁴` m out.**
+    /// [`overlap_misread`]'s pairs with `a0` up to `10⁴` m out, `a` from a
+    /// tenth to twice that long and `b` up to as long: about a fifth of
+    /// the pairs read have a point past the box, and none is misread. The
+    /// body would not reach the census there (it is refused at the
+    /// finished-body gate, alone, first:
+    /// `session_box::tests::a_body_past_the_session_box_is_refused_at_the_finished_body_gate`),
+    /// but the reading of such a pair does not flip a verdict past the
+    /// band at this range.
+    #[test]
+    fn past_the_box_to_ten_kilometres_no_comparison_misreads() {
+        let mut rng = test_utils::fuzz::start("census-overlap-misreads-past-the-box");
+        let (mut read_pairs, mut past) = (0usize, 0usize);
+        for _ in 0..test_utils::fuzz::scaled(20_000) {
+            let far = 10f64.powf(rng.range(0.0, 4.0));
             let a0 = pt([
                 far * rng.range(-1.0, 1.0),
                 far * rng.range(-1.0, 1.0),
                 far * rng.range(-1.0, 1.0),
             ]);
-            let d = Vec3::new(
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-            )
-            .normalize();
-            let a1 = a0 + d * len;
-            let b0 = a1 - d * (rng.range(0.0, 60.0) * z);
-            let b1 = b0 + d * (len * rng.range(0.1, 1.0));
-            let iv = |p: Point3<f64>| {
-                Point3::new(
-                    Interval::from_f64(p.x),
-                    Interval::from_f64(p.y),
-                    Interval::from_f64(p.z),
-                )
+            let d = direction(&mut rng);
+            let len = far * rng.range(0.1, 2.0);
+            let b_len = len * rng.range(0.1, 1.0);
+            let Some((points, misread)) = overlap_misread(&mut rng, (a0, d, len), b_len) else {
+                continue;
             };
-            let (ia0, ia1) = (iv(a0), iv(a1));
-            let chord = ia1 - ia0;
-            let unit = chord * (Interval::one() / chord.norm());
-            let w = iv(b0) - ia0;
-            // The distance from `a`'s line as `|w × chord| / |chord|`: no
-            // rounded unit in it, so its enclosure stays inside ε at
-            // kilometre spans.
-            if (w.cross(chord).norm() / chord.norm()).hi() > z {
-                continue;
-            }
-            let over = chord.norm() - w.dot(unit);
-            let (sa, sb) = (segment((a0, a1)), segment((b0, b1)));
-            let mut errors = Vec::new();
-            let read = collinear_overlap(&sa, &sb, band(AT_1E12), &mut errors);
-            if read.is_none() {
-                continue;
-            }
             read_pairs += 1;
-            let none = matches!(read, Some(None));
+            past += usize::from(!in_box(&points));
             assert!(
-                !(none && over.lo() > k),
-                "a real overlap past Kε read as none: {over:?} — {}",
-                test_utils::fuzz::replay()
-            );
-            assert!(
-                !(matches!(read, Some(Some(_))) && over.hi() <= z),
-                "a real overlap of at most ε read as an overlap: {over:?} — {}",
+                misread.is_none(),
+                "{} at {points:?} — {}",
+                misread.unwrap_or_default(),
                 test_utils::fuzz::replay()
             );
         }
-        assert!(read_pairs > 1000, "only {read_pairs} pairs read");
+        assert!(
+            read_pairs > 1000 && past > 100,
+            "only {read_pairs} pairs read, {past} past the box"
+        );
     }
 
     /// Whether the two edges' interiors meet, as the confirm pass reads
@@ -22651,6 +22725,40 @@ mod edge_pairs_as_segments {
                     (met, pushed > 0),
                     (None, true),
                     "pair {i} {label}: escalated, never a definite no"
+                );
+            }
+        }
+    }
+
+    /// **The overlap is read from `a`'s start.** A span `a` 1.5 km
+    /// along a tilted axis, its start at the origin and up to 900 m out,
+    /// and `b` on its line from a millimetre to ten metres past `a`'s
+    /// start: the pair reads an overlap starting at `b`'s start, and that
+    /// start lies inside the `Interval` enclosure of `(b0 − a0)·û`,
+    /// written out here over the same `f64` inputs, an enclosure about
+    /// `u` of `b`'s distance from `a0` wide. Red where the projections are
+    /// read from `a`'s far end (`len + (b0 − a1)·û`), whose rounding is
+    /// about `u` of the span's length.
+    #[test]
+    fn the_overlap_is_read_from_the_first_spans_start() {
+        let unit = Vec3::new(0.3, -0.7, 0.2).normalize();
+        for out in [0.0, 30.0, 900.0] {
+            let a0 = Point3::new(out * 0.6, out * 0.71, -out * 0.37);
+            let a1 = a0 + unit * 1500.0;
+            let ea = segment((a0, a1));
+            let iu = ea.dir.get().map(geom_core::Interval::from_f64);
+            let iv = |p: Point3<f64>| p.map(geom_core::Interval::from_f64);
+            for s in [1e-3, 0.37, 10.0] {
+                let (b0, b1) = (a0 + unit * s, a0 + unit * (3.0 * s));
+                let mut errors = Vec::new();
+                let read = collinear_overlap(&ea, &segment((b0, b1)), band(AT_1E9), &mut errors);
+                let Some(Some(((lo, _), _))) = read else {
+                    panic!("{out} m out, {s} m along: {read:?} {errors:?}");
+                };
+                let real = (iv(b0) - iv(a0)).dot(iu);
+                assert!(
+                    real.lo() <= lo && lo <= real.hi(),
+                    "{out} m out, {s} m along: the overlap starts at {lo}, outside {real:?}"
                 );
             }
         }

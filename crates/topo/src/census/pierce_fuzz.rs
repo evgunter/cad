@@ -166,15 +166,22 @@ impl Pair<'_, f64> {
 /// `5·10⁻¹²`, in band, nothing is placed and the lever's own row
 /// escalates; at `2·10⁻³` the crossing is placed at the middle. Red where
 /// the fraction `r₀/ℓ` is read on either indefinite arm.
+///
+/// The same edge run upward, its start `h` below the plane and its end
+/// `3h` above, has a negative lever `−4h`, and the arms read alike: at a
+/// definite lever the crossing is placed a quarter of the way along. Red
+/// where the lever is decided by its signed value rather than its
+/// magnitude, or the fraction is read over the lever's magnitude
+/// (`r₀/|ℓ|`, which places it at `−¼`).
 #[test]
 fn the_crossing_is_placed_only_on_the_levers_definite_arm() {
     let band = Band::new(1e-12, 1e-11).unwrap();
     let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
     let prism = crate::test_support_fixtures::prism_z::<f64>(&square, 0.0, 1.0, Tol::witness());
-    let place = |h: f64| {
+    let through = |(start, end): (f64, f64)| {
         let ends = [
-            Point3::new(0.25, 0.5, 1.0 + h),
-            Point3::new(0.75, 0.5, 1.0 - h),
+            Point3::new(0.25, 0.5, 1.0 + start),
+            Point3::new(0.75, 0.5, 1.0 + end),
         ];
         let pair = Pair::new(&prism.body, prism.top_face, ends);
         let f = pair.f();
@@ -183,6 +190,7 @@ fn the_crossing_is_placed_only_on_the_levers_definite_arm() {
         let t = pierce_span(&pair.e, f, r, band, &mut errors);
         (t, escalated(&errors))
     };
+    let place = |h: f64| through((h, -h));
     assert_eq!(place(5e-14), (None, vec![]), "a lever at most ε");
     assert_eq!(
         place(2.5e-12),
@@ -193,6 +201,18 @@ fn the_crossing_is_placed_only_on_the_levers_definite_arm() {
     assert!(
         rows.is_empty() && t.is_some_and(|t| (t - 0.5).abs() < 1e-9),
         "a definite lever: {t:?} {rows:?}"
+    );
+    let rising = |h: f64| through((-h, 3.0 * h));
+    assert_eq!(rising(2.5e-14), (None, vec![]), "a negative lever at most ε");
+    assert_eq!(
+        rising(1.25e-12),
+        (None, vec!["pm_census_ef_pierce_lever"]),
+        "a negative lever in band"
+    );
+    let (t, rows) = rising(1e-3);
+    assert!(
+        rows.is_empty() && t.is_some_and(|t| (t - 0.25).abs() < 1e-9),
+        "a definite negative lever: {t:?} {rows:?}"
     );
 }
 

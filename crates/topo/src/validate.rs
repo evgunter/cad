@@ -19591,52 +19591,117 @@ mod tests {
         }
     }
 
+    /// The T-junction of the two rows below: in Q `a` ends at `a1 = (x,
+    /// y)`, and `b` runs from `a1 + (s, −t)` to `a1 − (s, −t)`, square to
+    /// `a1 − a0 = k·(t, s)`, every coordinate an integer times `scale`, a
+    /// power of two, so the stored points are the real ones. `b`'s
+    /// projection on `a`'s axis starts exactly where `a`'s ends: the gap
+    /// is zero. The pair's points, and whether either order reads it
+    /// apart.
+    fn t_junction(
+        (x, y): (f64, f64),
+        (t, s, k): (f64, f64, f64),
+        scale: f64,
+        band: Band,
+    ) -> ([Point3<f64>; 4], bool) {
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let at = |px: f64, py: f64| Point3::new(px * scale, py * scale, 0.0);
+        let points = [at(x - k * t, y - k * s), at(x, y), at(x + s, y - t), at(x - s, y + t)];
+        let a = MeetSegment::Line {
+            a: points[0],
+            b: points[1],
+        };
+        let b = MeetSegment::Line {
+            a: points[2],
+            b: points[3],
+        };
+        let apart = [segments_meet(a, b, n, band), segments_meet(b, a, n, band)]
+            .iter()
+            .any(|got| matches!(got, EdgePair::Apart));
+        (points, apart)
+    }
+
     /// **A segment whose end touches the middle of another, square to it,
-    /// is never read apart by the gap**, at every length and scale. In Q
-    /// `a` ends at `a1`, and `b` runs from `a1 + (s, −t)` to `a1 − (s, −t)`,
-    /// square to `a1 − a0 = k·(t, s)`; every coordinate is an integer
-    /// times a power of two, so the stored points are the real ones. So
-    /// `b`'s projection on `a`'s axis starts exactly where `a`'s ends:
-    /// the gap is zero, and only the rounding of the projections, a few
-    /// `u` of `a`'s length, can read it open. Every point lies in the
-    /// session box, `a` up to 512 m long, where that rounding is under the
+    /// is never read apart by the gap**, at every length and scale in the
+    /// session box. [`t_junction`]'s pairs, `a1` an integer point up to
+    /// `2¹` … `2⁴⁰`, `t`, `s`, `k` up to `2¹⁰`, scaled down by a power of two
+    /// until every point is in the box and on by up to `2³⁰` more, so `a`
+    /// runs from a fraction of a nanometre to the box's face diagonal.
+    /// Only the rounding of the projections, a few `u` of `a`'s length,
+    /// can read the gap open, and in the box that rounding is under the
     /// admission floor, so it never reads the gap past the band.
     #[test]
     fn an_end_touching_the_middle_of_a_square_segment_is_never_read_apart_by_the_gap() {
         let band = Band::new(1e-12, 1e-11).unwrap();
-        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
         let mut rng = test_utils::fuzz::start("check-9-gap-touch");
         let int =
             |rng: &mut test_utils::fuzz::Rng, bits: f64| rng.range(1.0, 2f64.powf(bits)).floor();
+        let mut long = 0usize;
         for _ in 0..test_utils::fuzz::scaled(4000) {
-            let scale = 2f64.powi(-(rng.range(11.0, 40.0) as i32));
-            let (x, y) = (int(&mut rng, 9.0), int(&mut rng, 9.0));
+            let bits = rng.range(1.0, 40.0);
+            let (x, y) = (int(&mut rng, bits), int(&mut rng, bits));
             let (t, s, k) = (
                 int(&mut rng, 10.0),
                 int(&mut rng, 10.0),
                 int(&mut rng, 10.0),
             );
-            let at = |px: f64, py: f64| Point3::new(px * scale, py * scale, 0.0);
-            let a = MeetSegment::Line {
-                a: at(x - k * t, y - k * s),
-                b: at(x, y),
-            };
-            let b = MeetSegment::Line {
-                a: at(x + s, y - t),
-                b: at(x - s, y + t),
-            };
-            for (order, got) in [
-                ("a first", segments_meet(a, b, n, band)),
-                ("b first", segments_meet(b, a, n, band)),
-            ] {
-                assert!(
-                    !matches!(got, EdgePair::Apart),
-                    "[{order}] a touching pair read apart: a1 ({x}, {y}), (t, s) ({t}, {s}), \
-                     k {k}, scale {scale:e} — {}",
-                    test_utils::fuzz::replay()
-                );
-            }
+            let widest = [x - k * t, y - k * s, x + s, y + t, x, y]
+                .iter()
+                .fold(0.0_f64, |w, c| w.max(c.abs()));
+            let fit = (widest / geom_core::tolerance::SESSION_BOX_EXTENT).log2().ceil();
+            let scale = 2f64.powi(-(fit as i32) - (rng.range(0.0, 30.0) as i32));
+            let (points, apart) = t_junction((x, y), (t, s, k), scale, band);
+            long += usize::from((points[1] - points[0]).norm() > 1500.0);
+            assert!(
+                !apart,
+                "a touching pair read apart: a1 ({x}, {y}), (t, s) ({t}, {s}), k {k}, \
+                 scale {scale:e} — {}",
+                test_utils::fuzz::replay()
+            );
         }
+        assert!(long > 0, "no span past 1.5 km: the sweep does not reach the diagonal");
+    }
+
+    /// **Past the session box a touching pair can read apart, and check 9
+    /// never reads one there.** [`t_junction`]'s pairs with `a1` up to
+    /// `2⁴⁰` grid steps of `2⁰` … `2⁻³⁰` m, so up to `2⁴⁰` m out: there a
+    /// projection's rounding passes the band, and the plain gap reads some
+    /// touching pairs apart. Every such pair has a point past the box, and
+    /// a body holding one is refused at the finished-body gate, alone,
+    /// before check 9 runs
+    /// (`session_box::tests::a_body_past_the_session_box_is_refused_at_the_finished_body_gate`).
+    #[test]
+    fn past_the_box_a_touching_pair_can_read_apart() {
+        let band = Band::new(1e-12, 1e-11).unwrap();
+        let extent = geom_core::tolerance::SESSION_BOX_EXTENT;
+        let mut rng = test_utils::fuzz::start("check-9-gap-touch-past-the-box");
+        let int =
+            |rng: &mut test_utils::fuzz::Rng, bits: f64| rng.range(1.0, 2f64.powf(bits)).floor();
+        let mut misread = 0usize;
+        for _ in 0..test_utils::fuzz::scaled(4000) {
+            let scale = 2f64.powi(-(rng.range(0.0, 30.0) as i32));
+            let (x, y) = (int(&mut rng, 40.0), int(&mut rng, 40.0));
+            let (t, s, k) = (
+                int(&mut rng, 10.0),
+                int(&mut rng, 10.0),
+                int(&mut rng, 10.0),
+            );
+            let (points, apart) = t_junction((x, y), (t, s, k), scale, band);
+            if !apart {
+                continue;
+            }
+            misread += 1;
+            assert!(
+                points.iter().any(|p| p.x.abs() > extent || p.y.abs() > extent),
+                "a touching pair read apart with every point in the box: {points:?} — {}",
+                test_utils::fuzz::replay()
+            );
+        }
+        assert!(
+            misread > 0,
+            "no touching pair read apart past the box: the plain gap holds there too, \
+             and this row's claim is stale"
+        );
     }
 
     /// **Two arcs that cross are read meeting, at radii orders of
