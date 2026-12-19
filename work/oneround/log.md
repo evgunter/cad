@@ -3287,3 +3287,9 @@ Times in this entry are clock readings where given. The first three items happen
   - The wedge's inverted pieces are not the spin.
   - Round 17 went to both designers (briefs/corner-r17.md, d4f3e94efef): is the verdict under the mutants a soundness finding (main's, to be filed) or correct; what fixes the INNER sheets defect; and the final form of rows 2 and 3.
   - The lane proceeds with the prints and the round-16 build, with row 3 added to the legs.
+- 2026-12-19 13:58Z — Corner fork round 17 agreed (round-17/{A,B}.md, b04da6c5dcf).
+  - (i) The verdict holding under the extent mutants is correct, so "the verdict goes red" comes off the mutant list. The extent clause and row 3 are the pins.
+  - Row 3's red on r13 is the unsound direction. Its cause is the prototype's `sheets` end stand-in, which hulls a pole's image end into the extent end. The fix: a hull of many is never read as an end enclosure.
+  - The fix goes in BEFORE any round-16 result counts. Pole and apex legs taken under r12 or r13 get re-run.
+  - The lane order changed (briefs/corner-r17-lane.md, 18abf1d3fdb): fix `sheets`, gate on row 3 (±turn, pole, straddle clauses, f64 and Interval, mutants a–d), then the round-16 build.
+  - Filed issue `a-face-presented-in-no-cell-of-its-window-passes-silently`: main's walk trusts the extent, and the designers propose a fail-loud refusal, the ball-guard extent-trust check and a same-sphere overlap coverage check.
