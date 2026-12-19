@@ -265,7 +265,58 @@ the same tolerance.
 
 ## Hosted run
 
-TODO
+**Run 50441565163, head `20ff6a4ca`.** Every red here was fixed in
+`6f6995510` except main's own:
+- lint: the ci-filter selftest. geom-core's optional test-utils edge was
+  removed.
+- tools: the tess-meter probe gets an in-reach cone.
+- python: the `test_validate` child at ε 1e-12.
+- kernel: the frustum row at 1e-6; the kink (N1, awaiting the ruling);
+  four fast-set rows over the bar, moved to the slow set.
+- `enclosure_mints` is main's red.
+- slow set: 12 reds.
+  - Mine: revalue ×3 and `thin_far_rows`, re-pinned.
+  - Main's: `offer_rows::every_withdrawn_tolerance_stays_withdrawn`,
+    plus seven rows red in main's nightly 50394791717 (default shards):
+    `raw_door_census`, `a_pierce_held_in_a_curved_face`,
+    `a_plane_through_a_cones_apex` ×3, `bisector_nodes`, `square_search`.
+
+**Run 50454838302, head `6f6995510`.**
+- Green: python (1085 tests), tools, test (app), demos (tour + wild),
+  mesh meter, corrupt input, sym instrument, interval, viewer, step
+  fixtures, closure.
+- lint: red at `python lint (ruff)`, E741 in this PR's
+  `mutants.py`. Fixed in `0c6b4a09e`.
+- test (kernel), steps 1–12 green.
+  - Step 13 (default ε): `enclosure_mints` (main's, filed) and the kink
+    row (N1). The kink's message read as if 1.47e6 m were the length,
+    when it is the length less the reach: the apex is about 4.0e6 m out,
+    past 2.533e6 m. The message now names the excess as that
+    (`c6b9defa8`).
+  - Step 15 (1e-6, least): `enclosure_mints` at both ε, and at the
+    least ε `certify::tests::d2_the_mint_arithmetic_is_pinned_in_bits`
+    and `d2_iso_move_is_unbounded_in_the_anchor_offset`. Those two are
+    this PR's: the door reads the reach at the band it is handed, and
+    the d2 fixture certifies under its own band (zero 1e-9 at every ε),
+    while the rows predicted the refusal from the run's reach. Fixed in
+    `366ef26eb`; green at default, 1e-6 and least.
+  - Steps 17–19 green.
+- demos (tour walk at the least ε): the bottle's wall 3 moved to
+  `SplineCrossingUnsettled { why: Floor }`. This is main's: main
+  `02e8b146d` alone moves it the same way at its own 1e-12 row
+  (built and run locally), and so does `20ff6a4ca`, which was green
+  here, once merged with that main. Filed:
+  `work/green/main-red-the-bottles-wall-3-now-stops-on-an-unsettled-spline-crossing.md`.
+- slow set: 8 reds of 668. The four rows this PR re-pinned (revalue ×3,
+  `thin_far_rows`) pass. None of the eight is this PR's:
+  - `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, filed in green;
+  - `a_plane_through_a_cones_apex` ×3, `a_pierce_held_in_a_curved_face`,
+    `bisector_nodes` and `square_search`, all red in main's nightly
+    50394791717;
+  - `tier_gate::every_corpus_import_passes_the_shared_gate` (TAIL_TURBINE
+    refuses at entity #170, not at edge #217). Main `02e8b146d` fails it
+    identically when run locally. Filed:
+    `work/green/main-red-tier-gate-tail-turbine-refuses-at-an-unprojected-spline-end.md`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
