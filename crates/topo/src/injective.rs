@@ -13978,7 +13978,7 @@ fn chart_line(surface: &Surface<Interval>, b: &Boundary, e: &Rim) -> Option<Char
     let &Surface::Plane { frame } = surface else {
         return None;
     };
-    let ([u], Some((line, (t0, t1)))) =
+    let ([u, ..], Some((line, (t0, t1)))) =
         (e.uses.as_slice(), e.arc.as_ref().filter(|_| line_edge(e)))
     else {
         return None;
