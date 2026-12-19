@@ -3402,3 +3402,8 @@ Times in this entry are clock readings where given. The first three items happen
     - the anchor is the anchor unit's question.
   - **Round 6 out** (`briefs/reach-lengths-r6.md` @ `5ed8c2abbbd`), on the question beneath: does any valid body in the final state store a point outside the box (a 5 km sphere's cap is the candidate)? Each answer is to quote the other's sentence.
   - **The floor lane is to measure** the family rows through the sites' functions over three domains: the box; the circumscribed ball, point plus radii; and ℓ ≤ R/2. It measures at two ε, beside the true error.
+- 16:04Z — **Reach-lengths round 6: crossed a third time** (`round-6/{A,B}.md` @ `7f2d6ad46b6`).
+  - **A is back to the box criterion with no door now,** given a wider scope: every analytic carrier whose centre or axis would leave the box is held about its piece, spheres and tori included.
+  - **B is back to the door now minus the apex,** with a new shape: a carrier's stored extent must lie in the session box scaled by R/D, which is the box itself at the least ε. B's reason is that a 5 km mirror cap and a 3 km road cylinder store points outside the box in the final state as agreed.
+  - **Both are conditional on the same thing,** the scope of holding: under full scope, the box; without it, ε-following.
+  - **Round 7 out** (`briefs/reach-lengths-r7.md` @ `43e24c8b271`). It takes the scope as Ev's question, and asks whether the scaled box is right under either scope, so that a door on it now would be kept.
