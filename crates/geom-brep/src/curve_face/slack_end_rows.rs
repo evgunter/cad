@@ -198,20 +198,11 @@ fn a_located_root_beside_an_end_meets_there_on_the_quadric_and_ellipse_doors() {
     }
 }
 
-/// Arcs starting 1e-4 to 1e-2 m past a shallow crossing, at every crossing
-/// of three carriers: the near-Villarceau circles on R 100 / r 0.01 and
-/// on R 1 / r 0.25 (both reviews' stand-offs) and the near-Villarceau
-/// ellipse on R 100 / r 0.01. Where the start stands inside the zero band
-/// (ε 1e-9) by the exact oracle's distance, C5's end rule owes it a
-/// meeting, or a refusal, never an answer without one. Near the crossing
-/// the run from the root to the start is certified on the torus and the
-/// start meets by it; farther out the run is not certified within its
-/// budget, and the walk's root is refused over the run
-/// (`cross::place_by_runs`), where a two-valued run reading answered no
-/// meeting.
-#[test]
-fn a_root_beside_the_start_meets_there_or_refuses() {
-    let cases = [
+/// The three carriers the end-rule rows read: the near-Villarceau circles
+/// on R 100 / r 0.01 and on R 1 / r 0.25 (both reviews' stand-offs) and
+/// the near-Villarceau ellipse on R 100 / r 0.01.
+fn three_carriers() -> [(&'static str, Curve3<f64>, Surface<f64>); 3] {
+    [
         (
             "the circle on R 100 / r 0.01",
             near_villarceau(100.0, 0.01, -1e-7),
@@ -227,52 +218,79 @@ fn a_root_beside_the_start_meets_there_or_refuses() {
             near_villarceau_ellipse(100.0, 0.01),
             torus(100.0, 0.01),
         ),
-    ];
-    let (mut met, mut refused_at) = (0, 0);
-    for (name, carrier, surface) in &cases {
-        let read_before = met + refused_at;
+    ]
+}
+
+/// Arcs starting 1e-5 to 1e-2 m past a shallow crossing, or stopping as
+/// far before it, at every crossing of [`three_carriers`]. Where that end
+/// stands inside the zero band (ε 1e-9) by the exact oracle's distance,
+/// C5's end rule owes it a meeting, or a refusal, never an answer without
+/// one, at either end alike. Near the crossing the run from the root to
+/// the end is certified on the torus and the end meets by it; farther out
+/// the run is not certified within its budget, and the walk's root is
+/// refused over the run (`cross::place_by_runs`), where a two-valued run
+/// reading answered no meeting. The row closes on the count of each.
+#[test]
+fn a_root_beside_an_end_meets_there_or_refuses() {
+    let mut met = [0usize; 2];
+    let mut refused_at = [0usize; 2];
+    for (name, carrier, surface) in &three_carriers() {
         let exact = truth(carrier, surface);
         assert!(
             !exact.roots.is_empty(),
             "{name}: the conic crosses the torus"
         );
         for &root in &exact.roots {
-            for past in [
-                1e-4, 2.5e-4, 2.9e-4, 3.16e-4, 5e-4, 1e-3, 1.2e-3, 3e-3, 1e-2,
-            ] {
-                let params = arc_beside(carrier, root, SpanEnd::Start, past);
-                if exact.distance_at(params.0).abs() > band().zero() {
-                    continue;
-                }
-                let (meetings, refused) = read(carrier, surface, params);
-                let at_start: Vec<_> = meetings
-                    .iter()
-                    .filter(|m| m.on_span.end() == Some(SpanEnd::Start))
-                    .collect();
-                let what = format!("{name} at {root}, {past:e} past");
-                match (refused, at_start.len()) {
-                    (_, 1) => {
-                        assert!(
-                            located_at(at_start[0], SpanEnd::Start),
-                            "{what}: the start's meeting is the root's by its run, got {meetings:?}"
-                        );
-                        met += 1;
+            for end in [SpanEnd::Start, SpanEnd::Stop] {
+                for past in [
+                    1e-5, 1e-4, 2.5e-4, 2.9e-4, 3.16e-4, 5e-4, 1e-3, 1.2e-3, 3e-3, 1e-2,
+                ] {
+                    let params = arc_beside(carrier, root, end, past);
+                    let at = if end == SpanEnd::Start {
+                        params.0
+                    } else {
+                        params.1
+                    };
+                    if exact.distance_at(at).abs() > band().zero() {
+                        continue;
                     }
-                    (true, 0) => refused_at += 1,
-                    _ => panic!("{what}: an answer with no meeting at the start, got {meetings:?}"),
+                    let (meetings, refused) = read(carrier, surface, params);
+                    let at_end: Vec<_> = meetings
+                        .iter()
+                        .filter(|m| m.on_span.end() == Some(end))
+                        .collect();
+                    let what = format!("{name} at {root}, {end:?} {past:e} past");
+                    let k = usize::from(end == SpanEnd::Stop);
+                    match (refused, at_end.len()) {
+                        (_, 1) => {
+                            assert!(
+                                located_at(at_end[0], end),
+                                "{what}: the end's meeting is the root's by its run, got {meetings:?}"
+                            );
+                            met[k] += 1;
+                        }
+                        (true, 0) => refused_at[k] += 1,
+                        _ => {
+                            panic!("{what}: an answer with no meeting at the end, got {meetings:?}")
+                        }
+                    }
                 }
             }
         }
-        assert!(
-            met + refused_at > read_before,
-            "{name}: some start stands inside the zero band"
-        );
     }
-    assert!(
-        met >= 20 && refused_at >= 1,
-        "{met} met, {refused_at} refused"
+    assert_eq!(
+        (met, refused_at),
+        (MET_AT_AN_END, REFUSED_AT_AN_END),
+        "(met, refused) at (start, stop)"
     );
 }
+
+/// What [`a_root_beside_an_end_meets_there_or_refuses`] reads at the
+/// start and at the stop: the same at each, the carriers' crossings being
+/// read the same way from either side.
+const MET_AT_AN_END: [usize; 2] = [39, 39];
+/// The refusals of the same row, at the start and at the stop.
+const REFUSED_AT_AN_END: [usize; 2] = [59, 59];
 
 /// The circles of the first row started 0.3 rad past the crossing, the
 /// start off the surface past the band: no meeting at the start. Main
@@ -301,18 +319,21 @@ fn an_arc_starting_off_the_surface_past_a_crossing_meets_nothing_there() {
     }
 }
 
-/// **An arc starting in the band's gap past a shallow crossing reads its
-/// start as off the surface, as main reads it** (`carrier_distance::
-/// run_within_reading`, the arm that names the open half of
+/// **An arc whose end stands in the band's gap past a shallow crossing
+/// answers as main does** (`carrier_distance::run_within_reading`, the
+/// arm naming the open half of
 /// `work/splice/an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out.md`).
 /// The near-Villarceau circle on R 1 / r 0.25 and the ellipse on
-/// R 100 / r 0.01, every crossing, the arc starting 1e-2 to 0.3 m past
-/// it, where the exact oracle stands the start in the gap (ε 1e-9 to
-/// 1e-8): no meeting at the start, and no refusal over it. Main answers
-/// the circle's arcs so, with no meeting; an answer here holds the
-/// settled standard on the arc.
+/// R 100 / r 0.01, every crossing, the arc starting 1e-2 to 1 m past it
+/// or stopping as far before it, where the exact oracle stands that end
+/// in the gap (ε 1e-9 to 1e-8). The end decides nothing, and an
+/// uncertified run to it reads as main read it, not joined: no meeting at
+/// that end, and no refusal over it, each answer holding the settled
+/// standard (`conic_oracle::settled_meetings`). What an end in the gap is
+/// owed is the issue's open question; this row pins main's answer, not
+/// an answer to it.
 #[test]
-fn an_arc_starting_in_the_bands_gap_reads_its_start_as_main_does() {
+fn an_arc_ending_in_the_bands_gap_answers_as_main_does() {
     let cases = [
         (
             "the circle on R 1 / r 0.25",
@@ -325,44 +346,46 @@ fn an_arc_starting_in_the_bands_gap_reads_its_start_as_main_does() {
             torus(100.0, 0.01),
         ),
     ];
-    let mut read_in_gap = 0;
+    let mut read_in_gap = [0usize; 2];
     for (name, carrier, surface) in &cases {
         let exact = truth(carrier, surface);
         for &root in &exact.roots {
-            for k in 0..30 {
-                let past = 1e-2 * 10f64.powf(f64::from(k) / 20.0);
-                let params = arc_beside(carrier, root, SpanEnd::Start, past);
-                let off = exact.distance_at(params.0).abs();
-                if off <= band().zero() || off > band().escalate() {
-                    continue;
+            for end in [SpanEnd::Start, SpanEnd::Stop] {
+                for k in 0..40 {
+                    let past = 1e-2 * 10f64.powf(f64::from(k) / 20.0);
+                    let params = arc_beside(carrier, root, end, past);
+                    let at = if end == SpanEnd::Start {
+                        params.0
+                    } else {
+                        params.1
+                    };
+                    let off = exact.distance_at(at).abs();
+                    if off <= band().zero() || off > band().escalate() {
+                        continue;
+                    }
+                    read_in_gap[usize::from(end == SpanEnd::Stop)] += 1;
+                    let what =
+                        format!("{name} at {root}, {end:?} {past:e} past, the end {off:e} off");
+                    let found = match cross(&Span::new(carrier, params), surface, band()) {
+                        Ok(found) => found.meetings,
+                        Err(refusal) => panic!("{what}: refused, {:?}", refusal.windows),
+                    };
+                    assert!(
+                        found.iter().all(|m| m.on_span.end() != Some(end)),
+                        "{what}: no meeting at that end, got {found:?}"
+                    );
+                    super::conic_oracle::settled_meetings(&found, &exact, params, band().zero())
+                        .unwrap_or_else(|why| panic!("{what}: {why}"));
                 }
-                read_in_gap += 1;
-                let what = format!("{name} at {root}, {past:e} past, the start {off:e} off");
-                let found = match cross(&Span::new(carrier, params), surface, band()) {
-                    Ok(found) => found.meetings,
-                    Err(refusal) => panic!("{what}: refused, {:?}", refusal.windows),
-                };
-                assert!(
-                    found
-                        .iter()
-                        .all(|m| m.on_span.end() != Some(SpanEnd::Start)),
-                    "{what}: no meeting at the start, got {found:?}"
-                );
-                let at: Vec<f64> = found
-                    .iter()
-                    .map(|m| match m.place {
-                        Place::Solved { t, .. } => t,
-                        Place::Proposed(p) => p.candidate(),
-                    })
-                    .collect();
-                super::conic_oracle::settled(&at, &exact, params, band().zero())
-                    .unwrap_or_else(|why| panic!("{what}: {why}"));
             }
         }
     }
-    assert!(read_in_gap >= 40, "{read_in_gap} starts in the gap");
+    assert_eq!(
+        read_in_gap,
+        [50, 50],
+        "ends in the gap, at the start and the stop"
+    );
 }
-
 
 /// **A root inside the span whose runs to both ends are neither on nor
 /// off is refused** (`cross::place_by_runs`). Read with no run joined,
@@ -407,26 +430,93 @@ fn a_root_inside_with_both_runs_uncertified_is_refused() {
 /// **A run whose middle stands in the band's gap reads neither on nor
 /// off** (`carrier_distance::run_reading`): uncertified, with the gap
 /// reading's diagnosis. The near-Villarceau circle on R 1 / r 0.25, the
-/// run from a crossing to 5e-2 m past it, whose middle the exact oracle
-/// stands between ε and Kε off the torus; its ends are within ε and in
-/// the gap, which decide nothing.
+/// run between its two crossings, which bulges 1e-7 m off the torus at
+/// its middle by the exact oracle, read at ε 3e-8: both ends are true
+/// roots, within the zero, and the middle is in the gap.
 #[test]
 fn a_run_whose_middle_is_in_the_gap_is_uncertified() {
     use super::carrier_distance::{RunReading, run_reading};
     let (carrier, surface) = (near_villarceau(1.0, 0.25, -1e-7), torus(1.0, 0.25));
+    let band = Band::new(3e-8, 3e-7).unwrap();
     let exact = truth(&carrier, &surface);
-    let speed = carrier.conic().unwrap().speed_hi();
+    let [r0, r1] = exact.roots[..] else {
+        panic!("two crossings, got {:?}", exact.roots)
+    };
+    let middle = exact.distance_at(0.5 * (r0 + r1)).abs();
+    assert!(
+        middle > band.zero() && middle < band.escalate(),
+        "the middle stands in the gap, {middle:e} m off"
+    );
+    let read = run_reading(&surface, &carrier, (r0, r1), band);
+    assert!(
+        matches!(read, RunReading::Uncertified(Some(_))),
+        "the run reads uncertified by the gap, got {read:?}"
+    );
+}
+
+/// **An end on the surface held by a near root, beside a far root whose
+/// run to it reads in the band's gap, refuses typed** (`cross::
+/// place_by_runs`). The near-Villarceau ellipse on R 10 / r 1, ε 1e-9,
+/// every crossing, the arc of two radians starting 1e-6 to 2e-3 m past it
+/// or stopping as far before it, the end within ε by the exact oracle. A
+/// near root's run to the end reads on, and the end has its meeting; a
+/// second root 1.57 rad along has a run to the same end whose middle
+/// stands just under Kε, in the gap, so whether that root joins the end
+/// turns on a run the band does not read, and the arc refuses over it,
+/// escalated, the end's meeting among what it found. Main answered these
+/// arcs, reading that run as not joined. Every arc answered holds the
+/// settled standard (`conic_oracle::settled_meetings`).
+#[test]
+fn a_far_roots_run_in_the_gap_beside_a_held_end_refuses() {
+    let (carrier, surface) = (near_villarceau_ellipse(10.0, 1.0), torus(10.0, 1.0));
+    let exact = truth(&carrier, &surface);
+    let (mut answered, mut refused) = (0usize, 0usize);
     for &root in &exact.roots {
-        let run = (root, root + 5e-2 / speed);
-        let middle = exact.distance_at(0.5 * (run.0 + run.1)).abs();
-        assert!(
-            middle > band().zero() && middle < band().escalate(),
-            "at {root}: the middle stands in the gap, {middle:e} m off"
-        );
-        let read = run_reading(&surface, &carrier, run, band());
-        assert!(
-            matches!(read, RunReading::Uncertified(Some(_))),
-            "at {root}: the run reads uncertified by the gap, got {read:?}"
-        );
+        for end in [SpanEnd::Start, SpanEnd::Stop] {
+            for past in [1e-6, 1e-5, 1e-4, 1e-3, 2e-3] {
+                let params = arc_beside(&carrier, root, end, past);
+                let at = if end == SpanEnd::Start {
+                    params.0
+                } else {
+                    params.1
+                };
+                assert!(
+                    exact.distance_at(at).abs() <= band().zero(),
+                    "the end is on the surface"
+                );
+                let what = format!("at {root}, {end:?} {past:e} past");
+                match cross(&Span::new(&carrier, params), &surface, band()) {
+                    Ok(found) => {
+                        super::conic_oracle::settled_meetings(
+                            &found.meetings,
+                            &exact,
+                            params,
+                            band().zero(),
+                        )
+                        .unwrap_or_else(|why| panic!("{what}: {why}"));
+                        answered += 1;
+                    }
+                    Err(refusal) => {
+                        assert!(
+                            refusal.found.iter().any(|m| m.on_span.end() == Some(end)),
+                            "{what}: the end's meeting is among what the refusal found"
+                        );
+                        assert!(
+                            refusal.windows.iter().all(|w| matches!(
+                                w.why,
+                                super::cross::CrossWhy::Method {
+                                    fault: crate::curve_pair::MeetFault::Escalated(diag),
+                                    ..
+                                } if diag.predicate == Some("curve_face_end_run_at")
+                            )),
+                            "{what}: refused, escalated on the run's reading in the gap, got {:?}",
+                            refusal.windows
+                        );
+                        refused += 1;
+                    }
+                }
+            }
+        }
     }
+    assert_eq!((answered, refused), (37, 23), "(answered, refused)");
 }

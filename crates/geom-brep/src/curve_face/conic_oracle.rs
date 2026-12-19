@@ -269,10 +269,100 @@ pub fn arc_truth(
     }
 }
 
-/// Whether `t` lies on the arc `[t0, t1]`, at any turn of it.
+/// Whether `t` lies on the arc `[t0, t1]`, at any turn of it: its copy
+/// nearest the arc's middle compared with the two ends themselves, so an
+/// end is on its arc whatever a rounded midpoint and half-width read.
 pub fn on_arc((t0, t1): (f64, f64), t: f64) -> bool {
     let mid = geom::mid_param(t0, t1);
-    (geom_core::period::Period::angle().near(t, mid) - mid).abs() <= (t1 - t0) / 2.0
+    let near = geom_core::period::Period::angle().near(t, mid);
+    t0 <= near && near <= t1
+}
+
+/// **Whether `cross`'s meetings on the arc `(t0, t1)` hold the settled
+/// standard** against the exact oracle `truth`, at the zero band `eps`,
+/// each read by where the span holds it ([`crate::curve_face::OnSpan`]):
+/// - an inside meeting stands on the arc, its point within `eps`, and
+///   stands for a true root on the arc no other inside meeting stands
+///   for, the carrier within `eps` at seventeen points from one to the
+///   other;
+/// - a meeting held at an end ([`crate::curve_face::OnSpan::End`],
+///   [`crate::curve_face::OnSpan::Joined`]) states the end and its run,
+///   not a point of the arc: the end stands within `eps`, and the carrier
+///   from its parameter through the end to the true root it stands for is
+///   within `eps`, wherever the parameter lies; it accounts for every true
+///   root on the arc its run reaches so;
+/// - every true root on the arc is accounted for.
+///
+/// An off-arc parameter is accepted only on a meeting held at an end;
+/// where along the arc a root stands is not judged. `Err` names the first
+/// failure.
+pub fn settled_meetings(
+    meetings: &[crate::curve_face::cross::Meeting<f64>],
+    truth: &exact::Truth,
+    (t0, t1): (f64, f64),
+    eps: f64,
+) -> Result<(), String> {
+    use crate::curve_face::cross::Place;
+    use crate::curve_pair::SpanEnd;
+    let mid = geom::mid_param(t0, t1);
+    let near = |t: f64| geom_core::period::Period::angle().near(t, mid);
+    let within = |a: f64, b: f64| {
+        (0..=16).all(|k| truth.distance_at(a + (b - a) * f64::from(k) / 16.0).abs() <= eps)
+    };
+    let on: Vec<f64> = truth
+        .roots
+        .iter()
+        .copied()
+        .filter(|&r| on_arc((t0, t1), r))
+        .map(near)
+        .collect();
+    let mut met = vec![false; on.len()];
+    for m in meetings {
+        let at = near(match m.place {
+            Place::Solved { t, .. } => t,
+            Place::Proposed(p) => p.candidate(),
+        });
+        match m.on_span.end() {
+            None => {
+                if !on_arc((t0, t1), at) {
+                    return Err(format!("an inside meeting at {at} stands off the arc"));
+                }
+                let off = truth.distance_at(at).abs();
+                if off > eps {
+                    return Err(format!("an inside meeting at {at} stands {off:e} m off"));
+                }
+                let Some(k) = (0..on.len()).find(|&k| !met[k] && within(at, on[k])) else {
+                    return Err(format!(
+                        "an inside meeting at {at} stands for no true root on the arc"
+                    ));
+                };
+                met[k] = true;
+            }
+            Some(end) => {
+                let e = if end == SpanEnd::Start { t0 } else { t1 };
+                let off = truth.distance_at(e).abs();
+                if off > eps {
+                    return Err(format!(
+                        "a meeting at the {end:?} {off:e} m off the surface"
+                    ));
+                }
+                if !within(at, e) {
+                    return Err(format!(
+                        "a meeting at the {end:?} whose root {at} is not joined to it within eps"
+                    ));
+                }
+                for (k, &r) in on.iter().enumerate() {
+                    if within(e, r) {
+                        met[k] = true;
+                    }
+                }
+            }
+        }
+    }
+    match met.iter().position(|m| !m) {
+        Some(k) => Err(format!("the true root {} on the arc is not met", on[k])),
+        None => Ok(()),
+    }
 }
 
 /// **Whether a door's certified roots on the arc `(t0, t1)` hold the
