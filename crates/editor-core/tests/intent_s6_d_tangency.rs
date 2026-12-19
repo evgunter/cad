@@ -643,4 +643,8 @@ fn embed_probe(ev: &editor_core::Evaluation<f64>, node: RecipeNodeId) {
         }
     };
     eprintln!("EMBEDPROBE {verdict}");
+    assert!(
+        verdict == "Embedded",
+        "R2PROBE (MEASUREMENT ONLY): a union the gate built is not Embedded with every pair asked: {verdict}"
+    );
 }
