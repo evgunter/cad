@@ -13,7 +13,8 @@
 
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::ssi::BranchEnd;
-use geom_brep::{ChartAxis, ImplicitSection, SectionReading, SsiDomain, SsiOutcome};
+use geom_brep::ssi::OneArcRefusal;
+use geom_brep::{ChartAxis, ImplicitSection, SectionReading, SsiDomain, SsiError, SsiOutcome};
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
@@ -303,15 +304,12 @@ fn a_large_sphere_cuts_the_strip_in_two_arcs() {
 /// with no divisor (its hull over-reads the fit's deviation twenty
 /// thousand fold, past the band).
 ///
-/// Where `f64` at the sphere's own reach cannot settle a state well
+/// Where `f64` at the sphere's own reach cannot read the section well
 /// inside ε (at ε = 1e-12, the spacing of floats near 10⁴ is 1.8e-12),
-/// the reading refuses when it first marches, naming the partner's
-/// reach: the wall's points stand 10⁴ m from the sphere's centre
-/// wherever the scene is placed, so moving it is no recourse. It
-/// certifies wherever ε is at least 1e-9. Red against the tolerance read
-/// on the wall's coordinates alone (the march then refuses mid-trace,
-/// unable to settle a step), and against the partner's reach reported as
-/// the domain's.
+/// the certificate cannot prove the tube one arc and refuses undecided:
+/// the wall's points stand 10⁴ m from the sphere's centre wherever the
+/// scene is placed, so no anchor brings them nearer. It certifies
+/// wherever ε is at least 1e-9.
 #[test]
 fn a_very_large_sphere_cuts_the_strip_in_two_arcs() {
     let r = 1.0e4;
@@ -322,6 +320,10 @@ fn a_very_large_sphere_cuts_the_strip_in_two_arcs() {
             assert_eq!(out.branches.len(), 2, "two arcs");
             on_both(&s, &w, &out, "very large sphere × strip");
         }
+        Err(SsiError::TubeNotOneArc {
+            cause: OneArcRefusal::Undecided(_),
+            ..
+        }) if eps() < 1e-9 => {}
         Err(e) => panic!("the section at ε {:e}: {e:?}", eps()),
     }
 }
