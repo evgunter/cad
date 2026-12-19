@@ -3132,3 +3132,8 @@ Times in this entry are clock readings where given. The first three items happen
   - **`edge_vertex_at`** takes its caller's family end as an argument.
   - The cut rows pin carrier consistency. The (iii) issue carries the split as the real fix.
   - The D1 ruling was sent a third time, with a request to confirm.
+- 11:40Z **U15 classes report** (`oneround/march-state-wip` @ `fcb77e866`).
+  - **Tallies:** topo, sweep, step-import and editor-core are identical at three ε, but for one topo row at 1e-12 that gives the same answer after a march. geom-brep differs only in the march's own rows. **No newly refusing class.**
+  - **Moves:** the 10⁴ m sphere × strip at 1e-12 refuses on both sides with a new reason (about 20 s debug, against an instant refusal on base). Improvements: the S wall 1 km out at 1e-12, the 3e6 m threaded cylinder, and the plane × cubic wall to 900 m at 1e-12. The seven in-box rows certify in about 0.5 s each through every re-posed door.
+  - Five mutants, all red. Two off-grid certify paths were fixed (`ends::on_grid`).
+  - **Ruled go:** the PR opens after the final suites. Dual review (H, a concurrent pair) on its frozen head.
