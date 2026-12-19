@@ -36,3 +36,9 @@
   r17-lane (sheets end-type fix + row-3 gate) and r18-build (replaces r16: sheets fix + row-3 gate; r13 gates + CR_SEAM3,
   NO WINLINE; run P no NEAR, run Q NEAR equality form: on side iff p.min(q)==0, past iff p.min(q)>=0; diff print on any stall/refusal).
 - Also asked: third print — the call building lune 1v3's s=e=[0,π] under encl+SLACK2+INNER.
+
+## 17:50Z
+- r18 P/Q reported (identical verdicts; P red: vertex f64 from SEAMSTART; ball-both-poles from INNER; revolved old clause red on main).
+- r19 run R = encl SLACK2 INNER SEAM3(inert w/o SEAMSTART) SHEETFIX: vertex f64 passes; cone top 4 mirrored legs refuse (Departure)
+  — the INNER window (0, 6.283185307179586) vs main (−5e-324, …587) / SEAMSTART (−π, π); pencil timed out at 600 s (P 578 s).
+- box corner / fat ring: not in round-9 shard-4 list (s4fail.filter) — skipped.
