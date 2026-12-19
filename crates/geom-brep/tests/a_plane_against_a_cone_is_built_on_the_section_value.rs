@@ -132,9 +132,12 @@ enum Listed {
     Open(OpenConic, usize),
 }
 
-/// The poses, in the base frame: a label, the plane's origin and normal,
-/// the region's centre and radius, and what is listed.
-fn poses() -> Vec<(&'static str, [f64; 3], Vec3<f64>, ([f64; 3], f64), Listed)> {
+/// A pose, in the base frame: a label, the plane's origin and normal, the
+/// region's centre and radius, and what is listed.
+type Pose = (&'static str, [f64; 3], Vec3<f64>, ([f64; 3], f64), Listed);
+
+/// The poses ([`Pose`]).
+fn poses() -> Vec<Pose> {
     let (s, c) = ALPHA.sin_cos();
     let near = ([0.0, 0.0, 0.3], 3.0);
     vec![

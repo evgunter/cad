@@ -829,7 +829,7 @@ pub(super) fn bisector_datum<T: Decide>(
 }
 
 /// A face pair, operand `A`'s face first: each face with its body.
-type FacePair<'b, T> = (
+pub(super) type FacePair<'b, T> = (
     (&'b Body<T>, crate::entity::FaceKey),
     (&'b Body<T>, crate::entity::FaceKey),
 );

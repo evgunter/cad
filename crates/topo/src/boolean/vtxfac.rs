@@ -4330,10 +4330,7 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
 /// pose whose apex is a node.
 fn apex_line_pair<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
-    (a, b): (
-        (&Body<T>, crate::entity::FaceKey),
-        (&Body<T>, crate::entity::FaceKey),
-    ),
+    (a, b): super::node::FacePair<'_, T>,
 ) -> bool {
     matches!(
         sections.held(a, b),

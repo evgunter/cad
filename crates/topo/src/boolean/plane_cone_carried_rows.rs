@@ -307,18 +307,17 @@ fn face_on(surface: &geom::Surface<f64>) -> (Body<f64>, FaceKey) {
     (body, seed.face)
 }
 
-/// Two lone faces on `sa` and `sb` ([`face_on`]), and the table that read
-/// the first against the second over the ball of radius 3 about the
-/// origin, placed.
-fn read_pair(
-    sa: &geom::Surface<f64>,
-    sb: &geom::Surface<f64>,
-    at: Placed,
-) -> (
+/// Two lone faces, each with its body, and the table that read them.
+type ReadPair = (
     (Body<f64>, FaceKey),
     (Body<f64>, FaceKey),
     SectionTable<f64>,
-) {
+);
+
+/// Two lone faces on `sa` and `sb` ([`face_on`]), and the table that read
+/// the first against the second over the ball of radius 3 about the
+/// origin, placed.
+fn read_pair(sa: &geom::Surface<f64>, sb: &geom::Surface<f64>, at: Placed) -> ReadPair {
     let ((a, fa), (b, fb)) = (face_on(sa), face_on(sb));
     let region = geom_brep::ExtentBall::fixture(at.point(Point3::origin()), 3.0);
     let mut reader = SectionTable::reader(None, Some(region), band());
