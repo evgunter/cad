@@ -19,24 +19,43 @@
 #     `#[cfg(test)] #[path = ...]` includes are not production) carries
 #     `// read-door: <class> — <why>` on its line or on the comment lines
 #     just above it. The classes: `value` (the value's own reading, asked
-#     first) and `door` (the door's reading of an intersection). An
-#     unmarked site, an unknown class and a marker with no site under it
-#     are red; and `decide_sign` asks the door (`read::read(`) once.
+#     first: exactly one site, and it reads `self.own_number()`) and
+#     `door` (the door's reading of an intersection). An unmarked site,
+#     an unknown class, a marker with no site under it, a second `value`
+#     site and a `value` site that reads anything but the value's own
+#     number are red; and `decide_sign` asks the door (`read::read(`)
+#     once. A file a `#[cfg(test)] #[path]` includes is not production
+#     unless a production `mod` or `#[path]` names it too.
 #  2. THE VALUE CHANNEL OUT. `clippy.toml`'s `disallowed-methods` names
 #     `geom_core::Sym::value` (the lane scalar a `Sym` carries: at
 #     `Sym<Interval>` the value's interval without its expression), and
 #     every library root denies the lint, so each production use carries
 #     `#[expect(clippy::disallowed_methods, reason = "<class>: <why>")]`,
 #     which clippy resolves through renames and reds once it is stale.
-#     This gate holds that the door is listed.
+#     The classes: `handoff` (handed on to a consumer, no sign read),
+#     `proposal` (an f64 proposal a check at the lane admits), `sign` (a
+#     sign read past the door, each on a row), `exact zero` (`[0, 0]`, a
+#     definite answer the door never re-asks), `content key` and `bit
+#     identity` (the value's bits, no sign). This gate holds that the
+#     door is listed and runs the class check's selftest; the check
+#     itself (`scripts/read_door_value_classes.py`) reads clippy's forced
+#     report of the library passes in ci.yml's clippy step and holds that
+#     the reason over each use starts with a known class.
 #
 # WHAT IT DOES NOT SEE:
 #  - a comparison on the scalar's own number inside `sym/`, e.g.
-#    `Bounds::lo(m.own_number()) > 0.0`: `Sym::own_number` is visible to
-#    the tier alone, which computes every operation on the number and
-#    reads it for every trait it implements (`Bounds`, `SpanLocate`,
-#    `Real`), so a sign taken by hand there is a read no token marks.
-#    The module is the scalar's own; a reviewer reads it;
+#    `Bounds::lo(m.own_number()) > 0.0` or a `certified_bracket()` of it
+#    compared: `Sym::own_number` is visible to the tier alone, which
+#    computes every operation on the number and reads it for every trait
+#    it implements (`Bounds`, `SpanLocate`, `Real`), so a sign taken by
+#    hand there is a read no token marks. The module is the scalar's
+#    own; a reviewer reads it;
+#  - a second use of the value channel inside an item already under its
+#    `#[expect]`: clippy reds an expect only when it is unfulfilled, so
+#    the second use is silent, and the class check reads the first's
+#    class for it;
+#  - what a `door` site reads: the class is asserted at the site, and
+#    only `value` is held to what it reads;
 #  - a bracket read through `Bounds::lo`/`hi`/`certified_bracket` (or
 #    `Decide::enclosure_probe`) of a generic `T` that is a `Sym<Interval>`
 #    at run time, compared by hand: the wider census of raw bracket reads,
@@ -50,6 +69,8 @@ set -euo pipefail
 SYM=crates/geom-core/src/sym.rs
 SYM_DIR=crates/geom-core/src/sym
 CLASSES="value door"
+# The value channel's class check, wherever the gate's root is.
+CLASS_CHECK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/read_door_value_classes.py"
 
 # The production sources of the tier: `sym.rs` and every file under
 # `sym/` but those a `#[cfg(test)] #[path = "..."]` includes.
@@ -57,14 +78,26 @@ tier_files() {
   local tests
   # Armed by `#[cfg(test)]`, through the attributes that follow it (one
   # may span lines), to the item they sit on.
+  # Each `#[path]` (and each plain `mod name;`) prints as `T name` under
+  # `#[cfg(test)]` and `P name` elsewhere; a file is left out only where
+  # a test names it and no production declaration does.
   tests=$(cat "$SYM" "$SYM_DIR"/*.rs 2>/dev/null | awk '
     /^[[:space:]]*#\[cfg\(test\)\]/ { armed = 1; next }
-    armed && match($0, /#\[path = "[^"]+"\]/) {
-      p = substr($0, RSTART + 10, RLENGTH - 12); sub(/^sym\//, "", p); print p; next
+    match($0, /#\[path = "[^"]+"\]/) {
+      p = substr($0, RSTART + 10, RLENGTH - 12); sub(/^sym\//, "", p)
+      print (armed ? "T " : "P ") p; if (armed) next
+    }
+    !armed && match($0, /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+[a-z_0-9]+;/) {
+      m = $0; sub(/^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+/, "", m); sub(/;.*/, "", m)
+      print "P " m ".rs"
     }
     armed && /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?(mod|fn|impl|use|struct|enum|const|static)[[:space:]]/ { armed = 0 }')
   { printf '%s\n' "$SYM"; find "$SYM_DIR" -name '*.rs' -type f; } | sort | while read -r f; do
-    if ! printf '%s\n' "$tests" | grep -qxF "$(basename "$f")"; then printf '%s\n' "$f"; fi
+    local b; b=$(basename "$f")
+    if printf '%s\n' "$tests" | grep -qxF "T $b" && ! printf '%s\n' "$tests" | grep -qxF "P $b"; then
+      continue
+    fi
+    printf '%s\n' "$f"
   done
 }
 
@@ -92,6 +125,7 @@ for s in sys.stdin.read().split():
     f, n = s.rsplit(":", 1)
     sites.setdefault(f, set()).add(int(n))
 MARK = re.compile(r"//\s*read-door:\s*(\S+)\s*—\s*\S")
+value = {}
 for f in sys.argv[2:]:
     lines = open(f, encoding="utf-8").read().split("\n")
     marked = set()
@@ -108,10 +142,18 @@ for f in sys.argv[2:]:
             j += 1
         if j in sites.get(f, set()):
             marked.add(j)
+            if m.group(1) == "value":
+                value.setdefault(f, set()).add(j)
         else:
             print(f"{f}:{i}: a read-door marker with no sign read under it")
     for n in sorted(sites.get(f, set()) - marked):
         print(f"{f}:{n}: a sign read in the symbolic tier with no `// read-door: <class> — <why>`: {lines[n - 1].strip()}")
+    for n in sorted(value.get(f, set())):
+        if "self.own_number().sign_within(" not in lines[n - 1]:
+            print(f"{f}:{n}: a `value` site that reads something other than the own number of the value: {lines[n - 1].strip()}")
+total = sum(len(v) for v in value.values())
+if total != 1:
+    print(f"the tier holds {total} `value` sites, not one (the reading of the value itself, asked first)")
 ' "$CLASSES" "${files[@]}")
   if [ -n "$verdicts" ]; then
     printf '%s\n' "$verdicts"
@@ -121,6 +163,10 @@ for f in sys.argv[2:]:
   asks=$(gate_rust_code --skip-cfg-test "$SYM" | grep -cF 'read::read(' || true)
   if [ "$asks" != 1 ]; then
     printf '%s: decide_sign asks the read door %s time(s), not once\n' "$SYM" "$asks"
+    bad=1
+  fi
+  if ! python3 "$CLASS_CHECK" --selftest >/dev/null; then
+    printf 'scripts/read_door_value_classes.py: its selftest fails\n'
     bad=1
   fi
   if [ "$bad" -ne 0 ]; then
@@ -185,6 +231,14 @@ plant_door_unasked() {
   sed -i 's/read::read(/read_elsewhere(/' "$1/$SYM"
 }
 
+plant_second_value_site() {
+  printf 'fn other() {\n    // read-door: value — claimed, not the value\n    let s = m.sign_within(band);\n}\n' >> "$1/$SYM_DIR/read.rs"
+}
+
+plant_a_shared_test_path() {
+  printf '#[path = "sym/probe.rs"]\nmod probe_shared;\n' >> "$1/$SYM"
+}
+
 plant_door_unlisted() {
   printf 'disallowed-methods = []\n' > "$1/clippy.toml"
 }
@@ -198,7 +252,9 @@ gate_selftest() {
   gate_selftest_case "$want" plant_orphan_marker
   gate_selftest_case "$want" plant_door_unasked
   gate_selftest_case "$want" plant_door_unlisted
-  printf 'read-door selftest OK: passes a clean fixture with a test-only module and a marker over two comment lines; fires on an unmarked sign read, a method-path read, an unknown class, a marker with no read under it, a decide_sign that does not ask the door, and the value channel dropped from clippy.toml\n'
+  gate_selftest_case "$want" plant_second_value_site
+  gate_selftest_case "$want" plant_a_shared_test_path
+  printf 'read-door selftest OK: passes a clean fixture with a test-only module and a marker over two comment lines; fires on an unmarked sign read, a method-path read, an unknown class, a marker with no read under it, a decide_sign that does not ask the door, the value channel dropped from clippy.toml, a second `value` site, and a test-only module a production `#[path]` also names\n'
 }
 
 gate_parse_args "$@"
