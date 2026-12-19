@@ -707,8 +707,8 @@ pub(crate) trait VolumeRefusal {
 
 impl VolumeRefusal for PointInSolidError {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
-        use geom_core::ladder::Refusal;
         use geom_core::k_stats::AttemptEnd;
+        use geom_core::ladder::Refusal;
         match self.refusal() {
             Ok(Refusal::Margin(source)) => AttemptEnd::Undecided(source),
             Ok(Refusal::InBand | Refusal::Unsettled) => AttemptEnd::Unsettled,
