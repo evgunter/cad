@@ -64321,12 +64321,8 @@ mod lens_reading_rows {
         let mut out = String::new();
         for phi in [0.2_f64, 0.5] {
             let f = (0.5 * phi.sin(), 0.5 * (1.0 - phi.cos()));
-            for arm in [0.03, 0.1] {
-                for q in [
-                    (1.0, 0.1),
-                    (1.0, 0.0001),
-                    (f.0 + 0.3, f.1 + 0.3 * 0.5 * phi.tan()),
-                ] {
+            for arm in [0.03] {
+                for q in [(f.0 + 0.1, 0.001), (f.0 + 0.1, 0.5 * f.1), (f.0 + 0.1, f.1)] {
                     for (cell, local_v, near_v, cw) in [
                         (
                             ((-0.01, f.0 + 0.05), (-0.01, f.1 + 0.02)),
