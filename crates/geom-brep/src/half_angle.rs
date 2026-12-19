@@ -144,39 +144,45 @@ pub enum Terms<'a, T: geom_core::Real> {
     Local(Local<'a, T>),
 }
 
-/// **`F` read locally**: its jet at a carrier parameter, each term with
-/// a bound on its rounding, a bound on `|F⁗|` over every angle, and the
-/// degree `F` has as a trigonometric polynomial (at most four), which
-/// bounds the roots round the turn. A reading of the true `F` that does
-/// not pass through harmonics, so posing `F` about a far origin charges
-/// it nothing.
+/// **`F` read locally**: its jet at a carrier parameter, how `|F⁗|` is
+/// bounded ([`Fourth`]), and the degree `F` has as a trigonometric
+/// polynomial (at most four), which bounds the roots round the turn. A
+/// reading of the true `F` that does not pass through harmonics, so
+/// posing `F` about a far origin charges it nothing.
 #[derive(Clone, Copy)]
 pub struct Local<'a, T> {
     /// `F`, `F′`, `F″` and `F‴` at a parameter ([`LocalJet`]).
     pub at: LocalJet<'a, T>,
-    /// The bound on `|F⁗|` over every angle.
-    pub fourth: T,
+    /// How `|F⁗|` is bounded: over every angle, or per piece.
+    pub fourth: Fourth<'a, T>,
     /// `F`'s degree.
     pub degree: u8,
-    /// A bound on `|F⁗|` over each piece in place of `fourth`, where the
-    /// door has one ([`PerCell`]); `None`, `fourth` everywhere.
-    pub per_cell: Option<PerCell<'a, T>>,
-    /// A ceiling on `|F| / |residual|` over each piece `[m − w, m + w]`,
-    /// `per_metre(m, w)`, read in place of the frame's `f_per_metre_hi`;
-    /// `None`, the frame's.
-    pub per_metre: Option<&'a dyn Fn(T, T) -> T>,
+}
+
+/// **How a door bounds `|F⁗|`** ([`Local::fourth`]).
+#[derive(Clone, Copy)]
+pub enum Fourth<'a, T> {
+    /// One bound over every angle, the frame's ceiling on `|F|` per metre
+    /// read on every piece.
+    Everywhere(T),
+    /// A bound per piece ([`PerPiece`]).
+    PerPiece(PerPiece<'a, T>),
 }
 
 /// **A bound on `|F⁗|` over each piece** `[m − w, m + w]`, `over(m, w)`,
-/// or `None` where `F` may not be smooth on the piece: such a piece is
-/// decided on its value alone, `|F|` moving at most `slope_hi` per
-/// radian, and is clear or cut, never read monotone.
+/// or `None` where the piece may reach where `F`'s jet is not read (a
+/// spine its reading divides by): such a piece is decided on its value
+/// alone, `|F|` moving at most `slope_hi` per radian, and is clear or
+/// cut, never read monotone.
 #[derive(Clone, Copy)]
-pub struct PerCell<'a, T> {
+pub struct PerPiece<'a, T> {
     /// The piece's bound, or `None`.
     pub over: &'a dyn Fn(T, T) -> Option<T>,
     /// A bound on `|F′|` everywhere.
     pub slope_hi: T,
+    /// A ceiling on `|F| / |residual|` over each piece, `per_metre(m, w)`,
+    /// read in place of the frame's `f_per_metre_hi`; `None`, the frame's.
+    pub per_metre: Option<&'a dyn Fn(T, T) -> T>,
 }
 
 /// `F` and its first three derivatives at a carrier parameter, each
@@ -892,8 +898,10 @@ fn subdivision<T: Decide>(
         ..
     } = *frame;
     let two = T::from_f64(2.0);
-    let (degree, fourth_hi) = match terms {
-        Terms::Poly(f) => (f.degree(), f.fourth_bound()),
+    // How `|F⁗|` is bounded: a polynomial's by its coefficients, over
+    // every angle; a local reading's as its door says.
+    let (degree, top) = match terms {
+        Terms::Poly(f) => (f.degree(), Fourth::Everywhere(f.fourth_bound())),
         Terms::Local(local) => (local.degree, local.fourth),
     };
     let n_deg = usize::from(degree);
@@ -1024,29 +1032,29 @@ fn subdivision<T: Decide>(
         let m = l + half;
         // The piece's bound on `|F⁗|` and its ceiling on `|F|` per metre
         // of residual: the door's per piece where it gives them
-        // ([`Local::per_cell`], [`Local::per_metre`]), else the
-        // everywhere bound and the frame's ceiling.
-        let (cell, per_metre) = match terms {
-            Terms::Local(local) => (local.per_cell, local.per_metre),
-            Terms::Poly(_) => (None, None),
-        };
-        let f_per_metre_hi = per_metre.map_or(f_per_metre_hi, |over| over(m, half));
-        let fourth_hi = match cell {
-            None => fourth_hi,
-            Some(cell) => match (cell.over)(m, half) {
-                Some(bound) => bound,
-                None => {
-                    // Decided on its value alone: `|F|` moves at most
-                    // `slope_hi` per radian, and the piece is clear or cut.
-                    let clear = (piece_at(m, T::zero(), T::zero()).0.abs() - cell.slope_hi * half)
-                        / f_per_metre_hi;
-                    let clear = residual_reach.map_or(clear, |reach| clear.min(reach));
-                    if definitely_as(rows.clear(), clear) {
-                        return Step::Settled;
+        // ([`Fourth::PerPiece`]), else the everywhere bound and the
+        // frame's ceiling.
+        let (fourth_hi, f_per_metre_hi) = match top {
+            Fourth::Everywhere(fourth) => (fourth, f_per_metre_hi),
+            Fourth::PerPiece(cell) => {
+                let f_per_metre_hi = cell.per_metre.map_or(f_per_metre_hi, |over| over(m, half));
+                let fourth = match (cell.over)(m, half) {
+                    Some(bound) => bound,
+                    None => {
+                        // Decided on its value alone: `|F|` moves at most
+                        // `slope_hi` per radian, and the piece is clear or cut.
+                        let clear = (piece_at(m, T::zero(), T::zero()).0.abs()
+                            - cell.slope_hi * half)
+                            / f_per_metre_hi;
+                        let clear = residual_reach.map_or(clear, |reach| clear.min(reach));
+                        if definitely_as(rows.clear(), clear) {
+                            return Step::Settled;
+                        }
+                        return cut_piece(l, sl, r, sr);
                     }
-                    return cut_piece(l, sl, r, sr);
-                }
-            },
+                };
+                (fourth, f_per_metre_hi)
+            }
         };
         // The true `F` over the piece, from its jet at `m`.
         let (_, piece) = piece_at(m, fourth_hi, half);
@@ -1565,10 +1573,8 @@ mod subdivision_guard_rows {
             certified_subdivision_touching(
                 Terms::Local(Local {
                     at: LocalJet::Charged(&jet),
-                    fourth: 1.0,
+                    fourth: crate::half_angle::Fourth::Everywhere(1.0),
                     degree: 1,
-                    per_cell: None,
-                    per_metre: None,
                 }),
                 &|t: f64| 1.0 - (t - a).cos() + delta,
                 &frame,
@@ -1599,6 +1605,60 @@ mod subdivision_guard_rows {
     /// band and the roots are certified; `10⁻⁷`, ten bands, refuses the
     /// meter. Read on the root's own negative room, the second's arc is
     /// negative and it is certified.
+    /// **A jet read with no claim on its rounding is refused by a walk
+    /// that charges it** ([`LocalJet::Read`], [`RootFault::UnchargedJet`]):
+    /// the same `sin (θ − a)` handed as a `Read` jet to a walk with a
+    /// root-slack meter is a kernel fault, not an answer; with no meter it
+    /// answers its two roots.
+    #[test]
+    fn a_read_jet_handed_to_a_metered_walk_is_a_fault() {
+        let eps = 1e-9;
+        let a = 0.3;
+        let read = |t: f64| {
+            let (s, c) = (t - a).sin_cos();
+            [s, c, -s, -c]
+        };
+        let frame = SubdivisionFrame {
+            t0: -0.5,
+            t1: 0.5,
+            speed_hi: 1.0,
+            f_per_metre: 1.0,
+            f_per_metre_hi: 1.0,
+            residual_reach: None,
+        };
+        let residual = |t: f64| Rounded::exact((t - a).sin());
+        let walk = |slack: Option<&RootSlack<'_, f64>>| {
+            certified_subdivision(
+                Terms::Local(Local {
+                    at: LocalJet::Read(&read),
+                    fourth: Fourth::Everywhere(1.0),
+                    degree: 1,
+                }),
+                &|t: f64| (t - a).sin(),
+                &frame,
+                &ROWS,
+                slack,
+                Band::new(eps, 10.0 * eps).unwrap(),
+            )
+        };
+        let meter = RootSlack {
+            row: "half_angle_guard_root_slack",
+            residual: &residual,
+            f_per_metre_hi: 1.0,
+        };
+        assert!(
+            matches!(
+                walk(Some(&meter)),
+                Err(RootRefusal::Fault(RootFault::UnchargedJet))
+            ),
+            "a metered walk on a read jet answered"
+        );
+        match walk(None) {
+            Ok(Roots::Certified(found)) => assert_eq!(found.count(), 2, "{:?}", found.roots()),
+            other => panic!("{other:?} for the read jet with no meter"),
+        }
+    }
+
     #[test]
     fn a_root_slope_inside_its_bound_is_metered_on_the_piece() {
         let eps = 1e-9;
@@ -1625,10 +1685,8 @@ mod subdivision_guard_rows {
             certified_subdivision(
                 Terms::Local(Local {
                     at: LocalJet::Charged(&jet),
-                    fourth: 1.0,
+                    fourth: crate::half_angle::Fourth::Everywhere(1.0),
                     degree: 1,
-                    per_cell: None,
-                    per_metre: None,
                 }),
                 &|t: f64| (t - a).sin(),
                 &frame,
@@ -1694,10 +1752,8 @@ mod subdivision_guard_rows {
         let got = certified_subdivision(
             Terms::Local(Local {
                 at: LocalJet::Charged(&jet),
-                fourth: 1.0,
+                fourth: crate::half_angle::Fourth::Everywhere(1.0),
                 degree: 1,
-                per_cell: None,
-                per_metre: None,
             }),
             &|t: f64| (t - a).sin(),
             &frame,
@@ -1759,10 +1815,8 @@ mod subdivision_guard_rows {
             certified_subdivision(
                 Terms::Local(Local {
                     at: LocalJet::Charged(&jet),
-                    fourth: Interval::one(),
+                    fourth: crate::half_angle::Fourth::Everywhere(Interval::one()),
                     degree: 1,
-                    per_cell: None,
-                    per_metre: None,
                 }),
                 &|t: Interval| (t - a).sin_cos().0,
                 &frame,
@@ -2221,10 +2275,8 @@ pub(crate) mod fixture {
             let jet = |t| self.taylor_at(t, noise);
             go(Terms::Local(Local {
                 at: crate::half_angle::LocalJet::Charged(&jet),
-                fourth: self.fourth_bound(noise),
+                fourth: crate::half_angle::Fourth::Everywhere(self.fourth_bound(noise)),
                 degree: self.degree.min(4),
-                per_cell: None,
-                per_metre: None,
             }))
         }
 

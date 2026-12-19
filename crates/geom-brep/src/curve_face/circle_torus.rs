@@ -643,6 +643,202 @@ mod tests {
     use crate::curve_face::circle_roots::door_answer;
     use geom_core::{Bounds, Interval, Real, Tol};
 
+    /// The first cut's middle of piece `k` of a whole turn about `θ = 0`,
+    /// where the walk reads its first jets (`half_angle`'s first cut:
+    /// sixteen pieces, each end at the share `0.472…` of its sixteenth).
+    fn first_middle(k: u32) -> f64 {
+        use core::f64::consts::PI;
+        -PI + (PI / 8.0) * (f64::from(k) + 0.472_135_954_999_579_4 + 0.5)
+    }
+
+    /// A circle of radius `a` centred `(a + gap, 0, cz)` in the plane with
+    /// normal `(0, cos φ, sin φ)`: it passes `gap` from the `z` axis at
+    /// the parameter `m`.
+    fn through_the_axis(a: f64, cz: f64, phi: f64, gap: f64, m: f64) -> geom::Curve3<f64> {
+        let n = Vec3::new(0.0, phi.cos(), phi.sin());
+        let toward = Vec3::new(-1.0, 0.0, 0.0);
+        let u = toward * m.cos() - n.cross(toward) * m.sin();
+        let u = (u - n * u.dot(n)).normalize();
+        geom::Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(Point3::new(a + gap, 0.0, cz), n, u),
+            geom_core::Size::fixture(a),
+        ))
+    }
+
+    /// The door on `carrier` over the whole turn against the torus about
+    /// the origin, judged against the exact oracle: `Ok(true)` a certified
+    /// answer that holds the settled standard (a miss with no true root),
+    /// `Ok(false)` a typed refusal, and `Err` a kernel fault or a wrong
+    /// answer.
+    fn judged(carrier: &geom::Curve3<f64>, (big, r): (f64, f64), eps: f64) -> Result<bool, String> {
+        use core::f64::consts::PI;
+        let surface = crate::curve_face::conic_oracle::torus(
+            Point3::origin(),
+            Vec3::unit_z(),
+            big,
+            r,
+            Tol::witness(),
+        );
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let truth = crate::curve_face::conic_oracle::exact::truth(carrier, &surface);
+        match circle_torus_roots(carrier, -PI, PI, &surface, band) {
+            Ok(Ok(CircleRoots::Certified(found))) => {
+                crate::curve_face::conic_oracle::settled(found.roots(), &truth, (-PI, PI), eps)
+                    .map(|()| true)
+            }
+            Ok(Ok(CircleRoots::Miss)) if truth.roots.is_empty() => Ok(true),
+            Ok(Ok(other)) => Err(format!("{other:?} on {} true roots", truth.roots.len())),
+            Ok(Err(_)) | Err(DoorRefusal::Escalated(_)) => Ok(false),
+            Err(other) => Err(format!("{other:?}")),
+        }
+    }
+
+    /// **A circle passing within 1e-12 to 1e-11 m of the torus's axis at a
+    /// first-cut middle is answered truly or refused typed** (module docs
+    /// of `crate::conic_distance`, "The spine"). Ten poses a search found
+    /// where the jet read at the cell's middle, dividing by `ρ ≈ 1e-11`,
+    /// gave `F‴` as noise and the walk read a cell clear through a true
+    /// dip of a micrometre, ending in `RootFault::ImpossibleCount`; each
+    /// against ten tubes about the one it was found on, at four bands.
+    /// Main answered all 400 truly.
+    #[test]
+    fn a_circle_through_the_tori_axis_is_answered_truly_or_refused_typed() {
+        const POSES: [(f64, f64, f64, f64, u32, f64); 10] = [
+            (
+                1.650_859_930_465_806_7,
+                -0.408_787_143_530_725_76,
+                0.788_852_821_326_970_5,
+                1e-11,
+                1,
+                0.790_487_921_900_537_2,
+            ),
+            (
+                1.438_847_088_059_253_7,
+                0.681_301_313_989_600_9,
+                1.986_227_185_602_675_2,
+                1e-11,
+                2,
+                0.934_205_888_990_838_2,
+            ),
+            (
+                0.584_488_639_191_596,
+                -0.144_880_074_953_092_96,
+                2.597_537_357_800_134,
+                1e-12,
+                13,
+                0.941_110_112_527_969_1,
+            ),
+            (
+                0.911_620_754_165_703_9,
+                0.348_855_302_670_237_45,
+                1.183_988_349_508_811,
+                1e-12,
+                8,
+                0.880_655_517_939_322_3,
+            ),
+            (
+                0.908_652_193_265_119_7,
+                -0.256_624_917_566_215_86,
+                2.427_563_379_685_773_6,
+                1e-11,
+                6,
+                0.891_086_834_196_746,
+            ),
+            (
+                1.127_648_195_312_135_1,
+                0.547_999_593_086_498,
+                2.260_928_748_847_884_4,
+                1e-12,
+                8,
+                0.923_912_001_767_407_6,
+            ),
+            (
+                1.267_931_460_204_048_6,
+                -0.618_309_272_760_760_1,
+                0.954_066_133_390_636_3,
+                1e-12,
+                6,
+                0.927_716_697_747_535_3,
+            ),
+            (
+                2.605_211_558_891_150_4,
+                0.777_152_602_579_985_5,
+                2.134_233_889_496_350_4,
+                1e-11,
+                2,
+                0.760_053_315_775_353_1,
+            ),
+            (
+                1.309_765_650_118_900_6,
+                -0.440_242_568_490_378_13,
+                1.068_542_659_714_053,
+                1e-11,
+                14,
+                0.837_067_805_956_592_9,
+            ),
+            (
+                1.113_643_145_683_689,
+                0.402_017_352_485_390_5,
+                0.789_323_706_752_304_8,
+                1e-12,
+                2,
+                0.880_245_759_551_835_4,
+            ),
+        ];
+        let (mut answered, mut refused) = (0, 0);
+        for (i, &(a, cz, phi, gap, k, r)) in POSES.iter().enumerate() {
+            let carrier = through_the_axis(a, cz, phi, gap, first_middle(k));
+            for dr in [-3e-6, -1e-6, -3e-7, 0.0, 3e-7, 1e-6, 3e-6, 1e-5, 1e-4, 1e-3] {
+                for eps in [1e-6, 1e-8, 1e-9, 1e-12] {
+                    match judged(&carrier, (1.0, r + dr), eps) {
+                        Ok(true) => answered += 1,
+                        Ok(false) => refused += 1,
+                        Err(why) => panic!("pose {i}, dr {dr:e}, ε {eps:e}: {why}"),
+                    }
+                }
+            }
+        }
+        assert_eq!(answered + refused, 400);
+        assert!(answered >= 390, "{answered} answered, {refused} refused");
+    }
+
+    /// **A circle through the torus's core circle is answered truly or
+    /// refused typed**: the core circle is no spine of the step's jet,
+    /// which never divides by the distance from it (module docs of
+    /// `crate::conic_distance`, "The spine"). Circles in the plane of a
+    /// meridian through the core point `(R, 0, 0)`, passing it at 0 to
+    /// 1e-6 m, on three tori at three bands.
+    #[test]
+    fn a_circle_through_the_core_circle_is_answered_truly_or_refused_typed() {
+        let mut answered = 0;
+        for (big, r) in [(1.0, 0.25), (100.0, 0.01), (10.0, 9.9999)] {
+            for gap in [0.0, 1e-12, 1e-9, 1e-6] {
+                for a in [0.5 * r, 1.5 * r, 3.0 * r] {
+                    for tilt in [0.0, 0.3] {
+                        let n = Vec3::new(tilt, 1.0, 0.0).normalize();
+                        let dir = Vec3::new(1.0, 0.0, 0.2).normalize();
+                        let dir = (dir - n * dir.dot(n)).normalize();
+                        let centre = Point3::new(big, 0.0, 0.0) + dir * (a + gap);
+                        let carrier = geom::Curve3::Circle(geom::Circle::new(
+                            geom::Frame::new(centre, n, dir),
+                            geom_core::Size::fixture(a),
+                        ));
+                        for eps in [1e-6, 1e-9, 1e-12] {
+                            match judged(&carrier, (big, r), eps) {
+                                Ok(true) => answered += 1,
+                                Ok(false) => {}
+                                Err(why) => panic!(
+                                    "R {big} / r {r}, gap {gap:e}, a {a}, tilt {tilt}, ε {eps:e}: {why}"
+                                ),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(answered >= 150, "{answered} of 216 answered");
+    }
+
     /// The door on a circle given by its parts.
     #[allow(clippy::too_many_arguments)]
     fn roots_of<T: crate::ScalarLanes>(

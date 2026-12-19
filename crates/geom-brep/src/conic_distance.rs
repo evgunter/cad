@@ -27,16 +27,19 @@
 //! `ρρ″ = X′·X′ + X·X″ − ρ′²`, `ρρ‴ = 3X′·X″ + X·X‴ − 3ρ′ρ″`. On a torus
 //! `g² = (ρ − R)² + z²` gives `g′`, `g″`, `g‴` the same way from
 //! `y = (ρ − R, z)` and its derivatives. Each is a short chain on the
-//! point's offset and its derivatives, divided by `ρ` or `g`.
+//! point's offset and its derivatives, divided by `ρ` or `g` (the spine,
+//! below).
 //!
 //! # The step on a torus
 //!
 //! On a torus the walk steps not `δ` but `F = G(G + 4Rρ)` with
 //! `G = δ(δ + 2r) = g² − r²`, so `G + 4Rρ = (ρ + R)² + z² − r²` and `F`
 //! is the torus's quartic, a trigonometric polynomial along the conic of
-//! degree two on a circle and four on an ellipse. Its jet is the product
-//! rule on `G`'s (from `u = δ + r`: `G = u² − r²`, `G′ = 2uu′`,
-//! `G″ = 2(u′² + uu″)`, `G‴ = 2(3u′u″ + uu‴)`) and `ρ`'s. Its fourth
+//! degree two on a circle and four on an ellipse. Its value is read from
+//! `δ`, `G = δ(δ + 2r)`; its jet is the product rule on `G`'s and `ρ`'s,
+//! `G`'s derivatives from `y = ρ − R` and `z` (`G′ = 2(yρ′ + zz′)`,
+//! `G″ = 2(ρ′² + yρ″ + z′² + zz″)`, `G‴ = 2(3(ρ′ρ″ + z′z″) + yρ‴ +
+//! zz‴)`), which divide by `ρ` alone and never by `g`. Its fourth
 //! derivative is bounded everywhere by `Σ k⁴·|Aₖ|` over its harmonics,
 //! each amplitude interpolated from sixteen point values of `F` round
 //! the turn, exact for a polynomial of degree below eight, the sum read
@@ -108,11 +111,25 @@
 //! `ρ(m) − σ·w` and `√(P(m) − P₁·w)`, and its least `g` is
 //! `g(m) − W₁·w` (`m` its middle, `w` its half-width).
 //!
-//! A cell whose least `ρ` (or, on a torus, `g`) is not definitely
-//! positive may reach the axis, the sphere's centre or the core circle,
-//! where `δ` is not smooth: it has no fourth-derivative bound, and is
-//! decided on its value alone, `|δ|` moving at most the conic's top speed
-//! per radian (`δ` is 1-Lipschitz in space).
+//! # The spine
+//!
+//! A cell that may reach the spine, where what the walk reads divides by
+//! zero, is decided on its value alone, on either arm:
+//!
+//! - **a sphere or a wall** steps `δ`, which is not smooth at the axis or
+//!   the centre: a cell whose least `ρ` (above) is not decided positive
+//!   has no fourth-derivative bound, and `|δ|` moves at most the conic's
+//!   top speed per radian (`δ` is 1-Lipschitz in space);
+//! - **a torus** steps `F`, a polynomial in the point, smooth everywhere
+//!   and bounded everywhere by its harmonics; its jet's reading divides
+//!   by `ρ` (never by `g`, so the core circle is no spine of it). The
+//!   `k`-th derivative of `ρ` read at a cell's middle `m` carries a
+//!   rounding of about `u·σᵏ/ρᵏ⁻¹`, and its share of the Taylor bound
+//!   over a cell of half-width `w` is that times `wᵏ/k!`. Where
+//!   `ρ(m) − σ·w` is decided positive, `σ·w < ρ` and the share is under
+//!   `u·ρ/k!`, a rounding of `ρ` itself: the jet stands for the cell.
+//!   Elsewhere the cell is decided on `|F|` at its middle, moving at most
+//!   `Σ k·|Aₖ|` per radian.
 //!
 //! `δ`'s zero set along the conic is the surface's implicit's, a
 //! trigonometric polynomial of degree two (a quadric, or a circle against
@@ -120,7 +137,7 @@
 //! hands the walk with it bounds the roots round the turn.
 
 use crate::half_angle::{
-    Local, LocalJet, PerCell, ReadPast, SubdivisionFrame, SubdivisionRows, Terms,
+    Fourth, Local, LocalJet, PerPiece, ReadPast, SubdivisionFrame, SubdivisionRows, Terms,
     certified_subdivision_past,
 };
 use crate::roots::RootRefusal;
@@ -132,6 +149,20 @@ use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3, Vec3};
 /// the core circle) is decided positive under, so that its fourth
 /// derivative is bounded there (module docs).
 const OFF_SPINE: &str = "conic_distance_off_spine";
+
+/// `√(x² + y²)`.
+fn hypot<T: geom_core::Real>(x: T, y: T) -> T {
+    (x.powi(2) + y.powi(2)).sqrt()
+}
+
+/// Whether a cell's least distance from the spine is decided positive
+/// ([`OFF_SPINE`]).
+fn off_spine<T: Decide>(least: T) -> bool {
+    matches!(
+        decide(OFF_SPINE, Margin::sign_of(least), Band::enclosure_sign()),
+        Ok(Sign::Positive)
+    )
+}
 
 /// `2/√3`, the third derivative's bound on a length (module docs).
 const NORM_THIRD: f64 = 1.154_700_538_379_251_6;
@@ -203,7 +234,6 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         // `C₀ + first`.
         let e = perp(conic.point_at(T::zero()) - surface.anchor() - big_a);
         let (alpha, beta) = (perp(big_a), perp(big_b));
-        let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
         let (na, nb) = (alpha.norm(), beta.norm());
         let half = T::from_f64(0.5);
         let a1 = T::from_f64(2.0) * hypot(e.dot(alpha), e.dot(beta));
@@ -254,23 +284,49 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     #[must_use]
     pub(crate) fn value(&self, theta: T) -> T {
         let (x, z) = self.split(self.offset(theta).0);
-        let rho = x.norm();
+        self.delta_of(x.norm(), z)
+    }
+
+    /// `δ` at a distance `rho` from the axis (from the centre, on a
+    /// sphere) and a height `z` along it: the one spelling of the
+    /// distance (module docs, "The function").
+    fn delta_of(&self, rho: T, z: T) -> T {
         match self.surface {
             Surface::Sphere(_, r) | Surface::Wall(_, r) => rho - r,
-            Surface::Torus(_, big, r) => ((rho - big).powi(2) + z.powi(2)).sqrt() - r,
+            Surface::Torus(_, big, r) => hypot(rho - big, z) - r,
         }
     }
 
     /// `δ`, `δ′`, `δ″` and `δ‴` at `theta` (module docs, "The jet at a
     /// point"). Off the spine only: at the axis or the core circle the
-    /// derivatives divide by zero.
+    /// derivatives divide by zero. Production reads it on a sphere or a
+    /// wall; its torus arm is the subject of
+    /// `the_fourth_bound_holds_against_the_series_on_every_kind`, which
+    /// checks [`Self::fourth`]'s torus arm against it.
     #[must_use]
     pub(crate) fn jet(&self, theta: T) -> [T; 4] {
-        self.jets(theta).0
+        let three = T::from_f64(3.0);
+        let (rho, z) = self.rho_z(theta);
+        let d0 = self.delta_of(rho[0], z[0]);
+        match self.surface {
+            Surface::Sphere(..) | Surface::Wall(..) => [d0, rho[1], rho[2], rho[3]],
+            Surface::Torus(_, big, r) => {
+                let (y, g) = (rho[0] - big, d0 + r);
+                let g1 = (y * rho[1] + z[0] * z[1]) / g;
+                let g2 =
+                    (rho[1].powi(2) + z[1].powi(2) + y * rho[2] + z[0] * z[2] - g1.powi(2)) / g;
+                let g3 = (three * (rho[1] * rho[2] + z[1] * z[2]) + y * rho[3] + z[0] * z[3]
+                    - three * g1 * g2)
+                    / g;
+                [d0, g1, g2, g3]
+            }
+        }
     }
 
-    /// `δ`'s jet and `ρ`'s at `theta`.
-    fn jets(&self, theta: T) -> ([T; 4], [T; 4]) {
+    /// `ρ`'s jet and `z`'s at `theta`: the point's distance from the axis
+    /// (from the centre, on a sphere) and its height along it. `ρ`'s
+    /// derivatives divide by `ρ` ([`Self::jet_read`]).
+    fn rho_z(&self, theta: T) -> ([T; 4], [T; 4]) {
         let three = T::from_f64(3.0);
         let (q0, q1, q2) = self.offset(theta);
         let (x0, z0) = self.split(q0);
@@ -281,20 +337,20 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let rho1 = x0.dot(x1) / rho;
         let rho2 = (x1.dot(x1) + x0.dot(x2) - rho1.powi(2)) / rho;
         let rho3 = (three * x1.dot(x2) + x0.dot(x3) - three * rho1 * rho2) / rho;
-        match self.surface {
-            Surface::Sphere(_, r) | Surface::Wall(_, r) => {
-                ([rho - r, rho1, rho2, rho3], [rho, rho1, rho2, rho3])
-            }
-            Surface::Torus(_, big, r) => {
-                let y = rho - big;
-                let g = (y.powi(2) + z0.powi(2)).sqrt();
-                let g1 = (y * rho1 + z0 * z1) / g;
-                let g2 = (rho1.powi(2) + z1.powi(2) + y * rho2 + z0 * z2 - g1.powi(2)) / g;
-                let g3 =
-                    (three * (rho1 * rho2 + z1 * z2) + y * rho3 + z0 * z3 - three * g1 * g2) / g;
-                ([g - r, g1, g2, g3], [rho, rho1, rho2, rho3])
-            }
-        }
+        ([rho, rho1, rho2, rho3], [z0, z1, z2, z3])
+    }
+
+    /// **Whether the jet read at the middle of the cell `[m − w, m + w]`
+    /// stands for the cell** (module docs, "The spine"): the cell's
+    /// middle is farther from the axis than the cell reaches,
+    /// `ρ(m) − σ·w` decided positive. `ρ`'s `k`-th derivative at the
+    /// middle divides by `ρᵏ⁻¹` and carries a rounding of about
+    /// `u·σᵏ/ρᵏ⁻¹`; over a cell with `σ·w < ρ` its share of the Taylor
+    /// bound, that times `wᵏ/k!`, is under `u·ρ/k!`, a rounding of `ρ`
+    /// itself. A cell that may reach the axis is decided on its value.
+    fn jet_read(&self, m: T, w: T) -> bool {
+        let (x, _) = self.split(self.offset(m).0);
+        off_spine(x.norm() - self.sigma * w)
     }
 
     /// **A bound on `|δ⁗|` over the cell `[m − w, m + w]`**, or `None`
@@ -302,13 +358,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     /// alone (module docs, "The fourth derivative over a cell").
     #[must_use]
     pub(crate) fn fourth(&self, m: T, w: T) -> Option<T> {
-        let positive = |x: T| {
-            matches!(
-                decide(OFF_SPINE, Margin::sign_of(x), Band::enclosure_sign()),
-                Ok(Sign::Positive)
-            )
-        };
-        let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
+        let positive = off_spine;
         let speed = self.conic.speed_hi();
         let (x, z) = self.split(self.offset(m).0);
         let p = x.norm_squared();
@@ -366,25 +416,34 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     }
 
     /// **The torus's step `F = G(G + 4Rρ)`, `G = δ(δ + 2r)`, and its
-    /// jet** at `theta` (module docs, "The step on a torus"), by the
-    /// product rule on the distance's jet and `ρ`'s; zero off a torus.
+    /// jet** at `theta` (module docs, "The step on a torus"): `F` from the
+    /// distance ([`Self::step_of`]), its derivatives by the product rule
+    /// on `G`'s, from `y = ρ − R` and `z` with no division by the
+    /// distance from the core circle, and `ρ`'s. Zero off a torus.
     #[must_use]
     pub(crate) fn step_jet(&self, theta: T) -> [T; 4] {
-        let Surface::Torus(_, big, r) = self.surface else {
+        let Surface::Torus(_, big, _) = self.surface else {
             return [T::zero(); 4];
         };
-        let (d, rho) = self.jets(theta);
+        let (rho, z) = self.rho_z(theta);
         let (two, three) = (T::from_f64(2.0), T::from_f64(3.0));
-        // `G = u² − r²`, `u = δ + r` the distance from the core circle.
-        let u = [d[0] + r, d[1], d[2], d[3]];
+        let y = rho[0] - big;
+        let (g0, h0) = self.step_factors(rho[0], z[0]);
+        // `G = y² + z² − r²`, read at the point from `δ`; its derivatives
+        // from `y′ = ρ′` and `z`'s.
         let g = [
-            (u[0] - r) * (u[0] + r),
-            two * u[0] * u[1],
-            two * (u[1].powi(2) + u[0] * u[2]),
-            two * (three * u[1] * u[2] + u[0] * u[3]),
+            g0,
+            two * (y * rho[1] + z[0] * z[1]),
+            two * (rho[1].powi(2) + y * rho[2] + z[1].powi(2) + z[0] * z[2]),
+            two * (three * (rho[1] * rho[2] + z[1] * z[2]) + y * rho[3] + z[0] * z[3]),
         ];
         let four_big = T::from_f64(4.0) * big;
-        let h: [T; 4] = core::array::from_fn(|k| g[k] + four_big * rho[k]);
+        let h = [
+            h0,
+            g[1] + four_big * rho[1],
+            g[2] + four_big * rho[2],
+            g[3] + four_big * rho[3],
+        ];
         [
             g[0] * h[0],
             g[1] * h[0] + g[0] * h[1],
@@ -393,26 +452,33 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         ]
     }
 
-    /// `F` at `theta`, read at the point; zero off a torus.
-    #[must_use]
-    fn step_value(&self, theta: T) -> T {
+    /// `F`'s two factors at a distance `rho` from the axis and a height
+    /// `z`: `G = δ(δ + 2r)` and `G + 4Rρ`, from the one spelling of the
+    /// distance ([`Self::delta_of`]); zero off a torus.
+    fn step_factors(&self, rho: T, z: T) -> (T, T) {
         let Surface::Torus(_, big, r) = self.surface else {
-            return T::zero();
+            return (T::zero(), T::zero());
         };
-        let (x, z) = self.split(self.offset(theta).0);
-        let rho = x.norm();
-        let g = ((rho - big).powi(2) + z.powi(2)).sqrt();
-        let gg = (g - r) * (g + r);
-        gg * (gg + T::from_f64(4.0) * big * rho)
+        let d = self.delta_of(rho, z);
+        let g = d * (d + T::from_f64(2.0) * r);
+        (g, g + T::from_f64(4.0) * big * rho)
     }
 
-    /// **A bound on `|F⁗|` everywhere**, `Σ k⁴·|Aₖ|` over `F`'s harmonics
-    /// up to `degree` (at most seven), each amplitude interpolated from
-    /// sixteen point values of `F` round the turn (module docs, "The step
-    /// on a torus").
-    #[must_use]
-    pub(crate) fn step_fourth(&self, degree: u8) -> T {
-        let n = 16u32;
+    /// `F` at `theta`, read at the point ([`Self::step_factors`]): the
+    /// one spelling of the step's value, which `step_jet(θ)[0]` is too.
+    fn step_value(&self, theta: T) -> T {
+        let (x, z) = self.split(self.offset(theta).0);
+        let (g, h) = self.step_factors(x.norm(), z);
+        g * h
+    }
+
+    /// **`F`'s harmonics' amplitudes `|A₁|..|A_degree|`**, each
+    /// interpolated from `F` at `4·MAX_DEGREE` (sixteen) angles round the
+    /// turn, exact for a trigonometric polynomial of degree below
+    /// `2·MAX_DEGREE`, twice the most a door hands the walk (module docs,
+    /// "The step on a torus").
+    fn step_amplitudes(&self, degree: u8) -> Vec<T> {
+        let n = 4 * crate::half_angle::MAX_DEGREE as u32;
         let values: Vec<(T, T)> = (0..n)
             .map(|j| {
                 let theta = T::tau() * T::integer(j) / T::integer(n);
@@ -420,16 +486,42 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
             })
             .collect();
         let scale = T::from_f64(2.0) / T::integer(n);
-        (1..=u32::from(degree)).fold(T::zero(), |acc, k| {
-            let (c, s) = values
-                .iter()
-                .fold((T::zero(), T::zero()), |(c, s), &(theta, f)| {
-                    let (sin, cos) = (T::integer(k) * theta).sin_cos();
-                    (c + f * cos, s + f * sin)
-                });
-            let amplitude = ((c * scale).powi(2) + (s * scale).powi(2)).sqrt();
-            acc + T::integer(k.pow(4)) * amplitude
-        })
+        (1..=u32::from(degree))
+            .map(|k| {
+                let (c, s) = values
+                    .iter()
+                    .fold((T::zero(), T::zero()), |(c, s), &(theta, f)| {
+                        let (sin, cos) = (T::integer(k) * theta).sin_cos();
+                        (c + f * cos, s + f * sin)
+                    });
+                hypot(c * scale, s * scale)
+            })
+            .collect()
+    }
+
+    /// **A bound on `|F⁗|` everywhere**, `Σ k⁴·|Aₖ|` over `F`'s harmonics
+    /// up to `degree` ([`Self::step_amplitudes`]).
+    #[must_use]
+    pub(crate) fn step_fourth(&self, degree: u8) -> T {
+        self.step_amplitudes(degree)
+            .into_iter()
+            .zip(1u32..)
+            .fold(T::zero(), |acc, (amplitude, k)| {
+                acc + T::integer(k.pow(4)) * amplitude
+            })
+    }
+
+    /// **A bound on `|F′|` everywhere**, `Σ k·|Aₖ|` over the same
+    /// harmonics: how far `|F|` moves per radian on a cell decided on its
+    /// value alone.
+    #[must_use]
+    pub(crate) fn step_slope_hi(&self, degree: u8) -> T {
+        self.step_amplitudes(degree)
+            .into_iter()
+            .zip(1u32..)
+            .fold(T::zero(), |acc, (amplitude, k)| {
+                acc + T::integer(k) * amplitude
+            })
     }
 
     /// **A ceiling on `|F| / |δ|` over the cell `[m − w, m + w]`**,
@@ -509,23 +601,28 @@ pub(crate) fn walk<T: Decide>(
     let radii = surface.steps_the_quartic();
     let per_metre =
         |m: T, w: T| radii.map_or(T::one(), |radii| distance.step_per_metre(radii, m, w));
+    // On a torus `F`'s bound holds everywhere, and a cell is read on its
+    // jet only where the jet stands for it ([`ConicDistance::jet_read`]).
+    let step_fourth = radii.map(|_| distance.step_fourth(degree));
+    let step_over = |m: T, w: T| step_fourth.filter(|_| distance.jet_read(m, w));
     let local = match radii {
         Some(_) => Local {
             at: LocalJet::Read(&step_jet),
-            fourth: distance.step_fourth(degree),
+            fourth: Fourth::PerPiece(PerPiece {
+                over: &step_over,
+                slope_hi: distance.step_slope_hi(degree),
+                per_metre: Some(&per_metre),
+            }),
             degree,
-            per_cell: None,
-            per_metre: Some(&per_metre),
         },
         None => Local {
             at: LocalJet::Read(&jet),
-            fourth: distance.slope_hi(),
-            degree,
-            per_cell: Some(PerCell {
+            fourth: Fourth::PerPiece(PerPiece {
                 over: &over,
                 slope_hi: distance.slope_hi(),
+                per_metre: None,
             }),
-            per_metre: None,
+            degree,
         },
     };
     certified_subdivision_past(
