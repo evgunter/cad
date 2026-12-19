@@ -446,8 +446,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "pm_census_ef_curved_residual" => {
             "whether a straight edge of the body lies on a curved face of it"
         }
-        "pm_census_ef_curved_wall_side" => {
-            "which side of a straight edge lying in a curved face that face's material lies on"
+        "pm_census_ef_wall_side" => {
+            "which side of a face of the body a face of a straight edge lying in it leaves on"
         }
         "pm_census_ef_pierce_lever" | "pm_census_ef_pierce_lever_straddle" => {
             "where the line of an edge of the body crosses the plane of a face of it"

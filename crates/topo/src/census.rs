@@ -148,8 +148,10 @@
 //! never a hand-rolled sign. The second is pass 4's reading of
 //! an edge lying in a face of its own solid ([`edge_in_own_face`]): a
 //! backed overlap still refuses where the face passes through the
-//! edge's material wedge, read by the touch analysis's one test
-//! ([`rest::judge`]) over each cell's outward normals. The third is the
+//! edge's material wedge, read at each cell as pass 5 reads two
+//! coincident edges' wedges ([`wedge`], [`strictly_inside`]), a wall on
+//! the face's plane one order down by the touch analysis's one test
+//! ([`rest::judge`]). The third is the
 //! reading of a point where a solid touches itself
 //! ([`sweep_self_touch_points`]): passes 1–3 back such a touch on its
 //! position alone, and the solid's whole link at the point is read once
@@ -4753,7 +4755,7 @@ fn ef_overlap_lane<T: geom_brep::ScalarLanes>(
                 margin,
             });
         } else {
-            errors.extend(edge_in_own_face(body, geo, e.key, f.key, cell.mid, band));
+            errors.extend(edge_in_own_face(body, geo, e, f.key, cell.mid, band));
         }
     }
 }
@@ -4895,19 +4897,15 @@ fn order_cuts<X: Copy, T: Decide>(
     true
 }
 
-/// **A line edge lying inside a curved face of its own solid**, read for
-/// sides: pass 4 reads planar faces only, so a keel on a cylinder's or a
-/// cone's ruling, its two walls meeting the line with the face running on
-/// through it, is read here, whatever its walls: a wall tangent to the
-/// face reads its side in band, and refuses as the undecided twin. The edge lies on the carrier
-/// where its ends and its midpoint do (a quadric meeting a line in three
-/// points holds it; a sphere and a torus hold none); it is cut at the
-/// face's vertices on its interior, and each cell whose midpoint the
-/// face holds `In` is read at that midpoint: the face's two sheets there
-/// and its material direction against the edge's material wedge
-/// ([`wedge`], [`strictly_inside`]). Any of the three strictly inside is
-/// a [`ValidationError::FaceThroughEdgeWedge`]; a wall tangent to the
-/// face, or a reading in band, its undecided twin. A wedge clear of the
+/// **A line edge lying inside a curved face of its own solid**, found
+/// and read for sides: pass 4 finds an edge in planar faces only, so a
+/// keel on a cylinder's or a cone's ruling, its two walls meeting the
+/// line with the face running on through it, is found here. The edge
+/// lies on the carrier where its ends and its midpoint do (a quadric
+/// meeting a line in three points holds it; a sphere and a torus hold
+/// none); it is cut at the face's vertices on its interior, and each
+/// cell whose midpoint the face holds `In` is read at that midpoint as
+/// pass 4 reads its cells ([`edge_in_own_face`]). A wedge clear of the
 /// face's material is a touch from outside, which this arm leaves to the
 /// records.
 fn sweep_edge_in_curved_face<T: geom_brep::ScalarLanes>(
@@ -4937,7 +4935,7 @@ fn sweep_edge_in_curved_face<T: geom_brep::ScalarLanes>(
                 continue;
             }
             for mid in curved_overlap_cells(body, geo, e, f, band, errors) {
-                errors.extend(edge_in_curved_face(body, e, f, mid, band));
+                errors.extend(edge_in_own_face(body, geo, e, f, mid, band));
             }
         }
     }
@@ -5017,69 +5015,126 @@ fn curved_overlap_cells<T: geom_brep::ScalarLanes>(
     out
 }
 
-/// **Line edge `e` lying in curved face `f` of its own solid**, read for
-/// sides at `p`, a point of both ([`sweep_edge_in_curved_face`]): `None`
-/// for a wedge clear of the face's material.
-fn edge_in_curved_face<T: Decide>(
+/// **An edge lying in a face of its own solid**, read for sides at `p`,
+/// inside both, whatever the face's kind. Where more than two sheets
+/// meet on a line, each creased material sector between two consecutive
+/// sheets is one edge, and the sectors are disjoint (D1,
+/// `crates/topo/README.md` tier 3): the face's two sheets through the
+/// line lie outside the edge's material wedge, and that wedge outside the
+/// face's material. It is the question pass 5 asks of two coincident
+/// edges ([`line_wedges`]), asked of an edge and a face, by the same
+/// reading: the edge's wedge as [`wedge`] reads it at `p`, and whether a
+/// direction lies strictly inside it by [`strictly_inside`]. The face is
+/// the straight wedge its tangent plane makes there, its two sheets
+/// `±(n × d)` and its material `−n`: a direction lies strictly inside it
+/// where it stands decidedly behind the plane, one sign, since a turn of
+/// exactly π is not a wedge [`strictly_inside`] reads.
+///
+/// Two arcs of a circle share an interior point exactly where one holds
+/// an end or a middle of the other, so a crossing is a face sheet or the
+/// face's material direction strictly inside the edge's wedge, or a sheet
+/// of the edge behind the face's plane; the wedge's middle adds nothing
+/// once both its sheets stand off the plane. A sheet of the edge on the
+/// plane, a wall tangent to the face, leaves its side to second order:
+/// against a planar face, the edge's faces and the face as the touch
+/// analysis's links ([`rest::judge`]), a face of the edge that is a
+/// cylinder or cone the edge is a ruling of standing in as its chord
+/// across the edge ([`Link::chord_on_edge`]); against a curved face, in
+/// band. `None` for a rest, or for an edge of another solid, whose touch
+/// arm 2 reads.
+fn edge_in_own_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
+    geo: &Geo<T>,
     e: &EdgeGeo<T>,
-    f: FaceKey,
+    face: FaceKey,
     p: Point3<T>,
     band: Band,
 ) -> Option<ValidationError> {
-    let undecided = |why| ValidationError::FaceThroughEdgeWedgeUndecided {
-        edge: e.key,
-        face: f,
-        witness: witness(p),
-        why,
+    let solid = census_entity_solid(body, EntityId::Face(face));
+    if solid.is_none() || census_entity_solid(body, EntityId::Edge(e.key)) != solid {
+        return None;
+    }
+    let found = |verdict| match verdict {
+        TouchVerdict::Rest(_) => None,
+        TouchVerdict::Crossing => Some(ValidationError::FaceThroughEdgeWedge {
+            edge: e.key,
+            face,
+            witness: witness(p),
+        }),
+        TouchVerdict::Unread(why) => Some(ValidationError::FaceThroughEdgeWedgeUndecided {
+            edge: e.key,
+            face,
+            witness: witness(p),
+            why,
+        }),
     };
-    let floor = match crate::face_normal::face_outward_normal_at(body, f, p, band) {
-        Ok(_) if is_pending(body, f) => return Some(undecided(TouchUnread::PendingFace)),
+    let unread = |why| found(TouchVerdict::Unread(why));
+    let floor = match crate::face_normal::face_outward_normal_at(body, face, p, band) {
+        Ok(_) if is_pending(body, face) => return unread(TouchUnread::PendingFace),
         Ok(Some(n)) => n.vec(),
         Err(crate::face_normal::NormalAtError::Escalated { .. }) => {
-            return Some(undecided(TouchUnread::InBand));
+            return unread(TouchUnread::InBand);
         }
-        Ok(None) => return Some(undecided(TouchUnread::Curved(CurvedUnread::Unreadable))),
+        Ok(None) => return unread(TouchUnread::Curved(CurvedUnread::Unreadable)),
         Err(why) => {
-            return Some(undecided(match why.standing() {
+            return unread(match why.standing() {
                 Err(row) => TouchUnread::NormalFault(row),
                 Ok(_) => TouchUnread::Curved(CurvedUnread::Unreadable),
-            }));
+            });
         }
     };
     let w = match wedge(body, &EdgeAt::line(e), p, band) {
         Ok(w) => w,
-        Err(WedgeRefusal::Undecided(_)) => return Some(undecided(TouchUnread::InBand)),
-        Err(WedgeRefusal::Unread(_, why)) => return Some(undecided(why)),
+        Err(WedgeRefusal::Undecided(_)) => return unread(TouchUnread::InBand),
+        Err(WedgeRefusal::Unread(_, why)) => return unread(why),
     };
-    // A wall tangent to the face leaves its side to second order.
-    for sheet in [w.own, w.next] {
-        match decide(
-            "pm_census_ef_curved_wall_side",
-            // Unsourced lever: the wedge's arm, the edge's length; it waits on
-            // that record (the metering-arm family).
+    // Unsourced lever: the wedge's arm, the edge's length; it waits on
+    // that record (the metering-arm family).
+    let behind = |sheet: Vec3<T>| {
+        decide(
+            "pm_census_ef_wall_side",
             Margin::levered(sheet.dot(floor), geom_core::Lever::unsourced(w.arm)),
             band,
-        ) {
-            Ok(Sign::Positive | Sign::Negative) => {}
-            Ok(Sign::Zero) | Err(_) => return Some(undecided(TouchUnread::InBand)),
-        }
+        )
+    };
+    let sides = [behind(w.own), behind(w.next)];
+    if sides.contains(&Ok(Sign::Negative)) {
+        return found(TouchVerdict::Crossing);
     }
     let ray = floor.cross(e.dir.get()).normalize();
+    let mut in_band = false;
     for v in [ray, -ray, -floor] {
         match strictly_inside(&w, v, band) {
+            Ok(true) => return found(TouchVerdict::Crossing),
             Ok(false) => {}
-            Ok(true) => {
-                return Some(ValidationError::FaceThroughEdgeWedge {
-                    edge: e.key,
-                    face: f,
-                    witness: witness(p),
-                });
-            }
-            Err(_) => return Some(undecided(TouchUnread::InBand)),
+            Err(_) => in_band = true,
         }
     }
-    None
+    if sides.iter().all(|s| *s == Ok(Sign::Positive)) {
+        return if in_band {
+            unread(TouchUnread::InBand)
+        } else {
+            None
+        };
+    }
+    if planar_face(geo, face).is_none() {
+        return unread(TouchUnread::InBand);
+    }
+    found(
+        match (
+            Link::touch_on_edge(body, geo, e.key, p, band),
+            Link::touch_in_face(body, geo, face, p, band),
+        ) {
+            (Ok(a), Ok(b)) => rest::judge(&a, &b, band),
+            (Err(why), Ok(b)) if why.curved_unread() => {
+                match Link::chord_on_edge(body, geo, e.key, face, p, band) {
+                    Ok(a) => rest::judge(&a, &b, band),
+                    Err(v) => v.into(),
+                }
+            }
+            (Err(v), _) | (_, Err(v)) => v.into(),
+        },
+    )
 }
 
 /// Where a cut of an edge's span in a face's plane sits.
@@ -9593,62 +9648,6 @@ fn read_touch<T: geom_brep::ScalarLanes>(
     let got = verdict.unrest(at);
     read.borrow_mut().insert(unit, got);
     got
-}
-
-/// **An edge lying in a face of its own solid**, read for sides at `p`,
-/// inside both. Where more than two sheets meet on a line, each creased
-/// material sector between two consecutive sheets is one edge, and the
-/// sectors are disjoint (D1, `crates/topo/README.md` tier 3): the face's
-/// two sheets through the line lie outside the edge's wedge, and that
-/// wedge outside the face's material. The edge's link (its two faces,
-/// [`Link::on_edge`]) and the face's are the two cones of
-/// [`rest::judge`]: a rest is that, and a crossing is a face sheet inside
-/// the wedge, or the wedge inside the face's material, which leaves the
-/// edge's two faces no consecutive pair about a material sector of
-/// their own. A face of the edge that is a cylinder or cone the edge is
-/// a ruling of stands in as its chord across the edge
-/// ([`Link::chord_on_edge`]). Every other verdict leaves the side unread
-/// and refuses as that verdict names. `None` for a rest, or for an edge
-/// of another solid, whose touch arm 2 reads.
-fn edge_in_own_face<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    geo: &Geo<T>,
-    edge: EdgeKey,
-    face: FaceKey,
-    p: Point3<T>,
-    band: Band,
-) -> Option<ValidationError> {
-    let solid = census_entity_solid(body, EntityId::Face(face));
-    if solid.is_none() || census_entity_solid(body, EntityId::Edge(edge)) != solid {
-        return None;
-    }
-    let verdict = match (
-        Link::touch_on_edge(body, geo, edge, p, band),
-        Link::touch_in_face(body, geo, face, p, band),
-    ) {
-        (Ok(a), Ok(b)) => rest::judge(&a, &b, band),
-        (Err(why), Ok(b)) if why.curved_unread() => {
-            match Link::chord_on_edge(body, geo, edge, face, p, band) {
-                Ok(a) => rest::judge(&a, &b, band),
-                Err(v) => v.into(),
-            }
-        }
-        (Err(v), _) | (_, Err(v)) => v.into(),
-    };
-    match verdict {
-        TouchVerdict::Rest(_) => None,
-        TouchVerdict::Crossing => Some(ValidationError::FaceThroughEdgeWedge {
-            edge,
-            face,
-            witness: witness(p),
-        }),
-        TouchVerdict::Unread(why) => Some(ValidationError::FaceThroughEdgeWedgeUndecided {
-            edge,
-            face,
-            witness: witness(p),
-            why,
-        }),
-    }
 }
 
 /// **Every point where a solid touches itself, read for sides**: one
