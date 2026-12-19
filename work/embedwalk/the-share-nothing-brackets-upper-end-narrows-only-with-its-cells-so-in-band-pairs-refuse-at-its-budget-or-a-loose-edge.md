@@ -46,3 +46,20 @@ witness between the two cells, for example a foot-point solve whose
 two points are then evaluated and placed on their faces as the
 stations are today. With it, a pair in the band reads wholly in the
 band, and one past it parts.
+
+## Measured: the tight rim's slab in placements (2026-12-17, EMBEDCORNER `embedcorner/thin-face-cap`, PR 9513)
+
+The slab `rect(2, f·Kε)` extruded by `(ε, 0, Kε)` (caps `1v1`/`2v1`
+exactly `Kε` apart, sharing nothing), with its end faces read whole
+(PR 9513), asked on main and on the gate merge alike at f64
+(`crates/sweep/tests/a_thin_slabs_end_face_is_read_whole.rs`):
+
+| placement | f = 1.002 | f = 1.1, 1.5 |
+|---|---|---|
+| as built, non-dyadic shift | Embedded | Embedded |
+| turned about `(1, 2, 3)`, mirrored | `BracketBudget 1v1/2v1` | `BracketBudget 1v1/2v1` |
+| a hundred units out | `Budget(Pairs) 1v1/2v1` | `BandGap 1v1/2v1` |
+
+So a share-nothing pair in the band a hundred units out at `f = 1.002`
+still spends the pair budget rather than refusing typed. Not traced
+further here.

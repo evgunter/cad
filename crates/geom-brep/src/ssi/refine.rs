@@ -41,7 +41,7 @@
 //!
 //! The refusal carries the earlier rounds' refused limbs and margins
 //! ([`RefusedRound`]) beside its own, so a margin that stays flat while
-//! the samples double shows as the floor it is. What refinement routes
+//! the samples double shows as the stall it is. What refinement routes
 //! on is not that report but the refused residual each limb leaves it
 //! ([`RefusedResidual`]): whether it stopped falling over the last two
 //! rounds ([`stopped_falling`]) asks limb 3, and names the wall the step
@@ -95,9 +95,7 @@ pub enum RefineStop {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResidualTrend {
     /// It stopped falling: both rounds undecided in the band, or both
-    /// definite with the later bound no smaller. No between-sample error
-    /// stays flat while the samples double, so the wall met is the
-    /// arithmetic's floor.
+    /// definite with the later bound no smaller.
     Stalled,
     /// It fell, or no earlier round shows it did not: the branch's size.
     Falling,

@@ -4274,3 +4274,15 @@ I read the diff myself (orchestrator's-read tier). Hosted run 49199949950 is gre
   - Five unit rows: kinds 1–3, the door's panic, and the `fold` defect. Kind 1 is no longer blocked on this PR; it waits on the reader door with kinds 2 and 3.
 - **The fork-log row is complete:** Ev's decision, the match (both designers' agreed final state; the `[verdicts]` text is Ev's re-placement), and the mapping (bytes 253, 97: Fable 5.2 = A, Opus 5.5 = B).
 - 2026-12-15 — (PICKUP orchestrator) Filed `the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged` (P1, M). PR 9108 moved the seat4/7/8 digests of `die_fillet`, `cut_cylinder`, `boss_union` and `kitchen_sink` (bisected on hosted probes). They are pinned at main's reading and the bodies are unjudged. A lead from 9108's own body: `recertify` now always derives instead of reading a matching record.
+
+## 2026-12-19 16:29 UTC: seat digests close (PR 9608)
+
+- **All four bodies are right, and none moved.** PR 9108 renamed the type of `EdgeCurve`'s `turn` (`CertifiedTurn` → `SpanTurn`), and the digest's `canonical` keeps type names, so every document with a periodic edge moved its hash. The lane dumped the exact text the digest feeds at `4a190a50144^1` and `4a190a50144`; with the rename undone, the dumps are byte-identical for all four documents. The `recertify` lead is refuted: the digest feeds no row certificate.
+- **Tier changed, from a single FULL review on Fable to the orchestrator's read.** The FULL tier was set because a wrong judgement of a moved body pins it as right. The report made the judgement a mechanical fact (nothing in the body moved), shown by a check that cannot pass on a moved body, and I confirmed the rename at `4a190a50144` myself. So no judgement of a body's correctness is left to review. The diff is three doc paragraphs and the row.
+- Hosted run 50506459086 green, slow set included; constants unchanged (main's values are the judged ones). Implementer Opus 5.5, `session_013QoYWVyJd58cCsCWgGfb6h`.
+
+## 2026-12-19 16:37 UTC: piece-sort closes (PR 9127)
+
+- ONEROUND's PR 9016 merged 2026-12-15; PR 9127 was retargeted to main and the lane merged main (`f4a0f3d9b7`). I read what the merge wrote by hand and accepted it, including one move: `assert_copies_alike` went from `src` to the test helper module `crates/topo/tests/dual_copies/mod.rs`. The new `CertifiedEnclosure` bound on `copy_out::stored_differences` made it a compound bound the bounds allowlist refuses, and its only callers are integration rows. Also `CopyStop::NullScaffold` → `NoCarrier`, after main's renames.
+- 9016's final form changed nothing for this unit. `rounding_bound` is no longer reached by production code and stays for ONEROUND's row (it needs Ev's sign-off on a README clause).
+- The review tier was a single review, delivered and adjudicated on 12-13; the closing list was taken then. Hosted run 50509117531 is green at every job. Merged with today's main (doc and tracker changes only since that head).

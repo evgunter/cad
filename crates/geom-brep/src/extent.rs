@@ -1079,6 +1079,19 @@ pub enum LeverBounds<T> {
 }
 
 impl<T: Real> LeverBounds<T> {
+    /// These bounds on the value channel
+    /// ([`geom_core::Real::without_tangent`] of each).
+    #[must_use]
+    pub fn without_tangent(self) -> LeverBounds<T::Value> {
+        match self {
+            Self::Exact(x) => LeverBounds::Exact(x.without_tangent()),
+            Self::Between { below, above } => LeverBounds::Between {
+                below: below.without_tangent(),
+                above: above.without_tangent(),
+            },
+        }
+    }
+
     /// The bound at `side`.
     pub fn at(self, side: LeverSide) -> Lever<T> {
         match side {
@@ -1164,20 +1177,13 @@ pub struct EdgeReach<T: Real> {
 }
 
 impl<T: Real> EdgeReach<T> {
-    /// **The reach's bounds for a reading that builds no corner's arm and
-    /// no wedge side**, the one way out of an unplaced reach as a length
-    /// (a [`PlacedReach`] has none). Its readers, each a reading at one
-    /// edge's own reach:
-    ///
-    /// - `topo::splitting::neighborhood`'s section germs, at the
-    ///   departure's reach;
-    /// - `topo::link::Dir`, a bound's direction in a cone of directions,
-    ///   every reading of which is levered at its two bounds or at the
-    ///   lesser of two directions' (`topo::link::metric::settle_at_arm`);
-    /// - `topo::boolean::fate::tip_wraps`, the least of a loop's half-turn
-    ///   corners' levers from below, a corner's arm read at one bound
-    ///   outside the door until part B
-    ///   (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`).
+    /// **The reach's bounds as a length**, for a reading that takes the
+    /// reach unplaced: the one way out of an unplaced reach as a length (a
+    /// [`PlacedReach`] has none). A corner's arm and a wedge side read a
+    /// reach placed at their point ([`crate::sector_shape::CornerArm`] and
+    /// the wedge doors) and do not come through here; a reader that builds
+    /// one here instead is a seam, and names itself as one
+    /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`).
     #[must_use]
     pub fn outside_the_arm(self) -> LeverBounds<T> {
         self.bounds
@@ -1632,6 +1638,19 @@ pub struct Spread<T> {
     exact: bool,
 }
 
+impl<T: Real> Spread<T> {
+    /// This sum on the value channel
+    /// ([`geom_core::Real::without_tangent`] of each bound).
+    #[must_use]
+    pub fn without_tangent(self) -> Spread<T::Value> {
+        Spread {
+            most: self.most.without_tangent(),
+            least: self.least.without_tangent(),
+            exact: self.exact,
+        }
+    }
+}
+
 impl<T: geom_core::Decide> Spread<T> {
     /// One ray of weight 1 reaching `reach`.
     #[must_use]
@@ -1919,6 +1938,76 @@ pub fn span_reach_bounds<T: SpanLocate>(
     let above = ExtentBall::of_cover_from(cover.as_ref(), pivot).lever();
     // cover-reader: two-sided — the door itself: a carrier span's reach from a point, its cover over the span from above and the samples from below; each reader takes the bound its verdict is owed and is registered for it
     edge_reach_bounds(carrier, (t0, t1), pivot, above)
+}
+
+/// How many pieces [`span_gap_from_below`] reads its first span in.
+const GAP_PIECES: usize = 16;
+
+/// [`span_gap_from_below`]'s reading.
+#[derive(Clone, Copy, Debug)]
+pub struct SpanGap<T> {
+    /// The farthest the first span's samples stand from the second
+    /// span's ends: how far the first span reaches past them.
+    pub past_ends: T,
+    /// The farthest the first span's samples stand from the second span,
+    /// over the samples that stand at least `beside` from its ends.
+    pub gap: T,
+}
+
+/// **The largest distance from the span `[a0, a1]` of `a` to the span
+/// `[b0, b1]` of `b`, beyond `beside` of the second span's ends, read
+/// from below**, beside how far the first span reaches past those ends.
+/// The first span is read at its samples (its ends and the ends of
+/// `GAP_PIECES` even pieces of its parameter). Each sample's distance
+/// is the distance to the second span itself: to its carrier's nearest
+/// point where that lies in the span ([`Curve3::nearest`], brought into
+/// the span's turn), else to the nearer of its ends, which on a circle is
+/// the span's nearest point to a point whose foot lies off it. A
+/// maximum over points of the span is at most the maximum over the whole
+/// span, so the reading is never past the truth; a sample within
+/// `beside` of the second span's ends is no farther than `beside` from
+/// the span, so leaving it out hides no distance past `beside`.
+///
+/// DESIGN `[topology.census]`'s number for two cells that share a vertex
+/// is this over the shorter cell with `beside` the band's escalation:
+/// near what two cells share every pair is within the band, and that
+/// neighbourhood's extent is not a number the census reads. Poison where
+/// the second carrier has no nearest point.
+pub fn span_gap_from_below<T: geom_core::Decide>(
+    a: &Curve3<T>,
+    (a0, a1): (T, T),
+    b: &Curve3<T>,
+    (b0, b1): (T, T),
+    beside: T,
+) -> SpanGap<T> {
+    let ends = [b.eval(b0), b.eval(b1)];
+    let pieces = T::integer(GAP_PIECES);
+    (0..=GAP_PIECES).fold(
+        SpanGap {
+            past_ends: T::zero(),
+            gap: T::zero(),
+        },
+        |far, k| {
+            let q = a.eval(a0 + (a1 - a0) * (T::integer(k) / pieces));
+            let to_ends = (q - ends[0]).norm().min((q - ends[1]).norm());
+            let to_b = match b.nearest(q, b0) {
+                geom::Nearest::At(t) => {
+                    let t = b.period().map_or(t, |p| p.at_or_above(t, b0));
+                    (t - b1).select_le_zero((q - b.eval(t)).norm().min(to_ends), to_ends)
+                }
+                // Every point of the circle is as near as its clearance, a
+                // bound from below, the side this reading is taken from.
+                geom::Nearest::Every { clearance } => clearance.min(to_ends),
+                geom::Nearest::Unread => poison(),
+            };
+            SpanGap {
+                past_ends: far.past_ends.max(to_ends),
+                gap: far
+                    .gap
+                    .max((beside - to_ends).select_le_zero(to_b, T::zero())),
+            }
+        },
+    )
 }
 
 /// **What a section classifier reads its axis rows across**: where on

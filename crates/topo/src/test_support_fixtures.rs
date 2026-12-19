@@ -2568,6 +2568,70 @@ pub fn kill_under_a_null_strut(
     (body, face, null, toward_tip, listing)
 }
 
+/// **Each solid of `body` as its shells**, in arena order: the pieces a
+/// sort left, which a dual's build and its base's are compared on.
+#[must_use]
+pub fn pieces<T: geom_core::Decide>(body: &Body<T>) -> Vec<Vec<crate::entity::ShellKey>> {
+    body.solids().map(|(_, s)| s.shells.clone()).collect()
+}
+
+/// **Whether `body`, its shells filed under one solid, holds a shell
+/// only its base reads**: no aimed ray reads it, and a dual's own walk of
+/// its volume (`props::own_role_walk_set`) decides no role. A row
+/// reading a dual's role at its base is a witness only where this holds
+/// (at ε 1e-6 a dual's own sums decide a needle [`needle_width`] across).
+///
+/// # Panics
+///
+/// Where the body's solids do not merge (a kernel bug).
+#[must_use]
+pub fn base_alone_reads_a_shell<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    tol: Tol,
+) -> bool {
+    use crate::props::{Budget, FaceWalk, SignCertificate, own_role_walk_set};
+    use crate::side_reader::{SideUnread, side_at_infinity};
+    use crate::solid_contain::{SolidContainment, SolidFaces};
+    let band = Band::linear(tol).expect("the fixture's tolerance forms a band");
+    let mut merged = body.clone();
+    merged.merge_all_solids().expect("the solids merge");
+    let base_only = |shell| {
+        let no_ray = matches!(
+            side_at_infinity(&merged, &SolidFaces::of_shell(&merged, shell), band, || {
+                Err::<SolidContainment, ()>(())
+            }),
+            Ok(Err(SideUnread::Fallback { .. }))
+        );
+        let faces = merged.get_shell(shell).map_or(&[][..], |s| &s.faces[..]);
+        let own_decides = SignCertificate::at_round_zero(
+            &merged,
+            faces,
+            band,
+            tol,
+            None,
+            FaceWalk::Mapped,
+            Budget::KERNEL,
+        )
+        .is_ok_and(|mut c| {
+            own_role_walk_set(&mut [&mut c], crate::validate::PLUS_V_SIGN)
+                .pop()
+                .is_some_and(|r| r.is_ok())
+        });
+        no_ray && !own_decides
+    };
+    merged.shells().any(|(shell, _)| base_only(shell))
+}
+
+/// **A needle's width at `tol`**: ten and a half ε, just past the band's
+/// `Kε`, so a brick `1 × w × w` builds and no face of it is wide enough to
+/// offer an aimed ray (the side reader's needle rows); its role is its
+/// volume's sign. The rows that read a dual's role at its base on a
+/// needle size it here.
+#[must_use]
+pub fn needle_width(tol: Tol) -> f64 {
+    10.5 * tol.eps()
+}
+
 /// **A wall trimmed obliquely, its rim one closed ellipse on one seam
 /// vertex**: the unit cylinder about `z` cut by the plane through the
 /// origin of normal `(−sin φ, 0, cos φ)`. The rim's centre is the origin,

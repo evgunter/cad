@@ -137,3 +137,116 @@ fn a_turn_is_levered_at_the_lesser_of_its_two_arms() {
         drawn.arm()
     );
 }
+
+/// **A line cone's mirrored ray runs as far as the bound it mirrors, at
+/// both bounds**: the opposite of a curved line's ray, known from below
+/// and from above, is the reversed unit over the same bounds, so a line
+/// cone's half-plane reads its far ray where it reads the line.
+#[test]
+fn a_rays_opposite_runs_as_far_as_it_does_at_both_bounds() {
+    let reach = between(1.0, 2.5);
+    let ray = Dir::at(unit(0.3, -1.0, 0.2), reach);
+    let back = ray.opposite();
+    let arm = back.arm();
+    assert!(
+        arm.below().length() == 1.0 && arm.above().length() == 2.5,
+        "the same bounds from below and from above: {arm:?}"
+    );
+    assert!(
+        (back.unit().get() + ray.unit().get()).norm() < 1e-15,
+        "the reversed unit: {back:?}"
+    );
+}
+
+/// **A line edge's bound holds its far vertex**: the gathered cone's
+/// readings of a direction drawn among line bounds read the segment
+/// joining their far points, so a line edge's bound keeps the far vertex
+/// and is read at the edge's exact length. The corner of a box at the
+/// origin leaves along edges of lengths 1, 3 and 2.
+#[test]
+fn a_chords_bound_holds_its_far_vertex() {
+    let profile = [(0.0, 0.0), (1.0, 0.0), (1.0, 3.0), (0.0, 3.0)];
+    let prism =
+        crate::test_support_fixtures::prism::<f64>(&profile, 2.0, geom_core::Tol::witness());
+    let vertex = prism.bottom[0];
+    let mut lengths = Vec::new();
+    for he in prism.body.vertex_orbit_linked(vertex) {
+        let departure = crate::star::Departure::of(&prism.body, vertex, he).unwrap();
+        let crate::star::Behind::LineEdge { base, far } = departure.behind() else {
+            panic!("a box's edge is a line: {departure:?}")
+        };
+        let bound = Dir::of_bound(departure.dir().get(), departure.support())
+            .expect("a line edge has a reach");
+        assert!(
+            bound.far().is_some_and(|f| f.equals_exactly(far)),
+            "the far vertex held: {bound:?}"
+        );
+        let LeverBounds::Exact(l) = bound.arm() else {
+            panic!("a line edge's reach is exact: {bound:?}")
+        };
+        assert!(
+            (l.length() - (far - base).norm()).abs() < 1e-12,
+            "the edge's length: {l:?}"
+        );
+        lengths.push(l.length());
+    }
+    lengths.sort_by(f64::total_cmp);
+    assert_eq!(lengths, [1.0, 2.0, 3.0], "the box's three edges");
+}
+
+/// **A curved bound and a divider are handed to the cone over their reach
+/// at both bounds**: a curved edge of extent 20 whose reach from the
+/// vertex is known between 10.05 and 11 is read between those two, not at
+/// its extent nor at one bound; a divider levered at an arm of 5 for the
+/// bound-side reading is read over the reach the walk drew it in, between
+/// 1 and 2.5; a divider with no reach refuses with why.
+#[test]
+fn a_curved_bound_and_a_divider_are_read_over_their_reach_at_both_bounds() {
+    use crate::bound_side::{BoundSupport, DividerReach, NoReach};
+    let reads = |d: Dir<f64>, below: f64, above: f64, what: &str| {
+        let arm = d.arm();
+        assert!(
+            arm.below().length() == below && arm.above().length() == above,
+            "{what}: read over [{below}, {above}], not {arm:?}"
+        );
+    };
+    let conic = BoundSupport::Conic {
+        extent: fixture_lever(20.0),
+        reach: between(10.05, 11.0),
+        bend: geom_brep::ConicBend {
+            curvature: Vec3::new(0.0, 0.0, 0.0),
+            bounds: geom_brep::BendBounds::Unbounded,
+        },
+        arc: None,
+    };
+    reads(
+        Dir::of_bound(Vec3::new(0.0, 1.0, 0.0), conic).unwrap(),
+        10.05,
+        11.0,
+        "a curved edge",
+    );
+    let divider = |reach| BoundSupport::Bisector {
+        arm: fixture_lever(5.0),
+        bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+        reach,
+    };
+    reads(
+        Dir::of_bound(
+            Vec3::new(1.0, 0.0, 0.0),
+            divider(DividerReach::Over(between(1.0, 2.5))),
+        )
+        .unwrap(),
+        1.0,
+        2.5,
+        "a divider",
+    );
+    for why in [NoReach::ApexRuling, NoReach::CutWithoutFarSide] {
+        assert!(
+            matches!(
+                Dir::of_bound(Vec3::new(1.0, 0.0, 0.0), divider(DividerReach::Without(why))),
+                Err(got) if got == why
+            ),
+            "a divider with no reach refuses with why"
+        );
+    }
+}
