@@ -586,6 +586,12 @@ fn a_mid_surgery_body_cannot_reach_the_writer() {
 /// one real number either way; `cut_cylinder`'s
 /// `ELLIPSE` reference `#74` moves by one ulp in `x`. Every other fixture
 /// is byte for byte what it was.
+/// **Regenerated when the mint invariant was tightened** (ONEROUND, PR
+/// 9031: a frame kept only within nine units of roundoff of its rotation's
+/// Gram, re-squared past it, `v` normalized): `swept_elbow`'s fifteen
+/// `CARTESIAN_POINT`s on its swept sections move by one or two ulps
+/// (about `1e-16` m), its sections' frames squared where they were kept.
+/// Every other fixture is byte for byte what it was.
 #[test]
 fn committed_fixtures_are_byte_golden() {
     for (name, body) in common::fixture_corpus() {
