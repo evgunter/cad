@@ -3949,8 +3949,13 @@ fn along(u: &Use, iso: Iso) -> Option<Interval> {
 /// `want` with its ends taken [`few_ulps`] in, as a range placed by whole
 /// turns ([`wrap`]) is rounded outward: what [`covered`] and [`meets`]
 /// read a range against.
+/// PROTOTYPE: with env `SLACK2` set, main's `few_ulps` is kept at two
+/// sites only, the vacuous touch and the cover's want (`inward`).
+fn fu2(x: f64) -> f64 {
+    if std::env::var_os("SLACK2").is_some() { few_ulps(x) } else { fu(x) }
+}
 fn inward(want: (f64, f64)) -> (f64, f64) {
-    (want.0 + fu(want.0), want.1 - fu(want.1))
+    (want.0 + fu2(want.0), want.1 - fu2(want.1))
 }
 
 /// **The copies of a range along its line that a span about `near` is
@@ -5627,9 +5632,9 @@ fn vacuous(
         let (near, far) = if side.low() { (near, far) } else { (far, near) };
         let x = if posed { far } else { near };
         let touches = if side.low() {
-            x <= hi + fu(hi)
+            x <= hi + fu2(hi)
         } else {
-            x >= lo - fu(lo)
+            x >= lo - fu2(lo)
         };
         let (held, axis) = (side.axis(), side.axis().other());
         let same = same_side(side, outside.iter().map(|&(s, _, e)| (s, e)));
