@@ -2945,3 +2945,13 @@ Times in this entry are clock readings where given. The first three items happen
   - No variant separates the two without a width test.
   - Told to go: commit round 5 without the cut, fix topo's fixtures and the extent rows, re-run the eight bodies at four ε, keep the cut as a scratch patch on -wip, push once, report the table. No PR push until I answer.
   - The corner designers get it with A's round 7.
+
+## 2026-12-19 01:00Z — U1b's newly refusing class; the face-known-point design fork dispatched
+
+- **U1b** (`session_01EdpJs5JDdy7X3HUV3iyoWy`, interim, nothing pushed) reported a naturally written class that newly refuses under §3.1 as written.
+  - The class: neighbour faces on distinct carriers of one kind whose every vertex and edge point lies on both carriers. Examples: the bicylinder's lunes, two cylinders kissing along a line, self-loop dihedral bodies.
+  - Under PR 7948's known points (vertices, edge points), the door has no point off the other carrier and reads in band. At finish the merge scan then refuses (`MergeUndecidedAtRest`, `carrier_pair_every_floor`, margin 0) where the base decided `Two` from the carrier ladder.
+  - The lane rightly did not add interior points. I told it to carry the class with counts at three ε, the smallest body, the other readers it reaches, and whether each base `Two` was right. No PR push until I answer.
+- **Design fork `oneround-face-known-point` dispatched** (two designers by the draw; bytes and mapping on `analysis/design-fork/oneround-face-known-point`).
+  - The question: what proves that two neighbouring faces on distinct carriers of one kind are two faces, when every known point lies on both carriers.
+  - It touches PR 7948's approved list of known points, so its outcome goes to Ev unless the designers find an answer inside the ratified text.
