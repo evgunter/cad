@@ -473,3 +473,5 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
     B moved to A on folded ends, and the two mechanisms proved identical (Bernstein identity).
   - **On PR 9374:** C7 revised (2db3fbdbd9), `[ev]` back on for question 4.
   - **Filed:** P3 folded-end vertex reading; P3 C2's cone-apex refusal.
+
+- 2026-12-17 — Ev on 9374 question 4: "this sounds good". `[ev]` removed. The end reading was added to the contact-reader fix pass, which stalled on the weekly usage limit and resumed on 12-19 (lane work intact, committed locally). Review B was resumed too.
