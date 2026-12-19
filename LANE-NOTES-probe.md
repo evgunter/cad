@@ -21,3 +21,12 @@
      (encl SLACK2 SEAMSTART INNER). Run A = +CR_NEAR, run B = without. Full leg list in the brief. No cuts.
   3. Then the r14 pin work on whichever state lands (re-run cr14_revolved_ball_rows + mutants).
 - Do not change CR_NEAR. Keep CR_LEG/CR_WALKTRACE as switches.
+
+## 13:55Z
+- Prints sent. CORRECTION sent: CR_NEAR's stall cause is on_side reading lines a quarter turn OUTSIDE a cell as on-side
+  (within_touch (0,∞)), at coarse cone cells; not an ulp line inside v.hi. The cone v.hi 1.57e-15 is the slant rounding; the apex is no held line.
+- r16 built in proto-wt (uncommitted switches CR_WINLINE, CR_SEAM3; also CR_WINPRINT/CR_SIDEPRINT/CR_DIFFPRINT).
+  WINLINE: cone 4v5 v (−1.414…983, 1.57e-15) → (−1.414213562373095, 0). Planes untouched (no lines).
+  Stuck leg: run B (no NEAR) 5 s pass; run A (NEAR) still stalls >300 s.
+- Full runs: p16_A.sh / p16_B.sh, filter r16.filter, logs p16_{A,B}.log, .res when done.
+- After: if a run holds all → eight bodies at 4 ε, then hosted; then r14 pin re-run on that state.
