@@ -2,7 +2,10 @@
 id: two-walls-tangent-at-a-vertex-alone-read-crosses-by-distance-beside-the-vertex
 kind: issue
 title: Two faces tangent at a vertex they share alone are read by distance in cells beside the vertex, so a valid body reads Crosses(Coincidence) within the band of the vertex
-status: open
+status: closed
+closed: 2026-12-17
+pr: 9557
+branch: embedchart/vertex-alone
 opened: 2026-12-17
 priority: P1
 cost: M
@@ -119,3 +122,45 @@ Either way the verdict becomes a refusal, the sibling row's
 second-order one, until a reading parts tangent walls at a vertex
 alone. A red row first: `B − A` at one tilt, asserting that the door does
 not answer `Crosses`.
+
+## Closed (2026-12-17, lane `embedchart/vertex-alone`, PR 9557)
+
+The touching rule now routes a pair of two faces that share a vertex
+alone, which distance has not cleared, to the certificate, as it routes
+a pair of two faces that share an edge
+(`crates/topo/src/clearance.rs:2803`–`2850`). Such a pair is read near
+the faces' shared vertices (`Shared::as_near`,
+`crates/topo/src/injective.rs:1163`). No strip is grown to a vertex, so
+the pair is asked on its own cells. That is the candidate "route a
+pair … to the certificate", and it is the ratified reading: between
+cells of two faces that meet, distance only clears
+(`docs/DESIGN.md:1063`–`1064`).
+
+Measured through the census door of `a9195069a8` on
+`embedchart/vertex-alone-measure`, dev opt-level 1, `f64`, with
+`TMP_NOROUTE` restoring main's route in the same binary. The route
+switched off reproduces main's probe output line for line.
+
+- `rims_crossing_on_tangent_walls_build_every_op`: every `B − A` reads
+  `Refused(Uncertified { Vertex(V), Departure })` at all 9 tilts, where
+  it read `Crosses(Coincidence)`. `A ∪ B` moves from `Budget(Depth 40)`
+  to the same typed refusal at `V` on 8 tilts, and is unchanged on the
+  ninth. `A − B` and `A ∩ B` stay `Embedded`. No tilt reads `Crosses`.
+- Rows: `clearance::vertex_alone_rows` (the verifier is never offered a
+  pair of cells beside a vertex two faces share alone, red before; the
+  slotted pyramid stays certified at half-widths down to `1e-7`) and
+  `sweep::all sheets_part_on_slanted_rims::no_body_at_the_crossing_rims_is_told_it_crosses`
+  (red before at all 9 tilts).
+
+Re-pinned: three flaps through a face at a vertex they share alone
+(`sweep::all self_intersection_proves_injectivity::a_flap_through_*`)
+were `Violated`, found by distance beside the vertex. Routed, they are
+`Crossed(SideChange)`, shown by the certificate's split. Both are a
+crossing, and the rows now hold either.
+
+The cost: a pinch between two faces that share vertices alone also
+moves from `Crosses` to a spent pair budget. That is 42 asks of the
+cylinder through a tangent hole, 2 of the brick holdings rows and the
+slit keel's solid. The keel's row went from 0.2 s to 36.9 s and joined
+the slow set. Filed
+P2 `two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget`.

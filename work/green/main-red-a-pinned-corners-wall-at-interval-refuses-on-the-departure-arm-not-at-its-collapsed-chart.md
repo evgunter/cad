@@ -2,9 +2,12 @@
 id: main-red-a-pinned-corners-wall-at-interval-refuses-on-the-departure-arm-not-at-its-collapsed-chart
 kind: issue
 title: main red: a pinned corner's wall at Interval refuses Uncertified on the departure arm at its pole vertex, where its row pins CollapsedChart
-status: open
+status: closed
 opened: 2026-12-13
 priority: P1
+closed: 2026-12-17
+pr: 9519
+branch: green/sweep-pins-1217
 ---
 
 
@@ -53,3 +56,14 @@ failing to hold that pair is the honest kernel limit of a wider lane at
 a point where the chart's derivative vanishes (re-pin the row, naming
 it), or the departure arm should hold it as `f64` does (a defect PR
 8893's lane owes). A note is on EMBEDSMOOTH's log.
+
+## Closed (2026-12-17, PR 9519)
+
+Pinned at main's reading. Hosted probes on main `5e043ae29` read the
+row red at the default ε, 1e-6 and 1e-12 alike: "as built" refuses
+`CollapsedChart`, and the pose turned about a generic axis refuses
+`Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), shared: Vertex(VertexKey(1v1)), arm: Departure }`.
+The row is pinned at every ε (`test_utils::pinned_red::row`) on that
+pose and refusal. The question this row left open, hold or re-state, is
+EMBEDSMOOTH's:
+`work/embedsmooth/the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it.md`.

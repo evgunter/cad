@@ -20,7 +20,7 @@ use editor_core::clearance::{
 };
 use editor_core::{EntityKind, Entry, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName};
 use geom_core::{BandError, Tol};
-use topo::entity::FaceKey;
+use topo::entity::{EdgeKey, FaceKey, VertexKey};
 
 use fixture::{insert, len};
 
@@ -99,6 +99,44 @@ fn a_pair_across_bodies_names_each_face_with_its_side() {
          FaceKey(null) of body 1 of node 3fa9c1d2a0b1 did not evaluate, which is geometry, not \
          a budget",
         "the document door names each side as its selection's body"
+    );
+}
+
+/// **A corner opening within the band names its pair, its vertex and
+/// the edge read there**: the engine's words, its payload and its name,
+/// and the cavity's sentence for it, whose faces the payload names.
+#[test]
+fn a_corner_opening_within_the_band_names_its_vertex_and_edge() {
+    let k = FaceKey::default();
+    let opens = EngineRefusal::OpensWithinBand {
+        a: k,
+        b: k,
+        vertex: VertexKey::default(),
+        edge: EdgeKey::default(),
+    };
+    assert_eq!(
+        opens.to_string(),
+        "face FaceKey(null) of the first side and face FaceKey(null) of the second side share \
+         VertexKey(null) and an edge from it, where edge EdgeKey(null) and the other face's \
+         other edge there part at a chord that, levered, reads within the band, and no reading \
+         at the shared edge's far end parts them in a cell holding it",
+        "the engine's words name the pair, the vertex and the edge"
+    );
+    assert_eq!(
+        opens.payload(),
+        "first=FaceKey(null) second=FaceKey(null) VertexKey(null) EdgeKey(null)",
+        "the goldening form names each face's side, the vertex and the edge"
+    );
+    assert_eq!(opens.name(), "opens_within_band");
+    assert_eq!(
+        topo::ShellError::<f64>::CavityUncertified { refusal: opens }.to_string(),
+        format!(
+            "whether the thin solid's inner walls stay clear of each other could not be \
+             certified: two walls meet at a corner where they open within the ambiguity band of \
+             each other, and the certificate cannot part them there. {}",
+            geom_core::NOT_YET_ENDING
+        ),
+        "the cavity says the corner in the user's words, and that it is not yet read"
     );
 }
 
@@ -410,7 +448,7 @@ fn a_named_scope_asks_what_a_name_denotes_before_how_many_answer() {
         let editor_core::EntityKey::Face(k) = c.key else {
             panic!("a tied face name's candidates are faces: {c:?}");
         };
-        let listed = format!("face {k:?} of body 0");
+        let listed = format!("face {k} of body 0");
         assert!(
             said.contains(&listed),
             "the tie's words list {listed}: {said}"

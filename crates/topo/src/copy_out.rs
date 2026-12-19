@@ -34,6 +34,10 @@
 //! bodies `sweep`'s review rows name, a rod filleted on a crease
 //! included.
 //!
+//! Its caller in the kernel is a dual's role read
+//! ([`crate::props::AtRestPolicy::roles_at_base`]); the finish that will
+//! gate the copy is the switch's.
+//!
 //! **A copy's certificates are earned for the record as it stands, never
 //! carried.** A plain build carries some certificates from the
 //! certification that first made them (a move carries every certificate
@@ -64,7 +68,7 @@ use crate::props::AtRestPolicy;
 
 /// **Why a body did not copy out**: a record its base scalar does not
 /// certify, or a link the source does not resolve.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CopyOutError {
     /// An edge's spec, refused by the base's edge door.
     Edge {
@@ -114,6 +118,40 @@ pub enum CopyOutError {
         /// Its face.
         face: crate::entity::FaceKey,
     },
+}
+
+/// **The state a refused copy stopped on**, where it is one a walk of
+/// the source body would stop on too ([`CopyOutError::stopped_on`]):
+/// the one place that decides which refusals of the copy are a face
+/// pending its surface and which an edge with no carrier, read alike by
+/// the validator's reading of a refused copy and by point containment's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum CopyStop {
+    /// A face pending its surface: the face where the copy names it, else
+    /// the pending surface's key.
+    PendingFace(Result<crate::entity::FaceKey, SurfaceKey>),
+    /// A row on a half-edge whose edge holds no carrier.
+    NoCarrier(HalfEdgeKey),
+    /// Any other refusal: the copy's own.
+    Other,
+}
+
+impl CopyOutError {
+    /// The state this refusal stopped on ([`CopyStop`]).
+    pub(crate) fn stopped_on(&self) -> CopyStop {
+        match self {
+            Self::RowOnPendingFace { face, .. } => CopyStop::PendingFace(Ok(*face)),
+            Self::Edge {
+                error: geom_brep::CertifyError::PendingSurface { key },
+                ..
+            } => CopyStop::PendingFace(Err(*key)),
+            Self::RowCarrier {
+                half_edge,
+                error: crate::pcurves::PcurveMintError::NoCarrier { .. },
+            } => CopyStop::NoCarrier(*half_edge),
+            _ => CopyStop::Other,
+        }
+    }
 }
 
 /// **`body` at its base scalar** (the module docs).
@@ -194,7 +232,7 @@ where
     // every slot at its version, and a curve no edge names is refused by
     // name, neither of which a per-edge view offers.
     let curves = rekeyed(&body.curves, |curve, geom| match geom {
-        CurveGeom::NullScaffold(null) => Ok(CurveGeom::NullScaffold(*null)),
+        CurveGeom::NoCarrier(none) => Ok(CurveGeom::NoCarrier(*none)),
         CurveGeom::Certified(stored) => {
             let edge = *edge_of
                 .get(curve)
@@ -442,7 +480,7 @@ pub fn stored_differences<T: geom_core::CertifiedEnclosure, U: geom_core::Certif
     }
     by_key!(curves, |x: &CurveGeom<T>, y: &CurveGeom<U>| match (x, y) {
         (CurveGeom::Certified(x), CurveGeom::Certified(y)) => x.stored_differences(y),
-        (CurveGeom::NullScaffold(x), CurveGeom::NullScaffold(y)) => debug(x, y),
+        (CurveGeom::NoCarrier(x), CurveGeom::NoCarrier(y)) => debug(x, y),
         _ => vec!["kind"],
     });
     by_key!(

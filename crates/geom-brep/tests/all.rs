@@ -66,6 +66,8 @@ mod a_plane_against_a_torus_routes_as_its_pose_reads;
 mod a_plane_is_read_wherever_it_is_stated;
 #[path = "a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever.rs"]
 mod a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever;
+#[path = "a_plane_torus_closed_pose_is_built_on_the_section_value.rs"]
+mod a_plane_torus_closed_pose_is_built_on_the_section_value;
 #[path = "a_shared_row_is_certified_per_wall.rs"]
 mod a_shared_row_is_certified_per_wall;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]
@@ -332,6 +334,8 @@ mod spline_pair_any_carrier;
 mod spline_pair_arc_rim;
 #[path = "ssi_limb3_one_arc.rs"]
 mod ssi_limb3_one_arc;
+#[path = "stopped_foot_rows.rs"]
+mod stopped_foot_rows;
 #[path = "stored_span_winding_bound.rs"]
 mod stored_span_winding_bound;
 
@@ -395,6 +399,8 @@ mod pcurve_spiric;
 mod r2_mesh7_door_probes;
 #[path = "span_reach_hunt.rs"]
 mod span_reach_hunt;
+#[path = "sphere_loop_junctions.rs"]
+mod sphere_loop_junctions;
 #[path = "tangent_gap_hull_reads_the_signed_separation.rs"]
 mod tangent_gap_hull_reads_the_signed_separation;
 #[path = "tangent_witness_reads_limb_2.rs"]
