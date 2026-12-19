@@ -324,6 +324,12 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
         })),
         S::CorruptFace { face },
         S::PendingFace { face },
+        S::BaseUncopied {
+            face,
+            source: Box::new(crate::copy_out::CopyOutError::OrphanCurve {
+                curve: crate::geometry::CurveKey::default(),
+            }),
+        },
         S::KindUnsupported {
             face,
             kind: geom::SurfaceKind::Nurbs,
@@ -1128,6 +1134,43 @@ fn props_errors() -> Vec<PropsError> {
     ]
 }
 
+/// Every arm of [`crate::copy_out::CopyOutError`], each nested refusal
+/// once per sample of its own roster.
+#[cfg(test)]
+pub(crate) fn copy_out_errors() -> Vec<crate::copy_out::CopyOutError> {
+    use crate::copy_out::CopyOutError as C;
+    let he = HalfEdgeKey::default();
+    let surface = crate::geometry::SurfaceKey::default();
+    let mut v = Vec::new();
+    v.extend(certify_errors().into_iter().map(|error| C::Edge {
+        edge: EdgeKey::default(),
+        error,
+    }));
+    v.extend(pcurve_certify_errors().into_iter().map(|error| C::Row {
+        half_edge: he,
+        error,
+    }));
+    v.extend(
+        offset_fit_errors()
+            .into_iter()
+            .map(|error| C::Approx { surface, error }),
+    );
+    v.push(C::ApproxUnfitted { surface });
+    v.extend(band_errors().into_iter().map(C::Band));
+    v.push(C::OrphanCurve {
+        curve: crate::geometry::CurveKey::default(),
+    });
+    v.extend(pcurve_mint_errors().into_iter().map(|error| C::RowCarrier {
+        half_edge: he,
+        error,
+    }));
+    v.push(C::RowOnPendingFace {
+        half_edge: he,
+        face: FaceKey::default(),
+    });
+    v
+}
+
 fn mass_props_errors() -> Vec<MassPropsError> {
     let face = FaceKey::default();
     let mut v: Vec<MassPropsError> = band_errors()
@@ -1139,7 +1182,23 @@ fn mass_props_errors() -> Vec<MassPropsError> {
         MassPropsError::Corrupt {
             what: "a face's loop does not close",
         },
-        MassPropsError::NullScaffoldEdge {
+        MassPropsError::BaseUncopied {
+            source: Box::new(crate::copy_out::CopyOutError::OrphanCurve {
+                curve: crate::geometry::CurveKey::default(),
+            }),
+        },
+        MassPropsError::BaseUncopied {
+            source: Box::new(crate::copy_out::CopyOutError::RowOnPendingFace {
+                half_edge: crate::entity::HalfEdgeKey::default(),
+                face: FaceKey::default(),
+            }),
+        },
+        MassPropsError::BaseUncopied {
+            source: Box::new(crate::copy_out::CopyOutError::ApproxUnfitted {
+                surface: crate::geometry::SurfaceKey::default(),
+            }),
+        },
+        MassPropsError::NoCarrierEdge {
             edge: EdgeKey::default(),
         },
         MassPropsError::PendingFace {
@@ -1593,7 +1652,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             shell,
             components: 2,
         },
-        ValidationError::NullScaffoldShared {
+        ValidationError::NoCarrierShared {
             curve: CurveKey::default(),
             edges: 2,
         },
@@ -1606,7 +1665,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             face,
             named_loop: loop_,
         },
-        ValidationError::NullEdgeAtRest { edge },
+        ValidationError::NoCarrierAtRest { edge },
         ValidationError::NullFaceAtRest { face },
         // Tier 3 arms that carry nothing nested.
         ValidationError::UncertifiableSurface { face },
@@ -1942,6 +2001,9 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     for source in mass_props_errors() {
         let l = match &source {
             MassPropsError::Face { source, .. } => label("VolumeUncomputable/Face", source),
+            MassPropsError::BaseUncopied { source } => {
+                label("VolumeUncomputable/BaseUncopied", &**source)
+            }
             other => label("VolumeUncomputable", other),
         };
         s.push((l, ValidationError::VolumeUncomputable { solid, source }));

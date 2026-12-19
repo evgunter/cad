@@ -89,7 +89,7 @@ pub use on_carrier::{
 pub use periodic_nurbs::{
     PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
 };
-pub use projection::{Projection2, Projection3, ProjectionInconclusive};
+pub use projection::{Projection2, Projection3, ProjectionRun2, ProjectionRun3};
 
 /// An analytic 3-D curve — a **complete locus**. Units, the
 /// no-range-reduction rule and its bit-identity policy, and the

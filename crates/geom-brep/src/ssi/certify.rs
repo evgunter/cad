@@ -727,15 +727,47 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         // makes a disagreement visible rather than hidden by a global
         // seeding sweep landing somewhere else. The seed is a
         // parameter — `f64` structure on both sides of the M6-2 lift.
+        // The run is read through the one door (`crate::stopped_foot`):
+        // a foot's distance is the sample's, decided either way; a best
+        // iterate that is no foot can show the sample on the surface and
+        // nothing else, so it is undecided otherwise, never a miss.
         let p = pcurve.eval(th);
-        let proj = surface
-            .project_from_seed(c, p.x.lo(), p.y.lo())
-            .map_err(|e| SsiError::FootPointInconclusive {
-                t,
-                last_distance: e.last_distance,
-            })?;
-        worst = worst.max(proj.distance);
+        let (proj, short) = match crate::stopped_foot::foot(
+            surface.project_from_seed(c, p.x.lo(), p.y.lo()),
+            band,
+            "ssi_on_locus_foot",
+        ) {
+            Ok(foot) => (foot.into_iterate(), false),
+            Err(run) => match run.best {
+                Some(best) => (best, true),
+                None => {
+                    return Err(SsiError::FootPointInconclusive {
+                        t,
+                        last_distance: f64::NAN,
+                    });
+                }
+            },
+        };
         let decided = decide_reported("ssi_on_locus_foot", Margin::of(proj.distance), band);
+        // A best iterate that is no foot bounds the sample's distance
+        // from the surface between zero and its own: past the zero that
+        // straddles the band, so it shows no miss and ends as its
+        // undecided sibling does, a located refusal.
+        let decided = match (short, decided) {
+            (true, Ok(upper)) if upper.sign != Sign::Zero => {
+                match decide_reported("ssi_on_locus_foot", Margin::of(T::zero()), band) {
+                    Ok(lower) => Err(geom_core::k_stats::straddle(
+                        "ssi_on_locus_stopped_foot",
+                        lower,
+                        upper,
+                        band,
+                    )),
+                    Err(cause) => Err(cause),
+                }
+            }
+            (_, decided) => decided,
+        };
+        worst = worst.max(proj.distance);
         if locatable(&decided) {
             at.spans.push(RefusedSpan { lo: t, hi: t });
             if let Ok(hull) = hull(&[]) {
@@ -773,19 +805,21 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
             T::from_f64(tb)
         };
         let p = pcurve.eval(th);
-        surface
-            .project_from_seed(carrier.eval(th), p.x.lo(), p.y.lo())
-            .is_ok_and(|proj| {
-                matches!(
-                    geom_core::k_stats::check_unlogged(
-                        "ssi_image_miss_tell",
-                        proj.distance,
-                        band,
-                        "F21"
-                    ),
-                    Ok(Sign::Zero)
-                )
-            })
+        let c = carrier.eval(th);
+        // The run's best iterate, whatever stopped it: its distance can
+        // show the carrier on the surface and nothing else.
+        let foot = surface.project_from_seed(c, p.x.lo(), p.y.lo()).best;
+        foot.is_some_and(|proj| {
+            matches!(
+                geom_core::k_stats::check_unlogged(
+                    "ssi_image_miss_tell",
+                    proj.distance,
+                    band,
+                    "F21"
+                ),
+                Ok(Sign::Zero)
+            )
+        })
     };
     let arm = match stopped {
         Subdivided::Value { at: tb, .. } if carrier_on_surface(tb) => &CHART_IMAGE_HULL,

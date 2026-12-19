@@ -135,6 +135,16 @@
 /// else.
 mod lane_seal {
     pub trait Sealed {}
+
+    /// The seal on [`crate::AtRestPolicy::roles_at_base`]: only this crate
+    /// can name it, so only this crate's role reader asks the base.
+    pub struct Token(pub(crate) ());
+
+    /// What [`crate::AtRestPolicy::roles_at_base`] answers: one role or
+    /// refusal per selection, in their order.
+    pub struct BaseRoles(
+        pub(crate) Vec<Result<crate::props::ShellRole, crate::props::RoleWalkRefusal>>,
+    );
     impl Sealed for geom_core::NoLane {}
     impl<T: geom_core::Certifies> Sealed for crate::QuadLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::RegionLane<T> {}
@@ -246,6 +256,8 @@ pub(crate) mod one_region;
 pub mod pcurves;
 pub(crate) mod pieced_arc;
 pub mod pieces;
+#[cfg(test)]
+mod pieces_dual_rows;
 pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;
@@ -701,11 +713,13 @@ pub mod test_support {
         cyl_wall_sheet, cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube,
         describe_as_intersections, drill_hole, every_chord_stated_as_its_pair, face_facing,
         fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
-        mapped_cube, plane, plane_every_face, plant_disc_face, plant_ring_face, prism, prism_ops,
-        prism_z, set_sheet_sense, split_plane, straddle_seat, tool_on_a_block_corner, turned_brick,
-        wedge_on_a_block_top,
+        mapped_cube, mef_unit_circle, plane, plane_every_face, plant_disc_face, plant_ring_face,
+        prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
+        tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top,
     };
-    pub use crate::test_support_fixtures::{Stored, seamless_drum};
+    pub use crate::test_support_fixtures::{
+        Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
+    };
     pub use crate::test_support_impl::ArenaCounts;
 
     /// **A placement the census decided overlaps**: a finding
@@ -1670,6 +1684,7 @@ pub use clearance::{ClearanceLane, ClearanceLaneOf};
 pub use coincidence::{
     Backing, Cited, Cites, Coincidence, DecisionSite, Discharge, OwnRow, Relation, RowCell,
 };
+pub use fuse::{Fused, Joint};
 pub use geom::Curve3;
 pub use geom::Surface;
 pub use geom_brep::{
@@ -1688,7 +1703,7 @@ pub use merge_faces::{
     EdgeDescribeFailure, MergeCoplanarError, MergeCoplanarOutcome, MergeDecision, MergeKind,
     MergedGroup, OutlineVerdict, SkippedMerge,
 };
-pub use null::CurveGeom;
+pub use null::{CurveGeom, NoCarrier};
 pub use offset_axial::{is_axial, offset_charts_together};
 pub use offset_derive::{
     CornerVerdict, LevelRow, SectionLane, SectionLaneOf, SectionVerdict, ValueAnswer,
@@ -1748,7 +1763,7 @@ pub use props::{
     SignLimit, SignNames, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
     classify_shells_structural, mass_properties, mass_properties_structural,
 };
-pub use provenance::{Provenance, SplitLineageCycle};
+pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
 // the query DOORS (materializers, predicates) keep their module
 // identity, like `readback`'s.

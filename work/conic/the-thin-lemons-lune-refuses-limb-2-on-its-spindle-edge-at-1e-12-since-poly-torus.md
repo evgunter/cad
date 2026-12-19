@@ -20,7 +20,7 @@ red row this leaves.
 hosted `probe.yml` at ε 1e-12 (run 49999283007):
 
 ```
-the lune, R -0.99999, r 1: an Euler operation refused: edge EdgeKey(3v1)'s description does not certify: the analytic Intersection's rung-3 certificate refused — limb 2 (control-hull sup-norm bound) bounds the carrier's distance from the spindle by 1.350767731087229e-12 m over 8.944255139453995e-3 m of it, which does not clear the run tolerance; the carrier's own enclosure width there is 4.3063488624569874e-15 m, and an upper bound shows no miss, so the certificate cannot show the carrier stays on that surface at this tolerance
+the lune, R -0.99999, r 1: an Euler operation refused: edge 3v1's description does not certify: the analytic Intersection's rung-3 certificate refused — limb 2 (control-hull sup-norm bound) bounds the carrier's distance from the spindle by 1.350767731087229e-12 m over 8.944255139453995e-3 m of it, which does not clear the run tolerance; the carrier's own enclosure width there is 4.3063488624569874e-15 m, and an upper bound shows no miss, so the certificate cannot show the carrier stays on that surface at this tolerance
 ```
 
 It passes at the default ε (run 49999290986) and at 1e-6 (49999287567).

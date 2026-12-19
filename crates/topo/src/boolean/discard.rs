@@ -23,7 +23,6 @@
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::FaceView;
-use crate::provenance::Provenance;
 
 use super::{BooleanError, Operand};
 
@@ -226,17 +225,12 @@ pub(super) fn discard_row<T: geom_core::Real>(
         } else if kept_across(mate_face) {
             row.bordered.push(kept_ends(mate, start, end)?);
         } else {
-            let mut chain = vec![ek];
-            let mut at = ek;
-            while let Some(Provenance::SplitEdge { edge: up }) = body.edge_provenance_of(at) {
-                if chain.contains(up) {
-                    return Err(BooleanError::SplitLineage(crate::SplitLineageCycle {
-                        edge: ek,
-                    }));
-                }
-                at = *up;
-                chain.push(at);
-            }
+            let mut chain = Vec::new();
+            body.split_root(ek, |k| {
+                chain.push(k);
+                false
+            })
+            .map_err(BooleanError::SplitLineage)?;
             row.boundary_chains.push(chain);
         }
     }

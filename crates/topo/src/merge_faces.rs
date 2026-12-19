@@ -1842,7 +1842,7 @@ impl OpPlacement {
             E::SameFace { .. }
             | E::DescriptionUncertified { .. }
             | E::RebasedCarrier { .. }
-            | E::RebasedNullEdge { .. }
+            | E::RebasedNoCarrier { .. }
             | E::MergeRebasesCarriers { .. }
             | E::NotMergedMember { .. }
             | E::DuplicateRedescription { .. }
@@ -1862,7 +1862,7 @@ impl OpPlacement {
             | E::NullPairForeignLoop { .. }
             | E::SolidNotSingleShell { .. }
             | E::ShellNotSingleFace { .. }
-            | E::NullScaffoldCurve { .. }
+            | E::NoCarrierCurve { .. }
             | E::SplitParamNotInterior { .. }
             | E::SplitParamEscalated { .. }
             | E::SplitSmoothEscalated { .. }
@@ -1871,6 +1871,9 @@ impl OpPlacement {
             | E::RestJoinUndecided { .. }
             | E::RestJoinMixed { .. }
             | E::KillTurnUndecided { .. }
+            | E::JointAcrossPoints { .. }
+            | E::PointsApart { .. }
+            | E::PointsUndecided { .. }
             | E::SplitJointUndecided { .. }
             | E::PcurveSplit { .. }
             | E::PcurveMint { .. }

@@ -609,12 +609,33 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// The state of the span's end at the parameter `end`: `end` and the
     /// foot on `chart` of the carrier's point there, with an enclosure of
     /// `F` at that state. The point's enclosure only seeds the foot, so its
-    /// middle is taken. `None` where the foot is not found.
-    fn end_state(&self, end: f64, chart: &NurbsSurface<T>) -> Option<End> {
+    /// middle is taken. `None` where the run's best iterate does not read
+    /// as a foot at `band` ([`crate::stopped_foot::foot`]).
+    fn end_state(&self, end: f64, chart: &NurbsSurface<T>, band: Band) -> Option<End> {
         let c = self.path.at(exact(end));
         let [x, y, z] = midpoint(&c);
-        let foot = chart.project_at(Point3::new(x, y, z)).ok()?;
-        let at = [end, foot.u, foot.v];
+        // The run is read at its brackets' middles, as the point is: a
+        // seed is structure.
+        let run = chart.project_at(Point3::new(x, y, z));
+        let mid = |v: T| geom_core::bracket_mid((v.lo(), v.hi()));
+        let middle = |a: geom::Along<T>| match a {
+            geom::Along::Free(r) => geom::Along::Free(mid(r)),
+            geom::Along::Edge(r) => geom::Along::Edge(mid(r)),
+        };
+        let run = geom::SurfaceProjectionRun {
+            stop: run.stop,
+            iterations: run.iterations,
+            best: run.best.map(|b| geom::SurfaceProjection {
+                u: b.u,
+                v: b.v,
+                foot: b.foot.map(mid),
+                distance: mid(b.distance),
+                along: b.along.map(middle),
+            }),
+        };
+        let foot = crate::stopped_foot::foot(run, band, "spline_face_end_foot").ok()?;
+        let (u, v) = (foot.iterate().u, foot.iterate().v);
+        let at = [end, u, v];
         Some(End {
             at: Cell(at.map(|c| (c, c))),
             f: self.at(at),
@@ -639,9 +660,10 @@ impl<T: CertifiedBounds> Pair<'_, T> {
 
     /// **The sector at an end** (module docs): the box of the state
     /// `[t, t + τ]` (into the span, `into` its sign) by a window of the
-    /// chart on the inner side of the domain edge nearest the end's foot,
-    /// if every solution in it is certified within the band of the end,
-    /// tried at each of [`SECTOR_REACHES`] of `rho`, largest first.
+    /// chart on the inner side of a domain edge, the nearest the end's
+    /// foot first and the others after it in turn, if every solution in it
+    /// is certified within the band of the end, tried at each of
+    /// [`SECTOR_REACHES`] of `rho`, largest first.
     /// `domain` is the span by the chart's domain.
     ///
     /// The base is the end's parameter and its foot moved onto that edge,
@@ -658,14 +680,17 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// departure into the face's side, or one along the rim, certifies
     /// nothing, and neither does an end whose foot on the edge lies past
     /// the band of it.
-    // `!(a > 0)` is deliberate: a NaN bound certifies nothing.
-    #[allow(clippy::neg_cmp_op_on_partial_ord)]
     fn sector(&self, end: &End, into: f64, domain: Cell, rho: f64, band: Band) -> Option<Cell> {
         let foot = end.at.0;
-        let t0 = foot[0].0;
-        // The domain edge nearest the foot, in metres: its coordinate (1
-        // for `u`, 2 for `v`), its value, and the inward sign.
-        let (k, edge, inward) = [(1, 0), (1, 1), (2, 0), (2, 1)]
+        // The domain edges by their distance from the foot, in metres,
+        // nearest first: each its coordinate (1 for `u`, 2 for `v`), its
+        // value, and the inward sign. Each is tried in turn and the first
+        // that certifies a sector is the end's: a foot at a corner of the
+        // chart stands on two edges, and which reads nearer by a float
+        // is the projection's rounding, not the geometry's. A sector is
+        // certified whichever edge it is read on, so trying more edges
+        // admits nothing uncertified.
+        let mut edges: Vec<(f64, usize, f64, f64)> = [(1, 0), (1, 1), (2, 0), (2, 1)]
             .into_iter()
             .map(|(k, side)| {
                 let e = if side == 0 {
@@ -676,8 +701,31 @@ impl<T: CertifiedBounds> Pair<'_, T> {
                 let gap = (foot[k].0 - e).abs() * self.speeds[k];
                 (gap, k, e, if side == 0 { 1.0 } else { -1.0 })
             })
-            .min_by(|p, q| p.0.total_cmp(&q.0))
-            .map(|(_, k, e, s)| (k, e, s))?;
+            .collect();
+        edges.sort_by(|p, q| p.0.total_cmp(&q.0));
+        #[cfg(test)]
+        if crate::pcurve_cache::mutants::sector_nearest_edge_only() {
+            edges.truncate(1);
+        }
+        edges.into_iter().find_map(|(_, k, edge, inward)| {
+            self.sector_at(end, into, domain, rho, band, (k, edge, inward))
+        })
+    }
+
+    /// [`Self::sector`] read on the domain edge `(k, edge, inward)`.
+    // `!(a > 0)` is deliberate: a NaN bound certifies nothing.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+    fn sector_at(
+        &self,
+        end: &End,
+        into: f64,
+        domain: Cell,
+        rho: f64,
+        band: Band,
+        (k, edge, inward): (usize, f64, f64),
+    ) -> Option<Cell> {
+        let foot = end.at.0;
+        let t0 = foot[0].0;
         let j = 3 - k;
         let mut base = [t0, foot[1].0, foot[2].0];
         base[k] = edge;
@@ -913,7 +961,7 @@ pub fn isolate<T: CertifiedBounds>(
     // The span's ends, each at its foot on the chart (module docs), and
     // the sector at each: where it holds, the end's solutions are
     // accounted for on the span's side and the walk does not read past it.
-    let feet = [a, b].map(|end| pair.end_state(end, chart));
+    let feet = [a, b].map(|end| pair.end_state(end, chart, band));
     let whole = Cell([(a, b), du, dv]);
     let sectors = [(0, 1.0), (1, -1.0)].map(|(i, into)| {
         feet[i]

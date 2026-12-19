@@ -169,3 +169,31 @@ fn a_crossing_within_the_sectors_reach_is_found() {
         "on the hook's descent, a few centimetres on: {m:?}"
     );
 }
+
+/// **An end at a corner of the chart reads its sector on either edge.**
+/// A line leaves the hook's rim straight down at a corner of its chart,
+/// where the rim `v = 0` meets an end edge `u = 0` or `u = 1` (`y = 0` or
+/// `y = 10`), tangent to the hook's wall there and off its side. The end's
+/// foot stands on both edges, and which reads nearer by a float is the
+/// projection's rounding. The sector holds on the rim edge, not on the
+/// end edge, so a walk that tried only the edge read nearest refused
+/// where the foot landed a float inside the rim. Every edge is tried,
+/// nearest first, and the span is cleared. (The klein bottle's rim
+/// circles end at such a corner:
+/// `work/oneround/the-tours-loop-to-bulb-union-refuses-since-the-loop-stops-landed.md`.)
+#[test]
+fn an_end_at_a_corner_of_the_chart_is_cleared_on_its_rim_edge() {
+    let chart = hook();
+    for y in [0.0, 10.0] {
+        let down = Curve3::Line(geom::Line {
+            origin: Point3::new(0.0, y, 0.0),
+            dir: geom::stated_direction(-Vec3::unit_z()),
+        });
+        let got =
+            crate::NurbsLane::<f64>::certified().chart_meetings(&down, (0.0, 0.5), &chart, band());
+        assert!(
+            matches!(got.as_deref(), Ok([])),
+            "y = {y}: the corner the span starts at is cleared, got {got:?}"
+        );
+    }
+}
