@@ -13,3 +13,11 @@ comes out before the PR is opened. Each patch applies on top of this branch's ro
   cuts at the stored exact-point line of the split axis nearest the cell's middle, strictly inside
   the middle half.
 - `variant-c-vacuous-few-ulps.diff`: main's `few_ulps` touch kept in `vacuous` alone.
+
+- `probe-3a-3b-turn-slack.diff`: round 9's probes on round 5 (d9d5c78ce),
+  each forced on: 3a (a held end is the line's stored value, in the
+  extent at a met corner and at the window's end), 3b (at a seam, the
+  window end is the hull of the copies' stored values brought to one
+  sheet; the copies found within 8 ulps, a probe-only identification),
+  the guard keeping a window the walk takes a whole turn wide, and main's
+  two slacks (vacuous `few_ulps`, the cover's `inward`).
