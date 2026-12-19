@@ -178,34 +178,35 @@
 //!
 //! # The mint invariant
 //!
-//! **At `f64` every mint stores axes within 4 units of roundoff of a
-//! rotation**: each stored column within that distance of the matching
-//! column of the polar factor of the three. Every product and image of a
-//! frame, every mint by construction through `from_linear` (a Rodrigues
-//! turn, a composition, an inverse) and every frame the `f64` door admits
-//! (`check_rigid`) is measured by `measured_frame`, which keeps the
-//! columns only where each of the six Gram margins (`MᵀM − I`'s entries:
-//! three column norms less one, three orthogonalities) reads within one
-//! unit of roundoff ([`KEPT_GRAM_DEFECT`]). Each margin is a sum of three
-//! products of unit-length entries, computed to within `γ₃ < 3u`, so a
-//! kept frame's true Gram entries are within `4u`, a column of the defect
-//! is under `√3·4u` long, and the distance to the polar factor, half that
-//! to first order, is under `3.5u`. A frame past it is squared about its
-//! `w`, and a squared seam is posed so it does not cancel (`square_part`):
-//! the squaring mints measure under `2.7u` at every width (`mint_rows`).
-//! The mints that sign, permute or re-place a frame's axes store a
-//! minted frame's entries. So every stored frame is within `4u` of the
-//! rotation it holds, whatever chain made it, and no chain of products
-//! drifts. It is a property of construction and nothing reads it: a frame
-//! is read as the rotation it holds, its stored axes at `f64` and the
-//! enclosure of their polar factor at `Interval`
-//! ([`RigidMotion::map_scalar`]). `mint_rows` holds each mint to it
-//! (`MINT_UNITS`) against the exact distance
-//! (`crate::test_support::polar_distance`). The `f64` door's admission is
-//! wider and unchanged (`check_rigid`'s charge, the admission floor's
-//! `16u` of terms near 2): a frame it admits past the keep threshold is
-//! stored squared, so the door refuses nothing it refused before and
-//! stores nothing past the invariant.
+//! **At `f64` every mint stores axes within 8 units of roundoff of a
+//! rotation**: each stored column, `u`, `v` and `w` alike, within that
+//! distance of the matching column of the polar factor of the three.
+//! Every product and image of a frame, every mint by construction through
+//! `from_linear` (a Rodrigues turn, a composition, an inverse) and every
+//! frame the `f64` door admits (`check_rigid`) is measured by
+//! `measured_frame`, which keeps the columns only where each of the six
+//! entries of the Gram defect `G = MᵀM − I` (three column norms less one,
+//! three orthogonalities), formed exactly, is within nine units of
+//! roundoff ([`KEPT_GRAM_DEFECT`]). Then a column of `G` is under `√3·9u`
+//! long and the distance to the polar factor, `(I + G)^½ − I` applied to
+//! it, half that to first order, under `7.8u`. A frame past it is squared
+//! about its `w`, and a squared seam is posed so it does not cancel
+//! (`square_part`): the squared outputs stand under `4.5u` (their exact
+//! Gram entries under `8.8u` over two million drawn, so a squared frame
+//! measured again is kept, bit for bit). The mints that sign, permute or
+//! re-place a frame's axes store a minted frame's entries. So every
+//! stored frame is within `8u` of the rotation it holds, whatever chain
+//! made it, and no chain of products drifts. It is a property of
+//! construction and nothing reads it: a frame is read as the rotation it
+//! holds, its stored axes at `f64` and the enclosure of their polar
+//! factor at `Interval` ([`RigidMotion::map_scalar`]). `mint_rows` holds
+//! each mint to it (`MINT_UNITS`) against the exact distance of all three
+//! columns (`crate::test_support::polar_distance`, and `v` against
+//! `w × u` read exactly). The `f64` door's admission is wider and
+//! unchanged (`check_rigid`'s charge, the admission floor's `16u` of
+//! terms near 2): a frame it admits past the keep threshold is stored
+//! squared, so the door refuses nothing it refused before and stores
+//! nothing past the invariant.
 //!
 //! # Crossing scalars
 //!
@@ -313,15 +314,35 @@ use crate::tolerance::Tol;
 /// docs](self), "The mint invariant"): a statement of what construction
 /// keeps, held by the suites and read by nothing.
 #[cfg(test)]
-const MINT_UNITS: u32 = 4;
+const MINT_UNITS: u32 = 8;
 
-/// **The keep threshold of `measured_frame`**: one unit of roundoff on
-/// each computed Gram margin ([module docs](self), "The mint invariant",
-/// derives the `4u` it gives). A frame whose six Gram margins all read
+/// **The keep threshold of `measured_frame`**: nine units of roundoff on
+/// each exact Gram entry ([module docs](self), "The mint invariant",
+/// derives the bound it gives). A frame whose six Gram entries are all
 /// within it keeps its bits; past it, it is squared about its `w`. The
 /// determinant's margin, which only tells a rotation from a reflection,
 /// keeps its rounding charge.
-const KEPT_GRAM_DEFECT: f64 = 11.0 * crate::UNIT_ROUNDOFF;
+const KEPT_GRAM_DEFECT: f64 = 9.0 * crate::UNIT_ROUNDOFF;
+
+/// **Whether every entry of `MᵀM − I` is within [`KEPT_GRAM_DEFECT`]**,
+/// `M`'s columns the three given: each entry a sum of three products
+/// less its identity term, formed exactly ([`crate::exact::Expansion`])
+/// and rounded once. A non-finite entry is not within.
+fn exact_gram_within(cols: [[f64; 3]; 3]) -> bool {
+    use crate::exact::Expansion;
+    (0..3).all(|i| {
+        (i..3).all(|j| {
+            let (x, y) = (cols[i], cols[j]);
+            let mut e = Expansion::product(x[0], y[0]);
+            e.add_expansion(&Expansion::product(x[1], y[1]));
+            e.add_expansion(&Expansion::product(x[2], y[2]));
+            if i == j {
+                e.add(-1.0);
+            }
+            e.components().iter().sum::<f64>().abs() <= KEPT_GRAM_DEFECT
+        })
+    })
+}
 
 /// **A motion that cannot be non-rigid.** An origin and a right-handed
 /// orthonormal triple; the only spellings are the mints the
@@ -884,8 +905,9 @@ impl<T: Real> RigidMotion<T> {
     /// rounding charge.
     ///
     /// - At a point scalar ([`Witness::Inexact`](crate::Witness::Inexact))
-    ///   a frame whose six Gram margins read within [`KEPT_GRAM_DEFECT`]
-    ///   and whose determinant's is within its charge keeps its bits; one
+    ///   a frame whose six exact Gram entries are within
+    ///   [`KEPT_GRAM_DEFECT`] and whose determinant's margin is within its
+    ///   charge keeps its bits; one
     ///   past either, every margin within `√ε`, is squared about its `w`
     ///   ([`Self::squared_about`] of `w` squared: Gram–Schmidt from the
     ///   axis), so a chain of rigid images does not drift off rigid; one
@@ -948,9 +970,9 @@ impl<T: Real> RigidMotion<T> {
                     if defect > super::unit_vec::SQUARING_REACH {
                         return poisoned();
                     }
-                    // The six Gram margins at the keep threshold, the
-                    // determinant's at its charge (module docs, "The mint
-                    // invariant").
+                    // The determinant's margin at its charge; the six Gram
+                    // entries are read exactly below (module docs, "The
+                    // mint invariant").
                     if check == DET_PLUS_ONE {
                         squared |= defect > charge;
                     }
@@ -959,23 +981,7 @@ impl<T: Real> RigidMotion<T> {
         }
         if matches!(T::WITNESS, crate::Witness::Inexact) && !squared {
             let point = |x: T| x.told_reading().ends().map_or(f64::NAN, |(lo, _)| lo);
-            let cols = [u, v, w].map(|c| [point(c.x), point(c.y), point(c.z)]);
-            'gram: for i in 0..3 {
-                for j in i..3 {
-                    let (x, y) = (cols[i], cols[j]);
-                    let mut e = crate::exact::Expansion::product(x[0], y[0]);
-                    e.add_expansion(&crate::exact::Expansion::product(x[1], y[1]));
-                    e.add_expansion(&crate::exact::Expansion::product(x[2], y[2]));
-                    if i == j {
-                        e.add(-1.0);
-                    }
-                    let g: f64 = e.components().iter().sum();
-                    if !(g.abs() <= 9.0 * crate::UNIT_ROUNDOFF) {
-                        squared = true;
-                        break 'gram;
-                    }
-                }
-            }
+            squared = !exact_gram_within([u, v, w].map(|c| [point(c.x), point(c.y), point(c.z)]));
         }
         if squared {
             Self::squared_about(origin, UnitVec3::squared(w), u)
@@ -5534,8 +5540,8 @@ mod least_turn_spelling_probe {
 mod mint_rows {
     //! **Every mint stores a rotation to a few rounding units**
     //! ([module docs](super), "The mint invariant"): each `f64` mint's
-    //! stored axes against the polar factor of themselves
-    //! ([`crate::test_support::polar_distance`], read exactly and
+    //! stored columns, all three, against the polar factor of themselves
+    //! ([`crate::test_support::polar_distances`], read exactly and
     //! independently of any bound), over a counterexample search.
     use super::tests::{SITE, band};
     use super::*;
@@ -5546,11 +5552,11 @@ mod mint_rows {
         f64::from(super::MINT_UNITS) * crate::UNIT_ROUNDOFF
     }
 
-    /// The farther of a frame's axis and seam from its polar factor, in
-    /// units of roundoff.
+    /// The farthest of a frame's three columns from its polar factor's,
+    /// in units of roundoff (`v` included: the frame stores it).
     fn units(m: &RigidMotion<f64>) -> f64 {
-        let (axis, seam) = crate::test_support::polar_distance(m);
-        axis.max(seam) / crate::UNIT_ROUNDOFF
+        let [u, v, w] = crate::test_support::polar_distances(m);
+        u.max(v).max(w) / crate::UNIT_ROUNDOFF
     }
 
     fn vec(rng: &mut fuzz::Rng, reach: f64) -> Vec3<f64> {
@@ -5930,6 +5936,150 @@ mod mint_rows {
             );
         }
     }
+
+    /// A rotation's stored columns jogged by up to `amp` units of
+    /// roundoff per entry, as raw numbers the `f64` door reads: a file's
+    /// frame, or an editor's placement, rounded at its source.
+    fn jogged(d: &mut fuzz::Rng, amp: f64) -> Affine3<f64> {
+        let mut unit = |d: &mut fuzz::Rng| loop {
+            let v = Vec3::new(d.range(-1.0, 1.0), d.range(-1.0, 1.0), d.range(-1.0, 1.0));
+            if v.norm() > 0.1 {
+                break v;
+            }
+        };
+        let (w, r) = (unit(d), unit(d));
+        let base = RigidMotion::squared_about(Point3::origin(), UnitVec3::squared(w), r).linear();
+        let mut jog = |c: Vec3<f64>| {
+            c + Vec3::new(d.range(-1.0, 1.0), d.range(-1.0, 1.0), d.range(-1.0, 1.0))
+                * (amp * crate::UNIT_ROUNDOFF)
+        };
+        Affine3::from_parts(
+            Mat3::from_cols(jog(base.c0), jog(base.c1), jog(base.c2)),
+            Vec3::zero(),
+        )
+    }
+
+    /// **A frame the `f64` door admits at its edge is stored within the
+    /// bound**: raw matrices jogged up to 36 u per entry, every one the
+    /// door admits (its charge, the admission floor's `16u` of terms near
+    /// 2, unchanged) is stored within `MINT_UNITS` of its rotation, all
+    /// three columns. Red at the keep threshold of the door's own charge,
+    /// which stored such frames as given, up to about 27 u off.
+    #[test]
+    fn a_frame_the_door_admits_at_its_edge_is_stored_within_the_bound() {
+        let mut admitted = 0;
+        let mut worst = 0.0_f64;
+        let mut rng = fuzz::start("rigid_motion::mint_rows::door_edge");
+        for _ in 0..fuzz::scaled(20_000) {
+            let d = &mut rng;
+            let amp = d.range(0.0, 36.0);
+            let Ok(m) = RigidMotion::check_rigid(&jogged(d, amp)) else {
+                continue;
+            };
+            admitted += 1;
+            worst = worst.max(units(&m));
+        }
+        println!("door edge: {admitted} admitted, worst {worst:.2}u");
+        assert!(
+            admitted > 1000,
+            "the door admits frames past the keep threshold"
+        );
+        assert!(
+            worst <= f64::from(super::MINT_UNITS),
+            "an admitted frame stored {worst:.2}u off its rotation, past {}u",
+            super::MINT_UNITS
+        );
+    }
+
+    /// **A stored frame measured again keeps its bits**: a frame the door
+    /// admitted (squared where past the keep threshold), composed with the
+    /// identity and read back through the door, is the same twelve
+    /// numbers each time. The keep threshold sits above what the squaring
+    /// stores (module docs), so a frame squared once is not squared again.
+    #[test]
+    fn a_stored_frame_measured_again_keeps_its_bits() {
+        let mut rng = fuzz::start("rigid_motion::mint_rows::idempotent");
+        for _ in 0..fuzz::scaled(20_000) {
+            let d = &mut rng;
+            let amp = d.range(0.0, 36.0);
+            let Ok(m) = RigidMotion::check_rigid(&jogged(d, amp)) else {
+                continue;
+            };
+            let bits = super::tests::bits12(&m.to_affine());
+            let identity = RigidMotion::<f64>::world();
+            for (what, again) in [
+                ("composed with the identity", m.compose(identity).unwrap()),
+                (
+                    "the identity composed with it",
+                    identity.compose(m).unwrap(),
+                ),
+                (
+                    "read back through the door",
+                    RigidMotion::check_rigid(&m.to_affine()).unwrap(),
+                ),
+            ] {
+                assert_eq!(
+                    super::tests::bits12(&again.to_affine()),
+                    bits,
+                    "jogged {amp:.1}u: {what} moved a bit"
+                );
+            }
+        }
+    }
+
+    /// **A point read through a stored frame and placed back stays within
+    /// the admission floor's statement**: frames the door admits at its
+    /// edge (stored within the bound), a point read through the frame's
+    /// transpose and placed forward at `f64` along the box's chord in the
+    /// direction the frame's defect `MMᵀ − I` turns most, against the
+    /// exact answer (the point itself, the frame read as its rotation).
+    /// The whole distance, the frame's own term and the arithmetic's
+    /// rounding together, is within `32·u` of the lever. Red at the keep
+    /// threshold of the door's charge: a frame stored 27 u off carries
+    /// about `79·u` of the lever.
+    #[test]
+    fn a_point_read_through_a_stored_frame_and_placed_back_is_within_the_floor() {
+        use crate::exact::Expansion;
+        let exact_gap = |a: Point3<f64>, b: Point3<f64>| {
+            let d = |p: f64, q: f64| {
+                let mut e = Expansion::product(p, 1.0);
+                e.add(-q);
+                e.components().iter().sum::<f64>()
+            };
+            Vec3::new(d(a.x, b.x), d(a.y, b.y), d(a.z, b.z)).norm()
+        };
+        let mut worst = 0.0_f64;
+        let mut rng = fuzz::start("rigid_motion::mint_rows::round_trip");
+        for _ in 0..fuzz::scaled(4_000) {
+            let d = &mut rng;
+            let amp = d.range(0.0, 36.0);
+            let Ok(m) = RigidMotion::check_rigid(&jogged(d, amp)) else {
+                continue;
+            };
+            let (u, v, w) = (m.u().get(), m.v().get(), m.w().get());
+            let defect = |x: Vec3<f64>| u * u.dot(x) + v * v.dot(x) + w * w.dot(x) - x;
+            let mut dir = Vec3::new(d.range(-1.0, 1.0), d.range(-1.0, 1.0), d.range(-1.0, 1.0));
+            for _ in 0..30 {
+                let y = defect(dir);
+                if y.norm() > 0.0 {
+                    dir = y.normalize();
+                }
+            }
+            for dir in [dir, -dir] {
+                let half = crate::tolerance::SESSION_BOX_EXTENT
+                    / dir.x.abs().max(dir.y.abs()).max(dir.z.abs());
+                let (origin, x) = (Point3::origin() - dir * half, Point3::origin() + dir * half);
+                let rel = x - origin;
+                let back = origin + (u * u.dot(rel) + v * v.dot(rel) + w * w.dot(rel));
+                let lever = exact_gap(x, origin);
+                worst = worst.max(exact_gap(back, x) / (crate::UNIT_ROUNDOFF * lever));
+            }
+        }
+        println!("round trip: worst {worst:.2} u of the lever");
+        assert!(
+            worst <= 32.0,
+            "a point read back through a stored frame stands {worst:.2} u of the lever off, \
+             past the floor's 32 u"
+        );
+    }
 }
-
-

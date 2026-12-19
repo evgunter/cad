@@ -152,7 +152,7 @@ fn a_rim_far_up_a_composed_frames_axis_is_never_contradicted_between_lanes() {
         geom::Frame::of_motion(&m)
     };
     let (lever, radius) = (1200.0_f64, 1.0_f64);
-    let mint = 32.0 * geom_core::UNIT_ROUNDOFF;
+    let mint = 8.0 * geom_core::UNIT_ROUNDOFF;
     let (d_axis, d_seam) = geom_core::test_support::polar_distance(&at(0.0).motion());
     assert!(
         d_axis.max(d_seam) <= mint,

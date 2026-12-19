@@ -3084,7 +3084,7 @@ pub fn plane_cone_section<T: Decide>(
 ///    charged `u` and its seam a tilt `τ = 6u`, the value `Frame::square`
 ///    charged on the frame it re-squared. It bounds neither reading now:
 ///    read as its rotation the stored seam is square (tilt 0), read as
-///    stored it stands up to `64u` off (the mint invariant, 32 u per
+///    stored it stands up to `16u` off (the mint invariant, 8 u per
 ///    column); the difference is uncharged rounding of the stored frame,
 ///    as at every reader. Owed a re-posing with this step's charge.
 ///    `ĉ` is `3u` off and `s` `4u` off, each a further `u` for the axis,

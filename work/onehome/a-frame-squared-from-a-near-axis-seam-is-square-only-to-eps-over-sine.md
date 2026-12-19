@@ -39,9 +39,10 @@ A second orthogonalization pass in the squaring door ("twice is enough"): re-squ
 `Frame::rounding` is deleted, and nothing charges a stored frame's
 distance from its rotation: a frame is read as that rotation. What holds
 the defect now is the mint invariant (`geom_core::RigidMotion`, "The
-mint invariant"): every mint stores axes within 32 u of their polar
-factor. PR 9006 squares the seam as `a × (u × a)` and pins every
-squaring mint against that bound at every width
-(`mint_rows::the_squaring_mints_store_a_rotation_at_every_width`), which
-the 400ε case above would fail. Whether that closes this row is for
+mint invariant"): every mint stores axes within 8 u of their polar
+factor, all three columns, since PR 9031 lowered `measured_frame`'s keep
+threshold to an exact Gram test. PR 9006 squares the seam as
+`a × (u × a)` and pins every squaring mint against that bound at every
+width (`mint_rows::the_squaring_mints_store_a_rotation_at_every_width`),
+which the 400ε case above would fail. Whether that closes this row is for
 ONEHOME to judge on a re-measure of its table.

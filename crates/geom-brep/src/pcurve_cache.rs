@@ -3641,7 +3641,7 @@ pub enum EnvelopeStatement {
     /// polar factor of its stored axes, and check 4 applies the lemma, and
     /// derives `P_d`, on the stored chart. At `f64` the stored axes are
     /// read as that rotation, as every reader reads them (they are within
-    /// 32 units of roundoff of it by their mint, `geom_core`'s mint
+    /// 8 units of roundoff of it by their mint, `geom_core`'s mint
     /// invariant, which nothing charges; what that leaves out of an `f64`
     /// envelope is stated at `periodic_envelope_shown`). At an enclosure
     /// scalar the frame
@@ -8298,15 +8298,16 @@ fn periodic_envelope<T: Decide>(
 /// envelope can stand under the carrier's true distance from the
 /// surface by each frame's distance from its rotation times the lever it
 /// acts over. The chain holds two frames, the chart's and the
-/// carrier's; each column stands within the mint invariant's 32 u of its
+/// carrier's; each column stands within the mint invariant's 8 u of its
 /// rotation's (`geom_core::RigidMotion`'s "The mint invariant"), levered
 /// by a point's offset from that frame's origin, at most the session
 /// box's diagonal `D = 2√3·SESSION_BOX_EXTENT`. So the bound is
-/// `2·32·u·D`, about `2.5e-11` m (`√3` more counting a point's three
-/// coordinates on three columns). Measured, it is far inside that: the
-/// worst deficit found is 1.9 u of its lever (`1.88e-13` m over 900 m,
-/// a frame 9.9 u from its rotation), and the farthest composed frame
-/// found stood 14.3 u off. It is rounding of the stored numbers, which
+/// `2·8·u·D`, about `6.2e-12` m (`√3` more counting a point's three
+/// coordinates on three columns). A point read through one stored frame
+/// and placed back, its arithmetic's rounding included, measures under
+/// 19.1 u of its lever (`geom_core`'s
+/// `mint_rows::a_point_read_through_a_stored_frame_and_placed_back_is_within_the_floor`),
+/// inside the floor's 32 u. It is rounding of the stored numbers, which
 /// the admission floor ([`geom_core::tolerance::ADMISSION_FLOOR`], the
 /// one statement about `f64` rounding) has to cover; no term charges it.
 /// At `Interval` each frame is the enclosure of its rotation, so each
