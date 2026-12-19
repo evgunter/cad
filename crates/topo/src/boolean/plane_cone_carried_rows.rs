@@ -222,16 +222,61 @@ fn a_plane_cone_pair_is_never_framed_by_its_kinds() {
 
 /// The cone of half-angle `π/4` about `z` with its apex at the origin.
 fn cone_about_z() -> geom::Surface<f64> {
-    geom::Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
-    }
+    cone_placed(Placed::Base)
 }
 
 /// The plane through `at` with unit normal `normal`.
 fn plane_at(at: Point3<f64>, normal: Vec3<f64>) -> geom::Surface<f64> {
     geom::Surface::Plane {
         frame: geom::Frame::new(at, normal, normal.orthonormal_basis().0),
+    }
+}
+
+/// **Where a row's fixture stands**: as written, about `z` through the
+/// origin, or turned `0.9` about the oblique `(0.3, −0.5, 0.8)` and then
+/// shifted by `(0.7, −1.3, 2.1)`, so the cone's axis is oblique and its
+/// apex off the origin.
+#[derive(Clone, Copy, Debug)]
+enum Placed {
+    Base,
+    Moved,
+}
+
+impl Placed {
+    /// `v` turned (Rodrigues).
+    fn vec(self, v: Vec3<f64>) -> Vec3<f64> {
+        match self {
+            Self::Base => v,
+            Self::Moved => {
+                let k = Vec3::new(0.3, -0.5, 0.8).normalize();
+                let (s, c) = 0.9f64.sin_cos();
+                v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c))
+            }
+        }
+    }
+
+    /// `p` turned and shifted.
+    fn point(self, p: Point3<f64>) -> Point3<f64> {
+        let by = match self {
+            Self::Base => Vec3::zero(),
+            Self::Moved => Vec3::new(0.7, -1.3, 2.1),
+        };
+        Point3::origin() + self.vec(p - Point3::origin()) + by
+    }
+
+    /// The plane through `at` with unit normal `normal`, both written in
+    /// the base frame, placed.
+    fn plane(self, at: Point3<f64>, normal: Vec3<f64>) -> geom::Surface<f64> {
+        plane_at(self.point(at), self.vec(normal))
+    }
+}
+
+/// [`cone_about_z`], placed.
+fn cone_placed(at: Placed) -> geom::Surface<f64> {
+    let axis = at.vec(Vec3::unit_z());
+    geom::Surface::Cone {
+        frame: geom::Frame::new(at.point(Point3::origin()), axis, at.vec(Vec3::unit_x())),
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     }
 }
 
@@ -264,17 +309,18 @@ fn face_on(surface: &geom::Surface<f64>) -> (Body<f64>, FaceKey) {
 
 /// Two lone faces on `sa` and `sb` ([`face_on`]), and the table that read
 /// the first against the second over the ball of radius 3 about the
-/// origin.
+/// origin, placed.
 fn read_pair(
     sa: &geom::Surface<f64>,
     sb: &geom::Surface<f64>,
+    at: Placed,
 ) -> (
     (Body<f64>, FaceKey),
     (Body<f64>, FaceKey),
     SectionTable<f64>,
 ) {
     let ((a, fa), (b, fb)) = (face_on(sa), face_on(sb));
-    let region = geom_brep::ExtentBall::fixture(Point3::origin(), 3.0);
+    let region = geom_brep::ExtentBall::fixture(at.point(Point3::origin()), 3.0);
     let mut reader = SectionTable::reader(None, Some(region), band());
     let key = |body: &Body<f64>, f| body.get_face(f).unwrap().surface;
     reader.read((key(&a, fa), sa), (key(&b, fb), sb));
@@ -284,7 +330,8 @@ fn read_pair(
 
 /// **Each of the apex's four rays is a component of its own, and the
 /// apex is the node**: the plane `x = 0` through the apex of the cone
-/// about `z`, read over a ball holding the apex, both member orders. A
+/// about `z`, read over a ball holding the apex, both member orders, and
+/// again with both placed on an oblique axis, the apex moved ([`Placed`]). A
 /// site up either generator, on either nappe, names its ray's component,
 /// the same one along the ray, and the four rays name four components; a
 /// site at the apex names no arc here ([`super::NodeWhy::GermOnNode`]):
@@ -294,15 +341,18 @@ fn read_pair(
 /// node (the apex then reads on a component).
 #[test]
 fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
-    let cone = cone_about_z();
-    let plane = plane_at(Point3::origin(), Vec3::unit_x());
-    for plane_first in [true, false] {
+    for (at, plane_first) in [Placed::Base, Placed::Moved]
+        .into_iter()
+        .flat_map(|at| [(at, true), (at, false)])
+    {
+        let cone = cone_placed(at);
+        let plane = at.plane(Point3::origin(), Vec3::unit_x());
         let (sa, sb) = if plane_first {
             (&plane, &cone)
         } else {
             (&cone, &plane)
         };
-        let ((a, fa), (b, fb), table) = read_pair(sa, sb);
+        let ((a, fa), (b, fb), table) = read_pair(sa, sb, at);
         let read = |p: Point3<f64>| {
             germ_branch(
                 &table,
@@ -320,15 +370,17 @@ fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
             Vec3::new(0.0, 1.0, -1.0),
             Vec3::new(0.0, -1.0, -1.0),
         ] {
-            let what = format!("plane first {plane_first}, ray {ray:?}");
-            let near = read(Point3::origin() + ray * 0.4)
+            let what = format!("{at:?}, plane first {plane_first}, ray {ray:?}");
+            let ray = at.vec(ray);
+            let apex = at.point(Point3::origin());
+            let near = read(apex + ray * 0.4)
                 .unwrap_or_else(|e| panic!("{what}: a site on the ray, {e:?}"));
             assert!(
                 matches!(near, SectionPick::Component(_)),
                 "{what}: {near:?}"
             );
             assert_eq!(
-                read(Point3::origin() + ray * 1.2).unwrap(),
+                read(apex + ray * 1.2).unwrap(),
                 near,
                 "{what}: one ray, one component"
             );
@@ -338,7 +390,7 @@ fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
             );
             seen.push(near);
         }
-        let at_apex = read(Point3::origin());
+        let at_apex = read(at.point(Point3::origin()));
         assert!(
             matches!(
                 at_apex,
@@ -347,7 +399,7 @@ fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
                     ..
                 })
             ),
-            "plane first {plane_first}: the apex is the node, got {at_apex:?}"
+            "{at:?}, plane first {plane_first}: the apex is the node, got {at_apex:?}"
         );
     }
 }
@@ -361,88 +413,97 @@ fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
 /// names it and not the other); the plane through the apex tangent along
 /// a generator refuses the germ's branch as the carry's refusal of the
 /// tangent generator ([`BooleanError::GermSectionUnbuilt`]). Both member
-/// orders. Red against a `section_unbuilt` that reads the open conic's
+/// orders, as written and placed on an oblique axis, the apex moved
+/// ([`Placed`]). Red against a `section_unbuilt` that reads the open conic's
 /// carry refusal as any other (the open conic then refuses unbuilt),
 /// against one that reads every unminted carrier as an open conic, and
 /// against a branch that reads an open conic's carry (it then refuses at
 /// the mint, where the plane wall lane took it before).
 #[test]
 fn a_pose_that_carries_nothing_refuses_typed() {
-    let cone = cone_about_z();
     let h = core::f64::consts::FRAC_1_SQRT_2;
-    let rows = [
-        (
-            "hyperbola",
-            plane_at(Point3::new(0.3, 0.0, 0.0), Vec3::unit_x()),
-            Point3::new(0.3, 0.0, 0.3),
-            Some((OpenConic::Hyperbola, "a hyperbola", "a parabola")),
-        ),
-        (
-            "parabola",
-            plane_at(Point3::new(0.3, 0.0, 0.0), Vec3::new(h, 0.0, h)),
-            // The vertex, where the plane `x + z = 0.3` meets the
-            // generator along `(1, 0, 1)`.
-            Point3::new(0.15, 0.0, 0.15),
-            Some((OpenConic::Parabola, "a parabola", "a hyperbola")),
-        ),
-        (
-            "tangent generator",
-            plane_at(Point3::origin(), Vec3::new(h, 0.0, -h)),
-            Point3::new(0.5, 0.0, 0.5),
-            None,
-        ),
-    ];
-    for (what, plane, site, named) in rows {
-        for plane_first in [true, false] {
-            let what = format!("{what}, plane first {plane_first}");
-            let (sa, sb) = if plane_first {
-                (&plane, &cone)
-            } else {
-                (&cone, &plane)
-            };
-            let ((a, fa), (b, fb), table) = read_pair(sa, sb);
-            let got = germ_branch(
-                &table,
-                (&a, fa),
-                (&b, fb),
-                (Locus::InFace(fa), Locus::InFace(fb)),
-                site,
-                band(),
-            );
-            match named {
-                Some((conic, name, other)) => {
-                    assert!(
-                        matches!(got, Ok(SectionPick::Only)),
-                        "{what}: an open conic names no component, got {got:?}"
-                    );
-                    let framed = face_pair_section_loops(&table, (&a, fa), (&b, fb), band());
-                    let Err(
-                        refused @ BooleanError::GermSectionOpenConic {
-                            conic: got_conic, ..
-                        },
-                    ) = &framed
-                    else {
-                        panic!("{what}: the open conic's frame refuses by name, got {framed:?}");
-                    };
-                    assert_eq!(*got_conic, conic, "{what}: the conic the refusal names");
-                    let text = refused.render(geom_brep::recourse::Reading::Build);
-                    assert!(
-                        text.contains(name) && !text.contains(other),
-                        "{what}: the text names {name} and not {other}: {text}"
-                    );
-                }
-                None => assert!(
-                    matches!(
-                        &got,
-                        Err(BooleanError::GermSectionUnbuilt {
-                            why: super::SectionUnbuilt::Carry(geom_brep::CarryRefusal::Unminted(
-                                geom_brep::NoCarrier::Tangent
-                            )),
-                            ..
-                        })
+    let rows = |at: Placed| {
+        [
+            (
+                "hyperbola",
+                at.plane(Point3::new(0.3, 0.0, 0.0), Vec3::unit_x()),
+                at.point(Point3::new(0.3, 0.0, 0.3)),
+                Some((OpenConic::Hyperbola, "a hyperbola", "a parabola")),
+            ),
+            (
+                "parabola",
+                at.plane(Point3::new(0.3, 0.0, 0.0), Vec3::new(h, 0.0, h)),
+                // The vertex, where the plane `x + z = 0.3` meets the
+                // generator along `(1, 0, 1)`.
+                at.point(Point3::new(0.15, 0.0, 0.15)),
+                Some((OpenConic::Parabola, "a parabola", "a hyperbola")),
+            ),
+            (
+                "tangent generator",
+                at.plane(Point3::origin(), Vec3::new(h, 0.0, -h)),
+                at.point(Point3::new(0.5, 0.0, 0.5)),
+                None,
+            ),
+        ]
+    };
+    for at in [Placed::Base, Placed::Moved] {
+        let cone = cone_placed(at);
+        for (what, plane, site, named) in rows(at) {
+            for plane_first in [true, false] {
+                let what = format!("{what}, {at:?}, plane first {plane_first}");
+                let (sa, sb) = if plane_first {
+                    (&plane, &cone)
+                } else {
+                    (&cone, &plane)
+                };
+                let ((a, fa), (b, fb), table) = read_pair(sa, sb, at);
+                let got = germ_branch(
+                    &table,
+                    (&a, fa),
+                    (&b, fb),
+                    (Locus::InFace(fa), Locus::InFace(fb)),
+                    site,
+                    band(),
+                );
+                match named {
+                    Some((conic, name, other)) => {
+                        assert!(
+                            matches!(got, Ok(SectionPick::Only)),
+                            "{what}: an open conic names no component, got {got:?}"
+                        );
+                        let framed = face_pair_section_loops(&table, (&a, fa), (&b, fb), band());
+                        let Err(
+                            refused @ BooleanError::GermSectionOpenConic {
+                                conic: got_conic, ..
+                            },
+                        ) = &framed
+                        else {
+                            panic!(
+                                "{what}: the open conic's frame refuses by name, got {framed:?}"
+                            );
+                        };
+                        assert_eq!(*got_conic, conic, "{what}: the conic the refusal names");
+                        let text = refused.render(geom_brep::recourse::Reading::Build);
+                        assert!(
+                            text.contains(name) && !text.contains(other),
+                            "{what}: the text names {name} and not {other}: {text}"
+                        );
+                    }
+                    None => assert!(
+                        matches!(
+                            &got,
+                            Err(BooleanError::GermSectionUnbuilt {
+                                why: super::SectionUnbuilt::Carry(
+                                    geom_brep::CarryRefusal::Unminted(
+                                        geom_brep::NoCarrier::Tangent
+                                    )
+                                ),
+                                ..
+                            })
+                        ),
+                        "{what}: the tangent generator refuses its carry, got {got:?}"
                     ),
-                    "{what}: the tangent generator refuses its carry, got {got:?}"
-                ),
+                }
             }
         }
     }
