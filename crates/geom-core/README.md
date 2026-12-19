@@ -652,7 +652,15 @@ This section is where that rule's parts live.
 - **Re-posing, never charging.** A quantity a formula would divide by
   that can vanish (a sine, a radius, a determinant) is a pose decided
   first (coaxial, parallel, tangent), and the formula divides only on
-  the pose's definite arm. Where what is decided is singular at that
+  the pose's definite arm. An arm of a pose is owed what its reader
+  acts on it as. An arm read as where geometry stands (parallel, so
+  nothing meets inside; tangent; in the plane; crossing) is a claim
+  over the extent it is used over and is decided as one. An arm that
+  only lets the formula divide is the band's verdict on the divisor,
+  and what the quotient yields is proved by its own reading where it
+  is used. Today the divisor is held at the quotient's budget, read
+  from below; a loss of digits in it is re-posed away, and an arm that
+  fails the budget is refused in band and names no pose. Where what is decided is singular at that
   pose and no re-posing removes it (the least turn's pole), the pose's
   band also reaches as far as the quotient's lever passes the run's
   *rounding reach*, `R = box · (K − 1)·ε / ADMISSION_FLOOR`: the
@@ -713,7 +721,9 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   no geometry is in hand. The read runs one way: a length that places
   or sizes geometry is a read of that geometry, not of a lever. Rates
   are not levers: they go through
-  `levered_inv` and the metric doors. A length that is the reading
+  `levered_inv` and the metric doors. A length a quotient's result
+  must stay within is its budget, read from below off the geometry
+  consumed; it is no arm of a width, and proves nothing about a point. A length that is the reading
   itself (a residual, an offset, a stand-off) is the margin, and a
   tolerance is the band's: neither is an arm. A dimensionless factor
   belongs to the reading, not the arm. The point-level reads (two
