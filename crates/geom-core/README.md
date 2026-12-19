@@ -667,10 +667,12 @@ This section is where that rule's parts live.
   a length: the longest length whose posed readings' rounding fits the
   headroom, so a run is admitted exactly where `R` is at least `D`.
   Where the session box is asked of a piece, every length its carrier
-  stores (a radius; a stored point's distance from the box's centre,
-  whether a centre, an apex or a point of an axis) is asked against the
-  reach. A carrier storing a longer one is refused, typed as past the
-  run's reach, unless it is held about a point of the piece it serves.
+  stores (a radius, an ellipse's semi-axes, a spiric's stand-off; a
+  stored point's distance from the box's centre, whether a centre, an
+  apex, a point of an axis, or a plane's or a line's origin) is asked
+  against the reach. A carrier storing a longer one is refused, typed as
+  past the run's reach, unless it is held about a point of the piece it
+  serves (an arc-held conic is asked its anchor's distance alone).
 - **Re-posing, never charging.** A quantity a formula would divide by
   that can vanish (a sine, a radius, a determinant) is a pose decided
   first (coaxial, parallel, tangent), and the formula divides only on

@@ -7,8 +7,11 @@
 //!
 //! A carrier held about a point of the piece it serves stores its other
 //! lengths about that point: an ellipse held on its arc lists its anchor
-//! alone. A spline stores its control net, which is its cover's hull, so
-//! the box itself bounds it and it lists nothing.
+//! alone. A spline, and an approximated surface, list nothing today. A
+//! spline's control net is its whole cover's hull, but the box is asked
+//! of a carrier over its piece's span, which need not hold the net's far
+//! points; and an approximated offset stores its distance. Both are filed
+//! (`work/oneround/splines-and-approx-surfaces-list-no-stored-lengths.md`).
 
 use geom_core::{Point3, Real};
 
@@ -64,6 +67,7 @@ impl<T: Real> StoredLengths<T> {
     const NONE: Self = Self([None; 4]);
 
     pub(crate) fn of(lengths: &[(StoredLength, T)]) -> Self {
+        assert!(lengths.len() <= 4, "a carrier stores at most four lengths");
         let mut out = Self::NONE;
         for (slot, &l) in out.0.iter_mut().zip(lengths) {
             *slot = Some(l);

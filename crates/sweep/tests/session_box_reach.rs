@@ -1,7 +1,9 @@
-//! **The session box reads a body's own points, never its carriers'
-//! stored terms**, and it bounds each coordinate (`[tolerance.units]`),
-//! so it is a cube: geometry out on its diagonals, farther than 1 km from
-//! the origin with every coordinate within it, is in the box.
+//! **The session box reads a body's own points**, and it bounds each
+//! coordinate (`[tolerance.units]`), so it is a cube: geometry out on its
+//! diagonals, farther than 1 km from the origin with every coordinate
+//! within it, is in the box. Its carriers' stored lengths are asked
+//! against the run's rounding reach once the box holds the body (the
+//! frustum rows below).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Point2, Tol, Vec3};

@@ -2761,12 +2761,12 @@ mod tests {
     /// `near_tangent_planes_escalate`).
     #[test]
     fn an_in_band_arm_escalates_as_the_arm() {
-        if test_utils::the_offer_stands_down(
+        // At the least ε the arm offers no tolerance, so it quotes no
+        // wedge: only the predicate's quoting stands down.
+        let offers = !test_utils::the_offer_stands_down(
             geom_core::Tol::witness().eps(),
             "an_in_band_arm_escalates_as_the_arm",
-        ) {
-            return;
-        }
+        );
         let b = band();
         let mid = (b.zero() + b.escalate()) / 2.0;
         let floor = plane(Vec3::unit_z(), Vec3::unit_x());
@@ -2780,9 +2780,14 @@ mod tests {
         )
         .map(|d| d.class())
         .unwrap_err();
+        let quoting = if offers {
+            "dihedral_arm_wedge"
+        } else {
+            "dihedral_arm"
+        };
         assert_eq!(
             (err.rung(), err.diag().predicate),
-            (WedgeRung::Arm, Some("dihedral_arm_wedge"))
+            (WedgeRung::Arm, Some(quoting))
         );
     }
 
@@ -2794,12 +2799,12 @@ mod tests {
     /// apex) is, whichever margin it quotes.
     #[test]
     fn the_arm_is_collapsed_only_where_its_own_gate_decided_it() {
-        if test_utils::the_offer_stands_down(
+        // At the least ε the arm offers no tolerance and quotes no wedge:
+        // only the quoted wedge's decided zero stands down.
+        let offers = !test_utils::the_offer_stands_down(
             geom_core::Tol::witness().eps(),
             "the_arm_is_collapsed_only_where_its_own_gate_decided_it",
-        ) {
-            return;
-        }
+        );
         let b = band();
         let floor = plane(Vec3::unit_z(), Vec3::unit_x());
         let arm = (b.zero() + b.escalate()) / 2.0;
@@ -2820,11 +2825,13 @@ mod tests {
         .map(|d| d.class())
         .unwrap_err();
         assert_eq!(undecided.rung(), WedgeRung::Arm);
-        assert_eq!(
-            undecided.diag().margin.rejected_sign(),
-            Some(Sign::Zero),
-            "the quoted wedge is a decided zero: {undecided:?}"
-        );
+        if offers {
+            assert_eq!(
+                undecided.diag().margin.rejected_sign(),
+                Some(Sign::Zero),
+                "the quoted wedge is a decided zero: {undecided:?}"
+            );
+        }
         assert_eq!(undecided.collapsed_arm(), None, "{undecided:?}");
         let wall = plane(Vec3::unit_x(), Vec3::unit_y());
         let collapsed = classify_dihedral(
@@ -3069,12 +3076,12 @@ mod tests {
     /// its offer it classifies transverse.
     #[test]
     fn a_wedge_in_the_zero_band_at_the_arms_tolerance_leaves_the_arm_binding() {
-        if test_utils::the_offer_stands_down(
+        // At the least ε no offer is quoted or followed: the arm keeps
+        // its own margin past 1/K too, and the rows below an offer stand down.
+        let offers = !test_utils::the_offer_stands_down(
             geom_core::Tol::witness().eps(),
             "a_wedge_in_the_zero_band_at_the_arms_tolerance_leaves_the_arm_binding",
-        ) {
-            return;
-        }
+        );
         let b = band();
         let extent = 7.0 * eps();
         let quoted = |s1: &Surface<f64>, s2: &Surface<f64>, p: Point3<f64>| {
@@ -3114,18 +3121,20 @@ mod tests {
         };
         let p = c0 + r(Vec3::new(0.0, 0.0, 0.3));
         assert_eq!(quoted(&cyl, &pl, p), (Some("dihedral_arm"), extent));
-        assert_eq!(
-            classify_dihedral(
-                &cyl,
-                &pl,
-                p,
-                crate::ReachBounds::exact(fixture_lever(extent)),
-                just_below_the_offer(b, extent)
-            )
-            .map(|d| d.class())
-            .unwrap(),
-            DihedralClass::Smooth
-        );
+        if offers {
+            assert_eq!(
+                classify_dihedral(
+                    &cyl,
+                    &pl,
+                    p,
+                    crate::ReachBounds::exact(fixture_lever(extent)),
+                    just_below_the_offer(b, extent)
+                )
+                .map(|d| d.class())
+                .unwrap(),
+                DihedralClass::Smooth
+            );
+        }
         let floor = plane(Vec3::unit_z(), Vec3::unit_x());
         let at = |theta: f64| plane(Vec3::new(0.0, theta.sin(), theta.cos()), Vec3::unit_x());
         for theta in [3e-3, 1e-7, 1e-9] {
@@ -3135,6 +3144,9 @@ mod tests {
                 (Some("dihedral_arm"), extent),
                 "{theta:e}"
             );
+            if !offers {
+                continue;
+            }
             let below = just_below_the_offer(b, extent);
             assert_eq!(
                 classify_dihedral(
@@ -3154,6 +3166,11 @@ mod tests {
         // still be in band.
         let theta = 0.15_f64;
         let (predicate, m) = quoted(&floor, &at(theta), Point3::origin());
+        if !offers {
+            // No offer to decide the wedge by: the arm keeps its own margin.
+            assert_eq!((predicate, m), (Some("dihedral_arm"), extent));
+            return;
+        }
         assert_eq!(predicate, Some("dihedral_arm_wedge"));
         assert!((m - theta.sin() * extent).abs() <= 1e-6 * m, "{m:e}");
         let o = Point3::origin();

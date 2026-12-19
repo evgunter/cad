@@ -1107,7 +1107,8 @@ pub enum ValidationError {
         /// The edge of the face whose carrier stores the length, or
         /// `None` where the face's own carrier does.
         edge: Option<EdgeKey>,
-        /// The length, the reach less it, and the run's reach.
+        /// What the length is, the reach less it, the run's reach, and the
+        /// least ε that admits it.
         past: geom_brep::session_box::PastReach,
     },
     /// The body's cover reaches definitely past the session box

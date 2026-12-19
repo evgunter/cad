@@ -4944,15 +4944,14 @@ mod tests {
     /// with its lever and the tolerance its margin gives.
     #[test]
     fn an_in_band_pierce_germ_line_is_the_sectors_tilt_undecided() {
-        if test_utils::the_offer_stands_down(
-            geom_core::Tol::witness().eps(),
-            "an_in_band_pierce_germ_line_is_the_sectors_tilt_undecided",
-        ) {
-            return;
-        }
         use super::super::sectors::{BoolSector, BoundSupport};
         use geom_brep::OutwardNormal;
         use geom_core::{KERNEL_DEFECT_ENDING, Point3, Vec3};
+        // At the least ε only the tolerance its margin gives stands down.
+        let offers = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "an_in_band_pierce_germ_line_is_the_sectors_tilt_undecided",
+        );
         let band = Band::linear(Tol::witness()).unwrap();
         let mid = (band.zero() + band.escalate()) / 2.0;
         let o = Point3::new(0.0, 0.0, 0.0);
@@ -4999,8 +4998,10 @@ mod tests {
             "{err:?}"
         );
         let text = err.render(geom_brep::recourse::Reading::Build);
-        assert!(
-            !text.contains(KERNEL_DEFECT_ENDING) && text.contains("tighten the tolerance below"),
+        assert!(!text.contains(KERNEL_DEFECT_ENDING), "{text}");
+        assert_eq!(
+            text.contains("tighten the tolerance below"),
+            offers,
             "{text}"
         );
     }

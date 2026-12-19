@@ -4873,10 +4873,10 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
         let samples = match (d == 1.0, test_utils::eps_row(eps()).as_str()) {
             (true, "1e-6") => 180..190,
             (true, "1e-9") => 1000..1060,
-            (true, "least") => LOOP_LEAST_TRUE,
+            (true, "least") => 5190..5510,
             (false, "1e-6") => 195..205,
             (false, "1e-9") => 1100..1165,
-            (false, "least") => LOOP_LEAST_FALSE,
+            (false, "least") => 5730..6090,
             _ => {
                 vacuity::stood_down(
                     &at,
@@ -4891,7 +4891,6 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
         };
         assert_eq!(branch.end, BranchEnd::Closed, "{at}: a loop");
         let n = branch.pcurve_b.as_ref().map_or(0, |c| c.control().len());
-        println!("MEASURE {at}: {n} samples");
         assert!(
             samples.contains(&n),
             "{at}: {n} samples, against {samples:?} at the carrier's curvature"
@@ -4926,7 +4925,7 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
     let samples = match test_utils::eps_row(eps()).as_str() {
         "1e-6" => 47..56,
         "1e-9" => 255..276,
-        "least" => ARC_LEAST,
+        "least" => 1280..1360,
         _ => {
             vacuity::stood_down(
                 &at,
@@ -4945,7 +4944,6 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
         branch.end
     );
     let n = branch.pcurve_b.as_ref().map_or(0, |c| c.control().len());
-    println!("MEASURE {at}: {n} samples");
     assert!(samples.contains(&n), "{at}: {n} samples");
 }
 
@@ -6412,8 +6410,3 @@ fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
         "limbs 1 and 2 pass the returned triple and limb 3's tube straddles: {again:?}"
     );
 }
-
-// MEASURING: the least row's sample counts, replaced once measured.
-const LOOP_LEAST_TRUE: core::ops::Range<usize> = 0..usize::MAX;
-const LOOP_LEAST_FALSE: core::ops::Range<usize> = 0..usize::MAX;
-const ARC_LEAST: core::ops::Range<usize> = 0..usize::MAX;

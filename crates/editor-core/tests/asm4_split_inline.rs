@@ -1407,9 +1407,13 @@ fn inline_param_epsilon_and_metadata_refusals_fire_typed() {
     let mut store = PartStore::default();
     let part_doc = part("asm4-min2-eps-part", 0.0, 1.0);
     let host = ProfileDoc::empty(DocumentId::derive("asm4-min2-eps-host"), Tol::witness());
-    // Doubled rather than halved: at the least ε a run admits, half of
-    // it is below the floor and SetTolerance refuses it.
-    let moved_eps = host.epsilon() * 2.0;
+    // Halved, but doubled at the least ε a run admits, where half of it
+    // is below the floor and SetTolerance refuses it.
+    let moved_eps = if test_utils::eps_row(host.epsilon()) == "least" {
+        host.epsilon() * 2.0
+    } else {
+        host.epsilon() * 0.5
+    };
     let (part_doc, _) = step(part_doc, DocEdit::SetTolerance { eps: moved_eps });
     let part_doc = crate::fixture::assemble_world_copies(part_doc);
     let doc_ref = store.insert(part_doc, Tol::witness());

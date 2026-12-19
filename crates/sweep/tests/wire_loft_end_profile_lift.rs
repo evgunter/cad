@@ -182,7 +182,7 @@ mod interval {
         // does is refused by the box (D4 ¶4). That stands the row down,
         // loudly, at ε = 1e-6 and 1e-9 only
         // (`work/oneround/the-interval-revalidation-escalation-row-is-reached-only-past-the-box-at-1e-9.md`):
-        // at 1e-12 an in-box pair separates, so a stand-down there is red,
+        // at the least ε an in-box pair separates, so a stand-down there is red,
         // as is a separating pair the loft refuses for any other reason.
         assert!(
             refused.is_empty(),

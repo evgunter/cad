@@ -681,12 +681,11 @@ fn a_decided_zero_chain_arm_ends_as_its_in_band_sibling_does() {
 /// the dihedral's sine levered by the arm, "wedge opening", in metres.
 #[test]
 fn the_convexity_sign_offer_names_the_wedge_opening() {
-    if test_utils::the_offer_stands_down(
+    // At the least ε the offer (its words and value) stands down; the lever runs.
+    let tightens = !test_utils::the_offer_stands_down(
         geom_core::Tol::witness().eps(),
         "the_convexity_sign_offer_names_the_wedge_opening",
-    ) {
-        return;
-    }
+    );
     let b = Band::linear(Tol::witness()).expect("the run's band forms");
     let mid = (b.zero() + b.escalate()) / 2.0;
     let text = BlendError::Escalated {
@@ -697,11 +696,22 @@ fn the_convexity_sign_offer_names_the_wedge_opening() {
     .render(geom_brep::recourse::Reading::Build);
     assert!(
         text.contains(&format!(
-            "Recourse: {}, or, if this wedge opening is intended, tighten the tolerance below ",
-            sweep::blend::FILLET3_WEDGE_RECOURSE,
-        )) && offers(&text, mid / b.k()),
+            "Recourse: {}",
+            sweep::blend::FILLET3_WEDGE_RECOURSE
+        )),
         "{text}"
     );
+    if tightens {
+        assert!(
+            text.contains(&format!(
+                "Recourse: {}, or, if this wedge opening is intended, tighten the tolerance below ",
+                sweep::blend::FILLET3_WEDGE_RECOURSE,
+            )) && offers(&text, mid / b.k()),
+            "{text}"
+        );
+    } else {
+        assert!(!text.contains("tighten the tolerance"), "{text}");
+    }
 }
 
 /// **The material side's offer names the margin it carries**: the
@@ -711,12 +721,11 @@ fn the_convexity_sign_offer_names_the_wedge_opening() {
 /// tolerance decides positive.
 #[test]
 fn the_material_side_offer_names_the_margin_it_carries() {
-    if test_utils::the_offer_stands_down(
+    // At the least ε the offers (their words and values) stand down; the lever runs.
+    let tightens = !test_utils::the_offer_stands_down(
         geom_core::Tol::witness().eps(),
         "the_material_side_offer_names_the_margin_it_carries",
-    ) {
-        return;
-    }
+    );
     let b = Band::linear(Tol::witness()).expect("the run's band forms");
     let mid = (b.zero() + b.escalate()) / 2.0;
     let below = mid / b.k();
@@ -727,11 +736,22 @@ fn the_material_side_offer_names_the_margin_it_carries() {
         let text = rendered(BlendDecision::MaterialSide, Some(name));
         assert!(
             text.contains(&format!(
-                "Recourse: {}, or, if this {size} is intended, tighten the tolerance below ",
-                BlendDecision::MaterialSide.lever(),
-            )) && offers(&text, below),
+                "Recourse: {}",
+                BlendDecision::MaterialSide.lever()
+            )),
             "{name}: {text}"
         );
+        if tightens {
+            assert!(
+                text.contains(&format!(
+                    "Recourse: {}, or, if this {size} is intended, tighten the tolerance below ",
+                    BlendDecision::MaterialSide.lever(),
+                )) && offers(&text, below),
+                "{name}: {text}"
+            );
+        } else {
+            assert!(!text.contains("tighten the tolerance"), "{name}: {text}");
+        }
     }
 }
 
@@ -762,13 +782,12 @@ fn nothing_in_src_is_invisible_to_the_reader() {
 /// (`boolean::refusal_routes`).
 #[test]
 fn the_split_param_escalation_reads_whole_through_the_blend_door() {
-    if test_utils::the_offer_stands_down(
+    use test_utils::refusal::{recourse_markers, stage_prefixes, subjectless_escalations};
+    // At the least ε only the tolerance the positive margin gives stands down.
+    let tightens = !test_utils::the_offer_stands_down(
         geom_core::Tol::witness().eps(),
         "the_split_param_escalation_reads_whole_through_the_blend_door",
-    ) {
-        return;
-    }
-    use test_utils::refusal::{recourse_markers, stage_prefixes, subjectless_escalations};
+    );
     let text = BlendError::Op {
         site: "meridian split",
         source: Box::new(topo::EulerOpError::SplitParamEscalated {
@@ -786,11 +805,20 @@ fn the_split_param_escalation_reads_whole_through_the_blend_door() {
         text.contains("whether a crossing lands strictly inside its edge is undecided: margin ")
             && text.contains(
                 "Recourse: move the geometry so the crossing lands clearly away from the edge's \
-                 ends, or, if this distance from the edge's end is intended, tighten the \
-                 tolerance below "
+                 ends"
             )
-            && offers(&text, below)
             && !text.contains("declare"),
         "{text}"
     );
+    if tightens {
+        assert!(
+            text.contains(
+                "clearly away from the edge's ends, or, if this distance from the edge's end is \
+                 intended, tighten the tolerance below "
+            ) && offers(&text, below),
+            "{text}"
+        );
+    } else {
+        assert!(!text.contains("tighten the tolerance"), "{text}");
+    }
 }

@@ -391,12 +391,11 @@ fn the_lever_gate_is_reachable_in_band_on_the_lens_and_renders_its_sentence() {
 /// coincidence recourse is nowhere in it.
 #[test]
 fn a_guided_replay_ends_the_fillet_gate_as_the_gate_ends() {
-    if test_utils::the_offer_stands_down(
+    // At the least ε only the conditional tighten stands down.
+    let offers = !test_utils::the_offer_stands_down(
         geom_core::Tol::witness().eps(),
         "a_guided_replay_ends_the_fillet_gate_as_the_gate_ends",
-    ) {
-        return;
-    }
+    );
     let eps = tol().eps();
     let closed = Open
         .at(Point2::new(0.0, 3.0))
@@ -429,9 +428,16 @@ fn a_guided_replay_ends_the_fillet_gate_as_the_gate_ends() {
     );
     assert!(
         shown.contains(&format!(
-            "— a near-coincidence; Recourse: {FILLET_NO_CORNER_RECOURSE}, or, if this size is \
-             intended, tighten the tolerance below "
+            "— a near-coincidence; Recourse: {FILLET_NO_CORNER_RECOURSE}"
         )),
         "the reading, then the gate's own ending: {shown}"
+    );
+    assert_eq!(
+        shown.contains(&format!(
+            "Recourse: {FILLET_NO_CORNER_RECOURSE}, or, if this size is intended, tighten the \
+             tolerance below "
+        )),
+        offers,
+        "the gate's conditional tighten: {shown}"
     );
 }

@@ -476,14 +476,13 @@ fn an_in_band_schedule_arm_takes_the_next_member() {
 /// residual, in its lever alone.
 #[test]
 fn each_walk_site_tags_its_decision() {
-    if test_utils::the_offer_stands_down(
-        geom_core::Tol::witness().eps(),
-        "each_walk_site_tags_its_decision",
-    ) {
-        return;
-    }
     use geom_brep::recourse::Reading;
     use topo::{Escalation, LoopDecision};
+    // At the least ε only the boundary's valued tighten stands down.
+    let offers = !test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "each_walk_site_tags_its_decision",
+    );
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let m = 0.5 * (band.zero() + band.escalate());
     let tagged_at = |profile: &[(f64, f64)], x: f64, y: f64, z: f64| {
@@ -541,7 +540,7 @@ fn each_walk_site_tags_its_decision() {
         );
         assert_eq!(
             ending.contains("tighten the tolerance below"),
-            want == LoopDecision::Boundary,
+            offers && want == LoopDecision::Boundary,
             "{row}: {ending}"
         );
     }

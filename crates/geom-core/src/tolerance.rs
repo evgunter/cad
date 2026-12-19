@@ -263,7 +263,7 @@ pub const ENV_K: &str = "CAD_AMBIGUITY_K";
 /// gates** (issue #667's Q6 classification — a scheduled register, not
 /// an excuse): `ci.yml`'s `k-lint (gate)` job runs
 /// `scripts/k_probe_sweep.sh` over the Band-4 corpus and the demo tour
-/// at ε ∈ {1e-6, 1e-9, 1e-12}, then lints the fresh margin distribution
+/// at ε ∈ {1e-6, 1e-9, the least ε}, then lints the fresh margin distribution
 /// against the thresholds and baseline pinned in `tools/k-lint`
 /// (provenance: `tools/k-lint/src/lib.rs`). A margin that starts
 /// crowding a decision boundary the committed baseline says is empty

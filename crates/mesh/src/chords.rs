@@ -1768,10 +1768,14 @@ pub(crate) mod tests {
     #[test]
     fn the_schedule_is_the_same_whichever_side_asks_first() {
         // At the least ε the pair at d 1e-5 escalates on the azimuth
-        // period, as pinned in `tilted_pair`, which stands the row down.
-        let Some(body) = tilted_pair(1e-5) else {
-            return;
+        // period (pinned in `tilted_pair`); the circle at d 1e-4 reads the
+        // approach there instead.
+        let d = if test_utils::eps_row(geom_core::Tol::witness().get().eps) == "least" {
+            1e-4
+        } else {
+            1e-5
         };
+        let body = tilted_pair(d).expect("the pair builds at this ε row");
         let (ek, _, n_sides) = busiest(&body, 1e-2);
         assert_eq!(n_sides, 2, "both faces of the circle read a lattice");
         let curve = crate::boundary::edge_curve(&body, ek).unwrap();

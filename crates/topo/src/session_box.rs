@@ -1,8 +1,10 @@
 //! **The session box** (D4 ¶4; `crates/geom-core/README.md`, "Float
-//! rounding"): one predicate over the region a body occupies, never a
-//! carrier's stored terms. The box bounds each coordinate
+//! rounding"): one predicate over the region a body occupies. The box
+//! bounds each coordinate
 //! (`[tolerance.units]`), so it is a cube, and the measure is the
-//! largest `|coordinate|`.
+//! largest `|coordinate|`. Once the box holds the region, each face's
+//! and each certified edge's carrier is asked its stored lengths against
+//! the run's rounding reach ([`faces_past_reach`]; "Stored lengths").
 //!
 //! The region is read two ways, by the one fold [`reach_of`] over the
 //! body's vertices, edges and faces as they stand:

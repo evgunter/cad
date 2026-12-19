@@ -454,12 +454,12 @@ mod tests {
     /// arms' radius guards gave, at the mint that replaced them.)
     #[test]
     fn a_refused_mint_tells_its_radius_its_lever_and_its_tolerance() {
-        if test_utils::the_offer_stands_down(
+        // At the least ε only the offered tolerance (its words and value)
+        // stands down; the subject, the lever and the shape still run.
+        let offers = !test_utils::the_offer_stands_down(
             geom_core::Tol::witness().eps(),
             "a_refused_mint_tells_its_radius_its_lever_and_its_tolerance",
-        ) {
-            return;
-        }
+        );
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
         let refusal = Radius::given(mid, b)
@@ -472,18 +472,25 @@ mod tests {
                 && test_utils::refusal::stage_prefixes(&text, &[]).is_empty(),
             "{text}"
         );
-        let k = b.k();
         assert!(
             text.starts_with("whether a cylinder has a positive radius is undecided: ")
-                && text.contains(
-                    "Recourse: make the radius clearly larger than the tolerance, or, if this \
-                     size is intended, tighten the tolerance below "
-                )
-                && geom_core::test_support::offered_tolerance(&text).is_some_and(|offered| {
-                    geom_core::test_support::is_told_offer_of(offered, mid / k)
-                }),
+                && text.contains("Recourse: make the radius clearly larger than the tolerance"),
             "{text}"
         );
+        let k = b.k();
+        if offers {
+            assert!(
+                text.contains(
+                    "Recourse: make the radius clearly larger than the tolerance, or, if this \
+                     size is intended, tighten the tolerance below "
+                ) && geom_core::test_support::offered_tolerance(&text).is_some_and(|offered| {
+                    geom_core::test_support::is_told_offer_of(offered, mid / k)
+                }),
+                "{text}"
+            );
+        } else {
+            assert!(!text.contains("tighten the tolerance"), "{text}");
+        }
     }
 
     /// **A radius renders as its number**: a cylinder's `Debug` holds

@@ -86,7 +86,7 @@ pub fn past_the_box_as<T: Decide>(name: &'static str, reach: T, band: Band) -> O
 
 /// **A stored length past the run's rounding reach** (the geom-core
 /// README, "Stored lengths"): what it is, the reach less it (negative),
-/// and the run's reach.
+/// the run's reach, and the least ε whose reach holds it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PastReach {
     /// What the length is.

@@ -88,7 +88,6 @@ fn f64_replay_or_unresolvable(
         .map(|(_, rows)| rows.contains(&what));
     let refusal = match try_replay_at::<f64>(steps) {
         Ok(lp) => {
-            println!("MEASURE {what}: builds");
             assert_ne!(
                 pinned,
                 Some(true),
@@ -96,10 +95,7 @@ fn f64_replay_or_unresolvable(
             );
             return Some(lp);
         }
-        Err(e) => {
-            println!("MEASURE {what}: refused");
-            e
-        }
+        Err(e) => e,
     };
     assert_ne!(
         pinned,

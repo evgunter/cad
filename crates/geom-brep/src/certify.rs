@@ -479,9 +479,11 @@ pub enum CertifyError {
     /// lengths"): a radius, or a stored point's distance from the box's
     /// centre, longer than any reading at this tolerance holds within its
     /// headroom, on a carrier not held about a point of the edge. Asked
-    /// first ([`crate::session_box::edge_in_box`]).
+    /// once the box holds the edge ([`crate::session_box::edge_in_box`]),
+    /// before any residual: an edge past the box has the box's refusal.
     PastRoundingReach {
-        /// The length, the reach less it, and the run's reach.
+        /// What the length is, the reach less it, the run's reach, and the
+        /// least ε that admits it.
         past: crate::session_box::PastReach,
     },
     /// **The edge's cover reaches definitely past the session box**
