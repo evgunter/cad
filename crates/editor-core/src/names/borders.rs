@@ -211,8 +211,8 @@ impl<K: Ord + Clone> Obstacles<K> {
             self.joined_from.entry(j.kept).or_default().push(j.gone);
         }
         for (k, _) in body.edges() {
-            if let Some(Provenance::SplitEdge { edge }) = body.edge_provenance_of(k) {
-                note_split(&mut self.split_from, k, *edge);
+            if let Some(edge) = body.split_parent(k) {
+                note_split(&mut self.split_from, k, edge);
             }
         }
         // An edge this step split and its output stage (merge or join)
