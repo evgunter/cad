@@ -79,10 +79,10 @@ bound read per surface. It picks its curve by construction rather than
 by measurement, so it owes no transversality margin; what its
 certificate does measure is decided with a margin, as everything the
 kernel measures is. A shared row also reads its contact class over the
-whole row, never at sampled feet alone (`row_contact`). Two spline
-walls must cross along all of it. Two
-analytic walls must cross along all of it or touch along all of it, as
-a blend's section between two bands does; a row that does neither
+whole row, never at sampled feet alone (C7's contact reader; today's
+means for two analytic walls is `row_contact`). Two walls, spline or
+analytic, must cross along all of it or touch along all of it, as a
+blend's section between two bands does; a row that does neither
 refuses, and so does a row that reaches its chart's singular point (a
 cone's apex). A spline wall's row on an implicit partner (a side of the
 wall's domain within ε of the partner's surface, such as a lofted
@@ -1941,33 +1941,61 @@ the rolling ball's exact contact cannot read a corner anywhere along
 it. Each face's unit normal and its normal curvature along the edge
 are read from the face's parametric jet at the edge's pcurve point
 (`S_u × S_v` normalised, and `II(d̂,d̂)/I(d̂,d̂)`), whatever the
-surface's kind: an edge beside a `Nurbs` or `Approx` face is classed
-and marked as one beside an analytic face is. Today that holds for
-what its stations prove, so a lamina or a mixed edge beside a spline
-face refuses at rest as it does beside an analytic one, and for a
-crease, whose sign the bound below carries across the spans; it does
-not yet hold for a tangency (below). The shared-rim routing reads a
-spline face the same way. What
-lets a spline face's stations stand for the spans between them is a
-certified bound on how far the faces' normals can turn across each
-span. Today's means carries a crease's sign: each face's unit normal
-turns over a span by at most the largest principal curvature it meets
-times the length of the path its points there take (a spline chart's
-cells' principal ranges and speeds over the image's boxes of the span,
-cut coarsest first and finer only where the coarser do not carry it,
-`NurbsLane::window_normal_turn` and `CellResolution::LADDER`; an
-analytic face's least principal radius along the carrier), the
-carrier's tangent turns by at most its curvature bound times its
-length, and a station's sine carries across a span those turns do not
-exhaust. A tangency is not yet carried: a bound on how far the normals
-turn from a station read smooth does not hold the dihedral within D1's
-band between stations, so a seam or a wedge end beside a spline face
-earns no class and no mark, is never marked `Tangent`, and D1's
-jet-determinate test is not yet applied there
-(`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
-A span the bound does not carry leaves what the stations agree on
-unclassed (`WedgeRung::Span`): the edge earns no class and no mark, and
-the routing reads its rim unread. Curved
+surface's kind, and an edge beside a `Nurbs` or `Approx` face is
+classed and marked as one beside an analytic face is.
+
+An edge's contact class (a crease of one sign, or a tangency) is a fact
+of the whole edge, so it is decided over the whole edge, by one reader
+of how the two faces meet along it that every reader of the class
+consults: check 4's fold, `must_carry_over_edge`, the constructors'
+fold, and the first-order readings of the `Intersection` and
+`TangentIntersection` certificates. Stations can refute a class (two
+that disagree bracket an in-band point, above); they never establish
+one for the stretch between them. An edge is an open cell: its contact
+class is a fact of its interior, and its ends are vertices. A crease is
+an open condition, the dihedral's sine of one sign and bounded away
+from zero on every stretch of the edge short of its ends, so a bound on
+how far the faces' normals and the carrier's tangent can turn across a
+stretch may carry a sign read at its end across it. Where the sine
+reaches the band at an end of the edge, that end is read one order
+down, as a side is read at its order of contact: the sine there is
+conceded at the band, as a distance within ε of the vertex, and its
+first order not zero there (one or two) is decided with the crease's
+sign; an end still undecided at order two is unread. The faces then
+close at that vertex: flat where the dihedral's cosine there is
+positive, a smooth point of the body (a fillet's mitre at the corner
+where the top face is tangent to both its cylinders); folded otherwise,
+which is the vertex's tie ([topology.tiers]), read at the vertex and
+not by the edge. A tangency is a closed
+condition, the dihedral held within D1's band, so no rate carried from
+a point establishes it: it is proven only where the two faces' normals
+are compared at points both faces hold exactly by construction, where
+their cross product along the carrier, `(N₊ × N₋)·C′`, vanishes
+identically and an enclosure of it decides. The tangency band is the
+same angle at a point and over a stretch. Today's means, chosen by the
+geometry and never by the class the stations read:
+- two analytic faces along a line or conic carrier: `(N₊ × N₋)·C′`,
+  each `N` the face's normal field along the carrier (its implicit
+  gradient where that holds off zero on the edge, or with its vanishing
+  factor divided out where the edge reaches a chart singularity: today a
+  cone's ruling and a spindle's meridian), is a trigonometric polynomial of known degree in the carrier's
+  angle, decided over the edge on the half-angle ladder, which also
+  gives a mixed edge its exact bracket;
+- an edge that is a row of both faces' spline charts:
+  `det(B′, D₊, D₋)`, `B` the row and `D` each chart's derivative across
+  it, is a B-spline whose control coefficients bound it;
+- a crease anywhere else: the turn bound (each face's normal turns
+  across a span by at most its largest principal curvature times the
+  length of its points' path, `NurbsLane::window_normal_turn` and
+  `CellResolution::LADDER` on a spline chart, the least principal
+  radius along the carrier on an analytic face; the carrier's tangent
+  by its curvature bound times its length), bisecting a span it does
+  not carry (`WedgeWalk::covers`).
+
+An edge no means reads, such as a tangency beside a spline face off a
+row of its chart, is refused at rest typed as a kernel limit
+(`SliverDihedral { check: Span }`), as an edge a face holds no image
+of is; it is never left unmarked. Curved
 contact census is CONTACT-DESIGN's, at `crates/topo/README.md`.
 
 ### Fillets
