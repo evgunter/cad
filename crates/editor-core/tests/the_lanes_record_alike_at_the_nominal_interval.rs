@@ -320,12 +320,18 @@ mod zero_width_door {
         blocks_on_one_floor: corpus::blocks_on_one_floor::document();
         path_sweeps: corpus::path_sweeps::document();
         revolves_on_one_axis: corpus::revolves_on_one_axis::document();
+        cup: corpus::cup::document();
+        vessel: corpus::vessel::document();
     }
 
-    /// **The rows above drive every corpus document.**
+    /// **The rows above drive every corpus document**, and `cup` and
+    /// `vessel`, which hold the `Shell`s the registry cannot (as the
+    /// witnesses above add them).
     #[test]
     fn every_corpus_document_has_a_row() {
-        let docs: BTreeSet<_> = corpus::documents().iter().map(|d| d.name).collect();
+        let mut docs = corpus::documents();
+        docs.extend([corpus::cup::document(), corpus::vessel::document()]);
+        let docs: BTreeSet<_> = docs.iter().map(|d| d.name).collect();
         assert_eq!(rowed(), docs);
     }
 }
