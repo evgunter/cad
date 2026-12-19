@@ -341,6 +341,14 @@ impl Pinned {
 /// overlaps.
 #[test]
 fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
+    // R2 PROBE (measurement only): the trace of two Interval cells, then red.
+    for pose in [Pose::AsBuilt, Pose::Turned] {
+        eprintln!("R2T ==== Interval {pose:?}");
+        let got = cell::<Interval>(pose);
+        eprintln!("R2T ==== Interval {pose:?} came to {got:?}");
+    }
+    panic!("R2T the trace is above");
+    #[allow(unreachable_code)]
     let fine = tol().eps() < 1e-9;
     for pose in Pose::ALL {
         let got = cell::<f64>(pose);

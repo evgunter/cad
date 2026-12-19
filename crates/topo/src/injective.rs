@@ -14233,6 +14233,33 @@ fn present_plane_corner<'a>(
     // the line's axis within `R` ([`leaves_line`] on that axis): then
     // that part holds no boundary, meets the part below the line, and so
     // lies outside the face, and the vertex is a corner of what is left.
+    if c.on == OnShared::Alone {
+        let leaves = End::of(o, c.vertex).map(|end| {
+            leaves_line(
+                c.vertex,
+                &reach,
+                false,
+                &h,
+                (span.0.lo(), span.1.hi()),
+                end,
+                (Axis::U, if vertex_first { 1.0 } else { -1.0 }),
+                None,
+                [at(vx), at(0.0)],
+                band,
+            )
+            .is_ok()
+        });
+        eprintln!(
+            "R2T face {:?} v {:?} cell u {:?} v {:?} x {:?} vx {vx} beside {:?} second {:?} leaves {leaves:?}",
+            piece.face,
+            c.vertex,
+            piece.u,
+            piece.v,
+            x,
+            beside,
+            second.as_ref().map(|f| f.vertex),
+        );
+    }
     let x = match c.on {
         OnShared::Alone
             if x.0 < vx
