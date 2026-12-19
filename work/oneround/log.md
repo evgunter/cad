@@ -3299,3 +3299,8 @@ Times in this entry are clock readings where given. The first three items happen
   - Round 18 went to both designers (briefs/corner-r18.md, 457c8806cdb): does CR_NEAR go out entirely; does CR_WINLINE still belong; should `singular_lines` count as a line a window can end on.
   - The lane's order (fix `sheets` → row 3 gate → round-16 build) stands.
   - Also corrected the times of my 13:25–13:37 log entries to their commit times; I had written them as guesses.
+- 2026-12-19 13:48Z — Corner fork round 18 agreed (round-18/{A,B}.md, d6312488896). Both designers withdraw the round-15 window-end rule and its premise.
+  - CR_WINLINE is out, there is no singular snapping and no cut, and the plain reader lands.
+  - Run Q tests CR_NEAR in B's equality form (on the side iff p.min(q)==0); the unbounded form is dropped.
+  - The lane's build is briefs/corner-r18-build.md (3bebc1274c1): the `sheets` fix gated on row 3, then r13 + CR_SEAM3, runs P and Q, with the diff print first on any stall.
+  - The pole-cornered pin question falls away.
