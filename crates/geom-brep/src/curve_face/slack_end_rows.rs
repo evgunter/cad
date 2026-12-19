@@ -362,3 +362,71 @@ fn an_arc_starting_in_the_bands_gap_reads_its_start_as_main_does() {
     }
     assert!(read_in_gap >= 40, "{read_in_gap} starts in the gap");
 }
+
+
+/// **A root inside the span whose runs to both ends are neither on nor
+/// off is refused** (`cross::place_by_runs`). Read with no run joined,
+/// the root is inside; with both joined, it is joined to both; with one,
+/// joined to that end. Where the readings differ the place turns on the
+/// runs, and it refuses over both. From `cross` the pose reads such a
+/// span first (its two runs cover it), so the row hands `place_by_runs`
+/// a reading that leaves every run uncertified, on an arc whose ends and
+/// root stand apart by their chords.
+#[test]
+fn a_root_inside_with_both_runs_uncertified_is_refused() {
+    use super::carrier_distance::RunReading;
+    use super::cross::{PlaceWhy, place_by_runs};
+    let carrier = near_villarceau(100.0, 0.01, -1e-7);
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let uncertified = |_: (f64, f64)| RunReading::Uncertified(None);
+    match place_by_runs(&span, 0.5, &uncertified, band()) {
+        Err(PlaceWhy::Unjoined(None, (r0, r1))) => assert!(
+            r0 <= 0.0 && r1 >= 1.0,
+            "the refusal covers both runs, got ({r0}, {r1})"
+        ),
+        other => panic!("refused over both runs, got {other:?}"),
+    }
+    // One end's run on and the other's uncertified: the place turns on
+    // the one, and refuses over it alone.
+    let start_on = |run: (f64, f64)| {
+        if run.0.min(run.1) <= 0.0 {
+            RunReading::On
+        } else {
+            RunReading::Uncertified(None)
+        }
+    };
+    match place_by_runs(&span, 0.5, &start_on, band()) {
+        Err(PlaceWhy::Unjoined(None, (r0, r1))) => assert!(
+            r0 >= 0.5 - 1e-12 && r1 >= 1.0,
+            "the refusal covers the stop's run, got ({r0}, {r1})"
+        ),
+        other => panic!("refused over the stop's run, got {other:?}"),
+    }
+}
+
+/// **A run whose middle stands in the band's gap reads neither on nor
+/// off** (`carrier_distance::run_reading`): uncertified, with the gap
+/// reading's diagnosis. The near-Villarceau circle on R 1 / r 0.25, the
+/// run from a crossing to 5e-2 m past it, whose middle the exact oracle
+/// stands between ε and Kε off the torus; its ends are within ε and in
+/// the gap, which decide nothing.
+#[test]
+fn a_run_whose_middle_is_in_the_gap_is_uncertified() {
+    use super::carrier_distance::{RunReading, run_reading};
+    let (carrier, surface) = (near_villarceau(1.0, 0.25, -1e-7), torus(1.0, 0.25));
+    let exact = truth(&carrier, &surface);
+    let speed = carrier.conic().unwrap().speed_hi();
+    for &root in &exact.roots {
+        let run = (root, root + 5e-2 / speed);
+        let middle = exact.distance_at(0.5 * (run.0 + run.1)).abs();
+        assert!(
+            middle > band().zero() && middle < band().escalate(),
+            "at {root}: the middle stands in the gap, {middle:e} m off"
+        );
+        let read = run_reading(&surface, &carrier, run, band());
+        assert!(
+            matches!(read, RunReading::Uncertified(Some(_))),
+            "at {root}: the run reads uncertified by the gap, got {read:?}"
+        );
+    }
+}
