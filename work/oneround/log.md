@@ -3269,3 +3269,11 @@ Times in this entry are clock readings where given. The first three items happen
   - The stuck sides are window ends, not cuts the walk made. A proposes CR_WINLINE: a window end at a boundary line on a non-periodic axis goes at the line's inner bound. A also proposes CR_NEARCUT, a cut at the near bound that drops the line's strip; on this leg it may be a no-op.
   - The legs to run are the full set plus shard 4's former unsound bodies.
   I asked the lane for the print A wants first: where the window ends come from, and the stored enclosures of the apex line and the box edge. B's reply is still owed.
+- 2026-12-19 13:40Z — Corner fork round 15: B's reply is filed (round-15/B.md, d057b624674).
+  - Agreed with A: the window end at a line of the face goes at the line's near bound on non-periodic axes, and the strip is conceded.
+  - Differences:
+    - A keeps CR_NEAR and adds CR_NEARCUT; B withdraws CR_NEAR and builds no cut.
+    - B corrects the seam window to run from b to a a turn on.
+    - Each adds legs.
+  - Round 16 (briefs/corner-r16.md, 23eaf9ac7e5) proposes one build: the window-end change plus B's seam correction, run with and without CR_NEAR, with no cut, over the union of both designers' legs.
+  - I asked the lane for B's print as well: how the apex line reads under r12 without CR_NEAR.
