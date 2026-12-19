@@ -3673,3 +3673,11 @@ Times in this entry are clock readings where given. The first three items happen
 - 22:46Z — **PR 9607: R2's confirming read: APPROVE** (`oneround/review-march-state-6242a908` @ `0693ff571f`, `review/PR-9607/confirm-report.md`). No MAJOR, no MINOR.
   - All seven claims are confirmed by runs. Each fixture's 2e-12 case is red alone; the partner row is red at the new assert under each switch; 14 mutants × 261 rows × 3 ε give the same kill pattern.
   - **Three NITs:** a doc line that moved, and two rows that hard-code K = 10 rather than take the run's K. They're held for after R1's read. The 9607 run on `70def9a087` is green except main's cone-section fuzz row.
+- 23:16Z — **PR 9607: R1's confirming read: APPROVE-WITH-FIXES, 1 MAJOR** (`oneround/review-march-state-fbbc23f7` @ `e952f8608d`).
+  - **MAJOR 1 (demonstrated):** fix pass 2's assert in `Anchor::partner` panics when the plane's origin has one non-finite coordinate. `plane_nurbs_ssi` and `read_about` pose before any finiteness check, so they panic where they used to refuse `OperandNotFinite`. A loud failure either way, but untyped.
+  - Everything else is confirmed by runs. The 144-row battery doesn't differ; the slow set gives 558/558 at 1e-9, and 553/555 at 1e-12 (the two reds are main's).
+  - **Four NITs:** the far-ε pair is literal at three rows; partner's doc; nextest timings; a stale merge-ref note.
+  - **Fix pass 3 sent:**
+    - a non-finite operand refuses typed before any pose, with rows for one NaN and one inf coordinate through each door;
+    - both reads' NITs (R2's: take the run's K).
+  - R1 confirms the MAJOR on the new head; then the SR row.
