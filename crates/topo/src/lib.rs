@@ -197,8 +197,8 @@ pub(crate) mod source_walk;
 pub(crate) mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
-pub use tied_vertex::{TieGap, TieRefused};
 pub use loop_simple::SelfContactUnread;
+pub use tied_vertex::{TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]
 thread_local! {
@@ -226,8 +226,8 @@ pub(crate) mod lineage;
 pub mod link;
 pub(crate) mod live;
 pub mod loop_points;
-pub(crate) mod loop_simple;
 pub(crate) mod loop_side;
+pub(crate) mod loop_simple;
 pub(crate) mod loop_winding;
 pub(crate) mod meeting;
 pub mod merge_faces;

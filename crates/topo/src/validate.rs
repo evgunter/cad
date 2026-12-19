@@ -9914,25 +9914,27 @@ pub(crate) fn tier3_local_checks_marked<
         let normal = plane.map(|p| p.axis());
         if plane.is_some() {
             for &lk in core::iter::once(&face.outer).chain(&face.rings) {
-                errors.extend(crate::loop_simple::loop_self_contact(body, lk, band).map(
-                    |found| match found {
-                        crate::loop_simple::SelfContact::Meets(edges) => {
-                            ValidationError::LoopMeetsItself {
-                                face: face_key,
-                                r#loop: lk,
-                                edges,
+                errors.extend(
+                    crate::loop_simple::loop_self_contact(body, lk, band).map(
+                        |found| match found {
+                            crate::loop_simple::SelfContact::Meets(edges) => {
+                                ValidationError::LoopMeetsItself {
+                                    face: face_key,
+                                    r#loop: lk,
+                                    edges,
+                                }
                             }
-                        }
-                        crate::loop_simple::SelfContact::Undecided(edges, why) => {
-                            ValidationError::LoopSelfContactUndecided {
-                                face: face_key,
-                                r#loop: lk,
-                                edges,
-                                why,
+                            crate::loop_simple::SelfContact::Undecided(edges, why) => {
+                                ValidationError::LoopSelfContactUndecided {
+                                    face: face_key,
+                                    r#loop: lk,
+                                    edges,
+                                    why,
+                                }
                             }
-                        }
-                    },
-                ));
+                        },
+                    ),
+                );
             }
         }
         for &ring in &face.rings {
