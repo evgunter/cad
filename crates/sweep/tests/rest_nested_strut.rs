@@ -380,8 +380,8 @@ impl Pinned {
 /// and a hundred units out, the horn and a face across one of its edges
 /// refuse `Uncertified` across that edge
 /// (`work/embedcorner/a-turned-horn-and-a-face-across-its-edge-refuse-across-it-at-interval-at-1e-12.md`);
-/// mirrored, the union itself refuses `Escalated`, a containment
-/// predicate in band at that ε
+/// mirrored, the sector and a face across one of its edges refuse the
+/// same way
 /// (`work/embedcorner/a-mirrored-fillet-joint-union-escalates-a-containment-predicate-at-interval-at-1e-12.md`).
 /// Red on `8bb750d9d5` in every `f64` cell and every `Interval` cell
 /// pinned embedded, where the horn is read as its line's whole face
@@ -396,8 +396,7 @@ fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
         let (got, what) = cell::<f64>(pose);
         assert_eq!(got, Some(Pinned::Embedded), "f64, {pose:?}: {what}");
         let want = match pose {
-            Pose::Turned | Pose::Out if fine => Pinned::AcrossEdge,
-            Pose::Mirrored if fine => Pinned::Escalated,
+            Pose::Turned | Pose::Out | Pose::Mirrored if fine => Pinned::AcrossEdge,
             _ => Pinned::Embedded,
         };
         let (got, what) = cell::<Interval>(pose);

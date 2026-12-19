@@ -1,7 +1,7 @@
 ---
 id: a-mirrored-fillet-joint-union-escalates-a-containment-predicate-at-interval-at-1e-12
 kind: issue
-title: At ε 1e-12 and Interval, a mirrored fillet joint's union with its resting prism escalates a containment predicate
+title: At ε 1e-12 and Interval, a mirrored fillet joint's union escalated a containment predicate, and on main its sector and a face across one of its edges refuse across it
 status: open
 opened: 2026-12-19
 priority: P3
@@ -34,3 +34,22 @@ site is known.
 
 Pinned: the body row's mirrored `Interval` cell at ε below 1e-9,
 `Escalated`.
+
+## On main the union builds and the door refuses across an edge
+
+Probe 50536912800 (main at `bba16986e5`, ε 1e-12, this body row alone):
+the mirrored `Interval` cell no longer escalates. The union builds and
+the door refuses `Uncertified { a: 9v3, b: 15v1, shared: Edge(28v3),
+arm: Departure }`: `9v3` is the block top's two-line sector at the
+joint, as the as-built trace keys it, and `15v1` a face across one of
+its edges, the shape of
+`a-turned-horn-and-a-face-across-its-edge-refuse-across-it-at-interval-at-1e-12`
+with the sector in the horn's place. The row was red on main at ε
+1e-12 from that merge on; `embedcorner/horn-far-corner` (PR 9614),
+which edits the row, reads the same refusal with its fix (probe
+50535707833) and pins the cell there. Which merge moved it from the
+escalation was not traced.
+
+Pinned: the body row's mirrored `Interval` cell at ε below 1e-9,
+`Uncertified` across an edge by the departure.
+
