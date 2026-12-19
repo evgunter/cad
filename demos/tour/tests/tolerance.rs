@@ -15,7 +15,8 @@ mod tests {
     /// least, keyed by `test_utils::eps_row`): the studies are built from `tol.eps()`, so their verdict
     /// bits are a function of the row. At 1e-6 the Monte Carlo lane
     /// leaves 24 of the real plate's samples unevaluated, where the
-    /// finer rows evaluate all of them.
+    /// finer rows evaluate all of them. The least row was measured at
+    /// 1.37e-12.
     const PINNED: [(&str, &str); 3] = [
         (
             "1e-6",
@@ -33,7 +34,7 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
             "least",
             "real: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=499 violated=13 unevaluated=0 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
 cut: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=499 violated=13 unevaluated=0 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
-certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673246493528241 }; mc holds=512 violated=0 unevaluated=0 web 3f43a92a30552c16 3cf474203799a69b 3f43a92a305359a4 3f43a92a305733b0 512; leaves HOLDS over every certified leaf holds 3fefd3d2aadd38d3 violated 0000000000000000 unevaluated 0000000000000000",
+certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673246493470492 }; mc holds=512 violated=0 unevaluated=0 web 3f43a92a305529bb 3cfc057d4095337a 3f43a92a3052aab8 3f43a92a3057f1a0 512; leaves HOLDS over every certified leaf holds 3fefd3d2aadd38d5 violated 0000000000000000 unevaluated 0000000000000000",
         ),
     ];
 

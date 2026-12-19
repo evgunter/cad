@@ -454,7 +454,9 @@ measured again at 1.37e-12:
 - `a_ringed_wall_divided_by_a_carried_chord`: 5.3e-12 at the least ε,
   four times the widest pad measured there (1.3050e-12; the row ran
   10707 s at 1.37e-12 and passed).
-- the tour's `PINNED` least row: TOUR_LEAST.
+- the tour's `PINNED` least row, measured at 1.37e-12: the certifiable
+  box's bound and web move in their last digits (the real and cut plates'
+  bits are the 1e-9 row's).
 - `verbs_cylsph_opening::a_ball_scraping_the_wall_refuses_at_the_section_pass`:
   at the least ε the oval builds, on main (`eb7d6574d`, run at 1.37e-12)
   as here, so the row asserts that it builds there.
@@ -668,6 +670,30 @@ with reasons:
 - `census.rs:22810`, `d2_past_the_reach`'s 0.5·reach, and the doors'
   hand-written kinds list are left as they read: each is a row's own
   choice of pose, and changing them moves no verdict.
+
+### The hosted slow-set job of the last head
+
+Job 155819224802 (head `1050bbf5a`, the slow set at the default ε) has
+14 reds. Eight are the rows the earlier hosted runs of this PR already
+traced to main (`tier_gate`'s corpus import, `a_pierce_held_in_a_curved_face`,
+`a_plane_through_a_cones_apex` ×3, `bisector_nodes`, `offer_rows`'
+withdrawn offer, `square_search`). The other six are not in the earlier
+jobs' sets, and each is red on main's tip `6629bfb3b` as well, run locally:
+
+- `torus_ring_rows` ×3: the winding's verdict record per run, the same
+  counts on main and on this head (14691840, 11441280, 14362560 against
+  the pins 13323840, 10333440, 13007040). Counting only the records that
+  are not `session_box_stored_reach` gives the same counts on this head,
+  so the reach decision is not in them.
+- `revalue_corpus`: `boss_union_apart_to_its_parting` (main 2629 against
+  its 2626; this head 2715 against the PR's 2697), `plate_param_apart_to_its_parting`
+  (main 3348 against 3345; this head 3460 against 3445), and
+  `cut_cylinder`'s pinned red (main compares 2569 under the in-step move,
+  this head 2615). Main drifted three decisions past its own pins. The
+  rest of this head's difference is this PR's (71 decisions on
+  `boss_union` when its pin was set, 86 now; this pass adds edge asks at
+  the gate), not measured further. The pins are left as they are: they
+  are red on main.
 
 ### Runs
 
