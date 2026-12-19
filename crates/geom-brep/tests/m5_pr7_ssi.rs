@@ -3016,8 +3016,7 @@ fn band_at(eps: f64) -> geom_core::Band {
 /// its states within ε.** The march keeps its least-residual state, read
 /// on the band ([`geom_brep::ssi::march`]), and no reach of the
 /// coordinates refuses before it: at ε = `1e-9` both loops certify from
-/// `1e5` to `2.2e6` m. At the merge base the march refused from `2.2e6` m
-/// by its coordinates' reach (`SettlingUnresolvable`, now gone).
+/// `1e5` to `2.2e6` m.
 #[test]
 fn a_far_quadric_pair_certifies_where_its_coordinates_resolve_the_march() {
     let b = band_at(1.0e-9);
@@ -3084,8 +3083,7 @@ fn a_wide_window_around_a_wall_at_the_origin_settles_where_the_wall_is() {
 /// **Where no operand is bounded, the march still keeps its states
 /// within ε.** The threaded cylinder against a plane through it, both
 /// unbounded, traced over a 3e6 m domain at ε = `1e-9`: the states lie on
-/// the operands near the seed, so the trace certifies. At the merge base
-/// it refused naming the domain, by the domain's reach.
+/// the operands near the seed, so the trace certifies.
 #[test]
 fn a_domain_no_operand_bounds_traces_where_the_states_lie() {
     let b = band_at(1.0e-9);
@@ -3113,8 +3111,7 @@ fn a_domain_no_operand_bounds_traces_where_the_states_lie() {
 /// **A plane × NURBS wall far from the origin certifies wherever it sits
 /// in the session box**: its door reads the pair about an anchor of their
 /// own ([`geom_brep::ssi`]'s `pose`), so at ε = `1e-12` the branch
-/// certifies at 20 to 900 m. At the merge base it refused from 520 m by
-/// its coordinates' reach. At `1e8` m, far outside the box, the world
+/// certifies at 20 to 900 m. At `1e8` m, far outside the box, the world
 /// cannot store a carrier within ε (its coordinates are 1.5e-8 m apart),
 /// and the carrier put on the world's grid fails limb 1 until the step
 /// budget stops refinement.
@@ -3138,8 +3135,7 @@ fn a_far_plane_wall_pair_certifies_wherever_it_sits_in_the_box() {
 /// **A wall far larger than the session box refuses at its accounting.**
 /// A wall near the origin scaled to `ε·1e15` m (1e6 m at the default ε):
 /// its exhaustiveness subdivision runs past its cell budget and refuses
-/// rather than truncate. At the merge base the march refused before it,
-/// by its coordinates' reach.
+/// rather than truncate.
 #[test]
 fn a_wall_too_large_for_its_coordinates_refuses_at_its_accounting() {
     let m = band().zero() * 1.0e15;
@@ -6338,9 +6334,8 @@ fn moved_plane_wall(d: f64) -> (Surface<f64>, NurbsSurface<f64>) {
 /// **The seven in-box rows near the least ε certify, read about a point
 /// of their own.** The plane × cubic wall pair moved along `y` and `z`: at
 /// ε = `2e-13` at 300, 520, 700 and 900 m and at `4e-13` at 520, 700 and
-/// 900 m. At the merge base each refused at once by its coordinates'
-/// reach; the march's settle alone would refuse the far ones undecided,
-/// and read in world coordinates the certificate refuses them slowly (the
+/// 900 m. Read in world coordinates the march's settle refuses the far
+/// ones undecided, and the certificate refuses them slowly (the
 /// one-arc ladder at `2e-13`, limb 2 undecided after 47 to 124 s at
 /// `4e-13`). Its door reads the pair about an anchor of their own, so
 /// each certifies, and its carrier is the world one. Red under
