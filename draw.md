@@ -37,3 +37,8 @@
   - then the arc (a circle held as a conic, by construction), if Ev takes it.
   - The classes are not geometry someone is likely to write naturally at the default ε (only low-precision-transformed profiles, arcs past 2,530 km), so they go to Ev as information. The Stored-lengths bullet is unchanged.
 - **One residue on wording:** A reads the cone and anchor re-forms as a plan change and drafts a Re-posing sentence for Ev now; B reads N1/N2 as a re-wording and N3 alone as Ev's scope decision, asked when the arc unit is proposed.
+
+## Outcome (2026-12-19 12:42Z)
+
+- Reconciled after round 3: agreed. The orchestrator takes the agreed order. The floor (PR 9580) lands with the reach door, the refusal naming the admitting ε. Units follow: the anchor (`a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre`), the cone (`a-cone-is-stored-in-steps-form-with-its-apex-derived`) and the arc (`a-circle-is-held-about-its-arc-where-its-construction-lets-its-centre-run-off`).
+- **Nothing was put to Ev as a question:** the classes are not natural geometry at the default ε, so under Ev's PR 8299 rule they go in PR 9580's body as information (body rewritten 12:40Z, comment 7867129770). No fork-log row is recorded now (rule 1: an `[ev]` PR asking no design question is not a row). The N3 scope question (the arc unit) and the cone unit's Re-posing sentence go to Ev when those units are proposed; the row is recorded then, from this branch.
