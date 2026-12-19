@@ -3277,3 +3277,6 @@ Times in this entry are clock readings where given. The first three items happen
     - Each adds legs.
   - Round 16 (briefs/corner-r16.md, 23eaf9ac7e5) proposes one build: the window-end change plus B's seam correction, run with and without CR_NEAR, with no cut, over the union of both designers' legs.
   - I asked the lane for B's print as well: how the apex line reads under r12 without CR_NEAR.
+- 2026-12-19 13:44Z — Corner fork round 16 agreed (round-16/{A,B}.md, e87a8f67560). A withdraws CR_NEARCUT, calling it the line cut under another name, and accepts B's seam correction, `[a,b]` → b to (a+τ).lo().
+  - Both designers say the pole-cornered pin samples the rounding, not the face: restate it if it goes red within the enclosures, and stop and bring it to Ev only if it lies outside them.
+  - The lane's build spec is briefs/corner-r16-build.md (ea2103dca04): CR_WINLINE plus CR_SEAM3 on r13, run with and without CR_NEAR, no cut, over the union of the legs. The prints come first.
