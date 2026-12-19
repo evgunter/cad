@@ -14024,18 +14024,23 @@ fn present_line_corner<'a>(
 /// edge's); and nothing where nothing is shared ([`OnShared::Nothing`]).
 ///
 /// **At a vertex shared alone inside `R`'s reach along the line**, `R` is
-/// cut at the vertex where nothing in reach bounds the face but `E` and
-/// `O` (no wall beside, no far corner) and `O` strictly moves away from
-/// the vertex along the line wherever it is in `R` ([`leaves_line`] on
-/// the line's axis, `O`'s start conceded within the band as above). Then
-/// `R` past the vertex, away from `E`, holds no boundary: `E` is on its
-/// own side of the vertex and `O` is decided off it. That part meets
-/// `R`'s part below the line, which lies outside the face, so it lies
-/// outside too, and the face's part of the cell is in the quadrant at
-/// the vertex, whose corner is the zero ([`Zero::Point`]). A horn, whose
-/// curve leaves along `E`'s own ray, is the case that needs it: read
-/// through the vertex, its region holds a coplanar sector beside it past
-/// the vertex, which no plane through the line parts.
+/// cut at the vertex to its side toward `E` where (1) `O` strictly moves
+/// away from the vertex along the line, toward `E`'s side, wherever it is
+/// in `R` ([`leaves_line`] on the line's axis), (2) no wall is beside,
+/// and (3) [`corner_reach`] read no second corner: what it admitted in
+/// reach is `E`, `O`, `V` and `O`'s far end `F` (`E`'s far end too only
+/// on a face of two edges, where it is `F`). So the boundary in `R` is
+/// `E` and `O`: `E` lies on its own side of `V`, and `O` past its start
+/// by (1), so `R`'s part beyond `V` holds no boundary. That part is a
+/// rectangle holding the line's continuation past `V`, which lies outside
+/// the face (as above), so all of it does, whether or not `R` reaches
+/// below the line, and the face's part of the cell is in the quadrant at
+/// `V`, whose corner is the zero ([`Zero::Point`]). `O`'s start is
+/// conceded within the band of `V`, so the face may reach past `V` along
+/// the line by the band, as it may below it. Every corner whose curve
+/// leaves forward along the line is cut; a horn, its curve along `E`'s
+/// own ray, needs it: read through `V`, its region holds a coplanar
+/// sector beside it past `V`, which no plane through the line parts.
 fn present_plane_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -14175,23 +14180,30 @@ fn present_plane_corner<'a>(
             .map(|end| lens_leaves(rim, &reach, path, (n, 1.0), &[end], band))
     };
     let h = h.in_frame(p, lin);
-    match horn(o, &h, c.vertex, vx) {
-        Some(read) => read?,
-        None => leaves_line(
+    // `O` read from `V` over `R`, moving toward `side`.
+    let leaves = |side, line_away| {
+        leaves_line(
             c.vertex,
             &reach,
             false,
             &h,
             (span.0.lo(), span.1.hi()),
             End::of(o, c.vertex).ok_or(Unpresented::Local(None))?,
+            side,
+            line_away,
+            [at(vx), at(0.0)],
+            band,
+        )
+    };
+    match horn(o, &h, c.vertex, vx) {
+        Some(read) => read?,
+        None => leaves(
             (Axis::V, 1.0),
             Some(if vertex_first {
                 Sign::Positive
             } else {
                 Sign::Negative
             }),
-            [at(vx), at(0.0)],
-            band,
         )?,
     }
     if let Some(f) = &second {
@@ -14227,33 +14239,14 @@ fn present_plane_corner<'a>(
     if !walls_read(piece, &beside, band, above) {
         return Err(Unpresented::Local(None));
     }
-    // At a vertex shared alone inside `R`'s reach along the line, `R`
-    // past the vertex, away from `E`, is cut off where nothing but `E` and
-    // `O` is in reach and `O` strictly moves away from the vertex along
-    // the line's axis within `R` ([`leaves_line`] on that axis): then
-    // that part holds no boundary, meets the part below the line, and so
-    // lies outside the face, and the vertex is a corner of what is left.
+    // The cut at a vertex shared alone, guards (1) to (3) of the doc.
     let x = match c.on {
         OnShared::Alone
             if x.0 < vx
                 && vx < x.1
                 && beside.is_empty()
                 && second.is_none()
-                && End::of(o, c.vertex).is_some_and(|end| {
-                    leaves_line(
-                        c.vertex,
-                        &reach,
-                        false,
-                        &h,
-                        (span.0.lo(), span.1.hi()),
-                        end,
-                        (Axis::U, if vertex_first { 1.0 } else { -1.0 }),
-                        None,
-                        [at(vx), at(0.0)],
-                        band,
-                    )
-                    .is_ok()
-                }) =>
+                && leaves((Axis::U, if vertex_first { 1.0 } else { -1.0 }), None).is_ok() =>
         {
             if vertex_first {
                 (vx, x.1)
@@ -21492,8 +21485,9 @@ fn heading(p: &Presented<'_>, q: Point3<f64>) -> Option<Vec3<f64>> {
 /// **The normal of a plane through a vertex that parts two parts each
 /// presented there as a corner** ([`Zero::Point`]: a chart's corner of
 /// two clips, a chart rectangle's corner at a vertex ([`rect_corners`]),
-/// or one piece of a plane's two-line corner, a
-/// pointed cone under a half turn): each leaves
+/// one piece of a plane's two-line corner, a pointed cone under a half
+/// turn, or a plane's line corner at the end of its reach along the line
+/// or cut there ([`present_plane_corner`])): each leaves
 /// the vertex into the cone of its two corner axes, `a₁, a₂` and
 /// `b₁, b₂`, read over its rectangle ([`Presented::corner_axes`]). A
 /// plane through the vertex parts them, `n·aᵢ > 0 > n·bⱼ`, exactly where
@@ -21572,7 +21566,8 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 ///   a half tube's seams turned at `Interval` do, the same plane lists the
 ///   first and its ends and holds the second to the band ([`Banded`]);
 /// - at a shared vertex alone, through the vertex, listing the vertex:
-///   where both parts are presented as corners there, `n` the plane
+///   where both parts are presented as corners there ([`Zero::Point`],
+///   as [`wedges_apart`] lists its minters), `n` the plane
 ///   leaning furthest from both wedges ([`wedges_apart`]); against any
 ///   other presentation (a sphere's pole read as its chart's collapsed
 ///   side, a curve through the vertex), where a face has no corner
@@ -64567,25 +64562,36 @@ mod lens_reading_rows {
     }
 
     /// `piece` read by [`present_plane_corner`] at the corner of its edges
-    /// `read` (the line) and `other` at `vertex`: the presentation's `y`
-    /// span, and whether its zero is its `y = 0` side.
-    fn plane_corner(
+    /// `read` (the line) and `other` at `vertex`, the pair sharing `on`.
+    fn plane_corner_on(
         piece: &Piece<'static>,
         vertex: u64,
         [read, other]: [usize; 2],
-    ) -> Result<((f64, f64), bool), Unpresented> {
+        on: OnShared,
+    ) -> Result<Box<Presented<'static>>, Unpresented> {
         let corner = Corner {
             vertex: super::margin_rows::key(vertex),
             read,
             other,
-            on: OnShared::Read,
+            on,
             lens: false,
         };
         let h = plane_curve(piece.surface, &piece.boundary.edges[other], band()).unwrap();
         match present_plane_corner(piece, corner, h, band())? {
-            Presentation::Of(r) => Ok((r.y, matches!(r.zero, Zero::Side(Side::YLo, _)))),
+            Presentation::Of(r) => Ok(r),
             _ => Err(Unpresented::Local(None)),
         }
+    }
+
+    /// [`plane_corner_on`] on a shared line: the presentation's `y` span,
+    /// and whether its zero is its `y = 0` side.
+    fn plane_corner(
+        piece: &Piece<'static>,
+        vertex: u64,
+        edges: [usize; 2],
+    ) -> Result<((f64, f64), bool), Unpresented> {
+        plane_corner_on(piece, vertex, edges, OnShared::Read)
+            .map(|r| (r.y, matches!(r.zero, Zero::Side(Side::YLo, _))))
     }
 
     /// The lens of the unit circle centred `(0, 1)` on the plane `z = 0`
@@ -64894,6 +64900,36 @@ mod lens_reading_rows {
         )
     }
 
+    /// [`horn_piece`] (bent toward the face, tied toward it) mirrored
+    /// across its line, its loop reversed: the loop runs along `E` from
+    /// `(1, 0)` into `V` and out along `O`, which leaves `V` along `E`'s
+    /// own ray bending toward `−y`, the face below the line between the
+    /// two. The line arrives at `V` in the loop's order.
+    fn arriving_horn_piece() -> Piece<'static> {
+        let arc = (
+            circle_from((0.0, -0.5), (0.0, 0.0), 0.5, -1.0),
+            (iv0(0.0), iv0(1.0)),
+        );
+        let edges = vec![
+            rim(1, [11, 13], segment((0.0, 0.0), (1.0, 0.0)), false),
+            rim(2, [11, 12], arc, true),
+        ];
+        let far = (0.5 * 1.0_f64.sin(), -0.5 * (1.0 - 1.0_f64.cos()));
+        plane_piece(
+            edges,
+            &[(11, (0.0, 0.0)), (12, far), (13, (1.0, 0.0))],
+            vec![(11, tie([1, 2], 1.0, -1.0, 0.5))],
+            ((-0.01, 0.05), (-0.01, 0.01)),
+        )
+    }
+
+    /// The face of [`horn_piece`] (`side` `+1`) or of
+    /// [`arriving_horn_piece`] (`side` `−1`) near `V`: past `V` along the
+    /// line, on the face's side of it, and outside `O`'s circle.
+    fn in_horn(side: f64, (x, y): (f64, f64)) -> bool {
+        x > 0.0 && side * y > 0.0 && x * x + (y - 0.5 * side).powi(2) > 0.25
+    }
+
     /// **The seam of the horn's tie and the unshared corner's zero**: PR
     /// 9069 reads a plane horn's side from tier 3's tie
     /// ([`present_plane_corner`]'s tied branch, through [`lens_leaves`]),
@@ -64951,33 +64987,23 @@ mod lens_reading_rows {
         }
     }
 
-    /// `piece` read by [`present_plane_corner`] at the corner of its edges
-    /// `read` (the line) and `other` at `vertex`, the vertex shared alone:
-    /// the presentation's `x` span along the line and its zero.
+    /// [`plane_corner_on`] at a vertex shared alone: the presentation's
+    /// `x` span along the line and its zero.
     fn plane_corner_alone(
         piece: &Piece<'static>,
         vertex: u64,
-        [read, other]: [usize; 2],
+        edges: [usize; 2],
     ) -> Result<((f64, f64), Zero), Unpresented> {
-        let corner = Corner {
-            vertex: super::margin_rows::key(vertex),
-            read,
-            other,
-            on: OnShared::Alone,
-            lens: false,
-        };
-        let h = plane_curve(piece.surface, &piece.boundary.edges[other], band()).unwrap();
-        match present_plane_corner(piece, corner, h, band())? {
-            Presentation::Of(r) => Ok((r.x, r.zero)),
-            _ => Err(Unpresented::Local(None)),
-        }
+        plane_corner_on(piece, vertex, edges, OnShared::Alone).map(|r| (r.x, r.zero))
     }
 
     /// Whether a line corner read at a vertex shared alone is cut at it:
-    /// its reach along the line starts at `V` (`0`), and its zero is `V`
-    /// as the corner of what is left.
+    /// its reach along the line ends at `V` on `E`'s side (`0` where the
+    /// line leaves `V` in the loop's order, `1` where it arrives), and its
+    /// zero is `V` as that corner of what is left.
     fn cut_at_vertex(read: &Result<((f64, f64), Zero), Unpresented>) -> bool {
         matches!(read, Ok(((x, _), Zero::Point(Side::XLo, Side::YLo, _))) if *x == 0.0)
+            || matches!(read, Ok(((_, x), Zero::Point(Side::XHi, Side::YLo, _))) if *x == 1.0)
     }
 
     /// Whether `read` keeps `R`'s reach past `V` along the line, `V` a
@@ -64986,18 +65012,61 @@ mod lens_reading_rows {
         matches!(read, Ok(((x, _), Zero::Through(Side::YLo, _, _))) if *x < 0.0)
     }
 
+    /// How far outside the region `r` presents the face's points lie, the
+    /// points of `piece`'s cell on a 41-point grid a side that `face`
+    /// holds; `0` where every one is in it.
+    fn outside_by(piece: &Piece<'_>, r: &Presented<'_>, face: impl Fn((f64, f64)) -> bool) -> f64 {
+        let Map::Affine { o, a, b } = r.map else {
+            return f64::INFINITY;
+        };
+        let (o, a, b) = (o.map(mid), a.map(mid), b.map(mid));
+        let det = a[0] * b[1] - a[1] * b[0];
+        let n = 40;
+        let mut worst: f64 = 0.0;
+        for i in 0..=n {
+            for j in 0..=n {
+                let p = (
+                    piece.u.0 + (piece.u.1 - piece.u.0) * f64::from(i) / f64::from(n),
+                    piece.v.0 + (piece.v.1 - piece.v.0) * f64::from(j) / f64::from(n),
+                );
+                if !face(p) {
+                    continue;
+                }
+                let (dx, dy) = (p.0 - o[0], p.1 - o[1]);
+                let x = (dx * b[1] - dy * b[0]) / det;
+                let y = (a[0] * dy - a[1] * dx) / det;
+                worst = worst.max((r.x.0 - x).max(x - r.x.1).max(r.y.0 - y).max(y - r.y.1));
+            }
+        }
+        worst
+    }
+
     /// **A line corner at a vertex shared alone is cut at the vertex only
     /// where its curve leaves forward along the line** ([`present_plane_corner`],
     /// [`leaves_line`] on the line's axis): the horn, whose curve leaves
-    /// along `E`'s own ray, is the quadrant at `V`; a corner whose curve
-    /// leaves at 120°, back over `V` along the line, keeps `R`'s reach
-    /// past `V`, where its face is. Red if the cut is made without the
-    /// forward reading: the face's points past `V` would fall out of the
-    /// presented region.
+    /// along `E`'s own ray, is the quadrant at `V` on `E`'s side, the line
+    /// leaving `V` in the loop's order and arriving at it, and every
+    /// sampled point of its face lies in that quadrant; a corner whose
+    /// curve leaves at 120°, back over `V` along the line, keeps `R`'s
+    /// reach past `V`, where its face is. Red if the cut is made without
+    /// the forward reading, or keeps the half past `V` where the line
+    /// arrives at `V`: the face's points would fall out of the presented
+    /// region.
     #[test]
     fn a_corner_at_a_vertex_alone_is_cut_there_only_where_its_curve_leaves_forward() {
-        let horn = plane_corner_alone(&horn_piece([1, 2], 1.0, 1.0), 11, [0, 1]);
-        assert!(cut_at_vertex(&horn), "the horn: {horn:?}");
+        for (piece, side, what) in [
+            (horn_piece([1, 2], 1.0, 1.0), 1.0, "leaving V"),
+            (arriving_horn_piece(), -1.0, "arriving at V"),
+        ] {
+            let horn = plane_corner_alone(&piece, 11, [0, 1]);
+            assert!(cut_at_vertex(&horn), "the horn, its line {what}: {horn:?}");
+            let r = plane_corner_on(&piece, 11, [0, 1], OnShared::Alone).unwrap();
+            let off = outside_by(&piece, &r, |p| in_horn(side, p));
+            assert!(
+                off <= 1e-12,
+                "the horn, its line {what}: a face point off the quadrant by {off:e}"
+            );
+        }
         // `O` leaves `V` at heading 120°, bending on round to the left.
         let d = (-0.5, 0.75_f64.sqrt());
         let centre = (-0.5 * d.1, 0.5 * d.0);
@@ -65037,25 +65106,19 @@ mod lens_reading_rows {
     /// is cut at `V`.
     #[test]
     fn a_wall_beside_or_a_far_corner_keeps_the_reach_past_a_vertex_alone() {
+        use super::margin_rows::key;
         let horn = horn_piece([1, 2], 1.0, 1.0);
-        let mut edges = horn.boundary.edges.clone();
+        let mut walled = horn.boundary.clone();
         // The wall `y = x + 0.015`, its ends out of `R`'s reach.
-        edges.push(rim(
-            3,
-            [31, 32],
-            segment((-0.02, -0.005), (0.025, 0.04)),
-            true,
-        ));
-        // [`horn_piece`]'s vertices, and the wall's ends.
-        let vertices = [
-            (11, (0.0, 0.0)),
-            (12, (0.5 * 1.0_f64.sin(), 0.5 * (1.0 - 1.0_f64.cos()))),
-            (13, (1.0, 0.0)),
-            (31, (-0.02, -0.005)),
-            (32, (0.025, 0.04)),
-        ];
-        let ties = vec![(11, tie([1, 2], 1.0, 1.0, 0.5))];
-        let walled = plane_piece(edges, &vertices, ties, ((-0.01, 0.05), (-0.01, 0.01)));
+        let ends = [(31, (-0.02, -0.005)), (32, (0.025, 0.04))];
+        walled
+            .edges
+            .push(rim(3, [31, 32], segment(ends[0].1, ends[1].1), true));
+        walled.vertices.extend(ends.map(|(k, p)| (key(k), xy(p))));
+        let walled = Piece {
+            boundary: Box::leak(Box::new(walled)),
+            ..horn
+        };
         let read = plane_corner_alone(&walled, 11, [0, 1]);
         assert!(kept_past_vertex(&read), "a wall beside: {read:?}");
         // `E` from `V` to `V′ = (0.04, 0)`; `O` the circle of radius a
@@ -65092,15 +65155,15 @@ mod lens_reading_rows {
     }
 
     /// **A horn and a coplanar sector meeting at a vertex alone**: the
-    /// horn's face as [`horn_piece`] (face 1), and the two-line sector
-    /// from heading `from` round to `to` (degrees, counter-clockwise)
-    /// about `V` on the same plane (face 2), the pair sharing `V` and no
-    /// edge, the cell the horn's. Each face keeps the runs tier 3 keeps,
-    /// from its edges and from `V`, a vertex more than three edges meet
-    /// at, as the pinch's fillet joint is; the horn keeps its tie too.
-    /// Whether [`departure`] certifies the pair, asked either way (red if
-    /// the two ways differ).
-    fn horn_against_sector(from: f64, to: f64) -> bool {
+    /// horn's face as `horn` ([`horn_piece`] or [`arriving_horn_piece`],
+    /// face 1), and the two-line sector from heading `from` round to `to`
+    /// (degrees, counter-clockwise) about `V` on the same plane (face 2),
+    /// the pair sharing `V` and no edge, the cell the horn's. Each face
+    /// keeps the runs tier 3 keeps, from its edges and from `V`, a vertex
+    /// more than three edges meet at, as the pinch's fillet joint is; the
+    /// horn keeps its tie too. Whether [`departure`] certifies the pair,
+    /// asked either way (red if the two ways differ).
+    fn horn_against_sector(horn: &Piece<'static>, from: f64, to: f64) -> bool {
         use super::margin_rows::key;
         let runs = |b: &'static Boundary| -> &'static Boundary {
             let mut kept = b.clone().with_runs().with_vertex_runs(&[key(11)]);
@@ -65117,12 +65180,11 @@ mod lens_reading_rows {
             let r = deg.to_radians();
             (0.1 * r.cos(), 0.1 * r.sin())
         };
-        let horn = horn_piece([1, 2], 1.0, 1.0);
         let horn = Piece {
             face: key(1),
             local,
             boundary: runs(horn.boundary),
-            ..horn
+            ..*horn
         };
         let sector = plane_piece(
             vec![
@@ -65156,32 +65218,43 @@ mod lens_reading_rows {
     }
 
     /// **A horn and a coplanar sector at a vertex alone are parted by the
-    /// wedges' plane** (EMBEDCORNER `sectors-at-a-vertex`): the horn read
-    /// as its quadrant at `V` ([`present_plane_corner`]'s cut), the sector
-    /// as its pieces, both points at `V`, [`wedges_apart`] parts them
-    /// wherever the sector lies off the horn's quadrant, across the line's
-    /// continuation past `V` included; a sector over the horn is never
-    /// parted. Red if the horn is presented as the line's whole face side
-    /// through `V`, which the sector past `V` overlaps; or if overlapping
-    /// faces are certified.
+    /// wedges' plane**: the horn read as its quadrant at `V`
+    /// ([`present_plane_corner`]'s cut), the sector as its pieces, both
+    /// points at `V`, [`wedges_apart`] parts them wherever the sector lies
+    /// off the horn's quadrant, across the line's continuation past `V`
+    /// included; a sector over the horn is never parted. Both ways the
+    /// line meets `V` in the loop's order: leaving it ([`horn_piece`]),
+    /// and arriving ([`arriving_horn_piece`], the sectors mirrored with
+    /// it). Red if the horn is presented as the line's whole face side
+    /// through `V`, which the sector past `V` overlaps; if the cut keeps
+    /// the half past `V`; or if overlapping faces are certified.
     #[test]
     fn a_horn_and_a_coplanar_sector_at_a_vertex_alone_are_parted() {
-        for (from, to) in [
-            (100.0, 170.0),
-            (135.0, 225.0),
-            (95.0, 175.0),
-            (200.0, 260.0),
+        for (horn, side) in [
+            (horn_piece([1, 2], 1.0, 1.0), 1.0),
+            (arriving_horn_piece(), -1.0),
         ] {
-            assert!(
-                horn_against_sector(from, to),
-                "the sector {from}° to {to}°, off the horn's quadrant: parted"
-            );
-        }
-        for (from, to) in [(-30.0, 30.0), (-90.0, 10.0)] {
-            assert!(
-                !horn_against_sector(from, to),
-                "the sector {from}° to {to}°, over the horn: never parted"
-            );
+            // The sector from `from` to `to` on the horn's side.
+            let mirrored = |from: f64, to: f64| if side > 0.0 { (from, to) } else { (-to, -from) };
+            for (from, to) in [
+                (100.0, 170.0),
+                (135.0, 225.0),
+                (95.0, 175.0),
+                (200.0, 260.0),
+            ] {
+                let (from, to) = mirrored(from, to);
+                assert!(
+                    horn_against_sector(&horn, from, to),
+                    "the sector {from}° to {to}°, off the horn's quadrant: parted"
+                );
+            }
+            for (from, to) in [(-30.0, 30.0), (-90.0, 10.0)] {
+                let (from, to) = mirrored(from, to);
+                assert!(
+                    !horn_against_sector(&horn, from, to),
+                    "the sector {from}° to {to}°, over the horn: never parted"
+                );
+            }
         }
     }
 
