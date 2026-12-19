@@ -803,8 +803,12 @@ fn field<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, band: Band) -> Fi
     let Curve3::Circle(circle) = carrier else {
         return signed;
     };
-    let (at, axis) = (circle.frame(), frame.axis());
-    let off = at.origin() - frame.origin();
+    // The circle's centre, read off its points: `P + P″` at any angle.
+    let zero_angle = T::zero();
+    let centre = geom::Conic::point_at(circle, zero_angle)
+        + geom::Conic::second_derivative_at(circle, zero_angle);
+    let axis = frame.axis();
+    let off = centre - frame.origin();
     let (major, minor) = (sheet.major_magnitude().get(), sheet.minor_radius());
     let zero = |x: T| {
         matches!(
@@ -812,12 +816,12 @@ fn field<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, band: Band) -> Fi
             Ok(geom_core::k_stats::Magnitude::Zero)
         )
     };
-    let meridian = zero(at.axis().dot(axis) * minor)
+    let meridian = zero(circle.axis().dot(axis) * minor)
         && zero(off.dot(axis))
         && zero(off.norm() - major)
         && zero(circle.radius() - minor);
     if meridian {
-        Field::Meridian(at.origin())
+        Field::Meridian(centre)
     } else {
         signed
     }
