@@ -3494,3 +3494,20 @@ Times in this entry are clock readings where given. The first three items happen
   - **Filed on the wip branch:** the TAIL_TURBINE issue, to land with the post-9580 merge.
   - **The conflicts** were doc-only in `projected.rs`; in `mutants.rs`, SITES = 56.
   - **Delta read 3** is out.
+- 2026-12-19 18:28Z — **PR 9031: delta read 3 is in.** It reads APPROVE-WITH-FIXES (`review/PR-9031/delta-3.md` on `oneround/review-frame-rotation-9d26fa2c` @ `135cb0439e8`).
+  - **Stands:** the 8u bound on every mint path tried (worst 7.616u); the round trip under 32; the forced re-pins; C5 exactly; the merge resolutions; all eight hosted reds are main's.
+  - **Four MINORs, all demonstrated:**
+    - M1: `gram_schmidt` and `quarter_turned_renormalized` still store a raw cross, so 5 and 15 frames in 40M are past 9u (max 9.72u) and not idempotent;
+    - M2: no row holds the normalized v, and the body misdescribes `a_stored_frame_measured_again_keeps_its_bits`;
+    - M3: the round trip's worst is 26.8 u·lever, not 20.6, and 32 is not derived;
+    - M4: swept_elbow's sidecar volume and pad move, and the body doesn't say so.
+  - **Notes:** the mint maxima are understated; `projected.rs` cites the wrong seed; the plane along the cone axis refuses at Interval on main (main's, no item).
+  - **Fix pass 4** went to the lane (`frame-rotation-fix-4.md` @ `4685301883`): all four taken, the notes fixed or filed, the TAIL_TURBINE issue landing now. I check the fixes myself.
+- 2026-12-19 18:29Z — **PR 9607: fix pass 1 pushed** at `b948bdfd16`.
+  - **Taken:** items 1–4, 7–9 and 14. The ten reviewer mutants read red at three ε. The wall is sized from the box.
+  - **TRY result:** no plane × wall fixture in the box fails under `world-coordinates` at an admitted ε (22 poses), so this is disclosed.
+  - **Disclosed:** 5, 6 and 10–12. **Not taken, with reasons:** 15. **Filed:** 10, 13, 16, and m5 `a_branch_beside_a_close_crossing` (red at 1e-6 on the merge base).
+  - **No hosted run:** the PR conflicts with main (289bf39827), in its unit row only. The lane is merging main.
+- 18:34Z — **PR 9607: delta read 1** dispatched to R1 (`session_01EdpJs67M51FoEiUei8xDaH`) and R2 (`session_01EdpJs7oz71m9snVKnnMyxC`) on the frozen `b948bdfd16`, one brief (`march-state-delta-1.md` @ `4685301883`).
+  - Ev has made no new comment on the watched PRs since 17:40Z.
+  - The 9580 lane is on item 3's mutant batch, and the corner lane is on its N/N′ runs.
