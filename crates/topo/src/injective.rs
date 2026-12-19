@@ -14255,6 +14255,13 @@ fn present_plane_corner<'a>(
                     .is_ok()
                 }) =>
         {
+            // PROBE (measurement only): every row that reaches the cut reds.
+            assert!(
+                std::env::var("NO_SUCH_VAR_R2").is_ok(),
+                "R2-CENSUS the cut is reached at {:?} x {:?} vx {vx}",
+                c.vertex,
+                x
+            );
             if vertex_first {
                 (vx, x.1)
             } else {
