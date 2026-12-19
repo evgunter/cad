@@ -299,3 +299,15 @@ branch with its sweep; the two single-body rows it leaves
 `a-split-half-loses-the-lineage-of-a-twice-crossed-edge` on
 CLEAVETAIL) can now pass their fallback lookup to the walk.
 (cross-program sitting)
+
+## 2026-12-19 — review folds on PR 9601 (`origin/one-split-edge-walk`)
+
+This sitting took the review's folds on PR 9601 while ORIGIN is
+`ready`. By `[failure.taxonomy]` row 4, `chase_edge_until` and
+`material`'s tool-edge chase panic on a lineage cycle (the PR had made
+both typed); `material`'s unbounded tool-edge walk is disclosed as an
+answer that moves on valid input and pinned by `tool_edge_rows`; the
+`stl` test's two hand-written walks are calls to the walk. Filed here:
+`material-read-back-walks-hops-into-tool-keys` (P3) and
+`split-root-refuses-typed-a-cycle-the-taxonomy-says-panics` (P3).
+(cross-program sitting)
