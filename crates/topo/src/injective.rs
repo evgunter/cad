@@ -64133,6 +64133,234 @@ mod lens_reading_rows {
         );
     }
 
+    // ===== MEASUREMENT ONLY (reviewer probe r2): not for merge =====
+
+    /// MEASUREMENT ONLY. A horn along the ray at angle `theta`: line `E`
+    /// (key 1) from `V` (11) at the origin to the unit point on the ray,
+    /// circle `O` (key 2) of radius a half tangent to it at `V`, leaving
+    /// along the ray and bending toward `bend` times the ray's left. The
+    /// loop runs out along the line and back along the arc where
+    /// `line_plus`, else out along the arc and back along the line; the
+    /// face on its left. Tie parting along `parting` times the ray's left
+    /// (none at zero). The arc is the shared edge.
+    fn r2_horn(
+        theta: f64,
+        bend: f64,
+        line_plus: bool,
+        parting: f64,
+        tilt: f64,
+        (s, w): ((f64, f64), (f64, f64)),
+        at_vertex: bool,
+    ) -> Result<Zero, Option<Unpresented>> {
+        use super::margin_rows::key;
+        let d = (theta.cos(), theta.sin());
+        let nrm = (-theta.sin(), theta.cos());
+        let dl = ((theta + tilt).cos(), (theta + tilt).sin());
+        let centre = (0.5 * bend * nrm.0, 0.5 * bend * nrm.1);
+        let arc = (
+            circle_from(centre, (0.0, 0.0), 0.5, bend),
+            (iv0(0.0), iv0(1.0)),
+        );
+        let edges = vec![
+            rim(1, [11, 13], segment((0.0, 0.0), dl), line_plus),
+            rim(2, [11, 12], arc, !line_plus),
+        ];
+        let (fs, fw) = (0.5 * 1.0_f64.sin(), 0.5 * bend * (1.0 - 1.0_f64.cos()));
+        let far = (fs * d.0 + fw * nrm.0, fs * d.1 + fw * nrm.1);
+        let ties = if parting == 0.0 {
+            Vec::new()
+        } else {
+            vec![(
+                11,
+                Tie {
+                    edges: [1, 2].map(key),
+                    ray: v3(d.0, d.1, 0.0),
+                    parting_dir: v3(parting * nrm.0, parting * nrm.1, 0.0),
+                    arm: fixture_lever(iv0(0.5)),
+                },
+            )]
+        };
+        let corners = [(s.0, w.0), (s.0, w.1), (s.1, w.0), (s.1, w.1)]
+            .map(|(a, b)| (a * d.0 + b * nrm.0, a * d.1 + b * nrm.1));
+        let fold = |f: fn((f64, f64)) -> f64| {
+            corners
+                .iter()
+                .map(|&c| f(c))
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| {
+                    (l.min(x), h.max(x))
+                })
+        };
+        let cell = (fold(|c| c.0), fold(|c| c.1));
+        let vertices = if at_vertex { vec![key(11)] } else { Vec::new() };
+        let local: &'static Local = Box::leak(Box::new(Local {
+            edges: vec![0, 1],
+            vertices: vertices.clone(),
+        }));
+        let piece = Piece {
+            local,
+            ..plane_piece(
+                edges,
+                &[(11, (0.0, 0.0)), (12, far), (13, dl)],
+                ties,
+                cell,
+            )
+        };
+        match present_plane(&piece, &[1], &vertices, band()) {
+            Ok(Presentation::Of(q)) => Ok(q.zero),
+            Ok(_) => Err(None),
+            Err(e) => Err(Some(e)),
+        }
+    }
+
+    fn r2_alone(read: &Result<Zero, Option<Unpresented>>) -> bool {
+        use super::margin_rows::key;
+        matches!(read, Ok(Zero::Curve(_, c)) if c.along.edges == [key(2)] && c.run.is_none())
+    }
+
+    fn r2_short(read: &Result<Zero, Option<Unpresented>>) -> String {
+        match read {
+            Ok(Zero::Curve(side, c)) => format!(
+                "Curve({side:?}, edges {}, run {:?}, past {:?}, stops {:?}, t {:?})",
+                c.along.edges.len(),
+                c.run.is_some(),
+                c.past.is_some(),
+                c.along.stops.len(),
+                c.t
+            ),
+            Ok(z) => format!("Ok({})", format!("{z:?}").chars().take(60).collect::<String>()),
+            Err(e) => format!("Err({e:?})"),
+        }
+    }
+
+    /// MEASUREMENT ONLY: the matrix. Always panics with its table.
+    #[test]
+    fn r2_probe_horn_matrix() {
+        let cells = [
+            ("atV", ((-0.01, 0.05), (-0.01, 0.01)), true),
+            ("beside", ((0.02, 0.03), (-0.002, 0.002)), false),
+            ("big", ((-0.05, 0.3), (-0.05, 0.12)), true),
+            ("tiny", ((-1e-6, 1e-5), (-1e-6, 1e-6)), true),
+        ];
+        let mut out = String::new();
+        let mut violations = 0;
+        let mut fired = 0;
+        for theta in [0.0, 0.3, 0.8, 1.2, 1.9, 2.6, 3.4, 4.1, 5.0, 5.9] {
+            for bend in [1.0, -1.0] {
+                for line_plus in [true, false] {
+                    for pk in [1.0, -1.0, 0.0] {
+                        let parting = pk * bend;
+                        for (what, cell, at_vertex) in cells {
+                            let cell = if bend > 0.0 {
+                                cell
+                            } else {
+                                (cell.0, (-cell.1.1, -cell.1.0))
+                            };
+                            let read =
+                                r2_horn(theta, bend, line_plus, parting, 0.0, cell, at_vertex);
+                            let sliver = (bend > 0.0) == line_plus;
+                            let may = sliver && pk == 1.0;
+                            let alone = r2_alone(&read);
+                            if alone {
+                                fired += 1;
+                            }
+                            let bad = alone && !may;
+                            if bad {
+                                violations += 1;
+                            }
+                            out.push_str(&format!(
+                                "{}theta {theta} bend {bend} line_plus {line_plus} tie {pk} {what} sliver {sliver}: {}\n",
+                                if bad { "VIOLATION " } else { "" },
+                                r2_short(&read)
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        panic!("R2 MATRIX fired {fired} violations {violations}\n{out}");
+    }
+
+    /// MEASUREMENT ONLY: the line tilted off the tangent by `tilt` radians
+    /// toward the arc (positive: above the arc beside `V`, a reflex at
+    /// first order) or away, in cells scaled to the tilt.
+    #[test]
+    fn r2_probe_tilted_line() {
+        let mut out = String::new();
+        for tilt in [
+            1e-3, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10, 1e-11, 1e-12, -1e-3, -1e-6, -1e-9, -1e-12,
+        ] {
+            let a: f64 = tilt;
+            let m = a.abs();
+            for (what, cell) in [
+                ("tenth", ((-m / 100.0, m / 10.0), (-m / 100.0, m / 100.0))),
+                ("past", ((-m, 4.0 * m), (-m * m * 20.0 - m / 100.0, m * m * 20.0 + m / 100.0))),
+                ("atV", ((-0.01, 0.05), (-0.01, 0.01))),
+            ] {
+                for parting in [1.0, 0.0] {
+                    let read = r2_horn(0.0, 1.0, true, parting, tilt, cell, true);
+                    out.push_str(&format!(
+                        "tilt {tilt:e} {what} tie {parting}: alone {} {}\n",
+                        r2_alone(&read),
+                        r2_short(&read)
+                    ));
+                }
+            }
+        }
+        panic!("R2 TILT\n{out}");
+    }
+
+    /// MEASUREMENT ONLY: a horn whose arc is short, its far end `F` in the
+    /// cell, where the face's next edge `O′` leaves onto the arc's face
+    /// side: is the arm reached read from both ends?
+    #[test]
+    fn r2_probe_far_through() {
+        use super::margin_rows::key;
+        let phi: f64 = 0.2;
+        let f = (0.5 * phi.sin(), 0.5 * (1.0 - phi.cos()));
+        let mut out = String::new();
+        for (q, what) in [((1.0, 0.1), "O' below the arc continued"), ((1.0, 0.5), "O' above")] {
+            for (cell, verts, cw) in [
+                (((-0.01, 0.15), (-0.01, 0.03)), vec![key(11), key(12)], "V and F"),
+                (((-0.01, 0.15), (-0.01, 0.03)), vec![key(11)], "V and F, V shared"),
+                (((-0.01, 0.4), (-0.01, 0.1)), vec![key(11), key(12)], "wide"),
+                (((0.05, 0.15), (-0.005, 0.03)), vec![key(12)], "F alone"),
+            ] {
+                let arc = (
+                    circle_from((0.0, 0.5), (0.0, 0.0), 0.5, 1.0),
+                    (iv0(0.0), iv0(phi)),
+                );
+                let edges = vec![
+                    rim(1, [11, 13], segment((0.0, 0.0), (1.0, 0.0)), true),
+                    rim(2, [11, 12], arc, false),
+                    rim(3, [14, 12], segment(q, f), true),
+                    rim(4, [13, 14], segment((1.0, 0.0), q), true),
+                ];
+                let local: &'static Local = Box::leak(Box::new(Local {
+                    edges: vec![0, 1, 2],
+                    vertices: vec![key(11), key(12)],
+                }));
+                let piece = Piece {
+                    local,
+                    ..plane_piece(
+                        edges,
+                        &[(11, (0.0, 0.0)), (12, f), (13, (1.0, 0.0)), (14, q)],
+                        vec![(11, tie([1, 2], 1.0, 1.0, 0.1))],
+                        cell,
+                    )
+                };
+                let read = match present_plane(&piece, &[1], &verts, band()) {
+                    Ok(Presentation::Of(z)) => Ok(z.zero),
+                    Ok(_) => Err(None),
+                    Err(e) => Err(Some(e)),
+                };
+                out.push_str(&format!("{what}; {cw}: alone {} {}\n", r2_alone(&read), r2_short(&read)));
+            }
+        }
+        panic!("R2 FAR\n{out}");
+    }
+
+    // ===== end MEASUREMENT ONLY =====
+
     /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`
     /// from `V` at the origin to `V′ = (0.04, 0)`; `O′` the circle of
     /// radius a half tangent to `E` at `V′`, leaving it back along `E`'s
