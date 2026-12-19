@@ -1,0 +1,475 @@
+diff --git a/crates/geom-core/src/one_line.rs b/crates/geom-core/src/one_line.rs
+index c36d62e2d..47cce186e 100644
+--- a/crates/geom-core/src/one_line.rs
++++ b/crates/geom-core/src/one_line.rs
+@@ -19,6 +19,13 @@
+ 
+ use crate::{Point2, Point3, Real, Vec2, Vec3};
+ 
++/// REVIEW SCRATCH: the planted mutant, from `R9599_MUT`.
++#[must_use]
++pub fn r9599_mut() -> u32 {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("R9599_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
++}
++
+ /// The overlap of two intervals on one line. The overlap's ends
+ /// ([`Self::lo`], [`Self::hi`]) are read off the two intervals, so they
+ /// cannot disagree with them.
+@@ -84,7 +91,11 @@ impl<T: Real> OnOneLine<T> {
+     pub fn apart(&self) -> T {
+         let (a_lo, a_hi) = (self.a.0.min(self.a.1), self.a.0.max(self.a.1));
+         let (b_lo, b_hi) = (self.b.0.min(self.b.1), self.b.0.max(self.b.1));
+-        (b_lo - a_hi).max(a_lo - b_hi)
++        let gap = (b_lo - a_hi).max(a_lo - b_hi);
++        if r9599_mut() == 4 {
++            return gap - crate::rounding_charge(a_hi.abs() + a_lo.abs() + b_lo.abs() + b_hi.abs());
++        }
++        gap
+     }
+ }
+ 
+@@ -97,7 +108,16 @@ macro_rules! on_one_line {
+             (a0, a1): ($point<T>, $point<T>),
+             (b0, b1): ($point<T>, $point<T>),
+         ) -> OnOneLine<T> {
+-            let along = |p: $point<T>| (p - a0).dot(unit);
++            let m = r9599_mut();
++            let along = |p: $point<T>| {
++                if m == 1 {
++                    (p - $point::origin()).dot(unit) - (a0 - $point::origin()).dot(unit)
++                } else if m == 9 {
++                    (p - a1).dot(unit) + (a1 - a0).dot(unit)
++                } else {
++                    (p - a0).dot(unit)
++                }
++            };
+             OnOneLine::of((T::zero(), along(a1)), (along(b0), along(b1)))
+         }
+     };
+diff --git a/crates/profile/src/seg.rs b/crates/profile/src/seg.rs
+index 901ba985b..6d75c41d3 100644
+--- a/crates/profile/src/seg.rs
++++ b/crates/profile/src/seg.rs
+@@ -2834,6 +2834,104 @@ mod pair_contact_tests {
+         Point2::new(T::from_f64(x), T::from_f64(y))
+     }
+ 
++    /// REVIEW SCRATCH (PR 9599): one_line's family reading over the whole box.
++    #[test]
++    #[ignore = "review probe"]
++    fn r9599_one_line_family_over_the_box() {
++        use geom_core::one_line::on_one_line;
++        use geom_core::{Point3, Vec3};
++        let floor = geom_core::tolerance::ADMISSION_FLOOR;
++        let envf = |name: &str, default: f64| -> f64 {
++            std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
++        };
++        let n = envf("R_N", 200000.0) as usize;
++        let mut rng = test_utils::fuzz::start("r9599-family");
++        let iv = |v: Point3<f64>| v.map(Interval::from_f64);
++        for reach in [1500.0, 2000.0, 2500.0, 3464.2] {
++            let (mut worst, mut worst_true, mut drawn) = (0.0f64, 0.0f64, 0usize);
++            while drawn < n {
++                let pt = |rng: &mut test_utils::fuzz::Rng| {
++                    Point3::new(rng.range(-1e3, 1e3), rng.range(-1e3, 1e3), rng.range(-1e3, 1e3))
++                };
++                let (a0, a1, b0, b1) = (pt(&mut rng), pt(&mut rng), pt(&mut rng), pt(&mut rng));
++                let far = [a1, b0, b1].iter().map(|p| (*p - a0).norm()).fold(0.0, f64::max);
++                if far > reach || far < 0.75 * reach {
++                    continue;
++                }
++                drawn += 1;
++                let d: Vec3<f64> = (a1 - a0).normalize();
++                let got = on_one_line(d, (a0, a1), (b0, b1));
++                let real = on_one_line(d.map(Interval::from_f64), (iv(a0), iv(a1)), (iv(b0), iv(b1)));
++                for (v, e) in [
++                    (got.lo(), real.lo()),
++                    (got.hi(), real.hi()),
++                    (got.extent(), real.extent()),
++                    (got.apart(), real.apart()),
++                ] {
++                    assert!(e.lo() <= v && v <= e.hi());
++                    worst = worst.max((v - e.lo()).max(e.hi() - v));
++                    // the enclosure's width bounds the true error from above; half of it is the
++                    // least a symmetric error could be
++                    worst_true = worst_true.max((e.hi() - e.lo()) * 0.5);
++                }
++            }
++            println!(
++                "[r9599] family reach {reach}: worst spread {worst:e} = {:.3} floor; worst half-width {:.3} floor",
++                worst / floor,
++                worst_true / floor
++            );
++        }
++    }
++
++    /// REVIEW SCRATCH (PR 9599): exact collinear pairs past the session box.
++    #[test]
++    #[ignore = "review probe"]
++    fn r9599_far_collinear_pairs() {
++        let envf = |name: &str, default: f64| -> f64 {
++            std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
++        };
++        let eps = envf("R_EPS", 1e-12);
++        let out = envf("R_OUT", 2e5);
++        let lmax = envf("R_LMAX", 1e5);
++        let n = envf("R_N", 20000.0) as usize;
++        let band = Band::new(eps, 10.0 * eps).unwrap_or_else(|e| panic!("band: {e}"));
++        let grid = 2f64.powi(-34);
++        let mut rng = test_utils::fuzz::start("r9599-profile");
++        // real overlap is -m * 5 * grid exactly (direction (3,4)/5 on the grid)
++        let mut tally = std::collections::BTreeMap::<(i64, String), usize>::new();
++        for _ in 0..n {
++            let g = |v: f64| (v / grid).round() as i128;
++            let p0 = [g(rng.range(-out, out)), g(rng.range(-out, out))];
++            let k = g(rng.range(0.01, 1.0) * lmax / 5.0);
++            let k2 = g(rng.range(0.01, 1.0) * lmax / 5.0);
++            let m = (rng.range(-1.5, 1.5) as f64).round() as i128; // -1, 0, 1
++            let sx = if rng.range(0.0, 1.0) < 0.5 { 1 } else { -1 };
++            let sy = if rng.range(0.0, 1.0) < 0.5 { 1 } else { -1 };
++            let (dx, dy) = if rng.range(0.0, 1.0) < 0.5 { (3 * sx, 4 * sy) } else { (4 * sx, 3 * sy) };
++            let p1 = [p0[0] + k * dx, p0[1] + k * dy];
++            let q0 = [p1[0] + m * dx, p1[1] + m * dy];
++            let q1 = [q0[0] + k2 * dx, q0[1] + k2 * dy];
++            let f = |q: [i128; 2]| (q[0] as f64 * grid, q[1] as f64 * grid);
++            let exact = |q: [i128; 2]| q.iter().all(|&c| c.unsigned_abs() < (1u128 << 53));
++            if ![p0, p1, q0, q1].into_iter().all(exact) {
++                continue;
++            }
++            let (s1, s2) = (line::<f64>(f(p0), f(p1), band), line::<f64>(f(q0), f(q1), band));
++            let read = match collinear_overlap(&s1, &s2, None, band) {
++                Ok(PairOutcome::Overlap) => "overlap".to_string(),
++                Ok(PairOutcome::Contacts(c)) if c.is_empty() => "disjoint".to_string(),
++                Ok(PairOutcome::Contacts(_)) => "touch".to_string(),
++                Err(_) => "escalated".to_string(),
++            };
++            let apart = gaps_apart(&s1, &s2, band);
++            *tally.entry((m as i64, format!("collinear_overlap={read} gaps_apart={apart}"))).or_default() += 1;
++        }
++        // m = -1: real overlap +5*grid (2.9e-10 m, definite); 0: a touch; 1: a real gap of 2.9e-10 m.
++        for ((m, what), count) in tally {
++            println!("[r9599] profile eps {eps:e} out {out:e} lmax {lmax:e}: m {m} {what}: {count}");
++        }
++    }
++
+     fn line<T: Decide>(a: (f64, f64), b: (f64, f64), band: Band) -> Seg<T> {
+         build_seg(pt(a), pt(b), Segment::Line, Consistency::Decide, band)
+             .unwrap_or_else(|e| panic!("line {a:?} → {b:?}: {}", e.predicate()))
+@@ -2874,11 +2972,11 @@ mod pair_contact_tests {
+         let band = Band::new(1e-12, 1e-11).unwrap_or_else(|e| panic!("band: {e}"));
+         let mut rng = test_utils::fuzz::start("seg-gap-far");
+         for _ in 0..test_utils::fuzz::scaled(20_000) {
+-            let far = 10f64.powf(rng.range(0.0, 2.4));
++            let far = 10f64.powf(rng.range(0.0, if std::env::var("R9599_FAR").is_ok() { 6.0 } else { 2.4 }));
+             let a0 = (far * rng.range(-1.0, 1.0), far * rng.range(-1.0, 1.0));
+             let th = rng.range(0.0, core::f64::consts::TAU);
+             let (dx, dy) = (th.cos(), th.sin());
+-            let len = 10f64.powf(rng.range(-2.0, 2.5));
++            let len = 10f64.powf(rng.range(-2.0, if std::env::var("R9599_FAR").is_ok() { 6.5 } else { 2.5 }));
+             let a1 = (a0.0 + dx * len, a0.1 + dy * len);
+             let step = rng.range(-1.0, 1.0) * 10f64.powf(rng.range(-13.0, -7.0));
+             let across = rng.range(-1.0, 1.0) * 5e-12;
+@@ -3046,7 +3144,8 @@ mod pair_contact_tests {
+     /// only at those edges, which is where these draws stand.
+     #[test]
+     fn the_collinear_arm_keeps_its_contract_on_the_real_overlap() {
+-        let band = Band::new(1e-9, 1e-8).unwrap_or_else(|e| panic!("band: {e}"));
++        let r9599_eps: f64 = std::env::var("R9599_EPS").ok().and_then(|v| v.parse().ok()).unwrap_or(1e-9);
++        let band = Band::new(r9599_eps, 10.0 * r9599_eps).unwrap_or_else(|e| panic!("band: {e}"));
+         let (eps, k_eps) = (band.zero(), band.escalate());
+         let grid = 2f64.powi(-34);
+         let unit = 1i128 << 34;
+@@ -3067,11 +3166,25 @@ mod pair_contact_tests {
+             }
+             a *= sign(&mut rng);
+             b *= sign(&mut rng);
+-            let k = 10f64.powf(rng.range(0.3, 1.1)).round() as i128;
+-            let p0 = [
+-                on_grid(rng.range(-200.0, 200.0)),
+-                on_grid(rng.range(-200.0, 200.0)),
+-            ];
++            let r9599_far = std::env::var("R9599_FAR").is_ok();
++            let r9599_box = std::env::var("R9599_BOX").is_ok();
++            let k = if r9599_far {
++                10f64.powf(rng.range(2.0, 4.0)).round() as i128
++            } else if r9599_box {
++                10f64.powf(rng.range(1.0, 1.5)).round() as i128
++            } else {
++                10f64.powf(rng.range(0.3, 1.1)).round() as i128
++            };
++            let p0 = if r9599_far {
++                [on_grid(rng.range(-2e5, 2e5)), on_grid(rng.range(-2e5, 2e5))]
++            } else if r9599_box {
++                [on_grid(rng.range(-80.0, 80.0)), on_grid(rng.range(-80.0, 80.0))]
++            } else {
++                [
++                    on_grid(rng.range(-200.0, 200.0)),
++                    on_grid(rng.range(-200.0, 200.0)),
++                ]
++            };
+             let p1 = [p0[0] + k * a * unit, p0[1] + k * b * unit];
+             // s2 starts `n` past an end of s1 (outward positive) and runs
+             // away from s1: the overlap is −n in grid units over c.
+@@ -3084,7 +3197,13 @@ mod pair_contact_tests {
+             let n = rng.range(-reach, reach) as i128;
+             let off = along_exactly(n * away, (a, b, c));
+             let q0 = [from[0] + off[0], from[1] + off[1]];
+-            let k2 = 10f64.powf(rng.range(0.3, 1.1)).round() as i128 * away;
++            let k2 = if std::env::var("R9599_FAR").is_ok() {
++                10f64.powf(rng.range(2.0, 4.0)).round() as i128 * away
++            } else if std::env::var("R9599_BOX").is_ok() {
++                10f64.powf(rng.range(1.0, 1.5)).round() as i128 * away
++            } else {
++                10f64.powf(rng.range(0.3, 1.1)).round() as i128 * away
++            };
+             let q1 = [q0[0] + k2 * a * unit, q0[1] + k2 * b * unit];
+             let f = |q: [i128; 2]| (q[0] as f64 * grid, q[1] as f64 * grid);
+             let (s1, s2) = (
+@@ -3155,11 +3274,25 @@ mod pair_contact_tests {
+             }
+             a *= sign(&mut rng);
+             b *= sign(&mut rng);
+-            let k = 10f64.powf(rng.range(0.3, 1.1)).round() as i128;
+-            let p0 = [
+-                on_grid(rng.range(-200.0, 200.0)),
+-                on_grid(rng.range(-200.0, 200.0)),
+-            ];
++            let r9599_far = std::env::var("R9599_FAR").is_ok();
++            let r9599_box = std::env::var("R9599_BOX").is_ok();
++            let k = if r9599_far {
++                10f64.powf(rng.range(2.0, 4.0)).round() as i128
++            } else if r9599_box {
++                10f64.powf(rng.range(1.0, 1.5)).round() as i128
++            } else {
++                10f64.powf(rng.range(0.3, 1.1)).round() as i128
++            };
++            let p0 = if r9599_far {
++                [on_grid(rng.range(-2e5, 2e5)), on_grid(rng.range(-2e5, 2e5))]
++            } else if r9599_box {
++                [on_grid(rng.range(-80.0, 80.0)), on_grid(rng.range(-80.0, 80.0))]
++            } else {
++                [
++                    on_grid(rng.range(-200.0, 200.0)),
++                    on_grid(rng.range(-200.0, 200.0)),
++                ]
++            };
+             let p1 = [p0[0] + k * a * unit, p0[1] + k * b * unit];
+             // `n` past the shared end, outward positive: the overlap is
+             // `−n` where `s2` reaches back over `s1`.
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index a67ba38c4..4773c1bf8 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -4310,18 +4310,27 @@ fn pierce_span<T: Decide>(
+     errors: &mut Vec<ValidationError>,
+ ) -> Option<T> {
+     let lever = (e.p0 - e.p1).dot(f.normal);
++    let m = geom_core::one_line::r9599_mut();
+     match geom_core::k_stats::decide_magnitude_reported(
+         "pm_census_ef_pierce_lever",
+-        Margin::of(lever.abs()),
++        Margin::of(if m == 7 { lever } else { lever.abs() }),
+         band,
+     ) {
+         Ok((Magnitude::Positive, _)) => {}
++        Ok((Magnitude::Zero, _)) if m == 2 => {}
+         Ok((Magnitude::Zero, _)) => return None,
++        Err(_) if m == 3 => {}
+         Err(cause) => {
++            if m == 13 {
++                return None;
++            }
+             errors.push(ValidationError::CensusEscalated { cause });
+             return None;
+         }
+     }
++    if m == 8 {
++        return Some(r0 / lever.abs());
++    }
+     Some(r0 / lever)
+ }
+ 
+@@ -5995,6 +6004,10 @@ fn span_cmp<T: Decide>(
+     if on_one_point_key(x.key, y.key) {
+         return Some(core::cmp::Ordering::Equal);
+     }
++    if geom_core::one_line::r9599_mut() == 6 {
++        let n = geom_core::rounding_charge(T::from_f64(3000.0));
++        return tri_cmp(x.at - n, y.at, band, errors);
++    }
+     tri_cmp(x.at, y.at, band, errors)
+ }
+ 
+@@ -6017,7 +6030,12 @@ fn collinear_overlap<T: Decide>(
+     // `b`'s projections are the one reading's ([`geom_core::one_line`]),
+     // read by arc length from `a`'s stored start, the origin of `a`'s own
+     // interval `at`.
+-    let (t0, t1) = on_one_line(ea.dir.get(), (ea.p0, ea.ends[1]), (eb.ends[0], eb.ends[1])).b;
++    let (t0, t1) = if geom_core::one_line::r9599_mut() == 10 {
++        let far = |p: Point3<T>| ea.at.1 + (p - ea.ends[1]).dot(ea.dir.get());
++        (far(eb.ends[0]), far(eb.ends[1]))
++    } else {
++        on_one_line(ea.dir.get(), (ea.p0, ea.ends[1]), (eb.ends[0], eb.ends[1])).b
++    };
+     let end = |at, key| End { at, key };
+     let mut held = Vec::new();
+     let span = projected_overlap(
+@@ -6090,7 +6108,16 @@ fn projected_overlap<T: Decide>(
+     if on_one_point_key(lo.key, hi.key) {
+         return Some(None);
+     }
+-    match decide("pm_census_ee_overlap", Margin::of(hi.at - lo.at), band) {
++    let r9599_charge = if geom_core::one_line::r9599_mut() == 5 {
++        geom_core::rounding_charge(a0.at.abs() + a1.at.abs() + b0.at.abs() + b1.at.abs())
++    } else {
++        T::zero()
++    };
++    match decide(
++        "pm_census_ee_overlap",
++        Margin::of(hi.at - lo.at - r9599_charge),
++        band,
++    ) {
+         Ok(sign) => Some((sign == Sign::Positive).then_some((lo.at, hi.at))),
+         Err(cause) => {
+             errors.push(ValidationError::CensusEscalated { cause });
+@@ -7883,6 +7910,9 @@ mod in_plane;
+ mod link_fuzz;
+ #[cfg(test)]
+ mod pierce_fuzz;
++#[cfg(test)]
++#[path = "census/review_9599.rs"]
++mod review_9599;
+ 
+ /// The predicates `errors` escalated, for the census's test rows.
+ #[cfg(test)]
+diff --git a/crates/topo/src/census/pierce_fuzz.rs b/crates/topo/src/census/pierce_fuzz.rs
+index 81f84cd5e..5d12975fc 100644
+--- a/crates/topo/src/census/pierce_fuzz.rs
++++ b/crates/topo/src/census/pierce_fuzz.rs
+@@ -553,3 +553,105 @@ fn the_worst_residual_drawn_fits_under_the_admission_floor() {
+     let floor = geom_core::tolerance::ADMISSION_FLOOR;
+     assert!(err <= floor, "{err:e} past the floor {floor:e}");
+ }
++
++/// REVIEW SCRATCH (PR 9599): the grazing probe's wrong f64 reads, each with
++/// the edge's exact height at the top edge and what the edge-edge reading
++/// of the edge against the face's top side says.
++#[cfg(test)]
++pub(super) mod r9599 {
++    use super::rows::{read_ends, tilted_ends};
++    use super::*;
++
++    fn envf(name: &str, default: f64) -> f64 {
++        std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
++    }
++
++    pub(in super::super) fn wrong_reads() {
++        let eps = envf("R_EPS", 1e-12);
++        let n = envf("R_N", 2000.0) as usize;
++        let band = Band::new(eps, K * eps).unwrap();
++        let mut r = test_utils::fuzz::start("r9599-pierce");
++        for scale in [3.0, 30.0, 300.0, 1000.0, 3000.0] {
++            let (mut read, mut wrong_f, mut wrong_i, mut ref_f, mut ref_i) = (0, 0, 0, 0, 0);
++            let (mut ee_caught, mut ee_missed, mut past_floor, mut off_edge) = (0, 0, 0, 0);
++            let mut worst_h = 0.0f64;
++            let mut ex = Vec::new();
++            for _ in 0..n {
++                let sign = |r: &mut Rng| if r.below(2) == 0 { 1.0 } else { -1.0 };
++                let pose = Pose {
++                    far: (r.range(-scale, scale), r.range(-scale, scale)),
++                    depth: sign(&mut r) * r.log_uniform(3.0 * K * eps, 1e-2),
++                    off: r.log_uniform(1.05 * K * eps, 0.1),
++                    across: r.range(0.2, 0.8),
++                };
++                let tilt = r.range(-0.4, 0.4);
++                let (o, nrm) = plane(&pose);
++                let ends = tilted_ends(&pose, nrm, tilt);
++                let depth = depth_below_top(o, nrm, ends).unwrap_or(f64::NAN);
++                let m = 2.0 * band.escalate();
++                let truth = if depth >= m {
++                    Found::Pierce
++                } else if depth <= -m {
++                    Found::Nothing
++                } else {
++                    continue;
++                };
++                read += 1;
++                // The placed fraction, on the edge?
++                {
++                    let prism = crate::test_support_fixtures::prism_z::<f64>(&PROFILE, 0.0, 1.0, Tol::witness());
++                    let mut body = prism.body;
++                    move_origin(&mut body, prism.side_faces[0], o);
++                    let pair = Pair::new(&body, prism.side_faces[0], ends);
++                    if let Some(t) = pair.span(band) {
++                        if !(0.0..=1.0).contains(&t) {
++                            off_edge += 1;
++                        }
++                    }
++                }
++                let f = read_ends::<f64>(o, ends, band);
++                let i = read_ends::<Interval>(o, ends, band);
++                match i {
++                    Ok(Found::Refused) => ref_i += 1,
++                    Ok(g) if g != truth => wrong_i += 1,
++                    _ => {}
++                }
++                match f {
++                    Ok(Found::Refused) => ref_f += 1,
++                    Ok(g) if g != truth => {
++                        wrong_f += 1;
++                        // exact height of the edge's line at z = 1
++                        let [p0, p1] = ends;
++                        let (r0, r1) = (exact_residual(p0, o, nrm), exact_residual(p1, o, nrm));
++                        let (z0, z1) = (big(p0.z), big(p1.z));
++                        let dz = &z1 - &z0;
++                        let num = &r0 * &dz + (&r1 - &r0) * (big(1.0) - &z0);
++                        let h = ratio(&num, &(dz << 2148_usize)).abs();
++                        worst_h = worst_h.max(h);
++                        if h > geom_core::tolerance::ADMISSION_FLOOR {
++                            past_floor += 1;
++                        }
++                        let top = segment((
++                            Point3::new(PROFILE[0].0, PROFILE[0].1, 1.0),
++                            Point3::new(PROFILE[1].0, PROFILE[1].1, 1.0),
++                        ));
++                        let e = segment((p0, p1));
++                        let mut errs = Vec::new();
++                        let met = interiors_meet(&e, &top, band, &mut errs);
++                        if met == Some(false) {
++                            ee_missed += 1;
++                        } else {
++                            ee_caught += 1;
++                        }
++                        if ex.len() < 3 {
++                            ex.push(format!("{pose:?} tilt {tilt} depth {depth:e} got {g:?} truth {truth:?} height@top {h:e} ee {met:?}"));
++                        }
++                    }
++                    _ => {}
++                }
++            }
++            println!("[r9599] pierce scale {scale} eps {eps:e}: read {read} wrong f64 {wrong_f} (EE caught {ee_caught}, EE says apart {ee_missed}, height past floor {past_floor}, worst height {worst_h:e}) wrong Interval {wrong_i} refused f64 {ref_f} Interval {ref_i} placed off the edge {off_edge}");
++            for x in ex { println!("   {x}"); }
++        }
++    }
++}
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index 83386a96a..bae3e9d74 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -22340,3 +22340,15 @@ pub(crate) mod offset_read_tally {
+         TALLY.with(|t| t.replace((0, 0)))
+     }
+ }
++
++/// REVIEW SCRATCH: `gaps_apart` for the census's probe module.
++#[cfg(test)]
++pub(crate) fn r9599_gaps_apart(
++    ea: geom_core::Vec3<f64>,
++    eb: geom_core::Vec3<f64>,
++    a: (geom_core::Point3<f64>, geom_core::Point3<f64>),
++    b: (geom_core::Point3<f64>, geom_core::Point3<f64>),
++    band: Band,
++) -> bool {
++    gaps_apart((ea, a), (eb, b), band)
++}

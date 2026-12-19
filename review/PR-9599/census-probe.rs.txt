@@ -1,0 +1,172 @@
+//! Review probes for PR 9599 (scratch; not committed).
+use super::*;
+use geom_core::{Bounds, Interval};
+
+fn envf(name: &str, default: f64) -> f64 {
+    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+}
+
+fn iv(p: Point3<f64>) -> Point3<Interval> {
+    Point3::new(
+        Interval::from_f64(p.x),
+        Interval::from_f64(p.y),
+        Interval::from_f64(p.z),
+    )
+}
+
+fn clampbox(p: Point3<f64>) -> bool {
+    p.x.abs() <= 1e3 && p.y.abs() <= 1e3 && p.z.abs() <= 1e3
+}
+
+/// Collinear pairs in the box, lengths in [LMIN, LMAX], at band (EPS, K*EPS):
+/// counts verdicts the Interval oracle proves wrong.
+#[test]
+#[ignore = "review probe"]
+fn r9599_census_overlap_misreads() {
+    let z = envf("R_EPS", 1e-12);
+    let k = 10.0 * z;
+    let (lmin, lmax) = (envf("R_LMIN", 300.0), envf("R_LMAX", 450.0));
+    let n = envf("R_N", 200000.0) as usize;
+    let ovmax = envf("R_OV", 60.0);
+    let band = Band::new(z, k).unwrap();
+    let mut rng = test_utils::fuzz::start("r9599-overlap");
+    let (mut read_pairs, mut wrong_none, mut wrong_over, mut esc, mut drawn) = (0usize, 0usize, 0usize, 0usize, 0usize);
+    let mut ex = Vec::new();
+    while drawn < n {
+        let len = rng.range(lmin, lmax);
+        let a0 = Point3::new(rng.range(-1e3, 1e3), rng.range(-1e3, 1e3), rng.range(-1e3, 1e3));
+        let d = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0)).normalize();
+        let a1 = a0 + d * len;
+        let b0 = a1 - d * (rng.range(-ovmax, ovmax) * z);
+        let b1 = b0 + d * (len * rng.range(0.1, 1.0));
+        if !(clampbox(a1) && clampbox(b0) && clampbox(b1)) {
+            continue;
+        }
+        let (ia0, ia1) = (iv(a0), iv(a1));
+        let chord = ia1 - ia0;
+        let unit = chord * (Interval::one() / chord.norm());
+        let w = iv(b0) - ia0;
+        if (w.cross(chord).norm() / chord.norm()).hi() > z {
+            continue;
+        }
+        drawn += 1;
+        let over = chord.norm() - w.dot(unit);
+        let (sa, sb) = (segment((a0, a1)), segment((b0, b1)));
+        let mut errors = Vec::new();
+        let read = collinear_overlap(&sa, &sb, band, &mut errors);
+        if read.is_none() {
+            esc += 1;
+            continue;
+        }
+        read_pairs += 1;
+        if matches!(read, Some(None)) && over.lo() > k {
+            wrong_none += 1;
+            if ex.len() < 6 { ex.push(format!("NONE len {len} over {over:?} a0 {a0:?} a1 {a1:?} b0 {b0:?} b1 {b1:?}")); }
+        }
+        if matches!(read, Some(Some(_))) && over.hi() <= z {
+            wrong_over += 1;
+            if ex.len() < 6 { ex.push(format!("OVER len {len} over {over:?} a0 {a0:?} a1 {a1:?} b0 {b0:?} b1 {b1:?}")); }
+        }
+    }
+    println!("[r9599] overlap eps {z:e} len [{lmin},{lmax}]: drawn {drawn} read {read_pairs} escalated {esc} wrong-none {wrong_none} wrong-overlap {wrong_over}");
+    for x in ex { println!("   {x}"); }
+}
+
+/// validate's gaps_apart across the box at band (EPS, K EPS): apart read where the real gap is at most eps.
+#[test]
+#[ignore = "review probe"]
+fn r9599_gap_read_apart_is_real() {
+    let z = envf("R_EPS", 1e-12);
+    let band = Band::new(z, 10.0 * z).unwrap();
+    let (lmin, lmax) = (envf("R_LMIN", 300.0), envf("R_LMAX", 450.0));
+    let n = envf("R_N", 200000.0) as usize;
+    let mut rng = test_utils::fuzz::start("r9599-gap");
+    let unit = |rng: &mut test_utils::fuzz::Rng| Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0)).normalize();
+    let (mut drawn, mut apart, mut wrong) = (0usize, 0usize, 0usize);
+    let mut ex = Vec::new();
+    while drawn < n {
+        let a0 = Point3::new(rng.range(-1e3, 1e3), rng.range(-1e3, 1e3), rng.range(-1e3, 1e3));
+        let d = unit(&mut rng);
+        let nrm = d.cross(unit(&mut rng)).normalize();
+        let len = rng.range(lmin, lmax);
+        let a1 = a0 + d * len;
+        let step = rng.range(-3.0, 3.0) * 10.0 * z;
+        let across = nrm.cross(d) * (rng.range(-1.0, 1.0) * 0.5 * z);
+        let b0 = a1 + d * step + across;
+        let b1 = b0 + (d * rng.range(0.2, 1.0) + nrm.cross(d) * rng.range(-0.3, 0.3)) * (len * rng.range(0.05, 1.0));
+        if !(clampbox(a1) && clampbox(b0) && clampbox(b1)) { continue; }
+        drawn += 1;
+        let (ea, eb) = ((a1 - a0).normalize(), (b1 - b0).normalize());
+        if !crate::validate::r9599_gaps_apart(ea, eb, (a0, a1), (b0, b1), band) { continue; }
+        apart += 1;
+        // The real distance between the two segments is at least the gap of projections on either real unit chord.
+        let real = |u0: Point3<f64>, u1: Point3<f64>, o: [Point3<f64>; 2], p: [Point3<f64>; 2]| {
+            let chord = iv(u1) - iv(u0);
+            let unit = chord * (Interval::one() / chord.norm());
+            let pr = |q: Point3<f64>| (iv(q) - iv(u0)).dot(unit);
+            let (o0, o1, p0, p1) = (pr(o[0]), pr(o[1]), pr(p[0]), pr(p[1]));
+            // upper bound of the gap: max(lo(p) - hi(o), lo(o) - hi(p)) upper end
+            let g1 = p0.hi().min(p1.hi()) - o0.lo().max(o1.lo());
+            let g2 = o0.hi().min(o1.hi()) - p0.lo().max(p1.lo());
+            g1.max(g2)
+        };
+        let ga = real(a0, a1, [a0, a1], [b0, b1]);
+        let gb = real(b0, b1, [b0, b1], [a0, a1]);
+        // segments are certainly within eps along both axes only says nothing about true distance;
+        // here b0 is built within ~|step| + |across| of a1, so the true distance is at most |b0 - a1|.
+        let true_dist_hi = (iv(b0) - iv(a1)).norm().hi();
+        if true_dist_hi <= z {
+            wrong += 1;
+            if ex.len() < 6 { ex.push(format!("len {len} step {step:e} |b0-a1| <= {true_dist_hi:e} ga {ga:e} gb {gb:e} a0 {a0:?} a1 {a1:?} b0 {b0:?} b1 {b1:?}")); }
+        }
+    }
+    println!("[r9599] gap eps {z:e} len [{lmin},{lmax}]: drawn {drawn} apart {apart} wrong {wrong}");
+    for x in ex { println!("   {x}"); }
+}
+
+/// Collinear spans meeting at one stored coordinate, with no point keys:
+/// a touch in the reals. Counts what the census reads.
+#[test]
+#[ignore = "review probe"]
+fn r9599_touch_at_one_coordinate() {
+    let z = envf("R_EPS", 1e-12);
+    let band = Band::new(z, 10.0 * z).unwrap();
+    let (lmin, lmax) = (envf("R_LMIN", 300.0), envf("R_LMAX", 450.0));
+    let n = envf("R_N", 50000.0) as usize;
+    let mut rng = test_utils::fuzz::start("r9599-touch");
+    let (mut drawn, mut touch, mut over, mut esc) = (0usize, 0usize, 0usize, 0usize);
+    let mut rows = std::collections::BTreeMap::<String, usize>::new();
+    while drawn < n {
+        let len = rng.range(lmin, lmax);
+        let a0 = Point3::new(rng.range(-1e3, 1e3), rng.range(-1e3, 1e3), rng.range(-1e3, 1e3));
+        let d = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0)).normalize();
+        let a1 = a0 + d * len;
+        let b1 = a1 + d * (len * rng.range(0.1, 1.0));
+        if !(clampbox(a1) && clampbox(b1)) { continue; }
+        drawn += 1;
+        let (sa, sb) = (segment((a0, a1)), segment((a1, b1)));
+        let mut errors = Vec::new();
+        match collinear_overlap(&sa, &sb, band, &mut errors) {
+            Some(None) => touch += 1,
+            Some(Some(_)) => over += 1,
+            None => {
+                esc += 1;
+                for e in &errors {
+                    if let ValidationError::CensusEscalated { cause } = e {
+                        *rows.entry(cause.predicate.unwrap_or("?").to_string()).or_default() += 1;
+                    }
+                }
+            }
+        }
+    }
+    println!("[r9599] touch eps {z:e} len [{lmin},{lmax}]: drawn {drawn} touch {touch} overlap(wrong) {over} escalated {esc} {rows:?}");
+}
+
+mod pierce {
+    use super::super::pierce_fuzz::r9599 as pf;
+    #[test]
+    #[ignore = "review probe"]
+    fn r9599_pierce_wrong_reads() {
+        pf::wrong_reads();
+    }
+}
