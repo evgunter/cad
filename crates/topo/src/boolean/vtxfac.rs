@@ -4328,7 +4328,7 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
 /// generators a plane through a cone's apex cuts**
 /// ([`geom_brep::PlaneConeSection::ApexLinePair`]), the one plane × cone
 /// pose whose apex is a node.
-fn apex_line_pair<T: crate::props::AtRestPolicy>(
+pub(super) fn apex_line_pair<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): super::node::FacePair<'_, T>,
 ) -> bool {

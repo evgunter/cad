@@ -366,13 +366,8 @@ fn a_small_box_whose_side_holds_the_wrap_seam_builds_every_op() {
 /// every op either way round (the R2 review's `x90` pose): the box
 /// `[0, 5] × [−5, 0] × [0, 5]` turned a quarter about `x` and cornered
 /// at the apex, its side holding the axis and the wrap edge's ruling.
-/// Every op reads a germ at the apex, the node of the line pair the
-/// side cuts on the section value, which names no arc there
-/// (`NodeUnbuilt { GermOnNode }`, a limit: the node pass mints a node's
-/// own germs, and a vertex pair at it mints none); before plane × cone was
-/// on the value the germ took a line through the apex, and every op
-/// reached the 80° cone's hyperbolic section at the box's far faces
-/// (`GermSectionOpenConic`, the join's open-conic limit). The 80°
+/// Every op reaches the 80° cone's hyperbolic section at the box's far
+/// faces (`GermSectionOpenConic`, the join's open-conic limit); the 80°
 /// cone's apex against a box clear of its rim builds every op
 /// (`a_cone_apex_on_an_edge::an_80_degree_cones_top_against_a_box_clear_of_its_rim_builds`). The
 /// vertex pair at the apex reads the cone's whole turn in four true
@@ -391,15 +386,11 @@ fn a_box_whose_side_holds_the_80_degree_wrap_seam_refuses_typed() {
     let pair = |r: &Result<BooleanResult<f64>, topo::BooleanError>| match r {
         Err(topo::BooleanError::VertexPairAtConeApex { .. }) => "vertex pair",
         Err(topo::BooleanError::GermSectionOpenConic { .. }) => "open conic",
-        Err(topo::BooleanError::NodeUnbuilt {
-            why: topo::NodeWhy::GermOnNode,
-            ..
-        }) => "germ on node",
         _ => "other",
     };
     for (order, x, y, want) in [
-        ("cone first", &c, &b, ["germ on node"; 4]),
-        ("box first", &b, &c, ["germ on node"; 4]),
+        ("cone first", &c, &b, ["open conic"; 4]),
+        ("box first", &b, &c, ["open conic"; 4]),
     ] {
         let got = [
             union(x, y, tol()),

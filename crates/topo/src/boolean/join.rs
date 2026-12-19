@@ -2794,9 +2794,10 @@ pub(super) fn face_pair_section_loops<T: crate::props::AtRestPolicy>(
             what: "a cylinder pair read by its carried components was asked for its loops",
         });
     }
-    // A plane × cone open conic has no frame: refused as its carry is,
-    // naming the conic ([`open_conic_pose`]).
-    if held_open_conic(sections, (body_a, face_a), (body_b, face_b)) {
+    // A plane × cone pair off the value has no frame: refused as its
+    // carry is, naming the conic where it is one
+    // ([`held_off_the_value`]).
+    if held_off_the_value(sections, (body_a, face_a), (body_b, face_b)) {
         return match sections.carried((body_a, face_a), (body_b, face_b)) {
             Some(Err(why)) => Err(faces_section_unbuilt(
                 why,
@@ -2804,7 +2805,7 @@ pub(super) fn face_pair_section_loops<T: crate::props::AtRestPolicy>(
                 (body_b, face_b),
             )),
             _ => Err(BooleanError::JoinDesync {
-                what: "a plane × cone open conic the table holds carried",
+                what: "a plane × cone pair the table holds off the value carried",
             }),
         };
     }
@@ -3178,9 +3179,9 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
                 return Ok(SectionPick::Only);
             }
         }
-        // A plane × cone open conic carries no component
-        // ([`open_conic_pose`]).
-        (None, None) if held_open_conic(sections, (body_a, face_a), (body_b, face_b)) => {
+        // A plane × cone pair off the value carries no component
+        // ([`held_off_the_value`]).
+        (None, None) if held_off_the_value(sections, (body_a, face_a), (body_b, face_b)) => {
             return Ok(SectionPick::Only);
         }
         (None, None) => {}
@@ -3522,7 +3523,9 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
     }
     Ok(match sections.held(a, b) {
         None => false,
-        Some(Err(_)) => true,
+        // A plane × cone pair the region's reading refused rides the
+        // plane wall lane ([`held_off_the_value`]).
+        Some(Err(_)) => !held_off_the_value(sections, a, b),
         Some(Ok(section)) => match section.pose() {
             P::CylinderSphere(_)
             | P::SphereTorus(_)
@@ -3563,17 +3566,38 @@ fn open_conic_pose<T: geom_core::Real>(pose: &geom_brep::PlaneConePose<T>) -> bo
     matches!(pose.section(), geom_brep::PlaneConeSection::OpenConic(_))
 }
 
-/// [`open_conic_pose`] of the pair `a`, `b` the table holds; `false` for a
-/// pair it does not hold on a plane × cone pose.
-fn held_open_conic<T: crate::props::AtRestPolicy>(
+/// **Whether the table holds the plane × cone pair `a`, `b` off the
+/// value**: its pose an open conic ([`open_conic_pose`]), or its reading
+/// over the operation's region refused. Either way no germ of it rides a
+/// carried component, and its germs are read where they were before
+/// plane × cone was on the value: on the plane wall lane, whose chord
+/// reads the pair at the cone face's own reach
+/// (`chord_join::section_case`). A pose the region holds the apex of can
+/// refuse there and decide at the face's reach, a frustum clear of its
+/// apex (sweep `a_plane_moved_to_a_cone_apex`'s half-space flush with a
+/// frustum wedge's cap, whose region holds the apex: `pn_apex_point_reach`
+/// in band). `false` for a pair the table does not hold, and for any other
+/// pair.
+fn held_off_the_value<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
 ) -> bool {
-    matches!(
-        sections.held(a, b),
-        Some(Ok(section)) if matches!(section.pose(), geom_brep::PairPose::PlaneCone(pose) if open_conic_pose(pose))
-    )
+    use geom::SurfaceKind::{Cone, Plane};
+    match sections.held(a, b) {
+        Some(Ok(section)) => matches!(
+            section.pose(),
+            geom_brep::PairPose::PlaneCone(pose) if open_conic_pose(pose)
+        ),
+        Some(Err(_)) => matches!(
+            (
+                keyed_surface(a.0, a.1).1.kind(),
+                keyed_surface(b.0, b.1).1.kind()
+            ),
+            (Plane, Cone) | (Cone, Plane)
+        ),
+        None => false,
+    }
 }
 
 /// [`section_unbuilt`] on the faces `fa` of `a` and `fb` of `b`.
