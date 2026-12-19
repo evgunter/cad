@@ -135,34 +135,46 @@ fn admitting(margin: MarginDiag, reach: f64, k: f64) -> f64 {
 /// `band` is, which at the run's band (`Band::linear`) is the run's
 /// reach ([`geom_core::Tol::rounding_reach`]); the door receives the
 /// run's tolerance through its band and mints none. A carrier held about a point of the piece it
-/// serves lists only that point ([`geom::StoredLengths`]). A length that
-/// is no finite number is no reading of a place: the datum checks refuse
-/// it by name, so it is not asked here.
+/// serves lists only that point ([`geom::StoredLengths`]). A length in
+/// the band of the reach is within it. A length the door cannot show
+/// within the reach is refused as past it: one that is no finite number
+/// (no datum check upstream refuses it by name), and, at `Interval`, one
+/// whose enclosure straddles the band's edge.
 pub fn stored_past_reach<T: Decide>(
     lengths: geom::StoredLengths<T>,
     band: Band,
 ) -> Option<PastReach> {
     let reach = geom_core::tolerance::rounding_reach(band.zero(), band.k());
-    lengths
-        .iter()
-        .filter(|&(_, length)| geom_core::is_finite_length(length))
-        .find_map(|(what, length)| {
-            // The reach is a bound to decide against: it enters as the
-            // margin's `f64` allowance, `reach − length`, never as a `T`.
-            let margin = Margin::of(-length).less(-reach);
-            match geom_core::k_stats::decide_reported(SESSION_BOX_STORED_REACH, margin, band) {
-                Ok(geom_core::Decided {
-                    sign: Sign::Negative,
-                    margin,
-                }) => Some(PastReach {
-                    what,
-                    margin,
-                    reach,
-                    admitted_from: admitting(margin, reach, band.k()),
-                }),
-                _ => None,
+    let past = |what, margin| PastReach {
+        what,
+        margin,
+        reach,
+        admitted_from: admitting(margin, reach, band.k()),
+    };
+    lengths.iter().find_map(|(what, length)| {
+        // The reach is a bound to decide against: it enters as the
+        // margin's `f64` allowance, `reach − length`, never as a `T`.
+        let margin = Margin::of(-length).less(-reach);
+        match geom_core::k_stats::decide_reported(SESSION_BOX_STORED_REACH, margin, band) {
+            Ok(geom_core::Decided {
+                sign: Sign::Negative,
+                margin,
+            }) => Some(past(what, margin)),
+            Ok(_) => None,
+            // In the band of the reach: a point margin in the sliver, or an
+            // enclosure wholly inside it, is within it (the band's verdict,
+            // by the shape the classifier saw, never a number read).
+            Err(sliver)
+                if sliver.margin.kind() == geom_core::MarginKind::Value
+                    || sliver.terminal_sliver =>
+            {
+                None
             }
-        })
+            // No finite number, or an enclosure across the band's edge: not
+            // shown within the reach.
+            Err(undecided) => Some(past(what, undecided.margin)),
+        }
+    })
 }
 
 /// **A reach the box decides**: one largest `|coordinate|` (any
@@ -1173,6 +1185,41 @@ mod tests {
             past(circle(r + 2.0 * w)),
             Some(geom::StoredLength::Radius),
             "two widths past the reach"
+        );
+    }
+
+    /// **A length the door cannot show within the reach is refused as
+    /// past it, named**: a plane whose stored origin is no finite number,
+    /// and, at `Interval`, a sphere whose radius encloses the reach two
+    /// band widths either side of it (an enclosure across the band's
+    /// edge). *Breaks if* the door admits what it cannot decide.
+    #[test]
+    fn a_length_not_shown_within_the_reach_is_refused_as_past_it() {
+        for bad in [f64::NAN, f64::INFINITY] {
+            let plane = geom::Surface::Plane {
+                frame: frame(Point3::new(bad, 0.0, 0.0)),
+            };
+            assert_eq!(
+                past(plane.stored_lengths()),
+                Some(geom::StoredLength::PlaneOrigin),
+                "a plane whose origin is {bad}"
+            );
+        }
+        let (r, w) = (reach(), band().escalate());
+        let sphere = geom::Surface::Sphere {
+            frame: frame(Point3::origin()),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        };
+        let wide = |x: f64| {
+            let spread = if x == r { 2.0 * w } else { 0.0 };
+            geom_core::Interval::from_bounds(x - spread, x + spread)
+        };
+        let lifted: geom::Surface<geom_core::Interval> =
+            sphere.map_scalar(geom_core::lift::Stated(wide));
+        assert_eq!(
+            stored_past_reach(lifted.stored_lengths(), band()).map(|p| p.what),
+            Some(geom::StoredLength::Radius),
+            "a radius enclosing the reach ±2 band widths"
         );
     }
 

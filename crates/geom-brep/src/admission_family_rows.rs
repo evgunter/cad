@@ -286,15 +286,68 @@ fn every_family_holds_its_reading_within_the_floor_at_the_diagonal() {
     read("circle_torus_meridian", radii, |d| {
         meridian(d).into_iter().take(3).collect()
     });
-    // The deviation itself is printed, not held: at a random pose it is a
-    // sum of lengths up to the diagonal and more, far from the band it is
-    // decided against, and its tilt term divides by `R − r`; at the corners
-    // it reads past the floor (BODY.md, "Fix pass 1", item 2).
+    // The deviation itself is printed, not held: it is outside the rule's
+    // form (its tilt term divides by `R − r`), and its site keeps its
+    // charge (`meridian`, `bare-rounding: re-pose`).
     print("circle_torus_meridian deviation", radii, |d| {
         meridian(d).into_iter().skip(3).collect()
     });
     // The ruled pose's gap, discriminant and slope are printed, not
-    // held: at the corners their enclosures run past the floor (BODY.md,
-    // "Fix pass 1", item 2).
+    // held: their site keeps its charges (`ruling.rs`, `bare-rounding:
+    // re-pose`), so its readings are not yet the rule's.
     print("ruled_cylinders", |rng| [tilt(rng), tilt(rng), 0.0], ruled_cylinders);
+}
+
+/// **Each site reads its exact pose**: at integer poses whose readings
+/// are exact in `f64` (the 3-4-5 and 5-12-13 triangles), every site the
+/// families call answers the closed form to the bit, at `f64` and at
+/// `Interval`. The families measure the rounding between the two
+/// lanes, which a change made to the formula in both lanes leaves alone;
+/// these pin the formula. *Breaks if* a site's formula moves (r1's
+/// `h · 1.000001` and r2's `near + ρ·1e-9` in
+/// [`crate::pair_section::torus::critical_gaps`], r2's `off + |q|·1e-9`
+/// in [`crate::pair_section::cone_torus::off_the_tube`]).
+#[test]
+fn each_site_reads_its_exact_pose() {
+    use crate::pair_section::cone_torus::off_the_tube;
+    use crate::pair_section::cones::{generator_stand_off, off_the_cone_axis};
+    use crate::pair_section::torus::{coaxial_tube_cut, critical_gaps, off_the_core};
+    fn at<T: Real>(f: f64) -> T {
+        T::from_f64(f)
+    }
+    fn exact<T: Bounds>(what: &str, got: T, want: f64) {
+        assert!(
+            got.lo() == want && got.hi() == want,
+            "{what}: reads [{:e}, {:e}], the closed form {want:e}",
+            got.lo(),
+            got.hi()
+        );
+    }
+    fn lane<T: Bounds>() {
+        // A torus R = 10, r = 2 against a sphere of radius 1: the levels
+        // 3 and 1. A centre at ρ = 13, h = 4 stands 5 from the near core
+        // point (2 from the level 3); at ρ = 2, h = 5, 13 from the far one
+        // (10 from the level 3).
+        let (big_r, r, radius) = (at::<T>(10.0), at::<T>(2.0), at::<T>(1.0));
+        exact("critical_gaps near", critical_gaps(big_r, r, radius, (at(13.0), at(4.0))).0, 2.0);
+        exact("critical_gaps far", critical_gaps(big_r, r, radius, (at(2.0), at(5.0))).1, 10.0);
+        exact("off_the_tube", off_the_tube(big_r, r, (at(13.0), at(4.0))), 3.0);
+        // A coaxial sphere of radius 2, 4 along the axis of a torus R = 3,
+        // r = 1: `d = 5`, the cut `min(5 + 1 − 2, 2 − |5 − 1|) = −2`.
+        let (d, cut) = coaxial_tube_cut(at::<T>(3.0), at(1.0), at(2.0), at(4.0));
+        exact("coaxial_tube_cut d", d, 5.0);
+        exact("coaxial_tube_cut cut", cut, -2.0);
+        let (p, o) = (Point3::new(at::<T>(5.0), at(12.0), at(4.0)), Point3::new(at::<T>(0.0), at(0.0), at(0.0)));
+        let z = Vec3::new(at::<T>(0.0), at(0.0), at(1.0));
+        let (_, rho, h) = off_the_core(p, o, z);
+        exact("off_the_core rho", rho, 13.0);
+        exact("off_the_core h", h, 4.0);
+        let (_, h, _, rho) = off_the_cone_axis(p, o, z);
+        exact("off_the_cone_axis h", h, 4.0);
+        exact("off_the_cone_axis rho", rho, 13.0);
+        let s = generator_stand_off((at::<T>(3.0), at(4.0)), (at(0.5), at(0.75)), at(1.0));
+        exact("generator_stand_off", s, 0.25);
+    }
+    lane::<f64>();
+    lane::<Interval>();
 }

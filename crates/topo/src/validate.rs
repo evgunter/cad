@@ -1094,15 +1094,19 @@ pub enum ValidationError {
         /// extent less their reach toward it.
         walls: crate::PastWalls,
     },
-    /// A face's carrier stores a length past the run's rounding reach
-    /// (`session_box_stored_reach`; the geom-core README, "Stored
-    /// lengths"): a radius, or a stored point's distance from the box's
-    /// centre, longer than any reading at this tolerance holds within its
-    /// headroom. Asked where the session box is asked of the body, before
-    /// its region is read (`crate::session_box`).
+    /// A face's carrier, or the carrier of an edge of the face, stores a
+    /// length past the run's rounding reach (`session_box_stored_reach`;
+    /// the geom-core README, "Stored lengths"): a radius, or a stored
+    /// point's distance from the box's centre, longer than any reading at
+    /// this tolerance holds within its headroom. Asked where the session
+    /// box is asked of the body, once the box holds its region: a body
+    /// past the box has the box's finding (`crate::session_box`).
     PastRoundingReach {
         /// The face.
         face: FaceKey,
+        /// The edge of the face whose carrier stores the length, or
+        /// `None` where the face's own carrier does.
+        edge: Option<EdgeKey>,
         /// The length, the reach less it, and the run's reach.
         past: geom_brep::session_box::PastReach,
     },
@@ -5185,9 +5189,10 @@ impl ValidationError {
                 "{}. {SESSION_BOX}",
                 crate::BoxFinding::Unshown(walls.clone())
             ),
-            Self::PastRoundingReach { past, .. } => write!(
+            Self::PastRoundingReach { past, edge, .. } => write!(
                 f,
-                "a face cannot be read: {past}. {}",
+                "{} cannot be read: {past}. {}",
+                if edge.is_some() { "an edge of a face" } else { "a face" },
                 geom_brep::session_box::STORED_REACH_RECOURSE
             ),
             Self::SessionBoxUncovered { cause, .. } => {

@@ -1836,6 +1836,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         "PastRoundingReach".into(),
         ValidationError::PastRoundingReach {
             face: crate::entity::FaceKey::default(),
+            edge: None,
             past: past_reach(),
         },
     ));

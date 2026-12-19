@@ -90,9 +90,10 @@ fn the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal() {
         [radius * rng.range(0.01, 1.0), radius, 0.0]
     };
     // The lengths the margin's arithmetic reads, and the clearance, are
-    // held; the incidence (a pure number) and the rise read through
-    // `residual / radius`, which a small carrier far out amplifies, are
-    // printed (BODY.md, "Fix pass 1", item 2).
+    // held. The incidence and the rise are printed: they divide by the
+    // carrier's least radius of curvature (`residual / radius`), outside
+    // the rule's form, and the margin keeps its charge
+    // (`reach_margin`, `bare-rounding: re-pose`).
     let held = |d: &Draw| reads(d).into_iter().skip(2).collect::<Vec<_>>();
     let printed = |d: &Draw| reads(d).into_iter().take(2).collect::<Vec<_>>();
     family(&f, "ray_reach clearance, terms", Held::ToTheBudget, lengths, |rng, l| at_corners(&f, rng, l), held);
