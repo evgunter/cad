@@ -83,7 +83,7 @@ def run(name, out):
             capture_output=True, text=True, env=env,
         )
         log = p.stdout + p.stderr
-        failed = sorted({l.split(") ", 1)[1].strip() for l in log.splitlines() if l.lstrip().startswith("FAIL [") and ") " in l})
+        failed = sorted({ln.split(") ", 1)[1].strip() for ln in log.splitlines() if ln.lstrip().startswith("FAIL [") and ") " in ln})
         built = "error[" not in log and "could not compile" not in log
         verdict = "RED" if failed else ("BUILD-FAILED" if not built else "GREEN (mutant survives)")
         out.write(f"{name} ({what}): {verdict} in {time.time() - t:.0f} s; failing: {', '.join(failed) or '-'}\n")
