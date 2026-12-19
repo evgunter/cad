@@ -2,12 +2,13 @@
 id: a-pole-read-in-an-arcs-plane-but-off-its-span-takes-circulation-plus-one-by-fall-through
 kind: issue
 title: a pole near an arc's circle is read on the arc or given circulation +1, and props accepts an inside-out sphere face
-status: open
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: E
 parent: site-rounding-charges-owed-a-re-posing
-rides_with: a-sphere-loops-cusp-and-a-pole-against-an-arc-are-decided-at-the-band
+closed: 2026-12-15
+pr: 9018
 ---
 
 
@@ -120,3 +121,14 @@ premise; neither is a wrong answer about a valid body. The lane lands
 the meter first as its own PR (`oneround/pole-meter`) and is asked to
 run rows 1 to 3 through `validate` once, so the end-to-end statements
 are measured.
+
+## Closed
+
+Fixed by PR 9018 (`oneround/pole-meter`, merged 2026-12-15 as
+`a36cd9a43c`): a pole against an arc is read on its distance to the
+arc's circle, the span test reads the pole's foot, and `circulation`
+takes a `NonzeroSign`, so the Zero fall-through no longer exists. Its
+rows are `crates/geom-brep/tests/props_sphere_pole_arc.rs`. The row
+rode with the sphere-cusp unit (PR 9032) but was carried by 9018, which
+landed first; it was closed late, on 2026-12-19, when lint caught it
+riding a closed carrier.

@@ -660,9 +660,10 @@ impl<T: CertifiedBounds> Pair<'_, T> {
 
     /// **The sector at an end** (module docs): the box of the state
     /// `[t, t + τ]` (into the span, `into` its sign) by a window of the
-    /// chart on the inner side of the domain edge nearest the end's foot,
-    /// if every solution in it is certified within the band of the end,
-    /// tried at each of [`SECTOR_REACHES`] of `rho`, largest first.
+    /// chart on the inner side of a domain edge, the nearest the end's
+    /// foot first and the others after it in turn, if every solution in it
+    /// is certified within the band of the end, tried at each of
+    /// [`SECTOR_REACHES`] of `rho`, largest first.
     /// `domain` is the span by the chart's domain.
     ///
     /// The base is the end's parameter and its foot moved onto that edge,
@@ -679,14 +680,17 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// departure into the face's side, or one along the rim, certifies
     /// nothing, and neither does an end whose foot on the edge lies past
     /// the band of it.
-    // `!(a > 0)` is deliberate: a NaN bound certifies nothing.
-    #[allow(clippy::neg_cmp_op_on_partial_ord)]
     fn sector(&self, end: &End, into: f64, domain: Cell, rho: f64, band: Band) -> Option<Cell> {
         let foot = end.at.0;
-        let t0 = foot[0].0;
-        // The domain edge nearest the foot, in metres: its coordinate (1
-        // for `u`, 2 for `v`), its value, and the inward sign.
-        let (k, edge, inward) = [(1, 0), (1, 1), (2, 0), (2, 1)]
+        // The domain edges by their distance from the foot, in metres,
+        // nearest first: each its coordinate (1 for `u`, 2 for `v`), its
+        // value, and the inward sign. Each is tried in turn and the first
+        // that certifies a sector is the end's: a foot at a corner of the
+        // chart stands on two edges, and which reads nearer by a float
+        // is the projection's rounding, not the geometry's. A sector is
+        // certified whichever edge it is read on, so trying more edges
+        // admits nothing uncertified.
+        let mut edges: Vec<(f64, usize, f64, f64)> = [(1, 0), (1, 1), (2, 0), (2, 1)]
             .into_iter()
             .map(|(k, side)| {
                 let e = if side == 0 {
@@ -697,8 +701,31 @@ impl<T: CertifiedBounds> Pair<'_, T> {
                 let gap = (foot[k].0 - e).abs() * self.speeds[k];
                 (gap, k, e, if side == 0 { 1.0 } else { -1.0 })
             })
-            .min_by(|p, q| p.0.total_cmp(&q.0))
-            .map(|(_, k, e, s)| (k, e, s))?;
+            .collect();
+        edges.sort_by(|p, q| p.0.total_cmp(&q.0));
+        #[cfg(test)]
+        if crate::pcurve_cache::mutants::sector_nearest_edge_only() {
+            edges.truncate(1);
+        }
+        edges.into_iter().find_map(|(_, k, edge, inward)| {
+            self.sector_at(end, into, domain, rho, band, (k, edge, inward))
+        })
+    }
+
+    /// [`Self::sector`] read on the domain edge `(k, edge, inward)`.
+    // `!(a > 0)` is deliberate: a NaN bound certifies nothing.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+    fn sector_at(
+        &self,
+        end: &End,
+        into: f64,
+        domain: Cell,
+        rho: f64,
+        band: Band,
+        (k, edge, inward): (usize, f64, f64),
+    ) -> Option<Cell> {
+        let foot = end.at.0;
+        let t0 = foot[0].0;
         let j = 3 - k;
         let mut base = [t0, foot[1].0, foot[2].0];
         base[k] = edge;

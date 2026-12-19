@@ -522,8 +522,6 @@ fn every_door_name_carries_a_listed_prefix() {
         NameCarrier::Call("HalfAngleRows"),
         NameCarrier::Call("QuarticRows"),
         NameCarrier::Call("SubdivisionRows"),
-        NameCarrier::Const("ROOT_SLACK"),
-        NameCarrier::Const("TORUS_ROOT_SLACK"),
         NameCarrier::Const("PAST_THE_BAND"),
         NameCarrier::Const("AT_THE_END"),
         NameCarrier::Const("AT_CREASE"),
@@ -595,7 +593,6 @@ fn every_door_name_carries_a_listed_prefix() {
         indirect,
         [
             "circle_roots.rs: harmonic_roots_as: root_slack",
-            "conic_quadric/in_band_sweep.rs: a_circle_of_radius_700_reading_its_noise_in_the_gap_is_answered_truly: LADDER_ROWS.noise()",
             "cross.rs: decide_every: row",
             "line_patch.rs: one_side_as: name",
             "line_patch.rs: side_as: name",
@@ -655,9 +652,16 @@ fn every_door_name_carries_a_listed_prefix() {
         outside.is_empty(),
         "names decided in curve_face outside every listed prefix: {outside:?}"
     );
+    // The registry's subdivision bundles the doors under curve_face/ walk
+    // under (`crate::rows`): decided by the walk on the door's behalf.
+    let walked: Vec<&str> = [crate::rows::CIRCLE_TORUS, crate::rows::ELLIPSE_TORUS]
+        .iter()
+        .flat_map(|rows| [rows.clear(), rows.monotone(), rows.side(), rows.width()])
+        .collect();
     for (door, prefix) in super::DOOR_K_PREFIXES {
         assert!(
-            census.names.iter().any(|n| n.starts_with(prefix)),
+            census.names.iter().any(|n| n.starts_with(prefix))
+                || walked.iter().any(|n| n.starts_with(prefix)),
             "{door:?}'s prefix {prefix} is decided nowhere under curve_face/"
         );
     }

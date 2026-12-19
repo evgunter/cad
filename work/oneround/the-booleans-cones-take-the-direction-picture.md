@@ -2,11 +2,13 @@
 id: the-booleans-cones-take-the-direction-picture
 kind: unit
 title: The Boolean's gathered cones take the direction picture: its four sites hand the cone departures at both bounds
-status: dispatched
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: H
 branch: oneround/boolean-cones
+pr: 9597
+closed: 2026-12-19
 ---
 
 
@@ -25,3 +27,7 @@ The second half of the link's departure unit, cut from `the-links-cone-takes-the
 **Acceptance.** No site of either cone reads one bound; the two-cubes body (two unit cubes touching at a corner, one with an edge of 1e-6 at that corner, a 1e-3 rad tilt between two other faces, ε 1e-9) is a row under both lever functions; `BoundSupport::point` feeds no cone; `Cone::gathered` holds no point drawn from a lever; the lever gates fall and rise nowhere. Measured verdict by verdict (`Material`, `SideCode`) against its base on f64 and `Interval` at 1e-9 and 1e-12 (the suite also at 1e-6), decision counts by reader, under both lever functions (the lesser of the two operands'; the least of the whole cone). `vtxfac::cone_classes`' `SideCode::On` is a published label (`EdgePieceClass`, read by editor-core as `class != Out`) and `recl` takes `On(k)` only where the bound-side reading gave Zero, so a move shows as a label flip or a refusal: both kinds reported. **A class of valid bodies that newly refuses goes to Ev on the PR before it lands** (PR 7140).
 
 **Tier:** dual review (H: every touch analysis of the Boolean reads the gathered cone, and its labels are published to editor-core). Dispatched 2026-12-18 from main `c4c32f6860`; the lane first reads the row against today's tree (it dates from 2026-12-05).
+
+## Closed
+
+PR 9597 merged to main on 2026-12-19 (`e579735040`), on head `ab7af971e5`: the second-reviewer row, after fix pass 2 at `0be097f20d`. Two newly refusing classes are disclosed and pinned under PR 8299's word: an edge within about 1e-9 rad of a curved bound's tangent, and an arc past half a turn within an ε window of its tangent.
