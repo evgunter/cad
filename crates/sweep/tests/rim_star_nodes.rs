@@ -1042,12 +1042,11 @@ fn x_is(cell: &str) -> topo::Operand {
 /// refuse as one plane and the re-posed ones escalate. With every seam at
 /// the nodes the rod's seam meets the end's rim within the band first, and
 /// every cell escalates `Crossing(OnEdge)` on a margin it read. Since PR
-/// 9336 built C5's end rule (agree or escalate, `[ev]` PR 9359), a cell
-/// at 1e-12 with its seams off the nodes may instead escalate
-/// `Crossing(OnEdge)` on the end's chord in the band
-/// (`curve_pair_span_end_chord`, margin `1.0002e-12` against the
-/// `1e-12` zero, as built `y ∪ x`). Never a margin read from a line that
-/// is not there.
+/// 9336 built C5's end rule (agree or escalate, `[ev]` PR 9359), at
+/// 1e-12 with the seams off the nodes the three cells as built with the
+/// rod first escalate `Crossing(OnEdge)` on the end's chord in the band
+/// instead (`curve_pair_span_end_chord`, margin `1.0002e-12` against the
+/// `1e-12` zero). Never a margin read from a line that is not there.
 #[test]
 fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
     let tol = Tol::witness();
@@ -1085,12 +1084,14 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
                         topo::BooleanDecision::VertexOnVertex
                     };
                     let said = format!("{diag:?}");
-                    // Since PR 9336 (C5's end rule), at 1e-12 the cell as
-                    // built `y ∪ x`, with its seams off the nodes, reads the
-                    // rod's end chord in the band first and escalates on it.
+                    // Since PR 9336 (C5's end rule), at 1e-12 the three
+                    // cells as built with the rod first (`y ∪ x`, `y ∩ x`,
+                    // `y ∖ x`), their seams off the nodes, read the rod's end
+                    // chord in the band first and escalate on it.
                     let end_chord = !seams
                         && tol.eps() == 1e-12
-                        && cell == "as built, y ∪ x"
+                        && ["as built, y ∪ x", "as built, y ∩ x", "as built, y ∖ x"]
+                            .contains(&cell.as_str())
                         && *decision == on_edge
                         && said.contains("curve_pair_span_end_chord");
                     (*decision == want || end_chord) && !said.contains("Invalid")
