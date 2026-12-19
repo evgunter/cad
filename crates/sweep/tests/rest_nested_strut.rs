@@ -317,7 +317,7 @@ fn cell<T: Scalar>(pose: Pose) -> (Option<Pinned>, String) {
             k == v
                 && [-1.0, 1.0]
                     .into_iter()
-                    .any(|x| (p - pose.place(Point3::new(x, 1.4, 1.0))).norm() < 1e-6)
+                    .any(|x| (p - pose.place(Point3::new(x, 1.45, 1.0))).norm() < 1e-6)
         })
     };
     (Pinned::of(&got, at_joint), format!("{got:?}"))
