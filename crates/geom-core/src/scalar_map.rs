@@ -202,10 +202,38 @@ impl Included for crate::Vec3<f64> {}
 impl Included for crate::UnitVec3<f64> {}
 impl Included for crate::RigidMotion<f64> {}
 
-/// **A record read at `f64` by a rule its name states**: not a crossing
-/// (no door takes the image back to a scalar, and no certificate
-/// rides it), but the `f64` shadow a reader chooses places on, or the
-/// points it compares. Every record with a map has them.
+/// **A record read at a build scalar by a rule its name states**: its
+/// image is the same record at `f64` (a shadow a reader places on or
+/// compares) or at `Interval` (its brackets, which a lane reads and
+/// decides on at its own scalar). Not a crossing: no certificate rides
+/// it, and the image is not this record at another scalar of its own
+/// computation but a read of it, which no lane hands back as one.
+///
+/// **Opt-in, per record**, as [`Included`] is: geometry and the records
+/// a reader states over it name themselves (`impl Reads<T> for …`). No
+/// proof type (a searched root's proposal, a bisected or located root,
+/// a walk's bracket) and no record that carries a certificate does, so
+/// none is carried to another scalar by a read: only its own walk makes
+/// one. The `f64` shadows ([`Reads::point_values`],
+/// [`Reads::bracket_middles`], [`Reads::lower_ends`],
+/// [`Reads::certified_points`]) ask the record to be
+/// [`HoldsNoDirection`] too: a direction or a frame at an enclosure has
+/// no `f64` shadow (a unit vector's lower corner is not a unit vector).
+///
+/// ```compile_fail,E0599
+/// use geom_core::scalar_map::{Included, Reads};
+/// let d = geom_core::UnitVec3::<f64>::exact_x().included::<geom_core::Interval>();
+/// let _ = d.bracket_middles();
+/// ```
+///
+/// while the same direction's brackets are read:
+///
+/// ```
+/// use geom_core::Bounds;
+/// use geom_core::scalar_map::{Included, Reads};
+/// let d = geom_core::UnitVec3::<f64>::exact_x().included::<geom_core::Interval>();
+/// assert_eq!(d.read_brackets().get().x.lo(), 1.0);
+/// ```
 pub trait Reads<T: Real>: MapScalar<T> {
     /// **Each number's point value, NaN where it has none**
     /// ([`crate::SpanLocate::value_channel`]): a wide or poisoned value
@@ -213,6 +241,7 @@ pub trait Reads<T: Real>: MapScalar<T> {
     fn point_values(&self) -> Self::At<f64>
     where
         T: crate::SpanLocate,
+        Self: HoldsNoDirection,
     {
         self.walked(&crate::lift::PointValues::new())
     }
@@ -223,6 +252,7 @@ pub trait Reads<T: Real>: MapScalar<T> {
     fn bracket_middles(&self) -> Self::At<f64>
     where
         T: crate::SpanLocate,
+        Self: HoldsNoDirection,
     {
         self.walked(&crate::lift::Middles::new())
     }
@@ -233,8 +263,22 @@ pub trait Reads<T: Real>: MapScalar<T> {
     fn lower_ends(&self) -> Self::At<f64>
     where
         T: crate::Bounds,
+        Self: HoldsNoDirection,
     {
         self.walked(&crate::lift::LowerEnds::new())
+    }
+
+    /// **[`Reads::lower_ends`] at a point scalar, of any record**, a
+    /// direction's or a frame's included: between two scalars of one
+    /// witness kind a direction is carried as it is. `None` at an
+    /// enclosure ([`crate::Witness::Exact`]), where a direction or a frame
+    /// has no `f64` shadow: the refusal a caller would otherwise have to
+    /// guard by hand.
+    fn lower_ends_at_a_point(&self) -> Option<Self::At<f64>>
+    where
+        T: crate::Bounds,
+    {
+        (T::WITNESS == crate::Witness::Inexact).then(|| self.walked(&crate::lift::LowerEnds::new()))
     }
 
     /// **Each number's certified point, NaN where it has none** (a
@@ -243,9 +287,21 @@ pub trait Reads<T: Real>: MapScalar<T> {
     fn certified_points(&self) -> Self::At<f64>
     where
         T: crate::CertifiedEnclosure,
+        Self: HoldsNoDirection,
     {
         let missing = core::cell::Cell::new(false);
         self.walked(&crate::lift::CertifiedPoints::new(&missing))
+    }
+
+    /// **[`Reads::certified_points`] at a point scalar, of any record**,
+    /// as [`Reads::lower_ends_at_a_point`] is: `None` at an enclosure.
+    fn certified_points_at_a_point(&self) -> Option<Self::At<f64>>
+    where
+        T: crate::CertifiedEnclosure,
+    {
+        let missing = core::cell::Cell::new(false);
+        (T::WITNESS == crate::Witness::Inexact)
+            .then(|| self.walked(&crate::lift::CertifiedPoints::new(&missing)))
     }
 
     /// **[`Reads::certified_points`] where every number has one**, and
@@ -253,6 +309,7 @@ pub trait Reads<T: Real>: MapScalar<T> {
     fn certified_points_whole(&self) -> Option<Self::At<f64>>
     where
         T: crate::CertifiedEnclosure,
+        Self: HoldsNoDirection,
     {
         let missing = core::cell::Cell::new(false);
         let read = self.walked(&crate::lift::CertifiedPoints::new(&missing));
@@ -284,7 +341,39 @@ pub trait Reads<T: Real>: MapScalar<T> {
     }
 }
 
-impl<T: Real, X: MapScalar<T>> Reads<T> for X {}
+/// **A record with no direction and no frame in it**, so its `f64`
+/// shadow is the same record ([`Reads`]): a point, a vector, a number,
+/// and what holds only those. Opt-in beside [`Reads`].
+pub trait HoldsNoDirection {}
+
+/// A scalar is read as itself.
+impl<T: Real> Reads<T> for T {}
+impl<T: Real> HoldsNoDirection for T {}
+impl<T: Real, X: Reads<T>> Reads<T> for Option<X> {}
+impl<X: HoldsNoDirection> HoldsNoDirection for Option<X> {}
+impl<T: Real, X: Reads<T>> Reads<T> for Vec<X> {}
+impl<X: HoldsNoDirection> HoldsNoDirection for Vec<X> {}
+impl<T: Real, X: Reads<T>> Reads<T> for Arc<X> {}
+impl<X: HoldsNoDirection> HoldsNoDirection for Arc<X> {}
+impl<T: Real, X: Reads<T>, const N: usize> Reads<T> for [X; N] {}
+impl<X: HoldsNoDirection, const N: usize> HoldsNoDirection for [X; N] {}
+impl<T: Real, A: Reads<T>, B: Reads<T>> Reads<T> for (A, B) {}
+impl<A: HoldsNoDirection, B: HoldsNoDirection> HoldsNoDirection for (A, B) {}
+impl<T: Real, A: Reads<T>, B: Reads<T>, C: Reads<T>> Reads<T> for (A, B, C) {}
+impl<A: HoldsNoDirection, B: HoldsNoDirection, C: HoldsNoDirection> HoldsNoDirection for (A, B, C) {}
+/// Geometry: brackets for every one, shadows where it holds no direction.
+impl<T: Real> Reads<T> for crate::Point3<T> {}
+impl<T: Real> HoldsNoDirection for crate::Point3<T> {}
+impl<T: Real> Reads<T> for crate::Vec3<T> {}
+impl<T: Real> HoldsNoDirection for crate::Vec3<T> {}
+impl<T: Real> Reads<T> for crate::Point2<T> {}
+impl<T: Real> HoldsNoDirection for crate::Point2<T> {}
+impl<T: Real> Reads<T> for crate::Vec2<T> {}
+impl<T: Real> HoldsNoDirection for crate::Vec2<T> {}
+impl<T: Real> Reads<T> for crate::Arc2<T> {}
+impl<T: Real> HoldsNoDirection for crate::Arc2<T> {}
+impl<T: Real> Reads<T> for crate::UnitVec3<T> {}
+impl<T: Real> Reads<T> for crate::RigidMotion<T> {}
 
 /// **A type that holds no scalar and no proof**: a key, a flag, a count,
 /// a name. A field of a derived record whose type names no scalar must

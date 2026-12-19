@@ -2838,7 +2838,7 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
                 .and_then(|read| read.point_value())
                 .ok_or_else(inexact)?
         } else {
-            geom_core::scalar_map::Reads::certified_points(&frame)
+            geom_core::scalar_map::Reads::certified_points_at_a_point(&frame).ok_or_else(inexact)?
         }
     } else {
         // The midpoints of a frame's enclosures each within rounding of

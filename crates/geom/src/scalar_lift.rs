@@ -365,11 +365,14 @@ impl NurbsCurve3<geom_core::Interval> {
 }
 
 // sole-bounds: payload — a carrier's lower ends as f64, compared bit for bit by `topo`'s stated
-// rims, read only at a point scalar (`Witness::Inexact`), and `None` where a size straddles zero
+// rims, read only at a point scalar (`Witness::Inexact`, refused in the read itself), and `None`
+// where a size straddles zero
 impl<T: geom_core::Bounds> Curve3<T> {
     /// **A line or conic carrier with each number its bracket's lower
-    /// end**: the stored carrier itself at a point scalar. `None` for
-    /// any other kind, and where a size's bracket straddles zero
+    /// end, at a point scalar**: the stored carrier itself. `None` at an
+    /// enclosure, whose direction and frame have no `f64` shadow
+    /// ([`geom_core::scalar_map::Reads::lower_ends_at_a_point`]), for any
+    /// other kind, and where a size's bracket straddles zero
     /// ([`geom_core::lift::LowerEnd`]). A read for comparing two stated
     /// carriers, not a crossing: nothing takes it back to `T`.
     #[must_use]
@@ -378,13 +381,17 @@ impl<T: geom_core::Bounds> Curve3<T> {
         let sizes = geom_core::lift::LowerEnd;
         match self {
             Curve3::Line(l) => Some(Curve3::Line(crate::Line {
-                origin: l.origin.lower_ends(),
-                dir: l.dir.lower_ends(),
+                origin: l.origin.lower_ends_at_a_point()?,
+                dir: l.dir.lower_ends_at_a_point()?,
             })),
-            Curve3::Circle(c) => Some(Curve3::Circle(c.try_walk_by(|at| at.lower_ends(), &sizes)?)),
-            Curve3::Ellipse(e) => Some(Curve3::Ellipse(
-                e.try_walk_by(|at| at.lower_ends(), &sizes)?,
-            )),
+            Curve3::Circle(c) => {
+                let at = c.frame().lower_ends_at_a_point()?;
+                Some(Curve3::Circle(c.try_walk_by(|_| at, &sizes)?))
+            }
+            Curve3::Ellipse(e) => {
+                let at = e.frame().lower_ends_at_a_point()?;
+                Some(Curve3::Ellipse(e.try_walk_by(|_| at, &sizes)?))
+            }
             Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => None,
         }
     }
@@ -408,6 +415,62 @@ included!(
     Frame<f64>,
     crate::curves::Line<f64>,
 );
+
+/// **The named reads' geometry** ([`geom_core::scalar_map::Reads`]):
+/// every family of this crate. The nets hold only points and weights, so
+/// their `f64` shadows are read too
+/// ([`geom_core::scalar_map::HoldsNoDirection`]); a carrier or a surface
+/// holds a direction or a frame, so its brackets are read and its
+/// shadow only at a point scalar.
+///
+/// ```compile_fail,E0599
+/// use geom_core::scalar_map::{Included, Reads};
+/// let line = geom::Curve3::line(geom_core::Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_x())
+///     .included::<geom_core::Interval>();
+/// let _ = line.point_values();
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_core::scalar_map::{Included, Reads};
+/// let frame = geom::Frame::new(
+///     geom_core::Point3::new(0.0, 0.0, 0.0),
+///     geom_core::Vec3::new(0.0, 0.0, 1.0),
+///     geom_core::Vec3::new(1.0, 0.0, 0.0),
+/// )
+/// .included::<geom_core::Interval>();
+/// let _ = frame.lower_ends();
+/// ```
+///
+/// ```
+/// use geom_core::scalar_map::{Included, Reads};
+/// let line = geom::Curve3::line(geom_core::Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_x())
+///     .included::<geom_core::Interval>();
+/// assert!(line.lower_ends_at_a_point().is_none());
+/// assert!(line.read_brackets_whole().is_some());
+/// ```
+macro_rules! reads {
+    ($($family:ident),* $(,)?) => {$(
+        impl<T: Real> geom_core::scalar_map::Reads<T> for $family<T> {}
+    )*};
+}
+reads!(
+    Curve3,
+    Surface,
+    NurbsCurve2,
+    NurbsCurve3,
+    PeriodicNurbs3,
+    NurbsSurface,
+    Frame
+);
+impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Line<T> {}
+impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Circle<T> {}
+impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Ellipse<T> {}
+macro_rules! holds_no_direction {
+    ($($family:ident),* $(,)?) => {$(
+        impl<T: Real> geom_core::scalar_map::HoldsNoDirection for $family<T> {}
+    )*};
+}
+holds_no_direction!(NurbsCurve2, NurbsCurve3, PeriodicNurbs3, NurbsSurface);
 
 /// **A surface in a record map** ([`geom_core::scalar_map`]): its own
 /// walk ([`Surface::walk_with`]). An approximating surface walks as the

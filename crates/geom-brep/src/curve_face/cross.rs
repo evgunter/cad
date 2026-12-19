@@ -431,6 +431,80 @@ where
 ///     p.projected()
 /// }
 /// ```
+///
+/// Nor does a named read carry one, or the proof types it holds, to
+/// another scalar: none of them opts in to
+/// [`geom_core::scalar_map::Reads`] (each pin below fails on that alone).
+///
+/// ```compile_fail,E0599
+/// use geom_brep::curve_face::Proposal;
+/// use geom_core::scalar_map::Reads;
+/// fn widened(p: &Proposal<f64>) -> Proposal<geom_core::Interval> {
+///     p.read_brackets()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_brep::curve_face::Proposal;
+/// use geom_core::scalar_map::Reads;
+/// fn narrowed(p: &Proposal<geom_core::Interval>) -> Proposal<f64> {
+///     p.lower_ends()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_brep::curve_face::Proposal;
+/// use geom_core::scalar_map::Reads;
+/// fn narrowed(p: &Proposal<geom_core::Interval>) -> Proposal<f64> {
+///     p.bracket_middles()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_brep::curve_face::Proposal;
+/// use geom_core::scalar_map::Reads;
+/// fn read(p: &Proposal<geom_core::Dual64>) -> Proposal<f64> {
+///     p.point_values()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_brep::curve_face::Along;
+/// use geom_core::scalar_map::Reads;
+/// fn widened(a: &Along<f64>) -> Along<geom_core::Interval> {
+///     a.read_brackets()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_brep::half_angle::Bisected;
+/// use geom_core::scalar_map::Reads;
+/// fn widened(b: &Bisected<f64>) -> Bisected<geom_core::Interval> {
+///     b.read_brackets()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_brep::half_angle::Located;
+/// use geom_core::scalar_map::Reads;
+/// fn widened(l: &Located<f64>) -> Located<geom_core::Interval> {
+///     l.read_brackets()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_core::scalar_map::Reads;
+/// fn widened(e: &geom_brep::EdgeCurve<f64>) {
+///     let _ = e.read_brackets();
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_core::scalar_map::Reads;
+/// fn widened(r: &geom_brep::PcurveCache<f64>) {
+///     let _ = r.read_brackets();
+/// }
+/// ```
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Proposal<T> {
     type At<U: Real> = Proposal<U>;
     fn walked<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> Proposal<W::To> {

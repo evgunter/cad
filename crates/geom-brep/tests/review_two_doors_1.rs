@@ -1,92 +1,67 @@
-//! Review probes for the two-doors unit (PR 9104): what the blanket
-//! named reads (`geom_core::scalar_map::Reads`) admit beside the two
-//! doors.
+//! Review rows for the two-doors unit (PR 9104): what the named reads
+//! (`geom_core::scalar_map::Reads`) admit beside the two doors.
 //!
-//! `Reads` is implemented for every record with a map, so each of its
-//! reads (`read_brackets`, `point_values`, `bracket_middles`,
-//! `lower_ends`, `certified_points`) is a way to a record at `f64` or at
-//! `Interval`, whatever the record is.
+//! `Reads` is opt-in per record: geometry names itself, and no proof
+//! type or certificate-bearing record does. A record holding a direction
+//! or a frame has its brackets read, and an `f64` shadow only at a point
+//! scalar.
 
-use geom_brep::curve_face::{Along, Proposal};
-use geom_brep::half_angle::{Bisected, Located};
 use geom_core::scalar_map::{Included, Reads};
-use geom_core::{Dual64, Interval, Point3, UnitVec3, Vec3};
+use geom_core::{Bounds, Interval, Point3, UnitVec3, Vec3};
 
-/// A searched root's proposal at `f64`, read at `Interval`: the pair
-/// `Proposal`'s own compile-fail pins exclude for the two doors
-/// (`curve_face::cross`, "no other scalar's proposal reaches one").
-fn a_proposal_widened(p: &Proposal<f64>) -> Proposal<Interval> {
-    p.read_brackets()
-}
+// The probe `probe_a_named_read_carries_a_searched_proposal_to_another_scalar`
+// is now compile-fail pins on `Proposal`'s map (`curve_face::cross`): no
+// proof type opts in to the named reads.
+//
+// The three rows that read a direction, a line and a frame at `Interval`
+// into `f64` (`a_direction_at_interval_reads_its_middles`,
+// `a_line_at_interval_reads_its_point_values`,
+// `a_frame_at_interval_reads_its_lower_ends`) are compile-fail pins too
+// (`geom_core::scalar_map::Reads`, `geom`'s `scalar_lift`): a record that
+// holds a direction or a frame has no `f64` shadow read. The rows below
+// pin the read it has, at a point scalar only.
 
-/// An enclosure's proposal read at `f64`, by three reads.
-fn a_proposal_narrowed(p: &Proposal<Interval>) -> [Proposal<f64>; 3] {
-    [p.lower_ends(), p.bracket_middles(), p.point_values()]
-}
-
-/// A dual's proposal at `f64` by a read that is not the projection.
-fn a_dual_proposal_read(p: &Proposal<Dual64>) -> Proposal<f64> {
-    p.point_values()
-}
-
-/// The proof types a proposal holds, each "made only by a walk".
-fn the_proofs_widened(
-    a: &Along<f64>,
-    b: &Bisected<f64>,
-    l: &Located<f64>,
-) -> (Along<Interval>, Bisected<Interval>, Located<Interval>) {
-    (a.read_brackets(), b.read_brackets(), l.read_brackets())
-}
-
-/// **PROBE, green at the reviewed head, which is the defect**: a named
-/// read carries a searched proposal and its proof types to another
-/// scalar. This row compiles only while the reads admit them; when the
-/// reads are closed to proof types it stops compiling and its four
-/// functions become compile-fail pins.
+/// **A direction, a line and a frame at `Interval` have no `f64` shadow,
+/// and say so**: the point-scalar read refuses, typed, where the
+/// shadow read does not compile; their brackets are read.
 #[test]
-fn probe_a_named_read_carries_a_searched_proposal_to_another_scalar() {
-    let _: fn(&Proposal<f64>) -> Proposal<Interval> = a_proposal_widened;
-    let _: fn(&Proposal<Interval>) -> [Proposal<f64>; 3] = a_proposal_narrowed;
-    let _: fn(&Proposal<Dual64>) -> Proposal<f64> = a_dual_proposal_read;
-    let _ = the_proofs_widened;
-}
-
-/// **A direction at `Interval` has its middles**: `bracket_middles` is
-/// "each number's bracket's middle" for every record with a map. Red at
-/// the reviewed head: a direction's walk across witness kinds into `f64`
-/// has no read, fails a debug assertion ("no read carries a direction
-/// into a lane") and answers poison in a release build.
-#[test]
-fn a_direction_at_interval_reads_its_middles() {
+fn a_direction_a_line_and_a_frame_at_interval_refuse_a_shadow() {
     let d = UnitVec3::<f64>::exact_x().included::<Interval>();
-    let middles = d.bracket_middles().get();
-    assert_eq!((middles.x, middles.y, middles.z), (1.0, 0.0, 0.0));
-}
-
-/// **A line at `Interval` has its point values**. Red at the reviewed
-/// head, as the row above.
-#[test]
-fn a_line_at_interval_reads_its_point_values() {
+    assert!(d.lower_ends_at_a_point().is_none(), "a direction");
+    assert!(d.certified_points_at_a_point().is_none(), "a direction");
+    assert_eq!(d.read_brackets().get().x.lo(), 1.0, "its brackets");
     let line =
         geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), UnitVec3::exact_x()).included::<Interval>();
-    let read: geom::Curve3<f64> = line.point_values();
-    let p = read.eval_at(0.5);
-    assert_eq!((p.x, p.y, p.z), (0.5, 0.0, 0.0));
-}
-
-/// **A frame at `Interval` has its lower ends**. Red at the reviewed
-/// head: a frame's walk across witness kinds into `f64` fails a debug
-/// assertion ("no read carries a frame into a lane").
-#[test]
-fn a_frame_at_interval_reads_its_lower_ends() {
+    assert!(line.lower_ends_at_a_point().is_none(), "a line");
+    assert!(
+        line.stated_lower_ends().is_none(),
+        "a line's stated carrier"
+    );
     let frame = geom::Frame::new(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
         Vec3::new(1.0, 0.0, 0.0),
     )
     .included::<Interval>();
-    let read: geom::Frame<f64> = frame.lower_ends();
-    assert!(read.axis().z.is_finite(), "the frame read is no poison");
+    assert!(frame.lower_ends_at_a_point().is_none(), "a frame");
+}
+
+/// **At a point scalar the same reads answer the record itself**, bit
+/// for bit: a line at `f64` and at a dual.
+#[test]
+fn a_line_at_a_point_scalar_reads_itself() {
+    let line = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), UnitVec3::exact_x());
+    let read = line.lower_ends_at_a_point().expect("a point scalar");
+    let p = read.eval_at(0.5);
+    assert_eq!((p.x, p.y, p.z), (0.5, 0.0, 0.0));
+    let stated = line.stated_lower_ends().expect("a stated line");
+    assert_eq!(stated.eval_at(0.5).x, 0.5);
+    let dual: geom::Curve3<geom_core::Dual64> =
+        line.fixture_at(geom_core::lift::Stated(|x: f64| {
+            geom_core::Dual64::new(x, 1.0)
+        }));
+    let read = dual.lower_ends_at_a_point().expect("a point scalar");
+    assert_eq!(read.eval_at(0.5).x, 0.5);
 }
 
 /// **An approximating surface's projection keeps its description**: the
@@ -101,8 +76,8 @@ fn an_approximating_surfaces_projection_keeps_its_description() {
     use geom::{
         ApproxSurface, ApproxWindow, NurbsSurface, Surface, SurfaceDescription, SurfaceSpec,
     };
-    use geom_core::KnotVector;
     use geom_core::scalar_map::MapScalar;
+    use geom_core::{Dual64, KnotVector};
     use std::sync::Arc;
     let knots = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let sheet = |z: f64| {

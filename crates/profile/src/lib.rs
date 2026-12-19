@@ -844,6 +844,14 @@ pub struct ProfileLoop<T: Real> {
     segments: Vec<Segment<T>>,
 }
 
+/// **A profile read by name** ([`geom_core::scalar_map::Reads`]): its
+/// vertices and segments are points and arcs, no direction among them,
+/// so its `f64` shadows are read too (sweep's section channel).
+impl<T: Real> geom_core::scalar_map::Reads<T> for ProfileLoop<T> {}
+impl<T: Real> geom_core::scalar_map::HoldsNoDirection for ProfileLoop<T> {}
+impl<T: Real> geom_core::scalar_map::Reads<T> for Segment<T> {}
+impl<T: Real> geom_core::scalar_map::HoldsNoDirection for Segment<T> {}
+
 /// Spells the raw door at a given VISIBILITY, so that the trait ITEM's
 /// visibility follows the gate rather than a re-export's.
 ///

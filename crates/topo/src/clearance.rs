@@ -5344,7 +5344,7 @@ fn winds_nowhere<T: Decide>(body: &Body<T>, f: FaceView<'_, T>) -> bool {
 mod lift {
     use geom_core::CertifiedBounds;
     use geom_core::interval::Interval;
-    use geom_core::scalar_map::{MapScalar, Reads};
+    use geom_core::scalar_map::Reads;
 
     /// The lanes' bracket read ([`geom_core::CertifiedEnclosure::bracket_read`])
     /// whose uncertified reads [`certified_lift`] records.
@@ -5369,7 +5369,7 @@ mod lift {
         }
 
         /// Every bracket `x` holds ([`Reads::read_brackets`]).
-        pub(super) fn brackets<X: MapScalar<T>>(self, x: &X) -> X::At<Interval> {
+        pub(super) fn brackets<X: Reads<T>>(self, x: &X) -> X::At<Interval> {
             x.read_brackets_whole().unwrap_or_else(|| {
                 self.0.set(true);
                 x.read_brackets()

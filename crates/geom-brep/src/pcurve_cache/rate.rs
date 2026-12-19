@@ -668,3 +668,7 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for Pcurve<T> {
         self.walk(lift)
     }
 }
+
+/// **A row's image read by name** ([`geom_core::scalar_map::Reads`]):
+/// geometry, which holds no certificate (the row's sits on its cache).
+impl<T: Real> geom_core::scalar_map::Reads<T> for Pcurve<T> {}
