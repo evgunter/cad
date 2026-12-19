@@ -77,8 +77,6 @@ mod certification_door_differential;
 mod certified_door;
 #[path = "certified_endpoint_census.rs"]
 mod certified_endpoint_census;
-#[path = "review_two_doors_2.rs"]
-mod review_two_doors_2;
 #[path = "coeffs_bit_identity.rs"]
 mod coeffs_bit_identity;
 #[path = "coeffs_bit_identity_ext.rs"]
@@ -155,6 +153,8 @@ mod review_m5_pr7_svd;
 mod review_m5_pr7b_tensor;
 #[path = "review_margin_probe.rs"]
 mod review_margin_probe;
+#[path = "review_two_doors_2.rs"]
+mod review_two_doors_2;
 #[path = "ring0_review_probes.rs"]
 mod ring0_review_probes;
 #[path = "ring2_r2_probes.rs"]
