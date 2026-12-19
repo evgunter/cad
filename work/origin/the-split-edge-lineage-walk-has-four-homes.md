@@ -8,6 +8,7 @@ closed: 2026-12-18
 priority: P1
 cost: M
 refs: [a-split-half-loses-the-lineage-of-a-twice-crossed-edge, 5086]
+pr: 9601
 branch: origin/one-split-edge-walk
 ---
 
