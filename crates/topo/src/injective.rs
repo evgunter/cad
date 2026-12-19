@@ -67073,6 +67073,103 @@ mod lens_reading_rows {
         );
     }
 
+    /// MEASUREMENT ONLY (review probe): walls and far edges a rounding off
+    /// `V`'s line, a wall entering `R` twice, and a horn tied at `V′`.
+    #[test]
+    fn review_probe_walls_at_the_vertexs_line() {
+        use super::margin_rows::key;
+        let mut dump = Vec::new();
+        let mut unsound = Vec::new();
+        for (arriving, side) in [(false, 1.0), (true, -1.0)] {
+            for s in [1e-3, 1e-9, 1e-13, 0.0, -1e-13, -1e-9, -1e-3] {
+                let horn = if arriving {
+                    arriving_horn_piece()
+                } else {
+                    horn_piece([1, 2], 1.0, 1.0)
+                };
+                let (a, b) = ((s, 0.01 * side), (0.05, 0.004 * side));
+                let ends = [
+                    (31, (2.0 * a.0 - b.0, 2.0 * a.1 - b.1)),
+                    (32, (a.0 + 3.0 * (b.0 - a.0), a.1 + 3.0 * (b.1 - a.1))),
+                ];
+                let mut walled = horn.boundary.clone();
+                walled
+                    .edges
+                    .push(rim(3, [31, 32], segment(ends[0].1, ends[1].1), true));
+                walled.vertices.extend(ends.map(|(k, p)| (key(k), xy(p))));
+                let walled = Piece {
+                    boundary: Box::leak(Box::new(walled)),
+                    ..horn
+                };
+                let read = plane_corner_alone(&walled, 11, [0, 1]);
+                let cut = cut_at_vertex(&read);
+                dump.push(format!("wall arriving {arriving} s {s:e}: cut {cut} {read:?}"));
+                if cut && s < 0.0 {
+                    unsound.push(format!("wall arriving {arriving} s {s:e}"));
+                }
+            }
+        }
+        // One arc entering `R` twice: its left run over `V`'s line, its
+        // right run past it.
+        for cx in [0.02, 0.03] {
+            let (o, t) = sixty_degrees();
+            let (c, radius) = ((cx, -0.1), 0.1105_f64);
+            let half = (0.09_f64 / radius).asin();
+            let from = (c.0 + 0.09, c.1 + (radius * radius - 0.0081).sqrt());
+            let to = (c.0 - 0.09, from.1);
+            let twice = plane_piece(
+                vec![
+                    rim(1, [11, 12], segment((0.0, 0.0), (1.0, 0.0)), true),
+                    rim(2, [12, 13], segment((1.0, 0.0), t), true),
+                    rim(3, [11, 13], (o, (iv0(0.0), iv0(0.5))), false),
+                    rim(
+                        4,
+                        [14, 15],
+                        (circle_from(c, from, radius, 1.0), (iv0(0.0), iv0(2.0 * half))),
+                        false,
+                    ),
+                ],
+                &[
+                    (11, (0.0, 0.0)),
+                    (12, (1.0, 0.0)),
+                    (13, t),
+                    (14, from),
+                    (15, to),
+                ],
+                Vec::new(),
+                ((-0.01, 0.05), (-0.01, 0.01)),
+            );
+            let read = plane_corner_alone(&twice, 11, [0, 2]);
+            let cut = cut_at_vertex(&read);
+            dump.push(format!("twice cx {cx}: cut {cut} {read:?}"));
+            if cut {
+                unsound.push(format!("twice cx {cx}"));
+            }
+        }
+        // The horn tied at `V′` ([`plane_horn_far`]'s face), at a vertex alone.
+        {
+            let (o_far, o) = (
+                circle_from((0.04, 0.5), (0.04, 0.0), 0.5, -1.0),
+                circle_from((0.5, 0.0), (0.0, 0.0), 0.5, -1.0),
+            );
+            let (t, s) = (0.080_080_428_380_766_98, 0.003_204_729_816_409_846);
+            let top = (2.567_571_101_563_803_6e-6, 0.001_602_362_165_413_429);
+            let piece = plane_piece(
+                vec![
+                    rim(1, [11, 12], segment((0.0, 0.0), (0.04, 0.0)), true),
+                    rim(2, [12, 13], (o_far, (iv0(0.0), iv0(t))), true),
+                    rim(3, [11, 13], (o, (iv0(0.0), iv0(s))), false),
+                ],
+                &[(11, (0.0, 0.0)), (12, (0.04, 0.0)), (13, top)],
+                vec![(12, tie([1, 2], -1.0, 1.0, 0.04))],
+                ((-0.01, 0.05), (-0.01, 0.01)),
+            );
+            let read = plane_corner_alone(&piece, 11, [0, 2]);
+            dump.push(format!("far tied horn: cut {} {read:?}", cut_at_vertex(&read)));
+        }
+        panic!("REVIEW PROBE unsound {unsound:?}\n{}", dump.join("\n"));
+    }
+
     /// **A horn and a coplanar sector meeting at a vertex alone**: the
     /// horn's face as `horn` ([`horn_piece`] or [`arriving_horn_piece`],
     /// face 1), and the two-line sector from heading `from` round to `to`
