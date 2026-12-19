@@ -447,7 +447,9 @@ pub fn run_within<T: Decide>(
 
 /// **[`run_within`], three ways** ([`RunReading`]): a run one of whose
 /// two ends, or a piece's middle, is decided off the surface is
-/// [`RunReading::Off`] (the ends read first); a piece whose middle
+/// [`RunReading::Off`] (the ends read first, an end in the band's gap
+/// read as off, as before: the open half of the issue named at that
+/// arm); a piece whose middle
 /// reads in the band's gap, or a point with no distance, is
 /// [`RunReading::Uncertified`] with that reading's diagnosis; and a run
 /// whose every middle read within the band's zero but whose pieces the
@@ -462,12 +464,16 @@ pub fn run_within_reading<T: Decide>(
     let run = super::ascending(run);
     // A run whose own end is decided off the surface is off it, whatever
     // its middles read: read first, so a middle in the gap does not stand
-    // for a run one of whose points is decided off.
+    // for a run one of whose points is decided off. An end read in the
+    // band's gap is read as off too, as a two-valued reading always read
+    // it: what an end in the gap is owed is the open half of
+    // `work/splice/an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out.md`,
+    // and this reading does not decide it.
     for end in [run.0, run.1] {
         if let Some((dist, _)) = dist(carrier.eval(end))
-            && matches!(
+            && !matches!(
                 decide("curve_face_end_run_at", Margin::of(dist), band),
-                Ok(Sign::Positive | Sign::Negative)
+                Ok(Sign::Zero)
             )
         {
             return RunReading::Off;

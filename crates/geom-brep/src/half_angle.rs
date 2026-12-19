@@ -162,10 +162,17 @@ pub struct Local<'a, T> {
 /// **How a door bounds `|F⁗|`** ([`Local::fourth`]).
 #[derive(Clone, Copy)]
 pub enum Fourth<'a, T> {
-    /// One bound over every angle, the frame's ceiling on `|F|` per metre
-    /// read on every piece.
-    Everywhere(T),
-    /// A bound per piece ([`PerPiece`]).
+    /// One bound over every angle.
+    Everywhere {
+        /// The bound on `|F⁗|`.
+        bound: T,
+        /// A ceiling on `|F| / |residual|` over each piece `[m − w, m + w]`,
+        /// `per_metre(m, w)`, read in place of the frame's
+        /// `f_per_metre_hi`; `None`, the frame's.
+        per_metre: Option<&'a dyn Fn(T, T) -> T>,
+    },
+    /// A bound per piece ([`PerPiece`]), the frame's ceiling on `|F|` per
+    /// metre read on every piece.
     PerPiece(PerPiece<'a, T>),
 }
 
@@ -180,9 +187,6 @@ pub struct PerPiece<'a, T> {
     pub over: &'a dyn Fn(T, T) -> Option<T>,
     /// A bound on `|F′|` everywhere.
     pub slope_hi: T,
-    /// A ceiling on `|F| / |residual|` over each piece, `per_metre(m, w)`,
-    /// read in place of the frame's `f_per_metre_hi`; `None`, the frame's.
-    pub per_metre: Option<&'a dyn Fn(T, T) -> T>,
 }
 
 /// `F` and its first three derivatives at a carrier parameter, each
@@ -901,7 +905,13 @@ fn subdivision<T: Decide>(
     // How `|F⁗|` is bounded: a polynomial's by its coefficients, over
     // every angle; a local reading's as its door says.
     let (degree, top) = match terms {
-        Terms::Poly(f) => (f.degree(), Fourth::Everywhere(f.fourth_bound())),
+        Terms::Poly(f) => (
+            f.degree(),
+            Fourth::Everywhere {
+                bound: f.fourth_bound(),
+                per_metre: None,
+            },
+        ),
         Terms::Local(local) => (local.degree, local.fourth),
     };
     let n_deg = usize::from(degree);
@@ -1031,13 +1041,15 @@ fn subdivision<T: Decide>(
         let half = (r - l) / two;
         let m = l + half;
         // The piece's bound on `|F⁗|` and its ceiling on `|F|` per metre
-        // of residual: the door's per piece where it gives them
-        // ([`Fourth::PerPiece`]), else the everywhere bound and the
-        // frame's ceiling.
+        // of residual: the everywhere bound and the door's ceiling per
+        // piece, else the frame's ([`Fourth::Everywhere`]); or the door's
+        // bound per piece and the frame's ceiling ([`Fourth::PerPiece`]).
         let (fourth_hi, f_per_metre_hi) = match top {
-            Fourth::Everywhere(fourth) => (fourth, f_per_metre_hi),
+            Fourth::Everywhere { bound, per_metre } => (
+                bound,
+                per_metre.map_or(f_per_metre_hi, |over| over(m, half)),
+            ),
             Fourth::PerPiece(cell) => {
-                let f_per_metre_hi = cell.per_metre.map_or(f_per_metre_hi, |over| over(m, half));
                 let fourth = match (cell.over)(m, half) {
                     Some(bound) => bound,
                     None => {
@@ -1573,7 +1585,10 @@ mod subdivision_guard_rows {
             certified_subdivision_touching(
                 Terms::Local(Local {
                     at: LocalJet::Charged(&jet),
-                    fourth: crate::half_angle::Fourth::Everywhere(1.0),
+                    fourth: crate::half_angle::Fourth::Everywhere {
+                        bound: 1.0,
+                        per_metre: None,
+                    },
                     degree: 1,
                 }),
                 &|t: f64| 1.0 - (t - a).cos() + delta,
@@ -1631,7 +1646,10 @@ mod subdivision_guard_rows {
             certified_subdivision(
                 Terms::Local(Local {
                     at: LocalJet::Read(&read),
-                    fourth: Fourth::Everywhere(1.0),
+                    fourth: Fourth::Everywhere {
+                        bound: 1.0,
+                        per_metre: None,
+                    },
                     degree: 1,
                 }),
                 &|t: f64| (t - a).sin(),
@@ -1685,7 +1703,10 @@ mod subdivision_guard_rows {
             certified_subdivision(
                 Terms::Local(Local {
                     at: LocalJet::Charged(&jet),
-                    fourth: crate::half_angle::Fourth::Everywhere(1.0),
+                    fourth: crate::half_angle::Fourth::Everywhere {
+                        bound: 1.0,
+                        per_metre: None,
+                    },
                     degree: 1,
                 }),
                 &|t: f64| (t - a).sin(),
@@ -1752,7 +1773,10 @@ mod subdivision_guard_rows {
         let got = certified_subdivision(
             Terms::Local(Local {
                 at: LocalJet::Charged(&jet),
-                fourth: crate::half_angle::Fourth::Everywhere(1.0),
+                fourth: crate::half_angle::Fourth::Everywhere {
+                    bound: 1.0,
+                    per_metre: None,
+                },
                 degree: 1,
             }),
             &|t: f64| (t - a).sin(),
@@ -1815,7 +1839,10 @@ mod subdivision_guard_rows {
             certified_subdivision(
                 Terms::Local(Local {
                     at: LocalJet::Charged(&jet),
-                    fourth: crate::half_angle::Fourth::Everywhere(Interval::one()),
+                    fourth: crate::half_angle::Fourth::Everywhere {
+                        bound: Interval::one(),
+                        per_metre: None,
+                    },
                     degree: 1,
                 }),
                 &|t: Interval| (t - a).sin_cos().0,
@@ -2275,7 +2302,10 @@ pub(crate) mod fixture {
             let jet = |t| self.taylor_at(t, noise);
             go(Terms::Local(Local {
                 at: crate::half_angle::LocalJet::Charged(&jet),
-                fourth: crate::half_angle::Fourth::Everywhere(self.fourth_bound(noise)),
+                fourth: crate::half_angle::Fourth::Everywhere {
+                    bound: self.fourth_bound(noise),
+                    per_metre: None,
+                },
                 degree: self.degree.min(4),
             }))
         }
