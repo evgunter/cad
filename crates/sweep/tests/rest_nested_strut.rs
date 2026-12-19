@@ -341,6 +341,23 @@ impl Pinned {
 /// overlaps.
 #[test]
 fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
+    // MEASUREMENT ONLY: every cell printed, then red.
+    for pose in Pose::ALL {
+        eprintln!("SAVT ==== f64 {pose:?}");
+        let got = cell::<f64>(pose);
+        eprintln!(
+            "SAVT ==== f64 {pose:?} came to {got:?} pinned {:?}",
+            Pinned::of(&got)
+        );
+        eprintln!("SAVT ==== Interval {pose:?}");
+        let got = cell::<Interval>(pose);
+        eprintln!(
+            "SAVT ==== Interval {pose:?} came to {got:?} pinned {:?}",
+            Pinned::of(&got)
+        );
+    }
+    panic!("SAVT the cells are above");
+    #[allow(unreachable_code)]
     let fine = tol().eps() < 1e-9;
     for pose in Pose::ALL {
         let got = cell::<f64>(pose);
