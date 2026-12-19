@@ -812,9 +812,12 @@ mod tests {
             "a box's corners need no divider"
         );
         star.refine(&[Datum::Cone(partner)], band()).unwrap();
-        let far = |b: &Bound<f64>| match b.support() {
-            crate::bound_side::BoundSupport::Chord { base, far } => far - base,
-            other => panic!("a box's edge is a chord: {other:?}"),
+        let far = |b: &Bound<f64>| match b.leaves {
+            Leaves::Edge(departure) => match departure.behind() {
+                crate::star::Behind::LineEdge { base, far } => far - base,
+                other => panic!("a box's edge is a line: {other:?}"),
+            },
+            Leaves::Divider(_) => panic!("only edges are asked for their far vertex"),
         };
         let n = star.bounds.len();
         let mut cuts = 0;

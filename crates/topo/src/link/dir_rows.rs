@@ -160,24 +160,36 @@ fn a_rays_opposite_runs_as_far_as_it_does_at_both_bounds() {
 
 /// **A line edge's bound holds its far vertex**: the gathered cone's
 /// readings of a direction drawn among line bounds read the segment
-/// joining their far points, so a chord's bound keeps the far vertex and
-/// is read at the chord's exact length.
+/// joining their far points, so a line edge's bound keeps the far vertex
+/// and is read at the edge's exact length. The corner of a box at the
+/// origin leaves along edges of lengths 1, 3 and 2.
 #[test]
 fn a_chords_bound_holds_its_far_vertex() {
-    use geom_core::Point3;
-    let (base, far) = (Point3::new(1.0, 2.0, 0.0), Point3::new(1.0, 5.0, 4.0));
-    let bound = Dir::of_bound(
-        (far - base).normalize(),
-        crate::bound_side::BoundSupport::Chord { base, far },
-    )
-    .expect("a chord has a reach");
-    assert!(
-        bound.far().is_some_and(|f| f.equals_exactly(far)),
-        "the far vertex held: {bound:?}"
-    );
-    assert!(
-        matches!(bound.arm(), LeverBounds::Exact(l) if (l.length() - 5.0).abs() < 1e-12),
-        "the chord's length, 5: {:?}",
-        bound.arm()
-    );
+    let profile = [(0.0, 0.0), (1.0, 0.0), (1.0, 3.0), (0.0, 3.0)];
+    let prism =
+        crate::test_support_fixtures::prism::<f64>(&profile, 2.0, geom_core::Tol::witness());
+    let vertex = prism.bottom[0];
+    let mut lengths = Vec::new();
+    for he in prism.body.vertex_orbit_linked(vertex) {
+        let departure = crate::star::Departure::of(&prism.body, vertex, he).unwrap();
+        let crate::star::Behind::LineEdge { base, far } = departure.behind() else {
+            panic!("a box's edge is a line: {departure:?}")
+        };
+        let bound = Dir::of_bound(departure.dir().get(), departure.support())
+            .expect("a line edge has a reach");
+        assert!(
+            bound.far().is_some_and(|f| f.equals_exactly(far)),
+            "the far vertex held: {bound:?}"
+        );
+        let LeverBounds::Exact(l) = bound.arm() else {
+            panic!("a line edge's reach is exact: {bound:?}")
+        };
+        assert!(
+            (l.length() - (far - base).norm()).abs() < 1e-12,
+            "the edge's length: {l:?}"
+        );
+        lengths.push(l.length());
+    }
+    lengths.sort_by(f64::total_cmp);
+    assert_eq!(lengths, [1.0, 2.0, 3.0], "the box's three edges");
 }
