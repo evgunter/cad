@@ -10272,12 +10272,13 @@ fn present_curved_as<'a>(
         }
         Err(unread.unwrap_or(Unpresented::Local(None)))
     };
+    fixprobe::mark(format!("present_curved ei {ei} through {:?}", through.map(|t| (t.corner.vertex, t.corner.read, t.corner.other, t.corner.on))));
     let one = read(through);
-    // The far end read as a second corner, where the reading from the
-    // corner alone is `Local`; its own refusal leaves that one standing.
+    let ft = through.and_then(|th| far_through(piece.boundary, ei, &th, (t0, t1), near_edges));
+    fixprobe::mark(format!("one ok {} err {:?}; far_through {}", one.is_ok(), one.as_ref().err(), ft.is_some()));
     match (
         one,
-        through.and_then(|th| far_through(piece.boundary, ei, &th, (t0, t1), near_edges)),
+        ft,
     ) {
         (Err(Unpresented::Local(axis)), Some(far)) => {
             read(Some(far)).map_err(|_| Unpresented::Local(axis))
@@ -15787,9 +15788,11 @@ fn horn_graph(
     let ([uo], Some((line, (t0, t1)))) =
         (o.uses.as_slice(), o.arc.as_ref().filter(|_| line_edge(o)))
     else {
+        fixprobe::mark(format!("horn_graph: not one use / no line ({} uses)", o.uses.len()));
         return false;
     };
     if !line_advances(l, column, toward(!onward)) {
+        fixprobe::mark("horn_graph: line does not advance back".into());
         return false;
     }
     // The direction across `O` toward its face, in space, from its chart
@@ -15812,8 +15815,10 @@ fn horn_graph(
         corner: true,
         cache: Cache::default(),
     };
-    LensVertex::tied(b, th.corner.vertex, vertex, o.key, e.key)
-        .is_some_and(|end| lens_leaves(e, &cell, h, (n, 1.0), &[end], band).is_ok())
+    let got = LensVertex::tied(b, th.corner.vertex, vertex, o.key, e.key)
+        .map(|end| lens_leaves(e, &cell, h, (n, 1.0), &[end], band));
+    fixprobe::mark(format!("horn_graph: tie/lens_leaves {:?}", got.as_ref().map(|r| r.is_ok())));
+    got.is_some_and(|r| r.is_ok())
 }
 
 /// **The pieces of a tied curve leaving each of its tied vertices in
@@ -16234,6 +16239,15 @@ fn graph(
 /// edge past it, by which way it advances along the columns. The lens
 /// and notch arms read no such wall and refuse one; every other wall
 /// beside is cleared by [`graph_beside`].
+#[cfg(test)]
+pub(crate) mod fixprobe {
+    use std::cell::RefCell;
+    thread_local! { pub(crate) static TRACE: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) }; }
+    pub(crate) fn mark(s: String) { TRACE.with(|t| t.borrow_mut().push(s)); }
+    pub(crate) fn take() -> Vec<String> { TRACE.with(|t| core::mem::take(&mut *t.borrow_mut())) }
+}
+#[cfg(not(test))]
+pub(crate) mod fixprobe { pub(crate) fn mark(_: String) {} }
 fn graph_read(
     piece: &Piece<'_>,
     ei: usize,
@@ -16242,6 +16256,7 @@ fn graph_read(
     through: Option<&Through>,
     band: Band,
 ) -> Option<Result<Graph, Unpresented>> {
+    fixprobe::mark(format!("graph_read col {:?} through {} far {}", p.column, through.is_some(), through.is_some_and(|t| t.far.is_some())));
     let (column, other) = (p.column, p.column.other());
     let surface = piece.surface;
     let own = (piece.u, piece.v);
@@ -16398,7 +16413,8 @@ fn graph_read(
         beside_of(piece, ei, &edges, &vertices, &local).map(|w| (x, y, w, local))
     };
     let rb = (b0.min(g.lo()), b1.max(g.hi()));
-    let (x, y, beside, local) = clear(rb, far, far_o)?;
+    let Some((x, y, beside, local)) = clear(rb, far, far_o) else { fixprobe::mark("clear refused".into()); return None; };
+    fixprobe::mark(format!("cleared, beside {:?}", beside));
     // Step 3: the face's side.
     let above = piece
         .boundary
@@ -16515,7 +16531,9 @@ fn graph_read(
                     vertex,
                     (x, y),
                     band,
-                )?;
+                );
+                fixprobe::mark(format!("leaving at V: {:?}", l.as_ref().map(|l| l.leaves)));
+                let l = l?;
                 // The fold-back. Two stated defences, which no row
                 // reaches: under `run` the shared cell is the line's,
                 // which a zero of the curve alone does not hold (such a
@@ -16557,6 +16575,7 @@ fn graph_read(
                     && th.corner.on != OnShared::Run
                     && !th.stops
                     && horn_graph(piece, th, p.chart, column, onward, &l, vertex, (x, y), band);
+                fixprobe::mark(format!("horn {horn} far {}", th.far.is_some()));
                 if th.corner.on == OnShared::Run || th.stops || !(l.leaves == Leaves::Face || horn)
                 {
                     // The other edge is not decided onto the face's side
@@ -16696,6 +16715,7 @@ fn graph_read(
                         band,
                     )
                 };
+                fixprobe::mark(format!("far end leaves {:?} run {}", leaves, run.is_some()));
                 if run.is_some() || leaves != Some(Leaves::Face) {
                     return None;
                 }
@@ -64132,6 +64152,177 @@ mod lens_reading_rows {
             "the curve alone is not the zero: {read:?}"
         );
     }
+
+    // ===== MEASUREMENT ONLY (horn-beside-vertex-fix probe): not for merge =====
+
+    fn fx_read(piece: &Piece<'static>, near: &[usize], verts: &[VertexKey]) -> (String, bool) {
+        use super::margin_rows::key;
+        let _ = super::fixprobe::take();
+        let read = match present_plane(piece, near, verts, band()) {
+            Ok(Presentation::Of(q)) => Ok(q.zero),
+            Ok(_) => Err(None),
+            Err(e) => Err(Some(e)),
+        };
+        let alone = matches!(&read, Ok(Zero::Curve(_, c)) if c.along.edges == [key(2)] && c.run.is_none());
+        let short = match &read {
+            Ok(Zero::Curve(side, c)) => format!(
+                "Curve({side:?}, edges {:?}, run {}, past {})",
+                c.along.edges, c.run.is_some(), c.past.is_some()
+            ),
+            Ok(z) => format!("Ok({})", format!("{z:?}").chars().take(60).collect::<String>()),
+            Err(e) => format!("Err({e:?})"),
+        };
+        let trace = super::fixprobe::take();
+        (format!("alone {alone} {short}\n      {}", trace.join("\n      ")), alone)
+    }
+
+    /// The reviewer's horn along the ray at `theta`, with the line's uses
+    /// given (a slit where two).
+    #[allow(clippy::too_many_arguments)]
+    fn fx_horn(
+        theta: f64,
+        bend: f64,
+        line_uses: &[bool],
+        parting: f64,
+        tilt: f64,
+        (s, w): ((f64, f64), (f64, f64)),
+        at_vertex: bool,
+    ) -> (String, bool) {
+        use super::margin_rows::key;
+        let d = (theta.cos(), theta.sin());
+        let nrm = (-theta.sin(), theta.cos());
+        let dl = ((theta + tilt).cos(), (theta + tilt).sin());
+        let centre = (0.5 * bend * nrm.0, 0.5 * bend * nrm.1);
+        let arc = (
+            circle_from(centre, (0.0, 0.0), 0.5, bend),
+            (iv0(0.0), iv0(1.0)),
+        );
+        let mut line = rim(1, [11, 13], segment((0.0, 0.0), dl), line_uses[0]);
+        line.uses = line_uses
+            .iter()
+            .map(|&plus| Use {
+                plus,
+                image: None,
+                iso: None,
+                curve: None,
+            })
+            .collect();
+        let edges = vec![line, rim(2, [11, 12], arc, !line_uses[0])];
+        let (fs, fw) = (0.5 * 1.0_f64.sin(), 0.5 * bend * (1.0 - 1.0_f64.cos()));
+        let far = (fs * d.0 + fw * nrm.0, fs * d.1 + fw * nrm.1);
+        let ties = if parting == 0.0 {
+            Vec::new()
+        } else {
+            vec![(
+                11,
+                Tie {
+                    edges: [1, 2].map(key),
+                    ray: v3(d.0, d.1, 0.0),
+                    parting_dir: v3(parting * nrm.0, parting * nrm.1, 0.0),
+                    arm: fixture_lever(iv0(0.5)),
+                },
+            )]
+        };
+        let corners = [(s.0, w.0), (s.0, w.1), (s.1, w.0), (s.1, w.1)]
+            .map(|(a, b)| (a * d.0 + b * nrm.0, a * d.1 + b * nrm.1));
+        let fold = |f: fn((f64, f64)) -> f64| {
+            corners
+                .iter()
+                .map(|&c| f(c))
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| {
+                    (l.min(x), h.max(x))
+                })
+        };
+        let cell = (fold(|c| c.0), fold(|c| c.1));
+        let vertices = if at_vertex { vec![key(11)] } else { Vec::new() };
+        let local: &'static Local = Box::leak(Box::new(Local {
+            edges: vec![0, 1],
+            vertices: vertices.clone(),
+        }));
+        let piece = Piece {
+            local,
+            ..plane_piece(edges, &[(11, (0.0, 0.0)), (12, far), (13, dl)], ties, cell)
+        };
+        fx_read(&piece, &[1], &vertices)
+    }
+
+    #[test]
+    fn fix_probe_slit_and_tilt() {
+        let mut out = String::new();
+        for uses in [vec![true], vec![true, false], vec![false, true]] {
+            for (what, cell, at_v) in [
+                ("atV", ((-0.01, 0.05), (-0.01, 0.01)), true),
+                ("beside", ((0.02, 0.03), (-0.002, 0.002)), false),
+            ] {
+                for theta in [0.0, 1.2] {
+                    let (s, _) = fx_horn(theta, 1.0, &uses, 1.0, 0.0, cell, at_v);
+                    out.push_str(&format!("SLIT uses {uses:?} theta {theta} {what}: {s}\n"));
+                }
+            }
+        }
+        for tilt in [1e-9_f64, 1e-12, 1e-6] {
+            let m = tilt.abs();
+            for (what, cell) in [
+                ("tenth", ((-m / 100.0, m / 10.0), (-m / 100.0, m / 100.0))),
+                ("four", ((-m, 4.0 * m), (-m * m * 20.0 - m / 100.0, m * m * 20.0 + m / 100.0))),
+            ] {
+                for theta in [0.0, 0.8] {
+                    let (s, _) = fx_horn(theta, 1.0, &[true], 1.0, tilt, cell, true);
+                    out.push_str(&format!("TILT {tilt:e} theta {theta} {what}: {s}\n"));
+                }
+            }
+        }
+        panic!("FIX SLIT/TILT\n{out}");
+    }
+
+    #[test]
+    fn fix_probe_far() {
+        use super::margin_rows::key;
+        let mut out = String::new();
+        for phi in [0.2_f64, 0.5] {
+            let f = (0.5 * phi.sin(), 0.5 * (1.0 - phi.cos()));
+            for arm in [0.03, 0.1] {
+                for q in [(1.0, 0.1), (1.0, 0.0001), (f.0 + 0.3, f.1 + 0.3 * 0.5 * phi.tan())] {
+                    for (cell, local_v, near_v, cw) in [
+                        (((-0.01, f.0 + 0.05), (-0.01, f.1 + 0.02)), vec![11, 12], vec![11], "V,F in; V shared"),
+                        (((-0.01, f.0 + 0.05), (-0.01, f.1 + 0.02)), vec![11, 12], vec![], "V,F in; none shared"),
+                        (((-0.01, f.0 + 0.05), (-0.01, f.1 + 0.02)), vec![11, 12], vec![11, 12], "V,F in; both shared"),
+                        (((0.001, f.0 + 0.05), (-0.01, f.1 + 0.02)), vec![12], vec![], "F in only"),
+                    ] {
+                        let arc = (
+                            circle_from((0.0, 0.5), (0.0, 0.0), 0.5, 1.0),
+                            (iv0(0.0), iv0(phi)),
+                        );
+                        let edges = vec![
+                            rim(1, [11, 13], segment((0.0, 0.0), (1.0, 0.0)), true),
+                            rim(2, [11, 12], arc, false),
+                            rim(3, [14, 12], segment(q, f), true),
+                            rim(4, [13, 14], segment((1.0, 0.0), q), true),
+                        ];
+                        let local: &'static Local = Box::leak(Box::new(Local {
+                            edges: vec![0, 1, 2],
+                            vertices: local_v.iter().map(|&k| key(k)).collect(),
+                        }));
+                        let piece = Piece {
+                            local,
+                            ..plane_piece(
+                                edges,
+                                &[(11, (0.0, 0.0)), (12, f), (13, (1.0, 0.0)), (14, q)],
+                                vec![(11, tie([1, 2], 1.0, 1.0, arm))],
+                                cell,
+                            )
+                        };
+                        let near: Vec<VertexKey> = near_v.iter().map(|&k| key(k)).collect();
+                        let (s, _) = fx_read(&piece, &[1], &near);
+                        out.push_str(&format!("FAR phi {phi} arm {arm} q {q:?} {cw}: {s}\n"));
+                    }
+                }
+            }
+        }
+        panic!("FIX FAR\n{out}");
+    }
+
+    // ===== end MEASUREMENT ONLY =====
 
     /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`
     /// from `V` at the origin to `V′ = (0.04, 0)`; `O′` the circle of
