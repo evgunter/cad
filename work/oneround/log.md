@@ -3421,3 +3421,12 @@ Times in this entry are clock readings where given. The first three items happen
     - the least-ε "kernel defect" frusta (main's, identical text);
     - the Earth-radius arc (refused on base by its edge certificate at both ε, now named by the reach).
   - **The agreed plan asks no apex**, so it newly refuses none of the bodies probed.
+- 16:17Z — **Corner fork: round-18 runs P and Q are in** (lane note `lane/round18-PQ-1616.md` @ `6666ed298c3`; probe `c844721eb`).
+  - **Green in both:** rows 2 and 3, every leg and all three ball guards. Q's verdicts equal P's.
+  - **Three reds:**
+    - the mirrored vertex on the box face at f64. The lane bisected it to CR_SEAMSTART, red since round 11: the torus 3v5's moved window, then a Departure refusal;
+    - the ball face reaching both poles;
+    - the revolved-ball pin's old half-turn clause.
+  - **The guard mutants** fire only on the lune-cavity guard, which still reads violated.
+  - **Round 19 to the designers** (`briefs/corner-r19.md` @ `b504b6a4197`): SEAMSTART, the two shape reds, the mutant keying, and whether CR_NEAR lands.
+  - **The lane runs now:** P minus SEAMSTART, and reds 2 and 3 on main and r12.
