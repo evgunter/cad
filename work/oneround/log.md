@@ -3529,3 +3529,10 @@ Times in this entry are clock readings where given. The first three items happen
   - The answer is at the top of the body, and `[ev]` is off the title.
   - It merges into `oneround/ev-definite-sign` once its checks are done.
   - **U1b** (`session_01EdpJs5JDdy7X3HUV3iyoWy`) is released to build the design once that merge lands. It sends its plan and site list before its first push.
+- 18:47Z — **Corner fork: the lane's round-20 report on runs S, N and N′** (`lane/round20-SNN-1846.md` @ `919f18a55e`; probe `oneround/corner-readings-probe-r14` @ `f868a1c5a`). It crossed round 21.
+  - **S** (main's outward windows, no INNER): 28 of 30 cone-top legs refuse at Departure, as B predicted. Everything else holds, the two-poles face included.
+  - **N:** everything holds except the two-poles face, which is INNER's one-ulp-short window. It fired only on the cone's `full_turn()` windows, and the torus's `within_turn` window is kept.
+  - **N′ (A's key):** the 4 mirrored cone legs refuse. Their near-0 line is 7v1 at +5.64e-17, exact, and holds no window end, so the key never fires.
+  - **So the two keys are not one rule.** N's key (every `full_turn()`) is the candidate.
+  - **The lane is told** to confirm N2 on the 4 mirrored legs and the two-poles face only, then run N1's full list. My prediction: all green.
+  - **Slip:** the note's commit carries the lane's session id in its Claude-Session trailer, not mine. It stays as is (no history rewrite).
