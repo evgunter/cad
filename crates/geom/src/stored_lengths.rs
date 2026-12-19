@@ -28,9 +28,13 @@ pub enum StoredLength {
     Centre,
     /// A cone's apex's distance from the box's centre.
     Apex,
-    /// A stored point of an axis or a line, or a plane's origin: its
-    /// distance from the box's centre.
+    /// A cylinder's or a torus's stored axis point: its distance from
+    /// the box's centre.
     AxisPoint,
+    /// A plane's stored origin: its distance from the box's centre.
+    PlaneOrigin,
+    /// A line's stored origin: its distance from the box's centre.
+    LineOrigin,
     /// The point an ellipse held on its arc is held about: its distance
     /// from the box's centre.
     Anchor,
@@ -42,10 +46,12 @@ impl core::fmt::Display for StoredLength {
             Self::Radius => "a radius",
             Self::SemiAxis => "a semi-axis",
             Self::Offset => "a plane's stand-off",
-            Self::Centre => "its centre's distance from the box's centre",
-            Self::Apex => "its apex's distance from the box's centre",
-            Self::AxisPoint => "its axis point's distance from the box's centre",
-            Self::Anchor => "its anchor's distance from the box's centre",
+            Self::Centre => "a centre",
+            Self::Apex => "a cone's apex",
+            Self::AxisPoint => "an axis point",
+            Self::PlaneOrigin => "a plane's origin",
+            Self::LineOrigin => "a line's origin",
+            Self::Anchor => "an ellipse's anchor",
         })
     }
 }
@@ -80,9 +86,11 @@ impl<T: Real> Surface<T> {
     /// **The lengths this surface stores** (module docs).
     #[must_use]
     pub fn stored_lengths(&self) -> StoredLengths<T> {
-        use StoredLength::{Apex, AxisPoint, Centre, Radius};
+        use StoredLength::{Apex, AxisPoint, Centre, PlaneOrigin, Radius};
         match self {
-            Self::Plane { frame } => StoredLengths::of(&[(AxisPoint, from_centre(frame.origin()))]),
+            Self::Plane { frame } => {
+                StoredLengths::of(&[(PlaneOrigin, from_centre(frame.origin()))])
+            }
             Self::Cylinder { frame, radius } => StoredLengths::of(&[
                 (AxisPoint, from_centre(frame.origin())),
                 (Radius, radius.get()),
@@ -111,9 +119,9 @@ impl<T: Real> Curve3<T> {
     /// **The lengths this curve stores** (module docs).
     #[must_use]
     pub fn stored_lengths(&self) -> StoredLengths<T> {
-        use StoredLength::{AxisPoint, Centre, Offset, Radius};
+        use StoredLength::{Centre, LineOrigin, Offset, Radius};
         match self {
-            Self::Line(line) => StoredLengths::of(&[(AxisPoint, from_centre(line.origin))]),
+            Self::Line(line) => StoredLengths::of(&[(LineOrigin, from_centre(line.origin))]),
             Self::Circle(c) => c.stored_lengths(),
             Self::Ellipse(e) => e.stored_lengths(),
             Self::Spiric {

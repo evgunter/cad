@@ -1007,8 +1007,9 @@ fn a_frustum_whose_apex_stands_past_the_rounding_reach_is_refused_by_name() {
         .expect_err("an apex past the reach is refused");
     let words = refused.render(geom_brep::recourse::Reading::Build);
     assert!(
-        words.contains("its apex's distance from the box's centre")
-            && words.contains("rounding reach"),
+        words.contains("a cone's apex")
+            && words.contains("rounding reach")
+            && words.contains("admitted from eps = "),
         "the refusal names the apex and the reach: {words}"
     );
     let built = frustum(0.5 * reach).expect("an apex within the reach builds");

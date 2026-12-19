@@ -116,6 +116,48 @@ kink row stays red (it is the one red at the default ε that is not on
 main). The least-ε rows that hit N1–N3 now assert the typed refusal and
 stand down.
 
+## What newly refuses
+
+The reach refusal lands for every class (the orchestrator's ruling,
+cut A, after two designers). The reach is about `ε · 2.53e15` m at K =
+10. Each class begins where a stored length passes it. The refusal
+names the ε that would admit the carrier ("admitted from eps = …"), as
+a tolerance below the floor names ε_min.
+
+- **N1, a cone's apex.** A wall leaning `s·ε` off parallel stores an
+  apex about `0.6/(s·ε)` m out.
+  - Rows, pinned to the refusal: `revolve_axis_gaps::a_kink_in_a_pocket_has_the_outer_loops_reading`
+    (the 150ε kink at the default ε; both kinks at the least ε; none at
+    1e-6) and `session_box::tests::a_seamless_frustum_band_does_not_hold_its_apex`
+    (the slender wall at the least ε).
+  - At the default ε it begins for a wall half a metre off its axis
+    leaning under about 2e-7 rad (0.2 µm over a metre).
+  - Naturalness: precision alone tilts no wall; only a profile
+    transformed in float32, or at 6–8 digits, lands 10–200 nm off.
+  - The cone unit (STEP's form, apex derived) turns these rows back.
+- **N2, a plane's origin.** A plane's stored origin past the reach.
+  - Rows, pinned: the three tier-3 slab rows anchored at 5 km, at the
+    least ε, where the reach is 3.47 km (`tier3_tests`'
+    `far_anchor_past_reach`).
+  - An origin inside the box never refuses at an admitted ε: the reach
+    at the least ε is the diagonal. One outside refuses where it passes
+    the reach: 5 km out, below ε ≈ 2e-12.
+  - Naturalness: a representation, not geometry; double-precision CAD
+    data does not place origins that far.
+  - The anchor unit (origin held at the carrier's point nearest the
+    box's centre) turns them back.
+- **N3, a radius or centre.** A circle, sphere, cylinder or torus whose
+  radius (or centre) passes the reach.
+  - No live row refuses; the far-arc join row was re-posed inside the
+    reach.
+  - It begins at R past 3.47 km at the least ε, past 2,530 km at the
+    default, past 2.5e6 km at 1e-6.
+  - Naturalness: the arcs are past 2,530 km radius at the default ε;
+    optics-scale radii (5 km mirrors) refuse only at tolerances below
+    about 2e-12.
+  - The arc unit (a circle held as a conic) is Ev's scope call when it
+    is proposed.
+
 ## 5. The least ε in CI
 
 The least ε is **1.37e-12**, about ε_min at K = 10, the tightest

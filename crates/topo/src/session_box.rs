@@ -1172,8 +1172,10 @@ mod tests {
     /// origin, has its apex 10 km off; a band of the unit cone, its apex
     /// 0.2 m and 0.4 m past the box, every rim point inside it. Both are in
     /// the box, at the gate's ask and through a motion (at the least ε the
-    /// slender wall's apex is past the rounding reach, and refused for
-    /// that alone). *Breaks if* a face
+    /// slender wall's apex is past the rounding reach, and pinned to that
+    /// refusal alone until the cone unit, which holds a cone about a point
+    /// of its piece with its apex derived, turns it back to building: the
+    /// floor unit's count, class N1). *Breaks if* a face
     /// with two winding loops on one nappe is read as holding its apex
     /// (then the slender wall refuses as a limit 9 km past the box).
     #[test]

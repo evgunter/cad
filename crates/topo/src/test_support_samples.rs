@@ -2690,6 +2690,10 @@ fn past_reach() -> geom_brep::session_box::PastReach {
         what: geom::StoredLength::Apex,
         margin: geom_core::MarginDiag::value(reach - 1e7),
         reach,
+        admitted_from: geom_core::tolerance::eps_admitting_length(
+            1e7,
+            geom_core::tolerance::DEFAULT_K,
+        ),
     }
 }
 

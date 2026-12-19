@@ -3507,11 +3507,13 @@ fn volume_role_of(body: &Body<f64>, tol: Tol) -> crate::ShellRole {
 
 /// Whether a slab anchored `far` away stores its planes' origins past
 /// the run's rounding reach (`Tol::rounding_reach`; at the least ε about
-/// 3.5 km, past the 5 km these rows anchor at): if so, `body` is refused
-/// at its carriers' stored lengths, each an axis point, and nothing else,
-/// and the row stands down at that anchor. A plane's origin is a point
-/// of its carrier the reach asks; whether a plane is held about a point
-/// of its piece instead is the unit's ruling (class N2 of its count).
+/// 3.5 km, past the 5 km these rows anchor at): if so, `body` is pinned
+/// to its refusal there, at its planes' stored origins and nothing else,
+/// and the row's reading is not reached at that anchor. A plane's origin
+/// is only where it stands, so the refusal is of a representation: the
+/// anchor unit, which holds a plane's origin at its point nearest the
+/// box's centre, turns these rows back to building (the floor unit's
+/// count, class N2).
 fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bool {
     if far <= tol.rounding_reach() {
         return false;
@@ -3521,14 +3523,11 @@ fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bo
         matches!(&got, Err(found) if !found.is_empty() && found.iter().all(|e| matches!(
             e,
             ValidationError::PastRoundingReach { past, .. }
-                if past.what == geom::StoredLength::AxisPoint
+                if past.what == geom::StoredLength::PlaneOrigin
         ))),
-        "{what}, anchored {far} m away: past the reach {:e}, refused there alone: {got:?}",
+        "{what}, anchored {far} m away: past the reach {:e}, refused at its planes' origins \
+         alone until the anchor unit lands: {got:?}",
         tol.rounding_reach()
-    );
-    test_utils::vacuity::stood_down(
-        &format!("{what}, anchored {far} m away"),
-        "the slab's reading: its records' anchors are past the rounding reach",
     );
     true
 }

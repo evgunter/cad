@@ -185,6 +185,17 @@ pub fn rounding_reach(eps: f64, k: f64) -> f64 {
     SESSION_BOX_DIAGONAL * ((k - 1.0) * eps / ADMISSION_FLOOR)
 }
 
+/// **The least tolerance whose reach holds `length`**: the inverse of
+/// [`rounding_reach`] at `k`, `length · ADMISSION_FLOOR / ((k − 1) ·
+/// SESSION_BOX_DIAGONAL)`, and never below the run's own floor
+/// [`eps_min`]. A refusal of a stored length past the reach names it, as
+/// a tolerance below the floor names [`eps_min`]: it is text, and
+/// decides nothing.
+#[must_use]
+pub fn eps_admitting_length(length: f64, k: f64) -> f64 {
+    (length * ADMISSION_FLOOR / ((k - 1.0) * SESSION_BOX_DIAGONAL)).max(eps_min(k))
+}
+
 /// **The K a tolerance of `eps` runs at**: the committed run's K where
 /// one is committed; else the environment's ([`ENV_K`]) where it is a K
 /// and admits `eps`, else [`DEFAULT_K`], the fallback every commitment

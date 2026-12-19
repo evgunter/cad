@@ -96,19 +96,36 @@ pub struct PastReach {
     /// The run's rounding reach, metres
     /// ([`geom_core::Tol::rounding_reach`]).
     pub reach: f64,
+    /// The least tolerance whose reach holds the length, at the band's
+    /// `K` ([`geom_core::tolerance::eps_admitting_length`]).
+    pub admitted_from: f64,
 }
 
 impl core::fmt::Display for PastReach {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "its carrier stores a length ({}) longer by {} m than the run's rounding reach of \
-             {:.3e} m, the longest length this tolerance reads within its headroom",
+            "its carrier stores {} {} m past the run's rounding reach of {:.3e} m, the longest \
+             length this tolerance reads within its headroom, admitted from eps = {:.2e}",
             self.what,
             self.margin.readable_below_zero(),
-            self.reach
+            self.reach,
+            self.admitted_from
         )
     }
+}
+
+/// **The least ε whose reach holds the length a decided `margin` (the
+/// reach less the length) refused**, for the refusal's text: the length
+/// is the reach less the margin's far end below zero.
+fn admitting(margin: MarginDiag, reach: f64, k: f64) -> f64 {
+    use geom_core::ErrorTextReading;
+    let far = match margin.diagnostic_f64_for_error_text() {
+        ErrorTextReading::Value(m) => m,
+        ErrorTextReading::Enclosure { lo, .. } => lo,
+        ErrorTextReading::Invalid => f64::NAN,
+    };
+    geom_core::tolerance::eps_admitting_length(reach - far, k)
 }
 
 /// **The first of a carrier's `lengths` definitely past the run's
@@ -141,6 +158,7 @@ pub fn stored_past_reach<T: Decide>(
                     what,
                     margin,
                     reach,
+                    admitted_from: admitting(margin, reach, band.k()),
                 }),
                 _ => None,
             }
@@ -478,7 +496,9 @@ mod tests {
     /// not the run's (a length at half of it refuses).
     #[test]
     fn every_carrier_kinds_stored_lengths_are_asked_against_the_reach() {
-        use geom::StoredLength::{Apex, AxisPoint, Centre, Offset, Radius, SemiAxis};
+        use geom::StoredLength::{
+            Apex, AxisPoint, Centre, LineOrigin, Offset, PlaneOrigin, Radius, SemiAxis,
+        };
         let tol = Tol::witness();
         let (far, near) = (2.0 * reach(), 0.5 * reach());
         let at = move |d: f64| frame(out(d));
@@ -491,7 +511,7 @@ mod tests {
         let kinds: Vec<Kind> = vec![
             (
                 "plane origin",
-                AxisPoint,
+                PlaneOrigin,
                 Box::new(move |d| geom::Surface::Plane { frame: at(d) }.stored_lengths()),
             ),
             (
@@ -584,7 +604,7 @@ mod tests {
             ),
             (
                 "line origin",
-                AxisPoint,
+                LineOrigin,
                 Box::new(move |d| {
                     Curve3::Line(geom::Line {
                         origin: out(d),
