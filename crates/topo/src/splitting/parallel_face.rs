@@ -11,13 +11,19 @@
 //!   ([`TangentAtVertex`]): the sine between the plane's normal and the
 //!   wall's outward normal at the vertex, levered at the face's reach,
 //!   decided zero. A claim about the wall's tangent plane there, not
-//!   about the wall, and no plane face's;
+//!   about the wall; [`face_alignment`] never reads a plane face so;
 //! - **a face clear of the plane** ([`ClearFace`]): a point known on the
 //!   face's region standing past the band, a `SomeNonzero`, with its side.
 //!   A curved wall is read clear only where its tangent plane at the
 //!   vertex is not parallel to the plane besides.
 //!
-//! Neither is in band, and refused under [`COPLANAR`].
+//! Neither is in band, and refused. The refusal names the row it was read
+//! on: a plane face's under [`COPLANAR`] (its stand-off range reaching
+//! past `ε` and not past `Kε`) or [`COPLANAR_FLOOR`] (past `Kε` and its
+//! floor in the band); a curved wall's under [`COPLANAR`] (its normal's
+//! sine in the band), [`CLEAR`] (a point known on it read in the band,
+//! and none past it) or [`COPLANAR_STRADDLE`] (every point known on it
+//! read zero, its sine apart).
 //!
 //! This module holds the verdicts, the reach and the door: each verdict's
 //! fields are private to it, and the reach is built only from a sector of
@@ -178,15 +184,22 @@ pub(super) enum FaceAlignment<T: Real> {
 /// outward normal and its reach from the vertex, which its material side
 /// is read at ([`Self::material_side`]).
 ///
-/// Only [`face_alignment`] makes one, from a plane face's region:
+/// Only [`face_alignment`] makes one, from a plane face's region. Its
+/// fields are private, so no code outside this module builds one, not
+/// even from another (stable reports E0451, "fields `claim`, `normal`,
+/// `arm` and `plane_normal` of struct `ParallelFace` are private", and
+/// that error alone; it does not check the code a `compile_fail` block
+/// names):
 ///
 /// ```compile_fail,E0451
-/// let _ = topo::splitting::parallel_face::ParallelFace::<f64> {
-///     claim: unimplemented!(),
-/// };
+/// use topo::splitting::parallel_face::ParallelFace;
+/// fn copy(face: ParallelFace<f64>) -> ParallelFace<f64> {
+///     ParallelFace { ..face }
+/// }
 /// ```
 ///
-/// and a curved wall's tangency at a vertex is not one:
+/// A curved wall's tangency at a vertex is a type of its own, not one
+/// (stable reports E0308, "mismatched types", and that error alone):
 ///
 /// ```compile_fail,E0308
 /// use topo::splitting::parallel_face::{ParallelFace, TangentAtVertex};
@@ -216,16 +229,14 @@ impl<T: Decide> ParallelFace<T> {
     /// DEFINES the Above/Below convention and carries no sense to thread,
     /// so it travels as a bare vector in the `dir` slot.
     pub(super) fn material_side(&self) -> Result<(PlaneSide, MarginDiag), Indeterminate> {
-        let band = self.claim.band();
-        geom_brep::departure_arm(self.arm, band).map_err(|escalation| escalation.diag())?;
-        let rise = geom_brep::rise(self.plane_normal.get(), self.normal.vec(), self.arm);
-        let (sign, margin) =
-            geom_core::k_stats::decide_nonzero_reported("enters_material", rise, band)?;
-        let side = match sign {
-            NonzeroSign::Positive => PlaneSide::Below,
-            NonzeroSign::Negative => PlaneSide::Above,
-        };
-        Ok((side, margin))
+        geom_brep::parallel_sense(
+            self.plane_normal.get(),
+            self.normal,
+            self.arm,
+            self.claim.band(),
+        )
+        .map(side_of)
+        .map_err(|escalation| escalation.diag())
     }
 }
 
@@ -235,7 +246,8 @@ impl<T: Decide> ParallelFace<T> {
 /// claim about the wall's tangent plane at the vertex, not about the wall;
 /// what extent the contact is read over is not settled here.
 ///
-/// Only [`face_alignment`] makes one.
+/// Only this module makes one ([`wall_alignment`], which
+/// [`face_alignment`] reads a curved wall through).
 #[derive(Clone, Copy, Debug)]
 pub struct TangentAtVertex<T: Real> {
     normal: geom_brep::ParallelNormal<T>,
@@ -391,10 +403,16 @@ pub(super) fn clear_of<T: Decide>(
 ///
 /// # Errors
 ///
-/// The [`Indeterminate`] of a face in band: a plane face's stand-off range
-/// in the band with no known point past it; a curved wall's sine in the
-/// band, or past it with no known point past the band
-/// ([`Unclear::refusal`]).
+/// The [`Indeterminate`] of a face in band, under the row it was read on:
+///
+/// - a plane face's stand-off range in the band with no known point past
+///   it: the All door's, under [`COPLANAR`] (the range's far end in the
+///   band) or [`COPLANAR_FLOOR`] (the far end past it, the floor in it);
+/// - a curved wall's sine in the band, under [`COPLANAR`];
+/// - a curved wall's sine past the band with no known point past it
+///   ([`Unclear::refusal`]): a known point's read in the band, under
+///   [`CLEAR`], else the sine and a known point's Zero, under
+///   [`COPLANAR_STRADDLE`].
 pub(super) fn face_alignment<T: Decide>(
     reach: &FaceReach<T>,
     plane: &SplitPlane<T>,
@@ -481,10 +499,18 @@ pub(super) fn wall_alignment<T: Decide>(
 pub(super) fn material_side<T: Decide>(
     normal: geom_brep::ParallelNormal<T>,
 ) -> Result<(PlaneSide, MarginDiag), Indeterminate> {
-    let (sense, margin) = normal.sense().map_err(|escalation| escalation.diag())?;
+    normal
+        .sense()
+        .map(side_of)
+        .map_err(|escalation| escalation.diag())
+}
+
+/// The side of the plane a face's material lies on, by the sense of
+/// `dir = +n_SP` against it: `Exits` ⇒ Below.
+fn side_of((sense, margin): (ParallelSense, MarginDiag)) -> (PlaneSide, MarginDiag) {
     let side = match sense {
         ParallelSense::Exits => PlaneSide::Below,
         ParallelSense::Enters => PlaneSide::Above,
     };
-    Ok((side, margin))
+    (side, margin)
 }

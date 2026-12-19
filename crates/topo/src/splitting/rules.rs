@@ -12,8 +12,10 @@
 //! `enters_material(+n_SP, face) = Exits` (`dot(n_SP, n_face) > 0`),
 //! going Above leaves the material — the material is Below, so both
 //! bounding edges of the sector reclassify **Below**; `Enters` ⇒
-//! **Above**. The parallelism gate's verdict is that read's input
-//! ([`geom_brep::ParallelNormal::sense`]), so it has no `Tangent`: a
+//! **Above**. The face is held parallel to the plane by its claim (an
+//! `AllZero` over a plane face's region), so the sense is read through
+//! the nonzero gate ([`geom_brep::parallel_sense`], the read
+//! `ParallelNormal::sense` makes of a curved wall) and has no `Tangent`: a
 //! sense decided zero is a face too short to read it at this ε, and
 //! escalates. This reproduces the
 //! book's printed `dot(feq, SP) > 0 ⇒ BELOW`, which TOG §2's
@@ -22,7 +24,8 @@
 //! ways on a coplanar-face split.
 //!
 //! The coplanarity gate itself is a claim over the face's region
-//! (`parallel_face::face_alignment`, `split_sector_coplanar` its row):
+//! (`parallel_face::face_alignment`; its refusals' rows are in that
+//! module's docs):
 //! a plane face is in the plane where every point of it is within the
 //! band of the plane, an `AllZero` read off its cover, never the book's
 //! raw `EPS²` dot test and never a tilt at the vertex levered out; it is
@@ -1143,13 +1146,28 @@ mod tests {
     /// margin it decided zero, `±√½·√2 = ±1` for a face at 45° to the
     /// plane, or 0 for the face square to it, which at this band is within
     /// it at every point too.
-    fn too_short_to_read(label: &str, e: &SplitReduceError) {
+    fn too_short_to_read(
+        (body, normal): (&Body<f64>, (f64, f64, f64)),
+        label: &str,
+        e: &SplitReduceError,
+    ) {
         let SplitReduceError::SliverSector {
+            face,
             reading: SectorReading::Escalated(diag),
             ..
         } = e
         else {
             panic!("{label}: {e:?}");
+        };
+        let Ok(geom::Surface::Plane { frame, .. }) = body.proven_face(*face).surface() else {
+            panic!("{label}: the cube's face is a plane")
+        };
+        let n = geom_core::Vec3::new(normal.0, normal.1, normal.2).normalize();
+        // The face square to the plane reads 0; one at 45° to it, `±1`.
+        let want = if frame.axis().dot(n).abs() < 0.5 {
+            0.0
+        } else {
+            1.0
         };
         assert_eq!(diag.predicate, Some("enters_material"), "{label}");
         assert_eq!(
@@ -1162,8 +1180,8 @@ mod tests {
             panic!("{label}: a point margin: {diag:?}");
         };
         assert!(
-            (m.abs() - 1.0).abs() <= 1e-15 || m.abs() <= 1e-15,
-            "{label}: the margin {m}"
+            (m.abs() - want).abs() <= 1e-15,
+            "{label}: the margin {m}, where {want} is the face's"
         );
         assert!(
             e.render(geom_brep::recourse::Reading::Build)
@@ -1194,7 +1212,7 @@ mod tests {
                 &mut [PlaneSide::On; 3],
                 band,
             ) {
-                Err(e) => too_short_to_read(&label, &e),
+                Err(e) => too_short_to_read((&body, n), &label, &e),
                 Ok(_) => panic!("{label}: answered"),
             }
         }
@@ -1362,6 +1380,20 @@ mod tests {
                     clear: Some(MarginDiag::value(2e-8)),
                     band,
                 }),
+                &lever,
+            ),
+            (
+                "disagreeing, the clear face read off a known point",
+                SectorReading::SmoothEdgeDisagrees(TangencyReadings {
+                    tangent: MarginDiag::value(5e-10),
+                    clear: None,
+                    band,
+                }),
+                &lever,
+            ),
+            (
+                "clear on its neighbours' side",
+                SectorReading::ClearOnItsNeighboursSide,
                 &lever,
             ),
         ] {

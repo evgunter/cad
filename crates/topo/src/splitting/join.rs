@@ -2305,11 +2305,8 @@ mod face_line_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod line_claim_rows {
     use super::*;
+    use crate::splitting::parallel_face_rows::{BEND, bent_slab};
     use geom_core::{Tol, Vec3};
-
-    /// How far the slab's side is bent in at its middle vertex, as the
-    /// split's rows bend it (`tests/a_definite_sign_over_a_face_…`).
-    const BEND: f64 = 0.01;
 
     /// The top face's crossings paired along its line by [`line_pairs`],
     /// for a slab `len` along its bent side and `deep` deep, against the
@@ -2319,14 +2316,7 @@ mod line_claim_rows {
     fn top_pairs(len: f64, deep: f64, theta: f64) -> Result<usize, JoinError> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let profile = [
-            (0.0, 0.0),
-            (len / 2.0, BEND),
-            (len, 0.0),
-            (len, deep),
-            (0.0, deep),
-        ];
-        let fx = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol);
+        let fx = bent_slab(len, deep, tol);
         let top = fx.top_face;
         let plane = crate::test_support_fixtures::split_plane(
             Point3::new(len / 2.0, BEND, 1.0),

@@ -2491,6 +2491,26 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "SliverSector/SmoothEdgeDisagrees/clear at a known point",
+            R::SliverSector {
+                vertex,
+                face,
+                reading: topo::SectorReading::SmoothEdgeDisagrees(topo::TangencyReadings {
+                    tangent: geom_core::MarginDiag::value(3.0e-10),
+                    clear: None,
+                    band: band(),
+                }),
+            },
+        ),
+        (
+            "SliverSector/ClearOnItsNeighboursSide",
+            R::SliverSector {
+                vertex,
+                face,
+                reading: topo::SectorReading::ClearOnItsNeighboursSide,
+            },
+        ),
+        (
             "NonFiniteSectorChord",
             R::NonFiniteSectorChord { vertex, face },
         ),

@@ -13,28 +13,34 @@ use crate::star::{Star, StarFace};
 
 /// How far the slab's side is bent in at its middle vertex. The same
 /// bent slab stands in three files, each a row on a different door:
-/// `splitting/parallel_face_rows.rs` (the split's mint),
+/// this one (the split's mint, and `join::line_claim_rows`, the face's
+/// line, through [`bent_slab`]),
 /// `tests/a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs`
 /// (the face-pair door) and
 /// `tests/a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs`
 /// (the split through its door).
-const BEND: f64 = 0.01;
+pub(super) const BEND: f64 = 0.01;
 
-/// A slab whose top face (`z = 1`, outward `+z`) is 2 wide and 100 deep,
-/// with a vertex in the middle of its side `y = 0`, the two edges of that
-/// side each 1 long. The side is bent in by [`BEND`] there, so that the
-/// two walls under it are two faces and the slab a finished body: the
-/// top face's corner at the vertex is wider than a half-turn, and cut at
-/// a divider. The body, that vertex and the face.
-fn deep_slab(tol: Tol) -> (Body<f64>, VertexKey, FaceKey) {
+/// A slab whose top face (`z = 1`, outward `+z`) is `len` along its side
+/// `y = 0` and `deep` deep, with a vertex in the middle of that side, bent
+/// in by [`BEND`] there, so that the two walls under it are two faces and
+/// the slab a finished body: the top face's corner at the vertex is wider
+/// than a half-turn, and cut at a divider.
+pub(super) fn bent_slab(len: f64, deep: f64, tol: Tol) -> crate::test_support_fixtures::Prism<f64> {
     let profile = [
         (0.0, 0.0),
-        (1.0, BEND),
-        (2.0, 0.0),
-        (2.0, 100.0),
-        (0.0, 100.0),
+        (len / 2.0, BEND),
+        (len, 0.0),
+        (len, deep),
+        (0.0, deep),
     ];
-    let fx = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol);
+    crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol)
+}
+
+/// [`bent_slab`] 2 along its side and 100 deep: the body, the side's
+/// middle vertex and the top face.
+fn deep_slab(tol: Tol) -> (Body<f64>, VertexKey, FaceKey) {
+    let fx = bent_slab(2.0, 100.0, tol);
     (fx.body, fx.top[1], fx.top_face)
 }
 
@@ -425,6 +431,60 @@ fn a_plane_face_is_in_the_plane_only_where_its_arcs_are() {
             if clear.on(PlaneSide::Below).is_some() && clear.on(PlaneSide::Above).is_some()),
         "3Kε: clear at both crests: {bulged:?}"
     );
+}
+
+/// **A plane face is in the plane only where its arcs are, between the
+/// points known on them.** The lid against a plane through its centre
+/// turned by `θ` about an axis a half quarter-turn off the diameter
+/// through its two vertices: every point known on the lid (its vertices,
+/// its arcs' ends and middles) stands `θ/√2` off the plane, and the
+/// arcs' crests, between them, stand `θ` off.
+///
+/// - `θ = 1.3ε`: the known points within the band, the crests past it:
+///   not in the plane, refused under `split_sector_coplanar` (the range
+///   over the face's cover reaches past `ε`, not past `Kε`);
+/// - `θ = 1.3Kε`: the known points in the band, the crests past it: not
+///   in the plane, and not clear (no known point is past the band), so
+///   refused under `split_sector_coplanar_floor` (the range reaches past
+///   `Kε` either way, and its floor is in the band).
+///
+/// Red where the range is read off the points known on the face rather
+/// than its edges' covers (the lid then reads in the plane at both).
+#[test]
+fn a_plane_face_is_in_the_plane_only_where_its_arcs_are_between_its_known_points() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let (body, cap) = crate::test_support_fixtures::cone_cap(0.01f64.atan(), 100.0, tol);
+    let vertex = body.vertices().next().map(|(k, _)| k).unwrap();
+    let star = Star::walk(&body, vertex, &SlitTips::default(), band).unwrap();
+    let k = star
+        .sectors
+        .iter()
+        .position(|s| s.face != cap)
+        .expect("the rim vertex's star holds the lid");
+    let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
+        panic!("the lid has a tangent plane at its rim")
+    };
+    let at = body.resolve_vertex_point(vertex, crate::live::Proven);
+    let (eps, kk) = (band.zero(), band.escalate() / band.zero());
+    let phi = std::f64::consts::FRAC_PI_4;
+    for (theta, predicate) in [
+        (1.3 * eps, "split_sector_coplanar"),
+        (1.3 * kk * eps, "split_sector_coplanar_floor"),
+    ] {
+        let plane = crate::test_support_fixtures::split_plane(
+            Point3::new(0.0, 0.0, at.z),
+            Vec3::new(theta * phi.sin(), -theta * phi.cos(), 1.0),
+            tol,
+        );
+        let got = face_alignment(&reach, &plane, band);
+        assert!(
+            matches!(&got, Err(diag) if diag.predicate == Some(predicate)),
+            "crests {:e}ε off, known points {:e}ε off: refused under {predicate}: {got:?}",
+            theta / eps,
+            theta / eps * phi.cos()
+        );
+    }
 }
 
 /// **A curved wall oblique at its reach, but known nowhere past the
