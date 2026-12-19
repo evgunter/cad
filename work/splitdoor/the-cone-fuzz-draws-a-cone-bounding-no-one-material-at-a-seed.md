@@ -130,3 +130,9 @@ not the PR.
 split and conic: "the drawn cone bounds no one material (a fixture
 defect)". The PR touches no cone code (plane × torus on the section
 value).
+
+**Seen again (2026-12-19, a local `cargo test -p topo --lib` on
+`restfront/planar-loop-simple`):** `CAD_FUZZ_SEED=0x7b1e4b2ce7eb5552`
+(effort 1), `ε 1e-6, cone 28`, split and conic: "the drawn cone bounds
+no one material (a fixture defect)". The branch adds a check 9 arm in
+tier 3, which the cone fuzz's oracle does not read.
