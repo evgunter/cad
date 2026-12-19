@@ -2892,3 +2892,9 @@ Times in this entry are clock readings where given. The first three items happen
   - What the gap owes at an end stays the issue's open question, for the design fork on its own; it no longer blocks 9591.
   - The lane re-runs the battery under (ii), and reports `Span::place_root`'s other callers (convert them only where nothing moves).
 - 00:01Z (2026-12-19) **Design fork dispatched on the definite-sign scoping's Q2**: a quantity decided before a division, against the claims. It gates the offset half of U5 and U6. Three designers, A, B and C, by the draw, at main ce93c607bac; the statement is `briefs/sine-claim-problem.md`. Labels only until Ev decides. Q1, Q3, Q4 and Q5, and the P0 issue's gap-band half, wait their turn.
+- 00:05Z PR 9017 fix pass 3 is in: head 19c101051c ("yes", one half-turn commit) on 4d192fd97b ("no"), `gate ok` green (run 50412114390). Two pushes: the payload-rung check, which runs in lint but not in scripts/gates, flagged `HalfTurnRadius`.
+  - MAJOR 1's domain is derived from fit's principle; battery M builds 0→refused.
+  - MAJOR 2's ladder rule: body 536 refuses; the new row kills D3, the old abort, which had survived the suite.
+  - Class 3 (an undecided rival ranked first) newly refuses: structured 16 at 1e-6; random 2, 4 and 4; 0 on the grids. The lane reads it as not natural geometry. It is independent of 9013's question, so it stays in the 9017 body.
+  - Delta read 2 dispatched (`briefs/fillet-centre-delta-2.md` @ 64bd127832c). It merges after Ev answers 9013.
+- Class: a CI check that runs in lint but not in `scripts/gates` (`payload-rung-sweep.py --check`) is missed by a lane that runs the gates locally.
