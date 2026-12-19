@@ -3229,3 +3229,11 @@ Times in this entry are clock readings where given. The first three items happen
   - `a-circle-is-held-about-its-arc-where-its-construction-lets-its-centre-run-off` (X, 24 points; Ev's scope call at proposal).
 - **PR 9580's body top rewritten** with the count as information (no `[ev]`; nothing asked), comment 7867129770.
 - No fork-log row now: no question was put to Ev. The row lands with the arc unit's `[ev]` question. Both designers released to hold.
+- 12:52Z **PR 9031: (A) taken.**
+  - The lane found the ~3u target would not stay idempotent: squared frames re-measure at up to 10u computed.
+  - **The measured round-trip totals:**
+    - (B), computed Gram ≤ 11u: 28.30 u·lever;
+    - (A), exact Gram ≤ 9u: 22.17 u·lever;
+    - the old threshold: 78.82 u·lever.
+  - (A) costs 1.2% on sweep's ci (noise), so it is ruled: the exact keep test, an invariant of about 8u with the v column in the oracle.
+  - Owed: a round-trip total row and an idempotence row, then one push and a delta read.
