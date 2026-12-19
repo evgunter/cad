@@ -2,7 +2,7 @@
 id: a-line-against-a-quadric-is-read-from-its-foot-and-charges-no-shift
 kind: unit
 title: A line against a quadric, and a ray's crossings, are read from the line's foot and charge no shift
-status: review
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
@@ -10,6 +10,7 @@ parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/line-foot
 refs: [8299]
 pr: 9015
+closed: 2026-12-18
 ---
 
 
@@ -53,3 +54,7 @@ and
 
 M. A single FULL review on Fable 5.2: formulas change, and a ray's
 parity is a wrong answer if the re-posing is wrong.
+
+## Closed
+
+Merged as PR 9015 on 2026-12-18 (merge `01aaf811fc`, head `3d2ddca846`), over main's two reds (TESSLIE's seam-split row and SPLICE's `enclosure_mints`). The review's MAJOR was fixed by restoring main's `Moved` datum; the delta read approved with no MAJOR or MINOR. The cone stays charged; its re-posing is its own row. The delta read's NOTE 3, on main, is CPAIR's row `a-pair-of-skew-lines-that-never-meet-reads-pose-parallel`.

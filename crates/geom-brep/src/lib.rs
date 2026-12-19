@@ -87,6 +87,7 @@ mod exact_q;
 pub mod extent;
 pub mod fitted_lane;
 pub mod reach;
+pub mod stopped_foot;
 
 /// The seal of the lane traits (`NurbsLaneOf`, `SplineFootOf`,
 /// `FittedLaneOf`, `OffsetFitLaneOf`, `SsiLaneOf`): each is implemented
@@ -216,11 +217,12 @@ pub use enters::{
     parting, parting_arm, parting_side, rise, tied_germ_turn,
 };
 pub use extent::{
-    AnchorPlace, BoundaryStations, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
-    PlacedReach, Reach, SideLength, SpanPiece, anchored_at, box_reach, centre_line, cover_diameter,
-    decide_at_lever, decide_at_lever_off, decide_at_levers, edge_coordinate_along_below,
-    edge_extent_inf, edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance,
-    points_diameter, points_lever_from, span_pieced, span_pieces, span_reach_bounds,
+    AnchorPlace, BoundaryStations, Bounded, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
+    LeverSide, PlacedReach, Reach, SideLength, SpanGap, SpanPiece, Spread, anchored_at, box_reach,
+    centre_line, cover_diameter, decide_at_lever, decide_at_lever_off, decide_at_levers,
+    edge_coordinate_along_below, edge_extent_inf, edge_extent_sup, edge_reach_bounds,
+    edges_extent_inf, oval_clearance, points_diameter, points_lever_from, settle_at_bounds,
+    settle_at_sides, span_gap_from_below, span_pieced, span_pieces, span_reach_bounds,
     surface_anchored_at,
 };
 pub use face_sense::FaceSense;

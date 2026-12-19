@@ -831,6 +831,27 @@ pub enum EngineRefusal {
         /// The arm that failed.
         arm: CertificateArm,
     },
+    /// **A corner whose opening every lever below the pair reads within
+    /// the band**: two plane faces share `vertex` and an edge from it.
+    /// `edge`, the one face's other edge at `vertex`, and the other
+    /// face's other edge there run on at a chord between their unit
+    /// directions that, levered at both faces' runs across the shared
+    /// edge, lies within the band, and no reading at the shared edge's
+    /// far end parts them in a cell holding `vertex` either. The faces
+    /// do not cross at `vertex`, and no first-order separator parts them
+    /// in a cell pair holding it, so the walk is ended there
+    /// ([`crate::injective`]'s `opens_within_band`). A refusal, not a
+    /// finding that they meet: a reading past first order may part them.
+    OpensWithinBand {
+        /// The pair's face on the first side.
+        a: FaceKey,
+        /// Its face on the second side.
+        b: FaceKey,
+        /// The vertex the corner opens at.
+        vertex: VertexKey,
+        /// The edge that leaves the other face there.
+        edge: EdgeKey,
+    },
     /// A face whose chart collapses a side to a point (a null edge's
     /// vertex, or one tier 3 placed on the chart's singular set) near a
     /// touching pair: the monotone arm reads no collapsed spline chart.
@@ -958,6 +979,9 @@ impl EngineRefusal {
                     arm.name()
                 )
             }
+            Self::OpensWithinBand { a, b, vertex, edge } => {
+                format!("first={a:?} second={b:?} {vertex:?} {edge:?}")
+            }
             Self::CollapsedChart { face, side, vertex } => {
                 format!("{}={face:?} {vertex:?}", side.name())
             }
@@ -983,6 +1007,7 @@ impl EngineRefusal {
             Self::PoisonEnclosure { .. } => "poison_enclosure",
             Self::EmptyScope { .. } => "empty_scope",
             Self::Uncertified { .. } => "uncertified",
+            Self::OpensWithinBand { .. } => "opens_within_band",
             Self::CollapsedChart { .. } => "collapsed_chart",
             Self::TurnContradicted { .. } => "turn_contradicted",
             Self::MaterialUnread { .. } => "material_unread",
@@ -1154,6 +1179,19 @@ impl EngineRefusal {
                     " touch through {}, and the {} certificate did not discharge them",
                     shared.payload(),
                     arm.name()
+                )
+            }
+            Self::OpensWithinBand { a, b, vertex, edge } => {
+                write!(f, "face {a:?} of ")?;
+                first(f)?;
+                write!(f, " and face {b:?} of ")?;
+                second(f)?;
+                write!(
+                    f,
+                    " share {vertex:?} and an edge from it, where edge {edge:?} and the other \
+                     face's other edge there part at a chord that, levered, reads within the \
+                     band, and no reading at the shared edge's far end parts them in a cell \
+                     holding it"
                 )
             }
             Self::CollapsedChart { face, side, vertex } => {

@@ -191,11 +191,11 @@ pub fn census_finding_solids<T: Real>(
         | E::ScaffoldingEmptyLoop { .. }
         | E::ScaffoldingStrutVertex { .. }
         | E::ShellDisconnected { .. }
-        | E::NullScaffoldShared { .. }
+        | E::NoCarrierShared { .. }
         | E::LeakedNullFaceRecord { .. }
         | E::StaleNullFaceLoop { .. }
         | E::StaleNullFaceOwnership { .. }
-        | E::NullEdgeAtRest { .. }
+        | E::NoCarrierAtRest { .. }
         | E::NullFaceAtRest { .. } => return None,
     };
     Some((x.min(y), x.max(y)))
