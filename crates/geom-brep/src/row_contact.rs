@@ -190,14 +190,16 @@ pub(crate) fn row_contact<T: Decide>(
 ) -> Option<Result<RowContact, CertifyError>> {
     use crate::contact::Contact;
     let arms = crate::contact::ContactArms {
-        crossing: extent,
-        touching: extent,
+        crossing: Some(extent),
+        touching: crate::ReachBounds::exact(extent),
     };
     let [(a, ia), (b, ib)] = walls;
     let read =
         crate::contact::contact_over([(a, Some(ia)), (b, Some(ib))], carrier, span, arms, band)?;
     Some(match read {
-        Ok(Contact::Crossing(_) | Contact::Crossings { .. }) => Ok(RowContact::Crossing),
+        Ok(Contact::Crossing(_) | Contact::Closes { .. } | Contact::Crossings { .. }) => {
+            Ok(RowContact::Crossing)
+        }
         Ok(Contact::Touching) => Ok(RowContact::Touching),
         Ok(Contact::Mixed { from, to, sign, .. }) => Err(CertifyError::ContactTurns {
             turn: crate::MixedStations::Turn { from, to, sign },

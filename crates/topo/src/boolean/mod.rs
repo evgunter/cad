@@ -341,6 +341,21 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         geom_brep::contact::CONTACT_MERIDIAN => {
             "whether a curved edge on a spindle face is one of its meridians"
         }
+        geom_brep::contact::CONTACT_TOUCH_STRADDLE => {
+            "whether an edge's faces touch along all of the edge at every reach of it"
+        }
+        geom_brep::contact::CONTACT_END_ORDER => {
+            "whether an edge's faces part one way from an end of the edge where they meet flush"
+        }
+        geom_brep::contact::CONTACT_END_COSINE => {
+            "whether an edge's faces close flat or folded at an end of the edge"
+        }
+        geom_brep::contact::CONTACT_END_FOLDED => {
+            "whether an edge's faces fold onto each other at an end of the edge"
+        }
+        geom_brep::CHART_ARM_COVERS => {
+            "whether a spline face's curvature is bounded along all of an edge"
+        }
         crate::side_reader::SIDE => "which side of a selection of faces lies outside every face",
         "bool_overlap_cut_order" => "where along an edge its meetings with a face's boundary lie",
         "bool_overlap_senses" => "whether two faces on one carrier face one way",

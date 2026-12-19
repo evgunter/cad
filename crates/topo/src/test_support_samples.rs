@@ -785,6 +785,8 @@ fn certify_errors() -> Vec<CertifyError> {
                 sign: false,
             },
         },
+        CertifyError::ContactContrary { crossing: true },
+        CertifyError::ContactContrary { crossing: false },
         CertifyError::Escalated {
             check: CertCheck::Transversality,
             sample: 4,

@@ -1929,7 +1929,9 @@ pub fn must_carry_over_edge<T: Decide>(
     if let Some(mixed) = MixedStations::class(&class) {
         return MustCarryVerdict::Mixed(mixed);
     }
-    match pair_contact_class(s1, s2, carrier, (t0, t1), !crease, reach, band) {
+    match pair_contact_class(s1, s2, carrier, (t0, t1), !crease, reach, band)
+        .map_err(|refusal| refusal.wedge(band))
+    {
         Ok(_) if crease => return MustCarryVerdict::Transverse,
         Ok(_) => {}
         Err(crate::WedgeRefusal::Mixed(mixed)) => return MustCarryVerdict::Mixed(mixed),
@@ -1982,7 +1984,7 @@ pub(crate) fn pair_contact_class<T: Decide>(
     tangency: bool,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<Option<NonzeroSign>, crate::WedgeRefusal> {
+) -> Result<Option<NonzeroSign>, crate::edge_wedge::ContactRefusal> {
     let faces = [FaceJet::Implicit(s1), FaceJet::Implicit(s2)];
     let stations: Vec<_> = interior_stations(carrier, t0, t1)
         .map(|(i, station)| (i, station, faces))

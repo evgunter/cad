@@ -67,6 +67,30 @@ pub const CONTACT_APEX: &str = "contact_ruling_apex";
 /// ([`Field::Meridian`]).
 pub const CONTACT_MERIDIAN: &str = "contact_meridian";
 
+/// The row a touch is refused under where its readings at the reach's
+/// bounds from below and from above disagree ([`crate::decide_at_reach`]).
+pub const CONTACT_TOUCH_STRADDLE: &str = "contact_touch_straddle";
+
+/// A touch's rows at the reach: a touch and a crossing are two actions.
+const CONTACT_TOUCH_ROWS: crate::ReachRows<crate::EverySign> = crate::ReachRows {
+    name: CONTACT_TOUCH,
+    straddle: CONTACT_TOUCH_STRADDLE,
+    acts: crate::EverySign,
+};
+
+/// The decision of an end piece's first order not zero ([`end_read`]):
+/// the sine's quotient by that order at the end, bounded off zero.
+pub const CONTACT_END_ORDER: &str = "contact_end_order";
+
+/// The decision of how a crease closes at an end of its edge
+/// ([`end_read`]): the sign of the dihedral's cosine there.
+pub const CONTACT_END_COSINE: &str = "contact_end_cosine";
+
+/// The refusal of a crease that closes folded at an end of its edge
+/// ([`Contact::Closes`]): the faces' tangency at that vertex, which the
+/// vertex reads and the edge does not.
+pub const CONTACT_END_FOLDED: &str = "contact_end_folded";
+
 /// How many times the cover halves a piece it cannot decide.
 const DEPTH: u8 = 10;
 
@@ -104,6 +128,18 @@ pub(crate) enum Contact<T> {
     /// The faces cross along all of it: `w` is of this sign throughout,
     /// in the faces' chart normals and the carrier's direction.
     Crossing(NonzeroSign),
+    /// The faces cross along all of its interior with this sign, and the
+    /// sine closes at one end or both, read one order down there
+    /// ([`end_read`]): `cosines` holds, at each end of the cover's order
+    /// that closes, the sign of the dihedral's cosine in the faces' chart
+    /// normals, which says whether the faces close flat or folded.
+    Closes {
+        /// The crossing's sign.
+        sign: NonzeroSign,
+        /// The cosine's sign at the cover's first end and at its last,
+        /// where the sine closes there.
+        cosines: [Option<NonzeroSign>; 2],
+    },
     /// The faces touch along all of it.
     Touching,
     /// The contact turns inside the edge: between `from` and `to` (carrier
@@ -131,15 +167,20 @@ pub(crate) enum Contact<T> {
     },
 }
 
-/// The levers the cover decides each piece over: a crossing at the edge's
-/// least arm, a touch at its greatest, so neither is decided at an arm
-/// the edge does not reach.
+/// **The levers the cover decides each piece over**, each bounding the
+/// folded arm over the whole edge: a crossing at a bound from below, a
+/// touch at the reach's bounds as a station's touch is
+/// ([`crate::decide_at_reach`]), the reach folded only with arms that
+/// bound the faces' from above over the edge. So neither is decided at an
+/// arm the edge does not reach.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct ContactArms<T> {
-    /// The arm a crossing is decided over.
-    pub(crate) crossing: Lever<T>,
-    /// The arm a touch is decided over.
-    pub(crate) touching: Lever<T>,
+pub(crate) struct ContactArms<'r, T: Real> {
+    /// The arm a crossing is decided over: the folded arm's bound from
+    /// below over the edge, `None` where none is read, and no crossing is
+    /// decided.
+    pub(crate) crossing: Option<Lever<T>>,
+    /// The reach a touch is decided over.
+    pub(crate) touching: crate::ReachBounds<'r, T>,
 }
 
 // ---------------------------------------------------------------------
@@ -363,6 +404,9 @@ pub(crate) struct Piece<T> {
     sine: Bern<T>,
     up: Vec<Bern<T>>,
     down: Vec<Bern<T>>,
+    /// The dihedral's cosine in the faces' chart normals, `N₊·N₋`, with
+    /// `|N₊|²` and `|N₋|²`: read only for its sign at an end that closes.
+    cosine: [Bern<T>; 3],
 }
 
 impl<T: Real> Piece<T> {
@@ -371,8 +415,8 @@ impl<T: Real> Piece<T> {
         origin: u32,
         map: ParamMap<T>,
         sine: Bern<T>,
-        up: Vec<Bern<T>>,
-        down: Vec<Bern<T>>,
+        (up, down): (Vec<Bern<T>>, Vec<Bern<T>>),
+        cosine: [Bern<T>; 3],
     ) -> Self {
         Self {
             origin,
@@ -382,6 +426,7 @@ impl<T: Real> Piece<T> {
             sine,
             up,
             down,
+            cosine,
         }
     }
 
@@ -391,7 +436,12 @@ impl<T: Real> Piece<T> {
             |f: &[Bern<T>]| -> (Vec<Bern<T>>, Vec<Bern<T>>) { f.iter().map(Bern::halves).unzip() };
         let (u0, u1) = split(&self.up);
         let (d0, d1) = split(&self.down);
-        let half = |num, sine, up, down| Self {
+        let (c0, c1) = split(&self.cosine);
+        let three = |c: Vec<Bern<T>>| -> [Bern<T>; 3] {
+            c.try_into()
+                .unwrap_or_else(|_| unreachable!("a cosine is three forms"))
+        };
+        let half = |num, sine, up, down, cosine| Self {
             origin: self.origin,
             num,
             depth: self.depth + 1,
@@ -399,10 +449,11 @@ impl<T: Real> Piece<T> {
             sine,
             up,
             down,
+            cosine,
         };
         [
-            half(2 * self.num, s0, u0, d0),
-            half(2 * self.num + 1, s1, u1, d1),
+            half(2 * self.num, s0, u0, d0, three(c0)),
+            half(2 * self.num + 1, s1, u1, d1, three(c1)),
         ]
     }
 
@@ -448,34 +499,48 @@ impl<T: Real> Piece<T> {
     }
 }
 
+/// Which end of a piece a reading one order down is taken at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    /// `x = 0`.
+    Start,
+    /// `x = 1`.
+    Finish,
+}
+
 /// One piece's reading.
 #[derive(Clone, Copy, Debug)]
 enum PieceRead {
     Crossing(NonzeroSign),
+    /// A crossing read one order down at an end of the edge
+    /// ([`end_read`]), with the cosine's sign there.
+    Closing(NonzeroSign, End, NonzeroSign),
     Touching,
     Undecided(Indeterminate),
 }
 
 impl PieceRead {
+    /// The crossing's sign, read whole or one order down.
+    fn crossing(self) -> Option<NonzeroSign> {
+        match self {
+            Self::Crossing(sign) | Self::Closing(sign, ..) => Some(sign),
+            Self::Touching | Self::Undecided(_) => None,
+        }
+    }
+
     fn same(self, other: Self) -> bool {
-        matches!(
-            (self, other),
-            (Self::Touching, Self::Touching)
-                | (
-                    Self::Crossing(NonzeroSign::Positive),
-                    Self::Crossing(NonzeroSign::Positive)
-                )
-                | (
-                    Self::Crossing(NonzeroSign::Negative),
-                    Self::Crossing(NonzeroSign::Negative)
-                )
-        )
+        match (self, other) {
+            (Self::Touching, Self::Touching) => true,
+            _ => matches!(
+                (self.crossing(), other.crossing()),
+                (Some(a), Some(b)) if a == b
+            ),
+        }
     }
 }
 
-/// A piece's sine bounded from below where it is of one sign (`sign`), and
-/// in magnitude from above.
-fn sine_bounds<T: Real>(p: &Piece<T>) -> (T, T, T) {
+/// The piece's `√(Π up / Π down)` bounded from below and from above.
+fn norm_bounds<T: Real>(p: &Piece<T>) -> (T, T) {
     let zero = T::zero();
     let product = |f: &[Bern<T>]| {
         f.iter().fold((T::one(), T::one()), |(lo, hi), b| {
@@ -483,33 +548,56 @@ fn sine_bounds<T: Real>(p: &Piece<T>) -> (T, T, T) {
             (lo * l.max(zero), hi * h)
         })
     };
-    let (lo, hi) = p.sine.hull();
     let (ulo, uhi) = product(&p.up);
     let (dlo, dhi) = product(&p.down);
-    let least = (ulo / dhi).sqrt();
-    let most = (uhi / dlo).sqrt();
+    ((ulo / dhi).sqrt(), (uhi / dlo).sqrt())
+}
+
+/// A piece's sine bounded from below where it is of one sign (`sign`), and
+/// in magnitude from above.
+fn sine_bounds<T: Real>(p: &Piece<T>) -> (T, T, T) {
+    let (lo, hi) = p.sine.hull();
+    let (least, most) = norm_bounds(p);
     (lo * least, -(hi * least), lo.abs().max(hi.abs()) * most)
+}
+
+/// **A sine's magnitude decided within the band at the touch's reach**:
+/// at its bound from below, and a Zero there again at its bound from above
+/// ([`crate::decide_at_reach`]), as a station's touch is.
+fn touch<T: Decide>(
+    magnitude: T,
+    arms: ContactArms<'_, T>,
+    band: Band,
+) -> Result<geom_core::k_stats::Magnitude, Indeterminate> {
+    let decided = crate::decide_at_reach(
+        CONTACT_TOUCH_ROWS,
+        crate::Levered::first(magnitude),
+        arms.touching,
+        band,
+    )?;
+    Ok(match decided.sign {
+        Sign::Zero => geom_core::k_stats::Magnitude::Zero,
+        Sign::Positive | Sign::Negative => geom_core::k_stats::Magnitude::Positive,
+    })
 }
 
 /// **One piece's class**: a crossing where its sine is decided off zero
 /// at the crossing arm, a touch where it is decided within the band at
-/// the touching arm, else undecided with the touch's escalation.
-fn classify<T: Decide>(p: &Piece<T>, arms: ContactArms<T>, band: Band) -> PieceRead {
+/// the touch's reach, else undecided with the touch's escalation.
+fn classify<T: Decide>(p: &Piece<T>, arms: ContactArms<'_, T>, band: Band) -> PieceRead {
     let (positive, negative, magnitude) = sine_bounds(p);
-    let crossing = |x: T| {
-        crate::dihedral::decide_positive(CONTACT_CROSSING, Margin::levered(x, arms.crossing), band)
-    };
-    if crossing(positive).is_ok() {
-        return PieceRead::Crossing(NonzeroSign::Positive);
+    if let Some(arm) = arms.crossing {
+        let crossing = |x: T| {
+            crate::dihedral::decide_positive(CONTACT_CROSSING, Margin::levered(x, arm), band)
+        };
+        if crossing(positive).is_ok() {
+            return PieceRead::Crossing(NonzeroSign::Positive);
+        }
+        if crossing(negative).is_ok() {
+            return PieceRead::Crossing(NonzeroSign::Negative);
+        }
     }
-    if crossing(negative).is_ok() {
-        return PieceRead::Crossing(NonzeroSign::Negative);
-    }
-    match crate::dihedral::decide_magnitude(
-        CONTACT_TOUCH,
-        Margin::levered(magnitude, arms.touching),
-        band,
-    ) {
+    match touch(magnitude, arms, band) {
         Ok(geom_core::k_stats::Magnitude::Zero) => PieceRead::Touching,
         Ok(geom_core::k_stats::Magnitude::Positive) => {
             PieceRead::Undecided(crate::dihedral_side::unread(CONTACT_CROSSING, band))
@@ -518,33 +606,113 @@ fn classify<T: Decide>(p: &Piece<T>, arms: ContactArms<T>, band: Band) -> PieceR
     }
 }
 
-/// Records, in the caller's frame, the one decision that read `p` as
-/// `got`: its crossing's, or its touch's.
-fn record<T: Decide>(p: &Piece<T>, got: PieceRead, arms: ContactArms<T>, band: Band) {
-    let (positive, negative, magnitude) = sine_bounds(p);
-    let crossing = |x: T| {
-        crate::dihedral::decide_positive(CONTACT_CROSSING, Margin::levered(x, arms.crossing), band)
+/// **A piece that touches an end of the edge, read one order down there**
+/// (C7): the sine's lower orders at the end conceded at the band, as a
+/// distance within ε of the vertex (their part of the sine bounded over
+/// the piece and decided a touch at the touch's reach), and the quotient
+/// by the next order decided off zero (`"contact_end_order"`), with the
+/// crease's sign. Order one, then two. In Bernstein form the quotient is
+/// exact: `Bᵢⁿ(x) = C(n,i)/C(n−k,i−k)·xᵏ·Bᵢ₋ₖⁿ⁻ᵏ(x)` for `i ≥ k`. The
+/// sign of the dihedral's cosine at the end, decided
+/// (`"contact_end_cosine"`), says how the faces close there. `None`
+/// where the lower orders are not conceded, the quotient is not decided
+/// by order two, or the cosine's sign is not decided.
+fn end_read<T: Decide>(
+    p: &Piece<T>,
+    end: End,
+    arms: ContactArms<'_, T>,
+    band: Band,
+) -> Option<(NonzeroSign, NonzeroSign)> {
+    let arm = arms.crossing?;
+    let from_end = |b: &Bern<T>| -> Vec<T> {
+        match end {
+            End::Start => b.0.clone(),
+            End::Finish => b.0.iter().rev().copied().collect(),
+        }
     };
+    let coefficients = from_end(&p.sine);
+    let n = coefficients.len() - 1;
+    let (least, most) = norm_bounds(p);
+    for order in 1..=2_usize.min(n) {
+        let lower = coefficients[..order]
+            .iter()
+            .fold(T::zero(), |m, b| m.max(b.abs()));
+        if !matches!(
+            touch(lower * most, arms, band),
+            Ok(geom_core::k_stats::Magnitude::Zero)
+        ) {
+            return None;
+        }
+        let quotient = Bern(
+            (0..=n - order)
+                .map(|j| {
+                    coefficients[j + order] * binomial::<T>(n, j + order)
+                        / binomial::<T>(n - order, j)
+                })
+                .collect(),
+        );
+        let (lo, hi) = quotient.hull();
+        let off = |x: T| {
+            crate::dihedral::decide_positive(
+                CONTACT_END_ORDER,
+                Margin::levered(x * least, arm),
+                band,
+            )
+            .is_ok()
+        };
+        let sign = if off(lo) {
+            NonzeroSign::Positive
+        } else if off(-hi) {
+            NonzeroSign::Negative
+        } else {
+            continue;
+        };
+        let [dot, plus, minus] = &p.cosine;
+        let at = |b: &Bern<T>| from_end(b)[0];
+        let cosine = at(dot) / (at(plus) * at(minus)).sqrt();
+        let closes =
+            crate::dihedral::decide_nonzero(CONTACT_END_COSINE, Margin::of(cosine), band).ok()?;
+        return Some((sign, closes));
+    }
+    None
+}
+
+/// Records, in the caller's frame, the decisions that read `p` as `got`:
+/// its crossing's, its touch's, or its reading one order down.
+fn record<T: Decide>(p: &Piece<T>, got: PieceRead, arms: ContactArms<'_, T>, band: Band) {
     // Each decision is the piece's reading again, already taken detached:
     // recorded here, its outcome is that reading's.
-    let _recorded = match got {
-        PieceRead::Crossing(NonzeroSign::Positive) => crossing(positive).is_ok(),
-        PieceRead::Crossing(NonzeroSign::Negative) => crossing(negative).is_ok(),
-        PieceRead::Touching | PieceRead::Undecided(_) => crate::dihedral::decide_magnitude(
-            CONTACT_TOUCH,
-            Margin::levered(magnitude, arms.touching),
-            band,
-        )
-        .is_ok(),
-    };
+    match got {
+        PieceRead::Closing(_, end, _) => {
+            let _recorded = end_read(p, end, arms, band);
+        }
+        PieceRead::Crossing(sign) => {
+            let (positive, negative, _) = sine_bounds(p);
+            let x = match sign {
+                NonzeroSign::Positive => positive,
+                NonzeroSign::Negative => negative,
+            };
+            if let Some(arm) = arms.crossing {
+                let _recorded = crate::dihedral::decide_positive(
+                    CONTACT_CROSSING,
+                    Margin::levered(x, arm),
+                    band,
+                );
+            }
+        }
+        PieceRead::Touching | PieceRead::Undecided(_) => {
+            let _recorded = touch(sine_bounds(p).2, arms, band);
+        }
+    }
 }
 
 /// **The contact over a cover** (module docs): every first cut read,
 /// each piece that decides nothing halved up to [`DEPTH`] times within
-/// [`READS`] reads in all. Pieces are explored with their decisions
-/// detached; the verdict's own decisions are then recorded: the least
-/// crossing's or the greatest touch's margin over the whole cover, or
-/// the two pieces that disagree.
+/// [`READS`] reads in all, a piece that touches an end of the edge read
+/// one order down there first ([`end_read`]). Pieces are explored with
+/// their decisions detached; the verdict's own decisions are then
+/// recorded: the least crossing's, each end's reading and the greatest
+/// touch's margin over the whole cover, or the two pieces that disagree.
 ///
 /// # Errors
 ///
@@ -552,15 +720,34 @@ fn record<T: Decide>(p: &Piece<T>, got: PieceRead, arms: ContactArms<T>, band: B
 /// decided pieces disagree.
 pub(crate) fn decide_cover<T: Decide>(
     first: Vec<Piece<T>>,
-    arms: ContactArms<T>,
+    arms: ContactArms<'_, T>,
     band: Band,
 ) -> Result<Contact<T>, Indeterminate> {
+    let origins = first.iter().map(|p| p.origin);
+    let (Some(first_origin), Some(last_origin)) = (origins.clone().min(), origins.max()) else {
+        return Err(crate::dihedral_side::unread(CONTACT_TOUCH, band));
+    };
+    // The ends of the edge a piece touches, in the cover's order.
+    let ends = |p: &Piece<T>| {
+        let start = (p.origin == first_origin && p.num == 0).then_some(End::Start);
+        let finish = (p.origin == last_origin && u64::from(p.num) + 1 == 1_u64 << p.depth)
+            .then_some(End::Finish);
+        [start, finish]
+    };
     let mut queue: std::collections::VecDeque<Piece<T>> = first.into();
     let mut read: Vec<(Piece<T>, PieceRead)> = Vec::new();
     let mut spent = 0;
     while let Some(piece) = queue.pop_front() {
         spent += 1;
-        let (got, _) = geom_core::k_stats::detached(|| classify(&piece, arms, band));
+        let (mut got, _) = geom_core::k_stats::detached(|| classify(&piece, arms, band));
+        if matches!(got, PieceRead::Undecided(_)) {
+            let closing = ends(&piece).into_iter().flatten().find_map(|end| {
+                geom_core::k_stats::detached(|| end_read(&piece, end, arms, band))
+                    .0
+                    .map(|(sign, cosine)| PieceRead::Closing(sign, end, cosine))
+            });
+            got = closing.unwrap_or(got);
+        }
         match got {
             PieceRead::Undecided(_) if piece.depth < DEPTH && spent + queue.len() < READS => {
                 queue.extend(piece.halves());
@@ -575,10 +762,9 @@ pub(crate) fn decide_cover<T: Decide>(
     // Crossings of opposite sign on two pieces that abut meet at a jump
     // of the sine (`Contact::Crossings`), never at a touch.
     let jump = |a: usize, b: usize| {
-        matches!(
-            (read[a].1, read[b].1),
-            (PieceRead::Crossing(_), PieceRead::Crossing(_))
-        ) && read[a].0.end_key() == read[b].0.key()
+        read[a].1.crossing().is_some()
+            && read[b].1.crossing().is_some()
+            && read[a].0.end_key() == read[b].0.key()
     };
     if let Some(w) = decided
         .windows(2)
@@ -587,10 +773,7 @@ pub(crate) fn decide_cover<T: Decide>(
         let (a, b) = (&read[w[0]].0, &read[w[1]].0);
         record(a, read[w[0]].1, arms, band);
         record(b, read[w[1]].1, arms, band);
-        let sign = matches!(
-            (read[w[0]].1, read[w[1]].1),
-            (PieceRead::Crossing(_), PieceRead::Crossing(_))
-        );
+        let sign = read[w[0]].1.crossing().is_some() && read[w[1]].1.crossing().is_some();
         return Ok(Contact::Mixed {
             from: a.end(),
             to: b.start(),
@@ -611,45 +794,47 @@ pub(crate) fn decide_cover<T: Decide>(
     let Some((_, verdict)) = read.first() else {
         return Err(crate::dihedral_side::unread(CONTACT_TOUCH, band));
     };
-    match *verdict {
-        PieceRead::Crossing(sign) => {
-            // Each piece by its own sign's bound: every piece is a
-            // crossing here, of `sign` but past a jump.
-            let least = read
-                .iter()
-                .map(|(p, got)| {
-                    let (positive, negative, _) = sine_bounds(p);
-                    match got {
-                        PieceRead::Crossing(NonzeroSign::Negative) => negative,
-                        _ => positive,
-                    }
-                })
-                .reduce(T::min)
-                .unwrap_or_else(T::zero);
-            crate::dihedral::decide_positive(
-                CONTACT_CROSSING,
-                Margin::levered(least, arms.crossing),
-                band,
-            )?;
-            let first_jump = (1..read.len()).find(|&k| !read[k - 1].1.same(read[k].1));
-            Ok(match first_jump {
-                None => Contact::Crossing(sign),
-                Some(k) => Contact::Crossings {
-                    at: read[k].0.start(),
-                },
+    if let Some(sign) = verdict.crossing() {
+        // Each piece read whole by its own sign's bound: every piece is a
+        // crossing here, of `sign` but past a jump.
+        let least = read
+            .iter()
+            .filter_map(|(p, got)| {
+                let (positive, negative, _) = sine_bounds(p);
+                match got {
+                    PieceRead::Crossing(NonzeroSign::Negative) => Some(negative),
+                    PieceRead::Crossing(NonzeroSign::Positive) => Some(positive),
+                    _ => None,
+                }
             })
+            .reduce(T::min);
+        if let (Some(least), Some(arm)) = (least, arms.crossing) {
+            crate::dihedral::decide_positive(CONTACT_CROSSING, Margin::levered(least, arm), band)?;
         }
+        let mut cosines = [None, None];
+        for (p, got) in &read {
+            if let PieceRead::Closing(_, end, cosine) = *got {
+                record(p, *got, arms, band);
+                cosines[usize::from(end == End::Finish)] = Some(cosine);
+            }
+        }
+        let first_jump = (1..read.len()).find(|&k| !read[k - 1].1.same(read[k].1));
+        return Ok(match (first_jump, cosines) {
+            (Some(k), _) => Contact::Crossings {
+                at: read[k].0.start(),
+            },
+            (None, [None, None]) => Contact::Crossing(sign),
+            (None, cosines) => Contact::Closes { sign, cosines },
+        });
+    }
+    match *verdict {
         PieceRead::Touching => {
             let most = read
                 .iter()
                 .map(|(p, _)| sine_bounds(p).2)
                 .reduce(T::max)
                 .unwrap_or_else(T::zero);
-            match crate::dihedral::decide_magnitude(
-                CONTACT_TOUCH,
-                Margin::levered(most, arms.touching),
-                band,
-            )? {
+            match touch(most, arms, band)? {
                 geom_core::k_stats::Magnitude::Zero => Ok(Contact::Touching),
                 geom_core::k_stats::Magnitude::Positive => {
                     Err(crate::dihedral_side::unread(CONTACT_TOUCH, band))
@@ -657,6 +842,9 @@ pub(crate) fn decide_cover<T: Decide>(
             }
         }
         PieceRead::Undecided(cause) => Err(cause),
+        PieceRead::Crossing(_) | PieceRead::Closing(..) => {
+            unreachable!("a crossing is read above")
+        }
     }
 }
 
@@ -892,8 +1080,10 @@ fn gradient_piece<T: Decide>(
 ) -> Option<Piece<T>> {
     let (g1, g2) = (along(plus, f1, h, band)?, along(minus, f2, h, band)?);
     let sine = bvec_dot(&bvec_cross(&g1, &g2), &h.d);
-    let down = vec![bvec_dot(&g1, &g1), bvec_dot(&g2, &g2), bvec_dot(&h.d, &h.d)];
-    Some(Piece::first(origin, map, sine, Vec::new(), down))
+    let (n1, n2) = (bvec_dot(&g1, &g1), bvec_dot(&g2, &g2));
+    let down = vec![n1.clone(), n2.clone(), bvec_dot(&h.d, &h.d)];
+    let cosine = [bvec_dot(&g1, &g2), n1, n2];
+    Some(Piece::first(origin, map, sine, (Vec::new(), down), cosine))
 }
 
 /// **The cover of two analytic faces along a line or a conic carrier**
@@ -950,6 +1140,45 @@ pub(crate) fn conic_reaches<T: Real>(faces: [&Surface<T>; 2], carrier: &Curve3<T
             carrier,
             Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_)
         )
+}
+
+/// **How far `carrier` keeps from a cone's axis over `(t0, t1)`**, from
+/// below and from above: the carrier's distance from the axis through
+/// `apex` along the unit `axis`, bounded on the carrier's own pieces (a
+/// line's span whole, a conic's [`CONIC_PIECES`] cuts) by the hulls of
+/// its square's numerator and denominator. `None` for a carrier that is
+/// neither a line nor a conic.
+pub(crate) fn axis_distance_bounds<T: Decide>(
+    (apex, axis): (geom_core::Point3<T>, Vec3<T>),
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+) -> Option<(T, T)> {
+    let pieces: Vec<Homogeneous<T>> = if let Curve3::Line(_) = carrier {
+        vec![line_piece(carrier, (t0, t1))]
+    } else {
+        let conic = carrier.conic()?;
+        let n = T::integer(CONIC_PIECES);
+        let at = |k: u32| t0 + (t1 - t0) * (T::integer(k) / n);
+        (0..CONIC_PIECES)
+            .map(|j| conic_piece(conic, (at(j), at(j + 1))).0)
+            .collect()
+    };
+    let apex = Vec3::new(apex.x, apex.y, apex.z);
+    let zero = T::zero();
+    Some(
+        pieces
+            .iter()
+            .fold((T::from_f64(f64::INFINITY), zero), |(lo, hi), h| {
+                let rel = bvec_minus(&h.x, &bvec_along(apex, &h.q));
+                let off = bvec_minus(&rel, &bvec_along(axis, &bvec_dot_const(&rel, axis)));
+                let (num_lo, num_hi) = bvec_dot(&off, &off).hull();
+                let (q_lo, q_hi) = h.q.times(&h.q).hull();
+                (
+                    lo.min((num_lo.max(zero) / q_hi).sqrt()),
+                    hi.max((num_hi / q_lo).sqrt()),
+                )
+            }),
+    )
 }
 
 // ---------------------------------------------------------------------
@@ -1172,13 +1401,15 @@ fn net_pieces<T: Decide>(
     let values = knots.values();
     /// The partner as each span reads it.
     enum Across<T: Real> {
-        Rows([Vec<[T; 4]>; 2]),
+        /// The other chart's two rows, and whether its pose and the row
+        /// chart's turn the normals apart.
+        Rows([Vec<[T; 4]>; 2], bool),
         Normal(Vec3<T>),
     }
     let rows = |posed: &Posed<T>| [posed.row(0), posed.row(1)];
     let plus_rows = rows(plus);
     let across_side = match &partner {
-        Partner::Row(minus) => Across::Rows(rows(minus)),
+        Partner::Row(minus) => Across::Rows(rows(minus), plus.flips != minus.flips),
         Partner::Plane { normal, .. } => Across::Normal(*normal),
     };
     let breaks: Vec<(T, usize)> = knots.runs().collect();
@@ -1223,24 +1454,39 @@ fn net_pieces<T: Decide>(
         };
         let dp = across(&a0, &w0, &a1, &w1);
         let cp = bvec_cross(&bn, &dp);
-        let (raw, up, down) = match &across_side {
-            Across::Rows([r0, r1]) => {
+        // The cosine in the faces' own chart normals: each posed normal
+        // turned back by its pose.
+        let turned = |dot: Bern<T>, flips: bool| {
+            if flips { dot.scaled(-T::one()) } else { dot }
+        };
+        let (raw, up, down, cosine) = match &across_side {
+            Across::Rows([r0, r1], apart) => {
                 let ((m0, v0), (m1, v1)) = (read(r0), read(r1));
                 let dm = across(&m0, &v0, &m1, &v1);
                 let cm = bvec_cross(&bn, &dm);
+                let (np, nm) = (bvec_dot(&cp, &cp), bvec_dot(&cm, &cm));
                 (
                     bvec_dot(&bn, &bvec_cross(&dp, &dm)),
                     vec![bvec_dot(&bn, &bn)],
-                    vec![bvec_dot(&cp, &cp), bvec_dot(&cm, &cm)],
+                    vec![np.clone(), nm.clone()],
+                    [turned(bvec_dot(&cp, &cm), *apart), np, nm],
                 )
             }
             // `(N × n)·B′` with `N = B′ × D` the row's chart normal and `n`
             // the plane's unit normal, over `|N|·|B′|`.
-            Across::Normal(normal) => (
-                bvec_dot(&bvec_cross(&cp, &bvec_const(*normal)), &bn),
-                Vec::new(),
-                vec![bvec_dot(&cp, &cp), bvec_dot(&bn, &bn)],
-            ),
+            Across::Normal(normal) => {
+                let np = bvec_dot(&cp, &cp);
+                (
+                    bvec_dot(&bvec_cross(&cp, &bvec_const(*normal)), &bn),
+                    Vec::new(),
+                    vec![np.clone(), bvec_dot(&bn, &bn)],
+                    [
+                        turned(bvec_dot_const(&cp, *normal), plus.flips),
+                        np,
+                        Bern::constant(T::one()),
+                    ],
+                )
+            }
         };
         let sine = if flip { raw.scaled(-T::one()) } else { raw };
         let (s, e) = (b0 + span * xa, b0 + span * xb);
@@ -1248,8 +1494,8 @@ fn net_pieces<T: Decide>(
             u32::try_from(j).unwrap_or(u32::MAX),
             ParamMap::Affine(t_of(s), t_of(e)),
             sine,
-            up,
-            down,
+            (up, down),
+            cosine,
         ));
     }
     Ok(pieces)
@@ -1392,8 +1638,8 @@ mod tests {
     ) -> Result<Contact<T>, Indeterminate> {
         let arm = geom_core::test_support::fixture_lever(T::one());
         let arms = ContactArms {
-            crossing: arm,
-            touching: arm,
+            crossing: Some(arm),
+            touching: crate::ReachBounds::exact(arm),
         };
         contact_over(
             [(faces[0], None), (faces[1], None)],

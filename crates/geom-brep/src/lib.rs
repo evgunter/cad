@@ -168,15 +168,15 @@ pub use carrier_pose::{
     PlaneRound, Posed, RoundPair, carrier_pose, directions_parallel,
 };
 pub use certify::{
-    CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection, EdgeCurve,
+    ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection, EdgeCurve,
     EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf, RowRefusal, SpanTurn,
     SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan, WindingReading, WindowReader,
     certify_side_row, folded_parallelism, is_side_row, sample_param, schedule_param,
 };
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use curvature_arm::{
-    chart_curvature_arm, circle_curvature_arm, curvature_lever_arm, parallel_curvature_arm,
-    uniform_curvature_arm, within_carrier_bend,
+    CHART_ARM_COVERS, chart_curvature_arm, circle_curvature_arm, curvature_lever_arm,
+    parallel_curvature_arm, uniform_curvature_arm, within_carrier_bend,
 };
 pub use description::{
     ChartCurve, CurveSelector, EdgeAuthority, EdgeDescription, EdgeDescriptionSpec, SharedRow,

@@ -771,6 +771,17 @@ pub enum CertifyError {
         /// ([`crate::MixedStations::Turn`]).
         turn: crate::MixedStations,
     },
+    /// `Intersection` or `TangentIntersection`: the one reading of the
+    /// faces' contact over the whole edge (C7, [`crate::contact`])
+    /// decided it the other class than the samples read, a crossing along
+    /// all of an edge described tangent, or a touch along all of one
+    /// described as crossing. A finding about the description, not about
+    /// the tolerance.
+    ContactContrary {
+        /// Whether the reading decided a crossing (the samples a
+        /// tangency), rather than a touch (the samples a crease).
+        crossing: bool,
+    },
     /// A classification escalated: the margin landed in the sliver band
     /// or was poisoned (D4 ¶3's escalate-never-guess).
     ///
@@ -921,7 +932,8 @@ fn row_crossing_verdict<T: Decide>(
 /// # Errors
 ///
 /// [`CertifyError::ContactTurns`] where the reading finds the contact
-/// turning along the edge.
+/// turning along the edge; [`CertifyError::ContactContrary`] where it
+/// decides the other class over the whole edge.
 fn edge_contact<T: Decide>(
     [s1, s2]: [&Surface<T>; 2],
     carrier: &geom::Curve3<T>,
@@ -930,9 +942,13 @@ fn edge_contact<T: Decide>(
     reach: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<(), CertifyError> {
+    use crate::edge_wedge::ContactRefusal;
     match crate::dihedral::pair_contact_class(s1, s2, carrier, span, tangency, reach, band) {
-        Ok(_) | Err(crate::WedgeRefusal::InBand(_)) => Ok(()),
-        Err(crate::WedgeRefusal::Mixed(turn)) => Err(CertifyError::ContactTurns { turn }),
+        Ok(_) | Err(ContactRefusal::Wedge(crate::WedgeRefusal::InBand(_))) => Ok(()),
+        Err(ContactRefusal::Wedge(crate::WedgeRefusal::Mixed(turn))) => {
+            Err(CertifyError::ContactTurns { turn })
+        }
+        Err(ContactRefusal::Contrary) => Err(CertifyError::ContactContrary { crossing: tangency }),
     }
 }
 
@@ -1251,6 +1267,14 @@ impl core::fmt::Display for CertifyError {
                 f,
                 "{turn}: the edge is not one crease or one tangency along its whole span"
             ),
+            Self::ContactContrary { crossing: true } => write!(
+                f,
+                "the faces cross along the whole edge, where its samples read them tangent"
+            ),
+            Self::ContactContrary { crossing: false } => write!(
+                f,
+                "the faces touch along the whole edge, where its samples read them crossing"
+            ),
             Self::TangentDriftUnargued { surface } => write!(
                 f,
                 "the tangent edge's circle is off the axis of its {} operand, where the \
@@ -1349,6 +1373,7 @@ impl CertifyError {
             | Self::TangentDriftUnargued { .. }
             | Self::TangentOrientationFlips { .. }
             | Self::ContactTurns { .. }
+            | Self::ContactContrary { .. }
             | Self::StatedInterval { .. }
             | Self::PeriodicView(_)
             | Self::Band(_) => return None,
@@ -1422,6 +1447,10 @@ impl CertifyError {
             ))),
             Self::ContactTurns { .. } => Some(f(crate::recourse::End::Text(
                 CONTACT_TURNS.into(),
+                Err(geom_core::ladder::Aborts),
+            ))),
+            Self::ContactContrary { .. } => Some(f(crate::recourse::End::Text(
+                CONTACT_CONTRARY.into(),
                 Err(geom_core::ladder::Aborts),
             ))),
             _ => self.incidence_read().map(|read| f(read.end())),
@@ -1665,6 +1694,11 @@ const TANGENT_ORIENTATION_FLIPS: &str = "Recourse: the edge is not one tangency 
 const CONTACT_TURNS: &str = "Recourse: the edge is not one crease or one tangency along its \
      whole span; split it where the faces turn tangent, or describe each stretch by how the \
      faces meet there";
+
+/// [`CertifyError::ContactContrary`]'s ending, at every reading: the
+/// tolerance is not what refused, the description is.
+const CONTACT_CONTRARY: &str = "Recourse: describe the edge by how its faces meet along it, a \
+     crossing as an intersection and a touch as a tangent intersection";
 
 /// The subject a refusal of the edge's own stored interval tells its span
 /// decision of ([`CertifyError::IntervalNotForward`],
@@ -3253,10 +3287,16 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         geom::SurfaceProjectionRun<T>,
     >,
     /// [`NurbsLane::chart_arm`] at `T`.
-    chart_arm: fn(&geom::NurbsSurface<T>, Point3<T>, T) -> Result<f64, crate::ChartArmRefusal>,
+    chart_arm: ArmReader<T>,
     /// [`NurbsLane::window_normal_turn`] at `T`.
     window_normal_turn: WindowReader<T>,
 }
+
+/// **A chart's curvature-arm reader** ([`NurbsLane::chart_arm`]), as a
+/// value a walk holds ([`crate::WedgeWalk::bounded_by`]) to bound a spline
+/// face's arm over an edge.
+pub type ArmReader<T> =
+    fn(&geom::NurbsSurface<T>, Point3<T>, T) -> Result<f64, crate::ChartArmRefusal>;
 
 /// **A chart's normal-turn reader over windows of its parameters**
 /// ([`NurbsLane::window_normal_turn`]), as a value a walk holds
@@ -3808,6 +3848,9 @@ where
 ///     fn window_reader(self) -> geom_brep::WindowReader<Dual64> {
 ///         unimplemented!()
 ///     }
+///     fn arm_reader(self) -> geom_brep::ArmReader<Dual64> {
+///         unimplemented!()
+///     }
 ///     fn tangent_witness(
 ///         self,
 ///         _c: &geom::Curve3<Dual64>,
@@ -3853,6 +3896,9 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
 
     /// [`NurbsLane::window_normal_turn`], as the reader a walk holds.
     fn window_reader(self) -> WindowReader<T>;
+
+    /// [`NurbsLane::chart_arm`], as the reader a walk holds.
+    fn arm_reader(self) -> ArmReader<T>;
 
     /// [`NurbsLane::tangent_witness`].
     ///
@@ -3903,6 +3949,10 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
         self.window_normal_turn
     }
 
+    fn arm_reader(self) -> ArmReader<T> {
+        self.chart_arm
+    }
+
     fn tangent_witness(
         self,
         carrier: &Curve3<T>,
@@ -3945,6 +3995,10 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
     }
 
     fn window_reader(self) -> crate::WindowReader<T> {
+        match self {}
+    }
+
+    fn arm_reader(self) -> crate::ArmReader<T> {
         match self {}
     }
 
@@ -12124,5 +12178,76 @@ mod a_locus_is_compared_by_its_numbers {
             ["locus"],
             "a locus over a pair apart in a plane's v alone"
         );
+    }
+}
+
+#[cfg(test)]
+mod edge_contact_tests {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+
+    use super::*;
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Point3, Vec3};
+
+    fn band() -> Band {
+        Band::linear(geom_core::Tol::witness()).unwrap()
+    }
+
+    fn frame(axis: Vec3<f64>, u: Vec3<f64>) -> geom::Frame<f64> {
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u)
+    }
+
+    /// **A contact the one reader decides the other class refuses the
+    /// certificate** (C7): two planes square to each other along the y
+    /// axis cross along all of it, so a `TangentIntersection` there is
+    /// refused; a unit sphere and a unit cylinder touch along all of their
+    /// equator, so an `Intersection` there is refused. Neither stands on
+    /// its samples as an unread edge does.
+    #[test]
+    fn a_contrary_contact_refuses_the_certificate() {
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let floor = Surface::Plane {
+            frame: frame(Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let wall = Surface::Plane {
+            frame: frame(Vec3::unit_x(), Vec3::unit_y()),
+        };
+        let axis = geom::Curve3::line(
+            Point3::new(0.0, 0.0, 0.0),
+            geom::stated_direction(Vec3::unit_y()),
+        );
+        let crossing = edge_contact([&floor, &wall], &axis, (-1.0, 1.0), true, reach, band());
+        assert!(
+            matches!(
+                crossing,
+                Err(CertifyError::ContactContrary { crossing: true })
+            ),
+            "{crossing:?}"
+        );
+        assert!(edge_contact([&floor, &wall], &axis, (-1.0, 1.0), false, reach, band()).is_ok());
+        let ball = Surface::Sphere {
+            frame: frame(Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let pipe = Surface::Cylinder {
+            frame: frame(Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let equator = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let span = (0.0, 1.0);
+        let touch = edge_contact([&ball, &pipe], &equator, span, false, reach, band());
+        assert!(
+            matches!(
+                touch,
+                Err(CertifyError::ContactContrary { crossing: false })
+            ),
+            "{touch:?}"
+        );
+        assert!(edge_contact([&ball, &pipe], &equator, span, true, reach, band()).is_ok());
     }
 }
