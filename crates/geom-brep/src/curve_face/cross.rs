@@ -2319,9 +2319,9 @@ pub(super) fn place_by_runs<T: Decide>(
         band,
     );
     let uncertain = uncertain.into_inner();
-    if uncertain.is_empty() {
+    let Some((&(_, first_run, _), others)) = uncertain.split_first() else {
         return first.map_err(PlaceWhy::End);
-    }
+    };
     // Every way the uncertified runs could read: each end's joined or not,
     // one end at a time and both together. A run to an end not in `joins`
     // reads as not joined; a run on or off reads as it is.
@@ -2354,11 +2354,12 @@ pub(super) fn place_by_runs<T: Decide>(
     // Refused over every uncertified run, each ascending whichever side of
     // its end the root lies on ([`PlaceWhy::Unjoined`]'s contract).
     let diag = uncertain.iter().find_map(|&(_, _, diag)| diag);
-    let run = uncertain
+    let run = others
         .iter()
         .map(|&(_, run, _)| super::ascending(run))
-        .reduce(|(a0, a1), (b0, b1)| (a0.min(b0), a1.max(b1)))
-        .expect("an uncertified run was read, or the place returned above");
+        .fold(super::ascending(first_run), |(a0, a1), (b0, b1)| {
+            (a0.min(b0), a1.max(b1))
+        });
     Err(PlaceWhy::Unjoined(diag, run))
 }
 
