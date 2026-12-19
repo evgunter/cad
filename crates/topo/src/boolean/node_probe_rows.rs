@@ -261,3 +261,57 @@ fn two_lunes_are_two_carriers_by_a_point_inside_a_face() {
         "each lune meets the two lunes of the other cylinder"
     );
 }
+
+/// A lune's known points inside it are its window's middle and the
+/// steps across its edges that the carrier's foot brings back onto the
+/// cylinder: more than one lands on each lune, and a point moved off the
+/// carrier is placed off it and never minted.
+#[test]
+fn a_lune_knows_points_inside_it_on_its_carrier_and_none_off_it() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let done = crate::test_support::finished("the bicylinder", bicylinder(true), tol);
+    for (f, _) in done.faces() {
+        let inside = crate::face_reach::face_inside(&done, f, band);
+        assert!(
+            inside.len() >= 2,
+            "the middle and a step across an edge land inside lune {f:?}: {}",
+            inside.len()
+        );
+        for p in &inside {
+            assert_ne!(p.how(), geom_brep::Placed::PlaneTrim, "a lune is curved");
+            let q = p.point();
+            for d in [1e-3, 0.1, 0.5] {
+                let off = Point3::new(q.x * (1.0 + d), q.y * (1.0 + d), q.z * (1.0 + d));
+                assert!(
+                    crate::contain::inside_point(&done, f, off, band).is_none(),
+                    "{off:?} is off lune {f:?}'s carrier, so no point is known there"
+                );
+            }
+        }
+    }
+}
+
+/// A step across a sphere cap's rim leaves the sphere, so only its foot
+/// on the sphere can be placed inside the cap: the step in from each of
+/// its two rim edges is known inside it, and the steps out past the rim
+/// are not. No middle is: the cap's loop winds round the sphere's axis,
+/// so it has no bounded chart window, and its boundary's chart box lies
+/// at the rim's one latitude.
+#[test]
+fn a_sphere_cap_knows_a_step_in_from_each_rim_edge_put_on_the_sphere() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let (body, cap) = crate::test_support_fixtures::sphere_cap(0.5, tol);
+    let inside = crate::face_reach::face_inside(&body, cap, band);
+    assert_eq!(
+        inside.len(),
+        2,
+        "the step in from each rim edge, put on the sphere"
+    );
+    for p in &inside {
+        let q = p.point();
+        assert!(q.z < 0.5, "inside the cap is below its rim: {q:?}");
+        assert_ne!(p.how(), geom_brep::Placed::PlaneTrim, "a cap is curved");
+    }
+}
