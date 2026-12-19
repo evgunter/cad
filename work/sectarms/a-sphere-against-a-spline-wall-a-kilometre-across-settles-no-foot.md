@@ -34,3 +34,39 @@ At `ε = 1e-12` the plane `z = s` against the same wall reads no whole
 section at `s = 100` either: limb 2 of the fitted carrier is undecided
 after the 20000-step budget (margin `1.26e-12` m inside the ambiguity
 band `(1e-12, 1e-11)`), so the carry row reads `s ≤ 10`.
+
+## 2026-12-15 — the projector's own stop (ONEROUND `oneround/loop-stops`)
+
+The test was `PROJECT_EPS_POINT`'s absolute 1e-13 m, now deleted: `geom`'s
+projectors settle on the cosine or where an iterate repeats, and
+otherwise stop short with their best iterate, which limb 1 reads at
+the band (`work/sectarms/a-chart-limb-1-foot-refuses-a-pose-far-from-the-origin.md`).
+Measured with `carry_rows::listed_at` at ε 1e-9, release builds, base
+`e31ee4e302` against the unit's head:
+
+| `s` | base | head |
+|---|---|---|
+| 100 | reads whole | reads whole |
+| 1000 | `Unaccounted { foot at t = 0.375 would not converge (4.7e-13 m) }` | reads whole, 4.4 s |
+| 2000 | `Unaccounted { foot at t = 0.25, 5.1e-13 m }` | reads whole, 5.1 s |
+
+The carry row (`a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres`)
+no longer cites this file; it still reads `s ≤ 10`, and whether the
+sphere at `s = 1000` carries as well as reads was not measured. Left
+open for SECTARMS.
+
+## 2026-12-18 — the review's design round (ONEROUND `oneround/loop-stops`, PR 9446)
+
+The state the 2026-12-15 section described changed after the review: a
+repeat no longer settles and the cosine test is gone. The projectors now
+form the residual locally (on the control net translated by `−P`), hold
+no tolerance, stop on their own progress (a zero step, a repeat, the
+budget, a degenerate step) and hand back their best iterate with its
+distance and the residual along the curve or surface; one reading door,
+`geom_brep::stopped_foot`, reads that at the caller's band. Local forming
+is what carries the kilometre poses now: on the head the guard row
+(`implicit_chart_section::a_sphere_cuts_the_strip_a_kilometre_out_in_the_same_two_arcs`)
+and the frontier row
+(`plane_nurbs_readings::the_plane_reads_the_kilometre_poses_through_its_foots_own_stop`,
+1000 to 4000 m) pass, and the sphere-and-strip seed a micron off the
+strip reads a branch at 300 and 1000 m. Left open for its program.
