@@ -45,9 +45,9 @@ def tab(line, eps, K=10):
                 height = sg*w[o]*(rho[o]-nrm(sub(PA, O[o])))
                 clear = -height if turning <= 0 else height
                 between = 2*rho[k]*sin((ext[k]-th[k])/2)
-                near = clear if abs(between) <= lim else between
+                near = clear if nrm(sub(PA, P)) <= nrm(sub(PA, Ps[1-pi_])) else between
                 m.append(float((between if span <= 0 else near)/eps))
-            rows.append(dict(corner=ci, cand=pi_, cornerside=bool(reach[0] >= 0 and reach[1] >= 0), reach=(float(reach[0]/eps), float(reach[1]/eps)), fit=tuple(m), spread=float(spread/eps)))
+            rows.append(dict(corner=ci, cand=pi_, cornerside=bool(reach[0] >= 0 and reach[1] >= 0), reach=(float(reach[0]/eps), float(reach[1]/eps)), fit=tuple(m), setback_sum=float((R[0]*th[0]+R[1]*th[1])/eps), spread=float(spread/eps)))
     return rows
 if __name__ == '__main__':
     st, e = sys.argv[1], sys.argv[2]

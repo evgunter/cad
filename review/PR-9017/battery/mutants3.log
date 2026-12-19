@@ -1,0 +1,54 @@
+D1-the-clearance-read-to-the-other-crossing-again eps 1e-9: 3 red (Summary [  11.749s] 822 tests run: 819 passed, 3 failed, 2 s)
+      profile::all fillet_centre::a_leg_that_ends_by_the_other_crossing_reads_the_distance_between_the_centres
+      profile::all fillet_centre::by_the_other_crossing_a_design_reads_one_verdict_in_every_frame
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+D1-the-clearance-read-to-the-other-crossing-again eps 1e-12: 2 red (Summary [  10.372s] 822 tests run: 820 passed, 2 failed, 2 s)
+      profile::all fillet_centre::by_the_other_crossing_a_design_reads_one_verdict_in_every_frame
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+D1-the-clearance-read-to-the-other-crossing-again eps 1e-6: 4 red (Summary [  11.587s] 822 tests run: 818 passed, 4 failed, 2 s)
+      profile::all fillet_centre::a_candidate_past_the_corner_does_not_decide_the_fillet
+      profile::all fillet_centre::a_leg_that_ends_by_the_other_crossing_reads_the_distance_between_the_centres
+      profile::all fillet_centre::by_the_other_crossing_a_design_reads_one_verdict_in_every_frame
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+N1-turned-unsigned-sweep eps 1e-9: 1 red (Summary [  10.795s] 822 tests run: 820 passed, 2 failed, 2 s)
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+N1-turned-unsigned-sweep eps 1e-12: 1 red (Summary [  10.392s] 822 tests run: 820 passed, 2 failed, 2 s)
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+N1-turned-unsigned-sweep eps 1e-6: 1 red (Summary [  10.382s] 822 tests run: 820 passed, 2 failed, 2 s)
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+N2-zero-fit-on-the-incoming-side-keeps-the-crossing-centre eps 1e-9: 2 red (Summary [  10.286s] 822 tests run: 820 passed, 2 failed, 2 s)
+      profile::all fillet_centre::a_zero_fit_lands_on_the_incoming_anchor_too
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+N2-zero-fit-on-the-incoming-side-keeps-the-crossing-centre eps 1e-12: 2 red (Summary [  10.140s] 822 tests run: 820 passed, 2 failed, 2 s)
+      profile::all fillet_centre::a_zero_fit_lands_on_the_incoming_anchor_too
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+N2-zero-fit-on-the-incoming-side-keeps-the-crossing-centre eps 1e-6: 3 red (Summary [  11.564s] 822 tests run: 819 passed, 3 failed, 2 s)
+      profile::all fillet_centre::a_zero_fit_lands_on_the_incoming_anchor_too
+      profile::all fillet_centre::between_two_decided_fillets_the_selection_reads_setbacks_only
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+L1-an-undecided-candidate-always-answers eps 1e-9: 2 red (Summary [  11.146s] 822 tests run: 820 passed, 2 failed, 2 s)
+      profile::all fillet_centre::behind_a_built_fillet_an_undecided_candidate_decides_nothing
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+L1-an-undecided-candidate-always-answers eps 1e-12: 2 red (Summary [  10.328s] 822 tests run: 820 passed, 2 failed, 2 s)
+      profile::all fillet_centre::behind_a_built_fillet_an_undecided_candidate_decides_nothing
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+L1-an-undecided-candidate-always-answers eps 1e-6: 2 red (Summary [  11.408s] 822 tests run: 820 passed, 2 failed, 2 s)
+      profile::all fillet_centre::behind_a_built_fillet_an_undecided_candidate_decides_nothing
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+L2-an-undecided-candidate-never-answers-beside-a-survivor eps 1e-9: 2 red (Summary [  11.500s] 822 tests run: 820 passed, 2 failed, 2 s)
+      profile::all fillet_centre::a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+L2-an-undecided-candidate-never-answers-beside-a-survivor eps 1e-12: 2 red (Summary [  10.921s] 822 tests run: 820 passed, 2 failed, 2 s)
+      profile::all fillet_centre::a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+L2-an-undecided-candidate-never-answers-beside-a-survivor eps 1e-6: 3 red (Summary [  11.236s] 822 tests run: 819 passed, 3 failed, 2 s)
+      profile::all fillet_centre::a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep
+      profile::all fillet_centre::an_undecided_candidate_the_selection_ranks_first_refuses
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+HEAD-UNMUTATED eps 1e-9: 1 red (Summary [  11.905s] 822 tests run: 821 passed, 1 failed, 2 s)
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+HEAD-UNMUTATED eps 1e-12: 1 red (Summary [  12.124s] 822 tests run: 821 passed, 1 failed, 2 s)
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+HEAD-UNMUTATED eps 1e-6: 1 red (Summary [  11.393s] 822 tests run: 821 passed, 1 failed, 2 s)
+      profile::all raw_door_census::no_production_source_writes_a_vertex_table
+ALL DONE

@@ -47,7 +47,7 @@ def exact(line, d, o):
         PA = add(L['O'], mul(sub(L['A'], L['O']), L['rho']/L['R'])) if L['k'] == 'C' else L['q']
         between = nrm(sub(PA, P)); 
         cl = abs(other['rho'] - nrm(sub(PA, other['O']))) if other['k'] == 'C' else abs(dot(sub(PA, other['q']), perp(other['t'])))
-        useclear = cosw > 0 and between <= min(r, spread)
+        useclear = cosw > 0 and between <= nrm(sub(PA, P2))
         m = float(cl if useclear else between) * (1 if run >= 0 else -1)
         res['legs'].append(dict(m=m, between=float(between), clear=float(cl), useclear=bool(useclear), far=bool(useclear and between > spread/2)))
     return res
