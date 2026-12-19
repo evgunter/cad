@@ -2891,3 +2891,4 @@ Times in this entry are clock readings where given. The first three items happen
   - Ruled (ii): an end read in the gap keeps main's reading (decided off), so this PR moves no gap-band row.
   - What the gap owes at an end stays the issue's open question, for the design fork on its own; it no longer blocks 9591.
   - The lane re-runs the battery under (ii), and reports `Span::place_root`'s other callers (convert them only where nothing moves).
+- 00:01Z (2026-12-19) **Design fork dispatched on the definite-sign scoping's Q2**: a quantity decided before a division, against the claims. It gates the offset half of U5 and U6. Three designers, A, B and C, by the draw, at main ce93c607bac; the statement is `briefs/sine-claim-problem.md`. Labels only until Ev decides. Q1, Q3, Q4 and Q5, and the P0 issue's gap-band half, wait their turn.
