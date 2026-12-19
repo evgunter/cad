@@ -730,15 +730,12 @@ pub enum SplitReduceError {
         /// The vertex with no verdict.
         vertex: VertexKey,
     },
-    /// A face whose boundary gives no reach from below
-    /// (`cover::boundary_reach_below_past_scaffolding`), so nothing levers
-    /// a definite tilt of the split plane against it: a loop of it is a
-    /// lone vertex, or no edge of it holds a curve.
-    FaceReachUnread {
+    /// A face whose region knows no point (`face_reach::face_region`): a
+    /// point of its boundary is not a finite number, so no point of the
+    /// face is read against the split plane.
+    FaceRegionUnread {
         /// The face.
         face: FaceKey,
-        /// Why its boundary gives no reach.
-        why: crate::cover::BoundaryReachUnread,
     },
     /// A face with no cover (`topo::face_cover`), so no finite lever arm
     /// meters a predicate across it: a ruled face whose outer loop is a
@@ -805,17 +802,23 @@ pub enum SectorReading {
     /// two decided readings of the plane's tilt, over two arms, that
     /// disagree.
     SmoothEdgeDisagrees(TangencyReadings),
+    /// An entry with no corner to read, its neighbours on one side, beside
+    /// a face clear of the plane none of whose known points was read past
+    /// the band across from them: the entry would go across on a side the
+    /// face's claim does not give.
+    ClearOnItsNeighboursSide,
 }
 
 /// The two decided readings a [`SectorReading::SmoothEdgeDisagrees`]
-/// holds: `split_sector_coplanar`'s sine margins, each over its face's
-/// extent.
+/// holds: the grazed face's `split_sector_coplanar` sine margin, and the
+/// clear face's where its clear verdict read one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TangencyReadings {
     /// The grazed face's, decided zero.
     pub tangent: MarginDiag,
-    /// The other face's, decided past the band.
-    pub clear: MarginDiag,
+    /// The other face's, decided past the band; none for a plane face,
+    /// read clear by a known point alone.
+    pub clear: Option<MarginDiag>,
     /// The band both were decided against.
     pub band: Band,
 }
@@ -828,8 +831,9 @@ impl SectorReading {
             Self::Escalated(diag) => RefusedArm::Undecided(diag),
             Self::GrazeAgainstNeighbours { margin } => RefusedArm::SignCertain(Some(*margin)),
             Self::SmoothEdgeDisagrees(TangencyReadings { clear, .. }) => {
-                RefusedArm::SignCertain(Some(*clear))
+                RefusedArm::SignCertain(*clear)
             }
+            Self::ClearOnItsNeighboursSide => RefusedArm::SignCertain(None),
         }
     }
 
@@ -853,10 +857,28 @@ impl core::fmt::Display for SectorReading {
                 "a wall the plane grazes holds its material across from the edges beside it \
                  (margin {margin:e})"
             ),
-            Self::SmoothEdgeDisagrees(TangencyReadings { tangent, clear, .. }) => write!(
+            Self::SmoothEdgeDisagrees(TangencyReadings {
+                tangent,
+                clear: Some(clear),
+                ..
+            }) => write!(
                 f,
                 "the faces at a smooth edge in the plane read it tangent (margin {tangent:e}) and \
                  clear (margin {clear:e}), each over its own extent"
+            ),
+            Self::SmoothEdgeDisagrees(TangencyReadings {
+                tangent,
+                clear: None,
+                ..
+            }) => write!(
+                f,
+                "the faces at a smooth edge in the plane read it tangent (margin {tangent:e}) and \
+                 clear at a known point"
+            ),
+            Self::ClearOnItsNeighboursSide => write!(
+                f,
+                "a face beside an in-plane entry is clear of the plane, and no point known on it \
+                 stands past the band across from the edges beside the entry"
             ),
         }
     }
@@ -1068,10 +1090,10 @@ impl SplitReduceError {
                 "the side map holds no verdict for vertex {vertex}, which the neighborhood \
                  reaches"
             ),
-            Self::FaceReachUnread { face, why } => write!(
+            Self::FaceRegionUnread { face } => write!(
                 f,
-                "face {face}'s boundary gives no reach from below ({why}), so no extent to \
-                 meter a definite tilt of the split plane across. {}",
+                "a point of face {face}'s boundary is not a finite number, so no point of it is \
+                 read against the split plane. {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
             Self::UncoveredFace { face, why } => write!(

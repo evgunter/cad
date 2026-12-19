@@ -20,3 +20,5 @@ blocked_on: [8333]
 
 **Waits on PR 8333** (`the-links-cone-takes-the-departure-record`), which rewrites the same verdicts on a drawn direction and is in review. The designers' sections on PR 8972 and its ruling row `what-a-direction-drawn-inside-a-sector-is-levered-at` hold the rounds.
 
+
+**A body it would answer** (U2a, 2026-12-19): the strip 100 × 1 hinged on its long side through a vertex bent in by 0.01, the split plane turned `±0.05ε` per unit of depth (`crates/topo/tests/a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs`, `a_strip_within_the_band_of_the_plane_over_its_whole_top_splits_in_the_plane`). Since U2a the top reads in the plane (an `AllZero` over its region), and the split refuses `SliverSector` at `enters_material`: the divider the star cuts the top's wide corner at is read off the plane at the corner's arm (`0.05ε × 50`), where the top runs 1 along it. At ε 1e-9, 1e-12 and 1e-6.

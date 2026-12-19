@@ -765,33 +765,11 @@ pub(crate) fn face_reach_below<T: Decide>(
     reach_below(body, face, pivot, Boundary::EdgesAndLoneVertices)
 }
 
-/// [`boundary_reach_below`] of a face read mid-operation, whose boundary
-/// may hold null scaffolding an operator minted: a null edge holds no
-/// point of the face, so it is passed over, and the fold over the edges
-/// that hold a curve is from below still.
-///
-/// # Errors
-///
-/// As [`boundary_reach_below`], but for null scaffolding;
-/// [`BoundaryReachUnread::NoEdge`] where no edge of the boundary holds a
-/// curve.
-pub(crate) fn boundary_reach_below_past_scaffolding<T: Decide>(
-    body: &Body<T>,
-    face: FaceKey,
-    pivot: Point3<T>,
-) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
-    reach_below(body, face, pivot, Boundary::EdgesPastScaffolding)
-}
-
-/// The fold both boundary reaches make, null scaffolding passed over
-/// where `past_scaffolding`.
 /// Which points of a face's boundary [`reach_below`] folds over.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Boundary {
     /// Its edges; a lone vertex or a null edge refuses.
     Edges,
-    /// Its edges, a null edge passed over (it holds no point of the face).
-    EdgesPastScaffolding,
     /// Its edges and its lone vertices, each a point of the face.
     EdgesAndLoneVertices,
 }
@@ -803,16 +781,14 @@ fn reach_below<T: Decide>(
     over: Boundary,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
     let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
-    let mut reaches = view.boundary().filter_map(|member| match member {
+    let mut reaches = view.boundary().map(|member| match member {
         BoundaryMember::Isolated { point, .. } if over == Boundary::EdgesAndLoneVertices => {
-            Some(Ok(point_reach(point, pivot)))
+            Ok(point_reach(point, pivot))
         }
-        BoundaryMember::Isolated { .. } => Some(Err(BoundaryReachUnread::LoneVertex)),
-        BoundaryMember::Edge { edge, .. } => match edge_reach_bounds(body, edge, pivot) {
-            Some(reach) => Some(Ok(reach.below())),
-            None if over == Boundary::EdgesPastScaffolding => None,
-            None => Some(Err(BoundaryReachUnread::Uncertified)),
-        },
+        BoundaryMember::Isolated { .. } => Err(BoundaryReachUnread::LoneVertex),
+        BoundaryMember::Edge { edge, .. } => edge_reach_bounds(body, edge, pivot)
+            .map(|reach| reach.below())
+            .ok_or(BoundaryReachUnread::Uncertified),
     });
     let first = reaches.next().ok_or(BoundaryReachUnread::NoEdge)??;
     reaches.try_fold(first, |far, reach| Ok(far.max(reach?)))
@@ -858,9 +834,7 @@ fn carrier_far_point<T: Decide>(surface: &Surface<T>, pivot: Point3<T>) -> Optio
 }
 
 /// Why a face's boundary gave no reach from below
-/// ([`boundary_reach_below`], [`boundary_reach_below_past_scaffolding`]).
-/// Public as the reason [`crate::splitting::SplitReduceError::FaceReachUnread`]
-/// carries.
+/// ([`boundary_reach_below`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoundaryReachUnread {
     /// The face does not resolve.

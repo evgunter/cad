@@ -214,7 +214,7 @@ pub use enters::{
     OutwardNormal, ParallelNormal, ParallelSense, ReferenceNormal, TiedGermsError, WallBend,
     WallBendError, bends_into_material, departure_arm, departure_side_reported, enters_material,
     enters_material_at_reach, enters_material_order2, enters_material_reported, normal_alignment,
-    parting, parting_arm, parting_side, rise, tied_germ_turn,
+    parallel_sense, parting, parting_arm, parting_side, rise, tied_germ_turn,
 };
 pub use extent::{
     AnchorPlace, BoundaryStations, Bounded, EdgeLocus, EdgeReach, ExtentBall, Forgets, KnownPoint,
