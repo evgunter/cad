@@ -1,0 +1,464 @@
+diff --git a/crates/geom-brep/src/ssi.rs b/crates/geom-brep/src/ssi.rs
+index aa7cfc424..b01d98f50 100644
+--- a/crates/geom-brep/src/ssi.rs
++++ b/crates/geom-brep/src/ssi.rs
+@@ -1770,7 +1770,7 @@ impl SsiError {
+                 Unsized::Fit,
+                 stopped(match reading.as_deref() {
+                     Some(v @ BandVerdict::Undecided(_)) => v.arm(),
+-                    Some(v) if *off_domain == 0 => v.arm(),
++                    Some(v) if *off_domain == 0 || march::rm("short-ignores-offdomain") => v.arm(),
+                     _ => RefusedArm::Straddle,
+                 }),
+             ),
+diff --git a/crates/geom-brep/src/ssi/march.rs b/crates/geom-brep/src/ssi/march.rs
+index 7241abccd..7436c2b95 100644
+--- a/crates/geom-brep/src/ssi/march.rs
++++ b/crates/geom-brep/src/ssi/march.rs
+@@ -181,6 +181,14 @@ pub const MUTANT_SITES: [&str; 5] = [
+     "ending-certain-unread",
+ ];
+ 
++/// REVIEW: a runtime mutant switch (scratch worktree only).
++#[doc(hidden)]
++#[must_use]
++pub fn rm(site: &str) -> bool {
++    static M: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("REVIEW_MUTANT").ok()).as_deref() == Some(site)
++}
++
+ /// Whether `site` is the one `SSI_MARCH_MUTANT` names ([`MUTANT_SITES`]).
+ #[doc(hidden)]
+ #[must_use]
+@@ -337,6 +345,10 @@ impl MarchTol {
+     pub(crate) fn keep<const N: usize>(self, settle: Settle<N>) -> Result<Settle<N>, Unsettled> {
+         let within = if mutant("settle-keeps-in-band") {
+             settle.residual <= self.band.escalate()
++        } else if rm("keep-strict") {
++            settle.residual < self.meters
++        } else if rm("keep-2eps") {
++            settle.residual <= 2.0 * self.meters
+         } else {
+             settle.residual <= self.meters
+         };
+@@ -354,6 +366,8 @@ impl MarchTol {
+     pub(crate) fn unsettled(self, residual: f64, stop: SettleStop) -> Unsettled {
+         let read = if mutant("settle-certain-in-band") && residual > self.band.zero() {
+             2.0 * self.band.escalate()
++        } else if rm("certain-past-5eps") && residual > 5.0 * self.band.zero() {
++            2.0 * self.band.escalate()
+         } else {
+             residual
+         };
+@@ -1946,7 +1960,7 @@ where
+         if best.residual <= target {
+             break SettleStop::Target;
+         }
+-        if since_best >= 2 {
++        if since_best >= if rm("stall-3") { 3 } else { 2 } {
+             break SettleStop::Stall;
+         }
+         if corrections == SSI_NEWTON_ITERS {
+@@ -2159,7 +2173,7 @@ where
+                 best = Some(r);
+             }
+             Ok(_) => hi = m,
+-            Err(unsettled) if unsettled.certain() => hi = m,
++            Err(unsettled) if unsettled.certain() || rm("slab-any-outside") => hi = m,
+             Err(unsettled) => {
+                 return Err(SsiError::StepRefinementFailed {
+                     mode: StepperMode::Realized.name(),
+@@ -3176,6 +3190,155 @@ pub(crate) mod tests {
+     /// near the seed). The loop takes about 1112 steps. A rung read on
+     /// the state curve moves the chords off it: 405 chords past it, 155
+     /// within 5%, measured.
++    /// REVIEW PROBE: head's settle (lowest state, stall of two) against
++    /// base's (eight corrections, exit at a hundredth of eps), from a
++    /// lattice of starts, on real systems.
++    #[test]
++    fn rv_stall_against_eight_corrections() {
++        use crate::ssi::system::{Chart, ImplicitChartR2, ImplicitPairR3, ParametricPairR4};
++        use geom::{NurbsSurface, Surface};
++        use geom_core::linalg::svd::Svd;
++        use geom_core::spline::KnotVector;
++
++        fn base<const M: usize, const N: usize, S: LocalSystem<M, N>>(
++            sys: &S,
++            mut x: [f64; N],
++            tol: f64,
++        ) -> Option<[f64; N]> {
++            for _ in 0..SSI_NEWTON_ITERS {
++                let f = sys.residual(&x);
++                let w = super::worst(&f);
++                if w.is_nan() {
++                    return None;
++                }
++                if w <= tol {
++                    return Some(x);
++                }
++                let svd = Svd::<M, N>::new(sys.jacobian(&x));
++                let dx = svd.solve_min_norm(&f.map(|v| -v));
++                for (v, d) in x.iter_mut().zip(dx) {
++                    *v += d;
++                    if !v.is_finite() {
++                        return None;
++                    }
++                }
++            }
++            (super::worst(&sys.residual(&x)) <= tol).then_some(x)
++        }
++        fn tally<const M: usize, const N: usize, S: LocalSystem<M, N>>(
++            what: &str,
++            sys: &S,
++            starts: &[[f64; N]],
++            inside: impl Fn(&[f64; N]) -> bool,
++        ) {
++            let band = Band::new(1.0e-9, 1.0e-8).unwrap();
++            let tol = MarchTol::of(band);
++            let (mut both, mut lost, mut lost_in, mut gained, mut neither) = (0, 0, 0, 0, 0);
++            let mut stops = std::collections::BTreeMap::<String, usize>::new();
++            let mut first: Option<String> = None;
++            for x in starts {
++                let r0 = super::worst(&sys.residual(x));
++                let bucket = if r0 <= 1.0e-3 { "all:r0<=1e-3" } else if r0 <= 2.0e-2 { "all:r0<=2e-2" } else if r0 <= 1.0e-1 { "all:r0<=1e-1" } else { "all:r0>1e-1" };
++                *stops.entry(bucket.to_string()).or_default() += 1;
++                let b = base(sys, *x, 1.0e-2 * band.zero());
++                let h = newton_refine(sys, *x, tol);
++                match (b, &h) {
++                    (Some(_), Ok(_)) => both += 1,
++                    (Some(bx), Err(u)) => {
++                        let r0 = super::worst(&sys.residual(x));
++                        let bucket = if r0 <= 1.0e-3 { "r0<=1e-3" } else if r0 <= 2.0e-2 { "r0<=2e-2" } else if r0 <= 1.0e-1 { "r0<=1e-1" } else { "r0>1e-1" };
++                        *stops.entry(bucket.to_string()).or_default() += 1;
++                        lost += 1;
++                        if inside(&bx) {
++                            lost_in += 1;
++                            first.get_or_insert_with(|| format!("{x:?} -> base {bx:?}; head {u}"));
++                        }
++                        *stops
++                            .entry(format!("{:?}/{}", u.stop, if u.certain() { "certain" } else { "undecided" }))
++                            .or_default() += 1;
++                    }
++                    (None, Ok(_)) => gained += 1,
++                    (None, Err(_)) => neither += 1,
++                }
++            }
++            println!(
++                "RVSTALL|{what}|starts {}|both {both}|base-only {lost} (landing in domain {lost_in})|head-only {gained}|neither {neither}|{stops:?}|{first:?}",
++                starts.len()
++            );
++        }
++        let lattice2 = |n: usize| -> Vec<[f64; 2]> {
++            (0..n)
++                .flat_map(|i| (0..n).map(move |j| [(i as f64 + 0.37) / n as f64, (j as f64 + 0.61) / n as f64]))
++                .collect()
++        };
++        let in01 = |x: &[f64; 2]| x.iter().all(|v| (0.0..=1.0).contains(v));
++        // A bicubic wavy wall over [-2, 2]^2.
++        let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
++        let control: Vec<Point3<f64>> = (0..25)
++            .map(|n| {
++                let (i, j) = (n / 5, n % 5);
++                let z = [0.2, 0.9, -0.4, 0.8, 0.1][(i + 2 * j) % 5];
++                Point3::new(i as f64 - 2.0, j as f64 - 2.0, z)
++            })
++            .collect();
++        let wavy = NurbsSurface::new(k.clone(), k.clone(), control.clone(), vec![1.0; 25]).unwrap();
++        let sphere = |r: f64, c: Point3<f64>| Surface::Sphere {
++            frame: geom::Frame::new(c, Vec3::unit_z(), Vec3::unit_x()),
++            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
++        };
++        let plane = Surface::Plane {
++            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.3), Vec3::unit_z(), Vec3::unit_x()),
++        };
++        let torus = Surface::Torus {
++            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
++            ring: geom::RingTorus::fixture(1.0, 0.3, geom_core::Tol::witness()),
++        };
++        let cyl = Surface::Cylinder {
++            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
++            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
++        };
++        let starts = lattice2(200);
++        for (what, partner) in [
++            ("plane x wavy", &plane),
++            ("sphere1.2 x wavy", &sphere(1.2, Point3::new(0.0, 0.0, 0.0))),
++            ("torus x wavy", &torus),
++            ("cyl x wavy", &cyl),
++        ] {
++            let sys = ImplicitChartR2::new(partner, &wavy);
++            tally(what, &sys, &starts, in01);
++        }
++        // Two wavy walls, the second turned and lifted.
++        let other_control: Vec<Point3<f64>> = control
++            .iter()
++            .map(|p| Point3::new(p.y * 0.9 + 0.1, -p.x * 0.9, 0.5 * p.z + 0.25 + 0.2 * p.x))
++            .collect();
++        let other = NurbsSurface::new(k.clone(), k, other_control, vec![1.0; 25]).unwrap();
++        let sys4 = ParametricPairR4::new(Chart::Nurbs(&wavy), Chart::Nurbs(&other));
++        let starts4: Vec<[f64; 4]> = (0..4000)
++            .map(|n| {
++                let f = |m: usize| ((n * m) % 97) as f64 / 97.0;
++                [f(7), f(31), f(53), f(89)]
++            })
++            .collect();
++        tally("wavy x wavy R4", &sys4, &starts4, |x| x.iter().all(|v| (0.0..=1.0).contains(v)));
++        // The quadric lane: a cylinder and a sphere, and two tori.
++        let s3 = sphere(1.0, Point3::new(0.3, 0.0, 0.0));
++        let sys3 = ImplicitPairR3 { a: &cyl, b: &s3 };
++        let starts3: Vec<[f64; 3]> = (0..4000)
++            .map(|n| {
++                let f = |m: usize| 3.0 * (((n * m) % 101) as f64 / 101.0) - 1.5;
++                [f(7), f(37), f(59)]
++            })
++            .collect();
++        tally("cyl x sphere R3", &sys3, &starts3, |_| true);
++        let t2 = Surface::Torus {
++            frame: geom::Frame::new(Point3::new(0.9, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_z()),
++            ring: geom::RingTorus::fixture(1.0, 0.3, geom_core::Tol::witness()),
++        };
++        let sys3 = ImplicitPairR3 { a: &torus, b: &t2 };
++        tally("torus x torus R3", &sys3, &starts3, |_| true);
++    }
++
+     #[test]
+     fn the_fit_rung_reads_the_carriers_curvature_on_a_curved_wall() {
+         use super::{RectEnd, RectExit, SSI_STEP_DEVIATION};
+diff --git a/crates/geom-brep/src/ssi/pose.rs b/crates/geom-brep/src/ssi/pose.rs
+index 3e1664906..490826e99 100644
+--- a/crates/geom-brep/src/ssi/pose.rs
++++ b/crates/geom-brep/src/ssi/pose.rs
+@@ -111,7 +111,7 @@ impl Anchor {
+         let points = walls
+             .iter()
+             .flat_map(|w| w.control().iter().copied())
+-            .chain(partner);
++            .chain(partner.filter(|_| !super::march::rm("anchor-no-partner")));
+         Self::of(points.collect::<Vec<_>>())
+     }
+ 
+@@ -132,7 +132,7 @@ impl Anchor {
+             if !(up.is_finite() && s == up && e == 0.0) {
+                 return None;
+             }
+-            *h = back;
++            *h = if super::march::rm("point-unsnapped") { c } else { back };
+         }
+         Some(Point3::from_array(here))
+     }
+@@ -157,6 +157,7 @@ impl Anchor {
+             let end = |c: f64, down: bool| -> Option<f64> {
+                 let (s, e) = two_sum(c, o);
+                 let up = match (down, e) {
++                    _ if super::march::rm("box-nearest") => s,
+                     (true, e) if e < 0.0 => s.next_down(),
+                     (false, e) if e > 0.0 => s.next_up(),
+                     _ => s,
+@@ -182,7 +183,7 @@ impl Anchor {
+     /// control point lies outside the anchor's reach. The world's own
+     /// anchor snaps nothing.
+     pub(crate) fn carrier_snapped(self, carrier: &NurbsCurve3<f64>) -> Option<NurbsCurve3<f64>> {
+-        if self.is_world() {
++        if self.is_world() || super::march::rm("carrier-unsnapped") {
+             return Some(carrier.clone());
+         }
+         let off = core::cell::Cell::new(false);
+@@ -205,7 +206,7 @@ impl Anchor {
+             let (c, o) = (p.to_array()[axis], self.o[axis]);
+             let (s, e) = two_sum(c, o);
+             assert!(
+-                s.is_finite() && e == 0.0,
++                super::march::rm("writeback-lenient") || (s.is_finite() && e == 0.0),
+                 "a result read about {o:e} is written back exactly: {c:e} + {o:e} rounds by {e:e}"
+             );
+             *w = s;
+diff --git a/crates/geom-brep/tests/implicit_chart_section.rs b/crates/geom-brep/tests/implicit_chart_section.rs
+index 246297373..79b5b9525 100644
+--- a/crates/geom-brep/tests/implicit_chart_section.rs
++++ b/crates/geom-brep/tests/implicit_chart_section.rs
+@@ -327,3 +327,185 @@ fn a_very_large_sphere_cuts_the_strip_in_two_arcs() {
+         Err(e) => panic!("the section at ε {:e}: {e:?}", eps()),
+     }
+ }
++
++// ===================== REVIEW PROBE: far-pose battery =====================
++
++fn rv_moved(s: &Surface<f64>, o: Vec3<f64>) -> Surface<f64> {
++    let mut m = s.clone();
++    match &mut m {
++        Surface::Plane { frame }
++        | Surface::Cylinder { frame, .. }
++        | Surface::Sphere { frame, .. }
++        | Surface::Cone { frame, .. }
++        | Surface::Torus { frame, .. } => {
++            *frame = frame.with_origin(frame.origin() + o);
++        }
++        _ => panic!("rv_moved: not an implicit"),
++    }
++    m
++}
++
++fn rv_head(s: String) -> String {
++    let cut = s
++        .find(|c: char| c == '{' || c == '(')
++        .unwrap_or(s.len())
++        .min(60);
++    s[..cut].trim().to_string()
++}
++
++fn rv_caught(f: impl FnOnce() -> String + std::panic::UnwindSafe) -> String {
++    match std::panic::catch_unwind(f) {
++        Ok(s) => s,
++        Err(p) => {
++            let msg = p
++                .downcast_ref::<String>()
++                .cloned()
++                .or_else(|| p.downcast_ref::<&str>().map(|s| (*s).to_string()))
++                .unwrap_or_default();
++            format!("PANIC: {}", &msg[..msg.len().min(110)])
++        }
++    }
++}
++
++fn rv_world(partner: &Surface<f64>, wall: &NurbsSurface<f64>, c: Point3<f64>, b: geom_core::Band) -> String {
++    let d = SsiDomain { center: c, ..domain() };
++    match ImplicitSection::of(partner, wall, d, b).and_then(|s| s.all()) {
++        Ok(out) => format!("ok b={} r={}", out.branches.len(), out.boundary.len()),
++        Err(e) => format!("ERR {}", rv_head(format!("{e:?}"))),
++    }
++}
++
++fn rv_plane_door(partner: &Surface<f64>, wall: &NurbsSurface<f64>, c: Point3<f64>, b: geom_core::Band) -> String {
++    let d = SsiDomain { center: c, ..domain() };
++    match geom_brep::ssi::plane_nurbs_ssi(partner, wall, d, b) {
++        Ok(out) => format!("ok b={} r={}", out.branches.len(), out.boundary.len()),
++        Err(e) => format!("ERR {}", rv_head(format!("{e:?}"))),
++    }
++}
++
++fn rv_pair(partner: &Surface<f64>, wall: &NurbsSurface<f64>, c: Point3<f64>, b: geom_core::Band) -> String {
++    use geom_brep::{ClassCarrier, Components, ExtentBall, SectionRead, SsiLane};
++    let s = Surface::Nurbs(std::sync::Arc::new(wall.clone()));
++    let ball = ExtentBall::fixture(c, 3.0);
++    let read = match geom_brep::pair_section(partner, &s, Some(ball), Some(SsiLane::marched()), b) {
++        Ok(r) => r,
++        Err(e) => return format!("ERR/class {}", rv_head(format!("{e:?}"))),
++    };
++    let SectionRead::Built(section) = read else {
++        return "elsewhere".into();
++    };
++    let whole = match section.read_whole(Some(SsiLane::marched()), b) {
++        Ok(w) => w,
++        Err(e) => return format!("ERR/whole {}", rv_head(format!("{e:?}"))),
++    };
++    match whole.components() {
++        Components::Counted(listed) => {
++            let kinds: Vec<String> = listed
++                .iter()
++                .map(|c| match &c.carrier {
++                    ClassCarrier::Fitted(f) => match f.as_ref() {
++                        Ok(_) => "fit".to_string(),
++                        Err(e) => format!("fitERR:{}", rv_head(format!("{e:?}"))),
++                    },
++                    other => rv_head(format!("{other:?}")),
++                })
++                .collect();
++            format!("counted n={} nodes={} [{}]", listed.len(), whole.nodes().len(), kinds.join(","))
++        }
++        Components::Marched => "marched".into(),
++        Components::Reaching(_) => "reaching".into(),
++    }
++}
++
++#[test]
++fn rv_far_pose_battery() {
++    let z = Vec3::unit_z();
++    let x = Vec3::unit_x();
++    let plane = |p: Point3<f64>, n: Vec3<f64>, u: Vec3<f64>| Surface::Plane {
++        frame: geom::Frame::new(p, n, u),
++    };
++    let saddle = patch(1, 1, |i, j| {
++        let (a, b) = (2.0 * i as f64 - 1.0, 2.0 * j as f64 - 1.0);
++        Point3::new(a, b, 0.3 * a * b)
++    });
++    let fixtures: Vec<(&str, Surface<f64>, NurbsSurface<f64>)> = vec![
++        ("sphere1 x strip", sphere(Point3::new(0.0, 0.0, 0.0), 1.0), strip()),
++        ("cyl.5 x bumped", cylinder(0.5), bumped_plate()),
++        ("torus x plate", torus(1.0, 0.3), flat_plate(0.1)),
++        ("plane z=.35 x strip", plane(Point3::new(0.0, 0.0, 0.35), z, x), strip()),
++        ("plane z=.3 touch strip", plane(Point3::new(0.0, 0.0, 0.3), z, x), strip()),
++        ("plane z=0 x saddle(node)", plane(Point3::new(0.0, 0.0, 0.0), z, x), saddle.clone()),
++        ("plane z=.01 x saddle", plane(Point3::new(0.0, 0.0, 0.01), z, x), saddle.clone()),
++        ("plane z=.4 x bumped(loop)", plane(Point3::new(0.0, 0.0, 0.4), z, x), bumped_plate()),
++        ("plane x=y tilted x bumped", plane(Point3::new(0.1, 0.0, 0.2), Vec3::new(1.0, 1.0, 0.3).normalize(), z.cross(Vec3::new(1.0, 1.0, 0.3)).normalize()), bumped_plate()),
++        ("plane far-origin x strip", plane(Point3::new(700.0, -300.0, 0.35), z, x), strip()),
++        ("sphere R800 x strip", sphere(Point3::new(0.0, 0.0, 0.45 - 800.0), 800.0), strip()),
++        ("cyl R600 axis x, x strip", Surface::Cylinder { frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.45 - 600.0), x, z), radius: geom::Radius::fixture(600.0, geom_core::Tol::witness()) }, strip()),
++    ];
++    let offsets = [
++        Vec3::new(0.0, 0.0, 0.0),
++        Vec3::new(0.0, 900.0, 900.0),
++        Vec3::new(300.1, -520.7, 700.3),
++        Vec3::new(990.0, 990.0, -990.0),
++        Vec3::new(-640.0, 0.001, 3.0),
++        Vec3::new(12.5, 0.0, 0.0),
++    ];
++    let only: Option<String> = std::env::var("RV_ONLY").ok();
++    for eps in [1e-9, 1.37e-12] {
++        let b = geom_core::Band::new(eps, 10.0 * eps).unwrap();
++        for (name, partner, wall) in &fixtures {
++            if only.as_deref().is_some_and(|o| !name.contains(o)) {
++                continue;
++            }
++            for o in offsets {
++                // keep in the session box
++                let p = rv_moved(partner, o);
++                let w = wall.map_points(|q| q + o);
++                let c = Point3::new(0.0, 0.0, 0.3) + o;
++                let t0 = std::time::Instant::now();
++                let (pp, ww) = (p.clone(), w.clone());
++                let world = rv_caught(move || rv_world(&pp, &ww, c, b));
++                let t1 = t0.elapsed().as_secs_f64();
++                let (pp, ww) = (p.clone(), w.clone());
++                let pair = rv_caught(move || rv_pair(&pp, &ww, c, b));
++                let t2 = t0.elapsed().as_secs_f64() - t1;
++                let door = if matches!(p, Surface::Plane { .. }) {
++                    let (pp, ww) = (p.clone(), w.clone());
++                    rv_caught(move || rv_plane_door(&pp, &ww, c, b))
++                } else {
++                    "-".into()
++                };
++                let t3 = t0.elapsed().as_secs_f64() - t1 - t2;
++                println!(
++                    "RV|{eps:e}|{name}|{:?}|world: {world} ({t1:.1}s)|pair: {pair} ({t2:.1}s)|door: {door} ({t3:.1}s)",
++                    o.to_array()
++                );
++            }
++        }
++    }
++}
++
++#[test]
++fn rv_touch_gap() {
++    let z = Vec3::unit_z();
++    let x = Vec3::unit_x();
++    let b = geom_core::Band::new(1e-9, 1e-8).unwrap();
++    for o in [Vec3::new(0.0, 0.0, 0.0), Vec3::new(-640.0, 0.001, 3.0), Vec3::new(0.0, 900.0, 900.0), Vec3::new(0.0, 0.0, 512.0)] {
++        for g in [0.0, 1e-15, 1e-13, 1e-12, 1e-10, 2e-9, 2e-8, -1e-13, -1e-11] {
++            let w = strip().map_points(|q| q + o);
++            let p = Surface::Plane { frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.3 - g) + o, z, x) };
++            let c = Point3::new(0.0, 0.0, 0.3) + o;
++            let d = SsiDomain { center: c, ..domain() };
++            let show = |r: Result<SsiOutcome, SsiError>| match r {
++                Ok(out) => format!("ok b={} r={} exh={:?} seeds={}", out.branches.len(), out.boundary.len(), out.exhaustiveness, out.seeds),
++                Err(e) => format!("ERR {}", &format!("{e:?}")[..90.min(format!("{e:?}").len())]),
++            };
++            let world = show(ImplicitSection::of(&p, &w, d, b).and_then(|s| s.all()));
++            let door = show(geom_brep::ssi::plane_nurbs_ssi(&p, &w, d, b));
++            // the true gap of the stored numbers, at the fold
++            let fold = w.eval(0.5, 0.5).z;
++            let Surface::Plane { frame } = &p else { unreachable!() };
++            println!("RVTOUCH|{:?}|g={g:e}|stored gap {:e}|world: {world}|door: {door}", o.to_array(), fold - frame.origin().z);
++        }
++    }
++}
