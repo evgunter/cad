@@ -15817,9 +15817,6 @@ fn horn_graph(
     let Some(line) = chart_line(piece.surface, b, o) else {
         return false;
     };
-    if !line_advances(l, column, toward(!onward)) {
-        return false;
-    }
     let reach = Presented::corner_rect(piece.surface, Map::Chart, reach);
     LensVertex::tied(b, th.corner.vertex, vertex, o.key, e.key)
         .is_some_and(|end| lens_leaves(e, &reach, h, (line.n, 1.0), &[end], band).is_ok())
