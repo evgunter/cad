@@ -95,6 +95,8 @@ mod a_path_node;
 mod a_pipes_end_loops_revolve_into_an_elbow;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
 mod a_symbolic_nodes_key_is_its_expression_and_its_number;
+#[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]
+mod a_tilted_cut_is_read_through_the_door_interval;
 #[path = "a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs"]
 mod a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip;
 #[path = "a_turned_discs_union_refuses_on_the_widened_copy.rs"]
@@ -321,6 +323,8 @@ mod named_source;
 mod placement_values_direction;
 #[path = "reach_slab_cut_sector_side.rs"]
 mod reach_slab_cut_sector_side;
+#[path = "read_door_cost_interval.rs"]
+mod read_door_cost_interval;
 #[path = "recourse_roster.rs"]
 mod recourse_roster;
 #[path = "refactor_pose_definitions.rs"]
