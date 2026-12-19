@@ -14255,11 +14255,9 @@ fn present_plane_corner<'a>(
                     .is_ok()
                 }) =>
         {
-            if vertex_first {
-                (vx, x.1)
-            } else {
-                (x.0, vx)
-            }
+            // PROBE MUTANT H (measurement only): the wrong half kept where
+            // the line arrives at the vertex.
+            if vertex_first { (vx, x.1) } else { (vx, x.1) }
         }
         _ => x,
     };
