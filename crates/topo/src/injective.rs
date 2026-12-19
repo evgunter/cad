@@ -14350,6 +14350,30 @@ struct ChartLine {
 /// leaves forward along the line is cut; a horn, its curve along `E`'s
 /// own ray, needs it: read through `V`, its region holds a coplanar
 /// sector beside it past `V`, which no plane through the line parts.
+///
+/// **The wedge under `O`**, where the zero is that corner and guards (2)
+/// and (3) hold, cut or not: `O` leaves `V` onto the line's face side (by
+/// the tie, or [`leaves_line`]), and every piece of it meeting `R` past
+/// `V` is on one run from `V` that runs away from `V` along the line
+/// ([`rise_from_vertex`]), so it is a graph over the line there,
+/// standing above it. It cuts `R`'s part past `V` on the face's side into
+/// the part under `O`, which `E` bounds from below, and the part over
+/// `O`; nothing else in reach bounds the face. The face lies on `E`'s
+/// face side and on one side of `O`, so in the part under `O`; the part
+/// over it meets `O` from its other side and holds no boundary, so no
+/// face. Every point under `O` stands at most `k` times its run from
+/// `V` above the line, `k` the slope [`rise_from_vertex`] bounds: where
+/// `O` leaves `R` across its top, the points past it stand no higher than
+/// its point there. So the face's part of the cell lies in the wedge at
+/// `V` between the line's ray and the ray rising at `k`, presented as the
+/// parallelogram on those two rays, each as long as `R`'s reach from `V`
+/// along the line, its corner the zero. `O`'s start is conceded within
+/// the band of `V` as above, so the face may stand above the rising side
+/// by the band, the vertex's concession ([`on_vertex`]). A horn needs it:
+/// its quadrant shares the side across the line at `V` with a coplanar
+/// horn meeting it tip to tip, which no plane through `V` parts; the two
+/// wedges leave `V` along opposed rays alone, and the plane square to the
+/// line parts them ([`wedges_apart`]).
 fn present_plane_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -14587,6 +14611,34 @@ fn present_plane_corner<'a>(
             return Err(Unpresented::Structural(Stuck::at(c.vertex)));
         }
     };
+    // The wedge under `O` at a vertex shared alone, the doc's last part.
+    let along = if vertex_first { 1.0 } else { -1.0 };
+    let wedge = match zero {
+        Zero::Point(..) if beside.is_empty() && second.is_none() => rise_from_vertex(
+            &h,
+            (span.0.lo(), span.1.hi()),
+            End::of(o, c.vertex).ok_or(Unpresented::Local(None))?,
+            along,
+            (x, y),
+        ),
+        _ => None,
+    };
+    if let Some(k) = wedge {
+        let run = [a[0] * at(along), a[1] * at(along)];
+        return Ok(Presentation::Of(Box::new(Presented {
+            surface,
+            map: Map::Affine {
+                o: [p[0] + a[0] * at(vx), p[1] + a[1] * at(vx)],
+                a: run,
+                b: [run[0] + bv[0] * at(k), run[1] + bv[1] * at(k)],
+            },
+            x: (0.0, x.1 - x.0),
+            y: (0.0, x.1 - x.0),
+            zero: Zero::Point(Side::XLo, Side::YLo, c.vertex),
+            corner: true,
+            cache: Cache::default(),
+        })));
+    }
     Ok(Presentation::Of(Box::new(Presented {
         surface,
         map: affine,
@@ -14596,6 +14648,47 @@ fn present_plane_corner<'a>(
         corner: true,
         cache: Cache::default(),
     })))
+}
+
+/// **The slope `O` rises at from the corner's vertex `V`, as the line runs
+/// away from it** ([`present_plane_corner`]'s wedge), in the line's
+/// affine frame: `h` the curve there, `V` at its `end`, the line running
+/// away from `V` toward `along` (`±1`) on `x`. Every piece of `h` meeting
+/// the rectangle `r` is on one run from `V` ([`walk_from_vertex`]), over
+/// each of which `x` strictly runs away from `V`, its rate decided by its
+/// sign alone, and the height's rate over that run is enclosed: the
+/// greatest upper end of the ratio is `k`. By Cauchy's mean value theorem
+/// on each piece, summed along the run, every point of `O` in `r` stands
+/// at most `k` times its run from `O`'s start above that start. `None`
+/// where a piece is not told, a ratio is no finite number, or `k` is not
+/// positive: a curve leaving `V` onto the face's side rises somewhere.
+fn rise_from_vertex(
+    h: &ChartCurve,
+    span: (f64, f64),
+    end: End,
+    along: f64,
+    r: ((f64, f64), (f64, f64)),
+) -> Option<f64> {
+    let away = at(end.away());
+    let mut k = f64::NEG_INFINITY;
+    let read = |t: Interval, order| {
+        if order != AtOrder::First {
+            return None;
+        }
+        let run = h.rate(Axis::U, t) * away * at(along);
+        enclosure_sign_as(run, SELF_INTERSECTION_CORNER_DEPARTS)
+            .filter(|s| *s == Sign::Positive)?;
+        let slope = (h.rate(Axis::V, t) * away / run).hi();
+        if !slope.is_finite() {
+            return None;
+        }
+        k = k.max(slope);
+        Some(Sign::Positive)
+    };
+    match walk_from_vertex(h, span, end, ([false; 2], [0.0; 2]), r, read) {
+        Walked::Holds => (k.is_finite() && k > 0.0).then_some(k),
+        Walked::Reflex | Walked::Unread => None,
+    }
 }
 
 /// **A plane's lens at a line corner** ([`present_plane_corner`]): the
@@ -14794,6 +14887,13 @@ fn vertex_corner_in(
 /// `Q`'s two sides only their common corner `V` is on the shared cell.
 /// A curve leaving into the edge's other side is a reflex corner, which
 /// this reads at no depth: `Structural`.
+///
+/// **A corner tier 3 tied is no quadrant's** ([`Tie`]): its two edges
+/// leave `V` along one ray, to the band, so the side `B` is read on is a
+/// rounding's, and a `Structural` typed off it would stand over the
+/// reading that reads the corner from its tie ([`after_quadrant`],
+/// [`present_plane_corner`]). It is `Local`, which leaves the corner to
+/// that reading.
 fn present_vertex_corner<'a>(
     piece: &Piece<'a>,
     v: VertexKey,
@@ -14807,6 +14907,9 @@ fn present_vertex_corner<'a>(
     let (Some(e), Some(o)) = (b.edges.get(line), b.edges.get(other)) else {
         return Err(Unpresented::Local(None));
     };
+    if tie_between(b, v, |k| k == e.key, |k| k == o.key).is_some() {
+        return Err(Unpresented::Local(None));
+    }
     let ([ue], Some((end, tv, span))) = (e.uses.as_slice(), end_param(o, v)) else {
         return Err(Unpresented::Local(None));
     };
@@ -66993,6 +67096,97 @@ mod lens_reading_rows {
                 );
             }
         }
+    }
+
+    /// A plane horn on `z = 0` whose tip is at `V`, the origin, opening
+    /// along `±x` (`ray`): the line from `V` to `(ray, 0)` (key `keys[0]`)
+    /// and the circle of radius a half tangent to it at `V` (key
+    /// `keys[1]`), leaving `V` along the line's own ray and bending toward
+    /// `+y`, the face between the two. Tied by tier 3 at `V` toward the
+    /// face. The cell is the horn's side of `V`, holding it. `ray` `+1`
+    /// with keys 1 and 2 is [`horn_piece`]; `−1` is its mirror across
+    /// `x = 0`, the loop reversed.
+    fn horn_along(ray: f64, keys: [u64; 2]) -> Piece<'static> {
+        let [line, curve] = keys;
+        let arc = (
+            circle_from((0.0, 0.5), (0.0, 0.0), 0.5, ray),
+            (iv0(0.0), iv0(1.0)),
+        );
+        let far = (ray * 0.5 * 1.0_f64.sin(), 0.5 * (1.0 - 1.0_f64.cos()));
+        let edges = vec![
+            rim(line, [11, 13], segment((0.0, 0.0), (ray, 0.0)), ray > 0.0),
+            rim(curve, [11, 12], arc, ray < 0.0),
+        ];
+        let cell = if ray > 0.0 {
+            (-0.01, 0.05)
+        } else {
+            (-0.05, 0.01)
+        };
+        plane_piece(
+            edges,
+            &[(11, (0.0, 0.0)), (12, far), (13, (ray, 0.0))],
+            vec![(11, tie(keys, ray, 1.0, 0.5))],
+            (cell, (-0.01, 0.01)),
+        )
+    }
+
+    /// Whether [`departure`] certifies two coplanar faces sharing `V`
+    /// alone, `x` as face 1 and `y` as face 2, each keeping tier 3's runs
+    /// and its own ties as [`horn_against_sector`]'s do, asked either way
+    /// (red if the two ways differ).
+    fn coplanar_at_v(x: &Piece<'static>, y: &Piece<'static>) -> bool {
+        use super::margin_rows::key;
+        let runs = |b: &'static Boundary| -> &'static Boundary {
+            let mut kept = b.clone().with_runs().with_vertex_runs(&[key(11)]);
+            if let (Some(f), Some(g)) = (kept.facts.as_mut(), b.facts.as_ref()) {
+                f.ties = g.ties.clone();
+            }
+            Box::leak(Box::new(kept))
+        };
+        let local: &'static Local = Box::leak(Box::new(Local {
+            edges: vec![0, 1],
+            vertices: vec![key(11)],
+        }));
+        let face = |p: &Piece<'static>, k: u64| Piece {
+            face: key(k),
+            local,
+            boundary: runs(p.boundary),
+            ..*p
+        };
+        let (x, y) = (face(x, 1), face(y, 2));
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![key(11)],
+        };
+        let none = FacePoses::default();
+        let certified = |x: &Piece<'_>, y: &Piece<'_>| {
+            matches!(
+                departure(x, y, &near, band(), true, (&none, &none)),
+                Outcome::Certified { .. }
+            )
+        };
+        let (a, b) = (certified(&x, &y), certified(&y, &x));
+        assert_eq!(a, b, "either face first");
+        a
+    }
+
+    /// **Two coplanar horns meeting tip to tip at a vertex they share
+    /// alone are parted**: each horn read at `V` as the wedge under its
+    /// curve ([`present_plane_corner`]'s cut), which leaves `V` along its
+    /// line's own ray alone, the two rays opposed, so the plane square to
+    /// the line through `V` parts them ([`wedges_apart`]). Two horns
+    /// leaving `V` along one ray, one over the other, are never parted.
+    /// Red if a cut horn is presented as its quadrant at `V`, whose side
+    /// across the line its mirror's quadrant shares, or if overlapping
+    /// horns are certified.
+    #[test]
+    fn two_coplanar_horns_tip_to_tip_at_a_vertex_alone_are_parted() {
+        let (horn, mirror) = (horn_along(1.0, [1, 2]), horn_along(-1.0, [3, 4]));
+        assert!(coplanar_at_v(&horn, &mirror), "tip to tip: parted");
+        assert!(
+            !coplanar_at_v(&horn, &horn_along(1.0, [3, 4])),
+            "one horn over the other: never parted"
+        );
     }
 
     /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`
