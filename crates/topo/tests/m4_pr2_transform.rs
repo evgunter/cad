@@ -249,7 +249,7 @@ fn moving_a_body_mid_edit_asks_to_finish_the_edit() {
     )
     .unwrap_err();
     assert!(
-        matches!(err, topo::TransformError::NullScaffold { .. }),
+        matches!(err, topo::TransformError::NoCarrier { .. }),
         "{err:?}"
     );
     assert_eq!(
@@ -258,7 +258,7 @@ fn moving_a_body_mid_edit_asks_to_finish_the_edit() {
          Recourse: finish that edit first",
         "a build"
     );
-    let topo::TransformError::NullScaffold { edge } = &err else {
+    let topo::TransformError::NoCarrier { edge } = &err else {
         unreachable!()
     };
     let stored = format!(

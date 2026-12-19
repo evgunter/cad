@@ -8,7 +8,7 @@ priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 design: true
-refs: [9030]
+refs: [9030, 9588]
 ---
 
 
@@ -82,3 +82,10 @@ What is open: how the overlap reads a whole-turn window's overhang past
 a turn. The walk's grid is cut on that window, so the answer binds it.
 Any answer is measured on the four rows above with this slack deleted.
 
+
+## The fork (2026-12-18)
+
+Two designers weighed C1 and C2 under the design-fork protocol, over three rounds, and agreed. The outcome is `[ev]` PR 9588, which adds one "Float rounding" bullet: an enclosure of one value, met with an exact value, is read three ways, and "holding" is read as the same, conceding only the enclosure's own width.
+
+- The unit `the-injective-chart-reads-an-enclosure-against-a-cells-side-three-ways` builds on that bullet. It merges only after Ev answers.
+- Two follow-ups are filed as P3 rows: `a-value-moved-by-whole-turns-is-a-count-and-its-stored-value` and `is-one-value-per-line-at-rest-needed-by-any-reader`.
