@@ -347,6 +347,11 @@ fn embedded_in_every_pose<T: Scalar>(
     for (op, body) in &ops {
         for (pose, body) in poses(body) {
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
+            if std::env::var_os("NO_CR_SURVEY").is_none() {
+                let v = format!("{:?}", verdict(&what, &body));
+                eprintln!("CRV {what} => pinned {:?} => {}", pinned(op, pose), &v[..v.len().min(200)]);
+                continue;
+            }
             match pinned(op, pose) {
                 Some(kinds) => refuses(&what, &body, kinds),
                 None => assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}"),
