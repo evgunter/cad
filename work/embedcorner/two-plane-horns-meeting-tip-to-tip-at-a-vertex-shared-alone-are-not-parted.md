@@ -90,7 +90,8 @@ This exit blocks the gate's landing, like the row it was found under.
 
 The same lane probed editor-core's `intent_s6_d_tangency` and
 `intent_s6_e_traced_on_a_face` through the gate (probe run 50005662779,
-measure branch `318e7949da`). After the fix, 9 unions still refuse.
+measure branch `318e7949da`), a measurement of 2026-12-17 not re-taken
+since: after the fix, 9 unions still refuse, against 19 without it.
 - Eight are `Departure` refusals. Six of them are at a vertex two faces
   share alone:
   - `5v5×11v1` at `10v1` (3) and at `11v1`;
