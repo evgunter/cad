@@ -337,20 +337,7 @@ pub(super) struct Enclosure<'a> {
 }
 
 impl<'a> Enclosure<'a> {
-    /// **The first reading of the branch `b`'s cells** on the wall `net`
-    /// against `partner`, its ends at the section's nodes `ends` (start
-    /// first): each window of its certificate's chart tube
-    /// (`ssi::certify::chart_tube`) cut to the knot rectangle and halved
-    /// to cells no wider than [`FIRST_CELL_RUNGS`] rungs, the cleared
-    /// ones dropped. A node's box is one cell, never cleared.
-    ///
-    /// # Errors
-    ///
-    /// A desync where the certificate is not a chart tube, the branch
-    /// carries no wall pcurve, its carrier is not a spline, its node
-    /// ends are not its certificate's, or a window lies off the knot
-    /// rectangle; [`CarryRefusal::TubeUnread`] where the windows or a
-    /// cell do not read.
+    /// [`Self::first_on`] at the world's anchor.
     #[cfg(test)]
     pub(super) fn first(
         b: &SsiBranch,
@@ -362,13 +349,22 @@ impl<'a> Enclosure<'a> {
         Self::first_on(b, (net, Anchor::WORLD), partner, ends, band)
     }
 
-    /// [`Self::first`] for a pair read about `grid`: each cell's image put
-    /// on the world's grid about it before it is read.
+    /// **The first reading of the branch `b`'s cells** on the wall `net`, read about `grid`,
+    /// against `partner`, its ends at the section's nodes `ends` (start
+    /// first): each window of its certificate's chart tube
+    /// (`ssi::certify::chart_tube`) cut to the knot rectangle and halved
+    /// to cells no wider than [`FIRST_CELL_RUNGS`] rungs, the cleared
+    /// ones dropped; each cell's image is put on the world's grid about
+    /// `grid` before it is read. A node's box is one cell, never cleared.
     ///
     /// # Errors
     ///
-    /// [`Self::first`]'s, and [`LoopTubeRefusal::OffAnchor`] where a
-    /// cell's image lies outside the anchor's reach.
+    /// A desync where the certificate is not a chart tube, the branch
+    /// carries no wall pcurve, its carrier is not a spline, its node
+    /// ends are not its certificate's, or a window lies off the knot
+    /// rectangle; [`CarryRefusal::TubeUnread`] where the windows or a
+    /// cell do not read; [`LoopTubeRefusal::OffAnchor`] where a cell's
+    /// image lies outside the anchor's reach.
     pub(super) fn first_on(
         b: &SsiBranch,
         (net, grid): (&'a NurbsSurface<f64>, Anchor),

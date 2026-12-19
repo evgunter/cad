@@ -339,7 +339,7 @@ impl<'a> ImplicitSection<'a> {
     /// **The section read about `anchor` by its door**
     /// ([`super::pose::Anchor`]): its operands are the world's re-posed
     /// about it, and every carrier it fits is put on the world's grid
-    /// about it before it is certified ([`SectionSystem::grid`]).
+    /// about it before it is certified ([`super::system::SectionSystem::grid`]).
     pub(crate) fn on_grid(self, anchor: super::pose::Anchor) -> Self {
         let Self {
             mut lane,

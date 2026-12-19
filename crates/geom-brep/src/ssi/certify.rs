@@ -2785,7 +2785,7 @@ pub(crate) const CHART_TUBE_PARTNER_INEXACT: &str = "the chart uniqueness tube r
 ///
 /// **What the midpoint surface is read for**: the partner's kind (which
 /// form), its radii (exact, as before), and the form's `f64` residual and
-/// rate ([`super::residual::ImplicitForm::residual`]), which only the
+/// rate ([`crate::implicit_residual`]), which only the
 /// boundary pass's settling reads, a seed it then holds to a tolerance.
 /// Limb 3's tube reads the form only through [`ChartPhi`] (`φ`, `∇f`,
 /// its partials and sup) and the node box ([`super::node::node_box`]:
