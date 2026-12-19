@@ -5704,7 +5704,16 @@ mod tests {
             panic!("the arm gate escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::LeverArm(LeverArm::SectorSide));
-        assert_eq!(diag.predicate, Some("enters_material_rise"));
+        // The arm re-quotes the rise only where it offers a tolerance; at
+        // the least ε no offer stands and the arm keeps its own escalation.
+        assert_eq!(
+            diag.predicate,
+            Some(if offers {
+                "enters_material_rise"
+            } else {
+                "enters_material_arm"
+            })
+        );
         let text =
             BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
         assert_eq!(recourse_markers(&text), 1, "{text}");
