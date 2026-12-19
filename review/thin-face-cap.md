@@ -35,7 +35,7 @@ rectangle, that the zero is what the pair shares, that a `Side` zero
 lies on its edge's line, and that `on_edges` implies the side is within
 the edge.
 
-| run | eps | faces | Of / Vacuous / Local (convex) | dented read | failures |
+| run | eps | faces | cells read Of / Vacuous / Local (convex faces) | dented cells read | failures |
 |---|---|---|---|---|---|
 | 50490659184 | default | 19963 | 25877 / 5324 / 8715 | 0 | 0 |
 | 50490661196 | 1e-6 | 19963 | 25877 / 5324 / 8715 | 0 | 0 |
@@ -44,7 +44,10 @@ the edge.
 
 The search can fail: with the convexity check removed (mutant m2, run
 50490723332) it reports 2306 failures, and with the `Vacuous` test on
-`lo` instead of `hi` (m3, run 50490725389) 15992.
+`lo` instead of `hi` (m3, run 50490725389) 15992. The PR's own rows red
+as it says under both: m2 reds
+`a_whole_face_not_convex_or_shared_off_its_frame_is_local`, m3 reds
+`a_cell_holding_a_convex_face_whole_reads_it_whole`.
 
 Limit of this evidence: the cells are handed every edge
 (`holding`), not thinned by `Local::of`; the body row is what covers
@@ -128,8 +131,8 @@ not built together.
 `Vacuous` before convexity is decided.** Mutant mv (the convexity
 failure deferred until after the `Vacuous` return, run 50490721325):
 both unit rows and the far-side row pass; my search then finds 274 cells
-called `Vacuous` that hold face points (3160 dented faces read
-`Vacuous`). The brief names this order as the thing the old hole turned
+called `Vacuous` that hold face points (3160 cells of dented faces
+read `Vacuous`, some of them rightly). The brief names this order as the thing the old hole turned
 on, and the only thing holding it is the line order in `:8632-8701`.
 `plane_part_corners` turns `Vacuous` into `Hulls::Vacant` for the
 distance walk, so the wrong order would be a wrong answer there too.
@@ -162,8 +165,8 @@ row is in `crates/sweep/tests/`.
 **M5 (MINOR, BY-INSPECTION, sure). Three texts state the condition as
 "no wider than the band"; the code says twice the band.** The
 `present_plane` doc (`:7833-7837`), the body row's doc
-(`a_thin_slabs_end_face_is_read_whole.rs:261`) and the unit row's
-heading describe a face no wider than the band read whole; `:8650`
+(`a_thin_slabs_end_face_is_read_whole.rs:261`) and the unit row's doc
+(`:30552-30553`) speak of a face no wider than the band; `:8650`
 halves the lean. The function doc also reads as if thinness were a
 remark about smaller cells and not a condition of the arm.
 
@@ -228,7 +231,7 @@ read `present_plane` end to end and the helpers it calls, not the whole
   between one and two bands (M3). The sentence arrived with the commit
   that narrowed the arm (`e43079ceda`).
 - Q5, sure. `injective.rs:7833-7837`, the body row's doc and the unit
-  row's heading promise "no wider than the band"; the code does twice
+  row's doc (`:30552-30553`) promise "no wider than the band"; the code does twice
   the band (M5).
 - Q5, sure. The specks row's path, line 52 (M4).
 - Q6, sure. `injective.rs:8650`: a measured factor with a trace as its
