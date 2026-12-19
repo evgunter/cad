@@ -21,6 +21,8 @@ workspace = true
 # `scripts/gates/test-features-dev-only.sh` is what keeps the sentence
 # true from here on.
 sweep-testing = []
+# REVIEW PROBE (review-9577-r1): the mutant switch defaults to main's reach.
+review-baseline = []
 # Makes `test_support` — the vocabulary this crate's own `tests/`
 # binaries need — nameable from those binaries. A `tests/` file is a
 # SEPARATE crate, so it can name neither a `#[cfg(test)]` item nor a
