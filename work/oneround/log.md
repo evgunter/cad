@@ -3125,3 +3125,4 @@ Times in this entry are clock readings where given. The first three items happen
   - **Ruled:** main's `len` goes back at census.rs:5078 and 3577, listed as kept uses (an evaluation parameter is an arc length). It is pinned with the probe, red with t(p1). A P3 issue is filed on the projection/evaluation split.
   - D1 (ii) was restated, since the lane had not seen it.
 - 11:31Z **PR 9604 merged to main** (`b0abcb38a7`; `gate ok` and closure green). The tour's wall-3 red that PR 9446 caused is fixed, and the tour issue is closed. The loop-stops lane is released. The least-ε tour walk still stops at lily wall 8, which predates 9446 (SPLICE's ground).
+- 11:36Z The inherited tour-red comments on 7948 and 9580 (7863360214, 7863360350) now note PR 9604's fix. **Tracker PR 9606 merged** (`4cedefceb2`) on the lint of the merged tree: the walk, cones, U2a and tour rows closed, and two rows unparked.
