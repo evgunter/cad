@@ -63,7 +63,7 @@ sweep and editor-core.
 
 The two doors and nothing else:
 - the projection, `MapScalar::projected`, derived, over a sealed walk;
-- the inclusion, `Included::included::<U: Encloses>`, for `f64` geometry at `Interval`.
+- the inclusion, `Included::included::<U: InclusionTarget>`, for `f64` geometry at `Interval`.
 
 The closure doors are gone on every family. `OverScalar`'s one method is the projection, and `crossed_to` is gone.
 

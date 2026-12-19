@@ -192,20 +192,20 @@ impl<T: Real> Walk<T> for ValueChannel {
 /// has no door into a dual (DL5.2).
 ///
 /// ```compile_fail,E0277
-/// fn into<U: geom_core::lift::Encloses>() {}
+/// fn into<U: geom_core::lift::InclusionTarget>() {}
 /// into::<geom_core::Dual64>();
 /// ```
-pub trait Encloses: encloses_seal::Sealed {
+pub trait InclusionTarget: inclusion_seal::Sealed {
     /// `x`'s point enclosure: `[x, x]`, a non-finite `x` poison.
     fn point(x: f64) -> Self;
 }
 
-mod encloses_seal {
+mod inclusion_seal {
     pub trait Sealed: crate::Real {}
     impl Sealed for crate::Interval {}
 }
 
-impl Encloses for Interval {
+impl InclusionTarget for Interval {
     fn point(x: f64) -> Self {
         // from_f64: concrete — the inclusion's point at Interval: a stored f64 of geometry built at
         //   f64, which is exactly the number it encloses
@@ -225,13 +225,13 @@ impl<U> Inclusion<U> {
 
 impl<U> sealed::Sealed for Inclusion<U> {}
 
-impl<U: Encloses> Lift<f64, U> for Inclusion<U> {
+impl<U: InclusionTarget> Lift<f64, U> for Inclusion<U> {
     fn of(&self, x: f64) -> U {
         U::point(x)
     }
 }
 
-impl<U: Encloses> Walk<f64> for Inclusion<U> {
+impl<U: InclusionTarget> Walk<f64> for Inclusion<U> {
     type To = U;
 }
 

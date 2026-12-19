@@ -2474,7 +2474,7 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
 
     /// **This value's bracket, read as an `Interval`** (the lanes' bracket
     /// read, [`crate::scalar_map::Reads::read_brackets`]): at `f64` the
-    /// point, which is the inclusion's ([`crate::lift::Encloses::point`]);
+    /// point, which is the inclusion's ([`crate::lift::InclusionTarget::point`]);
     /// at `Interval` the value itself; at the probe its `f64`'s point; at
     /// `Sym` its numeric channel's own enclosure, the bracket ERROR-DESIGN
     /// E12 puts through the read door, taken here outside it. A dual has
@@ -2715,7 +2715,7 @@ pub trait TangentTransport: Real {}
 /// here).
 impl CertifiedEnclosure for f64 {
     fn bracket_read(self) -> crate::Interval {
-        <crate::Interval as crate::lift::Encloses>::point(self)
+        <crate::Interval as crate::lift::InclusionTarget>::point(self)
     }
 
     fn certified_bracket(self) -> Option<(f64, f64)> {

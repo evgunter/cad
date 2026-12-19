@@ -176,7 +176,7 @@ pub trait MapScalar<T: Real> {
 
 /// **Stored `f64` geometry read at an enclosing scalar**: the
 /// inclusion, every number its point enclosure there
-/// ([`crate::lift::Encloses`], whose one member is [`crate::Interval`]).
+/// ([`crate::lift::InclusionTarget`], whose one member is [`crate::Interval`]).
 /// Geometry only: a type opts in by naming itself here, and no record a
 /// body stores beside its geometry (an edge, a row, a certificate) does.
 /// Its target is the door's type parameter, sealed, and it takes no map.
@@ -192,7 +192,7 @@ pub trait MapScalar<T: Real> {
 /// ```
 pub trait Included: MapScalar<f64> {
     /// This geometry at `U`, every number its point enclosure.
-    fn included<U: crate::lift::Encloses>(&self) -> Self::At<U> {
+    fn included<U: crate::lift::InclusionTarget>(&self) -> Self::At<U> {
         self.walked(&crate::lift::Inclusion::new())
     }
 }
