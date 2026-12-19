@@ -321,6 +321,10 @@ fn steep(lever: f64, slope: f64, reach: f64) -> bool {
 /// its shallow brackets' ends decided against `band`, and posed at `f64`
 /// against `rounding_reach` ([`steep`]).
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F55): the foot's bracket is the scalar's route, off the log; only a search that shows no foot hands on the escalations it left"
+)]
 pub fn search<V: Decide<Value = V>>(
     reads: &Reads<'_, V>,
     q: Point3<V>,

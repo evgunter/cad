@@ -245,14 +245,14 @@ def main(argv):
         files.setdefault(parts[0], []).append((int(parts[1]), parts[2]))
     sites = 0
     named = re.compile(
-        r"(?<![\w.])(?:[\w:]+::)?(check_unlogged|unlogged|detached|map_detached)\s*(?:::<[^()]*>)?\s*\("
+        r"(?<![\w.])(?:[\w:]+::)?(check_unlogged|unlogged_but_escalations|unlogged|detached|map_detached)\s*(?:::<[^()]*>)?\s*\("
     )
-    aliased = re.compile(r"\b(check_unlogged|unlogged|detached|map_detached)\s+as\s+\w+")
+    aliased = re.compile(r"\b(check_unlogged|unlogged_but_escalations|unlogged|detached|map_detached)\s+as\s+\w+")
     # As a value: after `=`, `(` or `,` and before `;`, `)` or `,`, not a
     # call (an import list is `{a, b}` and is not matched: no `=`/`(`
     # stands before it on a `use` line's name).
     valued = re.compile(
-        r"(?:=|\(|,)\s*(?:[\w:]+::)?(check_unlogged|unlogged|detached|map_detached)"
+        r"(?:=|\(|,)\s*(?:[\w:]+::)?(check_unlogged|unlogged_but_escalations|unlogged|detached|map_detached)"
         r"\s*(?:::<[^()]*>)?\s*(?=[;),])"
     )
     for path, numbered in files.items():
