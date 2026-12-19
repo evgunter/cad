@@ -10376,7 +10376,7 @@ pub(crate) fn point_corners<T: Decide>(
 /// finding, and a caller that needs the normal refuses its absence
 /// (`splitting::section_cones`). A torus off its convention, which
 /// check 1 refuses, reads `None` here too; at a dual, see
-/// [`crate::Replay`]'s "A tier-3 premise at a dual".
+/// [`crate::OverBase`]'s "A tier-3 premise at a dual".
 ///
 /// # Errors
 ///
@@ -12234,7 +12234,8 @@ impl Bar {
 /// ([`AtRestBody::moved_by`]) and a `⊔` of them
 /// ([`crate::Assembled::carries_its_arrivals`]), which carry verdicts a
 /// finish derived; a scalar without certification rights cannot construct one
-/// (its finished type is [`crate::Replay`]). Nothing else can reach
+/// (a dual's finished type is [`crate::OverBase`], whose base is the base
+/// scalar's own). Nothing else can reach
 /// inside: the body is read through [`Deref`](core::ops::Deref) and
 /// never borrowed mutably, and [`AtRestBody::into_body`] hands it back
 /// only by giving up the verdict. So a kept verdict is carried only to

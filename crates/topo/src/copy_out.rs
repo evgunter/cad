@@ -137,6 +137,62 @@ pub(crate) enum CopyStop {
 }
 
 impl CopyOutError {
+    /// **This refusal as the base's own validator spells it**: the finding
+    /// a finish at a dual refuses with, read off the record the copy
+    /// stopped on (`body` is the source the copy was taken of, whose keys
+    /// the copy keeps), so a dual's finish refuses in the words the base
+    /// scalar's gate uses for that record. `base` names the base scalar.
+    pub(crate) fn finding<T: geom_core::Real>(
+        &self,
+        body: &Body<T>,
+        base: &'static str,
+    ) -> crate::ValidationError {
+        use crate::ValidationError as V;
+        use crate::entity::GeomRef;
+        let face_of = |surface: SurfaceKey| {
+            body.faces()
+                .find(|(_, face)| face.surface == surface)
+                .map(|(key, _)| key)
+        };
+        match self {
+            Self::Edge { edge, error } => V::EdgeCertification {
+                edge: *edge,
+                error: error.clone(),
+            },
+            Self::Row { half_edge, error } => V::Pcurve {
+                finding: crate::pcurves::PcurveMintError::Certify {
+                    half_edge: *half_edge,
+                    error: error.clone(),
+                },
+            },
+            Self::Approx { surface, error } => match face_of(*surface) {
+                Some(face) => V::ApproxCertification {
+                    face,
+                    error: error.clone(),
+                },
+                None => V::OrphanGeometry {
+                    geometry: GeomRef::Surface(*surface),
+                },
+            },
+            Self::ApproxUnfitted { surface } => match face_of(*surface) {
+                Some(face) => V::ApproxLaneUnsupported { face, scalar: base },
+                None => V::OrphanGeometry {
+                    geometry: GeomRef::Surface(*surface),
+                },
+            },
+            Self::Band(error) => V::Band { error: *error },
+            Self::OrphanCurve { curve } => V::OrphanGeometry {
+                geometry: GeomRef::Curve(*curve),
+            },
+            Self::RowCarrier { error, .. } => V::Pcurve {
+                finding: error.clone(),
+            },
+            Self::RowOnPendingFace { face, .. } => V::Pcurve {
+                finding: crate::pcurves::PcurveMintError::PlaceholderChart { face: *face },
+            },
+        }
+    }
+
     /// The state this refusal stopped on ([`CopyStop`]).
     pub(crate) fn stopped_on(&self) -> CopyStop {
         match self {
