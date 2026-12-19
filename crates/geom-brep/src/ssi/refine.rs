@@ -935,7 +935,7 @@ mod tests {
             assert_eq!(four.len(), 4, "{xs:?}: the cubic's four: {four:?}");
             assert!(
                 four.iter()
-                    .all(|s| (s[1] - hairpin(s[0])[0]).abs() <= ctx.tol.settling()),
+                    .all(|s| (s[1] - hairpin(s[0])[0]).abs() <= ctx.tol.meters()),
                 "{xs:?}: every sample on the locus: {four:?}"
             );
             assert!(
@@ -1128,6 +1128,7 @@ mod tests {
                 in_band: 0,
                 unsettled: 1,
                 off_domain: 0,
+                ..
             }) => {}
             other => panic!("across the hole: expected the march short of the fit, got {other:?}"),
         }
@@ -1142,6 +1143,7 @@ mod tests {
                 in_band: 1,
                 unsettled: 1,
                 off_domain: 0,
+                ..
             }) => {}
             other => panic!("one gap in the band, one across the hole: not short, got {other:?}"),
         }

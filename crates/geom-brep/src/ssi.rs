@@ -5360,6 +5360,23 @@ mod ending_tests {
             (
                 "step refinement",
                 KERNEL_LIMIT_RECOURSE,
+                KERNEL_LIMIT_RECOURSE,
+            ),
+            // A settle stopped past K·ε is a sign-certain miss: a defect
+            // at rest, the kernel's limit at a build.
+            (
+                "step refinement, missed",
+                KERNEL_LIMIT_RECOURSE,
+                KERNEL_OR_FILE_DEFECT_ENDING,
+            ),
+            (
+                "end not on locus, missed",
+                KERNEL_LIMIT_RECOURSE,
+                KERNEL_OR_FILE_DEFECT_ENDING,
+            ),
+            (
+                "march short of fit, missed",
+                KERNEL_LIMIT_RECOURSE,
                 KERNEL_OR_FILE_DEFECT_ENDING,
             ),
             ("tube ladder", tube_extent.as_str(), tube_extent.as_str()),
@@ -5380,7 +5397,7 @@ mod ending_tests {
             (
                 "fit, chord",
                 KERNEL_LIMIT_RECOURSE,
-                KERNEL_OR_FILE_DEFECT_ENDING,
+                KERNEL_LIMIT_RECOURSE,
             ),
             (
                 "fit, tolerance",
@@ -5418,22 +5435,22 @@ mod ending_tests {
             (
                 "end not on locus",
                 KERNEL_LIMIT_RECOURSE,
-                KERNEL_OR_FILE_DEFECT_ENDING,
+                KERNEL_LIMIT_RECOURSE,
             ),
             (
                 "crossing unmatched",
                 KERNEL_LIMIT_RECOURSE,
-                KERNEL_OR_FILE_DEFECT_ENDING,
+                KERNEL_LIMIT_RECOURSE,
             ),
             (
                 "crossing unmatched, seed",
                 KERNEL_LIMIT_RECOURSE,
-                KERNEL_OR_FILE_DEFECT_ENDING,
+                KERNEL_LIMIT_RECOURSE,
             ),
             (
                 "march short of fit",
                 KERNEL_LIMIT_RECOURSE,
-                KERNEL_OR_FILE_DEFECT_ENDING,
+                KERNEL_LIMIT_RECOURSE,
             ),
             ("unsupported, side", NOT_YET_ENDING, NOT_YET_ENDING),
             (
@@ -5590,6 +5607,12 @@ mod ending_tests {
             band: band(),
         });
         let in_band = cause(MarginDiag::value(5e-9));
+        let stalled = || {
+            super::march::MarchTol::of(band()).unsettled(3.0 * band().zero(), super::SettleStop::Stall)
+        };
+        let missed = || {
+            super::march::MarchTol::of(band()).unsettled(20.0 * band().zero(), super::SettleStop::Cap)
+        };
         let inconclusive = |lane| {
             SsiError::ExhaustivenessInconclusive(ExhaustivenessRefusal {
                 lane,
@@ -5765,6 +5788,7 @@ mod ending_tests {
                 "seed",
                 SsiError::SeedRefinementFailed {
                     mode: super::StepperMode::Idealized.name(),
+                    unsettled: stalled(),
                 },
             ),
             (
@@ -5802,6 +5826,15 @@ mod ending_tests {
                 SsiError::StepRefinementFailed {
                     mode: super::StepperMode::Realized.name(),
                     step_meters: 1e-3,
+                    unsettled: stalled(),
+                },
+            ),
+            (
+                "step refinement, missed",
+                SsiError::StepRefinementFailed {
+                    mode: super::StepperMode::Realized.name(),
+                    step_meters: 1e-3,
+                    unsettled: missed(),
                 },
             ),
             (
@@ -5990,6 +6023,15 @@ mod ending_tests {
                 SsiError::EndNotOnLocus {
                     side: bottom,
                     bracket: (0.25, 0.25 + 1e-9),
+                    unsettled: stalled(),
+                },
+            ),
+            (
+                "end not on locus, missed",
+                SsiError::EndNotOnLocus {
+                    side: bottom,
+                    bracket: (0.25, 0.25 + 1e-9),
+                    unsettled: missed(),
                 },
             ),
             (
@@ -6034,6 +6076,17 @@ mod ending_tests {
                     in_band: 0,
                     unsettled: 1,
                     off_domain: 0,
+                    reading: Some(stalled().verdict),
+                },
+            ),
+            (
+                "march short of fit, missed",
+                SsiError::MarchShortOfFit {
+                    samples: 2,
+                    in_band: 0,
+                    unsettled: 1,
+                    off_domain: 0,
+                    reading: Some(missed().verdict),
                 },
             ),
             (

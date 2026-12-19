@@ -14,7 +14,7 @@
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::ssi::BranchEnd;
 use geom_brep::{
-    ChartAxis, ImplicitSection, ReachBound, SectionReading, SsiDomain, SsiError, SsiOutcome,
+    ChartAxis, ImplicitSection, SectionReading, SsiDomain, SsiError, SsiOutcome,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
@@ -323,21 +323,6 @@ fn a_very_large_sphere_cuts_the_strip_in_two_arcs() {
         Ok(out) => {
             assert_eq!(out.branches.len(), 2, "two arcs");
             on_both(&s, &w, &out, "very large sphere × strip");
-        }
-        Err(SsiError::SettlingUnresolvable(why)) if eps() < 1e-9 => {
-            assert_eq!(
-                why.bound,
-                ReachBound::Partner,
-                "the partner's reach binds: {why:?}"
-            );
-            assert!(
-                why.reach >= r,
-                "the wall's distance from the centre: {why:?}"
-            );
-            assert!(
-                why.settle > 0.5 * why.tolerance,
-                "refused only where it cannot settle inside ε: {why:?}"
-            );
         }
         Err(e) => panic!("the section at ε {:e}: {e:?}", eps()),
     }
