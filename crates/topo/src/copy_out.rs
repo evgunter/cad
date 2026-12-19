@@ -157,7 +157,7 @@ impl CopyOutError {
         match self {
             Self::Edge { edge, error } => V::EdgeCertification {
                 edge: *edge,
-                error: error.clone(),
+                error: *error,
             },
             Self::Row { half_edge, error } => V::Pcurve {
                 finding: crate::pcurves::PcurveMintError::Certify {

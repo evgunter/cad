@@ -29,7 +29,8 @@ use std::sync::Arc;
 use geom_core::{Real, Tol};
 
 use crate::body::Body;
-use crate::boolean::ContactRecords;
+// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+use crate::ContactRecords;
 use crate::finish::{FinishedBody, KeptVerdict, KernelOnly, LeafBody, MoveError, NotFinished};
 use crate::props::AtRestPolicy;
 
@@ -106,13 +107,16 @@ where
         .map_err(|error| NotFinished::new(vec![error.finding(body, <S::Value as Real>::NAME)]))
 }
 
+/// A dual graft's body, beside the graft at its base scalar.
+type CopiedGraft<S> = (Arc<Body<S>>, crate::Assembled<<S as Real>::Value>);
+
 /// A dual graft's body copied out, its records and arrivals carried to
 /// the base's graft; no kept verdict is carried, so the base's gate
 /// derives every arrival.
 pub(crate) fn copied_assembled<S>(
     assembled: crate::CompletedAssembled<S>,
     tol: Tol,
-) -> Result<(Arc<Body<S>>, crate::Assembled<S::Value>), NotFinished>
+) -> Result<CopiedGraft<S>, NotFinished>
 where
     S: AtRestPolicy,
     S::Value: AtRestPolicy,
@@ -184,6 +188,7 @@ where
         Arc::unwrap_or_clone(self.dual)
     }
 
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     fn records(&self) -> &ContactRecords {
         self.base.records()
     }
@@ -220,6 +225,7 @@ where
         Arc::unwrap_or_clone(self.dual)
     }
 
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     fn records(&self) -> &ContactRecords {
         self.base.records()
     }
