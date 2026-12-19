@@ -1649,7 +1649,7 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
 /// **A cylinder face's flux and area over ALL its loops**, read at the
 /// face (`[geom-brep.face-anchored.shape]`): its flux about the world
 /// origin `c` is `(a − c)·A⃗ + S(a)`, `a` the face's anchor ([`super::face_anchor`]
-/// over its traversal starts), `A⃗` its boundary's vector area summed about
+/// over its vertices' stored points), `A⃗` its boundary's vector area summed about
 /// the anchor's lever ([`cylinder_vector_area`]), and `S(a) = ∫(x − a)·n dA`
 /// the face's own shape term ([`cylinder_shape`]); its area is `R·|A|`,
 /// `A` the chart area ([`cylinder_chart`]). Each loop is summed with its own

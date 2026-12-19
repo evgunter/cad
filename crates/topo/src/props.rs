@@ -1866,8 +1866,8 @@ pub(crate) fn certify_role<T: Decide>(
 /// face is read about, from above), and `D_f` the larger of the loop
 /// points' box and their 1-norm distance from the anchor (the spread of
 /// the vectors the closed form crosses, from above). A loop's points are
-/// all of each edge, read off its cover's box: a whole rim's two ends
-/// are one point.
+/// all of each edge, read off its cover's box (a whole rim's two ends
+/// are one point), and its vertices' stored points.
 ///
 /// The model: a face's flux is a sum over its edges of cross products of
 /// vectors `D_f` long, each rounding by about `u · D_f²`, levered by a
