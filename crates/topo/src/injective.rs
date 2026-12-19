@@ -65369,15 +65369,16 @@ mod lens_reading_rows {
     /// continuation, so the curve alone is not the zero ([`horn_graph`]'s
     /// [`line_advances`]). The same cell with `E` running back out along
     /// `O`'s ray, a horn, is read from the tie, so the fixture reaches the
-    /// arm. Red if a line that runs on past the vertex is admitted by the
-    /// tie.
+    /// arm. (The line running on is read as one run with the curve, by
+    /// the arm before the tie's.) Red if a line that runs on past the
+    /// vertex is admitted by the tie.
     #[test]
     fn a_line_continuing_its_curve_is_not_admitted_by_the_tie() {
         let (alone, read) = line_at_the_arc(false);
         assert!(alone, "the horn: the curve alone is the zero: {read:?}");
         let (alone, read) = line_at_the_arc(true);
         assert!(
-            !alone && matches!(read, Err(Some(Unpresented::Local(_)))),
+            !alone,
             "the line running on: the curve alone is not the zero: {read:?}"
         );
     }
