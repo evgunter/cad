@@ -63,6 +63,8 @@ fn three_parameter_plate(half: f64) -> ProfileDoc {
     .0
 }
 
+/// The brief's four drives, timed, the read door shut where
+/// `READ_DOOR_SHUT` is set ([`door_dials`]).
 #[test]
 #[ignore = "instrument: prints the read door's cost on its brief's documents"]
 fn read_door_cost() {
@@ -80,6 +82,7 @@ fn read_door_cost() {
             &analyzed,
             &DriveConfig {
                 max_leaves,
+                symbolic: door_dials(editor_core::drive::SymbolicDials::default()),
                 ..DriveConfig::default()
             },
             &editor_core::Stop::default(),
@@ -360,7 +363,10 @@ fn read_door_zero_budget_bracket() {
 }
 
 /// The dials with the read door shut where `READ_DOOR_SHUT` is set, so
-/// an instrument reads the head with the door open and shut alike.
+/// an instrument reads the head with the door open and shut alike. Read
+/// by `read_door_cost`, `read_door_certified_mass` and
+/// `read_door_zero_budget_bracket`; the scale and seed instruments
+/// drive at the shipped dials whatever it says.
 fn door_dials(mut dials: editor_core::drive::SymbolicDials) -> editor_core::drive::SymbolicDials {
     if std::env::var_os("READ_DOOR_SHUT").is_some() {
         dials.rules.read_door = false;
