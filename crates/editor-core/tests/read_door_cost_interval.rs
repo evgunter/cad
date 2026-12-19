@@ -280,12 +280,18 @@ fn read_door_certified_mass() {
         .collect();
     docs.push(("plate3 ± 0.05".into(), three_parameter_plate(0.05)));
     docs.push(("plate3 ± 0.1".into(), three_parameter_plate(0.1)));
+    let only = std::env::var("READ_DOOR_MASS_ONLY").ok();
     for (name, doc) in docs {
+        if only.as_deref().is_some_and(|o| o != name) {
+            continue;
+        }
+        println!("MASS {name}: driving");
         let v = drive(
             &doc,
             &analyzed_box(&doc, &AnalysisPolicy::default()),
             &DriveConfig {
                 max_leaves: 256,
+                symbolic: door_dials(editor_core::drive::SymbolicDials::default()),
                 ..DriveConfig::default()
             },
             &editor_core::Stop::default(),
@@ -327,11 +333,11 @@ fn read_door_certified_mass() {
 fn read_door_zero_budget_bracket() {
     let tol = Tol::witness();
     let doc = crate::m10_7_r2_probes_interval::bracket(1.0e-3, tol).0;
-    let dials = editor_core::drive::SymbolicDials {
+    let dials = door_dials(editor_core::drive::SymbolicDials {
         max_terms: 0,
         max_degree: 0,
         ..editor_core::drive::SymbolicDials::default()
-    };
+    });
     let t0 = std::time::Instant::now();
     let v = drive(
         &doc,
@@ -351,4 +357,13 @@ fn read_door_zero_budget_bracket() {
         v.refused().len(),
         t0.elapsed().as_secs_f64()
     );
+}
+
+/// The dials with the read door shut where `READ_DOOR_SHUT` is set, so
+/// an instrument reads the head with the door open and shut alike.
+fn door_dials(mut dials: editor_core::drive::SymbolicDials) -> editor_core::drive::SymbolicDials {
+    if std::env::var_os("READ_DOOR_SHUT").is_some() {
+        dials.rules.read_door = false;
+    }
+    dials
 }

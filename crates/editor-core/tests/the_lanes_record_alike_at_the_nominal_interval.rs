@@ -223,33 +223,109 @@ fn the_witnesses_hold_every_node_kind_a_document_evaluates() {
 /// `geom_core::sym::read`): at the nominal no parameter has width, so no
 /// margin's expression reaches a moving one and the door never opens;
 /// the box lane's record is the plain lane's whether `read_door` is on or
-/// off. Every corpus witness, driven as the tests above drive it. Red
-/// where the door opens by anything but a moving parameter in the
-/// margin's expression.
-#[test]
-fn a_zero_width_replay_records_alike_with_the_read_door_open_or_shut() {
-    let tol = Tol::witness();
-    let mut shut = DriveConfig::default();
-    shut.symbolic.rules.read_door = false;
-    let mut compared = 0;
-    for d in corpus::documents() {
+/// off. A row per corpus witness, driven as the tests above drive it, so
+/// the documents run in parallel. Red where the door opens by anything
+/// but a moving parameter in the margin's expression.
+mod zero_width_door {
+    use super::*;
+
+    /// `d`'s box lane records alike at the nominal with the door open and
+    /// shut, or refuses alike.
+    fn records_alike(d: &CorpusDoc) {
+        let tol = Tol::witness();
+        let mut shut = DriveConfig::default();
+        shut.symbolic.rules.read_door = false;
         let doc = driven(&d.doc);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        let Ok(open) = lanes_at_the_nominal(&doc, &analyzed, &DriveConfig::default(), tol) else {
-            continue;
-        };
-        let closed = lanes_at_the_nominal(&doc, &analyzed, &shut, tol)
-            .unwrap_or_else(|e| panic!("{}: the witness builds: {e:?}", d.name));
-        let (open, closed) = (&open.vectors[1].rows, &closed.vectors[1].rows);
-        let first = (0..open.len().max(closed.len())).find(|&k| open.get(k) != closed.get(k));
-        assert!(
-            first.is_none(),
-            "{}: the zero-width replay records otherwise with the read door open, first at row {first:?}: shut {:?}, open {:?}",
-            d.name,
-            first.and_then(|k| closed.get(k)),
-            first.and_then(|k| open.get(k)),
-        );
-        compared += 1;
+        let open = lanes_at_the_nominal(&doc, &analyzed, &DriveConfig::default(), tol);
+        let closed = lanes_at_the_nominal(&doc, &analyzed, &shut, tol);
+        match (open, closed) {
+            (Ok(open), Ok(closed)) => {
+                let (open, closed) = (&open.vectors[1].rows, &closed.vectors[1].rows);
+                let first =
+                    (0..open.len().max(closed.len())).find(|&k| open.get(k) != closed.get(k));
+                assert!(
+                    first.is_none(),
+                    "{}: the zero-width replay records otherwise with the read door open, first at row {first:?}: shut {:?}, open {:?}",
+                    d.name,
+                    first.and_then(|k| closed.get(k)),
+                    first.and_then(|k| open.get(k)),
+                );
+            }
+            (Err(open), Err(closed)) => assert_eq!(
+                format!("{open:?}"),
+                format!("{closed:?}"),
+                "{}: the witness refuses otherwise with the read door open",
+                d.name
+            ),
+            (open, closed) => panic!(
+                "{}: the witness builds with the door open or shut only: open {:?}, shut {:?}",
+                d.name,
+                open.err(),
+                closed.err()
+            ),
+        }
     }
-    assert!(compared > 10, "the corpus drives: {compared}");
+
+    /// A row per document.
+    macro_rules! rows {
+        ($($name:ident: $doc:expr;)*) => {
+            $(
+                #[test]
+                fn $name() {
+                    records_alike(&$doc);
+                }
+            )*
+
+            /// The documents the rows above drive, by name.
+            fn rowed() -> BTreeSet<&'static str> {
+                [$($doc.name),*].into_iter().collect()
+            }
+        };
+    }
+
+    rows! {
+        die: corpus::die::document();
+        corner_table: corpus::table::document();
+        heat_sink: corpus::heatsink::document();
+        crossing_slots: corpus::slots::document();
+        nested_islands_105: corpus::islands::document_105();
+        nested_islands_106_depth1: corpus::islands::document_106_depth1();
+        nested_islands_106_depth2: corpus::islands::document_106_depth2();
+        declared_tangency: corpus::tangency::document();
+        kitchen_sink: corpus::sink::document();
+        cut_cylinder: corpus::cut_cylinder::document();
+        measured_web: corpus::measured_web::document();
+        boss_union: corpus::boss::document();
+        die_fillet: corpus::die_fillet::document();
+        die_chamfer: corpus::die_chamfer::document();
+        die_pips: corpus::die_pips::document();
+        heat_sink_fins: corpus::heatsink_union::document();
+        die_tool: corpus::die_tool::document();
+        face_sketch: corpus::face_sketch::document();
+        part_select: corpus::part_select::document();
+        symmetric_plate: corpus::symmetric_plate::document();
+        loft_prism: corpus::loft_prism::document();
+        die_composed: corpus::die_composed::document();
+        die_composed_tour: corpus::die_composed_tour::document();
+        plate_param: corpus::plate_param::document();
+        kiss_carry: corpus::kiss_carry::document();
+        tube_ring: corpus::tube_ring::document();
+        tube_arc: corpus::tube_arc::document();
+        hollow_tube_elbow: corpus::hollow_tube_elbow::document();
+        hollow_tube_ring: corpus::hollow_tube_ring::document();
+        reshaped_rod: corpus::reshaped_rod::document();
+        pin_in_bore: corpus::pin_in_bore::document();
+        axis_projection: corpus::axis_projection::document();
+        blocks_on_one_floor: corpus::blocks_on_one_floor::document();
+        path_sweeps: corpus::path_sweeps::document();
+        revolves_on_one_axis: corpus::revolves_on_one_axis::document();
+    }
+
+    /// **The rows above drive every corpus document.**
+    #[test]
+    fn every_corpus_document_has_a_row() {
+        let docs: BTreeSet<_> = corpus::documents().iter().map(|d| d.name).collect();
+        assert_eq!(rowed(), docs);
+    }
 }

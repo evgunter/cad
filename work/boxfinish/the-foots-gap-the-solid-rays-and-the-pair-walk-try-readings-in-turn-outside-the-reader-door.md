@@ -202,3 +202,14 @@ read door open (`editor-core`'s
 and the `± 0.4` row's `parted_at_the_subtract` assertion, which pin
 today's `Parted` leaves and turn red when the walk stops parting them).
 (BOXFINISH read-door lane)
+
+**Met on main `eb7d6574d6` merged into `boxfinish/read-door`
+(2026-12-19)**: with the read door open, the tilted cut certifies whole
+at ± 0.05 (3 leaves), ± 0.1 (6) and ± 0.2 (12), and at ± 0.4 certifies
+0.799576 of 0.8 with no leaf `Parted` (FlipCrossing 25, Budget 6,
+SliverTerminal 3, all past the real change). The two pins turned red as
+written and are re-cut to pin the whole cut:
+`the_cut_certifies_whole_where_the_door_carries_it_to_the_subtract` and
+the ± 0.4 row's `parted_at_the_subtract(..) == []`. Which change on main
+closed it was not traced. This meets the tilted-cut acceptance above;
+the row's other items are not re-read here. (BOXFINISH read-door lane)
