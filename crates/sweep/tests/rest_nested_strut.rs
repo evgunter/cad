@@ -12,7 +12,7 @@
 use geom_core::{Affine3, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{extruded, sketch_at};
-use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
+use topo::clearance::{Budgets, Embedding};
 use topo::{AtRestBody, Body, BooleanBody, BooleanResult};
 
 fn tol() -> Tol {
@@ -263,8 +263,8 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
         body.faces().map(|(k, _)| k).collect(),
         geom_core::Band::linear(tol()).unwrap(),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 1 << 16,
+            ..Budgets::MIN_SEPARATION
         },
     )
     .verdict
