@@ -92,3 +92,14 @@ fn fpd_probe_coaxial_tilted_cylinders() {
         );
     }
 }
+
+/// The carrier clone a face claim takes: the size of one surface.
+#[test]
+#[ignore = "probe"]
+fn fpd_probe_surface_size() {
+    eprintln!(
+        "PROBE size surface_f64={} surface_interval={}",
+        core::mem::size_of::<geom::Surface<f64>>(),
+        core::mem::size_of::<geom::Surface<geom_core::Interval>>()
+    );
+}
