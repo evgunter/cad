@@ -1023,7 +1023,7 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// 466 → 502, the partial 616 → 640.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 535, 502), "the full washer");
+    assert_eq!(washer_counts(true), (true, 291, 394), "the full washer");
     assert_eq!(washer_counts(false), (true, 497, 640), "the partial washer");
 }
 

@@ -412,10 +412,14 @@ const NEARPOLAR_RIM_IN_BAND: &str =
 const DM1: &str = "tests/fixtures/wild/stepcode/dm1-id-214.stp";
 const HOLE_GRAZING_THE_POLE: &str = "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step";
 /// The grazing hole's refusal at ambient 1e-6: the at-rest gate's
-/// verdict on the 1e-6 m wrap edge's pcurve. That edge is minted, so the
-/// message names it by no file entity, only by its arena key, which
-/// allocation order sets and the pin does not read.
-const HOLE_GRAZE_MAP_RESIDUAL: &str = "Escalated { check: MapResidual";
+/// verdict on the 1e-6 m wrap edge's pcurve, whose map residual
+/// escalates in the band. That edge is minted, so the message names it
+/// by no file entity. The verdict reads in prose (`topo::validate`'s
+/// `CLOSE` for an escalated certificate), not the error's `Debug` dump
+/// it was pinned by until PR 9528, so the check it escalated on is not
+/// in the message; `wrap_tip_review_witnesses.rs` reads it typed.
+const HOLE_GRAZE_MAP_RESIDUAL: &str =
+    "a face's boundary could not be mapped onto its surface: the boundary is undecided";
 const POLEBAND: &str = "tests/fixtures/poleguard/poleband.step";
 const POLEBAND12: &str = "tests/fixtures/poleguard/poleband_eps12.step";
 const POLEFRUSTUM: &str = "tests/fixtures/poleguard/polefrustum.step";
