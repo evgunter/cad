@@ -10,3 +10,4 @@
 - Models as dispatched, each its own cloud session at main `04a3f9b35bb` (`create_session`, 2026-12-19 01:00Z; both connected with no init error at 01:00:45Z):
   - A = `claude-opus-5-5`, `session_01EdpJs5LZXxgvRaFoHdKSQG`;
   - B = `claude-fable-5-2`, `session_01EdpJs52t9qawLPn6RFMnd4`.
+- Round 1, A delivered (message queued 01:08:15Z) (`round-1/A.md`, verbatim). B pending.
