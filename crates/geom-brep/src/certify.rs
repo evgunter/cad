@@ -8306,10 +8306,14 @@ mod tests {
     }
 
     /// Whether `anchor` stores the iso fixture's line origin past the
-    /// run's rounding reach, where its certification refuses at check 0.
-    /// Pins the refusal for such an anchor.
+    /// rounding reach of the band it is certified under (`d2_band`'s,
+    /// whose zero is 1e-9 at every run ε, so 2.53e6 m), where its
+    /// certification refuses at check 0. Pins the refusal for such an
+    /// anchor.
     fn d2_past_the_reach(anchor: f64) -> bool {
-        let past = anchor > 0.5 * geom_core::Tol::witness().rounding_reach();
+        let band = d2_band(2.5e-10);
+        let reach = geom_core::tolerance::rounding_reach(band.zero(), band.k());
+        let past = anchor > 0.5 * reach;
         if past {
             let got = d2_iso_certified(anchor).map(|_| ());
             assert!(
@@ -8470,9 +8474,9 @@ mod tests {
                 0x3fd5_5555_5555_5145,
             ),
         ];
-        // An anchor past the run's rounding reach (1e6 m at the least ε)
-        // refuses at check 0 and mints nothing; its pin stands at the
-        // other ε.
+        // An anchor past its band's rounding reach refuses at check 0 and
+        // mints nothing. The band is the row's own at every run ε, so
+        // each anchor pinned here is inside it and mints at every ε.
         let pinned: Vec<(f64, u64, u64)> = PINNED
             .iter()
             .copied()
