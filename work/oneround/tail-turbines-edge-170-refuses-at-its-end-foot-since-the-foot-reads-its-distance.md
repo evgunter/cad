@@ -19,7 +19,7 @@ of 2026-12-19 (run 50448586029, main `819bd42a26`).
 carrier whose end does not project onto it". That is
 `spline_end_param`'s refusal (`crates/step-import/src/build.rs:1467`)
 when `geom_brep::stopped_foot::foot_on` reads no foot on the point at
-the file's band (`build.rs:1464`).
+the file's band (`build.rs:1463`).
 
 Bisected on hosted probes to ONEROUND's PR 9446 (`oneround/loop-stops`,
 merge `09d0cba289`): on its first parent `4e37c73435` the file refuses as

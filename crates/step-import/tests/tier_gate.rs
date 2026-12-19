@@ -417,7 +417,8 @@ const HOLE_GRAZING_THE_POLE: &str = "tests/fixtures/wrap-tip-review/hole_grazing
 /// by no file entity. The verdict reads in prose (`topo::validate`'s
 /// `CLOSE` for an escalated certificate), not the error's `Debug` dump
 /// it was pinned by until PR 9528, so the check it escalated on is not
-/// in the message; `wrap_tip_review_witnesses.rs` reads it typed.
+/// in the message; `wrap_tip_review_witnesses.rs` still finds `Escalated`
+/// and `MapResidual` in the typed error's `Debug` text.
 const HOLE_GRAZE_MAP_RESIDUAL: &str =
     "a face's boundary could not be mapped onto its surface: the boundary is undecided";
 const POLEBAND: &str = "tests/fixtures/poleguard/poleband.step";
