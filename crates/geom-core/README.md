@@ -663,7 +663,16 @@ This section is where that rule's parts live.
   curve, searched or closed form, is a quotient of this kind, its
   residual over its crossing's sine, but a re-posing removes it: what is
   decided from that place is asked with none of that crossing's sine in
-  it (DL5.2), so the pole's reach does not apply to it. A read made
+  it (DL5.2), so the pole's reach does not apply to it. A tangent
+  joint is a place of the same kind as a crossing's root: it lies along
+  two of the body's curves where they agree within ε, it claims nothing
+  along them in any frame, and what is decided from it is asked with
+  none of its lever in it (today: a fillet's fit asks how far its arc
+  would move if the fillet ended at the leg's end). What is built from a
+  place is not decided from it: where the place's lever moves the body's
+  own points (today: a fillet's centre, which carries its arc, as the
+  sweep nears a half turn), no re-posing removes it, and the pose's band
+  reaches to the rounding reach as the least turn's pole's does. A read made
   before the extent it is
 consumed over exists (a trace read through a face chart's turn before
 the profile's loops resolve, a datum's turn before its readers) is a selection: its pose is decided over the

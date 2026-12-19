@@ -1020,10 +1020,15 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// gate's Zero: eight readings on each washer's rims, each a theorem,
 /// 535 / 466 and 497 / 616. Each edge's certification then asks the
 /// session box of the edge first, numeric only: the full washer
-/// 466 → 502, the partial 616 → 640.
+/// 466 → 502, the partial 616 → 640. A full revolve then mints each
+/// copied vertex on its original's stored point (`Construct::mev_copy`)
+/// and spells its three joints through `Construct::fuse`, whose move
+/// decides nothing with the copy already on the key (PR 9413): the full
+/// washer reads 291 / 394, symbolic and numeric both lower, none moved
+/// from the first count to the second; the partial is unchanged.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 535, 502), "the full washer");
+    assert_eq!(washer_counts(true), (true, 291, 394), "the full washer");
     assert_eq!(washer_counts(false), (true, 497, 640), "the partial washer");
 }
 
