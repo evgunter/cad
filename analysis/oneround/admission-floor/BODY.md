@@ -305,8 +305,9 @@ the same tolerance.
   `SplineCrossingUnsettled { why: Floor }`. This is main's: main
   `02e8b146d` alone moves it the same way at its own 1e-12 row
   (built and run locally), and so does `20ff6a4ca`, which was green
-  here, once merged with that main. Filed:
-  `work/green/main-red-the-bottles-wall-3-now-stops-on-an-unsettled-spline-crossing.md`.
+  here, once merged with that main. Main holds it as
+  `work/splice/main-red-klein-wall-3-refuses-spline-crossing-unsettled-floor-at-1e-12.md`
+  (the orchestrator bisected it to PR 9446).
 - slow set: 8 reds of 668. The four rows this PR re-pinned (revalue ×3,
   `thin_far_rows`) pass. None of the eight is this PR's:
   - `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, filed in green;
