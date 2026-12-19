@@ -3542,3 +3542,4 @@ Times in this entry are clock readings where given. The first three items happen
   - The answer is at the top of the body, and `[ev]` is off the title. It merges to main on green.
   - **PR 9017** lands in its "yes" state, `19c101051c`: its lane (`session_01EdpJs4zVnnrpAb4d2d88KP`) merges main once 9013 lands, checks its docs against the sentence, and pushes once. I merge on green.
 - **PR 9607:** the main merge `d13de378e8` is cleared to push. The only conflict was the unit row: main's frontmatter, the fix pass's sentence.
+- 18:50Z — **PR 9596 MERGED** into `oneround/ev-definite-sign` as `a147c6195c`, every check on `5e9180878d` green or skipped. U1b is told to merge it and build. Unsubscribed from 9596.
