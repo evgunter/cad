@@ -732,25 +732,6 @@ impl<T: SolveScalar> Chart<T> {
     fn slide(m: &RigidMotion<T>, axis: Vec3<T>) -> T {
         (m.origin() - Point3::origin()).dot(axis)
     }
-
-    /// **Whether the written slides span what the mate leaves**: the
-    /// component of `n` along `along` is decided nonzero, levered over
-    /// the session box ([`slide_lever`]) — exactly, with no verdict,
-    /// where `n` is a target axis.
-    fn spans(&self, along: usize) -> bool {
-        if let Some(j) = self.aligned {
-            return j == along;
-        }
-        let comp = [self.n.x, self.n.y, self.n.z][along];
-        matches!(
-            geom_core::k_stats::decide(
-                "mate_chart_slides_span",
-                Margin::levered_at(comp, slide_lever()),
-                self.band,
-            ),
-            Ok(Sign::Positive | Sign::Negative)
-        )
-    }
 }
 
 impl<T: SolveScalar> Chart<T> {
@@ -773,8 +754,8 @@ impl<T: SolveScalar> Chart<T> {
     /// - a target axis as the least turn carries it, which lies in what
     ///   the mate leaves where the source's mated direction is one of its
     ///   axes (or the mate leaves every translation), and otherwise runs
-    ///   along its part there, a direction decided once from the source's
-    ///   geometry ([`Self::spans`]);
+    ///   along its part there, a direction of the source's geometry alone,
+    ///   so the set's span ([`span`]) is decided once;
     /// - a direction read off a body, `read` its line and the slide's
     ///   written value, running along its part in what the mate leaves,
     ///   admitted where the stand-off that value would leave off the mate
@@ -861,6 +842,38 @@ impl<T: SolveScalar> Chart<T> {
             Seat::Free => 3,
         }
     }
+
+    /// **How the slides along `coords`, running along `heads`, span what
+    /// the mate leaves**: the one verdict the settle admits them by and
+    /// the read-back reads them by. Where each runs along a carried axis
+    /// of one frame there (`n` a target axis, the mated direction the
+    /// axis `S` puts on it, or the mate leaving every translation), their
+    /// determinant there is `±1` or `0` exactly, so it is read with no
+    /// verdict: they span where they are the target axes the mate leaves
+    /// ([`super::turn::slides_left_along`]). Every other set is decided
+    /// by [`span`]. `None` where they do not span.
+    fn span<'c, R: 'c>(
+        &self,
+        coords: impl IntoIterator<Item = &'c Coord<R>>,
+        heads: &[Heading<T>],
+    ) -> Option<Span<T>> {
+        let carried: Option<Vec<usize>> = coords
+            .into_iter()
+            .map(|c| match c {
+                Coord::Slide(Some(axis)) => Some(axis.index()),
+                Coord::Slide(None) => self.aligned,
+                Coord::SlideAlong(_) | Coord::Spin(_) | Coord::SpinAbout(_) => None,
+            })
+            .collect();
+        match carried {
+            Some(axes) if self.aligned.is_some() || matches!(self.seat, Seat::Free) => {
+                let leaves = super::turn::slides_left_along(self.left(), self.n);
+                let written = super::SlideAxes::of(axes.iter().map(|&a| TargetAxis::of_index(a)));
+                (axes.len() == leaves.len() && written == leaves).then_some(Span::Frame)
+            }
+            _ => span(heads, self.d.get(), self.band),
+        }
+    }
 }
 
 /// **A slide's direction, as the settle runs it**: a unit direction in
@@ -894,7 +907,10 @@ fn independent<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, band: Band) -> 
 /// **How `heads` span what they run in, decided**: as many as the space
 /// they span (a line, a plane across `d`, or every direction), their
 /// determinant there decided nonzero, levered over the session box
-/// ([`slide_lever`]); `None` where it is not, or for more than three.
+/// ([`slide_lever`]); `None` where it is not, or for more than three. One
+/// direction spans the line it runs in with nothing to decide: beside an
+/// axis mate it is its part along `d`, minted as a unit direction
+/// ([`Chart::slide_direction`]).
 fn span<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, band: Band) -> Option<Span<T>> {
     let det = match heads {
         [] | [_] => return Some(Span::Lone),
@@ -914,11 +930,15 @@ fn span<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, band: Band) -> Option<
     .then_some(Span::Across(det))
 }
 
-/// **What [`span`] decided of a set of slides.**
+/// **How a set of slides spans what the mate leaves** ([`Chart::span`]):
+/// held only where it does, so a solve along them is posed.
 #[derive(Debug, Clone, Copy)]
 enum Span<T> {
     /// No direction, or one: nothing to decide.
     Lone,
+    /// Carried axes of one frame, the target axes the mate leaves: read
+    /// exactly.
+    Frame,
     /// Two or three, their determinant decided nonzero.
     Across(T),
 }
@@ -933,26 +953,27 @@ fn by_dots<T: geom_core::Real>(heads: &[Heading<T>]) -> bool {
 }
 
 /// **The coordinates of `t` along `heads`**, its part in the space they
-/// span, where they span it ([`span`], `d` the direction it reads two of
-/// them across; `None` where it refuses): their dot products where
-/// [`by_dots`], else a solve whose replay `Σ xₖ·uₖ` lands within a few
-/// ulp of `|x|` of `t`'s part however near the directions stand. Two
-/// across `d` are solved triangularly on `u₁` and `d × u₁`, `t`'s part
-/// along `d` read nowhere, dividing by [`span`]'s own determinant; three
-/// by Gaussian elimination with partial pivoting.
-fn coordinates(heads: &[Heading<f64>], d: Vec3<f64>, t: Vec3<f64>, band: Band) -> Option<Vec<f64>> {
-    let span = span(heads, d, band)?;
+/// span, given how they span it (`span`, `d` the direction it reads two
+/// of them across): their dot products where [`by_dots`], else a solve
+/// whose replay `Σ xₖ·uₖ` lands within a few ulp of `|x|` of `t`'s part
+/// however near the directions stand. Two across `d` are solved
+/// triangularly on `u₁` and `d × u₁`, `t`'s part along `d` read nowhere,
+/// dividing by [`span`]'s own determinant; three by Gaussian elimination
+/// with partial pivoting.
+fn coordinates(heads: &[Heading<f64>], span: Span<f64>, d: Vec3<f64>, t: Vec3<f64>) -> Vec<f64> {
     if by_dots(heads) {
-        return Some(heads.iter().map(|h| h.dir.dot(t)).collect());
+        return heads.iter().map(|h| h.dir.dot(t)).collect();
     }
     match (heads, span) {
         ([a, b], Span::Across(det)) => {
             let (a, b) = (a.dir, b.dir);
             let y = t.dot(d.cross(a)) / det;
-            Some(vec![t.dot(a) - y * b.dot(a), y])
+            vec![t.dot(a) - y * b.dot(a), y]
         }
-        ([a, b, c], Span::Across(_)) => Some(pivoted_solve([a.dir, b.dir, c.dir], t).to_vec()),
-        _ => None,
+        ([a, b, c], _) => pivoted_solve([a.dir, b.dir, c.dir], t).to_vec(),
+        _ => unreachable!(
+            "two directions read exactly are carried axes of one frame, read by their dot products"
+        ),
     }
 }
 
@@ -1114,9 +1135,10 @@ pub struct Charted<'a> {
 /// fixing one, any freedom of a chart refused at its pole, every slide
 /// beside one that reads a direction off a body or spins about a read
 /// axis, whose line the caller does not hold, and every slide of a set
-/// whose span the independence verdict refuses ([`coordinates`]). So a gesture that stands a copy somewhere
-/// writes the values that place it there through the chart that will
-/// place it, never a second spelling of it.
+/// whose span the settle refuses, by its own verdict ([`Chart::span`]).
+/// So a gesture that stands a copy somewhere writes the values that
+/// place it there through the chart that will place it, never a second
+/// spelling of it.
 #[must_use]
 pub fn read_back<R>(
     chart: Option<Charted<'_>>,
@@ -1169,17 +1191,18 @@ pub fn read_back<R>(
         .ok()
     });
     // The slides, read together along the directions the chart runs
-    // them, where the settle's independence verdict passes.
+    // them, where the settle's span verdict passes.
     let slid: Option<Vec<f64>> = read.and_then(|chart| {
         if reads_a_direction {
             return None;
         }
-        let dirs = coords
-            .iter()
-            .filter(|c| c.is_slide())
+        let slides = coords.iter().filter(|c| c.is_slide());
+        let dirs = slides
+            .clone()
             .map(|c| chart.slide_direction(c, None).ok())
             .collect::<Option<Vec<_>>>()?;
-        coordinates(&dirs, chart.d.get(), at.translation, band)
+        let span = chart.span(slides, &dirs)?;
+        Some(coordinates(&dirs, span, chart.d.get(), at.translation))
     });
     let mut slides = slid.into_iter().flatten();
     coords
@@ -1469,8 +1492,7 @@ pub(crate) fn point_motion<T: SolveScalar>(
 /// # Errors
 ///
 /// [`MateFault::NoChart`] where the written slides do not span what the
-/// mate leaves ([`Chart::spans`]), or a read direction does not lie in
-/// it.
+/// mate leaves ([`span`]), or a read direction does not lie in it.
 pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
     coset: Coset<T>,
     values: &[ReadValue<T, A>],
@@ -1507,8 +1529,6 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
             .all(|v: &&ReadValue<T, A>| v.coord == Coord::SPIN),
         "a mate's chart is spun about the target's own direction alone"
     );
-    // Slides along carried target axes alone are admitted where they span
-    // what the mate leaves, decided once from the source's geometry.
     // Slides along carried target axes, each its axis and its value: the
     // slide along the mated direction is the carried axis `S` puts on it
     // where `n` is a target axis, `about = ±S·e_j` exactly, its value
@@ -1534,20 +1554,33 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
                 .enumerate()
                 .all(|(k, (a, _))| pairs[..k].iter().all(|(b, _)| b != a))
         });
-    if let Some(pairs) = &carried {
-        let written: Vec<usize> = pairs.iter().map(|&(a, _)| a).collect();
-        let spanned = match written.as_slice() {
-            [] | [_, _, _] => true,
-            [a] => chart.spans(*a),
-            [a, b] => chart.spans(3 - a - b),
-            _ => unreachable!("the bundle rule admits as many slides as the mates leave"),
-        };
-        if !spanned {
-            return Err(slides[0].value.no_chart(NoChartWhy::SlidesDoNotSpan {
+    // The slides' directions in what the mate leaves
+    // ([`Chart::slide_direction`]) are each a function of the source's
+    // geometry and the line it reads alone, so their span is decided
+    // here, once, before the spin moves the copy, by the verdict the
+    // read-back reads them by ([`Chart::span`]).
+    let refuse = |value: A, why: NoChartWhy| value.no_chart(why);
+    let heads = slides
+        .iter()
+        .map(|v| {
+            chart
+                .slide_direction(&v.coord, v.line.map(|line| (line, v.by)))
+                .map_err(|why| refuse(v.value, why))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if chart.span(slides.iter().map(|v| &v.coord), &heads).is_none() {
+        let why = if slides
+            .iter()
+            .any(|v| matches!(v.coord, Coord::SlideAlong(_)))
+        {
+            NoChartWhy::ReadSlidesDoNotSpan
+        } else {
+            NoChartWhy::SlidesDoNotSpan {
                 along: chart.aligned.map(TargetAxis::of_index),
-                write: super::turn::slides_left_along(written.len(), chart.n),
-            }));
-        }
+                write: super::turn::slides_left_along(slides.len(), chart.n),
+            }
+        };
+        return Err(refuse(slides[0].value, why));
     }
     let spun = spins.clone();
     // The spin first: the slides after it re-measure the copy's origin.
@@ -1616,37 +1649,6 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
     }
     if slides.is_empty() {
         return Ok(m);
-    }
-    // The slides' directions in what the mate leaves, and where the
-    // copy's origin stands along them: the copy stands where the mate
-    // seats it plus the sum of its slides, each its value along its
-    // direction ([`Chart::slide_direction`]).
-    let refuse = |value: A, why: NoChartWhy| value.no_chart(why);
-    let heads = slides
-        .iter()
-        .map(|v| {
-            chart
-                .slide_direction(&v.coord, v.line.map(|line| (line, v.by)))
-                .map_err(|why| refuse(v.value, why))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    // Carried axes alone were admitted by their span above, decided once
-    // from the source's geometry (their parts in what the mate leaves
-    // are independent exactly where they span it); any other set is
-    // decided here, at evaluation, since a read moves with its body.
-    if carried.is_none() && !independent(&heads, chart.d.get(), chart.band) {
-        let why = if slides
-            .iter()
-            .any(|v| matches!(v.coord, Coord::SlideAlong(_)))
-        {
-            NoChartWhy::ReadSlidesDoNotSpan
-        } else {
-            NoChartWhy::SlidesDoNotSpan {
-                along: chart.aligned.map(TargetAxis::of_index),
-                write: super::turn::slides_left_along(slides.len(), chart.n),
-            }
-        };
-        return Err(refuse(slides[0].value, why));
     }
     // The copy stands where the mate seats it plus the sum of its slides:
     // its translation's part in what the mate leaves taken off, and each
@@ -2484,7 +2486,10 @@ mod tests {
                         .unwrap()
                 })
                 .collect();
-            let w = super::coordinates(&heads, d.get(), t, band).expect("two directions read");
+            let span = chart
+                .span(values[1..].iter().map(|v| &v.coord), &heads)
+                .expect("two directions span the plane");
+            let w = super::coordinates(&heads, span, d.get(), t);
             let solved = Point3::origin()
                 + heads
                     .iter()
@@ -2727,7 +2732,7 @@ mod tests {
             })
             .collect();
         assert!(
-            !super::independent(&heads, d.get(), band),
+            chart.span(&coords, &heads).is_none(),
             "antiparallel parts in the plane do not span it"
         );
         let on = PoseValue::Plane {

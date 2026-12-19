@@ -1490,10 +1490,6 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
         "whether a datum's least turn has an answer over the session box, before its readers decide it",
     ),
     (
-        "mate_chart_slides_span",
-        "whether a placement's slides span what its mate leaves",
-    ),
-    (
         MATE_READ_SLIDE_WITHIN,
         "whether a placement's slide along a read direction stands off what its mates leave by no more than the tolerance",
     ),
