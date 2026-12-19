@@ -1,0 +1,179 @@
+diff --git a/crates/geom-core/src/one_line.rs b/crates/geom-core/src/one_line.rs
+index 6fbd30c8a..be2af2dd8 100644
+--- a/crates/geom-core/src/one_line.rs
++++ b/crates/geom-core/src/one_line.rs
+@@ -93,6 +93,13 @@ impl<T: Real> OnOneLine<T> {
+     }
+ }
+ 
++/// REVIEW SCRATCH: the planted mutant, from `R9599_MUT`.
++#[must_use]
++pub fn r9599_mut() -> u32 {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("R9599_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
++}
++
+ macro_rules! on_one_line {
+     ($(#[$doc:meta])* $name:ident, $point:ident, $vec:ident) => {
+         $(#[$doc])*
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index 0b52eb809..fa9dde3f2 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -373,6 +373,9 @@ impl<T: Real> EdgeGeo<T> {
+     /// reads one coordinate whichever edge's reading it enters. `len` is
+     /// the edge's length, where a length is meant.
+     fn far(&self) -> T {
++        if geom_core::one_line::r9599_mut() == 20 {
++            return self.len;
++        }
+         (self.p1 - self.p0).dot(self.dir.get())
+     }
+ }
+@@ -435,7 +438,7 @@ impl<T: Real> Spans<T> for EdgeGeo<T> {
+         Span {
+             p0: self.p0,
+             dir: self.dir,
+-            far: self.far(),
++            far: if geom_core::one_line::r9599_mut() == 26 { self.len } else { self.far() },
+             ends: [self.p0, self.p1],
+             points: self.points,
+         }
+@@ -3882,7 +3885,7 @@ fn edge_vertex_at<T: Decide>(
+         Some(false) => {}
+         None => return None,
+     }
+-    match signed_is_zero_as("pm_census_bound_end", Margin::of(e.far() - s), band, errors) {
++    match signed_is_zero_as("pm_census_bound_end", Margin::of((if geom_core::one_line::r9599_mut() == 21 { e.len } else { e.far() }) - s), band, errors) {
+         Some(true) => Some(e.v1),
+         _ => None,
+     }
+@@ -4330,7 +4333,7 @@ fn pierce_span<T: Decide>(
+     let lever = (e.p0 - e.p1).dot(f.normal);
+     match geom_core::k_stats::decide_magnitude_reported(
+         "pm_census_ef_pierce_lever",
+-        Margin::of(lever.abs()),
++        Margin::of(if geom_core::one_line::r9599_mut() == 7 { lever } else { lever.abs() }),
+         band,
+     ) {
+         Ok((Magnitude::Positive, _)) => {}
+@@ -4340,6 +4343,9 @@ fn pierce_span<T: Decide>(
+             return None;
+         }
+     }
++    if geom_core::one_line::r9599_mut() == 8 {
++        return Some(r0 / lever.abs());
++    }
+     Some(r0 / lever)
+ }
+ 
+@@ -4617,7 +4623,7 @@ fn curved_overlap_cells<T: geom_brep::ScalarLanes>(
+             return Vec::new();
+         }
+     }
+-    let mut cuts: Vec<T> = vec![T::zero(), e.far()];
++    let mut cuts: Vec<T> = vec![T::zero(), (if geom_core::one_line::r9599_mut() == 22 { e.len } else { e.far() })];
+     for (&w, faces) in &geo.vertex_faces {
+         if !faces.contains(&f) {
+             continue;
+@@ -4805,7 +4811,7 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
+         s,
+         at: CutAt::Vertex,
+     };
+-    let mut cuts: Vec<Cut<T>> = vec![end(T::zero()), end(e.far())];
++    let mut cuts: Vec<Cut<T>> = vec![end(T::zero()), end((if geom_core::one_line::r9599_mut() == 23 { e.len } else { e.far() }))];
+     for &w in &f.boundary {
+         let Some(&pw) = geo.vmap.get(&w) else {
+             continue;
+@@ -5075,7 +5081,7 @@ fn meetings<T: geom::StoresFoot>(
+     // the chord's rounding, with no carrier's band between them; a
+     // straight edge sharing an end with it returned above
+     // ([`shares_an_end`]). A segment no body holds has no point keys.
+-    let segment = CarrierSpan::new(&along, (T::zero(), e.far()));
++    let segment = CarrierSpan::new(&along, (T::zero(), (if geom_core::one_line::r9599_mut() == 24 { e.len } else { e.far() })));
+     let (segment, boundary) = match stored {
+         Some(_) => {
+             let ends = match e.points {
+@@ -5814,7 +5820,7 @@ fn ee_cross_point<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Point3<T> {
+ fn ee_overlap_midpoint<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Point3<T> {
+     let (s0, s1) = on_one_line(ea.dir.get(), (ea.p0, ea.p1), (eb.p0, eb.p1)).b;
+     let lo = s0.min(s1).max(T::zero());
+-    let hi = s0.max(s1).min(ea.far());
++    let hi = s0.max(s1).min(if geom_core::one_line::r9599_mut() == 25 { ea.len } else { ea.far() });
+     ea.p0 + ea.dir.get() * geom::mid_param(lo, hi)
+ }
+ 
+@@ -6023,7 +6029,12 @@ fn collinear_overlap<T: Decide>(
+     // `b`'s projections are the one reading's ([`geom_core::one_line`]),
+     // read by arc length from `a`'s stored start, the origin of `a`'s own
+     // interval `at`.
+-    let (t0, t1) = on_one_line(ea.dir.get(), (ea.p0, ea.ends[1]), (eb.ends[0], eb.ends[1])).b;
++    let (t0, t1) = if geom_core::one_line::r9599_mut() == 10 {
++        let far = |p: Point3<T>| ea.far + (p - ea.ends[1]).dot(ea.dir.get());
++        (far(eb.ends[0]), far(eb.ends[1]))
++    } else {
++        on_one_line(ea.dir.get(), (ea.p0, ea.ends[1]), (eb.ends[0], eb.ends[1])).b
++    };
+     let end = |at, key| End { at, key };
+     let mut held = Vec::new();
+     let span = projected_overlap(
+@@ -22774,6 +22785,49 @@ mod edge_pairs_as_segments {
+         }
+     }
+ 
++    /// REVIEW SCRATCH (delta): b's stored far end as an overlap bound, read
++    /// as `ee_bound_backed` reads it: through the point rebuilt on a's line.
++    #[test]
++    fn review_9599_delta_bound_at_bs_stored_end() {
++        let mut rng = test_utils::fuzz::start("review-9599-delta-bound");
++        for eps in [geom_core::tolerance::EPS_MIN, 1e-12] {
++            let band = Band::new(eps, 10.0 * eps).unwrap();
++            for (lo, hi) in [(100.0, 300.0), (300.0, 1000.0), (1000.0, 2048.0), (2048.0, 3400.0)] {
++                let (mut n, mut vertex, mut escalated, mut silent) = (0, 0, 0, 0);
++                while n < 20_000 {
++                    let len = rng.range(lo, hi);
++                    let d = direction(&mut rng);
++                    let axis = |c: f64, rng: &mut test_utils::fuzz::Rng| {
++                        let (l, h) = (-1e3 - (c * len).min(0.0), 1e3 - (c * len).max(0.0));
++                        (l < h).then(|| rng.range(l, h))
++                    };
++                    let (Some(x), Some(y), Some(z)) =
++                        (axis(d.x, &mut rng), axis(d.y, &mut rng), axis(d.z, &mut rng))
++                    else {
++                        continue;
++                    };
++                    let a0 = Point3::new(x, y, z);
++                    let a1 = a0 + d * len;
++                    let b0 = a0 + d * (len * rng.range(0.05, 0.4));
++                    let b1 = a0 + d * (len * rng.range(0.5, 0.95));
++                    n += 1;
++                    let (ea, eb) = (segment((a0, a1)), segment((b0, b1)));
++                    let sa = ea.span();
++                    let s = on_one_line(sa.dir.get(), (sa.p0, sa.ends[1]), (b0, b1)).b.1;
++                    let q = ea.p0 + ea.dir.get() * s;
++                    let sb = eb.span().line().param(q);
++                    let mut errors = Vec::new();
++                    match (edge_vertex_at(&eb, sb, band, &mut errors), errors.is_empty()) {
++                        (Some(_), _) => vertex += 1,
++                        (None, false) => escalated += 1,
++                        (None, true) => silent += 1,
++                    }
++                }
++                eprintln!("R9599D eps {eps:e} {lo}-{hi} m: vertex {vertex} escalated {escalated} no-vertex-silently {silent}");
++            }
++        }
++    }
++
+     /// What [`collinear_overlap`] reads of a pair.
+     type Overlap = Option<Option<((f64, f64), MarginDiag)>>;
+ 
+@@ -22835,6 +22889,9 @@ mod edge_pairs_as_segments {
+     fn spans_touching_at_one_coordinate_read_a_touch() {
+         let mut rng = test_utils::fuzz::start("census-touch-at-one-coordinate");
+         for eps in [geom_core::tolerance::EPS_MIN, 1e-12] {
++            if std::env::var("R9599_ONLY12").is_ok() && eps != 1e-12 {
++                continue;
++            }
+             let band = Band::new(eps, 10.0 * eps).unwrap();
+             for (lo, hi) in [
+                 (300.0, 512.0),
