@@ -230,8 +230,7 @@ fn cct_trace_tip_to_tip_pairs() {
         let (a, b) = pair.split_once(':').unwrap();
         let key = |s: &str| *faces.iter().find(|f| format!("{f:?}") == s).unwrap();
         let (a, b) = (key(a), key(b));
-        // SAFETY: one test per process under nextest.
-        unsafe { std::env::set_var("CC_TRACE", format!("{a:?},{b:?}")) };
+        topo::clearance::cct_set(format!("{a:?},{b:?}"));
         let got = topo::clearance::embedded(&of, vec![a, b], band, budgets()).verdict;
         eprintln!("CCT verdict {a:?} x {b:?}: {got:?}");
     }

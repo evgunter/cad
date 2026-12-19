@@ -16089,3 +16089,10 @@ mod vertex_alone_rows {
         }
     }
 }
+
+/// MEASUREMENT ONLY: name the faces the injective trace prints.
+pub fn cct_set(faces: String) {
+    if let Ok(mut f) = crate::injective::CCT_FACES.lock() {
+        *f = faces;
+    }
+}

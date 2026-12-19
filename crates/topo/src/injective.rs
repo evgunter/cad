@@ -331,8 +331,13 @@ thread_local! { static TRACE_ON: std::cell::Cell<bool> = const { std::cell::Cell
 
 /// MEASUREMENT ONLY: whether `face` is named in `CC_TRACE`.
 pub(crate) fn cc_traced(face: FaceKey) -> bool {
-    std::env::var("CC_TRACE").is_ok_and(|v| v.split(',').any(|f| f == format!("{face:?}")))
+    CCT_FACES
+        .lock()
+        .is_ok_and(|v| v.split(',').any(|f| f == format!("{face:?}")))
 }
+
+/// MEASUREMENT ONLY: the faces traced.
+pub(crate) static CCT_FACES: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 fn cct_pres(p: &Result<Presentation<'_>, Unpresented>) -> String {
     let one = |q: &Presented<'_>| {
