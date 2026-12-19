@@ -234,6 +234,48 @@ Executed (own target dirs; base worktree moved to `4e37c734` with the head's ora
 Read only: `pose.rs`'s conversion, `curve_pair::meet`'s merge, topo's reader,
 the lane's instrumented counts (claim 3), the lane's battery counts.
 
+## Addendum: a meeting placed just before the start (the brief's addendum, read after the report was pushed)
+
+The addendum reached this session after the push above, so it is answered
+here. Probe `review_start_before_crossing` (below): the four near-Villarceau
+fixtures, every crossing, the arc starting 3, 10 and 30 ε before it,
+ε ∈ {1e-9, 1e-12}; 96 arcs.
+
+```
+head f226cc42: 96 answered, each with ONE meeting where the truth has one root on the arc
+   joined(start)                      48
+   joined(start), placed before t0    47
+   end(start),    placed before t0     1
+   worst exact |δ| over the stretch meeting .. t0 .. true root: 9.8e-3 ε
+   farthest a meeting's parameter stands before t0: 6.2e6 ε of arc (6.2e-6 m at ε 1e-12)
+base 4e37c734: all 96 refused
+```
+
+- **The judge's correction is sound in substance.** On every arc the head
+  gives the right count, the meeting is held at the start (`OnSpan::Joined`
+  or `OnSpan::End`), and the stretch from its parameter through `t0` to the
+  true root is within 0.01 ε of the surface. A judge that drops a root for
+  being off the arc and then misses the true root is the judge's error.
+  **Confidence: sure** (executed on my fixtures, not on the lane's 864).
+- **The correction's form is a patch on the judge.** Reading the arc from
+  `t0 + 1e-12 rad` makes these 42 pass, but the reason they are right is that
+  the meeting is the end's. A judge that reads `on_span` and treats a joined
+  or end meeting as standing at the end, checking the run in place of the
+  parameter, needs no shifted arc. **Confidence: likely.**
+- **A meeting whose parameter is off the arc and which stands for the start
+  is a right answer by the standard**, on these conditions, all met here: it
+  is held as the start's (not `Inside`), its run to the start is on the
+  surface, and the count is the truth's. C5's end rule says so in terms: a
+  root joined to an end by a run on the object is that end's meeting
+  "whatever its chord to the end and whichever side of the end it lies on".
+  The parameter is not near `t0` in arc (up to 6e-6 m at ε 1e-12, since a
+  shallow crossing's sign change is placed only to the residual's rounding
+  over its slope), so a reader that takes the candidate parameter as a point
+  of the arc would be wrong; the run, not the parameter, is what the meeting
+  states. **Confidence: likely.**
+- I could not confirm "main places 169 of its 266 just before t0": main
+  refuses all 96 of my arcs.
+
 ## Appendix: probes added for this read
 
 Appended to the first report's `review_probe.rs`. `review_step_jet` goes in
@@ -424,4 +466,86 @@ fn review_jet_rounding_villarceau() {
         .map(Dd::to_f64)
     }
 
+```
+
+```rust
+
+/// The addendum: an arc starting 10 eps before a shallow crossing. Where the
+/// one meeting stands, what it is held as, and the exact distance from the
+/// surface over the stretch from the meeting through the start to the root.
+#[test]
+fn review_start_before_crossing() {
+    use crate::curve_face::{OnSpan, Place};
+    use crate::curve_pair::{Span, SpanEnd};
+    let torus = |big: f64, r: f64| geom::Surface::Torus {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
+    };
+    let fixture = |big: f64, r: f64, da: f64, db: f64| {
+        let tilt = f64::asin(r / big);
+        let n = Vec3::new(tilt.sin(), 0.0, tilt.cos()).normalize();
+        let fr = geom::Frame::new(Point3::new(0.0, r, 0.0), n, n.orthonormal_basis().0);
+        if da == db {
+            geom::Curve3::Circle(geom::Circle::new(fr, geom_core::Size::fixture(big + da)))
+        } else {
+            geom::Curve3::Ellipse(geom::Ellipse::new(fr, geom_core::Size::fixture(big + da), geom_core::Size::fixture(big + db)))
+        }
+    };
+    let cases = [
+        ("circle R1 r0.25", fixture(1.0, 0.25, -1e-7, -1e-7), torus(1.0, 0.25)),
+        ("ellipse R100 r0.01", fixture(100.0, 0.01, 1e-7, -1e-7), torus(100.0, 0.01)),
+        ("circle R100 r0.01", fixture(100.0, 0.01, -1e-7, -1e-7), torus(100.0, 0.01)),
+        ("ellipse R10 r1", fixture(10.0, 1.0, 1e-7, -1e-7), torus(10.0, 1.0)),
+    ];
+    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    let (mut worst_stretch, mut worst_before) = (0.0f64, 0.0f64);
+    for eps in [1e-9, 1e-12] {
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        for (name, carrier, surface) in &cases {
+            let truth = exact::truth(carrier, surface);
+            let speed = carrier.conic().unwrap().speed_hi();
+            for &root in &truth.roots {
+                for mult in [3.0, 10.0, 30.0] {
+                    let t0 = root - mult * eps / speed;
+                    let arc = (t0, t0 + 0.4);
+                    let got = crate::curve_face::cross(&Span::new(carrier, arc), surface, band);
+                    let Ok(found) = got else {
+                        *tally.entry(format!("{mult} eps before: refused")).or_default() += 1;
+                        continue;
+                    };
+                    let true_on_arc = truth.roots.iter().filter(|&&t| conic_oracle::on_arc(arc, t) || t == root).count();
+                    let mut desc = Vec::new();
+                    for m in &found.meetings {
+                        let t = match m.place {
+                            Place::Solved { t, .. } => t,
+                            Place::Proposed(p) => p.candidate(),
+                        };
+                        let held = match m.on_span {
+                            OnSpan::Inside => "inside",
+                            OnSpan::End(SpanEnd::Start) => "end(start)",
+                            OnSpan::End(SpanEnd::Stop) => "end(stop)",
+                            OnSpan::Joined { end: SpanEnd::Start, .. } => "joined(start)",
+                            OnSpan::Joined { end: SpanEnd::Stop, .. } => "joined(stop)",
+                        };
+                        let near = (t - root).abs() < 0.01;
+                        if near {
+                            let (a, b) = (t.min(t0).min(root), t.max(t0).max(root));
+                            let stretch = (0..=64).map(|j| truth.distance_at(a + (b - a) * f64::from(j) / 64.0).abs()).fold(0.0, f64::max);
+                            worst_stretch = worst_stretch.max(stretch / eps);
+                            let before = (t0 - t) * speed / eps;
+                            worst_before = worst_before.max(before);
+                            desc.push(format!("{held}{}", if t < t0 { ", placed before t0" } else { "" }));
+                        } else {
+                            desc.push(format!("far:{held}"));
+                        }
+                    }
+                    let _ = name;
+                    *tally.entry(format!("{mult} eps before: {} meetings (truth {true_on_arc}) [{}]", found.meetings.len(), desc.join("; "))).or_default() += 1;
+                }
+            }
+        }
+    }
+    eprintln!("{tally:#?}");
+    eprintln!("worst exact distance over the stretch meeting..start..root: {worst_stretch:.3e} eps; farthest a meeting is placed before t0: {worst_before:.3e} eps of arc");
+}
 ```
