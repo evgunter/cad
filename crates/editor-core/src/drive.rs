@@ -421,17 +421,18 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 pub const DEFAULT_SYM_RETRY: geom_core::SymRetry = geom_core::SymRetry::kept_atom();
 
 impl SymbolicDials {
-    /// **The pair at a ZERO BUDGET**: no decision may read a normal
-    /// form, so every decision falls to the numeric channel — the
-    /// baseline every "what does the expression buy" differential is
-    /// taken against. The mode IS the zero budget: the atom-algebra rules
-    /// and the retry ladder are set off beside it, but at a zero budget
-    /// they decide nothing
+    /// **The pair with the expression read by nothing**: a zero term
+    /// budget, so no decision reads a normal form, and
+    /// [`geom_core::SymRules::none`], which sets the atom-algebra rules
+    /// and the retry ladder off and shuts the read door — so every
+    /// decision falls to the numeric channel: the baseline every "what
+    /// does the expression buy" differential is taken against. At a zero
+    /// budget the rules and the ladder decide nothing
     /// (`editor-core/tests/a_zero_budget_is_the_rules_off_baseline.rs`,
-    /// `at_a_zero_budget_the_rules_and_the_ladder_decide_nothing`). The
-    /// read door is the exception: it reads a margin's expression to
-    /// first order without a normal form, so it decides at any budget,
-    /// and [`geom_core::SymRules::none`] shuts it. The
+    /// `at_a_zero_budget_the_rules_and_the_ladder_decide_nothing`); the
+    /// read door reads a margin's expression to first order with no
+    /// normal form, so it does decide at a zero budget, and this pair
+    /// names it shut. The
     /// structural question is not a decision and no dial reaches it
     /// (ERROR-DESIGN E12, "The structural question"), so a closed spelling
     /// chosen on its answer is the same at these dials as at the shipped

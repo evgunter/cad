@@ -32,9 +32,11 @@ use crate::spline::SpanLocate;
 ///
 /// Each [`Real`] operation numbers its node by the function `T`'s own
 /// run calls, so a `Sym<T>` run's numbers are a `T` run's bit for bit.
-/// Only [`crate::Decide::sign_within`] behaves differently, and only in
-/// the one direction E12 sanctions: a margin whose expression is
-/// identically zero answers `Zero` without consulting the enclosure.
+/// Only [`crate::Decide::sign_within`] behaves differently: a margin
+/// whose expression is identically zero answers `Zero` without
+/// consulting the enclosure, and over a box a margin the value leaves
+/// undecided, or reads as invalid, is read on the value's enclosure met
+/// with its expression's (the read door, [`super::read`]; E12).
 ///
 /// The fields are private to this module, so a node is paired only with
 /// the number [`number`] makes for it, an input's, or one of the named
@@ -610,9 +612,12 @@ impl<T: Real> Sym<T> {
 /// **Where the value reads no definite sign at an exact witness, the
 /// margin is read at one point of the box before the tier is asked**
 /// ([`point`](super::point)): an enclosure there that excludes 0 proves it no identity
-/// over the box, the tier is asked nothing, and the numeric reading is
-/// the answer (ERROR-DESIGN E12). A reading that holds 0, or declines,
-/// leaves the ask as it was.
+/// over the box, and the identity test is asked nothing. The read door
+/// below still reads such a margin over a box, its normal form included
+/// (a non-identity, whose sign is to be had); where it is shut or
+/// leaves the margin unsettled, the numeric reading is the answer
+/// (ERROR-DESIGN E12). A reading that holds 0, or declines, leaves the
+/// ask as it was.
 ///
 /// **Where the value leaves the margin undecided or reads it invalid,
 /// over a box, the read door reads it** ([`read`](super::read); its lane's

@@ -5811,9 +5811,10 @@ impl<T: Decide> Sym<T> {
             return numeric;
         }
         let domain_violation = matches!(&numeric, Err(e) if e.margin.is_invalid());
-        // A margin the point reading refutes is no identity, and the tier
-        // is asked nothing: the numeric answer below is what a climb that
-        // proved nothing returns.
+        // A margin the point reading refutes is no identity, and the
+        // identity test is asked nothing: the numeric answer below is what
+        // a climb that proved nothing returns. The read door still reads
+        // it over a box.
         let refuted = !domain_violation
             && matches!(T::WITNESS, crate::Witness::Exact)
             && point::refutes(self.node());
