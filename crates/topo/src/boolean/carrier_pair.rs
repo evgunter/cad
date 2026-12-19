@@ -6,13 +6,12 @@
 //! ([`pair_extent`]).
 
 use geom_brep::{CarrierDesc, CarrierEqError, CarrierRelation, ExtentBall, PairSide};
-use geom_core::{Band, Decide, Point3};
+use geom_core::{Band, Decide};
 
 use crate::Seat;
 use crate::body::Body;
-use crate::entity::{EntityId, FaceKey};
+use crate::entity::FaceKey;
 use crate::face_normal::{face_plane, seated_carrier_desc};
-use crate::live::BoundaryMember;
 
 mod verdict;
 use verdict::Over;
@@ -101,28 +100,6 @@ fn seated_ball<T: geom_brep::ScalarLanes>(
 ) -> Option<ExtentBall<T>> {
     let ball = face_ball(seat.body(), face, band)?;
     Some(seat.motion().map_or(ball, |m| ball.moved(m)))
-}
-
-/// The face's boundary vertex positions (outer loop then rings; an
-/// empty loop contributes its lone vertex): points known to lie on the
-/// face. `None` where `face`, the caller's key, does not resolve.
-///
-/// Every hop past the face is a link (its loops, their walks, each
-/// member's edge, start vertex and its point, a lone vertex's point; a null strut's half-edges walk
-/// like any other), and a miss panics (on an at-rest body by tier 1,
-/// mid-operation by [`crate::live::OPERATORS_KEEP_LINKS`]).
-pub(crate) fn face_witnesses<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Point3<T>>> {
-    let f = body.face(face)?;
-    Some(
-        f.boundary()
-            .map(|member| match member {
-                BoundaryMember::Isolated { point, .. } => point,
-                BoundaryMember::Edge { he, half, .. } => {
-                    body.linked_vertex_point(half.start, EntityId::HalfEdge(he), "start")
-                }
-            })
-            .collect(),
-    )
 }
 
 /// **A face pair's consumed extent** ([`geom_brep::ConsumedExtent`]), as
@@ -344,8 +321,10 @@ pub fn cylinder_pair_data<T: geom_brep::ScalarLanes>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::entity::EntityId;
     use crate::entity::LoopBoundary;
     use crate::face_normal::face_carrier_desc;
+    use crate::face_reach::face_witnesses;
     use geom_core::Tol;
 
     /// **The carrier reads answer a caller's stale face `None` and panic

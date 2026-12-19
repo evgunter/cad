@@ -68,7 +68,7 @@ fn a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear() {
     for (claims, body, face) in [(held[0], &lower, top), (held[1], &upper, bottom)] {
         assert_eq!(claims.len(), 1, "{face:?}: one claim, its own face's");
         let known = claims[0].reach().known();
-        for vertex in crate::boolean::carrier_pair::face_witnesses(body, face).unwrap() {
+        for vertex in crate::face_reach::face_witnesses(body, face).unwrap() {
             assert!(
                 known.iter().any(|k| k.point().equals_exactly(vertex)),
                 "{face:?}: the claim is over the face's own region, which knows {vertex:?}"

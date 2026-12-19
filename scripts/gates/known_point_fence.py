@@ -6,8 +6,10 @@ Reads `gate_rust_code --skip-cfg-test --keep-literals` records
 1. THE LIST IS COMPLETE. Every `pub fn` of `crates/geom-brep/src/extent.rs`
    whose body names `KnownPoint(` or `points_in_span(` places a point known
    on a reach, and is listed in `clippy.toml`'s `disallowed-methods` as
-   `geom_brep::extent::Reach::<name>`; every listed name is such a fn.
-2. EVERY PRODUCTION CALL SAYS WHY, AS A KNOWN POINT. A call `::<name>(` of a
+   `geom_brep::extent::<Owner>::<name>`, `<Owner>` the type of the `impl`
+   block it sits in (`Reach`, `InsidePoint`); every listed name is such a
+   fn.
+2. EVERY PRODUCTION CALL SAYS WHY, AS A KNOWN POINT. A call `<Owner>::<name>(` of a
    listed constructor outside `extent.rs` sits in a statement or fn that
    carries `#[expect(clippy::disallowed_methods, reason = "known-point: …")]`:
    the lint (clippy) reds a call with no attribute, and this reds one whose
@@ -19,21 +21,23 @@ import re
 import sys
 
 HOME = "crates/geom-brep/src/extent.rs"
-PREFIX = "geom_brep::extent::Reach::"
+PREFIX = "geom_brep::extent::"
 PLACES = re.compile(r"\b(?:KnownPoint|points_in_span)\(")
 FN = re.compile(r"\bpub\s+fn\s+(\w+)")
+IMPL = re.compile(r"\bimpl\b\s*(?:<[^{]*?>)?\s*(\w+)\s*(?:<|\{)")
 ATTR = re.compile(r"#\[\s*(?:expect|allow)\s*\(\s*clippy::disallowed_methods")
 
 
 def listed(clippy):
     names = set()
-    for m in re.finditer(r'path\s*=\s*"' + re.escape(PREFIX) + r'(\w+)"', open(clippy).read()):
-        names.add(m.group(1))
+    for m in re.finditer(r'path\s*=\s*"' + re.escape(PREFIX) + r'(\w+)::(\w+)"', open(clippy).read()):
+        names.add((m.group(1), m.group(2)))
     return names
 
 
 def placing_fns(lines):
-    """`pub fn` names in HOME whose body names a point-placing token."""
+    """`(owner, name)` of each `pub fn` in HOME whose body names a
+    point-placing token, `owner` the type of the `impl` block over it."""
     text = "\n".join(lines)
     found = set()
     for m in FN.finditer(text):
@@ -51,7 +55,9 @@ def placing_fns(lines):
                     break
             i += 1
         if PLACES.search(text[start:i]):
-            found.add(m.group(1))
+            impls = list(IMPL.finditer(text, 0, m.start()))
+            owner = impls[-1].group(1) if impls else "?"
+            found.add((owner, m.group(1)))
     return found
 
 
@@ -67,11 +73,11 @@ def main(argv):
     bad = []
     home = [c for _, c in by_file.get(HOME, [])]
     placing = placing_fns(home)
-    for name in sorted(placing - names):
-        bad.append(f"UNLISTED {HOME}: Reach::{name} places a known point and is not in clippy.toml's disallowed-methods as {PREFIX}{name}")
-    for name in sorted(names - placing):
-        bad.append(f"STALE clippy.toml: {PREFIX}{name} is listed and places no known point in {HOME}")
-    call = re.compile(r"::(" + "|".join(map(re.escape, sorted(names))) + r")\s*\(") if names else None
+    for owner, name in sorted(placing - names):
+        bad.append(f"UNLISTED {HOME}: {owner}::{name} places a known point and is not in clippy.toml's disallowed-methods as {PREFIX}{owner}::{name}")
+    for owner, name in sorted(names - placing):
+        bad.append(f"STALE clippy.toml: {PREFIX}{owner}::{name} is listed and places no known point in {HOME}")
+    call = re.compile(r"\b(?:" + "|".join(sorted(re.escape(o) + "::" + re.escape(n) for o, n in names)) + r")\s*\(") if names else None
     for path, recs in by_file.items():
         if path == HOME or call is None:
             continue

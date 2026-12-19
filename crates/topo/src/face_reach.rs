@@ -11,10 +11,10 @@
 use std::sync::Arc;
 
 use geom_brep::Reach;
-use geom_core::{Band, Lever, Point3};
+use geom_core::{Band, Decide, Lever, Point3};
 
 use crate::body::Body;
-use crate::entity::{FaceKey, VertexKey};
+use crate::entity::{EntityId, FaceKey, VertexKey};
 use crate::live::{BoundaryMember, Proven};
 
 /// The face-extent lever arm for the coplanarity/sense predicates: the
@@ -71,6 +71,28 @@ pub(crate) fn face_inside<T: geom_brep::ScalarLanes>(
         .collect()
 }
 
+/// The face's boundary vertex positions (outer loop then rings; an
+/// empty loop contributes its lone vertex): points known to lie on the
+/// face. `None` where `face`, the caller's key, does not resolve.
+///
+/// Every hop past the face is a link (its loops, their walks, each
+/// member's edge, start vertex and its point, a lone vertex's point; a null strut's half-edges walk
+/// like any other), and a miss panics (on an at-rest body by tier 1,
+/// mid-operation by [`crate::live::OPERATORS_KEEP_LINKS`]).
+pub(crate) fn face_witnesses<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Point3<T>>> {
+    let f = body.face(face)?;
+    Some(
+        f.boundary()
+            .map(|member| match member {
+                BoundaryMember::Isolated { point, .. } => point,
+                BoundaryMember::Edge { he, half, .. } => {
+                    body.linked_vertex_point(half.start, EntityId::HalfEdge(he), "start")
+                }
+            })
+            .collect(),
+    )
+}
+
 /// **Where a point inside `face` is looked for**: the middle of its
 /// chart window, then a step across each boundary edge's middle into
 /// either side of it, each put on the carrier. The step is a quarter of
@@ -103,7 +125,7 @@ fn inside_candidates<T: geom_brep::ScalarLanes>(
     // plane).
     let half = T::from_f64(0.5);
     let mut uv: Option<(T, T, T, T)> = None;
-    let vertices = crate::boolean::carrier_pair::face_witnesses(body, face).unwrap_or_default();
+    let vertices = face_witnesses(body, face).unwrap_or_default();
     let boundary =
         vertices
             .into_iter()
@@ -128,6 +150,7 @@ fn inside_candidates<T: geom_brep::ScalarLanes>(
     }
     let window = match surface {
         geom::Surface::Plane { .. } => None,
+        // cover-reader: examines — a curved face's chart window, whose middle is only a candidate for a point inside the face: the placement door decides each candidate, so a looser window moves the candidate and at worst leaves it outside the face, where no point is minted
         _ => crate::cover::bounded_chart_window(
             body,
             face,

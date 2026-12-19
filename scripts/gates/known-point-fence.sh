@@ -23,7 +23,7 @@
 # private helper than `points_in_span` (none today: `KnownPoint`'s tuple
 # constructor is private to `extent.rs`, and a new helper would name it,
 # which a `pub fn` calling the helper does not); a call through an alias
-# whose path does not end `::<name>(`; a reason on an attribute more than
+# whose path does not end `<Owner>::<name>(`; a reason on an attribute more than
 # one fn header away. Test code places points freely, as clippy's `deny`
 # is `cfg_attr(not(test), …)`.
 set -euo pipefail
@@ -60,14 +60,22 @@ gate_plant_clean() {
   gate_plant_clean_sources "$1"
   mkdir -p "$1/crates/geom-brep/src" "$1/crates/user/src"
   printf 'disallowed-methods = [\n    { path = "geom_brep::extent::Reach::of_span", reason = "r" },\n]\n' > "$1/$CLIPPY"
-  printf 'impl R {\n    pub fn of_span(c: C) -> Self {\n        let k: Vec<_> = points_in_span(c).collect();\n        Self(k)\n    }\n    pub fn of_cover(c: C) -> Self {\n        Self(Vec::new())\n    }\n}\n' \
+  printf 'impl Reach {\n    pub fn of_span(c: C) -> Self {\n        let k: Vec<_> = points_in_span(c).collect();\n        Self(k)\n    }\n    pub fn of_cover(c: C) -> Self {\n        Self(Vec::new())\n    }\n}\n' \
     > "$1/crates/geom-brep/src/extent.rs"
   printf 'pub fn f(c: C) -> R {\n    #[expect(\n        clippy::disallowed_methods,\n        reason = "known-point: the edge'"'"'s own carrier"\n    )]\n    let r = geom_brep::Reach::of_span(c);\n    r\n}\n' \
     > "$1/crates/user/src/lib.rs"
 }
 
 plant_new_constructor() {
-  printf 'impl R {\n    pub fn of_points(p: P) -> Self {\n        Self(vec![KnownPoint(p)])\n    }\n}\n' >> "$1/crates/geom-brep/src/extent.rs"
+  printf 'impl Reach {\n    pub fn of_points(p: P) -> Self {\n        Self(vec![KnownPoint(p)])\n    }\n}\n' >> "$1/crates/geom-brep/src/extent.rs"
+}
+
+plant_other_owner() {
+  printf 'impl<T: Real> Token<T> {\n    pub fn mint(p: P) -> Self {\n        Self(KnownPoint(p))\n    }\n}\n' >> "$1/crates/geom-brep/src/extent.rs"
+}
+
+plant_namesake_on_another_type() {
+  printf 'pub fn k(c: C) -> R {\n    geom_brep::Other::of_span(c)\n}\n' >> "$1/crates/user/src/lib.rs"
 }
 
 plant_stale_entry() {
@@ -92,10 +100,12 @@ gate_selftest() {
   gate_selftest_without_tool python3 "the reader failed"
   gate_selftest_passes "a reason on the fn" plant_reason_on_the_fn
   gate_selftest_passes "a call in test code, in a module and in a test-only file" plant_test_call
+  gate_selftest_passes "a namesake on another type" plant_namesake_on_another_type
   gate_selftest_case "fence does not hold" plant_new_constructor
+  gate_selftest_case "fence does not hold" plant_other_owner
   gate_selftest_case "fence does not hold" plant_stale_entry
   gate_selftest_case "fence does not hold" plant_wrong_reason
-  printf '%s selftest OK: passes a clean tree, a reason on the fn and a call in test code (a module, and a file mounted under cfg(test)); fires on a new point-placing constructor left off the list, a listed name that places nothing, and a call whose reason is for another family; diagnoses a reader that cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean tree, a reason on the fn, a call in test code (a module, and a file mounted under cfg(test)) and a namesake on another type; fires on a new point-placing constructor left off the list (on the reach, and on another type of extent.rs), a listed name that places nothing, and a call whose reason is for another family; diagnoses a reader that cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

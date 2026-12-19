@@ -153,7 +153,11 @@ impl<T: Decide> Tilt<T> {
             dir: frame.axis_unit(),
         };
         let zero = T::zero();
-        Some(match (on, against) {
+        // Each pair of kinds reads its carriers' forms alone; the one
+        // pair whose site the reach fixes (two cylinders) hands back
+        // its axes, and the reach is read at them below, through its
+        // own door, outside any kind's arm.
+        let tilt = match (on, against) {
             (
                 Surface::Sphere {
                     frame: f1,
@@ -163,12 +167,12 @@ impl<T: Decide> Tilt<T> {
                     frame: f2,
                     radius: r2,
                 },
-            ) => Self {
+            ) => Ok(Self {
                 datum: r1.get() - r2.get(),
                 width: (f1.origin() - f2.origin()).norm(),
                 rate: zero,
                 from: [f2.origin(); 2],
-            },
+            }),
             (
                 Surface::Cylinder {
                     frame: f1,
@@ -178,17 +182,11 @@ impl<T: Decide> Tilt<T> {
                     frame: f2,
                     radius: r2,
                 },
-            ) => {
-                let (first, second) = (line(f1), line(f2));
-                let site = reach.foot_on(second);
-                let foot = first.foot(site);
-                Self {
-                    datum: r1.get() - r2.get(),
-                    width: (site - foot).norm(),
-                    rate: crate::line_tilt(f1.axis_unit().get(), f2.axis_unit().get()),
-                    from: [site, foot],
-                }
-            }
+            ) => Err((
+                r1.get() - r2.get(),
+                crate::line_tilt(f1.axis_unit().get(), f2.axis_unit().get()),
+                [line(f1), line(f2)],
+            )),
             (
                 Surface::Cone {
                     frame: f1,
@@ -198,13 +196,13 @@ impl<T: Decide> Tilt<T> {
                     frame: f2,
                     half_angle: t2,
                 },
-            ) => Self {
+            ) => Ok(Self {
                 datum: zero,
                 width: (f1.origin() - f2.origin()).norm(),
                 rate: crate::line_tilt(f1.axis_unit().get(), f2.axis_unit().get())
                     + (t1.get() - t2.get()).abs(),
                 from: [f2.origin(), f1.origin()],
-            },
+            }),
             (
                 Surface::Torus {
                     frame: f1,
@@ -220,15 +218,25 @@ impl<T: Decide> Tilt<T> {
                     axis: frame.axis_unit(),
                     ring: *ring,
                 };
-                Self {
+                Ok(Self {
                     datum: zero,
                     width: crate::TorusDisplacement::of(data(f1, r1), data(f2, r2)).upper,
                     rate: zero,
                     from: [f2.origin(); 2],
-                }
+                })
             }
             _ => return None,
-        })
+        };
+        Some(tilt.unwrap_or_else(|(datum, rate, [first, second])| {
+            let site = reach.foot_on(second);
+            let foot = first.foot(site);
+            Self {
+                datum,
+                width: (site - foot).norm(),
+                rate,
+                from: [site, foot],
+            }
+        }))
     }
 }
 
