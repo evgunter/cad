@@ -63,8 +63,12 @@ fn a_thin_tube_less_a_brick_meshes_closed_and_wound_with_its_faces() {
         .clone()
         .into_body();
     for delta in [3.0, 6.0 * 0.05] {
-        let mesh = mesh::tessellate(&body, delta, tol())
-            .unwrap_or_else(|e| panic!("δ {delta}: the tube less the brick meshes, got {e:?}"));
+        let mesh = mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            delta,
+            tol(),
+        )
+        .unwrap_or_else(|e| panic!("δ {delta}: the tube less the brick meshes, got {e:?}"));
         mesh::validate::check_mesh(&mesh)
             .unwrap_or_else(|e| panic!("δ {delta}: a closed mesh, got {e:?}"));
         assert_outward(&format!("δ {delta}"), &body, &mesh);

@@ -42,7 +42,7 @@ The move is right in principle: the verdict's run should be the run.
 What blocks it is the cost at a symbolic scalar. One way through, not
 built: read the count's sides by the enclosure's bounds with no funnel
 (no symbolic check), which needs `Decide + Bounds` on `WedgeReach`'s
-readers, a bounds-allowlist move and an endpoint-census entry, and
+readers, a bounds-allowlist marker and an endpoint-census entry, and
 withdraws `self_intersection_spans` as a decided name.
 
 The run's recipe itself is under question (PR 7673, what

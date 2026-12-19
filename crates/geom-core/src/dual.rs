@@ -1,32 +1,29 @@
-//! Forward-mode dual numbers — Q1's derivative-carrying instantiation of
-//! [`Real`] (M0 PR 5).
+//! Forward-mode dual numbers — the derivative-carrying instantiation of
+//! [`Real`].
 //!
-//! A [`Dual`] pairs a value with the derivative of that value with respect
-//! to one scalar parameter: evaluating a recipe at
-//! `Dual { value: x, deriv: 1 }` yields `Dual { value: f(x), deriv: f'(x) }`
-//! — exact forward-mode differentiation, no finite differences, one pass.
+//! A [`Dual`] pairs a value with the derivatives of that value, one per
+//! slot of its tangent, each with respect to the parameter its
+//! evaluation seeded there: evaluating a recipe at `x` seeded in a slot
+//! yields `f(x)` with `f'(x)` in that slot — exact forward-mode
+//! differentiation, no finite differences, one pass.
 //! The wrapper is generic over the base scalar: `Dual<f64>` ([`Dual64`])
 //! gives fast sensitivities, `Dual<Interval>` ([`DualInterval`]) gives
 //! *certified* derivative enclosures — the same chain-rule code serves
 //! both, which is the point of writing the chain rules in
 //! [`Real`]-surface operations.
 //!
-//! # In-house generic wrapper; num-dual demoted to a test oracle
+//! # In-house generic wrapper; num-dual is a test oracle
 //!
-//! DESIGN.md's crate table originally slated `num-dual` for `Dual<f64>`.
-//! That plan fails a load-bearing contract: num-dual routes its
-//! transcendentals through the base scalar's `Float` implementation —
-//! **std** `sin`/`cos`, not the `libm` crate D9 mandates — so a `Real`
-//! written over `num_dual::Dual64` could not keep its value part
-//! bit-identical to the plain-`f64` run of the same recipe. Wrapping
-//! num-dual to fix the value channel means reimplementing every chain rule
-//! anyway, at which point the dependency carries no weight. So: one
-//! in-house `Dual<T>`, chain rules expressed in our own trait ops, and
-//! num-dual demoted to a **dev-dependency oracle** — the test suite
-//! compares our `Dual<f64>` derivatives against num-dual's within ulp
-//! bounds (see the `num_dual_oracle` test module for why its *value*
-//! channel legitimately differs from ours). Deviation flagged for
-//! ratification in this PR's design conversation.
+//! num-dual routes its transcendentals through the base scalar's `Float`
+//! implementation — **std** `sin`/`cos`, not the `libm` crate D9
+//! mandates — so a `Real` written over `num_dual::Dual64` could not keep
+//! its value part bit-identical to the plain-`f64` run of the same
+//! recipe, and wrapping it to fix the value channel would reimplement
+//! every chain rule anyway. So the dual is in-house, its chain rules in
+//! our own trait ops, and num-dual is a **dev-dependency oracle**: the
+//! test suite compares our `Dual<f64>` derivatives against num-dual's
+//! within ulp bounds (the `num_dual_oracle` test module says why its
+//! *value* channel legitimately differs from ours).
 //!
 //! # THE contract: the value channel *is* the plain-`T` computation
 //!
@@ -64,12 +61,12 @@
 //! - **`min`/`max`**: the value channel is the base scalar's own
 //!   `min`/`max` (f64: ties keep `self`, NaN propagates; interval: the
 //!   envelope). The derivative follows the chosen argument at `f64` (ties
-//!   keep `self`, so the derivative keeps `self`'s — the PR 2 contract);
+//!   keep `self`, so the derivative keeps `self`'s);
 //!   at `Interval`, when neither argument is strictly separated from the
 //!   other the derivative is the **hull of both tangents** (the lattice
 //!   reading generalizes: a tie-region's derivative is the hull of both
 //!   branches).
-//! - **`floor`** (M2 PR 1): derivative factor 0 — floor is locally
+//! - **`floor`**: derivative factor 0 — floor is locally
 //!   constant. At `f64` the factor is 0 *including at integers*
 //!   (branch-consistency: the program as evaluated sits on a plateau;
 //!   floor is right-continuous, so the plateau at an integer `k` is
@@ -79,7 +76,7 @@
 //!   difference quotients are ≥ 0 but unbounded across a jump — the
 //!   step-function analogue of `abs`'s straddle hull; `[0, 0]` there
 //!   would falsify the mean-value enclosure).
-//! - **`copysign`** (M2 PR 1): `d copysign(x, s) = σ(s)·abs′(x)·dx`,
+//! - **`copysign`**: `d copysign(x, s) = σ(s)·abs′(x)·dx`,
 //!   with σ the transferred sign and `abs′` the `abs` convention above;
 //!   the `s` tangent is **discarded** (σ is locally constant in `s` — the
 //!   same locally-the-chosen-branch discard as `min`'s unchosen
@@ -103,10 +100,9 @@
 //!
 //! # [`crate::Bounds`] yes, [`crate::CertifiedEnclosure`] no
 //!
-//! A dual **carries a bracket** and **may not certify** — ruled by Ev,
-//! 2026-08-19: *a `Dual` may not certify — at least for now — but it may
-//! have `Bounds`* — separable only because #643 made those two traits
-//! instead of one.
+//! A dual **carries a bracket** and **never certifies** (DUAL-DESIGN DL1:
+//! "A Dual never certifies — permanently"); the two are separable
+//! because bracketing and certifying are two traits.
 //! [`crate::Bounds`] is implemented and is the **value channel's** bracket
 //! with the tangent discarded; [`crate::CertifiedEnclosure`] is not. **The
 //! argument for both halves lives at the `impl Bounds for Dual` below, not
@@ -125,6 +121,7 @@
 //! ```
 //! fn brackets<T: geom_core::Bounds>(_t: T) {}
 //! brackets(geom_core::Dual64::constant(1.0));
+//! brackets(geom_core::Dual::<f64, geom_core::Slots<f64, 4>>::still(1.0));
 //! ```
 //!
 //! ```compile_fail,E0277
@@ -132,12 +129,103 @@
 //! certifies(geom_core::Dual64::constant(1.0));
 //! ```
 //!
-//! # Multi-parameter gradients
+//! At every compiled count of slots too:
 //!
-//! One derivative slot, one parameter. M6's stackups over parameter
-//! *vectors* extend this as gradient arrays (`Dual<T, const N: usize>`
-//! style) or by nesting — an extension, not a rewrite; nothing here
-//! forecloses it structurally.
+//! ```compile_fail,E0277
+//! fn certifies<T: geom_core::CertifiedEnclosure>(_t: T) {}
+//! certifies(geom_core::Dual::<f64, geom_core::Slots<f64, 4>>::still(1.0));
+//! ```
+//!
+//! # Slots: one number carries a compiled count of derivatives
+//!
+//! The tangent is the type parameter `D` ([`Tangent`]): a number carries
+//! one derivative per slot, each with respect to the parameter its
+//! evaluation seeded in that slot, in a count fixed when the kernel is
+//! compiled (DUAL-DESIGN DL1). The admitted tangents, one sentence each:
+//!
+//! - **`D = T`, one slot** — the default, so [`Dual64`] and
+//!   [`DualInterval`] are `Dual<f64, f64>` and `Dual<Interval, Interval>`:
+//!   the derivative is a `T`.
+//! - **`D = Slots<T, K>`, K slots** — for each `K` in the compiled set
+//!   ([`CompiledSlotCount`]): the derivatives are `K` numbers of the value's own
+//!   scalar.
+//!
+//! Nothing else is a dual: a `Slots` of zero or one slot is not in the
+//! compiled set (one slot is `D = T`), a tangent of another scalar
+//! family than its value has no [`Tangent`] impl, and a dual over
+//! anything but `f64` or [`Interval`] has no tangent at all (every
+//! [`Tangent`] impl is over a [`KinkJacobian`] scalar, which only the
+//! kernel's base scalars are). Each sentence, as the compiler holds
+//! it:
+//!
+//! ```
+//! use geom_core::{Dual, Interval, Slots};
+//! fn real<T: geom_core::Real>() {}
+//! real::<Dual<f64>>();
+//! real::<Dual<Interval>>();
+//! real::<Dual<f64, Slots<f64, 4>>>();
+//! real::<Dual<Interval, Slots<Interval, 8>>>();
+//! ```
+//!
+//! ```compile_fail,E0277
+//! fn real<T: geom_core::Real>() {}
+//! real::<geom_core::Dual<f64, geom_core::Slots<f64, 1>>>();
+//! ```
+//!
+//! ```compile_fail,E0277
+//! fn real<T: geom_core::Real>() {}
+//! real::<geom_core::Dual<f64, geom_core::Slots<f64, 0>>>();
+//! ```
+//!
+//! ```compile_fail,E0277
+//! fn real<T: geom_core::Real>() {}
+//! real::<geom_core::Dual<f64, geom_core::Slots<f64, 2>>>();
+//! ```
+//!
+//! ```compile_fail,E0277
+//! fn real<T: geom_core::Real>() {}
+//! real::<geom_core::Dual<f64, geom_core::Interval>>();
+//! ```
+//!
+//! ```compile_fail,E0277
+//! fn real<T: geom_core::Real>() {}
+//! real::<geom_core::Dual<geom_core::Dual64>>();
+//! ```
+//!
+//! A dual over anything but a base scalar is not a dual at all: it has no
+//! tangent, so no constructor and no arithmetic either.
+//!
+//! ```compile_fail,E0599
+//! let _ = geom_core::Dual::<geom_core::Dual64>::still(geom_core::Dual64::constant(1.0));
+//! ```
+//!
+//! ```compile_fail,E0599
+//! use geom_core::{Dual, Real, Slots, Sym};
+//! let _ = Dual::<Sym<f64>, Slots<Sym<f64>, 8>>::still(Sym::from_f64(1.0));
+//! ```
+//!
+//! Every derivative formula below is written once, over [`Tangent`]:
+//! value-side factors are computed once, and each slot runs the same
+//! per-slot expression, so through every operation here slot `i` of a
+//! K-slot evaluation is bit for bit the one-slot evaluation seeded on
+//! slot `i`'s parameter. A kink **chooses once, on the value** ([`Kink`],
+//! [`Scale`]) and every slot follows that choice. A caller that DECIDES
+//! on a tangent breaks the claim for the build, and two sites read the
+//! tangent into a selection: `editor-core`'s
+//! `SolveScalar::zero_everywhere`, whose readers pick a mate chart's
+//! construction (MSOLVE's
+//! `a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent`),
+//! and [`crate::spline::SpanLocate::plain_constant`] here, whose readers
+//! pick a basis or a branch (`Weights::constant`, `Curve3::same_content`,
+//! `topo`'s `link`, `region` and `edge_join`, `geom-brep`'s
+//! `pcurve_cache`; NURBS's
+//! `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent`).
+//! The sweep for a third read every production read of a dual's tangent
+//! (`.deriv`, `Tangent::each` and `slot`) and every method of a dual's
+//! impls returning a `bool`, an option or a decision; the memo key is the
+//! only other reader, and it is a key, not a selection. It cannot see a
+//! tangent that reached a `T` through arithmetic and was then decided on:
+//! that is a value, decided by value (DL5.3).
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
@@ -148,7 +236,8 @@ use crate::tolerance::Tol;
 use crate::interval::Interval;
 
 /// A forward-mode dual number over the base scalar `T`: a value and the
-/// derivative of that value with respect to one scalar parameter.
+/// derivatives of that value, one per slot of the tangent `D` (the
+/// [module docs](self) list the admitted tangents).
 ///
 /// Implements [`Real`] for the kernel's base scalars (`f64` and
 /// [`Interval`]), so any evaluation code generic over [`Real`]
@@ -159,42 +248,268 @@ use crate::interval::Interval;
 /// The fields are **public**: every `(value, deriv)` pair is a valid dual
 /// — there is no invariant for privacy to protect, and accessors would be
 /// pure ceremony. Reading the channels is a **driver/harvest** activity
-/// (seed a parameter with [`Dual::variable`], evaluate, read `deriv` out),
+/// (seed parameters in slots with [`Dual::seeded`], evaluate, read each
+/// slot out — an evaluation reads by parameter, through its seeding),
 /// the same restricted scope as [`crate::real::Bounds`] under the L7 style
 /// rule — generic evaluation code cannot name these fields anyway (it sees
 /// an opaque `T: Real`), so public fields open no door in the
 /// evaluation-code discipline.
 #[derive(Debug, Clone, Copy)]
-pub struct Dual<T> {
+pub struct Dual<T, D = T> {
     /// The value channel — bit-identical to the plain-`T` computation of
     /// the same recipe (the module-level contract).
     pub value: T,
-    /// The derivative channel — d(value)/d(parameter) for the one scalar
-    /// parameter seeded via [`Dual::variable`].
-    pub deriv: T,
+    /// The derivative channel — per slot, d(value)/d(the parameter the
+    /// evaluation seeded in that slot).
+    pub deriv: D,
 }
 
-impl<T: Real> Dual<T> {
+impl<T: Real, D: Tangent<T>> Dual<T, D> {
     /// A dual from explicit channels (struct-literal shorthand).
-    pub fn new(value: T, deriv: T) -> Self {
+    pub fn new(value: T, deriv: D) -> Self {
         Self { value, deriv }
     }
 
-    /// The differentiation seed: `value` with derivative one. Evaluating
-    /// `f` at `Dual::variable(x)` yields `f(x)` paired with `f'(x)`.
+    /// `value` with derivative zero in every slot: an input no seeded
+    /// parameter moves.
+    pub fn still(value: T) -> Self {
+        Self {
+            value,
+            deriv: D::splat(T::zero()),
+        }
+    }
+
+    /// `value` seeded in `slot`: derivative one there and zero in every
+    /// other slot, or `None` past the tangent's count.
+    pub fn seeded(value: T, slot: TangentSlot) -> Option<Self> {
+        Some(Self {
+            value,
+            deriv: D::unit(slot)?,
+        })
+    }
+
+    /// The derivative in `slot`, or `None` past the tangent's count.
+    pub fn slot(&self, slot: TangentSlot) -> Option<T> {
+        self.deriv.slot(slot)
+    }
+}
+
+/// One-slot spellings of [`Dual::still`] and [`Dual::seeded`]: a path
+/// such as `Dual::still` cannot infer the tangent from `Dual`'s default,
+/// so `.map(Dual64::constant)` and kin name the one slot here.
+// The base scalars are crate-private by design (`KinkJacobian` seals
+// them); the bound only names which `T` these one-slot spellings exist at.
+#[allow(private_bounds)]
+impl<T: KinkJacobian> Dual<T> {
+    /// A one-slot constant: `value` with derivative zero (an input the
+    /// derivative is *not* taken with respect to).
+    pub fn constant(value: T) -> Self {
+        Self::still(value)
+    }
+
+    /// The one-slot differentiation seed: `value` with derivative one.
+    /// Evaluating `f` at `Dual::variable(x)` yields `f(x)` paired with
+    /// `f'(x)`.
     pub fn variable(value: T) -> Self {
         Self {
             value,
             deriv: T::one(),
         }
     }
+}
 
-    /// A constant: `value` with derivative zero (an input the derivative
-    /// is *not* taken with respect to).
-    pub fn constant(value: T) -> Self {
-        Self {
-            value,
-            deriv: T::zero(),
+/// A slot of a dual's tangent: which of its derivatives. An evaluation
+/// states the parameter each slot carries; a slot means nothing without
+/// that statement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TangentSlot(pub usize);
+
+mod sealed {
+    pub trait Sealed<T> {}
+    pub trait SealedCount {}
+}
+
+/// **A dual's tangent: the derivatives one number carries** — sealed;
+/// its impls are the admitted tangents (the [module docs](self)). A
+/// formula is written once over it: [`Tangent::map`] and
+/// [`Tangent::zip`] run the same per-slot expression on every slot, in
+/// slot order.
+pub trait Tangent<T>: sealed::Sealed<T> + Copy + core::fmt::Debug + Send + Sync + 'static {
+    /// How many slots: fixed when the kernel is compiled.
+    const SLOTS: usize;
+
+    /// `x` in every slot.
+    fn splat(x: T) -> Self;
+
+    /// One in `slot` and zero in every other, or `None` past the count.
+    fn unit(slot: TangentSlot) -> Option<Self>;
+
+    /// The derivative in `slot`, or `None` past the count.
+    fn slot(&self, slot: TangentSlot) -> Option<T>;
+
+    /// `f` of every slot.
+    fn map(self, f: impl FnMut(T) -> T) -> Self;
+
+    /// `f` of every pair of like slots.
+    fn zip(self, other: Self, f: impl FnMut(T, T) -> T) -> Self;
+
+    /// Every slot, in slot order.
+    fn each(&self, f: impl FnMut(&T));
+}
+
+impl<T: KinkJacobian> sealed::Sealed<T> for T {}
+
+/// One slot: the derivative is a `T`.
+impl<T: KinkJacobian> Tangent<T> for T {
+    const SLOTS: usize = 1;
+
+    fn splat(x: T) -> Self {
+        x
+    }
+
+    fn unit(slot: TangentSlot) -> Option<Self> {
+        (slot.0 == 0).then(T::one)
+    }
+
+    fn slot(&self, slot: TangentSlot) -> Option<T> {
+        (slot.0 == 0).then_some(*self)
+    }
+
+    fn map(self, mut f: impl FnMut(T) -> T) -> Self {
+        f(self)
+    }
+
+    fn zip(self, other: Self, mut f: impl FnMut(T, T) -> T) -> Self {
+        f(self, other)
+    }
+
+    fn each(&self, mut f: impl FnMut(&T)) {
+        f(self);
+    }
+}
+
+/// `K` derivatives, slot `i` at index `i`.
+#[derive(Debug, Clone, Copy)]
+pub struct Slots<T, const K: usize>([T; K]);
+
+/// A count of slots the kernel compiles: `SlotCount<K>: CompiledSlotCount` for each
+/// `K` in the set, and for no other.
+pub struct SlotCount<const K: usize>;
+
+/// The compiled counts of a [`Slots`] tangent (sealed; one slot is
+/// `D = T`, not a `Slots`).
+pub trait CompiledSlotCount: sealed::SealedCount {}
+
+// The counts are chosen by build time over the Band-4 corpus's
+// documents with parameters: four slots cost about 1.3× and eight about
+// 1.7× a one-slot build (two cost 1.16×, no saving over four). The figure
+// is re-measured by `editor-core`'s ignored `dual_slots::timing`, run by
+// hand when a count is reconsidered; nothing gates on it, as a timing is
+// box-dependent.
+impl sealed::SealedCount for SlotCount<4> {}
+impl CompiledSlotCount for SlotCount<4> {}
+impl sealed::SealedCount for SlotCount<8> {}
+impl CompiledSlotCount for SlotCount<8> {}
+
+impl<T: KinkJacobian, const K: usize> sealed::Sealed<T> for Slots<T, K> where
+    SlotCount<K>: CompiledSlotCount
+{
+}
+
+impl<T: KinkJacobian, const K: usize> Tangent<T> for Slots<T, K>
+where
+    SlotCount<K>: CompiledSlotCount,
+{
+    const SLOTS: usize = K;
+
+    fn splat(x: T) -> Self {
+        Self([x; K])
+    }
+
+    fn unit(slot: TangentSlot) -> Option<Self> {
+        let mut s = [T::zero(); K];
+        *s.get_mut(slot.0)? = T::one();
+        Some(Self(s))
+    }
+
+    fn slot(&self, slot: TangentSlot) -> Option<T> {
+        self.0.get(slot.0).copied()
+    }
+
+    fn map(self, f: impl FnMut(T) -> T) -> Self {
+        Self(self.0.map(f))
+    }
+
+    fn zip(self, other: Self, mut f: impl FnMut(T, T) -> T) -> Self {
+        Self(core::array::from_fn(|i| f(self.0[i], other.0[i])))
+    }
+
+    fn each(&self, f: impl FnMut(&T)) {
+        self.0.iter().for_each(f);
+    }
+}
+
+/// A two-argument kink's decision, made once on the value channel and
+/// applied to every slot of the tangent ([`Kink::apply`]): which
+/// argument's tangent the result keeps, each slot settled by the
+/// decision's `T::Settle` (`Interval`'s decoration cap, nothing at
+/// `f64`); the hull of both, where the scalar has a tie region
+/// (`T::Tie`, uninhabited at `f64`, whose comparisons are total); or
+/// one value in every slot (poison).
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Kink<T: KinkJacobian> {
+    /// This value in every slot.
+    Every(T),
+    /// The first argument's tangent.
+    First(T::Settle),
+    /// The second argument's tangent.
+    Second(T::Settle),
+    /// The hull of both arguments' tangents, slot by slot.
+    Hull(T::Tie),
+}
+
+impl<T: KinkJacobian> Kink<T> {
+    /// The decision applied to every slot of `first` and `second`.
+    pub(crate) fn apply<D: Tangent<T>>(self, first: D, second: D) -> D {
+        match self {
+            Self::Every(x) => D::splat(x),
+            Self::First(s) => first.map(|a| a.settle(s)),
+            Self::Second(s) => second.map(|b| b.settle(s)),
+            Self::Hull(tie) => first.zip(second, |a, b| a.tangent_hull(b, tie)),
+        }
+    }
+}
+
+/// A one-argument kink's decision (`copysign`'s), made once on the
+/// values and applied to every slot of the one tangent it reads
+/// ([`Scale::apply`]): the tangent times `factor`, negated when
+/// `negate`, each slot settled; or one value in every slot (poison; an
+/// unbounded jump).
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Scale<T: KinkJacobian> {
+    /// This value in every slot.
+    Every(T),
+    /// The tangent times `factor`, negated when `negate`.
+    By {
+        factor: T,
+        negate: bool,
+        settle: T::Settle,
+    },
+}
+
+impl<T: KinkJacobian> Scale<T> {
+    /// The decision applied to every slot of `tangent`.
+    pub(crate) fn apply<D: Tangent<T>>(self, tangent: D) -> D {
+        match self {
+            Self::Every(x) => D::splat(x),
+            Self::By {
+                factor,
+                negate,
+                settle,
+            } => tangent.map(|a| {
+                let t = factor * a;
+                if negate { -t } else { t }.settle(settle)
+            }),
         }
     }
 }
@@ -202,8 +517,10 @@ impl<T: Real> Dual<T> {
 /// The non-smooth selectors [`Dual`]'s chain rules need from their base
 /// scalar — a **sealed, crate-private helper trait** (written with
 /// [`Real`] as its supertrait) implemented for `f64` here and for
-/// [`Interval`] in `crate::interval`. It carries exactly the three kink
-/// selectors: the `abs` sign factor and the `min`/`max` tangent choice.
+/// [`Interval`] in `crate::interval`. It answers each kink on the
+/// VALUES alone: a factor (`abs`, `floor`, `powi(0)`) or a [`Kink`]
+/// decision (`min`, `max`, `copysign`, the select), which the dual
+/// applies to every slot of the tangent.
 ///
 /// [`Real`] deliberately has no comparisons, and `d|x|/dx` or "whose
 /// tangent does `min` keep" are order decisions *by nature* — not
@@ -215,9 +532,9 @@ impl<T: Real> Dual<T> {
 /// conventions), and the generic chain rules consume the answers without
 /// ever branching themselves.
 ///
-/// `pub(crate)` seals it: downstream code cannot implement it, so
-/// `Dual<T>` instantiates only at the kernel's own base scalars (nesting
-/// duals is an M6 design question, not a backdoor left ajar).
+/// `pub(crate)` seals it: downstream code cannot implement it, so a dual
+/// is a [`Real`] only over the kernel's own base scalars, never over a
+/// dual.
 pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// The Jacobian factor of `abs` at `self`: the value the tangent gets
     /// multiplied by, `d|x|/dx` evaluated (or enclosed) at the value.
@@ -227,19 +544,36 @@ pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// empty/NaI propagating.
     fn abs_sign_factor(self) -> Self;
 
-    /// The tangent of `min(self, other)` given both arguments' tangents.
-    /// `f64`: NaN in either *value* poisons the result (mirroring
+    /// What a slot is settled by after a kink decision: the decision's
+    /// trustworthiness, applied to each slot it touches ([`Kink`]).
+    /// `Interval`: the decoration that caps it. `f64`: nothing.
+    type Settle: Copy + core::fmt::Debug;
+
+    /// `self`, a slot a kink decided, settled by `settle`.
+    fn settle(self, settle: Self::Settle) -> Self;
+
+    /// What a tie region's decision carries ([`Kink::Hull`]):
+    /// `Interval`'s decoration cap; uninhabited at `f64`, which decides
+    /// every comparison and so has no tie region to hull.
+    type Tie: Copy + core::fmt::Debug;
+
+    /// One slot's tie-region tangent: the hull of the two branches'
+    /// tangents, settled by `tie`.
+    fn tangent_hull(self, other: Self, tie: Self::Tie) -> Self;
+
+    /// The decision for the tangent of `min(self, other)`, on the two
+    /// values alone. `f64`: NaN in either value poisons (mirroring
     /// [`Real::min`]'s value channel); otherwise the tangent follows the
     /// chosen argument, ties keep `self` — the unchosen argument's tangent
     /// is discarded entirely (poison included: `min` is locally the chosen
     /// branch, and the loud channel for the unchosen branch's troubles is
     /// its own value). `Interval`: strict separation selects, anything
     /// else hulls both tangents; empty/NaI values poison.
-    fn min_deriv(self, self_deriv: Self, other: Self, other_deriv: Self) -> Self;
+    fn min_kink(self, other: Self) -> Kink<Self>;
 
-    /// The tangent of `max(self, other)` — [`KinkJacobian::min_deriv`]
-    /// mirrored (ties still keep `self`).
-    fn max_deriv(self, self_deriv: Self, other: Self, other_deriv: Self) -> Self;
+    /// The decision for the tangent of `max(self, other)` —
+    /// [`KinkJacobian::min_kink`] mirrored (ties still keep `self`).
+    fn max_kink(self, other: Self) -> Kink<Self>;
 
     /// The Jacobian factor of `floor` at `self`: 0 on plateaus, per the
     /// module-doc conventions. `f64` gives 0 everywhere (including at
@@ -259,33 +593,33 @@ pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// fresh, cleanly-classifying zero tangent (#126, option (a)).
     fn powi_zero_deriv_factor(self) -> Self;
 
-    /// The tangent of `copysign(self, sign)` given `self`'s tangent:
-    /// `σ(sign)·abs′(self)·self_deriv` per the module-doc conventions.
-    /// The `sign` argument's own tangent is deliberately not a parameter
-    /// — σ is locally constant in `sign`, so that tangent is discarded
-    /// (the same discard rule as `min`'s unchosen branch). `f64`:
-    /// either value NaN poisons; otherwise the signed `abs` factor
-    /// selects. `Interval`: a `sign` enclosure straddling zero yields
-    /// the entire line (the jump has unbounded slope); a sign-definite
-    /// enclosure selects `±abs_sign_factor(self)·self_deriv`, with the
-    /// result's decoration capped by the deciding values'.
-    fn copysign_deriv(self, self_deriv: Self, sign: Self) -> Self;
+    /// The decision for the tangent of `copysign(self, sign)`:
+    /// `σ(sign)·abs′(self)` times `self`'s tangent, per the module-doc
+    /// conventions ([`Scale::By`]). The `sign` argument's own tangent
+    /// is discarded — σ is locally constant in `sign` (the same discard
+    /// rule as `min`'s unchosen branch). `f64`: either value NaN poisons;
+    /// otherwise the signed `abs` factor scales. `Interval`: a `sign`
+    /// enclosure straddling zero yields the entire line (the jump has
+    /// unbounded slope); a sign-definite enclosure scales by
+    /// `±abs_sign_factor(self)`, with the result's decoration capped by
+    /// the deciding values'.
+    fn copysign_kink(self, sign: Self) -> Scale<Self>;
 
-    /// The tangent of `select_le_zero(self, ·, ·)`: the tangent of the
-    /// arm the value channel reads. `self` is the DECISION value and
-    /// its own tangent is not a parameter — the selection is locally
-    /// constant in it (the same discard rule as `min`'s unchosen
-    /// branch, and as `copysign`'s `sign`). `f64`: a NaN decision
-    /// poisons; otherwise `self <= 0` picks `when_le_deriv`. `Interval`:
-    /// a decided enclosure picks that arm's tangent with the decoration
-    /// capped by the deciding values'; an undecided one hulls both
-    /// tangents, decorated ≤ `Def` — the value channel hulls both
-    /// branches there, so the tangent is the subgradient set of the
-    /// same tie region ([`KinkJacobian::min_deriv`]'s convention, not
-    /// `copysign_deriv`'s entire line: the jump the door carries is in
+    /// The decision for the tangent of `select_le_zero(self, ·, ·)`: the
+    /// tangent of the arm the value channel reads ([`Kink::First`] is
+    /// `when_le`). `self` is the DECISION value and its own tangent is
+    /// discarded — the selection is locally constant in it (the same
+    /// discard rule as `min`'s unchosen branch, and as `copysign`'s
+    /// `sign`). `f64`: a NaN decision poisons; otherwise `self <= 0`
+    /// picks `when_le`. `Interval`: a decided enclosure picks that arm
+    /// with the decoration capped by the deciding value's; an undecided
+    /// one hulls both tangents, decorated ≤ `Def` — the value channel
+    /// hulls both branches there, so the tangent is the subgradient set
+    /// of the same tie region ([`KinkJacobian::min_kink`]'s convention,
+    /// not `copysign_kink`'s entire line: the jump the door carries is in
     /// the CANDIDATES, whose difference is enclosed, not in a factor of
     /// unbounded slope).
-    fn select_le_zero_deriv(self, when_le_deriv: Self, when_gt_deriv: Self) -> Self;
+    fn select_le_zero_kink(self) -> Kink<Self>;
 }
 
 /// `f64` kink selectors: IEEE comparisons, exact and deterministic (D9).
@@ -307,29 +641,41 @@ impl KinkJacobian for f64 {
         }
     }
 
+    type Settle = ();
+
+    fn settle(self, (): ()) -> Self {
+        self
+    }
+
+    type Tie = core::convert::Infallible;
+
+    fn tangent_hull(self, _other: Self, tie: core::convert::Infallible) -> Self {
+        match tie {}
+    }
+
     /// Selection mirroring `f64`'s [`Real::min`] exactly: either value NaN
     /// ⇒ NaN; `self ≤ other` keeps `self`'s tangent (ties keep `self`),
     /// else `other`'s.
-    fn min_deriv(self, self_deriv: Self, other: Self, other_deriv: Self) -> Self {
+    fn min_kink(self, other: Self) -> Kink<Self> {
         if self.is_nan() || other.is_nan() {
-            f64::NAN
+            Kink::Every(f64::NAN)
         } else if self <= other {
-            self_deriv
+            Kink::First(())
         } else {
-            other_deriv
+            Kink::Second(())
         }
     }
 
     /// Selection mirroring `f64`'s [`Real::max`] exactly: either value NaN
     /// ⇒ NaN; `self ≥ other` keeps `self`'s tangent (ties keep `self`),
     /// else `other`'s.
-    fn max_deriv(self, self_deriv: Self, other: Self, other_deriv: Self) -> Self {
+    fn max_kink(self, other: Self) -> Kink<Self> {
         if self.is_nan() || other.is_nan() {
-            f64::NAN
+            Kink::Every(f64::NAN)
         } else if self >= other {
-            self_deriv
+            Kink::First(())
         } else {
-            other_deriv
+            Kink::Second(())
         }
     }
 
@@ -346,53 +692,58 @@ impl KinkJacobian for f64 {
         if self.is_nan() { f64::NAN } else { 0.0 }
     }
 
-    /// `σ(sign)·abs′(self)·self_deriv`, associations fixed as written:
-    /// the transferred sign σ = `copysign(1, sign)` (a bit read — locally
-    /// constant, including at `sign = ±0`), times the `abs` factor (the
-    /// `+1`-at-zero convention), times the tangent. Either value NaN ⇒
-    /// NaN; a NaN tangent rides through the multiplications.
-    fn copysign_deriv(self, self_deriv: Self, sign: Self) -> Self {
+    /// `σ(sign)·abs′(self)`, the factor of every slot, associations fixed
+    /// as written: the transferred sign σ = `copysign(1, sign)` (a bit
+    /// read — locally constant, including at `sign = ±0`), times the
+    /// `abs` factor (the `+1`-at-zero convention); each slot is that
+    /// factor times its tangent. Either value NaN ⇒ NaN; a NaN tangent
+    /// rides through the multiplication.
+    fn copysign_kink(self, sign: Self) -> Scale<Self> {
         if self.is_nan() || sign.is_nan() {
-            f64::NAN
+            Scale::Every(f64::NAN)
         } else {
-            f64::copysign(1.0, sign) * self.abs_sign_factor() * self_deriv
+            Scale::By {
+                factor: f64::copysign(1.0, sign) * self.abs_sign_factor(),
+                negate: false,
+                settle: (),
+            }
         }
     }
 
     /// Selection mirroring `f64`'s [`Real::select_le_zero`] exactly: a
-    /// NaN decision ⇒ NaN; `self <= 0.0` keeps `when_le_deriv` (both
-    /// signed zeros take that arm), else `when_gt_deriv`.
-    fn select_le_zero_deriv(self, when_le_deriv: Self, when_gt_deriv: Self) -> Self {
+    /// NaN decision ⇒ NaN; `self <= 0.0` keeps `when_le` (both signed
+    /// zeros take that arm), else `when_gt`.
+    fn select_le_zero_kink(self) -> Kink<Self> {
         if self.is_nan() {
-            f64::NAN
+            Kink::Every(f64::NAN)
         } else if self <= 0.0 {
-            when_le_deriv
+            Kink::First(())
         } else {
-            when_gt_deriv
+            Kink::Second(())
         }
     }
 }
 
-impl<T: Real> Add for Dual<T> {
+impl<T: Real, D: Tangent<T>> Add for Dual<T, D> {
     type Output = Self;
 
     /// `(a + b, a' + b')`.
     fn add(self, rhs: Self) -> Self {
         Self {
             value: self.value + rhs.value,
-            deriv: self.deriv + rhs.deriv,
+            deriv: self.deriv.zip(rhs.deriv, |a, b| a + b),
         }
     }
 }
 
-impl<T: Real> Sub for Dual<T> {
+impl<T: Real, D: Tangent<T>> Sub for Dual<T, D> {
     type Output = Self;
 
     /// `(a − b, a' − b')`.
     fn sub(self, rhs: Self) -> Self {
         Self {
             value: self.value - rhs.value,
-            deriv: self.deriv - rhs.deriv,
+            deriv: self.deriv.zip(rhs.deriv, |a, b| a - b),
         }
     }
 }
@@ -400,7 +751,7 @@ impl<T: Real> Sub for Dual<T> {
 // The product/quotient rules necessarily mix operators inside `Mul`/`Div`
 // bodies — the textbook dual-number false positive for this lint.
 #[allow(clippy::suspicious_arithmetic_impl)]
-impl<T: Real> Mul for Dual<T> {
+impl<T: Real, D: Tangent<T>> Mul for Dual<T, D> {
     type Output = Self;
 
     /// Product rule, association fixed as `a'·b + a·b'` (left factor's
@@ -409,13 +760,15 @@ impl<T: Real> Mul for Dual<T> {
     fn mul(self, rhs: Self) -> Self {
         Self {
             value: self.value * rhs.value,
-            deriv: self.deriv * rhs.value + self.value * rhs.deriv,
+            deriv: self
+                .deriv
+                .zip(rhs.deriv, |a, b| a * rhs.value + self.value * b),
         }
     }
 }
 
 #[allow(clippy::suspicious_arithmetic_impl)]
-impl<T: Real> Div for Dual<T> {
+impl<T: Real, D: Tangent<T>> Div for Dual<T, D> {
     type Output = Self;
 
     /// Quotient rule, association fixed as `(a'·b − a·b') / b.powi(2)` —
@@ -431,21 +784,24 @@ impl<T: Real> Div for Dual<T> {
     /// (±∞/NaN at `f64`, empty at intervals) exactly as it does the value
     /// channel.
     fn div(self, rhs: Self) -> Self {
+        let square = rhs.value.powi(2);
         Self {
             value: self.value / rhs.value,
-            deriv: (self.deriv * rhs.value - self.value * rhs.deriv) / rhs.value.powi(2),
+            deriv: self
+                .deriv
+                .zip(rhs.deriv, |a, b| (a * rhs.value - self.value * b) / square),
         }
     }
 }
 
-impl<T: Real> Neg for Dual<T> {
+impl<T: Real, D: Tangent<T>> Neg for Dual<T, D> {
     type Output = Self;
 
     /// `(−a, −a')`.
     fn neg(self) -> Self {
         Self {
             value: -self.value,
-            deriv: -self.deriv,
+            deriv: self.deriv.map(|a| -a),
         }
     }
 }
@@ -457,7 +813,7 @@ impl<T: Real> Neg for Dual<T> {
 /// channel via `T`'s own totality policy, and the derivative channel
 /// poisons alongside through its arithmetic (division by a poisoned or
 /// zero denominator, multiplication by a poisoned factor).
-impl<T: KinkJacobian> Real for Dual<T> {
+impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     /// **`T`'s.** The dual's value channel is bit-identical to the
     /// plain-`T` computation of the same recipe (the module-level
     /// contract), so what a comparison here proves is exactly what one
@@ -489,14 +845,14 @@ impl<T: KinkJacobian> Real for Dual<T> {
 
     /// **Nothing**: a dual never certifies (DL1), so a dual body
     /// carries no certificate (DL3).
-    type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = crate::real::Uncertified;
+    type Carries<C: Clone + core::fmt::Debug + Send + Sync + 'static> = crate::real::Uncertified;
 
     /// **Runs nothing** (DL5.3): the half's checks are the base
     /// evaluation's finding, and a dual pass does not make it again.
     /// This is a dual's side of every certify half.
-    fn certified<D: crate::CertifyHalf<Self>>(
-        _half: D,
-    ) -> Result<crate::real::Uncertified, D::Finding> {
+    fn certified<H: crate::CertifyHalf<Self>>(
+        _half: H,
+    ) -> Result<crate::real::Uncertified, H::Finding> {
         Ok(crate::real::Uncertified)
     }
 
@@ -520,7 +876,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
     /// embedding is; the derivative of a constant is exactly zero.
     fn from_f64(x: f64) -> Self {
         // from_f64: scalar — the Real impl's own embed, forwarding to its value scalar's
-        Self::constant(T::from_f64(x))
+        Self::still(T::from_f64(x))
     }
 
     /// `T`'s computed value with a ZERO tangent. That is not the
@@ -530,7 +886,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
     /// `Dual<Sym<_>>` would still carry its unknown.
     fn from_computed(x: f64) -> Self {
         // from_computed: scalar — Dual's impl forwards to its base scalar's
-        Self::constant(T::from_computed(x))
+        Self::still(T::from_computed(x))
     }
 
     /// The value channel's: a sentence tells no tangent.
@@ -540,7 +896,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
 
     /// `(0, 0)`.
     fn zero() -> Self {
-        Self::constant(T::zero())
+        Self::still(T::zero())
     }
 
     /// **The witness is the VALUE channel's** — a registered identity
@@ -563,22 +919,22 @@ impl<T: KinkJacobian> Real for Dual<T> {
 
     /// `(1, 0)`.
     fn one() -> Self {
-        Self::constant(T::one())
+        Self::still(T::one())
     }
 
     /// `(sin(τ/12), 0)`, `T`'s: a constant of the run.
     fn sin_of_a_twelfth() -> Self {
-        Self::constant(T::sin_of_a_twelfth())
+        Self::still(T::sin_of_a_twelfth())
     }
 
     /// `(π, 0)` — a constant of the run, not a function of the parameter.
     fn pi() -> Self {
-        Self::constant(T::pi())
+        Self::still(T::pi())
     }
 
     /// `(τ, 0)`.
     fn tau() -> Self {
-        Self::constant(T::tau())
+        Self::still(T::tau())
     }
 
     /// The value `T`'s ([`Real::difference_dot`]); the derivative the
@@ -587,7 +943,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
         let plain = crate::real::plain_difference_dot(q, o, n);
         Self {
             value: T::difference_dot(q.map(|x| x.value), o.map(|x| x.value), n.map(|x| x.value)),
-            deriv: plain.deriv,
+            ..plain
         }
     }
 
@@ -598,7 +954,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
         let value = |p: [Self; 3]| p.map(|x| x.value);
         Self {
             value: T::harmonic_belly(curve.map(|x| x.value), value(o), value(n)),
-            deriv: plain.deriv,
+            ..plain
         }
     }
 
@@ -609,8 +965,24 @@ impl<T: KinkJacobian> Real for Dual<T> {
         let value = T::quartic_sign_algebra(p.value, q_hat.value, s.value);
         [0, 1].map(|i| Self {
             value: value[i],
-            deriv: plain[i].deriv,
+            ..plain[i]
         })
+    }
+
+    /// The value `T`'s door ([`Real::square_frame`]); the tangent the
+    /// plain squaring's derivative. `T`'s door encloses that same
+    /// squaring (`linalg::squared_columns`), so the two channels are of
+    /// one map. `None` where `T` answers `None`, and the frame is then
+    /// squared by the plain formula on both channels.
+    fn square_frame(w: [Self; 3], u: [Self; 3]) -> Option<[[Self; 3]; 3]> {
+        let value = T::square_frame(w.map(|x| x.value), u.map(|x| x.value))?;
+        let plain = crate::linalg::squared_columns(w, u);
+        Some(core::array::from_fn(|c| {
+            core::array::from_fn(|r| Self {
+                value: value[c][r],
+                ..plain[c][r]
+            })
+        }))
     }
 
     /// `(√a, a' / (r + r))` where `r = √a` — the value-channel root is
@@ -622,9 +994,10 @@ impl<T: KinkJacobian> Real for Dual<T> {
     /// poison.
     fn sqrt(self) -> Self {
         let r = self.value.sqrt();
+        let twice = r + r;
         Self {
             value: r,
-            deriv: self.deriv / (r + r),
+            deriv: self.deriv.map(|a| a / twice),
         }
     }
 
@@ -633,9 +1006,10 @@ impl<T: KinkJacobian> Real for Dual<T> {
     /// `+1` at zero for `f64`, the hull `[−1, 1]` for a straddling
     /// interval). Association fixed as `factor · a'`.
     fn abs(self) -> Self {
+        let factor = self.value.abs_sign_factor();
         Self {
             value: self.value.abs(),
-            deriv: self.value.abs_sign_factor() * self.deriv,
+            deriv: self.deriv.map(|a| factor * a),
         }
     }
 
@@ -657,14 +1031,15 @@ impl<T: KinkJacobian> Real for Dual<T> {
     /// over a step-spanning box at `Interval`). Association fixed as
     /// `factor · a′`. The value channel is `T::floor` verbatim.
     fn floor(self) -> Self {
+        let factor = self.value.floor_jacobian_factor();
         Self {
             value: self.value.floor(),
-            deriv: self.value.floor_jacobian_factor() * self.deriv,
+            deriv: self.deriv.map(|a| factor * a),
         }
     }
 
     /// `(copysign(a, s), σ(s)·abs′(a)·a′)` via
-    /// [`KinkJacobian::copysign_deriv`] (the module-doc convention: the
+    /// [`KinkJacobian::copysign_kink`] (the module-doc convention: the
     /// `s` tangent is discarded — σ is locally constant in `s`; an
     /// interval `s` straddling zero poisons the tangent to the entire
     /// line). The value channel is `T::copysign` verbatim, poison guard
@@ -672,14 +1047,14 @@ impl<T: KinkJacobian> Real for Dual<T> {
     fn copysign(self, sign: Self) -> Self {
         Self {
             value: self.value.copysign(sign.value),
-            deriv: self.value.copysign_deriv(self.deriv, sign.value),
+            deriv: self.value.copysign_kink(sign.value).apply(self.deriv),
         }
     }
 
-    /// `(select_le_zero(d, a, b), select_le_zero_deriv(d, a', b'))` —
+    /// `(select_le_zero(d, a, b), select_le_zero_kink(d) applied to (a', b'))` —
     /// the value channel is `T::select_le_zero` verbatim, poison rule
     /// included, and the tangent is the read arm's via
-    /// [`KinkJacobian::select_le_zero_deriv`]. The DECISION's own
+    /// [`KinkJacobian::select_le_zero_kink`]. The DECISION's own
     /// tangent is discarded (it is locally constant in it), and where
     /// the value channel hulls both candidates the tangent hulls both
     /// tangents.
@@ -688,7 +1063,8 @@ impl<T: KinkJacobian> Real for Dual<T> {
             value: self.value.select_le_zero(when_le.value, when_gt.value),
             deriv: self
                 .value
-                .select_le_zero_deriv(when_le.deriv, when_gt.deriv),
+                .select_le_zero_kink()
+                .apply(when_le.deriv, when_gt.deriv),
         }
     }
 
@@ -714,17 +1090,20 @@ impl<T: KinkJacobian> Real for Dual<T> {
     /// no session-boxed model can reach with a finite result anyway).
     fn powi(self, n: i32) -> Self {
         let value = self.value.powi(n);
-        let deriv = if n == 0 {
-            self.value.powi_zero_deriv_factor() * self.deriv
+        let factor = if n == 0 {
+            self.value.powi_zero_deriv_factor()
         } else {
             let power = if n == i32::MIN {
                 value / self.value
             } else {
                 self.value.powi(n - 1)
             };
-            T::integer(n) * power * self.deriv
+            T::integer(n) * power
         };
-        Self { value, deriv }
+        Self {
+            value,
+            deriv: self.deriv.map(|a| factor * a),
+        }
     }
 
     /// The pair-primitive payoff: **one** `sin_cos` of the value serves
@@ -740,11 +1119,11 @@ impl<T: KinkJacobian> Real for Dual<T> {
         (
             Self {
                 value: s,
-                deriv: c * self.deriv,
+                deriv: self.deriv.map(|a| c * a),
             },
             Self {
                 value: c,
-                deriv: -(s * self.deriv),
+                deriv: self.deriv.map(|a| -(s * a)),
             },
         )
     }
@@ -753,10 +1132,10 @@ impl<T: KinkJacobian> Real for Dual<T> {
     /// and the derivative `1 − cos a` is read as the half-angle square,
     /// which cancels nowhere.
     fn less_sin(self) -> Self {
-        let half = self.value.scale_pow2(0.5).sin();
+        let factor = self.value.scale_pow2(0.5).sin().powi(2).scale_pow2(2.0);
         Self {
             value: self.value.less_sin(),
-            deriv: half.powi(2).scale_pow2(2.0) * self.deriv,
+            deriv: self.deriv.map(|a| factor * a),
         }
     }
 
@@ -771,9 +1150,10 @@ impl<T: KinkJacobian> Real for Dual<T> {
     /// problem). Near a pole the derivative grows with `t²`, honestly.
     fn tan(self) -> Self {
         let t = self.value.tan();
+        let factor = T::one() + t.powi(2);
         Self {
             value: t,
-            deriv: (T::one() + t.powi(2)) * self.deriv,
+            deriv: self.deriv.map(|a| factor * a),
         }
     }
 
@@ -791,7 +1171,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
         let denom = (T::one() - self.value.powi(2)).sqrt();
         Self {
             value: self.value.asin(),
-            deriv: self.deriv / denom,
+            deriv: self.deriv.map(|a| a / denom),
         }
     }
 
@@ -804,7 +1184,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
         let denom = (T::one() - self.value.powi(2)).sqrt();
         Self {
             value: self.value.acos(),
-            deriv: -(self.deriv / denom),
+            deriv: self.deriv.map(|a| -(a / denom)),
         }
     }
 
@@ -819,9 +1199,10 @@ impl<T: KinkJacobian> Real for Dual<T> {
     /// `[−∞, ∞]`; the tight `pown` keeps `a² ≥ 0`, hence `1 + a² ≥ 1`, and
     /// the enclosure stays bounded.
     fn atan(self) -> Self {
+        let denom = T::one() + self.value.powi(2);
         Self {
             value: self.value.atan(),
-            deriv: self.deriv / (T::one() + self.value.powi(2)),
+            deriv: self.deriv.map(|a| a / denom),
         }
     }
 
@@ -841,44 +1222,47 @@ impl<T: KinkJacobian> Real for Dual<T> {
     /// conventional angle but the derivative is honestly undefined;
     /// intervals degrade their decoration).
     fn atan2(self, x: Self) -> Self {
+        let denom = x.value.powi(2) + self.value.powi(2);
         Self {
             value: self.value.atan2(x.value),
-            deriv: (x.value * self.deriv - self.value * x.deriv)
-                / (x.value.powi(2) + self.value.powi(2)),
+            deriv: self
+                .deriv
+                .zip(x.deriv, |dy, dx| (x.value * dy - self.value * dx) / denom),
         }
     }
 
     /// Value channel: `T::min` verbatim (f64 ties keep `self` and NaN
     /// propagates; intervals take the envelope). Derivative channel:
-    /// [`KinkJacobian::min_deriv`] — follows the chosen argument at `f64`,
+    /// [`KinkJacobian::min_kink`] — follows the chosen argument at `f64`,
     /// hulls both tangents in an interval tie region (module-doc kink
     /// conventions).
     fn min(self, other: Self) -> Self {
         Self {
             value: self.value.min(other.value),
-            deriv: self.value.min_deriv(self.deriv, other.value, other.deriv),
+            deriv: self
+                .value
+                .min_kink(other.value)
+                .apply(self.deriv, other.deriv),
         }
     }
 
     /// Value channel: `T::max` verbatim; derivative channel:
-    /// [`KinkJacobian::max_deriv`]. Same contract as [`Real::min`],
+    /// [`KinkJacobian::max_kink`]. Same contract as [`Real::min`],
     /// mirrored.
     fn max(self, other: Self) -> Self {
         Self {
             value: self.value.max(other.value),
-            deriv: self.value.max_deriv(self.deriv, other.value, other.deriv),
+            deriv: self
+                .value
+                .max_kink(other.value)
+                .apply(self.deriv, other.deriv),
         }
     }
 }
 
 /// A dual's doors construct and never check (DL1, DL3): what it holds in
 /// a certifying door's record's place is [`crate::Uncertified`].
-impl<T: KinkJacobian> crate::real::TangentTransport for Dual<T> {
-    fn uncertified<C: Copy + core::fmt::Debug + Send + Sync + 'static>() -> crate::real::Uncertified
-    {
-        crate::real::Uncertified
-    }
-}
+impl<T: KinkJacobian, D: Tangent<T>> crate::real::TangentTransport for Dual<T, D> {}
 
 /// Span selection by **value channel**, verbatim — the ratified kink
 /// convention applied to the knot lattice (see
@@ -890,9 +1274,10 @@ impl<T: KinkJacobian> crate::real::TangentTransport for Dual<T> {
 /// each channel's hull is that channel's honest enclosure; a `min`/
 /// `max`-style selection would follow one branch's tangent and drop the
 /// other's.
-impl<T> crate::spline::SpanLocate for Dual<T>
+impl<T, D> crate::spline::SpanLocate for Dual<T, D>
 where
     T: crate::spline::SpanLocate + KinkJacobian,
+    D: Tangent<T>,
 {
     fn locate_spans<'a>(
         self,
@@ -904,7 +1289,7 @@ where
     fn enclosure_hull(self, other: Self) -> Self {
         Self {
             value: self.value.enclosure_hull(other.value),
-            deriv: self.deriv.enclosure_hull(other.deriv),
+            deriv: self.deriv.zip(other.deriv, T::enclosure_hull),
         }
     }
 
@@ -929,17 +1314,24 @@ where
         self.value.structure_bracket()
     }
 
-    /// A constant only with a derivative of exactly zero: a value that
-    /// moves with the parameter is no constant, whatever its value.
+    /// A constant only with a derivative of exactly zero in every slot:
+    /// a value that moves with a parameter is no constant, whatever its
+    /// value.
     fn plain_constant(self) -> Option<f64> {
-        if self.deriv.plain_constant()? != 0.0 {
+        let mut still = true;
+        self.deriv
+            .each(|d| still &= d.plain_constant().is_some_and(|d| d == 0.0));
+        if !still {
             return None;
         }
         self.value.plain_constant()
     }
 
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
-        T::split_projective(crate::spline::projective::DualArm(arm))
+        T::split_projective(crate::spline::projective::DualArm(
+            arm,
+            core::marker::PhantomData,
+        ))
     }
 }
 
@@ -955,9 +1347,10 @@ where
 /// cleanly classifiable value classifies cleanly (under test): bad
 /// sensitivity is M6's stackup machinery's news to report, not a
 /// topology question.
-impl<T> Decide for Dual<T>
+impl<T, D> Decide for Dual<T, D>
 where
     T: Decide + KinkJacobian,
+    D: Tangent<T>,
 {
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
         self.value.sign_within(band)
@@ -971,12 +1364,10 @@ where
 
 /// **The bracket is the value channel; the tangent is not in it.**
 ///
-/// Ruled by Ev, 2026-08-19: *a `Dual` may not certify — at least for
-/// now — but it may have [`Bounds`].* The two halves are separable only
-/// because #643 split them into two traits; this takes the first and
-/// leaves the second alone. ***At least for now* is part of the ruling**:
-/// the door is shut, not nailed shut, and reopening it is a decision with
-/// a name rather than an impl someone adds in passing.
+/// A dual has [`Bounds`] and never certifies (DUAL-DESIGN DL1: "A Dual
+/// never certifies — permanently"). The two halves are separable because
+/// they are two traits; this takes the first and leaves the second
+/// alone.
 ///
 /// # The definition is read off an existing contract
 ///
@@ -1047,12 +1438,13 @@ where
 ///
 /// It is **not** thereby "satisfied by construction": in the equivalent
 /// spelling `T: Bounds + KinkJacobian` this fires
-/// `scripts/gates/bounds-allowlist.sh`, which does not allowlist this
-/// file. It is satisfied by the RULE, not by the grep. That is written up
+/// `scripts/gates/bounds-allowlist.sh` as an unmarked site. It is satisfied by the RULE, not by the grep. That is written up
 /// once, in the gate's header (KNOWN GAP 2), which declares this the
 /// sanctioned spelling of this one impl and pins the evasion with a
 /// self-test case.
-impl<T> Bounds for Dual<T>
+// sole-bounds: impl — the D1 impl itself, written with a where-clause so the obligation reads
+// directly; the gate's KNOWN GAP 2 sanctions this exact spelling
+impl<T, D> Bounds for Dual<T, D>
 where
     Self: Real,
     T: Bounds,
@@ -1069,6 +1461,9 @@ where
 /// Forward-mode dual over the default scalar: fast, uncertified
 /// sensitivities.
 pub type Dual64 = Dual<f64>;
+
+/// [`Dual64`] at four slots: four sensitivities per number.
+pub type Dual64x4 = Dual<f64, Slots<f64, 4>>;
 
 /// Forward-mode dual over the certified interval scalar: derivative
 /// *enclosures* riding on enclosure values (the instantiation that never
@@ -1474,7 +1869,7 @@ mod tests {
         assert!(Dual::new(2.0, f64::NAN).abs().deriv.is_nan());
     }
 
-    /// min/max ties keep `self` in BOTH channels — the PR 2 contract
+    /// min/max ties keep `self` in BOTH channels
     /// ("ties keep self; the derivative follows the chosen argument").
     #[test]
     fn min_max_ties_keep_self_and_derivative_follows() {
@@ -2207,7 +2602,7 @@ mod tests {
         /// The decision door's tangent at `Dual<Interval>`: the read
         /// arm's tangent when the decision is decided, the HULL of both
         /// when it is not — the tie-region subgradient convention, not
-        /// `copysign_deriv`'s entire line.
+        /// `copysign_kink`'s entire line.
         #[test]
         fn select_le_zero_tangent_decides_or_hulls() {
             let (a, b) = (di(2.0, 3.0, 7.0, 7.0), di(-9.0, -8.0, -1.0, -1.0));
@@ -2562,6 +2957,622 @@ mod tests {
                 (-1.0, 2.0),
                 "the bracket must be the value enclosure, tangent ignored"
             );
+        }
+    }
+
+    /// **Slots** (module docs, "Slots"): slot `i` of a K-slot dual is the
+    /// one-slot dual carrying slot `i`'s tangents, value and tangent bit
+    /// for bit, through every formula and ON every kink.
+    mod slots {
+        use super::super::{CompiledSlotCount, SlotCount, Slots, Tangent, TangentSlot};
+        use super::*;
+
+        /// Every operation as a function of three duals (unused
+        /// arguments ignored), at one tangent type: the same list at one
+        /// slot and at K, so the two are compared op for op.
+        type Op<T, D> = (
+            &'static str,
+            fn(Dual<T, D>, Dual<T, D>, Dual<T, D>) -> Dual<T, D>,
+        );
+
+        fn ops<T: KinkJacobian, D: Tangent<T>>() -> Vec<Op<T, D>> {
+            vec![
+                ("add", |a, b, _| a + b),
+                ("sub", |a, b, _| a - b),
+                ("mul", |a, b, _| a * b),
+                ("div", |a, b, _| a / b),
+                ("neg", |a, _, _| -a),
+                ("sqrt", |a, _, _| a.sqrt()),
+                ("abs", |a, _, _| a.abs()),
+                ("floor", |a, _, _| a.floor()),
+                ("copysign", |a, b, _| a.copysign(b)),
+                ("select_le_zero", |a, b, c| a.select_le_zero(b, c)),
+                ("powi(0)", |a, _, _| a.powi(0)),
+                ("powi(3)", |a, _, _| a.powi(3)),
+                ("powi(-2)", |a, _, _| a.powi(-2)),
+                ("powi(MIN)", |a, _, _| a.powi(i32::MIN)),
+                ("sin", |a, _, _| a.sin()),
+                ("cos", |a, _, _| a.cos()),
+                ("less_sin", |a, _, _| a.less_sin()),
+                ("tan", |a, _, _| a.tan()),
+                ("asin", |a, _, _| a.asin()),
+                ("acos", |a, _, _| a.acos()),
+                ("atan", |a, _, _| a.atan()),
+                ("atan2", |a, b, _| a.atan2(b)),
+                ("min", |a, b, _| a.min(b)),
+                ("max", |a, b, _| a.max(b)),
+                ("difference_dot", |a, b, c| {
+                    Real::difference_dot([a, b, c], [b, c, a], [c, a, b])
+                }),
+                ("quartic_sign_algebra", |a, b, c| {
+                    Real::quartic_sign_algebra(a, b, c)[1]
+                }),
+            ]
+        }
+
+        /// The K-slot duals `(a, b, c)` with slot `i`'s tangents
+        /// `ta[i]`, `tb[i]`, `tc[i]`, against each slot's one-slot
+        /// triple: every op, every slot, by `bits`.
+        fn agree<T: KinkJacobian, const K: usize, B: PartialEq + core::fmt::Debug>(
+            values: [T; 3],
+            tangents: [[T; K]; 3],
+            bits: impl Fn(T) -> B,
+            at: &str,
+        ) where
+            SlotCount<K>: CompiledSlotCount,
+        {
+            agree_over(ops(), ops(), values, tangents, bits, at);
+        }
+
+        /// [`agree`] over a given list of operations, at one slot and at K.
+        fn agree_over<T: KinkJacobian, const K: usize, B: PartialEq + core::fmt::Debug>(
+            one_slot: Vec<Op<T, T>>,
+            k_slots: Vec<Op<T, Slots<T, K>>>,
+            values: [T; 3],
+            tangents: [[T; K]; 3],
+            bits: impl Fn(T) -> B,
+            at: &str,
+        ) where
+            SlotCount<K>: CompiledSlotCount,
+        {
+            let many = |j: usize| Dual::new(values[j], Slots(tangents[j]));
+            for ((name, f1), (_, fk)) in one_slot.into_iter().zip(k_slots) {
+                let got = fk(many(0), many(1), many(2));
+                for slot in (0..K).map(TangentSlot) {
+                    let one = |j: usize| Dual::new(values[j], tangents[j][slot.0]);
+                    let want = f1(one(0), one(1), one(2));
+                    assert_eq!(
+                        (bits(got.value), bits(got.slot(slot).unwrap())),
+                        (bits(want.value), bits(want.deriv)),
+                        "{name} at {at}, slot {} of {K}",
+                        slot.0
+                    );
+                }
+            }
+        }
+
+        /// An enclosure as the words two runs are compared by: its bounds'
+        /// bits and its decoration.
+        fn interval_words(x: Interval) -> (u64, u64, String) {
+            (
+                Bounds::lo(x).to_bits(),
+                Bounds::hi(x).to_bits(),
+                format!("{:?}", x.decoration()),
+            )
+        }
+
+        /// Three tangents per argument, distinct in every slot, NaN and
+        /// infinities among them: a slot that read another's would show.
+        fn f64_tangents<const K: usize>() -> [[f64; K]; 3] {
+            let pool = [1.0, -2.5, 0.375, 7.0, -0.0, f64::NAN, 3e300, -1e-300];
+            core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % pool.len()]))
+        }
+
+        /// **ON every kink, at `f64`**: `abs` and `sqrt` and `floor` and
+        /// `powi(0)` at their kinks; `min`/`max` at a tie; the select at
+        /// both zeros; `copysign` at both signed zeros; `atan2` at its
+        /// cut and at the origin; a NaN value. A kink that chose per
+        /// slot, or read a tangent to choose, would part slot `i` from
+        /// the one-slot run here.
+        #[test]
+        fn every_slot_is_its_one_slot_run_on_every_kink_at_f64() {
+            let points: [(&str, [f64; 3]); 12] = [
+                ("abs/sqrt/select at +0", [0.0, 2.0, -3.0]),
+                ("abs/sqrt/select at -0", [-0.0, 2.0, -3.0]),
+                ("min/max tie", [1.5, 1.5, 0.25]),
+                ("min/max tie at zero", [0.0, -0.0, 4.0]),
+                ("floor at an integer", [3.0, 0.5, 2.0]),
+                ("copysign at +0 sign", [-2.0, 0.0, 1.0]),
+                ("copysign at -0 sign", [2.0, -0.0, 1.0]),
+                ("atan2 on its cut, y = +0", [0.0, -1.0, 1.0]),
+                ("atan2 on its cut, y = -0", [-0.0, -1.0, 1.0]),
+                ("atan2 at the origin", [0.0, 0.0, 1.0]),
+                ("a NaN value", [f64::NAN, 1.0, 2.0]),
+                ("off every kink", [0.3, -0.7, 2.5]),
+            ];
+            let bits = f64::to_bits;
+            for (at, v) in points {
+                agree::<f64, 4, _>(v, f64_tangents(), bits, at);
+                agree::<f64, 8, _>(v, f64_tangents(), bits, at);
+            }
+        }
+
+        /// **ON every kink, at `Interval`**: point zeros, a straddle (the
+        /// hull arms), touching and overlapping ties, a sign enclosure
+        /// containing zero (`copysign`'s entire line), a decided and an
+        /// undecided select, a `Trv`-decorated value (the decoration cap
+        /// every slot is settled by), empty. Compared by the bounds' bits
+        /// and the decoration.
+        #[test]
+        fn every_slot_is_its_one_slot_run_on_every_kink_at_interval() {
+            let iv = Interval::from_bounds;
+            let trv = iv(-1.0, 4.0).sqrt();
+            let points: [(&str, [Interval; 3]); 9] = [
+                ("point zero", [iv(0.0, 0.0), iv(2.0, 2.0), iv(-3.0, -3.0)]),
+                ("a straddle", [iv(-1.0, 1.0), iv(-2.0, 0.5), iv(0.5, 1.0)]),
+                ("a touching tie", [iv(1.0, 2.0), iv(2.0, 3.0), iv(1.0, 1.0)]),
+                ("an equal tie", [iv(1.0, 2.0), iv(1.0, 2.0), iv(0.0, 1.0)]),
+                ("separated", [iv(1.0, 2.0), iv(3.0, 4.0), iv(-2.0, -1.0)]),
+                (
+                    "negative sign",
+                    [iv(2.0, 3.0), iv(-2.0, -1.0), iv(1.0, 2.0)],
+                ),
+                ("integer step", [iv(0.5, 1.5), iv(1.0, 1.0), iv(0.0, 0.0)]),
+                ("a Trv value", [trv, iv(1.0, 2.0), iv(-1.0, 1.0)]),
+                (
+                    "empty",
+                    [Interval::from_f64(f64::NAN), iv(1.0, 2.0), iv(0.5, 0.75)],
+                ),
+            ];
+            let pool = [
+                iv(1.0, 1.0),
+                iv(-2.0, 3.0),
+                iv(0.25, 0.5),
+                iv(-7.0, -6.0),
+                iv(0.0, 0.0),
+                trv,
+                iv(-1e300, 1e300),
+                iv(2.0, 2.0),
+            ];
+            fn ts<const K: usize>(pool: &[Interval; 8]) -> [[Interval; K]; 3] {
+                core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % 8]))
+            }
+            let bits = interval_words;
+            for (at, v) in points {
+                agree::<Interval, 4, _>(v, ts(&pool), bits, at);
+                agree::<Interval, 8, _>(v, ts(&pool), bits, at);
+            }
+        }
+
+        proptest! {
+            /// Off the kinks too, at `f64`: every op, every slot of four,
+            /// against its one-slot run (a counterexample search).
+            #[test]
+            fn every_slot_is_its_one_slot_run_at_random_points(
+                v in proptest::array::uniform3(-1.0e3..1.0e3f64),
+                t in proptest::array::uniform3(proptest::array::uniform4(-10.0..10.0f64)),
+            ) {
+                agree::<f64, 4, _>(v, t, f64::to_bits, "a random point");
+            }
+        }
+
+        /// **The span locator at K slots**: the hull of two duals hulls
+        /// slot `i` of one with slot `i` of the other, as the one-slot
+        /// hull of those two tangents does; a clip keeps every slot; and
+        /// a dual is a plain constant only with every slot exactly zero,
+        /// whichever slot moves. Red under a hull that reads the other
+        /// operand's slot 0 in every slot, and under a constant test
+        /// that reads the first slot alone.
+        #[test]
+        fn the_span_hull_and_the_plain_constant_read_every_slot() {
+            use crate::spline::SpanLocate;
+            let iv = Interval::from_bounds;
+            let bits = |x: Interval| (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits());
+            let ta = [iv(1.0, 2.0), iv(-3.0, -2.0), iv(0.0, 0.0), iv(5.0, 7.0)];
+            let tb = [iv(4.0, 5.0), iv(0.5, 1.0), iv(-1.0, -1.0), iv(6.0, 6.5)];
+            let (va, vb) = (iv(0.0, 1.0), iv(2.0, 3.0));
+            let hull = Dual::new(va, Slots(ta)).enclosure_hull(Dual::new(vb, Slots(tb)));
+            let clip = Dual::new(va, Slots(ta)).clip_to(0.25, 0.5);
+            for (i, (a, b)) in ta.into_iter().zip(tb).enumerate() {
+                let one = Dual::new(va, a).enclosure_hull(Dual::new(vb, b));
+                assert_eq!(
+                    (bits(hull.value), bits(hull.slot(TangentSlot(i)).unwrap())),
+                    (bits(one.value), bits(one.deriv)),
+                    "hull, slot {i}"
+                );
+                assert_eq!(
+                    bits(clip.slot(TangentSlot(i)).unwrap()),
+                    bits(a),
+                    "clip, slot {i}"
+                );
+            }
+            assert_eq!(
+                Dual::<f64, Slots<f64, 4>>::still(2.5).plain_constant(),
+                Some(2.5)
+            );
+            assert_eq!(
+                Dual::<Interval, Slots<Interval, 8>>::still(iv(2.5, 2.5)).plain_constant(),
+                Some(2.5)
+            );
+            for i in 0..4 {
+                let moved = Dual::<f64, Slots<f64, 4>>::seeded(2.5, TangentSlot(i)).unwrap();
+                assert_eq!(moved.plain_constant(), None, "f64, slot {i} moves");
+            }
+            for i in 0..8 {
+                let moved =
+                    Dual::<Interval, Slots<Interval, 8>>::seeded(iv(2.5, 2.5), TangentSlot(i))
+                        .unwrap();
+                assert_eq!(moved.plain_constant(), None, "interval, slot {i} moves");
+            }
+        }
+
+        /// **A tangent is admitted only at the compiled counts, over its
+        /// value's own scalar** (module docs, "Slots"): a unit lands in
+        /// its slot and nowhere else, a slot past the count is none, and
+        /// one slot is `D = T`.
+        #[test]
+        fn a_seed_lands_in_its_slot_and_a_slot_past_the_count_is_none() {
+            let d = Dual::<f64, Slots<f64, 4>>::seeded(2.0, TangentSlot(2)).unwrap();
+            let read: Vec<Option<f64>> = (0..5).map(|i| d.slot(TangentSlot(i))).collect();
+            assert_eq!(read, [Some(0.0), Some(0.0), Some(1.0), Some(0.0), None]);
+            assert!(Dual::<f64, Slots<f64, 4>>::seeded(2.0, TangentSlot(4)).is_none());
+            let one = Dual::<f64>::seeded(2.0, TangentSlot(0)).unwrap();
+            assert_eq!((one.value, one.deriv), (2.0, 1.0));
+            assert!(Dual::<f64>::seeded(2.0, TangentSlot(1)).is_none());
+            assert_eq!(<f64 as Tangent<f64>>::SLOTS, 1);
+            assert_eq!(<Slots<f64, 8> as Tangent<f64>>::SLOTS, 8);
+        }
+
+        /// The formula sites [`ops`] leaves out, but for the harmonic
+        /// composite: the span door's hull and clip, and `scale_pow2`,
+        /// which a dual takes from the trait's default.
+        fn more_ops<T, D>() -> Vec<Op<T, D>>
+        where
+            T: KinkJacobian + crate::spline::SpanLocate,
+            D: Tangent<T>,
+        {
+            use crate::spline::SpanLocate;
+            vec![
+                ("enclosure_hull", |a, b, _| a.enclosure_hull(b)),
+                ("clip_to", |a, _, _| a.clip_to(-0.5, 0.5)),
+                ("scale_pow2", |a, _, _| a.scale_pow2(0.25)),
+            ]
+        }
+
+        /// The harmonic composite ([`Real::harmonic_belly`]), whose value
+        /// is the base scalar's exact form: the costly one of the list.
+        fn harmonic<T: KinkJacobian, D: Tangent<T>>() -> Vec<Op<T, D>> {
+            vec![("harmonic_belly", |a, b, c| {
+                let (zero, one) = (Dual::still(T::zero()), Dual::still(T::one()));
+                Real::harmonic_belly(
+                    crate::StoredHarmonic {
+                        at: [a, b, c],
+                        axis: [zero, zero, one],
+                        u_ref: [one, zero, zero],
+                        semi: (c, b),
+                        phase: (a, zero),
+                    },
+                    [b, c, a],
+                    [c, a, b],
+                )
+            })]
+        }
+
+        /// **The sites beside the operation list, slot for slot**: red
+        /// under a span hull that hulls slot 0 into every slot, and under
+        /// a composite whose tangent is taken from one slot.
+        #[test]
+        fn the_span_door_and_the_harmonic_composite_agree_slot_for_slot() {
+            let bits = f64::to_bits;
+            let (off, nan) = ([0.3, -0.7, 2.5], [f64::NAN, 1.0, 2.0]);
+            agree_over::<f64, 4, _>(more_ops(), more_ops(), off, f64_tangents(), bits, "f64");
+            agree_over::<f64, 8, _>(more_ops(), more_ops(), nan, f64_tangents(), bits, "NaN");
+            agree_over::<f64, 4, _>(harmonic(), harmonic(), off, f64_tangents(), bits, "f64");
+            let iv = Interval::from_bounds;
+            let pool = [
+                iv(1.0, 1.0),
+                iv(-2.0, 3.0),
+                iv(0.25, 0.5),
+                iv(-7.0, -6.0),
+                iv(0.0, 0.0),
+                iv(-1.0, 4.0).sqrt(),
+                iv(-1e300, 1e300),
+                iv(2.0, 2.0),
+            ];
+            let bits = interval_words;
+            let t4: [[Interval; 4]; 3] =
+                core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % 8]));
+            let t8: [[Interval; 8]; 3] =
+                core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % 8]));
+            let apart = [iv(0.25, 0.375), iv(-0.75, -0.5), iv(2.0, 2.5)];
+            let straddle = [iv(-1.0, 1.0), iv(-2.0, 0.5), iv(0.5, 1.0)];
+            agree_over::<Interval, 4, _>(more_ops(), more_ops(), apart, t4, bits, "apart");
+            agree_over::<Interval, 8, _>(more_ops(), more_ops(), straddle, t8, bits, "a straddle");
+        }
+
+        /// **A poisoned tangent stays in its slot, at `Interval`**: an
+        /// empty and a NaI tangent among clean ones, through every
+        /// operation on and off the kinks. Red under a hull or a settle
+        /// that reads another slot.
+        #[test]
+        fn an_empty_or_nai_tangent_stays_in_its_own_slot_at_interval() {
+            let iv = Interval::from_bounds;
+            let empty = iv(-4.0, -1.0).sqrt();
+            let nai = Interval::from_f64(f64::NAN);
+            assert!(Bounds::lo(empty).is_nan() && Bounds::lo(nai).is_nan());
+            let pool = [
+                iv(1.0, 1.0),
+                empty,
+                iv(0.25, 0.5),
+                nai,
+                iv(0.0, 0.0),
+                iv(-7.0, -6.0),
+                iv(f64::NEG_INFINITY, f64::INFINITY),
+                iv(2.0, 2.0),
+            ];
+            let bits = interval_words;
+            for (at, v) in [
+                ("a straddle", [iv(-1.0, 1.0), iv(-2.0, 0.5), iv(0.5, 1.0)]),
+                ("separated", [iv(1.0, 2.0), iv(3.0, 4.0), iv(-2.0, -1.0)]),
+                ("point zero", [iv(0.0, 0.0), iv(2.0, 2.0), iv(-3.0, -3.0)]),
+            ] {
+                let t4: [[Interval; 4]; 3] =
+                    core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % 8]));
+                let t8: [[Interval; 8]; 3] =
+                    core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 5 * j) % 8]));
+                agree::<Interval, 4, _>(v, t4, bits, at);
+                agree::<Interval, 8, _>(v, t8, bits, at);
+                agree_over::<Interval, 8, _>(more_ops(), more_ops(), v, t8, bits, at);
+            }
+        }
+
+        /// **A kink's decoration cap settles every slot**: a decided kink
+        /// whose deciding value is `Trv` (a sign-definite `Trv` sign under
+        /// `copysign`, a `Trv` decision above and below zero under the
+        /// select, a `Trv` winner under `min`/`max`) over tangents that
+        /// are all `Com`, so the cap is the only thing that lowers a slot.
+        /// Red under a settle applied to slot 0 alone.
+        #[test]
+        fn a_trv_deciding_value_caps_every_slot_of_a_decided_kink() {
+            let iv = Interval::from_bounds;
+            let trv = iv(-1.0, 4.0).sqrt() + iv(1.0, 1.0);
+            assert_eq!(format!("{:?}", trv.decoration()), "Trv");
+            assert!(Bounds::lo(trv) >= 1.0, "sign-definite");
+            let pool = [
+                iv(1.0, 1.0),
+                iv(-2.0, 3.0),
+                iv(0.25, 0.5),
+                iv(-7.0, -6.0),
+                iv(0.0, 0.0),
+                iv(4.0, 5.0),
+                iv(-1.0, 1.0),
+                iv(2.0, 2.0),
+            ];
+            let bits = interval_words;
+            for (at, v) in [
+                ("a definite Trv sign", [iv(2.0, 3.0), trv, iv(1.0, 2.0)]),
+                (
+                    "a Trv decision above zero",
+                    [trv, iv(5.0, 6.0), iv(-2.0, -1.0)],
+                ),
+                (
+                    "a Trv decision below zero",
+                    [-trv, iv(-6.0, -5.0), iv(1.0, 2.0)],
+                ),
+            ] {
+                let t4: [[Interval; 4]; 3] =
+                    core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % 8]));
+                let t8: [[Interval; 8]; 3] =
+                    core::array::from_fn(|j| core::array::from_fn(|i| pool[(i + 3 * j) % 8]));
+                agree::<Interval, 4, _>(v, t4, bits, at);
+                agree::<Interval, 8, _>(v, t8, bits, at);
+            }
+        }
+
+        /// **A second site that selects by the tangent**: a spline's
+        /// weights are "one plain constant" (`Weights::constant`, which
+        /// picks the polynomial basis over the rational one) only where
+        /// no weight moves in any slot. A four-slot build with a weight
+        /// moving in slot 1 alone answers `None`; the one-slot build
+        /// seeded on slot 0's parameter, where that weight is still,
+        /// answers the constant. So through `SpanLocate::plain_constant`'s
+        /// readers, as through `SolveScalar::zero_everywhere`'s, slot `i`
+        /// of a K-slot build need not be the one-slot build seeded on
+        /// parameter `i`. It pins PRESENT behaviour; red under a
+        /// `plain_constant` that decides on the value alone.
+        #[test]
+        fn a_weight_moving_in_another_slot_changes_the_basis_a_k_slot_build_takes() {
+            use crate::spline::Weights;
+            let one = Weights::new(vec![Dual64::constant(1.0); 3]).unwrap();
+            let mut moving = vec![crate::Dual64x4::still(1.0); 3];
+            moving[1] = crate::Dual64x4::seeded(1.0, TangentSlot(1)).unwrap();
+            let many = Weights::new(moving).unwrap();
+            assert_eq!(one.constant(), Some(1.0));
+            assert_eq!(many.constant(), None);
+        }
+
+        /// **A value is a plain constant only with every slot exactly
+        /// zero**: one moving slot, wherever it is, is no constant. Red
+        /// under a read of slot 0 alone.
+        #[test]
+        fn a_dual_moving_in_any_one_slot_is_no_plain_constant() {
+            use crate::spline::SpanLocate;
+            let still = Dual::<f64, Slots<f64, 4>>::still(2.5);
+            assert_eq!(still.plain_constant(), Some(2.5));
+            for slot in (0..4).map(TangentSlot) {
+                let moving = Dual::<f64, Slots<f64, 4>>::seeded(2.5, slot).unwrap();
+                assert_eq!(moving.plain_constant(), None, "slot {}", slot.0);
+                let nan = moving * Dual::still(f64::NAN);
+                assert_eq!(nan.plain_constant(), None, "a NaN slot {}", slot.0);
+            }
+            let last =
+                Dual::<Interval, Slots<Interval, 8>>::seeded(Interval::one(), TangentSlot(7));
+            assert_eq!(last.unwrap().plain_constant(), None);
+        }
+    }
+
+    /// **A dual over an enclosure squares a frame through its base
+    /// (DL1)**: at `Dual<Interval>`, over a box with a live tangent, each
+    /// entry's value is `Interval::square_frame`'s bit for bit (the
+    /// centered form, which differs from the plain squaring's value
+    /// somewhere on this box), and its tangent is the plain squaring's
+    /// dual tangent bit for bit, which a central difference of the `f64`
+    /// squaring at the box's midpoint agrees with. Red with the plain
+    /// value kept, or a zero tangent.
+    ///
+    /// The box is narrow on purpose: the centred form and the plain
+    /// evaluation part on every entry at a half-width of `1e-12`, on
+    /// one entry of nine at `0.05` and on none from `0.2` up, so a wider
+    /// box would leave the value assertion nothing to tell apart.
+    #[test]
+    fn a_dual_over_an_enclosure_squares_a_frame_through_its_base() {
+        use crate::Bounds;
+        let w0 = [0.3, -0.4, 0.86];
+        let u0 = [0.9, 0.2, 0.1];
+        let (dw, du) = ([0.7, 0.1, -0.2], [-0.3, 0.5, 0.4]);
+        let r = 1e-7;
+        let boxed = |x: f64| Interval::from_bounds(x - r, x + r);
+        let at = |p: [f64; 3], d: [f64; 3]| {
+            core::array::from_fn::<_, 3, _>(|i| Dual::new(boxed(p[i]), Interval::from_f64(d[i])))
+        };
+        let (w, u) = (at(w0, dw), at(u0, du));
+        let dual = <Dual<Interval> as Real>::square_frame(w, u).expect("an enclosure answers");
+        let base = Interval::square_frame(w0.map(boxed), u0.map(boxed)).expect("the base answers");
+        let plain = crate::linalg::squared_columns(w, u);
+        let bits = |x: Interval| (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits());
+        let step = 1e-6;
+        let shifted = |s: f64| {
+            let m = |p: [f64; 3], d: [f64; 3]| core::array::from_fn(|i| p[i] + s * d[i]);
+            crate::linalg::squared_columns(m(w0, dw), m(u0, du))
+        };
+        let (ahead, behind) = (shifted(step), shifted(-step));
+        let mut narrowed = false;
+        for c in 0..3 {
+            for k in 0..3 {
+                let (d, p) = (dual[c][k], plain[c][k]);
+                assert_eq!(bits(d.value), bits(base[c][k]), "value [{c}][{k}]");
+                assert_eq!(bits(d.deriv), bits(p.deriv), "tangent [{c}][{k}]");
+                narrowed |= bits(d.value) != bits(p.value);
+                let fd = (ahead[c][k] - behind[c][k]) / (2.0 * step);
+                let mid = 0.5 * (Bounds::lo(d.deriv) + Bounds::hi(d.deriv));
+                assert!(
+                    (fd - mid).abs() < 1e-6,
+                    "tangent [{c}][{k}]: {mid} against a difference {fd}"
+                );
+            }
+        }
+        assert!(
+            narrowed,
+            "the base's enclosure is the plain value everywhere"
+        );
+        let tangent_lives = dual
+            .iter()
+            .flatten()
+            .any(|d| Bounds::lo(d.deriv).abs() > 1e-3);
+        assert!(tangent_lives, "the frame's tangent is not zero");
+    }
+    /// One box squared at `Dual<Interval>` against `Interval`'s door, the
+    /// tangent `[0.7, 0.1, −0.2]` on `w` and `[−0.3, 0.5, 0.4]` on `u`:
+    /// the entries whose value is not the door's bit for bit or whose
+    /// tangent is not the plain squaring's dual tangent. The two answer
+    /// `None` together.
+    fn squared_apart_from_the_door(name: &str, w0: [f64; 3], u0: [f64; 3], r: f64) -> usize {
+        use crate::Bounds;
+        let bits = |x: Interval| (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits());
+        let (dw, du) = ([0.7, 0.1, -0.2], [-0.3, 0.5, 0.4]);
+        let boxed = |x: f64| Interval::from_bounds(x - r, x + r);
+        let at = |p: [f64; 3], d: [f64; 3]| {
+            core::array::from_fn::<_, 3, _>(|i| Dual::new(boxed(p[i]), Interval::from_f64(d[i])))
+        };
+        let (w, u) = (at(w0, dw), at(u0, du));
+        let base = Interval::square_frame(w0.map(boxed), u0.map(boxed));
+        let dual = <Dual<Interval> as Real>::square_frame(w, u);
+        let plain = crate::linalg::squared_columns(w, u);
+        match (base, dual) {
+            (None, None) => 0,
+            (Some(b), Some(d)) => (0..9)
+                .filter(|i| {
+                    let (c, k) = (i / 3, i % 3);
+                    bits(d[c][k].value) != bits(b[c][k])
+                        || bits(d[c][k].deriv) != bits(plain[c][k].deriv)
+                })
+                .count(),
+            (b, d) => panic!(
+                "{name}: the door answers {} and the dual {}",
+                b.is_some(),
+                d.is_some()
+            ),
+        }
+    }
+
+    /// **A dual's squared frame is its base's door on every box shape**:
+    /// a point, boxes of half-width `1e-12` to `0.2`, a near-degenerate
+    /// pair, `u` along `w`, the axes permuted, `w` and `u` swapped, and a
+    /// `w` box holding zero (where the door falls back to the plain
+    /// squaring entry by entry). Each entry's value is
+    /// `Interval::square_frame`'s and its tangent the plain dual
+    /// tangent, bit for bit.
+    #[test]
+    fn a_duals_squared_frame_is_its_bases_door_on_every_box_shape() {
+        let w0 = [0.3, -0.4, 0.86];
+        let u0 = [0.9, 0.2, 0.1];
+        for (name, w, u, r) in [
+            ("a point", w0, u0, 0.0),
+            ("a 1e-12 box", w0, u0, 1e-12),
+            ("a 0.05 box", w0, u0, 0.05),
+            ("a 0.2 box", w0, u0, 0.2),
+            ("a near-degenerate pair", w0, [0.3 + 1e-6, -0.4, 0.86], 1e-8),
+            ("u along w", w0, w0, 1e-3),
+            (
+                "the axes permuted",
+                [0.86, 0.3, -0.4],
+                [0.1, 0.9, 0.2],
+                1e-7,
+            ),
+            ("w and u swapped", u0, w0, 1e-7),
+            ("a w box holding zero", [0.0, 0.0, 0.0], u0, 1e-3),
+        ] {
+            assert_eq!(squared_apart_from_the_door(name, w, u, r), 0, "{name}");
+        }
+    }
+
+    /// **A slotted dual squares through its base too**: at
+    /// `Dual<Interval, Slots<Interval, 4>>`, each input seeded in its
+    /// own slot, every entry's value is `Interval`'s door bit for bit
+    /// and every slot of its tangent the plain squaring's.
+    #[test]
+    fn a_slotted_duals_squared_frame_is_its_bases_door() {
+        use crate::Bounds;
+        type Slotted = Dual<Interval, Slots<Interval, 4>>;
+        let bits = |x: Interval| (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits());
+        let r = 1e-7;
+        let boxed = |x: f64| Interval::from_bounds(x - r, x + r);
+        let (w0, u0) = ([0.3, -0.4, 0.86], [0.9, 0.2, 0.1]);
+        let seeded = |p: [f64; 3], off: usize| -> [Slotted; 3] {
+            core::array::from_fn(|i| {
+                let mut s = [Interval::zero(); 4];
+                s[(i + off) % 4] = Interval::from_f64(1.0 + i as f64);
+                Dual {
+                    value: boxed(p[i]),
+                    deriv: Slots(s),
+                }
+            })
+        };
+        let (w, u) = (seeded(w0, 0), seeded(u0, 1));
+        let dual = <Slotted as Real>::square_frame(w, u).expect("an enclosure answers");
+        let base = Interval::square_frame(w0.map(boxed), u0.map(boxed)).expect("the base answers");
+        let plain = crate::linalg::squared_columns(w, u);
+        for c in 0..3 {
+            for k in 0..3 {
+                assert_eq!(bits(dual[c][k].value), bits(base[c][k]), "value [{c}][{k}]");
+                for s in 0..4 {
+                    assert_eq!(
+                        bits(dual[c][k].deriv.0[s]),
+                        bits(plain[c][k].deriv.0[s]),
+                        "tangent [{c}][{k}] slot {s}"
+                    );
+                }
+            }
         }
     }
 }

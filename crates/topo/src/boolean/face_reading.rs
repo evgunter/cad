@@ -126,6 +126,8 @@ pub(super) type Store<'a, T> =
 ///
 /// [`BooleanError::ClassificationInvariant`] for a window whose why is a
 /// fault; a placement's or a ball's escalation; a stale face.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
 pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
     (y, face_is): (&Body<T>, super::Operand),
     face: FaceKey,
@@ -154,6 +156,7 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
     // Every window off the face, an identity: the first the face may hold
     // refuses, whatever an earlier one read ([`climb`], [`Answering::Any`]);
     // a window whose ball reads in band is kept by its standing.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let held = climb(Answering::Any, windows.iter().copied(), |w| {
         Rung::holds(
             window_off_face(y, face, surface, span, w.window, band).map(|off| !off),
@@ -180,28 +183,22 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
         // every root: by the span's end rule, its run read on the surface.
         // A run that joins it to an end is carried as one, so the trim's
         // guard below reads it like any other.
-        use geom_brep::curve_pair::{RootPlace, SpanEnd};
+        use geom_brep::curve_pair::RootPlace;
         let on =
             |_, run| geom_brep::curve_face::carrier_distance::run_on(surface, carrier, run, band);
         let (t0, t1) = span.params();
-        let on_span = match span.place_root(apex.at, on, band) {
-            Ok(RootPlace::Inside) => Some(OnSpan::Inside),
-            Ok(RootPlace::End(end)) => Some(OnSpan::End(end)),
-            Ok(RootPlace::Joined(end)) => {
-                let at = match end {
-                    SpanEnd::Start => t0,
-                    SpanEnd::Stop => t1,
-                };
-                Some(OnSpan::Joined {
+        let on_span: Vec<_> = match span.place_root(apex.at, on, band) {
+            Ok(RootPlace::Inside) => vec![OnSpan::Inside],
+            Ok(RootPlace::End(end)) => vec![OnSpan::End(end)],
+            Ok(RootPlace::Joined(joins)) => joins
+                .ends()
+                .map(|(end, run)| OnSpan::Joined {
                     end,
-                    run: (
-                        at.min(apex.at).without_tangent(),
-                        at.max(apex.at).without_tangent(),
-                    ),
+                    run: (run.run.0.without_tangent(), run.run.1.without_tangent()),
                     several: false,
                 })
-            }
-            Ok(RootPlace::Past) => None,
+                .collect(),
+            Ok(RootPlace::Past) => Vec::new(),
             Err(diag) => {
                 return Err(BooleanError::Escalated {
                     decision: BooleanDecision::Crossing(
@@ -212,7 +209,7 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
             }
         };
         // In span order among the others, as `cross` answers them.
-        if let Some(on_span) = on_span {
+        for on_span in on_span {
             let apex = Meeting {
                 place: Place::Solved {
                     t: apex.at,
@@ -272,6 +269,8 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
         // one root, a meeting inside the span, is a meeting at its place.
         let (on_span, m) = match m.on_span {
             OnSpan::Joined { end, run, several } => {
+                // question-mark: which — a joined end's run against the boundary: which meeting the
+                // face holds first is the event.
                 match joined_on_face(y, face, surface, span, (end, run, several, &m.place), band)? {
                     JoinedRead::Vertex => (OnSpan::End(end), m),
                     JoinedRead::Inside(place) => (OnSpan::Inside, Meeting { place, ..m }),
@@ -299,6 +298,8 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
                 );
                 let (a, b) = span.params();
                 let inside = (arc.0.max(a.min(b)), arc.1.min(a.max(b)));
+                // question-mark: which — a touch's arc inside the span: which meeting the face
+                // holds first is the event.
                 if inside.0.hi() < inside.1.hi()
                     && !window_off_face(y, face, surface, span, inside, band)?
                 {
@@ -308,6 +309,8 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
                 out.push(FaceMeeting::End);
             }
             (OnSpan::Inside, MeetingKind::Touch { arc }) => {
+                // question-mark: which — an end-touch's arc's stretch inside the span: which
+                // meeting the face holds first is the event.
                 if !window_off_face(y, face, surface, span, arc, band)? {
                     match store(&m.place) {
                         // A touch is the pose's closed form: it has no
@@ -330,9 +333,9 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
                 // check admits: a placement that is not all of theirs
                 // refuses, as the crossing's own window.
                 let window = stored.window(span, band);
-                let (t, p, bounded) = stored.into_parts();
+                let (t, p, candidates) = stored.into_parts();
                 let placed = crate::contain::placed_within_reach(
-                    bounded.candidates(band),
+                    candidates,
                     band,
                     |band| place_meeting(y, face_is, face, surface, p, nappe, band),
                     |placed| match *placed {
@@ -414,6 +417,8 @@ pub(super) fn place_meeting<T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// [`super::carrier_touch::off_face`]'s.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
 pub(super) fn window_off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
@@ -434,6 +439,8 @@ pub(super) fn window_off_face<T: geom_brep::ScalarLanes + Bounds>(
 /// # Errors
 ///
 /// [`ball_off_face`]'s and the stretch reading's.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
 pub(super) fn cluster_off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     (face, surface): (FaceKey, &geom::Surface<T>),
@@ -466,6 +473,8 @@ pub(super) fn cluster_off_face<T: geom_brep::ScalarLanes + Bounds>(
 /// edge the placement could not tell from the foot lies inside it and
 /// answers `false`; the placement is asked only of a foot every member
 /// stands clear of.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
 pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
@@ -524,6 +533,8 @@ pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
 ///
 /// A member's clearance in the band's gap, where no member is decided
 /// inside the ball.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
 pub(super) fn ball_clear_of_boundary<T: Decide + Bounds>(
     y: &Body<T>,
     face: FaceKey,
@@ -564,6 +575,7 @@ fn ball_clear_at<T: Decide, S: Decide>(
     // Every boundary member clear of the ball, an identity: any member not
     // clear answers `false`, whatever an earlier member read ([`climb`],
     // [`Answering::Any`]); a member in band is kept by its standing.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let not_clear = climb(Answering::Any, f.boundary(), |member| {
         let clear_of_ball = match member {
             BoundaryMember::Isolated { point, .. } => {
@@ -709,15 +721,20 @@ pub(super) type JoinedEnd<'a, T> = (
 /// face's side of the run's part on the span ([`walk_joined`]), at every
 /// parameter the root could be stored at
 /// ([`Place::decide_each`]). A solved root is read at its one parameter.
-/// A bisected conic root and a line's crossing of a spline chart closed
-/// on are read at every scalar of their bracket (at `f64` two adjacent
-/// scalars, and a few): the reading they share is every candidate's, and
-/// two that differ refuse ([`geom_brep::roots::Unsettled::Reach`],
+/// A searched root (a ring composite's crossing, a bisected conic root, a
+/// line's crossing of a spline chart closed on) is read at every scalar
+/// of its bracket (at `f64` two adjacent scalars, or a few, for a steep
+/// crossing): the reading they share is every candidate's, and two that
+/// differ refuse ([`geom_brep::roots::Unsettled::Reach`],
 /// [`every_candidates_walk`]). A root whose candidates lie along a
-/// stretch (the ring composite's, on which a point reads ON; a line's
-/// cell the search could not close on) refuses there: the run holds
-/// every candidate, and which side of the boundary the root stands on is
-/// not the same at each. The walk runs on parameters as the search computed them, and
+/// stretch (a ring composite's shallow crossing, its band bracket; a
+/// line's cell the search could not close on; a bracket whose ends an
+/// enclosure scalar does not order by a few scalars) is read whole
+/// ([`Place::decide_bracket`]): it is the run's meeting where one piece
+/// of the run holds the whole bracket and its ends stand inside the span
+/// (never a joined bracket, whose end is the span's: it reads the vertex
+/// or refuses), and otherwise refuses, since which side of the boundary
+/// the root stands on is not the same at each candidate. The walk runs on parameters as the search computed them, and
 /// only its verdict leaves, a selection that holds no `T`. A meeting
 /// inside is handed back as its place, for a reader that splits there to
 /// store through the door. A run joining several roots that the guard does not clear
@@ -726,6 +743,8 @@ pub(super) type JoinedEnd<'a, T> = (
 /// # Errors
 ///
 /// [`run_clear_of_boundary`]'s and the stretch reading's.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
 pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
@@ -735,6 +754,7 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
     band: Band,
 ) -> Result<JoinedRead<T>, BooleanError> {
     let carrier = span.carrier();
+    // cover-reader: prunes — a boundary edge's box clear of the joined run's ball box on one side is clear at once (run_clear_of_boundary, edge_clear_of_ball's reject on the value channel), any other is decided on its arc's floor: a bigger box costs that floor, and refuses only where the edge has no certified curve
     let boxed = |edge| crate::boxes::edge_box(y, edge, crate::boxes::sweep_pad(band));
     if run_clear_of_boundary(y, face, surface, carrier, run, boxed, band)? {
         return Ok(JoinedRead::Vertex);
@@ -758,8 +778,15 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
         Place::Proposed(found) => found.door(),
         Place::Solved { .. } => geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
     };
-    let each = place.decide_each(|t| walk_joined(y, (face, surface), span, end, t, band));
-    let Some(walked) = every_candidates_walk(each) else {
+    let each = place.decide_each(|t| walk_joined(y, (face, surface), span, end, (t, t), band));
+    // A bracket whose candidates lie along a stretch (a shallow crossing's
+    // band bracket) is read whole: the run's piece that holds all of it.
+    let walked = match each {
+        geom_brep::curve_face::Each::Stretch => place
+            .decide_bracket(|bracket| walk_joined(y, (face, surface), span, end, bracket, band)),
+        each => every_candidates_walk(each),
+    };
+    let Some(walked) = walked else {
         return reach(door);
     };
     match walked {
@@ -774,44 +801,43 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
 type Walked = Result<Result<bool, CrossWhy>, &'static str>;
 
 /// **The one stretch reading every candidate of a joined end's root
-/// shares** ([`joined_on_face`]), or `None` where they share none.
+/// shares** ([`joined_on_face`], [`geom_brep::curve_face::Each::shared`]),
+/// or `None` where they share none.
 ///
-/// A root in closed form has one. A searched root read at every scalar
-/// of its bracket has the answer they agree on (past the run, in the
-/// end's stretch, off the face, or a meeting inside); a refusal at any
-/// is the reading's own; two definite answers that differ are no
-/// answer. A root that stands anywhere on a stretch the run holds has
-/// none: where the boundary may reach the run, which side of it the
-/// root is on is not the same at every candidate, and the end vertex's
-/// answer has no containment after it to refuse it.
+/// A refusal at any candidate is the reading's own. Two definite
+/// answers that differ are no answer, as is a root that stands anywhere
+/// on a stretch the run holds: where the boundary may reach the run,
+/// which side of it the root is on is not the same at every candidate,
+/// and the end vertex's answer has no containment after it to refuse it.
 fn every_candidates_walk(each: geom_brep::curve_face::Each<Walked>) -> Option<Walked> {
-    use geom_brep::curve_face::Each;
-    match each {
-        Each::One(walked) => Some(walked),
-        Each::Every(walks) => {
-            let mut shared = None;
-            for walked in walks {
-                match (walked, shared) {
-                    (Ok(Ok(_)), None) => shared = Some(walked),
-                    (Ok(Ok(at)), Some(Ok(Ok(held)))) if at == held => {}
-                    (Ok(Ok(_)), Some(_)) => return None,
-                    (refused @ (Err(_) | Ok(Err(_))), _) => return Some(refused),
-                }
-            }
-            shared
-        }
-        Each::Stretch => None,
+    use geom_brep::curve_face::Shared;
+    match each.shared(|walked| match walked {
+        Ok(Ok(at)) => Ok(at),
+        refused => Err(refused),
+    }) {
+        Shared::Agreed(at) => Some(Ok(Ok(at))),
+        Shared::Refused(refused) => Some(refused),
+        Shared::Differ(_) | Shared::Stretch => None,
     }
 }
 
-/// **The stretch reading of a joined end's one root at `t`**
-/// ([`joined_on_face`]): the run from the end's parameter to `t`, walked
-/// ([`super::carrier_touch::Walk::read_run`]). A root past the run's part
-/// on the span, in the end's stretch, or in a piece off the face, is the
-/// end vertex's (`Ok(Ok(true))`, the end rule); a root strictly inside
-/// the span in a piece the face holds, or inside the `within` of any of
-/// the span's meetings with the boundary, is a meeting there
-/// (`Ok(Ok(false))`). A root in a run no placement reads, and a run the
+/// **The stretch reading of a joined end's one root in `[lo, hi]`**
+/// ([`joined_on_face`]): the run from the end's parameter past the
+/// farther of the two, walked
+/// ([`super::carrier_touch::Walk::read_run`]); `lo = hi` for a root at
+/// one parameter. A root past the run's part on the span, in the end's
+/// stretch, or in a piece off the face, is the end vertex's
+/// (`Ok(Ok(true))`, the end rule); a root strictly inside the span in a
+/// piece the face holds, or inside the `within` of any of the span's
+/// meetings with the boundary, is a meeting there (`Ok(Ok(false))`).
+/// Every parameter of `[lo, hi]` must stand so in one piece, and `lo` and
+/// `hi` inside the span (so every parameter between them is), or the
+/// root refuses. That holds of a bracket whose two ends a search decided
+/// apart from the span's ends; a ring composite's joined bracket
+/// (`Closing::Joined`) keeps the span end as one of its ends, which never
+/// reads inside the span, so it reads the vertex's answer or refuses,
+/// never a meeting inside
+/// (`work/scalar/a-joined-shallow-bracket-wholly-inside-the-face-refuses.md`). A root in a run no placement reads, and a run the
 /// reading holds, refuse by `door`'s typed limit; a member the pass
 /// cannot read refuses with the pass's own why (`Ok(Err(why))`).
 ///
@@ -823,12 +849,14 @@ fn every_candidates_walk(each: geom_brep::curve_face::Each<Walked>) -> Option<Wa
 ///
 /// The walk's kernel fault, by its words (`Err(what)`): the stretch
 /// reading refuses only as [`BooleanError::ClassificationInvariant`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
 fn walk_joined<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     (face, surface): (FaceKey, &geom::Surface<T>),
     span: &Span<'_, T>,
     end: geom_brep::curve_pair::SpanEnd,
-    t: T,
+    (lo, hi): (T, T),
     band: Band,
 ) -> Result<Result<bool, CrossWhy>, &'static str> {
     use super::stretch_reading::{At, Side};
@@ -844,7 +872,7 @@ fn walk_joined<T: geom_brep::ScalarLanes + Bounds>(
         geom_brep::curve_pair::SpanEnd::Start => span.params().0,
         geom_brep::curve_pair::SpanEnd::Stop => span.params().1,
     };
-    let walked = (at.min(t), at.max(t));
+    let walked = (at.min(lo), at.max(hi));
     let read = match super::carrier_touch::Walk::read_run(y, face, surface, span, walked, band) {
         Ok(RunOutcome::Read(read)) => read,
         Ok(RunOutcome::Held) => return refused(RUN_ACROSS_THE_TRIM),
@@ -871,12 +899,16 @@ fn walk_joined<T: geom_brep::ScalarLanes + Bounds>(
     };
     // A root past the run's part on the span is the end's (the end rule),
     // as is one in the end's stretch or in a piece off the face.
-    match read.at(t) {
+    let inside = |t: T| {
+        matches!(
+            span.place_param(t, band),
+            Ok(geom_brep::curve_pair::Place::Inside)
+        )
+    };
+    match read.at_every((lo, hi)) {
         At::Past | At::On(Side::End | Side::Out | Side::Clear) => Ok(Ok(true)),
-        At::On(Side::In | Side::Meeting) => match span.place_param(t, band) {
-            Ok(geom_brep::curve_pair::Place::Inside) => Ok(Ok(false)),
-            _ => refused(RUN_ACROSS_THE_TRIM),
-        },
+        At::On(Side::In | Side::Meeting) if inside(lo) && inside(hi) => Ok(Ok(false)),
+        At::On(Side::In | Side::Meeting) => refused(RUN_ACROSS_THE_TRIM),
         // A root the order cannot place in the run, or in a run no
         // placement reads: never the vertex's.
         At::Unproved | At::On(Side::Unplaced) => refused(RUN_ACROSS_THE_TRIM),

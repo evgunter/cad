@@ -51,29 +51,43 @@ fn cylinder(tol: Tol) -> AtRestBody<f64> {
     )
 }
 
-/// `(ε, t, d, reading)`: the cylinder by the plane through `(1, 0, d)`
-/// with normal `(t, 0, 1)` refuses at its row: its seam vertex at the
-/// zero band's edge (`OnPlane`), or the plane read square, `t·r = ε`,
-/// far from any vertex (`SquareToAxis`).
-const SPLITS: [(f64, f64, f64, SectionEndReading); 14] = {
-    use SectionEndReading::{OnPlane as V, SquareToAxis as S};
-    [
-        (1e-9, 1e-3, 1e-9, V),
-        (1e-9, 1e-3, -1e-9, V),
-        (1e-9, 1e-9, 5e-8, S),
-        (1e-9, 1e-9, 1e-6, S),
-        (1e-9, 1e-9, 1e-4, S),
-        (1e-6, 1e-1, 1e-6, V),
-        (1e-6, 1e-1, -1e-6, V),
-        (1e-6, 1e-6, 5e-5, S),
-        (1e-6, 1e-6, 1e-1, S),
-        (1e-12, 1e-2, 1e-12, V),
-        (1e-12, 1e-2, -1e-12, V),
-        (1e-12, 1e-1, -1e-12, V),
-        (1e-12, 1e-12, 5e-11, S),
-        (1e-12, 1e-12, 1e-9, S),
-    ]
-};
+/// `(ε, t, d)`: the cylinder by the plane through `(1, 0, d)` with
+/// normal `(t, 0, 1)`, read square, `t·r = ε`, far from any vertex,
+/// refuses at its row as a section read square to the axis. (Its seam
+/// vertex on the zero band's edge is [`BAND_EDGE`]; inside the
+/// escalation band clear of both edges, at `3ε`, the split refuses the
+/// vertex itself as a sliver before any section is minted.)
+const SPLITS: [(f64, f64, f64); 7] = [
+    (1e-9, 1e-9, 5e-8),
+    (1e-9, 1e-9, 1e-6),
+    (1e-9, 1e-9, 1e-4),
+    (1e-6, 1e-6, 5e-5),
+    (1e-6, 1e-6, 1e-1),
+    (1e-12, 1e-12, 5e-11),
+    (1e-12, 1e-12, 1e-9),
+];
+
+/// `(ε, t, d)`: splits whose seam vertex stands on the zero band's edge.
+/// The decided quantity is the vertex's distance from the section's
+/// point on its own ruling, which the plane through `(1, 0, d)` puts at
+/// height `d`: `|d| = ε` exactly, the band's edge, so the verdict rides
+/// on the last bits of the end's parameter and point (a relative `1e-6`
+/// of `t` flips it, either way for either sign of `d`). (The vertex's
+/// distance from the plane, `|d|/√(1 + t²)`, is not what the pin reads.)
+/// Each is pinned either way: it builds, or it refuses as the vertex on
+/// the plane with its lever; and its lever builds.
+const BAND_EDGE: [(f64, f64, f64); 10] = [
+    (1e-9, 1e-3, 1e-9),
+    (1e-9, 1e-3, -1e-9),
+    (1e-6, 1e-1, 1e-6),
+    (1e-6, 1e-1, -1e-6),
+    (1e-12, 1e-2, 1e-12),
+    (1e-12, 1e-2, -1e-12),
+    (1e-12, 1e-1, 1e-12),
+    (1e-12, 1e-1, -1e-12),
+    (1e-9, 1e-2, 1e-9),
+    (1e-9, 1e-2, -1e-9),
+];
 
 const ON_PLANE: &str = "whether an edge along the cut lies on both faces it bounds is undecided";
 
@@ -111,9 +125,11 @@ fn rows<R: Copy>(all: &[R], eps_of: impl Fn(&R) -> f64, eps: f64) -> Vec<R> {
 
 /// At each ε row, each split pose refuses
 /// [`JoinError::SectionEndEscalated`] with its reading, its question
-/// and its lever, on an end pin; and the lever builds: the vertex onto
-/// the plane or clearly off it, or the plane square or clearly off
-/// square.
+/// and its lever, on an end pin or on the stood-in circle's residual off
+/// a surface, whose miss is the same tilt off square (at 1e-12 the
+/// residual reads `ε·(1 + 1e-13)` at a sample before the end pin is
+/// read); and the lever builds: the vertex onto the plane or clearly off
+/// it, or the plane square or clearly off square.
 #[test]
 fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds() {
     let tol = Tol::witness();
@@ -126,46 +142,62 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lev
         split(&cyl, &plane, tol)
     };
     let mut wrong = Vec::new();
-    for (_, t, d, want) in rows(&SPLITS, |r| r.0, eps) {
+    for (_, t, d) in rows(&SPLITS, |r| r.0, eps) {
         let tag = format!("t{t:e} d{d:e}");
         match cut(t, d) {
-            Err(SplitError::Join(e))
-                if matches!(
-                    e,
-                    JoinError::SectionEndEscalated { reading, .. } if reading == want
-                ) =>
-            {
-                let (question, lever) = match want {
-                    SectionEndReading::OnPlane => (ON_PLANE, ON_PLANE_LEVER),
-                    SectionEndReading::SquareToAxis => (SQUARE, SQUARE_LEVER),
-                };
+            Err(SplitError::Join(
+                e @ JoinError::SectionEndEscalated {
+                    reading: SectionEndReading::SquareToAxis,
+                    ..
+                },
+            )) => {
                 let text = e.render(geom_brep::recourse::Reading::Build);
                 let pin = matches!(
                     e,
                     JoinError::SectionEndEscalated { ref diag, .. }
                         if matches!(
                             diag.predicate,
-                            Some("carrier_endpoint_start" | "carrier_endpoint_end")
+                            Some(
+                                "carrier_endpoint_start"
+                                    | "carrier_endpoint_end"
+                                    | "carrier_on_surface_1"
+                                    | "carrier_on_surface_2"
+                            )
                         )
                 );
-                if !text.starts_with(question) || !text.ends_with(lever) || !pin {
+                if !text.starts_with(SQUARE) || !text.ends_with(SQUARE_LEVER) || !pin {
                     wrong.push(format!("{tag}: reads otherwise: {e:?}: {text}"));
                 }
             }
-            other => wrong.push(format!("{tag}: want {want:?}, got {:?}", other.err())),
+            other => wrong.push(format!("{tag}: want SquareToAxis, got {:?}", other.err())),
         }
-        let moves: Vec<(f64, f64)> = match want {
-            SectionEndReading::OnPlane => [0.0, CLEARLY_OFF * eps, -CLEARLY_OFF * eps]
-                .map(|moved| (t, moved))
-                .to_vec(),
-            SectionEndReading::SquareToAxis => [0.0, CLEARLY_TILTED, -CLEARLY_TILTED]
-                .map(|moved| (moved, d))
-                .to_vec(),
-        };
-        for (t, d) in moves {
-            match cut(t, d) {
-                Ok(_) => {}
-                Err(e) => wrong.push(format!("{tag} moved to t{t:e} d{d:e}: {e:?}")),
+        for moved in [0.0, CLEARLY_TILTED, -CLEARLY_TILTED] {
+            if let Err(e) = cut(moved, d) {
+                wrong.push(format!("{tag} moved to t{moved:e}: {e:?}"));
+            }
+        }
+    }
+    for (_, t, d) in rows(&BAND_EDGE, |r| r.0, eps) {
+        match cut(t, d) {
+            Ok(_) => {}
+            Err(SplitError::Join(
+                e @ JoinError::SectionEndEscalated {
+                    reading: SectionEndReading::OnPlane,
+                    ..
+                },
+            )) if {
+                let text = e.render(geom_brep::recourse::Reading::Build);
+                text.starts_with(ON_PLANE) && text.ends_with(ON_PLANE_LEVER)
+            } => {}
+            other => wrong.push(format!(
+                "t{t:e} d{d:e}: on the band's edge, want a build or the vertex on the plane, got \
+                 {:?}",
+                other.err()
+            )),
+        }
+        for moved in [0.0, CLEARLY_OFF * eps, -CLEARLY_OFF * eps] {
+            if let Err(e) = cut(t, moved) {
+                wrong.push(format!("t{t:e} d{d:e} moved to d{moved:e}: {e:?}"));
             }
         }
     }
@@ -206,108 +238,54 @@ const OPS: [(&str, Op); 3] = [
     ("S", topo::subtract),
 ];
 
-/// What each Boolean pose stops on at main, by ε and order: the
-/// section's coincidence read moot in band, `(ε, pose and order, margin,
-/// predicate)`, in every op.
-const MOOT_AT_THE_SECTION: [(f64, &str, &str, &str); 12] = [
-    (1e-9, "SquareBox t1e-9 ab", "1.0000000272292198e-9", GAP),
-    (1e-9, "SquareBox t1e-9 ba", "1.0000000272292198e-9", GAP),
+/// The slab poses whose wall face the operation reads first, by ε and
+/// order: `x = 1 + dd` turned `t` about `y` leans `t` off the axis it
+/// runs along, and that tilt, levered across the operation's region
+/// (about `2.03·t`), reads in band of the face holding the axis, so the
+/// pair's section, two rulings or a conic, is undecided
+/// (`pc_axis_plane_parallel`) before any end is read on the face read
+/// square, with the margin each reads. Every other pose and order
+/// refuses as the face read square.
+const WALL_FIRST: [(f64, &str, &str); 6] = [
     (
         1e-9,
         "WallTilt { dd: -5e-8 } t1e-9 ab",
         "2.0307763945219517e-9",
-        AXIS,
     ),
     (
         1e-9,
         "WallTilt { dd: -5e-8 } t1e-9 ba",
         "2.0307763945219517e-9",
-        AXIS,
     ),
     (
         1e-9,
         "WallTilt { dd: -1e-6 } t1e-9 ab",
         "2.030775919522071e-9",
-        AXIS,
     ),
     (
         1e-9,
         "WallTilt { dd: -1e-6 } t1e-9 ba",
         "2.030775919522071e-9",
-        AXIS,
-    ),
-    (1e-6, "SquareBox t1e-6 ab", "1.0000000000287557e-6", GAP),
-    (1e-6, "SquareBox t1e-6 ba", "1.0000000000287557e-6", GAP),
-    (
-        1e-6,
-        "WallTilt { dd: -5e-5 } t1e-6 ab",
-        "1.0000000000287557e-6",
-        GAP,
     ),
     (
         1e-6,
         "WallTilt { dd: -5e-5 } t1e-6 ba",
         "2.0307645242024e-6",
-        AXIS,
-    ),
-    (
-        1e-6,
-        "WallTilt { dd: -0.001 } t1e-6 ab",
-        "1.0000000000287557e-6",
-        GAP,
     ),
     (
         1e-6,
         "WallTilt { dd: -0.001 } t1e-6 ba",
         "2.0302896443898143e-6",
-        AXIS,
     ),
 ];
-const GAP: &str = "curve_carrier_gap";
-const AXIS: &str = "pc_axis_plane_parallel";
 
 /// At each ε row, each Boolean pose refuses in every op and order as
-/// [`SectionEndReading::SquareToAxis`] with its question and lever; and
-/// the lever builds: the face square, or clearly off square.
+/// [`SectionEndReading::SquareToAxis`] with its question and lever, or,
+/// where the slab's wall face is read first ([`WALL_FIRST`]), as that
+/// face's section undecided; and the lever builds: the face square, or
+/// clearly off square.
 #[test]
 fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds() {
-    // Pinned red: every pose stops on the section's coincidence, read moot
-    // in band, before the join reads its end
-    // (`work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section`).
-    let eps = Tol::witness().eps();
-    let at = |row: f64| (eps - row).abs() <= row * 1e-6;
-    let band = if at(1e-6) {
-        "zero: 1e-6, escalate: 9.999999999999999e-6"
-    } else {
-        "zero: 1e-9, escalate: 1e-8"
-    };
-    let says: Vec<String> = MOOT_AT_THE_SECTION
-        .iter()
-        .filter(|row| at(row.0))
-        .flat_map(|&(_, tag, margin, predicate)| {
-            OPS.map(|(op, _)| {
-                format!(
-                    "{tag} {op}: got Some(Escalated {{ decision: Coincidence(Section, Moot), \
-                     diag: Indeterminate {{ margin: MarginDiag(Value({margin}, None, \
-                     ZeroWord(0))), terminal_sliver: false, band: Band {{ {band} }}, \
-                     predicate: Some(\"{predicate}\") }} }})"
-                )
-            })
-        })
-        .collect();
-    test_utils::pinned_red::row(
-        eps,
-        &[1e-9, 1e-6],
-        "the section end's Boolean poses",
-        &says.iter().map(String::as_str).collect::<Vec<_>>(),
-        a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds_row,
-    );
-}
-
-/// The row
-/// [`a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds`]
-/// runs, under its pin.
-fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds_row() {
     let tol = Tol::witness();
     let eps = tol.eps();
     if (eps - 1e-12).abs() <= 1e-15 {
@@ -349,18 +327,33 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_l
     for (_, pose, t) in rows(&BOOLEANS, |r| r.0, eps) {
         let other = block(pose, t);
         for (order, a, b) in [("ab", &cyl, &other), ("ba", &other, &cyl)] {
+            let pose_tag = format!("{pose:?} t{t:e} {order}");
+            let wall_first = WALL_FIRST
+                .iter()
+                .find(|&&(row, tag, _)| (row - eps).abs() <= 1e-3 * eps && tag == pose_tag)
+                .map(|&(_, _, margin)| format!("MarginDiag(Value({margin}, None, ZeroWord(0)))"));
             for (op, f) in OPS {
-                let tag = format!("{pose:?} t{t:e} {order} {op}");
+                let tag = format!("{pose_tag} {op}");
                 match f(a, b, tol) {
+                    Err(BooleanError::Escalated {
+                        decision:
+                            topo::BooleanDecision::Coincidence(
+                                topo::Coincide::Section,
+                                topo::DeclarationRead::Moot,
+                            ),
+                        diag,
+                    }) if wall_first.as_ref() == Some(&format!("{:?}", diag.margin))
+                        && diag.predicate == Some("pc_axis_plane_parallel") => {}
                     Err(e @ BooleanError::Join(_))
-                        if matches!(
-                            &e,
-                            BooleanError::Join(j) if matches!(j.error(),
-                            JoinError::SectionEndEscalated {
-                                reading: SectionEndReading::SquareToAxis,
-                                ..
-                            })
-                        ) =>
+                        if wall_first.is_none()
+                            && matches!(
+                                &e,
+                                BooleanError::Join(j) if matches!(j.error(),
+                                JoinError::SectionEndEscalated {
+                                    reading: SectionEndReading::SquareToAxis,
+                                    ..
+                                })
+                            ) =>
                     {
                         let text = e.render(geom_brep::recourse::Reading::Build);
                         if !text.contains(SQUARE) || !text.ends_with(SQUARE_LEVER) {
@@ -385,15 +378,16 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_l
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Planes nearly along the cylinder's axis, `θ` off it, through
-/// `(w·cos φ, w·sin φ, z)` with normal `(cos φ, sin φ, θ)`, `φ = 0.4 +
-/// 0.7·k` as the census spells it: no vertex lies near any of them, and
-/// at ε = 1e-12 each escalates a chord's end pin on its own rounding.
-/// Which check meets that rounding first rides on the end parameter's
-/// last bits; a pose whose ends pin meets it downstream instead, a
-/// refusal not typed as the kernel's
+/// Planes nearly along the cylinder's axis, `θ` = 1e-6 … 3e-4 off it,
+/// through `(w·cos φ, w·sin φ, z)` with normal `(cos φ, sin φ, θ)`,
+/// `φ = 0.4 + 0.7·k` as the census spells it: no vertex lies near any of
+/// them, and at ε = 1e-12 each escalates a chord's end pin on its own
+/// rounding, in band or definitely past it, whichever its end's last
+/// bits give, save the [`JUNCTION_IN_BAND`] and [`MAP_RESIDUAL`] poses,
+/// whose ends join. A pose whose ends pin meets that rounding
+/// downstream instead refuses untyped
 /// (`an-unresolved-section-carrier-refuses-downstream-untyped-at-1e-12`).
-const AXIAL: [(f64, u8, f64, f64); 8] = [
+const AXIAL: [(f64, u8, f64, f64); 16] = [
     (0.3, 0, 1e-5, 0.5),
     (0.3, 4, 3e-5, 0.3),
     (0.7, 2, 3e-5, 0.3),
@@ -402,7 +396,23 @@ const AXIAL: [(f64, u8, f64, f64); 8] = [
     (0.95, 2, 1e-4, 0.5),
     (0.7, 3, 3e-4, 0.3),
     (0.95, 3, 3e-4, 0.5),
+    (0.3, 0, 3e-6, 0.5),
+    (0.3, 3, 1e-6, 0.5),
+    (0.3, 7, 3e-6, 0.5),
+    (0.7, 1, 1e-6, 0.3),
+    (0.7, 4, 3e-6, 0.3),
+    (0.7, 7, 1e-5, 0.3),
+    (0.95, 1, 1e-6, 0.3),
+    (0.95, 4, 1e-6, 0.3),
 ];
+
+/// The [`AXIAL`] pose whose ends join at ε = 1e-12, its section held on
+/// its arc reading its end vertices at the foot of their perpendicular,
+/// and whose result then escalates the section's pcurve's map residual
+/// (`1.168e-12`, pinned in `(1.1e-12, 1.3e-12)`): the residual of the
+/// map's frame read through the section's `1/θ = 1e4` elongation, a
+/// cost of the chart and not of its end.
+const MAP_RESIDUAL: [PinnedMargin; 1] = [((0.95, 2, 1e-4, 0.5), (1.1e-12, 1.3e-12))];
 
 fn axial_split(
     cyl: &AtRestBody<f64>,
@@ -417,50 +427,29 @@ fn axial_split(
     split(cyl, &plane, tol)
 }
 
-/// Planes `θ` = 1e-6 … 1e-5 off the axis, spelled as [`AXIAL`]: at
-/// ε = 1e-12 each misses a chord's end past the band, by less than the
-/// carrier resolves it to.
-const AXIAL_PAST: [(f64, u8, f64, f64); 8] = [
-    (0.3, 0, 3e-6, 0.5),
-    (0.3, 3, 1e-6, 0.5),
-    (0.3, 7, 3e-6, 0.5),
-    (0.7, 1, 1e-6, 0.3),
-    (0.7, 4, 3e-6, 0.3),
-    (0.7, 7, 1e-5, 0.3),
-    (0.95, 1, 1e-6, 0.3),
-    (0.95, 4, 1e-6, 0.3),
+/// The two [`AXIAL`] poses whose ends join at ε = 1e-12, so the cut is
+/// made and its result is read instead, each beside the margin range
+/// its escalation is pinned in. That the cut is made is fork 274's
+/// doing: the section pieces' frames are squared at `f64` from stated
+/// directions, where main stored them raw. Mutant F1F (squaring at
+/// `f64` stores the stated vectors raw) refuses them at their ends as
+/// the other [`AXIAL`] poses do.
+///
+/// The result's face then escalates `props_chart_junction_closed` where
+/// the rim (`v` = 0 or 1) meets the section ellipse. That ellipse's
+/// height channel has amplitude `1/θ ≈ 3333`, so its end's `v` is a
+/// cancellation of terms of `3e3`: an enclosure `7.7e-12` wide that
+/// holds the rim's `v`. The closure decision charges that width as gap,
+/// against the `3ε` slack (measured margins 1.0923e-12 and 2.1161e-12,
+/// each section held on its arc). The points agree; the decision cannot see
+/// it (`work/nearpoint/a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude.md`).
+const JUNCTION_IN_BAND: [PinnedMargin; 2] = [
+    ((0.7, 3, 3e-4, 0.3), (1.0e-12, 1.2e-12)),
+    ((0.95, 3, 3e-4, 0.5), (2.0e-12, 2.3e-12)),
 ];
 
-/// The two [`AXIAL`] poses whose ends join at ε = 1e-12, so the cut is
-/// made and its result is read instead: the result's face escalates
-/// `props_chart_junction_open` at margin exactly 0 (a junction the band
-/// can call neither closed nor open). Cause: a frame squared at `f64`
-/// from stated directions, a rigid-motion claim (fork 274): the section
-/// pieces' frames are squared at `f64`, where main stored them raw.
-/// Mutant F1F (squaring at `f64` stores the stated vectors raw) refuses
-/// them at their ends as the other [`AXIAL`] poses do, and turns this
-/// pin red; mutants A and F1X do not.
-const JUNCTION_OPEN: [(f64, u8, f64, f64); 2] = [(0.7, 3, 3e-4, 0.3), (0.95, 3, 3e-4, 0.5)];
-
-/// The [`AXIAL`] poses whose cut is made at ε = 1e-12 and whose section
-/// pcurve then escalates `pcurve_map_residual`, each margin in its own
-/// range: `(0.7, 2, 3e-5, 0.3)` in `(3.5e-12, 3.8e-12]` (measured
-/// 3.638e-12), `(0.95, 2, 1e-4, 0.5)` in `(1.7e-12, 1.9e-12]` (measured
-/// 1.819e-12). Cause, as [`JUNCTION_OPEN`]'s: a frame squared at `f64`
-/// from stated directions (fork 274); mutant F1F turns the first pin red,
-/// and A and F1X do not. The first shows with the section ellipse's
-/// quarter turn on the merge base's bits (`quarter_turned_where`). The
-/// second joined it with PR 7543's plane door posing its roots from the
-/// belly (`geom::Height::roots_from`): its section's bits moved, and the
-/// pose refuses at the pcurve's map residual where it refused at its end
-/// as a kernel limitation, a refusal at another rung.
 /// A pose of [`AXIAL`] beside the margin range its escalation is pinned in.
 type PinnedMargin = ((f64, u8, f64, f64), (f64, f64));
-
-const MAP_RESIDUAL: [PinnedMargin; 2] = [
-    ((0.7, 2, 3e-5, 0.3), (3.5e-12, 3.8e-12)),
-    ((0.95, 2, 1e-4, 0.5), (1.7e-12, 1.9e-12)),
-];
 
 /// The cause an in-band end pin on an unresolved carrier states, then
 /// D4 ¶1 (i)'s last resort, and no lever.
@@ -472,19 +461,20 @@ const WITHIN: &str = "The section curve's own rounding over this edge can accoun
 /// **The section's own rounding is never offered as the input's, nor
 /// called a defect.** At every ε row, no plane nearly along the axis
 /// refuses as a reading of the input. At ε = 1e-12 each [`AXIAL`] pose
-/// refuses with an in-band end pin on a carrier that cannot resolve it,
-/// and each [`AXIAL_PAST`] pose with a definite end miss the carrier's
-/// rounding covers: each a kernel limitation, in exactly its words. The
-/// two [`JUNCTION_OPEN`] poses are cut there instead, and their result
-/// refuses on its junction, and the [`MAP_RESIDUAL`] poses' section
-/// pcurves escalate (the frame cost, PR 7131).
+/// refuses with an end pin the carrier's rounding
+/// covers, in band or definitely past it (which of the two rides on the
+/// end parameter's last bits: a section held on its arc misses its end
+/// vertex by its coordinates' rounding read back along the arc,
+/// `speed_hi/speed_lo` times over): each a kernel limitation, in exactly
+/// its words. The two [`JUNCTION_IN_BAND`] poses are cut there instead,
+/// and their result refuses on its junction.
 #[test]
 fn a_section_ends_own_rounding_is_a_kernel_limitation() {
     let tol = Tol::witness();
     let cyl = cylinder(tol);
     let mut wrong = Vec::new();
     let limit = geom_core::KERNEL_LIMIT_RECOURSE;
-    for pose in AXIAL.into_iter().chain(AXIAL_PAST) {
+    for pose in AXIAL {
         let got = axial_split(&cyl, pose, tol);
         if (tol.eps() - 1e-12).abs() > 1e-15 {
             if let Err(SplitError::Join(e @ JoinError::SectionEndEscalated { .. })) = got {
@@ -492,33 +482,33 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
             }
             continue;
         }
-        let past = AXIAL_PAST.contains(&pose);
         if let Some(&(_, margin)) = MAP_RESIDUAL.iter().find(|(p, _)| *p == pose) {
-            // A frame squared at f64 from stated directions (fork 274).
             let pinned = matches!(
                 &got,
-                Err(SplitError::Finish(topo::SplitFinishError::ResultNotAtRest { findings, .. }))
-                    if findings.as_slice().iter().any(|f| matches!(
+                Err(SplitError::Finish(topo::splitting::SplitFinishError::ResultNotAtRest {
+                    findings,
+                    ..
+                })) if !findings.as_slice().is_empty()
+                    && findings.as_slice().iter().all(|f| matches!(
                         f,
-                        topo::ValidationError::Pcurve {
-                            finding: topo::PcurveMintError::Certify {
-                                error: geom_brep::PcurveCertifyError::Escalated { check: geom_brep::PcurveCheck::MapResidual, cause, .. },
-                                ..
-                            },
-                        } if crate::common::frame_cost::escalated(cause, "pcurve_map_residual", margin)
+                        topo::ValidationError::Pcurve { finding }
+                            if crate::common::frame_cost::pcurve_escalates(
+                                finding,
+                                "pcurve_map_residual",
+                                margin,
+                            )
                     ))
             );
             if !pinned {
                 wrong.push(format!(
-                    "{pose:?}: pinned to escalate pcurve_map_residual in {margin:?} where the \
-                     finish completes the rows: {:?}",
+                    "{pose:?}: pinned to cut, then escalate its pcurve's map residual in \
+                     {margin:?}: {:?}",
                     got.as_ref().err()
                 ));
             }
             continue;
         }
-        if JUNCTION_OPEN.contains(&pose) {
-            // A frame squared at f64 from stated directions (fork 274).
+        if let Some(&(_, margin)) = JUNCTION_IN_BAND.iter().find(|(p, _)| *p == pose) {
             let pinned = matches!(
                 &got,
                 Err(SplitError::Finish(topo::splitting::SplitFinishError::ResultNotAtRest {
@@ -526,14 +516,14 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
                     ..
                 })) if crate::common::frame_cost::volume_escalates(
                     findings.as_slice(),
-                    "props_chart_junction_open",
-                    (-f64::MIN_POSITIVE, 0.0),
+                    "props_chart_junction_closed",
+                    margin,
                 )
             );
             if !pinned {
                 wrong.push(format!(
-                    "{pose:?}: pinned to cut, then escalate props_chart_junction_open at margin 0 \
-                     in the result: {:?}",
+                    "{pose:?}: pinned to cut, then escalate props_chart_junction_closed in \
+                     {margin:?} in the result: {:?}",
                     got.as_ref().err()
                 ));
             }
@@ -548,7 +538,7 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
                         ..
                     },
                 ..
-            })) if !past => Some(
+            })) => Some(
                 diag.undecided(
                     "whether a section curve's end meets its vertex",
                     format!("{UNRESOLVED} {limit}"),
@@ -563,7 +553,7 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
                         margin,
                     },
                 ..
-            })) if past => Some(format!(
+            })) => Some(format!(
                 "a section curve's end misses its vertex: {check} at sample {sample} is \
                  {margin:e}, definitely past the tolerance. {WITHIN} {limit}"
             )),
@@ -622,11 +612,17 @@ fn translation_tilt(eps: f64) -> Option<f64> {
 }
 
 /// **Where the part sits across the miss does not move the reading.**
-/// The seam vertex `ε` off a plane tilted `t` off square (`1e-2` at
-/// ε = 1e-12, `1e-3` at 1e-9), on the unit cylinder moved `x0` across
-/// the miss (0, 30 m and 900 m at 1e-12, 900 m at 1e-9, inside the
-/// session box): each refuses as
-/// the vertex on the plane, with its lever, and the lever builds.
+/// The seam vertex off a plane tilted `t` off square (`1e-2` at
+/// ε = 1e-12, `1e-3` at 1e-9), on the unit cylinder moved `x0` across the
+/// miss (0, 30, 123, 900 and −500 m, shifts most of which round), both
+/// signs of the offset. At `3ε` along its ruling, inside the escalation
+/// band clear of both its edges, every `x0` and both signs refuse alike,
+/// the split's vertex read a sliver of the plane, before any section is
+/// minted. At `ε`, the band's edge, each builds or refuses as the vertex
+/// on the plane with its lever ([`BAND_EDGE`]), whichever its last bits
+/// give, and never as the kernel's, which a resolution read from the
+/// world origin once made the far poses (`SectionUnresolved` at 900 and
+/// −500 m). Every lever builds.
 #[test]
 fn a_section_end_reads_the_same_wherever_the_part_sits() {
     let tol = Tol::witness();
@@ -634,20 +630,26 @@ fn a_section_end_reads_the_same_wherever_the_part_sits() {
     let Some(t) = translation_tilt(eps) else {
         return;
     };
-    let at: &[f64] = if t == 1e-2 { &[0.0, 30.0, 9e2] } else { &[9e2] };
     let mut wrong = Vec::new();
-    for &x0 in at {
+    for x0 in [0.0, 30.0, 123.0, 9e2, -5e2] {
         let cut = moved_cut((x0, 0.0), t, tol);
-        match cut(eps) {
-            Err(SplitError::Join(
-                e @ JoinError::SectionEndEscalated {
-                    reading: SectionEndReading::OnPlane,
+        for (d, edge) in [(3.0, false), (-3.0, false), (1.0, true), (-1.0, true)] {
+            let d = d * eps;
+            match cut(d) {
+                Ok(_) if edge => {}
+                Err(SplitError::Reduce(topo::splitting::SplitReduceError::SliverVertex {
                     ..
-                },
-            )) if e
-                .render(geom_brep::recourse::Reading::Build)
-                .ends_with(ON_PLANE_LEVER) => {}
-            other => wrong.push(format!("x0 {x0}: {:?}", other.err())),
+                })) if !edge => {}
+                Err(SplitError::Join(
+                    e @ JoinError::SectionEndEscalated {
+                        reading: SectionEndReading::OnPlane,
+                        ..
+                    },
+                )) if edge
+                    && e.render(geom_brep::recourse::Reading::Build)
+                        .ends_with(ON_PLANE_LEVER) => {}
+                other => wrong.push(format!("x0 {x0} d {d:e}: {:?}", other.err())),
+            }
         }
         for d in [0.0, CLEARLY_OFF * eps, -CLEARLY_OFF * eps] {
             if let Err(e) = cut(d) {
@@ -720,109 +722,191 @@ const TORUS_SQUARE: [(f64, f64); 5] = [
     (1e-12, 0.2),
 ];
 
-/// **A torus cut square to its axis is read square.** At each ε row the
-/// concentric circles the table stands in for the face refuse in every
-/// op and order as [`SectionEndReading::SquareToAxis`], with its
-/// question and lever. The face moved square builds in every op and
-/// order; turned clearly off square it cuts the spiric quartic, which
-/// the section value marches, and the union and the intersection build
-/// valid bodies at their volumes.
-#[test]
-fn a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds() {
-    let tol = Tol::witness();
-    let eps = tol.eps();
-    let torus = finished(
+/// The ring torus `R = 2`, `r = 0.5` about `y`.
+fn square_torus(tol: Tol) -> AtRestBody<f64> {
+    finished(
         sweep::test_support::revolved_about_y(
             vec![(Point2::new(2.0, -0.5), 1.0), (Point2::new(2.0, 0.5), 1.0)],
             sweep::Revolution::Full,
             tol,
         ),
         tol,
-    );
-    let block = |h: f64, t: f64| {
-        let rect = [(-4.0, -4.0), (4.0, -4.0), (4.0, h), (-4.0, h)]
-            .map(|(x, y)| (Point2::new(x, y), 0.0))
-            .to_vec();
-        let upright = sweep::test_support::prism_at(rect, -4.0, 8.0, tol);
-        let turned = topo::transform_rigid(
-            &upright,
-            &geom_core::test_support::rigid(
-                &Affine3::rotation_about_axis(Point3::new(0.0, h, 0.0), Vec3::unit_z(), t),
-                tol,
-            ),
-        )
-        .unwrap();
-        finished(turned, tol)
-    };
-    let mut wrong = Vec::new();
-    for (_, h) in rows(&TORUS_SQUARE, |r| r.0, eps) {
-        let t = eps / 2.5;
-        let other = block(h, t);
-        for (order, a, b) in [("ab", &torus, &other), ("ba", &other, &torus)] {
-            for (op, f) in OPS {
-                let tag = format!("h{h} {order} {op}");
-                match f(a, b, tol) {
-                    Err(e @ BooleanError::Join(_))
-                        if matches!(
-                            &e,
-                            BooleanError::Join(j) if matches!(j.error(),
-                            JoinError::SectionEndEscalated {
-                                reading: SectionEndReading::SquareToAxis,
-                                ..
-                            })
-                        ) =>
-                    {
-                        let text = e.render(geom_brep::recourse::Reading::Build);
-                        if !text.contains(SQUARE) || !text.ends_with(SQUARE_LEVER) {
-                            wrong.push(format!("{tag}: reads otherwise: {text}"));
-                        }
+    )
+}
+
+/// The block whose face `y = h` is turned `t` about `z`.
+fn square_block(h: f64, t: f64, tol: Tol) -> AtRestBody<f64> {
+    let rect = [(-4.0, -4.0), (4.0, -4.0), (4.0, h), (-4.0, h)]
+        .map(|(x, y)| (Point2::new(x, y), 0.0))
+        .to_vec();
+    let upright = sweep::test_support::prism_at(rect, -4.0, 8.0, tol);
+    let turned = topo::transform_rigid(
+        &upright,
+        &geom_core::test_support::rigid(
+            &Affine3::rotation_about_axis(Point3::new(0.0, h, 0.0), Vec3::unit_z(), t),
+            tol,
+        ),
+    )
+    .unwrap();
+    finished(turned, tol)
+}
+
+/// The face `y = h` turned `ε/(R + r)`, read square, refuses in every op
+/// and order as [`SectionEndReading::SquareToAxis`] with its question and
+/// lever; through the torus's centre (`h = 0`), at the rings' homing too.
+fn torus_read_square(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec<String>) {
+    let other = square_block(h, tol.eps() / 2.5, tol);
+    for (order, a, b) in [("ab", torus, &other), ("ba", &other, torus)] {
+        for (op, f) in OPS {
+            let tag = format!("h{h} {order} {op}");
+            match f(a, b, tol) {
+                Err(e @ BooleanError::Join(_))
+                    if matches!(
+                        &e,
+                        BooleanError::Join(j) if matches!(j.error(),
+                        JoinError::SectionEndEscalated {
+                            reading: SectionEndReading::SquareToAxis,
+                            ..
+                        })
+                    ) =>
+                {
+                    let text = e.render(geom_brep::recourse::Reading::Build);
+                    if !text.contains(SQUARE) || !text.ends_with(SQUARE_LEVER) {
+                        wrong.push(format!("{tag}: reads otherwise: {text}"));
                     }
-                    got => wrong.push(format!("{tag}: got {:?}", got.err())),
                 }
-            }
-        }
-        let square = block(h, 0.0);
-        for (order, a, b) in [("ab", &torus, &square), ("ba", &square, &torus)] {
-            for (op, f) in OPS {
-                if let Err(e) = f(a, b, tol) {
-                    wrong.push(format!("h{h} moved square {order} {op}: {e:?}"));
-                }
-            }
-        }
-        // Each op marches the tilted face's section, so ∪ and ∩ in one
-        // order and at one tilt stand for the lever
-        // (`work/orbit/the-torus-square-lever-row-reads-one-tilt-one-order.md`
-        // names what they stand for), held to the block's volume and a
-        // quadrature of the torus past its face.
-        let tilted = block(h, CLEARLY_TILTED);
-        let (st, ct) = CLEARLY_TILTED.sin_cos();
-        let past = crate::germ_plane_torus_frame::torus_past_a_plane(
-            Point3::new(0.0, h, 0.0),
-            Vec3::new(-st, ct, 0.0),
-        );
-        let (torus_v, block_v) = (core::f64::consts::PI.powi(2), 64.0 * (h + 4.0));
-        for (op, got, want) in [
-            ("∪", topo::union(&torus, &tilted, tol), block_v + past),
-            ("∩", topo::intersect(&torus, &tilted, tol), torus_v - past),
-        ] {
-            match got {
-                Ok(r) => match r.body() {
-                    Some(b) => {
-                        if let Err(e) = topo::validate_geometric(&b.body, tol) {
-                            wrong.push(format!("h{h} turned off square, {op}: invalid {e:?}"));
-                        }
-                        let v = topo::test_support::pinned_volume(op, &b.body, tol).volume;
-                        if (v - want).abs() > 1e-5 * torus_v {
-                            wrong.push(format!(
-                                "h{h} turned off square, {op}: volume {v} against {want}"
-                            ));
-                        }
-                    }
-                    None => wrong.push(format!("h{h} turned off square, {op}: empty")),
-                },
-                Err(e) => wrong.push(format!("h{h} turned off square, {op}: {e:?}")),
+                // Through the torus's centre the face stands off the
+                // rim by exactly `ε`, the band's zero: the rings'
+                // homing reads that stand-off first, and whether it
+                // reads Zero (then the section end, read square) or
+                // in band is the frames' last bit.
+                Err(BooleanError::Join(j))
+                    if h == 0.0
+                        && matches!(j.error(), JoinError::RingHoming(e)
+                            if format!("{e:?}").contains("point_in_loop_plane")) => {}
+                got => wrong.push(format!("{tag}: got {:?}", got.err())),
             }
         }
     }
+}
+
+/// The face `y = h` moved square builds in every op and order.
+fn torus_moved_square(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec<String>) {
+    let square = square_block(h, 0.0, tol);
+    for (order, a, b) in [("ab", torus, &square), ("ba", &square, torus)] {
+        for (op, f) in OPS {
+            if let Err(e) = f(a, b, tol) {
+                wrong.push(format!("h{h} moved square {order} {op}: {e:?}"));
+            }
+        }
+    }
+}
+
+/// The face `y = h` turned clearly off square cuts the spiric quartic,
+/// which the section value marches: each op marches the tilted face's
+/// section, so ∪ and ∩ in one order and at one tilt stand for the lever
+/// (`work/orbit/the-torus-square-lever-row-reads-one-tilt-one-order.md`
+/// names what they stand for), held valid at the block's volume and a
+/// quadrature of the torus past its face.
+fn torus_square_lever(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec<String>) {
+    let tilted = square_block(h, CLEARLY_TILTED, tol);
+    let (st, ct) = CLEARLY_TILTED.sin_cos();
+    let past = crate::germ_plane_torus_frame::torus_past_a_plane(
+        Point3::new(0.0, h, 0.0),
+        Vec3::new(-st, ct, 0.0),
+    );
+    let (torus_v, block_v) = (core::f64::consts::PI.powi(2), 64.0 * (h + 4.0));
+    for (op, got, want) in [
+        ("∪", topo::union(torus, &tilted, tol), block_v + past),
+        ("∩", topo::intersect(torus, &tilted, tol), torus_v - past),
+    ] {
+        match got {
+            Ok(r) => match r.body() {
+                Some(b) => {
+                    if let Err(e) = topo::validate_geometric(&b.body, tol) {
+                        wrong.push(format!("h{h} turned off square, {op}: invalid {e:?}"));
+                    }
+                    let v = topo::test_support::pinned_volume(op, &b.body, tol).volume;
+                    if (v - want).abs() > 1e-5 * torus_v {
+                        wrong.push(format!(
+                            "h{h} turned off square, {op}: volume {v} against {want}"
+                        ));
+                    }
+                }
+                None => wrong.push(format!("h{h} turned off square, {op}: empty")),
+            },
+            Err(e) => wrong.push(format!("h{h} turned off square, {op}: {e:?}")),
+        }
+    }
+}
+
+/// **A torus cut square to its axis is read square, and its lever
+/// builds**, at each ε row of [`TORUS_SQUARE`]. Through the torus's centre
+/// (`h = 0`), where the face stands off the rim by exactly the band's
+/// zero, the face turned `ε/(R + r)` refuses in every op and order as
+/// [`SectionEndReading::SquareToAxis`], with its question and lever, or
+/// at the rings' homing; the face moved square builds in every op and
+/// order; turned clearly off square, the union and the intersection
+/// build valid bodies at their volumes. Off the centre (`h = 0.2`) the
+/// face moved square builds; its read square and its lever are their own
+/// rows, [`a_torus_section_read_square_off_its_centre_refuses_as_the_inputs`]
+/// and [`the_torus_square_lever_off_its_centre_builds_at_its_volumes`].
+#[test]
+fn a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds() {
+    let tol = Tol::witness();
+    let torus = square_torus(tol);
+    let mut wrong = Vec::new();
+    for (_, h) in rows(&TORUS_SQUARE, |r| r.0, tol.eps()) {
+        if h == 0.0 {
+            torus_read_square(&torus, h, tol, &mut wrong);
+        }
+        torus_moved_square(&torus, h, tol, &mut wrong);
+        if h == 0.0 {
+            torus_square_lever(&torus, h, tol, &mut wrong);
+        }
+    }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// **Off the torus's centre a face read square refuses as the inputs**:
+/// the face `y = 0.2` turned `ε/(R + r)` reads as
+/// [`SectionEndReading::SquareToAxis`], with its question and lever, in
+/// every op and order.
+#[test]
+fn a_torus_section_read_square_off_its_centre_refuses_as_the_inputs() {
+    let tol = Tol::witness();
+    let torus = square_torus(tol);
+    let mut wrong = Vec::new();
+    torus_read_square(&torus, 0.2, tol, &mut wrong);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// **Off the torus's centre the square read's lever builds**: the face
+/// `y = 0.2` turned clearly off square, the union and the intersection
+/// valid at their volumes ([`torus_square_lever`]). Pinned red at 1e-12,
+/// where both refuse the ring homing on a spline edge
+/// (`work/green/main-red-the-torus-square-lever-meets-an-uncrossable-spline-ring-at-1e-12.md`).
+/// The row reads those two alone, so the pin names every stop it makes.
+#[test]
+fn the_torus_square_lever_off_its_centre_builds_at_its_volumes() {
+    let eps = Tol::witness().eps();
+    let says = ["∪", "∩"].map(|op| {
+        format!(
+            "h0.2 turned off square, {op}: Join(BooleanJoin(RingHoming(Uncrossable(\
+             Uncrossable {{ loop: LoopKey(9v1), edge: EdgeKey(15v1), carrier: Spline }}))))"
+        )
+    });
+    test_utils::pinned_red::row(
+        eps,
+        &[1e-12],
+        "the torus square lever off its centre",
+        &says.iter().map(String::as_str).collect::<Vec<_>>(),
+        || {
+            let tol = Tol::witness();
+            let torus = square_torus(tol);
+            let mut wrong = Vec::new();
+            torus_square_lever(&torus, 0.2, tol, &mut wrong);
+            assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        },
+    );
 }

@@ -7,7 +7,7 @@ opened: 2026-12-06
 priority: P1
 cost: H
 parent: a-replay-finish-admits-a-body-the-builds-own-finish-refuses
-blocked_on: [a-replay-finish-admits-a-body-the-builds-own-finish-refuses, a-duals-tangent-holds-a-compiled-count-of-slots]
+blocked_on: [a-replay-finish-admits-a-body-the-builds-own-finish-refuses]
 ---
 
 
@@ -33,3 +33,5 @@ Cut from `a-replay-finish-admits-a-body-the-builds-own-finish-refuses` (Ev, PR 8
 **Tier**: letter H; dual review. It deletes published surface and re-binds a verdict a user reads.
 
 **How the undertaking's second case is taken.** No production code hands a plain build to `sensitivities` or the stack-up door (tests only; the tour passes none), and this unit deletes the parameter. "A plain build in hand" is therefore measured as a plain build followed by a request, in a test. And check which names actually leave the Python surface: the error kinds may be published there while the doors are not bound.
+
+**From the slots unit (PR 8532), for this unit.** The seeding is `EvalOptions::seeding` (a list of parameters, each in the slot of its place), and a reader asks `Evaluation::seeding().tangent(&x, param)`; but `Dual`'s `deriv` field is public beside it, so "readers ask by parameter" is a convention: `x.slot(TangentSlot(0))` or `x.deriv` compiles at any reader. A seeding past the scalar's count refuses (`SeedError::SlotUnrepresentable`); nothing splits a request of more parameters than the count into ⌈n/K⌉ builds, which is this unit's. `verbs/src/mono_anchors.rs` anchors monomorphizations at `Dual<f64>` only: the compiled counts (4, 8) get anchors where this unit first instantiates them. The die has 106 continuous parameters: 14 builds at K = 8. Measured counts: four slots 1.29×, eight 1.74× a one-slot build (release, corpus sum).

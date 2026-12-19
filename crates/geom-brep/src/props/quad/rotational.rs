@@ -170,10 +170,10 @@
 //! edge endpoints**: the caller supplies `(cos t₀, sin t₀)` brackets at
 //! the limits the lane integrates between
 //! ([`trig_at_limit`](crate::props::trig::trig_at_limit), rotated from the
-//! exact `(1, 0)`), and the engine advances them by exact rotation with
-//! polynomial alternating-series bounds on the step's `(cos, sin)`
-//! (valid for |step| ≤ 1.5; every step here is ≤ 1). Sound and
-//! transcendental-free.
+//! exact `(1, 0)`), and the engine advances them by exact rotation, the
+//! step's `(cos, sin)` enclosed by whole quarter turns and an
+//! alternating series on what is left
+//! ([`trig_at`](crate::props::trig)). Sound and transcendental-free.
 //!
 //! Per piece `[p, q]`, `h = q − p`, `m` the midpoint (Taylor with
 //! integral remainder; `∫(t−m)² dt = h³/12`):
@@ -892,9 +892,9 @@ fn harmonic_rule(e: &TrimEdgeQ, p: HarmChan, pieces: usize) -> (Interval, f64) {
     #[allow(clippy::cast_precision_loss)]
     let h = span / pieces as f64;
     let h3_24 = pt(h) * pt(h).sqr() / pt(24.0);
-    // Per-piece midpoint rotation via `trig_at` (double-angle
-    // composition): the base bracket passes through exactly ONE
-    // rotation per piece, so its width never compounds across pieces
+    // Per-piece midpoint rotation via `trig_at`: the base bracket
+    // passes through exactly ONE rotation per piece, so its width never
+    // compounds across pieces
     // (a cursor march would amplify it by ~e^span).
     // Per-piece spread: midpoint ± h/2 (the interval rotation of
     // `trig_over`, midpoint-anchored).
@@ -1205,6 +1205,7 @@ fn told_turns<const N: usize>(
     read: impl Fn(usize) -> [Interval; N],
     capped: impl Fn(usize) -> bool,
 ) -> [Interval; N] {
+    // period: angle — an angle by construction at f64, where Period::angle() would read the same τ
     let eighth = core::f64::consts::TAU / 8.0;
     let told = |t: Interval| t.is_certified() && t.width() < eighth;
     let mut scale = 1;
@@ -1329,6 +1330,7 @@ enum RoundZero {
 impl RoundZero {
     /// Whether `self` and `other` name one integrand, bit for bit.
     fn same(self, other: Self) -> bool {
+        // An identity check, asserted only: no enclosure rests on it.
         let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
         match (self, other) {
             (
@@ -2501,7 +2503,7 @@ fn end_slack(e: &EdgeTermQ, entry: &EdgeEntry, end: bool) -> f64 {
         EdgeTermQ::Projected(p) => (p.env, 0.0),
         EdgeTermQ::Spiric(w) => (w.image.env, 0.0),
     };
-    (1.5 * certified_hi(env) + bracket) * (1.0 + 1e-12)
+    1.5 * certified_hi(env) + bracket
 }
 
 /// Per loop its turns `[W_u, W_v]`, and per loop each junction's whole

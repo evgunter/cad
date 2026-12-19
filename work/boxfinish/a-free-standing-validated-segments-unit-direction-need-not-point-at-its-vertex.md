@@ -4,6 +4,8 @@ kind: issue
 title: A free-standing ValidatedSegment's recorded direction is a unit by type but need not point at its vertex: SegmentKind's fields are public
 status: open
 opened: 2026-12-05
+priority: P3
+cost: M
 ---
 
 

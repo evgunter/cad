@@ -175,8 +175,12 @@ fn at_rest(body: &Body<f64>, what: &str) {
 
 /// Meshes `body` at `delta`, checks the mesh and returns its volume.
 fn meshed_volume(body: &Body<f64>, delta: f64, what: &str) -> f64 {
-    let mesh = mesh::tessellate(body, delta, tol())
-        .unwrap_or_else(|e| panic!("{what}, δ = {delta:e}: the loft tessellates: {e:?}"));
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        delta,
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("{what}, δ = {delta:e}: the loft tessellates: {e:?}"));
     mesh::validate::check_mesh(&mesh)
         .unwrap_or_else(|e| panic!("{what}, δ = {delta:e}: the mesh is closed: {e:?}"));
     mesh::validate::signed_volume(&mesh)
@@ -632,16 +636,22 @@ fn an_interior_arc_refined_by_its_neighbours_lofts() {
     }
 }
 
-/// **An arc refined at non-uniform breaks lofts at v-degree 2.** Bulges
-/// `tan(π/8)`, `tan 50°` and `tan 30°` put the +x side's arc at one,
-/// three and two sub-arcs, so its wall carries joints at `⅓`, `½` and
-/// `⅔`, and the loft cuts it into four walls. Each wall's rows are one
-/// rational-quadratic span, the narrow arcs' refined at end weights
-/// that are not one value, which the arc rim's image states. The body
-/// is at rest and meshes to its integrated volume (measured 2.1e-5
-/// relative at δ 2e-3).
+/// **An arc refined at non-uniform breaks lofts at v-degree 2, and tier
+/// 3 refuses its mixed seams.** Bulges `tan(π/8)`, `tan 50°` and
+/// `tan 30°` put the +x side's arc at one, three and two sub-arcs, so
+/// its wall carries joints at `⅓`, `½` and `⅔`, and the loft cuts it
+/// into four walls. Each wall's rows are one rational-quadratic span,
+/// the narrow arcs' refined at end weights that are not one value, which
+/// the arc rim's image states. Every joint lies inside one smooth arc in
+/// every section, and the walls meet G1 at the section rows, but not
+/// between them: the v-interpolation does not keep the across-seam
+/// derivative ratio, so the seams crease up to about 4.7° between rows,
+/// and tier 3 refuses them `MixedDihedral`. That is a defect of the
+/// loft's construction, filed as
+/// `work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`;
+/// this row pins the refusal until the loft builds the walls G1.
 #[test]
-fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two() {
+fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams() {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
     let section = |b: f64| -> Section {
         let chain = (0..4)
@@ -658,23 +668,25 @@ fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two() {
         30f64.to_radians().tan(),
     ];
     let sections: Vec<Section> = bulges.iter().map(|&b| section(b)).collect();
-    let lofted = loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol())
-        .unwrap_or_else(|e| {
-            panic!(
-                "the varying arc lofts: {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+    let built = sweep::test_support::loft_body_construction::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        2,
+        tol(),
+    )
+    .expect("the varying arc lofts");
     assert_eq!(
-        lofted.side_faces[0][1].len(),
+        built.side_faces[0][1].len(),
         4,
         "the arc wall is cut at ⅓, ½ and ⅔"
     );
-    at_rest(&lofted.body, "varying arc");
-    let (got, pad) = volume(&lofted.body);
-    let v = meshed_volume(&lofted.body, 2e-3, "varying arc");
+    let refused = loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol());
     assert!(
-        ((v - got) / got).abs() < 6e-5 + pad / got,
-        "varying arc: mesh volume {v} vs integrated {got} ± {pad}"
+        matches!(&refused, Err(sweep::LoftError::NotFinished { findings })
+        if findings.as_slice().iter().all(|f| {
+            matches!(f, topo::ValidationError::MixedDihedral { .. })
+        })),
+        "the arc's seams refuse as mixed: {:?}",
+        refused.err()
     );
 }

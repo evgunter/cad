@@ -272,15 +272,6 @@ ALLOWLISTED_HOMES=(
 # entry exists, that its site is still there, and that no candidate
 # arrives without one.
 CENSUS_REGISTER=(
-  # The odd-power Taylor terms of `sin_step`. What makes them safe is
-  # not that the powers differ but that every factor is NONNEGATIVE:
-  # `a1 = pt(s.abs())` and `a2 = a1.sqr()`, so no product here straddles
-  # zero and the plain product's four-corner minimum already IS the
-  # tight bound — which is this gate's own rule for a `lo >= 0`
-  # enclosure, stated at the top of this file.
-  "two-statement|crates/geom-brep/src/props/trig.rs|let a3 = a1 * a2|1|no factor straddles zero: a1 is pt(s.abs()) and a2 is a1.sqr(), both nonnegative, so the plain product is already the tight bound"
-  "two-statement|crates/geom-brep/src/props/trig.rs|let a5 = a3 * a2|1|no factor straddles zero: a1 is pt(s.abs()) and a2 is a1.sqr(), both nonnegative, so the plain product is already the tight bound"
-  "two-statement|crates/geom-brep/src/props/trig.rs|let a7 = a5 * a2|1|no factor straddles zero: a1 is pt(s.abs()) and a2 is a1.sqr(), both nonnegative, so the plain product is already the tight bound"
   # The spiric's radial pair: `rho = R + r·cos v` is AFFINE in `c`, and
   # the product the matcher pairs it with (`rho * c` in `deriv2`'s f″)
   # multiplies two distinct quantities, ρ and cos v — there is no x·x

@@ -73,3 +73,82 @@ valuation.
 this row still has no reader. It waits on the row that makes a door
 read the record,
 `a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners`.
+
+## The line×line fillet records its radials (boxfinish/fillet-radials)
+
+That branch closes this row's first bullet: a line×line fillet whose
+construction proves its endpoint facts records its radials, its legs'
+directors turned a quarter away from the centre (`path.rs`
+`resolve_taken`), and an endpoint-free `Sweep`/`ArcLen` leg records its
+tangents turned (`family.rs` `arc_to_kernel`). An arc's facts are now
+`Facts<T>`, whose `Registered` arm carries the radials.
+
+Still here, each `Facts::RegisteredRadialMinted` (endpoint facts
+registered, radials minted at validation):
+
+- **Side arcs of fused verbs** (`family.rs`, the two arc-arrival
+  `side_arc` sites; `path.rs`, the fillet's arc run with
+  `run.head_on_circle`). The start is the fillet's tangent point on the
+  side's circle, `c + spoke·(R/‖spoke‖)`, built inline in
+  `sugar::Leg::tangent_point`; the unit `spoke/‖spoke‖` (signed by the
+  offset radius) is the radial the end was built from, and no value
+  keeps it past that function. Recording it means carrying it through
+  `ArcFilletCandidate`, `ArcFilletTrims` and each emission site. The
+  anchor end is the authored point on a mode-built circle, with its own
+  spelling per mode.
+- **Arc-carrier fillets** (`arc_fillet.rs`, the crossing branch,
+  `centre_held` `ByConstruction`): the tangent point on a circular
+  side is the same projection. The tangent point on a STRAIGHT side
+  (the mixed line×arc fillet, `path.rs`
+  `resolve_arc_pending_ray_arrival`, and `arc_fillet::resolve` with
+  one `SideCarrier::Ray`) is not: it is `centre − n̂(d̂)·σr`
+  (`Leg::tangent_point`'s straight arm), so its radial is the held
+  director turned, with no root. It is minted all the same, because a
+  radial is recorded per arc, not per end: `Facts::Registered` takes
+  the pair, `ConstructedSegment::Arc`'s radials are a pair, and
+  `geom_core::Arc2::register_radials` ties the two (the turned start
+  radial is registered equal to the end). Recording one end changes
+  that fact set, so it is held by
+  `one-end-of-a-mixed-line-arc-fillet-holds-its-radial-and-records-none`.
+
+## The class, one line per construction (2026-12-13, PR 9119)
+
+Every construction that stores an arc, swept for `BuiltArc::new`,
+`BuiltArc::lowered`, `Facts::` and the arc emitters across
+`profile/src`, and `ConstructedSegment::Arc {` writers in `profile/src`
+and `sweep/src`. What each stores on `boxfinish/fillet-radials`:
+
+- **Chord lowering** (`BuiltArc::lowered`: bulge legs, `Via` arcs,
+  `lib.rs` `lower_arc`): records, `Arc2::from_chord_radials`.
+- **Circle and split circle** (`path.rs` `circle_loop`): records, the
+  radial at each on-carrier point.
+- **Tangent arc** (`path.rs` `tangent_arc`; `tangent_arc_to`, `arc_onto`
+  reversed): records, the departure and its reflection across the
+  chord turned (`radial_from_tangent`).
+- **Line×line fillet** (`path.rs` `resolve_taken`): records, each leg's
+  held director turned; its tangent points are the corner moved along
+  those directors.
+- **Endpoint-free legs** `Sweep`, `ArcLen` (`family.rs`
+  `arc_to_kernel`): records, the departure and the end tangent turned.
+- **Side arcs of fused verbs** (`family.rs` the two arc-arrival
+  `side_arc` sites; `path.rs` the fillet's arc run): minted
+  (`RegisteredRadialMinted`); the start is a projection
+  `c + spoke·(R/‖spoke‖)` whose unit no value keeps (above).
+- **Arc-carrier fillets, both sides circular** (`arc_fillet.rs`, the
+  crossing branch): minted, the same projection at each end.
+- **Mixed line×arc fillets** (`resolve_arc_pending_ray_arrival`,
+  `arc_fillet::resolve` with one `SideCarrier::Ray`): minted; the
+  straight side's end holds its radial and records none, because
+  radials are a pair (`one-end-of-a-mixed-line-arc-fillet-holds-its-radial-and-records-none`).
+- **Arc-carrier fillet at a close** (`family.rs`, the seam
+  `trims.fillet().decided()`): cannot record, `Decided`; it ends on a
+  vertex other than its own `t2`.
+- **`Center` arcs** (`path.rs` `center_arc`): cannot record, `Decided`;
+  the end is on the circle only to `path_arc_center_equidistant`.
+- **Decided fillets and exact fits** (`fillet_held` `ByDecision`):
+  cannot record, `Decided`.
+- **A table read back** (`program.rs`, `Segment::Arc` into
+  `ConstructedSegment::Arc { radials: None }`): carries none; minted at
+  validation by construction of the type.
+- **`sweep`'s `revolve::tube` half turn**: records its caller's radial
+  and its negation.

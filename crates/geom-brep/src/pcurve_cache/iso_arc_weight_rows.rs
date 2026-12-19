@@ -26,18 +26,19 @@ use geom_core::{Bounds, Decide, Interval, Point3, Real, Vec3};
 
 /// The scalars the rows certify at, each read at its upper end.
 pub(super) trait Scalar: Decide {
-    fn upper(self) -> f64;
+    /// A certified row's envelope at its upper end.
+    fn envelope(row: &PcurveCache<Self>) -> f64;
 }
 
 impl Scalar for f64 {
-    fn upper(self) -> f64 {
-        self
+    fn envelope(row: &PcurveCache<Self>) -> f64 {
+        row.certificate().envelope
     }
 }
 
 impl Scalar for Interval {
-    fn upper(self) -> f64 {
-        self.hi()
+    fn envelope(row: &PcurveCache<Self>) -> f64 {
+        row.certificate().envelope.hi()
     }
 }
 
@@ -190,7 +191,7 @@ impl ArcRow {
             Ok(Some(image)) => {
                 match PcurveCache::certify(image, f(0.0), f(end), &carrier, &wall, band) {
                     Ok(c) => Verdict::Certified {
-                        envelope: c.certificate().envelope.upper(),
+                        envelope: T::envelope(&c),
                     },
                     Err(e) => Verdict::Refused(format!("{e:?}")),
                 }

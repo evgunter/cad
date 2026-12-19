@@ -60,13 +60,23 @@
 //! denominator decided positive) is read off the scalar's bracket
 //! ([`SpanLocate::structure_positive`]), so it holds for every member.
 //!
+//! # Second derivative
+//!
+//! [`Pcurve::second_rate_box`] encloses `(u″(t), v″(t))` over a piece for
+//! the forms whose second derivative is closed: a harmonic image's
+//! `−pa·cos t − pb·sin t`, boxed as its rate is; an iso line's zero.
+//! Every other form answers [`NoSecondRate::NoClosedForm`]: an arc rim's
+//! too, whose image is a straight segment, so its second derivative off
+//! its own line is zero and along it changes only its speed, which no
+//! reader asks.
+//!
 //! The rows that pin each form's box against its image are `rate_rows`.
 
 use geom_core::spline::{ParamRange, SpanLocate};
 use geom_core::{Point2, Real, Vec2};
 
 use super::speed::NoSpeedBound;
-use super::{ChartWindow, FocalImage, Pcurve, SpiricImage, harmonic_form_of, harmonic_span_box};
+use super::{ChartWindow, FocalImage, Pcurve, SpiricImage, harmonic_rates_of, harmonic_span_box};
 
 /// A range `(lo, hi)` in the scalar.
 pub(super) type Range<T> = (T, T);
@@ -209,7 +219,7 @@ impl<T: SpanLocate> Pcurve<T> {
         }
         match self {
             Pcurve::Harmonic { u, v } => {
-                let (_, pa, pb, pl) = harmonic_form_of(*u, *v);
+                let (pa, pb, pl) = harmonic_rates_of(*u, *v);
                 Ok(harmonic_rate(pa, pb, pl, t0, t1))
             }
             Pcurve::IsoLine { line, rate, .. } => {
@@ -257,6 +267,47 @@ impl<T: SpanLocate> Pcurve<T> {
             | Pcurve::Fitted(_)
             | Pcurve::General(_)
             | Pcurve::Projected(_) => false,
+        }
+    }
+
+    /// **The image's second derivative on each chart axis over
+    /// `[t₀, t₁]`**: a box holding `(u″(t), v″(t))` for every `t` in the
+    /// span, in chart units per unit of the carrier's parameter squared,
+    /// for the forms whose second derivative has a closed form read here
+    /// (module docs of `rate`, "Second derivative"). A point span reads the
+    /// second derivative at that parameter.
+    ///
+    /// # Errors
+    ///
+    /// [`NoSecondRate`]: `NotASpan` for a span with no forward bracket;
+    /// `NoClosedForm` for an arc rim, a spiric, a focal section, a
+    /// projected, general or fitted image.
+    pub fn second_rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSecondRate> {
+        match (t0.structure_bracket(), t1.structure_bracket()) {
+            (Some((a, _)), Some((_, b))) if a.is_finite() && b.is_finite() && a <= b => {}
+            _ => return Err(NoSecondRate::NotASpan),
+        }
+        match self {
+            Pcurve::Harmonic { u, v } => {
+                let (pa, pb, _) = harmonic_rates_of(*u, *v);
+                let zero = Vec2::new(T::zero(), T::zero());
+                let origin = Point2::new(T::zero(), T::zero());
+                Ok(harmonic_span_box(
+                    origin,
+                    zero - pa,
+                    zero - pb,
+                    zero,
+                    t0,
+                    t1,
+                ))
+            }
+            Pcurve::IsoLine { .. } => Ok(window((T::zero(), T::zero()), (T::zero(), T::zero()))),
+            Pcurve::IsoArc { .. }
+            | Pcurve::Spiric { .. }
+            | Pcurve::FocalSection(_)
+            | Pcurve::Projected(_)
+            | Pcurve::General(_)
+            | Pcurve::Fitted(_) => Err(NoSecondRate::NoClosedForm),
         }
     }
 }
@@ -314,6 +365,17 @@ pub(super) fn iso_arc_g_rate<T: Real>(angle: T, spans: usize, ends: &[T]) -> Ran
     let least = T::one() / (four * m * tan_q) / skew;
     let most = skew / (two * m * (angle / (two * m)).sin());
     (least, most)
+}
+
+/// Why an image has no second-derivative box ([`Pcurve::second_rate_box`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoSecondRate {
+    /// The span is not one: reversed, or not finite.
+    NotASpan,
+    /// A form whose second derivative is read by no closed form here: an
+    /// arc rim, a spiric, a focal section, a projected, general or fitted
+    /// image.
+    NoClosedForm,
 }
 
 /// A spiric image's rate box (module docs).
@@ -378,10 +440,11 @@ fn focal_rate_box<T: SpanLocate>(
     }
     let u = scale(div_pos((num, num), den), image.sense);
     let zero = T::zero();
+    let [va, vb, vl] = image.second.rates();
     let second = harmonic_rate(
-        Vec2::new(zero, image.va),
-        Vec2::new(zero, image.vb),
-        Vec2::new(zero, image.vl),
+        Vec2::new(zero, va),
+        Vec2::new(zero, vb),
+        Vec2::new(zero, vl),
         t0,
         t1,
     );
@@ -518,6 +581,7 @@ impl<T: Real> Pcurve<T> {
                 b: f(b),
                 l: f(l),
             },
+            super::Channel::Along(p) => super::Channel::Along(p.map_scalar(&lift)),
         };
         let line = |l: super::ChartLine<T>| super::ChartLine {
             axis: l.axis,
@@ -583,14 +647,20 @@ impl<T: Real> Pcurve<T> {
             Pcurve::FocalSection(i) => Pcurve::FocalSection(FocalImage {
                 u0: f(i.u0),
                 t0: f(i.t0),
-                v0: f(i.v0),
-                va: f(i.va),
-                vb: f(i.vb),
-                vl: f(i.vl),
+                second: channel(i.second),
                 beta: f(i.beta),
                 sense: f(i.sense),
             }),
             Pcurve::Projected(image) => Pcurve::Projected(Box::new(image.map_scalar(&f))),
         }
+    }
+}
+
+/// **A row in a record map** ([`geom_core::scalar_map`]): its own door
+/// ([`Pcurve::map_scalar`]).
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for Pcurve<T> {
+    type At<U: Real> = Pcurve<U>;
+    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> Pcurve<U> {
+        Pcurve::map_scalar(self, lift)
     }
 }

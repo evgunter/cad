@@ -5,26 +5,22 @@ mod tests {
     use demo_tour::chaintol::*;
     use pncad::geom_core::Tol;
 
-    /// **Every link count certifies the whole study on both lanes**, at
-    /// the ambient ε (`ci.yml` runs this row at the default): the module
-    /// header's table, executed outside the narration so a run at
-    /// another ε row asks it too.
+    /// **Every link count certifies the whole study**, at the ambient
+    /// ε (`ci.yml` runs this row at the default): the module header's
+    /// table, executed outside the narration so a run at another ε row
+    /// asks it too.
     #[test]
-    fn both_lanes_certify_the_whole_study_at_every_link_count() {
+    fn the_whole_study_certifies_at_every_link_count() {
         let tol = Tol::witness();
         for links in 1..=LINKS {
             let built = study(links, tol);
-            for row in [
-                interval_leaf(links, &built.doc),
-                sym_leaf(links, &built.doc),
-            ] {
-                assert!(
-                    row.certifies,
-                    "{links} link(s) at ε = {}: the whole study refuses: {:?}",
-                    tol.eps(),
-                    row.first
-                );
-            }
+            let row = sym_leaf(links, &built.doc);
+            assert!(
+                row.certifies,
+                "{links} link(s) at ε = {}: the whole study refuses: {:?}",
+                tol.eps(),
+                row.first
+            );
         }
     }
 

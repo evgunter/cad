@@ -26,7 +26,12 @@ fn every_face_gets_a_row_and_only_nurbs_faces_get_sizing() {
     let tol = Tol::witness();
     let body = loft_prism(tol);
     budget::arm(Mode::Sizing);
-    let mesh = mesh::tessellate(&body, 6e-3, tol).expect("tessellates");
+    let mesh = mesh::tessellate(
+        &sweep::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        6e-3,
+        tol,
+    )
+    .expect("tessellates");
     let measures = budget::take();
     let rows = face_rows(6e-3, &body, &mesh, &measures, None);
 
@@ -158,7 +163,12 @@ fn an_off_lane_face_gets_an_empty_tailed_row() {
     let tol = Tol::witness();
     let body = loft_prism(tol);
     budget::arm(Mode::Sizing);
-    let mesh = mesh::tessellate(&body, 6e-3, tol).expect("tessellates");
+    let mesh = mesh::tessellate(
+        &sweep::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        6e-3,
+        tol,
+    )
+    .expect("tessellates");
     let measures = budget::take();
     let rows = face_rows(6e-3, &body, &mesh, &measures, None);
     assert_eq!(rows.len(), body.faces().count());
@@ -205,7 +215,12 @@ fn a_face_measured_twice_refuses() {
     let tol = Tol::witness();
     let body = loft_prism(tol);
     budget::arm(Mode::Sizing);
-    let mesh = mesh::tessellate(&body, 6e-3, tol).expect("tessellates");
+    let mesh = mesh::tessellate(
+        &sweep::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        6e-3,
+        tol,
+    )
+    .expect("tessellates");
     let mut measures = budget::take();
     measures.push(measures[0].clone());
     let _ = face_rows(6e-3, &body, &mesh, &measures, None);
@@ -236,7 +251,12 @@ fn a_face_measured_twice_refuses() {
 fn a_sized_lane_face_with_no_measurement_refuses() {
     let tol = Tol::witness();
     let body = loft_prism(tol);
-    let mesh = mesh::tessellate(&body, 6e-3, tol).expect("tessellates");
+    let mesh = mesh::tessellate(
+        &sweep::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        6e-3,
+        tol,
+    )
+    .expect("tessellates");
     let _ = face_rows(6e-3, &body, &mesh, &[], None);
 }
 
@@ -322,7 +342,12 @@ fn the_reported_cells_are_the_split_derivation_at_the_calls_sizing_target() {
     let tol = Tol::witness();
     let body = loft_prism(tol);
     budget::arm(Mode::Sizing);
-    let mesh = mesh::tessellate(&body, ROW_DELTA, tol).expect("tessellates");
+    let mesh = mesh::tessellate(
+        &sweep::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        ROW_DELTA,
+        tol,
+    )
+    .expect("tessellates");
     let measures = budget::take();
     let rows = face_rows(ROW_DELTA, &body, &mesh, &measures, None);
     let delta_s = sizing_target(ROW_DELTA);
@@ -411,7 +436,12 @@ fn a_name_table_that_misses_a_face_refuses() {
     let tol = Tol::witness();
     let body = loft_prism(tol);
     budget::arm(Mode::Sizing);
-    let mesh = mesh::tessellate(&body, ROW_DELTA, tol).expect("tessellates");
+    let mesh = mesh::tessellate(
+        &sweep::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        ROW_DELTA,
+        tol,
+    )
+    .expect("tessellates");
     let measures = budget::take();
     let mut names: FaceNames = body
         .faces()
@@ -429,7 +459,12 @@ fn a_whole_name_table_names_every_row_and_names_it_once() {
     let tol = Tol::witness();
     let body = loft_prism(tol);
     budget::arm(Mode::Sizing);
-    let mesh = mesh::tessellate(&body, ROW_DELTA, tol).expect("tessellates");
+    let mesh = mesh::tessellate(
+        &sweep::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        ROW_DELTA,
+        tol,
+    )
+    .expect("tessellates");
     let measures = budget::take();
     let names: FaceNames = body
         .faces()

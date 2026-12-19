@@ -68,7 +68,7 @@ pub(crate) mod sealed {
     impl Sealed for f64 {}
     #[cfg(feature = "probe")]
     impl Sealed for crate::k_stats::Probe {}
-    impl<T: Sealed> Sealed for crate::dual::Dual<T> {}
+    impl<T: Sealed, D> Sealed for crate::dual::Dual<T, D> {}
     impl<T: Sealed> Sealed for crate::sym::Sym<T> {}
     impl Sealed for crate::interval::Interval {}
 }

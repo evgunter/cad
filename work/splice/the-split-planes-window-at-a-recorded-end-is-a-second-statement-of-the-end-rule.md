@@ -4,6 +4,9 @@ kind: issue
 title: classify's window at a recorded end reads a gap-chord root as the vertex's by the record alone, a second statement of the end rule
 status: open
 opened: 2026-11-30
+priority: P1
+cost: M
+design: true
 ---
 
 

@@ -13,10 +13,28 @@ half-bands that meet at the pole.
                meridians are B-spline curves from the rim to the pole, and
                the floor is a plane disc bounded by two CIRCLE arcs.
 
+    dome30.step  the same dome turned 30 degrees about z: every point and
+               direction is rotated before it is written, so its meridians
+               lie at 30 and 210 degrees and its knot-line meridians at 120
+               and 300, and their stored control points are one plane only
+               to rounding.
+
 Regenerate with `python3 generate.py <dir>`; the output is committed so
 the test does not need a Python interpreter.
 """
+import math
 import sys
+
+TURN = 0.0
+
+
+def turned(p):
+    """`p` turned `TURN` radians about z; the identity at no turn."""
+    if TURN == 0.0:
+        return p
+    x, y, z = p
+    c, s = math.cos(TURN), math.sin(TURN)
+    return (x * c - y * s, x * s + y * c, z)
 
 
 class Step:
@@ -28,10 +46,10 @@ class Step:
         return len(self.lines)
 
     def pt(self, p):
-        return self.add("CARTESIAN_POINT('',(%s))" % fmt(p))
+        return self.add("CARTESIAN_POINT('',(%s))" % fmt(turned(p)))
 
     def dr(self, d):
-        return self.add("DIRECTION('',(%s))" % fmt(d))
+        return self.add("DIRECTION('',(%s))" % fmt(turned(d)))
 
     def ax2(self, origin, axis, ref):
         return self.add("AXIS2_PLACEMENT_3D('',#%d,#%d,#%d)"
@@ -143,5 +161,7 @@ def build_dome(name):
 
 
 d = sys.argv[1] if len(sys.argv) > 1 else "."
-with open("%s/dome.step" % d, "w") as f:
-    f.write(build_dome("dome"))
+for name, degrees in (("dome", 0.0), ("dome30", 30.0)):
+    TURN = math.radians(degrees)
+    with open("%s/%s.step" % (d, name), "w") as f:
+        f.write(build_dome(name))

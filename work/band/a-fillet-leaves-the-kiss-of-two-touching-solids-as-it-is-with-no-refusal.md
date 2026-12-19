@@ -2,12 +2,14 @@
 id: a-fillet-leaves-the-kiss-of-two-touching-solids-as-it-is-with-no-refusal
 kind: issue
 title: the fillet leaves the kiss of two touching solids as it is, with no refusal
-status: open
+status: closed
 opened: 2026-11-04
 priority: P1
 cost: M
-pr: 6807
-refs: [6510]
+pr: 8994
+refs: [6510, 6807]
+closed: 2026-12-11
+branch: band/line-contact-site
 ---
 
 
@@ -44,3 +46,7 @@ A blend site is an edge or a recorded **line contact**: a place where two pieces
 Measured by the designers: with the tubes bridged by a block away from the kiss, the union is ONE solid with no edge on the kiss and a face–face record. A rod on a plate gives a face–face record (seam elsewhere) or an edge–face record (seam on the line), so whether an edge lies on the touch is an accident of where a circle's chart is split.
 
 - 2026-11-12 — the rule approved by Ev on PR 6807; built by `a-blend-names-a-line-contact-as-its-site`.
+
+## Closed
+
+2026-12-11, by `a-blend-names-a-line-contact-as-its-site` (PR 8994). A fillet requested at the kiss's contact record fills both crescents and returns one solid. The kiss edges requested as edges stay the identity, as the rule says. The one change to the rule's letter: a contact lowers to one link per void crescent (BAND orchestrator, 2026-12-11), stated in that PR's body.

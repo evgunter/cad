@@ -160,8 +160,9 @@
 //! every stored row and derives each missing one, so a row a door left
 //! stale is refused there rather than replaced. Read this before storing
 //! a cache from a new call site. Each `&mut Body` door declares which of
-//! four postures it holds (`staleness_posture::DECLARED`, checked by
-//! `every_mutation_door_declares_its_pcurve_posture`).
+//! four postures it holds (`staleness_posture`'s module docs), at its
+//! own site, `// pcurve-posture: POSTURE — NOTE`, checked by
+//! `scripts/gates/mutation-doors.sh`.
 //!
 //! **`mev`, `mef` and `mekr` leave no complete face half-minted.**
 //! These operators, with their sugar, add half-edges to an existing
@@ -276,8 +277,8 @@
 //! nothing else. Two more doors move a RUN of half-edges between two
 //! faces' loops rather than a whole loop — [`crate::Body::mef`](crate::construction::Construct::mef)'s
 //! chord surgery and [`crate::Body::kef`](crate::construction::Construct::kef)'s unsplice — and take the
-//! same answer over the run; `staleness_posture::DECLARED` carries
-//! each door's note.
+//! same answer over the run; each door's `// pcurve-posture:` marker
+//! carries its note.
 //!
 //! [`crate::Body::set_face_surface`](crate::construction::Construct::set_face_surface) reaches the same posture from the
 //! other side: nothing moves, and the CHART moves under every row the
@@ -403,6 +404,10 @@ mod recourse_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod derive_without_a_door;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod general_lane_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]

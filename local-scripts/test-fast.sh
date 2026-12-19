@@ -64,4 +64,6 @@ export CARGO_PROFILE_DEV_OPT_LEVEL=1
 export CARGO_PROFILE_TEST_OPT_LEVEL=1
 RUSTC_WORKSPACE_WRAPPER="$(cd "$(dirname "$0")/.." && pwd)/scripts/rustc-test-crates-opt0.sh"
 export RUSTC_WORKSPACE_WRAPPER
+# Opt-0 frames need a larger test thread stack (the wrapper says why).
+export RUST_MIN_STACK=8388608
 exec cargo test "$@"

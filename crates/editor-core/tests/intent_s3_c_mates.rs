@@ -234,7 +234,7 @@ fn face_toward(doc: &ProfileDoc, body: RecipeNodeId, n: [f64; 3]) -> StableName 
         .into_iter()
         .find(|name| {
             let at = editor_core::face_frame(&ev, body, name).expect("a face's frame");
-            let s = if at.sense { 1.0 } else { -1.0 };
+            let s = at.sense.signed(1.0);
             let normal = at.axis * s;
             (normal - Vec3::new(n[0], n[1], n[2])).norm() < 1e-9
         })
@@ -1029,7 +1029,9 @@ fn box_slid_by_a_parameter(nominal: f64) -> (ProfileDoc, RecipeNodeId, EvalOptio
         ],
     );
     let seeded = EvalOptions {
-        seed: doc.var_named("s"),
+        seeding: doc
+            .var_named("s")
+            .map_or_else(editor_core::Seeding::default, editor_core::Seeding::one),
         ..EvalOptions::default()
     };
     (doc, placement, seeded)
@@ -1050,7 +1052,9 @@ fn box_slid_by_a_parameter(nominal: f64) -> (ProfileDoc, RecipeNodeId, EvalOptio
 fn only_the_identity_bundle_is_placed_by_no_map_in_every_lane() {
     let lanes = |doc: &ProfileDoc, placement| {
         let seeded = EvalOptions {
-            seed: doc.var_named("unread"),
+            seeding: doc
+                .var_named("unread")
+                .map_or_else(editor_core::Seeding::default, editor_core::Seeding::one),
             ..EvalOptions::default()
         };
         let plain = EvalOptions::default();
@@ -1207,7 +1211,9 @@ fn a_seeded_copy_at_rest_has_the_value_lanes_bits_and_its_tangent() {
         .expect("a bundle reading a variable runs its map at the nominal")
         .to_affine();
     let seeded = EvalOptions {
-        seed: doc.var_named("t"),
+        seeding: doc
+            .var_named("t")
+            .map_or_else(editor_core::Seeding::default, editor_core::Seeding::one),
         ..EvalOptions::default()
     };
     let map = motion_of(&evaluated::<geom_core::Dual64>(&doc, &seeded), placement)
@@ -1323,7 +1329,8 @@ fn a_box_spanning_the_band_encloses_the_value_lane_at_its_corners() {
         )),
         ..EvalOptions::default()
     };
-    let run = evaluated::<geom_core::Interval>(&doc, &boxed);
+    let run =
+        fixture::in_session(|| evaluated::<geom_core::Sym<geom_core::Interval>>(&doc, &boxed));
     let map = match run.result(placement) {
         Some(NodeResult::Ok(value)) => value.motion.expect("the box keeps a map").to_affine(),
         Some(NodeResult::Failed(error)) => {
@@ -1393,7 +1400,7 @@ fn a_box_of_height_standing(nominal: f64) -> (ProfileDoc, RecipeNodeId) {
 /// **A copy stands where its body stands, at every value.** A box whose
 /// height is a variable, its copy standing by the identity bundle, which
 /// reads nothing of the copy: the copy is in the world and placed by no
-/// map at the nominal, at another value, and under an interval box over
+/// map at the nominal, at another value, and under a box over
 /// the height (a tenth of ε wide, so the body itself certifies), where a
 /// pin read off a face the height reaches would carry the height's width
 /// into the copy.
@@ -1427,7 +1434,7 @@ fn a_copy_stands_where_its_body_stands_at_every_value() {
         )),
         ..EvalOptions::default()
     };
-    let ev = evaluated::<geom_core::Interval>(&doc, &boxed);
+    let ev = fixture::in_session(|| evaluated::<geom_core::Sym<geom_core::Interval>>(&doc, &boxed));
     assert!(
         motion_of(&ev, placement).is_none(),
         "no width under the box"

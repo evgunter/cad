@@ -1,0 +1,60 @@
+---
+id: the-narrow-phases-axis-key-drops-duplicate-normals-by-exact-bracket-so-the-lanes-read-different-axis-sets
+kind: issue
+title: The narrow phase's axis key drops a duplicate normal only where its brackets are bit-equal, so f64 and the box lane read different axis sets and log different bool_pair_gap runs; both scalar-free keys measured cost 3.5x the reads
+status: open
+opened: 2026-12-13
+priority: P1
+cost: M
+---
+
+
+Found by BOXFINISH's lane-partings unit (2026-12-13). This is where
+`axis_projection` parts at the nominal once the census's `toward` is
+repaired. The parity test
+(`crates/editor-core/tests/the_lanes_record_alike_at_the_nominal_interval.rs`)
+pins it here: `f64` logs `bool_pair_axis` where the box lane logs one
+more `bool_pair_gap`.
+
+**The site.** `topo`'s `separating::operand_axes` passes
+`boxes::axis_key` to `face_axes`, which keeps one axis per key up to
+sign. The key is the normal's three brackets. Two faces' normals that
+are bit-equal at `f64` are one axis there. At the box lane their
+enclosures differ by rounding (each comes from its own computation), so
+they are two axes, and the box lane reads one more separating direction
+per such pair. Demonstrated by running: with no key at either lane, the
+pin moves on to the next difference.
+
+**Two final states were measured.** In both, the key does not depend on
+the scalar. The corpus is the 37 witnesses the parity test drives;
+counts are the `f64` witness's `bool_pair_gap` decisions, and times are
+for one run of all 37 in series:
+
+| key | `bool_pair_gap` at `f64` | at the box lane | time |
+|---|---|---|---|
+| today's (brackets) | 550 | 709 | 906 s |
+| the face's surface record (body, `SurfaceKey`) | 1,909 | 1,909 | 883 s |
+| none at either lane | 1,909 | 1,909 | 946 s |
+
+The two scalar-free keys read the same set: no two faces of these
+operand pairs share a surface record. Each costs about 3.5 times
+today's `f64` reads (+247%), against the unit's bar of about 5% more.
+Almost all of it is `axis_projection` (326 → 1,439); the rest is
+`revolves_on_one_axis` (96 → 240), `die_composed_tour` (84 → 147),
+`die_tool` (24 → 42), `boss_union` (12 → 27), and `die_pips` and
+`die_composed` (4 → 7 each). The time did not move outside noise. So
+neither was built, and the pin stays.
+
+**What is left to weigh.** A key that is scalar-free and still merges
+parallel planes of different records. One option is the normal read
+at the scalar's own point (`f64`'s value, an enclosure's middle): that
+reads alike at a zero-width box, but over a wide box two axes could
+merge whose enclosures differ by more than rounding. That is sound,
+since dropping a candidate only costs the reading along it. Another
+option is a structural one: coplanar faces' records joined where a
+plane is minted. Measure either against the 550 above.
+
+Behind this parting, `axis_projection`'s next difference is
+`work/cpair/the-pose-screens-clear-margin-sits-on-the-band-edge-so-the-lanes-log-it-differently.md`
+(measured with this one probed away). When this row's repair removes
+the pin, the pin moves there.

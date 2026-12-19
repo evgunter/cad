@@ -174,7 +174,7 @@ fn r2b_two_holed_designation_refuses_typed() {
     let top = plane_chart_at_z(&body, 0.6);
     println!("[r2b] two-holed top chart: {} face(s)", top.len());
     let opened = topo::shell_open(&finished("the operand", body.clone(), tol), 0.05, &top, tol)
-        .map(|shelled| shelled.body.into_body());
+        .map(|shelled| shelled.body);
     match &opened {
         Err(ShellError::OpenFaceRimNotExpressible { what, .. }) => {
             println!("[r2b] typed refusal: {what}");
@@ -197,7 +197,7 @@ fn r2b_one_holed_extrusion() {
     let body = extruded(vec![outer, hole], 0.6);
     let top = plane_chart_at_z(&body, 0.6);
     let opened = topo::shell_open(&finished("the operand", body.clone(), tol), 0.05, &top, tol)
-        .map(|shelled| shelled.body.into_body());
+        .map(|shelled| shelled.body);
     match &opened {
         Ok(cup) => {
             println!(
@@ -275,7 +275,7 @@ fn r2b_partial_revolve_reaches_the_rim() {
         let body = swept.body;
         let chart = plane_chart_at_y(&body, h);
         let opened = topo::shell_open(&finished("the operand", body.clone(), tol), t, &chart, tol)
-            .map(|shelled| shelled.body.into_body());
+            .map(|shelled| shelled.body);
         match &opened {
             Ok(cup) => {
                 println!(

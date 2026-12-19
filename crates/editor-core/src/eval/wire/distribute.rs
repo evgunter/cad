@@ -359,7 +359,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         id,
         Arc::clone(&pieces),
         Some(crate::product::Decided::new(
-            crate::eval::Held::Finished(Arc::clone(&fused)),
+            Arc::clone(&fused),
             (census_rows, reads),
             findings,
         )),

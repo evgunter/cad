@@ -132,9 +132,28 @@ pub(crate) fn built(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Option<Body<
 /// Every tier of validation, a closed tessellation, then the volume
 /// against `want` through the kernel's mass properties (exact on
 /// closed-form faces), to 1e-9 of the result: relative, so a body at
-/// ×1e-3 is held as tightly as one at ×1. The tessellation's chord
-/// tolerance is 1e-3 of the result's own length, `want^⅓`.
+/// ×1e-3 is held as tightly as one at ×1.
 pub(crate) fn assert_body(label: &str, body: &Body<f64>, want: f64) {
+    let p = validated_props(label, body, want);
+    assert_eq!(
+        p.enclosure.volume_pad, 0.0,
+        "{label}: closed-form faces only"
+    );
+    assert!(
+        (p.enclosure.volume - want).abs() <= 1e-9 * want,
+        "{label}: volume {} against the closed form {want}",
+        p.enclosure.volume
+    );
+}
+
+/// Every tier of validation and a closed tessellation, then the body's
+/// mass properties. The tessellation's chord tolerance is 1e-3 of the
+/// result's own length, `want^⅓`.
+pub(crate) fn validated_props(
+    label: &str,
+    body: &Body<f64>,
+    want: f64,
+) -> topo::MassMeasurement<f64> {
     let tol = Tol::witness();
     assert_eq!(topo::validate(body), Ok(()), "{label}: validate");
     assert_eq!(
@@ -147,28 +166,23 @@ pub(crate) fn assert_body(label: &str, body: &Body<f64>, want: f64) {
         Ok(()),
         "{label}: validate_geometric"
     );
-    let m = mesh::tessellate(body, 1e-3 * want.cbrt(), tol)
-        .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
+    let m = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-3 * want.cbrt(),
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
     assert_eq!(
         mesh::validate::check_mesh(&m),
         Ok(()),
         "{label}: a closed manifold mesh"
     );
-    let p = topo::mass_properties(
+    topo::mass_properties(
         &topo::test_support::finished("the measured body", topo::Body::clone(body), tol),
         tol,
         topo::test_support::pinned_resolution(tol),
     )
-    .unwrap_or_else(|e| panic!("{label}: mass properties, got {e:?}"));
-    assert_eq!(
-        p.enclosure.volume_pad, 0.0,
-        "{label}: closed-form faces only"
-    );
-    assert!(
-        (p.enclosure.volume - want).abs() <= 1e-9 * want,
-        "{label}: volume {} against the closed form {want}",
-        p.enclosure.volume
-    );
+    .unwrap_or_else(|e| panic!("{label}: mass properties, got {e:?}"))
 }
 
 /// How two operands stand: apart (touching at a point at most), or the

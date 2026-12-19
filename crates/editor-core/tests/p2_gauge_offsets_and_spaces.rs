@@ -846,7 +846,18 @@ fn a_pick_across_spaces_refuses_and_each_space_picks_by_itself() {
     let (doc, top) = insert(doc, fixture::mated_instance(p.top));
     let (doc, space) = fixture::into_new_space(doc, top);
     let ev = run(&doc, &o);
-    let mesh = |id| mesh::tessellate(&body_of(&ev, id), 0.1, Tol::witness()).expect("tessellates");
+    let mesh = |id| {
+        mesh::tessellate(
+            &topo::test_support::finished(
+                "the body",
+                (*body_of(&ev, id)).clone(),
+                geom_core::Tol::witness(),
+            ),
+            0.1,
+            Tol::witness(),
+        )
+        .expect("tessellates")
+    };
     let (mb, mt) = (mesh(base), mesh(top));
     let (pb, pt) = (
         editor_core::MeshPick::build(&mb).expect("well-formed"),

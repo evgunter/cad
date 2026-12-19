@@ -262,7 +262,7 @@ pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
 fn body_at(ev: &Evaluation<f64>, id: RecipeNodeId, tol: Tol) -> Body<f64> {
     let payload = &ev.value(id).expect("the node evaluated").payload;
     match payload.one_body() {
-        Some(Some(b)) => crate::world::in_its_space(b, tol),
+        Some(Some(b)) => pncad::topo::Body::clone(&crate::world::in_its_space(b, tol)),
         _ => panic!("expected a body, got {payload:?}"),
     }
 }

@@ -26,7 +26,9 @@ fn a_whole_villarceau_circle_closes_one_edge_on_a_torus_face() {
         let center = Point3::new(r, 0.0, 0.0);
         let carrier = geom::Curve3::circle(center, x.cross(lean), geom_core::Size::fixture(big), x);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(center + x * big, true).unwrap();
+        let seed = body
+            .mvfs(center + x * big, geom_brep::FaceSense::ALONG)
+            .unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
@@ -34,7 +36,7 @@ fn a_whole_villarceau_circle_closes_one_edge_on_a_torus_face() {
                     frame: geom::Frame::new(Point3::origin(), z, x),
                     ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

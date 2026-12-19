@@ -260,12 +260,12 @@ fn assert_incident<B>(chain: &Chain<f64, B>, name: &str) {
         for (role, ix) in [("arriving", j.arriving()), ("leaving", j.leaving())] {
             let l = links[ix];
             assert!(
-                l.start == j.vertex || l.end == j.vertex,
+                l.start() == j.vertex || l.end() == j.vertex,
                 "{name}: the {role} link {:?} of junction {:?} does not touch it ({:?}→{:?})",
-                l.edge,
+                l.edge(),
                 j.vertex,
-                l.start,
-                l.end
+                l.start(),
+                l.end()
             );
         }
         assert_eq!(
@@ -339,9 +339,9 @@ fn an_open_three_link_chain_turns_at_both_junctions() {
     );
     for (i, j) in chain.junctions.iter().enumerate() {
         assert_eq!((j.arriving(), j.leaving()), (i, i + 1));
-        let shared = [links[i].start, links[i].end]
+        let shared = [links[i].start(), links[i].end()]
             .into_iter()
-            .find(|v| *v == links[i + 1].start || *v == links[i + 1].end);
+            .find(|v| *v == links[i + 1].start() || *v == links[i + 1].end());
         assert_eq!(
             shared,
             Some(j.vertex),
@@ -351,7 +351,8 @@ fn an_open_three_link_chain_turns_at_both_junctions() {
     match run_battery(
         &BlendRequest {
             body: &body,
-            edges,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges),
             size: geom_core::Size::fixture(RHO),
         },
         band(),
@@ -391,9 +392,9 @@ fn a_self_closed_link_counts_its_vertex_twice() {
         body.one_edge_rim(0, dome_rims::BORE_FOOT),
     ];
     let [s, other] = <[_; 2]>::try_from(resolved_links(&body, &rims, RHO, band())).unwrap();
-    let v = s.start;
-    assert_eq!(s.end, v, "the equator rim is self-closed");
-    assert_ne!(other.start, v, "the second rim has a vertex of its own");
+    let v = s.start();
+    assert_eq!(s.end(), v, "the equator rim is self-closed");
+    assert_ne!(other.start(), v, "the second rim has a vertex of its own");
 
     let alone = walked_links(vec![s.clone()]);
     assert_eq!(alone.len(), 1, "a lone self-closed link: one chain");
@@ -408,9 +409,8 @@ fn a_self_closed_link_counts_its_vertex_twice() {
     );
 
     let mut o = other.clone();
-    o.start = v;
-    o.end = other.start;
-    let far = o.end;
+    o.set_edge_ends(v, other.start());
+    let far = o.end();
     let chains = walked_links(vec![s.clone(), o.clone()]);
     assert_eq!(
         chains.len(),
@@ -427,16 +427,16 @@ fn a_self_closed_link_counts_its_vertex_twice() {
     let closure_of = |e: EdgeKey| {
         chains
             .iter()
-            .find(|c| c.links().any(|l| l.edge == e))
+            .find(|c| c.links().any(|l| l.edge() == e))
             .map(|c| c.closure)
             .unwrap()
     };
     assert_eq!(
-        closure_of(s.edge),
+        closure_of(s.edge()),
         ChainClosure::Closed,
         "the self-closed link closes alone"
     );
-    match closure_of(o.edge) {
+    match closure_of(o.edge()) {
         ChainClosure::Open { head, tail } => {
             let mut ends = [head, tail];
             ends.sort();
@@ -451,8 +451,7 @@ fn a_self_closed_link_counts_its_vertex_twice() {
     }
 
     let mut t = other;
-    t.end = v;
-    t.start = v;
+    t.set_edge_ends(v, v);
     let pair = walked_links(vec![s, t]);
     assert_eq!(
         pair.len(),
@@ -495,7 +494,7 @@ fn a_self_closed_link_walks_alone_in_every_request_order() {
             .into_iter()
             .zip(spec)
             .map(|(mut l, &(a, b))| {
-                (l.start, l.end) = (vs[a], vs[b]);
+                l.set_edge_ends(vs[a], vs[b]);
                 l
             })
             .collect();
@@ -509,7 +508,7 @@ fn a_self_closed_link_walks_alone_in_every_request_order() {
                     c.junctions.iter().all(|j| j.vertex != vs[0]),
                     "{spec:?}: a junction at v"
                 );
-                if c.first().start == c.first().end {
+                if c.first().start() == c.first().end() {
                     assert_eq!(
                         c.link_count(),
                         1,

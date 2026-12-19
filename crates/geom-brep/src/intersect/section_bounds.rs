@@ -153,7 +153,9 @@ impl core::fmt::Display for Unstated {
         match self {
             Self::Pair { a, b } => write!(
                 f,
-                "a {a:?}×{b:?} section states no crossing-angle floor in closed form"
+                "a {}×{} section states no crossing-angle floor in closed form",
+                a.word(),
+                b.word()
             ),
             Self::Pose(why) => write!(f, "the section states no bounds for this pose: {why}"),
         }

@@ -12,7 +12,7 @@ use crate::real::{Real, is_finite_length, is_underflowed_length, is_zero_length,
 use crate::spline::SpanLocate;
 
 /// A vector of the 2-D linear (tangent) space.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::MapScalar)]
 pub struct Vec2<T: Real> {
     /// The x component.
     pub x: T,
@@ -21,7 +21,7 @@ pub struct Vec2<T: Real> {
 }
 
 /// A vector of the 3-D linear (tangent) space.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::MapScalar)]
 pub struct Vec3<T: Real> {
     /// The x component.
     pub x: T,
@@ -1027,6 +1027,8 @@ impl<T: Real> Vec3<T> {
     /// enclosure of `like · self` that holds a zero turns it by the hull
     /// `[−1, 1]`, and an `f64` zero by its sign bit.
     pub fn turned_toward(self, like: Self) -> Self {
+        // copysign-mint: asked — Vec3::turned_toward, the one home of turning a direction to agree
+        // with another (topo's cone apex reads its nappe axis and rulings through it)
         self * like.dot(self).unit_sign()
     }
 

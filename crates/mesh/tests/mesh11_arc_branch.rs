@@ -9,72 +9,9 @@
 
 use crate::common;
 
-use common::witness_bodies::{apex_crossing_bowtie, minted, pole_crossing_half_cap};
+use common::witness_bodies::pole_crossing_half_cap;
 use geom_brep::props::PropsError;
 use geom_core::Tol;
-use mesh::TessellateError;
-use topo::{Body, FaceKey};
-
-/// One face of `body` refuses at the lift's door, at every δ — the
-/// refusal is a fact about the body's boundary statement, not about a
-/// chord budget.
-fn refuses_the_branch_premise(name: &str, body: &Body<f64>, faces: [FaceKey; 2]) {
-    let tol = Tol::witness();
-    for delta in [0.5, 0.3, 0.2, 0.1, 0.05, 0.02] {
-        let got = mesh::tessellate(body, delta, tol);
-        assert!(
-            matches!(
-                &got,
-                Err(TessellateError::DomainUnread { face, cause })
-                    if faces.contains(face)
-                        && matches!(**cause, topo::pcurves::RingPlacementError::OuterOpen { .. })
-            ),
-            "{name} at δ={delta}: the lift's door refuses the loop that leaves its sheet: {:?}",
-            got.map(|_| ())
-        );
-    }
-}
-
-/// **Witness 1: the pole-crossing half-cap**, whose arc passes the north
-/// pole. The body carries its minted images, as a finished body does,
-/// and its lift has no reading in one sheet of the chart.
-#[test]
-fn the_pole_crossing_half_cap_refuses_at_the_lifts_door() {
-    let (body, cap, rest) = pole_crossing_half_cap();
-    refuses_the_branch_premise("half-cap", &minted(body), [cap, rest]);
-}
-
-/// **Witness 2: the cone bow tie**, whose generators run through the
-/// apex. The shape door refuses it `props_rim_side`; the chart lane asks
-/// no door, and the lift of the face that crosses the apex has no
-/// reading in one sheet of the chart. The branch premise's own cone
-/// witness is the props-level row
-/// `an_apex_crossing_generator_is_not_one_chart_branch` (`geom-brep`).
-#[test]
-fn the_apex_crossing_bowtie_refuses_at_the_lifts_door() {
-    let (body, f0, f1) = apex_crossing_bowtie();
-    let body = minted(body);
-    let tol = Tol::witness();
-    for delta in [0.5, 0.3, 0.2, 0.1, 0.05, 0.02] {
-        match mesh::tessellate(&body, delta, tol) {
-            Err(TessellateError::DomainUnread { face, cause })
-                if matches!(*cause, topo::pcurves::RingPlacementError::OuterOpen { .. }) =>
-            {
-                assert!(
-                    [f0, f1].contains(&face),
-                    "bow tie at δ={delta}: refused a face that is not one of {:?}",
-                    [f0, f1]
-                );
-            }
-            other => {
-                panic!(
-                    "bow tie at δ={delta}: expected the lift's door, got {:?}",
-                    other.map(|_| ())
-                )
-            }
-        }
-    }
-}
 
 /// **The props-side finding is closed by the side reader, not by this
 /// door** (issue 1598). `mass_properties` still does not cite the

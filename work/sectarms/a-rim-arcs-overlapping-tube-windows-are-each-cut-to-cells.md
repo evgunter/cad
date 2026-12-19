@@ -71,3 +71,20 @@ so every sub-rectangle of one span cell recomputes the same two boxes.
 
 A many-span arc's first reading images each stretch of its tube once,
 and the three rows above cost no more than they did at two-rung cells.
+
+## The image is dearer where it narrows (2026-12-14)
+
+Site 1 of `sectarms/enclosures-read-a-weaker-bound-where-a-stronger-one-exists`
+(branch `sectarms/enclosure-rect-box`) images a cell on the first-order
+box first, and where that image does not clear, meets it with the hull
+of the wall's net restricted to the cell. The restricted net is what
+narrows the box below the span cell, so the second note under
+"Remedy" no longer holds the image wide, but each cell that needs it
+pays for a blossom restriction too: 1.2–2.2× a first-order box per
+call in debug, 80% of it in `Interval::between` inside
+`SpanRow::restrict` (callgrind). On a controlled A/B (one row at a
+time, debug, the same box):
+`carry_rows::each_point_of_two_close_rim_arcs_reads_on_its_own_arc_alone` 10.4–11.2 s on main,
+15.5–16.5 s on the branch; `cells::rows::the_work_bound_grows_with_the_sections_first_reading`
+4.0–4.7 s and 7.2–8.9 s. Imaging each stretch of tube once is worth
+that much more now.

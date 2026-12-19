@@ -18,7 +18,7 @@ use geom::Surface;
 use geom_core::Tol;
 use topo::{BooleanOp, boolean_op_with};
 
-fn cut_wedge(theta: f64) -> topo::Body<f64> {
+fn cut_wedge(theta: f64) -> topo::AtRestBody<f64> {
     let wedge = topo::test_support::finished("the wedge", sphere_wedge(theta), Tol::witness());
     let brick =
         sweep::test_support::brick::<f64>((-2.0, 0.8), (-2.0, 2.0), (-2.0, 2.0), Tol::witness());
@@ -35,7 +35,6 @@ fn cut_wedge(theta: f64) -> topo::Body<f64> {
     .unwrap_or_else(|| panic!("θ {theta}: the cut wedge is not empty"))
     .body
     .clone()
-    .into_body()
 }
 
 #[test]

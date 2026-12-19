@@ -49,7 +49,6 @@ use fixture::{insert, len, on_frame};
 use geom_core::{Point3, Tol};
 use mesh::Mesh;
 use test_utils::{fuzz, vacuity::Exposure};
-use topo::Body;
 
 const DELTA: f64 = 0.1;
 
@@ -83,8 +82,8 @@ fn box_node(doc: ProfileDoc, ox: f64, oy: f64, w: f64, h: f64) -> (ProfileDoc, R
 }
 
 fn mesh_of(ev: &Evaluation<f64>, node: RecipeNodeId) -> Mesh {
-    let body: &Body<f64> = match &ev.value(node).expect("node evaluates").payload {
-        ValuePayload::Body(b) => b.body(),
+    let body: &topo::AtRestBody<f64> = match &ev.value(node).expect("node evaluates").payload {
+        ValuePayload::Body(b) => b.holding().at_f64(),
         other => panic!("expected a body, got {}", other.kind_name()),
     };
     mesh::tessellate(body, DELTA, Tol::witness()).expect("body tessellates")

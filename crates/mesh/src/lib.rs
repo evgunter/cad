@@ -59,8 +59,8 @@
 //! about the tree, not a theorem, and weaker than *"ε cannot move an
 //! emitted coordinate"*, which is false. ε arrives once, in
 //! [`fn@tessellate`]; `sizing::SizingTols`'s doc states what its reads may do
-//! and where that claim stops, and `tests/all.rs`'s
-//! `the_eps_inventory_is_pinned` computes where they are (D9).
+//! and where that claim stops, and each read's `// eps-read:` marker,
+//! held by `scripts/gates/mesh-eps-reads.sh`, says where they are (D9).
 //!
 //! # Watertightness and the memo-key contract
 //!
@@ -153,13 +153,12 @@
 //! inside is split there (`crate::join`). After it, each such side is
 //! two triangles traversing it in opposite directions, `check_mesh`'s
 //! rule: one used past twice, or twice the same way, is a lane's or the
-//! join's own bug and panics, in every profile; one used fewer times is
-//! read in debug builds only, since an open body, which `tessellate`
-//! does not re-validate, makes it too. Either, at a tie one face holds
-//! whose two chains are not one chain bitwise, refuses typed
-//! (`TessellateError::TieChainsApart`). The fewer-uses arm and the
-//! per-patch census are `#[cfg(debug_assertions)]`, which cargo's
-//! release default would drop — so whether a release build carries them
+//! join's own bug and panics, in every profile; so is one used fewer
+//! times, since the body is finished and so closed. Either, at a tie one
+//! face holds whose two chains are not one chain bitwise, refuses typed
+//! (`TessellateError::TieChainsApart`). The per-patch census is
+//! `#[cfg(debug_assertions)]`, which cargo's
+//! release default would drop — so whether a release build carries it
 //! is a manifest setting, and the root `Cargo.toml` currently sets
 //! `debug-assertions = true` for `[profile.release]` (a pre-publish
 //! posture, on `DESIGN.md`'s *Before publishing* list).
@@ -283,13 +282,16 @@
 // half, so a build without the feature exports the measurement types,
 // a `const fn armed()` answering `false`, and no way to arm anything.
 mod boundary;
+mod bounds;
 pub mod budget;
 mod cdt;
 pub mod cert;
 mod chart_table;
 mod chords;
 mod correction;
+mod division;
 mod join;
+mod lens;
 // The per-face patch memo behind `tessellate_with`: its key, stated
 // per lane, and its eviction rule. Public for the memo type and the
 // digests a caller keeps alive; the key itself is crate-private.
@@ -317,6 +319,7 @@ mod trimmed;
 pub mod types;
 pub mod validate;
 
+pub use bounds::{BoundaryFailure, Bounds, Unbounded, read_bounds};
 pub use memo::{PatchDigest, PatchKeys, PatchMemo, StoredPatchId};
 pub use tessellate::{Tessellation, tessellate, tessellate_with};
 pub use types::{BoundaryPolyline, FacePatch, Mesh, TessellateError};

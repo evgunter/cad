@@ -601,7 +601,7 @@ fn p5_seam_azimuth_rotation_certifies_identically() {
 #[test]
 fn p6_reversed_pip_walls_carry_through() {
     let (pipped, box_edges) = one_pip(0.5, 0.5);
-    let sphere_senses: Vec<(topo::FaceKey, bool)> = pipped
+    let sphere_senses: Vec<(topo::FaceKey, geom_brep::FaceSense)> = pipped
         .faces()
         .filter(|(fk, _)| matches!(pipped.face_surface(*fk), Ok(Surface::Sphere { .. })))
         .map(|(k, f)| (k, f.sense))
@@ -696,7 +696,7 @@ fn p8_duplicate_edge_refuses() {
     // The refusal names the repeated key, not just the situation: the
     // caller can act on it without re-deriving which edge doubled.
     assert!(
-        matches!(err.error, sweep::blend::BlendError::RepeatedEdge { edge } if edge == box_edges[0]),
+        matches!(err.error, sweep::blend::BlendError::Repeated { meet } if meet == sweep::blend::Meet::Edge(box_edges[0])),
         "{err_at}",
         err_at = err.render(geom_brep::recourse::Reading::Build)
     );

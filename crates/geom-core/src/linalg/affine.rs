@@ -14,7 +14,7 @@ use crate::linalg::{Angle, Mat3, Point3, UnitVec3, Vec3};
 use crate::real::Real;
 
 /// An affine map of the 3-D affine space: `p ↦ linear·p + translation`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::MapScalar)]
 pub struct Affine3<T: Real> {
     /// The linear part — the map's differential.
     pub linear: Mat3<T>,

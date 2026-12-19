@@ -102,12 +102,12 @@ fn the_dimpled_ring_measures_its_closed_form_at_a_quarter_turn() {
 /// `mass_properties` — the public props door — refuses it typed under
 /// `props_sphere_loop_cusp` (the loop turns back at the poles),
 /// where a lune measured at `Δu = π` would have been short by
-/// `(2/3)R³(π − θ)`. The full tier-3 walk refuses too, at the poles:
-/// there the two meridians leave along one ray and curve alike to
-/// within the tolerance, two arcs that coincide, which no census lane
-/// reads, so the tie is not jet-determinate (`TiedVertexUnread`,
-/// `CurveAlike`). The props door's own answer is the typed refusal,
-/// which is the half `point_in_solid`'s at-infinity arm asks for.
+/// `(2/3)R³(π − θ)`. At the poles the two meridians leave along one
+/// circle to within the tolerance: a coincidence, which tier 3 hands
+/// on to the gate rather than refusing it as a tie (`[topology.tiers]`
+/// item 3), so the full tier-3 walk names no tie there. The props
+/// door's own answer is the typed refusal, which is the half
+/// `point_in_solid`'s at-infinity arm asks for.
 ///
 /// Stated against the run's own ε rather than a literal: the row
 /// asserts the window it uses is the window it computed.
@@ -160,17 +160,19 @@ fn a_hairline_revolve_of_a_dimpled_ring_refuses_typed_at_the_props_door() {
         "each meridian is its faces' corner: {meridians:?}"
     );
     let tier3 = topo::validate_geometric(&t.body, Tol::witness());
+    // The construction, read before its door's finish mints its rows,
+    // refuses for those rows alone: no tie, the poles' coincidence
+    // handed on.
     assert!(
-        tier3
-            .as_ref()
-            .is_err_and(|errors| errors.iter().any(|e| matches!(
+        tier3.as_ref().is_err_and(|errors| !errors.is_empty()
+            && errors.iter().all(|e| matches!(
                 e,
-                topo::ValidationError::TiedVertexUnread {
-                    cause: topo::TieRefused::CurveAlike,
-                    ..
+                topo::ValidationError::Pcurve {
+                    finding: topo::PcurveMintError::Unminted { .. }
                 }
             ))),
-        "the full tier-3 walk refuses the hairline body's poles as a tie past second order: {tier3:?}"
+        "the full tier-3 walk refuses the unfinished construction for its unminted rows alone, \
+         the poles handed on: {tier3:?}"
     );
     println!("[bool5r2] tier 3 on the hairline ring: {tier3:?}");
     // Raw door: the measured body is a body tier 3 cannot measure (VolumeUncomputable), whose typed refusal is the subject.

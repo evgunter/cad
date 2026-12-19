@@ -554,7 +554,10 @@ fn p9_a_rod_seated_in_a_plates_bore() {
 /// the fat disc's ruling edge is too short for its height off the
 /// tangent plane to show. Every op answers at its closed form, tier 3
 /// clean, or refuses typed where [`sliver_refusal`] pins it, both
-/// operand orders; never `ClassificationInvariant`.
+/// operand orders; never `ClassificationInvariant`. `A ∖ B` refuses at
+/// its gate at the `h` of [`seams_unrecorded_at`], the two seam lines at
+/// the tangent ruling unrecorded (the heldrecords row cited at that
+/// arm), and finishes at tier 3′ wherever it builds.
 #[test]
 fn p10_the_sliver_family() {
     let pi = std::f64::consts::PI;
@@ -600,6 +603,17 @@ fn p10_the_sliver_family() {
                         pinned.is_none(),
                         "{row}: answered where {pinned:?} is pinned"
                     );
+                    if name == "A ∖ B" {
+                        assert!(
+                            !seams_unrecorded_at(h),
+                            "{row}: built where its seams are pinned unrecorded"
+                        );
+                        assert_eq!(
+                            r.body.bar(),
+                            topo::Bar::Tier3Prime,
+                            "{row}: the seam pair recorded and confirmed"
+                        );
+                    }
                 }
                 Ok(topo::BooleanResult::Empty) => panic!("WRONG BODY {row}: empty"),
                 Err(e) => {
@@ -614,14 +628,46 @@ fn p10_the_sliver_family() {
                         "{row}: {e_at}",
                         e_at = e.render(geom_brep::recourse::Reading::Build)
                     );
+                    // The difference leaves the fat disc's seam and the
+                    // bore's on one line through (2, 0) with no record,
+                    // so its gate refuses them at the `h` of
+                    // [`seams_unrecorded_at`]
+                    // (`work/heldrecords/a-sliver-disc-less-a-tangent-bore-leaves-its-two-seam-lines-unrecorded.md`).
+                    let seams_unrecorded = name == "A ∖ B"
+                        && seams_unrecorded_at(h)
+                        && matches!(&e, topo::BooleanError::ResultInvalid { findings }
+                        if !findings.as_slice().is_empty()
+                            && findings.as_slice().iter().all(|f| matches!(
+                                f,
+                                topo::ValidationError::UnrecordedContact {
+                                    contact: topo::CensusContact::EdgeEdgeOverlap { .. },
+                                    witness,
+                                    ..
+                                } if witness.starts_with("(2.0, 0.0, ")
+                            )));
                     assert!(
-                        matches!(pinned, Some(Sliver::Refuses(k)) if k == kind),
+                        seams_unrecorded || matches!(pinned, Some(Sliver::Refuses(k)) if k == kind),
                         "{row}: refused {kind:?} where {pinned:?} is pinned"
                     );
                 }
             }
         }
     }
+}
+
+/// **The `h` at which `A ∖ B` leaves its seam pair unrecorded** and
+/// refuses at its gate, per ε row as measured: elsewhere it records the
+/// pair and finishes at tier 3′, or refuses as [`sliver_refusal`] pins.
+fn seams_unrecorded_at(h: f64) -> bool {
+    let eps = tol().eps();
+    let at: &[f64] = if eps == 1e-6 {
+        &[1e-3, 1e-4, 3e-5]
+    } else if eps == 1e-12 {
+        &[1e-6]
+    } else {
+        &[3e-5, 1e-5, 3e-6, 1e-6]
+    };
+    at.contains(&h)
 }
 
 /// What a sliver-family row does other than answering.

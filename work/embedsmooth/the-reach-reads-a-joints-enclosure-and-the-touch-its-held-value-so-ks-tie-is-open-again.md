@@ -59,3 +59,56 @@ where the touch does, which is K's reading and contradicts the README's
 one-reading row. A row on a body that reaches the tie, if one can be
 built; otherwise a unit row on a stated chain whose image runs an ulp
 past the meet, through `present_chart` rather than `meets` alone.
+
+## 2026-12-12: the slack under this tie carries a valid class (ONEROUND U13, PR 9030)
+
+U13 measured what holds this tie apart today. With the reach and cover's
+`inward` and the touch's `few_ulps` all read exactly, four bodies that
+main embeds at `f64` refused on `Departure`: the bar on the donut's
+meridian plane (`T ∪ P`, `Uncertified { 4v1, 10v1, Edge(17v1) }`), the
+notched half donut, the vertex on the box face, and the coaxial seam
+mirrored (`crates/sweep/tests/a_reflex_corner_on_a_cells_side.rs`). On
+the bar both slacks had to come back; either alone stays red. The reach
+read an edge into a cell 182 times there, and the touch read a cell past
+a line 835 times. U13 left both slacks charged and filed the design read
+as `work/oneround/the-touch-reach-and-cover-read-a-corners-two-readings-within-few-ulps.md`
+(ONEROUND, P1, design): which reading of a corner's end, the joint's hull
+or the meet alone, the reach, the cover and the touch share.
+
+## 2026-12-14: a current row reaches the tie (EMBEDCHART, lane `embedchart/plane-curve-past-reflex`)
+
+"No current row reaches such a cell" no longer holds. The notched half
+donut's `T − P` at `Interval`, in the four poses but mirrored (as built,
+turned about a generic axis, a hundred units out, on non-dyadic
+coordinates), pinned at the default ε, 1e-6 and 1e-12 and traced at
+the default ε, is
+`crates/sweep/tests/a_reflex_corner_on_a_cells_side.rs`'s
+`the_notched_half_donut_is_embedded_at_f64`, pinned refusing
+`Uncertified { Departure }`: torus `4v1` against plane `7v5` across
+`18v1`, at depth 40. Main `adb627477f`, probes on
+`embedchart/plane-curve-past-reflex-measure` (`TMP_CC`, `TMP_SITE`).
+
+The floor cell is the torus's `u ∈ (1.5707948287667843,
+1.5707963267948974)`, `v ∈ (1.5707903346824896, 1.5707963267949423)`,
+at the convex vertex `10v1` `(π/2, π/2)`, where the shared meridian
+`18v1` (`u = π/2`, face side `u > π/2`) meets the parallel `9v1`
+(`v = π/2`, `u ∈ [π/2, π]`, face below):
+- **the touch** reads the meridian's held value
+  `[1.5707963267948957, 1.5707963267948974]`, so the cell, on its
+  non-face side, is `outside` it;
+- **the reach** reads `9v1`'s range along its line from its image, the
+  joint's enclosure, whose end at `10v1` is enclosed down to
+  `1.570796326794894` (as `run_on` reads it; `meets`' own range was not
+  printed, but the clip is taken, so `meets` read the edge as reaching).
+  The cell's `u` side taken in by `few_ulps` is `1.5707963267948946`, so
+  the range crosses it by `6e-16`: the parallel clips `YHi`, and its edge
+  does not cover the rectangle's `u` span. `Local(None)` at
+  `sides_are_the_faces`, at every depth.
+
+Read at one value (the meridian's held value, which the touch reads),
+the parallel's end lies at the cell's side and does not reach it. The
+cell is then asked of `vacuous`, which also needs the meridian
+continued past `10v1` to cover it; that has not been measured. The
+plane partner is presented (its curve read past `10v1`, run on in the
+turned and non-dyadic poses), and the torus carrier reads it zero and
+departing, but its arm reads no past curve.

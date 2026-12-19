@@ -58,7 +58,18 @@
 //!   side; it is reported where the side lies within the band of the
 //!   other face's plane, so the side's points in `X` lie on an edge of
 //!   `X` within the band of that face, a contact the sweep records or
-//!   refuses (S).
+//!   refuses (S). That is all the crossings path needs. The no-crossings
+//!   path needs `γ ∩ int F ∩ int G = ∅`, and it follows as under W4:
+//!   `γ` reaches past `int X`, so were it to meet `int F ∩ int G` a walk
+//!   along `γ` from that point would leave `F` (or `G`) at a point of an
+//!   edge of one face lying on the other's carrier inside it. That edge
+//!   crosses the other face, a crossing the sweep records or refuses
+//!   (S), and the run would not be on the no-crossings path; where the
+//!   carriers are tangent along `γ` the classification reads the pinch
+//!   and refuses R-tan first. With a spline face on the pair this leans
+//!   on S for the edges against a spline face, as W1 and W2 lean on it
+//!   for the cylinder, cone and torus; it is what lets the containment
+//!   fallback clear a spline wall flush on a plane by its `Side` region.
 //! - **W2, essential**: `γ` is essential on the carrier of `X` (it winds
 //!   about the axis, or around the tube) and `X` reads [`Sheet::One`]:
 //!   every closed curve in `int X` lifts to a closed curve with zero
@@ -123,7 +134,9 @@
 //!   cylinder neither parallel nor square to its axis, a torus tilted
 //!   to it; a cone whose apex lies on a torus off its axis, a node or a
 //!   touch the march does not end at; a NURBS or approximated
-//!   face paired with anything but a plane or another spline face, and a
+//!   face paired with a cone or a spindle, or with a cylinder, sphere or
+//!   torus in a pose its classification neither certifies apart nor
+//!   reads loop-free, C3's whole reading being the plane's alone; and a
 //!   spline pair the whole reading refused short of a tangency). Every
 //!   pair with a face that is not a
 //!   plane is examined; two planes meet in a line, which W1 clears.
@@ -632,8 +645,8 @@ impl Refusal {
             Self::Reach => {
                 "a curved face's box overlaps a face of the other solid, no crossing layer saw \
                  an event, and the pair has no section classification (an oblique or \
-                 non-coaxial pose, or a spline face) to prove the two faces do not meet \
-                 in a closed loop interior to both"
+                 non-coaxial pose, or a spline face against a curved face it cannot read \
+                 whole) to prove the two faces do not meet in a closed loop interior to both"
             }
             Self::Tangent(_) => {
                 "a curved face and a face of the other solid have tangent or near-tangent \
@@ -785,8 +798,9 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
         (S::Torus { .. }, S::Cone { .. }) | (S::Cone { .. }, S::Torus { .. }) => {
             cone_torus(f, g, band, marched)
         }
-        // Served, every pose read here on the certificate's own plane
-        // rows.
+        // A pair the section table does not hold (a sweep-only door's,
+        // or a row's), read on the certificate's own plane rows; a held
+        // one is read on its section (`ops::pair_verdict`).
         (S::Torus { .. }, S::Plane { .. }) => torus_pair(f, g, band),
         (S::Plane { .. }, S::Torus { .. }) => swapped(torus_pair(g, f, band)),
         (S::Cone { .. }, S::Cylinder { .. } | S::Cone { .. })
@@ -992,8 +1006,10 @@ fn torus_plane<T: Decide>(
         -> Result<Option<geom_brep::PlaneTorusSection<T>>, geom_brep::SectionError>,
     band: Band,
 ) -> Section<T> {
-    let meridian =
-        geom_brep::PlaneTorusMeridian::new((axis.origin, axis.dir.get(), [big_r, r]), (p0, n));
+    let meridian = geom_brep::PlaneTorusMeridian::new(
+        (axis.origin, axis.dir.get(), [big_r, r]),
+        geom_brep::PlaneSite::new(p0, geom_core::UnitVec3::squared(n)),
+    );
     match meridian.cut(band) {
         Ok(geom_brep::PtCut::AroundAxis | geom_brep::PtCut::AroundTube) => {
             essential_pair(true, false)
@@ -1241,6 +1257,7 @@ fn cone_cone<T: Decide>(
     const APERTURE: &str = "section_cone_pair_aperture";
     const COMMON: &str = super::fan::CONES_SHARE_APEX;
     const RULINGS: &str = "section_cone_pair_common_rulings";
+    const AXES: &str = "section_cone_pair_axes";
     const ELSEWHERE: &str = "section_cone_pair_elsewhere";
     // One apex, axes apart (parallel ones through one apex are the
     // coaxial arm's): both forms are homogeneous about the apex, so the
@@ -1253,10 +1270,16 @@ fn cone_cone<T: Decide>(
     // R-tan.
     if !parallel && super::fan::cones_share_apex(one.apex, two.apex, band) == Ok(true) {
         let lever = reach.lever_from(one.apex).max(reach.lever_from(two.apex));
+        // The pairings divide by the axes' sine: posed first, coaxial or
+        // undecided is a pose no closed form here claims.
+        let axes = match geom_brep::ApartAxes::posed(AXES, (one.a.get(), two.a.get()), lever, band)
+        {
+            Ok(geom_brep::AxesPose::Apart(axes)) => axes,
+            Ok(geom_brep::AxesPose::Coaxial(_)) | Err(_) => return Section::Tangent(AXES),
+        };
         let mut lines = 0;
-        for a2 in [two.a, -two.a] {
-            let m =
-                geom_brep::cone_cone_apex_meeting((one.a.get(), one.sc.1), (a2.get(), two.sc.1));
+        for axes in [axes, axes.second_turned()] {
+            let m = geom_brep::cone_cone_apex_meeting(axes, (one.alpha, two.alpha));
             match sign_as(RULINGS, Margin::levered(m.disc, lever), band) {
                 Some(Sign::Positive) => lines += 2,
                 Some(Sign::Negative) => {}
@@ -1548,7 +1571,7 @@ pub(super) fn of_pair_section<T: Decide>(
                 single: false,
             };
         }
-        Err(SectionError::Escalated(diag)) => {
+        Err(SectionError::Escalated(diag) | SectionError::ApexStandOff(diag)) => {
             return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
         }
         Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),
@@ -1715,7 +1738,8 @@ pub(super) fn of_pair_section<T: Decide>(
 /// It covers a cylinder and a sphere of one radius, and a sphere or a
 /// cylinder coaxial with a ring torus and tangent to its tube. It does
 /// not cover two tori (coaxial or not), a cone and a torus, a plane and a
-/// torus (the section table holds no axis-normal plane × torus pose), a
+/// torus (the table holds its tangent circle, but its pose names no
+/// tangent parallel, [`geom_brep::PairPose::tangent_parallel`]), a
 /// spindle torus (whose tube crosses the axis), or a touch at a point;
 /// each of these reads no claim here and stays R-tan.
 ///
@@ -1782,6 +1806,7 @@ pub(super) fn of_carried<T: Decide>(
         Err(
             CarryError::Refused(CarryRefusal::Unminted(_))
             | CarryError::Refused(CarryRefusal::March(_))
+            | CarryError::Refused(CarryRefusal::SideRow(_))
             | CarryError::Refused(CarryRefusal::Winds(_))
             | CarryError::Refused(CarryRefusal::PadShort { .. })
             | CarryError::Refused(CarryRefusal::TubeUnread(_))

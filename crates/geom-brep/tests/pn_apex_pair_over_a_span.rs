@@ -77,7 +77,7 @@ fn plane(axis: Vec3<f64>, radial: Vec3<f64>, theta: f64, gap: f64) -> Surface<f6
 
 /// [`plane`] off `apex`, its origin slid by `slide`'s part across its
 /// normal: a plane built through the apex whose stored origin stands
-/// elsewhere in it, so its gap is read through that offset's rounding.
+/// elsewhere in it, so its gap is read from an origin far along it.
 fn plane_at(
     apex: Point3<f64>,
     (axis, radial, theta): (Vec3<f64>, Vec3<f64>, f64),
@@ -160,8 +160,8 @@ fn kind(got: &Result<PlaneConeSection<f64>, SectionError>) -> String {
 /// ε rows, each read over a random span: clear of the apex on one nappe,
 /// reaching it from one nappe, or through it. The apex stands off the
 /// origin half the time, and the plane's stored origin slides within it
-/// half the time, so its gap is read through that offset's rounding (a
-/// plane built through the apex reads rounding alone). A contradiction is
+/// half the time, so its gap is read from an origin far along it. A
+/// contradiction is
 /// a served pair that stands, by the oracle ([`ConeCut::miss`]), past the zero band
 /// of the section over the span, beyond `64·f64::EPSILON` per unit of
 /// the span's reach from the apex: the rounding in a served line's
@@ -395,7 +395,7 @@ fn a_span_from_the_vertex_reads_the_vertex() {
     let (lo, hi) = out(1.0);
     let got = plane_cone_section(&p, &c, &window(lo, hi, 1.0), band);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
         "from the vertex: got {got:?}"
     );
     let (lo, hi) = out(10.0);
@@ -469,7 +469,7 @@ fn a_window_at_the_apex_alone_reads_the_nearer_start() {
     let p = plane(axis, u_ref, core::f64::consts::FRAC_PI_2, 0.4 * eps);
     let got = plane_cone_section(&p, &cone(axis, u_ref, alpha), &window(0.0, 0.0, 1.0), band);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
         "got {got:?}"
     );
 }
@@ -566,7 +566,7 @@ fn a_span_is_read_at_its_distance_from_the_apex_no_farther() {
     let (lo, hi) = from(0.3);
     let got = plane_cone_section(&p, &c, &window(lo, hi, 2.0), band);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
         "from start/0.3: got {got:?}"
     );
     let (lo, hi) = from(0.15);
@@ -623,9 +623,10 @@ type Pose = (P3, P3, P3, f64, P3, P3);
 /// **What a pose built through the apex is served over `[0, 4]` up the
 /// axis**: refused, or the pair within ε of the section by the oracle;
 /// otherwise how far off the pair stands.
-/// Also checks the fixture: the kernel's gap reads the opposite sign to
-/// the oracle's, so a nappe read off it is the wrong one.
-fn through_the_apex_reads_its_gaps_rounding(label: &str, pose: Pose) -> Option<String> {
+/// Also checks the fixture: the plain dot product `(apex − origin)·n`
+/// reads the opposite sign to the oracle's gap, so a nappe read off it
+/// is the wrong one.
+fn through_the_apex_reads_its_exact_gap(label: &str, pose: Pose) -> Option<String> {
     let e = 1e-9;
     let band = Band::new(e, Tol::witness().k() * e).unwrap();
     let (apex, axis, u_ref, alpha, origin, normal) = pose;
@@ -661,15 +662,15 @@ fn through_the_apex_reads_its_gaps_rounding(label: &str, pose: Pose) -> Option<S
     None
 }
 
-/// **A plane built through the apex does not read its nappe off a gap
-/// that is rounding alone.** The review's pose, at ε = 1e-9: its plane's
-/// stored origin stands some 55 off the apex, so the gap reads
-/// `−1.78e-15` where it is `+1.84e-15`, and the near start `|δ|/M`,
-/// read on the nappe the window reaches, stood the pair `24·ε` off a
-/// section starting `67.7·ε` out.
+/// **A plane built through the apex reads its nappe off its exact gap.**
+/// The review's pose, at ε = 1e-9: its plane's stored origin stands
+/// some 55 off the apex, so the plain dot product reads the gap
+/// `−1.78e-15` where it is `+1.84e-15`, and the near start `|δ|/M` read
+/// on the nappe that sign names stood the pair `24·ε` off a section
+/// starting `67.7·ε` out.
 #[test]
-fn a_plane_through_the_apex_reads_its_gaps_sign_to_its_rounding() {
-    let missed = through_the_apex_reads_its_gaps_rounding(
+fn a_plane_through_the_apex_reads_its_nappe_off_its_exact_gap() {
+    let missed = through_the_apex_reads_its_exact_gap(
         "the review's pose",
         (
             [2.288555631545491, -1.6126513517833638, -0.31005890382800105],
@@ -693,12 +694,12 @@ fn a_plane_through_the_apex_reads_its_gaps_sign_to_its_rounding() {
 
 /// **The family**: planes built through the apex at random poses, each
 /// leaning to `D` in `1e-9…1e-5` and stored with its origin 10 to 60
-/// off the apex, so its gap reads the opposite sign to the truth. A
-/// search over 20,000 such draws found 892 sign flips, 104 of them
-/// served past the band where the nappe was read off that sign; these
-/// twelve span `1.8·ε` to `105·ε`.
+/// off the apex, so the plain dot product reads the gap's sign opposite
+/// to the truth. A search over 20,000 such draws found 892 sign flips,
+/// 104 of them served past the band where the nappe was read off that
+/// sign; these twelve span `1.8·ε` to `105·ε`.
 #[test]
-fn planes_through_the_apex_read_their_gaps_sign_to_its_rounding() {
+fn planes_through_the_apex_read_their_nappes_off_their_exact_gaps() {
     let poses: [Pose; 12] = [
         // 1.8·ε off at the frozen head
         (
@@ -864,24 +865,20 @@ fn planes_through_the_apex_read_their_gaps_sign_to_its_rounding() {
     let missed: Vec<String> = poses
         .into_iter()
         .enumerate()
-        .filter_map(|(i, pose)| {
-            through_the_apex_reads_its_gaps_rounding(&format!("pose {i}"), pose)
-        })
+        .filter_map(|(i, pose)| through_the_apex_reads_its_exact_gap(&format!("pose {i}"), pose))
         .collect();
     assert!(missed.is_empty(), "{} of 12: {missed:#?}", missed.len());
 }
 
-/// **A plane through the apex whose gap is rounding alone reads its
-/// reach on that rounding.** At ε = 1e-9, a plane leaning to `D = −3·10⁻⁶`
-/// built through the apex of a tilted cone, its stored origin slid some
-/// 100 within it: its gap computes to exactly `0`, but the gap's own
-/// rounding (the stored origin's offset read along the normal) is some
-/// `10⁻¹⁴`, which over `|D|` is a reach a few zero bands long. So the
-/// section is not shown to be the apex point and the door escalates. Read
-/// on the gap's value alone, the reach is zero and the apex point is
-/// served on a gap the reading does not hold.
+/// **A plane stated through the apex from afar is read on its exact
+/// gap.** At ε = 1e-9, a plane leaning to `D = −3·10⁻⁶` built through
+/// the apex of a tilted cone, its stored origin slid some 100 within it:
+/// its plain dot product computes to exactly `0`, and the stored numbers
+/// put the apex `4.4·10⁻¹⁶` off it (the oracle's gap), whose reach over
+/// `|D|`, `1.5·10⁻¹⁰`, is inside the zero band. The apex point is served,
+/// as for the plane stated at the apex.
 #[test]
-fn a_plane_through_the_apex_reads_its_reach_on_its_gaps_rounding() {
+fn a_plane_stated_through_the_apex_from_afar_reads_its_exact_gap() {
     let e = 1e-9;
     let band = Band::new(e, Tol::witness().k() * e).unwrap();
     let alpha = 0.4_f64;
@@ -901,8 +898,14 @@ fn a_plane_through_the_apex_reads_its_reach_on_its_gaps_rounding() {
         "the fixture's gap computes to zero"
     );
     let got = plane_cone_section(&p, &cone(axis, radial, alpha), &window(0.5, 2.0, 2.0), band);
+    let gap = crate::shared::stand_off::exact([0.0; 3], [o.x, o.y, o.z], [n.x, n.y, n.z]);
     assert!(
-        matches!(got, Err(SectionError::Escalated(_))),
-        "{got:?}: the apex point served on a gap that is rounding alone"
+        gap.abs() / 3e-6 < e,
+        "the fixture's exact reach {:e} lies in the zero band",
+        gap.abs() / 3e-6
+    );
+    assert!(
+        matches!(got, Ok(PlaneConeSection::ApexPoint(_))),
+        "{got:?}: the plane through the apex not served the apex point"
     );
 }

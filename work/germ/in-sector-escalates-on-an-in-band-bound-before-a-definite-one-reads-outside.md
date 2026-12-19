@@ -21,7 +21,7 @@ depend on which of two sectors over one plane is read first, as an
 in-band reading may").
 
 The identity ladder's rule (any definite reading answers; an in-band one
-refuses only where none does) has one home: `geom_brep::ladder::climb`
+refuses only where none does) has one home: `geom_core::ladder::climb`
 (`read_identity` over banded data). A conjunction of "outside" readings
 is the same shape with the signs read the other way, which `climb`'s
 reader states (`Rung::Answers` on the refusing sign).

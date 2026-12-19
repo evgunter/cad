@@ -93,7 +93,7 @@ fn plane_chart_at_z(body: &Body<f64>, z: f64) -> Vec<FaceKey> {
 /// The whole-body coherence bar: tier 3, meshes at two budgets, and a
 /// closed-form volume when one is given. "Never a validated wrong
 /// body" is exactly this set.
-fn assert_coherent(what: &str, cup: &Body<f64>, want_volume: Option<f64>) {
+fn assert_coherent(what: &str, cup: &topo::AtRestBody<f64>, want_volume: Option<f64>) {
     assert_eq!(
         topo::validate_geometric(cup, Tol::witness()),
         Ok(()),

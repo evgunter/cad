@@ -2,12 +2,14 @@
 id: the-certified-lanes-harmonics-of-a-conic-are-formed-about-its-centre
 kind: issue
 title: The certified lane's harmonics and heights of a conic are formed about its centre
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-14
 priority: P1
 cost: H
 parent: one-stored-form-waits-on-the-readers-of-a-conics-centre
 refs: [7510, 7258]
+branch: conic/polynomial
 ---
 
 
@@ -71,3 +73,32 @@ keep that reading when it takes these readers over. The arc-held
 sibling is `work/germ/an-arc-held-ellipses-plane-is-read-at-its-derived-centre.md`.
 
 `implicit`'s `sample_rounding` and `conic_residual_harmonics` (named above) are deleted by `oneround/dead-doors` (PR 8987): no production code called them; the harmonics the root doors read stand in `conic_sphere_harmonics` and `conic_cylinder_harmonics`.
+
+## Closed (2026-12-14, PR 9150)
+
+**Built.**
+- The opaque position `geom::Position` (`Conic::position()`), whose `point_at` is the evaluator's, bit for bit.
+- The one polynomial `geom::ConicPoly`, with heights, squared distances and their arithmetic. `geom::Height` is gone, and `Conic::height_along` returns `ConicPoly`.
+- What the polynomial reads, each with a bound read at the point:
+  - point jets;
+  - windowed and whole-turn ranges and derivative bounds;
+  - half-angle coefficients formed about a named anchor;
+  - `split_second`;
+  - first-degree extremes and roots posed per placement;
+  - `extent_rounded`, with its in-window crest at the window's scale.
+- The certified lane's sphere, wall and cone family moved onto it (`implicit.rs`, `half_angle.rs`, `conic_quadric.rs`, the zero lane in `curve_face/pose.rs`). The gate's `implicit.rs` count went 8 → 5, and `conic_quadric.rs` 1 → 0.
+- Every verdict that moved was judged against an oracle, in the PR body. None is an answer turned refusal.
+
+**Where the rest of the list went:**
+- The torus family, `circle_sphere_harmonic`, `carrier_net::harmonic`, `spline_face::of`, `conic_oracle::exact::truth` and `on_carrier::clearance`: `the-torus-readers-of-a-conic-ask-the-polynomial` (PR 9167).
+- The topo readers: `the-topo-readers-of-a-conics-position-ask-the-polynomial` (PR 9144).
+- The blend readers: `the-blend-readers-of-a-conics-position-ask-the-polynomial` (PR 9165).
+- The `curve_pair/pose.rs` readers: `the-level-of-one-conic-along-another-is-a-second-degree-two-reading-beside-conicpoly`.
+- The arc-held first-degree form at `Interval` (PR 7523's choice 5, not re-measured here): `an-arc-held-ellipse-is-charged-a-centre-held-ones-resolution-and-hulls-its-phase-across-an-interval-seam-turn`.
+
+**Filed at the merge**, from the first reviewer's last delta read:
+- `two-phases-combine-unchecked-at-the-symbolic-and-recording-scalars` (P3);
+- `an-arc-held-extent-reads-at-the-arcs-scale-only-at-the-seam-vertex-phase` (P2, for PR 9159 to check).
+
+The third note, that `exact_q::sin_cos` over-promised its domain, is fixed in this PR: its doc states `|x| ≤ 4` within `2⁻¹⁴⁰`, and it refuses past that.
+

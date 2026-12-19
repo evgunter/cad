@@ -23,6 +23,7 @@ use editor_core::{
     Dimension, DocEdit, EvalOutcome, FreeVar, Node, NodeErrorKind, NodeResult, ProfileDoc,
     RecipeNodeId, SlotId, StepArg, VarName, apply,
 };
+use editor_core::{WrittenLoop, WrittenPlace};
 use geom_core::Tol;
 use profile::{ContactKind, PathError, ProfileError, ReplayErrorKind};
 
@@ -248,6 +249,39 @@ fn a_zero_radius_refuses_at_replay_naming_the_loop_and_step() {
         "expected NonpositiveCircleRadius, got {:?}",
         error.kind
     );
+
+    // What the profile wrote is kept beside the refusal: the outline
+    // whole, both holes cut at their one step with nothing before it to
+    // draw, each at its own centre; and the refusal names the first
+    // refused loop alone. Red if a replay refusal keeps nothing, if a
+    // loop after the refused one is not replayed, if a hole that drew
+    // nothing has no place, or if the second hole is named too.
+    let written = ev.written(s.profile).expect("the loops are kept");
+    assert!(written.frame.is_none(), "a free profile has no frame");
+    assert!(
+        matches!(written.loops[0], WrittenLoop::Closed(_)),
+        "the outline replays whole: {:?}",
+        written.loops[0]
+    );
+    for (hole, &(x, y)) in written.loops[1..].iter().zip(HOLE_CENTRES.iter()) {
+        let WrittenLoop::Cut {
+            drawn: None,
+            anchor: Some(anchor),
+        } = hole
+        else {
+            panic!("a zero-radius hole draws nothing and is at its centre: {hole:?}");
+        };
+        assert!(
+            anchor.x == x && anchor.y == y,
+            "the hole is at its centre ({x}, {y}): {anchor:?}"
+        );
+    }
+    assert_eq!(written.loops.len(), 3, "every loop is kept");
+    assert_eq!(
+        written.named,
+        [WrittenPlace::Stop(1)],
+        "the refused loop, and only it"
+    );
 }
 
 // ------------------------------------------------------------------
@@ -299,6 +333,30 @@ fn an_overlapping_radius_refuses_at_validate() {
         [1, 2],
         "the two hole loops must be the offenders, not the outline (loop 0): \
          {first} × {second}"
+    );
+
+    // The loops a failed validation refused are kept whole, indexed
+    // as its refusal counts them: a hole is one segment, and the
+    // refusal's places are what is named on them.
+    let written = ev.written(s.profile).expect("the loops are kept");
+    assert_eq!(written.loops.len(), 3, "every loop is kept");
+    assert!(
+        (written.loops.iter()).all(|lp| matches!(lp, WrittenLoop::Closed(_))),
+        "every loop replayed whole: {:?}",
+        written.loops
+    );
+    assert_eq!(
+        (first.segment_index, second.segment_index),
+        (0, 0),
+        "a hole is one segment: {first} × {second}"
+    );
+    assert_eq!(
+        written.named,
+        [
+            WrittenPlace::Segment(*first),
+            WrittenPlace::Segment(*second)
+        ],
+        "the two crossing segments, in the refusal's order"
     );
 }
 
@@ -407,5 +465,90 @@ fn the_hole_radii_are_addressable_slots() {
             other => panic!("a hole is a circle, got {other:?}"),
         }),
         "the hole loop is the shared-parameter circle"
+    );
+}
+
+/// **A profile refused at resolve keeps the loops that resolve, and
+/// re-resolving them decides nothing for the node.** The circle reads a
+/// variable the document then deletes, so the program refuses at loop 0
+/// and never resolves loop 1, a chain whose `line_to x = 1` is found
+/// along its heading by walking the pen. The kept chain is re-resolved
+/// and replayed aside: the node's log is its twin's, the same circle
+/// with no chain beside it, whose refusal is the same and keeps nothing
+/// to re-resolve.
+#[test]
+fn a_resolve_refusal_keeps_the_other_loops_and_logs_nothing_for_them() {
+    use editor_core::{Formula, LoopProgram, ProfileProgram, ProgramStep, ProgramTarget};
+    let tol = Tol::witness();
+    let at = |x: f64, y: f64| [len(x), len(y)];
+    let pen_loop = LoopProgram::Chain(vec![
+        ProgramStep::At(at(0.0, 0.0)),
+        ProgramStep::Angle(Formula::zero(Dimension::Angle)),
+        ProgramStep::LineTo(ProgramTarget::AtX(len(1.0))),
+        ProgramStep::LineTo(ProgramTarget::Point(at(1.0, 1.0))),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ]);
+    let circle = || LoopProgram::Circle {
+        centre: at(5.0, 5.0),
+        radius: Formula::named(VarName::from_static(HOLE_R), Dimension::Length),
+    };
+    let inserted = |doc: &ProfileDoc, loops| {
+        let applied = apply(
+            doc,
+            &DocEdit::InsertNode {
+                node: Box::new(Node::Profile(ProfileProgram {
+                    loops,
+                    ids: Vec::new(),
+                    on: None,
+                })),
+                fresh: Vec::new(),
+            },
+            tol,
+        )
+        .expect("the profile inserts");
+        (applied.doc, applied.record.minted.expect("an id"))
+    };
+    let doc = apply(
+        &ProfileDoc::empty_derived("resolve-refusal-keeps", tol),
+        &DocEdit::DeclareVar {
+            name: VarName::from_static(HOLE_R),
+            def: editor_core::VarDecl::Free(FreeVar::continuous(Dimension::Length, 0.1)),
+        },
+        tol,
+    )
+    .expect("declares")
+    .doc;
+    let (doc, profile) = inserted(&doc, vec![circle(), pen_loop]);
+    let (doc, twin) = inserted(&doc, vec![circle()]);
+    let var = doc.var_named(HOLE_R).expect("declared");
+    let doc = apply(&doc, &DocEdit::DeleteVar { var: var.into() }, tol)
+        .expect("a variable deletes, its readers left unresolved")
+        .doc;
+    let ev = eval::<f64>(&doc);
+    let error = |node| match ev.result(node) {
+        Some(NodeResult::Failed(err)) => err,
+        other => panic!("the profile refuses at resolve: {other:?}"),
+    };
+    let (err, twin_err) = (error(profile), error(twin));
+    assert_eq!(
+        format!("{:?}", err.kind),
+        format!("{:?}", twin_err.kind),
+        "the premise: both refuse alike, on the circle"
+    );
+    let written = ev.written(profile).expect("the loops are kept");
+    assert!(
+        matches!(
+            written.loops[..],
+            [WrittenLoop::Unresolved { .. }, WrittenLoop::Closed(_)]
+        ),
+        "the circle unresolved, the chain kept whole: {:?}",
+        written.loops
+    );
+    assert!(
+        err.verdicts.len() == twin_err.verdicts.len()
+            && err.escalations.len() == twin_err.escalations.len(),
+        "re-resolving the kept chain logged into the node's frame: {} verdicts, its twin {}",
+        err.verdicts.len(),
+        twin_err.verdicts.len()
     );
 }

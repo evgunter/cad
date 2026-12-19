@@ -52,7 +52,7 @@ fn kiss(r: [[f64; 3]; 3]) -> Body<f64> {
 /// chart's: the cubes' coplanar faces the union glued share one record,
 /// whose chart faces out of one of them.
 fn outward(face: &topo::Face, d: f64) -> f64 {
-    if face.sense { d } else { -d }
+    if face.sense.same_sense() { d } else { -d }
 }
 
 /// The axis frame, and one turned off every axis.

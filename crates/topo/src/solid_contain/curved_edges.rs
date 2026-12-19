@@ -153,7 +153,7 @@ fn fold<T: Decide>(
 ///
 /// A broken face, or a vertex that does not resolve.
 #[allow(clippy::too_many_arguments)] // the selection, its crossings, the ray and the rows
-pub(super) fn read<T: Decide>(
+pub(super) fn read<T: geom::StoresFoot>(
     body: &Body<T>,
     geos: &[(FaceKey, FaceGeo<T>)],
     planes: &[PlaneCross<T>],
@@ -300,7 +300,7 @@ pub(super) fn read<T: Decide>(
 /// face can leave definitely off an edge it passes within the band of;
 /// from a point where the ray passes within the band of the face, an
 /// edge of a face narrower than the band there is near.
-fn narrow<T: Decide>(
+fn narrow<T: geom::StoresFoot>(
     body: &Body<T>,
     ray: &geom::Ray<T>,
     band: Band,
@@ -355,7 +355,7 @@ fn narrow<T: Decide>(
 /// placed, and is carried to the ray's closest approach by alternate
 /// feet, over the edge's span ([`geom_brep::curve_pair::Span::foot`]) and
 /// on the ray, which the point-on-span reading reads ([`geom_brep::curve_pair::Span::read`]).
-fn passes<T: Decide>(
+fn passes<T: geom::StoresFoot>(
     span: &crate::census::EdgeSpan<T>,
     ray: &geom::Ray<T>,
     seed: Point3<T>,
@@ -370,7 +370,7 @@ fn passes<T: Decide>(
         // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
         Some(lower) => decide("curve_carrier_clear", Margin::of(lower), band) == Ok(Sign::Positive),
         None => matches!(
-            carrier.foot(seed, near).on_carrier(band),
+            carrier.foot(seed, near, band).on_carrier(band),
             Ok(geom::OnCarrier::Off)
         ),
     };
@@ -380,7 +380,7 @@ fn passes<T: Decide>(
     let ray = ray.line();
     let mut r = seed;
     for _ in 0..FEET {
-        near = span.span().foot(r, near).seed();
+        near = span.span().foot(r, near, band).seed();
         r = ray.foot(carrier.eval(near));
     }
     let s = ray.param(r);

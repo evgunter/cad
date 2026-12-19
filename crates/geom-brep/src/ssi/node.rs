@@ -1,23 +1,27 @@
 //! **`∇φ`'s zero read by the Krawczyk operator** (C5's critical points,
 //! C2's node end): `φ = f∘S` for a NURBS wall `S` and an implicit
 //! partner's form `f`, its gradient and Hessian enclosed over a box of
-//! the wall's chart through the wall's jet. With `m` the box's middle
-//! and `Y` the inverse of the Hessian's midpoint,
+//! the wall's chart through the wall's jet over the box ([`jet`]). With
+//! `m` the box's middle and `Y` the inverse of the Hessian's midpoint,
 //! `K = m − Y·∇φ(m) + (I − Y·∇²φ(X))·(X − m)` holds every zero of `∇φ`
 //! in `X`, and where `K` lies strictly inside `X` it holds one: the
 //! zero exists, and every matrix in `∇²φ(X)` is invertible, so it is the
 //! only one.
+//! `m`, `∇φ(m)`, `∇²φ(X)` and `X − m` are one centred form
+//! ([`AboutMiddle`]), which a chart's slope over a window is also read
+//! through at second order ([`super::enclose::ChartPhi::partial`]).
 //!
 //! The regularity sweep decides its critical points by it
 //! (`pair_section::spline_implicit::sweep::critical`), and limb 3 reads a
 //! chain's end box by it ([`node_box`]): a chain ending at a node ends
 //! in a box over which the claim is the node's own reading.
 
-use geom::NurbsSurface;
+use geom::SurfaceJet;
 use geom_core::interval::certification::Certification;
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
-use geom_core::{Band, Bounds, Interval, Margin, Vec3};
+use geom_core::{Band, Bounds, CertifiedBounds, Indeterminate, Interval, Margin, Vec3};
 
+use super::enclose::{JetOrder, NurbsBoxes, UvWindow};
 use super::exhaust::UvRect;
 use super::residual::ImplicitForm;
 
@@ -25,27 +29,48 @@ use super::residual::ImplicitForm;
 /// again (D9, a fixed rule).
 pub(crate) const KRAWCZYK_ROUNDS: u32 = 12;
 
-/// The wall's chart, read in interval arithmetic: its jet over a box.
-pub(crate) struct Jets {
-    pub(crate) net: NurbsSurface<Interval>,
+/// The wall's chart as the node reading reads it: its jet over a closed
+/// rectangle ([`NurbsBoxes::jet`]), off each span cell's Bernstein nets.
+pub(crate) trait JetSource {
+    /// [`NurbsBoxes::jet`].
+    fn jet(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>>;
 }
 
-impl Jets {
-    /// The wall's net, its knots, points and weights as point enclosures;
-    /// `None` where it does not lift.
-    pub(crate) fn of(net: &NurbsSurface<f64>) -> Option<Self> {
-        let ku = net.knot_values_u().map(Interval::point).ok()?;
-        let kv = net.knot_values_v().map(Interval::point).ok()?;
-        let control = net
-            .control()
-            .iter()
-            .map(|p| p.map(Interval::point))
-            .collect();
-        let weights = net.weights().iter().map(|&w| Interval::point(w)).collect();
-        NurbsSurface::new(ku, kv, control, weights)
-            .ok()
-            .map(|net| Self { net })
+impl<T: CertifiedBounds> JetSource for NurbsBoxes<'_, T> {
+    fn jet(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>> {
+        NurbsBoxes::jet(self, w, order)
     }
+}
+
+/// The wall's chart, read in interval arithmetic ([`JetSource`]).
+pub(crate) type Jets<'a> = dyn JetSource + 'a;
+
+/// The wall's jet over the closed box `(u, v)` to `order`
+/// ([`NurbsBoxes::jet`]); every channel refused where it does not read,
+/// and where either side of the box is not certified, so each reading
+/// taken from it refuses.
+pub(crate) fn jet(
+    jets: &Jets<'_>,
+    u: Interval,
+    v: Interval,
+    order: JetOrder,
+) -> SurfaceJet<Interval> {
+    (u.is_certified() && v.is_certified())
+        .then(|| UvWindow::new(u.lo(), u.hi(), v.lo(), v.hi()))
+        .flatten()
+        .and_then(|w| jets.jet(w, order))
+        .unwrap_or_else(|| {
+            let r = Interval::refused();
+            let v = Vec3::new(r, r, r);
+            SurfaceJet {
+                point: geom_core::Point3::new(r, r, r),
+                du: v,
+                dv: v,
+                duu: v,
+                duv: v,
+                dvv: v,
+            }
+        })
 }
 
 /// `∇φ` and `∇²φ` over the box `(u, v)`, and `φ` there as an enclosure
@@ -57,9 +82,16 @@ pub(crate) struct Read {
     pub(crate) ceiling: f64,
 }
 
-/// Reads `φ` of `phi` over the box `(u, v)` of the wall's chart.
-pub(crate) fn read(jets: &Jets, phi: &ImplicitForm, u: Interval, v: Interval) -> Read {
-    let jet = jets.net.ders(u, v);
+/// Reads `φ` of `phi` over the box `(u, v)` of the wall's chart, its
+/// Hessian only at [`JetOrder::Second`] (refused below it, with the
+/// gradient too at [`JetOrder::Point`]).
+pub(crate) fn read(
+    jets: &Jets<'_>,
+    phi: &ImplicitForm,
+    (u, v): (Interval, Interval),
+    order: JetOrder,
+) -> Read {
+    let jet = jet(jets, u, v, order);
     let p = Vec3::new(jet.point.x, jet.point.y, jet.point.z);
     let q = phi.framed(crate::ssi::enclose::Box3 {
         x: p.x,
@@ -122,8 +154,8 @@ pub(crate) fn mid(x: Interval) -> f64 {
 
 /// `φ`'s Hessian over `x`, the hull of its readings over a
 /// `splits × splits` grid of `x`'s parts ([`krawczyk_split`]).
-fn hessian_over(jets: &Jets, phi: &ImplicitForm, x: [Interval; 2], splits: u32) -> Read {
-    let whole = read(jets, phi, x[0], x[1]);
+fn hessian_over(jets: &Jets<'_>, phi: &ImplicitForm, x: [Interval; 2], splits: u32) -> Read {
+    let whole = read(jets, phi, (x[0], x[1]), JetOrder::Second);
     if splits <= 1 {
         return whole;
     }
@@ -135,7 +167,7 @@ fn hessian_over(jets: &Jets, phi: &ImplicitForm, x: [Interval; 2], splits: u32) 
     let mut hessian: Option<[[Interval; 2]; 2]> = None;
     for i in 0..splits {
         for j in 0..splits {
-            let h = read(jets, phi, part(i, 0), part(j, 1)).hessian;
+            let h = read(jets, phi, (part(i, 0), part(j, 1)), JetOrder::Second).hessian;
             hessian = Some(match hessian {
                 None => h,
                 Some(acc) => core::array::from_fn(|a| {
@@ -150,32 +182,87 @@ fn hessian_over(jets: &Jets, phi: &ImplicitForm, x: [Interval; 2], splits: u32) 
     }
 }
 
-/// **The Krawczyk box of `x`**, `K ∩ x`, and whether `K` lies strictly
-/// inside `x` (module docs). `None` where a reading does not certify or
-/// the Hessian's midpoint is singular.
-pub(crate) fn krawczyk(
-    jets: &Jets,
-    phi: &ImplicitForm,
-    x: [Interval; 2],
-) -> Option<([Interval; 2], bool)> {
+/// **`φ`'s gradient over a box `X` read about its middle `m`**: `∇φ(m)`
+/// at the point, `φ` over `X` with its Hessian ([`hessian_over`]), and
+/// `X − m`. The Krawczyk operator and a chart's second-order slope
+/// ([`super::enclose::ChartPhi::partial`]) read this one centred form.
+pub(crate) struct AboutMiddle {
+    /// The middle.
+    pub(crate) m: [f64; 2],
+    /// `∇φ(m)`.
+    pub(crate) at: [Interval; 2],
+    /// `φ`, `∇φ` and `∇²φ` over `X`.
+    pub(crate) over: Read,
+    /// `X − m`.
+    pub(crate) d: [Interval; 2],
+}
+
+impl AboutMiddle {
+    /// The form over `x`, its Hessian the hull over a `splits × splits`
+    /// grid of `x`'s parts.
+    pub(crate) fn of(jets: &Jets<'_>, phi: &ImplicitForm, x: [Interval; 2], splits: u32) -> Self {
+        #[cfg(test)]
+        ABOUT_MIDDLE_READS.with(|c| c.set(c.get() + 1));
+        let m = [mid(x[0]), mid(x[1])];
+        let point = m.map(Interval::point);
+        Self {
+            m,
+            at: read(jets, phi, (point[0], point[1]), JetOrder::First).gradient,
+            over: hessian_over(jets, phi, x, splits),
+            d: [x[0] - point[0], x[1] - point[1]],
+        }
+    }
+
+    /// `∇φ`'s partial along the `k`th axis over `X` by the mean-value
+    /// form, `∂_kφ(m) + ∇²φ(X)_k·(X − m)`. Sound where `∇φ` is continuous
+    /// over `X`: where a knot inside `X` breaks the second derivatives,
+    /// the Hessian hulls each span's.
+    pub(crate) fn mean_value(&self, k: usize) -> Interval {
+        let h = self.over.hessian[k];
+        self.at[k] + h[0] * self.d[0] + h[1] * self.d[1]
+    }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static ABOUT_MIDDLE_READS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// Test-only: how many [`AboutMiddle`] forms this thread has read, a
+/// reading's cost counted where timing alone would carry it.
+#[cfg(test)]
+pub(crate) fn about_middle_reads() -> usize {
+    ABOUT_MIDDLE_READS.with(core::cell::Cell::get)
+}
+
+/// **What the Krawczyk operator reads over a box `x`** (module docs).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Krawczyk {
+    /// `K ∩ x` is empty: `∇φ` has no zero in `x`.
+    Empty,
+    /// `K ∩ x`, and whether `K` lies strictly inside `x`.
+    Meet([Interval; 2], bool),
+}
+
+/// **The Krawczyk box of `x`** ([`Krawczyk`]). `None` where a reading
+/// does not certify or the Hessian's midpoint is singular.
+pub(crate) fn krawczyk(jets: &Jets<'_>, phi: &ImplicitForm, x: [Interval; 2]) -> Option<Krawczyk> {
     krawczyk_split(jets, phi, x, 1)
 }
 
 /// [`krawczyk`] with `∇²φ` over `x` read as the hull of its readings
-/// over a `splits × splits` grid of `x`'s parts: the wall's jet over a
-/// box widens past its true range faster than the box does, and a wide
-/// node box reads it no wider than its parts do.
+/// over a `splits × splits` grid of `x`'s parts, which is never wider
+/// than one reading over `x` and is narrower where `∇²φ` varies across
+/// it.
 fn krawczyk_split(
-    jets: &Jets,
+    jets: &Jets<'_>,
     phi: &ImplicitForm,
     x: [Interval; 2],
     splits: u32,
-) -> Option<([Interval; 2], bool)> {
-    let m = [mid(x[0]), mid(x[1])];
-    let at = read(jets, phi, Interval::point(m[0]), Interval::point(m[1]));
-    let over = hessian_over(jets, phi, x, splits);
+) -> Option<Krawczyk> {
+    let AboutMiddle { m, at, over, d } = AboutMiddle::of(jets, phi, x, splits);
     let certified = |i: &Interval| i.is_certified();
-    if !(at.gradient.iter().all(certified) && over.hessian.iter().flatten().all(certified)) {
+    if !(at.iter().all(certified) && over.hessian.iter().flatten().all(certified)) {
         return None;
     }
     let y = inverse2(over.hessian.map(|row| row.map(mid)))?;
@@ -183,12 +270,12 @@ fn krawczyk_split(
     for i in 0..2 {
         let mut acc = Interval::point(m[i]);
         for j in 0..2 {
-            acc = acc - Interval::point(y[i][j]) * at.gradient[j];
+            acc = acc - Interval::point(y[i][j]) * at[j];
             let mut c = Interval::point(if i == j { 1.0 } else { 0.0 });
             for (l, row) in over.hessian.iter().enumerate() {
                 c = c - Interval::point(y[i][l]) * row[j];
             }
-            acc = acc + c * (x[j] - Interval::point(m[j]));
+            acc = acc + c * d[j];
         }
         k[i] = acc;
     }
@@ -196,11 +283,11 @@ fn krawczyk_split(
         return None;
     }
     let inside = (0..2).all(|i| x[i].lo() < k[i].lo() && k[i].hi() < x[i].hi());
-    let meet = [
-        range((x[0].lo().max(k[0].lo()), x[0].hi().min(k[0].hi())))?,
-        range((x[1].lo().max(k[1].lo()), x[1].hi().min(k[1].hi())))?,
-    ];
-    Some((meet, inside))
+    let meet = |i: usize| (x[i].lo().max(k[i].lo()), x[i].hi().min(k[i].hi()));
+    if (0..2).any(|i| meet(i).0 > meet(i).1) {
+        return Some(Krawczyk::Empty);
+    }
+    Some(Krawczyk::Meet([range(meet(0))?, range(meet(1))?], inside))
 }
 
 /// What a critical point decided Zero is.
@@ -216,9 +303,6 @@ pub(crate) enum Kind {
 /// ([`decide`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Decided {
-    /// The first box the operator proved holds the box's one zero of
-    /// `∇φ` (`K` strictly inside it).
-    pub(crate) first: [Interval; 2],
     /// The box `K` contracted to, which holds the zero.
     pub(crate) last: [Interval; 2],
     /// A touch or a node, by the sign of the Hessian's determinant over
@@ -230,67 +314,143 @@ pub(crate) struct Decided {
     pub(crate) margin: geom_core::MarginDiag,
 }
 
-/// **The one zero of `∇φ` in `x`, decided** (C5's critical point, C2's
+/// **What [`isolate`] reads of `∇φ`'s zeros in a box.**
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Isolated {
+    /// The operator proves `∇φ` has no zero in the box (`K ∩ X` empty).
+    /// Kept apart from [`Self::Unproved`] so no reader takes an
+    /// unreadable box for that proof; the regularity sweep halves both
+    /// alike, as C5 counts no cell regular by it.
+    NoZero,
+    /// No zero proved alone: `K` never fitted inside its box, or a
+    /// reading did not certify.
+    Unproved,
+    /// The box's one zero of `∇φ`, its value decided past the band.
+    Past,
+    /// The box's one zero of `∇φ`, read over the box `K` contracted to
+    /// while a round still narrowed it, at the operator's round limit:
+    /// where that box decides the point Zero, the decision (sound, but
+    /// its box wider than the point's); where it does not, `None`, as its
+    /// value and determinant are read over more than the point.
+    Unsettled(Option<Decided>),
+    /// The box's one zero of `∇φ`, its value in band but not decided
+    /// zero over the box it contracted to once a round no longer narrows
+    /// it: the band's own escalation, at that box's middle.
+    InBand((f64, f64), Indeterminate),
+    /// The box's one zero of `∇φ`, not decided over the box it contracted
+    /// to once a round no longer narrows it: its determinant straddling
+    /// zero, or its value or determinant not certified; at that box's
+    /// middle.
+    Undecided((f64, f64)),
+    /// The box's one zero of `∇φ`, decided Zero over the box it
+    /// contracted to once a round no longer narrows it.
+    Decided(Decided),
+}
+
+impl Isolated {
+    /// The point decided Zero, if it is one, settled or not.
+    pub(crate) fn decided(self) -> Option<Decided> {
+        match self {
+            Self::Decided(d) | Self::Unsettled(Some(d)) => Some(d),
+            _ => None,
+        }
+    }
+}
+
+/// **The one zero of `∇φ` in `x`, read** (C5's critical point, C2's
 /// node end): the box `K` is cut to `K ∩ x` and read again, at most
 /// [`KRAWCZYK_ROUNDS`] times, each cut keeping every zero of `x`, so a
 /// zero proved alone in a cut box (`K` strictly inside it) is `x`'s only
-/// one. Over the box it contracts to, the Hessian's determinant decides
-/// a touch (positive) or a node (negative), and `φ` in metres is
-/// decided Zero (`spline_critical_value`).
-///
-/// `None` wherever any of that is not proved: no zero, a zero not
-/// proved alone, a determinant or a value that straddles or does not
-/// certify, or a value past the band.
-pub(crate) fn decide(jets: &Jets, phi: &ImplicitForm, x: UvRect, band: Band) -> Option<Decided> {
-    decide_split(jets, phi, x, 1, band)
+/// one, and a cut that empties proves `x` holds none. Over the box it
+/// contracts to, `φ` in metres is decided against the band
+/// (`spline_critical_value`), and where it is decided zero the Hessian's
+/// determinant decides a touch (positive) or a node (negative).
+pub(crate) fn isolate(jets: &Jets<'_>, phi: &ImplicitForm, x: UvRect, band: Band) -> Isolated {
+    isolate_split(jets, phi, x, 1, band)
 }
 
-/// [`decide`], each round's `∇²φ` read over a `splits × splits` grid
+/// **The one zero of `∇φ` in `x`, decided Zero** ([`isolate`]); `None`
+/// wherever that is not proved.
+pub(crate) fn decide(
+    jets: &Jets<'_>,
+    phi: &ImplicitForm,
+    x: UvRect,
+    band: Band,
+) -> Option<Decided> {
+    isolate(jets, phi, x, band).decided()
+}
+
+/// [`isolate`], each round's `∇²φ` read over a `splits × splits` grid
 /// of the box ([`krawczyk_split`]).
-fn decide_split(
-    jets: &Jets,
+fn isolate_split(
+    jets: &Jets<'_>,
     phi: &ImplicitForm,
     x: UvRect,
     splits: u32,
     band: Band,
-) -> Option<Decided> {
-    let mut b = [range(x.u)?, range(x.v)?];
-    let mut first: Option<[Interval; 2]> = None;
+) -> Isolated {
+    let (Some(bu), Some(bv)) = (range(x.u), range(x.v)) else {
+        return Isolated::Unproved;
+    };
+    let mut b = [bu, bv];
+    let (mut proved, mut settled) = (false, false);
     for _ in 0..KRAWCZYK_ROUNDS {
-        let (next, inside) = krawczyk_split(jets, phi, b, splits)?;
+        let (next, inside) = match krawczyk_split(jets, phi, b, splits) {
+            None => return Isolated::Unproved,
+            Some(Krawczyk::Empty) => return Isolated::NoZero,
+            Some(Krawczyk::Meet(next, inside)) => (next, inside),
+        };
         let narrower = next[0].hi() - next[0].lo() < b[0].hi() - b[0].lo()
             || next[1].hi() - next[1].lo() < b[1].hi() - b[1].lo();
-        if inside && first.is_none() {
-            first = Some(b);
-        }
+        proved |= inside;
         b = next;
         if !narrower {
+            settled = true;
             break;
         }
     }
-    let first = first?;
-    let at = read(jets, phi, b[0], b[1]);
-    let det = at.hessian[0][0] * at.hessian[1][1] - at.hessian[0][1] * at.hessian[1][0];
-    if !det.is_certified() || !at.value.is_certified() {
-        return None;
+    if !proved {
+        return Isolated::Unproved;
     }
-    let kind = if det.lo() > 0.0 {
+    match read_point(jets, phi, b, band) {
+        Isolated::Decided(d) if !settled => Isolated::Unsettled(Some(d)),
+        Isolated::Undecided(_) | Isolated::InBand(..) if !settled => Isolated::Unsettled(None),
+        read => read,
+    }
+}
+
+/// **The lone zero of `∇φ` in the box `b` decided** against `band`
+/// ([`isolate`]): past the band, decided Zero as a touch or a node, or
+/// not decided.
+fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band) -> Isolated {
+    let at_mid = (mid(b[0]), mid(b[1]));
+    let undecided = Isolated::Undecided(at_mid);
+    let at = read(jets, phi, (b[0], b[1]), JetOrder::Second);
+    if !at.value.is_certified() {
+        return undecided;
+    }
+    let margin =
+        match decide_magnitude_reported("spline_critical_value", Margin::of(at.ceiling), band) {
+            Ok((Magnitude::Zero, margin)) => margin,
+            Ok((Magnitude::Positive, _)) => return Isolated::Past,
+            Err(why) => return Isolated::InBand(at_mid, why),
+        };
+    let det = at.hessian[0][0] * at.hessian[1][1] - at.hessian[0][1] * at.hessian[1][0];
+    let kind = if !det.is_certified() {
+        return undecided;
+    } else if det.lo() > 0.0 {
         Kind::Touch
     } else if det.hi() < 0.0 {
         Kind::Node
     } else {
-        return None;
+        return undecided;
     };
-    match decide_magnitude_reported("spline_critical_value", Margin::of(at.ceiling), band) {
-        Ok((Magnitude::Zero, margin)) => Some(Decided {
-            first,
-            last: b,
-            kind,
-            hessian: at.hessian,
-            margin,
-        }),
-        Ok((Magnitude::Positive, _)) | Err(_) => None,
-    }
+    Isolated::Decided(Decided {
+        last: b,
+        kind,
+        hessian: at.hessian,
+        margin,
+    })
 }
 
 /// How many of the band's escalations, through each axis's chart units
@@ -301,8 +461,11 @@ pub(crate) const NODE_END_SEED: f64 = 4.0;
 
 /// How many parts along each axis the node box's `∇²φ` is read over
 /// (D9, [`krawczyk_split`]): a node box may reach past the box the
-/// march entered, where one reading of the jet over the whole box is
-/// already too wide for the operator to contract.
+/// march entered. One part passes every node, node-end and carry row
+/// at the default ε and 1e-6, and each but the rim-arc carry row at
+/// 1e-12, which runs past 900 s there as it does at eight parts, so
+/// whether the parts earn their reads is
+/// `work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`.
 pub(crate) const NODE_BOX_SPLITS: u32 = 8;
 
 /// **The node box at a chain's end** (C2's node end), as its half-widths
@@ -335,7 +498,7 @@ pub(crate) const NODE_BOX_SPLITS: u32 = 8;
 /// [`NODE_BOX_REACH`]: super::certify::NODE_BOX_REACH
 /// [`NODE_SETTLE_FLOOR`]: super::ends::NODE_SETTLE_FLOOR
 pub(crate) fn node_box(
-    jets: &Jets,
+    jets: &Jets<'_>,
     phi: &ImplicitForm,
     (end, unit, domain, reach): ((f64, f64), (f64, f64), UvRect, f64),
     band: Band,
@@ -361,7 +524,8 @@ pub(crate) fn node_box(
     let half = (metres * unit.0, metres * unit.1);
     let held = about(half);
     (inside(held)
-        && decide_split(jets, phi, held, NODE_BOX_SPLITS, band)
+        && isolate_split(jets, phi, held, NODE_BOX_SPLITS, band)
+            .decided()
             .is_some_and(|d| d.kind == Kind::Node))
     .then_some(half)
 }
@@ -373,13 +537,13 @@ pub(crate) fn node_box(
 /// `unit` (its chart units per metre) and the form through a bound on
 /// its gradient's length there. `None` where it does not read finite.
 fn settle_reach(
-    jets: &Jets,
+    jets: &Jets<'_>,
     phi: &ImplicitForm,
     at: &Decided,
     unit: (f64, f64),
     band: Band,
 ) -> Option<f64> {
-    let p = jets.net.eval(at.last[0], at.last[1]);
+    let p = jet(jets, at.last[0], at.last[1], JetOrder::Point).point;
     let g = phi.gradient_sup(phi.framed(super::enclose::Box3 {
         x: p.x,
         y: p.y,
@@ -397,4 +561,83 @@ fn settle_reach(
     let sigma = (mean - spread).abs().min((mean + spread).abs());
     let reach = (super::ends::NODE_SETTLE_FLOOR * band.escalate() / sigma).sqrt();
     (reach.is_finite() && reach > 0.0).then_some(reach)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod translation_rows {
+    use geom::{NurbsSurface, Surface};
+    use geom_core::spline::KnotVector;
+    use geom_core::{Bounds, Interval, Point3, Tol, Vec3};
+
+    use super::read;
+    use crate::ssi::enclose::JetOrder;
+    use crate::ssi::enclose::NurbsBoxes;
+    use crate::ssi::residual::ImplicitForm;
+
+    /// The nearly osculating pair moved `t` along `x`: the biquadratic
+    /// wall `z = 0.505x² + 0.495y²` over `[t − 0.1, t + 0.1] × [−0.1, 0.1]`
+    /// (its chart `x = t − 0.1 + 0.2u`, `y = −0.1 + 0.2v`) and the unit
+    /// sphere resting on it at `(t, 0, 1)`, touching it at the chart's
+    /// middle.
+    fn osculating(t: f64) -> (NurbsSurface<f64>, Surface<f64>) {
+        let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        // The quadratic `a·s²` over `s ∈ [−0.1, 0.1]` in Bernstein form.
+        let bern = |a: f64| [a * 0.01, -a * 0.01, a * 0.01];
+        let (zx, zy) = (bern(0.505), bern(0.495));
+        let control = (0..9)
+            .map(|n| {
+                let (i, j) = (n / 3, n % 3);
+                #[allow(clippy::cast_precision_loss)]
+                let (x, y) = (t - 0.1 + 0.1 * i as f64, -0.1 + 0.1 * j as f64);
+                Point3::new(x, y, zx[i] + zy[j])
+            })
+            .collect();
+        let wall = NurbsSurface::new(k.clone(), k, control, vec![1.0; 9]).unwrap();
+        let sphere = Surface::Sphere {
+            frame: geom::Frame::new(Point3::new(t, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        (wall, sphere)
+    }
+
+    /// **`φ`'s Hessian over a box reads as wide wherever the pair
+    /// stands.** The nearly osculating pair at the origin and moved 10 m,
+    /// 1 km and 100 km along `x`, its Hessian read over the box a
+    /// sixty-fourth of the chart wide about the touch: each entry's width
+    /// is the origin's, up to the rounding of the moved net's
+    /// coordinates, `2⁻⁴⁰·(1 + t)`, and at the origin each is below
+    /// `10⁻⁶` (`φ_uu` `7.93e-7`). Red against the interval
+    /// `ders` at the box's parameters, the reading this replaced: 0.054
+    /// at the origin, 70 at 10 m and `6.7e9` at 100 km.
+    #[test]
+    fn the_hessian_over_a_box_does_not_grow_with_the_pairs_distance() {
+        let (lo, hi) = (0.5 - 1.0 / 128.0, 0.5 + 1.0 / 128.0);
+        let span = Interval::from_bounds(lo, hi);
+        let widths = |t: f64| {
+            let (wall, sphere) = osculating(t);
+            let form = ImplicitForm::of(&sphere).expect("a sphere");
+            let jets = NurbsBoxes::new(&wall);
+            let h = read(&jets, &form, (span, span), JetOrder::Second).hessian;
+            assert!(
+                h.iter().flatten().all(|e| e.is_certified()),
+                "the Hessian at {t} m does not certify: {h:?}"
+            );
+            h.map(|row| row.map(|e| e.hi() - e.lo()))
+        };
+        let origin = widths(0.0);
+        assert!(
+            origin.iter().flatten().all(|w| *w < 1e-6),
+            "the Hessian at the origin reads {origin:?} wide"
+        );
+        for t in [10.0, 1.0e3, 1.0e5] {
+            let moved = widths(t);
+            for (a, b) in origin.iter().flatten().zip(moved.iter().flatten()) {
+                assert!(
+                    (b - a).abs() <= (1.0 + t) * 2f64.powi(-40),
+                    "a Hessian entry reads {b:e} wide at {t} m, {a:e} at the origin"
+                );
+            }
+        }
+    }
 }

@@ -707,7 +707,7 @@ pub(crate) trait VolumeRefusal {
 
 impl VolumeRefusal for PointInSolidError {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
-        use geom_brep::ladder::Refusal;
+        use geom_core::ladder::Refusal;
         use geom_core::k_stats::AttemptEnd;
         match self.refusal() {
             Ok(Refusal::Margin(source)) => AttemptEnd::Undecided(source),
@@ -1392,7 +1392,7 @@ mod pre_filter_tests {
         let spline = *faces.last().expect("a brick has faces");
         let key = body.get_face(spline).expect("the face resolves").surface;
         *body.surfaces.get_mut(key).expect("its surface resolves") =
-            geom::test_support::unit_patch().into();
+            crate::SurfaceSlot::plain(geom::test_support::unit_patch()).expect("a plain chart");
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
         let bracket = Bracket::open();
         let read = side_at_infinity(&body, &sel, band, || {
@@ -1443,7 +1443,7 @@ mod pre_filter_tests {
         let spline = *faces.last().expect("a brick has faces");
         let key = body.get_face(spline).expect("the face resolves").surface;
         *body.surfaces.get_mut(key).expect("its surface resolves") =
-            geom::test_support::unit_patch().into();
+            crate::SurfaceSlot::plain(geom::test_support::unit_patch()).expect("a plain chart");
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
         let at = |x: f64| {
             crate::solid_contain::point_in_solid_faces(&body, &sel, Point3::new(x, x, x), band, tol)
@@ -1477,7 +1477,8 @@ mod pre_filter_tests {
         let spline = *faces.last().expect("a brick has faces");
         let key = body.get_face(spline).expect("the face resolves").surface;
         *body.surfaces.get_mut(key).expect("its surface resolves") =
-            crate::fixtures::poisoned_net(|_| true).into();
+            crate::SurfaceSlot::plain(crate::fixtures::poisoned_net(|_| true))
+                .expect("a plain chart");
         assert_eq!(
             selection_ball(&body, &faces, aim, band).map(|b| b.radius()),
             Err(PointInSolidError::CorruptFace { face: spline }),
@@ -1546,8 +1547,8 @@ mod pre_filter_tests {
             u_ref: -Vec3::unit_z(),
         };
         let face = cyl_wall_sheet(&mut body, frame, (-0.5, 0.5), (0.5, 3.5), tol);
-        set_sheet_sense(&mut body, face, true, tol);
-        let senses: Vec<bool> = body.faces().map(|(_, f)| f.sense).collect();
+        set_sheet_sense(&mut body, face, geom_brep::FaceSense::ALONG, tol);
+        let senses: Vec<bool> = body.faces().map(|(_, f)| f.sense.same_sense()).collect();
         assert!(
             senses.len() == 2 && senses[0] != senses[1],
             "a sheet is two faces of opposite senses: {senses:?}"

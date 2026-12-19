@@ -58,7 +58,7 @@ fn refused(result: Result<impl core::fmt::Debug, EulerOpError>, row: &str) -> Sp
 /// `Body::mev` from a lone vertex at `(1, 0)` with the caller's spec.
 fn mev(spec: EdgeCurveSpec<f64>, to: Point3<f64>, row: &str) -> SpanDecision {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p(1.0, 0.0), true).unwrap();
+    let seed = body.mvfs(p(1.0, 0.0), geom_brep::FaceSense::ALONG).unwrap();
     let r#loop = seed.r#loop;
     refused(
         body.mev(MevSite::Lone { r#loop }, to, spec, Tol::witness()),
@@ -100,7 +100,7 @@ fn every_door_refuses_a_callers_interval_typed() {
 
     // `mev_line` to the point it starts from.
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     let r#loop = seed.r#loop;
     assert_eq!(
         refused(

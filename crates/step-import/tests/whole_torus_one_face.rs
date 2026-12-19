@@ -121,7 +121,12 @@ fn the_whole_torus_is_one_face_cut_once_each_way() {
         mp.enclosure.surface_area
     );
     let chordal = 1e-3;
-    let mesh = mesh::tessellate(&body, chordal, tol()).expect("the whole torus meshes");
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        chordal,
+        tol(),
+    )
+    .expect("the whole torus meshes");
     assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "the mesh closes");
     let got = mesh::validate::signed_volume(&mesh);
     assert!(

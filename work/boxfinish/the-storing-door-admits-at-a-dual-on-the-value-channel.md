@@ -2,13 +2,14 @@
 id: the-storing-door-admits-at-a-dual-on-the-value-channel
 kind: unit
 title: The storing door admits at a dual by the base scalar's side on the value channel and keeps the reach that side states; Bounded::Lifted loses its maker
-status: dispatched
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 parent: a-replay-finish-admits-a-body-the-builds-own-finish-refuses
-blocked_on: [a-bodys-stored-numbers-map-to-the-base-scalar-by-one-total-map]
 branch: boxfinish/storing-door
+closed: 2026-12-13
+pr: 9106
 ---
 
 
@@ -26,3 +27,7 @@ Cut from `a-replay-finish-admits-a-body-the-builds-own-finish-refuses` (Ev, PR 8
 - Read by the probe and not traced: every traced profile step is admitted in the profile's `f64` first pass; what consumes a refused section verdict past the section-pair certifier.
 
 **Tier**: letter M; dual review (sequential). A soundness door: with the record gone, a finding this door skips is made nowhere, which is the hole both designers found in the signed text.
+
+## Closed
+
+Landed by PR 9106. A dual's storing door asks its base's own side on the value channel, keeps the value's bits and the reach the base states, and adds the tangent; no proof-bearing type crosses scalars by the map. Left open on their own rows: `no-dual-corpus-document-stores-a-searched-crossing-at-a-dual` (no document compares a stored crossing's reach) and `an-outside-consumers-test-build-reaches-the-closure-lifts`. The experiment's row: `docs/second-reviewer-log/rows/PR-9106.md`.

@@ -672,6 +672,7 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
         let mut edges = BTreeMap::new();
         let mut spans = BTreeMap::new();
         for (&k, fs) in &flush.inc.edge_faces {
+            // cover-reader: namesake — the token is Flush::edge_cover, the flush record's own method over its incidence table, which reads no cover of topo's: a namesake, so no direction applies
             let cover = flush.edge_cover(k, fs)?;
             if !cover.within.is_empty() {
                 edges.insert(k, cover.within.into_iter().collect());
@@ -3615,7 +3616,10 @@ mod tests {
         let mut body = topo::Body::<f64>::new();
         let mut mint = |x: f64| {
             let born = body
-                .mvfs(geom_core::Point3::new(x, 0.0, 0.0), true)
+                .mvfs(
+                    geom_core::Point3::new(x, 0.0, 0.0),
+                    geom_brep::FaceSense::ALONG,
+                )
                 .expect("mvfs births a lone vertex");
             body.mev_line(
                 topo::construction::MevSite::Lone {
@@ -3701,7 +3705,10 @@ mod tests {
             let union = RecipeNodeId::new(0, 9);
             let mut member_body = topo::Body::<f64>::new();
             let born = member_body
-                .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+                .mvfs(
+                    geom_core::Point3::new(0.0, 0.0, 0.0),
+                    geom_brep::FaceSense::ALONG,
+                )
                 .expect("mvfs births a lone vertex");
             let edge = member_body
                 .mev_line(
@@ -3721,9 +3728,12 @@ mod tests {
             member_table.insert((**of).clone(), edge_ref(edge)).unwrap();
             let mut body = topo::Body::<f64>::new();
             let mut lone = |x: f64| {
-                body.mvfs(geom_core::Point3::new(x, 0.0, 0.0), true)
-                    .expect("mvfs births a lone vertex")
-                    .vertex
+                body.mvfs(
+                    geom_core::Point3::new(x, 0.0, 0.0),
+                    geom_brep::FaceSense::ALONG,
+                )
+                .expect("mvfs births a lone vertex")
+                .vertex
             };
             let along = [lone(0.25), lone(0.75)];
             CitedGroup {
@@ -4008,7 +4018,10 @@ mod tests {
         let line = |p: [f64; 3], q: [f64; 3]| {
             let mut body = topo::Body::<f64>::new();
             let born = body
-                .mvfs(geom_core::Point3::new(p[0], p[1], p[2]), true)
+                .mvfs(
+                    geom_core::Point3::new(p[0], p[1], p[2]),
+                    geom_brep::FaceSense::ALONG,
+                )
                 .expect("mvfs births a lone vertex");
             let edge = body
                 .mev_line(
@@ -4053,8 +4066,11 @@ mod tests {
             })
             .collect::<Vec<_>>();
         let mut body = topo::Body::<f64>::new();
-        body.mvfs(geom_core::Point3::new(0.5, 0.0, 0.0), true)
-            .expect("mvfs births a lone vertex");
+        body.mvfs(
+            geom_core::Point3::new(0.5, 0.0, 0.0),
+            geom_brep::FaceSense::ALONG,
+        )
+        .expect("mvfs births a lone vertex");
         let bnd = geom_core::Band::new(1e-9, 1e-6).unwrap();
         let parents = Parents::empty();
         let flush = Flush::of(union, &body, &members, &parents, bnd).unwrap();

@@ -69,3 +69,16 @@ same at ε = 1e-6 and 1e-12.
 Pinned as that typed tier-3′ failure:
 `crates/sweep/tests/a_closed_conic_in_the_partners_face.rs`
 `a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent`.
+
+## The rim shared along an arc now refuses at the union's gate (2026-12-10, EMBEDCORNER)
+
+Since `embedcorner/coincident-tie-to-gate` landed, tier 3 hands the
+coincident rim edges at each end of the shared arc to the at-rest gate
+(DESIGN `[topology.tiers]` item 3). The gate refuses any pair that no
+record backs. The pose pinned in
+`a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent` therefore
+no longer builds. Every union refuses `ResultInvalid { NotFinished {
+UnrecordedContact { EdgeEdgeOverlap } } }` on the hole's arc against
+the boss's two rim edges. Before this, tier 3 refused it `CurveAlike`
+(red on main since PR 8097). This row's edge–edge record is what lets
+it build.

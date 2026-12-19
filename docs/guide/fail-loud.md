@@ -532,7 +532,11 @@ Tessellation refuses on the SAME principle, one layer further out. δ
 is refused rather than clamped — a zero, negative or non-finite
 budget is not a request the kernel can round into a sensible one —
 and the STL writers refuse a name or header they cannot write AT THE
-CALL rather than emitting a file that no reader can parse.
+CALL rather than emitting a file that no reader can parse. They refuse
+a mesh the same way: one whose solids do not each bound a region on the
+coordinates the file holds (a body thinner than δ, meshed with its
+faces crossing) raises `StlError` naming δ and where it failed, rather
+than writing a file whose inside a reader cannot tell.
 
 ```python
 from pncad import Doc, Formula, Node, PncadError, StlError, TessellateError, evaluate, m, mm

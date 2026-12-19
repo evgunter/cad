@@ -18,9 +18,11 @@
 //! built, turned about a generic axis, a hundred units out, on non-dyadic
 //! coordinates, mirrored across a generic plane) at both scalars, and is
 //! never read to cross. The lens holds: its torus corners are wedges of
-//! two wall images, read over `u` as one run. The pierced ring refuses
-//! `Departure` on a plane cap against its torus, the torus side unread at
-//! the depth floor
+//! two wall images, read over `u` as one run. The pierced ring holds:
+//! its torus is stuck at each reflex corner of a wall image and a
+//! parallel, and the torus's carrier signs the cap's plane there, the
+//! plane's side the spiric's cap image, whose `ψ` against its torus is
+//! read in closed form (`injective`'s `CapImage`)
 //! (`work/embedchart/the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -80,6 +82,32 @@ fn ring<T: Scalar>(big_r: f64, r: f64) -> AtRestBody<T> {
         .unwrap()
         .body;
     taken::<T>(ring, tol()).expect("the torus is a finished body")
+}
+
+/// The one-face ring torus `(big_r, r)` about `y`: the one-segment
+/// circle about `(big_r, 0)`, its vertex at profile angle `phase`,
+/// revolved whole (`germ_plane_torus_frame`'s `one_face_torus`).
+fn one_face_ring<T: Scalar>(big_r: f64, r: f64, phase: f64) -> AtRestBody<T> {
+    let lp: profile::ProfileLoop<T> = profile::RawLoop::new([(
+        Point2::new(big_r + r * phase.cos(), r * phase.sin()).map(T::from_f64),
+        profile::Segment::Arc(geom_core::Arc2 {
+            centre: Point2::new(big_r, 0.0).map(T::from_f64),
+            radius: T::from_f64(r),
+            sweep: T::from_f64(core::f64::consts::TAU),
+        }),
+    )]);
+    let profile = Profile::new(SketchPlane::<T>::xy(), vec![lp])
+        .validate(tol())
+        .unwrap();
+    let a = crate::revolve_common::axis_y();
+    let axis = RevolveAxis {
+        origin: a.origin.map(T::from_f64),
+        dir: a.dir.map(T::from_f64),
+    };
+    let ring = revolve(&profile, axis, Revolution::Full, tol())
+        .unwrap()
+        .body;
+    taken::<T>(ring, tol()).expect("the one-face torus is a finished body")
 }
 
 /// A box, at rest.
@@ -180,34 +208,62 @@ fn verdict<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) 
     .verdict
 }
 
-/// **`body` refuses the door on a pair holding a plane face**, which a
-/// spiric bounds, `Departure`: never embedded, never read to cross.
+/// **`body` refuses the door on a plane face against the torus**, across
+/// the spiric they share, `Departure`: never embedded, never read to
+/// cross.
 fn waits_on_the_plane<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) {
     let verdict = verdict(what, body);
     let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
         panic!("{what}: refuses uncertified: {verdict:?}")
     };
     assert_eq!(arm, CertificateArm::Departure, "{what}");
-    let kinds = [kind(body, a), kind(body, b)];
+    let mut kinds = [kind(body, a), kind(body, b)];
     println!("[torus-wall-corner] {what}: refuses {kinds:?}");
-    assert!(
-        kinds.contains(&"plane"),
-        "{what}: the refused pair holds a plane face: {kinds:?}"
+    kinds.sort_unstable();
+    assert_eq!(
+        kinds,
+        ["plane", "torus"],
+        "{what}: the refused pair is a cap's plane against the torus"
     );
 }
 
-/// **The pierced ring refuses on a pair holding a cap's plane, in every
-/// pose at both scalars.** Its torus corners are a wall image against a
-/// parallel; it has no corner of two wall images, so it cannot reach
-/// that reading.
+/// **The pierced ring is embedded, in every pose at both scalars, but
+/// one** ([`pierced_holds`]). Its torus corners are a wall image against
+/// a parallel, reflex on the torus's side, so the torus is stuck there
+/// and the one arm left is its carrier signing the cap's plane, whose
+/// side is the spiric's cap image. Red if that image is read by its
+/// enclosures alone: the door then refused `Departure` on a cap's plane
+/// against the torus, both stuck at the corner's vertex, in every pose
+/// but where the carrier parted the bar's sides first.
 #[test]
-fn the_pierced_ring_waits_on_its_caps_plane() {
+fn the_pierced_ring_holds_against_its_caps_plane() {
     for (pose, body) in poses(&pierced::<f64>()) {
-        waits_on_the_plane(&format!("the pierced ring {pose} at f64"), &body);
+        let what = format!("the pierced ring {pose} at f64");
+        if pierced_holds("f64", pose) {
+            let v = verdict(&what, &body);
+            assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
+        } else {
+            waits_on_the_plane(&what, &body);
+        }
     }
     for (pose, body) in poses(&pierced::<Interval>()) {
-        waits_on_the_plane(&format!("the pierced ring {pose} at Interval"), &body);
+        let what = format!("the pierced ring {pose} at Interval");
+        if pierced_holds("Interval", pose) {
+            let v = verdict(&what, &body);
+            assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
+        } else {
+            waits_on_the_plane(&what, &body);
+        }
     }
+}
+
+/// **Where the pierced ring is embedded**: everywhere but turned about
+/// the generic axis at `Interval` at 1e-12, which refuses `Departure` on
+/// a cap's plane against the torus at an exit not traced
+/// (`work/embedchart/the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric.md`).
+fn pierced_holds(scalar: &str, pose: &str) -> bool {
+    let fine = tol().eps() < 1e-9;
+    !(fine && scalar == "Interval" && pose == "turned about a generic axis")
 }
 
 /// **The lens is embedded, in every pose at both scalars.** Its torus
@@ -249,9 +305,11 @@ fn notched_by<T: Scalar + Real>(w: f64, bar_first: bool) -> AtRestBody<T> {
     })
 }
 
-/// **The fat ring less its wide corner bar is embedded in every pose, at
-/// both scalars; the bar less the ring refuses `Departure` on a plane
-/// against the torus in every pose.**
+/// **The fat ring's wide corner bar differences are embedded in every
+/// pose, at both scalars.** The bar less the ring: each of its plane
+/// faces is the part of a bar face outside the solid torus, so it meets
+/// the torus only on its own boundary; the pairs the torus's carrier
+/// parts there meet at a vertex alone (a `Zero::Point` read).
 /// The ring less the bar holds a torus run that turns about square at its
 /// vertex (a spiric and the next edge, meeting square on the tube),
 /// signed by the graph over a direction square to both faces' leaving
@@ -264,15 +322,14 @@ fn notched_by<T: Scalar + Real>(w: f64, bar_first: bool) -> AtRestBody<T> {
 /// non-dyadic poses refuse: that graph, offered beside it, does not
 /// read them apart), if that line is placed by its
 /// direction's exact zero (turned and mirrored refuse, the zero a
-/// rounding), if the graph's gradient norm is read per component (turned
-/// and mirrored refuse), or if a pose's refusal moves off a pair holding
-/// a plane ([`waits_on_the_plane`]). A hundred units out the line's
+/// rounding), or if the graph's gradient norm is read per component
+/// (turned and mirrored refuse). A hundred units out the line's
 /// vertex end, read on its carrier, reaches past the vertex's reading
 /// toward the strip, where only the vertex concession places it, and
 /// the plane's corner is not read there; the torus's notch is
 /// (`injective`'s `present_notch`), its second piece parted from the
-/// plane presented against the vertex alone. The bar less the ring is filed untraced
-/// (`work/embedchart/a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored.md`).
+/// plane presented against the vertex alone. Red too if the torus's
+/// carrier stops parting the bar less the ring.
 #[test]
 fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
     for bar_first in [false, true] {
@@ -281,34 +338,24 @@ fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
         } else {
             "the ring less the bar"
         };
-        let holds = |_: &str| !bar_first;
         for (pose, body) in poses(&notched::<f64>(bar_first)) {
             let what = format!("{which} {pose} at f64");
-            if holds(pose) {
-                let v = verdict(&what, &body);
-                assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
-            } else {
-                waits_on_the_plane(&what, &body);
-            }
+            let v = verdict(&what, &body);
+            assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
         }
         for (pose, body) in poses(&notched::<Interval>(bar_first)) {
             let what = format!("{which} {pose} at Interval");
-            if holds(pose) {
-                let v = verdict(&what, &body);
-                assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
-            } else {
-                waits_on_the_plane(&what, &body);
-            }
+            let v = verdict(&what, &body);
+            assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
         }
     }
 }
 
 /// **The tie bar's unions and its torus less the bar are embedded turned
-/// about a generic axis.** As built they refuse on a plane against the
-/// torus (`germ_plane_torus_frame`'s
-/// `the_tie_bars_unions_and_torus_difference_refuse_on_the_plane`): the
-/// bar side's end reads a few ulps past the curve's reading of their
-/// vertex. Turned, both readings widen, the side's ends read within the
+/// about a generic axis**, as they are as built (`germ_plane_torus_frame`'s
+/// `the_tie_bars_every_op_is_embedded`). As built the bar side's end
+/// reads a few ulps past the curve's reading of their vertex. Turned,
+/// both readings widen, the side's ends read within the
 /// vertex's, and the side is placed by its face side (`injective`'s
 /// `corner_extreme`), with no reading of the vertex beside its own. Red
 /// if that placement reads the side's direction for an exact zero.
@@ -364,4 +411,45 @@ fn the_fat_rings_narrow_bar_notch_is_embedded_in_every_pose() {
         let v = verdict(&what, &body);
         assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
     }
+}
+
+/// **The fat one-face ring with its vertex on the inner equator holds
+/// against its corner bars in every pose, at both scalars**: the
+/// one-face ring `(1, 0.6)` whose vertex is at profile angle `π`, united
+/// with its corner bar of half-width `0.1` and of `0.3` (either order)
+/// and less it. The face closes on itself across the parallel through
+/// its vertex, the inner equator, and a bar side's spiric crossing it is
+/// split there: the plane and the torus share both of its arcs at that
+/// vertex, at a straight angle. The torus reads its corner of two shared
+/// wall images as one run (`injective`'s `walls_run`), and the torus's
+/// carrier signs the plane's cap run on along its next arc, whose own
+/// cap image it vanishes on too (`Curved::run_zero`). The census's
+/// spelling of these bodies is `germ_plane_torus_spiric`'s fat one-face
+/// torus with its vertex at `π`. Red if either reading is dropped: each
+/// body then refuses `Departure`, a plane against the torus, at that
+/// vertex.
+#[test]
+fn the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose() {
+    fn each<T: Scalar + Real + geom_core::Certifies>(scalar: &str) {
+        let (big_r, r) = (1.0_f64, 0.6_f64);
+        for w in [0.1, 0.3] {
+            let rho = big_r - (r * r - w * w).sqrt();
+            let z = (rho * rho - w * w).sqrt();
+            let t = one_face_ring::<T>(big_r, r, core::f64::consts::PI);
+            let bar = boxed::<T>((-w, w), (-w, w), (-z, z));
+            for (op, body) in [
+                ("T ∪ P", built(topo::union(&t, &bar, tol()))),
+                ("P ∪ T", built(topo::union(&bar, &t, tol()))),
+                ("T ∖ P", built(topo::subtract(&t, &bar, tol()))),
+            ] {
+                for (pose, body) in poses(&body) {
+                    let what = format!("w {w}, {op}, {pose} at {scalar}");
+                    let v = verdict(&what, &body);
+                    assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
+                }
+            }
+        }
+    }
+    each::<f64>("f64");
+    each::<Interval>("Interval");
 }

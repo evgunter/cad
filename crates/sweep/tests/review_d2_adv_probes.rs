@@ -364,7 +364,7 @@ fn requests(body: &Body<f64>, rng: &mut Rng, n: usize) -> Vec<Vec<EdgeKey>> {
             if let Some(&e) = all.get(rng.below(all.len().max(1))) {
                 // Deduped: a repeated edge refuses at the door before
                 // the battery, so leaving duplicates in would spend the
-                // whole sample on `RepeatedEdge`. The repeat is covered
+                // whole sample on `Repeated`. The repeat is covered
                 // by its own explicit row above.
                 if !pick.contains(&e) {
                     pick.push(e);
@@ -386,6 +386,7 @@ fn class(e: &BlendError) -> &'static str {
         BlendError::FaceClearanceUncertified { .. } => "FaceClearanceUncertified",
         BlendError::FaceClearance { .. } => "FaceClearance",
         BlendError::KnifeEdge { .. } => "KnifeEdge",
+        BlendError::ContactUnbuilt { .. } => "ContactUnbuilt",
         BlendError::BallDoesNotFit { .. } => "BallDoesNotFit",
         BlendError::SpineIrregular { .. } => "SpineIrregular",
         BlendError::ChainNotG1 { .. } => "ChainNotG1",
@@ -396,7 +397,7 @@ fn class(e: &BlendError) -> &'static str {
         BlendError::ChamferArmUnsupported { .. } => "ChamferArmUnsupported",
         BlendError::WedgeUnsettled { .. } => "WedgeUnsettled",
         BlendError::Escalated { .. } => "Escalated",
-        BlendError::RepeatedEdge { .. } => "RepeatedEdge(row 1)",
+        BlendError::Repeated { .. } => "Repeated(row 1)",
         BlendError::Size { .. } => "Size(row 1 or 1(b))",
         BlendError::ComputedSize { .. } => "ComputedSize(row 1(b))",
         BlendError::UnsupportedChain { .. } => "UnsupportedChain(row 2)",

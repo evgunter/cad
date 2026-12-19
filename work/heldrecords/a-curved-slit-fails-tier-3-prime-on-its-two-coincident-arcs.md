@@ -44,7 +44,7 @@ the default ε:
   EdgeEdgeOverlap }` naming the two arcs. The Boolean now refuses
   `EdgeInFace { gap: Curved }` before parting instead, with the split's
   words (pinned by
-  `crates/sweep/tests/a_curved_keel_on_the_floor_refuses_its_slit_form.rs`).
+  `crates/sweep/tests/a_curved_keel_on_the_floor_builds_its_slit_form.rs`).
 
 Straight slits and rings pass: two collinear edges whose bounds are one
 point key each are one line by the census's reconstruction rule
@@ -137,7 +137,7 @@ on the arc's own carrier and records the pair, citing the records that
 put the arc or its ends on the face; `EdgeInFaceGap::Curved` is gone,
 and `Unbacked` refuses an arc nothing recorded on the face. Its twin
 builds both forms at the closed-form volume with 3′
-(`a_curved_keel_on_the_floor_refuses_its_slit_form.rs`), and so do the
+(`a_curved_keel_on_the_floor_builds_its_slit_form.rs`), and so do the
 closed rims in a plane face (`a_closed_rider_lying_in_a_face.rs`). Arcs
 in a curved face now stop at `CurvedFace`
 (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`),
@@ -185,7 +185,7 @@ reaches refuses at its finish with the lips' ties. The pins now say so:
 (main's), `::a_curved_keel_closed_at_both_ends_refuses_at_its_rings_ties`,
 the split half of `::a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur`,
 and the Boolean's floor twin
-`a_curved_keel_on_the_floor_refuses_its_slit_form`. No row sees the
+`a_curved_keel_on_the_floor_builds_its_slit_form`. No row sees the
 records before the refusal: the split refuses whole and returns none.
 The curved build is latent until the tie question is answered.
 

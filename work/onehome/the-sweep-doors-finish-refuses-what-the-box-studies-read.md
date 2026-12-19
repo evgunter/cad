@@ -101,7 +101,7 @@ body ran it (a Boolean's operand, the product). Three measured effects:
    `editor-core` `docm9_range::a_certified_side_stops_at_the_seeds_edge`
    189 s, `a_parameter_field_boxes_directly` 186 s,
    `the_query_does_not_touch_the_input_document` 157 s, and
-   `sweep`'s `pinned_corners_at_the_loft_door::an_elbow_builds_from_every_spelling`
+   `sweep`'s `pinned_corners_at_the_loft_door::an_elbow_reads_alike_from_every_spelling`
    37 s, `revolve_washer::m10_9_…` 33 s,
    `one_segment_loop::a_one_segment_strut_…` 27 s (CI, opt-1). On main
    each ran under the 1.0 s budget. In an earlier CI run on this branch

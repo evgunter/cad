@@ -129,9 +129,7 @@ fn every_family_and_traversal_images_exactly_and_certifies() {
         });
         let Pcurve::FocalSection(FocalImage {
             t0,
-            va,
-            vb,
-            vl,
+            second,
             beta,
             sense,
             ..
@@ -139,6 +137,7 @@ fn every_family_and_traversal_images_exactly_and_certifies() {
         else {
             panic!("{what}: expected the focal-section image, got {image:?}");
         };
+        let [_, va, vb, vl] = second.coefficients();
         assert_eq!((va, vb), (0.0, 0.0), "{what}");
         assert_eq!((vl.abs(), sense.abs()), (1.0, 1.0), "{what}");
         assert_eq!(beta, want_beta, "{what}");
@@ -185,12 +184,12 @@ fn every_family_and_traversal_images_exactly_and_certifies() {
     // The family is the sign of `vl·sense`, whatever the traversal (a
     // reversed traversal flips both).
     let signature = |family: f64, traversal: f64| {
-        let Ok(Pcurve::FocalSection(FocalImage { vl, sense, .. })) =
+        let Ok(Pcurve::FocalSection(FocalImage { second, sense, .. })) =
             chart_pcurve(&villarceau(0.4, family, traversal, 0.0), &surface, band())
         else {
             unreachable!()
         };
-        vl * sense
+        second.coefficients()[3] * sense
     };
     assert_eq!(signature(1.0, 1.0), signature(1.0, -1.0));
     assert_eq!(signature(-1.0, 1.0), signature(-1.0, -1.0));
@@ -208,23 +207,23 @@ fn the_rows_certify_at_the_interval_scalar() {
         let Ok(Pcurve::FocalSection(FocalImage {
             u0,
             t0,
-            v0,
-            va,
-            vb,
-            vl,
+            second,
             beta,
             sense,
         })) = chart_pcurve_over(&carrier, 0.3, 4.0, &torus(), band())
         else {
             panic!("{what}: no image")
         };
+        let [v0, va, vb, vl] = second.coefficients();
         let image = Pcurve::FocalSection(FocalImage {
             u0: lift(u0),
             t0: lift(t0),
-            v0: lift(v0),
-            va: lift(va),
-            vb: lift(vb),
-            vl: lift(vl),
+            second: geom_brep::Channel::Free {
+                c: lift(v0),
+                a: lift(va),
+                b: lift(vb),
+                l: lift(vl),
+            },
             beta: lift(beta),
             sense: lift(sense),
         });
@@ -262,16 +261,14 @@ fn a_wrong_number_in_the_image_refuses() {
     let Pcurve::FocalSection(FocalImage {
         u0,
         t0,
-        v0,
-        va,
-        vb,
-        vl,
+        second,
         beta,
         sense,
     }) = image
     else {
         unreachable!()
     };
+    let [v0, va, vb, vl] = second.coefficients();
     let h = 64.0 * Tol::witness().k() * eps();
     let wrong = [
         ("u0", [u0 + h, t0, v0, va, vb, vl, beta, sense]),
@@ -287,10 +284,12 @@ fn a_wrong_number_in_the_image_refuses() {
         let bad = Pcurve::FocalSection(FocalImage {
             u0,
             t0,
-            v0,
-            va,
-            vb,
-            vl,
+            second: geom_brep::Channel::Free {
+                c: v0,
+                a: va,
+                b: vb,
+                l: vl,
+            },
             beta,
             sense,
         });
@@ -338,16 +337,14 @@ fn the_envelope_covers_an_admitted_error() {
         let Pcurve::FocalSection(FocalImage {
             u0,
             t0,
-            v0,
-            va,
-            vb,
-            vl,
+            second,
             beta,
             sense,
         }) = image
         else {
             unreachable!()
         };
+        let [v0, va, vb, vl] = second.coefficients();
         let moved = [
             ("u0", [u0 + h, t0, v0, va, vb, vl, beta, sense]),
             ("t0", [u0, t0 + h, v0, va, vb, vl, beta, sense]),
@@ -361,10 +358,12 @@ fn the_envelope_covers_an_admitted_error() {
             let image = Pcurve::FocalSection(FocalImage {
                 u0,
                 t0,
-                v0,
-                va,
-                vb,
-                vl,
+                second: geom_brep::Channel::Free {
+                    c: v0,
+                    a: va,
+                    b: vb,
+                    l: vl,
+                },
                 beta,
                 sense,
             });
@@ -488,9 +487,10 @@ fn a_whole_turn_advances_each_channel_by_one_period() {
     let surface = torus();
     for (what, carrier) in poses() {
         let image = chart_pcurve(&carrier, &surface, band()).unwrap();
-        let Pcurve::FocalSection(FocalImage { vl, sense, .. }) = image else {
+        let Pcurve::FocalSection(FocalImage { second, sense, .. }) = image else {
             unreachable!()
         };
+        let vl = second.coefficients()[3];
         for t in [-2.0, 0.0, 1.3] {
             let (a, b) = (image.eval(t), image.eval(t + TAU));
             let turns = ((b.x - a.x) / TAU, (b.y - a.y) / TAU);
@@ -659,8 +659,14 @@ fn the_tube_rate_gate_refuses_typed_and_a_swept_tube_is_no_image() {
     let Ok(Pcurve::FocalSection(image)) = chart_pcurve(&carrier, &surface, band()) else {
         panic!("a Villarceau circle images")
     };
+    let [v0, va, vb, vl] = image.second.coefficients();
     let rate = FocalImage {
-        vl: image.vl * (1.0 + 3.0 * Tol::witness().k() * eps() / MINOR),
+        second: geom_brep::Channel::Free {
+            c: v0,
+            a: va,
+            b: vb,
+            l: vl * (1.0 + 3.0 * Tol::witness().k() * eps() / MINOR),
+        },
         ..image
     };
     let got = PcurveCache::certify(
@@ -676,7 +682,15 @@ fn the_tube_rate_gate_refuses_typed_and_a_swept_tube_is_no_image() {
         "a tube rate off ±1: {:?}",
         got.err()
     );
-    let swept = FocalImage { va: 0.5, ..image };
+    let swept = FocalImage {
+        second: geom_brep::Channel::Free {
+            c: v0,
+            a: 0.5,
+            b: vb,
+            l: vl,
+        },
+        ..image
+    };
     let got = PcurveCache::certify(
         Pcurve::FocalSection(swept),
         0.0,

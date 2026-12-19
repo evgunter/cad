@@ -2,10 +2,11 @@
 id: main-red-prose-census-cannot-decide-the-selection-refusal-face-arm
 kind: issue
 title: main red: the prose census cannot decide SelectionRefusal's face arm in clearance.rs (pncad-py prose_census, every ε)
-status: open
+status: closed
 opened: 2026-10-30
 priority: P3
 cost: E
+closed: 2026-12-17
 ---
 
 
@@ -27,3 +28,7 @@ The same row is also red on two `CertifyError` sites in geom-brep, filed on SPLI
 ## 2026-10-30 (GREEN, lane `green/nightly-77-pins`)
 
 Pinned: both sites are named in `prose_census.rs`'s `UNDECIDED`, under a comment citing this row, with the reason read off the arm. Closing strikes the two lines (the census reds on them once the arm is rewritten). The census reads source and stops on nothing, so un-pinning owes no re-measure. Main after nightly 77 also carries `merge_faces.rs`'s two `GlueRecordBroken` sites (PR 6079), pinned the same way on `contacthold/main-red-prose-census-cannot-decide-the-glue-record-broken-surfaces`.
+
+## Closed
+
+2026-12-17. `crates/pncad-py/src/prose_census.rs` is deleted (PR 9505 point 2, Ev approved): its type resolver, its `UNDECIDED`, `KNOWN_BRACED` and `KNOWN_DEBUG_RAISES` rosters and its four slow-set rows. The rule it approximated is now held whole by `scripts/gates/prose-no-debug.sh`: no renderer formats with `Debug`, so no type has to be resolved and nothing is undecided.

@@ -12,7 +12,7 @@ use std::collections::HashSet;
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{pinned_square, rigid_places, turn_about};
-use topo::Body;
+use topo::{AtRestBody, Body};
 
 use super::{Along, CollapsedSide, CollapsedSides, PolygonOf, SidePoints};
 use crate::chart_table::ChartRow;
@@ -24,7 +24,7 @@ fn about_corner(angle: f64, off: f64) -> Affine3<f64> {
         * turn_about([-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], angle)
 }
 
-fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> Body<f64> {
+fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let section = if sections == 4 {
         pinned_square()
@@ -47,7 +47,6 @@ fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> Body<f64> {
     )
     .unwrap_or_else(|e| panic!("the loft builds: {e}"))
     .body
-    .into_body()
 }
 
 /// **Every collapsed side the loft builds**, by name: a hinge (the wedge,
@@ -58,7 +57,7 @@ fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> Body<f64> {
 /// both ends of its chart's `u`. Every side is a `u` column: the loft
 /// builds no collapsed `v` row, and no import fixture holds a collapsed
 /// side, so a `v` side is covered by the unit rows alone.
-fn the_class() -> Vec<(&'static str, Body<f64>)> {
+fn the_class() -> Vec<(&'static str, AtRestBody<f64>)> {
     let hinge = |a| turn_about([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], a);
     let far = || turn_about([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], -0.3);
     let lift = |z| Affine3::translation(Vec3::new(0.0, 0.0, z));
@@ -471,11 +470,12 @@ fn a_vertex_in_a_sides_band_is_on_it_and_meshes_as_the_vertex_on_its_point() {
     let band = band();
     let hinge = turn_about([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], 0.5);
     let on = loft(4, &[Affine3::identity(), hinge], 1);
-    let mut off = on.clone();
+    let mut off = on.clone().into_body();
     topo::test_support::restate_geometry(&mut off, |at, x| match at {
         topo::test_support::Stored::Point => x.next_up(),
         _ => x,
     });
+    let off = topo::test_support::finished("the restated wedge", off, Tol::witness());
     let fk = collapsed(&off)[0];
     let surface = off.face_surface(fk).unwrap();
     let sides = CollapsedSides::of(surface);
@@ -515,7 +515,7 @@ fn a_vertex_in_a_sides_band_is_on_it_and_meshes_as_the_vertex_on_its_point() {
             > 2,
         "its side is walked"
     );
-    let counts = |body: &Body<f64>, delta: f64| -> Vec<usize> {
+    let counts = |body: &AtRestBody<f64>, delta: f64| -> Vec<usize> {
         let mesh = crate::tessellate(body, delta, Tol::witness())
             .unwrap_or_else(|e| panic!("δ = {delta}: meshes, got {e:?}"));
         mesh.patches.iter().map(|p| p.triangles.len()).collect()
@@ -554,15 +554,22 @@ fn the_class_meshes_to_one_digest_at_every_eps() {
     // the same at ε 10⁻⁹, 10⁻⁶ and 10⁻¹²; ten of the eleven moved from
     // the bytes main pinned before it.
     let pinned: [u64; 11] = [
-        0x4a35_f95f_f08f_36d8,
-        0xa9ff_f939_5870_71d4,
+        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
+        0x7280_b0aa_a2c6_f48a,
+        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
+        0x31e9_8633_2fee_b8c4,
         0x8dae_5c35_b89e_6abb,
-        0xc4aa_f59e_712f_29fa,
+        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
+        0x83bd_f2fa_2ba6_b96a,
+        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
         0xa812_21f7_18fc_e776,
-        0x12c1_ce7a_18ff_f50d,
+        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+        0x5a19_4c21_9b16_36bd,
         0x2c6f_7c0d_2fd5_66bf,
-        0x4e72_791f_c1bb_da04,
-        0x8025_9ad5_84ed_5012,
+        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+        0xae22_6cab_820a_b8a4,
+        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
+        0x9643_97bd_4052_f0d0,
         0x758d_081e_2182_e9dd,
         0x1867_9531_1a91_e0a1,
     ];

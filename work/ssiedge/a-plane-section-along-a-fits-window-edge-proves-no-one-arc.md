@@ -87,3 +87,20 @@ It is pinned at 1e-6 on that stop (`EdgeKey(10v1)`, `rungs: 15`,
 `MarginDiag(Invalid)`, `ssi_tube_one_arc`).
 
 Un-pinning owes a re-measure: each pin stops its row at main's first stop, so whatever runs after it in the row is unmeasured.
+
+## 2026-12-13: the witness builds (lane `embedsmooth/native-iso`)
+
+The offset door now states a plane × spline section that is the
+spline's own level row as that iso (`replace_face` `derive_edge`, over
+`offset_derive::WallSection`), so the moved cap's edges in
+`r1_lane0_e2e`'s `the_f64_seam_answers_every_public_door` are the fit's
+window rows, `Chart` edges owing no tube, and both `f64` mints build
+at the default ε and at 1e-6 (the row is re-pinned there, its 1e-6
+red pin removed). An `Intersection` lying on a fit's window
+edge (stated by another door) would still meet the tube's one-arc
+refusal, so the lane gap is untouched, and it is now **unwitnessed**:
+its one reproduction, the red pin in `r1_lane0_e2e.rs` cited above,
+was deleted with the re-pin (the row builds), and the wider-window
+contrast in `encl_curved_loft_shell.rs` now states isos too, so no
+live row reaches the tube's one-arc refusal on a window edge. Whether to find a
+witness or close it is SSIEDGE's call.

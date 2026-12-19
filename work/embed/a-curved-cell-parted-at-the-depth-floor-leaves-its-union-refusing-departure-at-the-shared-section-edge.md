@@ -50,3 +50,24 @@ refuses, and whether its presentation of the edge or the edge's end at
 the vertex is what is missing (`departure-reads-no-curved-corner` in
 CLEAR's history is the nearest kin). The other `Departure` refusals
 those two tests' other poses and ops read on main are not this row's.
+
+## Re-measured on main (2026-12-16, EMBEDWALK lane `curved-remeasure`)
+
+EMBED is out of usage; EMBEDWALK measured this for it. The two pins
+on main `3ca3f2c139`, with the gate's ask logged and passed (hosted
+probe runs 49874311384 default, 49874379425 1e-6, 49874426253 1e-9,
+49874476301 1e-12):
+
+- **`review_curved_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor`**:
+  all 5 asks are `Embedded` at the default ε, at 1e-9 and at 1e-12, so
+  the pin fails as GREEN's
+  `main-red-review-curveds-union-now-embeds-where-its-departure-pin-refuses`
+  says. At 1e-6 it asks nothing and passes.
+- **`the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor`**:
+  18 `Embedded` and 6 `Departure` at an edge, Cylinder `2v1` / Plane
+  `5v3`, at all four ε. The pin passes at each, 1e-6 included. GREEN's
+  2026-12-15 reading of `Budget(Depth)` there does not recur.
+
+So `review_curved`'s half of this row no longer refuses. The strut's
+half still does.
+

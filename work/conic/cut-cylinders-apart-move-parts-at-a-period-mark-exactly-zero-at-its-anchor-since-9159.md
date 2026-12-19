@@ -1,0 +1,66 @@
+---
+id: cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159
+kind: issue
+title: cut_cylinder's apart move parts at a period mark read exactly zero at the nominal since PR 9159 anchored the arc-held ellipse
+status: open
+opened: 2026-12-14
+priority: P1
+cost: M
+---
+
+
+Filed by PICKUP (PR 9309) while re-pinning `crates/editor-core/tests/revalue_corpus.rs`.
+
+## What
+
+`revalue_corpus::revalue_cut_cylinder` was pinned `Apart`. On main, the
+apart move now parts the two builds, so `compare` falls back to the in-step
+move and the row reds "compared under another move than its pin".
+
+**The merge.** A first-parent bisect on hosted `probe.yml`, running that row
+alone, names merge 539 `93632ed84`: **PR 9159** (`conic/anchor`, "an
+arc-held ellipse's parameter is zero at its anchor at any phase; the
+cylinder's section is held on its arc"). Merge 538 is green.
+
+**Where it parts.** A probe at merge 539 printed the decisions around the
+first difference:
+
+| # | p0 | p1 |
+|---|---|---|
+| 970 | `period_near_mark` 5.261972067945381 (+) | `period_near_mark` 5.261972082760513 (+) |
+| **971** | **`period_near_mark` 0.0 (Zero)** | **`period_near_mark` 4.440892098500626e-16 (+)** |
+| 972 | `period_run_behind` π (+) | `period_near_mark` −2π (−) |
+
+Decision 971's margin is exactly zero at the nominal. At the default ε it
+reads one rounding off zero once the variables move apart, so the zero is
+not a theorem the build carries. The anchor's parameter lands exactly on a
+period's mark, and the move breaks the tie by rounding. 970 decisions are
+in step before it.
+
+**At 1e-6 and 1e-12 it holds.** The apart step scales with ε
+(`revalue_corpus.rs` `step`), and there the moved margin rounds back to
+zero. All 2537 decisions are in step, no flips, and the row passes `Apart`
+with its floor (moved 1756 at 1e-6, 1682 at 1e-12). So the parting depends
+on ε, which is against the file's premise that "what flips, and where two
+builds part, is the same at every ε".
+
+Related, the same class of an exact zero that a move reads off by rounding:
+- `plate_param`'s `point_in_loop_arm` parting
+  (`work/inlane/under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exactly-on-its-loop.md`);
+- `work/onecopy/main-red-revalue-boss-union-answers-two-period-near-mark-decisions-on-either-side-since-6482.md`,
+  where two `period_near_mark` margins are exactly 0 against 8.9e-16.
+
+## How it is held
+
+`revalue_cut_cylinder` stays pinned `Apart` (floor 1302). It is pinned red
+at the default ε (`test_utils::pinned_red::row`) on its fallback to the
+in-step move at 2537 decisions, and it runs as written at 1e-6 and 1e-12.
+
+## Owed
+
+Whether the period mark should be decided on an exact zero that the anchor
+puts there. If the anchor makes the coincidence by construction, the
+comparison should know it as a theorem, and then the default-ε pin comes
+off. If the zero is accidental, the row may instead want the in-step move,
+with an apart-to-parting row holding coverage up to decision 971, as
+`plate_param` has. But that row would hold at the default ε only.

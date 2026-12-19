@@ -1227,7 +1227,9 @@ fn a_patterns_member_indexed_rows_show_each_members_value() {
             "fused {fused}: the note names each member and its value"
         );
         assert!(
-            members.refusals().is_empty(),
+            members
+                .refusals(&Doc::empty_derived("refusals", pncad::tolerance::witness()))
+                .is_empty(),
             "fused {fused}: no member refused"
         );
     }
@@ -1263,7 +1265,7 @@ fn a_refused_member_past_the_spelled_ones_is_still_said() {
             && !spelled.contains(&format!("{k} = 7", k = viewer::tree::spelled_var(k))),
         "the note spells six members, then counts the rest: {spelled}"
     );
-    let refusals = members.refusals();
+    let refusals = members.refusals(&Doc::empty_derived("refusals", pncad::tolerance::witness()));
     assert!(
         matches!(refusals.as_slice(), [line] if line.starts_with(&format!("refused at {k} = 7: ", k = viewer::tree::spelled_var(k)))),
         "one refusal, at member 7 alone, past the spelled six: {refusals:?}"
@@ -1286,7 +1288,7 @@ fn a_refusal_is_said_once_with_the_members_it_refused_at() {
     let row = per_member_row(&session);
     let alike = members(&row);
     let k = &alike.over()[0];
-    let refusals = alike.refusals();
+    let refusals = alike.refusals(&Doc::empty_derived("refusals", pncad::tolerance::witness()));
     assert!(
         matches!(refusals.as_slice(), [line] if line.starts_with(&format!("refused at {k} = 3, 7: ", k = viewer::tree::spelled_var(k)))),
         "members 3 and 7 refuse alike, said once: {refusals:?}"
@@ -1298,7 +1300,7 @@ fn a_refusal_is_said_once_with_the_members_it_refused_at() {
     let row = per_member_row(&session);
     let every = members(&row);
     let k = &every.over()[0];
-    let refusals = every.refusals();
+    let refusals = every.refusals(&Doc::empty_derived("refusals", pncad::tolerance::witness()));
     assert!(
         matches!(
             refusals.as_slice(),

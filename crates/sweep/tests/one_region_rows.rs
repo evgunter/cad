@@ -266,11 +266,7 @@ fn wall(body: &Body<f64>, kind: fn(&Surface<f64>) -> bool) -> (FaceKey, Frame) {
     };
     // The middle of a circle edge of the outer loop, and the face's side
     // of it there (`N × τ`, `N` the outward normal).
-    let sense = if body.get_face(face).unwrap().sense {
-        1.0
-    } else {
-        -1.0
-    };
+    let sense = body.get_face(face).unwrap().sense.signed(1.0);
     let (rim, side) = body
         .loop_cycle(first)
         .unwrap()

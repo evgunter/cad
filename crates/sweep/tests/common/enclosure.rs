@@ -32,7 +32,7 @@ impl<T: geom_core::Real> LoftedBody<T> for topo::Body<T> {
     }
 }
 
-impl<T: geom_core::Real> LoftedBody<T> for topo::Replay<T> {
+impl<T: topo::AtRestPolicy> LoftedBody<T> for topo::Replay<T> {
     fn body_of(&self) -> &topo::Body<T> {
         self
     }

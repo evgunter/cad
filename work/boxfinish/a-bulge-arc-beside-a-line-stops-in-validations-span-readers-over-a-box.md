@@ -4,6 +4,8 @@ kind: issue
 title: A bulge arc beside a line stops in validation's span readers over a box, where its crossing with the line is found through the half-chord's root
 status: open
 opened: 2026-11-22
+priority: P2
+cost: H
 ---
 
 

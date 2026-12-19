@@ -85,7 +85,7 @@ fn assert_pairing_is_the_bodys<B>(
     for chain in chains {
         let links: Vec<_> = chain.links().collect();
         for j in &chain.junctions {
-            let (ea, el) = (links[j.arriving()].edge, links[j.leaving()].edge);
+            let (ea, el) = (links[j.arriving()].edge(), links[j.leaving()].edge());
             for (role, e) in [("arriving", ea), ("leaving", el)] {
                 let (s, t) = body_ends(body, e);
                 assert!(
@@ -234,7 +234,7 @@ fn r1_fixture_volumes_and_convexities_are_the_bodys() {
         );
         let chains = walked_chains(&body, &arcs, RHO, band());
         for l in chains[0].links() {
-            assert_eq!(l.convexity, side, "{name}: {:?}", l.edge);
+            assert_eq!(l.convexity, side, "{name}: {:?}", l.edge());
         }
     }
 }

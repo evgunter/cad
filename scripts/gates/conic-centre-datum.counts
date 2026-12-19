@@ -1,0 +1,10 @@
+# Production uses of a conic's centre as a datum (geom::Centre's doors)
+# per file, as clippy reports them (scripts/conic_centre_census.py). The
+# callers are a closed list: a reporter into a centre-form format, or a
+# mint of a new entity's datum; no decision reads the centre. A pin
+# only falls.
+crates/step-export/src/writer.rs 1
+crates/topo/src/boolean/join.rs 2
+crates/topo/src/offset_axial.rs 1
+crates/topo/src/readback.rs 2
+crates/topo/src/splitting/section.rs 1
