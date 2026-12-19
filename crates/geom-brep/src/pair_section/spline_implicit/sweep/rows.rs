@@ -140,8 +140,6 @@ enum Got {
     Coincident,
     /// The hull's height in band.
     Escalated,
-    /// The lane cannot read the pose at this ε.
-    Unreadable,
     /// Anything else.
     Other(String),
 }
@@ -162,11 +160,6 @@ fn got(p: &Surface<f64>, w: &Surface<f64>) -> Got {
         Err(SectionError::Pinched { predicate }) => Got::Pinched(predicate),
         Err(SectionError::CoincidentSurfaces) => Got::Coincident,
         Err(SectionError::Escalated(_)) => Got::Escalated,
-        Err(SectionError::Unaccounted { cause })
-            if cause.contains("can settle a state no finer") =>
-        {
-            Got::Unreadable
-        }
         other => Got::Other(format!("{other:?}")),
     }
 }
@@ -193,9 +186,8 @@ enum Want {
     /// leaving it inward to one side of the plane: a `Corner` region
     /// there.
     Corner,
-    /// A wall 1 km out: refused where the lane cannot settle a state well
-    /// inside the band there ([`lane_unreadable_at_1_km`]), and otherwise
-    /// as the inner answer.
+    /// A wall 1 km out, which its door reads about a point of its own
+    /// (`ssi::pose`): as the inner answer, at every ε.
     Far(Box<Want>),
 }
 
@@ -335,14 +327,6 @@ fn probe_pairs() -> Vec<(String, Surface<f64>, Surface<f64>, Want)> {
     pairs
 }
 
-/// **Whether the lane cannot read a wall 1 km out at the run's band**:
-/// its coordinates there are `1.8·10⁻¹²` m apart, not well inside a band
-/// of `10⁻¹²` m (ε 1e-12, refused) and well inside one of `10⁻⁹` m or
-/// more.
-fn lane_unreadable_at_1_km() -> bool {
-    band().zero() < 1e-11
-}
-
 /// Whether `got` is what `want` asks, at the run's band.
 fn answers(got: &Got, want: &Want) -> bool {
     let b = band();
@@ -361,7 +345,6 @@ fn answers(got: &Got, want: &Want) -> bool {
         Want::Rising(_) => {
             matches!(got, Got::Reaching(r) if *r == side(ChartAxis::V, ChartEnd::Low))
         }
-        Want::Far(_) if lane_unreadable_at_1_km() => *got == Got::Unreadable,
         Want::Far(inner) => answers(got, inner),
     }
 }
@@ -374,9 +357,8 @@ fn answers(got: &Got, want: &Want) -> bool {
 /// probe's exact grazes, which it found W5 clearing where the whole
 /// reading refused, refuse here too: the pass runs before the sweep. A
 /// side lying in the plane is a `Side` region on that side alone. A wall
-/// 1 km out is refused where the lane cannot settle a state well inside
-/// the band (at ε 1e-12), and otherwise answers as at the origin; its
-/// near twin at the origin always does. The near-graze 100ε above the
+/// 1 km out answers as its near twin at the origin does, at every ε: its
+/// door reads it about a point of its own (`ssi::pose`). The near-graze 100ε above the
 /// exterior wall's lowest point reaches the bottom side alone.
 ///
 /// Red against the sweep removed (each pose is read whole: a list), the

@@ -1343,7 +1343,7 @@ fn a_witness_is_read_in_an_arcs_own_window() {
     let form = crate::ssi::residual::ImplicitForm::of(&plane).unwrap();
     let got = super::witness(
         &b,
-        net,
+        (net, crate::ssi::pose::Anchor::WORLD),
         super::Bracketed {
             surface: &plane,
             form: &form,

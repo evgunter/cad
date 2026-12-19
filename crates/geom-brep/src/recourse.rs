@@ -575,10 +575,14 @@ pub enum RefusedArm<'a> {
     /// The margin classified with a definite sign that refuses, with the
     /// reporting margin where the verdict kept one.
     SignCertain(Option<MarginDiag>),
-    /// Two sound bounds on the one margin straddle the band — the lower
-    /// within the zero band, the upper beyond the escalation band — so
-    /// no single margin states the reading and none is carried to size a
-    /// tolerance by. Not a poisoned margin: neither bound is unreadable.
+    /// No single margin states the reading, so none is carried to size a
+    /// tolerance by, and the reading is not on the refused side: two
+    /// sound bounds on the one margin straddle the band (the lower within
+    /// the zero band, the upper beyond the escalation band), or the
+    /// reading has no margin of its own to carry (an approximation's
+    /// limit, such as a fit over samples kept on the locus, which shows
+    /// neither a miss nor none). Not a poisoned margin: nothing read was
+    /// unreadable.
     Straddle,
 }
 

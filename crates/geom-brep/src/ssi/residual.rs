@@ -419,28 +419,18 @@ impl ImplicitForm {
         }
     }
 
-    /// The partner's residual at `p` in metres
-    /// ([`crate::implicit_residual`], the kernel's linearized form), the
-    /// value a settled point is held to.
-    pub(crate) fn residual(&self, p: Point3<f64>) -> f64 {
-        crate::implicit_residual(&self.surface, p)
-    }
-
-    /// The residual's rate along `d` at `p`.
-    pub(crate) fn residual_rate(&self, p: Point3<f64>, d: Vec3<f64>) -> f64 {
-        crate::implicit_gradient(&self.surface, p).dot(d)
+    /// The stored partner surface.
+    pub(crate) fn surface(&self) -> &Surface<f64> {
+        &self.surface
     }
 }
 
 /// **A wall read against an implicit partner before any march**: its
 /// chart speeds, its accounting floor over its knot rectangle and the
-/// settling tolerance of its boundary pass and march, minted once, as
-/// the NURBS × NURBS lane mints its own ([`super::Section`]), with no
-/// plane chart and no ℝ⁴ system: a crossing is settled on the wall
-/// alone. The residual a state settles to is read at the wall's point
-/// written in the partner's frame (about the plane's origin, or a curved
-/// partner's centre or axis), so the tolerance reads
-/// the louder of the wall's coordinates and those.
+/// run's tolerance its boundary pass and march keep states within,
+/// minted once, as the NURBS × NURBS lane mints its own
+/// ([`super::Section`]), with no plane chart and no ℝ⁴ system: a crossing
+/// is settled on the wall alone.
 pub(crate) struct ImplicitWall<'a> {
     charted: super::ChartedNurbs<'a, f64>,
     floor: super::exhaust::SweepFloor<super::exhaust::UvRect>,
@@ -457,8 +447,7 @@ impl<'a> ImplicitWall<'a> {
     /// [`super::SsiError::OperandNotFinite`] for a wall that is not
     /// finite, [`super::SsiError::DomainUnusable`],
     /// [`super::SsiError::ChartSpeed`], the floor's refusal
-    /// ([`super::SsiError::FloorUnresolvable`]) and the boundary pass's
-    /// settling tolerance's.
+    /// ([`super::SsiError::FloorUnresolvable`]).
     pub(crate) fn of(
         wall: &'a geom::NurbsSurface<f64>,
         domain: super::SsiDomain,
@@ -506,7 +495,7 @@ impl<'a> ImplicitWall<'a> {
             speed,
             super::exhaust::FloorKind::Accounting,
         )?;
-        let tol = super::march::MarchTol::from_band(band, Self::readout(wall, root, speed)?)?;
+        let tol = super::march::MarchTol::of(band);
         Ok(Self {
             charted,
             floor,
@@ -516,66 +505,9 @@ impl<'a> ImplicitWall<'a> {
         })
     }
 
-    /// The wall's control hull, which holds every point of it.
-    fn hull(wall: &geom::NurbsSurface<f64>) -> Result<Box3, super::SsiError> {
-        wall.control()
-            .iter()
-            .map(|&p| Box3::between(p, p))
-            .reduce(Box3::hull)
-            .ok_or(super::SsiError::UnsupportedCertificate {
-                what: "a NURBS wall with no control point",
-            })
-    }
-
-    /// The wall's own readout: its coordinates, which bound the states
-    /// (they are the wall's points), and its chart's.
-    fn readout(
-        wall: &geom::NurbsSurface<f64>,
-        root: super::exhaust::UvRect,
-        speed: geom_core::SupSpeed<f64>,
-    ) -> Result<super::march::Readout, super::SsiError> {
-        Ok(
-            super::march::Readout::on_operands(Self::hull(wall)?, super::SSI_SPLINE_NOISE_ULPS)
-                .or_chart(root, speed, super::SSI_SPLINE_NOISE_ULPS),
-        )
-    }
-
-    /// **The tolerance a march against `curved` settles to**: the louder
-    /// of the wall's own readout and the wall written about the partner's
-    /// centre or axis, where the residual a state settles to is read.
-    /// Minted only where a march runs, so a pose the classification
-    /// decides without one never meets it.
-    ///
-    /// # Errors
-    ///
-    /// The tolerance's refusal ([`super::SsiError::SettlingUnresolvable`],
-    /// naming the partner's reach where that binds).
-    pub(crate) fn march_tol(
-        &self,
-        form: &ImplicitForm,
-    ) -> Result<super::march::MarchTol, super::SsiError> {
-        super::march::MarchTol::from_band(self.band, self.march_readout(form)?)
-    }
-
-    /// The readout a march against `curved` settles by: the louder of
-    /// the wall's own and the wall written about the partner's centre or
-    /// axis.
-    pub(crate) fn march_readout(
-        &self,
-        form: &ImplicitForm,
-    ) -> Result<super::march::Readout, super::SsiError> {
-        let wall = self.charted.surface();
-        let root = self.floor.root();
-        let framed = form.framed(Self::hull(wall)?);
-        let about = super::march::Readout::about_partner(
-            Box3 {
-                x: framed.x,
-                y: framed.y,
-                z: framed.z,
-            },
-            super::SSI_QUADRIC_NOISE_ULPS,
-        );
-        Ok(Self::readout(wall, root, self.charted.speeds().max())?.louder(about))
+    /// **The tolerance a march on this wall settles to**: the run's.
+    pub(crate) fn march_tol(&self) -> super::march::MarchTol {
+        self.tol
     }
 
     /// The wall's chart enclosures over its own cells.

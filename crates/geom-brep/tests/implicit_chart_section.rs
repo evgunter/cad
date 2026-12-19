@@ -13,9 +13,8 @@
 
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::ssi::BranchEnd;
-use geom_brep::{
-    ChartAxis, ImplicitSection, ReachBound, SectionReading, SsiDomain, SsiError, SsiOutcome,
-};
+use geom_brep::ssi::OneArcRefusal;
+use geom_brep::{ChartAxis, ImplicitSection, SectionReading, SsiDomain, SsiError, SsiOutcome};
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
@@ -305,15 +304,12 @@ fn a_large_sphere_cuts_the_strip_in_two_arcs() {
 /// with no divisor (its hull over-reads the fit's deviation twenty
 /// thousand fold, past the band).
 ///
-/// Where `f64` at the sphere's own reach cannot settle a state well
+/// Where `f64` at the sphere's own reach cannot read the section well
 /// inside ε (at ε = 1e-12, the spacing of floats near 10⁴ is 1.8e-12),
-/// the reading refuses when it first marches, naming the partner's
-/// reach: the wall's points stand 10⁴ m from the sphere's centre
-/// wherever the scene is placed, so moving it is no recourse. It
-/// certifies wherever ε is at least 1e-9. Red against the tolerance read
-/// on the wall's coordinates alone (the march then refuses mid-trace,
-/// unable to settle a step), and against the partner's reach reported as
-/// the domain's.
+/// the certificate cannot prove the tube one arc and refuses undecided:
+/// the wall's points stand 10⁴ m from the sphere's centre wherever the
+/// scene is placed, so no anchor brings them nearer. It certifies
+/// wherever ε is at least 1e-9.
 #[test]
 fn a_very_large_sphere_cuts_the_strip_in_two_arcs() {
     let r = 1.0e4;
@@ -324,21 +320,179 @@ fn a_very_large_sphere_cuts_the_strip_in_two_arcs() {
             assert_eq!(out.branches.len(), 2, "two arcs");
             on_both(&s, &w, &out, "very large sphere × strip");
         }
-        Err(SsiError::SettlingUnresolvable(why)) if eps() < 1e-9 => {
-            assert_eq!(
-                why.bound,
-                ReachBound::Partner,
-                "the partner's reach binds: {why:?}"
-            );
-            assert!(
-                why.reach >= r,
-                "the wall's distance from the centre: {why:?}"
-            );
-            assert!(
-                why.settle > 0.5 * why.tolerance,
-                "refused only where it cannot settle inside ε: {why:?}"
-            );
-        }
+        Err(SsiError::TubeNotOneArc {
+            cause: OneArcRefusal::Undecided(_),
+            ..
+        }) if eps() < 1e-9 => {}
         Err(e) => panic!("the section at ε {:e}: {e:?}", eps()),
     }
+}
+
+/// The offset the folded strip and its cutting plane are moved by: far
+/// out on every axis, inside the session box.
+fn far() -> Vec3<f64> {
+    Vec3::new(300.1, -520.7, 700.3)
+}
+
+/// The domain [`domain`] gives, centred on `(0, 0, 0.3)` moved by `o`.
+fn domain_about(o: Vec3<f64>) -> SsiDomain {
+    SsiDomain {
+        center: Point3::new(0.0, 0.0, 0.3) + o,
+        ..domain()
+    }
+}
+
+/// The plane `z = 0.35` moved by `o`, its frame standing on `at`: it
+/// cuts the strip moved by `o`, `z = 0.3 + 0.05x²`, in the two lines
+/// `x = ±1`.
+fn level_plane(o: Vec3<f64>, at: Point3<f64>) -> Surface<f64> {
+    let at = Point3::new(at.x, at.y, 0.35 + o.z);
+    Surface::Plane {
+        frame: geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x()),
+    }
+}
+
+/// How many components `pair_section` lists for `partner` and `wall`
+/// read whole, each a fitted carrier that holds; the refusal, printed,
+/// otherwise.
+fn pair_section_components(
+    partner: &Surface<f64>,
+    wall: &NurbsSurface<f64>,
+    center: Point3<f64>,
+    band: geom_core::Band,
+) -> Result<usize, String> {
+    use geom_brep::{ClassCarrier, Components, ExtentBall, SectionRead, SsiLane};
+    let s = Surface::Nurbs(std::sync::Arc::new(wall.clone()));
+    let ball = ExtentBall::fixture(center, 3.0);
+    let read = geom_brep::pair_section(partner, &s, Some(ball), Some(SsiLane::marched()), band)
+        .map_err(|e| format!("classified: {e:?}"))?;
+    let SectionRead::Built(section) = read else {
+        return Err("read elsewhere".into());
+    };
+    let whole = section
+        .read_whole(Some(SsiLane::marched()), band)
+        .map_err(|e| format!("read whole: {e:?}"))?;
+    match whole.components() {
+        Components::Counted(listed) => {
+            for c in listed {
+                match &c.carrier {
+                    ClassCarrier::Fitted(f) => {
+                        f.as_ref().as_ref().map_err(|e| format!("a fit: {e:?}"))?;
+                    }
+                    other => return Err(format!("not fitted: {other:?}")),
+                }
+            }
+            Ok(listed.len())
+        }
+        other => Err(format!("not counted: {other:?}")),
+    }
+}
+
+/// **A plane across the far folded strip certifies at every door, read
+/// about the pair's own point.** The plane `z = 0.35` across the strip,
+/// both moved by `(300.1, −520.7, 700.3)`, at the admitted ε 1.4e-12 and
+/// 2e-12: `plane_nurbs_ssi`, the section read whole and `pair_section`
+/// read whole each certify the two lines, and each branch lies on both
+/// moved surfaces. Read in world coordinates every door refuses its tube
+/// (`TubeNotOneArc`, or `pair_section`'s accounting short of it), after
+/// about 4.5 s: red under `SSI_MARCH_MUTANT=world-coordinates`. At 5e-12
+/// both readings certify.
+#[test]
+fn a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point() {
+    let o = far();
+    let wall = strip().map_points(|q| q + o);
+    let plane = level_plane(o, Point3::new(0.0, 0.0, 0.0) + o);
+    let d = domain_about(o);
+    for eps in [1.4e-12, 2.0e-12] {
+        let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
+        let what = format!("ε {eps:e}");
+        let door = geom_brep::ssi::plane_nurbs_ssi(&plane, &wall, d, band)
+            .unwrap_or_else(|e| panic!("{what}: plane_nurbs_ssi: {e:?}"));
+        assert_eq!(door.branches.len(), 2, "{what}: plane_nurbs_ssi");
+        let read = ImplicitSection::of(&plane, &wall, d, band)
+            .and_then(|s| s.all())
+            .unwrap_or_else(|e| panic!("{what}: the section read whole: {e:?}"));
+        assert_eq!(read.branches.len(), 2, "{what}: the section read whole");
+        for out in [&door, &read] {
+            for (k, b) in out.branches.iter().enumerate() {
+                for t in [0.1, 0.5, 0.9] {
+                    let q = b.carrier.eval(b.params.0 + (b.params.1 - b.params.0) * t);
+                    let on_plane = geom_brep::implicit_residual(&plane, q).abs();
+                    let on_wall = wall.project(q).best.expect("the foot").distance;
+                    assert!(
+                        on_plane <= 2.0 * eps && on_wall <= 2.0 * eps,
+                        "{what}: branch {k} at {t}: {on_plane:e} off the plane, {on_wall:e} off the wall"
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            pair_section_components(&plane, &wall, d.center, band),
+            Ok(2),
+            "{what}: pair_section"
+        );
+    }
+}
+
+/// **A far plane's origin is re-posed with its wall at every door.** The
+/// plane `z = 0.35` across the far strip, its frame standing on
+/// `x = −400.3`, 700 m across zero from the wall: each door reads the
+/// pair about the anchor of the wall's net and the plane's origin, so
+/// `x` is read about zero, and certifies the two lines at the run's ε,
+/// through `plane_nurbs_ssi`, the section read whole, the reading at a
+/// seed ([`ImplicitSection::read_about`]) and `pair_section`. Read about
+/// the wall's net alone, `x` would be read about 298.1, and the origin's
+/// subtraction rounds (checked below), which the re-posing refuses as a
+/// kernel bug: red under a door that hands the anchor no partner.
+#[test]
+fn a_far_planes_origin_is_re_posed_with_its_wall_at_every_door() {
+    let o = far();
+    let origin_x = -400.3;
+    let wall = strip().map_points(|q| q + o);
+    let plane = level_plane(o, Point3::new(origin_x, o.y, 0.0));
+    let x0 = wall
+        .control()
+        .iter()
+        .map(|p| p.x)
+        .fold(f64::INFINITY, f64::min);
+    assert_ne!(
+        geom_core::exact::two_sum(origin_x, -x0).1,
+        0.0,
+        "about the wall's own x, {x0:e}, the origin's x rounds"
+    );
+    let d = domain_about(o);
+    let door = geom_brep::ssi::plane_nurbs_ssi(&plane, &wall, d, band())
+        .unwrap_or_else(|e| panic!("plane_nurbs_ssi: {e:?}"));
+    assert_eq!(door.branches.len(), 2, "plane_nurbs_ssi");
+    let read = whole_at(&plane, &wall, d);
+    assert_eq!(read.branches.len(), 2, "the section read whole");
+    let seed = Point3::new(1.0, 0.0, 0.35) + o;
+    match ImplicitSection::read_about(
+        &plane,
+        (&wall, geom_brep::ChartedNurbs::mint),
+        d,
+        band(),
+        seed,
+    ) {
+        Ok(Ok(geom_brep::SectionAt::Branch(b))) => {
+            let q = b.carrier.eval(0.5 * (b.params.0 + b.params.1));
+            assert!(
+                geom_brep::implicit_residual(&plane, q).abs() <= 2.0 * eps(),
+                "the branch at the seed lies on the plane"
+            );
+        }
+        other => panic!("the reading at the seed: {other:?}"),
+    }
+    assert_eq!(
+        pair_section_components(&plane, &wall, d.center, band()),
+        Ok(2),
+        "pair_section"
+    );
+}
+
+/// The section of `partner` and `wall` over `d`, read whole.
+fn whole_at(partner: &Surface<f64>, wall: &NurbsSurface<f64>, d: SsiDomain) -> SsiOutcome {
+    ImplicitSection::of(partner, wall, d, band())
+        .and_then(|s| s.all())
+        .unwrap_or_else(|e| panic!("the section read whole: {e:?}"))
 }

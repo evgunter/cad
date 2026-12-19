@@ -117,20 +117,26 @@ impl Box3 {
     }
 
     /// **The box's centre, and how far every point of it may stand from
-    /// that centre**, in metres: its half-widths summed, each rounded up,
-    /// which bounds the half-diagonal. A spline witness's point and pad
-    /// (`pair_section`'s plane × spline bracket, the pair lane's branch
-    /// witness). `None` where a side is not certified (a refused
-    /// enclosure can carry point ends, which would read a near-zero
-    /// reach) or the reach is not finite.
-    pub(crate) fn centre_and_reach(self) -> Option<(Point3<f64>, f64)> {
+    /// that centre**, in metres: the centre put on the world's grid about
+    /// `grid` ([`super::pose::Anchor::snapped`], the write-back rule; the
+    /// world's own anchor moves nothing), and its distances to the box's
+    /// ends along each axis summed, each rounded up, which bounds the
+    /// half-diagonal. A spline witness's point and pad (`pair_section`'s
+    /// plane × spline bracket, the pair lane's branch witness). `None`
+    /// where a side is not certified (a refused enclosure can carry point
+    /// ends, which would read a near-zero reach), the centre lies outside
+    /// the anchor's reach, or the reach is not finite.
+    pub(crate) fn centre_and_reach_on(
+        self,
+        grid: super::pose::Anchor,
+    ) -> Option<(Point3<f64>, f64)> {
         if !self.is_certified() {
             return None;
         }
         let centre = |x: Interval| geom::mid_param(x.lo(), x.hi());
-        let q = Point3::new(centre(self.x), centre(self.y), centre(self.z));
-        let half = |x: Interval| (x.hi() - centre(x)).max(centre(x) - x.lo()).next_up();
-        let reach = (half(self.x) + half(self.y) + half(self.z)).next_up();
+        let q = grid.snapped(Point3::new(centre(self.x), centre(self.y), centre(self.z)))?;
+        let half = |x: Interval, c: f64| (x.hi() - c).max(c - x.lo()).next_up();
+        let reach = (half(self.x, q.x) + half(self.y, q.y) + half(self.z, q.z)).next_up();
         reach.is_finite().then_some((q, reach))
     }
 
@@ -185,27 +191,8 @@ impl Box3 {
         }
     }
 
-    /// The componentwise intersection, or `self` where the two share no
-    /// point or either side refused: a reach for what lies in both, which
-    /// an empty meet has nothing of. Not a certified enclosure.
-    pub(crate) fn meet(self, o: Self) -> Self {
-        let side = |a: Interval, b: Interval| {
-            if !(a.is_certified() && b.is_certified()) {
-                return None;
-            }
-            let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
-            (lo <= hi).then(|| Interval::from_bounds(lo, hi))
-        };
-        match (side(self.x, o.x), side(self.y, o.y), side(self.z, o.z)) {
-            (Some(x), Some(y), Some(z)) => Self { x, y, z },
-            _ => self,
-        }
-    }
-
     /// The componentwise intersection where it has interior on every
-    /// axis, `None` where it has none or a side is refused: the strict
-    /// sibling of [`Box3::meet`], for a reader that needs a box rather
-    /// than a reach.
+    /// axis, `None` where it has none or a side is refused.
     pub(crate) fn intersection(self, o: Self) -> Option<Self> {
         let side = |a: Interval, b: Interval| {
             if !(a.is_certified() && b.is_certified()) {

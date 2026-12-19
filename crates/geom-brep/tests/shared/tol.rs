@@ -55,3 +55,19 @@ pub(crate) fn band() -> Band {
 pub(crate) fn eps() -> f64 {
     Tol::witness().get().eps
 }
+
+/// **The far rows**: an ε and the distance `d` a far pair is moved by
+/// along `y` and `z`, at the least ε a run admits and twice it: `1.4e-12`
+/// at 300, 520, 700 and 900 m, and `2e-12` at 520, 700 and 900 m. The
+/// suites here that read a far pair about its own point share them
+/// (`m5_pr7_ssi.rs`, `nurbs_nurbs_section.rs`); topo's offset door, in
+/// another crate, holds its own copy.
+pub(crate) const FAR_ROWS: [(f64, f64); 7] = [
+    (1.4e-12, 300.0),
+    (1.4e-12, 520.0),
+    (1.4e-12, 700.0),
+    (1.4e-12, 900.0),
+    (2.0e-12, 520.0),
+    (2.0e-12, 700.0),
+    (2.0e-12, 900.0),
+];
