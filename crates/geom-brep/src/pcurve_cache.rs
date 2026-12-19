@@ -8304,10 +8304,11 @@ fn periodic_envelope<T: Decide>(
 /// box's diagonal `D = 2√3·SESSION_BOX_EXTENT`. So the bound is
 /// `2·8·u·D`, about `6.2e-12` m (`√3` more counting a point's three
 /// coordinates on three columns). A point read through one stored frame
-/// and placed back, its arithmetic's rounding included, measures under
-/// 19.1 u of its lever (`geom_core`'s
+/// and placed back, its arithmetic's rounding included, measures at
+/// worst 26.8 u of its lever on the frames found (`geom_core`'s
 /// `mint_rows::a_point_read_through_a_stored_frame_and_placed_back_is_within_the_floor`),
-/// inside the floor's 32 u. It is rounding of the stored numbers, which
+/// inside the floor's 32 u, which is an empirical ceiling there with
+/// about 5 u of room. It is rounding of the stored numbers, which
 /// the admission floor ([`geom_core::tolerance::ADMISSION_FLOOR`], the
 /// one statement about `f64` rounding) has to cover; no term charges it.
 /// At `Interval` each frame is the enclosure of its rotation, so each
