@@ -3453,3 +3453,4 @@ Times in this entry are clock readings where given. The first three items happen
   - **The d3 re-check grew:** at Interval, 92 and 168 decided→refused moves per 96,672 sections, every one on a decision's own zero (coaxial at exactly ε or 10ε; the plane exactly parallel to the axis). The earlier d3 run moved the same family the other way. **Accepted as bit-sensitivity at band edges, disclosed;** not a new class.
   - **Filed:** the STEP round trip is not bit-for-bit, since import always squares (94% on main too).
   - **Told to push.** A delta read follows, and the PR merges after 9580.
+- 17:08Z — **PR 9031 pushed at `aa4cccb8ac`** (ruling (i) and the body updated; the STEP round-trip issue filed). The merge ref failed (dirty against main: two conflicts, `projected.rs` and `mutants.rs`). Told to merge main now, in one push, so the delta read has a run. The delta read goes to the original reviewer (`session_01EdpJs6MDkVHcWvzqZrYFoj`) on the merged head.
