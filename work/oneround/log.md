@@ -3648,3 +3648,6 @@ Times in this entry are clock readings where given. The first three items happen
     - N3: a long doc line, and the agreement row doesn't assert both branches are reached;
     - N4: `keeps_its_bits` lacks a finiteness check.
   - **Scope gap, mine:** no reviewer had read fix pass 4 (`164193d64e..47975b89fd`); I had checked it myself and sent back only its f64 filter. It is now delta read 5, on the frozen `d8d40f9a7d`, with six claims (the keep on every crossing mint, the worst stored Gram, the re-pins' reasons, the sidecar, nothing newly refused, no f64 bound).
+- 22:25Z — **PR 9031: the slow-set rerun on `d8d40f9a7d` is in:** 108/114 pass.
+  - The 6 reds are main's: three m10_bulge rows, the wide_barred_wall digests, and square_wall at seed 0xf38ac4d8b5eb642c, replayed on main.
+  - square_wall's fuzzer is filed on germ (`the-square-wall-fuzzer-finds-a-strip-crossing-at-a-tubes-top-read-tangent`).
