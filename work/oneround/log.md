@@ -3212,3 +3212,20 @@ Times in this entry are clock readings where given. The first three items happen
   - **Crossed:** the anchor (point of the piece, or nearest the box's centre), naturalness at the default ε (float32 or computed profiles), and the principle-first bullet.
   - **The order differs:** the door with the floor, or the door last.
   - Round 3 out (`briefs/reach-lengths-r3.md` @ `15835a13e3c`), asking for a decision on the final state.
+- 12:42Z **Reach-lengths fork, round 3: agreed** (`analysis/design-fork/oneround-reach-lengths`, `round-3/`).
+  - **The anchor:** the carrier's point nearest the box's centre, in the constructor. Readers rely on equal bits. The corner lever measured 0.17ε true and 0.66ε enclosure at the least ε.
+  - **Naturalness:** precision alone tilts no wall; only a float32-transformed profile does. Not natural at the default ε.
+  - **The order:** the door lands with the floor.
+  - **Text:** the bullet is unchanged.
+- **Taken.** The floor lane is sent the pass:
+  - the refusal names the admitting ε;
+  - `StoredLength` names each kind;
+  - the N1 and N2 rows are pinned to the refusal, each naming the unit that lifts it;
+  - the composed-frame family goes in, printing only;
+  - one push, then the dual review.
+- **Filed (P2/P3):**
+  - `a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre` (M);
+  - `a-cone-is-stored-in-steps-form-with-its-apex-derived` (H; its Re-posing sentence goes to Ev at proposal);
+  - `a-circle-is-held-about-its-arc-where-its-construction-lets-its-centre-run-off` (X, 24 points; Ev's scope call at proposal).
+- **PR 9580's body top rewritten** with the count as information (no `[ev]`; nothing asked), comment 7867129770.
+- No fork-log row now: no question was put to Ev. The row lands with the arc unit's `[ev]` question. Both designers released to hold.
