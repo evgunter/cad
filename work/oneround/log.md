@@ -3581,3 +3581,13 @@ Times in this entry are clock readings where given. The first three items happen
     - a third key (a line's enclosure overlapping the strip), or N1 with its key named as the current means;
     - the landing state.
   - The lane builds N1's landing branch meanwhile; the key is one function.
+- 20:05Z — **Corner fork, round 22: agreed** (`round-22/{A,B}.md` @ `070778253e`). Both designers land N1, with its key (the canonical `full_turn()` on a face with a seam edge) as the current means of "a window end does not lie inside a line's enclosure".
+  - **A line read twice** is repeated work, not a hole. The certificate is a conjunction, each reader places one copy per cell, and every error either can construct is toward refusing.
+  - **Both check one thing first:** B asks for no counting reader on the certify path; A asks that `sheets`' two-copies arm read conservatively. Both are asked of the lane.
+  - **The strip key is filed,** with the 63 table. B's open case: the nodes' straddling lines, if posed, have no start to give.
+  - **Landing state, agreed:**
+    - the three-way readers on main's extent, the two slacks named in PR 9588 with their rows;
+    - `sheets` with poles, apexes and hulls kept out of the fold, and a boundary without facts Unknown;
+    - rows 2 and 3 with their mutants; the two-poles pin one turn wide; main's revolved-ball clause kept.
+  - **Filed:** the line cut, the near-end reader, the strip key, `sheets` through `extent_of`, the turn as a count, one value per line, and removing the slacks.
+  - **Then** the eight bodies at four ε and the hosted slow set on `oneround/corner-readings-land`, and PR 9588's body and fork-log half.
