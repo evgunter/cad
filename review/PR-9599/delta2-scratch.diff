@@ -1,0 +1,149 @@
+diff --git a/crates/geom-core/src/one_line.rs b/crates/geom-core/src/one_line.rs
+index 033477dcb..b2404a2e7 100644
+--- a/crates/geom-core/src/one_line.rs
++++ b/crates/geom-core/src/one_line.rs
+@@ -93,6 +93,13 @@ impl<T: Real> OnOneLine<T> {
+     }
+ }
+ 
++/// REVIEW SCRATCH: the planted mutant, from `R9599_MUT`.
++#[must_use]
++pub fn r9599_mut() -> u32 {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("R9599_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
++}
++
+ macro_rules! on_one_line {
+     ($(#[$doc:meta])* $name:ident, $point:ident, $vec:ident) => {
+         $(#[$doc])*
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index 401a16bbf..fdca6faac 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -442,8 +442,8 @@ impl<T: Real> Spans<T> for EdgeGeo<T> {
+         Span {
+             p0: self.p0,
+             dir: self.dir,
+-            far: self.far(),
+-            arc: self.len,
++            far: if geom_core::one_line::r9599_mut() == 26 { self.len } else { self.far() },
++            arc: if matches!(geom_core::one_line::r9599_mut(), 40 | 41) { self.far() } else { self.len },
+             ends: [self.p0, self.p1],
+             points: self.points,
+         }
+@@ -1585,7 +1585,7 @@ fn distance<T: Decide>(geo: &Geo<T>, u: Point3<T>, cell: EntityId) -> Option<Mar
+         EntityId::Vertex(v) => Some(Margin::norm3(u - *geo.vmap.get(&v)?)),
+         EntityId::Edge(e) => {
+             let e = line_edge(geo, e)?.span();
+-            Some(Margin::of(e.line().distance_within(u, e.at())))
++            Some(Margin::of(e.line().distance_within(u, if geom_core::one_line::r9599_mut() == 45 { (T::zero(), e.arc) } else { e.at() })))
+         }
+         EntityId::Face(f) => {
+             let f = planar_face(geo, f)?;
+@@ -4017,7 +4017,7 @@ fn ef_bound_backed<T: geom_brep::ScalarLanes>(
+             &mut refused,
+         ) == Some(true)
+     };
+-    let Some(ve) = edge_vertex_at(e, (cut.s, e.len), band, errors) else {
++    let Some(ve) = edge_vertex_at(e, (cut.s, if geom_core::one_line::r9599_mut() == 46 { e.far() } else { e.len }), band, errors) else {
+         let backed = any_boundary_vertex_at(f, geo, q, band, errors, |w| {
+             declared.ve_recorded(w, e.key)
+                 || confined(w, EntityId::Edge(e.key), &[e.f_plus, e.f_minus])
+@@ -4629,7 +4629,7 @@ fn curved_overlap_cells<T: geom_brep::ScalarLanes>(
+             return Vec::new();
+         }
+     }
+-    let mut cuts: Vec<T> = vec![T::zero(), e.len];
++    let mut cuts: Vec<T> = vec![T::zero(), if geom_core::one_line::r9599_mut() == 44 { e.far() } else { e.len }];
+     for (&w, faces) in &geo.vertex_faces {
+         if !faces.contains(&f) {
+             continue;
+@@ -4817,7 +4817,7 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
+         s,
+         at: CutAt::Vertex,
+     };
+-    let mut cuts: Vec<Cut<T>> = vec![end(T::zero()), end(e.len)];
++    let mut cuts: Vec<Cut<T>> = vec![end(T::zero()), end(if geom_core::one_line::r9599_mut() == 44 { e.far() } else { e.len })];
+     for &w in &f.boundary {
+         let Some(&pw) = geo.vmap.get(&w) else {
+             continue;
+@@ -5087,7 +5087,7 @@ fn meetings<T: geom::StoresFoot>(
+     // the chord's rounding, with no carrier's band between them; a
+     // straight edge sharing an end with it returned above
+     // ([`shares_an_end`]). A segment no body holds has no point keys.
+-    let segment = CarrierSpan::new(&along, (T::zero(), e.len));
++    let segment = CarrierSpan::new(&along, (T::zero(), if matches!(geom_core::one_line::r9599_mut(), 40 | 42) { e.far() } else { e.len }));
+     let (segment, boundary) = match stored {
+         Some(_) => {
+             let ends = match e.points {
+@@ -5826,7 +5826,7 @@ fn ee_cross_point<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Point3<T> {
+ fn ee_overlap_midpoint<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Point3<T> {
+     let (s0, s1) = on_one_line(ea.dir.get(), (ea.p0, ea.p1), (eb.p0, eb.p1)).b;
+     let lo = s0.min(s1).max(T::zero());
+-    let hi = s0.max(s1).min(ea.far());
++    let hi = s0.max(s1).min(if geom_core::one_line::r9599_mut() == 25 { ea.len } else { ea.far() });
+     ea.p0 + ea.dir.get() * geom::mid_param(lo, hi)
+ }
+ 
+@@ -6308,7 +6308,7 @@ fn bound_vertices<T: Decide>(
+     band: Band,
+     errors: &mut Vec<ValidationError>,
+ ) -> (Option<VertexKey>, Option<VertexKey>, Point3<T>) {
+-    let va = edge_vertex_at(ea, (s, ea.far()), band, errors);
++    let va = edge_vertex_at(ea, (s, if geom_core::one_line::r9599_mut() == 43 { ea.len } else { ea.far() }), band, errors);
+     let q = ea.p0 + ea.dir.get() * s;
+     let sb = eb.span().line().param(q);
+     let vb = edge_vertex_at(eb, (sb, eb.far()), band, errors);
+@@ -20740,6 +20740,7 @@ mod two_carrier_records {
+                     first.get_or_insert((e.len, cells.len(), errors));
+                 }
+             }
++            eprintln!("R9599P pushed {pushed} of 300");
+             assert!(
+                 pushed <= 5,
+                 "{pushed} of 300 pairs pushed or read no cell; the first {first:?} — {}",
+@@ -23055,6 +23056,7 @@ mod edge_pairs_as_segments {
+                 (1e-12, (2600.0, 3400.0), 10_000),
+             ]);
+         for (eps, (lo, hi), draws) in legs {
++            let eps = if std::env::var("R9599_ALL12").is_ok() { 1e-12 } else { eps };
+             let band = Band::new(eps, 10.0 * eps).unwrap();
+             {
+                 let mut drawn = 0;
+@@ -23081,6 +23083,36 @@ mod edge_pairs_as_segments {
+         }
+     }
+ 
++    /// REVIEW SCRATCH (delta 2): a point at an edge's stored far end, its
++    /// distance from the edge's span as `distance` reads it, the span ending
++    /// at t(p1) (head) or at the arc length (main).
++    #[test]
++    fn review_9599_delta2_distance_at_the_far_end() {
++        let mut rng = test_utils::fuzz::start("review-9599-delta2-distance");
++        let eps = geom_core::tolerance::EPS_MIN;
++        for (lo, hi) in [(100.0, 300.0), (300.0, 1000.0), (1000.0, 2048.0), (2048.0, 3400.0)] {
++            let (mut n, mut far_past, mut len_past, mut far12, mut len12) = (0, 0, 0, 0, 0);
++            let (mut wf, mut wl) = (0.0f64, 0.0f64);
++            while n < 20_000 {
++                let len = rng.range(lo, hi);
++                let Some((ea, _)) = on_as_line(&mut rng, len, (0.1, 0.2)) else {
++                    continue;
++                };
++                n += 1;
++                let e = ea.span();
++                let df = e.line().distance_within(ea.p1, e.at());
++                let dl = e.line().distance_within(ea.p1, (0.0, e.arc));
++                far_past += usize::from(df > eps);
++                len_past += usize::from(dl > eps);
++                far12 += usize::from(df > 1e-12);
++                len12 += usize::from(dl > 1e-12);
++                wf = wf.max(df);
++                wl = wl.max(dl);
++            }
++            eprintln!("R9599D2 {lo}-{hi} m: past eps_min far {far_past} len {len_past}; past 1e-12 far {far12} len {len12}; worst far {wf:e} len {wl:e}");
++        }
++    }
++
+     /// One collinear pair along a drawn direction: `a` `len` long, placed
+     /// anywhere it fits in the session box, and `b` on `a`'s line from
+     /// `a`'s fraction `from` to `to` (past 1 runs beyond `a`'s end), all
