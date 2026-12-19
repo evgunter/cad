@@ -5274,6 +5274,28 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             }
             // A seam (an edge the face uses twice on the axis) first.
             lines.sort_by(|a, b| b.0.cmp(&a.0));
+            if std::env::var_os("CR_SEAMA").is_some() {
+                // Round 20, A's key: main's start, INNER's end, unless a line of
+                // the face on this axis holds a window end; then the line's near
+                // bound to its copy's a turn on (SEAM3).
+                let held = lines.iter().flat_map(|l| l.2.iter().copied()).find_map(|at| {
+                    if at.lo() <= w.0 && w.0 <= at.hi() {
+                        Some(at)
+                    } else if at.lo() <= w.1 && w.1 <= at.hi() {
+                        Some(injective::turn_moved(at, -1.0))
+                    } else {
+                        None
+                    }
+                });
+                let Some(at) = held else {
+                    return w;
+                };
+                let t = (at.hi(), injective::turn_moved(Interval::from_bounds(at.lo(), at.lo()), 1.0).lo());
+                if std::env::var_os("CR_SEAMWIN").is_some() {
+                    eprintln!("CRSEAMA face {face:?} axis {axis:?} fired: line [{:e},{:e}] was ({:e}, {:e}) now ({:e}, {:e})", at.lo(), at.hi(), w.0, w.1, t.0, t.1);
+                }
+                return t;
+            }
             if std::env::var_os("CR_SEAM3").is_some() {
                 // Round 16: a seam [a, b] runs the window from b to (a + τ).lo().
                 let Some((_, _, ats)) = lines.iter().find(|l| l.0 == 2).cloned() else {
