@@ -223,6 +223,8 @@ fn loops_vector_area(
 /// A loop edge lifted to the interval scalar through the certified lift
 /// ([`geom_core::lift::Certified`]): its carrier, interval and vertex
 /// points, each a point interval.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reads no bracket, and carries
+// the bound to lift an edge through the certified lift for the quad lane's closed forms and rims
 fn certified_edge<T: Decide + geom_core::CertifiedBounds>(e: &LoopEdge<T>) -> LoopEdge<Interval> {
     e.lifted(
         e.carrier.map_scalar(geom_core::lift::Certified),
