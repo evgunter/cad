@@ -34,7 +34,7 @@ crates/geom/src/lib.rs 1
 crates/mesh/src/sizing.rs 1
 crates/step-export/src/writer.rs 1
 crates/step-import/src/adopt.rs 1
-crates/step-import/src/build.rs 1
+crates/step-import/src/build.rs 2
 crates/step-import/src/normalize.rs 3
 crates/step-import/src/normalize/singularity.rs 1
 crates/step-import/src/on_built.rs 3
@@ -52,6 +52,7 @@ crates/topo/src/census/depth_gap.rs 1
 crates/topo/src/chart_iso.rs 1
 crates/topo/src/chord_join/v_du_rows.rs 1
 crates/topo/src/contain.rs 1
+crates/topo/src/face_reach.rs 1
 crates/topo/src/injective.rs 4
 crates/topo/src/lib.rs 2
 crates/topo/src/offset_axial.rs 4
