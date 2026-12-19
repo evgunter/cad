@@ -475,3 +475,14 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Filed:** P3 folded-end vertex reading; P3 C2's cone-apex refusal.
 
 - 2026-12-17 — Ev on 9374 question 4: "this sounds good". `[ev]` removed. The end reading was added to the contact-reader fix pass, which stalled on the weekly usage limit and resumed on 12-19 (lane work intact, committed locally). Review B was resumed too.
+- 2026-12-19 — **PR 9514 review B (style and reach, at 22ac1fd568): not mergeable.**
+  - **MAJORs:**
+    - The lens_pencil slow rows regress, and CI cannot see them.
+    - `edge_contact` lets an undecided edge certify on its samples.
+    - The README's refusal paragraph lands with no code behind it.
+  - **The rest:** duplication (contact.rs re-implements the Bernstein tools in `geom_core::spline::pieces`), recourse, words, tests and tracker.
+  - **All relayed to the fix pass.** With Ev's question-2 threshold, the refusal is built in 9514 after a census on the fixed head: build it if it breaks ≤2 demos (each gets a P0), otherwise stop. That answers both the certificate and the README MAJOR.
+  - **Also relayed:** the interim pushes' CI reds:
+    - a disallowed `Circle::frame`;
+    - two gates;
+    - a cone-apex `SliverRim` regression in mesh and editor-core, likely from bounding the arm over the whole edge.
