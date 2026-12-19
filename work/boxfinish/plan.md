@@ -8,31 +8,27 @@ The branch prefix is **`boxfinish/`**. The away-channel tag is `(BOXFINISH orche
 
 The box scalars' tier-3 readers can read a sweep leaf over a box, at a cost a replay can bear, and the switch is deleted.
 
-## Posture (2026-12-14)
+## Posture (2026-12-19)
 
-**No P0. Every P1 is in flight, held, or parked behind one that is.**
+**No P0.** Fable's usage reset at 2026-12-19 15:00 UTC; the units held for it resume.
 
-### Held for Fable's reset (2026-12-19 15:00 UTC)
+### Dual-tier units, resumed at the reset
 
-Each of these is a dual-tier review, under SECOND-REVIEWER-PROTOCOL rule 12.
+- **Reader door** (PR 8457): R1's delta read, then one fix list off both.
+- **Line-pair** (PR 9083, `a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners`): merge of main (with the fillet-radials choice), then the delta read to both.
+- **Read door** (PR 8459, `a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice`): merge of main, then the delta read to both; rulings on A2, A3, C1. Ten parked P1 rows wait on it, along with `bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand`.
+- **Two-doors** (PR 9104, `a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries`): merge of main with approx-slot's three couplings, then the concurrent pair.
 
-- **Reader door** (PR 8457).
-- **Line-pair** (PR 9083, `a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners`). Its lane holds local fixes. The fillet-radials coupling note is in the log.
-- **Read door** (PR 8459, `a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice`). Ten parked P1 rows wait on it, along with the bracket unit, `bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand`.
-- **Two-doors** (PR 9104, `a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries`). Its brief at the reset carries approx-slot's three coupling notes (log, 2026-12-13 22:15Z):
-  - 9104's `copy_out` hands on `rounds`, a concept approx-slot deleted;
-  - 9104 cites `geom::SurfaceImage::Approx` in backticked prose, which goes stale silently;
-  - 9104's `SurfaceImage::geometry()` demotes Approx.
+### In flight
 
-### At Ev
-
-- **PR 9097**, the E6 question: an answering attempt holds no escalation. Ev asked for the original considerations, and they are answered in a comment and at the top of the body. The parked rows `a-parted-leaf-panics-once-its-known-causes-are-closed` and `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door` wait on it and on the reader door.
+- **Seat digests** (`the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged`, P1): implementer out; single FULL review on Fable.
+- **After the reader door:** kinds 1–3 of PR 9097's readings rows, then the door's panic (`the-reader-door-keeps-an-answering-attempts-escalation-where-one-is-a-kernel-defect`).
 
 ### Chains
 
 These are serial, and each starts when the one before it is merged.
 
-1. **Piece-sort** (`the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel`). Waits on ONEROUND's PR 9016.
+1. **Piece-sort** (`the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel`, PR 9127, retargeted to main once ONEROUND's PR 9016 merged): merging main, then lands.
 2. **The replay-finish switch** (`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`). It also wires the dual edge door's refusal, under DUAL-DESIGN DL3.
 3. **Two rows parked on the switch:** `a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six` and `a-sensitivity-request-is-one-gated-build-and-the-record-goes`.
 4. **`delete-the-box-scalar-sweep-leaf-switch`**, last. Its `blocked_on` lists the rows that stand before it.
