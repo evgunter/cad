@@ -1334,14 +1334,17 @@ tangent sample and oppose at another, the solid's material on both
 sides of a face (`MaterialOnBothSides`).
 
 - *`Rest`.* Must verify: one carrier through the face-pair door
-  (`geom_brep::carrier_eq::INVENTORY`), each datum and the pair's displacement over
-  the consumed extent — position data at a pivot, plus the angular data
-  levered from it to the extent's far reach, plus the radius differences
-  — decided Zero; senses opposed as an exact bit; overlap definitely
-  positive on C3's chart authority. Ruled out by two carriers
-  (`TwoCarriers`, on the datum decided apart where one was), by aligned
-  senses (`SensesAligned`), or by definite separation on the patch.
-  Escalated between.
+  (`boolean::carrier_pair::verdict`, the kinds of
+  `geom_brep::carrier_eq::INVENTORY`), every point of each face decided
+  Zero against the other's carrier over the face's own region
+  (`geom_brep::claim::AllZero`: the cover's own range of the stand-off,
+  met with the bound the two carriers' tilt puts on it,
+  `geom_brep::claim::Tilt`); senses opposed as an exact bit; overlap
+  definitely positive on C3's chart authority. Ruled out by two carriers
+  (`TwoCarriers`, on a point known on a face decided past the band from
+  the other's carrier, `geom_brep::claim::SomeNonzero`, its side and
+  margin), by aligned senses (`SensesAligned`), or by definite
+  separation on the patch. Escalated between.
 - *`Tangent`.* Must verify: the two surfaces' separation along the
   shared normal within ε at every sample (the touch), first-order
   tangency along the witnessed locus, the witness within ε of each
