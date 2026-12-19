@@ -3601,3 +3601,11 @@ Times in this entry are clock readings where given. The first three items happen
 - 20:30Z — **Check-in.** Ev has left no new comment on 9594, 9588, 9580, 9599, 9607, 9031 or 7948 since 18:50Z.
   - The floor lane is filling its mutant table; U1b is running its mutants. The 9607 and 9031 passes and the corner landing build are in flight.
   - Re-armed for 22:30Z.
+- 20:36Z — **Corner landing branch built:** `oneround/corner-readings-land` @ `d5ff6197b2` (main `bba16986e5` plus N1, no env gates; the round-5 reading and scratch/ dropped; the two slacks named, with rows filed under embedchart).
+  - **The key legs are green and match N1:** the cone top's 30 receipt lines and the nodes' 48 are byte-identical to the probe's across main's 2,600-line move.
+  - **Next, in order:**
+    - the two reads (a counting reader; `sheets`' two-copies arm);
+    - rows 2 and 3 as real rows with mutants (a)–(d);
+    - topo's unit rows re-pinned with reasons;
+    - the strip key filed;
+    - then the full list, the eight bodies at four ε, and the hosted slow set.
