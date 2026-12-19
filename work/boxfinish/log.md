@@ -4371,3 +4371,11 @@ On `Deref`: it is a supertrait of `FinishedBody` and `LeafBody` at every scalar.
 - The PR body lists the readers by what they read off the dual body, with the type guards (`kept_verdict` `None` at the pair; census, flush, records and recite through `base()`; no certifying bound admits a dual).
 - A P2 row carries taking `Deref` off the traits, with named `dual()`/`body()` and each door saying which it reads.
 - The review pair falsifies the guard.
+
+## 2026-12-19 21:15 UTC: read door, the zero-width rows' cost
+
+The hosted slow set on PR 8459's head `674df77ea3` (run 50527594150) finished at 205 of 206. The one red is main's own census row, `certified_endpoint_census::every_production_endpoint_read_is_counted_and_dispositioned`. All 36 `zero_width_door` rows pass. `cut_cylinder`'s row took 3,728 s and `die_composed_tour`'s 910 s.
+
+A PR that edits that test file runs its whole slow set, so it would hold the gate over an hour against the 25-minute bar. I sent this to the fix pass as an addendum. It is to measure what the hour is and fit the per-PR cost to the bar without dropping the witness. If the cost is the zero-budget door's (A3), the measurement goes on the drive-policy design row.
+
+The PR body also names `enclosure_mints::every_variant_of_held_is_a_named_mint` as main's red. That row did not run in this slow set and passes on main and on the head, so the body is to be corrected.
