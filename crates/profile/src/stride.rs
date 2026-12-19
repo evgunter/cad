@@ -16,10 +16,10 @@ use geom_core::{Point2, Real, UnitVec2};
 ///   axis's literal sense; otherwise the chord's unit and norm from one
 ///   read ([`UnitVec2::chord`]);
 /// - a side a verb states by direction and length: what it was given;
-/// - a line its construction puts along a held unit (`path`'s
-///   `HeadStride::of`: a fillet's run in along its ray, a side leaving
-///   the tangent point a line×line fillet moved along the side's
-///   director): that unit, beside the chord read along it.
+/// - a line whose two ends its construction puts on a held unit's ray
+///   (`path`'s `HeadStride::of`: a fillet's run in along its ray, a
+///   first side a line×line seam fillet retrimmed): that unit, beside
+///   the chord read along it.
 ///
 /// Read per scalar:
 /// - at `f64`, and at `Probe` (an `f64` that records its decisions),
