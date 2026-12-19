@@ -320,7 +320,6 @@ fn kind<T: Real>(body: &Body<T>, f: topo::FaceKey) -> &'static str {
 /// `body` refuses the door, `Uncertified` by the departure, across a
 /// shared edge, on a pair of the faces `kinds`: never embedded, never
 /// read to cross.
-#[allow(dead_code)]
 fn refuses<T: Scalar>(what: &str, body: &Body<T>, kinds: Kinds) {
     let verdict = verdict(what, body);
     let Embedding::Refused(EngineRefusal::Uncertified {
@@ -348,22 +347,12 @@ fn embedded_in_every_pose<T: Scalar>(
     for (op, body) in &ops {
         for (pose, body) in poses(body) {
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
-            let v = verdict(&what, &body);
-            let summary = match &v {
-                Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, shared }) => {
-                    let mut k = [kind(&body, *a), kind(&body, *b)];
-                    k.sort_unstable();
-                    format!("Uncertified {arm:?} {shared:?} {k:?}")
-                }
-                other => format!("{other:?}"),
-            };
-            eprintln!(
-                "SCAFFOLD {what}: pinned {:?}, read {summary}",
-                pinned(op, pose)
-            );
+            match pinned(op, pose) {
+                Some(kinds) => refuses(&what, &body, kinds),
+                None => assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}"),
+            }
         }
     }
-    panic!("SCAFFOLD end");
 }
 
 /// **At `Interval` the ops `reflex` names refuse in the poses `posed`
