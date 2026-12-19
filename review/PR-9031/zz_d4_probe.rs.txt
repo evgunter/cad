@@ -1,0 +1,173 @@
+
+#[cfg(test)]
+mod zz_d4_probe {
+    use super::*;
+    use crate::exact::Expansion;
+    const K: f64 = KEPT_GRAM_DEFECT;
+    fn entry(x: [f64; 3], y: [f64; 3], diag: bool) -> Expansion {
+        let mut e = Expansion::product(x[0], y[0]);
+        e.add_expansion(&Expansion::product(x[1], y[1]));
+        e.add_expansion(&Expansion::product(x[2], y[2]));
+        if diag { e.add(-1.0); }
+        e
+    }
+    /// sign of an expansion: its largest component's
+    fn sign(e: &Expansion) -> i32 {
+        e.components().last().map_or(0, |c| if *c > 0.0 { 1 } else { -1 })
+    }
+    /// |X| <= K decided with no rounding at all
+    fn strict(e: &Expansion) -> bool {
+        let mut hi = e.clone(); hi.add(-K);      // X - K <= 0
+        let mut lo = e.clone(); lo.add(K);       // X + K >= 0
+        sign(&hi) <= 0 && sign(&lo) >= 0
+    }
+    fn rounded(e: &Expansion) -> bool { e.components().iter().sum::<f64>().abs() <= K }
+    fn all(cols: [[f64; 3]; 3], f: impl Fn(&Expansion) -> bool) -> bool {
+        (0..3).all(|i| (i..3).all(|j| f(&entry(cols[i], cols[j], i == j))))
+    }
+    struct R(u64);
+    impl R { fn n(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 }
+             fn s(&mut self) -> f64 { 2.0 * self.n() - 1.0 } }
+    fn step(x: f64, k: i64) -> f64 { f64::from_bits((x.to_bits() as i64 + if x > 0.0 { k } else { -k }) as u64) }
+
+    #[test]
+    fn d4_edge_entries() {
+        let draws: usize = std::env::var("D4_DRAWS").ok().and_then(|s| s.parse().ok()).unwrap_or(400_000);
+        let mut r = R(0x9031_d4d4_0001_7777);
+        let (mut n, mut near, mut vs_rounded, mut vs_strict, mut rs, mut straddle) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
+        let mut shown = 0;
+        for d in 0..draws {
+            // an exact rotation-ish base: axis frame, or a squared random one
+            let base: [[f64; 3]; 3] = if d % 3 == 0 {
+                [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+            } else {
+                let m = RigidMotion::<f64>::squared(Point3::origin(), Vec3::new(r.s(), r.s(), r.s() + 1.5), Vec3::new(r.s() + 1.5, r.s(), r.s()));
+                let l = m.to_affine().linear;
+                [l.c0, l.c1, l.c2].map(|c| [c.x, c.y, c.z])
+            };
+            let mut cols = base;
+            // pick an entry (i,j) and drive it to sgn*K + k ulps by moving cols[j] along cols[i]
+            let (i, j) = [(0, 0), (1, 1), (2, 2), (0, 1), (1, 2), (0, 2)][d % 6];
+            let sgn = if (d / 6) % 2 == 0 { 1.0 } else { -1.0 };
+            let target = sgn * K;
+            for _ in 0..6 {
+                let cur = entry(cols[i], cols[j], i == j).estimate();
+                let gain = if i == j { 2.0 } else { 1.0 };
+                let t = (target - cur) / gain;
+                for a in 0..3 { cols[j][a] += t * cols[i][a]; }
+            }
+            // then a tiny walk in bits of one coordinate to scatter within a few ulps of the threshold
+            let a = (d / 12) % 3;
+            let k = ((d / 36) % 9) as i64 - 4;
+            cols[j][a] = step(cols[j][a], k);
+            // also a tiny jog elsewhere sometimes so sums are inexact
+            if d % 5 == 0 { cols[(j + 1) % 3][a] = step(cols[(j + 1) % 3][a], 1); }
+            let e = entry(cols[i], cols[j], i == j);
+            let x = e.estimate();
+            let off = (x.abs() - K) / (K * f64::EPSILON); // in ulps of K (approx)
+            n += 1;
+            if off.abs() <= 4.0 { near += 1; }
+            let got = exact_gram_within(cols);
+            let (ro, st) = (all(cols, rounded), all(cols, strict));
+            if got != ro { vs_rounded += 1; if shown < 5 { shown += 1; println!("D4 MISMATCH rounded got={got} ro={ro} off={off:.2} {cols:?}"); } }
+            if got != st { vs_strict += 1; if shown < 10 { shown += 1; println!("D4 MISMATCH strict got={got} st={st} off={off:.3} x={x:e} comps={:?} {cols:?}", e.components()); } }
+            if ro != st { rs += 1; }
+            // does the interval straddle for this entry?
+            let lift = crate::Interval::from_f64;
+            let (p, q) = (cols[i], cols[j]);
+            let sum = lift(p[0]) * lift(q[0]) + lift(p[1]) * lift(q[1]) + lift(p[2]) * lift(q[2]);
+            let en = if i == j { sum - lift(1.0) } else { sum };
+            if let Some((lo, hi)) = en.told_reading().ends() {
+                assert!(sign(&{ let mut t = e.clone(); t.add(-lo); t }) >= 0 && sign(&{ let mut t = e.clone(); t.add(-hi); t }) <= 0, "ENCLOSURE MISSES exact: [{lo:e},{hi:e}] {:?}", e.components());
+                let inside = lo >= -K && hi <= K; let out = lo > K || hi < -K;
+                if !inside && !out { straddle += 1; }
+            }
+        }
+        println!("D4 edge: draws {n}, within 4 ulps of ±9u {near}, enclosure straddles {straddle}, got≠rounded-oracle {vs_rounded}, got≠strict-exact {vs_strict}, rounded≠strict {rs}");
+    }
+
+    #[test]
+    fn d4_exactly_at_threshold_and_non_finite() {
+        // off-diagonal entry exactly a: x=(1,0,0), y=(a,1,0) -> entry a, y's norm 1+a² (within)
+        for k in -3i64..=3 {
+            for sgn in [1.0, -1.0] {
+                let a = sgn * step(K, k);
+                let cols = [[1.0, 0.0, 0.0], [a, 1.0, 0.0], [0.0, 0.0, 1.0]];
+                println!("D4 offdiag k={k:+} sgn={sgn:+}: got {} strict {}", exact_gram_within(cols), all(cols, strict));
+                assert_eq!(exact_gram_within(cols), all(cols, strict));
+                // diagonal: x=(1+h,0,0): entry 2h+h², inexact; h≈K/2
+                let h = sgn * step(K / 2.0, k);
+                let cols = [[1.0 + h, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+                println!("D4 diag    k={k:+} sgn={sgn:+}: got {} strict {} rounded {}", exact_gram_within(cols), all(cols, strict), all(cols, rounded));
+            }
+        }
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e200, -1e200, f64::MAX, 5e-324, 1e-170] {
+            for slot in 0..9 {
+                let mut cols = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+                cols[slot / 3][slot % 3] = bad;
+                let got = exact_gram_within(cols);
+                let want = if bad.abs() < 1e-100 { slot % 4 != 0 || true } else { false };
+                if bad.abs() < 1e-100 { println!("D4 tiny {bad:e} slot {slot}: got {got} strict {}", all(cols, strict)); assert_eq!(got, all(cols, strict)); }
+                else { assert!(!got, "non-finite/huge {bad:e} at slot {slot} read as within"); }
+                let _ = want;
+            }
+        }
+        println!("D4 non-finite: all not within, no panic");
+    }
+
+    fn old_det<T: Real>(l: &Mat3<T>) -> crate::Rounded<T> {
+        let one = T::one();
+        let (n0, n1, n2) = (l.c0.dot(l.c0), l.c1.dot(l.c1), l.c2.dot(l.c2));
+        let mean = (n0 + n1 + n2) / T::from_f64(3.0);
+        let (defect, terms) = (l.determinant() - one, mean.powi(3) + one);
+        crate::Rounded { value: defect, error: crate::rounding_charge(terms) }
+    }
+    fn old_rest<T: Real>(l: &Mat3<T>) -> [(T, T); 6] {
+        let one = T::one();
+        let (n0, n1, n2) = (l.c0.dot(l.c0), l.c1.dot(l.c1), l.c2.dot(l.c2));
+        [(n0 - one, n0 + one), (n1 - one, n1 + one), (n2 - one, n2 + one), (l.c0.dot(l.c1), n0 + n1), (l.c1.dot(l.c2), n1 + n2), (l.c0.dot(l.c2), n0 + n2)]
+            .map(|(d, t)| (d, crate::rounding_charge(t)))
+    }
+    #[test]
+    fn d4_det_margin_bits() {
+        let mut r = R(0x9031_d4d4_0002_1111);
+        let ends = |x: crate::Interval| x.told_reading().ends().map(|(a, b)| (a.to_bits(), b.to_bits()));
+        let mut n = 0usize;
+        for d in 0..300_000 {
+            let s = if d % 4 == 0 { 10f64.powf(6.0 * r.s()) } else { 1.0 };
+            let j = if d % 3 == 0 { 1e-15 } else if d % 3 == 1 { 1e-3 } else { 1.0 };
+            let base = RigidMotion::<f64>::squared(Point3::origin(), Vec3::new(r.s(), r.s(), r.s() + 1.5), Vec3::new(r.s() + 1.5, r.s(), r.s())).to_affine().linear;
+            let mut c = |v: Vec3<f64>| Vec3::new((v.x + j * r.s()) * s, (v.y + j * r.s()) * s, (v.z + j * r.s()) * s);
+            let m = Mat3::from_cols(c(base.c0), c(base.c1), c(base.c2));
+            let aff = Affine3::from_parts(m, Vec3::zero());
+            let (new, old) = (det_margin(&m), old_det(&m));
+            assert_eq!((new.value.to_bits(), new.error.to_bits()), (old.value.to_bits(), old.error.to_bits()));
+            let cm = charged_margins(&aff);
+            assert_eq!((cm[6].1.value.to_bits(), cm[6].1.error.to_bits()), (old.value.to_bits(), old.error.to_bits()));
+            for (k, (v, e)) in old_rest(&m).into_iter().enumerate() {
+                assert_eq!((cm[k].1.value.to_bits(), cm[k].1.error.to_bits()), (v.to_bits(), e.to_bits()), "margin {k}");
+            }
+            let mi = m.map_scalar_probe();
+            let (new, old) = (det_margin(&mi), old_det(&mi));
+            assert_eq!((ends(new.value), ends(new.error)), (ends(old.value), ends(old.error)));
+            n += 1;
+        }
+        println!("D4 det_margin: {n} matrices, f64 and Interval, bit-identical to the former arithmetic; six other margins too");
+    }
+    trait P { fn map_scalar_probe(&self) -> Mat3<crate::Interval>; }
+    impl P for Mat3<f64> { fn map_scalar_probe(&self) -> Mat3<crate::Interval> {
+        let l = |v: Vec3<f64>| Vec3::new(crate::Interval::from_f64(v.x), crate::Interval::from_f64(v.y), crate::Interval::from_f64(v.z));
+        Mat3::from_cols(l(self.c0), l(self.c1), l(self.c2)) } }
+
+    #[test]
+    fn d4_a_hair_past_the_threshold() {
+        // off-diagonal entry exactly 9u + t, t far under half an ulp of 9u
+        for t in [2f64.powi(-110), 2f64.powi(-140), -(2f64.powi(-110))] {
+            for sgn in [1.0, -1.0] {
+                let cols = [[1.0, sgn * t, 0.0], [sgn * K, 1.0, 0.0], [0.0, 0.0, 1.0]];
+                let e = entry(cols[0], cols[1], false);
+                println!("D4 hair t={t:e} sgn={sgn:+}: comps {:?} got {} rounded {} strict {}", e.components(), exact_gram_within(cols), all(cols, rounded), all(cols, strict));
+            }
+        }
+    }
+}
