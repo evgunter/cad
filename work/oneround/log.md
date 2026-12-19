@@ -3564,3 +3564,12 @@ Times in this entry are clock readings where given. The first three items happen
   - **By both designers' round-21 conditions, N1 lands.** A: land N if its full list passes. B: if N′ refuses a leg N holds, N lands with its key as the current means, and A's key is filed with that leg as its counterexample.
   - **One thing to settle first:** whether a face with a line in the strip read twice (`[lo, hi − τ]`) is ever left without a seam start under N1. Asked of the lane as a read-only table, to go to the designers.
   - **In parallel**, the lane builds the landing state as real code on `oneround/corner-readings-land` (no env gates) and shows it matches N1 on the key legs.
+- 20:00Z — **PR 9031: fix pass 4 pushed** at `47975b89fd` (hosted run 50529504875: every slow-set red is main's, with square_wall replayed on main).
+  - **M1:** `gram_schmidt` and `quarter_turned_renormalized` go through `kept_cross`; over 40M draws per mint the worst stored Gram is 8.997u and 8.999u, and no frame moves on re-measure.
+  - **M2:** a pinned row with one input per crossing mint, red under each revert.
+  - **M3:** the 26.806 u·lever frame is pinned, and 32 is stated as an empirical ceiling.
+  - **M4:** swept_elbow's sidecar re-pinned, with the cause given.
+  - **Notes:** done; the Interval cone-axis refusal is filed in green/, and the viewer doc-gate red is filed as main's.
+- 20:02Z — **9031: the pass added a plain-f64 filter in `exact_gram_within`** (the entry ± γ3·Σ|xy|), to win back speed (800 → 113 ns). That is a hand rounding bound decided at f64, against geom-core's README "Float rounding": "at `f64` nothing reads, combines or decides one … evaluated at `Interval`".
+  - **Sent back:** filter at `Interval`, and read exactly only where the enclosure straddles 9u. Check that `det_margin` adds no slack.
+  - Then one short delta read on the keep path.
