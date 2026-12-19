@@ -3133,16 +3133,21 @@ fn a_far_plane_wall_pair_certifies_wherever_it_sits_in_the_box() {
 }
 
 /// **A wall far larger than the session box refuses at its accounting.**
-/// A wall near the origin scaled to `ε·1e15` m (1e6 m at the default ε):
-/// its exhaustiveness subdivision runs past its cell budget and refuses
-/// rather than truncate.
+/// A wall near the origin scaled to a thousand times the session box
+/// (1e6 m, at every ε): its exhaustiveness accounting refuses rather than
+/// truncate. Which way depends on ε: at 1e-9 and 1e-6 the subdivision
+/// runs past its cell budget; at 1e-12 the accounting floor, ε over the
+/// chart's speed of 1.1e6 m per chart unit, is below the chart's
+/// resolution, and the floor refuses before a cell is cut.
 #[test]
 fn a_wall_too_large_for_its_coordinates_refuses_at_its_accounting() {
-    let m = band().zero() * 1.0e15;
+    use geom_brep::FloorKind;
+    let m = 1.0e3 * geom_core::tolerance::SESSION_BOX_EXTENT;
     let wide = wall_from_cols(certifiable_cols().map(|(u, v)| (u * m, v * m)));
     match ssi::plane_nurbs_ssi(&cutting_plane(), &wide, wall_domain(), band()) {
         Err(SsiError::CellBudget { .. }) => {}
-        other => panic!("wide {m:e}: expected the cell budget's refusal, got {other:?}"),
+        Err(SsiError::FloorUnresolvable(r)) if r.floor == FloorKind::Accounting => {}
+        other => panic!("wide {m:e}: expected the accounting's refusal, got {other:?}"),
     }
 }
 
@@ -6331,27 +6336,43 @@ fn moved_plane_wall(d: f64) -> (Surface<f64>, NurbsSurface<f64>) {
     (plane, wall)
 }
 
-/// **The seven in-box rows near the least ε certify, read about a point
-/// of their own.** The plane × cubic wall pair moved along `y` and `z`: at
-/// ε = `2e-13` at 300, 520, 700 and 900 m and at `4e-13` at 520, 700 and
-/// 900 m. Read in world coordinates the march's settle refuses the far
-/// ones undecided, and the certificate refuses them slowly (the
-/// one-arc ladder at `2e-13`, limb 2 undecided after 47 to 124 s at
-/// `4e-13`). Its door reads the pair about an anchor of their own, so
-/// each certifies, and its carrier is the world one. Red under
-/// `SSI_MARCH_MUTANT=world-coordinates`.
+/// **The carrier lies where the moved pair crosses**: at a tenth, a half
+/// and nine tenths of its span, on the plane (its residual) and on the
+/// wall (its foot's distance) within 2ε.
+fn on_the_moved_pair(carrier: &Curve3<f64>, span: (f64, f64), d: f64, eps: f64, at: &str) {
+    let (p, w) = moved_plane_wall(d);
+    for t in [0.1, 0.5, 0.9] {
+        let q = carrier.eval(span.0 + (span.1 - span.0) * t);
+        let on_plane = geom_brep::implicit_residual(&p, q).abs();
+        let on_wall = w.project(q).best.expect("the foot on the wall").distance;
+        assert!(
+            on_plane <= 2.0 * eps && on_wall <= 2.0 * eps,
+            "{at}: the carrier is written back where the pair crosses, {on_plane:e} m off the \
+             plane and {on_wall:e} m off the wall at {q:?}"
+        );
+    }
+}
+
+/// The seven in-box rows: the plane × cubic wall pair moved by `d` along
+/// `y` and `z`, at ε `1.4e-12` at 300, 520, 700 and 900 m and at `2e-12`
+/// at 520, 700 and 900 m, the least ε a run admits and twice it.
+const SEVEN_ROWS: [(f64, f64); 7] = [
+    (1.4e-12, 300.0),
+    (1.4e-12, 520.0),
+    (1.4e-12, 700.0),
+    (1.4e-12, 900.0),
+    (2.0e-12, 520.0),
+    (2.0e-12, 700.0),
+    (2.0e-12, 900.0),
+];
+
+/// **The seven in-box rows certify, read about a point of their own**
+/// ([`SEVEN_ROWS`]). Its door reads the pair about an anchor of their own,
+/// so each certifies, and its carrier is written back where the moved
+/// pair crosses.
 #[test]
 fn the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point() {
-    let rows = [
-        (2.0e-13, 300.0),
-        (2.0e-13, 520.0),
-        (2.0e-13, 700.0),
-        (2.0e-13, 900.0),
-        (4.0e-13, 520.0),
-        (4.0e-13, 700.0),
-        (4.0e-13, 900.0),
-    ];
-    for (eps, d) in rows {
+    for (eps, d) in SEVEN_ROWS {
         let (p, w) = moved_plane_wall(d);
         let dom = SsiDomain {
             center: Point3::new(0.5, d, 0.4 + d),
@@ -6361,37 +6382,20 @@ fn the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point()
             .unwrap_or_else(|e| panic!("ε {eps:e} at {d} m: expected certified, got {e:?}"));
         assert_eq!(out.branches.len(), 1, "ε {eps:e} at {d} m");
         let b = &out.branches[0];
-        let mid = b.carrier.eval(0.5 * (b.params.0 + b.params.1));
-        assert!(
-            (mid.y - d).abs() < 1.0 && (mid.z - d).abs() < 1.0,
-            "ε {eps:e} at {d} m: the carrier is written back where the pair is: {mid:?}"
-        );
+        on_the_moved_pair(&b.carrier, b.params, d, eps, &format!("ε {eps:e} at {d} m"));
     }
 }
 
-/// The seven rows' ε and placements ([`the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point`]).
-const SEVEN_ROWS: [(f64, f64); 7] = [
-    (2.0e-13, 300.0),
-    (2.0e-13, 520.0),
-    (2.0e-13, 700.0),
-    (2.0e-13, 900.0),
-    (4.0e-13, 520.0),
-    (4.0e-13, 700.0),
-    (4.0e-13, 900.0),
-];
-
 /// **The seven rows read whole through `pair_section`'s spline ×
-/// implicit door certify, written back where the pair is.** The door
-/// reads the pose about the pair's own point (its classification, the
-/// boundary pass, the sweep, the whole reading and each arc's cells) and
-/// writes the section back exactly: each row lists one carried open arc,
-/// its carrier's middle the unmoved pair's moved by `(0, d, d)`. Read in
-/// world coordinates the certificate refuses the far rows after 15 to
-/// 60 s. Red under `SSI_MARCH_MUTANT=world-coordinates`.
+/// implicit door certify, written back where the pair is**
+/// ([`SEVEN_ROWS`]). The door reads the pose about the pair's own point
+/// (its classification, the boundary pass, the sweep, the whole reading
+/// and each arc's cells) and writes the section back exactly: each row
+/// lists one carried open arc, its carrier where the moved pair crosses.
 #[test]
 fn the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is() {
     use geom_brep::{ClassCarrier, Components, ExtentBall, SectionRead, SsiLane};
-    let carried_mid = |eps: f64, d: f64| -> Point3<f64> {
+    for (eps, d) in SEVEN_ROWS {
         let (p, w) = moved_plane_wall(d);
         let s = Surface::Nurbs(std::sync::Arc::new(w));
         let ball = ExtentBall::fixture(Point3::new(0.5, d + 0.15, 0.4 + d), 2.0);
@@ -6418,18 +6422,13 @@ fn the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is() {
             .as_ref()
             .as_ref()
             .unwrap_or_else(|e| panic!("ε {eps:e} at {d} m: the arc is carried, got {e:?}"));
-        carried
-            .carrier
-            .eval(0.5 * (carried.span.0 + carried.span.1))
-    };
-    for (eps, d) in SEVEN_ROWS {
-        let at_home = carried_mid(eps, 0.0);
-        let mid = carried_mid(eps, d);
-        let moved = at_home + Vec3::new(0.0, d, d);
-        assert!(
-            mid.distance(moved) < 1e-9,
-            "ε {eps:e} at {d} m: the carrier is the unmoved one moved by (0, d, d): {mid:?} \
-             against {moved:?}"
+        let carrier = carried.carrier.clone();
+        on_the_moved_pair(
+            &carrier,
+            carried.span,
+            d,
+            eps,
+            &format!("ε {eps:e} at {d} m"),
         );
     }
 }

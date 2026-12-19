@@ -474,7 +474,7 @@ fn a_millimetre_loop_is_read_within_a_few_thousand_cells() {
 
 /// **The seven rows read through the spline pair's doors certify where
 /// the pair is.** The two patches moved by `d` along `y` and `z`, at ε
-/// `2e-13` at 300, 520, 700 and 900 m and at `4e-13` at 520, 700 and 900
+/// `1.4e-12` at 300, 520, 700 and 900 m and at `2e-12` at 520, 700 and 900
 /// m. [`Section::branch_about`] and `pair_section`'s spline-pair arm
 /// each read the pair about its own point and write back exactly: the
 /// branch through the crease's middle lies on the moved closed form, and
@@ -489,13 +489,13 @@ fn the_seven_rows_read_through_the_spline_pair_doors_certify_where_the_pair_is()
     use std::sync::Arc;
     let moved = |s: &NurbsSurface<f64>, d: f64| s.map_points(|p| p + Vec3::new(0.0, d, d));
     let rows = [
-        (2.0e-13, 300.0),
-        (2.0e-13, 520.0),
-        (2.0e-13, 700.0),
-        (2.0e-13, 900.0),
-        (4.0e-13, 520.0),
-        (4.0e-13, 700.0),
-        (4.0e-13, 900.0),
+        (1.4e-12, 300.0),
+        (1.4e-12, 520.0),
+        (1.4e-12, 700.0),
+        (1.4e-12, 900.0),
+        (2.0e-12, 520.0),
+        (2.0e-12, 700.0),
+        (2.0e-12, 900.0),
     ];
     for (e, d) in rows {
         let band = geom_core::Band::new(e, e * band().escalate() / band().zero()).unwrap();

@@ -5474,6 +5474,14 @@ mod ending_tests {
                 KERNEL_LIMIT_RECOURSE,
                 KERNEL_LIMIT_RECOURSE,
             ),
+            // A miss read beside a gap that settled off the wall is not the
+            // stop's whole reading: no single value states it, so it is no
+            // defect at rest.
+            (
+                "march short of fit, missed off the wall",
+                KERNEL_LIMIT_RECOURSE,
+                KERNEL_LIMIT_RECOURSE,
+            ),
             ("unsupported, side", NOT_YET_ENDING, NOT_YET_ENDING),
             (
                 "chart row",
@@ -6109,6 +6117,16 @@ mod ending_tests {
                     in_band: 0,
                     unsettled: 1,
                     off_domain: 0,
+                    reading: Some(missed().verdict),
+                },
+            ),
+            (
+                "march short of fit, missed off the wall",
+                SsiError::MarchShortOfFit {
+                    samples: 2,
+                    in_band: 0,
+                    unsettled: 1,
+                    off_domain: 1,
                     reading: Some(missed().verdict),
                 },
             ),

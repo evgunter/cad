@@ -2,16 +2,15 @@
 id: the-march-keeps-a-state-within-eps-and-lands-with-its-doors-re-posing
 kind: unit
 title: the march keeps a state within eps, refuses on its residual's arm, and lands with its door's re-posing
-status: parked
+status: dispatched
 opened: 2026-12-12
 priority: P1
 cost: H
 parent: site-rounding-charges-owed-a-re-posing
-blocked_on: [9022]
 ---
 
 
-The census's U15 (Q9, with Q12's site `ssi::certify::frame_direction` as a neighbour), on the state three designers agreed in ten rounds (`[ev]` PR 9022). Parked on that PR: its second decision (a sentence in DESIGN `[tolerance.recourse]` (iv)) says which arm the march's refusals stand on.
+The census's U15 (Q9, with Q12's site `ssi::certify::frame_direction` as a neighbour), on the state three designers agreed in ten rounds (`[ev]` PR 9022). That PR's second decision (a sentence in DESIGN `[tolerance.recourse]` (iv)) says which arm the march's refusals stand on.
 
 ## The state
 

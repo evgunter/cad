@@ -83,11 +83,11 @@ use super::four::{
     face_roots_outside, row_cover,
 };
 use super::handle::{Banked, foot, passed};
-use super::march::{MarchContext, MarchTol, SSI_NEWTON_TOL, Settle, SettleStop};
+use super::march::{MarchContext, MarchTol, Settle, SettleStop};
 use super::system::{Chart, LocalSystem, ParametricPairR4};
 use super::{
-    ChartAxis, ChartedNurbs, PairBoundaryCause, SSI_MAX_STEPS, SSI_NEWTON_ITERS, SsiBranch,
-    SsiDomain, SsiError, SsiOutcome, finite_net,
+    ChartAxis, ChartedNurbs, PairBoundaryCause, SSI_MAX_STEPS, SsiBranch, SsiDomain, SsiError,
+    SsiOutcome, finite_net,
 };
 use crate::Pcurve;
 use geom_core::linalg::svd::Svd;
@@ -659,7 +659,7 @@ impl<'a> PairLane<'a> {
     /// inside `q`, which holds exactly one solution.
     fn settle_crossing(&self, q: Box4, k: usize, high: bool) -> Result<Crossing, SsiError> {
         let free: Vec<usize> = (0..4).filter(|&i| i != k).collect();
-        let mut x = q.0.map(|(lo, hi)| geom::mid_param(lo, hi));
+        let x = q.0.map(|(lo, hi)| geom::mid_param(lo, hi));
         let tol = self.ctx.tol;
         let chart = if k < 2 {
             BoundaryChart::First
@@ -675,47 +675,25 @@ impl<'a> PairLane<'a> {
             end: if high { ChartEnd::High } else { ChartEnd::Low },
         };
         let along = k ^ 1;
-        // Newton on the free coordinates, keeping its lowest-residual
-        // state and stopping on its own progress, as the march's settle.
+        // Newton on the free coordinates, through the march's settle.
         let worst = |x: &[f64; 4]| super::march::worst(&self.sys.residual(x));
-        let target = SSI_NEWTON_TOL * tol.meters();
-        let (mut best, mut best_r) = (x, worst(&x));
-        let mut since_best = 0usize;
-        let mut corrections = 0usize;
-        let stop = loop {
-            if best_r.is_nan() {
-                break SettleStop::NotFinite;
-            }
-            if best_r <= target {
-                break SettleStop::Target;
-            }
-            if since_best >= 2 {
-                break SettleStop::Stall;
-            }
-            if corrections == SSI_NEWTON_ITERS {
-                break SettleStop::Cap;
-            }
-            let f = self.sys.residual(&x);
-            let j = self.sys.jacobian(&x);
-            let m: [[f64; 3]; 3] =
-                core::array::from_fn(|r| core::array::from_fn(|c| j[r][free[c]]));
-            let svd = Svd::<3, 3>::new(m);
-            let dx = svd.solve_min_norm(&f.map(|v| -v));
-            corrections += 1;
-            for (c, &i) in free.iter().enumerate() {
-                x[i] += dx[c];
-            }
-            let r = worst(&x);
-            if r.is_nan() {
-                break SettleStop::NotFinite;
-            }
-            if r < best_r {
-                (best, best_r) = (x, r);
-                since_best = 0;
-            } else {
-                since_best += 1;
-            }
-        };
+        let settled = super::march::settle_with(
+            |x| self.sys.residual(x),
+            |x, f| {
+                let j = self.sys.jacobian(x);
+                let m: [[f64; 3]; 3] =
+                    core::array::from_fn(|r| core::array::from_fn(|c| j[r][free[c]]));
+                let step = Svd::<3, 3>::new(m).solve_min_norm(&f.map(|v| -v));
+                let mut dx = [0.0; 4];
+                for (c, &i) in free.iter().enumerate() {
+                    dx[i] = step[c];
+                }
+                dx
+            },
+            x,
+            tol,
+        );
+        let (best, stop) = (settled.state, settled.stop);
         // `q` holds the one solution, and its sides can be as thin as a
         // coordinate the two charts share exactly: the settled state is
         // read in it, and must still settle there.

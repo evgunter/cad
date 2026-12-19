@@ -1,7 +1,7 @@
 //! **The offset door reads a far spline pair about its own point**
 //! (`topo::section_near`, `offset_derive`'s plane × wall and wall × wall
-//! sections): the pair moved by `d` along `y` and `z`, at ε `2e-13` at
-//! 300, 520, 700 and 900 m and at `4e-13` at 520, 700 and 900 m. Each
+//! sections): the pair moved by `d` along `y` and `z`, at ε `1.4e-12` at
+//! 300, 520, 700 and 900 m and at `2e-12` at 520, 700 and 900 m. Each
 //! section is read about the pair's own point and written back
 //! (`geom_brep::ImplicitSection::read_about`, `geom_brep::Section::branch_about`),
 //! so each derives; read in world coordinates the certificate refuses
@@ -131,13 +131,13 @@ fn along(c: &Curve3<f64>, t: f64) -> Point3<f64> {
 }
 
 const ROWS: [(f64, f64); 7] = [
-    (2.0e-13, 300.0),
-    (2.0e-13, 520.0),
-    (2.0e-13, 700.0),
-    (2.0e-13, 900.0),
-    (4.0e-13, 520.0),
-    (4.0e-13, 700.0),
-    (4.0e-13, 900.0),
+    (1.4e-12, 300.0),
+    (1.4e-12, 520.0),
+    (1.4e-12, 700.0),
+    (1.4e-12, 900.0),
+    (2.0e-12, 520.0),
+    (2.0e-12, 700.0),
+    (2.0e-12, 900.0),
 ];
 
 #[test]

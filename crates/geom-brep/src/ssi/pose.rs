@@ -414,6 +414,50 @@ mod tests {
         }
     }
 
+    /// **A piece just past the margin reads about zero, and nothing
+    /// panics.** Along `x` the piece runs from `1 + 2⁻⁵²` to
+    /// `3 + 2⁻⁵¹`, past half again of its least coordinate, so that axis
+    /// is read about zero; an anchor chosen with a wider margin would
+    /// subtract `1 + 2⁻⁵²` from `3 + 2⁻⁵¹`, which rounds, and the
+    /// exactness assert would panic on geometry a user can write.
+    #[test]
+    fn a_piece_past_the_margin_reads_about_zero_without_panicking() {
+        let lo = 1.0 + f64::EPSILON;
+        let hi = 3.0 + 2.0 * f64::EPSILON;
+        let a = Anchor::of([Point3::new(lo, 0.0, 0.0), Point3::new(hi, 0.0, 0.0)]);
+        assert_eq!(a.offset().to_array(), [0.0; 3]);
+    }
+
+    /// **The partner's origin is in the anchor.** A wall about
+    /// `(300.1, -520.7, 700.3)` and a plane whose origin stands at
+    /// `(1000.1, -820.7, 700.65)`: along `x` and `y` the origin lies past
+    /// half again of the wall's nearest coordinate, so those axes are read
+    /// about zero, and along `z`, where both share a point, about the
+    /// wall's; on every axis the origin re-poses exactly. An anchor chosen
+    /// over the wall alone would read `x` about 300.1 and round the
+    /// origin's subtraction.
+    #[test]
+    fn the_partners_origin_re_poses_exactly() {
+        let o = [300.1, -520.7, 700.3];
+        let wall =
+            super::super::four::tests::bilinear(|i, j| [o[0] + i, o[1] + j, o[2] + 0.3 * i * j]);
+        let origin = Point3::new(700.0 + o[0], -300.0 + o[1], 0.35 + o[2]);
+        let a = Anchor::of_net(&[&wall], Some(origin));
+        for (axis, (&c, &oa)) in origin
+            .to_array()
+            .iter()
+            .zip(&a.offset().to_array())
+            .enumerate()
+        {
+            assert!(exact(c, oa), "axis {axis}: {c:e} about {oa:e}");
+        }
+        assert!((a.about(origin) + a.offset()).same_bits(origin));
+        if !super::super::march::mutant("world-coordinates") {
+            assert_eq!(a.offset().to_array()[..2], [0.0; 2], "x and y about zero");
+            assert_eq!(a.offset().z, o[2], "z about the wall's nearest");
+        }
+    }
+
     /// **An axis read about zero moves nothing** (module docs): a piece
     /// that straddles zero along `x`, or whose extent along `z` passes
     /// half its least magnitude, reads those axes about zero; there `c −
