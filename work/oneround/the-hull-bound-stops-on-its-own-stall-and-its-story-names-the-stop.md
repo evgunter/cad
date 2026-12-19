@@ -2,13 +2,15 @@
 id: the-hull-bound-stops-on-its-own-stall-and-its-story-names-the-stop
 kind: unit
 title: the edge certificate's hull bound stops on its own stall and its story names the stop
-status: review
+status: closed
 opened: 2026-12-12
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/hull-stop
 refs: [9022, 9029]
+closed: 2026-12-15
+pr: 9029
 ---
 
 
@@ -29,3 +31,7 @@ The lane counts what moves, base against head, at ε 2e-13, 1e-12, 1e-9 and 1e-6
 ## Tier
 
 M, a single FULL review on Fable 5.2: a stop rule changes, so "nothing newly refuses" is a claim to falsify by execution.
+
+## Closed
+
+Merged as PR 9029 on 2026-12-15. The row was left open on the tracker by an oversight and closed on 2026-12-18 (found by the definite-sign re-scoping).

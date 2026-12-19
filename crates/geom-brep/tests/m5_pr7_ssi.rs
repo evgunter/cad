@@ -149,9 +149,9 @@ fn distance_to_carrier(carrier: &NurbsCurve3<f64>, p: Point3<f64>) -> f64 {
             best = (t, d);
         }
     }
-    match carrier.project_from_seed(p, best.0) {
-        Ok(pr) => pr.distance.min(best.1),
-        Err(_) => best.1,
+    match carrier.project_from_seed(p, best.0).best {
+        Some(pr) => pr.distance.min(best.1),
+        None => best.1,
     }
 }
 
@@ -541,7 +541,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     // span hull padded by exactly `radius`, so nothing contains this.
     let off = out.branches[0].witness + Vec3::new(0.0, 0.0, 3.0 * radius);
     assert!(
-        carrier.project(off).unwrap().distance > radius,
+        carrier.project(off).best.unwrap().distance > radius,
         "DEDUP: the probe must start outside every tube or the row proves nothing"
     );
     // Marched from there, it re-traces the branch that already exists:
@@ -558,7 +558,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     );
     for (i, p) in pts.iter().enumerate() {
         assert!(
-            carrier.project(*p).unwrap().distance <= radius,
+            carrier.project(*p).best.unwrap().distance <= radius,
             "DEDUP: sample {i} of the duplicate trace left the found branch's tube"
         );
     }
@@ -5028,7 +5028,7 @@ fn rounds_at_the_wall(
 /// One refinement round fits the budget, to about 19 560 samples, and its
 /// refused residual does not fall (8.611e-15 to 8.607e-15 m), so the
 /// wall refuses before the next round, naming the two refused rounds and
-/// the arithmetic's floor. At 8.5e-15 the loop certifies, so 8.2e-15 is
+/// the stall. At 8.5e-15 the loop certifies, so 8.2e-15 is
 /// where this row's subject is. A branch never grows past the wall, and
 /// the refusal is the resource limit, not a verdict on the carrier. (The
 /// plane's ℝ⁴ trace, read at 8e-15 when the wall's boxes were
@@ -5066,20 +5066,20 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
         "the march's samples: {rounds:?}"
     );
     assert!(
-        shown.contains("stopped falling") && shown.contains("the arithmetic's floor"),
-        "the floor claimed: {shown}"
+        shown.contains("over two rounds the refused residual stayed in band")
+            && !shown.contains("floor"),
+        "the stall named, no cause claimed: {shown}"
     );
 }
 
-/// **Refinement past the arithmetic's floor meets the wall typed, with
-/// the floor in its history.** At ε 8e-15 limb 2 reads the dome's `z =
-/// 0.2` arc in band at 9.0–9.4e-15 m whatever its samples: the enclosure's
-/// width, not a between-sample error, so halving every refused gap
-/// doubles the samples and leaves the margin where it was. At 9e-15 the
-/// arc certifies, so the floor sits between the two. The rounds
-/// run from about 4 490 samples until the next would overrun the
-/// branch's step budget, every one in band on limb 2 at the same width,
-/// and the refusal is the wall's, its ending naming the floor.
+/// **Refinement whose margin does not fall meets the wall typed, with
+/// the margin in its history.** At ε 8e-15 limb 2 reads the dome's `z =
+/// 0.2` arc in band at 9.0–9.4e-15 m whatever its samples, so halving
+/// every refused gap doubles the samples and leaves the margin where it
+/// was. At 9e-15 the arc certifies. The rounds run from about 4 490
+/// samples until the next would overrun the branch's step budget, every
+/// one in band on limb 2 at the same width, and the refusal is the
+/// wall's, its ending naming the stall.
 ///
 /// "The same width" is read against what the alternative would show: a
 /// between-sample error falls at least as fast as the gaps, so over a
@@ -5087,7 +5087,7 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
 /// puts the line at `√G`, the geometric midpoint between flat (`1`) and
 /// that (`G`); measured `hi/lo` is about 1.04 against `√G ≥ 1.73`.
 #[test]
-fn refinement_past_the_arithmetics_floor_meets_the_wall_typed() {
+fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
     let d = 1.0;
     let (_, dom) = dome_tilt(d);
     let zcut = Surface::Plane {
@@ -5105,14 +5105,14 @@ fn refinement_past_the_arithmetics_floor_meets_the_wall_typed() {
     assert_eq!(
         trend,
         ResidualTrend::Stalled,
-        "the floor stalled the residual"
+        "the flat margin stalled the residual"
     );
     assert!(
         shown.contains(
-            "the refused residual stopped falling, so at this ε and scale it is the \
-             arithmetic's floor"
+            "over two rounds the refused residual stayed in band or its bound never fell when \
+             the step budget stopped refinement"
         ),
-        "the ending names the floor: {shown}"
+        "the ending names the stall: {shown}"
     );
     let (first, last) = (rounds[0].samples, rounds[rounds.len() - 1].samples);
     assert!(

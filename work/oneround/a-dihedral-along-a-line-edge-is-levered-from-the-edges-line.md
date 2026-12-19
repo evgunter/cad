@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: H
-blocked_on: [the-three-claims-are-types-in-geom-brep-made-by-two-doors]
+blocked_on: [9514]
 refs: [7619, 7262, 8239]
 ---
 
@@ -26,3 +26,5 @@ was the plane through the line spanned by its direction and the normal,
 a second spelling of a plane carrier, and went in review (PR 9004). A
 stand-off that is a distance from a line (a corner's point against a
 direction out of it) comes with the unit that needs one: this one.
+
+**Re-scoped 2026-12-18** (`oneround/dsu-rescope` @ `9eaf9633ce`, `scoping/definite-sign-2026-12-18.md` §2, U3): it waits on PR 9514 (the embed-smooth contact reader), which rewrites `edge_wedge`'s `WedgeWalk` (`after_positive` included) and `must_carry_over_edge`, and on PR 9374's question 2. It needs no line form: a line hinge between plane faces reads a vertex against the other face's plane, so the sentence above that a stand-off from a line comes with this unit is wrong; the corners unit needs one.
