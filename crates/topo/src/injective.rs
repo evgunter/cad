@@ -9929,8 +9929,7 @@ fn through_of(
         // Its own continuation is the conic; a lens's other edge is read
         // at both ends by [`lens_graph`].
         let join = c.on == OnShared::Alone && !c.lens && c.read == c.other;
-        let lens =
-            c.lens && c.on == OnShared::Read && c.read != c.other && !crate::lov_mut(6);
+        let lens = c.lens && c.on == OnShared::Read && c.read != c.other && !crate::lov_mut(6);
         if !((join || lens) && !stops && whole_turn(t0, t1)) {
             return Err(Unpresented::Local(None));
         }
@@ -12216,7 +12215,9 @@ fn closed_lens(
     if crate::lov_mut(1) {
         return None;
     }
-    if (rf.ends[0] != vertex && !crate::lov_mut(7)) || (!at.contains(&vertex) && !crate::lov_mut(13)) {
+    if (rf.ends[0] != vertex && !crate::lov_mut(7))
+        || (!at.contains(&vertex) && !crate::lov_mut(13))
+    {
         return None;
     }
     let (read, other) = match (near_edges.contains(&e), near_edges.contains(&f)) {
