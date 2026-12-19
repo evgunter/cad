@@ -772,6 +772,54 @@ pub enum CornerReason {
         /// number.
         largest_tangent_radius: Option<Told>,
     },
+    /// The requested radius is the named side's own carrier radius at
+    /// tolerance, with the senses that put the fillet inside it: that
+    /// side's signed offset radius ρ = R − σ·τ·r is within ε of zero, so
+    /// the fillet's centre is the carrier's centre and its circle is the
+    /// carrier itself — no point of it is the tangent point rather than
+    /// another. The margin decided is ρ. The recourse is a smaller
+    /// radius (a larger one is the enclosing class); the radii next
+    /// below may refuse in their own words, each naming its own lever.
+    CoincidesWithLegCarrier {
+        /// The side whose carrier the fillet's circle is, or `None`
+        /// when it is both sides' (the smaller carrier's numbers ride,
+        /// as the enclosing class names its tightest bound).
+        side: Option<FilletLeg>,
+        /// That side's carrier radius R.
+        carrier_radius: Told,
+        /// Its signed offset radius ρ = R − σ·τ·r, the margin decided.
+        offset_radius: Told,
+    },
+    /// The fillet turns so nearly a half turn that its legs do not place
+    /// it: its centre is where the offset curves cross nearly
+    /// tangentially, and a rounding of either leg moves the arc's middle
+    /// along its own normal by that rounding over `2·cos(sweep/2)`,
+    /// which the run's rounding reach does not cover (the least turn's
+    /// pole, geom-core's "Float rounding"). The recourse is the radius
+    /// that builds when followed ([`HalfTurnRadius`]).
+    NearHalfTurn {
+        /// `|u₁ + u₂| = 2·cos(sweep/2)`, u the unit directions from the
+        /// centre to the joints: the margin's factor, decided against
+        /// twice the session box over the reach.
+        chord: Told,
+        /// The run's rounding reach.
+        reach: Told,
+        /// The radius the sentence offers, where the corner fixes one.
+        radius: Option<HalfTurnRadius>,
+    },
+}
+
+/// **The radius a half-turn refusal offers** ([`CornerReason::NearHalfTurn`]),
+/// the one that builds when followed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HalfTurnRadius {
+    /// The largest radius that fits: the offset curves touch there, the
+    /// decided-tangent arm builds it, and its fillet fits the legs. Offered
+    /// within the window over which the curves still read as touching.
+    LargestThatFits(Told),
+    /// A radius at or below which the fillet turns clear of the half
+    /// turn, where the largest does not fit the legs.
+    AtMost(Told),
 }
 
 /// One leg of the candidate an anchor-fit refusal reports
@@ -796,6 +844,13 @@ pub struct LegFit {
     /// it than the fit gate still reads a Zero fit, where the fillet
     /// ends at the anchor.
     pub anchor_at_least: Told,
+    /// The margin `fillet_leg_fit` decided, meters: `available −
+    /// setback` on a straight leg, and on a circular leg of radius R
+    /// whose offset radius is ρ, `min(R, ρ)` times
+    /// [`FilletLegCarrier::Arc`]'s angular margin — read off the
+    /// fillet's centre, so it, and not `setback`, is what the verdict
+    /// turned on.
+    pub margin: Told,
 }
 
 /// One derived corner of a carrier pair, and why no fillet of the
@@ -892,6 +947,44 @@ impl Tell for CornerReason {
                     )
                 }
             },
+            Self::NearHalfTurn { radius, .. } => {
+                write!(
+                    f,
+                    "the fillet turns so nearly a half turn that its legs do not place it"
+                )?;
+                match radius {
+                    Some(HalfTurnRadius::LargestThatFits(r)) => write!(
+                        f,
+                        "; the largest radius that fits is {r}",
+                        r = r.told_in(notation)
+                    ),
+                    Some(HalfTurnRadius::AtMost(r)) => write!(
+                        f,
+                        "; a radius of {r} or less turns it clear of the half turn",
+                        r = r.told_in(notation)
+                    ),
+                    None => Ok(()),
+                }
+            }
+            // The offset radius rho that decides it rides the payload; it
+            // is within ε of zero, so the sentence names the carrier's
+            // own radius and says the two are equal.
+            Self::CoincidesWithLegCarrier {
+                side,
+                carrier_radius,
+                ..
+            } => {
+                let whose = match side {
+                    Some(side) => &format!("the {side}'s carrier"),
+                    None => "both legs' carriers",
+                };
+                write!(
+                    f,
+                    "the radius equals the radius of {whose} ({carrier_radius}), so its \
+                     circle would be that carrier and has no tangent point",
+                    carrier_radius = carrier_radius.told_in(notation),
+                )
+            }
             // The offset radius rho that decides the swallow rides the
             // payload; the sentence names the carrier's own radius.
             Self::EnclosesLegCarrier {
@@ -948,6 +1041,18 @@ impl LegFit {
     /// how far past the setback an anchor still fits exactly.
     #[must_use]
     pub fn new<T: Real>(carrier: FilletLegCarrier, setback: T, available: T, fit_reach: T) -> Self {
+        Self::decided(carrier, setback, available, available - setback, fit_reach)
+    }
+
+    /// [`Self::new`] with the margin the gate decided, where it is not
+    /// `available − setback` (a circular leg's, [`Self::margin`]).
+    pub(crate) fn decided<T: Real>(
+        carrier: FilletLegCarrier,
+        setback: T,
+        available: T,
+        margin: T,
+        fit_reach: T,
+    ) -> Self {
         Self {
             carrier,
             setback: length(setback),
@@ -957,6 +1062,7 @@ impl LegFit {
                 &(setback + fit_reach),
                 Dimension::Length,
             ),
+            margin: length(margin),
         }
     }
 
@@ -996,6 +1102,8 @@ impl CornerReason {
                 radius: radius_at_anchor.clone(),
             }),
             Self::EnclosesLegCarrier { .. }
+            | Self::CoincidesWithLegCarrier { .. }
+            | Self::NearHalfTurn { .. }
             | Self::NoTangentCircle(NoCornerReason::OffsetCarriersDisjoint) => {
                 Some(Recourse::Radius)
             }
@@ -1385,12 +1493,10 @@ pub enum PathError<T: Real> {
     /// [`junction_check`] meets the same degeneracy and refuses it (its
     /// side decision reading Zero is exactly "the arm itself is
     /// degenerate"); the declared twin owes the same refusal, because a
-    /// declaration cannot rescue a junction nothing can measure. The
-    /// conditioning shape is
-    /// [`FilletOffsetLeverTooShort`](Self::FilletOffsetLeverTooShort)'s
-    /// — a DERIVED lever too short to carry the question — rather than
-    /// [`NonpositiveLeg`](Self::NonpositiveLeg)'s, which is about an
-    /// extent the author wrote or a closing chord of exactly zero.
+    /// declaration cannot rescue a junction nothing can measure. It is
+    /// a DERIVED lever too short to carry the question, not
+    /// [`NonpositiveLeg`](Self::NonpositiveLeg)'s extent the author
+    /// wrote.
     SeamArrivalLeverTooShort {
         /// The degenerate lever, meters.
         arm: Told,
@@ -1459,10 +1565,7 @@ pub enum PathError<T: Real> {
     /// The refusals that name no corner at all outrank this envelope
     /// and are reported instead of it: the pair-level conditions
     /// ([`PathNoCornerReason`]) as
-    /// [`NoCornerForFillet`](Self::NoCornerForFillet), and the M8
-    /// conditioning gate as
-    /// [`FilletOffsetLeverTooShort`](Self::FilletOffsetLeverTooShort).
-    /// A fact about the pair answers before a fact about one of its
+    /// [`NoCornerForFillet`](Self::NoCornerForFillet). A fact about the pair answers before a fact about one of its
     /// corners does. The straight carrier pair derives one corner and
     /// so carries a one-entry envelope of exactly this shape.
     ///
@@ -1486,38 +1589,6 @@ pub enum PathError<T: Real> {
         /// where no corner has one.
         radius_lever_of: Option<usize>,
     },
-    /// **M8**: the derived corner and a tangent circle of the requested
-    /// radius both exist, but the tangent point on one side cannot be
-    /// certified — that side's offset radius ρ = R − σ·τ·r, the lever
-    /// the tangent point is recovered over, is shorter than the least
-    /// lever the run's band supports at the corner's scale.
-    ///
-    /// The derivation of the least lever lives on
-    /// `sugar::ArcCarrier::offset_circles`. The
-    /// situation is a fillet radius too close to that side's own
-    /// carrier radius, so the recourse is to move one of the two.
-    FilletOffsetLeverTooShort {
-        /// The side whose offset lever is short.
-        side: FilletLeg,
-        /// That side's carrier radius R, meters (scalar-typed payload).
-        carrier_radius: Told,
-        /// Its signed offset radius ρ = R − σ·τ·r, meters.
-        offset_radius: Told,
-        /// The least |ρ| the band supports here, meters.
-        least_lever: Told,
-        /// The classified margin |ρ| − `least_lever`, meters.
-        margin: Told,
-    },
-    // Deliberately NOT merged with `FilletOffsetLeverTooShort`, whose
-    // payload it nearly parrots (a side, a carrier radius, a signed ρ, a
-    // bound): the two answer different questions and offer different
-    // recourses. That one says a corner and a tangent circle both exist
-    // and this ε cannot place the tangent point — move the radius EITHER
-    // way, or lower ε, and it is a conditioning fact about the run. This
-    // one says no such circle exists at all, at any ε, forever — move the
-    // radius DOWN, past a bound the geometry fixes. One variant carrying
-    // both would have to render one sentence for two situations, which is
-    // exactly what D4 ¶1's addendum forbids.
     /// **The fillet arc is too shallow to be STORED as an arc.** A
     /// profile holds an arc as its chord and a carrier, and the loop's
     /// reader classifies that pair back through the same predicates
@@ -2029,8 +2100,6 @@ pub enum PathErrorKind {
     NoCornerForFillet,
     /// [`PathError::NoCornerOfPair`].
     NoCornerOfPair,
-    /// [`PathError::FilletOffsetLeverTooShort`].
-    FilletOffsetLeverTooShort,
     /// [`PathError::FilletArcFlattenedInStorage`].
     FilletArcFlattenedInStorage,
     /// [`PathError::FilletCarrierBelowSceneResolution`].
@@ -2153,7 +2222,6 @@ impl<T: Real> PathError<T> {
             Self::ContinuationTargetOffRay { .. } => PathErrorKind::ContinuationTargetOffRay,
             Self::NoCornerForFillet { .. } => PathErrorKind::NoCornerForFillet,
             Self::NoCornerOfPair { .. } => PathErrorKind::NoCornerOfPair,
-            Self::FilletOffsetLeverTooShort { .. } => PathErrorKind::FilletOffsetLeverTooShort,
             Self::FilletArcFlattenedInStorage { .. } => PathErrorKind::FilletArcFlattenedInStorage,
             Self::FilletCarrierBelowSceneResolution { .. } => {
                 PathErrorKind::FilletCarrierBelowSceneResolution
@@ -2518,28 +2586,6 @@ impl<T: Real> Tell for PathError<T> {
                     .and_then(|k| corners.get(k))
                     .and_then(|corner| corner.reason.radius_lever());
                 write_pair_recourse(f, notation, &recourses, radius_lever)
-            }
-            Self::FilletOffsetLeverTooShort {
-                side,
-                carrier_radius,
-                offset_radius,
-                least_lever,
-                margin,
-            } => {
-                // ρ is signed and the sentence compares its size.
-                let levers = offset_radius.beside_by_magnitude(least_lever);
-                write!(
-                    f,
-                    "the {side} side's offset lever rho {rho} (carrier radius \
-                     {carrier_radius}) is shorter than the {least} this corner needs \
-                     at the run's tolerance (margin {margin}), so the fillet's tangent point \
-                     cannot be placed. Recourse: move the fillet radius away from that side's \
-                     carrier radius, or bring the corner's carriers closer together",
-                    rho = levers.first().told_in(notation),
-                    least = levers.second().told_in(notation),
-                    carrier_radius = carrier_radius.told_in(notation),
-                    margin = margin.told_in(notation)
-                )
             }
             Self::FilletArcFlattenedInStorage {
                 turn,
@@ -5366,8 +5412,8 @@ impl<T: Decide> Core<T> {
 
     /// **Where a fillet's run in ends, if it is drawn**: at its tangent
     /// point `t1` where its fit is `Positive`. On a `Zero` fit the arc
-    /// springs off the incoming side's anchor `origin` (`t1` within the
-    /// band of it, and dead as a value), so a run in is drawn only where
+    /// springs off the incoming side's anchor `origin`, so a run in is
+    /// drawn only where
     /// the chain's head trails that anchor — the schedule decides
     /// whether the run in trails a bound arrival
     /// ([`schedule::Scheduled::trails`]), and the pen only how far: its
@@ -6835,10 +6881,10 @@ impl<T: Decide> PartialPath<T, NoPos, HasAng> {
             // (`ArrivalKind::EndsAtAnchor` suppressed it): the side ends
             // here, so the next direction is free and a declaration
             // would claim a tangency nobody constructed. (3) The side's
-            // last vertex is the tangent point `t2`, which the fit gate
-            // has just classified as coincident with `anchor` — the
-            // authored anchor is ABSORBED into it rather than emitted
-            // twice, exactly as the hand door absorbs its `next`.
+            // last vertex is where the arc ended: the authored anchor on
+            // an arc-carrier fillet (a Zero fit lands it there), and on a
+            // straight pair the tangent point `t2`, which the fit gate has
+            // just classified as within ε of `anchor`.
             self.core.not_drawn(PieceRole::Leg)?;
             let head = self.core.head()?;
             Ok(in_state(self.core, leg_end_tip(head, dir, arc.radius)))
@@ -7523,35 +7569,6 @@ mod tests {
                 .told_in(Notation::CANONICAL)
                 .to_string(),
             "0.36162948031 m"
-        );
-    }
-
-    /// **The offset lever is compared by size.** ρ is signed, and the
-    /// sentence says it is shorter than the least lever: a negative ρ
-    /// whose size is within the grid of that lever still reads shorter.
-    #[test]
-    fn a_negative_offset_lever_reads_shorter_than_the_least_it_needs() {
-        let said = |rho: f64, least: f64| {
-            PathError::<f64>::FilletOffsetLeverTooShort {
-                side: FilletLeg::Outgoing,
-                carrier_radius: length(1.0),
-                offset_radius: length(rho),
-                least_lever: length(least),
-                margin: length(rho.abs() - least),
-            }
-            .to_string()
-        };
-        let s = said(-1.000_01e-9, 1.000_04e-9);
-        assert!(
-            s.contains("offset lever rho -1.00001e-9 m (carrier radius 1 m)")
-                && s.contains("shorter than the 1.00004e-9 m this corner needs"),
-            "{s}"
-        );
-        // Sizes apart at the grid keep the grid's spelling.
-        let s = said(-1e-9, 3e-9);
-        assert!(
-            s.contains("rho -1e-9 m") && s.contains("than the 3e-9 m"),
-            "{s}"
         );
     }
 
