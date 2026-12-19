@@ -448,7 +448,7 @@ impl BlendDecision {
     pub(crate) const fn of_contact(rung: geom_brep::MustCarryRung) -> Self {
         match rung {
             geom_brep::MustCarryRung::Arm => Self::ContactArm,
-            geom_brep::MustCarryRung::Wedge => Self::ContactWedge,
+            geom_brep::MustCarryRung::Wedge | geom_brep::MustCarryRung::Span => Self::ContactWedge,
             geom_brep::MustCarryRung::Bend => Self::ContactSecondOrder,
         }
     }
@@ -2420,7 +2420,9 @@ pub enum KnifeRefusal {
 /// to reach, which tier 3 refuses, so it has none (`None`).
 const fn mixed_recourse(stations: geom_brep::MixedStations) -> Option<&'static str> {
     match stations {
-        geom_brep::MixedStations::Class { .. } => Some(FILLET3_WEDGE_RECOURSE),
+        geom_brep::MixedStations::Class { .. } | geom_brep::MixedStations::Turn { .. } => {
+            Some(FILLET3_WEDGE_RECOURSE)
+        }
         geom_brep::MixedStations::Sign { .. } => Some(FILLET3_WEDGE_TURN_RECOURSE),
         geom_brep::MixedStations::Pairing { .. } | geom_brep::MixedStations::End { .. } => None,
     }

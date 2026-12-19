@@ -73,6 +73,109 @@ pub(crate) fn principal_radius<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
     }
 }
 
+/// **An analytic face's curvature arm bounded over an edge**, from below
+/// and from above: [`curvature_lever_arm`] at every point of `carrier`
+/// over `span`. A uniform arm where the face's is the same at every point
+/// ([`uniform_curvature_arm`]); a cone's parallel radius, the carrier's
+/// distance from its axis ([`crate::contact::axis_distance_bounds`]).
+/// `None` for a spline face, or a cone along a carrier that is neither a
+/// line nor a conic.
+#[must_use]
+pub(crate) fn arm_bounds_over<T: geom_core::Decide>(
+    s: &Surface<T>,
+    carrier: &Curve3<T>,
+    span: (T, T),
+) -> Option<(Lever<T>, Lever<T>)> {
+    match *s {
+        Surface::Nurbs(_) | Surface::Approx(_) => None,
+        Surface::Cone { frame, .. } => {
+            let (lo, hi) = crate::contact::axis_distance_bounds(
+                (frame.origin(), frame.axis()),
+                carrier,
+                span,
+            )?;
+            Some((Lever::curvature_radius(lo), Lever::curvature_radius(hi)))
+        }
+        _ => {
+            let arm = uniform_curvature_arm(s);
+            Some((arm, arm))
+        }
+    }
+}
+
+/// K name: whether a spline chart's arm read at a point of an edge covers
+/// a stretch of the edge ([`chart_arm_over`]): the arm past the
+/// stretch's farthest reach from the point.
+pub const CHART_ARM_COVERS: &str = "chart_arm_covers";
+
+/// How many times [`chart_arm_over`] halves a stretch the arm read at its
+/// middle does not cover.
+const CHART_ARM_HALVINGS: u8 = 6;
+
+/// **A spline chart's curvature arm bounded from below over an edge**:
+/// `read` (the lane's [`crate::NurbsLane::chart_arm`]) at the middle of
+/// `carrier` over `span`, which bounds the chart's principal curvatures
+/// on every cell within that arm of the point, so the arm bounds the
+/// chart's own at every point of the face that near; it stands for the
+/// stretch where it is decided past the length of the carrier from the
+/// middle to either end (`"chart_arm_covers"`), the carrier within the
+/// band of the face. A stretch it does not cover is halved, up to
+/// [`CHART_ARM_HALVINGS`] times. `None` where a read refuses or a stretch
+/// stays uncovered.
+#[must_use]
+pub(crate) fn chart_arm_over<T: geom_core::Decide>(
+    read: crate::ArmReader<T>,
+    chart: &NurbsSurface<T>,
+    carrier: &Curve3<T>,
+    span: (T, T),
+    reach: Lever<T>,
+    band: geom_core::Band,
+) -> Option<Lever<T>> {
+    fn over<T: geom_core::Decide>(
+        read: crate::ArmReader<T>,
+        (chart, carrier): (&NurbsSurface<T>, &Curve3<T>),
+        (a, b): (T, T),
+        reach: T,
+        depth: u8,
+        band: geom_core::Band,
+    ) -> Option<T> {
+        let m = geom::mid_param(a, b);
+        // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm_over:
+        //   the lane's f64 arm entering T
+        let arm = T::from_computed(read(chart, carrier.eval(m), reach).ok()?);
+        let far = geom::carrier_speed::length_hi(carrier, a, m)
+            .max(geom::carrier_speed::length_hi(carrier, m, b));
+        if crate::dihedral::decide_positive(
+            CHART_ARM_COVERS,
+            geom_core::Margin::of(arm - far),
+            band,
+        )
+        .is_ok()
+        {
+            return Some(arm);
+        }
+        let depth = depth.checked_sub(1)?;
+        let halves = (chart, carrier);
+        Some(over(read, halves, (a, m), reach, depth, band)?.min(over(
+            read,
+            halves,
+            (m, b),
+            reach,
+            depth,
+            band,
+        )?))
+    }
+    over(
+        read,
+        (chart, carrier),
+        span,
+        reach.length(),
+        CHART_ARM_HALVINGS,
+        band,
+    )
+    .map(Lever::curvature_radius)
+}
+
 /// **A circle's curvature arm**: its radius, the arm of a turn of its
 /// plane or along it.
 #[must_use]

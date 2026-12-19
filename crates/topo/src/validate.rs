@@ -3910,6 +3910,15 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
             "its surfaces' normals change from agreeing to opposing along it, where its \
              description says they are tangent all along it"
         }
+        CertifyError::ContactTurns { .. } => {
+            "its faces do not meet one way all along it, as its description says they do"
+        }
+        CertifyError::ContactContrary { crossing: true } => {
+            "its faces cross all along it, where its description says they are tangent"
+        }
+        CertifyError::ContactContrary { crossing: false } => {
+            "its faces touch all along it, where its description says they cross"
+        }
         CertifyError::ArmCollapsed { .. } => {
             concat!("it is not ", geom_brep::dihedral_arm_clause!())
         }
@@ -4038,7 +4047,9 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
             // (`PlaneNurbsRefusal::ending`, `AnalyticRung3Refusal::ending`).
             | CertifyError::PlaneNurbs(_)
             | CertifyError::AnalyticRung3(_)
-            | CertifyError::TangentOrientationFlips { .. } => {
+            | CertifyError::TangentOrientationFlips { .. }
+            | CertifyError::ContactTurns { .. }
+            | CertifyError::ContactContrary { .. } => {
                 unreachable!("a refusal whose ending its own type gives always has one")
             }
         },

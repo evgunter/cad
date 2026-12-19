@@ -1468,7 +1468,7 @@ impl MergeCoplanarError {
                             geom_brep::DIHEDRAL_ARM.recourse(RefusedArm::Undecided(diag), at)
                         }),
                     ),
-                    geom_brep::MustCarryRung::Wedge => (
+                    geom_brep::MustCarryRung::Wedge | geom_brep::MustCarryRung::Span => (
                         "whether the faces at it cross or meet smoothly",
                         Some(CROSS_OR_SMOOTH.to_owned()),
                     ),
