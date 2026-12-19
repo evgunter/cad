@@ -3393,3 +3393,12 @@ Times in this entry are clock readings where given. The first three items happen
     - B: ℓ = a stored point's distance plus its radii, admitted iff ℓ ≤ R/2, the test admitting through the door's own predicate.
   - **Differ on the interim:** A lands no door; B lands the door without the apex ask.
   - Round 5 out (`briefs/reach-lengths-r5.md` @ `b0ac4f4bf38`): whether what the door admits should depend on ε, the interim's natural refusals, the number to measure, and whether the anchor is this fork's question.
+- 16:02Z — **Reach-lengths round 5: the designers crossed** (`round-5/{A,B}.md` @ `5241601e955`).
+  - **A moved:** to ℓ ≤ R/2 (what can be read depends on ε by the principle; a box criterion refuses a readable 3 km arc), and to the interim door without the apex ask.
+  - **B moved:** to the box asked of stored points, with no ε and no radii (in the final state no valid body reaches the door; an ε-following door makes "loosen ε" a true recourse), and to the floor without a door, its promise scoped to in-box carriers.
+  - **Agreed:**
+    - the tank builds until the cone unit, and that is the recommendation to Ev;
+    - the refusal is a kernel limit;
+    - the anchor is the anchor unit's question.
+  - **Round 6 out** (`briefs/reach-lengths-r6.md` @ `5ed8c2abbbd`), on the question beneath: does any valid body in the final state store a point outside the box (a 5 km sphere's cap is the candidate)? Each answer is to quote the other's sentence.
+  - **The floor lane is to measure** the family rows through the sites' functions over three domains: the box; the circumscribed ball, point plus radii; and ℓ ≤ R/2. It measures at two ε, beside the true error.
