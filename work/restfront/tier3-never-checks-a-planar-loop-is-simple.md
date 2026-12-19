@@ -145,3 +145,14 @@ keeps that refusal if the loop crosses itself rather than touches.
    records it is handed (`AtRestBody`'s) and refuses everything on a
    body handed none. Record reading moves into tier 3 from tier 3′, and
    the evidence's shape is caught wherever no record backs it.
+
+**Where the build stands.** The arm did not land: PR 9602 merged only
+this section. Its code is commit `54c359eddd` on branch
+`restfront/planar-loop-simple`, a start for whichever option is chosen
+(it reads pairs through `geom_brep::curve_pair::meet`, so line, circle
+and ellipse edges need no new geometry). Its residue row (spiric, NURBS
+and periodic edges) and the payload-rung row for its
+`SelfContactUnread` type were not filed, since both follow the arm.
+Whatever option lands has to treat pairs that share an end first (skip
+line–line pairs, and conic pairs sharing both ends), or the escalations
+above recur.

@@ -574,26 +574,11 @@ const fn census(read: usize, unbuilt: [usize; 4]) -> Census {
 
 /// What the verdict door tells the pair `A`, `B` of the body `build`
 /// makes; the named failure where the body does not build.
+/// A skip is named by a substring of its panic's message, so a reworded
+/// message turns the skip red, never a red into a skip.
 fn the_pair_read(
     build: impl FnOnce() -> Built,
 ) -> Result<crate::clearance::EmbeddingReport, Unbuilt> {
-    the_pair_told(build).map(|told| {
-        told.unwrap_or_else(|errors| {
-            panic!("tier 3 passes the body or finds a scaffold: {errors:?}")
-        })
-    })
-}
-
-/// What tier 3, then the verdict door, tell of the pair `A`, `B` of the
-/// body `build` makes: the door's report, or tier 3's findings where its
-/// simple-loop arm alone refuses the body (a face's loop meeting itself,
-/// or within the band of itself); the named failure where the body does
-/// not build.
-/// A skip is named by a substring of its panic's message, so a reworded
-/// message turns the skip red, never a red into a skip.
-fn the_pair_told(
-    build: impl FnOnce() -> Built,
-) -> Result<Result<crate::clearance::EmbeddingReport, Vec<crate::ValidationError>>, Unbuilt> {
     let mut built = None;
     if let Some(message) =
         crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| built = Some(build())))
@@ -618,25 +603,15 @@ fn the_pair_told(
         {
             return Err(Unbuilt::ScaffoldAtRest);
         }
-        Err(errors) if errors.iter().all(simple_loop_word) => return Ok(Err(errors)),
         Err(errors) => panic!("tier 3 passes the body or finds a scaffold: {errors:?}"),
     };
     let pair = vec![built.faces["A"], built.faces["B"]];
-    Ok(Ok(crate::clearance::embedded(
+    Ok(crate::clearance::embedded(
         &geometric,
         pair,
         Band::linear(tol()).unwrap(),
         budgets(),
-    )))
-}
-
-/// Whether `e` is a word of tier 3's simple-loop arm.
-fn simple_loop_word(e: &crate::ValidationError) -> bool {
-    matches!(
-        e,
-        crate::ValidationError::LoopMeetsItself { .. }
-            | crate::ValidationError::LoopSelfContactUndecided { .. }
-    )
+    ))
 }
 
 /// What the verdict door tells the pair `A`, `B` of `built`, which builds.
@@ -726,32 +701,22 @@ fn the_far_corner_clears(t: f64, y0: f64, gap: f64) -> bool {
     past_the_band(t * y0) && past_the_band(gap * tol().eps())
 }
 
-/// What the far-corner row asserts of one setting read: the door's
-/// report, or tier 3's refusal, which reads `Te` within the band of an
-/// edge of a face it is a corner of.
+/// What the far-corner row asserts of one setting read.
 fn assert_the_far_corner(
     t: f64,
     y0: f64,
     gap: f64,
     xt: f64,
     name: &str,
-    told: Result<&crate::clearance::EmbeddingReport, &Vec<crate::ValidationError>>,
+    got: &crate::clearance::EmbeddingReport,
 ) {
-    let clears = the_far_corner_clears(t, y0, gap);
-    match told {
-        Ok(got) => assert_eq!(
-            matches!(got.verdict, Embedding::Embedded),
-            clears,
-            "{SCALAR}: the far corner {gap}ε over A at t = {t}, y0 = {y0}, xt = {xt}, {name}: {:?} {:?}",
-            got.verdict,
-            got.receipt
-        ),
-        Err(found) => assert!(
-            !clears,
-            "{SCALAR}: the far corner {gap}ε over A at t = {t}, y0 = {y0}, xt = {xt}, {name}, \
-             clears, and tier 3 refuses it: {found:?}"
-        ),
-    }
+    assert_eq!(
+        matches!(got.verdict, Embedding::Embedded),
+        the_far_corner_clears(t, y0, gap),
+        "{SCALAR}: the far corner {gap}ε over A at t = {t}, y0 = {y0}, xt = {xt}, {name}: {:?} {:?}",
+        got.verdict,
+        got.receipt
+    );
 }
 
 /// **A far corner back within the band of its neighbour is refused, and
@@ -761,9 +726,7 @@ fn assert_the_far_corner(
 /// with, touching it within the band, or standing clear. The body is
 /// valid, and `Embedded` is asserted, where both of `B`'s corners over
 /// `A`'s inside stand past the band at the row's ε (`Te` at `gap·ε`, `Tb`
-/// at `t·y0`); else it is refused, by the door or by tier 3, whose
-/// simple-loop arm reads a corner within the band of an edge of its own
-/// face before the door is asked. Red when the reading degrades either
+/// at `t·y0`); else it is refused. Red when the reading degrades either
 /// way: a routed pair certified without being asked, or a grown
 /// rectangle that drops its cell, reads the near corner `Embedded`; a
 /// strip or a routing that certifies less refuses the far one. Every
@@ -776,12 +739,10 @@ fn a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded() {
         for gap in CORNER_GAP {
             for xt in CORNER_XT {
                 for &(name, pose) in &POSES {
-                    match the_pair_told(|| the_far_corner(t, y0, gap, xt, pose)) {
-                        Ok(told) => {
-                            seen.read += 1;
-                            assert_the_far_corner(t, y0, gap, xt, name, told.as_ref());
-                        }
-                        Err(why) => seen.unbuilt[why as usize] += 1,
+                    let read = the_pair_read(|| the_far_corner(t, y0, gap, xt, pose));
+                    seen.count(&read);
+                    if let Ok(got) = read {
+                        assert_the_far_corner(t, y0, gap, xt, name, &got);
                     }
                 }
             }
@@ -802,17 +763,15 @@ fn a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded() {
 
 /// **The fast gate's guard on the routing and the strip at a corner**:
 /// the far-corner row's setting `t = 0.1`, `y0 = 0.1`, `xt = 1.5`, as
-/// built, the far corner a band short (9ε), which tier 3 refuses, and a
-/// band past (11ε), which the door reads `Embedded`. Red if a routed pair
-/// is certified without being asked, or if a grown rectangle drops the
-/// cell it was grown from.
+/// built, the far corner a band short (9ε) and a band past (11ε). Red if
+/// a routed pair is certified without being asked, or if a grown
+/// rectangle drops the cell it was grown from.
 #[test]
 fn the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded() {
     let ((t, y0), xt) = (CORNER[1], CORNER_XT[1]);
     for gap in [CORNER_GAP[1], CORNER_GAP[2]] {
-        let told = the_pair_told(|| the_far_corner(t, y0, gap, xt, AS_BUILT))
-            .unwrap_or_else(|why| panic!("the far corner {gap}ε builds: {why:?}"));
-        assert_the_far_corner(t, y0, gap, xt, "as built", told.as_ref());
+        let got = the_pair_asked(&the_far_corner(t, y0, gap, xt, AS_BUILT));
+        assert_the_far_corner(t, y0, gap, xt, "as built", &got);
     }
 }
 

@@ -154,8 +154,6 @@ pub fn census_finding_solids<T: Real>(
         | E::RingPairNestingUndecided { .. }
         | E::PinchCornerCrossed { .. }
         | E::PinchCornerEscalated { .. }
-        | E::LoopMeetsItself { .. }
-        | E::LoopSelfContactUndecided { .. }
         | E::TiedVertexUnread { .. }
         | E::ShellWinding { .. }
         | E::SolidOuterShells { .. }

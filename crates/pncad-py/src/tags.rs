@@ -3441,8 +3441,6 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::RingPairNestingUndecided { .. } => "ring_pair_nesting_undecided",
         ValidationError::PinchCornerCrossed { .. } => "pinch_corner_crossed",
         ValidationError::PinchCornerEscalated { .. } => "pinch_corner_escalated",
-        ValidationError::LoopMeetsItself { .. } => "loop_meets_itself",
-        ValidationError::LoopSelfContactUndecided { .. } => "loop_self_contact_undecided",
         ValidationError::TiedVertexUnread { .. } => "tied_vertex_unread",
         ValidationError::RingNestingUndecided { .. } => "ring_nesting_undecided",
         ValidationError::CycleOffFaceSide { .. } => "cycle_off_face_side",

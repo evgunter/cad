@@ -326,8 +326,6 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::RingPairNestingUndecided { .. }
         | ValidationError::PinchCornerCrossed { .. }
         | ValidationError::PinchCornerEscalated { .. }
-        | ValidationError::LoopMeetsItself { .. }
-        | ValidationError::LoopSelfContactUndecided { .. }
         | ValidationError::TiedVertexUnread { .. }
         | ValidationError::ShellWinding { .. }
         | ValidationError::SolidOuterShells { .. }
