@@ -849,10 +849,10 @@ impl<T: SolveScalar> Chart<T> {
     /// of one frame there (`n` a target axis, the mated direction the
     /// axis `S` puts on it, or the mate leaving every translation), their
     /// determinant there is `±1` or `0` exactly, so it is read with no
-    /// verdict: they span where they are distinct target axes the mate
-    /// leaves ([`super::turn::slides_left_along`]), all of them where the
-    /// bundle names as many slides as it leaves. Every other set is decided
-    /// by [`span`]. `None` where they do not span.
+    /// verdict: they are admitted where they are distinct target axes
+    /// among those the mate leaves ([`super::turn::slides_left_along`]).
+    /// Every other set is decided by [`span`]. `None` where they are not
+    /// admitted.
     fn span<'c, R: 'c>(
         &self,
         coords: impl IntoIterator<Item = &'c Coord<R>>,
