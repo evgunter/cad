@@ -849,8 +849,9 @@ impl<T: SolveScalar> Chart<T> {
     /// of one frame there (`n` a target axis, the mated direction the
     /// axis `S` puts on it, or the mate leaving every translation), their
     /// determinant there is `±1` or `0` exactly, so it is read with no
-    /// verdict: they span where they are the target axes the mate leaves
-    /// ([`super::turn::slides_left_along`]). Every other set is decided
+    /// verdict: they span where they are distinct target axes the mate
+    /// leaves ([`super::turn::slides_left_along`]), all of them where the
+    /// bundle names as many slides as it leaves. Every other set is decided
     /// by [`span`]. `None` where they do not span.
     fn span<'c, R: 'c>(
         &self,
@@ -869,7 +870,8 @@ impl<T: SolveScalar> Chart<T> {
             Some(axes) if self.aligned.is_some() || matches!(self.seat, Seat::Free) => {
                 let leaves = super::turn::slides_left_along(self.left(), self.n);
                 let written = super::SlideAxes::of(axes.iter().map(|&a| TargetAxis::of_index(a)));
-                (axes.len() == leaves.len() && written == leaves).then_some(Span::Frame)
+                (written.len() == axes.len() && written.axes().all(|a| leaves.contains(a)))
+                    .then_some(Span::Frame)
             }
             _ => span(heads, self.d.get(), self.band),
         }
@@ -2762,6 +2764,203 @@ mod tests {
             [None, None],
             "a refused span reads back no slide"
         );
+    }
+
+    /// The refusal a settle of slides that do not span answers.
+    fn refuses_slides_do_not_span(refused: &crate::NodeErrorKind) -> bool {
+        matches!(
+            refused,
+            crate::NodeErrorKind::Mate(m) if matches!(
+                **m,
+                super::MateFault::NoChart {
+                    why: super::NoChartWhy::SlidesDoNotSpan { .. },
+                    ..
+                }
+            )
+        )
+    }
+
+    /// **The settle places carried slides exactly where the read-back
+    /// reads them, across their span's band edge**: carried `x` and `y`
+    /// beside a copy direction `(1, 1, s)` on the target's plane `z`, `s`
+    /// stepped across the edge where their span is decided (`K·ε` over
+    /// the session box). There the component of `n` along the unwritten
+    /// axis, about `s/√2`, and the determinant of the slides' parts in the
+    /// plane, about `√2·s`, stand a factor of two apart. At every step the
+    /// settle places the copy where the read-back answers, and refuses
+    /// `SlidesDoNotSpan` where it reads nothing; the values it reads
+    /// replay to the copy's part in the plane. *Breaks if* the settle and
+    /// the read-back decide the span by two quantities: the read-back
+    /// then answers values for slides whose placement refuses them.
+    #[test]
+    fn the_settle_places_carried_slides_exactly_where_the_read_back_reads_them() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let unit = |v: Vec3<f64>| UnitVec3::new(v, topo::query::POSE_UNIT_NORM, band).unwrap();
+        let d = UnitVec3::exact_z();
+        let edge = tol.k() * tol.eps() / geom_core::tolerance::SESSION_BOX_EXTENT;
+        let (mut placed, mut refused) = (0, 0);
+        for f in [0.5_f64, 0.9, 1.0, 1.2, 2.0] {
+            let s = f * edge;
+            let copy_d = unit(Vec3::new(1.0, 1.0, s));
+            let chart = Chart::charted(
+                d,
+                copy_d,
+                Seat::Depth(0.25),
+                false,
+                Orientation::IDENTITY,
+                geom_core::Lever::session_box(),
+                band,
+                Mint::Decided(tol),
+            )
+            .expect("a chart off the pole");
+            let rest = chart
+                .least()
+                .standing_at(Point3::new(0.4, -0.3, 0.25))
+                .unwrap();
+            let coset = Coset {
+                subgroup: Subgroup::Planar { normal: d },
+                representative: rest.clone(),
+            };
+            let value = |k: u32, coord, by| ReadValue {
+                value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(k, 1))),
+                coord,
+                by,
+                turns: None,
+                line: None,
+            };
+            let values = [
+                value(1, Coord::slide(TargetAxis::X), 0.031),
+                value(2, Coord::slide(TargetAxis::Y), -0.0175),
+            ];
+            let coords = [values[0].coord, values[1].coord];
+            let settled = settle(coset, &values, Some(chart));
+            let on = PoseValue::Plane {
+                normal: copy_d,
+                offset: 0.0,
+            };
+            let to = PoseValue::Plane {
+                normal: d,
+                offset: 0.25,
+            };
+            let charted = Charted {
+                on: &on,
+                to: &to,
+                against: false,
+                orient: Orientation::IDENTITY,
+            };
+            let at = settled.as_ref().map_or(rest, Clone::clone);
+            let read = read_back(Some(charted), &at.to_affine(), &coords[..], band, tol);
+            match (&settled, &read[..]) {
+                (Ok(_), &[Some(x), Some(y)]) => {
+                    let u = |c: &Coord| chart.slide_direction(c, None).unwrap().dir;
+                    let replay = u(&coords[0]) * x + u(&coords[1]) * y;
+                    let part = chart.part_left(at.origin() - Point3::origin());
+                    assert!(
+                        (replay - part).norm() <= 1e-12,
+                        "s {s:e}: the values {x}, {y} replay to {replay:?}, the copy's part {part:?}"
+                    );
+                    placed += 1;
+                }
+                (Err(why), [None, None]) => {
+                    assert!(
+                        refuses_slides_do_not_span(why),
+                        "s {s:e}: refuses typed: {why:?}"
+                    );
+                    refused += 1;
+                }
+                _ => panic!("s {s:e}: the settle answers {settled:?}, the read-back {read:?}"),
+            }
+        }
+        assert!(
+            placed >= 1 && refused >= 1,
+            "the steps straddle the edge: {placed} placed, {refused} refused"
+        );
+    }
+
+    /// **A carried slide across an axis mate's line reads back nothing,
+    /// as the settle refuses it**: an axis mate along the target's `z`,
+    /// the copy's axis its own `z`, so `n` is the target axis `z` and the
+    /// line leaves the slide along carried `z` alone. A slide written
+    /// along carried `x` runs across the line: the settle refuses
+    /// `SlidesDoNotSpan` and the read-back reads no value, while the slide
+    /// along `z` places and reads back the value written. *Breaks if* the
+    /// read-back reads a lone slide by its dot product with no verdict,
+    /// answering a value for a slide the line fixes.
+    #[test]
+    fn a_carried_slide_across_an_axis_mates_line_reads_back_nothing() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let d = UnitVec3::exact_z();
+        let chart = Chart::charted(
+            d,
+            d,
+            Seat::Line {
+                foot: Point3::origin(),
+                copy_foot: Point3::origin(),
+            },
+            false,
+            Orientation::IDENTITY,
+            geom_core::Lever::session_box(),
+            band,
+            Mint::Decided(tol),
+        )
+        .expect("a chart off the pole");
+        let line = PoseValue::Axis(crate::pose::AxisLine::through(Point3::origin(), d));
+        let charted = Charted {
+            on: &line,
+            to: &line,
+            against: false,
+            orient: Orientation::IDENTITY,
+        };
+        for (axis, spans) in [(TargetAxis::X, false), (TargetAxis::Z, true)] {
+            let rest = chart.least();
+            let coset = Coset {
+                subgroup: Subgroup::Cylindrical {
+                    point: Point3::origin(),
+                    direction: d,
+                },
+                representative: rest.clone(),
+            };
+            let values = [ReadValue {
+                value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(1, 1))),
+                coord: Coord::slide(axis),
+                by: 0.031,
+                turns: None,
+                line: None,
+            }];
+            let settled = settle(coset, &values, Some(chart));
+            let at = settled.as_ref().map_or(rest, Clone::clone);
+            let read = read_back(
+                Some(charted),
+                &at.to_affine(),
+                &[values[0].coord],
+                band,
+                tol,
+            );
+            if spans {
+                let at = settled.expect("a slide along the line places");
+                assert!(
+                    (at.origin() - Point3::new(0.0, 0.0, 0.031)).norm() <= tol.eps(),
+                    "{axis:?}: the copy stands at {:?}",
+                    at.origin()
+                );
+                let [Some(z)] = read[..] else {
+                    panic!("{axis:?}: a slide along the line reads back: {read:?}");
+                };
+                assert!((z - 0.031).abs() <= tol.eps(), "{axis:?}: reads back {z}");
+            } else {
+                assert!(
+                    settled.as_ref().is_err_and(refuses_slides_do_not_span),
+                    "{axis:?}: a slide across the line refuses typed: {settled:?}"
+                );
+                assert_eq!(
+                    read,
+                    [None],
+                    "{axis:?}: a slide across the line reads back nothing"
+                );
+            }
+        }
     }
 
     /// **Beside a mate whose direction is oblique in the source's own
