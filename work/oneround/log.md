@@ -3446,3 +3446,10 @@ Times in this entry are clock readings where given. The first three items happen
   - **Six are this PR's count pins:** `chord_join::torus_ring_rows` ×3 (the K record), and `revalue_corpus` cut_cylinder (2615 against 2613, mode in-step → apart), boss_union (2700 against 2697) and plate_param (checks paired 7682 → 3627, with a flip).
   - **Sent to the lane as fix item 13:** explain each before re-pinning.
   - **Commented on the PR** (7870640240).
+- 16:59Z — **PR 9031, (A) built** (wip `oneround/frame-rotation-wip` @ `ce043c866b`).
+  - **What changed:** the exact 9u Gram keep; the invariant goes from 32u to 8u; mints ≤ 6.21u; the round-trip total is 20.6 u·lever (72.6 before). There are new rows, each red at the old threshold.
+  - **Re-pins:** two swept_elbow mesh digests, and 15 STEP points by 1–2 ulps.
+  - **Beyond the ruling:** v = w × u is stored normalized at f64. Without it the keep is not idempotent (10.11u → 5.35u). **Approved.**
+  - **The d3 re-check grew:** at Interval, 92 and 168 decided→refused moves per 96,672 sections, every one on a decision's own zero (coaxial at exactly ε or 10ε; the plane exactly parallel to the axis). The earlier d3 run moved the same family the other way. **Accepted as bit-sensitivity at band edges, disclosed;** not a new class.
+  - **Filed:** the STEP round trip is not bit-for-bit, since import always squares (94% on main too).
+  - **Told to push.** A delta read follows, and the PR merges after 9580.
