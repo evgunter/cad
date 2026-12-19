@@ -2,11 +2,13 @@
 id: the-split-edge-lineage-walk-has-four-homes
 kind: issue
 title: The SplitEdge lineage walk is written four times, each with its own stop, bound and cycle refusal
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-18
 priority: P1
 cost: M
 refs: [a-split-half-loses-the-lineage-of-a-twice-crossed-edge, 5086]
+branch: origin/one-split-edge-walk
 ---
 
 
@@ -97,3 +99,78 @@ message names the rows and why they cannot cycle.
 That is `topo`'s published refusal and stays with this row. When the
 `topo` walk this row asks for lands, `to_root`'s callers can take it
 as their step.
+
+## Closed
+
+One walk, `topo::split_lineage_root(edge, parent, stop)`
+(`crates/topo/src/provenance.rs`): `parent` is the record lookup,
+`stop` is asked of every key the walk reaches (so a caller that wants
+the chain collects it there), and Brent's cycle detection refuses
+`SplitLineageCycle` on the first lap back to a key, whatever `parent`
+reads. It needs no bound, so no reader rests on a bound any more.
+`Body::split_parent` is the one read of an edge's `SplitEdge` parent.
+
+The homes, now calls to it:
+- `Body::split_root`: the walk over `split_parent`.
+- `boolean::discard::discard_row`: `split_root` with a `stop` that
+  pushes each hop, so `boundary_chains` is the walk's chain; refuses
+  `BooleanError::SplitLineage` as before.
+- editor-core `names::borders::Obstacles::up_lineage`: the walk over
+  the body's records, falling back to `split_from`; panics on a cycle,
+  as before.
+- editor-core `names::emit_topo::chase_edge_until` (behind
+  `chase_edge_to_table`): the walk over the body's records, falling
+  back to the kills' hops (`KilledSplits`). A cycle through the hops
+  used to panic, and a cycle through the records refused
+  `NamingError::SplitLineage`; both are now the one walk's refusal,
+  `NamingError::SplitLineage`, since they were the same refusal
+  (a cyclic lineage, a kernel bug carrying the edge).
+- editor-core `names::emit_topo::chase_split_lineage` (behind
+  `chase_split_edge_to_table`): the walk over the halves' records,
+  falling back to `joined_lineage`; panics on a cycle, as before.
+- `names::chase::to_root` is deleted.
+
+Beyond the four, the same walk was written in `topo` three more times
+and is now a call to it: `boolean::slit::split_reaches` (panics, as
+before); `boolean::material`'s tool-edge chase (it answered no tool edge,
+silently, once its hop-count bound ran out; it now refuses
+`BooleanError::SplitLineage` on a cycle and has no bound)
+and its read-back's `Cell::Edge` hop chase (an unbounded `while let`
+that would hang on a cycle; it now panics with the invariant).
+
+The write site: `Body::split_edge` writes the record naming `edge`,
+which was minted before the key it is written on, so the records point
+only to older keys (stated there and on `Provenance::SplitEdge`). The
+copies (`SplitNaming::joined_lineage`, `BooleanNaming::killed_lineage`
+and `carved_lineage`, `DiscardRow::boundary_chains`) stay `pub`: a
+caller that writes a cycle into one now meets an exact refusal or a
+panic naming the invariant, not a walk cut short by a bound.
+
+Tests: `provenance::lineage_walk_rows` (every chain length to 70 hops
+past several of Brent's laps, with `stop` seeing each key once in
+order; every cycle length 1–40 after every tail length 0–40);
+`stl` `boolean_discards::an_edge_the_carve_kills_records_its_parent`
+now walks the result's records and the carve's copy through the walk.
+
+Sweep: `SplitEdge {` and `split_root(` over `crates`, `demos` and
+`tools`. Hits: `split.rs`'s write site and its unit test (records, not
+walks); `borders.rs`'s record read into `split_from` (now
+`split_parent`); `emit_topo.rs`'s `divided_edges` filter and the split
+vertex's record read (one-hop reads, not walks); every `split_root`
+caller (`chord_join`, `instance`, `splitting::join`, `boolean::reduce`,
+`boolean::join`, `boolean::sectors`, `props`, `emit_topo`'s
+`fused_seam` and `chase_b`) is already a call to the walk. What that
+pattern cannot match is a walk over a copy keyed some other way, so a
+second pass read every reader of `joined_lineage`, `killed_lineage`,
+`carved_lineage`, `boundary_chains` and `split_records`' maps
+(`slit::split_descent`, `CutRoots::pieces`, `record_killed_lineage`,
+`KilledSplits`) and the hop-chasing loop shapes (`while let Some(&_) =
+_.get(&_)`, `for _ in 0..=`): the walks found are the ones above; the
+other loops (`repetition.rs`, `least_root.rs`, `blend/open/contact.rs`,
+`chord_join`'s half-edge run) walk other relations.
+
+What stays open elsewhere: the single-body readers that stop at a key
+the other half or a kill holds are
+`work/cleavetail/a-split-half-loses-the-lineage-of-a-twice-crossed-edge.md`
+and `work/origin/body-split-root-stops-at-a-parent-an-output-stage-killed.md`;
+each can now pass its fallback lookup to `split_lineage_root`.
