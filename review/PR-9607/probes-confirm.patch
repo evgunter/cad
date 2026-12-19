@@ -1,0 +1,504 @@
+diff --git a/crates/geom-brep/src/pair_section/spline_implicit.rs b/crates/geom-brep/src/pair_section/spline_implicit.rs
+index 534cd99f84..837fa6dea4 100644
+--- a/crates/geom-brep/src/pair_section/spline_implicit.rs
++++ b/crates/geom-brep/src/pair_section/spline_implicit.rs
+@@ -440,7 +440,7 @@ impl SplineImplicitPose<f64> {
+     /// stands. Every reading of a classification runs on it, and its
+     /// section is written back (`PairSection::written_back`).
+     fn posed(&self) -> Option<Self> {
+-        let anchor = Anchor::of_net(&[&self.net], self.partner.frame().map(|f| f.origin()));
++        let anchor = Anchor::of_net(&[&self.net], self.partner.frame().map(|f| f.origin()).filter(|_| !crate::ssi::march::rm("door-no-partner") && !crate::ssi::march::rm("door-no-partner-pair")));
+         if anchor.is_world() {
+             return None;
+         }
+diff --git a/crates/geom-brep/src/ssi.rs b/crates/geom-brep/src/ssi.rs
+index 92d39a3bd1..0bd9577a3b 100644
+--- a/crates/geom-brep/src/ssi.rs
++++ b/crates/geom-brep/src/ssi.rs
+@@ -1770,7 +1770,7 @@ impl SsiError {
+                 Unsized::Fit,
+                 stopped(match reading.as_deref() {
+                     Some(v @ BandVerdict::Undecided(_)) => v.arm(),
+-                    Some(v) if *off_domain == 0 => v.arm(),
++                    Some(v) if *off_domain == 0 || march::rm("short-ignores-offdomain") => v.arm(),
+                     _ => RefusedArm::Straddle,
+                 }),
+             ),
+@@ -4427,7 +4427,7 @@ fn plane_nurbs_ssi_within(
+     // The pair read about an anchor of their own (`pose`): the section
+     // reads the re-posed operands throughout, its carriers put on the
+     // world's grid about the anchor, and the outcome written back.
+-    let anchor = pose::Anchor::of_net(&[wall], plane.frame().map(|f| f.origin()));
++    let anchor = pose::Anchor::of_net(&[wall], plane.frame().map(|f| f.origin()).filter(|_| !crate::ssi::march::rm("door-no-partner") && !crate::ssi::march::rm("door-no-partner-ssi")));
+     if anchor.is_world() {
+         return ImplicitSection::within(
+             plane,
+diff --git a/crates/geom-brep/src/ssi/boundary.rs b/crates/geom-brep/src/ssi/boundary.rs
+index 5d80b76d64..516394245f 100644
+--- a/crates/geom-brep/src/ssi/boundary.rs
++++ b/crates/geom-brep/src/ssi/boundary.rs
+@@ -451,7 +451,7 @@ impl Partner for &ImplicitForm {
+         // The side, the wall and the partner read about their anchor: the
+         // root's residual and the state's are read on the same stored
+         // numbers, re-posed exactly.
+-        let anchor = Anchor::of_net(&[wall], self.surface().frame().map(|f| f.origin()));
++        let anchor = Anchor::of_net(&[wall], self.surface().frame().map(|f| f.origin()).filter(|_| !crate::ssi::march::rm("door-no-partner") && !crate::ssi::march::rm("door-no-partner-boundary")));
+         let partner = anchor.partner(self.surface());
+         let side = curve.map_points(|p| anchor.about(p));
+         let root = settle_implicit_root(&side, &partner, bracket, SSI_NEWTON_TOL * tol.meters())
+diff --git a/crates/geom-brep/src/ssi/implicit_chart.rs b/crates/geom-brep/src/ssi/implicit_chart.rs
+index ad1f83a193..3764018036 100644
+--- a/crates/geom-brep/src/ssi/implicit_chart.rs
++++ b/crates/geom-brep/src/ssi/implicit_chart.rs
+@@ -501,7 +501,7 @@ impl<'a> ImplicitSection<'a> {
+             SectionReading::Branch(b) => SectionAt::Branch(Box::new(b.clone())),
+             SectionReading::Region(c) => SectionAt::Region(*c),
+         };
+-        let anchor = super::pose::Anchor::of_net(&[wall], partner.frame().map(|f| f.origin()));
++        let anchor = super::pose::Anchor::of_net(&[wall], partner.frame().map(|f| f.origin()).filter(|_| !crate::ssi::march::rm("door-no-partner") && !crate::ssi::march::rm("door-no-partner-chart")));
+         if anchor.is_world() {
+             let mut section = ImplicitSection::of_charted(partner, (wall, chart), domain, band)?;
+             return Ok(section.branch_at(seed).map(owned));
+diff --git a/crates/geom-brep/src/ssi/march.rs b/crates/geom-brep/src/ssi/march.rs
+index 0ff690b2c7..55cff60907 100644
+--- a/crates/geom-brep/src/ssi/march.rs
++++ b/crates/geom-brep/src/ssi/march.rs
+@@ -316,6 +316,14 @@ impl core::fmt::Display for Unsettled {
+     }
+ }
+ 
++/// REVIEW: a runtime mutant switch (scratch worktree only).
++#[doc(hidden)]
++#[must_use]
++pub fn rm(site: &str) -> bool {
++    static M: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("REVIEW_MUTANT").ok()).as_deref() == Some(site)
++}
++
+ impl MarchTol {
+     /// The generator's tolerance derived from the run's band: the run
+     /// tolerance ε itself, since a linear [`Band`]'s `zero()` **is** ε,
+@@ -348,6 +356,14 @@ impl MarchTol {
+     pub(crate) fn keep<const N: usize>(self, settle: Settle<N>) -> Result<Settle<N>, Unsettled> {
+         let within = if mutant("settle-keeps-in-band") {
+             settle.residual <= self.band.escalate()
++        } else if rm("keep-strict") {
++            settle.residual < self.meters
++        } else if rm("keep-2eps") {
++            settle.residual <= 2.0 * self.meters
++        } else if rm("keep-1.5eps") {
++            settle.residual <= 1.5 * self.meters
++        } else if rm("keep-1.1eps") {
++            settle.residual <= 1.1 * self.meters
+         } else {
+             settle.residual <= self.meters
+         };
+@@ -365,6 +381,12 @@ impl MarchTol {
+     pub(crate) fn unsettled(self, residual: f64, stop: SettleStop) -> Unsettled {
+         let read = if mutant("settle-certain-in-band") && residual > self.band.zero() {
+             2.0 * self.band.escalate()
++        } else if rm("certain-past-5eps") && residual > 5.0 * self.band.zero() {
++            2.0 * self.band.escalate()
++        } else if rm("certain-past-9eps") && residual > 9.0 * self.band.zero() {
++            2.0 * self.band.escalate()
++        } else if rm("certain-past-12eps") && residual > self.band.escalate() && residual <= 12.0 * self.band.zero() {
++            0.5 * (self.band.zero() + self.band.escalate())
+         } else {
+             residual
+         };
+@@ -1974,7 +1996,7 @@ pub(crate) fn settle_with<const M: usize, const N: usize>(
+         if best.residual <= target {
+             break SettleStop::Target;
+         }
+-        if since_best >= 2 {
++        if since_best >= if rm("stall-3") { 3 } else { 2 } {
+             break SettleStop::Stall;
+         }
+         if corrections == SSI_NEWTON_ITERS {
+@@ -1993,7 +2015,7 @@ pub(crate) fn settle_with<const M: usize, const N: usize>(
+         if r.is_nan() {
+             break SettleStop::NotFinite;
+         }
+-        if r < best.residual || mutant("settle-keeps-last") {
++        if r < best.residual || mutant("settle-keeps-last") || rm("keeps-last") {
+             best.state = x;
+             best.residual = r;
+             since_best = 0;
+@@ -2186,7 +2208,7 @@ where
+                 best = Some(r);
+             }
+             Ok(_) => hi = m,
+-            Err(unsettled) if unsettled.certain() => hi = m,
++            Err(unsettled) if (unsettled.certain() && !rm("slab-certain-refuses")) || rm("slab-any-outside") => if rm("slab-certain-inside") { lo = m } else { hi = m },
+             Err(unsettled) => {
+                 return Err(SsiError::StepRefinementFailed {
+                     mode: StepperMode::Realized.name(),
+diff --git a/crates/geom-brep/src/ssi/pose.rs b/crates/geom-brep/src/ssi/pose.rs
+index eac86acff8..e59e2fbf72 100644
+--- a/crates/geom-brep/src/ssi/pose.rs
++++ b/crates/geom-brep/src/ssi/pose.rs
+@@ -75,7 +75,7 @@ impl Anchor {
+     /// refused by its door. Red under the `world-coordinates` mutant,
+     /// which reads every piece about zero.
+     pub(crate) fn of(points: impl IntoIterator<Item = Point3<f64>> + Clone) -> Self {
+-        if super::march::mutant("world-coordinates") {
++        if super::march::mutant("world-coordinates") || super::march::rm("world") {
+             return Self { o: [0.0; 3] };
+         }
+         let mut o = [0.0; 3];
+@@ -111,7 +111,7 @@ impl Anchor {
+         let points = walls
+             .iter()
+             .flat_map(|w| w.control().iter().copied())
+-            .chain(partner);
++            .chain(partner.filter(|_| !super::march::rm("anchor-no-partner")));
+         Self::of(points.collect::<Vec<_>>())
+     }
+ 
+@@ -132,7 +132,7 @@ impl Anchor {
+             if !(up.is_finite() && s == up && e == 0.0) {
+                 return None;
+             }
+-            *h = back;
++            *h = if super::march::rm("point-unsnapped") { c } else { back };
+         }
+         Some(Point3::from_array(here))
+     }
+@@ -157,6 +157,7 @@ impl Anchor {
+             let end = |c: f64, down: bool| -> Option<f64> {
+                 let (s, e) = two_sum(c, o);
+                 let up = match (down, e) {
++                    _ if super::march::rm("box-nearest") => s,
+                     (true, e) if e < 0.0 => s.next_down(),
+                     (false, e) if e > 0.0 => s.next_up(),
+                     _ => s,
+@@ -182,7 +183,7 @@ impl Anchor {
+     /// control point lies outside the anchor's reach. The world's own
+     /// anchor snaps nothing.
+     pub(crate) fn carrier_snapped(self, carrier: &NurbsCurve3<f64>) -> Option<NurbsCurve3<f64>> {
+-        if self.is_world() {
++        if self.is_world() || super::march::rm("carrier-unsnapped") {
+             return Some(carrier.clone());
+         }
+         let off = core::cell::Cell::new(false);
+@@ -205,7 +206,7 @@ impl Anchor {
+             let (c, o) = (p.to_array()[axis], self.o[axis]);
+             let (s, e) = two_sum(c, o);
+             assert!(
+-                s.is_finite() && e == 0.0,
++                super::march::rm("writeback-lenient") || (s.is_finite() && e == 0.0),
+                 "a result read about {o:e} is written back exactly: {c:e} + {o:e} rounds by {e:e}"
+             );
+             *w = s;
+@@ -317,7 +318,7 @@ impl Anchor {
+             | Surface::Spindle { frame, .. } => {
+                 let origin = frame.origin();
+                 assert!(
+-                    (0..3).all(|axis| exact(origin.to_array()[axis], self.o[axis])),
++                    super::march::rm("partner-no-assert") || (0..3).all(|axis| exact(origin.to_array()[axis], self.o[axis])),
+                     "a partner's origin is re-posed exactly about its anchor: {:?} about {:?}",
+                     origin.to_array(),
+                     self.o
+diff --git a/crates/geom-brep/src/ssi/system.rs b/crates/geom-brep/src/ssi/system.rs
+index 08956c7e9d..b029fd8495 100644
+--- a/crates/geom-brep/src/ssi/system.rs
++++ b/crates/geom-brep/src/ssi/system.rs
+@@ -220,7 +220,7 @@ pub(crate) struct ImplicitChartR2<'a> {
+ impl<'a> ImplicitChartR2<'a> {
+     /// The trace of `partner` and `wall`, read about their anchor.
+     pub(crate) fn new(partner: &'a Surface<f64>, wall: &'a NurbsSurface<f64>) -> Self {
+-        let anchor = super::pose::Anchor::of_net(&[wall], partner.frame().map(|f| f.origin()));
++        let anchor = super::pose::Anchor::of_net(&[wall], partner.frame().map(|f| f.origin()).filter(|_| !crate::ssi::march::rm("door-no-partner") && !crate::ssi::march::rm("door-no-partner-system")));
+         Self {
+             partner,
+             wall,
+diff --git a/crates/geom-brep/tests/implicit_chart_section.rs b/crates/geom-brep/tests/implicit_chart_section.rs
+index ebe8f5c122..c86a231fca 100644
+--- a/crates/geom-brep/tests/implicit_chart_section.rs
++++ b/crates/geom-brep/tests/implicit_chart_section.rs
+@@ -496,3 +496,242 @@ fn whole_at(partner: &Surface<f64>, wall: &NurbsSurface<f64>, d: SsiDomain) -> S
+         .and_then(|s| s.all())
+         .unwrap_or_else(|e| panic!("the section read whole: {e:?}"))
+ }
++
++#[test]
++fn rv_far_pose_battery() {
++    let z = Vec3::unit_z();
++    let x = Vec3::unit_x();
++    let plane = |p: Point3<f64>, n: Vec3<f64>, u: Vec3<f64>| Surface::Plane {
++        frame: geom::Frame::new(p, n, u),
++    };
++    let saddle = patch(1, 1, |i, j| {
++        let (a, b) = (2.0 * i as f64 - 1.0, 2.0 * j as f64 - 1.0);
++        Point3::new(a, b, 0.3 * a * b)
++    });
++    let fixtures: Vec<(&str, Surface<f64>, NurbsSurface<f64>)> = vec![
++        ("sphere1 x strip", sphere(Point3::new(0.0, 0.0, 0.0), 1.0), strip()),
++        ("cyl.5 x bumped", cylinder(0.5), bumped_plate()),
++        ("torus x plate", torus(1.0, 0.3), flat_plate(0.1)),
++        ("plane z=.35 x strip", plane(Point3::new(0.0, 0.0, 0.35), z, x), strip()),
++        ("plane z=.3 touch strip", plane(Point3::new(0.0, 0.0, 0.3), z, x), strip()),
++        ("plane z=0 x saddle(node)", plane(Point3::new(0.0, 0.0, 0.0), z, x), saddle.clone()),
++        ("plane z=.01 x saddle", plane(Point3::new(0.0, 0.0, 0.01), z, x), saddle.clone()),
++        ("plane z=.4 x bumped(loop)", plane(Point3::new(0.0, 0.0, 0.4), z, x), bumped_plate()),
++        ("plane x=y tilted x bumped", plane(Point3::new(0.1, 0.0, 0.2), Vec3::new(1.0, 1.0, 0.3).normalize(), z.cross(Vec3::new(1.0, 1.0, 0.3)).normalize()), bumped_plate()),
++        ("plane far-origin x strip", plane(Point3::new(700.0, -300.0, 0.35), z, x), strip()),
++        ("datum plane x strip", plane(Point3::new(-300.1, 520.7, 0.35), z, x), strip()),
++        ("datum tilted plane x strip", plane(Point3::new(-300.1, 520.7, -700.3), Vec3::new(0.0, 700.65 / 520.7, 1.0).normalize(), x), strip()),
++        ("sphere R800 x strip", sphere(Point3::new(0.0, 0.0, 0.45 - 800.0), 800.0), strip()),
++        ("cyl R600 axis x, x strip", Surface::Cylinder { frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.45 - 600.0), x, z), radius: geom::Radius::fixture(600.0, geom_core::Tol::witness()) }, strip()),
++    ];
++    let offsets = [
++        Vec3::new(0.0, 0.0, 0.0),
++        Vec3::new(0.0, 900.0, 900.0),
++        Vec3::new(300.1, -520.7, 700.3),
++        Vec3::new(990.0, 990.0, -990.0),
++        Vec3::new(-640.0, 0.001, 3.0),
++        Vec3::new(12.5, 0.0, 0.0),
++    ];
++    let only: Option<String> = std::env::var("RV_ONLY").ok();
++    let eps_list: Vec<f64> = std::env::var("RV_EPS").ok().map_or(vec![1e-9, 1.37e-12], |v| v.split(',').map(|e| e.parse().unwrap()).collect());
++    for eps in eps_list {
++        let b = geom_core::Band::new(eps, 10.0 * eps).unwrap();
++        for (name, partner, wall) in &fixtures {
++            if only.as_deref().is_some_and(|o| !name.contains(o)) {
++                continue;
++            }
++            for o in offsets {
++                // keep in the session box
++                let p = rv_moved(partner, o);
++                let w = wall.map_points(|q| q + o);
++                let c = Point3::new(0.0, 0.0, 0.3) + o;
++                let t0 = std::time::Instant::now();
++                let (pp, ww) = (p.clone(), w.clone());
++                let world = rv_caught(move || rv_world(&pp, &ww, c, b));
++                let t1 = t0.elapsed().as_secs_f64();
++                let (pp, ww) = (p.clone(), w.clone());
++                let pair = rv_caught(move || rv_pair(&pp, &ww, c, b));
++                let t2 = t0.elapsed().as_secs_f64() - t1;
++                let door = if matches!(p, Surface::Plane { .. }) {
++                    let (pp, ww) = (p.clone(), w.clone());
++                    rv_caught(move || rv_plane_door(&pp, &ww, c, b))
++                } else {
++                    "-".into()
++                };
++                let t3 = t0.elapsed().as_secs_f64() - t1 - t2;
++                println!(
++                    "RV|{eps:e}|{name}|{:?}|world: {world} ({t1:.1}s)|pair: {pair} ({t2:.1}s)|door: {door} ({t3:.1}s)",
++                    o.to_array()
++                );
++            }
++        }
++    }
++}
++
++#[test]
++fn rv_touch_gap() {
++    let z = Vec3::unit_z();
++    let x = Vec3::unit_x();
++    let b = geom_core::Band::new(1e-9, 1e-8).unwrap();
++    for o in [Vec3::new(0.0, 0.0, 0.0), Vec3::new(-640.0, 0.001, 3.0), Vec3::new(0.0, 900.0, 900.0), Vec3::new(0.0, 0.0, 512.0)] {
++        for g in [0.0, 1e-15, 1e-13, 1e-12, 1e-10, 2e-9, 2e-8, -1e-13, -1e-11] {
++            let w = strip().map_points(|q| q + o);
++            let p = Surface::Plane { frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.3 - g) + o, z, x) };
++            let c = Point3::new(0.0, 0.0, 0.3) + o;
++            let d = SsiDomain { center: c, ..domain() };
++            let show = |r: Result<SsiOutcome, SsiError>| match r {
++                Ok(out) => format!("ok b={} r={} exh={:?} seeds={}", out.branches.len(), out.boundary.len(), out.exhaustiveness, out.seeds),
++                Err(e) => format!("ERR {}", &format!("{e:?}")[..90.min(format!("{e:?}").len())]),
++            };
++            let world = show(ImplicitSection::of(&p, &w, d, b).and_then(|s| s.all()));
++            let door = show(geom_brep::ssi::plane_nurbs_ssi(&p, &w, d, b));
++            // the true gap of the stored numbers, at the fold
++            let fold = w.eval(0.5, 0.5).z;
++            let Surface::Plane { frame } = &p else { unreachable!() };
++            println!("RVTOUCH|{:?}|g={g:e}|stored gap {:e}|world: {world}|door: {door}", o.to_array(), fold - frame.origin().z);
++        }
++    }
++}
++
++fn rv_moved(s: &Surface<f64>, o: Vec3<f64>) -> Surface<f64> {
++    let mut m = s.clone();
++    match &mut m {
++        Surface::Plane { frame }
++        | Surface::Cylinder { frame, .. }
++        | Surface::Sphere { frame, .. }
++        | Surface::Cone { frame, .. }
++        | Surface::Torus { frame, .. } => {
++            *frame = frame.with_origin(frame.origin() + o);
++        }
++        _ => panic!("rv_moved: not an implicit"),
++    }
++    m
++}
++
++fn rv_head(s: String) -> String {
++    let cut = s
++        .find(|c: char| c == '{' || c == '(')
++        .unwrap_or(s.len())
++        .min(60);
++    s[..cut].trim().to_string()
++}
++
++fn rv_caught(f: impl FnOnce() -> String + std::panic::UnwindSafe) -> String {
++    match std::panic::catch_unwind(f) {
++        Ok(s) => s,
++        Err(p) => {
++            let msg = p
++                .downcast_ref::<String>()
++                .cloned()
++                .or_else(|| p.downcast_ref::<&str>().map(|s| (*s).to_string()))
++                .unwrap_or_default();
++            format!("PANIC: {}", &msg[..msg.len().min(110)])
++        }
++    }
++}
++
++fn rv_world(partner: &Surface<f64>, wall: &NurbsSurface<f64>, c: Point3<f64>, b: geom_core::Band) -> String {
++    let d = SsiDomain { center: c, ..domain() };
++    match ImplicitSection::of(partner, wall, d, b).and_then(|s| s.all()) {
++        Ok(out) => format!("ok b={} r={}", out.branches.len(), out.boundary.len()),
++        Err(e) => format!("ERR {}", rv_head(format!("{e:?}"))),
++    }
++}
++
++fn rv_plane_door(partner: &Surface<f64>, wall: &NurbsSurface<f64>, c: Point3<f64>, b: geom_core::Band) -> String {
++    let d = SsiDomain { center: c, ..domain() };
++    match geom_brep::ssi::plane_nurbs_ssi(partner, wall, d, b) {
++        Ok(out) => format!("ok b={} r={}", out.branches.len(), out.boundary.len()),
++        Err(e) => format!("ERR {}", rv_head(format!("{e:?}"))),
++    }
++}
++
++fn rv_pair(partner: &Surface<f64>, wall: &NurbsSurface<f64>, c: Point3<f64>, b: geom_core::Band) -> String {
++    use geom_brep::{ClassCarrier, Components, ExtentBall, SectionRead, SsiLane};
++    let s = Surface::Nurbs(std::sync::Arc::new(wall.clone()));
++    let ball = ExtentBall::fixture(c, 3.0);
++    let read = match geom_brep::pair_section(partner, &s, Some(ball), Some(SsiLane::marched()), b) {
++        Ok(r) => r,
++        Err(e) => return format!("ERR/class {}", rv_head(format!("{e:?}"))),
++    };
++    let SectionRead::Built(section) = read else {
++        return "elsewhere".into();
++    };
++    let whole = match section.read_whole(Some(SsiLane::marched()), b) {
++        Ok(w) => w,
++        Err(e) => return format!("ERR/whole {}", rv_head(format!("{e:?}"))),
++    };
++    match whole.components() {
++        Components::Counted(listed) => {
++            let kinds: Vec<String> = listed
++                .iter()
++                .map(|c| match &c.carrier {
++                    ClassCarrier::Fitted(f) => match f.as_ref() {
++                        Ok(_) => "fit".to_string(),
++                        Err(e) => format!("fitERR:{}", rv_head(format!("{e:?}"))),
++                    },
++                    other => rv_head(format!("{other:?}")),
++                })
++                .collect();
++            format!("counted n={} nodes={} [{}]", listed.len(), whole.nodes().len(), kinds.join(","))
++        }
++        Components::Marched => "marched".into(),
++        Components::Reaching(_) => "reaching".into(),
++    }
++}
++
++
++#[test]
++fn rv_poisoned_partner() {
++    let o = far();
++    let wall = strip().map_points(|q| q + o);
++    let b = band();
++    let c = Point3::new(0.0, 0.0, 0.3) + o;
++    for (what, at) in [
++        ("finite", Point3::new(o.x, o.y, o.z + 0.35)),
++        ("nan y", Point3::new(o.x, f64::NAN, o.z + 0.35)),
++        ("inf y", Point3::new(o.x, f64::INFINITY, o.z + 0.35)),
++        ("nan x", Point3::new(f64::NAN, o.y, o.z + 0.35)),
++        ("nan all", Point3::new(f64::NAN, f64::NAN, f64::NAN)),
++        ("huge y", Point3::new(o.x, 1.0e300, o.z + 0.35)),
++    ] {
++        let mut plane = Surface::Plane { frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()) };
++        if let Surface::Plane { frame } = &mut plane {
++            *frame = frame.with_origin(at);
++        }
++        let (pp, ww) = (plane.clone(), wall.clone());
++        let world = rv_caught(move || rv_world(&pp, &ww, c, b));
++        let (pp, ww) = (plane.clone(), wall.clone());
++        let pair = rv_caught(move || rv_pair(&pp, &ww, c, b));
++        let (pp, ww) = (plane.clone(), wall.clone());
++        let door = rv_caught(move || rv_plane_door(&pp, &ww, c, b));
++        println!("RVP|{what}|world: {world}|pair: {pair}|door: {door}");
++    }
++}
++
++#[test]
++fn rv_poisoned_read_about() {
++    let o = far();
++    let wall = strip().map_points(|q| q + o);
++    let d = domain_about(o);
++    let seed = Point3::new(1.0, 0.0, 0.35) + o;
++    for (what, at) in [
++        ("finite", Point3::new(o.x, o.y, o.z + 0.35)),
++        ("nan y", Point3::new(o.x, f64::NAN, o.z + 0.35)),
++        ("inf y", Point3::new(o.x, f64::INFINITY, o.z + 0.35)),
++    ] {
++        let mut plane = Surface::Plane { frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()) };
++        if let Surface::Plane { frame } = &mut plane {
++            *frame = frame.with_origin(at);
++        }
++        let (pp, ww) = (plane.clone(), wall.clone());
++        let r = rv_caught(move || {
++            match ImplicitSection::read_about(&pp, (&ww, geom_brep::ChartedNurbs::mint), d, band(), seed) {
++                Ok(Ok(_)) => "ok".into(),
++                Ok(Err(e)) => format!("inner ERR {}", rv_head(format!("{e:?}"))),
++                Err(e) => format!("ERR {}", rv_head(format!("{e:?}"))),
++            }
++        });
++        println!("RVQ|{what}|read_about: {r}");
++    }
++}
+diff --git a/crates/geom-brep/tests/m5_pr7_ssi.rs b/crates/geom-brep/tests/m5_pr7_ssi.rs
+index 6dd8b8881e..38e1b8cba0 100644
+--- a/crates/geom-brep/tests/m5_pr7_ssi.rs
++++ b/crates/geom-brep/tests/m5_pr7_ssi.rs
+@@ -6476,3 +6476,38 @@ fn a_plane_grazing_a_far_wall_certifies_read_about_its_own_point() {
+         }
+     }
+ }
++
++#[test]
++fn rv_grazing_one_case() {
++    let n = Vec3::new(-0.3, 1.0, 0.1);
++    let n = n / n.norm();
++    let a = Vec3::new(1.0, 0.0, 0.0);
++    let u = (a - n * a.dot(n)) / (a - n * a.dot(n)).norm();
++    let case: usize = std::env::var("RV_CASE").unwrap().parse().unwrap();
++    for (eps, d) in [[(1.4e-12, 900.0), (2.0e-12, 990.0)][case]] {
++        let at = format!("ε {eps:e} at {d} m");
++        let off = Vec3::new(0.0, d, d);
++        let wall = wall_from_cols(certifiable_cols()).map_points(|p| p + off);
++        let mid = Surface::Nurbs(std::sync::Arc::new(wall.clone())).eval(0.5, 0.5);
++        let plane = Surface::Plane {
++            frame: geom::Frame::new(mid, n, u),
++        };
++        let dom = SsiDomain {
++            center: mid,
++            ..wall_domain()
++        };
++        let out = ssi::plane_nurbs_ssi(&plane, &wall, dom, band_at(eps))
++            .unwrap_or_else(|e| panic!("{at}: expected certified, got {e:?}"));
++        assert_eq!(out.branches.len(), 1, "{at}");
++        let b = &out.branches[0];
++        for t in [0.1, 0.5, 0.9] {
++            let q = b.carrier.eval(b.params.0 + (b.params.1 - b.params.0) * t);
++            let on_plane = geom_brep::implicit_residual(&plane, q).abs();
++            let on_wall = wall.project(q).best.expect("the foot").distance;
++            assert!(
++                on_plane <= 2.0 * eps && on_wall <= 2.0 * eps,
++                "{at}: {on_plane:e} m off the plane, {on_wall:e} m off the wall"
++            );
++        }
++    }
++}
