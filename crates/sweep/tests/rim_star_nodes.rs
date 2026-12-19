@@ -1090,11 +1090,9 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
                     // rod's end chord in the band first and escalates on it.
                     let end_chord = !seams
                         && tol.eps() == 1e-12
+                        && cell == "as built, y ∪ x"
                         && *decision == on_edge
                         && said.contains("curve_pair_span_end_chord");
-                    if end_chord {
-                        eprintln!("SCAFFOLD end chord: {cell}");
-                    }
                     (*decision == want || end_chord) && !said.contains("Invalid")
                 }
                 Err(topo::BooleanError::NodeUnbuilt {
@@ -1110,7 +1108,6 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
             );
         }
     });
-    panic!("SCAFFOLD end");
 }
 
 /// **A corner at a node refuses by name.** A half rod (a rod about `z`
