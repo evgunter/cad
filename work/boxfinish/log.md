@@ -4309,3 +4309,7 @@ I read the diff myself (orchestrator's-read tier). Hosted run 49199949950 is gre
   - the riding move row closes here;
   - the node-for-node comparison with the record is built while the record still exists;
   - the cost at one slot is measured against the undertaking.
+
+## 2026-12-19 17:10 UTC: line-pair's delta read out
+
+PR 9083's merge of main is in (head `c03d65762e`). Main's fillet-radials (PR 9119) emits a director for the run into a fillet. The author settled that coupling with a third option of its own: `LineFrom::Along(u)`, where the run records the held unit beside its own length along it. The pair principle holds, so I'm accepting it for now, and the delta read is asked to falsify it. The delta read (`probe/briefs/review-line-pair-delta.md` @ `530394ab3d`) went to both reviewers as one identical message. It covers the 18-item fix list, the ARGUED items (8, 10, parts of 17), the re-cut pins, fresh instances, and run 50511577356 at step level. The implementer holds.
