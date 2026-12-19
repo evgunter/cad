@@ -3430,3 +3430,14 @@ Times in this entry are clock readings where given. The first three items happen
   - **The guard mutants** fire only on the lune-cavity guard, which still reads violated.
   - **Round 19 to the designers** (`briefs/corner-r19.md` @ `b504b6a4197`): SEAMSTART, the two shape reds, the mutant keying, and whether CR_NEAR lands.
   - **The lane runs now:** P minus SEAMSTART, and reds 2 and 3 on main and r12.
+- 16:18Z — **Corner fork round 19: both replies in** (`round-19/{A,B}.md` @ `23c8042675f`).
+  - **Agreed:**
+    - the two-poles pin reads one turn wide, wherever the turn starts;
+    - the old half-turn clause retires;
+    - the guard mutants are keyed by face, recorded and not gated;
+    - P lands without CR_NEAR.
+  - **Differ on the seam start:**
+    - A lands P minus SEAMSTART if the cone top's legs hold, and traces otherwise;
+    - B narrows the seam start to the canonical-fallback window only, keeping a window the walk already chose. B's premise is that without it the cone top's four mirrored legs refuse.
+  - **B's correction:** the CR_SHEETFIX stand-in does not cover a posed line's hull. Before landing, the real form is built, or row 3 gets a posed-line clause.
+  - **The lane runs both comparisons** (P minus SEAMSTART, and the narrowed seam start), the posed-boundaries read, the restated pin and the face-keyed mutants.
