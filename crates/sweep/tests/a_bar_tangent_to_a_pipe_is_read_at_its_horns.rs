@@ -228,7 +228,12 @@ fn cct_trace_tip_to_tip_pairs() {
         .collect();
     for pair in named {
         let (a, b) = pair.split_once(':').unwrap();
-        let key = |s: &str| *faces.iter().find(|f| format!("{f:?}") == s).unwrap();
+        let key = |s: &str| {
+            *faces
+                .iter()
+                .find(|f| format!("{f:?}") == format!("FaceKey({s})"))
+                .unwrap()
+        };
         let (a, b) = (key(a), key(b));
         topo::clearance::cct_set(format!("{a:?},{b:?}"));
         let got = topo::clearance::embedded(&of, vec![a, b], band, budgets()).verdict;
