@@ -807,7 +807,8 @@ mod tests {
     #[test]
     fn with_the_door_open_a_refuted_margin_is_read_on_its_normal_form() {
         let (name, p) = below_centre();
-        let margins: [(&str, Box<dyn Fn() -> S>, usize); 4] = [
+        type Row = (&'static str, Box<dyn Fn() -> S>, usize);
+        let margins: [Row; 4] = [
             (
                 "x² − 0.01",
                 Box::new(|| {
