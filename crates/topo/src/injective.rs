@@ -30777,6 +30777,471 @@ mod presentation_rows {
         }
     }
 
+    // ------------------------------------------------------------------
+    // R2 REVIEW PROBES (MEASUREMENT ONLY; not for merge). Each ends in a
+    // panic carrying its report, so the hosted log shows it.
+
+    /// Whether `p` is inside the polygon `pts` (even-odd), and its
+    /// distance to the polygon's boundary.
+    fn r2_in_polygon(pts: &[(f64, f64)], p: (f64, f64)) -> (bool, f64) {
+        let n = pts.len();
+        let mut inside = false;
+        let mut dist = f64::INFINITY;
+        for i in 0..n {
+            let (a, b) = (pts[i], pts[(i + 1) % n]);
+            if (a.1 > p.1) != (b.1 > p.1) {
+                let x = a.0 + (p.1 - a.1) / (b.1 - a.1) * (b.0 - a.0);
+                if p.0 < x {
+                    inside = !inside;
+                }
+            }
+            let d = (b.0 - a.0, b.1 - a.1);
+            let l2 = d.0 * d.0 + d.1 * d.1;
+            let t = (((p.0 - a.0) * d.0 + (p.1 - a.1) * d.1) / l2).clamp(0.0, 1.0);
+            let q = (a.0 + t * d.0 - p.0, a.1 + t * d.1 - p.1);
+            dist = dist.min(q.0.hypot(q.1));
+        }
+        (inside, dist)
+    }
+
+    /// The chart point of `q`'s frame coordinates `(x, y)`, at the
+    /// frame's midpoints.
+    fn r2_out_of_frame(q: &Presented<'_>, (x, y): (f64, f64)) -> (f64, f64) {
+        let Map::Affine { o, a, b: bv } = q.map else {
+            panic!("an affine piece");
+        };
+        let m = |x: Interval| 0.5 * (x.lo() + x.hi());
+        (
+            m(o[0]) + x * m(a[0]) + y * m(bv[0]),
+            m(o[1]) + x * m(a[1]) + y * m(bv[1]),
+        )
+    }
+
+    /// One run of the whole-face search at a seed label; returns its
+    /// report and its count of failures.
+    fn r2_whole_search(label: &str, cases: usize) -> (String, usize) {
+        let k = band().escalate();
+        let mut rng = test_utils::fuzz::pinned_sweep(label, 0x5eed_0000_0000_0001);
+        let mut msgs: Vec<String> = Vec::new();
+        let (mut bad, mut made) = (0usize, 0usize);
+        // [convex, dented, near-straight] × [Of, Vacuous, Local, other Err]
+        let mut tally = [[0usize; 4]; 3];
+        let mut zeros = [0usize; 5];
+        let mut on_edges_false = 0usize;
+        for case in 0..cases {
+            let n = 3 + rng.below(4);
+            let asp = rng.log_uniform(0.05, 1.0);
+            let mut unit: Vec<(f64, f64)> = (0..n)
+                .map(|i| {
+                    let th =
+                        (i as f64 + 0.15 + 0.7 * rng.unit()) / n as f64 * core::f64::consts::TAU;
+                    (th.cos(), asp * th.sin())
+                })
+                .collect();
+            let kind = match rng.below(5) {
+                0 | 1 => 0,
+                2 | 3 => 1,
+                _ => 2,
+            };
+            let kind = if n == 3 && kind == 1 { 0 } else { kind };
+            if kind != 0 {
+                let j = rng.below(n);
+                let (p, v, q) = (unit[(j + n - 1) % n], unit[j], unit[(j + 1) % n]);
+                let m = (0.5 * (p.0 + q.0), 0.5 * (p.1 + q.1));
+                let w = if kind == 1 {
+                    let beta = rng.log_uniform(1e-6, 0.8);
+                    (m.0 + beta * (m.0 - v.0), m.1 + beta * (m.1 - v.1))
+                } else {
+                    let g =
+                        rng.log_uniform(1e-12, 1e-3) * if rng.unit() < 0.5 { 1.0 } else { -1.0 };
+                    (m.0 + g * (v.0 - m.0), m.1 + g * (v.1 - m.1))
+                };
+                if kind == 1 {
+                    let others: Vec<(f64, f64)> =
+                        (0..n).filter(|&i| i != j).map(|i| unit[i]).collect();
+                    let (inside, d) = r2_in_polygon(&others, w);
+                    if !(inside && d > 1e-9) {
+                        continue;
+                    }
+                }
+                unit[j] = w;
+            }
+            let s = rng.log_uniform(0.02 * k, 3.0 * k);
+            let phi = rng.unit() * core::f64::consts::TAU;
+            let far_out = rng.unit() < 0.2;
+            let c0 = if far_out {
+                (rng.range(-100.0, 100.0), rng.range(-100.0, 100.0))
+            } else {
+                (3.0 + rng.unit(), -2.0 + rng.unit())
+            };
+            let place = |(x, y): (f64, f64)| {
+                (
+                    c0.0 + s * (x * phi.cos() - y * phi.sin()),
+                    c0.1 + s * (x * phi.sin() + y * phi.cos()),
+                )
+            };
+            let pts: Vec<(f64, f64)> = unit.iter().map(|&p| place(p)).collect();
+            let ulp = 2.3e-16 * c0.0.abs().max(c0.1.abs()).max(1.0);
+            if s * asp < 400.0 * ulp {
+                continue;
+            }
+            let (plane, b) = polygon_face(&pts);
+            let keys: Vec<u64> = (1..).take(n).collect();
+            let local = holding(&(0..n).collect::<Vec<_>>(), &keys);
+            made += 1;
+            for _ in 0..4 {
+                let cc = place((rng.range(-1.6, 1.6), rng.range(-1.6, 1.6) * asp.max(0.3)));
+                let (hu, hv) = (
+                    s * rng.log_uniform(0.02, 4.0),
+                    s * rng.log_uniform(0.02, 4.0),
+                );
+                let cell = ((cc.0 - hu, cc.0 + hu), (cc.1 - hv, cc.1 + hv));
+                let i = rng.below(n);
+                let (edges, near): (Vec<usize>, Vec<u64>) = match rng.below(8) {
+                    0 | 1 => (vec![], vec![]),
+                    2 => (vec![i], vec![]),
+                    3 => (vec![i, (i + 1) % n], vec![]),
+                    4 => (vec![], vec![keys[i]]),
+                    5 => (vec![i], vec![keys[i], keys[(i + 1) % n]]),
+                    6 => (vec![i], vec![keys[(i + 2) % n]]),
+                    _ => (vec![i, (i + 2) % n], vec![]),
+                };
+                let got = present_near(
+                    &plane,
+                    &b,
+                    cell,
+                    &local,
+                    (edges.as_slice(), near.as_slice()),
+                );
+                // The truth: sampled points of the cell well inside the polygon.
+                let clear = 0.02 * s * asp + 64.0 * ulp;
+                let slack = 0.005 * s * asp + 16.0 * ulp;
+                let cen = pts.iter().fold((0.0, 0.0), |a, p| {
+                    (a.0 + p.0 / n as f64, a.1 + p.1 / n as f64)
+                });
+                let mut samples = Vec::new();
+                for a in 0..10 {
+                    for bb in 0..10 {
+                        samples.push((
+                            cell.0.0 + (a as f64 + 0.5) / 10.0 * 2.0 * hu,
+                            cell.1.0 + (bb as f64 + 0.5) / 10.0 * 2.0 * hv,
+                        ));
+                    }
+                }
+                for j in 0..n {
+                    let (p, q) = (pts[j], pts[(j + 1) % n]);
+                    for t in [0.0, 0.25, 0.5, 0.75] {
+                        let e = (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
+                        for pull in [0.05, 0.2] {
+                            samples.push((e.0 + pull * (cen.0 - e.0), e.1 + pull * (cen.1 - e.1)));
+                        }
+                    }
+                }
+                let in_cell = |p: (f64, f64)| {
+                    cell.0.0 <= p.0 && p.0 <= cell.0.1 && cell.1.0 <= p.1 && p.1 <= cell.1.1
+                };
+                let faced: Vec<(f64, f64)> = samples
+                    .into_iter()
+                    .filter(|&p| in_cell(p))
+                    .filter(|&p| {
+                        let (inside, d) = r2_in_polygon(&pts, p);
+                        inside && d > clear
+                    })
+                    .collect();
+                let mut fail: Option<String> = None;
+                match &got {
+                    Ok(Presentation::Vacuous) => {
+                        tally[kind][1] += 1;
+                        if let Some(p) = faced.first() {
+                            fail = Some(format!("Vacuous, yet {p:?} is a face point of the cell"));
+                        }
+                    }
+                    Ok(Presentation::Of(q)) => {
+                        tally[kind][0] += 1;
+                        if let Some(p) = faced.iter().find(|&&p| !rectangle_holds(q, p, slack)) {
+                            fail = Some(format!(
+                                "presented, its rectangle {:?} x {:?} missing the face point {p:?}",
+                                q.x, q.y
+                            ));
+                        }
+                        let shared: Vec<_> = edges.iter().map(|&e| edge(keys[e])).collect();
+                        // A zero side lies on its edge's line, and within
+                        // the edge where it says so.
+                        let side_ok = |side: &Side, a: &Along| -> Option<String> {
+                            let [ek] = a.edges.as_slice() else {
+                                return Some(format!("a side on {} edges", a.edges.len()));
+                            };
+                            let Some(ei) = (0..n).find(|&e| edge(keys[e]) == *ek) else {
+                                return Some("a side on no edge of the face".into());
+                            };
+                            if !shared.contains(ek) {
+                                return Some(
+                                    "a zero side on an edge the pair does not share".into(),
+                                );
+                            }
+                            let ends = match side {
+                                Side::YLo => [(q.x.0, 0.0), (q.x.1, 0.0)],
+                                Side::XLo => [(0.0, q.y.0), (0.0, q.y.1)],
+                                _ => return Some("a zero on a high side".into()),
+                            };
+                            let (p0, p1) = (pts[ei], pts[(ei + 1) % n]);
+                            let d = (p1.0 - p0.0, p1.1 - p0.1);
+                            let len = d.0.hypot(d.1);
+                            for e in ends {
+                                let w = r2_out_of_frame(q, e);
+                                let r = (w.0 - p0.0, w.1 - p0.1);
+                                let off = (d.0 * r.1 - d.1 * r.0) / len;
+                                let t = (d.0 * r.0 + d.1 * r.1) / (len * len);
+                                if off.abs() > slack {
+                                    return Some(format!(
+                                        "a zero side's end {off:e} off its edge's line"
+                                    ));
+                                }
+                                if a.on_edges && !(-1e-6..=1.0 + 1e-6).contains(&t) {
+                                    return Some(format!(
+                                        "a side said on its edge ends at t = {t} of it"
+                                    ));
+                                }
+                            }
+                            None
+                        };
+                        let zfail = match &q.zero {
+                            Zero::None => {
+                                zeros[0] += 1;
+                                (!(edges.is_empty() && near.is_empty()))
+                                    .then(|| "no zero, though the pair shares a cell".to_owned())
+                            }
+                            Zero::Point(_, _, v) => {
+                                zeros[1] += 1;
+                                let at_v =
+                                    near.len() == 1 && edges.is_empty() && *v == vertex(near[0]);
+                                let o = r2_out_of_frame(q, (0.0, 0.0));
+                                let pv = keys
+                                    .iter()
+                                    .position(|&kk| vertex(kk) == *v)
+                                    .map(|ix| pts[ix]);
+                                match pv {
+                                    Some(pv) if at_v && (o.0 - pv.0).hypot(o.1 - pv.1) <= slack => None,
+                                    _ => Some("a zero point that is not the one shared vertex at the frame's corner".to_owned()),
+                                }
+                            }
+                            Zero::Side(side, a) => {
+                                zeros[2] += 1;
+                                if !a.on_edges {
+                                    on_edges_false += 1;
+                                }
+                                if shared.len() != 1 {
+                                    Some(format!(
+                                        "one zero side, the pair sharing {} edges",
+                                        shared.len()
+                                    ))
+                                } else {
+                                    side_ok(side, a)
+                                }
+                            }
+                            Zero::Corner((s1, a1), (s2, a2)) => {
+                                zeros[3] += 1;
+                                if shared.len() != 2 || a1.edges == a2.edges {
+                                    Some("a zero corner not on the two shared edges".to_owned())
+                                } else {
+                                    side_ok(s1, a1).or_else(|| side_ok(s2, a2))
+                                }
+                            }
+                            _ => {
+                                zeros[4] += 1;
+                                Some("a zero of another kind".to_owned())
+                            }
+                        };
+                        // A shared vertex is on the zero: the corner, or an
+                        // end of a zero side's edge.
+                        let vfail = near.iter().find_map(|&kk| {
+                            let on_zero = match &q.zero {
+                                Zero::Point(_, _, v) => *v == vertex(kk),
+                                Zero::Side(_, a) => (0..n).any(|e| {
+                                    a.edges.contains(&edge(keys[e]))
+                                        && (keys[e] == kk || keys[(e + 1) % n] == kk)
+                                }),
+                                Zero::Corner((_, a1), (_, a2)) => (0..n).any(|e| {
+                                    (a1.edges.contains(&edge(keys[e]))
+                                        || a2.edges.contains(&edge(keys[e])))
+                                        && (keys[e] == kk || keys[(e + 1) % n] == kk)
+                                }),
+                                _ => false,
+                            };
+                            (!on_zero).then(|| format!("the shared vertex {kk} is on no zero"))
+                        });
+                        fail = fail.or(zfail).or(vfail);
+                    }
+                    Ok(_) => {
+                        tally[kind][0] += 1;
+                        fail = Some("presented as something other than one rectangle".to_owned());
+                    }
+                    Err(Unpresented::Local(_)) => tally[kind][2] += 1,
+                    Err(_) => tally[kind][3] += 1,
+                }
+                if let Some(why) = fail {
+                    bad += 1;
+                    if msgs.len() < 6 {
+                        msgs.push(format!(
+                            "case {case} kind {kind}: {why}\n    pts {pts:?}\n    cell {cell:?} shared {edges:?} near {near:?} s/Ke {:e} asp {asp:e}",
+                            s / k
+                        ));
+                    }
+                }
+            }
+        }
+        (
+            format!(
+                "{label}: Ke {k:e}, {made} faces; [Of, Vacuous, Local, other] convex {:?} dented {:?} near-straight {:?}; zeros [none, point, side, corner, other] {zeros:?}; sides not on their edge {on_edges_false}; FAILURES {bad}\n{}",
+                tally[0],
+                tally[1],
+                tally[2],
+                msgs.join("\n")
+            ),
+            bad,
+        )
+    }
+
+    /// R2 probe: a whole face's reading holds the face's part of the
+    /// cell, a `Vacuous` cell holds none, and its zero is what the pair
+    /// shares; over convex, dented and nearly straight polygons.
+    #[test]
+    fn r2_probe_whole_face_search() {
+        let (report, bad) = r2_whole_search("r2_whole", test_utils::fuzz::scaled(20_000));
+        panic!("R2-REPORT search bad={bad}\n{report}");
+    }
+
+    /// R2 probe: thin convex faces folded under a partner are not
+    /// certified; a partner standing off the shared edge is the control.
+    #[test]
+    fn r2_probe_whole_face_folds() {
+        let tol = Tol::witness();
+        let s = 0.5 * tol.eps() * tol.k();
+        let at = |x: f64, y: f64| (3.0 + s * x, -2.0 + s * y);
+        let thin = || {
+            segments(&[
+                (1, at(0.0, 0.0), at(1.0, 0.0), [1, 2]),
+                (2, at(1.0, 0.0), at(1.1, 1.0), [2, 3]),
+                (3, at(1.1, 1.0), at(0.1, 1.0), [3, 4]),
+                (4, at(0.1, 1.0), at(0.0, 0.0), [4, 1]),
+            ])
+            .1
+        };
+        let outer = |b: Boundary| Boundary {
+            outer: Some((0..b.edges.len()).map(|i| (i, true)).collect()),
+            ..b
+        };
+        let cell = ((3.0 - s, 3.0 + 2.5 * s), (-2.0 - s, -2.0 + 2.5 * s));
+        let big = ((3.0 - s, 3.0 + 2.5 * s), (-2.0 - s, -2.0 + 2.5 * s));
+        let mut out = Vec::new();
+        // G over the same side of the shared edge 1: a strip run from its
+        // end, edge 1, up over the thin face.
+        let over_edge = segments(&[
+            (1, at(0.0, 0.0), at(1.0, 0.0), [1, 2]),
+            (5, at(1.0, 0.0), (3.0 + s, 0.0), [2, 5]),
+            (6, (3.0 + s, 0.0), (3.0, 0.0), [5, 6]),
+            (7, (3.0, 0.0), at(0.0, 0.0), [6, 1]),
+        ])
+        .1;
+        // The same, G wide: a hexagon on edge 1 opening over the thin face.
+        let over_edge_wide = segments(&[
+            (1, at(0.0, 0.0), at(1.0, 0.0), [1, 2]),
+            (5, at(1.0, 0.0), (4.0, -1.5), [2, 5]),
+            (6, (4.0, -1.5), (4.0, 0.0), [5, 6]),
+            (7, (4.0, 0.0), (2.0, 0.0), [6, 7]),
+            (8, (2.0, 0.0), (2.0, -1.5), [7, 8]),
+            (9, (2.0, -1.5), at(0.0, 0.0), [8, 1]),
+        ])
+        .1;
+        // G through the shared vertex 1 alone, covering the thin face.
+        let over_vertex = segments(&[
+            (8, at(0.0, 0.0), (4.0, -2.5), [1, 5]),
+            (5, (4.0, -2.5), (4.0, 0.0), [5, 6]),
+            (6, (4.0, 0.0), (2.5, 0.0), [6, 7]),
+            (7, (2.5, 0.0), at(0.0, 0.0), [7, 1]),
+        ])
+        .1;
+        // G sharing nothing, covering the thin face.
+        let over_nothing = segments(&[
+            (8, (2.0, -3.0), (4.0, -3.0), [5, 6]),
+            (5, (4.0, -3.0), (4.0, 0.0), [6, 7]),
+            (6, (4.0, 0.0), (2.0, 0.0), [7, 8]),
+            (7, (2.0, 0.0), (2.0, -3.0), [8, 5]),
+        ])
+        .1;
+        // The control: G below the shared edge 1, the plane's other side of it.
+        let beside = segments(&[
+            (1, at(1.0, 0.0), at(0.0, 0.0), [2, 1]),
+            (5, at(0.0, 0.0), (3.0, -3.0), [1, 5]),
+            (6, (3.0, -3.0), (3.0 + s, -3.0), [5, 6]),
+            (7, (3.0 + s, -3.0), at(1.0, 0.0), [6, 2]),
+        ])
+        .1;
+        let edge_1 = || Near {
+            edges: vec![(0, 0)],
+            vertices: vec![],
+        };
+        let mut certified_folds = 0;
+        for (what, g, near, fold) in [
+            (
+                "G a strip over the shared edge's face side",
+                over_edge,
+                edge_1(),
+                true,
+            ),
+            (
+                "G wide over the shared edge's face side",
+                over_edge_wide,
+                edge_1(),
+                true,
+            ),
+            (
+                "G over the face through a shared vertex",
+                over_vertex,
+                Near {
+                    edges: vec![],
+                    vertices: vec![vertex(1)],
+                },
+                true,
+            ),
+            (
+                "G over the face sharing nothing",
+                over_nothing,
+                Near {
+                    edges: vec![],
+                    vertices: vec![],
+                },
+                true,
+            ),
+            (
+                "G beside the shared edge (control)",
+                beside,
+                edge_1(),
+                false,
+            ),
+        ] {
+            for g_whole in [false, true] {
+                let f = outer(thin());
+                let g = if g_whole { outer(g.clone()) } else { g.clone() };
+                let (got, [lf, lg]) = certify_in_balls((f, cell), (g, big), near.clone());
+                if fold && matches!(got, Outcome::Certified { .. }) {
+                    certified_folds += 1;
+                }
+                out.push(format!(
+                    "{what} (G with its loop walked: {g_whole}): F holds {:?}/{} G holds {:?}/{} -> {got:?}",
+                    lf.edges,
+                    lf.vertices.len(),
+                    lg.edges,
+                    lg.vertices.len()
+                ));
+            }
+        }
+        panic!(
+            "R2-REPORT folds certified_folds={certified_folds}\n{}",
+            out.join("\n")
+        );
+    }
+
     /// **A cap that ends within the cell's reach caps nothing**: the strip
     /// `[0, 10] × [0, 10⁻³]`, its top side cut short at `x = 4.5`, read
     /// in a cell over `x ∈ [4, 5]` that lists both sides and no vertex
