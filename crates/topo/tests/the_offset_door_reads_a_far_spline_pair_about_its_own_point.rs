@@ -4,9 +4,11 @@
 //! 300, 520, 700 and 900 m and at `2e-12` at 520, 700 and 900 m. Each
 //! section is read about the pair's own point and written back
 //! (`geom_brep::ImplicitSection::read_about`, `geom_brep::Section::branch_about`),
-//! so each derives; read in world coordinates the certificate refuses
-//! each far row (`TubeNotOneArc`, or the refinement exhausted). Red under
-//! `SSI_MARCH_MUTANT=world-coordinates`.
+//! so each derives. Read in world coordinates the wall × wall section
+//! refuses from 520 m at `1.4e-12` (`TubeNotOneArc`, undecided), red under
+//! `SSI_MARCH_MUTANT=world-coordinates`; the plane × wall section derives
+//! in world coordinates too at these ε, and is read about its own point
+//! for uniformity.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;

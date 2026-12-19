@@ -6355,7 +6355,10 @@ fn on_the_moved_pair(carrier: &Curve3<f64>, span: (f64, f64), d: f64, eps: f64, 
 
 /// The seven in-box rows: the plane × cubic wall pair moved by `d` along
 /// `y` and `z`, at ε `1.4e-12` at 300, 520, 700 and 900 m and at `2e-12`
-/// at 520, 700 and 900 m, the least ε a run admits and twice it.
+/// at 520, 700 and 900 m, the least ε a run admits and twice it. Read in
+/// world coordinates both plane × wall doors certify these rows too: the
+/// pair is read about its own point at every door for uniformity, not for
+/// a refusal measured at an admitted ε.
 const SEVEN_ROWS: [(f64, f64); 7] = [
     (1.4e-12, 300.0),
     (1.4e-12, 520.0),

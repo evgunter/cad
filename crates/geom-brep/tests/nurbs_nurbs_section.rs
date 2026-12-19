@@ -479,8 +479,9 @@ fn a_millimetre_loop_is_read_within_a_few_thousand_cells() {
 /// each read the pair about its own point and write back exactly: the
 /// branch through the crease's middle lies on the moved closed form, and
 /// the section's one arc has a witness there within its pad. Read in
-/// world coordinates the certificate refuses each far row (the one-arc
-/// ladder). Red under `SSI_MARCH_MUTANT=world-coordinates`.
+/// world coordinates `branch_about` refuses from 520 m at `1.4e-12` (the
+/// one-arc ladder, undecided). Red under
+/// `SSI_MARCH_MUTANT=world-coordinates`.
 #[test]
 fn the_seven_rows_read_through_the_spline_pair_doors_certify_where_the_pair_is() {
     use geom::Surface;
