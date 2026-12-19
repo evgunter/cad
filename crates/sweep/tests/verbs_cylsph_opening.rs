@@ -403,7 +403,8 @@ fn a_contained_ball_builds_through_the_section_pass() {
 /// that meridian off the march's tube here
 /// (`work/lathe/a-loop-cut-in-refuses-where-the-marchs-tube-is-too-coarse-to-place-the-cut.md`),
 /// so the op answers the R-loop refusal, typed as the fallback's extent
-/// refusal. Were the pass not to take the pair up, the vertex probe would
+/// refusal (at the least ε the tube places it and the oval builds,
+/// on main as here). Were the pass not to take the pair up, the vertex probe would
 /// answer for it and count the lens wrong.
 #[test]
 fn a_ball_scraping_the_wall_refuses_at_the_section_pass() {
@@ -427,7 +428,15 @@ fn a_ball_scraping_the_wall_refuses_at_the_section_pass() {
             finished(pose, c, Tol::witness()),
             finished(pose, s, Tol::witness()),
         );
-        let err = topo::union(&c, &s, Tol::witness()).expect_err("the oval is interior");
+        let got = topo::union(&c, &s, Tol::witness());
+        if test_utils::eps_row(Tol::witness().eps()) == "least" {
+            // At the least ε the march's tube is fine enough to place the
+            // cut-in's meridian, and the oval builds; main at eb7d6574d
+            // builds it too at 1.37e-12.
+            got.unwrap_or_else(|e| panic!("{pose}: at the least ε the oval builds: {e:?}"));
+            continue;
+        }
+        let err = got.expect_err("the oval is interior");
         let BooleanError::FallbackExtentUnsupported { what, .. } = err else {
             panic!("{pose}: expected the section pass's refusal, got {err:?}");
         };

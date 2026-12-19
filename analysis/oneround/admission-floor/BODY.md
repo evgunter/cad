@@ -16,7 +16,8 @@ Builds the text Ev approved on this PR (2026-12-18): the geom-core README's
   which binds past K ≈ 112.
 - `rounding_reach = D·(K − 1)·ε / ADMISSION_FLOOR`. That is about
   2.53e6 m at the default ε and about 3.47e3 m at the least ε. Main's
-  reach was 6.9× longer.
+  reach was twice as long (5.07e6 m at 1e-9): the reach halved. The floor
+  grew 6.93× (main's 16·u·box against 32·u·D), and ε_min with it.
 - Re-read readers: every reader of `ADMISSION_FLOOR`, `eps_min`,
   `rounding_reach` and `SHORT_CHAIN_ULPS` was reworded against the new
   text. `SHORT_CHAIN_ULPS` keeps main's value: the ten charged sites keep
@@ -28,25 +29,47 @@ Builds the text Ev approved on this PR (2026-12-18): the geom-core README's
 
 ## 2. The family tests
 
-`crates/geom-core/tests/admission_families.rs` has one row per family.
-Each row reads the site's own generic formula at `f64` and at `Interval`,
-on two points at opposite box corners. It holds the `f64` value within
-the floor of both ends of the enclosure.
+Since fix pass 1 the family rows live beside the sites they read, and each
+row calls the site's own generic formula at `f64` and at `Interval`
+through one harness, `test_utils::admission` (`Floor`, `Draw`,
+`Reading`, `family`). Each draw poses its points at opposite box corners,
+and a second set within the reach. A reading is either **held** (its
+`f64` value within the floor of both ends of its enclosure) or
+**printed** (measured and shown, not held, because its site keeps a
+charge of its own outside the rule's form).
 
-Measured worst case per family, in u·D, at 200 draws (the budget is 32):
+- `crates/geom-brep/src/admission_family_rows.rs`: sphere–torus,
+  coaxial tube, cone apex–torus, cone–sphere, circle–torus meridian,
+  ruled cylinders.
+- `crates/profile/src/admission_family_rows.rs`: segment–circle.
+- `crates/topo/src/admission_family_rows.rs`: the ray-reach readings
+  (`solid_contain`'s plane incidence and its sphere carrier's rise,
+  clearance and terms).
 
-| family | worst |
-|---|---|
-| sphere–torus gap | 18.92 |
-| ruled cylinders | 9.46 |
-| cone–sphere | 16.55 |
-| cone apex–torus | 18.92 |
-| coaxial tube | 13.01 |
-| circle–torus meridian | 18.92 |
-| segment–circle | 7.09 |
-| plane incidence | 17.74 |
+Measured worst case per reading, in u·D, at effort 200 (the budget is 32):
 
-Every family fits at 32. The ray×torus quartic of `solid_contain` has no
+| family | held, at the corners | within the reach |
+|---|---|---|
+| segment–circle | 4.73 | 11.82 (printed) |
+| ray reach: clearance, terms | 14.19 | 5117 (printed; all four readings) |
+| sphere–torus gap | 21.28 | 42.57 (printed) |
+| coaxial tube | 13.01 | 28.38 (printed) |
+| cone apex–torus | 20.10 | 40.20 (printed) |
+| cone–sphere | 16.55 | 35.47 (printed) |
+| circle–torus meridian: tilt, h0, offset | 21.28 | 43.16 (printed) |
+
+Printed and not held, at the corners:
+
+- the ray reach's incidence and rise, 1522.76 u·D: both divide by the
+  carrier's radius, and the site keeps its charge;
+- the meridian's deviation, 12450.81 u·D (12145.75 within the reach): it
+  divides by R − r, outside the rule's form, and its site keeps its charge;
+- ruled cylinders, 5473.69 u·D (4152.64 within the reach): the site keeps
+  its `bare-rounding: re-pose` charges.
+
+The held readings fit at 32 at the corners. Within the reach (lengths up
+to the reach, not the diagonal) the readings run past the floor, as the
+budget of their longest length allows; they are printed there. The ray×torus quartic of `solid_contain` has no
 family here; it is filed as
 `work/oneround/the-ray-torus-quartic-readings-have-no-admission-family.md`.
 
@@ -71,7 +94,9 @@ family here; it is filed as
     margin's f64 allowance (DL5.2): `Margin::of(-length).less(-reach)`.
     It never becomes a `T`.
 - The doors ask the box first and the reach only after it, so a body
-  past the box keeps the box's refusal:
+  past the box keeps the box's refusal (pinned by
+  `every_certification_door_asks_the_reach_after_the_box` and topo's
+  `review_m4_pr2_transform` extreme-scale row):
   - `certify` check 0 gives `CertifyError::PastRoundingReach`;
   - topo `in_session_box` / `in_session_box_at` give
     `ValidationError::PastRoundingReach`, which pncad-py tags as
@@ -109,11 +134,9 @@ classes, each with its smallest body:
 - **N3, an arc or circle centre past the reach.** The far-arc join row,
   where the centre stands kilometres from the box's centre.
 
-At the default ε only N1's kink row is refused. At the least ε, 47
-door hits fall in these three classes. The classes went to the
-orchestrator for Ev's ruling on natural geometry; until it comes, the
-kink row stays red (it is the one red at the default ε that is not on
-main). The least-ε rows that hit N1–N3 now assert the typed refusal and
+At the default ε only N1's kink row is refused, and the row is pinned to
+that refusal (green). At the least ε, 47 door hits fall in these three
+classes. The least-ε rows that hit N1–N3 assert the typed refusal and
 stand down.
 
 ## What newly refuses
@@ -127,9 +150,13 @@ a tolerance below the floor names ε_min.
 - **N1, a cone's apex.** A wall leaning `s·ε` off parallel stores an
   apex about `0.6/(s·ε)` m out.
   - Rows, pinned to the refusal: `revolve_axis_gaps::a_kink_in_a_pocket_has_the_outer_loops_reading`
-    (the 150ε kink at the default ε; both kinks at the least ε; none at
-    1e-6) and `session_box::tests::a_seamless_frustum_band_does_not_hold_its_apex`
-    (the slender wall at the least ε).
+    (the 150ε kink at the default ε, none at 1e-6) and
+    `session_box::tests::a_seamless_frustum_band_does_not_hold_its_apex`
+    (the slender wall at the least ε). At the least ε both kinks' apexes
+    are past the reach, but both stop first at the filed attachment
+    defect (`work/lathe/a-near-collinear-kink-on-a-full-revolve-refuses-as-a-kernel-defect.md`)
+    inside the revolve, before the finished-body gate: there the row
+    says nothing about the door.
   - At the default ε it begins for a wall half a metre off its axis
     leaning under about 2e-7 rad (0.2 µm over a metre).
   - Naturalness: precision alone tilts no wall; only a profile
@@ -181,8 +208,9 @@ Every 1e-12 row and job moved to it. Goldens and pins that moved:
 - Least-ε pins: asm2b's digest; `fillet_stored_tangency`'s count 28→27
   and `GOLDEN_LEAST`; the chord schedule's pin at δ 1e-5; the tilted
   sphere pair's pinned-red order; `arc_held_rows`'s `REFUSING` table,
-  rekeyed by band, with 61 least poses refusing for the reason the same
-  pose gives at the other bands; the far-walls pins; the tongue
+  rekeyed by band (fix pass 1 removed 61 exact duplicates the earlier
+  rekey had written; 242 entries remain, and a row now holds each pose
+  named once); the far-walls pins; the tongue
   censuses; `tier_gate`'s ambient cells. Main gives the same values at
   1.37e-12 for the moves that check against main; offers differ,
   because below ε_min they are withheld (D4 ¶4).
@@ -381,3 +409,208 @@ the same tolerance.
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_01EdpJs4u2dbk4DiZ5NB1vpa
+
+## Fix pass 1
+
+Answers both reviews of `1050bbf5a` (brief `admission-floor-fix-1.md`).
+The held points are left as they stand: the door's criterion for a
+reading between two carriers, the recourse text against
+`[tolerance.recourse]`, and N1's statement and the door's order against
+the cone unit. The door's decision and its recourse text are unchanged.
+
+### Rows that were keyed to 1e-12 (item 1)
+
+The sweep for the class was by shape, not by file. Patterns, with hits
+and in-class sites:
+
+| pattern | hits | in class |
+|---|---|---|
+| `(1e-12,` (a tuple keyed by ε) | 121 | 4: `verbs_cylsph_opening` pad guard, `a_ringed_wall…` pad guard, `near_tangent_census_edge_face_lane` ×2 |
+| `^\s*1e-12,$` (a table field) | 80 | 52: `ladder_rows` ×50, the tour's `PINNED`, `tangent_arc_near_a_full_turn` |
+| string literals holding 1e-12 | 80 | 6: `shell_general_door`, `encl_curved_loft_shell`, `germ_sphere_torus_placements` ×2, `m5_pr7_ssi` stand-down texts ×2 |
+| `CAD_TOLERANCE_EPS` (a child handed 1e-12 runs at 1e-9) | 124 | 3: profile `common/mod.rs`, `germ…` ×2 |
+| comparisons against 1e-12 (`eps > 1e-12`, …) | 5 | 2: `wire_loft_end_profile_lift`, `a_coaxial_kiss_along_a_circle` |
+| `.github`, `scripts`, `.config` | 42 | 0 |
+| float match arms `1e-12 =>` | 9 | 6: `m5_pr7_ssi` ×4, `chart_incidence` ×2 |
+| `ENV_EPS` child spawns | 1 | 1: topo `splitting/classify.rs` |
+| `k-eps-[0-9e` regexes | 1 | 1: `nightly.yml` (its class lacked `.`) |
+| `1e-12\]`, `\[1e-12,`, `"1e-9" =>`, `.config/nextest*.toml`, pins near `pinned_red::row` | 92, 19, 20, 16, 3 | 0 (explicit bands, migrated arms, comments) |
+
+Each in-class site is keyed by row (`test_utils::eps_row` or
+`least_eps()`), and where it pinned a measured value that value was
+measured again at 1.37e-12:
+
+- `ladder_rows`' `REFUSING`, keyed by row; `arc_held_rows`' `REFUSING`
+  lost its 61 duplicates and gains `the_refusing_list_names_each_pose_once`.
+  Two least `f64` poses ("two in one plane", 1e6, θ 0.3 and 5.0) were
+  never measured at 1.37e-12; measured, they refuse as
+  `curve_pair_pose_extreme`.
+- `chart_incidence`: least boundaries 9 and 13.
+- `m5_pr7_ssi`: least sample ranges, loop d = 1 `5190..5510` (5349
+  measured), d ≠ 1 `5730..6090` (5909), arc `1280..1360` (1319).
+- `tangent_arc_near_a_full_turn`: the least list as measured.
+- `verbs_cylsph_opening`'s transversal pad guard: 1.9e-10 at the least ε
+  (widest measured pad 4.54e-11).
+- `a_ringed_wall_divided_by_a_carried_chord`: RINGED_LEAST.
+- the tour's `PINNED` least row: TOUR_LEAST.
+- `verbs_cylsph_opening::a_ball_scraping_the_wall_refuses_at_the_section_pass`:
+  at the least ε the oval builds, on main (`eb7d6574d`, run at 1.37e-12)
+  as here, so the row asserts that it builds there.
+- `mesh` `chords::the_schedule_is_the_same_whichever_side_asks_first`
+  asks at δ 1e-4 at the least ε (1e-5 elsewhere) and `expect`s where it
+  returned bare; `asm4_split_inline`'s 2.0 is only at the least ε (0.5
+  at the others).
+
+### The family rows read the sites' own formulas (item 2)
+
+Section 2 above is rewritten for this pass. In addition:
+
+- **Mutants.** r1's `h·1.000001` in the sphere gap, r2's `near + ρ·1e-9`
+  and r2's `off + |q|·1e-9` in `off_the_tube` are each red, in
+  `each_site_reads_its_exact_pose`: integer poses, exact in `f64` and in
+  `Interval`, read through the sites' generic formulas. A mutant applied
+  to both lanes moves both ends together, so the spread alone does not
+  see it (the family row alone passes under r2's near mutant); the
+  exact-pose anchors are what pin the formulas.
+- **The composed frames' read-back** stays printed, not held: 33.11 u·D
+  at effort 200, over two chains, where the frames' own term is 91–99
+  u·D. The README has no sentence on readings composed over two chains:
+  that is an open point, and no README text is added for it here.
+- **The eleventh site**, `Window::along_b` (`window.rs:417`, hand charges
+  16ε and 2ε|m|), has no family: filed as
+  `work/oneround/window-along-b-skew-term-has-no-admission-family.md`.
+
+### The reach door, pinned (items 3–5)
+
+- **Order.** `every_certification_door_asks_the_reach_after_the_box`
+  (geom-brep) and topo's
+  `review_m4_pr2_transform::an_extreme_scale_image_is_the_session_boxs_to_refuse`
+  both pin it.
+- **The boundary.** `the_reach_is_read_at_its_edge_and_in_its_band`
+  reads lengths at 1 ± a few ulps of the reach and inside its band.
+- **The kinds.** The kinds row gains the spindle torus's minor radius,
+  the ellipse's second semi-axis and the spiric's offset as `Offset`.
+- **Moved bodies.** A moved body's face and edge carriers are asked
+  where the motion places them: topo `in_session_box_at` reads each
+  face's surface and each certified edge's carrier through the motion,
+  and `in_session_box` asks the edges at the validate gate.
+  `ValidationError::PastRoundingReach` gains `edge: Option<EdgeKey>`.
+  Rows: `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge`
+  and `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused`.
+  r2's 3 km circle does not build through an extrude at the least ε (the
+  cylinder's rung-3 bound, about 1.2e-11, against a band about 2e-11
+  wide, builds only radii to about a tenth of the reach), so these
+  rows re-carry a unit box's edge and face past the reach directly.
+- **Non-finite lengths.** Nothing upstream refused them: `Frame::new`
+  accepts a NaN origin. The door now refuses every length it cannot show
+  within the reach: a non-finite length, and at `Interval` an enclosure
+  that straddles the reach. A point `f64` margin inside the band, or an
+  enclosure wholly inside it, is admitted as before. Row:
+  `a_length_not_shown_within_the_reach_is_refused_as_past_it`.
+- **Mutants**, each built and run at the default and the least ε, on
+  geom-core, geom-brep and topo's reach rows:
+
+MUTANT_TABLE
+
+### Disclosed and filed (items 6, 7)
+
+- The door reads the reach of the band it is handed, not the run's:
+  `work/oneround/the-reach-door-reads-the-reach-of-the-band-it-is-handed.md`.
+- Splines and approximated surfaces list no stored lengths; an
+  approximated offset (`SurfaceDescription::Offset { base: NURBS, d }`)
+  stores `d`:
+  `work/oneround/splines-and-approx-surfaces-list-no-stored-lengths.md`.
+  `stored_lengths.rs`'s module doc now cites that row in place of its
+  claim that the control net is the cover's hull.
+- `step-import`'s `tier_gate` reads an interpretation ε of 1e-12, below
+  the floor: `work/oneround/step-import-tier-gate-reads-an-interpretation-eps-below-the-floor.md`.
+
+### Docs (items 8, 10)
+
+- The kink row matches the filed defect's text whole ("the unified
+  conventional residual at sample … definitely exceeds the tolerance
+  band", and not `PastRoundingReach`), so the edge door's reach
+  refusal cannot pass as it. Sections 4 and "What newly refuses" now
+  say the row is pinned and green at the default ε, and that at the
+  least ε it says nothing about the door.
+- Section 1: the reach halved (5.07e6 → 2.53e6 m at 1e-9); the floor
+  grew 6.93×.
+- Readers of the reach that predate this unit, and now refuse at half
+  main's lever:
+  - the least turn (`rigid_motion.rs`, `TurnError::IllConditioned`
+    where the lever passes the reach);
+  - `mate/value.rs`'s lever refusal (`LeverRefusal::PastRoundingReach`);
+  - `replace_face.rs`'s spline foot, posed against the run's reach
+    (`geom::one_foot`).
+  Their own rows pass at the default ε, 1e-6 and the least ε on this
+  head (the topo, geom-core and editor-core runs below); the least turn's
+  `least_turn_conditioning` decisions fell by 28 in the differential
+  above.
+- The two doc comments that said the reach is asked before the box now
+  say after (`certify.rs`'s `CertifyError::PastRoundingReach`, topo
+  `validate.rs`'s `ValidationError::PastRoundingReach`).
+- The geom-core README's stored-lengths list now names the semi-axes,
+  the spiric's stand-off, plane and line origins, and that an arc-held
+  conic is asked its anchor's distance alone.
+- `rigid_motion.rs`'s "16u·D" sentence is scoped to one motion about the
+  box's centre and cites the composed frames' 91–99 u·D.
+
+### Stand-downs and loosened pins at the least ε (item 11)
+
+Every `the_offer_stands_down` row keeps its other assertions at the
+least ε, and asserts the "tighten the tolerance" text present exactly
+when the offer stands (below ε_min the offer is withheld, D4 ¶4, and the
+ending reads "no tolerance a run admits decides this"). By site, what
+still holds at the least ε, and what turns:
+
+| site | holds at the least ε | turns at the least ε |
+|---|---|---|
+| topo `sector_shape.rs` | rung `Straight` | tighten text absent at both corners |
+| topo `sectors.rs` (three rows) | decision, predicate, subject, lever, no "declare"; the decided-zero arm and the in-band margin text | the "if … intended, tighten" clause and the offer value absent |
+| topo `vtxfac.rs` | the escalation, no kernel-defect ending | tighten text absent |
+| topo `contain.rs` | decision `Loop(Boundary)`, `Escalation::Margin` | tighten text absent |
+| topo `review_m3_pr3_pil` | three rows' decision, escalation, margin, ending | tighten text absent |
+| topo `props_sphere_cap_door` | the census of undecided distances | tighten text absent |
+| profile `review_fillet_recourse_arm_r1_probes` | `FilletOffsetLineCircle`, the no-corner recourse | the tighten clause absent |
+| sweep `blend/mod.rs` | decision, source, lever, subject of all three | the second-order offer absent |
+| sweep `recourse_roster` (three rows) | levers, markers, subjects, no "declare" | tighten clause and offer value absent |
+| sweep `contact_edge_must_carry` | variant, site, predicate, margin in band, recourse | the tighten text absent |
+| sweep `a_plane_near_a_needle_cones_apex` | three poses' variants, decisions, levers, margins | tighten text absent |
+| sweep `verbs_sphsph_opening` | the escalation, the lever past tangency, the decided-zero arm, the crossing pair builds | the offer absent |
+| sweep `blend_recourse_followability` | the escalation, recourse, no "declare", the clear and larger-size levers | the offer is not followed (there is none) |
+| geom-brep `dihedral.rs` (three rows) | rung `Arm`, the collapsed-arm block, every `("dihedral_arm", extent)` quote | the wedge quote reads `dihedral_arm` (no offered band) |
+| geom `radius.rs` | markers, subjects, stage prefixes, the lever | tighten clause and offer absent |
+
+Other pins loosened or left at the least ε:
+
+- `analytic_image_rows.rs:1051`'s `assert_eq!(levers, 0)` stays: its
+  comment gives the reason. The one in-band reading (600 m out) was in
+  band only at 1e-12; at the least ε it is decided, as at 1e-9 and 1e-6,
+  so the lever's half reads nothing at any admitted ε, and the zero is
+  pinned so that a reading coming into band says so.
+- `chords.rs`'s bare `return` became an `expect`, at δ 1e-4 at the
+  least ε.
+- `asm4_split_inline`'s 0.5 → 2.0 holds only at the least ε, as measured
+  there; the other ε keep 0.5.
+
+### Style (item 12)
+
+Done: PastReach's and the validation error's field docs name their
+fields; the module headers no longer say the box never reads stored
+terms; the `stored_lengths` count is asserted (at most four). Left,
+with reasons:
+
+- the reach's three spellings (`rounding_reach`, `Tol::rounding_reach`,
+  the band's) are three callers' entry points, each read by its own
+  callers;
+- `band_row` re-enumerates the rows that `eps_row` names, because it
+  keys a band, not the run;
+- k-lint's and `ci-filter.py`'s prose still say 1e-12 in places that
+  describe history;
+- `census.rs:22810`, `d2_past_the_reach`'s 0.5·reach, and the doors'
+  hand-written kinds list are left as they read: each is a row's own
+  choice of pose, and changing them moves no verdict.
+
+### Runs
+
+RUNS_LIST
