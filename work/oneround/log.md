@@ -3253,3 +3253,10 @@ Times in this entry are clock readings where given. The first three items happen
   - A's unit row on `sheets`;
   - mutants, each on main and on round 13: a half-turn shift (the verdict must go red too, which tests whether the root certificate reads extents across copies), an empty extent, and dropping the turn-copy search;
   - one line on whether the wedge's inverted pieces are the same issue as the cone-top spin.
+- 2026-12-19 13:27Z — PR 9599 (U9): fix pass 2 is in at head 7f1724af4.
+  - D1(ii): the move into `bound_vertices`, now pinned by a row.
+  - Carrier family: `len` restored at the four sites, plus a slow row allowing at most 5 escalating pairs in 300; `t(p1)` reads red on 7 of 7 seeds.
+  - D2, D3, D4, D6 and Q5 fixed.
+  - Two issues filed: an overlap's bound carries its stored point (P2, M); a line carrier's parameter and its projection coordinate part on the rounded axis (P3, M). The lane withdrew its earlier explanation of why `t(p1)` fails; the second issue leaves the cause open.
+  - CI: every red is main's.
+  The delta read went to the original reviewer (`session_01EdpJs6UGuo8S43xPJVhDga`): re-run the threshold row's mutant on seeds the lane did not pick, and judge whether the cut lists' end owes a row. The PR merges after 9580.
