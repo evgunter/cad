@@ -394,6 +394,9 @@ fn lane_colour_wgsl(lane: EdgeLane) -> &'static str {
         EdgeLane::Hovered => "tint(base, uniforms.hovered)",
         EdgeLane::Held => "tint(base, uniforms.held)",
         EdgeLane::Site => "tint(base, uniforms.site)",
+        // A failed profile's loops stand in for what it did not make,
+        // in the mark a stand-in body wears, over the same base.
+        EdgeLane::StandIn => "tint(base, uniforms.stand_in)",
         // A preview is not in the document, and says so in the probe
         // mark — G3's "not committed" — over the same base.
         EdgeLane::Preview => "tint(base, uniforms.probe)",
@@ -461,6 +464,15 @@ struct LaneStyle {
 /// slope. Three points is also roughly the weight of the chrome's own text,
 /// which is what makes a mark findable at a glance without becoming the
 /// loudest thing in the picture.
+///
+/// **One lane is past that bound on purpose: a failure's site**, six
+/// points ([`SITE_EDGE_HALF_WIDTH_POINTS`]). It is not a mark of an edge
+/// but a band around one, drawn under the marks so a picked site edge
+/// shows its pick down the middle; what it covers is the site's own
+/// legs, and of a short edge beside them at most the band's overhang.
+/// A failed profile's lit point is a cross in that lane, its arms
+/// [`TIP_MARK_PX`](crate::sketch::TIP_MARK_PX)·√2 long — about 28 points
+/// against the band's 6, so it reads as a cross at any device scale.
 const EDGE_MARK_HALF_WIDTH_POINTS: f32 = 1.5;
 
 /// **Half the width of a held edge, in POINTS** — the edge half of the
@@ -472,6 +484,12 @@ const EDGE_MARK_HALF_WIDTH_POINTS: f32 = 1.5;
 /// selected mark, drawn over it where an
 /// edge is both, then leaves a sliver of each rail showing beside it.
 const HELD_EDGE_HALF_WIDTH_POINTS: f32 = 2.0;
+
+/// **Half a failure site's width, in points**: wider than a pick's mark
+/// ([`EDGE_MARK_HALF_WIDTH_POINTS`]), which is drawn over it, so a
+/// picked site edge shows the pick down its middle and the site either
+/// side (`crate::marks::EdgeLane`).
+const SITE_EDGE_HALF_WIDTH_POINTS: f32 = 3.0;
 
 /// How much of a held edge's width is the gap between its rails.
 const HELD_EDGE_HOLLOW: f32 = 0.5;
@@ -499,7 +517,9 @@ const _: () = assert!(
 /// Profiles, previews and marks are drawn at a mark's width and fully
 /// opaque: a translucent profile would take on the colour of whatever
 /// it crossed, and a profile's colour is what says which lane it is in.
-/// The held mark is wider and hollow (`crate::marks::Held`).
+/// The held mark is wider and hollow (`crate::marks::Held`); a
+/// failure's site is wider still, a solid band the picks are drawn
+/// inside ([`SITE_EDGE_HALF_WIDTH_POINTS`]).
 fn lane_style(lane: EdgeLane) -> LaneStyle {
     match lane {
         EdgeLane::Held => LaneStyle {
@@ -507,10 +527,15 @@ fn lane_style(lane: EdgeLane) -> LaneStyle {
             opacity: 1.0,
             hollow: HELD_EDGE_HOLLOW,
         },
+        EdgeLane::Site => LaneStyle {
+            half_width_points: SITE_EDGE_HALF_WIDTH_POINTS,
+            opacity: 1.0,
+            hollow: 0.0,
+        },
         EdgeLane::Profile
+        | EdgeLane::StandIn
         | EdgeLane::Construction
         | EdgeLane::Preview
-        | EdgeLane::Site
         | EdgeLane::Hovered
         | EdgeLane::Selected => LaneStyle {
             half_width_points: EDGE_MARK_HALF_WIDTH_POINTS,
@@ -2137,6 +2162,24 @@ mod tests {
         );
     }
 
+    /// **A failure's site is a band a pick shows inside**: wider than
+    /// the hovered and selected marks drawn over it, so a picked site
+    /// edge reads as picked down its middle and the site shows either
+    /// side of it. Red if the site is drawn as narrow as a pick (it is
+    /// then covered whole by a selected or hovered site edge), or over
+    /// the picks (a picked site edge then reads as the site alone).
+    #[test]
+    fn a_failures_site_is_a_band_wider_than_the_picks_drawn_over_it() {
+        let site = lane_style(EdgeLane::Site);
+        for pick in [EdgeLane::Hovered, EdgeLane::Selected] {
+            let mark = lane_style(pick);
+            assert!(
+                site.half_width_points > mark.half_width_points && site.opacity == 1.0,
+                "the site band shows either side of a {pick:?} mark"
+            );
+        }
+    }
+
     /// **The buffer order is the draw order**, and so the priority:
     /// the pass writes no depth, so the lane whose vertices come later
     /// is the one on top where two cover a pixel.
@@ -2162,9 +2205,10 @@ mod tests {
             preview: segment(2.0),
             construction: segment(1.5),
             profiles: segment(1.0),
+            stand_ins: segment(1.25),
         };
         let (positions, marks) = edge_vertices(&overlay);
-        assert_eq!(positions.len(), 7 * QUAD_CORNERS.len());
+        assert_eq!(positions.len(), 8 * QUAD_CORNERS.len());
         assert_eq!(marks.len(), positions.len());
         let codes: Vec<u32> = marks.iter().map(|word| word & EDGE_LANE_MASK).collect();
         assert!(
@@ -2186,6 +2230,13 @@ mod tests {
         }
         assert_eq!(codes.first(), Some(&lane_code(EdgeLane::Profile)));
         assert_eq!(codes.last(), Some(&lane_code(EdgeLane::Selected)));
+        let position = |lane| EdgeLane::DRAW_ORDER.iter().position(|&l| l == lane);
+        assert!(
+            [EdgeLane::Held, EdgeLane::Hovered, EdgeLane::Selected]
+                .iter()
+                .all(|&pick| position(EdgeLane::Site) < position(pick)),
+            "a failure's site is under every mark of a pick"
+        );
     }
 
     /// **The output encode follows the surface, both ways.**

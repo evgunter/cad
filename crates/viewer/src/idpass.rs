@@ -294,10 +294,15 @@ impl Say for IdAnswer {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for IdAnswer {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -388,10 +393,15 @@ impl Say for Disagreement {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for Disagreement {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -422,9 +432,7 @@ fn cursor_notice(news: &impl Say, landed: (&Doc<ProfileProgram>, &Evaluation<f64
     let (doc, evaluation) = landed;
     Message::new(
         Subject::Cursor,
-        Said(news, Speaker::of(doc).within(evaluation))
-            .sentence()
-            .to_string(),
+        crate::tree::said(&Said(news, Speaker::of(doc).within(evaluation)).sentence()),
         Retold::Again,
     )
 }
@@ -472,10 +480,15 @@ impl Say for IdNews {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for IdNews {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -687,7 +700,12 @@ mod tests {
             .to_string()
         });
         assert!(!shown.contains("From"), "no role path: {shown}");
-        assert_eq!(shown.matches("the end cap of node 000000000001").count(), 2);
+        assert_eq!(
+            shown
+                .matches("the end cap of a node not in this document")
+                .count(),
+            2
+        );
     }
 
     /// **An unnamed patch beside a refused ray is no verdict**, and an

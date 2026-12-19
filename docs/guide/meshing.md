@@ -187,14 +187,26 @@ assert errors[0] > 2 * errors[1] > 4 * errors[2]
 assert errors[-1] < 1e-3
 ```
 
-A positive signed volume is itself a check: it says the winding
-really is outward. The patches promise counterclockwise-seen-from-
-outside triangles **in the outward frame** — the tessellator reaches
+A positive signed volume is a cross-check of the measure, not a proof
+that the mesh bounds a region: a mesh within δ of a body thinner than
+δ can cross itself while the sum stays positive, and the STL writers
+ask that question themselves (below). The patches promise
+counterclockwise-seen-from-outside triangles **in the outward frame**
+— the tessellator reaches
 that without consulting a face's sense bit — so a consumer derives
 orientation from the winding alone and must not re-apply a sense on
 top of it.
 
 ## Step 6 for the mesh: STL
+
+The two writers first read whether each solid's mesh bounds a region,
+on the coordinates the file holds (`crates/mesh/README.md`
+`[mesh.boundary]`), and write only a mesh that does. One that does not
+raises `StlError` with `variant` `unbalanced_edge`, `winding` or
+`triangle_side`, its `chordal` the budget it was meshed at, and where
+it failed (`at`, `patches`): a body thinner than the budget can mesh
+with its faces' triangles crossing, and a finer budget may separate
+them.
 
 The two writers answer the bytes rather than take a sink, because
 Python holds no `Write`. Their option structs are keyword arguments,
@@ -263,10 +275,6 @@ fired and, where there is one, the number that makes it actionable:
 - `certificate_exceeded` — `bound` is the worst triangle's
   closed-form deviation and `requested` the budget it was checked
   against;
-- `rounding_unresolved` — the worst triangle lands past δ only by its
-  own f64 rounding, but that rounding (`value`) is not small against δ
-  and the kernel ε, so it is not absorbed: `bound` and `requested` as
-  above; model nearer the origin or ask for a coarser δ;
 - `unsupported_surface` / `unsupported_nurbs_face` /
   `unsupported_curve` — a lane that is not written, with `note`
   carrying the kernel's own prose about which one and why. Partial

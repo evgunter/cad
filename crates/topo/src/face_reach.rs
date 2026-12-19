@@ -33,6 +33,7 @@ pub(crate) fn face_extent<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     band: Band,
 ) -> Result<Lever<T>, UncoveredFace> {
+    // cover-reader: two-sided — a face's reach from a vertex levers the split's coplanarity and sense residuals: Zero grants parallel to the split plane and nonzero a side, so an under-claim decides Zero wrongly (the docs' named risk) and an over-claim decides a side for a face the true extent holds in band
     crate::cover::face_reach_from(body, face, body.resolve_vertex_point(vertex, Proven), band)
         .map_err(|why| UncoveredFace { face, why })
 }
@@ -146,12 +147,14 @@ mod tests {
             ),
         ] {
             let mut body = Body::<f64>::new();
-            let seed = body.mvfs(carrier.eval(0.0), true).unwrap();
+            let seed = body
+                .mvfs(carrier.eval(0.0), geom_brep::FaceSense::ALONG)
+                .unwrap();
             body.set_face_surface(
                 seed.face,
                 crate::construction::FaceSurface::New {
                     surface: surface.clone(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -203,7 +206,10 @@ mod tests {
     fn an_unbounded_face_has_no_lever_arm() {
         let mut body = Body::<f64>::new();
         let seed = body
-            .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .unwrap();
         assert!(matches!(
             body.get_loop(seed.r#loop).unwrap().boundary,

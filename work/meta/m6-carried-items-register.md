@@ -32,7 +32,7 @@ Re-homed 2026-12-09 when VERDICT closed `m6-sense-gate-recorded-residuals`: coni
 ## Re-banked M5 frontiers (grounds + triggers in DESIGN.md; unchanged by M6 closure, listed so this register is total)
 - Canal-surface blend: consumer-gated (re-opens with Band-3 fillet breadth).
 - Cyl×sphere germ chords: the SSI lift removed the storage half; the join-lane analog remains (chase when a consumer lands).
-- NURBS extent test: the certified-extent argument has never been derived (C12.1, per-arm).
+- NURBS extent test: discharged without one (2026-12-14, `sectarms/flush-regate`): a NURBS face's pairs on the containment fallback are the section pass's, as a torus's are.
 - Joined-path sweep lane + the ≥0.5-turn frontier (#222); rational flux/area lane (arc-bearing profile walls).
 - Fillet family named refusals incl. the tangent-seam case (lily wall 6; verified still refusing at walk assembly).
 

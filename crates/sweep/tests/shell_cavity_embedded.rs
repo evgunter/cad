@@ -149,10 +149,12 @@ fn crossing<T: topo::AtRestPolicy + Decide>(
         Err(ShellError::CavityCrosses {
             face,
             other,
-            stations,
-            distance,
+            crossing:
+                topo::clearance::Crossing::Coincidence {
+                    stations, distance, ..
+                },
         }) => (face, other, stations, distance),
-        Err(e) => panic!("{what}: expected CavityCrosses, got {e:?}"),
+        Err(e) => panic!("{what}: expected CavityCrosses at a coincidence, got {e:?}"),
         Ok(_) => panic!("{what}: expected CavityCrosses, the cavity was inserted"),
     }
 }
@@ -284,8 +286,10 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
         Err(ShellError::CavityCrosses {
             face,
             other,
-            stations,
-            distance,
+            crossing:
+                topo::clearance::Crossing::Coincidence {
+                    stations, distance, ..
+                },
         }) if at_1e6 => {
             // The neck: its two arc walls, eroded toward each other, meet.
             assert!(

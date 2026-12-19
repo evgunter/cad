@@ -2,8 +2,9 @@
 id: the-shared-rim-routing-exempts-a-spline-face-by-kind
 kind: issue
 title: The boolean's shared-rim routing refuses a spline face by kind: its first-order screen reads classify_dihedral at stations it has no chart parameters for
-status: open
+status: closed
 opened: 2026-10-27
+closed: 2026-12-14
 priority: P2
 cost: M
 ---
@@ -52,3 +53,21 @@ material arm here asks that side question at each station, so it is the
 door this arm would read for a spline face, with the station's
 parameters on each chart off the rim's half-edges' images.
 
+## Closed (2026-12-14): the by-kind routing is gone; what remains is the drift P1
+
+PR 9264 (`embedsmooth/tier-3-reads-a-spline-faces-wedge-from-its-jet`)
+deleted `RimRouting::SplineFace`. `classify_shared_rim`
+(`crates/topo/src/rim_wedge.rs`) now walks a spline face on its chart,
+at the image every wedge reader reads (`topo::edge_wedge::spline_image`
+through `rim_image`), and the fold reads its jet at each station, as
+this row's likely shape asked.
+
+That changes no routed result yet. Every spline rim whose stations agree
+escalates at `geom_brep::WedgeRung::Span`, as does one with no image
+(`Image`) or an unread normal (`Normal`). The routing reads all three as
+`RimRouting::ChartUnread`, which `boolean::route_rim` refuses as
+`TangencyUnsupported`, as before. Only a `Mixed` or `Lamina` reading
+routes otherwise. What would let an agreeing spline rim route is the
+span bound, owed by
+`work/embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound.md`,
+which now carries this remainder.

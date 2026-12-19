@@ -41,7 +41,7 @@ fn recharted(
     surface: Surface<f64>,
     tol: Tol,
 ) -> Result<topo::SurfaceKey, topo::EulerOpError> {
-    let charts = vec![Rechart::new(surface, face, true)];
+    let charts = vec![Rechart::new(surface, face, geom_brep::FaceSense::ALONG)];
     let mut specs = body.carried_redescriptions(&charts)?;
     for (edge, spec) in &mut specs {
         let e = body.get_edge(*edge).unwrap();
@@ -229,10 +229,9 @@ fn main() {
                 (c.carrier().clone(), a, b)
             };
             let surf = Surface::Nurbs(Arc::new(chart.clone()));
-            let got = PcurveCache::certify_general(
-                Arc::clone(image),
-                ct0,
-                ct1,
+            let got = PcurveCache::certify_stated_image(
+                &geom_brep::Pcurve::General(Arc::clone(image)),
+                (ct0, ct1),
                 &cc,
                 &surf,
                 band,
@@ -313,10 +312,9 @@ fn main() {
             };
             let cc = c.carrier().clone();
             let r = match p {
-                Pcurve::General(img) => PcurveCache::certify_general(
-                    Arc::clone(img),
-                    *a,
-                    *b,
+                Pcurve::General(img) => PcurveCache::certify_stated_image(
+                    &geom_brep::Pcurve::General(Arc::clone(img)),
+                    (*a, *b),
                     &cc,
                     &surf,
                     band,
@@ -354,10 +352,9 @@ fn main() {
             let (label, r) = match p {
                 Pcurve::General(img) => (
                     "General",
-                    PcurveCache::certify_general(
-                        Arc::clone(img),
-                        *a,
-                        *b,
+                    PcurveCache::certify_stated_image(
+                        &geom_brep::Pcurve::General(Arc::clone(img)),
+                        (*a, *b),
                         &cc,
                         &surf,
                         band,

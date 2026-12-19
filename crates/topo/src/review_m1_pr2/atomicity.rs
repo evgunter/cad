@@ -42,7 +42,7 @@ fn pillow(
     crate::construction::MefCreated,
 ) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p(0.0), true).unwrap();
+    let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -274,7 +274,7 @@ fn torn_bodies_panic_before_writing() {
     // Halves claiming an EMPTY loop (a disjoint skeletal body's) as
     // parent.
     let (mut body, _, seg, split) = pillow(tol);
-    let seed2 = body.mvfs(p(50.0), true).unwrap();
+    let seed2 = body.mvfs(p(50.0), geom_brep::FaceSense::ALONG).unwrap();
     body.get_half_edge_mut(seg.he_plus).unwrap().parent_loop = seed2.r#loop;
     body.get_half_edge_mut(split.he_minus).unwrap().parent_loop = seed2.r#loop;
     assert_torn_op_panics(

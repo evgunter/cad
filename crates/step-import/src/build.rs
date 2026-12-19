@@ -88,8 +88,8 @@ pub(crate) enum Description {
     Iso {
         /// The wall.
         wall: Side,
-        /// The image.
-        image: Pcurve<f64>,
+        /// The image, boxed: an image is large beside the other variants.
+        image: Box<Pcurve<f64>>,
     },
     /// A periodic face's wrap edge: its surface's own seam generator.
     Wrap,
@@ -198,7 +198,7 @@ impl Chosen {
             ..Self::built(
                 Description::Iso {
                     wall,
-                    image: map.whole(),
+                    image: Box::new(map.whole()),
                 },
                 carrier,
             )
@@ -325,7 +325,7 @@ pub(crate) fn build<'a>(
         let description = match (description, iso) {
             (Description::Iso { wall, .. }, Some(map)) => Description::Iso {
                 wall,
-                image: map.image(t0, t1),
+                image: Box::new(map.image(t0, t1)),
             },
             (other, _) => other,
         };
@@ -603,6 +603,7 @@ fn choose(
         _ => None,
     });
     let extent = apexes.fold(run, |extent, apex| {
+        // cover-reader: two-sided — the edge's reach from a cone's apex is read as bounds and each joins its side of the faces' run: the half from below levers readings that build on a definite sign and refuse on Zero, and on a line or a circle arc it is the cover's far distance itself, so a bigger cover there would decide a reading the band holds; on every other kind that half is the samples' and a bigger cover raises only the half from above
         let reach =
             geom_brep::edge_reach_bounds(&spec.carrier, span, apex, region.lever_from(apex));
         geom_brep::LeverBounds::Between {
@@ -950,7 +951,7 @@ fn served_pair(
     region: &geom_brep::Reach<f64>,
     extent: geom_brep::LeverBounds<f64>,
     (file, eps_band): (FileBand, geom_core::Band),
-    elsewhere: impl FnOnce(geom_brep::ClosedDoor<f64>) -> Result<Chosen, StepImportError>,
+    elsewhere: impl FnOnce(geom_brep::ClosedDoor) -> Result<Chosen, StepImportError>,
 ) -> Result<Chosen, StepImportError> {
     let ball = Some(region.ball());
     let classified =
@@ -1417,7 +1418,7 @@ fn running_with(
 ) -> Result<Curve3<f64>, StepImportError> {
     let half = geom::mid_param(spec.t0, spec.t1);
     let (mid, tangent) = spec.carrier.ders1(half);
-    let Some(at) = param_at(&built, mid) else {
+    let Some(at) = param_at(&built, mid, file.band()) else {
         return Err(unbuilt(
             file,
             id,
@@ -1457,8 +1458,10 @@ fn spline_end_param(
             return Ok(end);
         }
     }
-    n.project_from_seed(p, seed)
-        .map(|f| f.t)
+    // The end is cut at its foot's parameter, so the foot is read on
+    // the point: its distance decides zero at the file's band too.
+    geom_brep::stopped_foot::foot_on(n.project_from_seed(p, seed), band, "step_spline_end")
+        .map(|f| f.iterate().t)
         .map_err(|_| StepImportError::Topology {
             id,
             what: "a built spline carrier whose end does not project onto it",
@@ -1470,12 +1473,29 @@ fn spline_end_param(
 pub(crate) const STEP_AT_DOMAIN_END: &str = "step_at_domain_end";
 
 /// The parameter of `p`'s foot on `c`: the closed-form inverse of an
-/// analytic carrier, the projection of a spline one ([`spline_foot`]).
-fn param_at(c: &Curve3<f64>, p: Point3<f64>) -> Option<f64> {
+/// analytic carrier, the projection of a spline one read at `band`
+/// ([`spline_param`]).
+fn param_at(c: &Curve3<f64>, p: Point3<f64>, band: geom_core::Band) -> Option<f64> {
     match c {
-        Curve3::Nurbs(n) => spline_foot(n, p).map(|(t, _)| t),
+        Curve3::Nurbs(n) => spline_param(n, p, band),
         _ => c.param_near(p, 0.0),
     }
+}
+
+/// Whether a spline projection's best iterate reads as a foot on the
+/// point at the file's band, so that its parameter is read as the
+/// foot's.
+pub(crate) const STEP_SPLINE_FOOT: &str = "step_spline_foot";
+
+/// **The parameter of `p`'s foot on a spline carrier**, read at `band`
+/// as a foot on the point ([`geom_brep::stopped_foot::foot_on`]). A
+/// parameter is structure later reads build on (a sense, a span, a
+/// root's seed), so an iterate the band does not place on the point is
+/// no foot.
+fn spline_param(n: &geom::NurbsCurve3<f64>, p: Point3<f64>, band: geom_core::Band) -> Option<f64> {
+    geom_brep::stopped_foot::foot_on(n.project(p), band, STEP_SPLINE_FOOT)
+        .ok()
+        .map(|f| f.iterate().t)
 }
 
 /// **The printed edge, `printed` over `(t0, t1)`, as a span of
@@ -1486,8 +1506,9 @@ fn param_at(c: &Curve3<f64>, p: Point3<f64>) -> Option<f64> {
 fn span_on(
     carrier: &Curve3<f64>,
     (printed, (t0, t1)): (&Curve3<f64>, (f64, f64)),
+    band: geom_core::Band,
 ) -> Option<(f64, f64)> {
-    let foot = |t: f64| param_at(carrier, printed.eval(t));
+    let foot = |t: f64| param_at(carrier, printed.eval(t), band);
     let (a, b) = (foot(t0)?, foot(t1)?);
     let middle = foot(geom::mid_param(t0, t1))?;
     let (lo, hi) = (a.min(b), a.max(b));
@@ -1507,17 +1528,21 @@ fn span_on(
 /// `p`'s distance from `c`, at its foot.
 fn gap_to(c: &Curve3<f64>, p: Point3<f64>) -> f64 {
     match c {
-        Curve3::Nurbs(n) => spline_foot(n, p).map_or(f64::INFINITY, |(_, d)| d),
+        Curve3::Nurbs(n) => spline_gap(n, p).unwrap_or(f64::INFINITY),
         _ => c
             .param_near(p, 0.0)
             .map_or(f64::INFINITY, |t| c.eval(t).distance(p)),
     }
 }
 
-/// **`p`'s foot on a spline carrier**, its parameter and distance: the
-/// projection ([`geom::NurbsCurve3::project`]).
-fn spline_foot(n: &geom::NurbsCurve3<f64>, p: Point3<f64>) -> Option<(f64, f64)> {
-    n.project(p).ok().map(|f| (f.t, f.distance))
+/// **`p`'s distance from a spline carrier**: the projection run's best
+/// iterate's ([`geom::NurbsCurve3::project`]), whatever stopped it, a
+/// point of the carrier, so it bounds `p`'s distance from above. Every
+/// caller decides it at the file's band, where a Zero is sound on an
+/// upper bound and any other reading refuses, as a run with no iterate
+/// does.
+fn spline_gap(n: &geom::NurbsCurve3<f64>, p: Point3<f64>) -> Option<f64> {
+    n.project(p).best.map(|f| f.distance)
 }
 
 /// The farthest of the printed carrier's ends, quarters and middle from
@@ -1596,7 +1621,7 @@ fn iso_of_wall(
         ..Chosen::built(
             Description::Iso {
                 wall,
-                image: map.whole(),
+                image: Box::new(map.whole()),
             },
             carrier,
         )
@@ -1806,7 +1831,7 @@ fn cap_row(
 /// cosine of their tangents there, read at the file's band.
 fn runs_along(iso: &geom::NurbsCurve3<f64>, spec: &EdgeSpec, file: FileBand) -> bool {
     let (mid, tangent) = spec.carrier.ders1(geom::mid_param(spec.t0, spec.t1));
-    spline_foot(iso, mid).is_some_and(|(t, _)| {
+    spline_param(iso, mid, file.band()).is_some_and(|t| {
         let along = iso.deriv(t);
         let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
         decide(STEP_BUILT_SENSE, Margin::of(cosine), file.band())
@@ -2298,6 +2323,14 @@ fn build_vertices(
             let fixed = match rooted(solid, sides, chosen, (edges, faces), printed, eps_band) {
                 Ok(Rooted::At(point)) => Some(point),
                 Ok(Rooted::Unfixed) => singular_point(solid, faces, printed, file)?,
+                Ok(Rooted::Fault(what)) => {
+                    return Err(not_yet(
+                        file,
+                        (BuiltEntity::Vertex, v),
+                        format!("a vertex its description fixes: {what}"),
+                        ROOT_LANE,
+                    ));
+                }
                 Ok(Rooted::Unsupported(what)) => {
                     match singular_point(solid, faces, printed, file)? {
                         Some(point) => Some(point),
@@ -2352,7 +2385,9 @@ fn build_vertices(
         // surface around it.
         let unplaced = || around.iter().filter(|(v, _)| !built.contains_key(*v));
         let free = unplaced()
-            .find_map(|(&v, (edges, _))| footed(chosen, edges, solid.vertices[&v]).map(|p| (v, p)))
+            .find_map(|(&v, (edges, _))| {
+                footed(chosen, edges, solid.vertices[&v], file.band()).map(|p| (v, p))
+            })
             .or_else(|| {
                 unplaced().find_map(|(&v, (_, faces))| {
                     one_surface_around(solid, faces)
@@ -2472,12 +2507,16 @@ enum Rooted {
     /// A definite root: the vertex.
     At(Point3<f64>),
     /// No construction fixes the vertex here: none was asked, or one read
-    /// a definite no-root or a decided graze. The vertex is free.
+    /// a definite no-root, a decided graze, or a reading in the band at a
+    /// tangency, which fixes the vertex no better than a graze. The vertex
+    /// is free.
     Unfixed,
     /// Every construction asked answered that it does not solve this
     /// root (a surface with no normal where it is sought among them): the
     /// vertex is fixed by a construction the kernel does not have.
     Unsupported(String),
+    /// A construction met a kernel fault: nothing decided reads past it.
+    Fault(String),
 }
 
 /// The first root, in edge then face order, of a face's surface along a
@@ -2489,7 +2528,17 @@ enum Rooted {
 /// answers, and the first escalation refuses only where none does.
 ///
 /// **Every verdict ends.** A definite no-root and a decided graze say the
-/// surface does not fix the vertex along that carrier. An unsupported
+/// surface does not fix the vertex along that carrier, and so does the
+/// spline lane's escalation (`CornerVerdict::Undecided`: a tangency's band
+/// reading, an end window beside a found root, or the storing door's band
+/// readings of a transverse root), which fixes it at no root the kernel
+/// read and admitted.
+/// A vertex left free is footed from its printed point and read at ε on
+/// every incident carrier; where a free vertex is a corner of a plane
+/// face (the tangent third face among them), the at-rest gate's check 3
+/// reads it on that plane (`topo::validate_geometric`, planar-face
+/// corners, `ValidationError::PlanarFaceResidual`; its row is `topo`'s
+/// `tier3_tests::offset_plane_at_rest_fails_planar_residuals`). An unsupported
 /// root (among them a surface with no normal where the root is sought: a
 /// spline surface has no implicit form to read one from) says nothing:
 /// where every construction
@@ -2535,23 +2584,17 @@ fn rooted(
             // here), and a valid file's printed edge stands within its
             // tolerance of the carrier it is read on.
             let printed_edge = (&spec.carrier, (spec.t0, spec.t1));
-            let edge = span_on(carrier, printed_edge).map_or(printed_edge, |span| (carrier, span));
-            match root_on(surface, carrier, printed, edge, band) {
-                Ok(Ok(point)) => return Ok(Rooted::At(point)),
-                Ok(Err(topo::CornerVerdict::Unsupported { what })) => {
-                    unsupported.get_or_insert_with(|| {
-                        format!(
-                            "face #{}'s surface along edge #{e}: {what}",
-                            solid.faces[f].id
-                        )
-                    });
+            let edge =
+                span_on(carrier, printed_edge, band).map_or(printed_edge, |span| (carrier, span));
+            let at = || format!("face #{}'s surface along edge #{e}", solid.faces[f].id);
+            match root_read(root_on(surface, carrier, printed, edge, band), at) {
+                RootRead::At(point) => return Ok(Rooted::At(point)),
+                RootRead::Fault(what) => return Ok(Rooted::Fault(what)),
+                RootRead::Unsupported(what) => {
+                    unsupported.get_or_insert(what);
                 }
-                Ok(Err(
-                    topo::CornerVerdict::NoRoot
-                    | topo::CornerVerdict::Graze { .. }
-                    | topo::CornerVerdict::Ssi(_),
-                )) => decided = true,
-                Err(source) => {
+                RootRead::Decided => decided = true,
+                RootRead::Unsettled(source) => {
                     unsettled.get_or_insert(source);
                 }
             }
@@ -2564,6 +2607,51 @@ fn rooted(
         Some(what) if !decided => Rooted::Unsupported(what),
         _ => Rooted::Unfixed,
     })
+}
+
+/// What one construction's root read says of the vertex ([`root_read`]).
+#[derive(Debug)]
+enum RootRead {
+    /// A definite root: the vertex.
+    At(Point3<f64>),
+    /// A kernel fault: nothing decided reads past it.
+    Fault(String),
+    /// The construction does not fix the vertex here, in words: it does
+    /// not solve this root, or its reading did not run to an answer or
+    /// keep the crossing it found.
+    Unsupported(String),
+    /// A definite no-root, a decided graze, or the spline lane's escalation
+    /// (`CornerVerdict::Undecided`, `topo::root_along`'s three kinds): the
+    /// vertex is free of it. Nothing of the undecided reading is admitted or used as a
+    /// value; it says only that this construction does not fix the vertex.
+    Decided,
+    /// A reading in the band.
+    Unsettled(geom_core::Indeterminate),
+}
+
+/// **One construction's root answer, read** ([`rooted`]): `at` words
+/// where it was asked. A fault fails loud; a limit of the reading (an
+/// unread stretch, a crossing the door could not keep) fixes nothing and
+/// decides nothing; only a definite no-root or a graze is decided.
+fn root_read(
+    answer: Result<Result<Point3<f64>, topo::CornerVerdict<f64>>, geom_core::Indeterminate>,
+    at: impl FnOnce() -> String,
+) -> RootRead {
+    use topo::CornerVerdict as C;
+    match answer {
+        Ok(Ok(point)) => RootRead::At(point),
+        Ok(Err(C::Fault { what })) => RootRead::Fault(format!("{}: a kernel fault: {what}", at())),
+        Ok(Err(C::Unsupported { what })) => RootRead::Unsupported(format!("{}: {what}", at())),
+        Ok(Err(verdict @ (C::Unread { .. } | C::Unstored { .. }))) => {
+            RootRead::Unsupported(format!("{}: {verdict}", at()))
+        }
+        // The spline lane's escalation (`root_along`'s three kinds: a
+        // tangency's band reading, an end window beside a found root, the
+        // door's band readings of a transverse root) fixes the vertex at
+        // no root the kernel read and admitted, so it fixes nothing.
+        Ok(Err(C::NoRoot | C::Graze { .. } | C::Undecided { .. })) => RootRead::Decided,
+        Err(source) => RootRead::Unsettled(source),
+    }
 }
 
 /// **The root of `surface` along `carrier` from `printed`, settled**
@@ -2582,7 +2670,7 @@ fn root_on(
 ) -> Result<Result<Point3<f64>, topo::CornerVerdict<f64>>, geom_core::Indeterminate> {
     let mut verdict = None;
     let root = |p: Point3<f64>| -> Result<Option<Point3<f64>>, geom_core::Indeterminate> {
-        let Some(seed) = param_at(carrier, p) else {
+        let Some(seed) = param_at(carrier, p, band) else {
             return Ok(None);
         };
         Ok(
@@ -2607,6 +2695,7 @@ fn footed(
     chosen: &BTreeMap<u64, Chosen>,
     edges: &[u64],
     printed: Point3<f64>,
+    band: geom_core::Band,
 ) -> Option<Point3<f64>> {
     let by_rank = edges
         .iter()
@@ -2614,7 +2703,7 @@ fn footed(
         .chain(edges.iter().filter(|e| !chosen[*e].intrinsic));
     by_rank
         .into_iter()
-        .find_map(|e| settled_foot(chosen[e].carrier.as_ref()?, printed))
+        .find_map(|e| settled_foot(chosen[e].carrier.as_ref()?, printed, band))
 }
 
 /// How many times [`settled`] re-reads before it reads the cycle it has
@@ -2657,8 +2746,12 @@ fn settled(
 }
 
 /// The foot of `printed` on `c`, settled ([`settled`]).
-fn settled_foot(c: &Curve3<f64>, printed: Point3<f64>) -> Option<Point3<f64>> {
-    let foot = |p: Point3<f64>| Ok(param_at(c, p).map(|t| c.eval(t)));
+fn settled_foot(
+    c: &Curve3<f64>,
+    printed: Point3<f64>,
+    band: geom_core::Band,
+) -> Option<Point3<f64>> {
+    let foot = |p: Point3<f64>| Ok(param_at(c, p, band).map(|t| c.eval(t)));
     settled(printed, foot).ok().flatten()
 }
 
@@ -2792,6 +2885,176 @@ mod unit_direction_rows {
 mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
+
+    /// **A spline edge's root against a plane, read as an import reads it**
+    /// (`root_read(root_on(..))`): a quadratic touching the plane `z = 0`,
+    /// the touch moved 10ε below it (two roots the band does not part),
+    /// and a carrier 5ε off it along its length each read in the band at
+    /// the crossing table, which the import decides on as a graze, and
+    /// the vertex is free; a transverse crossing is the root.
+    ///
+    /// Mutant: the spline lane's band reading left an escalation (each of
+    /// the first three reads unsettled, and the import fails).
+    #[test]
+    fn a_spline_edges_band_reading_against_a_plane_frees_the_vertex() {
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let eps = band.zero();
+        let quad = |z: [f64; 3]| {
+            let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                    vec![
+                        Point3::new(-1.0, 0.0, z[0]),
+                        Point3::new(0.0, 0.0, z[1]),
+                        Point3::new(1.0, 0.0, z[2]),
+                    ],
+                    vec![geom_core::Real::one(); 3],
+                )
+                .unwrap(),
+            ))
+        };
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let a = 0.1;
+        let read = |carrier: &Curve3<f64>| {
+            let printed = carrier.eval(0.5);
+            root_read(
+                root_on(&plane, carrier, printed, (carrier, (0.0, 1.0)), band),
+                || "here".to_owned(),
+            )
+        };
+        for (name, z) in [
+            ("a touch", [a, -a, a]),
+            (
+                "two roots 10ε below a touch",
+                [a - 10.0 * eps, -a - 10.0 * eps, a - 10.0 * eps],
+            ),
+            ("a carrier 5ε off the plane", [5.0 * eps; 3]),
+        ] {
+            let got = read(&quad(z));
+            assert!(
+                matches!(got, RootRead::Decided),
+                "{name}: the vertex is free: {got:?}"
+            );
+        }
+        let got = read(&quad([-a, 0.0, a]));
+        assert!(
+            matches!(got, RootRead::At(p) if p.z.abs() <= eps && p.x.abs() <= eps),
+            "a transverse crossing is the root: {got:?}"
+        );
+    }
+
+    /// **A transverse root beside an end window frees the vertex**: a cubic
+    /// crossing the plane `z = 0` transversally near `x = 0.13`, its far
+    /// end 3ε off the plane. The end window sits in the band's gap beside
+    /// the found root, so which root the corner takes is not read: the
+    /// spline lane escalates, and the import takes it as fixing nothing
+    /// (`topo::root_along`'s second kind). The same crossing with the end
+    /// half a unit off, or 3ε on the other side, is the root.
+    ///
+    /// Mutant: the spline lane's escalation left an escalation (the first
+    /// reads unsettled).
+    #[test]
+    fn a_transverse_root_beside_an_end_window_frees_the_vertex() {
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let eps = band.zero();
+        let cubic = |end: f64| {
+            let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+            let z = [-0.1, 0.2, 0.2, end];
+            Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                    (0..4u8)
+                        .map(|i| Point3::new(f64::from(i) / 3.0, 0.0, z[usize::from(i)]))
+                        .collect(),
+                    vec![geom_core::Real::one(); 4],
+                )
+                .unwrap(),
+            ))
+        };
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let read = |end: f64| {
+            let c = cubic(end);
+            root_read(
+                root_on(&plane, &c, c.eval(0.2), (&c, (0.0, 1.0)), band),
+                || "here".to_owned(),
+            )
+        };
+        assert!(
+            matches!(read(3.0 * eps), RootRead::Decided),
+            "the end 3ε off: the vertex is free: {:?}",
+            read(3.0 * eps)
+        );
+        for end in [0.5, -3.0 * eps] {
+            let got = read(end);
+            assert!(
+                matches!(got, RootRead::At(p) if p.z.abs() <= eps),
+                "the end at {end:e}: the transverse crossing is the root: {got:?}"
+            );
+        }
+    }
+
+    /// **A construction's root answer is read by what it is**: a kernel
+    /// fault fails loud, a limit of the reading (an unread stretch, a
+    /// crossing the door could not keep) decides nothing, a reading in the
+    /// band at a tangency is decided as not fixing the vertex, like a
+    /// graze, and an escalation of the construction is unsettled.
+    ///
+    /// Mutants: a fault read as decided or unsupported; `Unread` or
+    /// `Unstored` read as decided; `Undecided` read as unsettled.
+    #[test]
+    fn a_root_answer_is_read_by_what_it_is() {
+        use geom_brep::curve_face::{CrossWhy, Door, StoreRefusal};
+        use geom_brep::curve_pair::MeetFault;
+        use topo::CornerVerdict as C;
+        let at = || "here".to_owned();
+        let diag = geom_core::k_stats::decide(
+            "row",
+            geom_core::Margin::of(0.5e-9),
+            geom_core::Band::new(1e-10, 1e-9).unwrap(),
+        )
+        .unwrap_err();
+        let read = |v: C<f64>| root_read(Ok(Err(v)), at);
+        assert!(
+            matches!(read(C::Fault { what: "x" }), RootRead::Fault(w) if w.contains("kernel fault")),
+            "a fault fails loud"
+        );
+        let unread = C::Unread {
+            why: CrossWhy::Method {
+                door: Door::SplineComposite,
+                fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Reach),
+            },
+        };
+        assert!(
+            matches!(read(unread), RootRead::Unsupported(_)),
+            "an unread stretch decides nothing"
+        );
+        assert!(
+            matches!(
+                read(C::Unstored {
+                    why: StoreRefusal::NoFoot
+                }),
+                RootRead::Unsupported(_)
+            ),
+            "a crossing not kept decides nothing"
+        );
+        assert!(
+            matches!(read(C::NoRoot), RootRead::Decided),
+            "a definite no-root"
+        );
+        assert!(
+            matches!(read(C::Undecided { source: diag }), RootRead::Decided),
+            "the spline lane's escalation fixes the vertex at no root"
+        );
+        assert!(
+            matches!(root_read(Err(diag), at), RootRead::Unsettled(_)),
+            "an escalation is unsettled"
+        );
+    }
 
     /// **A carrier's signature parts an ellipse held at a point as its
     /// centre from one held there on its arc**: one frame and one pair of
@@ -3856,7 +4119,7 @@ mod tests {
             )
             .unwrap(),
         ));
-        let span = span_on(&line, (&printed, (0.0, 1.0))).unwrap();
+        let span = span_on(&line, (&printed, (0.0, 1.0)), band).unwrap();
         assert!(
             (span.0 + 1.0).abs() < 1e-9 && (span.1 - 1.0).abs() < 1e-9,
             "the edge read on the line: {span:?}"

@@ -32,6 +32,11 @@ use geom_core::test_support::{lower, upper};
 /// `z = 0` at every knot `j/n` (every schedule parameter `k/8` when `n`
 /// is a multiple of 8), and about `h/2` off it between.
 fn bulged(n: usize, h: f64) -> NurbsCurve3<f64> {
+    bulged_at(n, h, 0.0)
+}
+
+/// [`bulged`], every control point raised `z` up the cylinder's axis.
+fn bulged_at(n: usize, h: f64, z: f64) -> NurbsCurve3<f64> {
     #[allow(clippy::cast_precision_loss)]
     let span = FRAC_PI_2 / n as f64;
     let half = 0.5 * span;
@@ -42,14 +47,18 @@ fn bulged(n: usize, h: f64) -> NurbsCurve3<f64> {
         #[allow(clippy::cast_precision_loss)]
         let a = span * j as f64;
         if j == 0 {
-            ctl.push(Point3::new(a.cos(), a.sin(), 0.0));
+            ctl.push(Point3::new(a.cos(), a.sin(), z));
             w.push(1.0);
         }
         let m = a + half;
-        ctl.push(Point3::new(m.cos() / half.cos(), m.sin() / half.cos(), h));
+        ctl.push(Point3::new(
+            m.cos() / half.cos(),
+            m.sin() / half.cos(),
+            h + z,
+        ));
         w.push(half.cos());
         let b = a + span;
-        ctl.push(Point3::new(b.cos(), b.sin(), 0.0));
+        ctl.push(Point3::new(b.cos(), b.sin(), z));
         w.push(1.0);
         if j + 1 < n {
             #[allow(clippy::cast_precision_loss)]
@@ -707,11 +716,11 @@ fn a_dense_interpolant_of_a_section_certifies_its_tube() {
     assert_eq!(got, Ok(()));
 }
 
-/// [`certify`] through [`EdgeCurve::certify_carrying`] with `kept`, on
+/// [`certify`] through [`EdgeCurve::attach`] with `kept`, on
 /// `f64`, the plane and the cylinder.
 fn certify_kept(
     carrier: &NurbsCurve3<f64>,
-    kept: &[&geom_brep::LocusCertificate<f64>],
+    kept: &[&geom_brep::Certificate<f64>],
 ) -> Result<EdgeCurve<f64>, CertifyError> {
     let c = Curve3::Nurbs(Arc::new(carrier.clone()));
     let (t0, t1) = carrier.domain();
@@ -726,14 +735,13 @@ fn certify_kept(
         param_start: t0,
         param_end: t1,
     };
-    EdgeCurve::certify_carrying(
+    EdgeCurve::attach(
         spec,
         c.eval(t0),
         c.eval(t1),
         |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
-        NurbsLane::certified(),
         None,
         kept,
     )
@@ -745,12 +753,23 @@ fn certify_kept(
 /// certifies); handed to a door certifying the quarter bulged off the
 /// plane between its samples, it is not read, and the bulge refuses on
 /// limb 2 as it does with nothing kept. Red under a door that takes the
-/// kept certificate on its word, which would admit the bulge.
+/// kept certificate on its word, which would admit the bulge, and under
+/// one that drops what it was handed, which derives where it reads.
 #[test]
 fn a_kept_locus_is_read_by_its_own_support_and_not_by_a_moved_carrier() {
+    use geom_brep::Certified;
+    use geom_brep::locus_certificate::counts;
     let flat = certify(&bulged(8, 0.0), cylinder_z(), plane()).expect("the flat quarter");
-    let locus = flat.locus_certificate().expect("an intersection's locus");
+    let locus = flat.certificate();
+    locus.locus().expect("an intersection's locus");
+    let before = counts::of(Certified::Locus);
     certify_kept(&bulged(8, 0.0), &[locus]).expect("the same net, another allocation, reads");
+    let after = counts::of(Certified::Locus);
+    assert_eq!(
+        (after.0 - before.0, after.1 - before.1),
+        (1, 0),
+        "the same net reads the kept locus once and derives none"
+    );
     let moved = certify_kept(&bulged(8, 1e-3), &[locus]);
     assert!(
         matches!(moved, Err(CertifyError::AnalyticRung3(_))),
@@ -810,6 +829,70 @@ fn rest_reads_a_locus_only_at_its_own_band_and_surfaces() {
     assert_eq!(at(wider, band()), (0, 1), "a surface an ulp off derives");
 }
 
+/// **A mapped edge's locus is not read where the map moved it**: the
+/// flat quarter, carried a quarter metre up its cylinder
+/// ([`EdgeCurve::carried`]), keeps its certificate and the locus inside
+/// it, whose support is the unmoved quarter's. Re-certified against the
+/// moved plane, check 6 derives the moved quarter's locus (no read); the
+/// unmoved edge at its own surfaces reads its own (the control). Red
+/// under a check 6 that reads a kept locus without its support compare.
+#[test]
+fn a_mapped_edges_locus_is_derived_again_where_the_map_moved_it() {
+    use geom_brep::Certified;
+    use geom_brep::locus_certificate::counts;
+    let carrier = bulged(8, 0.0);
+    let edge = certify(&carrier, cylinder_z(), plane()).expect("the flat quarter");
+    let up = 0.25;
+    let moved_net = bulged_at(8, 0.0, up);
+    let moved_carrier = Curve3::Nurbs(Arc::new(moved_net.clone()));
+    let (d0, d1) = moved_net.domain();
+    let moved = edge.carried(
+        moved_carrier.clone(),
+        1.0,
+        geom_brep::EdgeDescription::Intersection {
+            pair: edge.description().pair().expect("an intersection's pair"),
+            selector: geom_brep::CurveSelector::Witness(moved_carrier.eval(0.5 * (d0 + d1))),
+        },
+        edge.authority(),
+    );
+    assert!(
+        moved.certificate().locus().is_some(),
+        "the map carries the certificate's locus"
+    );
+    let raised = Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, up), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let rest = |curve: &EdgeCurve<f64>, net: &NurbsCurve3<f64>, flat: Surface<f64>| {
+        let mut arena: SlotMap<SurfaceKey, Surface<f64>> = SlotMap::with_key();
+        let _ = (arena.insert(cylinder_z()), arena.insert(flat));
+        let (t0, t1) = net.domain();
+        let c = Curve3::Nurbs(Arc::new(net.clone()));
+        let before = counts::of(Certified::Locus);
+        curve
+            .recertify(
+                c.eval(t0),
+                c.eval(t1),
+                |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                band(),
+                NurbsLane::certified(),
+            )
+            .expect("the quarter certifies at rest");
+        let after = counts::of(Certified::Locus);
+        (after.0 - before.0, after.1 - before.1)
+    };
+    assert_eq!(
+        rest(&edge, &carrier, plane()),
+        (1, 0),
+        "the control: its own support reads"
+    );
+    assert_eq!(
+        rest(&moved, &moved_net, raised),
+        (0, 1),
+        "the moved quarter derives its locus; the carried one is not read"
+    );
+}
+
 /// **A read records what a derivation records**: under a decision frame,
 /// certifying the flat quarter with its own locus kept (a read, its
 /// record replayed) leaves exactly the verdicts and escalations that
@@ -825,8 +908,9 @@ fn a_read_records_what_a_derivation_records() {
     use geom_core::k_stats::Bracket;
     let carrier = bulged(8, 0.0);
     let flat = certify(&carrier, cylinder_z(), plane()).expect("the flat quarter");
-    let locus = flat.locus_certificate().expect("an intersection's locus");
-    let frame = |kept: &[&geom_brep::LocusCertificate<f64>]| {
+    let locus = flat.certificate();
+    locus.locus().expect("an intersection's locus");
+    let frame = |kept: &[&geom_brep::Certificate<f64>]| {
         let bracket = Bracket::open();
         let before = counts::of(Certified::Locus);
         certify_kept(&carrier, kept).expect("the flat quarter certifies");
@@ -845,4 +929,104 @@ fn a_read_records_what_a_derivation_records() {
         "the derivation records decisions"
     );
     assert_eq!(read, derived, "a read's frame is a derivation's");
+}
+
+/// The edge door at `T` on the flat quarter (the unit cylinder and the
+/// plane `z = 0`): [`EdgeCurve::attach`] with the stated start `shift`
+/// metres off the carrier's, then, where it attached, the edge at rest
+/// ([`EdgeCurve::reattach`]) with every surface gone stale.
+fn door_then_rest<T: geom_core::Decide>(
+    shift: f64,
+) -> Result<Result<(), CertifyError>, CertifyError> {
+    let carrier = bulged(8, 0.0).map_scalar(T::from_f64);
+    let c = Curve3::Nurbs(Arc::new(carrier.clone()));
+    let (d0, d1) = carrier.domain();
+    let (t0, t1) = (T::from_f64(d0), T::from_f64(d1));
+    let mut arena: SlotMap<SurfaceKey, Surface<T>> = SlotMap::with_key();
+    let (k1, k2) = (arena.insert(cylinder_z()), arena.insert(plane()));
+    let spec = EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Intersection {
+            pair: SurfacePair::new(k1, k2),
+            selector: geom_brep::CurveSelector::Witness(c.eval(T::from_f64(0.5 * (d0 + d1)))),
+        },
+        carrier: c.clone(),
+        param_start: t0,
+        param_end: t1,
+    };
+    let lever = || geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(T::one()));
+    let on = c.eval(t0);
+    let start = Point3::new(on.x, on.y, on.z + T::from_f64(shift));
+    let end = c.eval(t1);
+    let edge = EdgeCurve::attach(
+        spec,
+        start,
+        end,
+        |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
+        lever(),
+        band(),
+        None,
+        &[],
+    )?;
+    Ok(edge
+        .reattach(
+            start,
+            end,
+            |_| Err(geom_brep::SurfaceMiss::Stale),
+            lever(),
+            band(),
+            None,
+        )
+        .map(drop))
+}
+
+/// **A dual runs nothing past the mint, at the door or at rest**
+/// (geom-core DL5.3; the crate README's edge-door paragraph). A stated
+/// start a metre off the carrier is check 3's refusal at a certifying
+/// scalar and attaches at a dual, which holds no certificate; an edge at
+/// rest whose surfaces no longer resolve is the mint's refusal at a
+/// certifying scalar, and at a dual nothing is minted again or checked.
+///
+/// The dual's half pins today's shape (geom-core DL5.3: a dual runs no
+/// certify half). Whether a dual's edge door runs checks 3–6 on its value
+/// channel, or a finish repeats them, is BOXFINISH's design row
+/// (`work/boxfinish/a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six.md`);
+/// a ruling there that the dual refuses inverts the dual's assertions,
+/// and that inversion is the ruling's, not a regression.
+#[test]
+fn the_edge_door_checks_only_where_the_scalar_certifies() {
+    use geom_core::{Dual64, Interval};
+    assert!(
+        matches!(
+            door_then_rest::<f64>(1.0),
+            Err(CertifyError::ResidualExceeded {
+                check: geom_brep::CertCheck::EndpointStart,
+                ..
+            })
+        ),
+        "f64: a start a metre off is check 3's refusal"
+    );
+    assert!(
+        matches!(
+            door_then_rest::<Interval>(1.0),
+            Err(CertifyError::ResidualExceeded {
+                check: geom_brep::CertCheck::EndpointStart,
+                ..
+            })
+        ),
+        "interval: a start a metre off is check 3's refusal"
+    );
+    assert!(
+        matches!(
+            door_then_rest::<f64>(0.0),
+            Ok(Err(CertifyError::UnresolvedSurface { .. }))
+        ),
+        "f64: at rest the mint runs again, and a stale surface is its refusal"
+    );
+    for shift in [0.0, 1.0] {
+        let got = door_then_rest::<Dual64>(shift);
+        assert!(
+            matches!(got, Ok(Ok(()))),
+            "a dual attaches on the mint alone and runs nothing at rest (start {shift} m off): {got:?}"
+        );
+    }
 }

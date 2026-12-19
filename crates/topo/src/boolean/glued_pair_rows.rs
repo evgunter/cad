@@ -398,7 +398,7 @@ fn a_glued_tangency_records_the_margin_the_door_certified() {
         (0.0, 1.0),
         tol(),
     );
-    crate::test_support_fixtures::set_sheet_sense(&mut a, wall, true, tol());
+    crate::test_support_fixtures::set_sheet_sense(&mut a, wall, geom_brep::FaceSense::ALONG, tol());
     let x = 1.0 + 0.3 * band().zero();
     let b = brick::<f64>((x, x + 1.0), (-0.5, 0.5), (0.0, 1.0), tol());
     let none = Glue::none();
@@ -548,7 +548,7 @@ fn a_glued_rest_pair_records_the_margin_the_door_decided() {
 fn a_tangency_along_a_line_glues_with_both_cover_directions() {
     use crate::Operand;
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
-    let sheet = |frame: CylFrame, us: (f64, f64), vs: (f64, f64), sense: bool| {
+    let sheet = |frame: CylFrame, us: (f64, f64), vs: (f64, f64), sense: geom_brep::FaceSense| {
         let mut body = crate::body::Body::<f64>::new();
         let face = cyl_wall_sheet(&mut body, frame, us, vs, tol());
         set_sheet_sense(&mut body, face, sense, tol());
@@ -606,10 +606,15 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
         crate::body::Body<f64>,
     )> = Vec::new();
     for (what, va, other, vb) in fixtures {
-        let (a, wall) = sheet(CylFrame::canonical(1.0), (-0.5, 0.5), va, true);
+        let (a, wall) = sheet(
+            CylFrame::canonical(1.0),
+            (-0.5, 0.5),
+            va,
+            geom_brep::FaceSense::ALONG,
+        );
         let b = match other {
             None => brick::<f64>((1.0, 2.0), (-0.5, 0.5), vb, tol()),
-            Some((frame, us)) => sheet(frame, us, vb, false).0,
+            Some((frame, us)) => sheet(frame, us, vb, geom_brep::FaceSense::AGAINST).0,
         };
         cases.push((what.into(), a, wall, b));
     }
@@ -618,7 +623,7 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
     // and touches it along the seam ruling, standing past it along that
     // ruling. Its azimuth window bends back over the first's end, so the
     // boxes meet where the faces do not.
-    let (a, wall) = sheet(tilted, (-0.5, 0.5), (0.0, 1.0), true);
+    let (a, wall) = sheet(tilted, (-0.5, 0.5), (0.0, 1.0), geom_brep::FaceSense::ALONG);
     let (b, other) = sheet(
         CylFrame {
             origin: tilted.origin - tilted.u_ref,
@@ -628,7 +633,7 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
         },
         (-0.5, 0.5),
         (1.05, 2.05),
-        false,
+        geom_brep::FaceSense::AGAINST,
     );
     let pad = crate::boxes::sweep_pad(band());
     assert!(

@@ -65,19 +65,13 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SWEEP_STATION_STILL"),
     NameCarrier::Const("EXTRUSION_WALL_FRAME"),
     // The loft's pinned rim is an identity over its control rows, read
-    // by `geom_brep::ladder::read_identity` under this constant's name.
+    // by `geom_core::ladder::read_identity` under this constant's name.
     NameCarrier::Const("LOFT_RIM_PINNED"),
 ];
 
 /// The `decide*` calls whose name the reader cannot read at the site,
 /// as `<file>: <expr>`, with what carries the name there.
 const INDIRECT: &[(&str, &str)] = &[
-    (
-        "blend/arms.rs: straight_spine: row",
-        "predicate 3 on a straight spine, deciding under `BlendDecision::SpineRegularity`'s \
-         name — the closed `BlendDecision`'s, read by \
-         `the_decided_names_are_the_blend_decisions_and_the_listed_doors`",
-    ),
     (
         "blend/mod.rs: classify: name",
         "the blend's one funnel, naming the closed `BlendDecision` it takes — its names are \
@@ -229,6 +223,14 @@ const PAIRING: &[(BlendDecision, &str)] = &[
     (
         BlendDecision::RingClearance,
         sweep::blend::FILLET3_RING_RECOURSE,
+    ),
+    (
+        BlendDecision::ContactCapRing,
+        sweep::blend::CONTACT_CAP_RING_RECOURSE,
+    ),
+    (
+        BlendDecision::ContactCapsOnePlane,
+        sweep::blend::CONTACT_CAPS_ONE_PLANE_RECOURSE,
     ),
     (
         BlendDecision::SupportCoaxiality,
@@ -539,6 +541,8 @@ const NO_TOLERANCE: &[BlendDecision] = &[
     BlendDecision::ContactArm,
     BlendDecision::ContactWedge,
     BlendDecision::CapTransverse,
+    BlendDecision::ContactCapRing,
+    BlendDecision::ContactCapsOnePlane,
     BlendDecision::TurnFeetGap,
     BlendDecision::TurnOverrunChord,
     BlendDecision::TurnFeet,

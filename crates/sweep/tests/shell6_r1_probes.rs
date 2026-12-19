@@ -266,14 +266,17 @@ fn reanchor_cone(body: &mut Body<f64>, group: &[FaceKey], apex_y: f64) -> Surfac
             group[0],
             topo::construction::FaceSurface::New {
                 surface: surface.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("re-anchor");
     for &f in &group[1..] {
         body.set_face_surface(
             f,
-            topo::construction::FaceSurface::Shared { key, sense: true },
+            topo::construction::FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
         )
         .expect("share");
     }

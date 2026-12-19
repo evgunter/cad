@@ -91,6 +91,7 @@ fn mesh_over(base: &Mesh, tris: &[[Point3<f64>; 3]], first_patch: usize) -> Mesh
         positions,
         patches,
         boundaries: Vec::new(),
+        chordal: base.chordal,
     }
 }
 

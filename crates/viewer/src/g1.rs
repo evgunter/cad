@@ -57,7 +57,7 @@
 ///
 /// A struct rather than three parameters because all three are the
 /// same type and mean different things: positionally they sit one
-/// transposition away from a door that says *finish the drag first*
+/// transposition away from a door that says *a drag is still open*
 /// where it means *no drag is in progress*, with nothing between the
 /// mistake and the user to catch it. The same argument
 /// `widgets::GestureVocabulary` makes about the operations,

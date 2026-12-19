@@ -328,7 +328,6 @@ fn read_door_zero_budget_bracket() {
     let tol = Tol::witness();
     let doc = crate::m10_7_r2_probes_interval::bracket(1.0e-3, tol).0;
     let dials = editor_core::drive::SymbolicDials {
-        enabled: true,
         max_terms: 0,
         max_degree: 0,
         ..editor_core::drive::SymbolicDials::default()

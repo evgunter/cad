@@ -39,7 +39,7 @@ None is traced to its cell. These are the 18 Nov census's class-2
 buckets, still open after the first and second engine waves, and the
 planar edge bucket (18) is the cheapest place to start. The second-order
 arm refuses one more test
-(`m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged_by_kind`).
+(`m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged`).
 
 ## Re-measured and traced on main `155ff74153` (2026-12-06)
 

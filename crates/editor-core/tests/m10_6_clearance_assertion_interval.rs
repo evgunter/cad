@@ -329,13 +329,13 @@ fn a_lower_bound_the_neck_breaks_is_violated_by_a_verified_pair() {
     let ClearanceVerdict::Violated(w) = report.verdict() else {
         panic!("0.5 above a 0.4 gap is violated: {}", report.render());
     };
-    let d = w.geometry.distance;
+    let d = crate::fixture::pair(w).distance;
     assert!(d < 0.5, "the pair is closer than the bound: {d}");
     assert!(
         (d - NECK_GAP).abs() < 1e-9,
         "two points of parallel walls 0.4 apart are 0.4 apart: {d}"
     );
-    let span = w.geometry.b_point - w.geometry.a_point;
+    let span = crate::fixture::pair(w).b_point - crate::fixture::pair(w).a_point;
     assert!(
         (span.norm() - d).abs() < 1e-12,
         "the distance is the points' own: {span:?} against {d}"
@@ -380,7 +380,7 @@ fn a_clearance_against_a_placed_copy_maps_no_body() {
     let ClearanceVerdict::Violated(w) = report.verdict() else {
         panic!("0.5 above a 0.4 gap is violated: {}", report.render());
     };
-    let d = w.geometry.distance;
+    let d = crate::fixture::pair(w).distance;
     assert!(
         (d - NECK_GAP).abs() < 1e-9,
         "the copy's wall is read where the copy stands, 0.4 off: {d}"
@@ -410,7 +410,7 @@ fn an_upper_bound_is_proved_by_a_pair_and_exceeded_by_none() {
     let ClearanceVerdict::Within(w) = report.verdict() else {
         panic!("a 0.4 gap is within 0.5: {}", report.render());
     };
-    let d = w.geometry.distance;
+    let d = crate::fixture::pair(w).distance;
     assert!(d <= 0.5, "the proving pair is within the bound: {d}");
     assert!(report.receipt().holds(), "{:?}", report.receipt());
     let exceeded = nominal(ClearanceBounds::AtMost(0.3));
@@ -468,7 +468,7 @@ fn a_band_and_an_equality_run_one_fused_sweep() {
         panic!("0.3 ≤ 0.4 ≤ 0.5 holds: {}", band.render());
     };
     assert!(
-        (0.3..=0.5).contains(&w.geometry.distance),
+        (0.3..=0.5).contains(&crate::fixture::pair(w).distance),
         "{}",
         band.render()
     );
@@ -521,7 +521,7 @@ fn a_point_scalar_reads_the_third_state_naming_the_certifying_lane() {
     assert_eq!(*scalar, "f64");
     let said = refusal.to_string();
     assert!(
-        said.contains("the interval lane") && said.contains("Recourse"),
+        said.contains("certify it at Sym<Interval>") && said.contains("Recourse"),
         "the refusal names the certifying lane: {said}"
     );
 }
@@ -675,7 +675,11 @@ fn an_upper_bound_over_a_box_is_proved_at_every_point_or_not_at_all() {
             wide.render()
         );
     };
-    assert!(w.geometry.distance <= 0.46, "{}", wide.render());
+    assert!(
+        crate::fixture::pair(w).distance <= 0.46,
+        "{}",
+        wide.render()
+    );
     let pointwise = over(-SPREAD, SPREAD, ClearanceBounds::AtMost(0.42));
     let ClearanceVerdict::Refused(ClearanceRefusal::Engine {
         refusal: EngineRefusal::BoxDependent { separation, .. },
@@ -804,7 +808,11 @@ fn the_fold_keeps_an_upper_bounds_proving_pair() {
     let ClearanceVerdict::Within(w) = &fold.verdict else {
         panic!("every leaf proves ≤ 0.46: {:?}", fold.verdict.label());
     };
-    assert!(w.geometry.distance <= 0.46, "{:?}", w.geometry);
+    assert!(
+        crate::fixture::pair(w).distance <= 0.46,
+        "{:?}",
+        crate::fixture::pair(w)
+    );
 }
 
 /// **Row 10**: a file saved before the clearance assertion, holding the
@@ -1002,9 +1010,9 @@ fn scopes_that_meet_are_within_any_upper_bound_over_a_box() {
                         panic!("{what}: meeting scopes are 0 apart: {}", report.render());
                     };
                     assert!(
-                        w.geometry.distance < 1e-9,
+                        crate::fixture::pair(w).distance < 1e-9,
                         "{what}: the meeting pair is the shared point: {:?}",
-                        w.geometry
+                        crate::fixture::pair(w)
                     );
                 }
                 _ => {
@@ -1015,9 +1023,9 @@ fn scopes_that_meet_are_within_any_upper_bound_over_a_box() {
                         );
                     };
                     assert!(
-                        w.geometry.distance < 1e-9,
+                        crate::fixture::pair(w).distance < 1e-9,
                         "{what}: proved by the shared point: {:?}",
-                        w.geometry
+                        crate::fixture::pair(w)
                     );
                 }
             }
@@ -1048,7 +1056,8 @@ fn idle_doc(bound: ClearanceBounds<f64>) -> (ProfileDoc, RecipeNodeId, editor_co
 }
 
 /// The dumbbell under `bound` beside `idle`, and its evaluation over a
-/// box of `idle`, as offsets from its nominal, over `prior`.
+/// box of `idle`, as offsets from its nominal, over `prior`, at
+/// `Sym<Interval>` in the caller's session.
 #[allow(clippy::type_complexity)]
 fn idle_boxes(
     bound: ClearanceBounds<f64>,
@@ -1057,14 +1066,14 @@ fn idle_boxes(
     editor_core::VarId,
     impl Fn(
         (f64, f64),
-        Option<&editor_core::Evaluation<geom_core::Interval>>,
-    ) -> editor_core::Evaluation<geom_core::Interval>,
+        Option<&editor_core::Evaluation<geom_core::Sym<geom_core::Interval>>>,
+    ) -> editor_core::Evaluation<geom_core::Sym<geom_core::Interval>>,
 ) {
     let (doc, assertion, idle) = idle_doc(bound);
     let over = move |span: (f64, f64),
-                     prior: Option<&editor_core::Evaluation<geom_core::Interval>>| {
-        eval_over_prior(&doc, Some(axis_box(idle, span)), prior)
-    };
+                     prior: Option<
+        &editor_core::Evaluation<geom_core::Sym<geom_core::Interval>>,
+    >| { eval_over_prior(&doc, Some(axis_box(idle, span)), prior) };
     (assertion, idle, over)
 }
 
@@ -1079,14 +1088,19 @@ fn idle_boxes(
 /// first leaf's verdict, pair at `+0.15`, to the second.
 #[test]
 fn a_drives_store_serves_a_clearance_only_at_its_own_box() {
+    let table = crate::fixture::drive_table();
+    crate::fixture::on_table(&table, || store_body(&table));
+}
+
+fn store_body(table: &std::sync::Arc<geom_core::sym::DriveMemo>) {
     let tol = Tol::witness();
     let (doc, assertion, idle) = idle_doc(ClearanceBounds::AtLeast(0.5));
-    let store = editor_core::eval::testing::Store::<geom_core::Interval>::new(
+    let store = editor_core::eval::testing::Store::<geom_core::Sym<geom_core::Interval>>::new(
         &doc,
         &EvalOptions::default(),
-        None,
+        Some(table.token()),
     );
-    let point = |ev: &editor_core::Evaluation<geom_core::Interval>| {
+    let point = |ev: &editor_core::Evaluation<geom_core::Sym<geom_core::Interval>>| {
         let report = report_of(ev, assertion);
         let ClearanceVerdict::Violated(w) = report.verdict() else {
             panic!("0.5 above a 0.4 gap is violated: {}", report.render());
@@ -1095,7 +1109,7 @@ fn a_drives_store_serves_a_clearance_only_at_its_own_box() {
     };
     let first = store.serve(&doc, &axis_box(idle, (0.1, 0.2)), tol);
     let second = store.serve(&doc, &axis_box(idle, (0.3, 0.4)), tol);
-    let fresh = editor_core::evaluate::<geom_core::Interval>(
+    let fresh = editor_core::evaluate::<geom_core::Sym<geom_core::Interval>>(
         &doc,
         None,
         &CancelToken::new(),
@@ -1127,15 +1141,19 @@ fn a_drives_store_serves_a_clearance_only_at_its_own_box() {
 /// another: the second run reports `+0.15`, no point of its box.
 #[test]
 fn a_clearance_over_a_prior_of_another_off_nominal_box_stands_at_its_own_midpoint() {
+    crate::fixture::in_session(prior_body);
+}
+
+fn prior_body() {
     let (assertion, idle, over) = idle_boxes(ClearanceBounds::AtLeast(0.5));
-    let point = |ev: &editor_core::Evaluation<geom_core::Interval>| {
+    let point = |ev: &editor_core::Evaluation<geom_core::Sym<geom_core::Interval>>| {
         let report = report_of(ev, assertion);
         let ClearanceVerdict::Violated(w) = report.verdict() else {
             panic!("0.5 above a 0.4 gap is violated: {}", report.render());
         };
         w.param.offsets.clone()
     };
-    let key = |ev: &editor_core::Evaluation<geom_core::Interval>| {
+    let key = |ev: &editor_core::Evaluation<geom_core::Sym<geom_core::Interval>>| {
         ev.value(assertion).map(|v| v.content_key)
     };
     let prior = over((0.1, 0.2), None);
@@ -1179,6 +1197,10 @@ fn a_clearance_over_a_prior_of_another_off_nominal_box_stands_at_its_own_midpoin
 /// leaf of every box a prior is served across.
 #[test]
 fn a_holding_clearance_is_served_across_boxes_of_a_variable_no_body_reads() {
+    crate::fixture::in_session(holding_body);
+}
+
+fn holding_body() {
     let (assertion, _, over) = idle_boxes(ClearanceBounds::AtLeast(0.3));
     let prior = over((0.1, 0.2), None);
     let fresh = over((0.3, 0.4), None);
@@ -1352,19 +1374,6 @@ fn linear_and_square(w: f64) -> (Formula, Formula) {
     (t(), over)
 }
 
-/// `t`, and `4 − 3/t`: over `t ∈ [1, 3]` both enclose `[1, 3]` to the
-/// bit (`3/1` and `3/3` are exact), both are 1 at the nominal, and at
-/// the midpoint they are 2 and 2.5 (the unit's own example).
-fn linear_and_reciprocal() -> (Formula, Formula) {
-    let four = Formula::scalar(4.0).expect("finite");
-    let three = Formula::scalar(3.0).expect("finite");
-    let over = Formula::div(three, t()).expect("over a scalar");
-    (
-        t(),
-        Formula::sub(four, over).expect("a scalar less a scalar"),
-    )
-}
-
 /// **A definition replaced by another of one enclosure and nominal**:
 /// [`defined_gap`] over `first`, and the same document with `g`
 /// redefined over `second` (`DocEdit::DefineVar`), each evaluated over
@@ -1414,90 +1423,24 @@ fn violated_at<T: editor_core::EvalScalar>(
     let ClearanceVerdict::Violated(w) = report.verdict() else {
         panic!("5 above a gap under 3 is violated: {}", report.render());
     };
-    w.geometry.distance
-}
-
-/// The redefined gap under `clearance ≥ 5` (violated everywhere, citing
-/// a pair), at `Interval`: every key agrees over the two documents, the
-/// first document's pair is not the second's, and over the first's run
-/// the second's verdict is its own, its bodies served and the clearance
-/// alone decided again.
-fn a_redefined_gap_is_decided_again(
-    span: (f64, f64),
-    definitions: (Formula, Formula),
-    copy_first: bool,
-) {
-    let (assertion, [prior, fresh, served], agreed) = redefined::<geom_core::Interval>(
-        span,
-        definitions,
-        ClearanceBounds::AtLeast(5.0),
-        copy_first,
-    );
-    eprintln!(
-        "first {} · second fresh {} · second over the first {} (reused {}, recomputed {})",
-        violated_at(&prior, assertion),
-        violated_at(&fresh, assertion),
-        violated_at(&served, assertion),
-        served.reused,
-        served.recomputed,
-    );
-    assert!(
-        agreed,
-        "the construction: every key agrees over the two documents"
-    );
-    assert_ne!(
-        violated_at(&prior, assertion),
-        violated_at(&fresh, assertion),
-        "the two rebuilds' pairs differ"
-    );
-    assert_eq!(
-        report_of(&served, assertion).verdict(),
-        report_of(&fresh, assertion).verdict(),
-        "over the first document's run, the second's verdict is its own"
-    );
-    assert_eq!(served.recomputed, 1, "the clearance alone is decided again");
-}
-
-/// **A gap redefined to another of one enclosure and nominal, over a
-/// box half a metre wide, is not served the first definition's pair**:
-/// `g = 1.4 m + 1 m·t` redefined `1.4 m + 1 m·t·t/0.5` over
-/// `t ∈ [0, 0.5]`; the changed body is the SECOND side's alone. On main
-/// the first definition's pair is served, 0.65 m where the document's
-/// own run gives 0.525 m. Red where a served pair is held to the point
-/// alone, and where it is held to the first side's rebuild alone.
-#[test]
-fn a_gap_redefined_at_an_ordinary_width_is_not_served_the_first_pair_second_side() {
-    a_redefined_gap_is_decided_again((0.0, 0.5), linear_and_square(0.5), false);
-}
-
-/// The same with the copy at the FIRST side. Red where a served pair is
-/// held to the point alone, and where it is held to the second side's
-/// rebuild alone.
-#[test]
-fn a_gap_redefined_at_an_ordinary_width_is_not_served_the_first_pair_first_side() {
-    a_redefined_gap_is_decided_again((0.0, 0.5), linear_and_square(0.5), true);
-}
-
-/// **The unit's own example, `t` against `4 − 3/t` over `t ∈ [1, 3]`**:
-/// the rebuilds stand half a metre apart (2.4 m against 2.9 m). Red
-/// where a served pair is held to the point alone.
-#[test]
-fn the_units_own_example_is_not_served_the_first_pair() {
-    a_redefined_gap_is_decided_again((1.0, 2.0), linear_and_reciprocal(), false);
+    crate::fixture::pair(w).distance
 }
 
 /// **At the symbolic scalar over `Interval` the two definitions key
 /// apart**, so the redefined gap's bodies are built again and no prior
 /// pair is offered to the guard. Red where a value's key at the symbolic
-/// scalar stops holding its expression.
+/// scalar stops holding its expression. The three runs are one session's
+/// (a span of width binds at the pair only inside one).
 #[test]
 fn a_gap_redefined_at_the_symbolic_scalar_is_its_own_verdict() {
-    let (assertion, [_, fresh, served], agreed) = redefined::<geom_core::Sym<geom_core::Interval>>(
-        (0.0, 0.5),
-        linear_and_square(0.5),
-        ClearanceBounds::AtLeast(5.0),
-        false,
-    );
+    let (assertion, [_, fresh, served], agreed) = fixture::in_session(|| {
+        redefined::<geom_core::Sym<geom_core::Interval>>(
+            (0.0, 0.5),
+            linear_and_square(0.5),
+            ClearanceBounds::AtLeast(5.0),
+            false,
+        )
+    });
     assert!(!agreed, "at the symbolic scalar a key holds its expression");
     assert_eq!(
         report_of(&served, assertion).verdict(),
@@ -1516,8 +1459,11 @@ fn a_clearance_that_read_the_rebuild_is_served_over_its_own_run() {
     let f = defined_gap(0.0, t(), &[ClearanceBounds::AtLeast(5.0)], false);
     let t = f.doc.var_named("t").expect("declared");
     let leaf = || Some(axis_box(t, (0.0, 0.5)));
-    let first = eval_over::<geom_core::Interval>(&f.doc, leaf());
-    let again = eval_over_prior(&f.doc, leaf(), Some(&first));
+    let (first, again) = fixture::in_session(|| {
+        let first = eval_over::<geom_core::Sym<geom_core::Interval>>(&f.doc, leaf());
+        let again = eval_over_prior(&f.doc, leaf(), Some(&first));
+        (first, again)
+    });
     let _ = violated_at(&first, f.assertions[0]);
     assert_eq!(again.recomputed, 0, "no node is decided again");
     assert_eq!(again.reused, first.order.len(), "every node is served");
@@ -1525,41 +1471,4 @@ fn a_clearance_that_read_the_rebuild_is_served_over_its_own_run() {
         report_of(&again, f.assertions[0]).verdict(),
         report_of(&first, f.assertions[0]).verdict()
     );
-}
-
-/// **A refusal its verifier raised reading the rebuild is held to the
-/// rebuild as a pair is**: the redefined gap under `clearance ≤ 0.6`
-/// over `t ∈ [0, 0.5]`, where the walls stand 0.4 m to 0.9 m apart, so
-/// the proving pair holds at the rebuild's point and not over the box:
-/// refused box-dependent, read off the rebuild. Over the first
-/// document's run the redefined document's refusal is decided again
-/// (`recomputed 1`) and is its own. No upper bound from 0.30 to 1.10, in
-/// steps of 0.02, gave a refusal that differs between the two
-/// documents: the refusal's separation is read over the box, which the
-/// two definitions enclose alike. Red where only a verdict citing a pair
-/// holds what it read of the rebuild.
-#[test]
-fn a_refusal_read_off_the_rebuild_is_decided_again_over_a_redefined_gap() {
-    let (assertion, [_, fresh, served], agreed) = redefined::<geom_core::Interval>(
-        (0.0, 0.5),
-        linear_and_square(0.5),
-        ClearanceBounds::AtMost(0.6),
-        false,
-    );
-    assert!(agreed, "every key agrees over the two documents");
-    let ClearanceVerdict::Refused(ClearanceRefusal::Engine {
-        refusal: EngineRefusal::BoxDependent { .. },
-        ..
-    }) = report_of(&fresh, assertion).verdict()
-    else {
-        panic!(
-            "0.6 over walls 0.4 to 0.9 apart is box-dependent: {}",
-            report_of(&fresh, assertion).render()
-        );
-    };
-    assert_eq!(
-        report_of(&served, assertion).verdict(),
-        report_of(&fresh, assertion).verdict()
-    );
-    assert_eq!(served.recomputed, 1, "the refusal is decided again");
 }

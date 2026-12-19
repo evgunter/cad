@@ -37,8 +37,9 @@ box.
 - `no-extra-real-bounds.sh`: a generic raw comparison. Cannot see a
   comparison after the value is taken out (`lo()`, `told_reading()`,
   a lift to `Interval`).
-- `bounds-allowlist.sh`, `evalscalar-allowlist.sh`: a new file that
-  both decides and holds a bracket door. Blind inside an allowlisted
+- `bounds-allowlist.sh`, `evalscalar-allowlist.sh`: a new site (one
+  with no `// bounds:` marker) or a new file that both decides and holds
+  a bracket door. Blind inside a marked statement or an allowlisted
   file (most of the census's hits), to a sole `T: Bounds` door and to
   concrete `Interval` code.
 - `geom-core/tests/bounds_census.rs`: the sole-`Bounds` roster; every

@@ -74,8 +74,7 @@ pub(super) fn pair_held<T: Decide>(
     keep: impl Fn(T) -> bool,
     (hold_a, hold_b): (Hold<T>, Hold<T>),
 ) -> (T, T) {
-    let clamp =
-        |x: T, hold: Option<(T, T)>| hold.map_or(x, |(lo, hi)| x.max(lo.min(hi)).min(lo.max(hi)));
+    let clamp = |x: T, hold: Hold<T>| hold.map_or(x, |run| geom::curves::held_in(x, run));
     let mut structure = false;
     for _ in 0..STEPS {
         let ((pa, da), (pb, db)) = (a(s), b(t));
@@ -322,6 +321,52 @@ mod tests {
     use geom_core::{Point3, Vec3};
 
     use super::{least_norm, pair_held};
+    use geom::curves::held_in;
+
+    /// **A parameter held at a run's end is the end itself, at every
+    /// scalar** (`held_in`): an iterate whose bracket reaches the end's
+    /// own bracket, or past it, comes back as that end, bit for bit, so
+    /// `walk::held` reads it held at both lanes. Red where the clamp is
+    /// `x.max(lo).min(hi)`: at `Interval` an iterate a point just below
+    /// the enclosure of `2π` comes back a point, not the end.
+    #[test]
+    fn a_parameter_held_at_its_runs_end_is_the_end_itself() {
+        use geom_core::interval::Interval;
+        use geom_core::{Bounds, Real};
+        let bits = |x: Interval| (x.lo(), x.hi());
+        let (lo, hi) = (Interval::zero(), Interval::tau());
+        assert!(hi.hi() > hi.lo(), "the end is an enclosure");
+        for x in [Interval::from_f64(hi.lo()), Interval::from_f64(7.0)] {
+            assert_eq!(
+                bits(held_in(x, (lo, hi))),
+                bits(hi),
+                "onto or past the end, at {x:?}"
+            );
+            assert_eq!(
+                bits(held_in(x, (hi, lo))),
+                bits(hi),
+                "ends either way about, at {x:?}"
+            );
+        }
+        assert_eq!(
+            bits(held_in(Interval::from_f64(-1.0), (lo, hi))),
+            bits(lo),
+            "below the run"
+        );
+        let inside = Interval::from_f64(3.0);
+        assert_eq!(
+            bits(held_in(inside, (lo, hi))),
+            bits(inside),
+            "inside the run"
+        );
+        for x in [-1.0, 0.0, 3.0, std::f64::consts::TAU, 7.0] {
+            assert_eq!(
+                held_in(x, (0.0, std::f64::consts::TAU)).to_bits(),
+                x.clamp(0.0, std::f64::consts::TAU).to_bits(),
+                "at f64 the hold is the clamp, at {x}"
+            );
+        }
+    }
 
     /// **A polish at a collinear joint takes the least-norm step.** Two
     /// segments of the `x` axis meet end to end at the origin, the first

@@ -334,7 +334,6 @@ const WORDLESS: &[(&str, &[&str])] = &[
             "enters_material_arm",
             "extrusion_normal_component",
             "interval_span_forward",
-            "interval_span_winding",
             "side_at_infinity_advance",
             "side_at_infinity_denom",
             "side_at_infinity_edge",

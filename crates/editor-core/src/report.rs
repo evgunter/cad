@@ -419,7 +419,6 @@ pub fn leaf_histogram(
             doc,
             &opts,
             lane,
-            &crate::eval::LeafPrior::None,
             &stop.cancel,
             crate::eval::LeafRequest {
                 measure: Some(measurement),

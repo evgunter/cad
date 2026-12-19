@@ -123,7 +123,7 @@ fn pillow(
     crate::construction::MefCreated,
 ) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p(0.0), true).unwrap();
+    let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -178,7 +178,7 @@ fn d18_kef_panics_at_a_dangling_prev_of_he() {
 fn d18_torn_body_fixture_leaves_every_prev_live() {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p(0.0), true).unwrap();
+    let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -205,7 +205,7 @@ fn d18_torn_body_fixture_leaves_every_prev_live() {
     let halves: Vec<HalfEdgeKey> = body.half_edges().map(|(k, _)| k).collect();
     let foreign = {
         let mut other = Body::<f64>::new();
-        let s = other.mvfs(p(0.0), true).unwrap();
+        let s = other.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let sg = other
             .mev_line(MevSite::Lone { r#loop: s.r#loop }, p(1.0), tol)
             .unwrap();
