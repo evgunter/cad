@@ -2995,3 +2995,8 @@ Times in this entry are clock readings where given. The first three items happen
   6. The k = 5 strip refuses earlier on both trees.
 
   Classes 4 and 5 are reached only by door-level rows, and no suite split changes. All accepted: none is natural geometry answered on base. The one check before the push is topo's cube "neither grazed" row, where the lane must stop if base built it. The lane updates U2b's row for its renamed file. Mutants are red at three ε. Review on push: single FULL on Fable.
+- 03:34Z **PR 9591 fix pass 1 pushed** (head `f226cc42c4`, main merged at `e214a3b5d3`).
+  - MAJOR 1, by a deviation: no guard. The torus jet comes from `F = A² − 4R²P` by the product rule, so nothing divides. The aimed axis rows read 400/400. Near-axis random rows: 19,261 right on head against 19,191 on base, 0 wrong, 0 `ImpossibleCount`.
+  - MAJOR 2 under ruling (ii): a run reading On / Off / Uncertified / Unread. The 864 battery reads 0 wrong and no answer turned to a refusal; the 13 zero-meeting arcs refuse. `pose.rs` was converted; `meet`'s end merge was left two-valued.
+  - The "42 wrong" in the 01:30Z status was an intermediate state. The reported batteries show 0 wrong on the walk's own and the torus rows, but **34 quadric answers and 4 at a = 9000 m fail the standard**, all outside the session box by the lane's word. That is asked of the delta read.
+  - Dual delta read sent to R1 `session_01EdpJs8mperEddoS6puE66W` and R2 `session_01EdpJs5Bb2s2La9GAnycjBD` (`briefs/conic-distance-walk-delta-1.md` @ `9ff93cd5d5`); isolation holds.
