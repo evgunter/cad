@@ -8,6 +8,7 @@ closed: 2026-12-19
 priority: P1
 cost: M
 branch: restfront/planar-loop-simple
+pr: 9602
 ---
 
 
