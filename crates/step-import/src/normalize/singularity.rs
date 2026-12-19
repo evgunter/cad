@@ -409,7 +409,7 @@ fn image_edges(solid: &SolidSpec, fi: usize) -> Vec<Vec<LoopEdge<f64>>> {
 }
 
 /// A run of uses as the kernel's reading takes them, with run-local
-/// vertex tags.
+/// vertex tags and each vertex's stated point.
 fn use_edges(solid: &SolidSpec, uses: &[EdgeUse]) -> Vec<LoopEdge<f64>> {
     let mut tags: Vec<u64> = Vec::new();
     let mut tag = |v: u64| {
@@ -419,7 +419,8 @@ fn use_edges(solid: &SolidSpec, uses: &[EdgeUse]) -> Vec<LoopEdge<f64>> {
         });
         u32::try_from(i).unwrap_or(u32::MAX)
     };
-    uses.iter()
+    let edges: Vec<LoopEdge<f64>> = uses
+        .iter()
         .map(|u| {
             let spec = &solid.edges[&u.edge];
             let (start, end) = (use_start(solid, *u), use_end(solid, *u));
@@ -432,7 +433,14 @@ fn use_edges(solid: &SolidSpec, uses: &[EdgeUse]) -> Vec<LoopEdge<f64>> {
                 tag(end),
             )
         })
-        .collect()
+        .collect();
+    // Every vertex a use names is in the solid's table, as the corners the
+    // pass reads take it: a run is never read through its carriers alone.
+    let points: Vec<Point3<f64>> = tags.iter().map(|v| solid.vertices[v]).collect();
+    match geom_brep::props::state_vertex_points(edges, points) {
+        Ok(edges) => edges,
+        Err(_) => unreachable!("a run's tags each name a vertex the table gives a point"),
+    }
 }
 
 /// Whether face `fi`'s one loop arrives at `vertex` once and leaves it
