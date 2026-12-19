@@ -98,6 +98,17 @@ face": "Its cycles are simple and disjoint") and this row's acceptance
   - `narrow_faces_rows`, `share_nothing_rows`' slit ring, the tongue's
     far-corner rows;
   - `sweep` `shell_cavity_embedded::the_curved_dumbbell_waits_on_the_offset_door_at_interval`;
+- planar faces at the band's width that another gate admits on
+  purpose:
+  - `sweep` `review_blend_k_rk_probes` ×2: the extrusion's height gate
+    admits a `K·ε` extrusion, and its side strips' opposite edges stand
+    at the band's edge, so the arm escalates or refuses (`RKPROBE
+    extrude=Err … LoopMeetsItself`);
+  - `sweep` `a_rigid_turn_keeps_a_slivers_volume` (its sliver split
+    refused, so the row stands down VACUOUS).
+  Whether tier 3 escalates a planar face whose loop stands within the
+  band of itself is a part of the same question: the ring arms already
+  escalate a ring within the band of its outer loop.
 - escalations at a shared end, an implementation gap of the PR rather
   than of the design:
   - `sweep` `bisector_nodes::a_pierce_with_no_recorded_branch_lies_flat_in_the_tangent_plane`
