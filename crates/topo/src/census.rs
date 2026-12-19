@@ -367,14 +367,27 @@ struct EdgeGeo<T: Real> {
     f_minus: FaceKey,
 }
 
-/// A straight span: the points `p0 + dir·s` for `s` in `at`, `dir` a
-/// unit direction — what [`collinear_overlap`] reads of an edge
-/// (`at = (0, len)`).
+impl<T: Real> EdgeGeo<T> {
+    /// The far end's coordinate along the edge, read from its start as
+    /// every other point's is, `t(p1) = (p1 − p0)·dir`: one stored point
+    /// reads one coordinate whichever edge's reading it enters. `len` is
+    /// the edge's length, where a length is meant.
+    fn far(&self) -> T {
+        (self.p1 - self.p0).dot(self.dir.get())
+    }
+}
+
+/// A straight span: the points `p0 + dir·s` for `s` in [`Self::at`],
+/// `dir` a unit direction — what [`collinear_overlap`] reads of an edge.
+/// Every end's coordinate along it is read by one formula from its
+/// start, `t(p) = (p − p0)·dir`, so one stored point reads one
+/// coordinate whichever span it ends.
 #[derive(Clone, Copy)]
 struct Span<T: Real> {
     p0: Point3<T>,
     dir: UnitVec3<T>,
-    at: (T, T),
+    /// The far end's coordinate, `t(p1)`.
+    far: T,
     /// The span's two end points: an edge's stored vertices, as given.
     ends: [Point3<T>; 2],
     /// The point keys `ends` are read from, where they are a body's
@@ -383,13 +396,18 @@ struct Span<T: Real> {
 }
 
 impl<T: Real> Span<T> {
+    /// The span's coordinates along its line, `(0, t(p1))`.
+    fn at(&self) -> (T, T) {
+        (T::zero(), self.far)
+    }
+
     /// The span's length, read off its line over `at`: exact, a line's
     /// extent being its chord.
     fn extent(&self) -> geom_core::Lever<T>
     where
         T: geom_core::spline::SpanLocate,
     {
-        geom_brep::edge_extent_inf(&geom::Curve3::Line(self.line()), self.at.0, self.at.1)
+        geom_brep::edge_extent_inf(&geom::Curve3::Line(self.line()), T::zero(), self.far)
     }
 
     /// The line it is a span of, `s` its parameter.
@@ -417,7 +435,7 @@ impl<T: Real> Spans<T> for EdgeGeo<T> {
         Span {
             p0: self.p0,
             dir: self.dir,
-            at: (T::zero(), self.len),
+            far: self.far(),
             ends: [self.p0, self.p1],
             points: self.points,
         }
@@ -1559,7 +1577,7 @@ fn distance<T: Decide>(geo: &Geo<T>, u: Point3<T>, cell: EntityId) -> Option<Mar
         EntityId::Vertex(v) => Some(Margin::norm3(u - *geo.vmap.get(&v)?)),
         EntityId::Edge(e) => {
             let e = line_edge(geo, e)?.span();
-            Some(Margin::of(e.line().distance_within(u, e.at)))
+            Some(Margin::of(e.line().distance_within(u, e.at())))
         }
         EntityId::Face(f) => {
             let f = planar_face(geo, f)?;
@@ -3556,7 +3574,7 @@ fn on_edge_interior_reading<T: geom::StoresFoot>(
 ) -> Option<Option<(T, MarginDiag)>> {
     let e = e.span();
     let line = geom::Curve3::line(e.p0, e.dir);
-    match CarrierSpan::new(&line, e.at).contact(q, T::zero(), band) {
+    match CarrierSpan::new(&line, e.at()).contact(q, T::zero(), band) {
         Ok(Some(Hit::On { t, margin })) => Some(Some((t, margin))),
         Ok(Some(Hit::End(_)) | None) => Some(None),
         Err(refusal) => match refusal.escalation() {
@@ -3864,7 +3882,7 @@ fn edge_vertex_at<T: Decide>(
         Some(false) => {}
         None => return None,
     }
-    match signed_is_zero_as("pm_census_bound_end", Margin::of(e.len - s), band, errors) {
+    match signed_is_zero_as("pm_census_bound_end", Margin::of(e.far() - s), band, errors) {
         Some(true) => Some(e.v1),
         _ => None,
     }
@@ -4599,7 +4617,7 @@ fn curved_overlap_cells<T: geom_brep::ScalarLanes>(
             return Vec::new();
         }
     }
-    let mut cuts: Vec<T> = vec![T::zero(), e.len];
+    let mut cuts: Vec<T> = vec![T::zero(), e.far()];
     for (&w, faces) in &geo.vertex_faces {
         if !faces.contains(&f) {
             continue;
@@ -4787,7 +4805,7 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
         s,
         at: CutAt::Vertex,
     };
-    let mut cuts: Vec<Cut<T>> = vec![end(T::zero()), end(e.len)];
+    let mut cuts: Vec<Cut<T>> = vec![end(T::zero()), end(e.far())];
     for &w in &f.boundary {
         let Some(&pw) = geo.vmap.get(&w) else {
             continue;
@@ -5057,7 +5075,7 @@ fn meetings<T: geom::StoresFoot>(
     // the chord's rounding, with no carrier's band between them; a
     // straight edge sharing an end with it returned above
     // ([`shares_an_end`]). A segment no body holds has no point keys.
-    let segment = CarrierSpan::new(&along, (T::zero(), e.len));
+    let segment = CarrierSpan::new(&along, (T::zero(), e.far()));
     let (segment, boundary) = match stored {
         Some(_) => {
             let ends = match e.points {
@@ -5796,7 +5814,7 @@ fn ee_cross_point<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Point3<T> {
 fn ee_overlap_midpoint<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Point3<T> {
     let (s0, s1) = on_one_line(ea.dir.get(), (ea.p0, ea.p1), (eb.p0, eb.p1)).b;
     let lo = s0.min(s1).max(T::zero());
-    let hi = s0.max(s1).min(ea.len);
+    let hi = s0.max(s1).min(ea.far());
     ea.p0 + ea.dir.get() * geom::mid_param(lo, hi)
 }
 
@@ -6009,7 +6027,7 @@ fn collinear_overlap<T: Decide>(
     let end = |at, key| End { at, key };
     let mut held = Vec::new();
     let span = projected_overlap(
-        (end(ea.at.0, ea.points[0]), end(ea.at.1, ea.points[1])),
+        (end(T::zero(), ea.points[0]), end(ea.far, ea.points[1])),
         (end(t0, eb.points[0]), end(t1, eb.points[1])),
         band,
         &mut held,
@@ -6040,8 +6058,8 @@ fn collinear_overlap<T: Decide>(
 /// of the run clear of `eb`'s line, so of `eb`, and off the run `ea`
 /// stands past `eb`'s ends.
 fn overlap_gap<T: Real>(ea: &Span<T>, eb: &Span<T>, (t0, t1): (T, T)) -> Margin<T> {
-    let lo = t0.min(t1).max(ea.at.0);
-    let run = (t0.max(t1).min(ea.at.1) - lo).max(T::zero());
+    let lo = t0.min(t1).max(T::zero());
+    let run = (t0.max(t1).min(ea.far) - lo).max(T::zero());
     let off = |w: Vec3<T>| eb.dir.get().cross(w.cross(eb.dir.get()));
     let start = off(ea.p0 + ea.dir.get() * lo - eb.p0);
     let turn = off(ea.dir.get());
@@ -22762,75 +22780,80 @@ mod edge_pairs_as_segments {
     type Overlap = Option<Option<((f64, f64), MarginDiag)>>;
 
     /// Two collinear spans meeting at one stored coordinate, `a` running
-    /// `len` from `a0` and `b` on from `a`'s end, with no point keys: a
-    /// touch in ℝ. The census's reading of the pair, and its order of
-    /// `a`'s end against `b`'s start ([`span_cmp`]).
+    /// `len` along `d` from `a0` and `b` on from `a`'s end for `b_len`,
+    /// with no point keys, placed anywhere they fit in the session box: a
+    /// touch in ℝ. `None` where they do not fit; else the census's reading
+    /// of the pair, and its order of `a`'s end against `b`'s start
+    /// ([`span_cmp`]).
     fn touch_at_one_coordinate(
         rng: &mut test_utils::fuzz::Rng,
-        len: f64,
+        (len, b_len): (f64, f64),
         band: Band,
     ) -> Option<(Overlap, Option<core::cmp::Ordering>)> {
-        let in_box = |p: Point3<f64>| [p.x, p.y, p.z].iter().all(|c| c.abs() <= 1e3);
-        let a0 = Point3::new(
-            rng.range(-1e3, 1e3),
-            rng.range(-1e3, 1e3),
-            rng.range(-1e3, 1e3),
-        );
-        let d = Vec3::new(
-            rng.range(-1.0, 1.0),
-            rng.range(-1.0, 1.0),
-            rng.range(-1.0, 1.0),
-        )
-        .normalize();
+        let d = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0))
+            .normalize();
+        let total = len + b_len;
+        let axis = |c: f64, rng: &mut test_utils::fuzz::Rng| {
+            let (lo, hi) = (-1e3 - (c * total).min(0.0), 1e3 - (c * total).max(0.0));
+            (lo < hi).then(|| rng.range(lo, hi))
+        };
+        let (x, y, z) = (axis(d.x, rng)?, axis(d.y, rng)?, axis(d.z, rng)?);
+        let a0 = Point3::new(x, y, z);
         let a1 = a0 + d * len;
-        let b1 = a1 + d * (len * rng.range(0.1, 1.0));
-        if !(in_box(a1) && in_box(b1)) {
+        let b1 = a1 + d * b_len;
+        if !in_box(&[a1, b1]) {
             return None;
         }
         let (ea, eb) = (segment((a0, a1)), segment((a1, b1)));
         let mut errors = Vec::new();
         let read = collinear_overlap(&ea, &eb, band, &mut errors);
         let (sa, sb) = (ea.span(), eb.span());
-        let t0 = on_one_line(sa.dir.get(), (sa.p0, sa.ends[1]), (sb.ends[0], sb.ends[1]))
-            .b
-            .0;
+        let t0 = on_one_line(sa.dir.get(), (sa.p0, sa.ends[1]), (sb.ends[0], sb.ends[1])).b.0;
         let end = |at| End { at, key: None };
-        let order = span_cmp(end(sa.at.1), end(t0), band, &mut Vec::new());
+        let order = span_cmp(end(sa.far), end(t0), band, &mut Vec::new());
         Some((read, order))
     }
 
     /// **Collinear spans touching at one stored coordinate, with no point
-    /// key, read a touch or escalate at the least band; never an overlap
-    /// and never apart.** Pairs drawn anywhere in the session box, `a`
-    /// 900 m to 1.5 km long and `b` running on from `a`'s end, at
-    /// [`geom_core::tolerance::EPS_MIN`]: the pair reads no overlap or
-    /// escalates, and `a`'s end against `b`'s start reads `Equal` or
-    /// escalates, never ordered. At that band `a`'s length and `b`'s
-    /// start's projection, two readings of one point, can differ in band,
-    /// and about a third of such pairs escalate: a refusing class, of
-    /// pairs a body holds with one vertex as two coordinates.
+    /// key, read a touch, never escalate and never read apart.** Pairs
+    /// placed anywhere they fit in the session box, `a` from 300 m to
+    /// 3.4 km long in four bins split at the binades 512, 1024 and 2048 m,
+    /// `b` running on from `a`'s end up to a fiftieth of that, at
+    /// [`geom_core::tolerance::EPS_MIN`] and at `10⁻¹²`: every pair reads no
+    /// overlap with nothing pushed, and `a`'s end against `b`'s start reads
+    /// `Equal`. `a`'s end is read as its projection from `a`'s start, as
+    /// `b`'s start is, so the one stored point reads one coordinate. Red
+    /// where `a`'s end is read as its length: past each binade the length
+    /// and the projection can differ by two ulps, which passes `ε` at the
+    /// least band from 512 m and at `10⁻¹²` from 2048 m, and the pair
+    /// escalates.
     #[test]
-    fn spans_touching_at_one_coordinate_read_a_touch_or_escalate_at_the_least_band() {
-        let eps = geom_core::tolerance::EPS_MIN;
-        let band = Band::new(eps, 10.0 * eps).unwrap();
+    fn spans_touching_at_one_coordinate_read_a_touch() {
         let mut rng = test_utils::fuzz::start("census-touch-at-one-coordinate");
-        let mut drawn = 0;
-        while drawn < test_utils::fuzz::scaled(400) {
-            let len = rng.range(900.0, 1500.0);
-            let Some((read, order)) = touch_at_one_coordinate(&mut rng, len, band) else {
-                continue;
-            };
-            drawn += 1;
-            assert!(
-                matches!(read, None | Some(None)),
-                "{len} m: read an overlap {read:?} — {}",
-                test_utils::fuzz::replay()
-            );
-            assert!(
-                matches!(order, None | Some(core::cmp::Ordering::Equal)),
-                "{len} m: a's end and b's start read {order:?} — {}",
-                test_utils::fuzz::replay()
-            );
+        for eps in [geom_core::tolerance::EPS_MIN, 1e-12] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            for (lo, hi) in [(300.0, 512.0), (512.0, 1024.0), (1024.0, 2048.0), (2048.0, 3400.0)] {
+                let mut drawn = 0;
+                while drawn < test_utils::fuzz::scaled(250) {
+                    let len = rng.range(lo, hi);
+                    let b_len = len * rng.range(0.001, 0.02);
+                    let Some((read, order)) = touch_at_one_coordinate(&mut rng, (len, b_len), band)
+                    else {
+                        continue;
+                    };
+                    drawn += 1;
+                    assert!(
+                        matches!(read, Some(None)),
+                        "{len} m at ε {eps:e}: read {read:?}, not a touch — {}",
+                        test_utils::fuzz::replay()
+                    );
+                    assert!(
+                        order == Some(core::cmp::Ordering::Equal),
+                        "{len} m at ε {eps:e}: a's end and b's start read {order:?} — {}",
+                        test_utils::fuzz::replay()
+                    );
+                }
+            }
         }
     }
 }
@@ -24388,11 +24411,12 @@ mod parallel_reading_rows {
 
     fn span(p0: Point3<f64>, dir: Vec3<f64>, len: f64) -> Span<f64> {
         let dir = UnitVec3::squared(dir);
+        let p1 = p0 + dir.get() * len;
         Span {
             p0,
             dir,
-            at: (0.0, len),
-            ends: [p0, p0 + dir.get() * len],
+            far: (p1 - p0).dot(dir.get()),
+            ends: [p0, p1],
             points: [None; 2],
         }
     }
