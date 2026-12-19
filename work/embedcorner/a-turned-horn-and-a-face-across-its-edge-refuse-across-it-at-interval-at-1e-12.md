@@ -32,3 +32,16 @@ alone, and this pair shares an edge. The pair was not traced. Trace
 first: the corner at the joint, read across the shared line at ε 1e-12.
 
 Pinned: the body row's `Interval` turned cell below ε 1e-9.
+
+## A hundred units out too, once the joint is cut
+
+`embedcorner/horn-far-corner` (PR 9614) cuts the horn at the joint as
+built and a hundred units out at `Interval`, where its root cell holds
+its line's far corner. Probe 50534277348 (ε 1e-12, the PR's first head
+`6eaad75486`): a hundred units out the pair past the joint refuses the
+same way, `Uncertified { a: 11v5, b: 15v1, shared: Edge(37v1), arm:
+Departure }`, and as built it is embedded. Before that PR the cell
+refused at the joint first, so this pair was never asked there.
+
+Pinned: the body row's `Interval` cells turned and a hundred units out
+below ε 1e-9.

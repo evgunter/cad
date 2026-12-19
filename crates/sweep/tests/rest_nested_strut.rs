@@ -371,37 +371,33 @@ impl Pinned {
 /// as its quadrant at the joint, which the sector's pieces lie off, and
 /// the wedges' plane parts them.
 ///
-/// Embedded through the door in the program's five poses at `f64`, and
-/// at `Interval` turned, on non-dyadic coordinates and mirrored. As
-/// built and a hundred units out at `Interval` the horn is read only in
-/// its face's root cell, which holds its line whole, so its line's far
-/// corner is in reach and the cut is not made: the pair refuses
-/// `Uncertified` at a joint by the departure, pinned here
-/// (`work/embedcorner/a-horns-line-read-from-both-ends-keeps-its-reach-past-a-vertex-alone.md`).
-/// The at-rest gate refuses the same pair at the same joint, by the
-/// same departure, inside the union itself (`ResultInvalid`), which
-/// this row reads as no pin. At ε 1e-12, at `Interval`, two cells more
-/// are pinned, neither this pair's: turned, the horn and a face across
-/// one of its edges refuse `Uncertified` across that edge
+/// Embedded through the door in the program's five poses at both
+/// scalars. As built and a hundred units out at `Interval` the horn is
+/// read only in its face's root cell, which holds its line whole, its
+/// line's far corner in reach; the edge leaving that corner lies past the
+/// joint's line across the horn's, so the cut is made there too. At ε
+/// 1e-12, at `Interval`, three cells are pinned, none this pair's: turned
+/// and a hundred units out, the horn and a face across one of its edges
+/// refuse `Uncertified` across that edge
 /// (`work/embedcorner/a-turned-horn-and-a-face-across-its-edge-refuse-across-it-at-interval-at-1e-12.md`);
-/// mirrored, the union itself refuses `Escalated`, a containment
-/// predicate in band at that ε
+/// mirrored, the sector and a face across one of its edges refuse the
+/// same way
 /// (`work/embedcorner/a-mirrored-fillet-joint-union-escalates-a-containment-predicate-at-interval-at-1e-12.md`).
 /// Red on `8bb750d9d5` in every `f64` cell and every `Interval` cell
 /// pinned embedded, where the horn is read as its line's whole face
-/// side through the joint, which the sector overlaps.
+/// side through the joint, which the sector overlaps; and on `89ff4c4324`
+/// as built and a hundred units out at `Interval`, where a far corner in
+/// reach keeps the horn's reach past the joint.
 #[test]
 fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
-    // The default ε, 1e-6 and 1e-9 take the first pins, 1e-12 the second.
+    // At ε 1e-12 three cells refuse, none by this pair.
     let fine = tol().eps() < 1e-9;
     for pose in Pose::ALL {
         let (got, what) = cell::<f64>(pose);
         assert_eq!(got, Some(Pinned::Embedded), "f64, {pose:?}: {what}");
         let want = match pose {
-            Pose::AsBuilt | Pose::Out => Pinned::AtJoint,
-            Pose::Turned if fine => Pinned::AcrossEdge,
-            Pose::Mirrored if fine => Pinned::Escalated,
-            Pose::Turned | Pose::NonDyadic | Pose::Mirrored => Pinned::Embedded,
+            Pose::Turned | Pose::Out | Pose::Mirrored if fine => Pinned::AcrossEdge,
+            _ => Pinned::Embedded,
         };
         let (got, what) = cell::<Interval>(pose);
         assert_eq!(got, Some(want), "Interval, {pose:?}: {what}");
