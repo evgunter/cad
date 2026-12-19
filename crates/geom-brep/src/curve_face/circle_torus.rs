@@ -734,7 +734,7 @@ mod tests {
             }
         }
         assert_eq!(answered + refused, 400);
-        assert!(answered >= 390, "{answered} answered, {refused} refused");
+        assert_eq!(answered, 400, "{refused} refused");
     }
 
     /// **A circle through the torus's core circle is answered truly or
@@ -771,7 +771,7 @@ mod tests {
                 }
             }
         }
-        assert!(answered >= 150, "{answered} of 216 answered");
+        assert!(answered >= 180, "{answered} of 216 answered, main 180");
     }
 
     /// The door on a circle given by its parts.

@@ -33,3 +33,11 @@ The instances:
 
 - **(a) A larger budget, or a tighter piece bound**, that certifies these runs. It is to be done with its cost measured: every end reading pays for the budget on runs that are not on the surface. On the battery, `RUN_BUDGET = 1024` (an experiment, not landed) answers 12 of the 13 with the start's meeting, and 1 of the 17 gap-band rows too. A larger budget moves the threshold; it does not remove it.
 - **(b) A three-valued run reading (on / off / not certified)** that refuses typed where the run is not certified. This is the C5 fix, the fail-loud reading. It also moves the 17 gap-band rows the parent row left open: arcs whose start lies in the band's gap, where whether "a stretch holding no meeting escalates" applies is unsettled. That makes (b) a possible design question. It is not decided here; if it is chosen, it goes to Ev as an `[ev]` fork first.
+
+## Where it stands (PR 9591)
+
+**The P0 half is closed by PR 9591** (`oneround/conic-distance-walk`), on the ConicTorus and ConicQuadric doors, by (b). There `run_within` reads three ways: on, off, or not certified (`carrier_distance::RunReading`). `cross::place_by_runs` places a root twice, a run not certified read once as not joined and once as joined. Where the two places differ, the door refuses typed.
+
+On the 864-arc battery, the 13 rows that answered 0 meetings at a start on the surface now refuse, and no row answers 0 meetings there. `curve_face::slack_end_rows::a_root_beside_the_start_meets_there_or_refuses` holds R2's `near_villarceau` arcs, 1e-4 to 1e-2 m past the crossing, to a meeting or a refusal, judged by the exact oracle's distance.
+
+**The gap-band half is still open.** A run whose end the band reads in its gap is still read off, as the two-valued reading read it (the comment at that arm of `carrier_distance::run_within_reading` names this issue). So the 17 gap-band rows keep main's answer. Whether such an end is owed a meeting, a refusal or neither is the open question in "What would close it" (b).
