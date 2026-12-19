@@ -211,8 +211,9 @@ fn retirement_breadth_a_multicell_wall_is_served_or_refuses_loudly() {
     let w = NurbsSurface::new(ku, kv, control, vec![1.0; 10]).unwrap();
     // Refined where limb 2 refuses, the wall certifies at each ε the
     // suite runs (measured 37, 162 and 827 samples at 1e-6, 1e-9 and
-    // 1e-12); elsewhere a refusal must still be the typed kind.
-    let certifies_here = [1.0e-6, 1.0e-9, 1.0e-12].contains(&eps());
+    // 1e-12, the last before the least ε moved off 1e-12); elsewhere a
+    // refusal must still be the typed kind.
+    let certifies_here = [1.0e-6, 1.0e-9, test_utils::least_eps()].contains(&eps());
     match ssi::plane_nurbs_ssi(&cutting_plane(), &w, wall_domain(), band()) {
         Ok(out) => {
             let sup = out.branches[0].certificate.hull_sup;

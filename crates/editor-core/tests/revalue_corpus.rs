@@ -447,11 +447,12 @@ fn holds(
     );
 }
 
-/// A count pinned per ε row, each field named for the ε it holds at.
+/// A count pinned per ε row, each field named for the ε it holds at
+/// (`at_least` at [`test_utils::least_eps`]).
 struct PerRow {
     at_1e6: usize,
     at_1e9: usize,
-    at_1e12: usize,
+    at_least: usize,
 }
 
 impl PerRow {
@@ -464,8 +465,8 @@ impl PerRow {
             self.at_1e6
         } else if near(1.0e-9) {
             self.at_1e9
-        } else if near(1.0e-12) {
-            self.at_1e12
+        } else if near(test_utils::least_eps()) {
+            self.at_least
         } else {
             panic!("{name}: no count at eps = {eps:e}: measure one and add it")
         }
@@ -564,7 +565,8 @@ fn holds_until_parting(
 /// before the parting, at every ε row. The checks paired do not move.
 /// Fewer of the margins moved and re-valued: at the default ε 1994 ->
 /// 1990 (floor 1993 -> 1989), and at 1e-6 the row reads 1952 (floor 1955
-/// -> 1951). The 1e-12 row still clears its floor. Then the cylinder's
+/// -> 1951). The 1e-12 row cleared its floor (since the least ε moved
+/// to 1.37e-12 it reads 2128 moved, floor 2127; the boss 1721, floor 1720). Then the cylinder's
 /// cross-section reading went through its axial class gate (PR 9136),
 /// which decides an exact rim it used to skip: 16 more
 /// `pcurve_cylinder_chart_axial` decisions in step, each pairing one
@@ -577,15 +579,19 @@ fn holds_until_parting(
 /// `7464 → 7542` checks (the ask off reads main's pin, from SYM's re-pin
 /// with PR 9136's axial gate,
 /// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
+/// The session box's doors then asked every stored carrier length
+/// against the run's rounding reach (`session_box_stored_reach`): 100
+/// more decisions and 140 more checks before the parting, `3345 → 3445`
+/// compared and `7542 → 7682` checks, at every ε row.
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (3345, 7542),
+        (3445, 7682),
         PerRow {
             at_1e6: 1951,
             at_1e9: 1989,
-            at_1e12: 1802,
+            at_least: 2127,
         },
         &[],
         "point_in_loop_arm",
@@ -619,7 +625,10 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// edge's ask is one `session_box_reach` decision, read in the stream
 /// (choice or check) of the step that certifies the edge: measured, 51 of
 /// the boss's asks before the parting are choices and 42 checks, where
-/// the plate's split 78 and 78.
+/// the plate's split 78 and 78. The doors then asked every stored
+/// carrier length against the run's rounding reach
+/// (`session_box_stored_reach`): `2626 → 2697` compared and `4084 →
+/// 4173` checks, at every ε row.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // 1462 until a point's distance from a wall read the rationalized
@@ -629,11 +638,11 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        (2626, 4084),
+        (2697, 4173),
         PerRow {
             at_1e6: 1414,
             at_1e9: 1406,
-            at_1e12: 1402,
+            at_least: 1720,
         },
         &[],
         // PCERT E1c (every mint reads incidence first, PR 5889): the apart move now parts
@@ -693,7 +702,8 @@ rows! {
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
 /// The in-step comparison's count includes the session box's ask of
 /// each certified edge: 2569 compared, 2537 before certification asked
-/// it (PR 7272; main's tip reads 2537).
+/// it (PR 7272; main's tip reads 2537), and 2613 since the doors ask
+/// each stored carrier length against the run's rounding reach.
 #[test]
 fn revalue_cut_cylinder() {
     test_utils::pinned_red::row(
@@ -702,7 +712,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 2569,",
+            "compared: 2613,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],

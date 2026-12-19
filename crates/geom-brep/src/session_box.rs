@@ -112,9 +112,12 @@ impl core::fmt::Display for PastReach {
 }
 
 /// **The first of a carrier's `lengths` definitely past the run's
-/// rounding reach**, read through the run's one door
-/// ([`geom_core::Tol::rounding_reach`]): `None` where each is within it,
-/// or within the band of it. A carrier held about a point of the piece it
+/// rounding reach**: `None` where each is within it, or within the band
+/// of it. The reach is the one formula's
+/// ([`geom_core::tolerance::rounding_reach`]) at the `(ε, K)` the door's
+/// `band` is, which at the run's band (`Band::linear`) is the run's
+/// reach ([`geom_core::Tol::rounding_reach`]); the door receives the
+/// run's tolerance through its band and mints none. A carrier held about a point of the piece it
 /// serves lists only that point ([`geom::StoredLengths`]). A length that
 /// is no finite number is no reading of a place: the datum checks refuse
 /// it by name, so it is not asked here.
@@ -122,12 +125,14 @@ pub fn stored_past_reach<T: Decide>(
     lengths: geom::StoredLengths<T>,
     band: Band,
 ) -> Option<PastReach> {
-    let reach = geom_core::Tol::witness().rounding_reach();
+    let reach = geom_core::tolerance::rounding_reach(band.zero(), band.k());
     lengths
         .iter()
         .filter(|&(_, length)| geom_core::is_finite_length(length))
         .find_map(|(what, length)| {
-            let margin = Margin::of(T::from_f64(reach) - length);
+            // The reach is a bound to decide against: it enters as the
+            // margin's `f64` allowance, `reach − length`, never as a `T`.
+            let margin = Margin::of(-length).less(-reach);
             match geom_core::k_stats::decide_reported(SESSION_BOX_STORED_REACH, margin, band) {
                 Ok(geom_core::Decided {
                     sign: Sign::Negative,

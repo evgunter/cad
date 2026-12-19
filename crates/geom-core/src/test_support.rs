@@ -44,7 +44,25 @@ pub fn upper(margin: MarginDiag) -> f64 {
 /// and the mutants that turn its pin red.
 #[must_use]
 pub fn at_the_frame_cost_band(tol: Tol) -> bool {
-    tol.eps() <= test_utils::least_eps()
+    tol.eps() <= least_eps()
+}
+
+/// **The least ε the tree's rows run at**, read from
+/// `.config/least-eps`, the one place it is named (test-utils'
+/// `least_eps` reads the same file). Read here rather than through
+/// test-utils, which this module's normal edge would put in the wheel's
+/// build graph.
+///
+/// # Panics
+///
+/// Where `.config/least-eps` does not hold one number.
+#[must_use]
+#[allow(clippy::panic)]
+fn least_eps() -> f64 {
+    const TEXT: &str = include_str!("../../../.config/least-eps");
+    TEXT.trim()
+        .parse()
+        .unwrap_or_else(|e| panic!(".config/least-eps holds {TEXT:?}, not a number: {e}"))
 }
 
 /// **Whether `cause` escalated `predicate` with its margin's upper end in

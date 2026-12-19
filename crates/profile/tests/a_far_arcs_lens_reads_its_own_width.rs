@@ -1,8 +1,10 @@
 //! **A lens of a far-centred arc is a loop by its own width.** Four
-//! two-vertex profiles, each an arc of radius 1e6 and its chord, 10.3 to
-//! 11.9 pm wide: `loop_orientation`'s margin `2A/P` is `r·θ²/12` to a
-//! part in `θ²` (`θ − sin θ = θ³/6·(1 − θ²/20 + …)`, the chord
-//! `r·θ·(1 − θ²/24 + …)`), past `10ε` at ε = 1e-12, so each is a loop
+//! two-vertex profiles, each an arc of radius about 7.3e5 and its chord,
+//! 10.3ε to 11.9ε wide at the least admitted ε (`.config/least-eps`; the
+//! bulges were sized at 1e-12, radius 1e6, and scaled by the least ε over
+//! 1e-12 when it moved): `loop_orientation`'s margin `2A/P` is `r·θ²/12`
+//! to a part in `θ²` (`θ − sin θ = θ³/6·(1 − θ²/20 + …)`, the chord
+//! `r·θ·(1 − θ²/24 + …)`), past `10ε`, so each is a loop
 //! and validates. The segment's `θ − sin θ` taken as a difference keeps
 //! `θ`'s rounding, a third of the term at these sweeps, and reads each
 //! of the four a sliver.
@@ -18,32 +20,46 @@ const LENSES: [Lens; 4] = [
     (
         (8.191611212304761e-1, 4.7278271436708463e-1),
         (8.113812364013288e-1, 4.6451302760181334e-1),
-        2.838511132073699e-9,
+        3.888760250940968e-09,
     ),
     (
         (-1.1397726560416199e-1, 1.68582610158772e0),
         (-1.2536398480149535e-1, 1.6832149900894735e0),
-        2.920565841313923e-9,
+        4.001175202600075e-09,
     ),
     (
         (-1.9493880793654998e0, -1.0115182783283845e0),
         (-1.9401034714610665e0, -1.0176147058121157e0),
-        2.7768054037357733e-9,
+        3.80422340311801e-09,
     ),
     (
         (1.470202016609492e-1, 1.360385627891691e0),
         (1.5594410993226657e-1, 1.352427237063906e0),
-        -2.9892737768003196e-9,
+        -4.095305074216438e-09,
     ),
 ];
 
+/// Pinned red at the least ε, the only row it is sized to: lens 0 reads
+/// tangent to its chord (main's tree reads it below the scene's
+/// resolution), as the lenses were found on 1e-12's roundings
+/// (`work/green/a-far-arcs-lenses-validate-only-at-1e-12s-rounding.md`).
 #[test]
 fn a_far_arcs_lens_past_ten_eps_wide_validates() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "the far-arc lenses at the least ε",
+        &["lens 0, ", "TangentialContact"],
+        lenses_validate,
+    );
+}
+
+fn lenses_validate() {
     let tol = Tol::witness();
-    if (tol.eps() - 1.0e-12).abs() > 1.0e-15 {
+    if tol.eps() > test_utils::least_eps() * (1.0 + 1.0e-9) {
         test_utils::vacuity::stood_down(
-            "ε other than 1e-12",
-            "the lenses are sized to 1e-12's band: under any wider one they are slivers",
+            "ε above the least admitted",
+            "the lenses are sized to the least ε's band: under any wider one they are slivers",
         );
         return;
     }

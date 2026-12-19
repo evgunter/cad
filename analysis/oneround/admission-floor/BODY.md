@@ -59,9 +59,17 @@ family here; it is filed as
   `Curve3::stored_lengths`. A carrier held about a point of its piece
   stores that point alone (an arc-held ellipse stores its anchor).
 - `geom_brep::session_box::stored_past_reach` asks each finite length
-  against `Tol::rounding_reach` through the one decision
+  against the rounding reach through the one decision
   `session_box_stored_reach`. A length past the reach returns
   `PastReach { what, margin, reach }`.
+  - The reach is `geom_core::tolerance::rounding_reach` at the band's
+    (ε, K). At the run's band that is the run's reach.
+  - The door holds a band, not the run's `Tol`. Its 106 `certify`
+    callers carry no `Tol`, and the `witness-not-ambient` gate refuses
+    `Tol::witness()` in library code.
+  - The reach is a bound to decide against, so it enters as the
+    margin's f64 allowance (DL5.2): `Margin::of(-length).less(-reach)`.
+    It never becomes a `T`.
 - The doors ask the box first and the reach only after it, so a body
   past the box keeps the box's refusal:
   - `certify` check 0 gives `CertifyError::PastRoundingReach`;
@@ -151,6 +159,39 @@ Every 1e-12 row and job moved to it. Goldens and pins that moved:
   pinned-red texts re-measured); `a_vertex_on_a_grazing_plane`;
   `chart_incidence` (the zero band is left at 2^13 m rather than 2^12);
   and `msolve14_run_scalar`'s corpus digest (`0x484a_484c_d969_fd0c`).
+- Pins moved by the new decision or by rows that had kept a 1e-12
+  default:
+  - `revalue_corpus`: plate_param before its parting, (3345, 7542) →
+    (3445, 7682) (compared, checks); boss_union (2626, 4084) → (2697,
+    4173); cut_cylinder's pinned red, 2569 → 2613 compared. The
+    per-row floors' 1e-12 field became `at_least`, keyed to
+    `least_eps()` and measured there: plate 2128 moved (floor 2127),
+    boss 1721 (floor 1720). Before, it panicked at any ε other than 1e-12.
+  - `thin_far_rows`: answered 928 → 920 of 1024. The row's own ε
+    moved 1e-12 → 1e-11 in an earlier commit of this PR.
+  - `review_m5_pr7b_ssi`'s multicell wall certifies at the least ε too.
+    Its `certifies_here` set reads `least_eps()` where it read 1e-12.
+  - `a_far_arcs_lens_reads_its_own_width` ran only at 1e-12. Its
+    lenses validate only on that ε's roundings: scaled to the least ε,
+    lenses 0, 1 and 3 refuse (lens 0 refuses on main's tree too). It is
+    pinned red at the least ε and filed:
+    `work/green/a-far-arcs-lenses-validate-only-at-1e-12s-rounding.md`.
+  - `decide_6_read_cost_interval` is `#[ignore]` evidence with
+    measured columns at 1e-6, 1e-9 and 1e-12. It is left as it is, so at
+    the least ε it panics "a measured ε row".
+- Rows the reach now refuses at some row:
+  - The `session_box_reach` frustum row stands down at 1e-6, where the
+    wall is stored as a cylinder.
+  - tess-meter's `r1_mesh5_reach` probe gains an in-reach cone. Its
+    1e-7 wall's apex is 1e7 m out, past the reach.
+- pncad-py's `test_validate` child ran at a committed ε of 1e-12. It
+  now runs at `.config/least-eps`, with its resolution derived from that ε.
+- The fast-set bar: four sweep rows the head puts over 0.25 s on the
+  hosted runner (0.26–0.29 s) join `.config/nextest.toml`'s slow set.
+- geom-core's own `test_support::at_the_frame_cost_band` reads
+  `.config/least-eps` directly. A test-utils edge from geom-core would
+  put test-utils in the python seed set, which `ci-filter.py
+  --selftest` forbids.
 - Offer rows stand down at the least ε through
   `test_utils::the_offer_stands_down`, because every in-band offer
   there is withheld.

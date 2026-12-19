@@ -971,13 +971,24 @@ fn a_full_revolved_cone_with_its_rim_on_the_boxs_face_builds() {
 /// README, "Stored lengths"). The frustum, revolved about `y`, runs from
 /// radius 1 at `y = 0` to radius `1 + δ` at `y = 1`, so its cone's apex
 /// stands `1 ÷ δ` below the origin while every point of the body lies
-/// within 2 m of it. Read at the run's own reach, whatever its ε: twice
-/// the reach is refused at the session box's gate, half of it builds and
-/// passes the finished-body gate.
+/// within 2 m of it. Read at the run's own reach: twice the reach is
+/// refused at the session box's gate, half of it builds and passes the
+/// finished-body gate. Where the step `δ` at twice the reach lies within
+/// the band, the wall is a cylinder and the row stands down.
 #[test]
 fn a_frustum_whose_apex_stands_past_the_rounding_reach_is_refused_by_name() {
     let tol = Tol::witness();
     let reach = tol.rounding_reach();
+    // Where the reach is long (at ε 1e-6, about 2.5e9 m), the wall's
+    // radial step `1 ÷ (2·reach)` lies within the band, the revolve
+    // stores a cylinder, and there is no apex to ask.
+    if 0.5 / reach <= tol.k() * tol.eps() {
+        test_utils::vacuity::stood_down(
+            "a reach whose frustum's step lies in the band",
+            "the wall is stored as a cylinder, with no apex",
+        );
+        return;
+    }
     let frustum = |apex: f64| {
         let delta = 1.0 / apex;
         sweep::test_support::try_revolved_about_y_at(
