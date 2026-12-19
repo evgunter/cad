@@ -3,8 +3,7 @@
 //! these and decides none of them.
 //!
 //! - **An edge's class** ([`EdgeClass`]): what check 4's whole-edge fold
-//!   read there. An edge check 4 exempts by kind (one beside a spline
-//!   face) has none.
+//!   read there, beside a spline face as beside an analytic one.
 //! - **A face's run from each edge and vertex of its boundary**
 //!   ([`geom_brep::BoundaryStations`]): how far the face runs from that
 //!   cell, measured across it and from below. Two faces that share the

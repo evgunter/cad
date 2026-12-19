@@ -65,7 +65,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SWEEP_STATION_STILL"),
     NameCarrier::Const("EXTRUSION_WALL_FRAME"),
     // The loft's pinned rim is an identity over its control rows, read
-    // by `geom_brep::ladder::read_identity` under this constant's name.
+    // by `geom_core::ladder::read_identity` under this constant's name.
     NameCarrier::Const("LOFT_RIM_PINNED"),
 ];
 
@@ -223,6 +223,14 @@ const PAIRING: &[(BlendDecision, &str)] = &[
     (
         BlendDecision::RingClearance,
         sweep::blend::FILLET3_RING_RECOURSE,
+    ),
+    (
+        BlendDecision::ContactCapRing,
+        sweep::blend::CONTACT_CAP_RING_RECOURSE,
+    ),
+    (
+        BlendDecision::ContactCapsOnePlane,
+        sweep::blend::CONTACT_CAPS_ONE_PLANE_RECOURSE,
     ),
     (
         BlendDecision::SupportCoaxiality,
@@ -533,6 +541,8 @@ const NO_TOLERANCE: &[BlendDecision] = &[
     BlendDecision::ContactArm,
     BlendDecision::ContactWedge,
     BlendDecision::CapTransverse,
+    BlendDecision::ContactCapRing,
+    BlendDecision::ContactCapsOnePlane,
     BlendDecision::TurnFeetGap,
     BlendDecision::TurnOverrunChord,
     BlendDecision::TurnFeet,

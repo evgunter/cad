@@ -31,22 +31,25 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::SurfaceKind;
-use topo::Body;
 
 use crate::common::rowless::{Count, count, tilted, two_holes, walls};
 use crate::reach_probes::{geometry, geometry_but_the_volume, tol};
-use crate::split_rulings::{rulings, split_and_placed};
 
 /// `body` at `delta` meshes, passes `check_mesh` and is the body's
 /// ([`geometry`]); each cylinder face's [`Count`].
-fn counts(what: &str, body: &Body<f64>, delta: f64) -> Vec<Count> {
+fn counts(what: &str, body: &topo::AtRestBody<f64>, delta: f64) -> Vec<Count> {
     counts_reading(what, body, delta, true)
 }
 
 /// [`counts`], reading the volume only where `volume` (a body whose
 /// line edges are split is not finished, and its mass properties are not
 /// read: [`geometry_but_the_volume`]).
-fn counts_reading(what: &str, body: &Body<f64>, delta: f64, volume: bool) -> Vec<Count> {
+fn counts_reading(
+    what: &str,
+    body: &topo::AtRestBody<f64>,
+    delta: f64,
+    volume: bool,
+) -> Vec<Count> {
     let mesh = mesh::tessellate(body, delta, tol())
         .unwrap_or_else(|e| panic!("{what}, δ = {delta:e}: meshes, got {e:?}"));
     mesh::validate::check_mesh(&mesh)
@@ -103,27 +106,27 @@ fn holds(what: &str, delta: f64, counts: &[Count], inserted: impl Fn(usize) -> b
 const BEYOND_THE_BOUNDARY: [(&str, f64, usize, &str); 4] = [
     (
         "a bar through, half-width 0.6",
-        1e-1,
-        10,
-        "the correction: one round on each of two faces",
+        1e-2,
+        5,
+        "the lane's points: two on one face and three on the other",
     ),
     (
-        "a bar through, half-width 0.9",
-        1e-1,
-        6,
-        "the join's split: three sides on each of two faces, no round",
-    ),
-    (
-        "a notch beside the seam",
+        "a bar through",
         1e-3,
-        1,
-        "the correction: one round on one face",
+        5,
+        "the lane's points: two on one face and three on the other",
     ),
     (
-        "two notches",
+        "a wide shallow notch",
         1e-3,
-        1,
-        "the correction: one round on one face",
+        2,
+        "the lane's points: two on one face",
+    ),
+    (
+        "a comb of six notches",
+        1e-3,
+        2,
+        "the lane's points: two on one face",
     ),
 ];
 
@@ -134,16 +137,22 @@ const BEYOND_THE_BOUNDARY: [(&str, f64, usize, &str); 4] = [
 /// of the radius) and the wall cut on a tilt of 0.05, 0.3, 0.8, 1.25 and
 /// 1.35, at δ 10⁻¹, 10⁻² and 10⁻³: every cylinder face holds
 /// `n − 2 + 2h + 2p` triangles, and `p` is nothing on every wall but the
-/// four cells of [`BEYOND_THE_BOUNDARY`]: three where a first
-/// triangulation joins two boundary points more than a column apart at δ
-/// and the correction adds points, and one where the join splits sides
-/// two faces can both make. A face that laid rows would hold a point a
-/// lattice node, on every wall.
+/// four cells of [`BEYOND_THE_BOUNDARY`], where a first triangulation
+/// joins two boundary points more than a column apart at δ. The walls'
+/// rims are divided with their runs (`crates/mesh/README.md`
+/// `[mesh.sizing]`): with the lattice's own columns the cells were
+/// others (a bar of half-width 0.6 and of 0.9 at δ 10⁻¹, a notch beside
+/// the seam and two notches at δ 10⁻³: 18 points against these 14). A
+/// face that laid rows would hold a point a lattice node, on every wall.
 #[test]
 fn a_cut_wall_is_its_boundary_points_alone() {
     for delta in [1e-1, 1e-2, 1e-3] {
         for (what, body) in walls() {
-            let counts = counts(what, &body, delta);
+            let counts = counts(
+                what,
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                delta,
+            );
             holds(what, delta, &counts, |_| true);
             let want = BEYOND_THE_BOUNDARY
                 .iter()
@@ -157,29 +166,21 @@ fn a_cut_wall_is_its_boundary_points_alone() {
         }
         for tilt in [0.05, 0.3, 0.8, 1.25, 1.35] {
             let what = format!("a wall cut on a tilt {tilt}");
-            holds(&what, delta, &counts(&what, &tilted(tilt), delta), |p| {
-                p == 0
-            });
+            holds(
+                &what,
+                delta,
+                &counts(
+                    &what,
+                    &topo::test_support::finished(
+                        "the body",
+                        tilted(tilt),
+                        geom_core::Tol::witness(),
+                    ),
+                    delta,
+                ),
+                |p| p == 0,
+            );
         }
-    }
-}
-
-/// **A split ruling is a boundary point more.** Each wall of
-/// `common::rowless::walls` with each of its body's line edges split at
-/// its middle, placed obliquely (`split_rulings::split_and_placed`), at
-/// δ 10⁻²: every cylinder face is still its boundary points alone, the
-/// split points among them.
-#[test]
-fn a_notched_wall_with_split_rulings_is_its_boundary_points_alone() {
-    let delta = 1e-2;
-    for (what, body) in walls() {
-        let split = split_and_placed(&body, &rulings(&body), &[0.5]);
-        holds(
-            what,
-            delta,
-            &counts_reading(what, &split, delta, false),
-            |p| p == 0,
-        );
     }
 }
 
@@ -201,27 +202,34 @@ fn a_notched_wall_with_split_rulings_is_its_boundary_points_alone() {
 /// the cells a column and a half apart at `r = 1` and `10⁻³` mesh at the
 /// first attempt, and it is the cells two columns and a half apart, and
 /// the first `r = 10` cell, that refuse with the correction off. The
-/// points are four to six under the lane's rule
-/// (the middle of the refused triangle's free side whose chord sags
-/// most) and eight under a centroid, which the count would show. Every
-/// cell builds and meshes at every ε the suite runs.
+/// points were four to six under the lane's rule (the middle of the
+/// refused triangle's free side whose chord sags most) and eight under a
+/// centroid, with the lattice's own columns. With the wall's rims divided
+/// with its run (`crates/mesh/README.md` `[mesh.sizing]`) the cells two
+/// columns and a half apart take two each, the `r = 10` cells none, and
+/// three cells a column and a half apart two or three (14 points against
+/// 23). Every cell builds and meshes at every ε the suite runs.
 #[test]
 fn two_holes_some_columns_apart_mesh_and_the_wider_gaps_by_the_correction() {
     for (r, delta, h, gap, inserted) in [
-        (1.0, 1e-2, 1.0, 2.5, 4),
-        (1.0, 1e-3, 1.33, 2.5, 6),
-        (1e-3, 1e-5, 1e-3, 2.5, 5),
-        (10.0, 0.1, 10.0, 1.5, 4),
-        (10.0, 0.1, 10.0, 2.5, 4),
-        (1.0, 1e-2, 1.0, 1.5, 0),
-        (1.0, 1e-2, 1.9, 1.5, 0),
+        (1.0, 1e-2, 1.0, 2.5, 2),
+        (1.0, 1e-3, 1.33, 2.5, 2),
+        (1e-3, 1e-5, 1e-3, 2.5, 2),
+        (10.0, 0.1, 10.0, 1.5, 0),
+        (10.0, 0.1, 10.0, 2.5, 0),
+        (1.0, 1e-2, 1.0, 1.5, 3),
+        (1.0, 1e-2, 1.9, 1.5, 2),
         (1.0, 1e-3, 1.33, 1.6, 0),
-        (1e-3, 1e-5, 1e-3, 1.5, 0),
+        (1e-3, 1e-5, 1e-3, 1.5, 3),
         (10.0, 0.1, 13.3, 1.5, 0),
     ] {
         let what = format!("two holes, r {r}, h {h}, gap {gap}");
         let body = two_holes(r, h, gap, delta);
-        let counts = counts(&what, &body, delta);
+        let counts = counts(
+            &what,
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            delta,
+        );
         let total: usize = counts.iter().map(|c| c.p).sum();
         holds(&what, delta, &counts, |_| true);
         assert_eq!(

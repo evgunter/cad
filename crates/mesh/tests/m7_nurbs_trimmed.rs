@@ -17,19 +17,19 @@
 use core::f64::consts::FRAC_PI_2;
 
 use geom::Surface;
-use mesh::cert::dist_point_triangle;
 use mesh::validate::{check_mesh, signed_volume, triangle_count};
 // The `swept_elbow` corpus body (#212 / #210) — a 0.5 m square carried
 // through a 90° arc of radius 3 at nine stations, v-degree 3, so walls
 // of degree 1×3 — is `sweep::test_support`'s, shared with the suite
 // that derives its Pappus bracket and with the STEP fixture.
 use crate::common;
-use geom_core::Tol;
-use sweep::test_support::{ELBOW_H, ELBOW_R, loft_prism, swept_elbow};
+use geom_core::{Point3, Tol};
+use sweep::test_support::{ELBOW_H, ELBOW_R, loft_prism};
 
 #[test]
 fn loft_prism_tessellates_watertight_and_volume_sane() {
-    let body = loft_prism(Tol::witness());
+    let body =
+        sweep::test_support::finished("the loft prism", loft_prism(Tol::witness()), Tol::witness());
     let mesh =
         mesh::tessellate(&body, 6e-3, Tol::witness()).expect("the NURBS-walled loft tessellates");
     check_mesh(&mesh).expect("watertight, manifold, outward");
@@ -44,7 +44,7 @@ fn loft_prism_tessellates_watertight_and_volume_sane() {
 
 #[test]
 fn swept_elbow_tessellates_watertight_and_volume_sane() {
-    let body = swept_elbow(Tol::witness());
+    let body = sweep::test_support::swept_elbow_lofted(Tol::witness()).body;
     let mesh = mesh::tessellate(&body, 3e-3, Tol::witness()).expect("the swept elbow tessellates");
     check_mesh(&mesh).expect("watertight, manifold, outward");
     let v = signed_volume(&mesh);
@@ -64,7 +64,8 @@ fn swept_elbow_tessellates_watertight_and_volume_sane() {
 /// and the certified bound dominating the measurement both times.
 #[test]
 fn delta_pair_measured_deviation_is_dominated_by_the_promise() {
-    let body = loft_prism(Tol::witness());
+    let body =
+        sweep::test_support::finished("the loft prism", loft_prism(Tol::witness()), Tol::witness());
     let eps = common::eps();
     let coarse = 3e-2;
     let fine = 6e-3;
@@ -126,7 +127,7 @@ fn delta_pair_measured_deviation_is_dominated_by_the_promise() {
 /// contract, on the new lane.
 #[test]
 fn nurbs_tessellation_is_deterministic() {
-    let body = swept_elbow(Tol::witness());
+    let body = sweep::test_support::swept_elbow_lofted(Tol::witness()).body;
     let a = mesh::tessellate(&body, 1e-2, Tol::witness()).expect("tessellates");
     let b = mesh::tessellate(&body, 1e-2, Tol::witness()).expect("tessellates");
     assert_eq!(a.positions.len(), b.positions.len());
@@ -137,5 +138,27 @@ fn nurbs_tessellation_is_deterministic() {
     }
     for (qa, qb) in a.patches.iter().zip(&b.patches) {
         assert_eq!(qa.triangles, qb.triangles);
+    }
+}
+
+/// The distance from `p` to the triangle `abc`: its foot on the plane
+/// where that lies inside, else the nearest of the three sides (the test's
+/// oracle, read in `f64` at the scale of these meshes).
+fn dist_point_triangle(p: Point3<f64>, a: Point3<f64>, b: Point3<f64>, c: Point3<f64>) -> f64 {
+    let segment = |u: Point3<f64>, v: Point3<f64>| {
+        let e = v - u;
+        let t = ((p - u).dot(e) / e.norm_squared()).clamp(0.0, 1.0);
+        let t = if t.is_nan() { 0.0 } else { t };
+        (u + e * t - p).norm()
+    };
+    let side = segment(a, b).min(segment(b, c)).min(segment(c, a));
+    let n = (b - a).cross(c - a);
+    let inside = [(a, b), (b, c), (c, a)]
+        .iter()
+        .all(|&(u, v)| (v - u).cross(p - u).dot(n) >= 0.0);
+    if inside && n.norm() > 0.0 {
+        ((p - a).dot(n) / n.norm()).abs().min(side)
+    } else {
+        side
     }
 }

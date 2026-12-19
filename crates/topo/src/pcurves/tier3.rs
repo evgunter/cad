@@ -2,15 +2,16 @@
 //! the loops' windings.
 
 use geom::Surface;
-use geom_brep::{CertifyingDoor, ChartImage, Pcurve, PcurveCache, Period};
+use geom_brep::{Pcurve, Period};
 use geom_core::Indeterminate;
 use geom_core::predicate::Band;
 
 use super::{
     ChartPeriods, DescribedChart, JointHalf, JointSides, Orbit, PcurveMintError, PinMiss, Singular,
-    SingularMiss, Walked, decide_joint, derive_face, derive_image, entry_exit, entry_vertex,
-    half_edge_carrier, has_singular_set, is_plus, joint_has_room, joint_refusal, not_owed,
-    row_interval, singular_at, stored_edge, stored_reach, stored_rows, walk_halves,
+    SingularMiss, Walked, certify_walked, decide_joint, derive_face, derive_image, entry_exit,
+    entry_vertex, fitted_door, half_edge_carrier, has_singular_set, is_plus, joint_has_room,
+    joint_refusal, not_owed, row_interval, singular_at, stored_edge, stored_reach, stored_rows,
+    walk_halves,
 };
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey};
@@ -59,13 +60,14 @@ struct ReadLoop {
 /// [`net_reach`]) is reported singular, and is walked as the open runs
 /// between those joints: no turn is asked there and no winding read.
 ///
-/// Off the singular set each row the closed-form door reads
-/// ([`Pcurve::certifying_door`]) is certified against `chart` as the row
-/// it is: the joint bound rests on each row's envelope (check 4), and
-/// these rows are fresh derivations in the CALLER's chart, which no mint
-/// certified. A row whose derivation's lane choice already certified it
-/// in that chart ([`ChartImage::Certified`]) keeps that certificate, and
-/// one only the fitted door reads is not certified here. Then THE ROOM
+/// Off the singular set every walked row is certified against `chart`
+/// by the minting pass's second pass ([`certify_walked`]), holding the
+/// pass's fitted door ([`fitted_door`]): the joint bound rests on each
+/// row's envelope (check 4), and these rows are fresh derivations in the
+/// CALLER's chart, which no mint certified. A row its derivation already
+/// admitted in that chart ([`geom_brep::ChartImage::Certified`]: an arc rim, a
+/// general image) keeps that certificate; every other goes to the door its
+/// kind names ([`Pcurve::certifying_door`]). Then THE ROOM
 /// FENCE:
 /// the walk decided each joint's azimuth integer with half the step to
 /// the next orbit point as room, at the vertex's own lever, and where
@@ -127,33 +129,29 @@ fn read_loop<T: AtRestPolicy>(
                 .unwrap_or_else(|| unreachable!("a closed walk decides every joint"))
         })
         .collect();
-    for w in &walked {
-        let (ChartImage::Image { pcurve, t0, t1 } | ChartImage::Stated { pcurve, t0, t1 }) =
-            &w.image
-        else {
-            continue;
+    // Every walked row certified against `chart` by the minting pass's own
+    // second pass, holding the pass's fitted door: an admitted row keeps
+    // its certificate, and every other goes to the door its kind names.
+    let fitted = |w: &Walked<T>| fitted_door(w, chart, band);
+    let rows = certify_walked(walked, chart, band, Some(&fitted)).map_err(|refused| {
+        let Some((half_edge, error)) = refused.into_iter().next() else {
+            unreachable!("certify_walked refuses with at least one row")
         };
-        if pcurve.certifying_door() != CertifyingDoor::Fitted {
-            PcurveCache::certify(pcurve.clone(), *t0, *t1, &w.carrier, chart, band).map_err(
-                |error| PcurveMintError::Certify {
-                    half_edge: w.key,
-                    error: match w.image {
-                        ChartImage::Image { .. } => {
-                            geom_brep::minted_refusal(error, pcurve, &w.carrier, chart)
-                        }
-                        ChartImage::Stated { .. } | ChartImage::Certified(_) => error,
-                    },
-                },
-            )?;
-        }
-    }
-    for w in &walked {
-        let orbit = Orbit::of(chart, w.pcurve());
-        if !joint_has_room(described, entry_vertex(body, w.key), period, orbit, band) {
+        PcurveMintError::Certify { half_edge, error }
+    })?;
+    for (half_edge, cache, _) in &rows {
+        let orbit = Orbit::of(chart, cache.pcurve());
+        if !joint_has_room(
+            described,
+            entry_vertex(body, *half_edge),
+            period,
+            orbit,
+            band,
+        ) {
             return Err(PcurveMintError::JointWithoutRoom {
                 face,
                 r#loop: lp.key(),
-                half_edge: w.key,
+                half_edge: *half_edge,
             });
         }
     }

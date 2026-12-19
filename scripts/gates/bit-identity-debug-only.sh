@@ -16,9 +16,6 @@
 #     `gathers_on_this_thread`. A sixth site without the attribute, or
 #     the attribute dropped from one of the five, compiles and passes
 #     every test.
-#   * `crates/mesh/src/tessellate.rs` — `short_of_two`, the join
-#     census's arm for a side between shared ids used by fewer than two
-#     face triangles, which an open body makes too.
 #   * `crates/mesh/src/boundary.rs` — `overused_identified_edge_in`, the one
 #     home of the identified-vertex fan census the chart lane calls.
 #   * `crates/mesh/src/trimmed.rs` — the chart lane's call of
@@ -216,10 +213,9 @@ set -euo pipefail
 # the total in silence.
 SUBJECTS=(
   'crates/editor-core/src/product.rs GATHERS|gathers_on_this_thread 6 the debug-only gather counter'
-  'crates/mesh/src/tessellate.rs short_of_two 2 the fewer-than-two-uses arm of the join census'
   'crates/mesh/src/boundary.rs overused_identified_edge_in 1 the shared identified-vertex fan census'
   'crates/mesh/src/trimmed.rs overused_identified_edge_in 1 the chart lane call of the identified-vertex fan census'
-  'crates/topo/src/euler.rs ArenaDelta|assert_euler_postcondition|arena_counts|ArenaCounts 23 the arena delta the euler operators declare'
+  'crates/topo/src/euler.rs ArenaDelta|assert_euler_postcondition|arena_counts|ArenaCounts 25 the arena delta the euler operators declare'
   'crates/topo/src/euler_ring.rs ArenaDelta|assert_euler_postcondition|arena_counts 26 the arena delta the ring operators declare'
   'crates/topo/src/euler_kill.rs ArenaDelta|assert_euler_postcondition|arena_counts 29 the arena delta the kill-direction operators declare'
   'crates/topo/src/null.rs ArenaDelta|assert_euler_postcondition|arena_counts 5 the arena delta the null-entity operators declare'

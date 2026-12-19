@@ -37,11 +37,13 @@ fn hand_mesh_patches(positions: Vec<Point3<f64>>, patches: Vec<Vec<[u32; 3]>>) -
             .into_iter()
             .enumerate()
             .map(|(i, triangles)| FacePatch {
+                solid: Default::default(),
                 face: keys[i % keys.len()],
                 triangles,
             })
             .collect(),
         boundaries: Vec::new(),
+        chordal: 1.0,
     }
 }
 
@@ -64,6 +66,7 @@ fn survives_checkmesh_refuses_the_empty_mesh() {
         positions: Vec::new(),
         patches: Vec::new(),
         boundaries: Vec::new(),
+        chordal: 1.0,
     };
     assert_eq!(check_mesh(&no_patch), Err(MeshError::NoTriangles));
     assert_eq!(mesh::validate::signed_volume(&no_patch), 0.0);
@@ -72,6 +75,7 @@ fn survives_checkmesh_refuses_the_empty_mesh() {
         positions: tetra_positions(),
         patches: Vec::new(),
         boundaries: Vec::new(),
+        chordal: 1.0,
     };
     assert_eq!(check_mesh(&positions_only), Err(MeshError::NoTriangles));
 
@@ -91,7 +95,12 @@ fn survives_checkmesh_refuses_the_empty_mesh() {
 fn survives_the_empty_body_meshes_to_nothing_and_the_validator_says_so() {
     let empty = topo::Body::<f64>::new();
     assert_eq!(empty.faces().count(), 0);
-    let mesh = tessellate(&empty, 0.1, Tol::witness()).expect("the empty body does not refuse");
+    let mesh = tessellate(
+        &topo::test_support::finished("the body", empty.clone(), geom_core::Tol::witness()),
+        0.1,
+        Tol::witness(),
+    )
+    .expect("the empty body does not refuse");
     assert!(mesh.patches.is_empty() && mesh.positions.is_empty());
     assert_eq!(check_mesh(&mesh), Err(MeshError::NoTriangles));
 }

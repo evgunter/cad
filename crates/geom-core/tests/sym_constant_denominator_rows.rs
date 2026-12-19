@@ -119,7 +119,7 @@ fn no_file_of_the_tier_but_form_writes_a_form_literal() {
     assert!(files.len() > 10, "the tier's files: {files:?}");
     let mut literals = Vec::new();
     for path in &files {
-        let text = std::fs::read_to_string(path).unwrap();
+        let text = test_utils::source::code_only(&std::fs::read_to_string(path).unwrap());
         for (n, line) in text.lines().enumerate() {
             let mut rest = line;
             while let Some(at) = rest.find("Form {") {

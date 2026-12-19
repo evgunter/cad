@@ -28,7 +28,7 @@ fn tol() -> Tol {
 }
 
 /// A disc of radius `r` about `(0, 0, z0)` extruded `depth` along `z`.
-fn rod(r: f64, z0: f64, depth: f64) -> Body<f64> {
+fn rod(r: f64, z0: f64, depth: f64) -> topo::AtRestBody<f64> {
     let lp = profile::circle(Point2::new(0.0, 0.0), r, tol()).unwrap();
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z0));
     let profile = Profile::new(plane, vec![lp.into()])
@@ -38,11 +38,10 @@ fn rod(r: f64, z0: f64, depth: f64) -> Body<f64> {
     extrude(&profile, Extrusion::Distance { depth, side }, tol())
         .unwrap()
         .body
-        .into_body()
 }
 
 /// The donut of major radius `big` and tube radius `r` about `y`.
-fn donut(big: f64, r: f64) -> Body<f64> {
+fn donut(big: f64, r: f64) -> topo::AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(big, -r), 1.0),
         (Point2::new(big, r), 1.0),
@@ -50,10 +49,9 @@ fn donut(big: f64, r: f64) -> Body<f64> {
     revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol())
         .unwrap()
         .body
-        .into_body()
 }
 
-fn posed(what: &str, raw: Body<f64>, pose: Affine3<f64>) -> AtRestBody<f64> {
+fn posed(what: &str, raw: topo::AtRestBody<f64>, pose: Affine3<f64>) -> AtRestBody<f64> {
     finished(
         what,
         topo::transform_rigid(&raw, &geom_core::test_support::rigid(&pose, tol())).unwrap(),
@@ -98,7 +96,7 @@ struct Section {
     whole_loops: usize,
 }
 
-fn section_of(body: &Body<f64>) -> Section {
+fn section_of(body: &topo::AtRestBody<f64>) -> Section {
     let mut s = Section {
         edges: 0,
         on_loops: 0,
@@ -134,7 +132,7 @@ fn section_of(body: &Body<f64>) -> Section {
                 geom_core::period::Within::Short
             };
             assert_eq!(
-                c.turn().map(geom_brep::CertifiedTurn::turn),
+                c.turn().map(geom_brep::SpanTurn::turn),
                 Some(want),
                 "a loop edge over ({t0}, {t1}) records its turn"
             );
@@ -158,7 +156,7 @@ enum Got {
     Other(String),
 }
 
-fn got(body: &Body<f64>, delta: f64) -> Got {
+fn got(body: &topo::AtRestBody<f64>, delta: f64) -> Got {
     use mesh::TessellateError as E;
     match mesh::tessellate(body, delta, tol()) {
         Ok(m) => match mesh::validate::check_mesh(&m) {
@@ -297,8 +295,11 @@ fn a_loops_edges_read_simple_knots_at_every_scale() {
         // loop moved, the reading its view, and tier 3 takes it.
         let motion = Affine3::translation(Vec3::new(0.3, -0.2, 0.7) * s)
             * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.6, 0.8), 0.9);
-        let moved =
-            topo::transform_rigid(body, &geom_core::test_support::rigid(&motion, tol())).unwrap();
+        let moved = topo::test_support::finished(
+            "the moved lens",
+            topo::transform_rigid(body, &geom_core::test_support::rigid(&motion, tol())).unwrap(),
+            tol(),
+        );
         assert_eq!(section_of(&moved), section_of(body), "s = {s}: moved");
         let (was, now) = (spline_edges(body), spline_edges(&moved));
         let ((_, c0), (_, c1)) = (&was[0], &now[0]);
@@ -489,7 +490,7 @@ fn donut_lens(by: Vec3<f64>, turn: f64) -> (f64, f64) {
 /// run's label names its op as [`six`] does.
 fn cut_in_volumes(
     what: &str,
-    (runs, operands): (&[Run], [&Body<f64>; 2]),
+    (runs, operands): (&[Run], [&topo::AtRestBody<f64>; 2]),
     (va, vb): (f64, f64),
     (want, error): (f64, f64),
 ) {
@@ -500,7 +501,7 @@ fn cut_in_volumes(
         sweep::test_support::cut_trace::assert_no_cut_trace(
             &format!("{what}, {op}"),
             built,
-            operands,
+            operands.map(|b| &**b),
         );
         let body = &built.body().expect("a body").body;
         let m = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))

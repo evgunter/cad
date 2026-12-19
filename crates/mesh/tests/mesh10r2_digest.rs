@@ -13,7 +13,6 @@
 use crate::common;
 use common::*;
 use geom_core::Tol;
-use topo::Body;
 
 fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
@@ -49,7 +48,7 @@ fn mesh_words(m: &mesh::Mesh) -> Vec<u64> {
 #[test]
 fn m10r2_independent_byte_digest() {
     println!("M10R2 eps={:e}", Tol::witness().eps());
-    let bodies: Vec<(&str, Body<f64>)> = vec![
+    let bodies: Vec<(&str, topo::AtRestBody<f64>)> = vec![
         ("ball", ball()),
         ("cone", cone()),
         ("l_prism", l_prism()),

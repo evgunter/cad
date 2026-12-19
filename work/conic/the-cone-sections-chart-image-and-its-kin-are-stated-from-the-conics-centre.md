@@ -2,13 +2,15 @@
 id: the-cone-sections-chart-image-and-its-kin-are-stated-from-the-conics-centre
 kind: issue
 title: The cone section's chart image and its kin are stated from the conic's centre
-status: parked
+status: closed
+closed: 2026-12-14
+pr: 9152
 opened: 2026-11-23
 priority: P1
 cost: H
 parent: one-stored-form-waits-on-the-readers-of-a-conics-centre
 refs: [7510, 7258]
-blocked_on: [the-certified-lanes-harmonics-of-a-conic-are-formed-about-its-centre]
+branch: conic/chart-image
 ---
 
 
@@ -30,3 +32,20 @@ The chart image and its kin are stated from the conic's position through the pol
 ## Moved to CONIC (2026-11-23)
 
 Moved from ONEROUND by `git mv` when that track was split on Ev's answer to PR 7523 (`work/conic/log.md`); the id and the body above are unchanged.
+
+## Closed (2026-12-14, PR 9152)
+
+A conic's plane chart image holds the conic's placement: the free channel
+carries the conic's height polynomial along it (`Channel::Along`), checked by
+`check_channels` and check 4's `plane_along_envelope`. The arc-held chart
+certifies at every size from 1 to 1e9. The cone section's elevation, the plane
+chain, the iso arc and `cone_conic_incidence` read from the stored point.
+What remains:
+
+- the cone's `FocalSection` image, still built from the derived centre:
+  `the-cone-sections-focal-image-is-stated-from-the-stored-curve` (PR 9238);
+  PCERT's `the-cone-sections-image-is-built-from-its-derived-centre` is narrowed to it;
+- filed by the unit: `a-conic-height-channel-is-held-as-a-whole-polynomial`,
+  `the-injectivity-reader-decides-on-a-conic-images-centre-form` and
+  `the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre`.
+

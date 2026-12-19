@@ -91,7 +91,7 @@ fn main() {
                         held += 1;
                         "Embedded".to_string()
                     }
-                    Embedding::Crosses(c) => format!("Crosses {:?}", c.faces),
+                    Embedding::Crosses(c) => format!("Crosses {:?}", c.faces()),
                     Embedding::Refused(e) => format!("Refused {e:?}"),
                 };
                 println!(

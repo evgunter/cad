@@ -145,7 +145,7 @@ fn hollow(window: TubeWindow<f64>, tol: Tol) -> pncad::sweep::Revolved<f64> {
 /// about its own `z`, its window read from its own `x`; a quarter turn
 /// back about `x` carries that `z` onto `+y` and leaves `x` where it
 /// is.
-fn recipe_elbow(tol: Tol) -> Body<f64> {
+fn recipe_elbow(tol: Tol) -> pncad::topo::AtRestBody<f64> {
     let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a finite length");
     let ang = |v: f64| Formula::literal(v, Dimension::Angle).expect("a finite angle");
     let mut doc: Doc<ProfileProgram> = Doc::empty_derived("hollow-elbow", tol);
@@ -194,7 +194,7 @@ fn recipe_elbow(tol: Tol) -> Body<f64> {
         .value(placed.placement)
         .expect("the placed hollow tube evaluated");
     match value.payload.one_body() {
-        Some(Some(b)) => crate::world::in_its_space(b, tol),
+        Some(Some(b)) => crate::world::in_its_space(b, tol).at_f64().clone(),
         _ => panic!("expected a body, got {:?}", value.payload),
     }
 }

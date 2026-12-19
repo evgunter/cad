@@ -119,7 +119,7 @@ pub fn mirror_body<T: Decide>(
     body: &Body<T>,
     reflection: &Reflection<T>,
 ) -> Result<Body<T>, TransformError> {
-    let mut inside_out = map_isometry(body, &Isometry::Improper(*reflection))?;
+    let mut inside_out = map_isometry(body, &Isometry::Improper(*reflection))?.body;
     inside_out.pcurves.clear();
     inside_out.joints.clear();
     Ok(inside_out.reverted())

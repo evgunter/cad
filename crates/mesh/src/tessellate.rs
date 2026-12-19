@@ -1,12 +1,12 @@
 //! The [`tessellate`] entry point: δ validation, deterministic mesh
 //! vertex minting, the chord pass, and per-face dispatch.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use geom::Surface;
 use geom_core::k_stats::{self, Detached};
 use geom_core::{Band, Point3, Tol};
-use topo::{Body, EdgeKey, FaceKey};
+use topo::{AtRestBody, Body, EdgeKey, FaceKey};
 
 use crate::budget;
 use crate::chords::{compute_chords, edge_ends};
@@ -145,7 +145,7 @@ impl Patch {
     }
 }
 
-/// Tessellates a closed body into a watertight [`Mesh`] within the
+/// Tessellates a finished body into a watertight [`Mesh`] within the
 /// chordal tolerance `chordal` (δ, meters) of its exact surfaces —
 /// watertight as [`crate::validate::check_mesh`] reads it.
 ///
@@ -155,27 +155,23 @@ impl Patch {
 /// determinism contract (byte-identical mesh for identical
 /// `(body, chordal)`).
 ///
-/// The input is expected to be a closed solid at rest (tier 2, with
-/// tier-3 geometry); tessellation does not re-validate — corrupt input
-/// surfaces as typed errors where cheaply detectable (dangling keys,
-/// pending faces, certificate failures) and is otherwise
-/// garbage-in/garbage-out on the mesh *values*.
-/// [`crate::validate::check_mesh`] is the backstop for that, and
-/// **this function does not call it**: it is available to a caller,
-/// and the acceptance suites run it, but nothing on this path does.
+/// The body is one the at-rest gate passed ([`AtRestBody`]): a closed
+/// solid at rest, every face described and every row stored, so
+/// tessellation does not re-validate it.
+/// [`crate::validate::check_mesh`] is not called on this path: it is
+/// available to a caller, and the acceptance suites run it.
 /// What this path does census is the sides two faces' patches can share:
 /// one that two patches both have inside is split in each
 /// (`crate::join`).
 ///
 /// # Errors
 ///
-/// [`TessellateError`] (closed enum): invalid δ, a pending face, NURBS
-/// faces outside the chart lane's spline inventory (illegal-rational /
-/// C⁰-creased — `nurbs_cert`), unsupported carriers, a curved face whose
-/// loops have no reading in one sheet of its chart, empty loops, dangling
-/// keys, resolution overflow, certificate failure (a split's halves
-/// included), CDT insertion failure.
-pub fn tessellate(body: &Body<f64>, chordal: f64, tol: Tol) -> Result<Mesh, TessellateError> {
+/// [`TessellateError`] (closed enum): invalid δ, NURBS faces outside the
+/// chart lane's spline inventory (illegal-rational / C⁰-creased —
+/// `nurbs_cert`), unsupported carriers, a curved face whose loops have no
+/// reading in one sheet of its chart, dangling keys, resolution overflow,
+/// certificate failure (a split's halves included), CDT insertion failure.
+pub fn tessellate(body: &AtRestBody<f64>, chordal: f64, tol: Tol) -> Result<Mesh, TessellateError> {
     tessellate_impl(body, chordal, tol, None).map(|(mesh, _)| mesh)
 }
 
@@ -221,7 +217,7 @@ pub struct Tessellation {
 ///
 /// As [`tessellate`].
 pub fn tessellate_with(
-    body: &Body<f64>,
+    body: &AtRestBody<f64>,
     chordal: f64,
     tol: Tol,
     memo: &mut PatchMemo,
@@ -250,9 +246,7 @@ pub(crate) enum Lane {
 /// the lift's door and sizes nothing.
 ///
 /// A described NURBS face and an approximating surface's fit are the
-/// chart lane's like any other non-planar face (M7 — the flip of the
-/// historical first-arm refusal, whose record is on
-/// [`TessellateError::UnsupportedSurface`]); illegal-rational/C⁰ classes
+/// chart lane's like any other non-planar face (M7); illegal-rational/C⁰ classes
 /// refuse [`TessellateError::UnsupportedNurbsFace`] there. The fit is the
 /// geometry, so the triangles it produces are the face's own. The
 /// certificate's bound is deliberately NOT folded into the mesh tolerance
@@ -321,6 +315,9 @@ pub(crate) struct FaceRoute {
 /// it again from the surface ([`Routes::lane`]).
 pub(crate) struct Routes {
     lanes: HashMap<FaceKey, Option<Lane>>,
+    /// The band every face was routed at, which the passes after the
+    /// routing decide at too.
+    band: Band,
 }
 
 impl Routes {
@@ -345,7 +342,12 @@ impl Routes {
             .iter()
             .map(|r| (r.face, r.route.as_ref().ok().map(Route::lane)))
             .collect();
-        (Self { lanes }, routed)
+        (Self { lanes, band }, routed)
+    }
+
+    /// The band the faces were routed at.
+    pub(crate) fn band(&self) -> Band {
+        self.band
     }
 
     /// Face `fk`'s lane this run: `Some` where its route chose one, so
@@ -378,15 +380,17 @@ impl Routes {
 
 /// A face's surface ([`Body::face_surface`]), its misses named as the
 /// tessellator names them: the one door the tessellator reads a face's
-/// surface through, so a pending face is refused here and nowhere
-/// past it.
+/// surface through. A finished body has no pending face (tier 2 refuses
+/// one at rest).
 pub(crate) fn face_surface(
     body: &Body<f64>,
     fk: FaceKey,
 ) -> Result<&Surface<f64>, TessellateError> {
     body.face_surface(fk).map_err(|miss| match miss {
         topo::SurfaceMiss::Stale => TessellateError::MissingEntity { what: "face" },
-        topo::SurfaceMiss::Pending => TessellateError::UnsupportedSurface { face: fk },
+        topo::SurfaceMiss::Pending => {
+            unreachable!("a finished body's face {fk:?} has a pending surface")
+        }
     })
 }
 
@@ -416,17 +420,315 @@ struct FaceWork<'m> {
     /// own patch, or the memo entry it borrows — or the error its lane
     /// refused with, carried rather than propagated so the fold reports
     /// the first refusal in ARENA order rather than the map's first.
-    place: Result<Placement<'m>, TessellateError>,
+    answer: Answer<'m>,
+}
+
+/// What a face's lane gave the fold: its placement or refusal, or the
+/// division points its first attempt declines
+/// (`crate::trimmed::Laid::Declines`), which no fold reads: the face is
+/// meshed again with them declined before the fold runs.
+enum Answer<'m> {
+    Placed(Result<Placement<'m>, TessellateError>),
+    Declines(Vec<crate::division::DivisionPoint>),
+}
+
+impl<'m> FaceWork<'m> {
+    /// The face's work with its shared corners renamed by `renamed`
+    /// (old id to new): a face no decline moved keeps its first meshing
+    /// in the chord pass laid again ([`renaming`]).
+    fn renamed(self, renamed: &[u32]) -> Self {
+        Self {
+            answer: match self.answer {
+                Answer::Placed(Ok(placement)) => Answer::Placed(Ok(placement.renamed(renamed))),
+                other => other,
+            },
+            ..self
+        }
+    }
+}
+
+/// What every face's lane reads alike, whichever chord pass it meshes
+/// against.
+struct SharedRun<'r, 'm> {
+    body: &'r Body<f64>,
+    chordal: f64,
+    ambient: Tol,
+    tol: &'r SizingTols,
+    arming: budget::Arming,
+    reader: Option<&'m PatchMemo>,
+}
+
+/// One chord pass's finished values, which a face reads from outside
+/// itself.
+struct Shared<'r> {
+    chords: &'r crate::chords::ChordPass,
+    division: &'r crate::division::Division,
+    positions: &'r [Point3<f64>],
+    bounds: &'r FaceBounds,
+}
+
+/// **Each face of `faces` that `mesh` names, through its lane** (the
+/// map of [`tessellate_impl`], D9 idiom 1), against `shared`; `None` for
+/// a face it does not name.
+fn mesh_faces<'m>(
+    run: &SharedRun<'_, 'm>,
+    shared: &Shared<'_>,
+    faces: &[(FaceKey, Result<Route, TessellateError>)],
+    mesh: impl Fn(FaceKey) -> bool + Sync,
+    means: crate::trimmed::Means,
+) -> Vec<Option<FaceWork<'m>>> {
+    let SharedRun {
+        body,
+        chordal,
+        ambient,
+        tol,
+        arming,
+        reader,
+    } = *run;
+    let Shared {
+        chords,
+        division,
+        positions: shared,
+        bounds,
+    } = *shared;
+    k_stats::par_map(faces, |(fk, route)| {
+        let fk = *fk;
+        if !mesh(fk) {
+            return None;
+        }
+        // ONE wrapper for both of the tessellation's
+        // thread-local channels, because they are one problem:
+        // a channel the CALLER owns and the worker does not.
+        // The budget meter's per-face rows
+        // (`budget::record`) and the K-funnel's verdicts,
+        // escalations and `probe` samples
+        // (`k_stats::detached`) are both recorded into
+        // thread-locals by the lane, both travel back in this
+        // face's slot, and the fold hands both on in arena
+        // order — so an armed meter and a `Bracket` around
+        // `tessellate` see what a serial walk would have
+        // written, element for element, at any thread count.
+        //
+        // NO PORTABILITY GATE (`geom_core::sym::
+        // decisions_are_thread_portable`, which the evaluator's
+        // node map and `topo::props`' face walks read), and the
+        // reason is this crate's scalar policy: `mesh` takes
+        // `&Body<f64>` and instantiates nothing else, so a
+        // lane's decisions never reach `Sym::sign_within`. Both
+        // halves of that test are writes from there — the
+        // session (the decision itself and its receipt) and the
+        // shape report (a row per decision, session or not) —
+        // so neither can arise here.
+        let (((memo_work, answer), meter), decided) = k_stats::detached(|| {
+            budget::record(arming, || {
+                let surface = match face_surface(body, fk) {
+                    Ok(surface) => surface,
+                    Err(error) => return (None, Answer::Placed(Err(error))),
+                };
+                let route = match route {
+                    Ok(route) => route,
+                    Err(error) => return (None, Answer::Placed(Err(error.clone()))),
+                };
+                let lane = route.lane();
+                let face_division = division.face(fk).map(|d| (d, means));
+                // The lanes, each over `shared`, the mesh positions
+                // it shares (what else each reads is `memo`'s list).
+                //
+                // The planar lane derives its chart frame from the
+                // face's own boundary (planar.rs module docs, #284)
+                // — the stored plane axes are deliberately not
+                // passed: imported axes carry translator noise that
+                // projects valid boundaries below spade's
+                // coordinate domain.
+                let run = || match route {
+                    Route::Chart(lift) => crate::trimmed::tessellate_trimmed(
+                        body,
+                        fk,
+                        surface,
+                        chords,
+                        shared,
+                        tol,
+                        bounds,
+                        lift,
+                        crate::trimmed::BOUNDARY_CLEARANCE,
+                        face_division,
+                    ),
+                    Route::Planar => tessellate_planar(body, fk, &chords.ids, shared, tol.band)
+                        .map(crate::trimmed::Laid::Patch),
+                };
+                let Some(memo) = reader else {
+                    return (
+                        None,
+                        match run() {
+                            Ok(crate::trimmed::Laid::Patch(patch)) => {
+                                Answer::Placed(Ok(Placement::Lane(patch)))
+                            }
+                            Ok(crate::trimmed::Laid::Declines(points)) => Answer::Declines(points),
+                            Err(error) => Answer::Placed(Err(error)),
+                        },
+                    );
+                };
+                let inputs = match FaceInputs::gather(
+                    body,
+                    fk,
+                    lane,
+                    surface,
+                    chords,
+                    shared,
+                    chordal,
+                    ambient,
+                    route.domain(),
+                    face_division,
+                ) {
+                    Ok(inputs) => inputs,
+                    Err(error) => return (None, Answer::Placed(Err(error))),
+                };
+                let lookup = match memo.lookup(&inputs).answered() {
+                    Ok((placement, work)) => return (Some(work), Answer::Placed(Ok(placement))),
+                    Err(lookup) => lookup,
+                };
+                match run() {
+                    Ok(crate::trimmed::Laid::Patch(patch)) => {
+                        let (placement, work) = lookup.ran(patch);
+                        (Some(work), Answer::Placed(Ok(placement)))
+                    }
+                    // Meshed again with them declined; the memo is
+                    // owed nothing for this meshing.
+                    Ok(crate::trimmed::Laid::Declines(points)) => (None, Answer::Declines(points)),
+                    Err(error) => (Some(lookup.refused()), Answer::Placed(Err(error))),
+                }
+            })
+        });
+        Some(FaceWork {
+            face: fk,
+            meter,
+            decided,
+            memo: memo_work,
+            answer,
+        })
+    })
+}
+
+/// **The faces a decline moves**: each face holding an edge whose chord
+/// parameters the second chord pass changed, and each face whose reading
+/// of its run's division changed, its chords or not: a declined point is
+/// laid on no rim and no face of its run (`crates/mesh/README.md`
+/// `[mesh.sizing]`), so a face whose rims do not span it still loses its
+/// column (`patch_tests::a_face_whose_division_moved_is_touched_though_no_chord_did`).
+/// Meshing every face again would give the same bytes as renaming the
+/// faces it leaves ([`renaming`]); they are renamed for the time it saves.
+fn touched(
+    body: &Body<f64>,
+    first: &crate::chords::ChordPass,
+    again: &crate::chords::ChordPass,
+    divided: &crate::division::Division,
+    redivided: &crate::division::Division,
+    declining: &std::collections::BTreeSet<FaceKey>,
+) -> Result<std::collections::BTreeSet<FaceKey>, TessellateError> {
+    let mut out = declining.clone();
+    for (ek, _) in body.edges() {
+        if first.params.get(&ek) != again.params.get(&ek) {
+            let holders = again.holders(ek).ok_or(TessellateError::MissingEntity {
+                what: "edge chords",
+            })?;
+            out.extend(holders);
+        }
+    }
+    for (fk, _) in body.faces() {
+        if divided.face(fk) != redivided.face(fk) {
+            out.insert(fk);
+        }
+    }
+    Ok(out)
+}
+
+/// **Each shared id of the first chord pass, in the second's** (by index;
+/// `u32::MAX` for a chord point of an edge the second pass chorded
+/// otherwise): topology vertices keep theirs, and a chord point of an
+/// edge whose chords are unchanged takes the second pass's id at the same
+/// place on that edge. No face [`touched`] leaves out holds any other.
+fn renaming(
+    body: &Body<f64>,
+    first: &crate::chords::ChordPass,
+    again: &crate::chords::ChordPass,
+    shared_below: usize,
+) -> Result<Vec<u32>, TessellateError> {
+    let mut out = vec![u32::MAX; shared_below];
+    for (ek, _) in body.edges() {
+        let (Some(old), Some(new)) = (first.ids.get(&ek), again.ids.get(&ek)) else {
+            return Err(TessellateError::MissingEntity {
+                what: "edge chords",
+            });
+        };
+        out[old[0] as usize] = new[0];
+        out[old[old.len() - 1] as usize] = new[new.len() - 1];
+        if first.params.get(&ek) == again.params.get(&ek) {
+            for (&o, &n) in old.iter().zip(new) {
+                out[o as usize] = n;
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// The one implementation behind both doors: `memo` is `None` for
 /// [`tessellate`] and the path is then exactly the memo-free one.
+///
+/// **A face the certificate reads over δ is read again with one chord
+/// more on each of its curved edges**, once; a rim of a run takes its
+/// run's division one step finer, every face and rim of the run together
+/// (`crate::division`). The edges' chord counts are
+/// the sizing's inverse of the sagitta at δ, and the certificate reads
+/// that sagitta forward: where the two land on δ to the last bit the
+/// certificate may read the worst triangle past it, and a count of
+/// `n + 1` chords where `n` landed on δ sags by `(n/(n + 1))²` of it,
+/// far past any rounding while `n` is below the count cap, so one more
+/// chord is the most the tie takes. Every face of the first reading
+/// that reads over δ is raised together, so a body is read at most
+/// twice; a face over δ on the second reading refuses. A refusal of any
+/// other kind, or a bound that is not a number, refuses at once.
 fn tessellate_impl(
+    finished: &AtRestBody<f64>,
+    chordal: f64,
+    tol: Tol,
+    mut memo: Option<&mut PatchMemo>,
+) -> Result<(Mesh, PatchKeys), TessellateError> {
+    let body: &Body<f64> = finished;
+    let mut over = HashSet::new();
+    match read_once(
+        body,
+        chordal,
+        tol,
+        memo.as_deref_mut(),
+        &HashSet::new(),
+        &mut over,
+    ) {
+        Err(TessellateError::CertificateExceeded { face, bound, .. }) if !bound.is_nan() => {
+            // The fold reports the first refusal in arena order, which a
+            // split where the patches join can make after every lane has
+            // run: that face is raised with the lanes' own.
+            over.insert(face);
+            read_once(body, chordal, tol, memo, &over, &mut HashSet::new())
+        }
+        answer => answer,
+    }
+}
+
+/// One reading of `body` at `chordal`, the faces in `raised` with one
+/// chord more on each curved edge that is no rim of a run, and the runs
+/// holding them divided one step finer, which leaves in `over` every face
+/// whose lane refused with a certificate over δ and a bound that is a
+/// number ([`tessellate_impl`]).
+fn read_once(
     body: &Body<f64>,
     chordal: f64,
     tol: Tol,
     memo: Option<&mut PatchMemo>,
+    raised: &HashSet<FaceKey>,
+    over: &mut HashSet<FaceKey>,
 ) -> Result<(Mesh, PatchKeys), TessellateError> {
+    #[cfg(test)]
+    patch_tests::READINGS.with(|n| n.set(n.get() + 1));
     if !(chordal.is_finite() && chordal > 0.0) {
         return Err(TessellateError::InvalidChordalTolerance { value: chordal });
     }
@@ -456,10 +758,48 @@ fn tessellate_impl(
 
     // Every face's route, read once, before anything sizes a face.
     let (routes, routed) = Routes::of(body, band);
-    // Chord pass: per-edge polylines, computed once (crate docs);
-    // `chord_ts` is the matching parameter schedule (the chart lane
-    // evaluates pcurves on it — one derivation, both consumers).
-    let chords = compute_chords(body, chordal, &routes, &vids, &mut positions, &mut bounds)?;
+    let (faces, reads): (Vec<_>, Vec<_>) = routed
+        .into_iter()
+        .map(|r| ((r.face, r.route), r.read))
+        .unzip();
+    // Each chart face's domain, which the division of the turn reads
+    // its runs from (`crate::division`).
+    let lifts: crate::division::Lifts<'_> = faces
+        .iter()
+        .filter_map(|(fk, route)| match route {
+            Ok(Route::Chart(lift)) => Some((*fk, lift)),
+            _ => None,
+        })
+        .collect();
+    let vertices = positions.len();
+    // Chord pass: per-edge polylines, computed once (crate docs), with
+    // each run's one division of the turn laid into its rims
+    // (`crate::division`); `chord_ts` is the matching parameter schedule
+    // (the chart lane evaluates pcurves on it — one derivation, both
+    // consumers).
+    // Each edge's schedule and floor, read once: both chord passes lay
+    // the division on them.
+    let scheduled = crate::chords::chains(
+        body,
+        chordal,
+        raised,
+        &routes,
+        &vids,
+        &positions,
+        &mut bounds,
+    )?;
+    let none = crate::division::Declined::new();
+    let (mut chords, division) = compute_chords(
+        body,
+        chordal,
+        raised,
+        &routes,
+        &lifts,
+        &vids,
+        &mut positions,
+        &scheduled,
+        &none,
+    )?;
     // Every id a face can SHARE with another face is now minted:
     // topology vertices, then chord points, then (per face, below) that
     // face's own interior grid. So a shared id is exactly an id below
@@ -467,24 +807,7 @@ fn tessellate_impl(
     // tests with an integer compare rather than a lookup, and what
     // makes `positions[..shared_below]` the whole of the mesh positions
     // a face reads from outside itself.
-    let shared_below = positions.len();
-    let mut boundaries = Vec::new();
-    for (ek, _) in body.edges() {
-        let (start_vertex, end_vertex) = edge_ends(body, ek)?;
-        let points = chords
-            .ids
-            .get(&ek)
-            .ok_or(TessellateError::MissingEntity {
-                what: "edge chords",
-            })?
-            .clone();
-        boundaries.push(BoundaryPolyline {
-            edge: ek,
-            points,
-            start_vertex,
-            end_vertex,
-        });
-    }
+    let mut shared_below = positions.len();
 
     // Per-face dispatch: **D9 idiom 1**, an indexed parallel map over
     // the face arena into a pre-sized buffer, combined by the
@@ -497,9 +820,9 @@ fn tessellate_impl(
     //
     // Of what other faces' work writes, a face reads only finished
     // values: the mesh positions `positions[..shared_below]` (above),
-    // the chord pass's ids, parameters and holders, and `bounds`
-    // (`nurbs_cert::FaceBounds`), which the chord pass has finished
-    // writing; the memo is read through its pure half
+    // the chord pass's ids, parameters and holders, the division, and
+    // `bounds` (`nurbs_cert::FaceBounds`), which the chord pass has
+    // finished writing; the memo is read through its pure half
     // (`PatchMemo::lookup`). What each lane reads is `memo`'s list.
     //
     // ERRORS. The refusal a caller sees is the first in ARENA order,
@@ -524,113 +847,115 @@ fn tessellate_impl(
         eps,
         band,
     };
-    let (faces, reads): (Vec<_>, Vec<_>) = routed
-        .into_iter()
-        .map(|r| ((r.face, r.route), r.read))
-        .unzip();
     // The meter's arming as a value: a lane runs on a worker thread,
     // which nobody armed (`budget`'s module docs).
     let arming = budget::arming();
     let reader = memo.as_deref();
-    let work: Vec<FaceWork<'_>> = {
-        let shared = &positions[..shared_below];
-        k_stats::par_map(faces, |(fk, route)| {
-            // ONE wrapper for both of the tessellation's
-            // thread-local channels, because they are one problem:
-            // a channel the CALLER owns and the worker does not.
-            // The budget meter's per-face rows
-            // (`budget::record`) and the K-funnel's verdicts,
-            // escalations and `probe` samples
-            // (`k_stats::detached`) are both recorded into
-            // thread-locals by the lane, both travel back in this
-            // face's slot, and the fold hands both on in arena
-            // order — so an armed meter and a `Bracket` around
-            // `tessellate` see what a serial walk would have
-            // written, element for element, at any thread count.
-            //
-            // NO PORTABILITY GATE (`geom_core::sym::
-            // decisions_are_thread_portable`, which the evaluator's
-            // node map and `topo::props`' face walks read), and the
-            // reason is this crate's scalar policy: `mesh` takes
-            // `&Body<f64>` and instantiates nothing else, so a
-            // lane's decisions never reach `Sym::sign_within`. Both
-            // halves of that test are writes from there — the
-            // session (the decision itself and its receipt) and the
-            // shape report (a row per decision, session or not) —
-            // so neither can arise here.
-            let (((memo_work, place), meter), decided) = k_stats::detached(|| {
-                budget::record(arming, || {
-                    let surface = match face_surface(body, fk) {
-                        Ok(surface) => surface,
-                        Err(error) => return (None, Err(error)),
-                    };
-                    let route = match route {
-                        Ok(route) => route,
-                        Err(error) => return (None, Err(error)),
-                    };
-                    let lane = route.lane();
-                    // The lanes, each over `shared`, the mesh positions
-                    // it shares (what else each reads is `memo`'s list).
-                    //
-                    // The planar lane derives its chart frame from the
-                    // face's own boundary (planar.rs module docs, #284)
-                    // — the stored plane axes are deliberately not
-                    // passed: imported axes carry translator noise that
-                    // projects valid boundaries below spade's
-                    // coordinate domain.
-                    let run = || match &route {
-                        Route::Chart(lift) => crate::trimmed::tessellate_trimmed(
-                            body,
-                            fk,
-                            surface,
-                            &chords,
-                            shared,
-                            &tol,
-                            &bounds,
-                            lift,
-                            crate::trimmed::BOUNDARY_CLEARANCE,
-                        ),
-                        Route::Planar => tessellate_planar(body, fk, &chords.ids, shared, tol.band),
-                    };
-                    let Some(memo) = reader else {
-                        return (None, run().map(Placement::Lane));
-                    };
-                    let inputs = match FaceInputs::gather(
-                        body,
-                        fk,
-                        lane,
-                        surface,
-                        &chords,
-                        shared,
-                        chordal,
-                        ambient,
-                        route.domain(),
-                    ) {
-                        Ok(inputs) => inputs,
-                        Err(error) => return (None, Err(error)),
-                    };
-                    let lookup = match memo.lookup(&inputs).answered() {
-                        Ok((placement, work)) => return (Some(work), Ok(placement)),
-                        Err(lookup) => lookup,
-                    };
-                    match run() {
-                        Ok(patch) => {
-                            let (placement, work) = lookup.ran(patch);
-                            (Some(work), Ok(placement))
-                        }
-                        Err(error) => (Some(lookup.refused()), Err(error)),
-                    }
-                })
-            });
-            FaceWork {
-                face: fk,
-                meter,
-                decided,
-                memo: memo_work,
-                place,
-            }
-        })
+    let shared_run = SharedRun {
+        body,
+        chordal,
+        ambient,
+        tol: &tol,
+        arming,
+        reader,
     };
+    let mut work = mesh_faces(
+        &shared_run,
+        &Shared {
+            chords: &chords,
+            division: &division,
+            positions: &positions[..shared_below],
+            bounds: &bounds,
+        },
+        &faces,
+        |_| true,
+        crate::trimmed::Means::Read,
+    )
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>();
+    // THE CLEARANCE'S MEANS (`crate::trimmed::Laid::Declines`): the
+    // division points a face's first attempt declines are laid on no rim
+    // and no face of their run, and the faces whose inputs that moves are
+    // meshed again; every other face keeps its first meshing, its shared
+    // ids renamed to the new chord pass's.
+    let declined: crate::division::Declined = work
+        .iter()
+        .flat_map(|w| match &w.answer {
+            Answer::Declines(points) => points.clone(),
+            Answer::Placed(_) => Vec::new(),
+        })
+        .collect();
+    if !declined.is_empty() {
+        let declining: std::collections::BTreeSet<FaceKey> = work
+            .iter()
+            .filter(|w| matches!(w.answer, Answer::Declines(_)))
+            .map(|w| w.face)
+            .collect();
+        positions.truncate(vertices);
+        let (again, divided) = compute_chords(
+            body,
+            chordal,
+            raised,
+            &routes,
+            &lifts,
+            &vids,
+            &mut positions,
+            &scheduled,
+            &declined,
+        )?;
+        let touched = touched(body, &chords, &again, &division, &divided, &declining)?;
+        let renamed = renaming(body, &chords, &again, shared_below)?;
+        shared_below = positions.len();
+        let redone = mesh_faces(
+            &shared_run,
+            &Shared {
+                chords: &again,
+                division: &divided,
+                positions: &positions[..shared_below],
+                bounds: &bounds,
+            },
+            &faces,
+            |fk| touched.contains(&fk),
+            crate::trimmed::Means::Unread,
+        );
+        work = work
+            .into_iter()
+            .zip(redone)
+            .map(|(first, again)| match again {
+                Some(again) => again,
+                None => first.renamed(&renamed),
+            })
+            .collect();
+        chords = again;
+    }
+    let mut boundaries = Vec::new();
+    for (ek, _) in body.edges() {
+        let (start_vertex, end_vertex) = edge_ends(body, ek)?;
+        let points = chords
+            .ids
+            .get(&ek)
+            .ok_or(TessellateError::MissingEntity {
+                what: "edge chords",
+            })?
+            .clone();
+        boundaries.push(BoundaryPolyline {
+            edge: ek,
+            points,
+            start_vertex,
+            end_vertex,
+        });
+    }
+    // The faces this reading reads over δ, on the meshing that stands
+    // (after the clearance's means): the re-read raises them.
+    over.extend(work.iter().filter_map(|w| match &w.answer {
+        Answer::Placed(Err(TessellateError::CertificateExceeded { face, bound, .. }))
+            if !bound.is_nan() =>
+        {
+            Some(*face)
+        }
+        _ => None,
+    }));
 
     // The fold (idiom 2), in face-arena order, and in TWO passes over
     // the same slots.
@@ -651,7 +976,9 @@ fn tessellate_impl(
         let faces: Vec<(FaceKey, Vec<[Option<u32>; 3]>)> = work
             .iter()
             .filter_map(|w| {
-                let placement = w.place.as_ref().ok()?;
+                let Answer::Placed(Ok(placement)) = &w.answer else {
+                    return None;
+                };
                 let mut corners = Vec::new();
                 placement.corners(|t| corners.push(t));
                 Some((w.face, corners))
@@ -694,7 +1021,13 @@ fn tessellate_impl(
         k_stats::splice(face.decided);
         budget::absorb(face.meter);
         pending.push(face.memo);
-        match face.place {
+        let Answer::Placed(place) = face.answer else {
+            unreachable!(
+                "face {:?}: a face that declines division points is meshed again before the fold",
+                face.face
+            )
+        };
+        match place {
             // Each face's interior takes the arena as it stands at that
             // face's turn, in face-arena order (D9).
             //
@@ -726,7 +1059,6 @@ fn tessellate_impl(
                             body,
                             bounds: &bounds,
                             delta: chordal,
-                            eps,
                         },
                         &mut positions,
                         &mut triangles,
@@ -745,8 +1077,15 @@ fn tessellate_impl(
                     });
                     break;
                 }
+                let Some(solid) = body.solid_of_face(face.face) else {
+                    refusal = Some(TessellateError::MissingEntity {
+                        what: "a face's solid",
+                    });
+                    break;
+                };
                 patches.push(FacePatch {
                     face: face.face,
+                    solid,
                     triangles,
                 });
             }
@@ -784,6 +1123,7 @@ fn tessellate_impl(
             positions,
             patches,
             boundaries,
+            chordal,
         },
         shared_below as u32,
         eps,
@@ -813,23 +1153,19 @@ fn tessellate_impl(
 ///   (`[failure.taxonomy]`, row 4): no input shape makes it but the one
 ///   below.
 /// - **A side used fewer times** is the same bug, or a face that emitted
-///   the segment under other ids or not at all (issue 897), or an open
-///   body, which [`tessellate`] does not re-validate: a chord no second
-///   face uses is a side of one triangle there. It is read in debug
-///   builds only (`debug_assertions`), and panics there as a debug
-///   assertion. A `Body` does not say whether it is closed, so this arm
-///   moves to every profile with `tessellate` taking the finished body
-///   (`work/tesslie/tessellate-takes-the-finished-body.md`).
+///   the segment under other ids or not at all (issue 897). The body is
+///   finished, so closed, and no input shape leaves a chord no second face
+///   uses: it panics in every profile too.
 /// - **Either, at a chain of a tie one face holds, its chains apart**
 ///   ([`tie_chains_apart`]), refuses typed,
-///   [`TessellateError::TieChainsApart`], in the profile its arm runs in:
+///   [`TessellateError::TieChainsApart`], in every profile:
 ///   the face holds two edges between one vertex pair whose chords lie
 ///   on each other without being one chain bitwise, and reads a side of
 ///   either from where the chains fall, which can give a triangle the
 ///   other edge's ids. A triangle with a chain's segment as a side then
 ///   puts the other chain's segment past twice; one that meets a chain
 ///   only at its chord point leaves sides used once and nothing past
-///   twice, which only the debug arm reads. Chording a tie's edges alike
+///   twice. Chording a tie's edges alike
 ///   is `[mesh.ties]`'s and not yet built.
 fn joined(
     body: &Body<f64>,
@@ -858,23 +1194,16 @@ fn joined(
             faces_using(&mesh, side)
         );
     }
-    #[cfg(debug_assertions)]
-    {
-        let short = first_side(&uses, short_of_two);
-        if let Some((side, _)) = short
-            && let Some((face, edges)) = tie_chains_apart(body, &mesh, side, eps)
-        {
+    if let Some((side, (n, _))) = first_side(&uses, short_of_two) {
+        if let Some((face, edges)) = tie_chains_apart(body, &mesh, side, eps) {
             return Err(TessellateError::TieChainsApart { face, edges });
         }
-        debug_assert!(
-            short.is_none(),
-            "side {:?} is an edge of {} triangles of faces {:?}, not two. The census counts \
-             and cannot say why. Known causes: the body is open, the faces meeting on that \
-             edge emitted the segment under different ids, or a face there emitted no \
+        unreachable!(
+            "side {side:?} is an edge of {n} triangles of faces {:?}, not two, on a finished \
+             body. The census counts and cannot say why. Known causes: the faces meeting on \
+             that edge emitted the segment under different ids, or a face there emitted no \
              triangle along it (issue 897)",
-            short.map(|(side, _)| side),
-            short.map_or(0, |(_, (n, _))| n),
-            short.map(|(side, _)| faces_using(&mesh, side))
+            faces_using(&mesh, side)
         );
     }
     Ok(mesh)
@@ -888,7 +1217,6 @@ const fn past_two_or_one_way(n: usize, balance: i64) -> bool {
 
 /// A side used fewer than twice ([`EdgeUses::Short`]): a chord segment no
 /// triangle uses, or one triangle's alone.
-#[cfg(debug_assertions)]
 const fn short_of_two(n: usize, balance: i64) -> bool {
     matches!(EdgeUses::of(n, balance), EdgeUses::Short)
 }
@@ -949,6 +1277,9 @@ fn tie_chains_apart(
             if q.points[0] != p.points[0] {
                 qp.reverse();
             }
+            // eps-read: classify — a tie's two chains on each other or apart; it
+            // chooses between `TieChainsApart` and a panic, after the join has
+            // refused, and never what a returned mesh holds
             let near = pp
                 .iter()
                 .zip(&qp)
@@ -1023,7 +1354,7 @@ fn faces_using(mesh: &Mesh, (a, b): (u32, u32)) -> Vec<FaceKey> {
 // which runs in every profile.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod patch_tests {
+pub(crate) mod patch_tests {
     //! Placing a patch: shared corners keep their mesh ids, local ones
     //! take the base, and the interior lands at the base.
     //!
@@ -1273,7 +1604,7 @@ mod patch_tests {
         /// shared.
         fn keel_ring(
             pose: &topo::test_support::meeting::Pose,
-        ) -> (Body<f64>, Mesh, [Vec<u32>; 2], FaceKey, u32) {
+        ) -> (AtRestBody<f64>, Mesh, [Vec<u32>; 2], FaceKey, u32) {
             use topo::test_support::{
                 FaceGeometry, describe_as_intersections, finished, prism_ops, split_plane,
             };
@@ -1310,7 +1641,7 @@ mod patch_tests {
             let topo::SplitPart::Body(walls) = r.above else {
                 panic!("the walls' side is empty");
             };
-            let body = walls.into_body();
+            let body = walls;
             let mesh = crate::tessellate(&body, 0.1, tol).expect("the ring meshes");
             let ring: Vec<_> = mesh
                 .boundaries
@@ -1414,11 +1745,10 @@ mod patch_tests {
         }
 
         /// **A crossing that meets the chain only at its point leaves sides
-        /// used once and none past twice**, which the debug arm reads: it
-        /// refuses typed there too. In a release build it is unread.
-        #[cfg(debug_assertions)]
+        /// used once and none past twice**, which the short arm reads: it
+        /// refuses typed there too.
         #[test]
-        fn a_tie_crossed_off_its_segments_refuses_typed_in_debug() {
+        fn a_tie_crossed_off_its_segments_refuses_typed() {
             let (body, mesh, chains, face, shared_below) = keel_ring(&apart());
             let crossed = crossed(mesh, &chains, face, false);
             let polylines: Vec<&[u32]> = crossed
@@ -1434,7 +1764,7 @@ mod patch_tests {
             assert_eq!(
                 first_side(&uses, past_two_or_one_way),
                 None,
-                "no side past twice or one way: only the debug arm reads it"
+                "no side past twice or one way: only the short arm reads it"
             );
             assert!(
                 matches!(
@@ -1513,7 +1843,11 @@ mod patch_tests {
         #[should_panic(expected = "after the join split every side two patches had inside")]
         fn a_mesh_whose_patches_overuse_a_side_does_not_join() {
             let tol = geom_core::Tol::witness();
-            let body = sweep::test_support::cube::<f64>(1.0, tol);
+            let body = sweep::test_support::finished(
+                "the cube",
+                sweep::test_support::cube::<f64>(1.0, tol),
+                tol,
+            );
             let mesh = crate::tessellate(&body, 0.1, tol).expect("the cube meshes");
             let shared_below = 1 + mesh
                 .boundaries
@@ -1532,5 +1866,141 @@ mod patch_tests {
             );
             let _ = joined(&body, overused, shared_below, Eps::at(tol));
         }
+    }
+
+    /// **A face whose reading of the division moved is touched, though no
+    /// chord of it did** (`touched`'s second loop): the one-rim cell's
+    /// division with the points beside its rims' ends declined, against the
+    /// same chord pass, touches every face of the run; and a face that
+    /// declined is touched where nothing it reads moved.
+    ///
+    /// *Breaks if* `touched` reads the chords alone, or leaves out a face
+    /// whose first answer placed no patch (the fold then meets a decline).
+    #[test]
+    fn a_face_whose_division_moved_is_touched_though_no_chord_did() {
+        use std::f64::consts::FRAC_PI_4;
+        let body =
+            crate::division::tests::torus_less(0.1, (FRAC_PI_4 - 0.0127 * FRAC_PI_4).cos(), -2.0);
+        let plain =
+            crate::division::tests::declining(&body, 1e9, &crate::division::Declined::new());
+        let run: Vec<topo::FaceKey> = body
+            .faces()
+            .map(|(fk, _)| fk)
+            .filter(|&fk| plain.face(fk).is_some())
+            .collect();
+        let root = *run.iter().min().expect("a run");
+        let declined: crate::division::Declined = [1, 7]
+            .into_iter()
+            .map(|k| crate::division::DivisionPoint { run: root, n: 8, k })
+            .collect();
+        let moved = crate::division::tests::declining(&body, 1e9, &declined);
+        let mut positions = Vec::new();
+        let mut vids = std::collections::HashMap::new();
+        for (vk, p) in body.vertex_points() {
+            #[allow(clippy::cast_possible_truncation)]
+            vids.insert(vk, positions.len() as u32);
+            positions.push(p);
+        }
+        let mut bounds = crate::nurbs_cert::FaceBounds::new();
+        let routes = super::Routes::witness(&body);
+        let (chords, _) = crate::chords::tests::witness_chords(
+            &body,
+            1e9,
+            &routes,
+            &vids,
+            &mut positions,
+            &mut bounds,
+        )
+        .unwrap();
+        let none = std::collections::BTreeSet::new();
+        let touched = super::touched(&body, &chords, &chords, &plain, &moved, &none).unwrap();
+        for fk in &run {
+            assert!(touched.contains(fk), "{fk:?}: its division moved");
+        }
+        // And a face that declined is touched though its points all stood
+        // again and nothing it reads moved.
+        let declining = std::collections::BTreeSet::from([root]);
+        let still = super::touched(&body, &chords, &chords, &plain, &plain, &declining).unwrap();
+        assert_eq!(still, declining, "the declining face, and no other");
+    }
+
+    std::thread_local! {
+        /// How many readings `tessellate` has made of a body on this
+        /// thread (`read_once`), for the rows that count them.
+        pub(crate) static READINGS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    }
+
+    use core::f64::consts::PI;
+    use geom_core::{Point2, Tol};
+    use profile::RawLoop as _;
+
+    /// A shaft of `bands` unit-radius bands, each a unit high, between
+    /// bands of radius 1.5, revolved about `y`.
+    fn grooved(bands: usize) -> topo::AtRestBody<f64> {
+        let mut pts = vec![Point2::new(0.0, 0.0)];
+        let mut y = 0.0;
+        for i in 0..bands {
+            pts.push(Point2::new(1.0, y));
+            pts.push(Point2::new(1.0, y + 1.0));
+            y += 1.0;
+            if i + 1 < bands {
+                pts.push(Point2::new(1.5, y));
+                pts.push(Point2::new(1.5, y + 1.0));
+                y += 1.0;
+            }
+        }
+        pts.push(Point2::new(0.0, y));
+        let tol = Tol::witness();
+        let profile = profile::Profile::new(
+            profile::SketchPlane::xy(),
+            vec![profile::ProfileLoop::polygon(pts)],
+        )
+        .validate(tol)
+        .unwrap();
+        let axis = sweep::RevolveAxis {
+            origin: Point2::new(0.0, 0.0),
+            dir: geom_core::Vec2::new(0.0, 1.0),
+        };
+        sweep::revolve(&profile, axis, sweep::Revolution::Full, tol)
+            .unwrap()
+            .body
+    }
+
+    /// **Every face the certificate reads over δ is raised in one second
+    /// reading**: a shaft of four unit-radius bands at δ = 1 − cos(π/11),
+    /// each band's eleven-chord rims landing its worst triangle on δ in
+    /// the last bit, is read twice, and each band is walked on twelve
+    /// chords (two triangles each); at δ = 1 − cos(π/31), whose rims the
+    /// certificate reads within δ, once. Nothing is timed: the readings
+    /// are counted.
+    ///
+    /// *Breaks if* a reading raises one face, not every face over δ
+    /// (the bands then take a reading each), or if the re-read goes (the
+    /// shaft refuses).
+    #[test]
+    fn a_body_with_several_tied_faces_is_read_twice() {
+        let read = |n: f64| {
+            let d = 1.0 - (PI / n).cos();
+            let body = grooved(4);
+            READINGS.with(|r| r.set(0));
+            let mesh = crate::tessellate(&body, d, Tol::witness())
+                .unwrap_or_else(|e| panic!("n {n}: four bands mesh: {e:?}"));
+            let walls: Vec<usize> = mesh
+                .patches
+                .iter()
+                .filter(|p| {
+                    matches!(body.face_surface(p.face),
+                        Ok(geom::Surface::Cylinder { radius, .. }) if radius.get() == 1.0)
+                })
+                .map(|p| p.triangles.len())
+                .collect();
+            (READINGS.with(core::cell::Cell::get), walls)
+        };
+        assert_eq!(
+            read(11.0),
+            (2, vec![24; 4]),
+            "tied: two readings, twelve chords a band"
+        );
+        assert_eq!(read(31.0).0, 1, "untied: one reading");
     }
 }

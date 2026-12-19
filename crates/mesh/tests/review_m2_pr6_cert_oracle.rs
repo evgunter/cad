@@ -22,7 +22,6 @@ use mesh::validate::{check_mesh, signed_volume};
 use profile::RawLoop;
 use profile::{ProfileLoop, test_support::bulge_loop};
 use sweep::{Extrusion, Revolution, extrude, revolve};
-use topo::Body;
 
 // ---- independent exact-distance oracles (re-derived) ----------------
 
@@ -109,7 +108,7 @@ fn my_dist(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
 /// Densely samples every triangle of every patch (barycentric grid,
 /// n=8 ⇒ 45 points per triangle) against the KEYED face's surface —
 /// the honest promise is δ + ε (+ f64 rounding).
-fn hunt_chordal_violation(body: &Body<f64>, delta: f64) {
+fn hunt_chordal_violation(body: &topo::AtRestBody<f64>, delta: f64) {
     let mesh = tessellate(body, delta, Tol::witness()).unwrap();
     assert_eq!(check_mesh(&mesh), Ok(()));
     assert!(signed_volume(&mesh) > 0.0);
@@ -151,7 +150,7 @@ fn hunt_chordal_violation(body: &Body<f64>, delta: f64) {
 
 /// Tall thin cylinder patches: rounded bar 1×0.5, corners r=0.2,
 /// extruded to height 25 (nv = 1 makes v-long triangles).
-fn tall_thin_bar() -> Body<f64> {
+fn tall_thin_bar() -> topo::AtRestBody<f64> {
     let b = (core::f64::consts::FRAC_PI_8).tan();
     let r = 0.2;
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
@@ -175,13 +174,12 @@ fn tall_thin_bar() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// Mirror-nappe ring: triangle (1,0)-(2,1)-(1,2) revolved fully —
 /// an upward cone wall, a downward (mirror-nappe) cone wall, and a
 /// cylinder wall; genus 1, no axis contact.
-fn diamond_ring() -> Body<f64> {
+fn diamond_ring() -> topo::AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(1.0, 0.0),
         Point2::new(2.0, 1.0),
@@ -195,11 +193,10 @@ fn diamond_ring() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// Megaphone: very wide cone (half-angle atan 3 ≈ 71.6°) + top disc.
-fn megaphone() -> Body<f64> {
+fn megaphone() -> topo::AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(0.0, 0.0),
         Point2::new(3.0, 1.0),
@@ -213,11 +210,10 @@ fn megaphone() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// Silo: cylinder wall + quarter-arc dome cap onto the axis pole.
-fn silo() -> Body<f64> {
+fn silo() -> topo::AtRestBody<f64> {
     let b = (core::f64::consts::FRAC_PI_8).tan(); // quarter circle
     let lp = bulge_loop(vec![
         (Point2::new(0.0, 0.0), 0.0),
@@ -235,12 +231,11 @@ fn silo() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// Many-band dome: three unit-circle arcs pole to pole (stacked
 /// sphere zones sharing rims, pole fans at both ends).
-fn dome() -> Body<f64> {
+fn dome() -> topo::AtRestBody<f64> {
     let t = |theta: f64| (theta / 4.0).tan();
     let a1 = 1.0; // radians of arc per band
     let lp = bulge_loop(vec![
@@ -260,7 +255,6 @@ fn dome() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 // ---- the hunts ------------------------------------------------------

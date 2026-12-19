@@ -2,10 +2,11 @@
 id: corner-tables-body-moved-at-5848-and-is-pinned-unjudged
 kind: issue
 title: corner_table's body moved at PR 5848 and nobody has judged it: seat7's digest is pinned at main's reading
-status: open
+status: closed
 opened: 2026-11-14
 priority: P1
 cost: E
+closed: 2026-12-15
 ---
 
 

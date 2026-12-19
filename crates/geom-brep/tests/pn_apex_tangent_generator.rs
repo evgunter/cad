@@ -119,17 +119,14 @@ fn a_grazing_plane_serves_the_generator_it_grazes() {
     }
 }
 
-/// **A plane stated far from the apex it passes through is served only
-/// as far as its own rounding lets the apex stand off it.** A needle
-/// cone (`α = 1e-4`) at the origin and the plane that grazes it, its
-/// origin `900 m` off along both in-plane axes its normal splits evenly:
-/// the gap reads exactly zero, and its rounding, `2.5u` of the summed
-/// products (`7.1e-13 m`), over the grazing sine `sin 2α` puts the
-/// section's start up to `3.5e-9 m` from the apex, in a band of
-/// `1e-9 m`. The generator is not served there; the same plane stated
-/// at the apex serves it.
+/// **A plane stated far from the apex it passes through is served as
+/// stated at the apex.** A needle cone (`α = 1e-4`) at the origin and
+/// the plane that grazes it, its origin `900 m` off along both in-plane
+/// axes its normal splits evenly: the stored numbers put the apex on the
+/// plane exactly (the oracle's gap is zero), so the generator is served,
+/// the same line as for the plane stated at the apex.
 #[test]
-fn a_far_stated_grazing_plane_is_read_to_its_gaps_rounding() {
+fn a_far_stated_grazing_plane_is_served_its_generator() {
     let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
     let alpha = 1e-4_f64;
     let half = core::f64::consts::FRAC_1_SQRT_2;
@@ -155,13 +152,17 @@ fn a_far_stated_grazing_plane_is_read_to_its_gaps_rounding() {
         "stated at the apex: {:?}",
         section(&stated_at(Point3::origin()))
     );
-    let far = section(&stated_at(Point3::new(-900.0, -900.0, 0.0)));
-    assert!(
-        matches!(
-            far,
-            Err(geom_brep::SectionError::Escalated(ref diag))
-                if diag.predicate == Some("pn_apex_tangent_reach")
-        ),
-        "stated 900 m off: {far:?}"
+    let far_origin = Point3::new(-900.0, -900.0, 0.0);
+    let gap = crate::shared::stand_off::exact(
+        [0.0; 3],
+        [far_origin.x, far_origin.y, far_origin.z],
+        [n.x, n.y, n.z],
+    );
+    assert_eq!(gap, 0.0, "the fixture states the plane through the apex");
+    let far = section(&stated_at(far_origin));
+    assert_eq!(
+        format!("{far:?}"),
+        format!("{:?}", section(&stated_at(Point3::origin()))),
+        "stated 900 m off"
     );
 }

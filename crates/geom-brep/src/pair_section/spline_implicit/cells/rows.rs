@@ -569,9 +569,9 @@ fn a_node_box_another_arc_does_not_share_does_not_stall_its_neighbour() {
 /// - at a rung of `0.06` and an escalation of `0.038`, the lines' own
 ///   cells meet at first and part once refined, the boxes (`0.116`
 ///   across, `0.064` apart) left meeting;
-/// - at a rung of `0.08` and an escalation of `0.036`, only the boxes
-///   (`0.11` across, `0.07` apart) meet, and the pair stalls at once
-///   with no cell halved.
+/// - at a rung of `0.08` and an escalation of `0.025`, only the boxes
+///   (`0.14` across, `0.04` apart) meet, and the pair stalls at once
+///   with no cell halved: the lines' cells stand `0.06` apart.
 ///
 /// The same boxes at one node both arcs end at are where the arcs meet,
 /// and both carry.
@@ -592,7 +592,7 @@ fn two_arcs_ending_at_different_nodes_whose_boxes_meet_carry_neither() {
         surface: &p,
         form: &form,
     };
-    for (rung, escalate, h, refines) in [(0.06, 0.038, 0.058, true), (0.08, 0.036, 0.055, false)] {
+    for (rung, escalate, h, refines) in [(0.06, 0.038, 0.058, true), (0.08, 0.025, 0.07, false)] {
         let bd = band_escalating(escalate);
         let a = line(0.5 - r, 0.0, &[0.5, 0.9], rung, [None, Some((h, h))]);
         let b = line(0.5 + r, 0.0, &[0.5, 0.9], rung, [None, Some((h, h))]);

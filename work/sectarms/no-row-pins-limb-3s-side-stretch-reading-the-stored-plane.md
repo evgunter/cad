@@ -33,3 +33,17 @@ None of the probe or review fixtures has that shape.
 **What closes it.** A row with that shape that the mutant turns red,
 or an argument written beside `stretch_by` that the case cannot arise,
 with the lift then dropped from `Stretch`.
+
+## Re-run after PR 9303 (2026-12-14)
+
+PR 9303 carries a `Side` region's row through limb 3's side arm, so
+every carried `Side` region now reaches `side_stretch`/`reaches_end`
+(the flush lofted cylinder and loft prism in `sweep`'s census, and the
+fast rows in `pair_section/spline_implicit/carry_rows.rs` and
+`ssi/implicit_chart.rs`). That gives the first two shapes above, not the
+third. The mutant (`Stretch::lift` set to zero in
+`SectionReader::stretch`, `crates/geom-brep/src/ssi/section.rs`) was
+re-run against `geom-brep`'s `pair_section::spline_implicit` and `ssi`
+lib rows: all 329 stay green. No carried row reads a pivot plane whose
+sign along the stretch differs from the stored plane's. The item stays
+open. The `sweep` rows were not re-run under the mutant.

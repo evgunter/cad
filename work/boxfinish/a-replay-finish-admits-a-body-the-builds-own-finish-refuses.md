@@ -435,6 +435,16 @@ Where the two cuts differed, and what I took: the door's value views ride the do
 - **A copy's spline payload sharing is per call.** Two bodies that share one payload hold two after each is copied out. `chart_region::declared_chart` compares payload addresses across two bodies, which is harmless while only a finish reads a copy. A door that relates two copies has to copy them in one call, or compare payloads by content.
 - **How to compare a copy.** Certificate-kind fields compare against the plain body's own copy (`topo::copy_out` module doc).
 
+**From the bare-fields unit (PR 9108), for the switch's review.** A
+dual's edge door (`topo::policy_lane::minting_attach` /
+`minting_reattach`) runs `EdgeCurve::mint` alone, checks 1 and 2. The
+base's door also runs checks 3 to 6 (`run_checks`). DL3 puts that
+refusal at the node's finish, which is this unit's copy-out. The review
+also tries to falsify that a document whose base refuses an edge at
+checks 3 to 6 refuses at the dual's finish, at `Dual64` and at an
+`Interval` base. The row that waits on it is
+`a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`.
+
 ## 2026-12-13: the piece sort's copy per role read (from `the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel`)
 
 A dual reads a role its rays leave undecided at its base (`AtRestPolicy::roles_at_base`). Each such read copies the whole body out, re-certifying every edge and chart row of it, for one shell's sign, and nothing memoises the copy across one Boolean's selections. Measured by that unit's reviewer (best of 5, opt-0):

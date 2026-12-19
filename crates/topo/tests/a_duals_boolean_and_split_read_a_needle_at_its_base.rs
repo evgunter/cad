@@ -12,10 +12,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::dual_copies::assert_copies_alike;
 use geom_core::{Bounds, Decide, Dual64, Tol};
-use topo::test_support::{
-    assert_copies_alike, base_alone_reads_a_shell, brick, needle_width, pieces, split_plane,
-};
+use topo::test_support::{base_alone_reads_a_shell, brick, needle_width, pieces, split_plane};
 use topo::{AtRestPolicy, Body, BooleanResult, FinishedBody as _, SplitPart};
 
 fn tol() -> Tol {

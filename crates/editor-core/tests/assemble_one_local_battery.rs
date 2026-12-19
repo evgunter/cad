@@ -1,15 +1,21 @@
-//! **The at-rest gates pay tier 3′ once per aggregate, all of it at the
-//! gather.**
+//! **The at-rest gates pay tier 3′ once per aggregate: each member's
+//! tier 3 where the member finished, the census at the gather.**
 //!
-//! The gather gates its aggregate with tier 3, runs tier 3′'s census
-//! over it and keeps both verdicts on the product; the at-rest check
-//! reads the kept census and runs no predicate. The witness is the
-//! `probe` sample log, which records every predicate decision the
-//! at-rest passes make: the gather's samples must be, as a multiset,
-//! exactly a standalone tier-3′ pass's over the assembled body, and the
-//! at-rest check's must be none. A check that re-ran the battery or the
-//! census records its samples a second time; a gather that skipped the
-//! census loses the census's.
+//! The gather carries its finished members' tier-3 verdicts
+//! (`topo::Assembled::carries_its_arrivals`), runs tier 3′'s census over
+//! the aggregate and keeps both on the product; the at-rest check reads
+//! the kept census and runs no predicate. The witness is the `probe`
+//! sample log, which records every predicate decision the at-rest passes
+//! make. The product here is one finished member (a union of two blocks)
+//! placed at the identity, so a standalone tier-3 pass over the member's
+//! own body is what the member paid when it finished, bit for bit. The
+//! gather's samples must be, as a multiset, exactly a standalone tier-3′
+//! pass's over the assembled body less that member pass: the census and
+//! nothing of tier 3. The member pass and the gather's share no sample,
+//! and the at-rest check's are none. A gather that derived its members'
+//! tier 3 again records the member pass a second time; a gather that
+//! skipped the census loses the census's; a check that re-ran the
+//! battery or the census records its samples a second time.
 #![cfg(feature = "probe")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -43,17 +49,19 @@ fn recorded<R>(f: impl FnOnce() -> R) -> (R, Vec<Bits>) {
 }
 
 #[test]
-fn the_gather_pays_tier_3_prime_once_and_the_at_rest_check_nothing() {
+fn the_census_at_the_gather_and_the_members_own_tier_3_pay_tier_3_prime_once() {
     let tol = Tol::witness();
     let (doc, union) = two_blocks_and_their_union("assemble-one-local-battery");
     let (doc, _) = place(doc, union);
-    let ev = evaluate::<Probe>(
-        &doc,
-        None,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        tol,
-    );
+    let (ev, evaluated) = recorded(|| {
+        evaluate::<Probe>(
+            &doc,
+            None,
+            &CancelToken::new(),
+            &EvalOptions::default(),
+            tol,
+        )
+    });
     let (product, gather) = recorded(|| product_recorded(&doc, &ev, tol));
     let product = product.expect("the union gathers");
     let at_rest_only = editor_core::ChecksConfig {
@@ -75,24 +83,58 @@ fn the_gather_pays_tier_3_prime_once_and_the_at_rest_check_nothing() {
     let (whole, pass) =
         recorded(|| topo::validate_pseudomanifold(&product.body, product.contacts(), tol));
     whole.expect("the assembled body passes tier 3′");
+    // The member's own tier 3, run standalone over its finished body: what
+    // the member paid where it finished, and what the gather carries.
+    let member = ev
+        .value(union)
+        .and_then(|v| v.payload.one_body().flatten())
+        .expect("the union holds one body")
+        .holding()
+        .finished(tol)
+        .expect("the union is finished");
+    let (again, member_pass) =
+        recorded(|| topo::finish(topo::Built::of(topo::Body::clone(&member)), tol));
+    again.expect("the member's body finishes from values");
     assert!(
-        !pass.is_empty(),
-        "tier 3′ recorded no sample: the equality below would see nothing"
+        !member_pass.is_empty() && !gather.is_empty(),
+        "the member's tier 3 recorded {} samples and the gather {}: the split below would \
+         see nothing",
+        member_pass.len(),
+        gather.len()
     );
     assert!(
         gate.is_empty(),
         "the at-rest check recorded {} samples: it reads the gather's census and runs none",
         gate.len()
     );
+    assert!(
+        gather.iter().all(|g| member_pass.binary_search(g).is_err()),
+        "the gather recorded a sample of the member's tier 3: it carries that verdict and \
+         runs none of it"
+    );
+    // What the gather carries was paid: the member's finish, inside the
+    // evaluation, recorded every sample of its tier 3.
+    let mut left = evaluated.clone();
+    for sample in &member_pass {
+        let at = left.binary_search(sample).unwrap_or_else(|_| {
+            panic!("the evaluation never recorded the member's tier-3 sample {sample:?}")
+        });
+        left.remove(at);
+    }
+    let mut paid = gather.clone();
+    paid.extend(member_pass.iter().cloned());
+    paid.sort();
     assert_eq!(
-        gather.len(),
+        paid.len(),
         pass.len(),
-        "the gather recorded {} samples and tier 3′ {}: the gather must pay tier 3′ once",
+        "the gather recorded {} samples and the member's tier 3 {}, tier 3′ {}: the two must \
+         pay tier 3′ once between them",
         gather.len(),
+        member_pass.len(),
         pass.len()
     );
     assert!(
-        gather == pass,
-        "the gather's samples are not tier 3′'s, sample for sample"
+        paid == pass,
+        "the gather's samples and the member's are not tier 3′'s, sample for sample"
     );
 }

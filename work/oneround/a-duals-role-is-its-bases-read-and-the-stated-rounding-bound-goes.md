@@ -2,11 +2,10 @@
 id: a-duals-role-is-its-bases-read-and-the-stated-rounding-bound-goes
 kind: issue
 title: A dual's shell role is its base's read on the value channel, and the stated rounding bound goes with the lane-free arm
-status: parked
+status: open
 opened: 2026-12-11
 priority: P1
 cost: M
-blocked_on: [the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel]
 ---
 
 
@@ -22,16 +21,17 @@ lane-free arm is reachable there and only there. It reads the walk's
 sums as `[V − b, V + b]`, `b` from `rounding_bound`, and refuses
 `SignLimit::Scalar` where that holds zero.
 
-## Why it is parked
+## What it waited on
 
 A dual's role is a selection, owed its base's read on the value channel
 (geom-core README DL5.3, DUAL-DESIGN DL3). `rederive` takes the body and
 the walk's runs at the lane's scalar (`&Body<T>`, `&[FaceRun<T>]`).
 Today only `Surface` and `Curve3` map to the base (`map_scalar`,
 `value_view`). `Body`, `CurveGeom`, `SurfaceSlot`, `EdgeCurve` and the
-vertex records have no map on main. The map is the blocker's
-(`copy_out::copied_out` on `boxfinish/body-scalar-map`), and
-`boxfinish/piece-sort`'s `AtRestPolicy::shell_roles_at_base` already
+vertex records have no map on main. The map was BOXFINISH's
+`a-bodys-stored-numbers-map-to-the-base-scalar-by-one-total-map`, closed
+2026-12-13: `copy_out::copied_out` is on main, and
+`boxfinish/piece-sort`'s `AtRestPolicy::shell_roles_at_base`, on its branch,
 reads one caller's undecided shells through it.
 
 ## What is built once the map lands
@@ -99,6 +99,6 @@ Who asks it:
 What that leaves of this row's evidence, at ε 1e-9 unless noted:
 
 - `brick ∖ needle` with the needle turned builds at `Dual64`, and its structural classification reads `[Outer, Void]` at the dual, as at `f64`. The pin is `refusal_concision_chains::every_escalated_check_finding_ends_in_its_decisions_recourse`, rewritten; its `SignUnresolved { Scalar }` literal is gone, because no door produces that refusal at a dual any more.
-- `far brick ∪ needle` builds two solids at `Dual64` (`pieces_dual_rows::a_union_with_a_needle_builds_at_a_dual_as_at_f64`); no guard line in `at_infinity_side` was needed.
+- `far brick ∪ needle` builds two solids at `Dual64` (`a_duals_boolean_and_split_read_a_needle_at_its_base::a_union_with_a_needle_builds_at_a_dual_as_at_its_base`); no guard line in `at_infinity_side` was needed.
 - `role_battery_tests::a_duals_structural_door_names_the_scalar_limit` became `a_duals_structural_door_reads_a_needle_as_its_base`. `a_duals_poisoned_sign_refuses_as_poisoned` became `a_duals_poisoned_sign_refuses_on_its_copy`. The `#[ignore]`d print `a_duals_volume_roles_against_its_base` this row cites is deleted; `a_duals_volume_roles_are_its_bases_on_the_battery` asserts what it printed.
 - The stated rounding bound (`certify_role`'s `None` arm, `rounding`, `lane_free`, `SignLimit::Scalar`) is reached by no role read at a dual, since the dual's own walk (`own_role_walk_set`) runs there only for the rows that ask whether it would decide. It is not deleted; that is this row's.

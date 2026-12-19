@@ -51,7 +51,7 @@ fn pole_crossing_half_cap() -> Body<f64> {
     }
     let t_end = g.param_near(a, 0.0).unwrap();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -63,7 +63,7 @@ fn pole_crossing_half_cap() -> Body<f64> {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -111,7 +111,7 @@ fn apex_crossing_bowtie() -> Body<f64> {
     };
     let line = EdgeCurveSpec::line_between;
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -123,7 +123,7 @@ fn apex_crossing_bowtie() -> Body<f64> {
                 ),
                 half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -165,7 +165,11 @@ fn outcome(body: &Body<f64>, d: f64, tol: Tol) -> String {
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
     let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        mesh::tessellate(body, d, tol)
+        mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            d,
+            tol,
+        )
     }));
     std::panic::set_hook(hook);
     match out {

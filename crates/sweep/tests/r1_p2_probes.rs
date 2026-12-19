@@ -159,7 +159,7 @@ fn intrinsic_seam_at(
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the exactly-planar wall restates as a plane");
@@ -198,7 +198,7 @@ fn rechart(body: &mut Body<f64>, old: topo::SurfaceKey, new: Surface<f64>) -> to
         fk,
         FaceSurface::New {
             surface: new,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the wall takes its restated chart")
@@ -346,10 +346,9 @@ fn r1_certify_general_refuses_a_plausible_wrong_column() {
     .expect("the shifted image is a well-formed curve");
     let (carrier, t0, t1) = carrier_of(&body, he);
     let shifted = Arc::new(shifted);
-    let verdict = geom_brep::PcurveCache::certify_general(
-        shifted,
-        t0,
-        t1,
+    let verdict = geom_brep::PcurveCache::certify_stated_image(
+        &geom_brep::Pcurve::General(shifted),
+        (t0, t1),
         &carrier,
         &Surface::Nurbs(Arc::new(chart)),
         band(),
@@ -618,7 +617,7 @@ fn r1_dual_scalar_wall_seam_arm_names_the_missing_lane() {
             fk,
             FaceSurface::New {
                 surface: widened,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the wall takes its widened chart");
@@ -776,10 +775,9 @@ fn r1_a_partial_column_restatement_takes_general_and_certifies() {
     }
     // ---- And General CERTIFIES it, which is the corrected claim. ----
     let eps = Tol::witness().get().eps;
-    let cache = geom_brep::PcurveCache::certify_general(
-        std::sync::Arc::clone(image),
-        t0,
-        t1,
+    let cache = geom_brep::PcurveCache::certify_stated_image(
+        &geom_brep::Pcurve::General(std::sync::Arc::clone(image)),
+        (t0, t1),
         &carrier,
         &Surface::Nurbs(Arc::new(chart.clone())),
         band(),

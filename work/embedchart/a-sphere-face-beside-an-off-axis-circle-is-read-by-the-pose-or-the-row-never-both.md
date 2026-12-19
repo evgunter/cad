@@ -2,11 +2,14 @@
 id: a-sphere-face-beside-an-off-axis-circle-is-read-by-the-pose-or-the-row-never-both
 kind: issue
 title: A sphere face beside an off-axis circle is read in its pose or by its stored row, never both, though each certifies cell pairs the other splits
-status: open
+status: closed
 opened: 2026-12-03
 priority: P2
 cost: M
 refs: [an-off-axis-sphere-body-costs-247-splits-against-its-ceiling-of-129-since-chart-image]
+closed: 2026-12-17
+branch: embedchart/p2-triage
+pr: 9544
 ---
 
 
@@ -48,3 +51,25 @@ The census door on 105 sphere tests outside the PR's file (`origin/embedchart/sp
 The rest of the 105 cost the same or less, most of them much less (`tilted_sphere_pair::sphere_pairs_tilted_against_both_charts_build_under_every_boolean` 57890 → 21085).
 
 The arm's trigger also misses a shape (cost only): `by_enclosure` reads the presentation's zero, so a `Form::Row` side that is not the zero is not seen. That covers a non-shared curve in `present_curved`, and the curved wall `beside_line` reads past. A face presented beside such a side keeps the stored reading where a pose might part more.
+
+## Closed by `embedchart/p2-triage` (2026-12-17)
+
+The row's own measure is met: every body is at or under the smaller of
+its two columns. Splits from `injective` at `BUDGET`, `f64`, dev
+opt-level 1 (the probe
+`p2triage_probe_off_axis_sphere_splits` on `embedchart/p2-triage-measure`
+`dbc79f6977`). Every body `Holds`:
+
+| body | stored row | pose | main `bf4bee2c0d` |
+|---|---|---|---|
+| head x 0.1 | 247 | 123 | 85 |
+| head (0.2, 0.15) | 163 | 205 | 139 |
+| small head x 0.3 | 269 | 158 | 119 |
+| three balls | 351 | 298 | 190 |
+| side by side | 173 | 223 | 152 |
+| the triangle | 255 | 255 | 87 |
+| the lens | 95 | 95 | 67 |
+
+`off_axis_sphere_bodies_hold_within_a_small_walk` passes. Not re-traced:
+whether a pose still splits cells the stored row certifies, and the six
+tests from PR 8108's review. What moved the counts was not bisected.

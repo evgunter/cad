@@ -460,8 +460,14 @@ fn a_zone_whose_pole_alone_is_past_the_box_is_admitted() {
 /// four quarter arcs whose ends sit on the diagonals, extruded 1 m: at
 /// `cx = 905` its `+x` arc reaches 1005 m at its middle, on no vertex (the
 /// vertices reach 975.7 m) and on no face extreme (a cylinder has none).
-/// Refused past the box by 5 m; at `cx = 895` it is admitted. *Breaks if*
-/// stage 3 drops the edges' own points.
+/// Refused past the box by 5 m, at the arc's certification, which asks
+/// the box of the edge with its own points (`OutsideSessionBox`, one
+/// margin); at `cx = 895` it is admitted. *Breaks if* certification's ask
+/// drops the edge's own points (it would then read the arc's cover alone,
+/// a limit, or pass the edge to the finished body). The finished-body
+/// fold's own read of an edge's points, which this row held before the
+/// ask, is topo's
+/// `session_box::tests::a_rim_whose_middle_alone_is_past_the_box_is_refused_past_it`.
 #[test]
 fn an_arc_whose_middle_alone_is_past_the_box_refuses_past_it() {
     let tol = Tol::witness();
@@ -490,10 +496,9 @@ fn an_arc_whose_middle_alone_is_past_the_box_refuses_past_it() {
         Err(e) => {
             let said = format!("{e:?}");
             assert!(
-                said.contains(
-                    "OutsideSessionBox { walls: PastWalls([PastWall { wall: BoxWall { axis: X, \
-                     positive: true }, margin: MarginDiag(Value(-5"
-                ),
+                // The arc's certification asks the box first, so the door
+                // refuses at the edge, by one margin.
+                said.contains("OutsideSessionBox { margin: MarginDiag(Value(-5"),
                 "{said}"
             );
         }
@@ -925,4 +930,36 @@ fn a_free_move_of_a_body_in_the_box_refuses_by_its_faces_region() {
             "{what} moved {dx} m: read {class} {margin}, want {want:?}"
         );
     }
+}
+
+/// **A full revolve inside the session box builds with its rim on the
+/// box's face, tier-3 valid**: the cone `(0, 0)`, `(1000·tan 45°, 0)`, `(0, 1000)`
+/// revolved whole about `y` lies wholly inside the box, its rim vertex
+/// at `(1000, 0, 0)`. The revolve's seam joints have no carrier, so the
+/// box is asked of no region the cone does not occupy. At ε 1e-12 the
+/// cone stops earlier, on limb 2's kernel limit at another edge
+/// (`work/tesslane/a-large-right-cone-does-not-revolve-at-fine-eps-and-its-volume-is-unread-at-the-default.md`),
+/// and the row stands down there.
+#[test]
+fn a_full_revolved_cone_with_its_rim_on_the_boxs_face_builds() {
+    if Tol::witness().eps() < 1e-10 {
+        test_utils::vacuity::stood_down(
+            "a_full_revolved_cone_with_its_rim_on_the_boxs_face_builds",
+            "at ε 1e-12 the 1000 cone stops on limb 2's kernel limit before its seam",
+        );
+        return;
+    }
+    let rim = 1000.0 * 45f64.to_radians().tan();
+    let got = sweep::test_support::try_revolved_about_y_at::<f64>(
+        vec![
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(rim, 0.0), 0.0),
+            (Point2::new(0.0, 1000.0), 0.0),
+        ],
+        Revolution::Full,
+        Tol::witness(),
+    );
+    let body = got.unwrap_or_else(|e| panic!("the cone builds: {e:?}"));
+    topo::validate_geometric(&body, Tol::witness())
+        .unwrap_or_else(|e| panic!("the cone is tier-3 valid: {e:?}"));
 }

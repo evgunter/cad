@@ -1030,3 +1030,61 @@ fn a_profile_member_that_refuses_refuses_the_family() {
         ev.result(ext)
     );
 }
+
+/// **(a) A failed profile that reads an index keeps what it wrote.** A
+/// circle whose radius shrinks by a member, `0.1 − 0.05·k` over three
+/// members, so member 2 is a zero-radius hole and refuses at replay.
+/// The same circle at radius zero outside any family keeps its loops
+/// (`Evaluation::written`); the claim is that every path a failed
+/// profile passes through keeps them, families and members included.
+/// Red if the family's refusal drops its refusing member's loops.
+#[test]
+fn a_profile_family_refused_in_a_member_keeps_its_written_loops() {
+    let doc = ProfileDoc::empty_derived("g-review-family-written", Tol::witness());
+    let (doc, k) = fixture::index(doc, "k", 3);
+    let radius = Formula::add(
+        fixture::len(0.1),
+        Formula::mul(fixture::scalar_of(k), fixture::len(-0.05)).unwrap(),
+    )
+    .unwrap();
+    let circle = |radius| {
+        Node::Profile(editor_core::ProfileProgram {
+            loops: vec![editor_core::LoopProgram::Circle {
+                centre: [fixture::len(0.0), fixture::len(0.0)],
+                radius,
+            }],
+            ids: Vec::new(),
+            on: None,
+        })
+    };
+    let (doc, family) = insert(doc, circle(radius));
+    let (doc, ext) = insert(
+        doc,
+        Node::Extrude {
+            profile: family.into(),
+            distance: fixture::len(1.0),
+        },
+    );
+    // The extrusion is the binder's yield.
+    let doc = fixture::yielded(doc, ext);
+    let (doc, alone) = insert(doc, circle(fixture::len(0.0)));
+    let ev = run(&doc);
+    let kind = |node| ev.node_error(node).map(|e| e.kind.clone());
+    println!("family: {:?}", kind(family));
+    println!("alone: {:?}", kind(alone));
+    assert!(
+        matches!(
+            kind(family),
+            Some(editor_core::NodeErrorKind::MemberRefused { .. })
+        ),
+        "the premise: the family refuses at a member"
+    );
+    assert!(
+        ev.written(alone).is_some(),
+        "the control: a zero-radius circle alone keeps its loops"
+    );
+    assert!(
+        ev.written(family).is_some(),
+        "the family's refusal dropped the loops its refusing member wrote"
+    );
+}

@@ -67,8 +67,6 @@ mod ambiguity_k_env;
 mod band_tolerance;
 #[path = "between_exact_fuzz.rs"]
 mod between_exact_fuzz;
-#[path = "bounds_census.rs"]
-mod bounds_census;
 #[path = "cert3r1_poison_detail.rs"]
 mod cert3r1_poison_detail;
 #[path = "cert3r1_probes.rs"]
@@ -95,6 +93,8 @@ mod d8_knot_queries_adversarial;
 mod decide_4_root_quotient_rows;
 #[path = "decoration_seam.rs"]
 mod decoration_seam;
+#[path = "enclosure_mints.rs"]
+mod enclosure_mints;
 #[path = "eps_provenance.rs"]
 mod eps_provenance;
 #[path = "flagged_census.rs"]

@@ -88,3 +88,29 @@ cellwise, `Interval` only) and the row forms of
 reads). None is generic over the scalar but the arm's, which is why it
 did not reuse one. One home is a generic tensor form in `geom-core`'s
 `spline` read by all three.
+
+## Both copies lose the drift alike (2026-12-11, `oneround/spline-drift`)
+
+The two copies were changed the same way in one PR: `Tracked` and
+`Carry` are gone, each `Control` is a plain `[T; N]`, each `blend` is a
+one-line map of the kernel's one step (`SpanLocate::homogeneous_step`),
+each split takes a plain `f64` fraction, and each floor is its box gap
+(geom-brep's also its slab gap) at every scalar, with no `f64` charge.
+topo's trim pieces are now held about the chart domain's middle as
+per-channel enclosures (`Trim::origin`, `Piece::bbox` the hull of the
+nodes' enclosures). What is still written twice is the walk itself:
+`Control`, `blend`, `refined`, the cell split and the floor; the caps'
+drift stands as above.
+
+## The copies moved together again (2026-12-18, PR 9012's fix pass)
+
+PR 9012 edited both copies by hand in parallel (`Patch::split`,
+`restricted`, `bezier_cells`, `refined`, `refined_by_plans` against
+`Cell::split_at`, `restricted`, `Cut::of`, `refined`,
+`refined_by_scan`), and its review found the weight guard ("a weight not
+shown positive is the poison") unpinned in both copies at once
+(`Patch::floor` and `bezier_cells`; `Net::floor`). The fix pass pins it
+with one row per copy
+(`spline_region::rows::a_cell_with_a_weight_not_shown_positive_has_no_floor_and_its_chart_no_cells`,
+`spline_incidence::rows::a_cell_with_a_weight_not_shown_positive_has_no_floor`):
+two rows for one guard, which one home would make one.

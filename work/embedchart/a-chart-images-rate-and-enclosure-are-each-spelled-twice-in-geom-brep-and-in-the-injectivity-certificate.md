@@ -129,3 +129,7 @@ the clipped part), and the arc rim's `g′` bounds became one helper,
 positive end ratio (a pair of ends of opposite sign, which the speed
 door's NaN-skipping fold read below its rate, now refuses `NonFinite`).
 The row was re-banded P2 and released.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+Shape only, not re-measured: two spellings of a chart image's derivative, with no failing case.

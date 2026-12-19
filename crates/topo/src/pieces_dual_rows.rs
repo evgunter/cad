@@ -145,7 +145,7 @@ fn a_face_the_duals_round_zero_refuses_is_read_at_the_base() {
 fn pending_cube<T: Decide + AtRestPolicy>() -> Body<T> {
     let mut pending = brick::<T>((6.0, 7.0), (0.0, 1.0), (0.0, 1.0), tol());
     for surface in pending.surfaces.values_mut() {
-        *surface = crate::SurfaceSlot::Pending;
+        *surface = crate::SurfaceSlot::pending();
     }
     pending
 }
@@ -371,7 +371,7 @@ fn a_needle_beside_a_nan_cube() -> Body<Dual64> {
     let mut body = brick::<Dual64>((0.0, 1.0), (0.0, w), (0.0, w), tol());
     let mut poisoned = brick::<Dual64>((6.0, 7.0), (0.0, 1.0), (0.0, 1.0), tol());
     for surface in poisoned.surfaces.values_mut() {
-        if let crate::SurfaceSlot::Described(geom::Surface::Plane { frame, .. }) = surface {
+        if let Some(geom::Surface::Plane { frame, .. }) = surface.plain_mut_for_tests() {
             *frame = frame.with_origin(geom_core::Point3::new(nan, nan, nan));
         }
     }

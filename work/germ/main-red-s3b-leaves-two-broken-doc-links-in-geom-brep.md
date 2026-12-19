@@ -2,9 +2,11 @@
 id: main-red-s3b-leaves-two-broken-doc-links-in-geom-brep
 kind: issue
 title: main red: S3b leaves two unresolved rustdoc links in geom-brep, so the doc gate fails every PR's lint job
-status: open
+status: closed
 opened: 2026-12-02
 priority: P1
+closed: 2026-12-15
+pr: 8050
 ---
 
 
@@ -22,3 +24,7 @@ the two-line fix: the stale `X`/`Self::Torus` sentence on `DoorRefusal`
 removed (the parameter and the variant are gone), and the link written
 ``[`geom_core::Margin::value`]``. `scripts/doc-gate.sh --workspace-pass
 --skip-viewer-toolkit` passes with it. This row closes when that PR lands.
+
+## Closed
+
+2026-12-15, by PICKUP: fixed on main by **PR 8050** (`embedchart/chart-image`, merged 2026-12-03 as `3869c00125`), as the note above expected. On main `80508e943a`, neither `crates/geom-brep/src/curve_face/circle_roots.rs` nor `crates/geom-brep/src/offset.rs` holds the stale link (`Self::Torus`, a bare `Margin::value`).

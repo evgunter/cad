@@ -67,3 +67,68 @@ Re-measured on main `ff5ac60ca9` with this row's instrument, locally. The inflec
 Eight of the 20 Plane/Cylinder `Crosses` at `6v1` are the asks that `work/embedsmooth/at-a-wedge-0-rulings-end-vertex-the-second-order-arm-reads-undecided-at-every-depth.md` named, which refused `SecondOrder` at the `End` ruling's vertex `25v1` on 12-10. Since PR 8900 the end vertex is read apart: the two-face asks `5v3`/`6v1` and `1v3`/`6v1` read `Embedded`. That row is closed.
 
 So these eight now end only on this row's ground: `6v1` against `14v5`, `12v3` or `10v5`, d = 2.276e-10.
+
+## A third body: `join2_r1` (2026-12-13, EMBEDCORNER lane corner-unshared)
+
+`sweep` `join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound` reads `Crosses` at d = 1.16e-13 on `9v1/10v1` (Plane/Cylinder). That is two asks, on a body the test builds SOUND.
+
+- **Where.** EMBED's `embed/corner-order-up` (`42d8d1c18d`) and PR 9076's head stacked on it, alike. Measured locally with EMBEDWALK's gate log cherry-picked on (MEASUREMENT ONLY, default ε); the PR's review re-ran it and got the same.
+- **What the walk logs at the violation.** On `embedcorner/corner-unshared-probe`, a probe note at `Bound::pair`'s violation (`probe_here` → `offer` below):
+  - the pair is at depth 78, past the floor of 40, not fresh;
+  - its reading below is `Indeterminate` on the predicate `self_intersection_gap`, the margin's enclosure `[0, 4.78e-6]`.
+- **The mechanism.** This is the mechanism traced above: a touching pair split past depth 40 and read on the distance path, where a margin starting at 0 lets the verifier confirm a point. The inflection ruling's 20 Plane/Cylinder asks at `6v1` log the same at depths 62–64 (`self_intersection_gap`, margins `[0, 1.6e-5]` to `[0, 2.5e-5]`).
+- **Not traced:** which cells, and that `Near` was empty at that pair. Re-run it with the three tests once the blocker lands.
+
+## Re-measured on main (2026-12-14, EMBEDCORNER lane corner-unshared)
+
+On main `0d6a635923` (EMBED's 9110 and EMBEDCORNER's 9069 and 9076 in), with EMBEDWALK's gate-log instrument (MEASUREMENT ONLY, local, default ε):
+- The six Plane/Plane pairs this row was opened for read `Embedded`. Both junction box tests are 352/352.
+- `a_box_along_an_inflection_ruling` still reads 20 `Crosses`, all Plane/Cylinder at the cylinder `6v1`: against `9v3`, `10v5`, `12v3` and `14v5` (4 each), `11v3` (2), and `4v3/6v1` (2). Their d moved from ≈ 2.28e-10 to ≈ 5.72e-11.
+
+The same counts are in `a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path`.
+
+## Evidence: the same arm runs the distance walk to the depth floor beside a vertex shared alone (EMBEDWALK lane `curved-traces`, 2026-12-16)
+
+Traced for EMBEDWALK's
+`curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented`
+(its class 2), on main `3bd6ef169f` with the gate-log instrument and a
+per-split tally of the distance path's cells (MEASUREMENT ONLY, probe
+branches deleted). Hosted `probe.yml`, `sweep`, slow set: run
+49920515548 (the inflection ruling, ε `1e-12`) and 49920484658
+(`review_6020_seam_poses`, pose `cbore … t0.2 a0.001`, default ε).
+Both refusals are this row's mechanism where no `Crosses` is read.
+
+- **The inflection ruling at `1e-12`.** 454 asks: 394 `Embedded`, 44
+  `Departure` at a vertex, 12 `Crosses` and 4 `Budget(Depth)`. The
+  `Crosses` are on `6v1` against `4v3`, `9v3`, `10v5`, `11v3`, `12v3`
+  and `14v5`, at d = 2.23e-13 to 2.24e-13. The four `Budget(Depth)` are
+  on `6v1/14v5` and `6v1/10v5`, the same pairs in other asks. Those
+  faces share the vertex `25v1` alone. The floor's cells are
+  `5e-7`–`1.2e-6` across and `6e-7`–`1.7e-6` from `25v1`. One cell's box
+  holds `25v1` and its partner's ball is clear of it, so `Near::of` is
+  empty and the pair is asked by distance. Its boxes' separation reads
+  `[0, …]` or `[5.8e-13, …]`, under Kε = `1e-11`, from depth 73 to
+  the floor at 80. With `R = 0.2`, `s²/2R` is in band out to
+  `s ≈ 2e-6`, which holds every floor cell.
+- **The 6020 counterbore pose at the default ε.** 4 `Budget(Depth)`
+  of 72 asks, on the counterbore floor `4v1` (the plane `y = 0.6`)
+  against the bore wall `9v1` (`r = 0.3`), and the mirror `1v13/4v1`.
+  The split leaves each face meeting the rim circle at the cut's point
+  `P` (`9v3`) alone: the floor beyond the cut's trace, which is the
+  rim's tangent line at `P`, and the wall below the cut's section,
+  which touches the rim at `P`. They share `P` and no edge. At `s` from
+  `P` the floor stands `s²/2r` outside the wall's radius, and the wall's
+  top stands `(s²/2r)·tan 0.2` under the floor. So the gap is about
+  `1.7·s²`, in band (`1e-8`) out to `s ≈ 7.7e-5`. The floor's cells are
+  `1.1e-6`–`2.3e-6` across, at 6.9e-5 from `P` (gap about `8e-9`), on
+  the distance path from pair depth 50 to the floor at 79. Their boxes'
+  separation reads `[0, …]` at every depth.
+
+So a pair beside a vertex shared alone, whose faces leave it tangent,
+is routed to distance once its balls clear the vertex at the band, and
+stays within the band far past that. The distance path then reads a
+`Zero` as `Crosses` where a probe point lands inside the zero band,
+and otherwise halves to the floor. This row's "where its fix lives"
+covers both: the three distances follow each edge from the shared
+vertex to where it leaves the band. The umbrella points here for its
+class 2.

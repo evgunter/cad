@@ -507,23 +507,51 @@ fn a_closed_and_a_fixed_box_agree_on_verdicts_and_on_content_keys() {
 #[test]
 fn the_point_scalar_door_refuses_by_bits_not_by_value() {
     use editor_core::AxisScalar;
-    assert_eq!(f64::axis(0.0, 0.0), Some(0.0));
-    assert_eq!(f64::axis(1.5, 1.5), Some(1.5));
-    assert_eq!(f64::axis(-1.0, 1.0), None);
+    use editor_core::analysis::SpanRefusal::{NeedsSession, Unrepresentable};
+    assert_eq!(f64::axis(0.0, 0.0), Ok(0.0));
+    assert_eq!(f64::axis(1.5, 1.5), Ok(1.5));
+    assert_eq!(f64::axis(-1.0, 1.0), Err(Unrepresentable));
     // Value-degenerate, bit-distinct: refused.
-    assert_eq!(f64::axis(-0.0, 0.0), None);
+    assert_eq!(f64::axis(-0.0, 0.0), Err(Unrepresentable));
     // A dual carries whatever its value channel carries, with a zero
     // tangent — the box is an enclosure, never a seed.
     let d = <geom_core::Dual<f64> as AxisScalar>::axis(2.0, 2.0).expect("a point axis binds");
     assert_eq!((d.value, d.deriv), (2.0, 0.0));
-    assert!(<geom_core::Dual<f64> as AxisScalar>::axis(-1.0, 1.0).is_none());
-    // And over an interval value channel a widened axis DOES bind,
-    // still with a zero tangent.
-    let di =
-        <geom_core::Dual<Interval> as AxisScalar>::axis(-1.0, 1.0).expect("an interval axis binds");
+    assert_eq!(
+        <geom_core::Dual<f64> as AxisScalar>::axis(-1.0, 1.0).err(),
+        Some(Unrepresentable)
+    );
+    // `Interval` is one real at a point too (ERROR-DESIGN E1), and a
+    // dual over it binds what it binds, still with a zero tangent.
     use geom_core::Bounds;
-    assert_eq!((di.value.lo(), di.value.hi()), (-1.0, 1.0));
+    let i = Interval::axis(1.5, 1.5).expect("a point axis binds");
+    assert_eq!((i.lo(), i.hi()), (1.5, 1.5));
+    assert_eq!(Interval::axis(-1.0, 1.0).err(), Some(Unrepresentable));
+    let di = <geom_core::Dual<Interval> as AxisScalar>::axis(2.0, 2.0).expect("a point axis binds");
+    assert_eq!((di.value.lo(), di.value.hi()), (2.0, 2.0));
     assert_eq!((di.deriv.lo(), di.deriv.hi()), (0.0, 0.0));
+    assert_eq!(
+        <geom_core::Dual<Interval> as AxisScalar>::axis(-1.0, 1.0).err(),
+        Some(Unrepresentable)
+    );
+    // A widened axis binds at the pair through the named door inside a
+    // symbolic session: a parameter symbol whose value channel is the
+    // span. With no session installed the same door refuses it.
+    let var = editor_core::VarId::new(0, 7);
+    let si = crate::fixture::in_session(|| {
+        <geom_core::Sym<Interval> as AxisScalar>::axis_of(var, -1.0, 1.0)
+            .expect("a named axis binds at the pair in a session")
+            .value()
+    });
+    assert_eq!((si.lo(), si.hi()), (-1.0, 1.0));
+    assert_eq!(
+        <geom_core::Sym<Interval> as AxisScalar>::axis_of(var, -1.0, 1.0).err(),
+        Some(NeedsSession)
+    );
+    assert_eq!(
+        <geom_core::Sym<Interval> as AxisScalar>::axis(-1.0, 1.0).err(),
+        Some(Unrepresentable)
+    );
 }
 
 // -------------------------------------------------- the widening

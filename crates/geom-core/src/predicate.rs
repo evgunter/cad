@@ -157,8 +157,9 @@
 use core::fmt;
 
 use crate::spline::SpanLocate;
-use crate::told::{self, Dimension, Told};
+use crate::told::{self, Dimension, Tell, Told};
 use crate::tolerance::{Tol, eps_min};
+use quantity::Notation;
 
 /// The **default** ambiguity multiplier K = 10, re-exported from the
 /// tolerance module: a band's `escalate` threshold is K times its
@@ -1973,6 +1974,23 @@ pub const UNREADABLE_FILE_MARGIN_NOTE: &str = concat!(
     crate::to_the_files_writer!()
 );
 
+/// **A decision's story** (DESIGN `[tolerance.recourse]` (i)), written
+/// once per decision in the kernel that decides it: the *headline*, one
+/// line in the decision's lever comparing things the person made; the
+/// *account*, the mechanism, beside it; and the *levers*, the closed
+/// set of things the person can change, first the one the headline is
+/// in, as data each door spells for itself. Its numbers are told
+/// quantities, said in whatever notation the reader's door chooses.
+#[derive(Clone, Debug)]
+pub struct Story<L> {
+    /// The one line.
+    pub headline: crate::told::Sentence,
+    /// The mechanism.
+    pub account: crate::told::Sentence,
+    /// What can be changed, the headline's lever first.
+    pub levers: Vec<L>,
+}
+
 /// **The recourse, labelled**: `Recourse: {action}`, the one spelling
 /// of the label a refusal's way through opens with.
 #[derive(Clone, Copy, Debug)]
@@ -2159,7 +2177,8 @@ impl Shows {
         match self {
             Self::Offer(v) => format!(
                 "Recourse: {lever}, or, if this {size} is intended, tighten the tolerance below \
-                 {v}"
+                 {}",
+                v.told_in(Notation::CANONICAL)
             ),
             Self::NoSize | Self::Refused => match refused {
                 RefusedReading::AsShown => lever_recourse(lever, no_size),
@@ -2233,8 +2252,9 @@ impl FileCoincidence {
         otherwise: &str,
     ) -> String {
         let eps_in = self.eps_in;
-        let eps_shown =
+        let eps_told =
             Told::given_reading(told::Reading::value(eps_in), Dimension::Length).of_the_tolerance();
+        let eps_shown = eps_told.told_in(Notation::CANONICAL);
         let recourse = "Recourse: re-export the file more precisely";
         let within = match miss {
             MissReading::Banded(margin, band) => match margin.magnitudes() {
@@ -2495,6 +2515,17 @@ impl MarginDiag {
         }
     }
 
+    /// **[`Self::worst`] over readings either of which may be absent**:
+    /// the one present, or the worst of both; `None` where neither is.
+    /// The fold a decision that notes its Zeros one by one keeps.
+    #[must_use]
+    pub fn worst_of(held: Option<Self>, other: Option<Self>) -> Option<Self> {
+        match (held, other) {
+            (Some(held), Some(other)) => Some(held.worst(other)),
+            (held, other) => held.or(other),
+        }
+    }
+
     /// **The larger of two misses**, each a reading of a distance (a
     /// quantity never below zero), as one reading of the larger quantity:
     /// the larger of two values, each within its reading, lies at or above
@@ -2521,6 +2552,17 @@ impl MarginDiag {
                 }
             }
             _ => Self::INVALID,
+        }
+    }
+
+    /// **Whether the reading reaches zero**: a value at it, or an
+    /// enclosure from at or below it to at or above it. A question of the
+    /// reading's sign, never its number; `false` where it was poisoned.
+    pub(crate) fn holds_zero(self) -> bool {
+        match self.0 {
+            Reading::Value(m, ..) => m == 0.0,
+            Reading::Enclosure { lo, hi, .. } => lo <= 0.0 && 0.0 <= hi,
+            Reading::Invalid => false,
         }
     }
 
@@ -2759,8 +2801,9 @@ impl MarginDiag {
             ..
         } = words;
         let eps_in = file.eps_in;
-        let eps_shown =
+        let eps_told =
             Told::given_reading(told::Reading::value(eps_in), Dimension::Length).of_the_tolerance();
+        let eps_shown = eps_told.told_in(Notation::CANONICAL);
         let (Some((near, _)), Some(within)) = (self.magnitudes(), self.within(eps_in)) else {
             return self.sized_recourse(band, words);
         };
@@ -2780,8 +2823,9 @@ impl MarginDiag {
                  with its uncertainty declared below {} and tighten the tolerance below \
                  {}",
                 Told::at_most_reading(told::Reading::value(near), Dimension::Length, None)
-                    .of_the_tolerance(),
-                below
+                    .of_the_tolerance()
+                    .told_in(Notation::CANONICAL),
+                below.told_in(Notation::CANONICAL)
             ),
             Shows::Floor => format!("{untold} Recourse: {lever}; {}", floor_note(size)),
             // Decided at this tolerance already, yet a size the file cannot
@@ -4636,7 +4680,9 @@ mod tests {
         let typed = band.offer_deciding(above).unwrap();
         let told = format!("{} m", Readable(typed));
         assert!(EPS_MIN < typed && typed <= offered, "{told}");
-        let unfloored = Told::at_most(&offered, Dimension::Length).to_string();
+        let unfloored = Told::at_most(&offered, Dimension::Length)
+            .told_in(Notation::CANONICAL)
+            .to_string();
         let on_the_grid: f64 = unfloored.trim_end_matches(" m").parse().unwrap();
         assert!(
             on_the_grid <= EPS_MIN,
@@ -4985,7 +5031,7 @@ mod tests {
                  declared below {} m and tighten the tolerance below {}",
                 head(eps_in, partly),
                 Readable(near),
-                band.offer_told(near).unwrap()
+                band.offer_told(near).unwrap().told_in(Notation::CANONICAL)
             )
         };
         let both = |eps_in: f64, near: f64| offer(eps_in, near, false);

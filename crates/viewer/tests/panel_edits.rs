@@ -738,6 +738,7 @@ test_utils::f6_variants! {
         OfferIsNamed,
         ConstantRefused,
         EmptyName,
+        NotAFileName,
         WrongNodeKind,
         PickedMember,
         NotABodyRead,
@@ -794,17 +795,16 @@ const REFUSAL_FIELDS: &[&str] = &["node:", "name:", "\""];
 /// **The universal is not asserted here, because a sample cannot hold
 /// it.** One of `Refusal`'s arms is `Edit`, which forwards a whole
 /// second vocabulary, so what decides the rendering is the payload's
-/// variant one level down — `crates/pncad-py/src/
-/// prose_census.rs` states exactly that failure mode, and a roster
-/// that picks its own samples excludes the failing mode by
-/// construction. The two vocabulary-wide halves live elsewhere, and
+/// variant one level down, and a roster that picks its own samples
+/// excludes the failing mode by construction. The two vocabulary-wide halves live elsewhere, and
 /// are named here so this row is not read as holding them:
 ///
 /// * **that every arm renders at all** is the compiler's
 ///   (`crates/viewer/README.md`, *A policy over an enum names every
 ///   variant*), which is why there is no `Refusal::ALL` to walk.
 /// * **that no rendering carries the field-brace fingerprint** is
-///   `prose_census`'s, a census over SITES rather than samples.
+///   `scripts/gates/prose-no-debug.sh`'s: no renderer formats with
+///   `Debug`, read at every SITE rather than sampled.
 ///
 /// The shape asserted below is F6's, through the one door that holds
 /// it ([`test_utils::f6::assert_f6`]): no brace, no `Debug` field
@@ -869,9 +869,18 @@ fn refusals_render_as_sentences() {
         .perform(SessionOp::BeginVariableGesture { var: absent })
         .refusal
         .expect("dragging an absent variable refuses");
+    // It names the variable as a mention, its id on the mention's
+    // hover rather than in the words (GUI-DESIGN G4).
     assert!(
-        lookup.to_string().contains(&absent.to_string()),
+        lookup
+            .said(pncad::document::Speaker::TAG, None)
+            .mentions()
+            .any(|mention| mention.var().map(|var| var.id()) == Some(absent)),
         "the lookup arm names the variable: {lookup}"
+    );
+    assert!(
+        !lookup.to_string().contains(&absent.to_string()),
+        "and says no id: {lookup}"
     );
     let kind = session
         .perform(SessionOp::AddExtrude {
@@ -1774,6 +1783,48 @@ fn a_count_slot_refuses_a_value_that_is_not_a_number() {
     assert!(
         matches!(carried, SlotValue::Continuous(v) if v.is_nan()),
         "the continuous arm answered {carried:?} instead of carrying its value to the literal door"
+    );
+}
+
+/// **A count slot's typed `0`, through the door the panel now sends
+/// it by** (`pane::properties::slot_doors`: a lone zero goes through the
+/// text door as `0`): the member read's index, a structural `Count`
+/// slot, is answered the same by `SetSlotExpression "0"` as by the
+/// number door's `SetSlot Count(0)` it replaced — the same refusal or
+/// the same document. Red if routing a count's zero through the text
+/// door changed what the person is told or what is written.
+#[test]
+fn a_count_slots_zero_is_answered_alike_by_both_doors() {
+    let tol = Tol::witness();
+    let (doc, _extrude, member) = literal_and_pattern_doc(tol);
+    let mut by_number = DocSession::inline(doc.clone(), tol);
+    let number = by_number.perform(SessionOp::SetSlot {
+        node: member,
+        slot: INDEX,
+        value: SlotValue::Count(0),
+    });
+    let mut by_text = DocSession::inline(doc, tol);
+    let text = by_text.perform(SessionOp::SetSlotExpression {
+        node: member,
+        slot: INDEX,
+        text: "0".to_owned(),
+    });
+    assert_eq!(
+        format!("{:?}", number.refusal),
+        format!("{:?}", text.refusal),
+        "the two doors answer a count's zero alike"
+    );
+    assert_eq!(number.committed.len(), text.committed.len());
+    let index = |session: &DocSession| {
+        props::slot_rows(session.committed_doc(), member)
+            .into_iter()
+            .find(|row| row.slot == INDEX)
+            .map(|row| format!("{:?} {:?}", row.value, row.driver))
+    };
+    assert_eq!(
+        index(&by_number),
+        index(&by_text),
+        "and leave the same index"
     );
 }
 

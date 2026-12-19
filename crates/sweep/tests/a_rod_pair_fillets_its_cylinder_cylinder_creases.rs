@@ -259,7 +259,8 @@ fn carve_and_check(source: &AtRestBody<f64>, side: &Side, what: &str) {
     let verdict = run_battery(
         &BlendRequest {
             body: source,
-            edges: edges.clone(),
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(R),
         },
         Band::linear(tol()).unwrap(),
@@ -273,19 +274,21 @@ fn carve_and_check(source: &AtRestBody<f64>, side: &Side, what: &str) {
             panic!("{what}: the chain is open, got {:?}", chain.closure);
         };
         assert!(
-            (head, tail) == (link.start, link.end) || (head, tail) == (link.end, link.start),
+            (head, tail) == (link.start(), link.end())
+                || (head, tail) == (link.end(), link.start()),
             "{what}: the chain ends at the crease's two cap vertices"
         );
         assert_eq!(
             link.arm,
             BlendArm::CylinderCylinderCylinder,
             "{what}: edge {:?}'s arm",
-            link.edge
+            link.edge()
         );
         assert_eq!(
-            link.convexity, side.convexity,
+            link.convexity,
+            side.convexity,
             "{what}: edge {:?}'s convexity",
-            link.edge
+            link.edge()
         );
     }
     assert_eq!(

@@ -2,11 +2,12 @@
 id: the-figure-eight-plate-fixture-touches-itself-along-its-pinch-and-is-finished-with-no-record
 kind: issue
 title: The figure-eight plate fixture touches itself along its pinch line and is finished with no record, so a census at the split refuses its sides
-status: open
+status: closed
 opened: 2026-12-07
 priority: P1
 cost: E
 refs: [the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime, the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build]
+closed: 2026-12-15
 ---
 
 Found by `heldrecords/split-3prime-gate`'s measurement (the split's
@@ -57,3 +58,12 @@ other side. That fate is the open `design: true` row
 `work/cleavetail/the-split-keeps-an-in-plane-edge-it-doubles-at-a-dead-key.md`
 (evidence added there). Pinned red at every ε:
 `the_census_passes_on_each_split_sides_records`. The row stays open on it.
+
+## Closed (2026-12-15, `heldrecords/edge-copies`, PR 9340)
+
+The CLEAVETAIL row it waited on is closed by the same PR: the split's
+lineage holds each pinch edge by itself and the chord the join minted
+along it on the other side, so the plate's edge–edge record lands on
+the two copies there. `the_census_passes_on_each_split_sides_records`
+is an ordinary green test: both sides pass the census on their records,
+three each (the above side's count went from 2 to 3).

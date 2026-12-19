@@ -34,7 +34,10 @@
 //! distance the
 //! band cannot call is undecided and carries its margin
 //! ([`Unread::Boundary`]). Lines and circles are read in closed form
-//! ([`foot`]); any other carrier by samples refined against its
+//! ([`foot`]): a circle every point of which is equally near the point
+//! (the point on its axis as its offset is computed) on that one
+//! distance, naming no parameter ([`geom::Nearest::Every`]); any other
+//! carrier by samples refined against its
 //! certified speed bound, whose every span is cleared of the point past
 //! the band or read to the sample nearest it ([`Unread::Carrier`] where
 //! neither settles within the refinement's budget, or no speed bound is
@@ -47,8 +50,14 @@
 //!
 //! - **A sphere loop of circle arcs** is read in closed form, by the
 //!   turning of its stereographic image from the pole
-//!   (`crate::props`' pole reading, the one props reads a sphere face's
-//!   side by): a whole turn, its sign the side.
+//!   (`crate::props`' pole reading, on the premises props reads a sphere
+//!   face's side on): a whole turn, its sign the side. A premise of the
+//!   loop in band, a junction whose cusp premise is Zero or in band, or a
+//!   pole in band of an arc, leaves the side unread ([`SideUnread::Cusp`],
+//!   [`SideUnread::InBand`], [`SideUnread::Banded`]); it is not walked.
+//!   A premise of the loop decided past the band, Zero among them (an
+//!   edge shorter than the band's zero), leaves the closed form, and the
+//!   loop is walked.
 //! - **Any other loop** is walked through the chart ([`walk_loop`]):
 //!   its winding about the surface axis, and the signed metric area of
 //!   its chart image with a certified bound on the walk's error, from
@@ -65,7 +74,7 @@
 //! loop's chart image, its spurs taken out by the caller from the
 //! face's structure (`topo::surface_boundary`): this home sees no keys.
 
-use geom::{ChartArm, ChartInverse, Curve3, Surface};
+use geom::{ChartArm, ChartInverse, Curve3, Nearest, Surface};
 use geom_core::NonzeroSign;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::k_stats::{decide, decide_nonzero};
@@ -73,9 +82,9 @@ use geom_core::predicate::Band;
 use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, SizedPass, Vec3};
 
 use crate::curve_pair::{GapMeter, Span, SpanEnd};
-use crate::ladder::{Answering, Climb, Refusal, Rung, climb};
 use crate::props::{LoopEdge, PoleLeft, sphere_pole_left};
-use crate::recourse::{ReadAt, RefusedArm, RefusedSide, SizedDecision};
+use crate::recourse::{Classified, ReadAt, RefusedArm, RefusedSide, SizedDecision};
+use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
 
 /// **Whether a chart singularity lies on a face's boundary**, a sized
 /// decision: the distance from the point to a vertex or an edge of the
@@ -108,11 +117,51 @@ pub const WRAP_TIP: SizedDecision = SizedDecision {
 /// distance a tolerance is held against: it refuses where the reading
 /// does not clear its own error bound ([`SideUnread::Straddle`], no
 /// tolerance decides it) or a band decision of it is in band
-/// ([`SideUnread::Banded`]). The one ending of every refusal of it, at
-/// import and at rest.
+/// ([`SideUnread::Banded`]). The one ending of those refusals, at import
+/// and at rest; a premise of the loop or of a junction, in band or read
+/// zero, ends on its own lever ([`SLIVER_JUNCTION`], [`TANGENT_JUNCTION`],
+/// [`LOOP_PREMISE`]).
 pub const LOOP_SIDE: SizedDecision = SizedDecision {
     lever: "move the face's boundary clear of that point, or widen the face where its \
             boundary passes it",
+    size: "distance",
+    passes: SizedPass::NonZero,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// **A sliver the band holds at a junction of a face's loop**, the
+/// closed form's cusp premise read zero on the two arcs' distance
+/// ([`CuspKind::Sliver`]): a sized decision on that distance, which
+/// passes only clear of zero, and whose lever is the sliver itself.
+pub const SLIVER_JUNCTION: SizedDecision = SizedDecision {
+    lever: "widen the sliver the two edges bound there past the tolerance, or remove it",
+    size: "distance",
+    passes: SizedPass::NonZero,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// **A tangent junction of a face's loop**, the closed form's cusp
+/// premise read zero on the two arcs' turn ([`CuspKind::Tangent`]): its
+/// lever reshapes the corner, the recourse the Boolean names for the same
+/// junction, since the point whose side is asked is not near it.
+pub const TANGENT_JUNCTION: SizedDecision = SizedDecision {
+    lever: "reshape the corner so its edges are clearly not in line, or move a face off the \
+            line they are tangent along",
+    size: "distance",
+    passes: SizedPass::NonZero,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// **A premise of a face's loop the band holds**: an arc's span, the
+/// loop's closure or a circle's fit to its sphere, in band
+/// ([`InBand::Loop`]). Its lever is the loop's edges, which the point
+/// whose side is asked is not near.
+pub const LOOP_PREMISE: SizedDecision = SizedDecision {
+    lever: "state each edge of the loop as a circle on the sphere, clearly longer than the \
+            tolerance, meeting the next clearly end to end",
     size: "distance",
     passes: SizedPass::NonZero,
     side: RefusedSide::Lever,
@@ -124,6 +173,11 @@ pub const LOOP_SIDE: SizedDecision = SizedDecision {
 /// the boundary.
 pub const SPLINE_SIDE_RECOURSE: &str = "Recourse: make the collapsed side's point a vertex of \
     the face, or trim the face clear of it";
+
+/// The one ending of [`Undecided::EveryPoint`]: the point lies within
+/// the band of every point of a circle edge whose vertices stand off it.
+pub const EVERY_POINT_RECOURSE: &str = "Recourse: put the edge's vertices on its circle, or \
+    make the point a vertex of the face";
 
 /// Which singular point of its chart a point is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -316,15 +370,48 @@ pub enum Lies<T> {
 pub enum SideUnread {
     /// The reading does not clear its own error bound: a winding-free
     /// loop's chart area within the bound on its walk's error, or a
-    /// sphere loop's closed-form turning or an arc's circulation within
-    /// its rounding. No single margin states it, and no tolerance
-    /// decides it.
+    /// sphere loop's closed-form turning that is no whole turn past its
+    /// rounding. No single margin states it, and no tolerance decides it.
     Straddle,
-    /// A band decision of the reading is in band: an arc's span within
-    /// the band of a whole turn, read by the closed form, or, at tier 3,
-    /// any reading of the face's point-in-face door in band, carried
-    /// with its escalation.
+    /// A band decision of the reading is in band: by the closed form, the
+    /// point's distance to an arc's circle over the arc; or, at tier 3,
+    /// any reading of the face's point-in-face door in band. Carried with
+    /// its escalation; it ends on the point's lever ([`LOOP_SIDE`]).
     Banded(Indeterminate),
+    /// The closed form's cusp premise decided zero at a junction of the
+    /// loop, so the turning that reads the side has no sign there: which
+    /// premise, and its margin and band. A tolerance below the margin
+    /// reads it, where one is admitted; an exact tangency's margin is its
+    /// tangents' rounding, which none is.
+    Cusp(CuspKind, Classified),
+    /// A premise of the closed form other than the point's own place is in
+    /// band: a junction's cusp premise, or one of the loop's own
+    /// ([`InBand`]). Carried with its escalation; it ends on that premise's
+    /// lever, not the point's.
+    InBand(InBand, Indeterminate),
+}
+
+/// Which premise of the closed form is in band ([`SideUnread::InBand`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InBand {
+    /// A junction's cusp premise: a sliver ([`SLIVER_JUNCTION`]) or a
+    /// tangent junction ([`TANGENT_JUNCTION`]).
+    Junction(CuspKind),
+    /// A premise of the loop: an arc's span, the loop's closure or a
+    /// circle's fit to its sphere ([`LOOP_PREMISE`]).
+    Loop,
+}
+
+/// Which cusp premise of a loop's junction decided zero
+/// ([`SideUnread::Cusp`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CuspKind {
+    /// Two arcs lie within the band of each other past the vertex they
+    /// share: a sliver the band holds ([`SLIVER_JUNCTION`]).
+    Sliver,
+    /// Two arcs leave the vertex along one direction to within the band:
+    /// a tangent junction ([`TANGENT_JUNCTION`]).
+    Tangent,
 }
 
 /// A reading that does not place the point ([`locate`]).
@@ -362,6 +449,20 @@ pub enum Unread<T> {
         /// The edge.
         edge: usize,
     },
+    /// Every point of `loops[r#loop][edge]`, a circle about whose axis
+    /// the point lies (its one distance, [`geom::Nearest::Every`]), is
+    /// within the band's zero of it. Its vertices would then be too, and
+    /// a vertex on its carrier is read at the point first, so this is
+    /// reached only where a vertex stands off its edge's carrier by more
+    /// than the band. No parameter is named: every point is the place.
+    /// UNSETTLED ([`Refusal::Unsettled`]): a finer band can clear the
+    /// circle, and there is no margin to rank by.
+    EveryPoint {
+        /// The loop.
+        r#loop: usize,
+        /// The edge.
+        edge: usize,
+    },
     /// `loops[r#loop]`'s chart image does not state a winding about the
     /// surface axis: a sample reads no chart point away from every
     /// singular point, a step of its walk cannot be certified to turn
@@ -389,16 +490,20 @@ impl<T> Unread<T> {
         match self {
             Self::Boundary { cause, .. }
             | Self::Side {
-                why: SideUnread::Banded(cause),
+                why: SideUnread::Banded(cause) | SideUnread::InBand(_, cause),
                 ..
             } => Refusal::Margin(*cause),
+            Self::Side {
+                why: SideUnread::Cusp(..),
+                ..
+            } => Refusal::InBand,
             Self::Side {
                 why: SideUnread::Straddle,
                 ..
             }
             | Self::Loop { .. }
             | Self::SplineSide => Refusal::Limit,
-            Self::Carrier { .. } => Refusal::Unsettled,
+            Self::Carrier { .. } | Self::EveryPoint { .. } => Refusal::Unsettled,
         }
     }
 
@@ -412,7 +517,9 @@ impl<T> Unread<T> {
 /// could not place on its boundary or a side of it, and tier 3 one
 /// [`place_on_boundary`] or the face's point-in-face door could not, and
 /// the one ending each refusal carries ([`Undecided::recourse`]). The
-/// exempt readings ([`Unread::Carrier`], [`Unread::Loop`]) are not one.
+/// exempt readings ([`Unread::Carrier`], [`Unread::Loop`]) are not one;
+/// [`Unread::EveryPoint`] is, so no reading that refuses to name a place
+/// passes validation silently.
 /// Not on a curated `pncad` list, argued at [`SideUnread`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Undecided {
@@ -423,6 +530,10 @@ pub enum Undecided {
     /// A spline net's collapsed side off the face's boundary, whose side
     /// no reading through a spline chart states yet ([`Unread::SplineSide`]).
     SplineSide,
+    /// Every point of a circle edge is within the band of it, at no
+    /// vertex ([`Unread::EveryPoint`]): it lies on that edge at no one
+    /// place, the edge's vertices off its circle.
+    EveryPoint,
 }
 
 impl Undecided {
@@ -433,6 +544,7 @@ impl Undecided {
             Unread::Boundary { cause, .. } => Some(Self::Boundary(*cause)),
             Unread::Side { why, .. } => Some(Self::Side(*why)),
             Unread::SplineSide => Some(Self::SplineSide),
+            Unread::EveryPoint { .. } => Some(Self::EveryPoint),
             Unread::Carrier { .. } | Unread::Loop { .. } => None,
         }
     }
@@ -442,8 +554,11 @@ impl Undecided {
     #[must_use]
     pub fn cause(&self) -> Option<&Indeterminate> {
         match self {
-            Self::Boundary(cause) | Self::Side(SideUnread::Banded(cause)) => Some(cause),
-            Self::Side(SideUnread::Straddle) | Self::SplineSide => None,
+            Self::Boundary(cause)
+            | Self::Side(SideUnread::Banded(cause) | SideUnread::InBand(_, cause)) => Some(cause),
+            Self::Side(SideUnread::Straddle | SideUnread::Cusp(..))
+            | Self::SplineSide
+            | Self::EveryPoint => None,
         }
     }
 
@@ -469,7 +584,22 @@ impl Undecided {
                 End::Sized(LOOP_SIDE, RefusedArm::Undecided(cause))
             }
             Self::Side(SideUnread::Straddle) => End::Sized(LOOP_SIDE, RefusedArm::Straddle),
+            Self::Side(SideUnread::InBand(at, cause)) => End::Sized(
+                match at {
+                    InBand::Junction(CuspKind::Sliver) => SLIVER_JUNCTION,
+                    InBand::Junction(CuspKind::Tangent) => TANGENT_JUNCTION,
+                    InBand::Loop => LOOP_PREMISE,
+                },
+                RefusedArm::Undecided(cause),
+            ),
+            Self::Side(SideUnread::Cusp(CuspKind::Sliver, zero)) => {
+                End::Sized(SLIVER_JUNCTION, RefusedArm::Zero(*zero))
+            }
+            Self::Side(SideUnread::Cusp(CuspKind::Tangent, zero)) => {
+                End::Sized(TANGENT_JUNCTION, RefusedArm::Zero(*zero))
+            }
             Self::SplineSide => End::Text(SPLINE_SIDE_RECOURSE.into(), Ok(Refusal::Limit)),
+            Self::EveryPoint => End::Text(EVERY_POINT_RECOURSE.into(), Ok(Refusal::Unsettled)),
         }
     }
 }
@@ -543,7 +673,7 @@ pub fn locate<T: Decide>(
     surface: &Surface<T>,
     loops: &[FaceLoop<'_, T>],
     images: &[&[LoopEdge<T>]],
-    sense: bool,
+    sense: crate::FaceSense,
     band: Band,
 ) -> Vec<Located<T>> {
     let points = singular_points(surface);
@@ -574,7 +704,7 @@ pub fn locate<T: Decide>(
 
 fn locate_one<T: Decide>(
     loops: &[FaceLoop<'_, T>],
-    sense: bool,
+    sense: crate::FaceSense,
     singularity: Singularity,
     x: Point3<T>,
     band: Band,
@@ -650,6 +780,7 @@ pub fn place_on_boundary<T: Decide>(
             }),
             Near::InBand { cause, distance } => Unread::Boundary { cause, distance }.rung(),
             Near::Unsettled => Unread::Carrier { r#loop: l, edge: k }.rung(),
+            Near::EveryPoint => Unread::EveryPoint { r#loop: l, edge: k }.rung(),
         }
     })
     .into_reading()
@@ -665,30 +796,53 @@ enum Near<T> {
     InBand { cause: Indeterminate, distance: T },
     /// A sampled carrier whose refinement settles neither.
     Unsettled,
+    /// Every point of a circle edge is within the band's zero of the
+    /// point, its vertices among them ([`nearest_on_edge`]).
+    EveryPoint,
 }
 
-/// **The carrier parameter of the point of `carrier` nearest `x`**: its
-/// [`Curve3::nearest`] seeded at `from`, `None` where the carrier
-/// has none. A periodic carrier's ([`Curve3::period`]) is brought
-/// into `[from, from + τ)`, the turn at or past `from`
-/// ([`geom_core::period::Period::at_or_above`]): a point a hair behind
-/// `from` whose lift rounds onto `from + τ` reads `from`. A
-/// point on a circle's axis, where every point of the circle is nearest,
-/// reads `from`.
-pub fn foot<T: Decide>(carrier: &Curve3<T>, x: Point3<T>, from: T) -> Option<T> {
-    let t = carrier.nearest(x, from)?;
-    Some(carrier.period().map_or(t, |p| p.at_or_above(t, from)))
+/// **The point of `carrier` nearest `x`** ([`Curve3::nearest`] seeded
+/// at `from`): a periodic carrier's parameter ([`Curve3::period`]) is
+/// brought into `[from, from + τ)`, the turn at or past `from`
+/// ([`geom_core::period::Period::at_or_above`]), so a point a hair behind
+/// `from` whose lift rounds onto `from + τ` reads `from`. A point every
+/// point of a circle is equally near names no parameter
+/// ([`Nearest::Every`]), and a carrier with no closed-form nearest point
+/// reads [`Nearest::Unread`].
+pub fn foot<T: Decide>(carrier: &Curve3<T>, x: Point3<T>, from: T) -> Nearest<T> {
+    match carrier.nearest(x, from) {
+        Nearest::At(t) => Nearest::At(carrier.period().map_or(t, |p| p.at_or_above(t, from))),
+        other => other,
+    }
 }
 
 /// **The point of `e` nearest `x`**, decided once at `band`
 /// ([`on_boundary`]): the closed-form [`foot`] where there is one, kept
 /// where it lies strictly inside the edge's interval (its ends are
-/// vertices, which [`locate`] reads first); any other carrier by
-/// [`sampled_near`].
+/// vertices, which [`locate`] reads first); a circle every point of
+/// which is equally near `x` on that one distance, naming no parameter;
+/// any other carrier by [`sampled_near`].
+///
+/// That distance decided zero would put every point of the edge, its
+/// vertices among them, within the band of `x`, and a vertex on its
+/// carrier is then read at `x` first ([`place_on_boundary`]). So it
+/// refuses [`Near::EveryPoint`], naming that premise, rather than name
+/// one point of the edge as the place.
 fn nearest_on_edge<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T> {
     let (t0, t1) = (e.t0, e.t1);
-    let Some(t) = foot(&e.carrier, x, t0) else {
-        return sampled_near(e, x, band);
+    let t = match foot(&e.carrier, x, t0) {
+        Nearest::At(t) => t,
+        Nearest::Every { clearance } => {
+            return match on_boundary(clearance, band) {
+                Ok(false) => Near::Off,
+                Ok(true) => Near::EveryPoint,
+                Err(cause) => Near::InBand {
+                    cause,
+                    distance: clearance,
+                },
+            };
+        }
+        Nearest::Unread => return sampled_near(e, x, band),
     };
     let span = Span::new(&e.carrier, (t0, t1));
     let inside = |end| strictly_inside(span.end_gap(t, end, GapMeter::Clear));
@@ -720,16 +874,26 @@ fn decide_near<T: Decide>(t: T, distance: T, band: Band) -> Near<T> {
     }
 }
 
-/// Whether `a` is definitely below `b`, an exact order: a heuristic
-/// choice of which sample or vertex to decide, never a decision itself.
+/// Whether `a` is definitely below `b`, an exact order on the
+/// enclosure's sign read outside the log (ledger row F53). It only orders
+/// candidates to read (the vertex tested, the sample kept, a span halved
+/// or a step bisected), and each answer is decided and logged on the
+/// candidate's own reading (`chart_singularity_at_vertex`,
+/// `on_boundary`, `chart_singularity_sampled_clear`,
+/// `chart_singularity_loop_side`). So another order can change what is
+/// read, how far a walk refines, and whether the site answers or refuses
+/// (a farther corner refused in band where a nearer one is at the point,
+/// a span settled unclear where halving it again might clear it), never
+/// what a reading decides. A tie is not below.
 fn below<T: Decide>(a: T, b: T) -> bool {
     matches!(
-        decide(
+        geom_core::k_stats::choose_at(
             "chart_singularity_nearer",
             Margin::sign_of(a - b),
+            "F53",
             Band::enclosure_sign()
         ),
-        Ok(Sign::Negative)
+        geom_core::k_stats::Pick::Negative
     )
 }
 
@@ -772,12 +936,10 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T>
     // The last span first, and a span's later half before its earlier:
     // the order the walk has always read in, which `best` rests on.
     let roots = (0..SAMPLED_SPANS).rev().map(|i| (at(i), at(i + 1), 0u32));
-    // Not the decided argmin (`scripts/gates/argmin-folds.tsv`,
-    // refusal-only): no definite answer rests on `best`. `On` is a sample
-    // decided zero (`Step::Stop`), `Off` every span cleared; `best` only
-    // says which refusal the walk reports where neither holds (in band,
-    // or unsettled), so a nearer sample the walk did not keep could move
-    // the refusal's kind, never the answer.
+    // argmin-fold: refusal-only — not the decided argmin: no definite answer rests on `best`. `On`
+    // is a sample decided zero (`Step::Stop`), `Off` every span cleared; `best` only says which
+    // refusal the walk reports where neither holds (in band, or unsettled), so a nearer sample the
+    // walk did not keep could move the refusal's kind, never the answer.
     let mut best: Option<(T, T)> = None;
     let mut budget = SAMPLED_BUDGET;
     let mut unclear = false;
@@ -889,17 +1051,12 @@ impl<'a, T: Decide> Sides<'a, T> {
         let side = |why| Unread::Side { r#loop: l, why };
         if let Surface::Sphere { frame, radius, .. } = *self.surface {
             let center = frame.origin();
-            match sphere_pole_left(
-                center,
-                radius.get(),
-                crate::uniform_curvature_arm(self.surface),
-                x,
-                self.loops[l],
-                self.band,
-            ) {
+            match sphere_pole_left(center, radius.get(), x, self.loops[l], self.band) {
                 PoleLeft::Read(left) => return Ok(left),
                 PoleLeft::Straddle => return Err(side(SideUnread::Straddle)),
                 PoleLeft::Banded(cause) => return Err(side(SideUnread::Banded(cause))),
+                PoleLeft::Held(at, cause) => return Err(side(SideUnread::InBand(at, cause))),
+                PoleLeft::Cusp(kind, zero) => return Err(side(SideUnread::Cusp(kind, zero))),
                 PoleLeft::NoClosedForm => {}
             }
         }
@@ -916,7 +1073,7 @@ impl<'a, T: Decide> Sides<'a, T> {
         &mut self,
         singularity: Singularity,
         x: Point3<T>,
-        sense: bool,
+        sense: crate::FaceSense,
     ) -> Result<bool, Unread<T>> {
         // The ladder ([`climb`]) whose answer is a loop that leaves `x`
         // outside: any one does, alike ([`Answering::Any`]).
@@ -928,6 +1085,7 @@ impl<'a, T: Decide> Sides<'a, T> {
         let face_is_left = crate::PolygonOrientation::of_face(sense).interior_is_left();
         // A loop whose side does not read (a side or a walk: `left_holds`
         // reads nothing else) is ranked as its reading states.
+        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
         let outside = climb(Answering::Any, bounding, |l| {
             match self.left_holds(l, singularity, x) {
                 Ok(left) if left != face_is_left => Rung::Answers(()),
@@ -1493,6 +1651,7 @@ fn sum_walk<T: Decide>(
     // roundoff, `geom_core::UNIT_ROUNDOFF`).
     // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound (a rounding
     //   pad): a summation's rounding factor, from the count of its terms
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let rounding = T::from_f64(2.0 * (m as f64 + 8.0) * geom_core::UNIT_ROUNDOFF) * magnitude;
     let error = errors.iter().fold(rounding, |a, &e| a + e);
     Some(WalkSum {
@@ -1575,7 +1734,7 @@ pub fn nappe<T: Decide>(walk: &LoopWalk<T>) -> Result<NonzeroSign, SideUnread> {
 pub fn holds<T: Decide>(
     surface: &Surface<T>,
     loops: &[&[LoopEdge<T>]],
-    sense: bool,
+    sense: crate::FaceSense,
     singularity: Singularity,
     band: Band,
 ) -> Result<bool, Unread<T>> {
@@ -1651,7 +1810,7 @@ mod refusal_rows {
     use geom_core::{Band, Indeterminate, MarginDiag};
 
     use super::{SideUnread, Unread};
-    use crate::ladder::{Answering, Climb, Refusal, climb};
+    use geom_core::ladder::{Answering, Climb, Refusal, climb};
 
     fn cause(margin: MarginDiag) -> Indeterminate {
         Indeterminate {
@@ -1660,6 +1819,17 @@ mod refusal_rows {
             predicate: Some("t"),
             terminal_sliver: false,
         }
+    }
+
+    /// **A point within the band of every point of an edge is unsettled and
+    /// undecided, never exempt**: it ranks as a reading a finer band can
+    /// settle, and tier 3 reports it rather than passing it.
+    #[test]
+    fn every_point_of_an_edge_is_unsettled_and_undecided() {
+        use super::Undecided;
+        let why = Unread::<f64>::EveryPoint { r#loop: 0, edge: 0 };
+        assert_eq!(why.refusal(), Refusal::Unsettled);
+        assert_eq!(Undecided::of(&why), Some(Undecided::EveryPoint));
     }
 
     /// **Each reading's refusal**: a margin is ranked by itself, a
@@ -1733,6 +1903,229 @@ mod refusal_rows {
         assert!(
             matches!(got, Climb::Undecided(Unread::Carrier { .. })),
             "{got:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod order_rows {
+    use geom_core::interval::Interval;
+
+    use super::below;
+
+    /// **The order that chooses what to read logs nothing, at either
+    /// lane** (ledger row F53): two corners at one distance, a tie `f64`
+    /// decides exactly and an enclosure straddles, leave no row in the
+    /// record, and a definite order still orders. Red where `below`
+    /// decides on a logged door (`f64` then logs
+    /// `chart_singularity_nearer` Zero that the box lane cannot).
+    #[test]
+    fn the_order_that_chooses_what_to_read_logs_nothing() {
+        let logged = |work: &dyn Fn() -> bool| {
+            let (out, record) = geom_core::k_stats::detached(work);
+            (out, record.recorded().verdicts.len())
+        };
+        let tie = Interval::from_bounds(0.25, 0.25 + 1e-16);
+        assert_eq!(
+            logged(&|| below(0.25_f64, 0.25)),
+            (false, 0),
+            "a tie at f64"
+        );
+        assert_eq!(
+            logged(&|| below(tie, tie)),
+            (false, 0),
+            "a straddle at Interval"
+        );
+        assert_eq!(
+            logged(&|| below(0.25_f64, 0.5)),
+            (true, 0),
+            "an order at f64"
+        );
+        assert_eq!(
+            logged(&|| below(tie, Interval::from_bounds(0.5, 0.5))),
+            (true, 0),
+            "an order at Interval"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod axis_rows {
+    use geom::Curve3;
+    use geom_core::interval::Interval;
+    use geom_core::lift::Embed;
+    use geom_core::predicate::Band;
+    use geom_core::{Decide, Point3, Real, Sign, Size, Vec3};
+
+    use super::{FaceLoop, Near, Unread, nearest_on_edge, place_on_boundary};
+    use crate::props::LoopEdge;
+
+    fn band() -> Band {
+        Band::new(1e-9, 1e-8).unwrap()
+    }
+
+    fn thin(p: Point3<f64>) -> Point3<Interval> {
+        Point3::new(
+            Interval::from_f64(p.x),
+            Interval::from_f64(p.y),
+            Interval::from_f64(p.z),
+        )
+    }
+
+    /// An arc over `(t0, t1)` of the circle about `centre` with `axis`,
+    /// `u_ref` and `radius`, at `f64` and at `Interval`.
+    fn arcs(
+        (centre, axis, u_ref): (Point3<f64>, Vec3<f64>, Vec3<f64>),
+        radius: f64,
+        (t0, t1): (f64, f64),
+    ) -> (LoopEdge<f64>, LoopEdge<Interval>) {
+        let c = Curve3::circle(centre, axis, Size::fixture(radius), u_ref);
+        let ci = c.map_scalar(Embed);
+        (
+            LoopEdge::hand_built(c, t0, t1, true, 0, 1),
+            LoopEdge::hand_built(
+                ci,
+                Interval::from_f64(t0),
+                Interval::from_f64(t1),
+                true,
+                0,
+                1,
+            ),
+        )
+    }
+
+    /// The reading's name and its record.
+    fn read<T: Decide>(e: &LoopEdge<T>, x: Point3<T>) -> (&'static str, Vec<(&'static str, Sign)>) {
+        let (near, rec) = geom_core::k_stats::detached(|| nearest_on_edge(e, x, band()));
+        let name = match near {
+            Near::Off => "off",
+            Near::On { .. } => "on",
+            Near::InBand { .. } => "in band",
+            Near::Unsettled => "unsettled",
+            Near::EveryPoint => "every point",
+        };
+        let logged = rec
+            .recorded()
+            .verdicts
+            .iter()
+            .map(|v| (v.predicate, v.sign))
+            .collect();
+        (name, logged)
+    }
+
+    /// **A point on an edge circle's axis is read on its one distance,
+    /// alike at both lanes**: every point of the circle is `√(r² + h²)`
+    /// from it (`r = 3`, `h = 4`: `5`), so the edge decides off on that
+    /// distance alone (`chart_singularity_on_boundary`), naming no
+    /// parameter and walking no sample, at `f64` and on the zero-width
+    /// box, with centres out to `1e9`. An arc across the seam
+    /// (`[τ − 0.5, τ + 1]`) reads the same: no end gap is read. Red where
+    /// the reading takes a foot again (`chart_singularity_in_span`, or
+    /// the sampled walk's `chart_singularity_sampled_clear`, is logged).
+    #[test]
+    fn a_point_on_an_edge_circles_axis_is_read_on_its_one_distance_alike() {
+        let tau = core::f64::consts::TAU;
+        for o in [0.0, 1e3, 1e6, 1e9] {
+            let centre = Point3::new(o, -o, o);
+            let x = Point3::new(o, -o, o + 4.0);
+            for arc in [(0.5, 2.0), (tau - 0.5, tau + 1.0)] {
+                let (e, ei) = arcs((centre, Vec3::unit_z(), Vec3::unit_x()), 3.0, arc);
+                let at_f64 = read(&e, x);
+                assert_eq!(
+                    at_f64,
+                    (
+                        "off",
+                        vec![("chart_singularity_on_boundary", Sign::Positive)]
+                    ),
+                    "{o:e} {arc:?}: off on the one distance at f64"
+                );
+                assert_eq!(
+                    at_f64,
+                    read(&ei, thin(x)),
+                    "{o:e} {arc:?}: the lanes read alike"
+                );
+            }
+        }
+    }
+
+    /// **On a circle whose frame is not a coordinate frame, the answer at
+    /// a point on its axis is alike at both lanes; the record need not
+    /// be.** The axis is `(1, 2, 3)/√14`, centres out to `1e6`, and the
+    /// point is `centre + 4·axis` as doubles compute it, which stands
+    /// about `1e-16` off the axis. At `f64` that offset has an angle, so
+    /// the reading takes a foot and reads its end gaps; on the zero-width
+    /// box it reaches the axis and is read on its one distance; where the
+    /// noise angle falls outside the arc, `f64` reads Off by an end gap
+    /// with no distance read at all. Both are
+    /// off (a structure decision read off the value at a point scalar and
+    /// certified at an enclosure, so the two lanes' records part at the
+    /// rounding shell of a direction).
+    #[test]
+    fn a_point_on_a_tilted_circles_axis_answers_alike_at_both_lanes() {
+        let axis = Vec3::new(1.0, 2.0, 3.0) / 14f64.sqrt();
+        let u_ref = Vec3::new(2.0, -1.0, 0.0) / 5f64.sqrt();
+        for o in [0.0, 1e3, 1e6] {
+            let centre = Point3::new(o, -o, o);
+            let x = centre + axis * 4.0;
+            for arc in [(0.5, 2.0), (-1.0, 4.0), (2.5, 4.0)] {
+                let (e, ei) = arcs((centre, axis, u_ref), 3.0, arc);
+                assert_eq!(read(&e, x).0, "off", "{o:e} {arc:?}: off at f64");
+                assert_eq!(
+                    read(&ei, thin(x)).0,
+                    "off",
+                    "{o:e} {arc:?}: off at the box lane"
+                );
+            }
+        }
+        // At the origin, f64 names the noise angle `π/2`, outside
+        // `(2.5, 4)`: its end gap reads Off with no distance read, while
+        // the box reads the one distance. The answer is alike.
+        let (e, _) = arcs((Point3::new(0.0, 0.0, 0.0), axis, u_ref), 3.0, (2.5, 4.0));
+        let (answer, record) = read(&e, Point3::new(0.0, 0.0, 0.0) + axis * 4.0);
+        assert_eq!(answer, "off", "off by its end gap at f64");
+        assert!(
+            !record
+                .iter()
+                .any(|(p, _)| *p == "chart_singularity_on_boundary"),
+            "no distance read at f64: {record:?}"
+        );
+    }
+
+    /// **A circle within the band of a point on its axis, whose vertex
+    /// stands off it, refuses naming no place**: every point of the edge
+    /// is on, so its vertex would be too were it on its carrier. Here the
+    /// vertex is `1` away, read off, and the edge refuses
+    /// [`Unread::EveryPoint`] at both lanes rather than name one point.
+    #[test]
+    fn every_point_of_an_edge_within_the_band_refuses_naming_no_place() {
+        let x = Point3::new(1.0, 2.0, 3.0);
+        let tau = core::f64::consts::TAU;
+        let (e, ei) = arcs((x, Vec3::unit_z(), Vec3::unit_x()), 1e-10, (0.0, tau));
+        let corner = Point3::new(2.0, 2.0, 3.0);
+        let read = place_on_boundary(
+            &[FaceLoop {
+                edges: &[e],
+                corners: &[corner],
+            }],
+            x,
+            band(),
+        );
+        assert!(
+            matches!(read, Err(Unread::EveryPoint { r#loop: 0, edge: 0 })),
+            "f64: {read:?}"
+        );
+        let read = place_on_boundary(
+            &[FaceLoop {
+                edges: &[ei],
+                corners: &[thin(corner)],
+            }],
+            thin(x),
+            band(),
+        );
+        assert!(
+            matches!(read, Err(Unread::EveryPoint { r#loop: 0, edge: 0 })),
+            "Interval: {read:?}"
         );
     }
 }

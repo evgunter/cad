@@ -370,6 +370,8 @@ pub(crate) fn harmonic_row<T: geom_core::Decide>(
             Channel::Angle { winding: 0, .. } => Reads::Held,
             Channel::Angle { winding, .. } if winding.abs() == 1 => Reads::Turns,
             Channel::Angle { .. } => Reads::Neither,
+            // A conic's coordinate moves with its harmonic: no row.
+            Channel::Along(_) => Reads::Neither,
             Channel::Free { a, b, l, .. } => {
                 if !(zero("row_channel_harmonic", a)? && zero("row_channel_harmonic", b)?) {
                     Reads::Neither

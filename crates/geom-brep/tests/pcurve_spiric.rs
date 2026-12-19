@@ -727,7 +727,7 @@ fn a_wall_image_names_one_torus_and_is_refused_on_the_other() {
 /// A datum apart carries the oval past the band off the chart, so the
 /// incidence read every image meets first reads it off definitely, at
 /// the mint and at `PcurveCache::certify` alike, and the wall's chart
-/// ladders (`geom_brep::ladder`'s rule, a gate decided apart answering
+/// ladders (`geom_core::ladder`'s rule, a gate decided apart answering
 /// past an earlier in-band one) are not reached: a pose that reaches
 /// them is one the read passed, whose data all lie within the band of
 /// a torus that holds the oval. The control is the mirror torus with its

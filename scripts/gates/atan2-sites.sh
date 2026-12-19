@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # atan2-sites.sh — every `.atan2(` in production code outside the angle
-# home has a row in a site table, keyed by its function, with its class.
-# A row is meant only to be lowered; that is held in review (below).
+# home carries a marker at its site, `// atan2: CLASS — WHY`, naming its
+# class. The census rule (`scripts/gates/README.md`): a site the doors
+# do not serve says why where it stands, not in a stored table.
 # ONE home; ci.yml's `lint` job runs every gate in this directory.
 #
 # THE RULE (`work/onecopy/an-angle-read-clear-of-its-cut-is-spelled-five-ways-and-angle-of-by-hand.md`,
@@ -12,20 +13,19 @@
 # on a carrier), and a held angle renamed by whole turns goes through
 # `geom_core::period::Period::near`. This gate is a backstop for those
 # doors, not the canonical reading: a new `.atan2(` call anywhere else
-# raises its function above its row and fails, and a call that went
-# away lowers it and fails until the row is lowered, so the slack cannot
-# let one back in unseen.
+# with no marker fails, and a marker whose call went away is stale and
+# fails, so a marker cannot be left to cover a later call unseen.
 #
-# EXEMPT, not in the table: the angle home `crates/geom/src/azimuth.rs`,
+# EXEMPT, not read: the angle home `crates/geom/src/azimuth.rs`,
 # and the scalar implementations of `Real::atan2`
 # (`crates/geom-core/src/{real,dual,interval,sym,sym/scalar,k_stats}.rs`;
 # `sym/scalar.rs` holds `Sym`'s one valuation, which re-valuation calls).
 #
-# THE CLASSES. Each row names one; the class says why the site is not a
-# door's question. There is NO in-frame class: the angle of a point or
+# THE CLASSES. Each marker names one; the class says why the site is
+# not a door's question. There is NO in-frame class: the angle of a point or
 # direction in a carrier's `(u_ref, v_ref)` frame is `Conic::azimuth`'s,
-# `Curve3::azimuth`'s or `Azimuth::of(..)`'s question, and a row naming
-# `in-frame` is refused.
+# `Curve3::azimuth`'s or `Azimuth::of(..)`'s question, and a marker
+# naming `in-frame` is refused.
 #   turn          the angle between two directions, atan2(cross, dot)
 #   harmonic      the phase of a harmonic's coefficients, `a cos + b sin`,
 #                 read once; a phase read clear of the cut by a choice
@@ -46,12 +46,13 @@
 #   awaits-6443   `topo::rim_wedge`, rewritten by ONEDOOR's
 #                 PR 6443 (stage 3 of the placement decision)
 #
-# THE KEY is (file, enclosing function, class): a row per function, so a
-# site that moves between functions, or a function whose class changes,
-# changes a line. WHAT THIS GATE DOES NOT ENFORCE: a raised count, a new row, or a
-# swap within one function of a site of one class for one of another
-# (an in-frame read for a turn) passes; the table's diff is read in
-# review, and that is where it is held.
+# THE MARKER is read by `site_markers.py`: on the call's line or above
+# it in the same statement, the nearest one wins, so one marker covers
+# every call of its statement below it. WHAT THIS GATE DOES NOT
+# ENFORCE: that the class is true. A new call under a new marker, or a
+# call swapped under an old one for a read of another class (an
+# in-frame read for a turn), passes; the marker is in the diff, and
+# review is where it is held.
 #
 # ITS SECOND BLIND SPOT is the in-frame read spelled through the door's
 # own constructor: `geom::Azimuth::of(w.dot(v_ref), w.dot(u_ref))` by
@@ -79,19 +80,20 @@ set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-TABLE=scripts/gates/atan2-sites.tsv
+MARKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/site_markers.py"
+CLASSES_RE='^(turn|harmonic|chart|upper-half|past-at-real|user|awaits-6443)$'
 
 gate() {
-  gate_require_file "$TABLE"
   gate_require_crate_sources
-  local report
-  if ! report=$(python3 - "$TABLE" <<'PY'
+  local sites=$GATE_VIEW_FILE.atan2-sites lines=$GATE_VIEW_FILE.atan2-lines files=$GATE_VIEW_FILE.atan2-files
+  local total
+  if ! total=$(python3 - "$sites" "$lines" "$files" <<'PY'
 import glob, os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
 
-table_path = sys.argv[1]
+sites_path, lines_path, files_path = sys.argv[1:4]
 CALL = re.compile(r"(?:\.|\b(?:Real|libm)::)atan2\s*\(")
 EXEMPT = {
     "crates/geom/src/azimuth.rs",
@@ -102,7 +104,6 @@ EXEMPT = {
     "crates/geom-core/src/sym/scalar.rs",
     "crates/geom-core/src/k_stats.rs",
 }
-CLASSES = {"turn", "harmonic", "chart", "upper-half", "past-at-real", "user", "awaits-6443"}
 TEST_NAME = re.compile(r"(?:_rows|_fuzz)\.rs$|^test_support")
 
 
@@ -126,12 +127,16 @@ CFG_TEST = r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\
 
 
 def without_test_mods(text):
+    """The text with every `#[cfg(test)] mod NAME { .. }` blanked, its
+    newlines kept, so a line keeps its number."""
     out, at = [], 0
     for m in re.finditer(CFG_TEST + r"\{", text):
         if m.start() < at:
             continue
         out.append(text[at:m.start()])
-        at = matching(text, m.end() - 1) + 1
+        end = matching(text, m.end() - 1) + 1
+        out.append("\n" * text.count("\n", m.start(), end))
+        at = end
     out.append(text[at:])
     return "".join(out)
 
@@ -147,92 +152,92 @@ for path, text in code.items():
         test_only.add(os.path.join(base, m.group(1) + ".rs"))
         test_dirs.add(os.path.join(base, m.group(1)) + os.sep)
 
-FN = re.compile(r"\bfn\s+(\w+)")
-counts = {}
-for path in files:
-    if (path in EXEMPT or path in test_only or TEST_NAME.search(os.path.basename(path))
-            or any(path.startswith(d) for d in test_dirs)):
-        continue
-    text = without_test_mods(code[path])
-    for m in CALL.finditer(text):
-        # The site's function: the last `fn` declared before it.
-        fns = list(FN.finditer(text, 0, m.start()))
-        key = (path, fns[-1].group(1) if fns else "-")
-        counts[key] = counts.get(key, 0) + 1
-
-table, bad = {}, []
-with open(table_path, encoding="utf-8") as fh:
-    for number, line in enumerate(fh, 1):
-        line = line.split("#", 1)[0].strip()
-        if not line:
+total = 0
+read = []
+with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", encoding="utf-8") as view:
+    for path in files:
+        if (path in EXEMPT or path in test_only or TEST_NAME.search(os.path.basename(path))
+                or any(path.startswith(d) for d in test_dirs)):
             continue
-        fields = line.split()
-        if len(fields) != 4 or not fields[2].isdigit():
-            bad.append(f"{table_path}:{number}: a row is `path function count class`")
-            continue
-        path, fn, n, cls = fields
-        if cls == "in-frame":
-            bad.append(f"{table_path}:{number}: {path}: an in-frame angle is Conic::azimuth's, Curve3::azimuth's or geom::Azimuth's to read, never a table row")
-        elif cls not in CLASSES:
-            bad.append(f"{table_path}:{number}: {path}: `{cls}` is not a class (the header lists them)")
-        if (path, fn) in table:
-            bad.append(f"{table_path}:{number}: {path} {fn}: one row per (file, function)")
-        table[(path, fn)] = int(n)
-
-for b in bad:
-    print("BAD " + b)
-for key in sorted(set(counts) | set(table)):
-    now, was = counts.get(key, 0), table.get(key, 0)
-    if now > was:
-        print(f"ROSE {key[0]} {key[1]}: {was} -> {now}")
-    elif now < was:
-        print(f"FELL {key[0]} {key[1]}: {was} -> {now}")
-print(f"TOTAL {sum(counts.values())}")
+        read.append(path)
+        rows = without_test_mods(code[path]).split("\n")
+        for n, row in enumerate(rows, 1):
+            if row.strip():
+                view.write(f"{path}:{n}:{row}\n")
+            # A site as `site_markers.py` reads it: the file, its line, the
+            # word `atan2`, its ordinal on the line, and the line's text.
+            for k, _ in enumerate(CALL.finditer(row), 1):
+                text = row.replace("\t", " ")
+                sites.write(f"{path}\t{n}\tatan2\t{k}\t{text}\n")
+                total += 1
+with open(files_path, "w", encoding="utf-8") as fh:
+    fh.write("\n".join(read) + "\n")
+print(total)
 PY
   ); then
     gate_error "$(gate_name): the counter failed under $PWD (its own message is above, if it had one) — the gate could not read its subject, which is not a pass"
     exit 1
   fi
-  if grep -q '^BAD ' <<<"$report"; then
-    sed -n 's/^BAD //p' <<<"$report"
-    gate_error "$TABLE has a row this gate refuses (above)"
-    exit 1
+  local marked status=0
+  marked=$(python3 -I "$MARKERS" atan2 "$sites" "$lines" "$files") || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
+  local verdicts
+  verdicts=$(printf '%s\n' "$marked" | awk -F'\t' -v OK="$CLASSES_RE" '
+    /^STALE / { print; next }
+    /^MALFORMED / { print "CLASS " substr($0, 11) " (not // atan2: CLASS — WHY)"; next }
+    NF >= 4 {
+      if ($3 == "-") print "UNMARKED " $2
+      else if ($3 == "in-frame") print "CLASS " $2 ": an in-frame angle is Conic::azimuth'"'"'s, Curve3::azimuth'"'"'s or geom::Azimuth'"'"'s to read, never a marked site"
+      else if ($3 !~ OK) print "CLASS " $2 ": `" $3 "` is not a class (the header lists them)"
+      else if ($4 ~ /^[ \t]*$/) print "CLASS " $2 ": " $3 " with no reason"
+    }' | sort -u)
+  local failed=0
+  if grep -q '^UNMARKED ' <<<"$verdicts"; then
+    grep '^UNMARKED ' <<<"$verdicts"
+    gate_error "a production .atan2( call outside geom::azimuth carries no marker (above) — read the angle through its door (Conic::azimuth / Curve3::azimuth / geom::Azimuth::near or ::principal_in, geom::separation, Period::near for a held angle); only a site no door serves is marked '// atan2: CLASS — WHY', on its line or above it in the same statement"
+    failed=1
   fi
-  if grep -q '^ROSE ' <<<"$report"; then
-    grep '^ROSE ' <<<"$report"
-    gate_error "a production .atan2( call arrived outside geom::azimuth — read the angle through its door (Conic::azimuth / Curve3::azimuth / geom::Azimuth::near or ::principal_in, geom::separation, Period::near for a held angle), not a new table row: a row is meant only to be lowered"
-    exit 1
+  if grep -q '^CLASS ' <<<"$verdicts"; then
+    grep '^CLASS ' <<<"$verdicts"
+    gate_error "an atan2 marker has a class the header does not list, no reason, or does not parse (above)"
+    failed=1
   fi
-  if grep -q '^FELL ' <<<"$report"; then
-    grep '^FELL ' <<<"$report"
-    gate_error "production .atan2( calls went away — lower (or delete) their rows in $TABLE, so the ratchet holds them there"
-    exit 1
+  if grep -q '^STALE ' <<<"$verdicts"; then
+    grep '^STALE ' <<<"$verdicts"
+    gate_error "an atan2 marker covers no .atan2( call (above; the walk up from every call stops before it, or its call is gone): remove it with the call it was about"
+    failed=1
   fi
-  gate_ok "production .atan2( calls outside geom::azimuth at their table ($(sed -n 's/^TOTAL //p' <<<"$report") in all)"
-}
-
-gate_plant_clean() {
-  gate_plant_clean_sources "$1"
-  mkdir -p "$1/scripts/gates"
-  printf '# path function count class\n' > "$1/$TABLE"
+  [ "$failed" = 0 ] || exit 1
+  gate_ok "every production .atan2( call outside geom::azimuth is marked with its class ($total in all)"
 }
 
 plant_new_site() {
-  printf 'pub fn angle(y: f64, x: f64) -> f64 { y.atan2(x) }\n' >> "$1/crates/clean/src/lib.rs"
+  printf 'pub fn angle(y: f64, x: f64) -> f64 {\n    y.atan2(x)\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
-plant_fell() {
-  printf 'crates/clean/src/lib.rs angle 1 turn\n' >> "$1/$TABLE"
+plant_marked() {
+  printf 'pub fn angle(y: f64, x: f64) -> f64 {\n    // atan2: turn — the angle between two directions\n    y.atan2(x)\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
-plant_in_frame_row() {
-  printf 'crates/clean/src/lib.rs angle 1 in-frame\n' >> "$1/$TABLE"
-  plant_new_site "$1"
+plant_marked_on_its_line() {
+  printf 'pub fn angle(y: f64, x: f64) -> f64 {\n    y.atan2(x) // atan2: turn — the angle between two directions\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
-plant_at_table() {
-  printf 'crates/clean/src/lib.rs angle 1 turn\n' >> "$1/$TABLE"
-  plant_new_site "$1"
+plant_in_frame() {
+  printf 'pub fn angle(y: f64, x: f64) -> f64 {\n    // atan2: in-frame — a point in a frame\n    y.atan2(x)\n}\n' >> "$1/crates/clean/src/lib.rs"
+}
+
+plant_unknown_class() {
+  printf 'pub fn angle(y: f64, x: f64) -> f64 {\n    // atan2: fine — no such class\n    y.atan2(x)\n}\n' >> "$1/crates/clean/src/lib.rs"
+}
+
+plant_stale() {
+  printf 'pub fn angle(y: f64, x: f64) -> f64 {\n    // atan2: turn — a call that went\n    y + x\n}\n' >> "$1/crates/clean/src/lib.rs"
+}
+
+# Two calls in two statements under one marker: the second is unmarked.
+plant_second_unmarked() {
+  printf 'pub fn angle(y: f64, x: f64) -> f64 {\n    // atan2: turn — the first\n    let a = y.atan2(x);\n    a + x.atan2(y)\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
 # A comment, a string, a test module, a `_rows.rs` file and the exempt
@@ -248,22 +253,24 @@ plant_not_sites() {
   printf 'fn f(y: f64) -> f64 { y.atan2(1.0) }\n' > "$1/crates/geom/src/azimuth.rs"
 }
 
-# The row's site moved to another function: the same file's count, a
-# different key.
-plant_moved_function() {
-  printf 'crates/clean/src/lib.rs angle 1 turn\n' >> "$1/$TABLE"
-  printf 'pub fn other(y: f64, x: f64) -> f64 { y.atan2(x) }\n' >> "$1/crates/clean/src/lib.rs"
+# A site after a test module keeps its line: its marker is found.
+plant_marked_after_a_test_module() {
+  printf '#[cfg(test)]\nmod tests {\n    fn f(y: f64) -> f64 {\n        y.atan2(1.0)\n    }\n}\n' >> "$1/crates/clean/src/lib.rs"
+  plant_marked "$1"
 }
 
 gate_selftest() {
   gate_selftest_clean
-  gate_selftest_case "arrived outside geom::azimuth" plant_new_site
-  gate_selftest_case "went away" plant_fell
-  gate_selftest_case "in-frame angle" plant_in_frame_row
-  gate_selftest_case "arrived outside geom::azimuth" plant_moved_function
-  gate_selftest_passes "a site at its row" plant_at_table
+  gate_selftest_case "carries no marker" plant_new_site
+  gate_selftest_case "carries no marker" plant_second_unmarked
+  gate_selftest_case "in-frame angle" plant_in_frame
+  gate_selftest_case "is not a class" plant_unknown_class
+  gate_selftest_case "covers no .atan2( call" plant_stale
+  gate_selftest_passes "a marked site" plant_marked
+  gate_selftest_passes "a site marked on its own line" plant_marked_on_its_line
+  gate_selftest_passes "a marked site after a test module" plant_marked_after_a_test_module
   gate_selftest_passes "a comment, a string, a test module and a file under its directory, a rows file and the home" plant_not_sites
-  printf '%s selftest OK: passes a clean fixture, a site at its row, and calls in comments, strings, test modules, rows files and the home; fires on a new site, an unrecorded fall, an in-frame row and a site moved to another function\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture, a marked site (above it or on its line, and after a test module), and calls in comments, strings, test modules, rows files and the home; fires on an unmarked site, a second call under another statement'"'"'s marker, an in-frame class, an unknown class and a stale marker\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

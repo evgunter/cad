@@ -19,15 +19,12 @@ use sweep::ExtrudeSide;
 
 use common::witness_bodies::one_circle_cut;
 use common::*;
-use core::f64::consts::{FRAC_PI_4, PI};
-use geom::SurfaceKind;
+use core::f64::consts::PI;
 use geom::{Curve3, Surface};
-use geom_brep::chart_singularity::Singularity;
 use geom_core::{Point2, Point3, Tol, Vec3};
-use mesh::TessellateError;
 use profile::{ProfileLoop, RawLoop, test_support::bulge_loop};
 use sweep::{Extrusion, Revolution, extrude, revolve};
-use topo::{AtRestBody, Body, FaceKey};
+use topo::AtRestBody;
 
 fn z_axis() -> Vec3<f64> {
     Vec3::new(0.0, 0.0, 1.0)
@@ -70,168 +67,8 @@ fn unit_rim(z: f64) -> Curve3<f64> {
     rim(z, (1.0 - z * z).sqrt())
 }
 
-/// The first face, in arena order, on a surface of `kind` — the face
-/// `tessellate`'s fold answers for when several refuse.
-fn first_face_on(body: &Body<f64>, kind: SurfaceKind) -> FaceKey {
-    body.faces()
-        .find(|(fk, _)| body.face_surface(*fk).unwrap().kind() == kind)
-        .map(|(fk, _)| fk)
-        .expect("the body carries a face of that kind")
-}
-
-/// `tessellate` refuses `body` at the lift's door, naming the first face
-/// on a `kind` surface: its loop winds the chart once round the pole or
-/// the axis (`DomainUnread { OuterOpen }`).
-fn assert_refuses_meridian_free(name: &str, body: &Body<f64>, kind: SurfaceKind, delta: f64) {
-    let got = mesh::tessellate(body, delta, Tol::witness()).map(|_| ());
-    assert!(
-        matches!(&got, Err(TessellateError::DomainUnread { face, cause })
-            if *face == first_face_on(body, kind)
-                && matches!(**cause, topo::pcurves::RingPlacementError::OuterOpen { .. })),
-        "{name}: {got:?}"
-    );
-}
-
-/// Tier 3's verdict on a hand-built rim-only body: the sphere face holds
-/// `pole` inside it, and check 11 refuses each of its rim's vertices.
-fn pole_inside(body: &Body<f64>, pole: Singularity) -> Vec<topo::ValidationError> {
-    core::iter::once(topo::ValidationError::ChartSingularityNotAVertex {
-        face: first_face_on(body, SurfaceKind::Sphere),
-        point: pole,
-        lies: topo::SingularityLies::Interior,
-    })
-    .chain(
-        body.vertices()
-            .map(|(vertex, _)| topo::ValidationError::JoinableVertexAtRest { vertex }),
-    )
-    .collect()
-}
-
-/// **The sphere cap closed by its disc, at both poles and four
-/// latitudes.** The cap ABOVE `z` holds the north pole in its interior,
-/// the ball BELOW `z` the south pole; the equator, a shallow cap and a
-/// cap past the equator all refuse alike, because nothing about the
-/// refusal reads the latitude.
-///
-/// Tier 3 refuses each body for the pole inside its sphere face, and
-/// for its rim's two vertices (the rim is two half arcs, which the join
-/// would take into one closed edge, so the hand-built body is
-/// construction state, check 11). The Euler doors state it all the
-/// same, `tessellate` does not re-validate, and the body measures its
-/// closed-form volume as the kernel stands; all three are asserted,
-/// which is why the mesh lane refuses the face itself.
-#[test]
-fn a_rim_only_sphere_cap_refuses_at_either_pole_and_any_latitude() {
-    let tol = Tol::witness();
-    for z in [0.0_f64, 0.5, 0.9, -0.9] {
-        let above = one_circle_cut(&unit_rim(z), sphere(1.0), Some(plane(z, false)));
-        assert_eq!(
-            topo::validate_geometric(&above, tol),
-            Err(pole_inside(&above, Singularity::North)),
-            "z = {z}"
-        );
-        let exact = PI * (1.0 - z).powi(2) * (2.0 + z) / 3.0;
-        // Raw door: the measured body is construction state whose joinable vertices tier 3 refuses (JoinableVertexAtRest).
-        let volume = topo::test_support::measure_unvalidated(
-            &above,
-            tol,
-            topo::test_support::pinned_resolution(tol),
-        )
-        .unwrap()
-        .met()
-        .expect("the pinned resolution is met")
-        .volume;
-        assert!(
-            (volume - exact).abs() <= 1e-12 * exact,
-            "cap above z = {z}: volume {volume} vs {exact}"
-        );
-        assert_refuses_meridian_free(
-            &format!("cap above z = {z}"),
-            &above,
-            SurfaceKind::Sphere,
-            0.01,
-        );
-    }
-    for z in [0.0_f64, 0.5, -0.9] {
-        let below = one_circle_cut(&unit_rim(z), plane(z, true), Some(sphere(1.0)));
-        assert_eq!(
-            topo::validate_geometric(&below, tol),
-            Err(pole_inside(&below, Singularity::South)),
-            "z = {z}"
-        );
-        let exact = PI * (1.0 + z).powi(2) * (2.0 - z) / 3.0;
-        // Raw door: the measured body is construction state whose joinable vertices tier 3 refuses (JoinableVertexAtRest).
-        let volume = topo::test_support::measure_unvalidated(
-            &below,
-            tol,
-            topo::test_support::pinned_resolution(tol),
-        )
-        .unwrap()
-        .met()
-        .expect("the pinned resolution is met")
-        .volume;
-        assert!(
-            (volume - exact).abs() <= 1e-10 * exact,
-            "ball below z = {z}: volume {volume} vs {exact}"
-        );
-        assert_refuses_meridian_free(
-            &format!("ball below z = {z}"),
-            &below,
-            SurfaceKind::Sphere,
-            0.01,
-        );
-    }
-}
-
-/// **A sphere stated as two rim-only caps on one rim** — both faces are
-/// members, so the fold answers with the first in arena order. The last
-/// body has the proportions of `two_level_rim_cap` at
-/// `Δv = 0` (R = 10 mm, the rim at latitude 0.5 rad); that fixture's own
-/// row is in `mesh12_rim_row_reach.rs`.
-#[test]
-fn a_sphere_of_two_rim_only_caps_refuses_on_its_first_face() {
-    for z in [0.0_f64, 0.5] {
-        let body = one_circle_cut(&unit_rim(z), sphere(1.0), None);
-        assert_refuses_meridian_free(
-            &format!("two caps on the rim at z = {z}"),
-            &body,
-            SurfaceKind::Sphere,
-            0.01,
-        );
-    }
-    let (r, v) = (0.010_f64, 0.5_f64);
-    let body = one_circle_cut(&rim(r * v.sin(), r * v.cos()), sphere(r), None);
-    assert_refuses_meridian_free("R = 10 mm, v = 0.5", &body, SurfaceKind::Sphere, 1e-4);
-}
-
-/// **The class is not the sphere's**: a cone's apex cap and a
-/// cylinder's one-rim face wind their charts once round the axis and
-/// refuse on the same fact, each face named. The cone is built
-/// both ways round so the refusing face is the seed once and the made
-/// face once.
-#[test]
-fn a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind() {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
-    };
-    for (name, seed, made) in [
-        ("cone seed, disc made", cone.clone(), plane(1.0, true)),
-        ("disc seed, cone made", plane(1.0, true), cone.clone()),
-    ] {
-        let body = one_circle_cut(&rim(1.0, 1.0), seed, Some(made));
-        assert_refuses_meridian_free(name, &body, SurfaceKind::Cone, 0.05);
-    }
-    let cylinder = Surface::Cylinder {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-    };
-    let body = one_circle_cut(&rim(1.0, 1.0), cylinder, Some(plane(1.0, true)));
-    assert_refuses_meridian_free("one-rim cylinder face", &body, SurfaceKind::Cylinder, 0.05);
-}
-
 /// The hemisphere as revolve states it: a quarter disc about +Y.
-fn dome() -> Body<f64> {
+fn dome() -> topo::AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(0.0, 0.0), 0.0),
         (Point2::new(1.0, 0.0), (PI / 8.0).tan()),
@@ -245,7 +82,6 @@ fn dome() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// The block `|x|, |z| ≤ 2`, `−2 ≤ y ≤ y0`.
@@ -291,7 +127,7 @@ fn the_seamed_twins_of_the_refused_caps_mesh_watertight() {
         tol,
     )
     .unwrap();
-    let cut: &Body<f64> = &cut.body().expect("the ball meets the slab").body;
+    let cut: &topo::AtRestBody<f64> = &cut.body().expect("the ball meets the slab").body;
     for (name, seamed, rim_only, exact) in [
         (
             "dome",
@@ -334,20 +170,5 @@ fn the_seamed_twins_of_the_refused_caps_mesh_watertight() {
             mesh.patches.iter().all(|p| !p.triangles.is_empty()),
             "{name}: every face of the seamed statement is emitted"
         );
-    }
-}
-
-/// **The torus member refuses at the same door, on the same fact**: a
-/// torus face whose loop is rims only winds the chart once round its
-/// axis. Measured on the outer equator and on the top rim.
-#[test]
-fn a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact() {
-    let torus = Surface::Torus {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
-    };
-    for (name, circle) in [("outer equator", rim(0.0, 2.5)), ("top", rim(0.5, 2.0))] {
-        let body = one_circle_cut(&circle, torus.clone(), None);
-        assert_refuses_meridian_free(name, &body, SurfaceKind::Torus, 0.05);
     }
 }

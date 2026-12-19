@@ -309,3 +309,32 @@ mod certified {
         assert!(findings.is_empty(), "AT-REST: {findings:?}");
     }
 }
+
+/// **The loop's winding reads through the fitted door.** The cylinder
+/// face's loop holds the fitted carrier's projected row, which only the
+/// fitted door certifies: the winding read (`topo::loop_windings`, W2's)
+/// certifies it through the minting pass's own second pass, holding that
+/// door, and reads the loop's winding. Red where the read certifies the
+/// row at the closed-form door, which refuses it `FittedLaneUnsupported`.
+#[test]
+fn the_cylinder_faces_loop_reads_its_winding_through_the_fitted_door() {
+    let built = fixture::build::<f64>();
+    let band = Band::linear(Tol::witness()).unwrap();
+    let face = built
+        .body
+        .face_of_half_edge(built.he_plus)
+        .expect("the edge's half bounds a face");
+    let faces = [face, built.body.face_of_half_edge(built.he_minus).unwrap()];
+    let on_cylinder = faces
+        .into_iter()
+        .find(|&f| {
+            matches!(
+                built.body.face(f).unwrap().surface(),
+                Ok(geom::Surface::Cylinder { .. })
+            )
+        })
+        .expect("one face of the edge is the cylinder's");
+    let read = topo::loop_windings(&built.body, on_cylinder, &built.cylinder, band)
+        .expect("the cylinder face's loop reads its winding");
+    assert_eq!(read.len(), 1, "one loop, read: {read:?}");
+}

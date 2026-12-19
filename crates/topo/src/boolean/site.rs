@@ -114,7 +114,6 @@ macro_rules! each_cited {
             | BooleanError::NormalAtSplineCrease { operand, face, .. }
             | BooleanError::PierceLeverUnread { operand, face, .. }
             | BooleanError::PointInFaceRefused { operand, face, .. }
-            | BooleanError::NurbsExtentUnsupported { operand, face }
             | BooleanError::FallbackExtentUnsupported { operand, face, .. }
             | BooleanError::SpheresMeet { operand, face, .. }
             | BooleanError::SlitFaceGlued { operand, face, .. }
@@ -326,6 +325,14 @@ macro_rules! each_cited {
                     _,
                 ) => {}
             },
+            // The section certificate reads A's faces against B's, so the
+            // row's face and half-edge are operand A's.
+            BooleanError::KnownRowUncertified {
+                face, half_edge, ..
+            } => {
+                $c!(Operand::A, Face, *face);
+                $c!(Operand::A, HalfEdge, *half_edge);
+            }
             BooleanError::TornComponent { operand, shell }
             | BooleanError::ShellWitnessExhausted { operand, shell, .. }
             | BooleanError::CoincidentShell { operand, shell, .. } => {
@@ -352,8 +359,13 @@ macro_rules! each_cited {
                     $c!(*operand, Cell, *key)
                 }
                 // A split's list, or a list over the combined body or the
-                // result, whose keys are no operand's.
+                // result, whose keys are no operand's. A Boolean's join
+                // keeps an edge copy list too, which the Boolean never
+                // takes, so no refusal of it reaches here.
                 LineageRows::EdgeDivisions(None)
+                | LineageRows::VertexCopies
+                | LineageRows::EdgeCopies
+                | LineageRows::SectionChords
                 | LineageRows::Fusions
                 | LineageRows::Substitutions
                 | LineageRows::FaceDivisions

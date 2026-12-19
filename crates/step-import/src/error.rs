@@ -576,6 +576,7 @@ impl StepImportError {
     #[allow(clippy::too_many_lines)] // one sentence per arm
     fn write(&self, f: &mut fmt::Formatter<'_>, ended: bool) -> fmt::Result {
         use geom_brep::recourse::{ReadAt, Reading, read_at};
+        // reads-at: import — a coincidence in the file is ended at the import door
         let door = |file: &geom_core::FileCoincidence| ended.then_some(ReadAt::File(*file));
         match self {
             Self::Syntax { line, expected } => {
@@ -745,6 +746,7 @@ impl StepImportError {
                 // checks report.
                 // The at-rest gate's findings, ended there.
                 // A pcurve finding is the file's, read at its door.
+                // reads-at: at_rest — the at-rest gate's findings, ended there
                 let at_rest = ended.then_some(ReadAt::Run(Reading::AtRest));
                 let verdicts: Vec<String> = errors
                     .iter()
@@ -753,7 +755,7 @@ impl StepImportError {
                             topo::ValidationError::Pcurve { .. } => door(file),
                             _ => at_rest,
                         };
-                        format!("{e:?} — {}", read_at(e, at))
+                        read_at(e, at).to_string()
                     })
                     .collect();
                 let subject = match solid {
@@ -821,10 +823,10 @@ impl StepImportError {
                 )
             }
             Self::SingularitySideUndecided { id, side, file } => {
-                use geom_brep::chart_singularity::{SideUnread, Undecided};
+                use geom_brep::chart_singularity::{CuspKind, SideUnread, Undecided};
                 let ending = door(file).map(|at| Undecided::Side(*side).recourse(at));
                 match side {
-                    SideUnread::Banded(cause) => write!(
+                    SideUnread::Banded(cause) | SideUnread::InBand(_, cause) => write!(
                         f,
                         "step import: face #{id}: {}",
                         geom_brep::recourse::undecided_at(cause, SINGULARITY_SIDE_SUBJECT, ending)
@@ -833,6 +835,20 @@ impl StepImportError {
                         f,
                         "step import: face #{id}: {SINGULARITY_SIDE_SUBJECT} cannot be read: \
                          the reading lies within its own error bound{}",
+                        ending.map(|e| format!(". {e}")).unwrap_or_default()
+                    ),
+                    SideUnread::Cusp(CuspKind::Tangent, _) => write!(
+                        f,
+                        "step import: face #{id}: {SINGULARITY_SIDE_SUBJECT} cannot be read: \
+                         two of the loop's edges leave a vertex along one direction within the \
+                         tolerance{}",
+                        ending.map(|e| format!(". {e}")).unwrap_or_default()
+                    ),
+                    SideUnread::Cusp(CuspKind::Sliver, _) => write!(
+                        f,
+                        "step import: face #{id}: {SINGULARITY_SIDE_SUBJECT} cannot be read: \
+                         two of the loop's edges lie within the tolerance of each other past \
+                         the vertex they share{}",
                         ending.map(|e| format!(". {e}")).unwrap_or_default()
                     ),
                 }
@@ -878,6 +894,7 @@ impl StepImportError {
                 // The graft's own reading, at a build.
                 read_at(
                     source.as_ref(),
+                    // reads-at: build — the graft's own reading, at a build
                     ended.then_some(ReadAt::Run(Reading::Build))
                 )
             ),

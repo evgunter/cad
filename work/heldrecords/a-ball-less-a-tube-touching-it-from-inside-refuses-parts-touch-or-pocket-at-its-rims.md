@@ -2,11 +2,12 @@
 id: a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims
 kind: issue
 title: Ball less a tube touching it from inside along its rims refuses at the parting: PartsTouch on five poses, Pocket on the thinner tube tilted, where it is two or three solids touching along the rims
-status: open
+status: parked
 opened: 2026-12-10
 priority: P1
 cost: M
-refs: [the-census-cannot-record-a-curved-seat-between-two-solids, the-boolean-parting-refuses-its-rarer-configurations, a-tube-touching-a-ball-from-inside-along-its-rim-refuses-the-extent-scan]
+refs: [the-census-cannot-record-a-curved-seat-between-two-solids, the-boolean-parting-refuses-its-rarer-configurations, a-tube-touching-a-ball-from-inside-along-its-rim-refuses-the-extent-scan, census-cross-solid-curved-pairs-undecidable-on-shell-results]
+blocked_on: [census-cross-solid-curved-pairs-undecidable-on-shell-results]
 ---
 
 
@@ -61,3 +62,48 @@ Once a pose builds, pin its solids (two or three), its edge–edge
 records, tiers 1, 3 and 3′, and its volume against the closed form the
 test already computes (`ball_volume`, `cap_volume`), and move the pin
 from the refusal to that answer.
+
+## 2026-12-14 — the first question answered: the census must read the curve contact first (HELDRECORDS `ball-tube-rims`)
+
+Measured on main `98ddaa265` with `slit.rs`'s `PartsTouch` check
+(`EdgeInFaceGap::PartsTouch`, read once every parting is made) switched
+off locally, not committed:
+
+- one rim, upright at `a = 1` and `0.7`, and tilted at `a = 1`: `ball ∖ tube`
+  builds two solids at the closed form (`8.706095181`, `9.956065530`),
+  tier 2 and the certificate pass, carrying one edge–edge record per
+  rim arc (two upright, three tilted). Tier 3′ refuses:
+  `CensusUndecidable { MayOverlap }` from `census::sweep_cross_solid_backstop`
+  (arm 1, `Undecided::CurvedWithinReach`) for each curved face pair of
+  the two pieces in reach (five pairs), and from arm 2 for the solid
+  pair ("they touch at a curved face or edge, and the check cannot yet
+  tell which side each is on");
+- both rims at `a = 1` and `0.7`: the parting goes on to refuse
+  `EdgeInFace { gap: Recorded }`: a record names the sphere face the
+  parting divides (`part_riders`' divided-face reading);
+- one rim tilted at `a = 0.7`: `Pocket`, as before.
+
+So the rims' edge–edge records are not enough. The backstop's own doc
+says why: contact records license no deferral in its arm 2 (no record
+states a placement), and arm 1 defers only face pairs a record names,
+while the rims' records name edges. Lifting `PartsTouch` here needs the
+census to read curved faces of two pieces that touch only along a
+curve, which is
+`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`'s
+reader narrowed to a curve contact. Not built: the brief stops here and
+reports.
+
+## 2026-12-14 — parked on the census's cross-solid curved reader (HELDRECORDS orchestrator's call)
+
+Parked on REACHHOLD's
+`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`
+(P0), the backstop that refuses above. A narrowed copy built here would
+duplicate it. The ATREST curved-seat row stays a ref: the band rule
+does not let this row park on a P3, and the unblocking part is
+REACHHOLD's backstop.
+
+Both rims need a second piece of work behind `PartsTouch`: the
+`EdgeInFace { gap: Recorded }` division, where a record names the
+sphere face the parting divides. That gap is
+`work/parting/the-boolean-parting-refuses-its-rarer-configurations.md`'s
+`Recorded`, and these poses are now witnesses on that row.

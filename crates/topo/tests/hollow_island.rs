@@ -525,7 +525,8 @@ fn islands_at<T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolicy>() -
 /// base reading.
 #[test]
 fn the_islands_sort_at_a_dual_as_at_f64() {
-    use topo::test_support::{assert_copies_alike, pieces};
+    use crate::dual_copies::assert_copies_alike;
+    use topo::test_support::pieces;
     let plain = islands_at::<f64>();
     let dual = islands_at::<geom_core::Dual64>();
     for (i, (d, p)) in dual.iter().zip(&plain).enumerate() {

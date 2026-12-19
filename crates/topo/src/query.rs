@@ -351,13 +351,13 @@ impl core::fmt::Display for RimError {
                 };
                 write!(
                     f,
-                    "edge {edge:?} carries {carries}, and a rim is named by an \
+                    "edge {edge} carries {carries}, and a rim is named by an \
                      arc of a circle"
                 )
             }
             Self::CoSurface { edge, surface } => write!(
                 f,
-                "edge {edge:?} has surface {surface:?} on both sides: a chart-seam \
+                "edge {edge} has surface {surface} on both sides: a chart-seam \
                  meridian, and a rim's two sides are two surfaces"
             ),
             Self::NotOneRim {
@@ -749,20 +749,20 @@ mod tests {
         assert_eq!(
             text(Some(CurveKind::Line)),
             format!(
-                "edge {edge:?} carries a straight curve, and a rim is named by an arc of a circle"
+                "edge {edge} carries a straight curve, and a rim is named by an arc of a circle"
             )
         );
         assert_eq!(
             text(Some(CurveKind::Ellipse)),
             format!(
-                "edge {edge:?} carries an elliptical curve, and a rim is named by an arc of a \
+                "edge {edge} carries an elliptical curve, and a rim is named by an arc of a \
                  circle"
             )
         );
         assert_eq!(
             text(None),
             format!(
-                "edge {edge:?} carries no certified carrier, and a rim is named by an arc of a \
+                "edge {edge} carries no certified carrier, and a rim is named by an arc of a \
                  circle"
             )
         );

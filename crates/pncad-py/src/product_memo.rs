@@ -179,14 +179,14 @@ pub fn body(
     doc: &d::ProfileDoc,
     evaluation: &d::Evaluation<f64>,
     tol: Tol,
-) -> Result<topo::Body<f64>, d::ProductError> {
+) -> Result<topo::AtRestBody<f64>, d::ProductError> {
     memo.with(doc, evaluation, tol, |product| standing(product, tol))?
 }
 
 /// The product's body composed into the world through the façade's
 /// read-out door, which builds the composed product's refusal itself.
-fn standing(product: &d::Product<f64>, tol: Tol) -> Result<topo::Body<f64>, d::ProductError> {
-    pncad::export::product_body_in_space(product, tol).map(|body| body.into_owned().into_body())
+fn standing(product: &d::Product<f64>, tol: Tol) -> Result<topo::AtRestBody<f64>, d::ProductError> {
+    pncad::export::product_body_in_space(product, tol).map(std::borrow::Cow::into_owned)
 }
 
 /// **`product_named`'s body**: the aggregate as it stands in the world
@@ -197,7 +197,7 @@ pub fn body_and_names(
     doc: &d::ProfileDoc,
     evaluation: &d::Evaluation<f64>,
     tol: Tol,
-) -> Result<(topo::Body<f64>, Vec<pncad::prelude::StableName>), d::ProductError> {
+) -> Result<(topo::AtRestBody<f64>, Vec<pncad::prelude::StableName>), d::ProductError> {
     memo.with(doc, evaluation, tol, |product| {
         Ok((
             standing(product, tol)?,

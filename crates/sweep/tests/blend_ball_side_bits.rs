@@ -208,6 +208,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
         let (tb, _) = m.trace(b, side_b).expect("a coaxial support traces");
         let blend = minted_arm(
             Ok::<_, ()>(m.blend(ta, tb, geom_core::Size::fixture(RADIUS), Branch::Rim)),
+            sweep::blend::BlendKind::Fillet,
             geom_core::Tol::witness(),
         );
         let Surface::Torus { frame, ring, .. } = blend.surface else {
@@ -235,6 +236,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
             let (tb, _) = m.trace(b, side).expect("traces");
             minted_arm(
                 Ok::<_, ()>(m.blend(ta, tb, geom_core::Size::fixture(RADIUS), Branch::Rim)),
+                sweep::blend::BlendKind::Fillet,
                 geom_core::Tol::witness(),
             )
         };
@@ -366,7 +368,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
                 Branch::Rim,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             )
-            .minted(geom_core::Tol::witness());
+            .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
         let Surface::Cylinder {
             frame: carrier_frame,
             ..
@@ -391,7 +393,8 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
 }
 
 /// **The plane–plane band's seam reference is its first support's foot
-/// direction, `±n_a`, to the bit of its own renormalization**: `n_a` on a
+/// direction, `±n_a`, to the bit of its own renormalization** (a zero
+/// written `+0`): `n_a` on a
 /// convex chain, its exact negation on a concave one, squared into the
 /// band's frame about the edge (`geom::Frame::new`, whose residual here
 /// is the foot direction itself, the edge being square to it), never the
@@ -414,7 +417,7 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
             convexity,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .minted(geom_core::Tol::witness());
+        .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
         let Surface::Cylinder {
             frame: carrier_frame,
             ..
@@ -429,7 +432,8 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
             (u_ref.y, want.y, "y"),
             (u_ref.z, want.z, "z"),
         ] {
-            assert_bits(got, want, &format!("{convexity} u_ref.{c}"));
+            // A seam squared at `f64` writes a zero as `+0`.
+            assert_bits(got, want + 0.0, &format!("{convexity} u_ref.{c}"));
         }
         let ivv = |v: Vec3<f64>| v.map(iv);
         let n_i = ivv(n);
@@ -444,10 +448,9 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
         .expect("the arm records")
-        .mint(
-            None,
-            geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
-        )
+        .regulated(geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"))
+        .expect("a cylinder's band regulates")
+        .mint()
         .expect("a cylinder needs no token");
         let Surface::Cylinder { frame, .. } = blend.surface else {
             panic!("{convexity}: the plane–plane arm mints a cylinder at Interval");

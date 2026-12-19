@@ -102,8 +102,8 @@ impl<T: Decide> Held<T> {
     ///   the same offset from the same frame, re-read: bit for bit at
     ///   `vtxfac`'s two arms and `reduce`'s curved one (up to its sign), and
     ///   by another evaluation at `reduce`'s planar arm
-    ///   ([`geom::plane_offset_rounded`]), whose margin decided within the
-    ///   two evaluations' rounding of `±zero` can re-read just past it.
+    ///   ([`geom::plane_offset`]), whose margin decided within the two
+    ///   evaluations' rounding of `±zero` can re-read just past it.
     /// - An enclosure (`Interval`) holds the true offset, but its width is
     ///   not that rounding. The point and the carrier are enclosures of one
     ///   construction (a station is the carrier's own frame carried through

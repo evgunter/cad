@@ -493,7 +493,7 @@ impl crate::Say for DivergedAt {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Replayed(node) => say!(f, by.mention(node)),
-            Self::Recorded(id) => write!(f, "the drive record's node {id}"),
+            Self::Recorded(id) => say!(f, "the drive record's ", by.node(*id)),
         }
     }
 }
@@ -1150,14 +1150,13 @@ fn bind_verdict(
         return Ok(Chamber::LocalOnly);
     };
     // At the tier the drive ran (`ParamBoxVerdict::symbolic`): a leaf
-    // certified with the symbolic tier on can carry a node a
-    // numeric-only replay refuses, and the tie would then report a
-    // perfectly good build as "not of this build".
+    // certified with the symbolic rules on can carry a node a replay
+    // with them off refuses, and the tie would then report a perfectly
+    // good build as "not of this build".
     let readback = crate::eval::replay_leaf(
         doc,
         &leaf_opts(tied.box_.clone(), resolver, stop),
         verdict.lane(),
-        &crate::eval::LeafPrior::None,
         &stop.cancel,
         crate::eval::LeafRequest {
             keys: true,
@@ -1905,12 +1904,12 @@ impl core::error::Error for StackupRefusal {}
 /// report is schedule-independent (D9).
 ///
 /// The worst case re-evaluates the measure over each certified leaf's
-/// environment ON THE LANE THE DRIVE RAN — the symbolic tier on or off
-/// exactly as `ParamBoxVerdict::symbolic` says,
-/// because a leaf the tier certified can carry a node a numeric-only
-/// replay refuses. The numeric channel is the same either way, so the
-/// hulled brackets are the same bits; what the lane decides is which
-/// leaves have one. It ties every leaf's keys to the drive's record on
+/// environment AT THE DIALS THE DRIVE RAN — `Sym<Interval>` under
+/// `ParamBoxVerdict::symbolic`'s budget, rules and retry, because which
+/// decisions the tier proves, and so which leaves certified, rides on
+/// them. The numeric channel does not, so the hulled brackets are the
+/// same bits at any dials; what the dials decide is which leaves have
+/// one. It ties every leaf's keys to the drive's record on
 /// the way and hulls the certified brackets. One evaluation per
 /// certified leaf, bounded above by the drive's own cost — the v1 cost
 /// decision, taken over a recording dial on `DriveConfig`.
@@ -2089,39 +2088,14 @@ fn worst_case(
     tol: Tol,
 ) -> Result<WorstCase, StackupRefusal> {
     let leaves = verdict.certified();
-    let lane = verdict.lane();
-    // One shared memo prior over the DEGENERATE box — every axis fixed
-    // at the nominal, bound through the same door and the same
-    // arithmetic a leaf's fixed axes bind through — so the
-    // parameter-independent subgraph (and every node downstream only
-    // of fixed axes) is evaluated once and served to every leaf.
-    // Read-only and shared, so the parallel schedule sees exactly what
-    // the sequential one does; the memo serves bit-equal inputs only,
-    // so the hull is the same with or without it.
-    // The root collapsed to the nominal (`ParamBox::at_nominal`): it
-    // varies the leaves' axes, so its profile lift is theirs (guided) and
-    // a node outside every axis's cone keys alike in prior and leaf.
-    let nominal_box = verdict.root().at_nominal();
     // The hull runs on the lane the drive ran on
-    // (`ParamBoxVerdict::symbolic`), for the tie's reason: a leaf the
-    // symbolic tier certified may carry a node a numeric-only replay
-    // refuses. The numeric channel of the wrapped scalar is the plain
-    // one's, verbatim, so the BRACKETS are the same bits either way —
-    // only which leaves have one changes. The prior is the numeric
-    // lane's alone; `LeafPrior` states why the symbolic lane has none.
-    let prior = crate::eval::LeafPrior::of(
-        doc,
-        &leaf_opts(nominal_box, resolver, stop),
-        lane,
-        &stop.cancel,
-        tol,
-    );
+    // (`ParamBoxVerdict::symbolic`), for the tie's reason.
+    let lane = verdict.lane();
     let one = |leaf: &CertifiedLeaf| -> Result<(f64, f64), StackupRefusal> {
         let readback = crate::eval::replay_leaf(
             doc,
             &leaf_opts(leaf.box_.clone(), resolver, stop),
             lane,
-            &prior,
             &stop.cancel,
             crate::eval::LeafRequest {
                 keys: true,

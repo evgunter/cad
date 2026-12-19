@@ -179,7 +179,12 @@ fn every_chart_singularity_a_file_puts_in_a_face_imports_as_a_vertex_of_it() {
             row.volume
         );
         assert_eq!(
-            mesh::tessellate(b, 1e-4, tol).map(|_| ()),
+            mesh::tessellate(
+                &topo::test_support::finished("the body", b.clone(), geom_core::Tol::witness()),
+                1e-4,
+                tol
+            )
+            .map(|_| ()),
             Ok(()),
             "{name}: meshes"
         );

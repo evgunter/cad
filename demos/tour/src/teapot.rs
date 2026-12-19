@@ -311,7 +311,7 @@ use pncad::select::{
     face_frame, meridian_vertex, select, vertex_position,
 };
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{Body, BooleanError};
+use pncad::topo::{AtRestBody, Body, BooleanError};
 
 use crate::{SceneBody, TourStop, View};
 
@@ -1172,11 +1172,16 @@ pub fn spout_belly_carriers(
 
 /// The body a node evaluated to.
 fn body_at(ev: &Evaluation<f64>, id: RecipeNodeId, tol: Tol) -> Body<f64> {
+    finished_at(ev, id, tol).into_body()
+}
+
+/// The finished body a node evaluated to, where it stands.
+fn finished_at(ev: &Evaluation<f64>, id: RecipeNodeId, tol: Tol) -> AtRestBody<f64> {
     let value = ev
         .value(id)
         .unwrap_or_else(|| panic!("node {id:?} evaluated to a body, got {}", describe(ev, id)));
     match value.payload.one_body() {
-        Some(Some(b)) => crate::world::in_its_space(b, tol),
+        Some(Some(b)) => crate::world::in_its_space(b, tol).at_f64().clone(),
         _ => panic!("expected a body, got {:?}", value.payload),
     }
 }
@@ -1451,7 +1456,7 @@ fn patch_quadrature(body: &Body<f64>, order: usize) -> (f64, f64) {
             Ok(Surface::Nurbs(n)) => n,
             other => panic!("a quadrature over planes and NURBS, got {other:?}"),
         };
-        let sense = if f.sense { 1.0 } else { -1.0 };
+        let sense = f.sense.signed(1.0);
         let (bu, bv) = (
             breaks(n.knot_values_u().values()),
             breaks(n.knot_values_v().values()),
@@ -1769,7 +1774,7 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
         join_outcome(ev, r.handle_union).err()
     );
     let tol = Tol::witness();
-    let potted = body_at(ev, r.handle_union, tol);
+    let potted = finished_at(ev, r.handle_union, tol);
     joined_pot_meshes("the pot with its handle joined", &potted, tol);
 
     // WALL 3 — the spout joined to the pot, and it is a DIFFERENT RUNG
@@ -1812,7 +1817,7 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
         if let Err(e) = join_outcome(ev, r.joined) {
             panic!("{what}: the joined teapot refuses where the spout joins: {e:?}");
         }
-        let joined = body_at(ev, r.joined, tol);
+        let joined = finished_at(ev, r.joined, tol);
         assert_eq!(
             (joined.solids().count(), joined.shells().count()),
             (1, 1),
@@ -1875,7 +1880,7 @@ fn wall3_probe(what: &str, ev: &Evaluation<f64>, union: RecipeNodeId, tol: Tol) 
             crate::walls::UMBRELLA
         );
     }
-    joined_pot_meshes(what, &body_at(ev, union, tol), tol);
+    joined_pot_meshes(what, &finished_at(ev, union, tol), tol);
 }
 
 /// **A joined pot's drawing exists**: its mesh at the scene's δ, closed
@@ -1886,7 +1891,7 @@ fn wall3_probe(what: &str, ev: &Evaluation<f64>, union: RecipeNodeId, tol: Tol) 
 /// # Panics
 ///
 /// Where the mesh is refused, open, or holds an unresolved triangle.
-fn joined_pot_meshes(what: &str, joined: &Body<f64>, tol: Tol) {
+fn joined_pot_meshes(what: &str, joined: &AtRestBody<f64>, tol: Tol) {
     let mesh = pncad::mesh::tessellate(joined, DELTA, tol).unwrap_or_else(|e| {
         panic!("{what}: the joined pot no longer meshes at δ {DELTA:e}: {e:?}")
     });
@@ -2911,9 +2916,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         1,
         "the mouth disc comes back as ONE rim face"
     );
+    let cup_at_rest = crate::booleans::at_rest(&cup, tol);
     let cup_props =
-        pncad::topo::mass_properties(&crate::booleans::at_rest(&cup, tol), tol, crate::printed())
-            .expect("the cup's props");
+        pncad::topo::mass_properties(&cup_at_rest, tol, crate::printed()).expect("the cup's props");
     // The cup is the sealed wall LESS the disc of wall the mouth cap
     // was: opening lifts the cavity's cap from the mouth plane's own
     // station minus a wall, up to the plane.
@@ -2935,7 +2940,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "cup V = {} vs the wall's closed form less the lifted mouth disc {cup_want}",
         cup_props.enclosure.volume
     );
-    let cup_mesh = pncad::mesh::tessellate(&cup, DELTA, tol)
+    let cup_mesh = pncad::mesh::tessellate(&cup_at_rest, DELTA, tol)
         .unwrap_or_else(|e| panic!("the opened pot must triangulate, got {e:?}"));
     let cup_triangles: usize = cup_mesh.patches.iter().map(|q| q.triangles.len()).sum();
     assert!(cup_triangles > 0, "a mesh with no triangles is not a mesh");

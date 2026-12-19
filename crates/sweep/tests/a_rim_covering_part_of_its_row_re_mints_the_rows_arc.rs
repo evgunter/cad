@@ -200,7 +200,12 @@ fn a_whole_rim_re_mints_the_closed_form() {
     };
     assert_eq!((*arc_t0, *angle), (t0, t1 - t0), "the arc is the interval");
     assert_eq!(topo::validate_geometric(&body, tol()), Ok(()), "tier 3");
-    let mesh = mesh::tessellate(&body, 5e-2, tol()).expect("the prism tessellates");
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        5e-2,
+        tol(),
+    )
+    .expect("the prism tessellates");
     mesh::validate::check_mesh(&mesh).expect("watertight");
 }
 
@@ -236,7 +241,12 @@ fn both_halves_of_a_split_rim_re_mint_the_parents_row() {
         1,
         "the rim is one sub-arc"
     );
-    let mesh = mesh::tessellate(&body, 5e-2, tol()).expect("the split prism tessellates");
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        5e-2,
+        tol(),
+    )
+    .expect("the split prism tessellates");
     mesh::validate::check_mesh(&mesh).expect("watertight");
 }
 

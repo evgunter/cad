@@ -132,9 +132,7 @@
 //! convex-combination licence), C⁰ creases (the Taylor remainder
 //! needs C¹ — for the standard multi-arc rational quadratic that
 //! means split at the double knots), degree-0 directions, and
-//! refused/non-finite hulls. A pending face refuses
-//! [`TessellateError::UnsupportedSurface`] upstream, at the
-//! tessellator's surface door.
+//! refused/non-finite hulls.
 
 use geom::NurbsSurface;
 use geom_brep::patch_bound::{self, PatchBoundError};

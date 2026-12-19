@@ -377,7 +377,16 @@ fn headed_revolve(width: f64) -> (ProfileDoc, RecipeNodeId) {
 /// axis output is its 2-D line in the profile's own xy, so the
 /// direction's margin against the profile's normal (its own z) is
 /// identically zero — decided `Zero` at the symbolic scalar for every
-/// value of the box, and enclosing zero at `Interval`.
+/// value of the box, whose numeric channel encloses zero.
+///
+/// **The box is ε/64 on the heading angle, narrower than the band, for
+/// the revolve's own sake**: the row's subject is the axis margin, which
+/// needs the revolve built, and at the pair the revolve refuses from
+/// ε/16 (a pcurve's envelope encloses `[0, 1.09e-9]`, in the band) and
+/// from ε/4 (whether its heading line runs square to the axis encloses
+/// `±1.0e-9`, in the band): the geometry moves by about the band over
+/// such a box, which is a drive's cue to bisect rather than this row's
+/// subject (measured 2026-12-13).
 #[test]
 fn a_revolves_axis_lies_in_its_profiles_plane_over_a_box() {
     let width = Tol::witness().eps() / 64.0;
@@ -403,18 +412,16 @@ fn a_revolves_axis_lies_in_its_profiles_plane_over_a_box() {
         UnitVec3::get(axis.dir()).z
     }
 
-    let ev = evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
-    let m = margin(&doc, &ev, axis);
-    assert!(m.lo() <= 0.0 && 0.0 <= m.hi(), "{m:?}");
-
     let budget = geom_core::SymBudget {
         max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
         max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
     };
-    let (decided, _) = geom_core::sym::with_session(budget, || {
+    let ((m, decided), _) = geom_core::sym::with_session(budget, || {
         let ev = evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
-        margin(&doc, &ev, axis).sign_within(fixture::band())
+        let m = margin(&doc, &ev, axis);
+        (m.value(), m.sign_within(fixture::band()))
     });
+    assert!(m.lo() <= 0.0 && 0.0 <= m.hi(), "{m:?}");
     assert!(
         matches!(
             decided,

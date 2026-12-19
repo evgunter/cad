@@ -78,3 +78,15 @@ meridian, and its ask holds at both scalars
 no cell holding the cusp vertex refuses `Structural` there either, so
 the sheet arm of `singular_ends` stays reached by no built body that
 the rows build.
+
+## Moved by the share-nothing bracket (2026-12-15, `embedwalk/slab-caps`)
+
+The two bricks' facing faces share nothing. On `embedwalk/slab-caps`
+their least distance is one bracket at the root
+(`clearance::least_distance`), so they refuse `BandGap`, bracket
+`(3.000000026176508e-9, 3.420526280799976e-8)`, before the walk reaches
+a terminal sliver (sweep slow run 49675150463). The pin is renamed
+`two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask`.
+No built body this row names now reaches the terminal-sliver site.
+Whether a pair that shares something still reaches it was not
+measured.

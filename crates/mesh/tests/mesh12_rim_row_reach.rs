@@ -76,7 +76,7 @@ fn two_level_rim_cap(dv: f64) -> Result<Body<f64>, EulerOpError> {
         )
     };
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -88,7 +88,7 @@ fn two_level_rim_cap(dv: f64) -> Result<Body<f64>, EulerOpError> {
                 ),
                 radius: geom::Radius::fixture(RS, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -322,39 +322,4 @@ fn the_shape_door_admits_the_rim_only_cap_and_the_flux_lane_reads_the_gap() {
         (flux - 2.0 * tau * RS.powi(3)).abs() < 1e-12 * flux,
         "and their fluxes to 3V = 4πR³: {flux}"
     );
-}
-
-/// **The mesh lane refuses the rim-only cap typed, at zero gap and in
-/// the band, at one door.** Both faces of the body are rim-only sphere
-/// caps, so `tessellate` answers for the first in arena order. As built
-/// the body stores no chart row, and a face with none refuses `Gap`; with
-/// its rows minted, the cap's loop winds the chart once round the pole
-/// and refuses `OuterOpen`, at zero gap and in the band alike.
-#[test]
-fn the_mesh_lane_refuses_the_rim_only_cap_typed_at_zero_gap_and_in_the_band() {
-    use topo::pcurves::RingPlacementError as Door;
-    let tol = Tol::witness();
-    let first_face = |body: &Body<f64>| {
-        let (first, _) = body.faces().next().expect("the body has two faces");
-        first
-    };
-    for gap in [0.0, 1.5 * tol.eps() / RS] {
-        let body = two_level_rim_cap(gap).unwrap();
-        let first = first_face(&body);
-        let got = mesh::tessellate(&body, 1e-4, tol).map(|_| ());
-        assert!(
-            matches!(&got, Err(mesh::TessellateError::DomainUnread { face, cause })
-                if *face == first && matches!(**cause, Door::Gap(_))),
-            "gap {gap:e}, as built: {got:?}"
-        );
-        let mut minted = body;
-        topo::mint_pcurves(&mut minted, tol)
-            .unwrap_or_else(|e| panic!("gap {gap:e}: the cap's rows mint: {e:?}"));
-        let got = mesh::tessellate(&minted, 1e-4, tol).map(|_| ());
-        assert!(
-            matches!(&got, Err(mesh::TessellateError::DomainUnread { face, cause })
-                if *face == first && matches!(**cause, Door::OuterOpen { .. })),
-            "gap {gap:e}, minted: {got:?}"
-        );
-    }
 }

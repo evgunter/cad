@@ -594,7 +594,7 @@ fn bundle(doc: &ProfileDoc, placement: RecipeNodeId) -> Vec<Constraint> {
 fn instance_body(ev: &Evaluation<f64>, instance: RecipeNodeId, what: &str, tol: Tol) -> Body<f64> {
     let payload = &ev.value(instance).expect("the instance evaluates").payload;
     match payload.one_body() {
-        Some(Some(body)) => crate::world::in_its_space(body, tol),
+        Some(Some(body)) => pncad::topo::Body::clone(&crate::world::in_its_space(body, tol)),
         _ => panic!(
             "{what} is a {}, not an instance's copy",
             payload.kind_name()
@@ -1434,7 +1434,7 @@ fn part_product_body(ev: &Evaluation<f64>, part: &ProfileDoc, tol: Tol) -> Body<
     let (placement, _) = placed_body(part);
     let payload = &ev.value(placement).expect("the part evaluates").payload;
     match payload.one_body() {
-        Some(Some(body)) => crate::world::in_its_space(body, tol),
+        Some(Some(body)) => pncad::topo::Body::clone(&crate::world::in_its_space(body, tol)),
         _ => panic!(
             "a part's placement is a {}, not a body",
             payload.kind_name()

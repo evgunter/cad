@@ -65,3 +65,17 @@ of that unit. Neither presentation keeps a `Through` or the widened
 `Local` the predicate reads (`R` there is the cell and the vertex,
 clipped to the line's face side, its walls read by `corner_beside` /
 `walls_read`). Still unmeasured: no census witness exits there.
+
+## 2026-12-15: the tie bar is no witness now (PR 9422)
+
+The tie bar's three refusals cited above are gone. In PR 9422 the
+plane's cap side is a `Form::Cap`, and the torus's carrier signs it,
+so `T ∪ P`, `P ∪ T` and `T ∖ P` are `Embedded`
+(`germ_plane_torus_frame::the_tie_bars_every_op_is_embedded`). They
+never reach a zero read alone through the corner. This row now has no
+body witness at all, the fat corner bar's stamps aside (as above, none
+past the vertex).
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+Shape only, not re-measured: the chart-line half has no witness (the row's 2026-12-15 section).

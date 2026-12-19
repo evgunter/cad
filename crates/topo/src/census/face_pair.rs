@@ -2,10 +2,10 @@
 //! ([`faces_apart`]): whether two faces, each of its own body and both in
 //! one frame, are certainly apart. Arm 1 of the census's cross-solid
 //! backstop, the separation doors ([`crate::Separation`],
-//! [`crate::SolidSeparation`]) and the boolean's pair doors (the operand
-//! gate, the NURBS re-gate) read it; it reads the census's depth and
-//! in-plane gaps ([`super::depth_gap`], [`super::in_plane`]) and the
-//! narrow phase's directions ([`crate::separating`]).
+//! [`crate::SolidSeparation`]) and the boolean's operand gate read it;
+//! it reads the census's depth and in-plane gaps ([`super::depth_gap`],
+//! [`super::in_plane`]) and the narrow phase's directions
+//! ([`crate::separating`]).
 
 use geom_core::Band;
 
@@ -17,11 +17,10 @@ use crate::entity::FaceKey;
 /// certainly apart** behind a box overlap: the one reading of a face
 /// pair that arm 1 of [`super::sweep_cross_solid_backstop`], the
 /// separation doors ([`crate::Separation`], [`crate::SolidSeparation`])
-/// and the boolean's pair doors (the operand gate, the NURBS re-gate)
-/// share. It proves two faces' LOCI disjoint, and nothing about the
-/// material either bounds: a door that grants two solids disjoint reads
-/// their containment besides. Each step is read only where the one
-/// before it leaves the pair:
+/// and the boolean's operand gate share. It proves two faces' LOCI
+/// disjoint, and nothing about the material either bounds: a door that
+/// grants two solids disjoint reads their containment besides. Each step
+/// is read only where the one before it leaves the pair:
 ///
 /// - a gap along either face's own normal where it is planar, along one
 ///   of the caller's `axes`, or along the axis between the two faces'
@@ -101,6 +100,7 @@ pub(crate) fn faces_apart<T: geom_brep::ScalarLanes>(
     dirs.extend(proposed.iter().copied());
     let planar = |body: &Body<T>, f| kind(body, f) == Some(geom::SurfaceKind::Plane);
     apart_by(xi, yi, &dirs, pad, band, &|body, f, aim| {
+        // cover-reader: refuses — the one face-pair reading (the census backstop, the separation doors, the boolean's pair doors) reads each face's aimed cover along the pair's directions: a looser cover closes a gap that parts the pair, so it refuses a grant, never a wrong clear
         crate::cover::face_cover_toward(body, f, band, aim).ok()
     }) || reads
         .as_ref()

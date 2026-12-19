@@ -32,7 +32,6 @@ use profile::{Profile, ProfileLoop, SketchPlane, ValidatedProfile};
 use sweep::ExtrudeSide;
 use sweep::test_support::sketch_from_axes;
 use sweep::{Extrusion, extrude};
-use topo::Body;
 
 fn lp(poly: &[(f64, f64)]) -> ProfileLoop<f64> {
     ProfileLoop::polygon(
@@ -51,14 +50,19 @@ fn validated(plane: SketchPlane<f64>, loops: Vec<ProfileLoop<f64>>) -> Validated
 /// A prism whose sketch frame is skewed by ν, so every boundary
 /// position carries off-plane noise `z = x·ν` and no exactly-equal
 /// input column exists — the signature's minimal carrier.
-fn skewed_prism(nu: f64, poly: &[(f64, f64)], h: f64) -> Body<f64> {
+fn skewed_prism(nu: f64, poly: &[(f64, f64)], h: f64) -> topo::AtRestBody<f64> {
     skewed_prism_ringed(nu, poly, &[], h)
 }
 
 /// The same, with an optional inner ring — the ringed/concentric
 /// geometry that seats boundary vertices on anchor→through-chord
 /// diagonals by symmetry rather than by accident.
-fn skewed_prism_ringed(nu: f64, outer: &[(f64, f64)], ring: &[(f64, f64)], h: f64) -> Body<f64> {
+fn skewed_prism_ringed(
+    nu: f64,
+    outer: &[(f64, f64)],
+    ring: &[(f64, f64)],
+    h: f64,
+) -> topo::AtRestBody<f64> {
     let plane = sketch_from_axes(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(1.0, 0.0, nu),
@@ -79,7 +83,6 @@ fn skewed_prism_ringed(nu: f64, outer: &[(f64, f64)], ring: &[(f64, f64)], h: f6
     )
     .expect("extrude")
     .body
-    .into_body()
 }
 
 /// The rectangle whose diagonal is the far point: anchor (0,0), far

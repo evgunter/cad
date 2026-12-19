@@ -54,7 +54,7 @@ const MAX_DOUBLINGS: u32 = 64;
 /// pass ([`super::read`], over `edges` and `lone`): read toward each of the
 /// span's ends from the meeting (module docs).
 #[must_use]
-pub fn stretch<T: Decide>(
+pub fn stretch<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     edges: &[(Point3<T>, Span<'_, T>)],
     lone: &[Point3<T>],
