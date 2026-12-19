@@ -67274,6 +67274,302 @@ mod lens_reading_rows {
         }
     }
 
+    // ---------------------------------------------------------------
+    // REVIEW PROBE, MEASUREMENT ONLY (review of PR 9617): not for main.
+
+    /// A line corner at `V`, the origin: `E` along `+x` to `(1, 0)`, `O`
+    /// the circle of radius `r` leaving `V` at heading `theta` (degrees),
+    /// bending left (`bend` `+1`, away from `E`) or right (`−1`, toward
+    /// it), over `span` radians; tied at `V` where `tied`. Its face near
+    /// `V`, between the two.
+    fn probe_corner(
+        theta: f64,
+        bend: f64,
+        r: f64,
+        span: f64,
+        tied: bool,
+        cell: ((f64, f64), (f64, f64)),
+    ) -> (Piece<'static>, Box<dyn Fn((f64, f64)) -> bool>) {
+        let th = theta.to_radians();
+        let centre = (-bend * r * th.sin(), bend * r * th.cos());
+        let w = (-centre.0, -centre.1);
+        let ang = bend * span;
+        let far = (
+            centre.0 + w.0 * ang.cos() - w.1 * ang.sin(),
+            centre.1 + w.0 * ang.sin() + w.1 * ang.cos(),
+        );
+        let arc = (
+            circle_from(centre, (0.0, 0.0), r, bend),
+            (iv0(0.0), iv0(span)),
+        );
+        let edges = vec![
+            rim(1, [11, 13], segment((0.0, 0.0), (1.0, 0.0)), true),
+            rim(2, [11, 12], arc, false),
+        ];
+        let ties = if tied {
+            vec![(11, tie([1, 2], 1.0, 1.0, 0.5))]
+        } else {
+            Vec::new()
+        };
+        let piece = plane_piece(
+            edges,
+            &[(11, (0.0, 0.0)), (12, far), (13, (1.0, 0.0))],
+            ties,
+            cell,
+        );
+        let face = move |(x, y): (f64, f64)| {
+            let d2 = (x - centre.0).powi(2) + (y - centre.1).powi(2);
+            x > 0.0 && y > 0.0 && if bend > 0.0 { d2 > r * r } else { d2 < r * r }
+        };
+        (piece, Box::new(face))
+    }
+
+    /// Whether `r` is a wedge (its two axes not square) with `V` its zero.
+    fn probe_is_wedge(r: &Presented<'_>) -> bool {
+        let Map::Affine { a, b, .. } = r.map else {
+            return false;
+        };
+        let (a, b) = (a.map(mid), b.map(mid));
+        let dot = a[0] * b[0] + a[1] * b[1];
+        matches!(r.zero, Zero::Point(..)) && dot.abs() > 1e-9 * a[0].hypot(a[1]) * b[0].hypot(b[1])
+    }
+
+    /// The family of [`probe_corner`]s read at a vertex alone: per case,
+    /// its name, whether presented, whether as a wedge, and how far a
+    /// sampled face point lies outside what is presented.
+    fn probe_family() -> Vec<(String, bool, bool, f64)> {
+        let cells = [
+            ((-0.01, 0.05), (-0.01, 0.01)),
+            ((0.0, 0.05), (0.0, 0.02)),
+            ((-0.004, 0.03), (-0.002, 0.003)),
+            ((0.0, 0.3), (-0.005, 0.004)),
+            ((-0.002, 0.012), (-0.001, 0.2)),
+            ((0.0, 0.004), (0.0, 0.3)),
+        ];
+        let mut out = Vec::new();
+        for &(theta, bend, r, tied) in &[
+            (0.0, 1.0, 0.5, true),
+            (0.0, 1.0, 2.0, true),
+            (5.0, 1.0, 0.5, false),
+            (20.0, 1.0, 0.5, false),
+            (45.0, 1.0, 0.5, false),
+            (70.0, 1.0, 0.5, false),
+            (85.0, 1.0, 0.5, false),
+            (45.0, 1.0, 2.0, false),
+            (20.0, -1.0, 0.5, false),
+            (45.0, -1.0, 0.5, false),
+            (70.0, -1.0, 0.5, false),
+            (85.0, -1.0, 0.5, false),
+        ] {
+            for (i, &cell) in cells.iter().enumerate() {
+                // Bending toward `E`, `O` is kept short of the line and
+                // the cell short of `O`'s far end.
+                if bend < 0.0 && i >= 3 {
+                    continue;
+                }
+                let span = if bend < 0.0 {
+                    1.5 * f64::to_radians(theta)
+                } else {
+                    1.0
+                };
+                let (piece, face) = probe_corner(theta, bend, r, span.min(1.0), tied, cell);
+                let name = format!("theta {theta} bend {bend} r {r} cell {i}");
+                match plane_corner_on(&piece, 11, [0, 1], OnShared::Alone) {
+                    Ok(read) => {
+                        let off = outside_by(&piece, &read, &face);
+                        out.push((name, true, probe_is_wedge(&read), off));
+                    }
+                    Err(_) => out.push((name, false, false, 0.0)),
+                }
+            }
+        }
+        out
+    }
+
+    /// A corner at `V` with its line's far end `V′ = (0.04, 0)` in the
+    /// cell, read as a second corner: `O` as [`probe_corner`]'s, `O′` the
+    /// line leaving `V′` at heading `phi` (degrees). `theta` zero is the
+    /// horn closed by `O′` square to `E`, the two meeting at `O′`'s end.
+    fn probe_far_family() -> Vec<(String, bool, bool, f64)> {
+        let cells = [((0.0, 0.05), (0.0, 0.02)), ((0.0, 0.045), (-0.002, 0.004))];
+        let mut out = Vec::new();
+        for &(theta, bend, phi) in &[
+            (0.0, 1.0, 90.0),
+            (45.0, 1.0, 30.0),
+            (45.0, 1.0, 60.0),
+            (45.0, 1.0, 90.0),
+            (70.0, 1.0, 30.0),
+            (70.0, 1.0, 60.0),
+            (70.0, 1.0, 90.0),
+            (70.0, 1.0, 120.0),
+            (20.0, 1.0, 20.0),
+            (20.0, 1.0, 45.0),
+        ] {
+            for (i, &cell) in cells.iter().enumerate() {
+                let r = 0.5_f64;
+                let th = f64::to_radians(theta);
+                let ph = f64::to_radians(phi);
+                let centre = (-bend * r * th.sin(), bend * r * th.cos());
+                let horn = theta == 0.0;
+                let turn = (0.04_f64 / r).asin();
+                let span = if horn { turn } else { 1.0 };
+                let w = (-centre.0, -centre.1);
+                let ang = bend * span;
+                let far_o = (
+                    centre.0 + w.0 * ang.cos() - w.1 * ang.sin(),
+                    centre.1 + w.0 * ang.sin() + w.1 * ang.cos(),
+                );
+                let q = if horn {
+                    far_o
+                } else {
+                    (0.04 + ph.cos(), ph.sin())
+                };
+                let arc = (
+                    circle_from(centre, (0.0, 0.0), r, bend),
+                    (iv0(0.0), iv0(span)),
+                );
+                let (edges, vertices) = if horn {
+                    (
+                        vec![
+                            rim(1, [11, 12], segment((0.0, 0.0), (0.04, 0.0)), true),
+                            rim(2, [12, 13], segment((0.04, 0.0), q), true),
+                            rim(3, [11, 13], arc, false),
+                        ],
+                        vec![(11, (0.0, 0.0)), (12, (0.04, 0.0)), (13, q)],
+                    )
+                } else {
+                    (
+                        vec![
+                            rim(1, [11, 12], segment((0.0, 0.0), (0.04, 0.0)), true),
+                            rim(2, [12, 13], segment((0.04, 0.0), q), true),
+                            rim(3, [11, 14], arc, false),
+                        ],
+                        vec![(11, (0.0, 0.0)), (12, (0.04, 0.0)), (13, q), (14, far_o)],
+                    )
+                };
+                let ties = if horn {
+                    vec![(11, tie([1, 3], 1.0, 1.0, 0.5))]
+                } else {
+                    Vec::new()
+                };
+                let piece = plane_piece(edges, &vertices, ties, cell);
+                let face = move |(x, y): (f64, f64)| {
+                    let d2 = (x - centre.0).powi(2) + (y - centre.1).powi(2);
+                    let left_of_far = ph.cos() * y - ph.sin() * (x - 0.04) > 0.0;
+                    x > 0.0
+                        && y > 0.0
+                        && (if bend > 0.0 { d2 > r * r } else { d2 < r * r })
+                        && if horn { x < 0.04 } else { left_of_far }
+                };
+                let name = format!("far: theta {theta} phi {phi} cell {i}");
+                match plane_corner_on(&piece, 11, [0, 2], OnShared::Alone) {
+                    Ok(read) => {
+                        let off = outside_by(&piece, &read, &face);
+                        out.push((name, true, probe_is_wedge(&read), off));
+                    }
+                    Err(_) => out.push((name, false, false, 0.0)),
+                }
+            }
+        }
+        out
+    }
+
+    /// The horn against thin sectors from `phi` to `phi + 1` degrees:
+    /// which are parted. The sector crosses the horn's curve inside the
+    /// cell exactly where `tan phi` is under the curve's chord slope at the
+    /// cell's reach `0.05`, `2.87°`.
+    fn probe_sectors() -> Vec<(f64, bool, bool)> {
+        let phis = [
+            0.2, 0.5, 1.0, 1.5, 2.0, 2.5, 2.8, 3.0, 3.5, 4.0, 5.0, 6.0, 7.0, 7.5, 8.0, 10.0, 15.0,
+            30.0,
+        ];
+        phis.iter()
+            .map(|&phi| {
+                (
+                    phi,
+                    horn_against_sector(&horn_piece([1, 2], 1.0, 1.0), phi, phi + 1.0),
+                    horn_against_sector(&arriving_horn_piece(), -phi - 1.0, -phi),
+                )
+            })
+            .collect()
+    }
+
+    /// A tied corner of a full turn (the face all about `V` but the horn
+    /// between `E` and `O`), its circle turned `dip` off the line as
+    /// [`horn_dipping`]'s, and the horn itself, each tied or not, through
+    /// [`present_plane`] at a vertex shared alone.
+    fn probe_reflex() -> Vec<String> {
+        use super::margin_rows::key;
+        let local: &'static Local = Box::leak(Box::new(Local {
+            edges: vec![0, 1],
+            vertices: vec![key(11)],
+        }));
+        let mut out = Vec::new();
+        for &anti in &[true, false] {
+            for &dip in &[1e-15, -1e-15, 0.0] {
+                for &tied in &[true, false] {
+                    let base = horn_dipping(1.0, [1, 2], dip);
+                    let mut b = base.boundary.clone();
+                    if anti {
+                        for e in &mut b.edges {
+                            e.uses[0].plus = !e.uses[0].plus;
+                        }
+                    }
+                    if !tied && let Some(f) = b.facts.as_mut() {
+                        f.ties.clear();
+                    }
+                    let piece = Piece {
+                        local,
+                        boundary: Box::leak(Box::new(b)),
+                        ..base
+                    };
+                    let read = match present_plane(&piece, &[], &[key(11)], band()) {
+                        Ok(Presentation::Of(q)) => {
+                            format!("presented, wedge {}, zero {:?}", probe_is_wedge(&q), q.zero)
+                        }
+                        Ok(_) => "presented otherwise".to_string(),
+                        Err(e) => format!("{e:?}"),
+                    };
+                    out.push(format!("anti {anti} dip {dip:e} tied {tied}: {read}"));
+                }
+            }
+        }
+        out
+    }
+
+    /// Every face point sampled lies in what is presented, over the
+    /// families; no overlapping sector is parted.
+    #[test]
+    fn review_probe_holds() {
+        for (name, _, _, off) in probe_family().into_iter().chain(probe_far_family()) {
+            assert!(off <= 1e-12, "{name}: a face point off by {off:e}");
+        }
+        for (phi, a, b) in probe_sectors() {
+            assert!(
+                !(a || b) || phi > 2.88,
+                "the sector at {phi}° crosses the horn in the cell and is parted: {a} {b}"
+            );
+        }
+    }
+
+    /// The tallies, printed by failing: always red.
+    #[test]
+    fn review_probe_tally() {
+        let line = |rows: Vec<(String, bool, bool, f64)>| {
+            rows.into_iter()
+                .map(|(n, p, w, off)| format!("{n}: presented {p} wedge {w} off {off:e}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        panic!(
+            "TALLY\n{}\n--far\n{}\n--sectors\n{:?}\n--reflex\n{}",
+            line(probe_family()),
+            line(probe_far_family()),
+            probe_sectors(),
+            probe_reflex().join("\n")
+        );
+    }
+
     /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`
     /// from `V` at the origin to `V′ = (0.04, 0)`; `O′` the circle of
     /// radius a half tangent to `E` at `V′`, leaving it back along `E`'s
