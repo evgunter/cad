@@ -451,7 +451,9 @@ measured again at 1.37e-12:
 - `tangent_arc_near_a_full_turn`: the least list as measured.
 - `verbs_cylsph_opening`'s transversal pad guard: 1.9e-10 at the least ε
   (widest measured pad 4.54e-11).
-- `a_ringed_wall_divided_by_a_carried_chord`: RINGED_LEAST.
+- `a_ringed_wall_divided_by_a_carried_chord`: 5.3e-12 at the least ε,
+  four times the widest pad measured there (1.3050e-12; the row ran
+  10707 s at 1.37e-12 and passed).
 - the tour's `PINNED` least row: TOUR_LEAST.
 - `verbs_cylsph_opening::a_ball_scraping_the_wall_refuses_at_the_section_pass`:
   at the least ε the oval builds, on main (`eb7d6574d`, run at 1.37e-12)
@@ -496,21 +498,58 @@ Section 2 above is rewritten for this pass. In addition:
   and `in_session_box` asks the edges at the validate gate.
   `ValidationError::PastRoundingReach` gains `edge: Option<EdgeKey>`.
   Rows: `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge`
-  and `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused`.
+  and `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused`; the
+  latter also carries the body 2 km, out of the box, and holds the box's
+  refusal alone, at the move and at the validate gate (the order, in the
+  reach rows as well as in `review_m4_pr2_transform`).
   r2's 3 km circle does not build through an extrude at the least ε (the
   cylinder's rung-3 bound, about 1.2e-11, against a band about 2e-11
   wide, builds only radii to about a tenth of the reach), so these
   rows re-carry a unit box's edge and face past the reach directly.
-- **Non-finite lengths.** Nothing upstream refused them: `Frame::new`
-  accepts a NaN origin. The door now refuses every length it cannot show
-  within the reach: a non-finite length, and at `Interval` an enclosure
-  that straddles the reach. A point `f64` margin inside the band, or an
-  enclosure wholly inside it, is admitted as before. Row:
+- **Non-finite lengths.** The trace: the datum checks do refuse them,
+  by name. Topo's tier 3 check 1 refuses a plane whose origin is no
+  number as `PoisonedSurfaceDatum` (pinned by
+  `check_1_names_the_analytic_datum_that_describes_no_locus`), and at
+  certify the box's cover refuses a carrier it cannot read
+  (`Unknown::NonFinite`) before the reach is asked. A first version of
+  this pass refused them at the door and took that refusal from check 1
+  (the row went red); the door leaves them to those checks again, as main
+  did. At `Interval`, a finite length whose enclosure straddles the reach
+  is refused as past it; a point `f64` margin inside the band, or an
+  enclosure wholly inside it, is admitted. Row:
   `a_length_not_shown_within_the_reach_is_refused_as_past_it`.
 - **Mutants**, each built and run at the default and the least ε, on
   geom-core, geom-brep and topo's reach rows:
 
-MUTANT_TABLE
+| mutant | default ε | least ε |
+|---|---|---|
+| D2a the reach ×1.4 | red (5): `a_length_not_shown_within_the_reach_is_refused_as_past_it`, `every_carrier_kinds_stored_lengths_are_asked_against_the_reach`, `the_reach_is_read_at_its_edge_and_in_its_band`, `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused`, `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` | red (5): `a_length_not_shown_within_the_reach_is_refused_as_past_it`, `every_carrier_kinds_stored_lengths_are_asked_against_the_reach`, `the_reach_is_read_at_its_edge_and_in_its_band`, `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused`, `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` |
+| D2b the reach ×1.5 | red (5): `a_length_not_shown_within_the_reach_is_refused_as_past_it`, `every_carrier_kinds_stored_lengths_are_asked_against_the_reach`, `the_reach_is_read_at_its_edge_and_in_its_band`, `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused`, `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` | red (5): `a_length_not_shown_within_the_reach_is_refused_as_past_it`, `every_carrier_kinds_stored_lengths_are_asked_against_the_reach`, `the_reach_is_read_at_its_edge_and_in_its_band`, `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused`, `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` |
+| D3 an in-band length refused | red (1): `the_reach_is_read_at_its_edge_and_in_its_band` | red (1): `the_reach_is_read_at_its_edge_and_in_its_band` |
+| N1 the finite filter dropped (a poisoned datum asked at the door) | red (2): `a_length_not_shown_within_the_reach_is_refused_as_past_it`, `check_1_names_the_analytic_datum_that_describes_no_locus` | red (2): the same two |
+| N2 an enclosure straddling the reach admitted | red (1): `a_length_not_shown_within_the_reach_is_refused_as_past_it` | red (1): `a_length_not_shown_within_the_reach_is_refused_as_past_it` |
+| O1 certify asks the reach before the box | red (1): `every_certification_door_asks_the_reach_after_the_box` | red (1): `every_certification_door_asks_the_reach_after_the_box` |
+| O2 certify never asks the reach | red (1): `every_certification_door_asks_the_reach_after_the_box` | red (1): `every_certification_door_asks_the_reach_after_the_box` |
+| S1 the spindle's minor radius unread | red (1): `every_carrier_kinds_stored_lengths_are_asked_against_the_reach` | red (1): `every_carrier_kinds_stored_lengths_are_asked_against_the_reach` |
+| S3 the spiric's offset unread | red (1): `every_carrier_kinds_stored_lengths_are_asked_against_the_reach` | red (1): `every_carrier_kinds_stored_lengths_are_asked_against_the_reach` |
+| S4 the ellipse's second semi-axis unread | red (1): `every_carrier_kinds_stored_lengths_are_asked_against_the_reach` | red (1): `every_carrier_kinds_stored_lengths_are_asked_against_the_reach` |
+| E3 `eps_admitting_length` off by 2× | red (1): `the_eps_a_length_names_is_the_one_whose_reach_holds_it` | red (1): `the_eps_a_length_names_is_the_one_whose_reach_holds_it` |
+| T1 topo's validate gate never asks | red (1): `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` | red (5): `a_seamless_frustum_band_does_not_hold_its_apex`, `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge`, `a_sign_is_read_off_the_exact_volume_not_its_rounding`, `an_inside_out_slab_just_past_the_band_is_refused`, `the_census_gate_reads_a_shell_role_as_the_classification_does` |
+| T2 topo's move never asks | red (2): `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused`, `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` | red (3): `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused`, `a_seamless_frustum_band_does_not_hold_its_apex`, `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` |
+| T3 topo's gate asks the reach before the box | red (2): `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused`, `an_extreme_scale_image_is_the_session_boxs_to_refuse` | red (2): the same two |
+| T3b topo's move asks the reach before the box | red (1): `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused` | red (1): the same |
+| R2 the move asks the stored, unmoved surface | red (1): `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused` | red (1): `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused` |
+| I4a the move asks the stored, unmoved edge | red (1): `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` | red (1): `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` |
+| I4b edges never asked | red (1): `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` | red (1): `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` |
+
+  Every mutant is red at both ε. The one survivor the brief leaves, S2,
+  is left. The script is `mutants3.py` beside this file; the default
+  set is truncated at six names per cell in its own log. Tier 3's
+  `check_1_names_the_analytic_datum_that_describes_no_locus` was red on
+  the clean tree in the first batch (the door's first non-finite refusal,
+  above), so it is left out of the other cells. With the filter back, the
+  clean tree passes every row of the filter at both ε, and N1 was run
+  again against it.
 
 ### Disclosed and filed (items 6, 7)
 

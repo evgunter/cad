@@ -136,10 +136,13 @@ fn admitting(margin: MarginDiag, reach: f64, k: f64) -> f64 {
 /// reach ([`geom_core::Tol::rounding_reach`]); the door receives the
 /// run's tolerance through its band and mints none. A carrier held about a point of the piece it
 /// serves lists only that point ([`geom::StoredLengths`]). A length in
-/// the band of the reach is within it. A length the door cannot show
-/// within the reach is refused as past it: one that is no finite number
-/// (no datum check upstream refuses it by name), and, at `Interval`, one
-/// whose enclosure straddles the band's edge.
+/// the band of the reach is within it. A length that is no finite number
+/// is left to the checks that name it: tier 3's check 1 refuses a
+/// poisoned datum (`ValidationError::PoisonedSurfaceDatum`), and the
+/// box's cover refuses a carrier it cannot read
+/// (`geom::cover::Unknown::NonFinite`). A finite length the door cannot
+/// show within the reach, at `Interval` one whose enclosure straddles the
+/// band's edge, is refused as past it.
 pub fn stored_past_reach<T: Decide>(
     lengths: geom::StoredLengths<T>,
     band: Band,
@@ -151,30 +154,33 @@ pub fn stored_past_reach<T: Decide>(
         reach,
         admitted_from: admitting(margin, reach, band.k()),
     };
-    lengths.iter().find_map(|(what, length)| {
-        // The reach is a bound to decide against: it enters as the
-        // margin's `f64` allowance, `reach − length`, never as a `T`.
-        let margin = Margin::of(-length).less(-reach);
-        match geom_core::k_stats::decide_reported(SESSION_BOX_STORED_REACH, margin, band) {
-            Ok(geom_core::Decided {
-                sign: Sign::Negative,
-                margin,
-            }) => Some(past(what, margin)),
-            Ok(_) => None,
-            // In the band of the reach: a point margin in the sliver, or an
-            // enclosure wholly inside it, is within it (the band's verdict,
-            // by the shape the classifier saw, never a number read).
-            Err(sliver)
-                if sliver.margin.kind() == geom_core::MarginKind::Value
-                    || sliver.terminal_sliver =>
-            {
-                None
+    lengths
+        .iter()
+        .filter(|&(_, length)| geom_core::is_finite_length(length))
+        .find_map(|(what, length)| {
+            // The reach is a bound to decide against: it enters as the
+            // margin's `f64` allowance, `reach − length`, never as a `T`.
+            let margin = Margin::of(-length).less(-reach);
+            match geom_core::k_stats::decide_reported(SESSION_BOX_STORED_REACH, margin, band) {
+                Ok(geom_core::Decided {
+                    sign: Sign::Negative,
+                    margin,
+                }) => Some(past(what, margin)),
+                Ok(_) => None,
+                // In the band of the reach: a point margin in the sliver, or an
+                // enclosure wholly inside it, is within it (the band's verdict,
+                // by the shape the classifier saw, never a number read).
+                Err(sliver)
+                    if sliver.margin.kind() == geom_core::MarginKind::Value
+                        || sliver.terminal_sliver =>
+                {
+                    None
+                }
+                // An enclosure across the band's edge: not shown within the
+                // reach.
+                Err(undecided) => Some(past(what, undecided.margin)),
             }
-            // No finite number, or an enclosure across the band's edge: not
-            // shown within the reach.
-            Err(undecided) => Some(past(what, undecided.margin)),
-        }
-    })
+        })
 }
 
 /// **A reach the box decides**: one largest `|coordinate|` (any
@@ -1177,9 +1183,14 @@ mod tests {
             "the band's width ({w:e} m) is representable at the reach ({r:e} m)"
         );
         let circle = |radius: f64| {
-            Curve3::Circle(geom::Circle::new(frame(Point3::origin()), size(radius))).stored_lengths()
+            Curve3::Circle(geom::Circle::new(frame(Point3::origin()), size(radius)))
+                .stored_lengths()
         };
-        assert_eq!(past(circle(r - 2.0 * w)), None, "two widths inside the reach");
+        assert_eq!(
+            past(circle(r - 2.0 * w)),
+            None,
+            "two widths inside the reach"
+        );
         assert_eq!(past(circle(r + 0.5 * w)), None, "in the band of the reach");
         assert_eq!(
             past(circle(r + 2.0 * w)),
@@ -1188,11 +1199,14 @@ mod tests {
         );
     }
 
-    /// **A length the door cannot show within the reach is refused as
-    /// past it, named**: a plane whose stored origin is no finite number,
-    /// and, at `Interval`, a sphere whose radius encloses the reach two
-    /// band widths either side of it (an enclosure across the band's
-    /// edge). *Breaks if* the door admits what it cannot decide.
+    /// **A finite length the door cannot show within the reach is refused
+    /// as past it, named**: at `Interval`, a sphere whose radius encloses
+    /// the reach two band widths either side of it (an enclosure across
+    /// the band's edge). A plane whose stored origin is no finite number is
+    /// left to the datum checks, which name it (tier 3's check 1,
+    /// `check_1_names_the_analytic_datum_that_describes_no_locus`).
+    /// *Breaks if* the door admits a straddle, or takes a poisoned datum
+    /// from the check that names it.
     #[test]
     fn a_length_not_shown_within_the_reach_is_refused_as_past_it() {
         for bad in [f64::NAN, f64::INFINITY] {
@@ -1201,8 +1215,8 @@ mod tests {
             };
             assert_eq!(
                 past(plane.stored_lengths()),
-                Some(geom::StoredLength::PlaneOrigin),
-                "a plane whose origin is {bad}"
+                None,
+                "a plane whose origin is {bad} is the datum check's to name"
             );
         }
         let (r, w) = (reach(), band().escalate());
@@ -1255,7 +1269,12 @@ mod tests {
             crate::NurbsLane::certified(),
         )
         .unwrap();
-        let held = home.carried(circle.clone(), turn, home.description().clone(), home.authority());
+        let held = home.carried(
+            circle.clone(),
+            turn,
+            home.description().clone(),
+            home.authority(),
+        );
         let spec = |end: Point3<f64>| EdgeCurveSpec {
             carrier: circle.clone(),
             param_start: t0,
@@ -1270,13 +1289,21 @@ mod tests {
             assert!(
                 matches!(
                     got,
-                    Err(CertifyError::PastRoundingReach { past: PastReach { what: geom::StoredLength::Centre, .. } })
+                    Err(CertifyError::PastRoundingReach {
+                        past: PastReach {
+                            what: geom::StoredLength::Centre,
+                            ..
+                        }
+                    })
                 ),
                 "door {door}: the reach's refusal, naming the centre: {got:?}"
             );
         }
         let far = Point3::new(2e3, 0.0, 0.0);
-        for (door, got) in every_door(&spec(far), &held, (a, far)).into_iter().enumerate() {
+        for (door, got) in every_door(&spec(far), &held, (a, far))
+            .into_iter()
+            .enumerate()
+        {
             assert!(
                 matches!(got, Err(CertifyError::OutsideSessionBox { .. })),
                 "door {door}: an end 2 km out is the box's to refuse, first: {got:?}"

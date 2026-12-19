@@ -670,7 +670,10 @@ fn faces_past_reach<T: geom_brep::ScalarLanes, E>(
             .find_map(|he| body.face_of_half_edge(he));
         if let (Some(face), Some(reach)) = (
             face,
-            geom_brep::session_box::stored_past_reach(curve.stored_carrier().stored_lengths(), band),
+            geom_brep::session_box::stored_past_reach(
+                curve.stored_carrier().stored_lengths(),
+                band,
+            ),
         ) {
             past.push(ValidationError::PastRoundingReach {
                 face,
@@ -1533,7 +1536,10 @@ mod tests {
         .expect("the re-carried edge certifies");
         let key = body.add_curve(carried);
         let old = core::mem::replace(&mut body.get_edge_mut(edge).unwrap().curve, key);
-        assert!(body.remove_curve_if_orphaned(old), "the edge's old carrier goes");
+        assert!(
+            body.remove_curve_if_orphaned(old),
+            "the edge's old carrier goes"
+        );
         let named = |findings: &[ValidationError]| {
             findings.iter().any(|f| {
                 matches!(
@@ -1565,7 +1571,8 @@ mod tests {
     /// carries the stored origin 400 m past the reach, so
     /// the move refuses naming the face. *Breaks if* a move asks the
     /// stored surface and not its image (review 2's motion mutant), at
-    /// every ε.
+    /// every ε. Carried out of the box, it is the box's to refuse, and the
+    /// reach is not asked.
     #[test]
     fn a_faces_carrier_carried_past_the_reach_by_a_move_is_refused() {
         let tol = Tol::witness();
@@ -1587,9 +1594,13 @@ mod tests {
         );
         let key = body.add_surface(Surface::Plane { frame: far });
         let old = core::mem::replace(&mut body.get_face_mut(face).unwrap().surface, key);
-        assert!(body.remove_surface_if_orphaned(old), "the face's old carrier goes");
+        assert!(
+            body.remove_surface_if_orphaned(old),
+            "the face's old carrier goes"
+        );
         assert_eq!(in_session_box(&body, band), Ok(()), "where it stands");
-        let shift = geom_core::RigidMotion::translation(geom_core::Vec3::unit_x() * -800.0).unwrap();
+        let shift =
+            geom_core::RigidMotion::translation(geom_core::Vec3::unit_x() * -800.0).unwrap();
         match in_session_box_at(&body, &shift, band) {
             Err(crate::MoveError::NotFinished(refused)) => {
                 let findings = refused.into_findings();
@@ -1604,5 +1615,32 @@ mod tests {
             }
             other => panic!("the move refuses at the reach: {other:?}"),
         }
+        // Carried 2 km, the body leaves the box as well: the box's refusal
+        // stands alone, and the reach is not asked (the door's order).
+        let out = geom_core::RigidMotion::translation(geom_core::Vec3::unit_x() * -2000.0).unwrap();
+        match in_session_box_at(&body, &out, band) {
+            Err(crate::MoveError::NotFinished(refused)) => {
+                let findings = refused.into_findings();
+                assert!(
+                    !findings.is_empty()
+                        && findings
+                            .iter()
+                            .all(|f| matches!(f, ValidationError::OutsideSessionBox { .. })),
+                    "past the box, the box's refusal alone: {findings:?}"
+                );
+            }
+            other => panic!("the move refuses at the box: {other:?}"),
+        }
+        // The same image, unchecked, at the validate gate.
+        let image = crate::transform::map_isometry(&body, &crate::Isometry::Proper(out))
+            .unwrap()
+            .body;
+        let findings = in_session_box(&image, band).expect_err("past the box");
+        assert!(
+            findings
+                .iter()
+                .all(|f| matches!(f, ValidationError::OutsideSessionBox { .. })),
+            "at the gate, past the box, the box's refusal alone: {findings:?}"
+        );
     }
 }
