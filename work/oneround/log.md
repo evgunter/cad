@@ -3326,3 +3326,9 @@ Times in this entry are clock readings where given. The first three items happen
 - 2026-12-19 14:39Z — PR 9599: hosted run 50497556919 on 8e9ac9056.
   - The only red beyond main's two is the window-oracle fuzz row at seed 0xe0e43996cfec8fb9. That seed fails identically on main eb7d6574d, and the class is already filed (`the-window-oracle-fuzz-row-is-red-on-main-at-seed-e23df1835f11f0ba`).
   - The PR is held for 9580.
+- 2026-12-19 15:06Z — Corner lane: it reported a round-16 build run before the round-17 and round-18 orders reached it (lane/round16-build-1505.md, 74078149078).
+  - Run B (r13 + WINLINE + SEAM3, no CR_NEAR) holds every verdict except the vertex on the box face at f64, which is red on the r13 control too. The cone top's turned leg takes 5 s. All shard-4 bodies stay sound.
+  - Run A, with the unbounded CR_NEAR, stalls the cone top. Discarded.
+  - The pole-cornered red is WINLINE's rounding case, and round 18 drops WINLINE.
+  - The `sheets` fix is not yet in, so these results are provisional.
+  - I re-sent the order: r17 (fix `sheets`, row 3 gate), then the r18 build (P plain, Q equality CR_NEAR, no WINLINE). I asked whether the vertex-at-f64 and both-poles-window reds are on r12 and on main's walk.
