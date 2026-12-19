@@ -5184,6 +5184,89 @@ mod tests {
         );
     }
 
+    /// **The two cubes: an edge of one cube leaving 1e-3 rad off a long
+    /// edge of the other, whose corner also holds an edge of 1e-6**, at
+    /// ε 1e-9. Two unit cubes touch at a corner, the origin. The partner
+    /// fills the negative octant, its edge along `−x` cut to 1e-6 at the
+    /// corner (a bevel there), its edges along `−y` and `−z` a unit long.
+    /// The vertex's edge leaves along `(t, −1, t)`, its two faces tilted
+    /// `t = 1e-3` rad off the partner's faces `x = 0` and `z = 0`: just
+    /// outside both, beside the partner's edge `−y`. Each of the cone's
+    /// readings is levered at the lesser of the two things it compares:
+    /// the edge's sides of the two planes at its own reach, its place on
+    /// either plane against the unit edges `−y` and `−z` at a unit. Every
+    /// one reads about `1e-3`, decided, and the edge is `Out`. Levered at
+    /// the least reach of the whole cone, 1e-6, each of them reads about
+    /// `1e-9`, the band's zero, and the edge refuses in band of the
+    /// partner's face `x = 0`, for an edge of 1e-6 it is never compared
+    /// with.
+    #[test]
+    fn two_cubes_an_edge_off_a_long_edge_is_read_beside_a_short_one() {
+        use super::super::sectors::BoundSupport;
+        let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+        let key = |n: u64| slotmap::KeyData::from_ffi((1 << 32) | n);
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let x = Vec3::new(-1e-6, 0.0, 0.0);
+        let y = Vec3::new(0.0, -1.0, 0.0);
+        let z = Vec3::new(0.0, 0.0, -1.0);
+        // The negative octant's corner, each face from its start bound to
+        // its end, counterclockwise about its outward normal.
+        let face = |n: u64, start: Vec3<f64>, end: Vec3<f64>| BoolSector {
+            carried: None,
+            he: HalfEdgeKey::from(key(n)),
+            start: start.normalize(),
+            end: end.normalize(),
+            start_reach: BoundSupport::Chord {
+                base: o,
+                far: o + start,
+            },
+            end_reach: BoundSupport::Chord {
+                base: o,
+                far: o + end,
+            },
+            face: crate::entity::FaceKey::from(key(100 + n)),
+            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                start.normalize().cross(end.normalize()),
+                geom_brep::FaceSense::ALONG,
+            )),
+            arm: geom_core::test_support::fixture_lever(1e-6_f64.min(start.norm().min(end.norm()))),
+            bend: crate::bound_side::FaceBend::Plane,
+        };
+        let partner = Partner {
+            vertex: VertexKey::from(key(50)),
+            at: o,
+            sectors: vec![face(10, y, z), face(11, z, x), face(12, x, y)],
+        };
+        let t = 1e-3;
+        let d = Vec3::new(t, -1.0, t);
+        let own = [BoolSector {
+            carried: None,
+            he: HalfEdgeKey::from(key(1)),
+            start: Vec3::new(1.0, 0.0, 0.0),
+            end: d.normalize(),
+            start_reach: BoundSupport::Chord {
+                base: o,
+                far: o + Vec3::new(1.0, 0.0, 0.0),
+            },
+            end_reach: BoundSupport::Chord {
+                base: o,
+                far: o + d,
+            },
+            face: crate::entity::FaceKey::from(key(900)),
+            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                Vec3::new(0.0, 0.0, -1.0),
+                geom_brep::FaceSense::ALONG,
+            )),
+            arm: geom_core::test_support::fixture_lever(1.0),
+            bend: crate::bound_side::FaceBend::Plane,
+        }];
+        assert_eq!(
+            cone_classes(o, &own, &[own[0].he], (Operand::B, &[partner]), None, band).unwrap(),
+            Ok(vec![(own[0].he, Out)]),
+            "1e-3 rad off the partner's unit edge, read at a unit, beside its 1e-6 edge"
+        );
+    }
+
     /// **A vertex's edges are read through one cone of the other solid at
     /// its point**: a partner's convex corner standing on the face the
     /// vertex touches (outward `+z`, the solid below it), and, in pairs
