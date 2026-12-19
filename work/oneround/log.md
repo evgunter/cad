@@ -3573,3 +3573,11 @@ Times in this entry are clock readings where given. The first three items happen
 - 20:02Z — **9031: the pass added a plain-f64 filter in `exact_gram_within`** (the entry ± γ3·Σ|xy|), to win back speed (800 → 113 ns). That is a hand rounding bound decided at f64, against geom-core's README "Float rounding": "at `f64` nothing reads, combines or decides one … evaluated at `Interval`".
   - **Sent back:** filter at `Interval`, and read exactly only where the enclosure straddles 9u. Check that `det_margin` adds no slack.
   - Then one short delta read on the keep path.
+- 20:03Z — **Corner fork: the strip read twice under N1** (`lane/round21-strip-2002.md` @ `e479cc20e1`; table `R21-STRIP-TABLE.txt` @ `5c9921c018`).
+  - **63 (test, body, face) entries** have a line overlapping the strip read twice (`[0, 6.4e-16]` on the u windows) and are not seam-started under N1: the nodes faces (enclosures straddling 0), the cut rod, the torus off its axis, the two-poles ball, and the f64 lunes. All of them pass.
+  - Neither key covers both cases: A's exact-hold key misses the cone and the nodes, and N1's `full_turn()` key misses the nodes.
+  - **Round 22 sent to A and B** (`briefs/corner-r22.md` @ `290bfa1831`):
+    - is a line read twice a hole, and in which reader;
+    - a third key (a line's enclosure overlapping the strip), or N1 with its key named as the current means;
+    - the landing state.
+  - The lane builds N1's landing branch meanwhile; the key is one function.
