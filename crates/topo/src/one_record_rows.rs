@@ -174,13 +174,13 @@ mod refusal_side {
             Wearer {
                 record: kept,
                 face,
-                facing: f.sense,
+                facing: f.sense.same_sense(),
                 moves: BTreeSet::new(),
             },
             Wearer {
                 record: f.surface,
                 face,
-                facing: f.sense,
+                facing: f.sense.same_sense(),
                 moves: [face].into(),
             },
         ];
@@ -408,7 +408,7 @@ mod refusal_side {
             Wearer {
                 record: record.surface,
                 face: f,
-                facing: record.sense,
+                facing: record.sense.same_sense(),
                 moves: [f].into(),
             }
         };
@@ -447,7 +447,7 @@ mod refusal_side {
             Wearer {
                 record: record.surface,
                 face: f,
-                facing: record.sense,
+                facing: record.sense.same_sense(),
                 moves: moved_closure(body, &[f]),
             }
         };
@@ -956,7 +956,7 @@ mod run_class {
                     Wearer {
                         record: record.surface,
                         face: f,
-                        facing: record.sense,
+                        facing: record.sense.same_sense(),
                         moves: moved_closure(&pr.body, &[f]),
                     }
                 })

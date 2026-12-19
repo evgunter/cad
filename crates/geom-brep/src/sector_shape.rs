@@ -587,7 +587,7 @@ pub fn edge_wedge_shape<T: Decide>(
     sector_shape(
         (own, next),
         arm,
-        OutwardNormal::from_chart(axis, true),
+        OutwardNormal::from_chart(axis, crate::FaceSense::ALONG),
         false,
         band,
     )
@@ -814,7 +814,7 @@ mod tests {
         next: Vec3<f64>,
         full_circle: bool,
     ) -> Result<SectorShape<f64>, SectorFault> {
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let (dirs, arm) = corner(own, next);
         sector_shape(dirs, arm, n, full_circle, band())
     }
@@ -840,7 +840,7 @@ mod tests {
         };
         let tiny = 1e-200;
         assert_eq!(Vec3::new(0.0, tiny, 0.0).norm(), 0.0);
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         for full_circle in [false, true] {
             let ((a, ra), (b, rb)) = (
                 mint(Vec3::new(0.0, tiny, 0.0)),
@@ -989,7 +989,7 @@ mod tests {
     fn a_corners_arm_is_the_lesser_of_its_reaches() {
         let t = 5e-9_f64;
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let turned = core::f64::consts::PI - t;
         let (dirs, arm) = corner(
             Vec3::new(10.0 * turned.cos(), 10.0 * turned.sin(), 0.0),
@@ -1023,7 +1023,7 @@ mod tests {
             )),
             UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
         );
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let shape = sector_shape(dirs, arm, n, false, band).unwrap();
         assert!(
             shape.bisector.is_some(),
@@ -1162,7 +1162,7 @@ mod tests {
             "every point of A within the band of B: {gap:e}"
         );
         let band = Band::new(1e-9, 1.5e-9).unwrap();
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let shape = sector_shape((a, b), CornerArm::of(ra, rb), n, false, band);
         assert!(
             matches!(shape, Ok(SectorShape { bisector: None, .. })),
@@ -1236,7 +1236,7 @@ mod tests {
                 SECTOR_STRAIGHT,
             ),
         ] {
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let got = shape(own, next, false);
             let recorded = bracket.finish();
             let Err(SectorFault::Rung { diag, .. }) = got else {
@@ -1259,7 +1259,7 @@ mod tests {
     /// two orders list the same three cuts reversed.
     #[test]
     fn bounds_along_one_ray_are_a_full_turn_only_at_a_slit_tip() {
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let (dirs, arm) = corner(Vec3::new(2.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 0.0));
         let read = |bounds| corner_shape(dirs, arm, n, bounds, band());
         assert!(

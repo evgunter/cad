@@ -346,7 +346,7 @@ fn offsetting_the_mitred_wall_refuses_typed() {
 fn the_mitred_rim_lies_on_the_crossing_wall_through_its_bisector_plane() {
     let tol = Tol::witness();
     let (a, b) = (mitred(0.0), crossing(0.0, 0.5));
-    let (r, rec) = geom_core::k_stats::detached(|| topo::union(&a, &b, tol));
+    let (r, rec) = geom_core::scope::detached(|| topo::union(&a, &b, tol));
     assert!(
         matches!(r, Ok(BooleanResult::Body(_))),
         "A ∪ B builds: {r:?}"

@@ -1746,6 +1746,9 @@ pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
     /// operation puts them here, so the caller can read a discarded
     /// fragment's region. Clones of the glue share the one slot.
     pub(crate) clones: Option<CloneSlot<T>>,
+    /// The finished operands, as the result's finish reads them
+    /// ([`crate::Built::built_from`]).
+    pub(in crate::boolean) operands: Vec<crate::FinishedOperand<T>>,
 }
 
 /// Where an operation puts its operand clones for its caller
@@ -1788,6 +1791,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_b: OperandRecords::default(),
             verdicts: Verdicts::Decided,
             clones: None,
+            operands: Vec::new(),
         }
     }
 
@@ -1808,6 +1812,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_b: records_b.clone(),
             verdicts,
             clones: None,
+            operands: Vec::new(),
         }
     }
 
@@ -5973,9 +5978,11 @@ impl BooleanError {
             } => write!(
                 f,
                 "an edge of the {} operand ends on a rim where its face and a face of the other \
-                 join smoothly, and the Boolean cannot yet read how a {curve:?} edge leaves a \
-                 {surface:?} face there. There is no way through this in the kernel yet",
+                 join smoothly, and the Boolean cannot yet read how a {} edge leaves a \
+                 {} face there. There is no way through this in the kernel yet",
                 operand_word(*operand),
+                curve.name(),
+                surface.word(),
             ),
             Self::JunctionEndUnread {
                 operand,
@@ -6529,7 +6536,7 @@ impl BooleanError {
             Self::PairingMismatch { a_vertex, b_vertex } => write!(
                 f,
                 "null-edge pairing mismatch at vertex pair \
-                 ({a_vertex:?}, {b_vertex:?}): two surviving crossing-record pairs cross in \
+                 ({a_vertex}, {b_vertex}): two surviving crossing-record pairs cross in \
                  one neighborhood, or a run's side codes disagree at its ends (the 15.11 \
                  invariant's guarded refusal)"
             ),
@@ -6725,7 +6732,7 @@ impl BooleanError {
                 closed,
             } => write!(
                 f,
-                "the Boolean cannot yet join edge {edge:?} across a vertex on its {} carrier: \
+                "the Boolean cannot yet join edge {edge} across a vertex on its {} carrier: \
                  the join runs the edge on along its carrier {}, which this carrier has no \
                  reading beside the other edge's carrier \
                  (work/splice/a-spline-join-beside-another-carrier-has-no-far-parameter)",
@@ -6825,7 +6832,7 @@ impl BooleanError {
             ),
             Self::TornComponent { operand, shell } => write!(
                 f,
-                "component {shell:?} of the {} operand carries section faces \
+                "component {shell} of the {} operand carries section faces \
                  of both sides (kernel bug)",
                 operand_word(*operand)
             ),
@@ -6881,7 +6888,7 @@ impl BooleanError {
             Self::Containment(e) => write!(f, "the Boolean {}", read_at(e, at)),
             Self::SeamOrientation { a_face, b_face } => write!(
                 f,
-                "seam cycles of faces {a_face:?}/{b_face:?} are not antiparallel \
+                "seam cycles of faces {a_face}/{b_face} are not antiparallel \
                  (orientation chain broke — kernel bug)"
             ),
             Self::ZipCorrespondence { what } => {
@@ -6915,7 +6922,7 @@ impl BooleanError {
                 error,
             } => write!(
                 f,
-                "a row two spline faces share, along half-edge {half_edge:?} of face {face:?}, \
+                "a row two spline faces share, along half-edge {half_edge} of face {face}, \
                  was picked to hand the section reading as known, and its image on a wall \
                  does not certify there: {}",
                 read_at(error, at)
@@ -6937,14 +6944,14 @@ impl BooleanError {
                 if gap.is_defect() {
                     write!(
                         f,
-                        "edge {edge:?} of the result lies in face {face:?}, and {}. {}",
+                        "edge {edge} of the result lies in face {face}, and {}. {}",
                         gap.words(),
                         geom_core::KERNEL_DEFECT_ENDING
                     )
                 } else {
                     write!(
                         f,
-                        "edge {edge:?} of the result lies in face {face:?}, whose material parts \
+                        "edge {edge} of the result lies in face {face}, whose material parts \
                          it into two edges, and the parting is not built where {}. {}",
                         gap.words(),
                         geom_core::NOT_YET_ENDING
@@ -6958,8 +6965,8 @@ impl BooleanError {
                 gap,
             } => write!(
                 f,
-                "the {} solid holds a slit or zero-area ring in face {face:?} ending at vertex \
-                 {vertex:?}, where the solids meet along it, and the other solid's edges cross \
+                "the {} solid holds a slit or zero-area ring in face {face} ending at vertex \
+                 {vertex}, where the solids meet along it, and the other solid's edges cross \
                  its two coincident edges there where {}, which the Boolean does not yet build. \
                  {}",
                 operand_word(*operand),
@@ -6968,7 +6975,7 @@ impl BooleanError {
             ),
             Self::SlitFaceGlued { operand, face, gap } => write!(
                 f,
-                "a face of the other solid lies flush on face {face:?} of the {} solid, which \
+                "a face of the other solid lies flush on face {face} of the {} solid, which \
                  carries a slit or zero-area ring, and the boolean does not build the result \
                  along it there: {}. {}",
                 operand_word(*operand),
@@ -6977,21 +6984,21 @@ impl BooleanError {
             ),
             Self::CurvedFaceClosesAcrossSlit { face, edge } => write!(
                 f,
-                "the result keeps curved face {face:?} on both sides of edge {edge:?}, where an \
+                "the result keeps curved face {face} on both sides of edge {edge}, where an \
                  operand's slit or zero-area ring lay, so the face closes across it, and \
                  deleting such an edge with a free end from a curved face is not built. {}",
                 geom_core::NOT_YET_ENDING
             ),
             Self::CutOutlineUndecided { face } => write!(
                 f,
-                "a cut the Boolean made across sphere face {face:?} parts a face bounded by \
+                "a cut the Boolean made across sphere face {face} parts a face bounded by \
                  section circles alone, and neither part is read with the face's chart pole \
                  beyond it, so which part keeps the face's outline is not decided. {}",
                 geom_core::NOT_YET_ENDING
             ),
             Self::SlitFaceClosesMidSlit { face, edge } => write!(
                 f,
-                "the result keeps face {face:?} on both sides of edge {edge:?}, part of an \
+                "the result keeps face {face} on both sides of edge {edge}, part of an \
                  operand's slit or zero-area ring whose edges run on past both its ends, so the \
                  face closes across that part and parts the slit in two, which the Boolean does \
                  not yet build where the edge's halves lie in two loops or the outline it parts \
@@ -7445,7 +7452,7 @@ const UNREAD_FIRST_FACE: BooleanError = BooleanError::ClassificationInvariant {
 };
 
 /// [`boolean_reduce_declared_strategy`]'s equal cylinder wall pairs.
-const WALL_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const WALL_PAIRS: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "bool_wall_pairs",
     "the cylinder wall pairs whose boxes meet, read for their nodes",
 );
@@ -9168,7 +9175,7 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
 #[track_caller]
 fn record_face<T: Real>(body: &Body<T>, f: FaceKey) -> (&geom::Surface<T>, bool) {
     let face = body.proven_face(f);
-    (face.expect_described(), face.sense())
+    (face.expect_described(), face.sense().same_sense())
 }
 
 /// A record's tangent line known to run through both faces' interiors
@@ -9234,7 +9241,7 @@ fn glued_face<T: Real>(
     let face = body
         .face(f)
         .ok_or_else(|| invalid("a glued face's key does not resolve"))?;
-    Ok((face.expect_described().clone(), face.sense()))
+    Ok((face.expect_described().clone(), face.sense().same_sense()))
 }
 
 /// **What the glue door glues of two distinct carriers**
@@ -9408,7 +9415,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     };
     // 3. The tangency table along the witness.
     use crate::contact::{TangentVerdict, Uncertified};
-    let (verdict, table_log) = geom_core::k_stats::detached(|| {
+    let (verdict, table_log) = geom_core::scope::detached(|| {
         contact_verify::tangency_reading(
             &sa,
             sense_a,
@@ -9426,7 +9433,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     // rests on. Where it is not, the readings that asked are superseded.
     let unbuilt = match (&verdict, &rimmed) {
         (TangentVerdict::InBand(diag), Some((rim, routing))) => {
-            let (unbuilt, asked) = geom_core::k_stats::detached(|| {
+            let (unbuilt, asked) = geom_core::scope::detached(|| {
                 contact_verify::bend_changes_sign(
                     diag,
                     &sa,
@@ -9437,21 +9444,21 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                 ) && nested_rim(a, fa, b, fb, *rim, routing, band)
             });
             if unbuilt {
-                geom_core::k_stats::splice(asked);
+                geom_core::scope::splice(asked);
             } else {
-                geom_core::k_stats::splice_superseded(asked);
+                geom_core::scope::splice_superseded(asked);
             }
             unbuilt
         }
         _ => false,
     };
     if unbuilt {
-        geom_core::k_stats::splice_superseded(table_log);
+        geom_core::scope::splice_superseded(table_log);
         return Err(Refused(BooleanError::RimOverlapArmUnbuilt {
             faces: [(fa, kinds.0), (fb, kinds.1)],
         }));
     }
-    geom_core::k_stats::splice(table_log);
+    geom_core::scope::splice(table_log);
     let margin = match verdict {
         // The reading is the touch's; it is a theorem only where the
         // locus it was read along is one too.
@@ -9750,11 +9757,11 @@ fn rim_routing<T: crate::props::AtRestPolicy>(
     crate::rim_wedge::classify_shared_rim(
         geom_brep::SideFace {
             surface: sa,
-            sense: sense_a,
+            sense: geom_brep::FaceSense::of_same_sense(sense_a),
         },
         geom_brep::SideFace {
             surface: sb,
-            sense: sense_b,
+            sense: geom_brep::FaceSense::of_same_sense(sense_b),
         },
         rim,
         images,
@@ -10523,7 +10530,12 @@ mod tests {
                 u_ref,
             };
             let face = cyl_wall_sheet(&mut body, frame, u, (0.0, 1.0), tol);
-            crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+            crate::test_support_fixtures::set_sheet_sense(
+                &mut body,
+                face,
+                geom_brep::FaceSense::ALONG,
+                tol,
+            );
             (body, face)
         };
         let near = (1.0, 2.1);
@@ -10572,7 +10584,12 @@ mod tests {
                 u_ref,
             };
             let face = cyl_wall_sheet(&mut body, frame, (1.0, 2.1), (0.0, 1.0), tol);
-            crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+            crate::test_support_fixtures::set_sheet_sense(
+                &mut body,
+                face,
+                geom_brep::FaceSense::ALONG,
+                tol,
+            );
             (body, face)
         };
         let a = sheet(Point3::origin(), -Vec3::unit_y());

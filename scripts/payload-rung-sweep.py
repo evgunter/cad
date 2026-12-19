@@ -172,6 +172,18 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                 "declaration in crates/sweep/src/blend/arms.rs; the carry "
                 "is the facade crate's row and owes the CUR3 property "
                 "row plus a Python word"),
+    "BlockingWidth": ("argued", "non-carriage with its falsifier, beside the "
+                   "declaration in crates/topo/src/clearance.rs; the carry "
+                   "is the facade crate's row and owes the CUR3 property "
+                   "row plus a Python word"),
+    "LoftedFace": ("argued", "non-carriage with its falsifier, beside the "
+                   "declaration in crates/sweep/src/loft.rs; the carry "
+                   "is the facade crate's row and owes the CUR3 property "
+                   "row plus a Python word"),
+    "UnreadTie": ("argued", "non-carriage with its falsifier, beside the "
+                   "declaration in crates/topo/src/validate.rs; the carry "
+                   "is the facade crate's row and owes the CUR3 property "
+                   "row plus a Python word"),
     "PinnedSite": ("argued", "non-carriage with its falsifier, beside the "
                    "declaration in crates/sweep/src/loft.rs; the carry "
                    "is the facade crate's row and owes the CUR3 property "

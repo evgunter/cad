@@ -11,7 +11,7 @@
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Affine3, Arc2, Point2, Point3, Sign, Tol, Vec3};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};

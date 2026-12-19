@@ -42,7 +42,7 @@
 //! caller declares what an answer may do with the kept readings ahead of
 //! it ([`Answering`]):
 //! where every answering rung gives one answer, a kept reading's run is
-//! spliced superseded ([`crate::k_stats::splice_superseded`]), since
+//! spliced superseded ([`crate::scope::splice_superseded`]), since
 //! the answer does not rest on it; where which rung answers chooses the
 //! answer, it stays live, since a kept rung ahead may truly have answered
 //! first. An agreeing ladder's answer supersedes its kept rungs as `Any`
@@ -50,11 +50,9 @@
 //! ladder's difference supersedes its kept rungs the same way. Every run
 //! is spliced in rung order.
 
-use crate::k_stats::{
-    Detached, Magnitude, decide_magnitude_reported, decide_reported, detached, splice,
-    splice_superseded,
-};
+use crate::k_stats::{Magnitude, decide_magnitude_reported, decide_reported};
 use crate::predicate::{Decided, Indeterminate};
+use crate::scope::{Detached, detached, splice, splice_superseded};
 use crate::{Band, Decide, Margin, MarginDiag, Sign};
 
 /// What one rung of a ladder read ([`climb`]).
@@ -1426,8 +1424,8 @@ pub fn argmin_decided<C, E>(
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {
-    use crate::k_stats::Bracket;
     use crate::predicate::{Band, Indeterminate};
+    use crate::scope::Bracket;
     use crate::{Margin, MarginDiag, Sign};
 
     use super::{Answering, Climb, Evidence, IdentityLadder, Ranked, Rung, climb, read_identity};
@@ -1448,7 +1446,7 @@ mod tests {
             recorded
                 .escalations
                 .iter()
-                .map(crate::k_stats::Escalation::predicate)
+                .map(crate::scope::Escalation::predicate)
                 .collect(),
         )
     }

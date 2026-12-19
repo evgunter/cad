@@ -569,7 +569,7 @@ fn an_offset_torus_mints_its_ring_under_the_floor_then_the_convention() {
             other => panic!("{what} in the band escalates, got {other:?}"),
         }
     }
-    let log = geom_core::k_stats::Bracket::open();
+    let log = geom_core::scope::Bracket::open();
     offset_surface(&torus(2.0, 1.0), 0.25, b).expect("a ring past the band");
     let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
     assert_eq!(rows, ["offset_radius_floor", "ring_torus_convention"]);

@@ -32,7 +32,9 @@ use geom_core::Tol;
 /// checks 1–6 pass clean, and the coplanar-split smooth-dihedral case.
 pub(crate) fn coplanar_pillow(tol: Tol) -> (Body<f64>, crate::construction::MefCreated) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -54,7 +56,7 @@ pub(crate) fn coplanar_pillow(tol: Tol) -> (Body<f64>, crate::construction::MefC
             EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)),
             FaceSurface::New {
                 surface: plane.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -67,7 +69,7 @@ pub(crate) fn coplanar_pillow(tol: Tol) -> (Body<f64>, crate::construction::MefC
         seed.face,
         FaceSurface::New {
             surface: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -162,7 +164,9 @@ fn a_scaffold_at_rest_is_refused_and_the_chart_description_is_not() {
 fn the_scaffolding_door_still_passes_mid_construction() {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.mev_line(
         MevSite::Lone {
             r#loop: seed.r#loop,
@@ -238,7 +242,7 @@ fn pillow_on(surface: Surface<f64>, tol: Tol) -> (Vec<ValidationError>, crate::e
         split.face,
         FaceSurface::New {
             surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -696,7 +700,7 @@ fn datums_inside_their_conventions_draw_no_datum_verdict() {
             split.face,
             FaceSurface::New {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1484,7 +1488,11 @@ fn a_section_rechart_of_an_arc_past_a_turn_is_a_kernel_bug() {
     let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
     let other = other_face(&body, &split);
     let onto = body.get_face(other).unwrap().surface;
-    let charts = vec![crate::attach::Rechart::shared(onto, split.face, true)];
+    let charts = vec![crate::attach::Rechart::shared(
+        onto,
+        split.face,
+        geom_brep::FaceSense::ALONG,
+    )];
     let stranded = body.stranded_by(&charts).unwrap();
     let restated =
         crate::splitting::finish::section_plane_restatements(&body, split.face, &stranded);
@@ -1509,8 +1517,13 @@ fn a_rim_rechart_of_an_arc_past_a_turn_is_a_kernel_bug() {
     let live = body.get_face(other).unwrap().surface;
     let outer = body.get_face(split.face).unwrap().outer;
     panics_as_a_kernel_bug_at(KernelSite::RimRechart, || {
-        let _ =
-            crate::shell::rechart_rekeyed(&mut body, (split.face, outer), (dead, live), true, tol);
+        let _ = crate::shell::rechart_rekeyed(
+            &mut body,
+            (split.face, outer),
+            (dead, live),
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
     });
 }
 
@@ -1773,7 +1786,7 @@ fn description_references_keep_a_surface_alive() {
             surface: Surface::Plane {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_x()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -1865,7 +1878,7 @@ fn cusp_prism_of(r: f64, phi: f64, tol: Tol) -> crate::fixtures::RawPrism {
                 face,
                 FaceSurface::New {
                     surface,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -1874,7 +1887,9 @@ fn cusp_prism_of(r: f64, phi: f64, tol: Tol) -> crate::fixtures::RawPrism {
     // normal is the chart normal reversed — the one sense bit this
     // body needs, and the reason the kissing edge is a cusp rather
     // than a seam.
-    p.body.set_face_sense(p.face_side[2], false).unwrap();
+    p.body
+        .set_face_sense(p.face_side[2], geom_brep::FaceSense::AGAINST)
+        .unwrap();
     for (e, kind) in [
         (p.et[0], Carrier::Arc(r)),
         (p.et[1], Carrier::Segment),
@@ -2601,7 +2616,9 @@ fn kissing_cylinder_pillow(
     r2: f64,
 ) -> (Vec<ValidationError>, [crate::entity::EdgeKey; 2]) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -2628,7 +2645,7 @@ fn kissing_cylinder_pillow(
             EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0)),
             FaceSurface::New {
                 surface: cylinder(r2),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -2637,7 +2654,7 @@ fn kissing_cylinder_pillow(
         seed.face,
         FaceSurface::New {
             surface: cylinder(1.0),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -2855,7 +2872,7 @@ fn material_reads_stop_with_their_decided_margin_and_end_as_their_decision() {
         let axis = geom::Curve3::line(origin, geom_core::UnitVec3::exact_y());
         let side = |surface| geom_brep::SideFace {
             surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         };
         let walk = geom_brep::WedgeWalk::along_edge(side(&floor), side(&wall), &axis, 0.0, 1.0);
         let geom_brep::WedgeVerdict::InBand(stop) = geom_brep::edge_wedge_over(
@@ -3381,7 +3398,7 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
     // material, hence `In` — and never off its volume. Pinned by the
     // verdict log, so a far point that a ray happened to reach through a
     // face could not pass for it.
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     assert_eq!(probe(void, far), In);
     let log = bracket.finish();
     let read: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
@@ -3709,7 +3726,7 @@ pub(crate) fn half_disc(
                 face,
                 FaceSurface::New {
                     surface,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -4286,13 +4303,13 @@ fn the_wedge_door_signs_an_l_prisms_corners() {
 }
 
 /// **Tier 3 and tier 2 record every decision as a check**
-/// (`geom_core::k_stats::Role`): each reads a body already built, so
+/// (`geom_core::scope::Role`): each reads a body already built, so
 /// another sign can only refuse it. A decision either recorded as a
 /// choice would be read by the first-turn reading as a turn that built
 /// something.
 #[test]
 fn tier_three_and_tier_two_record_every_decision_as_a_check() {
-    use geom_core::k_stats::{Bracket, Role};
+    use geom_core::scope::{Bracket, Role};
     let tol = Tol::witness();
     let body = crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 2.0), (0.0, 3.0), tol);
     let bracket = Bracket::open();
@@ -4330,13 +4347,13 @@ fn tier_three_and_tier_two_record_every_decision_as_a_check() {
 /// that built it. The `⊔`'s census of the touches between arrivals is
 /// its deciding operation, a choice, and is not this row's.
 ///
-/// Red where either confirm runs outside `k_stats::checking`: the
+/// Red where either confirm runs outside `scope::checking`: the
 /// finish's records its confirm as choices, and the `⊔`'s records no
 /// check more with its arrival's records than without them.
 #[test]
 fn the_gate_confirms_a_bodys_records_as_checks() {
     use crate::test_support_meeting::{Pose, posed_boxes};
-    use geom_core::k_stats::{Bracket, Recorded, Role};
+    use geom_core::scope::{Bracket, Recorded, Role};
     let tol = Tol::witness();
     let body = crate::AtRestBody::into_body(posed_boxes(
         "a bolt on a plate",
@@ -4449,7 +4466,7 @@ fn check_1_names_a_described_net_carrying_poison_at_interval() {
         face,
         FaceSurface::New {
             surface: Surface::Nurbs(std::sync::Arc::new(net)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -4482,8 +4499,13 @@ fn a_pending_wall_draws_its_surface_and_its_four_edges() {
         crate::test_support_fixtures::brick::<f64>((0.5, 1.5), (0.0, 1.0), (0.0, 1.0), tol);
     let face = body.faces().next().unwrap().0;
     // Lifts RechartStrandsDescriptions: the pending wall is the checks' input; its edges are the row.
-    body.set_face_surface_unvouched_for_tests(face, FaceSurface::Pending { sense: true })
-        .unwrap();
+    body.set_face_surface_unvouched_for_tests(
+        face,
+        FaceSurface::Pending {
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .unwrap();
     let mut edges: Vec<_> = body
         .proven_face(face)
         .boundary()

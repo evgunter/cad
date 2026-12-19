@@ -15,7 +15,7 @@
 
 use crate::common::operands::{slab as plate, three_arc_cylinder};
 use crate::common::three_arc;
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Point2, Point3, Sign, Tol};
 use profile::SketchPlane;
 use sweep::test_support::{extruded, finished};

@@ -316,9 +316,10 @@ use std::collections::BTreeSet;
 use crate::live::NAMES_ONLY_LIVE;
 use bvh::{Aabb, Bvh};
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span as CarrierSpan};
-use geom_core::k_stats::{Magnitude, QuerySite, decide_reported, straddle};
+use geom_core::k_stats::{Magnitude, decide_reported, straddle};
 use geom_core::ladder::{Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_evidence};
 use geom_core::one_line::on_one_line;
+use geom_core::scope::QuerySite;
 use geom_core::{
     Band, Bounds, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Tol, Vec3,
 };
@@ -2332,7 +2333,7 @@ enum Facing {
 
 impl Facing {
     /// Two faces of one surface record, by their senses on it.
-    fn of_senses(a: bool, b: bool) -> Self {
+    fn of_senses(a: geom_brep::FaceSense, b: geom_brep::FaceSense) -> Self {
         if a == b { Self::Same } else { Self::Opposite }
     }
 
@@ -8468,8 +8469,10 @@ mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
 pub(crate) use confirm_only::{Confirmation, confirm_only, unbacked};
+mod ties;
 pub(crate) use curved::{EdgeSpan, edge_span};
 pub use finding_solids::census_finding_solids;
+pub(crate) use ties::{SelfTies, bounds_face, planar, self_ties};
 pub(crate) mod depth_gap;
 mod face_pair;
 pub(crate) use face_pair::faces_apart;
@@ -9755,15 +9758,77 @@ fn self_touch_verdict<T: geom_brep::ScalarLanes>(
     at: Point3<T>,
     band: Band,
 ) -> TouchVerdict {
-    let holds = match gather(body, geo, ties, s, keys) {
-        Ok(holds) => holds,
-        Err(why) => return why.into(),
-    };
-    match Link::planar_of(body, geo, &holds, at, band) {
+    match gather(body, geo, ties, s, keys) {
+        Ok(holds) => held_verdict(body, geo, &holds, at, band),
+        Err(why) => why.into(),
+    }
+}
+
+/// **The link of the faces holding `at` as `holds` say, read for one
+/// material**: the planar link, or where a curved face or edge takes
+/// part, the link of their tangent cones. The one reading of a tied
+/// point's link, at a vertex ([`self_touch_verdict`]) and at two edges'
+/// meeting ([`edge_meeting_sides`]).
+fn held_verdict<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    holds: &std::collections::BTreeMap<FaceKey, Vec<Held>>,
+    at: Point3<T>,
+    band: Band,
+) -> TouchVerdict {
+    match Link::planar_of(body, geo, holds, at, band) {
         Ok(link) => rest::one_material(&link, band),
-        Err(why) if why.curved_unread() => Link::tangent_of(body, geo, &holds, at, band)
+        Err(why) if why.curved_unread() => Link::tangent_of(body, geo, holds, at, band)
             .map_or_else(TouchVerdict::from, |link| rest::one_material(&link, band)),
         Err(why) => why.into(),
+    }
+}
+
+/// **Solid `s`'s whole link where two of its edges' interiors meet at
+/// `at`**, a point a record ties (`ties::self_ties`): each face of
+/// either edge holds the point inside that edge, and the link is read
+/// for one material ([`held_verdict`]), as at a vertex tied inside an
+/// edge. The finding where the sides cross or do not read, naming `s`.
+fn edge_meeting_sides<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    s: crate::SolidKey,
+    edges: [EdgeKey; 2],
+    at: Point3<T>,
+    band: Band,
+) -> Option<ValidationError> {
+    let mut holds: std::collections::BTreeMap<FaceKey, Vec<Held>> =
+        std::collections::BTreeMap::new();
+    let mut corrupt = false;
+    for e in edges {
+        match body.get_edge(e) {
+            Some(edge) => {
+                for he in [edge.he_plus, edge.he_minus] {
+                    match body.face_of_half_edge(he) {
+                        Some(f) => holds.entry(f).or_default().push(Held::Edge(e)),
+                        None => corrupt = true,
+                    }
+                }
+            }
+            None => corrupt = true,
+        }
+    }
+    let verdict = if corrupt {
+        TouchVerdict::Unread(TouchUnread::Corrupt)
+    } else {
+        held_verdict(body, geo, &holds, at, band)
+    };
+    match verdict {
+        TouchVerdict::Rest(_) => None,
+        TouchVerdict::Crossing => Some(ValidationError::BoundaryCrossesItself {
+            solid: s,
+            witness: witness(at),
+        }),
+        TouchVerdict::Unread(why) => Some(ValidationError::BoundaryCrossesItselfUndecided {
+            solid: s,
+            witness: witness(at),
+            why,
+        }),
     }
 }
 
@@ -12463,13 +12528,24 @@ fn edges_meet<T: geom::StoresFoot>(
     };
     if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
         return match ee_meeting(ex, ey, band, &mut errors) {
-            Some(Some(Meeting::Cross(margin))) => read(EdgesMeeting::Point(PointMeeting {
-                margin,
-                #[cfg(any(test, feature = "test-support"))]
-                point: ee_cross_point(ex, ey),
-                #[cfg(not(any(test, feature = "test-support")))]
-                scalar: core::marker::PhantomData,
-            })),
+            Some(Some(Meeting::Cross(margin))) => {
+                let point = ee_cross_point(ex, ey);
+                let param = |e: EdgeKey| {
+                    edge_line_span(body, e)
+                        .map(|(line, _)| line.param(point))
+                        .ok_or(EdgesUnread::Finding(ValidationError::CensusUnsupported {
+                            subject: CensusSubject::Entity(EntityId::Edge(e)),
+                            cause: CensusUnsupportedCause::CurvedEdge(
+                                crate::validate::EdgeTangentUnread::NoCurve,
+                            ),
+                        }))
+                };
+                read(EdgesMeeting::Point(PointMeeting {
+                    margin,
+                    point,
+                    params: [param(x)?, param(y)?],
+                }))
+            }
             Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along(Run::Lines(span))),
             Some(None) => read(EdgesMeeting::Nowhere),
             None => Err(finding(errors)),
@@ -12484,10 +12560,8 @@ fn edges_meet<T: geom::StoresFoot>(
                 let m = all.swap_remove(0);
                 read(EdgesMeeting::Point(PointMeeting {
                     margin: m.margin,
-                    #[cfg(any(test, feature = "test-support"))]
                     point: m.point,
-                    #[cfg(not(any(test, feature = "test-support")))]
-                    scalar: core::marker::PhantomData,
+                    params: [m.params.0, m.params.1],
                 }))
             }
             Some(_) => Err(EdgesUnread::NotOne),
@@ -12527,17 +12601,19 @@ pub(crate) enum Run<T: Real> {
 /// ([`EdgesMeeting::Point`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PointMeeting<T: Real> {
-    /// The margin the meeting was decided by: all a reader of the
-    /// meeting takes (the boolean's door, which cites it).
+    /// The margin the meeting was decided by: what the boolean's door
+    /// cites.
     pub(crate) margin: MarginDiag,
-    /// Where they meet, for a test's reading of the pair alone
-    /// ([`crate::test_support::edges_meet_at_a_point`]): for two lines,
-    /// the first's point nearest the second's line.
-    #[cfg(any(test, feature = "test-support"))]
+    /// Where they meet: for two lines, the first's point nearest the
+    /// second's line ([`ee_cross_point`]); for a curved pair, where the
+    /// carriers' meeting put it. The at-rest gate keeps each face's run
+    /// from it (`ties::self_ties`).
     pub(crate) point: Point3<T>,
-    #[cfg(not(any(test, feature = "test-support")))]
-    #[doc(hidden)]
-    pub(crate) scalar: core::marker::PhantomData<T>,
+    /// The meeting's parameter on each edge's carrier, in
+    /// [`EdgePairReading::edges`]' order: a line's the point's
+    /// projection onto its stored line, a curve's where the carriers'
+    /// meeting put it. The question cuts each edge's rim there.
+    pub(crate) params: [T; 2],
 }
 
 /// Why [`edges_meet`] gave no reading.
@@ -14563,7 +14639,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let (w2, _) = unit_cyl_sheet(
@@ -14571,7 +14647,7 @@ mod tests {
             Some(cyl),
             (1.0, 2.4),
             (0.3, 0.7),
-            false,
+            geom_brep::FaceSense::AGAINST,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -14594,7 +14670,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let rim = body
@@ -14744,7 +14820,7 @@ mod tests {
                 None,
                 (0.2, 1.6),
                 (0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
                 Tol::witness(),
             );
             let (_w2, _) = unit_cyl_sheet(
@@ -14752,7 +14828,7 @@ mod tests {
                 Some(cyl),
                 (1.0, 2.4),
                 (z0, z1),
-                false,
+                geom_brep::FaceSense::AGAINST,
                 Tol::witness(),
             );
             crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -14837,7 +14913,7 @@ mod tests {
             far_wall,
             FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(net)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -14910,7 +14986,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let (w3, _) = unit_cyl_sheet(
@@ -14918,7 +14994,7 @@ mod tests {
             Some(cyl),
             (3.0, 4.0),
             (0.0, 1.0),
-            false,
+            geom_brep::FaceSense::AGAINST,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -15799,7 +15875,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 0.5 + 5e-9),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let (w2, _) = unit_cyl_sheet(
@@ -15807,7 +15883,7 @@ mod tests {
             Some(cyl),
             (0.4, 1.4),
             (0.5, 1.0),
-            false,
+            geom_brep::FaceSense::AGAINST,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -15875,7 +15951,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         // Same locus, next periodic branch; u-nested and z-nested so
@@ -15885,7 +15961,7 @@ mod tests {
             Some(cyl),
             (0.5 + tau, 1.2 + tau),
             (0.3, 0.7),
-            false,
+            geom_brep::FaceSense::AGAINST,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -15935,7 +16011,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let (w2, _) = unit_cyl_sheet(
@@ -15943,7 +16019,7 @@ mod tests {
             Some(cyl),
             (1.0, 2.4),
             (0.3, 0.7),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -16027,7 +16103,7 @@ mod tests {
         th1: f64,
         z0: f64,
         z1: f64,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> FaceKey {
         let d = 0.7_f64;
         let (u0, u1, v0, v1) = (d - th1, d - th0, 0.25 - z1, 0.25 - z0);
@@ -16058,10 +16134,10 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
-        let w2 = cyl_sheet_b(&mut body, th0, th1, z0, z1, false);
+        let w2 = cyl_sheet_b(&mut body, th0, th1, z0, z1, geom_brep::FaceSense::AGAINST);
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
         (body, w1, w2)
     }
@@ -16142,7 +16218,7 @@ mod tests {
                 f,
                 FaceSurface::New {
                     surface: surface.clone(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -16172,7 +16248,7 @@ mod tests {
             wall,
             FaceSurface::New {
                 surface: crate::fixtures::poisoned_net(|_| true),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -16215,7 +16291,7 @@ mod tests {
                 None,
                 (0.2, 1.6),
                 (0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
                 Tol::witness(),
             );
             let (wall_b, _) = unit_cyl_sheet(
@@ -16223,7 +16299,7 @@ mod tests {
                 Some(cyl),
                 (1.0, 2.4),
                 (900.3, 900.7),
-                false,
+                geom_brep::FaceSense::AGAINST,
                 Tol::witness(),
             );
             crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -16315,7 +16391,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -16419,7 +16495,7 @@ mod tests {
                         surface: Surface::Plane {
                             frame: geom::Frame::new(centroid, normal, u_ref),
                         },
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                 )
                 .expect("a plane on a planar loop");
@@ -16588,7 +16664,7 @@ mod tests {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
         let (p0, p1) = (Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0));
-        let seed = body.mvfs(p0, true).expect("a seed");
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).expect("a seed");
         // After the seed: a surface on an empty body is an orphan.
         let plane = body.add_surface(Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -16625,7 +16701,7 @@ mod tests {
             EdgeCurveSpec::line_between(p1, p0),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -17676,7 +17752,12 @@ mod tests {
                 tol,
             );
             crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-            set_sheet_sense(&mut body, wall, pin, tol);
+            set_sheet_sense(
+                &mut body,
+                wall,
+                geom_brep::FaceSense::of_same_sense(pin),
+                tol,
+            );
             // Away from a pin's material along each axis is the normal's
             // sign; away from a bore's, its opposite. `flip_y` turns the
             // y edge the other way.
@@ -19195,7 +19276,7 @@ mod tests {
     /// Red when the walk's skip is dropped and every candidate is read.
     #[test]
     fn pass_two_prime_passes_a_clear_vertex_by_unread() {
-        use geom_core::k_stats::Bracket;
+        use geom_core::scope::Bracket;
         let tol = Tol::witness();
         let c = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
@@ -19209,7 +19290,7 @@ mod tests {
             (c.eval(50.0_f64.to_radians()), true),
         ] {
             let mut body = Body::<f64>::new();
-            let born = body.mvfs(c.eval(t0), true).unwrap();
+            let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
             body.mev(
                 MevSite::Lone {
                     r#loop: born.r#loop,
@@ -19219,7 +19300,7 @@ mod tests {
                 tol,
             )
             .unwrap();
-            body.mvfs(q, true).unwrap();
+            body.mvfs(q, geom_brep::FaceSense::ALONG).unwrap();
             let bracket = Bracket::open();
             let errors = census_and_certify(&body, &ContactRecords::default(), band(), tol, None);
             let reads = bracket
@@ -19757,7 +19838,7 @@ mod tests {
             let tol = Tol::witness();
             let (p0, p1) = (carrier.eval(t0), carrier.eval(t1));
             let mut body = Body::<f64>::new();
-            let seed = body.mvfs(p0, true).expect("a seed");
+            let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).expect("a seed");
             let plane = body.add_surface(Surface::Plane {
                 frame: carrier_frame,
             });
@@ -19791,7 +19872,7 @@ mod tests {
                     EdgeCurveSpec::line_between(p1, p0),
                     FaceSurface::Shared {
                         key: plane,
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                     tol,
                 )
@@ -20329,7 +20410,7 @@ mod records_by_carrier {
                     let (origin, normal) = (frame.origin(), frame.axis());
                     normal.z.abs() > 0.5
                         && (origin.z - z).abs() < 1e-12
-                        && ((normal.z > 0.0) == f.sense) == up
+                        && ((normal.z > 0.0) == f.sense.same_sense()) == up
                 }
                 _ => false,
             })
@@ -20436,7 +20517,12 @@ mod records_by_carrier {
                 (0.0, 1.0),
                 tol,
             );
-            crate::test_support_fixtures::set_sheet_sense(&mut body, wall, true, tol);
+            crate::test_support_fixtures::set_sheet_sense(
+                &mut body,
+                wall,
+                geom_brep::FaceSense::ALONG,
+                tol,
+            );
             let block = brick::<f64>((x, x + 1.0), (-0.5, 0.5), (0.0, 1.0), tol);
             let keys = crate::graft_disjoint_all_keyed(&mut body, &block).unwrap();
             let side = block
@@ -20713,7 +20799,12 @@ mod two_carrier_records {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
         let wall = cyl_wall_sheet(&mut body, CylFrame::canonical(1.0), u, v, tol);
-        crate::test_support_fixtures::set_sheet_sense(&mut body, wall, true, tol);
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            wall,
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
         let block = brick::<f64>((1.0, 2.0), (-0.5, 0.5), bz, tol);
         let keys = crate::graft_disjoint_all_keyed(&mut body, &block).unwrap();
         let side = block
@@ -20795,7 +20886,12 @@ mod two_carrier_records {
             u_ref: -geom_core::Vec3::unit_z(),
         };
         let wall = cyl_wall_sheet(&mut body, frame, (-0.5, 0.5), (0.5, 3.5), tol);
-        crate::test_support_fixtures::set_sheet_sense(&mut body, wall, true, Tol::witness());
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            wall,
+            geom_brep::FaceSense::ALONG,
+            Tol::witness(),
+        );
         let placed = |x: f64| {
             crate::contain::face_placement(
                 &body,
@@ -20913,7 +21009,7 @@ mod two_carrier_records {
                     let (origin, normal) = (frame.origin(), frame.axis());
                     normal.z.abs() > 0.5
                         && (origin.z - 1.0).abs() < 1e-12
-                        && ((normal.z > 0.0) == f.sense)
+                        && ((normal.z > 0.0) == f.sense.same_sense())
                 }
                 _ => false,
             })
@@ -21084,8 +21180,18 @@ mod two_carrier_records {
         let mut frame = CylFrame::canonical(0.5);
         frame.origin = geom_core::Point3::new(0.5, 0.0, 0.0);
         let b = cyl_wall_sheet(&mut body, frame, (-0.5, 0.5), (0.0, 1.0), tol);
-        crate::test_support_fixtures::set_sheet_sense(&mut body, a, true, Tol::witness());
-        crate::test_support_fixtures::set_sheet_sense(&mut body, b, false, Tol::witness());
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            a,
+            geom_brep::FaceSense::ALONG,
+            Tol::witness(),
+        );
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            b,
+            geom_brep::FaceSense::AGAINST,
+            Tol::witness(),
+        );
         let bare = census_and_certify(&body, &ContactRecords::default(), band(), tol, None);
         assert!(
             names(&bare, a, b),
@@ -21172,7 +21278,12 @@ mod two_carrier_records {
                 u_ref: -geom_core::Vec3::unit_z(),
             };
             let wall = cyl_wall_sheet(&mut body, frame, u, wx, tol);
-            crate::test_support_fixtures::set_sheet_sense(&mut body, wall, true, Tol::witness());
+            crate::test_support_fixtures::set_sheet_sense(
+                &mut body,
+                wall,
+                geom_brep::FaceSense::ALONG,
+                Tol::witness(),
+            );
             Rig { body, wall, top }
         }
 
@@ -21310,7 +21421,7 @@ mod two_carrier_records {
             crate::test_support_fixtures::set_sheet_sense(
                 &mut r.body,
                 r.wall,
-                false,
+                geom_brep::FaceSense::AGAINST,
                 Tol::witness(),
             );
             let rows = census(&r);
@@ -21392,7 +21503,11 @@ mod two_carrier_records {
         /// the sheet's `sense`, in both cell orders, at the witness band:
         /// `stale`, `contradicted(..)`, `escalated(..)`, `unsupported`,
         /// or `confirmed` where nothing names the pair.
-        fn reading(outline: &[(f64, f64)], wx: (f64, f64), sense: bool) -> [String; 2] {
+        fn reading(
+            outline: &[(f64, f64)],
+            wx: (f64, f64),
+            sense: geom_brep::FaceSense,
+        ) -> [String; 2] {
             let mut r = rig(outline, wx, (-0.5, 0.5));
             crate::test_support_fixtures::set_sheet_sense(
                 &mut r.body,
@@ -21460,7 +21575,7 @@ mod two_carrier_records {
             let bad: Vec<String> = rows
                 .into_iter()
                 .filter_map(|(what, outline, wx, sense, want)| {
-                    let got = reading(&outline, wx, sense);
+                    let got = reading(&outline, wx, geom_brep::FaceSense::of_same_sense(sense));
                     (!got.iter().all(|g| g.starts_with(want)))
                         .then(|| format!("{what}: {got:?}, want {want}"))
                 })
@@ -21904,7 +22019,7 @@ mod two_carrier_records {
                 crate::test_support_fixtures::set_sheet_sense(
                     &mut body,
                     wall,
-                    true,
+                    geom_brep::FaceSense::ALONG,
                     Tol::witness(),
                 );
                 let b = Band::linear(tol).unwrap();
@@ -22442,7 +22557,7 @@ mod curved_edge_edge {
         let tol = Tol::witness();
         let circle = Curve3::circle(center, axis, geom_core::Size::fixture(1.0), u_ref);
         let (p0, p1) = (circle.eval(0.0), circle.eval(std::f64::consts::PI));
-        let seed = body.mvfs(p0, true).expect("a seed");
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).expect("a seed");
         let plane = body.add_surface(Surface::Plane {
             frame: geom::Frame::new(center, axis, u_ref),
         });
@@ -22478,7 +22593,7 @@ mod curved_edge_edge {
             EdgeCurveSpec::line_between(p1, p0),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -22620,7 +22735,7 @@ mod curved_edge_edge {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let rim = body
@@ -22669,7 +22784,7 @@ mod curved_edge_edge {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let rim = body
@@ -23387,8 +23502,18 @@ mod same_solid_tangent_lines {
         let (fa, _) = cyl_wall_sheet_keyed(&mut body, a, CylKey::Bare, (-ua, ua), (0.0, 1.0), tol);
         let (fb, _) = cyl_wall_sheet_keyed(&mut body, b, CylKey::Bare, (-ub, ub), (0.2, 0.8), tol);
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-        crate::test_support_fixtures::set_sheet_sense(&mut body, fa, sense_a, Tol::witness());
-        crate::test_support_fixtures::set_sheet_sense(&mut body, fb, sense_b, Tol::witness());
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            fa,
+            geom_brep::FaceSense::of_same_sense(sense_a),
+            Tol::witness(),
+        );
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            fb,
+            geom_brep::FaceSense::of_same_sense(sense_b),
+            Tol::witness(),
+        );
         if one_solid {
             body.merge_all_solids().unwrap();
         }
@@ -23563,7 +23688,7 @@ mod arc_interiors {
         let tol = Tol::witness();
         let circle = Curve3::circle(center, n, geom_core::Size::fixture(r), u);
         let (p0, p1) = (circle.eval(t0), circle.eval(t1));
-        let seed = body.mvfs(p0, true).expect("a seed");
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).expect("a seed");
         let plane = body.add_surface(Surface::Plane {
             frame: geom::Frame::new(origin, n, u),
         });
@@ -23597,7 +23722,7 @@ mod arc_interiors {
             EdgeCurveSpec::line_between(p1, p0),
             FaceSurface::Shared {
                 key: plane,
-                sense: false,
+                sense: geom_brep::FaceSense::AGAINST,
             },
             tol,
         )
@@ -23979,7 +24104,10 @@ mod arc_interiors {
             let key = body.get_face(fa).unwrap().surface;
             body.set_face_surface_unvouched_for_tests(
                 back,
-                FaceSurface::Shared { key, sense: true },
+                FaceSurface::Shared {
+                    key,
+                    sense: geom_brep::FaceSense::ALONG,
+                },
             )
             .expect("the back face on the first piece's record");
             let geo = snapshot(&body);
@@ -24577,7 +24705,7 @@ mod corner_cause_rows {
             geom_core::UnitVec3::exact_z(),
             0.5_f64,
             Vec3::new(1.0, 0.0, 0.0),
-            true,
+            geom_brep::FaceSense::ALONG,
         ));
         assert!(
             matches!(
@@ -24913,7 +25041,9 @@ mod edges_meet_rows {
         (t0, t1): (f64, f64),
     ) -> EdgeKey {
         let (t0, t1) = (T::from_f64(t0), T::from_f64(t1));
-        let born = body.mvfs(curve.eval(t0), true).unwrap();
+        let born = body
+            .mvfs(curve.eval(t0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let spec = match curve {
             geom::Curve3::Line(_) => EdgeCurveSpec::line_between(curve.eval(t0), curve.eval(t1)),
             _ => EdgeCurveSpec::arc_of_circle(curve.clone(), t0, t1).unwrap(),
@@ -25104,12 +25234,14 @@ mod edges_meet_rows {
         );
     }
 
-    /// **The confirm and the carry read a pair through [`edges_meet`]
-    /// alone.** The record's confirm (`confirm_edge_edge`) dispatches
-    /// through it and spells neither lane; the carry's placement
-    /// (`boolean::records::landings`) reads two minted edges through the
-    /// confirm's door to it; the boolean's door reads none. Red where a
-    /// reader spells the lanes again.
+    /// **The confirm, the carry and the gate read a pair through
+    /// [`edges_meet`] alone.** The record's confirm (`confirm_edge_edge`)
+    /// dispatches through it and spells neither lane; the carry's
+    /// placement (`boolean::records::landings`) reads two minted edges
+    /// through the confirm's door to it; the boolean's door reads none;
+    /// and the at-rest gate's reading of a recorded point meeting
+    /// (`ties::meeting_of`) takes its point and parameters from it,
+    /// solving for neither. Red where a reader spells the lanes again.
     #[test]
     fn the_confirm_and_the_carry_read_an_edge_pair_through_one_function() {
         let body_of = |src: &'static str, start: &str| -> &'static str {
@@ -25135,8 +25267,21 @@ mod edges_meet_rows {
             landings.contains(".edges_meet(x, y)"),
             "the carry reads two minted edges through it"
         );
+        let ties = include_str!("census/ties.rs");
+        let gate = body_of(ties, "fn meeting_of<");
+        assert!(
+            gate.contains("super::edges_meet(body, geo"),
+            "the gate reads a recorded point meeting through the one reading"
+        );
+        for solve in ["cross_point", ".param(", "ee_meeting"] {
+            assert!(
+                !gate.contains(solve),
+                "the gate solves for no point or parameter of its own: {solve}"
+            );
+        }
         let ops = include_str!("boolean/ops.rs");
         for lane in lanes {
+            assert!(!gate.contains(lane), "the gate spells no lane: {lane}");
             assert!(
                 !confirm.contains(lane),
                 "the confirm spells no lane: {lane}"

@@ -2,11 +2,12 @@
 id: the-interaction-limits-token-answers-401-so-the-collaborators-only-limit-is-not-re-armed
 kind: issue
 title: The nightly's interaction-limit job gets 401 on PUT /interaction-limits every night since at least 12-07, so INTERACTION_LIMITS_TOKEN is expired or invalid and the collaborators-only limit is not being re-armed
-status: open
+status: closed
 opened: 2026-12-09
 priority: P1
 cost: E
 refs: [8877]
+closed: 2026-12-17
 ---
 
 Filed by GREEN's `green/nightly-build-timeout` lane (PR 8877), from the
@@ -49,3 +50,12 @@ alone with Administration: write (the job's own error text says so), and
 replace the repository secret `INTERACTION_LIMITS_TOKEN`. The next
 nightly's `interaction-limit` job going green, with the expiry in its
 step summary, closes this row. Nothing in the tree changes.
+
+## Closed (2026-12-17)
+
+The token was replaced. The nightly's `interaction-limit` job answered
+401 through the 12-10 scheduled run and has passed on every run since,
+from the 12-10 rerun (17:42 UTC) through 12-17's scheduled run
+(49983283351, job 154069261559). `GET /repos/evgunter/cad/interaction-limits`
+reads `collaborators_only`, expiring 2027-06-17T04:23:44Z: six months
+from that night's arm.

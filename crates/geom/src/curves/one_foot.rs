@@ -47,7 +47,8 @@
 //! with `g′ = C″·(q − C) − |C′|²`, refusing where `g′` is not decided
 //! nonzero (`curve_foot_lift_slope`). No tangent is set to zero.
 
-use geom_core::k_stats::{detached, prove, splice, splice_superseded};
+use geom_core::k_stats::prove;
+use geom_core::scope::{detached, splice, splice_superseded};
 use geom_core::solved::{Checked, Reach, Unadmitted, decide_admit};
 use geom_core::{Band, Decide, Dual, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
@@ -370,7 +371,7 @@ pub fn search<V: Decide<Value = V>>(
     // node's log and only the admission's reach it. Where no foot is shown
     // an escalation the route left live would reach it; today none is left,
     // a guard for a future route (ledger row F55).
-    geom_core::k_stats::unlogged_but_escalations(
+    geom_core::scope::unlogged_but_escalations(
         "F55",
         || match V::WITNESS {
             geom_core::Witness::Exact => proved(reads, q, t, hold),

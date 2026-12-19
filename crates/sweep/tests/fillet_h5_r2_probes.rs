@@ -491,7 +491,7 @@ fn a_host_pinched_by_a_pocket_at_a_rim_vertex_refuses_at_the_one_edge_rim_door()
                 surface: Surface::Plane {
                     frame: geom::Frame::new(a, n, u),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the wall takes its plane");

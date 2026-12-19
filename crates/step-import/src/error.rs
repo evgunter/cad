@@ -755,7 +755,7 @@ impl StepImportError {
                             topo::ValidationError::Pcurve { .. } => door(file),
                             _ => at_rest,
                         };
-                        format!("{e:?} — {}", read_at(e, at))
+                        read_at(e, at).to_string()
                     })
                     .collect();
                 let subject = match solid {

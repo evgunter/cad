@@ -320,7 +320,7 @@ fn sign_as(
 /// [`TraceFault`].
 pub fn ray_crossings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     ray: &geom::Ray<T>,
     reach: T,
     band: Band,
@@ -423,7 +423,7 @@ fn taken_over<T: Decide>(
 /// [`TraceFault`], past no crossing the piece takes.
 pub fn ray_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     ray: &geom::Ray<T>,
     reach: T,
     band: Band,
@@ -505,7 +505,7 @@ fn circle_frame<T: Decide>(
 /// kernel defect.
 pub fn circle_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     (center, axis, radial): (Point3<T>, Vec3<T>, Vec3<T>),
     band: Band,
     taken: impl Fn(&[Crossing<T>]) -> Option<usize>,
@@ -567,7 +567,7 @@ fn arc_reach<T: Decide>(arc: &Span<'_, T>, point: Point3<T>) -> geom_core::Lever
 /// ([`crate::cover::piece_reach_bounds`]).
 fn crossing<T: Decide>(
     surface: &Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     along: T,
     point: Point3<T>,
     velocity: Vec3<T>,

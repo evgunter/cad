@@ -133,9 +133,9 @@ the consumer's layering question).
 **What a shelled lofted body does today**, for the record: the twisted
 loft's walls fit at the default ε and its four wall–wall seams derive,
 and the shell stops at the top rim's at-rest plane × fit certificate
-(ISO's row). A thin curved neck still shells silently wrong until
-CLEAR's curved gate lands; the shell module docs and the geom-brep
-README's Open list say so.
+(ISO's row). A thin curved neck refuses `CavityCrosses` at the
+cavity's question, which the shell asks at every scalar that shells
+(the shell module docs).
 
 ## After ratification
 

@@ -1,5 +1,5 @@
 //! **Each verdict's role is the scope its caller opened**
-//! (`geom_core::k_stats::Role`): these rows go red if a check is recorded
+//! (`geom_core::scope::Role`): these rows go red if a check is recorded
 //! as a choice, or a choice as a check, through any door that hands a
 //! recording on. The first-turn reading (`editor_core::resolve::vdiff`)
 //! reads only choices, and the certifying vector hashes each row's role,
@@ -8,8 +8,9 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use geom_core::k_stats::{
-    Bracket, Mark, MarkItem, Recorded, Role, Verdict, answered, checking, decide, map_detached,
+use geom_core::k_stats::decide;
+use geom_core::scope::{
+    Bracket, Mark, MarkItem, Recorded, Role, Verdict, answered, checking, map_detached,
     mark_candidates, splice,
 };
 use geom_core::{Band, Margin, Sign, Tol};
@@ -121,8 +122,8 @@ fn a_stolen_job_runs_in_its_spawners_role() {
     );
 }
 
-const T_SITE: geom_core::k_stats::QuerySite =
-    geom_core::k_stats::QuerySite::new("t_site", "the test's query");
+const T_SITE: geom_core::scope::QuerySite =
+    geom_core::scope::QuerySite::new("t_site", "the test's query");
 
 /// `answered` and `mark_candidates` take this thread's role.
 #[test]

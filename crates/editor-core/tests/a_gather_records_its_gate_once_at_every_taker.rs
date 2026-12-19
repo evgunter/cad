@@ -202,7 +202,7 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
             let ev: Evaluation<$t> = evaluate(&doc, None, &CancelToken::new(), &nominal, tol);
             #[cfg(debug_assertions)]
             let before = topo::gates_on_this_thread();
-            let read = geom_core::k_stats::Bracket::open();
+            let read = geom_core::scope::Bracket::open();
             editor_core::product_recorded(&doc, &ev, tol).expect("the product gathers");
             let read: Vec<String> = read
                 .finish()
@@ -210,7 +210,7 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
                 .iter()
                 .map(|v| format!("{v:?}"))
                 .collect();
-            let take = geom_core::k_stats::Bracket::open();
+            let take = geom_core::scope::Bracket::open();
             ev.value(gather)
                 .and_then(|v| v.payload.one_body().flatten())
                 .expect("the gather holds one body")

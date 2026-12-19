@@ -638,7 +638,7 @@ fn run_clear_of_boundary<T: Decide>(
     let Some((dist, foot, _)) = distance(&surface, carrier.eval(geom::mid_param(lo, hi))) else {
         return Ok(false);
     };
-    let speed = geom::carrier_speed::speed_range(&carrier).1;
+    let speed = geom::carrier_speed::speed_between(&carrier, lo, hi).1;
     let radius = geom_core::bisect::reach(speed, (lo, hi))
         + dist.abs()
         + band.escalate_width().at::<T::Value>();

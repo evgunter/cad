@@ -113,7 +113,7 @@ fn the_authored_tangent_pair_certifies_with_the_full_jet_schedule() {
 fn the_tangent_predicates_reach_the_k_funnel() {
     // Telemetry from birth (C7/C12.2): the family the PR 14
     // K-snapshot will read, visible by name in the verdict log.
-    use geom_core::k_stats::Bracket;
+    use geom_core::scope::Bracket;
     let (k1, k2, map) = keys2();
     let spec = ruling_spec(k1, k2);
     let (p0, p1) = (spec.carrier.eval(0.0), spec.carrier.eval(1.0));
@@ -867,7 +867,7 @@ fn certify_line_at_interval(
     s2: Surface<f64>,
 ) -> (
     Result<EdgeCurve<Interval>, CertifyError>,
-    geom_core::k_stats::Recorded,
+    geom_core::scope::Recorded,
 ) {
     let lift = Interval::from_f64;
     let (k1, k2, map) = arena2(
@@ -890,7 +890,7 @@ fn certify_line_at_interval(
         param_start: t0,
         param_end: t1,
     };
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     let out = EdgeCurve::certify(
         spec,
         p0,
@@ -925,11 +925,11 @@ fn sliver_radius() -> f64 {
 }
 
 /// The predicate names a frame recorded as escalations.
-fn escalated(recorded: &geom_core::k_stats::Recorded) -> Vec<&'static str> {
+fn escalated(recorded: &geom_core::scope::Recorded) -> Vec<&'static str> {
     recorded
         .escalations
         .iter()
-        .map(geom_core::k_stats::Escalation::predicate)
+        .map(geom_core::scope::Escalation::predicate)
         .collect()
 }
 
@@ -1056,7 +1056,7 @@ fn an_escalated_refusal_logs_exactly_the_escalation_it_carries() {
     };
     assert_eq!(
         recorded.escalations,
-        [geom_core::k_stats::Escalation { source: cause }],
+        [geom_core::scope::Escalation { source: cause }],
         "the log is not the error's escalation"
     );
 }

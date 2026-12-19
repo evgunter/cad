@@ -75,7 +75,7 @@ fn reversing_a_chart_under_its_face_strands_the_parameters_on_it() {
             fk,
             FaceSurface::New {
                 surface: Surface::Nurbs(Arc::new(r)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the face key resolves");

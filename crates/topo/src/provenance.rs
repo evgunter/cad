@@ -256,7 +256,7 @@ impl core::fmt::Display for SplitLineageCycle {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "split lineage of edge {:?} cycles: its SplitEdge records never reach a root",
+            "split lineage of edge {} cycles: its SplitEdge records never reach a root",
             self.edge
         )
     }

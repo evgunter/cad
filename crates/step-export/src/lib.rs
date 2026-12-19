@@ -348,7 +348,7 @@ impl StepExportError {
             ),
             Self::UnsupportedSurface { face, kind } => write!(
                 f,
-                "step export: face {face:?}'s surface ({kind}) has no printer in the \
+                "step export: face {face}'s surface ({kind}) has no printer in the \
                  analytic subset (every elementary surface prints, and a DESCRIBED \
                  NURBS surface prints as B_SPLINE_SURFACE_WITH_KNOTS; what refuses \
                  is a face whose surface is still pending, a mid-surgery fact, \
@@ -357,17 +357,17 @@ impl StepExportError {
             ),
             Self::UnsupportedCurve { edge, kind } => write!(
                 f,
-                "step export: edge {edge:?}'s carrier ({kind}) cannot be printed in the \
+                "step export: edge {edge}'s carrier ({kind}) cannot be printed in the \
                  analytic subset"
             ),
             Self::NullScaffoldEdge { edge } => write!(
                 f,
-                "step export: edge {edge:?} is null-edge scaffolding — the body is \
+                "step export: edge {edge} is null-edge scaffolding — the body is \
                  mid-surgery (tier 2 refuses null entities at rest)"
             ),
             Self::EmptyLoop { loop_ } => write!(
                 f,
-                "step export: loop {loop_:?} is an empty loop (lone vertex) — not part \
+                "step export: loop {loop_} is an empty loop (lone vertex) — not part \
                  of any finished solid's boundary"
             ),
             Self::NothingToExport => {

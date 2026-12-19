@@ -731,6 +731,7 @@ fn the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face() {
                 topo::clearance::Budgets {
                     max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
                     max_cell_pairs: 1 << 16,
+                    max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
                 },
             )
             .verdict

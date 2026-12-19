@@ -108,16 +108,16 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
     // decision tables (`Sym`'s session counts) are not this log: they
     // count every decision each stage took, answering or not.
     let (answer, recorded) =
-        geom_core::k_stats::detached(|| stages(carrier, params, surface, locus, band));
+        geom_core::scope::detached(|| stages(carrier, params, surface, locus, band));
     match answer {
-        Ok(reading) => geom_core::k_stats::answered(
+        Ok(reading) => geom_core::scope::answered(
             "within_band",
             match reading {
                 BandReading::Within { .. } => geom_core::Sign::Zero,
                 BandReading::Off { .. } => geom_core::Sign::Positive,
             },
         ),
-        Err(_) => geom_core::k_stats::splice(recorded),
+        Err(_) => geom_core::scope::splice(recorded),
     }
     answer
 }

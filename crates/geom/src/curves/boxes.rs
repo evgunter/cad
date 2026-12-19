@@ -51,6 +51,8 @@ use crate::curves::{Conic, Curve3};
 /// decoration this rebuild discards is not a channel anything here
 /// decides on; a poisoned bracket (a NaN end) enters as NaI and leaves
 /// as NaN bounds.
+// sole-bounds: payload — a bracket entered as the Interval whose bounds alone the doors above read
+// back; a dual's bracket is its value channel's
 fn lift<T: Bounds>(x: T) -> Interval {
     Interval::from_bounds(x.lo(), x.hi())
 }
@@ -157,6 +159,7 @@ fn extent_along<T: Real>(
 /// The conic carrier with every scalar entered as the [`Interval`] of
 /// its bracket; `None` for another kind. A conic's second reference direction is crossed after the
 /// lift, so its rounding is the interval's and not `T`'s.
+// sole-bounds: payload — `lift` over a conic carrier, before its readings
 fn lifted<T: Bounds>(carrier: &Curve3<T>) -> Option<Curve3<Interval>> {
     Some(match carrier {
         Curve3::Circle(c) => {
@@ -202,6 +205,8 @@ pub fn conic_arc_extent_along<T: Real>(
 /// scalar enters as the [`Interval`] of its bracket and the extent is
 /// read off that enclosure, so it contains the extent of every
 /// realization of a bracketed description. Poison yields NaN ends.
+// sole-bounds: payload — an arc's extent along a direction as an f64 bracket, as the arc
+// constructors
 pub fn conic_arc_extent_along_bracketed<T: Bounds>(
     carrier: &Curve3<T>,
     theta0: T,
@@ -226,6 +231,7 @@ pub fn conic_arc_extent_along_bracketed<T: Bounds>(
 /// [`ArcWindow`] extent of that coordinate — the directional extremum
 /// read along `x̂`, `ŷ`, `ẑ` — at the certified scalar, hulled with the
 /// endpoint seeds.
+// sole-bounds: payload — the body the circle and ellipse constructors above share
 fn conic_frame_aabb<T: Bounds>(
     conic: &dyn Conic<Interval>,
     theta0: T,
@@ -276,6 +282,7 @@ fn pfold(a: f64, b: f64, f: fn(f64, f64) -> f64) -> f64 {
 /// `None` when `carrier` is not a `Circle` (the caller named the wrong
 /// lane — refuse loudly rather than guess). Poison anywhere yields
 /// poison bounds, which overlap everything.
+// sole-bounds: payload — an f64 box of an arc; D9 makes a dual's box the value channel's
 pub fn circle_arc_aabb<T: Bounds>(
     carrier: &Curve3<T>,
     theta0: T,
@@ -302,6 +309,7 @@ pub fn circle_arc_aabb<T: Bounds>(
 /// `None` when `carrier` is not an `Ellipse` (wrong lane — refuse
 /// loudly rather than guess). Residual padding stays the caller's
 /// `Aabb::padded` obligation, as for every certified box.
+// sole-bounds: payload — as the arc constructor above
 pub fn ellipse_arc_aabb<T: Bounds>(
     carrier: &Curve3<T>,
     theta0: T,
@@ -335,6 +343,7 @@ pub fn ellipse_arc_aabb<T: Bounds>(
 /// `None` when `carrier` is not a `Spiric` (wrong lane — refuse loudly
 /// rather than guess). Residual padding stays the caller's
 /// `Aabb::padded` obligation, as for every certified box.
+// sole-bounds: payload — as the arc constructors above — the whole-period amplitude box
 pub fn spiric_arc_aabb<T: Bounds>(
     carrier: &Curve3<T>,
     end0: Point3<T>,
@@ -379,6 +388,7 @@ pub fn spiric_arc_aabb<T: Bounds>(
 /// rather than guesses. Everything else — span restriction, outward
 /// rounding, poison — is
 /// the kind door's contract, verbatim.
+// sole-bounds: payload — the one-match dispatcher over the three arc constructors above
 pub fn conic_arc_aabb<T: Bounds>(
     carrier: &Curve3<T>,
     theta0: T,
@@ -408,6 +418,7 @@ pub fn conic_arc_aabb<T: Bounds>(
 /// **A net that is not finite yields the poison box**, which overlaps
 /// everything ([`NurbsCurve3::is_finite`]; the surface box's docs say
 /// why).
+// sole-bounds: payload — bracket reads only, no arithmetic on the bracket
 pub fn nurbs_curve_aabb<T: Bounds>(curve: &NurbsCurve3<T>) -> Aabb {
     if !curve.is_finite() {
         return Aabb::poison();

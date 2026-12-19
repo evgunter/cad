@@ -321,12 +321,12 @@ fn a_short_piece_reads_at_its_corner() {
     let slab = brick((0.0, 1.0), (0.5, 0.8), (0.5, 0.5 + w), tol);
     let fill = brick((0.0, 1.0), (0.5 + w, 0.8), (0.5, 0.5 + w), tol);
     for (x_is, a, b) in [(Operand::A, &slab, &fill), (Operand::B, &fill, &slab)] {
-        let (([sa, sb], records, _), log) = geom_core::k_stats::detached(|| sweep(a, b, |_| {}));
+        let (([sa, sb], records, _), log) = geom_core::scope::detached(|| sweep(a, b, |_| {}));
         let escalated: Vec<&str> = log
             .recorded()
             .escalations
             .iter()
-            .map(geom_core::k_stats::Escalation::predicate)
+            .map(geom_core::scope::Escalation::predicate)
             .collect();
         assert!(
             escalated.is_empty(),

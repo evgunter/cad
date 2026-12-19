@@ -330,6 +330,7 @@ fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)
             Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 1 << 16,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         );
         println!(
@@ -374,6 +375,7 @@ fn embedded_of(label: &str, body: &Body<f64>, faces: Vec<topo::FaceKey>) -> Embe
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 1 << 16,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     )
     .verdict

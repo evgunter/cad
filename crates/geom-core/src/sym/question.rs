@@ -130,9 +130,10 @@ mod tests {
     use super::super::deferred::with_deferred_session;
     use super::super::{ParamSymbol, Sym, SymCounts, session_counts, with_session_in};
     use super::*;
+    use crate::Interval;
     use crate::predicate::{Band, Decide, Sign};
     use crate::real::{Expression, Real};
-    use crate::{Interval, k_stats};
+    use crate::scope;
 
     fn shipped() -> SymBudget {
         SymBudget {
@@ -370,7 +371,7 @@ mod tests {
                 let (x, w) = (p("x", 1.0), p("w", 1.0));
                 let (identity, other) = (((x + w) - w) - x, x - w);
                 let before = footprint();
-                let (answers, log) = k_stats::detached(|| [proved(identity), proved(other)]);
+                let (answers, log) = scope::detached(|| [proved(identity), proved(other)]);
                 assert_eq!(answers, [true, false], "{kind:?}");
                 assert_eq!(footprint(), before, "{kind:?}: the session");
                 let log = log.recorded();

@@ -207,14 +207,14 @@ impl<T: Decide> ReachBounds<'_, T> {
         // An undecided reading reads the cover, and the nearer of the two
         // bounds from above stands: it decides nothing, so its escalation
         // is not logged as a cause; its verdicts are.
-        let (binds, log) = geom_core::k_stats::detached(|| {
+        let (binds, log) = geom_core::scope::detached(|| {
             geom_core::k_stats::decide_reported(
                 REACH_FOLD_BINDS,
                 Margin::of(self.points.length() - cap.length()),
                 band,
             )
         });
-        geom_core::k_stats::splice_superseded(log);
+        geom_core::scope::splice_superseded(log);
         if matches!(
             binds,
             Ok(Decided {
@@ -641,7 +641,7 @@ mod reach_rows {
     fn entering_material_at_a_reach_is_decided_at_both_bounds() {
         use geom_core::Vec3;
         let far = cover(1e3);
-        let outward = crate::OutwardNormal::from_chart(Vec3::unit_z(), true);
+        let outward = crate::OutwardNormal::from_chart(Vec3::unit_z(), crate::FaceSense::ALONG);
         let dir = Vec3::new(1.0, 0.0, small());
         let read = crate::enters_material_at_reach(
             dir,

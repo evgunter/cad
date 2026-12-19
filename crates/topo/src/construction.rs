@@ -64,7 +64,11 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// None today — `mvfs` has no preconditions (it consumes nothing).
     /// The `Result` keeps the operator signatures uniform.
-    fn mvfs(&mut self, point: Point3<T>, sense: bool) -> Result<MvfsCreated, EulerOpError>
+    fn mvfs(
+        &mut self,
+        point: Point3<T>,
+        sense: geom_brep::FaceSense,
+    ) -> Result<MvfsCreated, EulerOpError>
     where
         T: Decide;
     /// MEV — *make edge, vertex*: split a vertex's edge fan (or grow a
@@ -716,7 +720,11 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// As [`Body::mfkrh`](crate::construction::Construct::mfkrh), the re-chart refusals naming
     /// [`RechartDoor::MfkrhPlug`](crate::RechartDoor::MfkrhPlug).
-    fn mfkrh_plug(&mut self, ring: LoopKey, sense: bool) -> Result<MfkrhCreated, EulerOpError>
+    fn mfkrh_plug(
+        &mut self,
+        ring: LoopKey,
+        sense: geom_brep::FaceSense,
+    ) -> Result<MfkrhCreated, EulerOpError>
     where
         T: Decide;
     /// KEV — *kill edge, vertex*: the inverse of [`Body::mev`](crate::construction::Construct::mev). Kills
@@ -2139,7 +2147,11 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) if `face` does not
     /// resolve. The body is untouched on `Err`.
-    fn set_face_sense(&mut self, face: FaceKey, sense: bool) -> Result<(), EulerOpError>
+    fn set_face_sense(
+        &mut self,
+        face: FaceKey,
+        sense: geom_brep::FaceSense,
+    ) -> Result<(), EulerOpError>
     where
         T: Decide;
     /// **A stored edge restated under a new description**: `edge` keeps
@@ -2324,7 +2336,11 @@ pub trait Construct<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> Construct<T> for Body<T> {
-    fn mvfs(&mut self, point: Point3<T>, sense: bool) -> Result<MvfsCreated, EulerOpError>
+    fn mvfs(
+        &mut self,
+        point: Point3<T>,
+        sense: geom_brep::FaceSense,
+    ) -> Result<MvfsCreated, EulerOpError>
     where
         T: Decide,
     {
@@ -2435,7 +2451,11 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         Body::mfkrh_minting(self, ring, surface, tol)
     }
 
-    fn mfkrh_plug(&mut self, ring: LoopKey, sense: bool) -> Result<MfkrhCreated, EulerOpError>
+    fn mfkrh_plug(
+        &mut self,
+        ring: LoopKey,
+        sense: geom_brep::FaceSense,
+    ) -> Result<MfkrhCreated, EulerOpError>
     where
         T: Decide,
     {
@@ -2698,7 +2718,11 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         Body::set_face_surfaces_describing(self, charts, redescriptions, tol)
     }
 
-    fn set_face_sense(&mut self, face: FaceKey, sense: bool) -> Result<(), EulerOpError>
+    fn set_face_sense(
+        &mut self,
+        face: FaceKey,
+        sense: geom_brep::FaceSense,
+    ) -> Result<(), EulerOpError>
     where
         T: Decide,
     {

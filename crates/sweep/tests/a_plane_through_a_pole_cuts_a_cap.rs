@@ -179,7 +179,7 @@ fn the_turn_at_the_pole_is_served_on_the_mark_at_both_bounds() {
             tol(),
         ),
     ] {
-        let ((), read) = geom_core::k_stats::detached(|| {
+        let ((), read) = geom_core::scope::detached(|| {
             assert!(intersect(&body, &tool, tol()).is_ok(), "the cap builds");
             // The rest has a zero-angle corner at the rim and refuses its
             // measure (module docs); its turns at the pole are read first.
@@ -189,7 +189,7 @@ fn the_turn_at_the_pole_is_served_on_the_mark_at_both_bounds() {
         let refused: Vec<_> = read
             .escalations
             .iter()
-            .map(geom_core::k_stats::Escalation::predicate)
+            .map(geom_core::scope::Escalation::predicate)
             .filter(|p| p.starts_with("pcurve_singular_turn"))
             .collect();
         assert!(

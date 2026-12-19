@@ -118,7 +118,7 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
         ("blade ∪ sheath", &leaf, &sheath),
         ("sheath ∪ blade", &sheath, &leaf),
     ] {
-        let (err, read) = geom_core::k_stats::detached(|| topo::union(a, b, tol));
+        let (err, read) = geom_core::scope::detached(|| topo::union(a, b, tol));
         // The result's rims are new edges, so the transverse seam reads
         // each wall's arc-rim image as the pick shows it, unchecked
         // (`picked_pcurve_of`), and the shared row's description
