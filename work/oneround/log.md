@@ -3237,3 +3237,13 @@ Times in this entry are clock readings where given. The first three items happen
     - the old threshold: 78.82 u·lever.
   - (A) costs 1.2% on sweep's ci (noise), so it is ruled: the exact keep test, an invariant of about 8u with the v column in the oracle.
   - Owed: a round-trip total row and an idempotence row, then one push and a delta read.
+- 13:15Z **Corner, the round-13 build stopped at stage 1** (`lane/round13-build-1312.md` @ `26d205a34aa`).
+  - **Pass:**
+    - `a_nodes_corners_hold`, 16 legs at both scalars;
+    - the wedge–collar, all 10 embedded.
+  - **The cone top's turned 45° leg does not finish:** it spins in `clearance::searched_separation → support_gap`. The pushed state runs 30 legs in 12 s.
+  - **The revolved-ball pin as specified cannot be proven:**
+    - main reads each lune in a whole turn;
+    - round 13 certifies the pair at the root with no cell presented;
+    - so the mutant is invisible.
+  - The lane is bisecting the gates on the stuck leg and tracing it. Round 14, the pin's property only, went to both designers (`briefs/corner-r14-pin.md` @ `5914425f515`).
