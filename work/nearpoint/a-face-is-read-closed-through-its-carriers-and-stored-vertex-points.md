@@ -2,11 +2,11 @@
 id: a-face-is-read-closed-through-its-carriers-and-stored-vertex-points
 kind: issue
 title: A face's loops are read open at their in-band gaps, and a line edge two ways: close every loop through its carriers and its vertices' stored points, and read every face through its record
-status: dispatched
+status: closed
 opened: 2026-12-17
 priority: P1
 cost: H
-branch: nearpoint/closed-loops
+closed: 2026-12-19
 ---
 
 
@@ -62,3 +62,17 @@ offset evaluated with `geom_core::exact`'s error-free arithmetic.
 - `topo`'s `sliding_every_record_along_its_symmetry_moves_no_reading`
   stays green (its leaned plane records are read through the offset
   now; sliding them along the plane changes no offset).
+
+## Closed (NEARPOINT, PR 9529, 2026-12-19)
+
+PR 9529 merged (`361a5282`) after a paired review, two fix passes and a
+confirming read (row `docs/second-reviewer-log/rows/PR-9529.md`). Every
+loop is read closed through its vertices' stored points in every lane;
+the anchor takes one stored point per vertex; every plane is read through
+its record, its offset taken from the unmoved record before the walk
+carries the loops; the exact route sums about the least corner of the
+faces' anchor points; the shell is read about a stored vertex chosen by
+coordinates. Left open by it:
+`a-leaning-plane-faces-flux-moves-when-a-vertex-is-inserted-on-its-edge` (P2),
+`a-split-donut-seam-moves-the-volume-an-ulp-through-its-closure-segments` (P3),
+`the-corrupt-body-rows-name-says-the-raw-door-panics-only-where-it-did` (P4).

@@ -372,25 +372,12 @@ geom_core::row_registry! {
 
     // ------------------------------------------------- this crate's readers
 
-    /// The circle × torus lane's ladder rows (`curve_face::circle_torus`).
-    pub const CIRCLE_TORUS: HalfAngleRows = HalfAngleRows {
-        pole: "circle_torus_pole",
-        conditioning: "circle_torus_pole_conditioning",
-        noise: "circle_torus_noise",
-        quartic: QuarticRows {
-            disc: "circle_torus_disc",
-            shape: "circle_torus_shape",
-            depth: "circle_torus_depth",
-            odd: "circle_torus_odd",
-            split: "circle_torus_split",
-            split_lead: "circle_torus_split_lead",
-        },
-        verify: SubdivisionRows {
-            clear: "circle_torus_sub_clear",
-            monotone: "circle_torus_sub_monotone",
-            side: "circle_torus_sub_side",
-            width: "circle_torus_sub_width",
-        },
+    /// The circle × torus walk's subdivision rows (`curve_face::circle_torus`).
+    pub const CIRCLE_TORUS: SubdivisionRows = SubdivisionRows {
+        clear: "circle_torus_sub_clear",
+        monotone: "circle_torus_sub_monotone",
+        side: "circle_torus_sub_side",
+        width: "circle_torus_sub_width",
     };
 
     /// The ellipse × torus arm's subdivision rows (`curve_face::ellipse_torus`).

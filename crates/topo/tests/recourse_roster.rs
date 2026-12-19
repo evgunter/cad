@@ -967,7 +967,7 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     (
-        "props.rs: a_shell_of_no_quadrature_face_reads_about_its_first_faces_start: &faces",
+        "props.rs: a_shell_of_no_quadrature_face_reads_about_its_first_faces_reference_vertex: &faces",
         NOT_A_NAME,
     ),
     ("props.rs: at_round_zero: faces", NOT_A_NAME),
@@ -977,6 +977,8 @@ const INDIRECT: &[(&str, &str)] = &[
     ("props.rs: read_sign: name", CLOSURE_FORWARDS),
     ("props.rs: read_sign: names.high()", ROW_FIELD),
     ("props.rs: read_sign: names.low()", ROW_FIELD),
+    ("props.rs: walked: &faces", NOT_A_NAME),
+    ("props.rs: walked_runs: &faces", NOT_A_NAME),
     ("props.rs: drum_runs: &faces", NOT_A_NAME),
     (
         "props.rs: mass_properties_closed_form_of: faces",
@@ -986,7 +988,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("props.rs: settle_on: e", NOT_FIRST),
     ("props.rs: slots_as: name", FORWARDS),
     (
-        "props.rs: the_enclosure_holds_the_vertex_polyhedrons_exact_volume: &faces",
+        "props.rs: the_enclosure_holds_the_exact_volume_read_through_the_records: &faces",
         NOT_A_NAME,
     ),
     (
