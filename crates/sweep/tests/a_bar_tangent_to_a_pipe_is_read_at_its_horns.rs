@@ -53,7 +53,7 @@ fn pipe<T: Scalar>() -> AtRestBody<T> {
     )
     .unwrap()
     .body;
-    finished("the pipe", body, tol())
+    finished("the pipe", body.into_body(), tol())
 }
 
 fn bar<T: Scalar>() -> AtRestBody<T> {
