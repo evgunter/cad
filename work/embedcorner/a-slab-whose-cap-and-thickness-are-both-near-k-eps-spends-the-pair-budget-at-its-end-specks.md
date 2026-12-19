@@ -49,7 +49,7 @@ The trace this row asked for, on the tight rim's slab at K = 10, 3 and
 
 PR 9513 reads a convex face held whole in a cell, so a speck is read at
 the first cell holding it. Pinned by
-`crates/topo/tests/a_thin_slabs_end_face_is_read_whole.rs`: `(f, h)` in
+`crates/sweep/tests/a_thin_slabs_end_face_is_read_whole.rs`: `(f, h)` in
 `(1.002, 1)`, `(1.1, 1)`, `(1.5, 1)`, `(1.002, 1.01)`, `(1.5, 1.1)`,
 five poses, f64 and Interval. This row's own probe witness
 `(g, h) = (1.002, 1.5)` is not among them and was not run.

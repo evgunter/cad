@@ -7831,10 +7831,10 @@ fn partial_zero(
 /// in the cell, is read on the shared one, capped at the other.
 ///
 /// **A convex face held whole**: a cell holding every edge of a face of
-/// three or more line edges, which no smaller cell sheds where the face
-/// is no wider than the band, is read whole where each vertex stands on
-/// the face side of every edge's line, in a corner's frame on what the
-/// pair shares.
+/// three or more line edges, no wider than twice the band across one of
+/// them, is read whole where each vertex stands on the face side of every
+/// edge's line, in a corner's frame on what the pair shares. A wider
+/// face is split as before.
 fn present_plane<'a>(
     piece: &Piece<'a>,
     near_edges: &[usize],
@@ -8088,6 +8088,47 @@ fn present_plane<'a>(
             on2: (v2, w2),
         })
     };
+    // **The quadrant at `vtx`** of the frame `f`, `e1` along `x` and `e2`
+    // along `y`, out to `right` and `top`: its zero the shared frame
+    // edges, else the shared vertex at the corner, else none. Each edge is
+    // read over its coordinate, 0 at the vertex and 1 at its far end; a
+    // side lies on its edge where its reach is decided not past the far
+    // end.
+    let quadrant = |(e1, e2, vtx): (usize, usize, VertexKey),
+                    f: &TwoEdges,
+                    (right, top): (f64, f64)|
+     -> Presentation<'a> {
+        let on = |e: usize, (v, w): (Interval, Interval), hi: f64| {
+            Along::over(piece.surface, b, e, hi <= 1.0, || {
+                segment_params(v, w, (0.0, hi))
+            })
+        };
+        let zero = match (near_edges.contains(&e1), near_edges.contains(&e2)) {
+            (true, true) => Zero::Corner(
+                (Side::YLo, on(e1, f.on1, right)),
+                (Side::XLo, on(e2, f.on2, top)),
+            ),
+            (true, false) => Zero::Side(Side::YLo, on(e1, f.on1, right)),
+            (false, true) => Zero::Side(Side::XLo, on(e2, f.on2, top)),
+            (false, false) if near_vertices.contains(&vtx) => {
+                Zero::Point(Side::XLo, Side::YLo, vtx)
+            }
+            (false, false) => Zero::None,
+        };
+        Presentation::Of(Box::new(Presented {
+            surface: piece.surface,
+            map: Map::Affine {
+                o: [f.o.x, f.o.y],
+                a: f.to1,
+                b: f.to2,
+            },
+            x: (0.0, right),
+            y: (0.0, top),
+            zero,
+            corner: false,
+            cache: Cache::default(),
+        }))
+    };
     // A strip's end: two line edges at a convex corner `vtx` as the
     // positive axes, `e1` along `x`, and `cap`, the line at `e2`'s far end
     // and that vertex, across the face from `e1`. A corner with no cap is
@@ -8108,15 +8149,15 @@ fn present_plane<'a>(
         if !piece.local.vertices.iter().all(|&w| at_a_corner(w)) {
             return Err(Unpresented::Local(None));
         }
+        let frame = two_edges(e1, e2, vtx)?;
         let TwoEdges {
             o,
             to1: a,
             to2: bv,
             n1,
             n2,
-            on1: (v1, w1),
-            on2: (v2, w2),
-        } = two_edges(e1, e2, vtx)?;
+            ..
+        } = frame;
         if !(leans_in(lean(n1, bv)) && leans_in(lean(n2, a))) {
             return Err(Unpresented::Local(None));
         }
@@ -8124,11 +8165,9 @@ fn present_plane<'a>(
         let d = [cell_u - o.x, cell_v - o.y];
         let x = (d[0] * bv[1] - d[1] * bv[0]) / det;
         let y = (a[0] * d[1] - a[1] * d[0]) / det;
-        let z1 = near_edges.contains(&e1);
-        let z2 = near_edges.contains(&e2);
         let (f, end) = cap;
         // A shared vertex at the far corner is on no zero side.
-        if near_vertices.contains(&end) && !z2 {
+        if near_vertices.contains(&end) && !near_edges.contains(&e2) {
             return Err(Unpresented::Local(None));
         }
         // The cap's line, at height 1 at `x = 0` and kept off the base's
@@ -8144,41 +8183,11 @@ fn present_plane<'a>(
         if !positive((at(1.0) - x) * la, SELF_INTERSECTION_SPAN) {
             return Err(Unpresented::Local(None));
         }
+        // A capped end's side runs to the cap's height, which its key
+        // places through the far end but not along `e1`, so a face whose
+        // cap leans out has points read off that side past the edge.
         let top = capped_at.min(y.hi());
-        // Each edge over its coordinate, 0 at the vertex and 1 at its
-        // far end, out to `hi`. A side lies on its edge where `hi` is
-        // decided not past the far end: a capped end's side runs to the
-        // cap's height, which its key places through the far end but not
-        // along `e1`, so a face whose cap leans out has points read off
-        // that side past the edge.
-        let on = |e: usize, (v, w): (Interval, Interval), hi: f64| {
-            Along::over(piece.surface, b, e, hi <= 1.0, || {
-                segment_params(v, w, (0.0, hi))
-            })
-        };
-        let (on1, on2) = (on(e1, (v1, w1), x.hi()), on(e2, (v2, w2), top));
-        let zero = match (z1, z2) {
-            (true, true) => Zero::Corner((Side::YLo, on1), (Side::XLo, on2)),
-            (true, false) => Zero::Side(Side::YLo, on1),
-            (false, true) => Zero::Side(Side::XLo, on2),
-            (false, false) if near_vertices.contains(&vtx) => {
-                Zero::Point(Side::XLo, Side::YLo, vtx)
-            }
-            (false, false) => Zero::None,
-        };
-        Ok(Presentation::Of(Box::new(Presented {
-            surface: piece.surface,
-            map: Map::Affine {
-                o: [o.x, o.y],
-                a,
-                b: bv,
-            },
-            x: (0.0, x.hi()),
-            y: (0.0, top),
-            zero,
-            corner: false,
-            cache: Cache::default(),
-        })))
+        Ok(quadrant((e1, e2, vtx), &frame, (x.hi(), top)))
     };
     // Two line edges at their vertex `vtx`, with nothing else in the
     // cell: the corner's sector as one quadrant on its one shared edge
@@ -8615,13 +8624,17 @@ fn present_plane<'a>(
     //
     // It is read only where the face is no wider than twice the band
     // across one of its edges: halved, no vertex's lean off that edge's
-    // line is decided past the band. That is the face `Local::of` never
-    // thins: it keeps every edge a cell's ball is not decided clear of
-    // past the band, so a cell about the edge keeps the far side, and the
-    // slab's end `1.002·Kε` across (its lean decided past the band by a
-    // hair) keeps every edge in every cell to depth 40 as traced. A
-    // wider face held whole is split as before: a smaller cell holds
-    // fewer edges.
+    // line is decided past the band. That bound decides only whether the
+    // arm answers: the rectangle holds the face's part of the cell at any
+    // width. A wider face is split as before, and its smaller cells hold
+    // fewer edges. The factor 2 is measured, not derived: the slab's end
+    // `1.002·Kε` across, its lean decided past the band by a hair, keeps
+    // every edge in every cell walked, and at the band itself (no
+    // halving) `a_thin_slabs_end_faces_are_read_whole_in_every_pose`
+    // (sweep, slow set) is red. A face two and a half bands across is
+    // `Local` (`a_whole_face_not_convex_or_shared_off_its_frame_is_local`).
+    // Below twice the band a cell about one edge can still shed the far
+    // one; the arm is then not asked.
     let whole = || -> Option<Result<Presentation<'a>, Unpresented>> {
         let order = b.outer.as_ref()?;
         if edges.len() < 3 || order.len() != b.edges.len() || edges.len() != b.edges.len() {
@@ -8673,20 +8686,26 @@ fn present_plane<'a>(
                         .iter()
                         .all(|v| *v == vtx || on_side(v, e1) || on_side(v, e2))
             })?;
-        let TwoEdges {
-            o,
-            to1: a,
-            to2: bv,
-            on1: (v1, w1),
-            on2: (v2, w2),
-            ..
-        } = match two_edges(e1, e2, vtx) {
+        let frame = match two_edges(e1, e2, vtx) {
             Ok(frame) => frame,
             Err(e) => return Some(Err(e)),
         };
+        let TwoEdges {
+            o, to1: a, to2: bv, ..
+        } = frame;
         let (x, y) = coords(o, a, bv, Point2::new(cell_u, cell_v));
+        // Out to the stored vertices and the edges' own ends, which
+        // differ by the vertex residual.
+        let ends = (0..b.edges.len())
+            .filter_map(|e| segment(e).ok())
+            .flat_map(|((p, _), (q, _))| [p, q]);
         let mut far = (0.0_f64, 0.0_f64);
-        for (xw, yw) in points.iter().map(|&(_, w)| coords(o, a, bv, w)) {
+        for (xw, yw) in points
+            .iter()
+            .map(|&(_, w)| w)
+            .chain(ends)
+            .map(|w| coords(o, a, bv, w))
+        {
             if !(xw.is_certified() && yw.is_certified()) {
                 return Some(Err(Unpresented::Local(None)));
             }
@@ -8700,37 +8719,8 @@ fn present_plane<'a>(
         if x.hi() <= 0.0 || y.hi() <= 0.0 {
             return Some(Ok(Presentation::Vacuous));
         }
-        let (right, top) = (far.0.min(x.hi()), far.1.min(y.hi()));
-        let on = |e: usize, (v, w): (Interval, Interval), hi: f64| {
-            Along::over(piece.surface, b, e, hi <= 1.0, || {
-                segment_params(v, w, (0.0, hi))
-            })
-        };
-        let zero = match (near_edges.contains(&e1), near_edges.contains(&e2)) {
-            (true, true) => Zero::Corner(
-                (Side::YLo, on(e1, (v1, w1), right)),
-                (Side::XLo, on(e2, (v2, w2), top)),
-            ),
-            (true, false) => Zero::Side(Side::YLo, on(e1, (v1, w1), right)),
-            (false, true) => Zero::Side(Side::XLo, on(e2, (v2, w2), top)),
-            (false, false) if near_vertices.contains(&vtx) => {
-                Zero::Point(Side::XLo, Side::YLo, vtx)
-            }
-            (false, false) => Zero::None,
-        };
-        Some(Ok(Presentation::Of(Box::new(Presented {
-            surface: piece.surface,
-            map: Map::Affine {
-                o: [o.x, o.y],
-                a,
-                b: bv,
-            },
-            x: (0.0, right),
-            y: (0.0, top),
-            zero,
-            corner: false,
-            cache: Cache::default(),
-        }))))
+        let reach = (far.0.min(x.hi()), far.1.min(y.hi()));
+        Some(Ok(quadrant((e1, e2, vtx), &frame, reach)))
     };
     let meet = |e: usize, f: usize| {
         let (r, s) = (b.edges.get(e)?, b.edges.get(f)?);
@@ -8785,9 +8775,9 @@ fn present_plane<'a>(
         // of the cell, every cell holding that vertex holds them all, so
         // where no reading reads them the refusal is the face's at the
         // vertex: four are read as its sectors where the cell holds
-        // nothing else, and more by no reading. A cell holding a convex
-        // face whole reads it whole. Any other cell is `Local`: a smaller
-        // one holds fewer edges.
+        // nothing else, and more by no reading. A cell holding a thin
+        // convex face whole reads it whole. Any other cell is `Local`,
+        // which a smaller cell lifts only where it holds fewer edges.
         _ => {
             let at = |v: VertexKey| {
                 edges
@@ -30550,8 +30540,7 @@ mod presentation_rows {
     /// parallelogram the shape of a slab's end face, turned in its chart,
     /// a quadrilateral whose far vertex stands past both its frame edges'
     /// ends, and a triangle, each half the band's width `Kε` across, in
-    /// cells listing every edge and vertex (as every cell of a face no
-    /// wider than the band does): one over all but its lowest vertices,
+    /// cells listing every edge and vertex: one over all but its lowest vertices,
     /// reaching past the face on three sides, one about its third vertex,
     /// one inside it, one across its first edge, one off that edge and
     /// one boxing the whole face. Shared on each edge, on two adjacent
@@ -30712,12 +30701,14 @@ mod presentation_rows {
     /// a pentagon whose reflex corner dips below its first edge's line,
     /// the parallelogram of the row above shared on two opposite edges,
     /// and shared on its first edge with its far vertex shared too, each
-    /// half the band across, and that parallelogram a unit across, wider
-    /// than the band, read `Local`. Red where a whole face is read with no
-    /// convexity decided (the pentagon's rectangle on its first corner
-    /// then drops the dip), framed on a corner what the pair shares does
-    /// not lie on, or read wider than the band (a body's faces are then
-    /// read whole in its first cell, and the walk certifies there what it
+    /// half the band across, and that parallelogram two and a half bands
+    /// across and a unit across, wider than twice the band, read `Local`.
+    /// Red where a whole face is read with no convexity decided (the
+    /// pentagon's rectangle on its first corner then drops the dip),
+    /// framed on a corner what the pair shares does not lie on, or read
+    /// wider than twice the band: at three bands or more (the two and a
+    /// half bands' face), or at any width (a body's faces are then read
+    /// whole in its first cell, and the walk certifies there what it
     /// split before).
     #[test]
     fn a_whole_face_not_convex_or_shared_off_its_frame_is_local() {
@@ -30737,6 +30728,10 @@ mod presentation_rows {
             .map(|&(x, y)| (3.0 + x, -2.0 + y))
             .collect();
         let cell = ((3.0 - s, 3.0 + 2.0 * s), (-2.0 - s, -2.0 + 2.0 * s));
+        // Five half-bands across each pair of its edges, `5` and
+        // `25/√26`.
+        let bands = vec![at(0.0, 0.0), at(5.0, 0.0), at(6.0, 5.0), at(1.0, 5.0)];
+        let bands_cell = ((3.0 - s, 3.0 + 7.0 * s), (-2.0 - s, -2.0 + 6.0 * s));
         let wide_cell = ((2.0, 4.0), (-3.0, 0.0));
         for (what, pts, (edges, near), cell) in [
             (
@@ -30758,6 +30753,12 @@ mod presentation_rows {
                 cell,
             ),
             (
+                "a parallelogram two and a half bands across",
+                &bands,
+                (&[0][..], &[][..]),
+                bands_cell,
+            ),
+            (
                 "a parallelogram a unit across",
                 &wide,
                 (&[0][..], &[][..]),
@@ -30774,6 +30775,147 @@ mod presentation_rows {
                 ),
                 "{what}: Local"
             );
+        }
+    }
+
+    /// **A cell holding part of a dented face is never read `Vacuous`**: a
+    /// pentagon whose reflex corner dips below its first edge's line and a
+    /// heptagon bulging out past its last edge's, each half the band
+    /// across, in each cell of a lattice of squares a fifth of the band
+    /// across covering it, the face's first vertex at a lattice corner,
+    /// every cell listing every edge and vertex, shared on each edge, on
+    /// nothing and on each vertex alone.
+    /// Where a cell is presented, it is `Vacuous` only where it holds none
+    /// of the face's points, and each point it holds is in a piece's
+    /// rectangle. Red where a whole face is read `Vacuous` off its frame
+    /// before its convexity is decided (the dip and the bulge lie on the
+    /// non-face side of a frame line), or read with none decided.
+    #[test]
+    fn a_cell_holding_part_of_a_dented_face_is_never_read_vacuous() {
+        let tol = Tol::witness();
+        let s = 0.5 * tol.eps() * tol.k();
+        let at = |x: f64, y: f64| (3.0 + s * x, -2.0 + s * y);
+        let faces: [(&str, Vec<(f64, f64)>); 2] = [
+            (
+                "a pentagon dipping below its first edge",
+                vec![
+                    at(0.0, 0.0),
+                    at(1.0, 0.0),
+                    at(1.2, -0.5),
+                    at(1.5, 1.0),
+                    at(0.0, 1.0),
+                ],
+            ),
+            (
+                "a heptagon bulging past its last edge",
+                vec![
+                    at(0.0, 0.0),
+                    at(1.0, 0.0),
+                    at(1.0, 1.0),
+                    at(0.0, 1.0),
+                    at(0.0, 0.8),
+                    at(-0.5, 0.5),
+                    at(0.0, 0.2),
+                ],
+            ),
+        ];
+        // Inside the polygon by the crossings of a ray along `+x`.
+        let inside_of = |pts: &[(f64, f64)], p: (f64, f64)| {
+            let mut odd = false;
+            for (i, &a) in pts.iter().enumerate() {
+                let b = pts[(i + 1) % pts.len()];
+                if (a.1 > p.1) != (b.1 > p.1) && p.0 < a.0 + (p.1 - a.1) * (b.0 - a.0) / (b.1 - a.1)
+                {
+                    odd = !odd;
+                }
+            }
+            odd
+        };
+        for (what, pts) in &faces {
+            let (plane, b) = polygon_face(pts);
+            let n = pts.len();
+            let keys: Vec<u64> = (1..).take(n).collect();
+            let local = holding(&(0..n).collect::<Vec<_>>(), &keys);
+            // In half-bands from the first vertex.
+            let units: Vec<(f64, f64)> = pts
+                .iter()
+                .map(|p| ((p.0 - 3.0) / s, (p.1 + 2.0) / s))
+                .collect();
+            let (lo, hi) = units.iter().fold(
+                (
+                    (f64::INFINITY, f64::INFINITY),
+                    (f64::NEG_INFINITY, f64::NEG_INFINITY),
+                ),
+                |(lo, hi), p| {
+                    (
+                        (lo.0.min(p.0), lo.1.min(p.1)),
+                        (hi.0.max(p.0), hi.1.max(p.1)),
+                    )
+                },
+            );
+            let points: Vec<(f64, f64)> = (1..40)
+                .flat_map(|i| (1..40).map(move |j| (f64::from(i) / 40.0, f64::from(j) / 40.0)))
+                .map(|(i, j)| (lo.0 + i * (hi.0 - lo.0), lo.1 + j * (hi.1 - lo.1)))
+                .filter(|&p| inside_of(&units, p))
+                .map(|p| at(p.0, p.1))
+                .collect();
+            let side = 0.4;
+            let lattice = |lo: f64, hi: f64| -> Vec<(f64, f64)> {
+                let (k0, k1) = ((lo / side).floor() - 1.0, (hi / side).ceil() + 1.0);
+                (0..)
+                    .map(|k| k0 + f64::from(k))
+                    .take_while(|&k| k < k1)
+                    .map(|k| (k * side, (k + 1.0) * side))
+                    .collect()
+            };
+            let cells: Vec<((f64, f64), (f64, f64))> = lattice(lo.0, hi.0)
+                .into_iter()
+                .flat_map(|x| lattice(lo.1, hi.1).into_iter().map(move |y| (x, y)))
+                .map(|(x, y)| {
+                    let (p, q) = (at(x.0, y.0), at(x.1, y.1));
+                    ((p.0, q.0), (p.1, q.1))
+                })
+                .collect();
+            let mut shares: Vec<(String, Vec<usize>, Vec<u64>)> = (0..n)
+                .map(|i| (format!("edge {} shared", i + 1), vec![i], vec![]))
+                .collect();
+            shares.push(("nothing shared".into(), vec![], vec![]));
+            shares.extend(
+                keys.iter()
+                    .map(|&k| (format!("vertex {k} shared alone"), vec![], vec![k])),
+            );
+            for (share, edges, near) in &shares {
+                for &cell in &cells {
+                    let what = format!("{what}, {share}, the cell {cell:?}");
+                    let Ok(read) = present_near(&plane, &b, cell, &local, (edges, near)) else {
+                        continue;
+                    };
+                    let held: Vec<(f64, f64)> = points
+                        .iter()
+                        .copied()
+                        .filter(|p| {
+                            cell.0.0 <= p.0 && p.0 <= cell.0.1 && cell.1.0 <= p.1 && p.1 <= cell.1.1
+                        })
+                        .collect();
+                    let pieces = read.pieces();
+                    assert!(
+                        !pieces.is_empty() || held.is_empty(),
+                        "{what}: Vacuous, though it holds {} of its points",
+                        held.len()
+                    );
+                    let slack = 1e-6_f64.max(30.0 * f64::EPSILON / s);
+                    let within = |t: f64, r: (f64, f64)| r.0 - slack <= t && t <= r.1 + slack;
+                    for &p in &held {
+                        assert!(
+                            pieces.iter().any(|q| {
+                                let [x, y] = in_frame(q, [p.0, p.1]);
+                                within(x, q.x) && within(y, q.y)
+                            }),
+                            "{what}: the face's point {p:?} is in a piece's rectangle"
+                        );
+                    }
+                }
+            }
         }
     }
 

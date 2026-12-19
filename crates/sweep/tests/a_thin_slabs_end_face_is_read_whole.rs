@@ -2,9 +2,9 @@
 //! `present_plane`'s whole-face reading: the tight rim's slab
 //! (`review_fillet_h6_r1_probes`), the rectangle `2 × f·Kε` extruded by
 //! `(ε, 0, h·Kε)`. Its two end faces are `f·Kε × h·Kε` parallelograms.
-//! Every cell about one holds all four of its edges at every depth (no
-//! edge of a face no wider than the band is cleared from a cell's reach),
-//! so no presentation of one, two or three edges reads it. Asked against
+//! Every cell walked about one holds all four of its edges at every
+//! depth (no edge is cleared from its reach past the band), so no
+//! presentation of one, two or three edges reads it. Asked against
 //! the cap it shares an edge with, the embedding question then halves the
 //! pair until the pair budget runs out (`Pairs FaceKey(1v1)/FaceKey(6v1)`
 //! as built). Read whole, the slab is embedded at the witness's own `f`
@@ -258,15 +258,18 @@ fn at_the_default_eps() -> bool {
     Tol::witness().eps() == geom_core::tolerance::DEFAULT_EPS
 }
 
-/// **A thin slab whose end faces are no wider than the band reads them
-/// whole**: each slab's verdict in each placement and mirrored, at `f64`
+/// **A thin slab whose end faces are no wider than twice the band reads
+/// them whole**: each slab's verdict in each placement and mirrored, at `f64`
 /// and at `Interval`. At every `ε` row the as-built slab at `f64` is
 /// embedded and every other verdict is one [`a_verdict_the_slab_may_read`]
 /// admits; at the default row every verdict is the measured one. Red where
 /// a cell holding a convex face whole is read by no presentation (the
 /// as-built slab then spends the pair budget on the top cap against an end
 /// face, `Pairs 1v1/6v1`, and `(1.002, 1.01)` on an end against a long
-/// wall, `Pairs 4v1/5v1`).
+/// wall, `Pairs 4v1/5v1`), and where only a face no wider than the band
+/// is read whole (the as-built `(1.002, 1.0)`, its end a hair wider, then
+/// refuses `Pairs 1v1/6v1`): the lower guard of `present_plane`'s
+/// factor 2.
 #[test]
 fn a_thin_slabs_end_faces_are_read_whole_in_every_pose() {
     let mut got = verdicts!(f64, "f64", |x: f64| x);

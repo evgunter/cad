@@ -103,3 +103,17 @@ edge, and the unguarded reading was what passed it. The census red
 `the_outer_lane_prefers_a_clean_arc_at_an_exact_tie` still refuses
 `Uncertified` on `13v…`. This row stays open: a wide face held whole
 needs a reading that does not certify a body in its first cell.
+
+**The factor 2 is the open design question** (PR 9513's fix pass). It
+is measured, not derived: at the band itself the slab's `1.002·Kε` end
+is decided wide yet keeps every edge in every cell walked. It is
+guarded from below by the slow-set body row
+`a_thin_slabs_end_faces_are_read_whole_in_every_pose` (red with no
+halving) and pinned from above by the unit row
+`a_whole_face_not_convex_or_shared_off_its_frame_is_local` (a face two
+and a half bands across is `Local`; red at a factor of 3). The guard
+decides only whether the arm answers, so a larger factor certifies
+nothing wrongly; it reads more faces whole in early cells, which is
+what moved the two pinned refusals. A derived bound would read the far
+side as `Local::of` does in the cells actually walked: the cell's reach
+plus rounding.
