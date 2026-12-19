@@ -62,16 +62,18 @@ impl<T: Decide> Dir<T> {
 
     /// **A Boolean sector's bound leaving the vertex along `dir`**, as its
     /// support stands behind it (`boolean::sectors::BoolSector`): a line
-    /// edge's chord at its exact reach, its far vertex held; a curved
-    /// edge's tangent at its reach from the vertex, from below and from
-    /// above; a divider over the extent the walk drew it in
-    /// (`star::walk::Divider`). `None` for a divider with no extent.
+    /// edge's chord at its exact reach, its far vertex held, its unit the
+    /// chord's own (`dir` is the chord's direction, read off the same two
+    /// points); a curved edge's tangent at its reach from the vertex, from
+    /// below and from above; a divider over the extent the walk drew it
+    /// in (`star::walk::Divider`). Refuses with why for a divider that has
+    /// none ([`crate::bound_side::Unreached`]).
     pub(crate) fn of_bound(
         dir: Vec3<T>,
         support: crate::bound_side::BoundSupport<T>,
-    ) -> Option<Self> {
+    ) -> Result<Self, crate::bound_side::Unreached> {
         use crate::bound_side::BoundSupport;
-        Some(match support {
+        Ok(match support {
             BoundSupport::Chord { base, far } => Self {
                 far: Some(far),
                 ..Self::one(
@@ -80,17 +82,21 @@ impl<T: Decide> Dir<T> {
                 )
             },
             BoundSupport::Conic { reach, .. } => Self::one(UnitVec3::squared(dir), reach),
-            BoundSupport::Bisector { reach, .. } => Self::one(UnitVec3::squared(dir), reach?),
+            BoundSupport::Bisector { reach, .. } => {
+                Self::one(UnitVec3::squared(dir), reach.over()?)
+            }
             BoundSupport::Extent(l) => {
                 Self::one(UnitVec3::squared(dir), geom_brep::LeverBounds::Exact(l))
             }
         })
     }
 
-    /// **The ray opposite this one**, at its extent: a line cone's
+    /// **The ray opposite this ray**, at its extent: a line cone's
     /// half-plane, parted by the line, holds the line's two rays, the
     /// line's own bound and the one turned half a turn from it, which runs
     /// as far as the bound it mirrors (`boolean::sectors::line_fans`).
+    /// For a ray, a bound of weight one: it keeps no far vertex and remakes
+    /// its spread from its extent, so a drawn direction's sum is not kept.
     pub(crate) fn opposite(self) -> Self {
         Self::one(self.unit().reversed(), self.extent)
     }

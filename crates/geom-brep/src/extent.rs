@@ -1177,23 +1177,15 @@ pub struct EdgeReach<T: Real> {
 }
 
 impl<T: Real> EdgeReach<T> {
-    /// **The reach's bounds for a reading that builds no corner's arm and
-    /// no wedge side**, the one way out of an unplaced reach as a length
-    /// (a [`PlacedReach`] has none). Its readers, each a reading at one
-    /// edge's own reach:
-    ///
-    /// - `topo::splitting::neighborhood`'s section germs, at the
-    ///   departure's reach;
-    /// - `topo::bound_side::BoundSupport`'s `Conic` and a star's
-    ///   divider, a curved bound's and a divider's reach as the Boolean's
-    ///   gathered cone reads it, through `topo::link::Dir`;
-    /// - `topo::link::Dir`, a bound's direction in a cone of directions,
-    ///   every reading of which is levered at its two bounds or at the
-    ///   lesser of two directions' (`topo::link::metric::settle_at_arm`);
-    /// - `topo::boolean::fate::tip_wraps`, the least of a loop's half-turn
-    ///   corners' levers from below, a corner's arm read at one bound
-    ///   outside the door until part B
-    ///   (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`).
+    /// **The reach's bounds as a length, for a reading that is neither a
+    /// corner's arm nor a wedge side** ([`crate::sector_shape::CornerArm`]
+    /// and the wedge doors place a reach; this one does not), the one way
+    /// out of an unplaced reach as a length (a [`PlacedReach`] has none):
+    /// one edge's own reach, or the lesser of two edges' where a reading
+    /// compares the two (a corner's divider in the Boolean's cone of
+    /// directions). A reader that builds a corner's arm here instead of
+    /// through `CornerArm` is a seam, and names itself as one
+    /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`).
     #[must_use]
     pub fn outside_the_arm(self) -> LeverBounds<T> {
         self.bounds

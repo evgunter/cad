@@ -106,9 +106,58 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
         /// bisector, `None` on a spline face.
         bend: Option<Vec3<T>>,
         /// The extent a cone of directions reads it over, from below and
-        /// from above, where it has one (`star::walk::Divider`'s).
-        reach: Option<geom_brep::LeverBounds<T>>,
+        /// from above, or why it has none (`star::walk::Divider`'s).
+        reach: DividerReach<T>,
     },
+}
+
+/// **The extent a cone of directions reads a divider over**, from below
+/// and from above, or why the divider has none.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum DividerReach<T: geom_core::Real> {
+    /// The extent, from below and from above.
+    Over(geom_brep::LeverBounds<T>),
+    /// No extent, and why.
+    Unreached(Unreached),
+}
+
+/// **Why a divider has no extent in a cone of directions.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unreached {
+    /// A ruling at a cone's apex: it bounds only the apex's own
+    /// sectors, rulings of one nappe, which no cone of directions holds.
+    ApexRuling,
+    /// A cut inside a piece whose far side along it the walk could not
+    /// bound from both sides (`star::walk::Star::cut_reach`).
+    CutWithoutFarSide,
+}
+
+impl Unreached {
+    /// What a reader that met it as an invariant says.
+    pub(crate) fn what(self) -> &'static str {
+        match self {
+            Self::ApexRuling => "a cone's apex ruling reached a cone of directions",
+            Self::CutWithoutFarSide => "a cut's far side has no extent",
+        }
+    }
+}
+
+impl<T: geom_core::Real> DividerReach<T> {
+    /// The extent, or why there is none.
+    pub(crate) fn over(self) -> Result<geom_brep::LeverBounds<T>, Unreached> {
+        match self {
+            Self::Over(reach) => Ok(reach),
+            Self::Unreached(why) => Err(why),
+        }
+    }
+
+    /// This reach on the value channel.
+    pub(crate) fn without_tangent(self) -> DividerReach<T::Value> {
+        match self {
+            Self::Over(reach) => DividerReach::Over(reach.without_tangent()),
+            Self::Unreached(why) => DividerReach::Unreached(why),
+        }
+    }
 }
 
 impl<T: geom_core::Real> BoundSupport<T> {
@@ -140,7 +189,7 @@ impl<T: geom_core::Real> BoundSupport<T> {
             Self::Bisector { arm, bend, reach } => BoundSupport::Bisector {
                 arm: arm.without_tangent(),
                 bend: bend.map(|b| b.map(v)),
-                reach: reach.map(geom_brep::LeverBounds::without_tangent),
+                reach: reach.without_tangent(),
             },
         }
     }
@@ -210,7 +259,7 @@ impl<T: Decide> BoundSupport<T> {
     ) -> Self {
         Self::Bisector {
             arm,
-            reach: Some(geom_brep::LeverBounds::Exact(arm)),
+            reach: DividerReach::Over(geom_brep::LeverBounds::Exact(arm)),
             bend: face.section(dir, n).map(|a| n * a),
         }
     }
@@ -221,7 +270,7 @@ impl<T: Decide> BoundSupport<T> {
     pub(crate) fn straight_bisector(arm: geom_core::Lever<T>) -> Self {
         Self::Bisector {
             arm,
-            reach: Some(geom_brep::LeverBounds::Exact(arm)),
+            reach: DividerReach::Over(geom_brep::LeverBounds::Exact(arm)),
             bend: Some(Vec3::zero()),
         }
     }

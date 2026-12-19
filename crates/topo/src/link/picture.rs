@@ -101,7 +101,7 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
 
     /// Where a quantity affine from `self` to `w`, `ox` at `self` and
     /// `oy` at `w`, vanishes ([`on_plane`]), given the signs the two were
-    /// decided at (`Zero` where undecided). A point is the base's line
+    /// decided at (`Zero` where undecided). A point is the line
     /// through the two, wherever it falls; a direction is `None` unless the
     /// signs are opposite and nonzero, since `ox/(ox−oy)` then places
     /// nothing between the ends and a direction past an end is
@@ -109,7 +109,7 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     fn meet(self, w: Self, x: (T, Sign), y: (T, Sign)) -> Option<Self>;
 
     /// **Where the line through `self` and `w` meets the plane, wherever
-    /// it falls**, `ox` and `oy` the two ends' offsets: the base's point,
+    /// it falls**, `ox` and `oy` the two ends' offsets: a point,
     /// extrapolated past an end where the two are not decided apart. Read
     /// by one reader alone, `rest::crosses`, and only to clear its in-band
     /// note: what it claims is that where the piece can meet the plane at
@@ -119,8 +119,8 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     /// the point lies within the in-band end's offset of it, and that
     /// claim stands. Where both ends are in band it is a point of no
     /// particular standing (its quotient divides two in-band offsets), and
-    /// the claim is not obviously covered: the base read it so, and so
-    /// does this; it is filed on the unit's track.
+    /// the claim is not obviously covered: both pictures read it so; it
+    /// is filed on the unit's track.
     fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Option<Self>;
 
     /// A parity arc's two references off the wedge `(self, b)`, for the
@@ -271,13 +271,14 @@ impl<T: geom_core::Real> Pictured<T> for Dir<T> {
 /// reach it is set by at its bound from below together and from above
 /// together ([`metric::settle_at_sides`]); a plane side at the direction's
 /// own extent, a turn or a lead at the lesser of its two operands'. A cut,
-/// a probe and a parity reference are drawn as the base drew its points:
+/// a probe and a parity reference are drawn as the point picture draws
+/// its points:
 /// a cut stands at its wedge's far side along the cutting ray, a probe on
 /// the chord between two ends' far points (read from below, so its
 /// direction is fixed once), a reference at the wedge's far points' sum
 /// and its rays' unit bisector, each read over the far side along it.
 /// Offsets that place a meet are the far points' from below, in metres,
-/// as the base's. Readings are about the cone's point `p`: a sector on
+/// as the point picture's. Readings are about the cone's point `p`: a sector on
 /// its own apex off `p` is read over the reading's slack, as every link's.
 impl<T: Decide> Picture<T> for Dir<T> {
     const REACHES: &'static [ArcReach] = &[ArcReach::Near, ArcReach::Out];
@@ -331,7 +332,8 @@ impl<T: Decide> Picture<T> for Dir<T> {
         Dir::against(self, (LINK_PLANE, LINK_PLANE_STRADDLE), m, x, rd).ok()
     }
 
-    /// The far point's offset from below, in metres, as the base's.
+    /// The far point's offset from below, in metres, as the point
+    /// picture's.
     fn offset(self, _: Point3<T>, n: Vec3<T>) -> T {
         Distance::of_dir(self, n, geom_brep::LeverSide::Below).metres_of()
     }
@@ -375,7 +377,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
     }
 
     /// The chord's point at `ox/(ox − oy)`, past an end where it falls
-    /// there, as the base's point. Past an end one weight is negative, so
+    /// there, as the point picture's. Past an end one weight is negative, so
     /// the sum `Σ(wᵢ / lᵢ)` is bounded with that end's reach the other way
     /// round; where it can vanish or change sign the point has no extent
     /// and `None` keeps the note ([`Dir::drawn`]).
@@ -402,8 +404,8 @@ impl<T: Decide> Picture<T> for Dir<T> {
     }
 
     /// The chord between the two ends' far points, each end at its own
-    /// extent and the chord read at each bound, as the base read the
-    /// segment between its two points.
+    /// extent and the chord read at each bound, as the point picture reads
+    /// the segment between its two points.
     ///
     /// Read at both bounds, the clearance is decided by its bound from
     /// below alone, and no row can tell the two apart: the chord's

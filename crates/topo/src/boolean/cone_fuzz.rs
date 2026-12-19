@@ -704,8 +704,8 @@ fn read_probe(partners: &[Vec<BoolSector<f64>>], far: [f64; 3], band: Band) -> R
 /// sectors about where it stands, and the face the vertex touches
 /// where it touches one (`touched`: its outward normal and the side the
 /// edge was read on against it), as the boolean reads the edge
-/// ([`cone_classes`]) and as its cone reads the edge's point at its
-/// reach ([`BoundSupport::point`]).
+/// ([`cone_classes`]) and as its cone reads the edge, a direction over
+/// its reach from the vertex ([`crate::link::Dir::of_bound`]).
 fn read_edge(
     partners: &[(Vec<BoolSector<f64>>, Point3<f64>)],
     probe: BoolSector<f64>,
@@ -1473,7 +1473,7 @@ enum Bounds {
 }
 
 /// A curved edge's bend, which the cone does not read: its departure
-/// tangent at its extent is its ray ([`BoundSupport::point`]).
+/// tangent over its reach is its ray ([`crate::link::Dir::of_bound`]).
 fn flat_bend() -> geom_brep::ConicBend<f64> {
     geom_brep::ConicBend {
         curvature: Vec3::new(0.0, 0.0, 0.0),
@@ -1504,8 +1504,11 @@ fn reach_of(f: [f64; 3], bound: Option<Bounds>) -> (Vec3<f64>, BoundSupport<f64>
 
 /// The point a reach fixes, as the oracle reads it: a line edge's far
 /// point, and any other bound's direction out to its length, spelled
-/// here apart from the reader's [`BoundSupport::point`] (the same `f64`
-/// operations, so the same numbers where that reading is right).
+/// here apart from the reader's [`crate::link::Dir::of_bound`]. Every
+/// curved bound the fuzz draws states its reach as its extent
+/// ([`reach_of`]), so the two agree; a reach apart from its extent is
+/// read by the sites' own rows (`vtxfac`'s, `recl`'s and the walk's
+/// curved rows).
 fn fixed(dir: Vec3<f64>, reach: BoundSupport<f64>) -> [f64; 3] {
     let x = match reach {
         BoundSupport::Chord { far, .. } => far,

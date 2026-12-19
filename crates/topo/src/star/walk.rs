@@ -9,7 +9,7 @@ use geom_brep::sector_shape::{
 use geom_core::{Band, Decide, Indeterminate, Lever, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
-use crate::bound_side::{BoundSupport, FaceBend};
+use crate::bound_side::{BoundSupport, DividerReach, FaceBend, Unreached};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::Proven;
 
@@ -57,14 +57,18 @@ pub(crate) struct Divider<T: Real> {
     /// `None` on a spline face, whose bend is not certified.
     section: Option<Vec3<T>>,
     /// The extent the divider is read over, from below and from above:
-    /// a corner's bisector or quarter, turned past half a turn, at the
-    /// lesser of the corner's two edges' reaches; a cut strictly inside a
-    /// piece of a tangent plane at the piece's far side along it, the
-    /// segment joining its two bounds' far points
-    /// ([`geom_brep::Spread::far_side`]). `None` at a cone's apex, whose
-    /// rulings no cone of directions holds, and for a cut whose far side
-    /// has no extent.
-    reach: Option<geom_brep::LeverBounds<T>>,
+    /// a corner's divider at the lesser of the corner's two edges'
+    /// reaches: a reflex corner's bisector, a whole turn's quarters, and
+    /// the divider of a corner the walk reads straight, whose turn is
+    /// within the band of half a turn at its arm on either side, just
+    /// under half a turn included (decided straight, it is read as a
+    /// half-turn's); a cut strictly inside a piece of a tangent plane at
+    /// the piece's far side along it, the segment joining its two bounds'
+    /// far points ([`geom_brep::Spread::far_side`]). Unreached at a cone's
+    /// apex, whose rulings no cone of directions holds, and for a cut
+    /// whose far side the walk cannot bound
+    /// ([`crate::bound_side::Unreached`]).
+    reach: DividerReach<T>,
 }
 
 impl<T: Decide> Divider<T> {
@@ -72,12 +76,7 @@ impl<T: Decide> Divider<T> {
     /// over `reach`: on a tangent plane with outward unit normal `n` it
     /// bends as the face's normal section along it; at a cone's apex (`n`
     /// `None`) along a ruling, straight.
-    fn of(
-        sector: &Sector<T>,
-        dir: Vec3<T>,
-        n: Option<Vec3<T>>,
-        reach: Option<geom_brep::LeverBounds<T>>,
-    ) -> Self {
+    fn of(sector: &Sector<T>, dir: Vec3<T>, n: Option<Vec3<T>>, reach: DividerReach<T>) -> Self {
         Self {
             seam: sector.seam,
             section: match n {
@@ -114,10 +113,10 @@ impl<T: Real> Bound<T> {
 
     /// The extent the bound is read over in a cone of directions, from
     /// below and from above: an edge's reach from the vertex, a divider's
-    /// ([`Divider::reach`]).
-    fn reach(&self) -> Option<geom_brep::LeverBounds<T>> {
+    /// ([`Divider::reach`]), or why it has none.
+    fn reach(&self) -> DividerReach<T> {
         match self.leaves {
-            Leaves::Edge(departure) => Some(departure.reach().outside_the_arm()),
+            Leaves::Edge(departure) => DividerReach::Over(departure.reach().outside_the_arm()),
             Leaves::Divider(d) => d.reach,
         }
     }
@@ -323,17 +322,21 @@ impl<T: Decide> Orbit<T> {
             seam,
         };
         let mut bounds = vec![edge];
-        // A corner's dividers are turned past half a turn (a reflex or
-        // straight corner's bisector, a whole turn's quarters) and read at
-        // the lesser of its two edges' reaches; at an apex they are
-        // rulings, which no cone of directions holds.
+        // A corner the walk divides is reflex, a whole turn, or straight
+        // (within the band of half a turn on either side, just under it
+        // included), and its dividers are read at the lesser of its two
+        // edges' reaches; at an apex they are rulings, which no cone of
+        // directions holds.
         let turned = own
             .reach()
             .outside_the_arm()
             .min(next.reach().outside_the_arm());
         let mut divide = |dir: Vec3<T>, n: Option<Vec3<T>>, at| {
             let dir = UnitVec3::squared(dir);
-            let reach = n.map(|_| turned);
+            let reach = match n {
+                Some(_) => DividerReach::Over(turned),
+                None => DividerReach::Unreached(Unreached::ApexRuling),
+            };
             bounds.push(Bound {
                 he,
                 dir,
@@ -465,7 +468,10 @@ impl<T: Decide> Star<T> {
                 StarFace::Apex(_) => None,
             };
             let he = self.bounds[k].he;
-            let reach = n.and_then(|n| self.cut_reach(k, dir, n));
+            let reach = match n {
+                Some(n) => self.cut_reach(k, dir, n),
+                None => DividerReach::Unreached(Unreached::ApexRuling),
+            };
             self.bounds.insert(
                 k + 1,
                 Bound {
@@ -486,16 +492,27 @@ impl<T: Decide> Star<T> {
     /// `wₑ = (ŝ × dir)·n` and `wₛ = (dir × ê)·n`, the two readings that
     /// decided `dir` inside
     /// ([`tangent_extrema_inside`]), and it reads the segment joining the
-    /// two bounds' far points ([`geom_brep::Spread::far_side`]). `None`
-    /// where a bound has no extent or the far side has none.
-    fn cut_reach(&self, k: usize, dir: Vec3<T>, n: Vec3<T>) -> Option<geom_brep::LeverBounds<T>> {
+    /// two bounds' far points ([`geom_brep::Spread::far_side`]).
+    /// [`Unreached::CutWithoutFarSide`] where a bound has no extent, a
+    /// weight is of no one sign or the far side has none. It is the
+    /// arithmetic of [`crate::link::Dir::drawn`] (the cone's
+    /// `Picture::cut`), which the walk, below the cone, does not call;
+    /// `star::walk::tests::a_curved_corners_divider_and_cuts_read_both_bounds_of_its_reach`
+    /// holds the two together.
+    fn cut_reach(&self, k: usize, dir: Vec3<T>, n: Vec3<T>) -> DividerReach<T> {
         let (end, start) = (self.bounds[k], *self.start(k));
         let (e, s) = (end.dir.get(), start.dir.get());
         let (we, ws) = (s.cross(dir).dot(n), dir.cross(e).dot(n));
-        let spread = geom_brep::Spread::of_reach(end.reach()?)
-            .weighted(we)?
-            .plus(geom_brep::Spread::of_reach(start.reach()?).weighted(ws)?);
-        spread.far_side((e * we + s * ws).norm())
+        let far = || {
+            let spread = geom_brep::Spread::of_reach(end.reach().over().ok()?)
+                .weighted(we)?
+                .plus(geom_brep::Spread::of_reach(start.reach().over().ok()?).weighted(ws)?);
+            spread.far_side((e * we + s * ws).norm())
+        };
+        far().map_or(
+            DividerReach::Unreached(Unreached::CutWithoutFarSide),
+            DividerReach::Over,
+        )
     }
 
     /// The first extremum of `datum`'s side strictly inside sector `k`,
@@ -616,6 +633,19 @@ mod tests {
             1,
             "one real bound, the ruling, and three dividers"
         );
+        for b in star.bounds.iter().filter(|b| !b.real()) {
+            assert!(
+                matches!(
+                    b.support(),
+                    crate::bound_side::BoundSupport::Bisector {
+                        reach: DividerReach::Unreached(Unreached::ApexRuling),
+                        ..
+                    }
+                ),
+                "an apex's divider is a ruling, which no cone of directions holds: {:?}",
+                b.support()
+            );
+        }
         for k in 0..4 {
             let w = window(&star, k);
             assert!(
@@ -736,11 +766,12 @@ mod tests {
     }
 
     /// **A reflex corner's bisector is read at the lesser of its two
-    /// edges' reaches.** An L-shaped prism's reflex profile corner at
-    /// `(1, 1)` leaves along edges of lengths 3 and 2 in the top face; the
-    /// top face's corner there is turned past half a turn, so the walk
-    /// bisects it, and the bisector, which runs past half a turn from
-    /// each edge, reads no farther than the shorter of them, 2.
+    /// edges' reaches, whichever edge comes first in the orbit.** An
+    /// L-shaped prism's reflex profile corner at `(1, 1)` leaves along
+    /// edges of lengths 3 and 2; the top face's corner and the bottom
+    /// face's there are turned past half a turn, and the two faces meet
+    /// the two edges in opposite orders round their vertices. Each
+    /// corner's bisector reads no farther than the shorter edge, 2.
     #[test]
     fn a_reflex_corners_bisector_reads_its_shorter_edges_reach() {
         let profile = [
@@ -752,33 +783,183 @@ mod tests {
             (0.0, 3.0),
         ];
         let prism = crate::test_support_fixtures::prism::<f64>(&profile, 0.5, Tol::witness());
-        let star = Star::walk(
-            &prism.body,
-            prism.top[3],
-            &SlitTips::of(&prism.body),
-            band(),
-        )
-        .unwrap();
-        let reaches: Vec<_> = star
+        for (name, vertex) in [("top", prism.top[3]), ("bottom", prism.bottom[3])] {
+            let star = Star::walk(&prism.body, vertex, &SlitTips::of(&prism.body), band()).unwrap();
+            let reaches: Vec<_> = star
+                .bounds
+                .iter()
+                .filter(|b| !b.real())
+                .map(|b| match b.support() {
+                    crate::bound_side::BoundSupport::Bisector { reach, .. } => reach,
+                    other => panic!("{name}: a divider stands on its bisector: {other:?}"),
+                })
+                .collect();
+            assert_eq!(
+                reaches.len(),
+                1,
+                "{name}: the reflex corner holds one bisector: {star:?}"
+            );
+            let DividerReach::Over(geom_brep::LeverBounds::Exact(l)) = reaches[0] else {
+                panic!("{name}: two chords' reach is exact: {reaches:?}")
+            };
+            assert!(
+                (l.length() - 2.0).abs() < 1e-12,
+                "{name}: the shorter edge's reach, 2: {l:?}"
+            );
+        }
+    }
+
+    /// **A straight corner's divider between two curved departures reads
+    /// their lesser reach at both bounds, and a cut beside it the segment
+    /// joining its bounds' far points at each bound.** The oblique rim
+    /// ([`crate::test_support_fixtures::oblique_rim_wall_from`]) at
+    /// `cos φ = 0.1`, its vertex the end of the ellipse's minor axis: the
+    /// rim leaves it both ways, its reach from the vertex √101 from below
+    /// and its cover's from above, under 11.5. The wall's and the cap's
+    /// corners there are straight, so each holds a divider over that reach
+    /// from below and from above, not one bound of it. Refined against
+    /// tilted partner cones at the vertex, each cut in a piece between the rim and a divider
+    /// reaches, at each bound, where its ray meets the chord joining the
+    /// two bounds' far points at that bound.
+    #[test]
+    fn a_curved_corners_divider_and_cuts_read_both_bounds_of_its_reach() {
+        let phi = 0.1_f64.acos();
+        let (body, _, vertex) = crate::test_support_fixtures::oblique_rim_wall_from::<f64>(
+            phi,
+            core::f64::consts::FRAC_PI_2,
+        );
+        let walked = Star::walk(&body, vertex, &SlitTips::of(&body), band()).unwrap();
+        let rim = walked
             .bounds
             .iter()
-            .filter(|b| !b.real())
-            .map(|b| match b.support() {
-                crate::bound_side::BoundSupport::Bisector { reach, .. } => reach,
-                other => panic!("a divider stands on its bisector: {other:?}"),
+            .find_map(|b| match b.leaves {
+                Leaves::Edge(d) => Some(d.reach().outside_the_arm()),
+                Leaves::Divider(_) => None,
             })
-            .collect();
-        assert_eq!(
-            reaches.len(),
-            1,
-            "the top face's reflex corner holds one bisector: {star:?}"
-        );
-        let Some(geom_brep::LeverBounds::Exact(l)) = reaches[0] else {
-            panic!("two chords' reach is exact: {reaches:?}")
-        };
+            .expect("the rim leaves the vertex");
         assert!(
-            (l.length() - 2.0).abs() < 1e-12,
-            "the shorter edge's reach, 2: {l:?}"
+            rim.above().length() > rim.below().length() + 0.1,
+            "the rim's reach is known between two bounds: {rim:?}"
+        );
+        let mut dividers = 0;
+        for b in walked.bounds.iter().filter(|b| !b.real()) {
+            let crate::bound_side::BoundSupport::Bisector {
+                reach: DividerReach::Over(reach),
+                ..
+            } = b.support()
+            else {
+                panic!("a straight corner's divider has a reach: {:?}", b.support())
+            };
+            assert!(
+                reach.below().length() == rim.below().length()
+                    && reach.above().length() == rim.above().length(),
+                "the divider reads the rim's reach at both bounds: {reach:?}, {rim:?}"
+            );
+            dividers += 1;
+        }
+        assert!(
+            dividers >= 2,
+            "the wall's and the cap's corners are straight: {walked:?}"
+        );
+        let reach_of = |b: &Bound<f64>| b.reach().over().expect("every bound here has a reach");
+        let mut cuts = 0;
+        let at = body.resolve_vertex_point(vertex, Proven);
+        for n in [
+            Vec3::new(1.0, 2.0, 0.5),
+            Vec3::new(-0.5, 1.0, 1.0),
+            Vec3::new(0.7, -2.0, -1.0),
+            Vec3::new(0.3, 1.0, -0.4),
+        ] {
+            let axis = n.normalize();
+            let partner = ConeApex::stated(
+                at,
+                geom_core::UnitVec3::checked(axis),
+                0.3,
+                axis.cross(Vec3::unit_y()).normalize(),
+                geom_brep::FaceSense::ALONG,
+            );
+            let mut star = walked.clone();
+            star.refine(&[Datum::Cone(partner)], band()).unwrap();
+            let count = star.bounds.len();
+            for k in 0..star.sectors.len() {
+                let (j, back, next) = (k, (k + count - 1) % count, (k + 1) % count);
+                let cut = &star.bounds[j];
+                let Leaves::Divider(_) = cut.leaves else {
+                    continue;
+                };
+                // A cut stands between two bounds of the walk, each a rim
+                // departure or a corner's divider.
+                let (sb, eb) = (&star.bounds[back], &star.bounds[next]);
+                if !walked
+                    .bounds
+                    .iter()
+                    .any(|w| (w.dir.get() - sb.dir.get()).norm() == 0.0)
+                    || !walked
+                        .bounds
+                        .iter()
+                        .any(|w| (w.dir.get() - eb.dir.get()).norm() == 0.0)
+                    || walked
+                        .bounds
+                        .iter()
+                        .any(|w| (w.dir.get() - cut.dir.get()).norm() == 0.0)
+                {
+                    continue;
+                }
+                let d = cut.dir.get();
+                let crate::bound_side::BoundSupport::Bisector {
+                    reach: DividerReach::Over(reach),
+                    ..
+                } = cut.support()
+                else {
+                    panic!("a cut on a tangent plane has a reach: {:?}", cut.support())
+                };
+                // The cone draws the same far side between the two bounds
+                // ([`crate::link::Dir::drawn`], as its `Picture::cut` weights it).
+                let StarFace::Tangent(m) = star.sectors[j].at else {
+                    panic!("the rim's pieces are tangent planes")
+                };
+                let m = m.vec();
+                let a = crate::link::Dir::of_bound(sb.dir.get(), sb.support()).unwrap();
+                let b = crate::link::Dir::of_bound(eb.dir.get(), eb.support()).unwrap();
+                let (ua, ub) = (a.unit().get(), b.unit().get());
+                let wedge = ua.cross(ub).dot(m);
+                let drawn = crate::link::Dir::drawn(
+                    a,
+                    d.cross(ub).dot(m) / wedge / a.sum_norm(),
+                    b,
+                    ua.cross(d).dot(m) / wedge / b.sum_norm(),
+                )
+                .expect("a ray strictly inside the piece");
+                for (cone, walk) in [
+                    (drawn.arm().below(), reach.below()),
+                    (drawn.arm().above(), reach.above()),
+                ] {
+                    assert!(
+                        (cone.length() - walk.length()).abs() < 1e-12 * walk.length(),
+                        "cone {n:?}, cut {j}: the cone draws {:?}, the walk {reach:?}",
+                        drawn.arm()
+                    );
+                }
+                let (rs, re) = (reach_of(sb), reach_of(eb));
+                for (side, got) in [
+                    (geom_brep::LeverSide::Below, reach.below()),
+                    (geom_brep::LeverSide::Above, reach.above()),
+                ] {
+                    let s = sb.dir.get() * rs.at(side).length();
+                    let e = eb.dir.get() * re.at(side).length();
+                    let normal = s.cross(e);
+                    let t = s.cross(e - s).dot(normal) / d.cross(e - s).dot(normal);
+                    assert!(
+                        (got.length() - t).abs() < 1e-9 * t,
+                        "cone {n:?}, cut {j}, {side:?}: the chord's crossing {t}, read {got:?}"
+                    );
+                }
+                cuts += 1;
+            }
+        }
+        assert!(
+            cuts >= 2,
+            "the partner cones' extrema cut the rim's pieces: {cuts}"
         );
     }
 
@@ -830,7 +1011,8 @@ mod tests {
             let normal = s.cross(e);
             let t = s.cross(e - s).dot(normal) / d.cross(e - s).dot(normal);
             let crate::bound_side::BoundSupport::Bisector {
-                reach: Some(reach), ..
+                reach: DividerReach::Over(reach),
+                ..
             } = star.bounds[j].support()
             else {
                 panic!("a cut stands on its reach: {:?}", star.bounds[j].support())

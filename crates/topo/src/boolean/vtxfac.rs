@@ -558,11 +558,21 @@ pub(crate) fn cone_classes<T: Decide>(
         return super::fan::nappe_classes(&points, (partner_operand, partners), touched, band)
             .map(Ok);
     }
+    // An apex ruling bounds only an apex's sectors, and a partner holding
+    // one was read in closed form above: only a cut whose far side the
+    // walk could not bound has no extent here.
     let corners: Vec<_> = partners
         .iter()
         .map(|partner| super::sectors::fans(&partner.sectors, partner.at))
-        .collect::<Option<Vec<_>>>()
-        .ok_or(invariant("a partner's divider has no extent"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|why| {
+            debug_assert_ne!(
+                why,
+                crate::bound_side::Unreached::ApexRuling,
+                "a partner at a cone's apex is read by `nappe_classes`, never gathered"
+            );
+            invariant(why.what())
+        })?
         .into_iter()
         .flatten()
         .collect();
@@ -606,8 +616,14 @@ pub(crate) fn cone_classes<T: Decide>(
             let side = datum.touched_side(dir, reach, band);
             given.extend(side.map(|side| (disc, side)));
         }
+        // `bounds` holds end edges alone (`BoolSector::end_edge`): a chord
+        // or a curved edge, each of which has a reach.
+        debug_assert!(
+            !matches!(reach, super::sectors::BoundSupport::Bisector { .. }),
+            "`bounds` holds end edges alone, never a divider"
+        );
         let q = crate::link::Dir::of_bound(dir, reach)
-            .ok_or(invariant("a vertex's edge reads as a divider"))?;
+            .map_err(|_| invariant("a vertex's edge reads as a divider"))?;
         let class = match cone.reads_tied(q, &given, band) {
             Ok(crate::link::Material::In) => SideCode::In,
             Ok(crate::link::Material::Out) => SideCode::Out,
@@ -5184,6 +5200,208 @@ mod tests {
         );
     }
 
+    /// **The negative octant's corner at the origin, read by a vertex's
+    /// one edge**: the partner's edges leave along `−x`, `−y` and `−z` on
+    /// the bounds `x`, `y` and `z` (each a direction and what stands
+    /// behind it), each face from its start bound to its end,
+    /// counterclockwise about its outward normal, its arm the lesser of
+    /// its two bounds'. The vertex's edge leaves along `d` on the bound
+    /// `edge`, its face in the plane `z = 0`. [`cone_classes`] at ε 1e-9.
+    fn octant_reads(
+        bounds: [(Vec3<f64>, super::super::sectors::BoundSupport<f64>); 3],
+        edge: (Vec3<f64>, super::super::sectors::BoundSupport<f64>),
+    ) -> Result<Result<Vec<(HalfEdgeKey, SideCode)>, EdgeInBand>, BooleanError> {
+        octant_reads_at(Point3::new(0.0, 0.0, 0.0), bounds, edge)
+    }
+
+    /// [`octant_reads`] with the partner's corner at `at`, on the vertex's
+    /// keys, its bounds' supports drawn from it.
+    fn octant_reads_at(
+        at: Point3<f64>,
+        [x, y, z]: [(Vec3<f64>, super::super::sectors::BoundSupport<f64>); 3],
+        (d, edge): (Vec3<f64>, super::super::sectors::BoundSupport<f64>),
+    ) -> Result<Result<Vec<(HalfEdgeKey, SideCode)>, EdgeInBand>, BooleanError> {
+        use super::super::sectors::BoundSupport;
+        let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+        let key = |n: u64| slotmap::KeyData::from_ffi((1 << 32) | n);
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let face =
+            |n: u64,
+             (start, start_reach): (Vec3<f64>, BoundSupport<f64>),
+             (end, end_reach): (Vec3<f64>, BoundSupport<f64>)| BoolSector {
+                carried: None,
+                he: HalfEdgeKey::from(key(n)),
+                start: start.normalize(),
+                end: end.normalize(),
+                start_reach,
+                end_reach,
+                face: crate::entity::FaceKey::from(key(100 + n)),
+                at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                    start.normalize().cross(end.normalize()),
+                    geom_brep::FaceSense::ALONG,
+                )),
+                arm: start_reach.lever().min(end_reach.lever()),
+                bend: crate::bound_side::FaceBend::Plane,
+            };
+        let partner = Partner {
+            vertex: VertexKey::from(key(50)),
+            at,
+            sectors: vec![face(10, y, z), face(11, z, x), face(12, x, y)],
+        };
+        let start = Vec3::new(1.0, 0.0, 0.0);
+        let own = [BoolSector {
+            carried: None,
+            he: HalfEdgeKey::from(key(1)),
+            start,
+            end: d.normalize(),
+            start_reach: BoundSupport::Chord {
+                base: o,
+                far: o + start,
+            },
+            end_reach: edge,
+            face: crate::entity::FaceKey::from(key(900)),
+            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                Vec3::new(0.0, 0.0, -1.0),
+                geom_brep::FaceSense::ALONG,
+            )),
+            arm: geom_core::test_support::fixture_lever(1.0),
+            bend: crate::bound_side::FaceBend::Plane,
+        }];
+        cone_classes(o, &own, &[own[0].he], (Operand::B, &[partner]), None, band)
+    }
+
+    /// A line edge from the origin to `v`.
+    fn chord_to(v: Vec3<f64>) -> (Vec3<f64>, super::super::sectors::BoundSupport<f64>) {
+        let o = Point3::new(0.0, 0.0, 0.0);
+        (
+            v,
+            super::super::sectors::BoundSupport::Chord {
+                base: o,
+                far: o + v,
+            },
+        )
+    }
+
+    /// A curved edge leaving the origin along `u`, its extent from below
+    /// 20 and its reach from the vertex between `below` and `above`: the
+    /// oblique rim's numbers from the end of its minor axis
+    /// (`star::departure::tests::a_curved_bound_is_levered_at_its_reach_from_the_vertex`),
+    /// √101 and its cover's 11, flat at the vertex.
+    fn curved(
+        u: Vec3<f64>,
+        below: f64,
+        above: f64,
+    ) -> (Vec3<f64>, super::super::sectors::BoundSupport<f64>) {
+        let lever = geom_core::test_support::fixture_lever::<f64>;
+        (
+            u,
+            super::super::sectors::BoundSupport::Conic {
+                extent: lever(20.0),
+                reach: geom_brep::LeverBounds::Between {
+                    below: lever(below),
+                    above: lever(above),
+                },
+                bend: geom_brep::ConicBend {
+                    curvature: Vec3::new(0.0, 0.0, 0.0),
+                    bounds: geom_brep::BendBounds::Unbounded,
+                },
+                arc: None,
+            },
+        )
+    }
+
+    /// **A partner's cut with no far side refuses as an invariant, by
+    /// name.** The negative octant's corner with its bound along `−x` a
+    /// divider whose far side the walk could not bound
+    /// ([`crate::bound_side::Unreached::CutWithoutFarSide`]): the cone has
+    /// no extent to lever a turn against it at, and the vertex's edge
+    /// refuses with why, not with a verdict.
+    #[test]
+    fn a_partners_cut_with_no_far_side_refuses_by_name() {
+        use crate::bound_side::{DividerReach, Unreached};
+        let cut = super::super::sectors::BoundSupport::Bisector {
+            arm: geom_core::test_support::fixture_lever(40.0),
+            reach: DividerReach::Unreached(Unreached::CutWithoutFarSide),
+            bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+        };
+        let got = octant_reads(
+            [
+                (Vec3::new(-1.0, 0.0, 0.0), cut),
+                chord_to(Vec3::new(0.0, -40.0, 0.0)),
+                chord_to(Vec3::new(0.0, 0.0, -40.0)),
+            ],
+            chord_to(Vec3::new(1e-3, -1.0, 1e-3)),
+        );
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::ClassificationInvariant {
+                    what: "a cut's far side has no extent"
+                })
+            ),
+            "{got:?}"
+        );
+    }
+
+    /// **Twice the tie over-charges a gathered cone's reading, never
+    /// under.** The negative octant's corner stands `d = 1e-8` off the
+    /// vertex along `x`, on the vertex's keys: behind its face `x = 0` or
+    /// in front of it. The vertex's edge, a unit long, leaves along
+    /// `(∓s, −1, −1)`, across that face by `s`. The cone reads directions,
+    /// not points, so its reading of the face is the edge's tilt alone,
+    /// while where the edge's far end truly stands off the face is that
+    /// tilt less the offset. Charged twice the tie (`metric::Reading::tied`),
+    /// each verdict the cone decides has the far end's true side, past the
+    /// offset by more than the band's zero; and some tilt whose true side
+    /// already clears the offset is still refused: the slack covers the
+    /// offset with room to spare.
+    #[test]
+    fn twice_the_tie_over_charges_a_gathered_cones_reading_never_under() {
+        let d = 1e-8;
+        let mut over = 0;
+        for behind in [true, false] {
+            // The face `x = 0` through the corner, at `x = ∓d` from the
+            // vertex: behind it the vertex stands outside, in front inside.
+            let face_x = if behind { -d } else { d };
+            for k in 0..=120 {
+                let s = f64::from(k) * 5e-10;
+                // Into the partner where it starts outside, out of it
+                // where it starts inside.
+                let u = Vec3::new(if behind { -s } else { s }, -1.0, -1.0).normalize();
+                let got = octant_reads_at(
+                    Point3::new(face_x, 0.0, 0.0),
+                    [
+                        chord_to(Vec3::new(-40.0, 0.0, 0.0)),
+                        chord_to(Vec3::new(0.0, -40.0, 0.0)),
+                        chord_to(Vec3::new(0.0, 0.0, -40.0)),
+                    ],
+                    chord_to(u),
+                )
+                .unwrap()
+                .map(|v| v[0].1);
+                // The far end's depth into the partner past its face.
+                let depth = face_x - u.x;
+                match got {
+                    Ok(In) => assert!(depth > d + 1e-9, "In at s = {s:e}, depth {depth:e}"),
+                    Ok(Out) => assert!(-depth > d + 1e-9, "Out at s = {s:e}, depth {depth:e}"),
+                    Ok(code) => assert!(
+                        depth.abs() <= d,
+                        "{code:?} at s = {s:e}: on the face within the offset, depth {depth:e}"
+                    ),
+                    Err(_) => {
+                        if depth.abs() > d + 1e-9 {
+                            over += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            over > 0,
+            "the slack refuses a tilt whose true side clears the offset"
+        );
+    }
+
     /// **The two cubes: an edge of one cube leaving 1e-3 rad off a long
     /// edge of the other, whose corner also holds an edge of 1e-6**, at
     /// ε 1e-9. Two unit cubes touch at a corner, the origin. The partner
@@ -5200,70 +5418,121 @@ mod tests {
     /// `1e-9`, the band's zero, and the edge refuses in band of the
     /// partner's face `x = 0`, for an edge of 1e-6 it is never compared
     /// with.
+    ///
+    /// The same corner with its edges along `−y` and `−z` 40 long, read by
+    /// a curved edge (extent 20, reach from the vertex √101 to 11) leaving
+    /// along `(t, −1, t)` at `t = 8.5e-11`: about `1.7e-9` at its extent,
+    /// past the band's zero, and under `9.4e-10` over its reach at both
+    /// bounds. The edge is `On`, read over where it runs; read at its
+    /// extent it would refuse.
     #[test]
     fn two_cubes_an_edge_off_a_long_edge_is_read_beside_a_short_one() {
-        use super::super::sectors::BoundSupport;
-        let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
-        let key = |n: u64| slotmap::KeyData::from_ffi((1 << 32) | n);
-        let o = Point3::new(0.0, 0.0, 0.0);
-        let x = Vec3::new(-1e-6, 0.0, 0.0);
-        let y = Vec3::new(0.0, -1.0, 0.0);
-        let z = Vec3::new(0.0, 0.0, -1.0);
-        // The negative octant's corner, each face from its start bound to
-        // its end, counterclockwise about its outward normal.
-        let face = |n: u64, start: Vec3<f64>, end: Vec3<f64>| BoolSector {
-            carried: None,
-            he: HalfEdgeKey::from(key(n)),
-            start: start.normalize(),
-            end: end.normalize(),
-            start_reach: BoundSupport::Chord {
-                base: o,
-                far: o + start,
-            },
-            end_reach: BoundSupport::Chord {
-                base: o,
-                far: o + end,
-            },
-            face: crate::entity::FaceKey::from(key(100 + n)),
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
-                start.normalize().cross(end.normalize()),
-                geom_brep::FaceSense::ALONG,
-            )),
-            arm: geom_core::test_support::fixture_lever(1e-6_f64.min(start.norm().min(end.norm()))),
-            bend: crate::bound_side::FaceBend::Plane,
-        };
-        let partner = Partner {
-            vertex: VertexKey::from(key(50)),
-            at: o,
-            sectors: vec![face(10, y, z), face(11, z, x), face(12, x, y)],
-        };
+        let short = chord_to(Vec3::new(-1e-6, 0.0, 0.0));
         let t = 1e-3;
-        let d = Vec3::new(t, -1.0, t);
-        let own = [BoolSector {
-            carried: None,
-            he: HalfEdgeKey::from(key(1)),
-            start: Vec3::new(1.0, 0.0, 0.0),
-            end: d.normalize(),
-            start_reach: BoundSupport::Chord {
-                base: o,
-                far: o + Vec3::new(1.0, 0.0, 0.0),
-            },
-            end_reach: BoundSupport::Chord {
-                base: o,
-                far: o + d,
-            },
-            face: crate::entity::FaceKey::from(key(900)),
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
-                Vec3::new(0.0, 0.0, -1.0),
-                geom_brep::FaceSense::ALONG,
-            )),
-            arm: geom_core::test_support::fixture_lever(1.0),
-            bend: crate::bound_side::FaceBend::Plane,
-        }];
         assert_eq!(
-            cone_classes(o, &own, &[own[0].he], (Operand::B, &[partner]), None, band).unwrap(),
-            Ok(vec![(own[0].he, Out)]),
+            octant_reads(
+                [
+                    short,
+                    chord_to(Vec3::new(0.0, -1.0, 0.0)),
+                    chord_to(Vec3::new(0.0, 0.0, -1.0)),
+                ],
+                chord_to(Vec3::new(t, -1.0, t)),
+            )
+            .unwrap()
+            .map(|v| v[0].1),
+            Ok(Out),
             "1e-3 rad off the partner's unit edge, read at a unit, beside its 1e-6 edge"
+        );
+        let t = 8.5e-11;
+        assert_eq!(
+            octant_reads(
+                [
+                    short,
+                    chord_to(Vec3::new(0.0, -40.0, 0.0)),
+                    chord_to(Vec3::new(0.0, 0.0, -40.0)),
+                ],
+                curved(Vec3::new(t, -1.0, t).normalize(), 101_f64.sqrt(), 11.0),
+            )
+            .unwrap()
+            .map(|v| v[0].1),
+            Ok(On),
+            "8.5e-11 rad off the curved edge, read over its reach, not at its extent"
+        );
+    }
+
+    /// **A class that moves when a curved partner bound is read over its
+    /// reach, not at its extent.** The negative
+    /// octant's corner with its edge along `−y` the rim's (extent 20,
+    /// reach from the vertex √101 to 11) and its other two edges 40 long;
+    /// the vertex's edge of 100 leaves `t` rad off `−y` in the face
+    /// `z = 0`, beside the face `x = 0`. At ε 1e-9 (zero 1e-9, escalation
+    /// 1e-8):
+    /// - `t = 9.5e-10`: `1.9e-8` at the extent, past the escalation, and
+    ///   `9.5e-9` to `1.05e-8` over the reach, in band from below: the edge
+    ///   refuses in band, where read at the extent it was `Out`;
+    /// - `t = 1.2e-9`: past the escalation at both bounds of the reach,
+    ///   `Out`.
+    ///
+    /// Known only between √101 and 30, `t = 9.5e-10` is in band from
+    /// below and past the escalation from above: it refuses, as a reach is
+    /// decided at both its bounds. In each case the reading over the reach
+    /// is the one the edge's geometry fixes: the curved edge runs no
+    /// farther than 11 from the vertex, so no point of it stands at 20.
+    /// The other direction (in band at the extent, `On` over the reach)
+    /// needs the vertex's own edge under the zero on the plane at its own
+    /// extent, so it is read with the vertex's edge curved, below.
+    #[test]
+    fn a_curved_partner_bound_is_read_over_its_reach_at_both_bounds() {
+        let read = |t: f64, above: f64| {
+            octant_reads(
+                [
+                    chord_to(Vec3::new(-40.0, 0.0, 0.0)),
+                    curved(Vec3::new(0.0, -1.0, 0.0), 101_f64.sqrt(), above),
+                    chord_to(Vec3::new(0.0, 0.0, -40.0)),
+                ],
+                chord_to(Vec3::new(t, -1.0, 0.0) * 100.0),
+            )
+            .unwrap()
+            .map(|v| v[0].1)
+        };
+        assert!(
+            read(9.5e-10, 11.0).is_err(),
+            "in band over the reach from below"
+        );
+        assert_eq!(read(1.2e-9, 11.0), Ok(Out), "clear at both bounds");
+        assert!(
+            read(9.5e-10, 30.0).is_err(),
+            "decided from above, in band from below: no verdict"
+        );
+    }
+
+    /// **A vertex's curved edge is read over its reach from the vertex at
+    /// both bounds.** The negative octant's corner with every edge 40
+    /// long, read by the vertex's edge curved (extent 20, reach √101 to
+    /// 11) leaving along `(t, −1, t)`, `t` rad off both faces beside `−y`:
+    /// in band at `t = 6e-10` (`1.2e-8` at the extent, `6e-9` to `6.6e-9`
+    /// over the reach), `On` at `t = 8.5e-11` and `Out` at `t = 1.2e-9`;
+    /// known only between √101 and 30, in band at `t = 6e-10` from below.
+    #[test]
+    fn a_vertexs_curved_edge_is_read_over_its_reach_at_both_bounds() {
+        let read = |t: f64, above: f64| {
+            octant_reads(
+                [
+                    chord_to(Vec3::new(-40.0, 0.0, 0.0)),
+                    chord_to(Vec3::new(0.0, -40.0, 0.0)),
+                    chord_to(Vec3::new(0.0, 0.0, -40.0)),
+                ],
+                curved(Vec3::new(t, -1.0, t).normalize(), 101_f64.sqrt(), above),
+            )
+            .unwrap()
+            .map(|v| v[0].1)
+        };
+        assert!(read(6e-10, 11.0).is_err(), "in band over the reach");
+        assert_eq!(read(8.5e-11, 11.0), Ok(On), "under the zero over the reach");
+        assert_eq!(read(1.2e-9, 11.0), Ok(Out), "clear at both bounds");
+        assert!(
+            read(6e-10, 30.0).is_err(),
+            "decided from above, in band from below: no verdict"
         );
     }
 

@@ -3583,7 +3583,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
 pub(crate) fn fans<T: Decide>(
     sectors: &[BoolSector<T>],
     apex: Point3<T>,
-) -> Option<Vec<crate::link::Fan<T>>> {
+) -> Result<Vec<crate::link::Fan<T>>, crate::bound_side::Unreached> {
     corners(sectors)
         .map(|corner| {
             let mut rays = Vec::with_capacity(corner.len() + 1);
@@ -3593,7 +3593,7 @@ pub(crate) fn fans<T: Decide>(
                 }
                 rays.push(crate::link::Dir::of_bound(s.end, s.end_reach)?);
             }
-            Some(crate::link::Fan {
+            Ok(crate::link::Fan {
                 outward: corner[0].tangent().vec(),
                 apex,
                 rays,
@@ -3630,13 +3630,18 @@ pub(crate) enum LineSheet {
 /// take it, because each sector is ([`build_sectors`] subdivides a reflex
 /// corner at its bisector): its far bound lies strictly on one side of
 /// the line, so the line's ray and its opposite each part from it by less
-/// than half a turn. `None` where a divider has no extent.
+/// than half a turn. The line is the other edge on the common line, a
+/// real ray read over its own reach as a probe is: a reading between it
+/// and a bound is levered at the lesser of the two, as every turn is, and
+/// it is no direction a construction draws inside the sector, so the
+/// wedge's far side along it does not enter. Refuses with why where a
+/// divider has no extent ([`crate::bound_side::Unreached`]).
 pub(crate) fn line_fans<T: Decide>(
     sectors: &[BoolSector<T>],
     sheets: &[LineSheet],
     apex: Point3<T>,
     line: crate::link::Dir<T>,
-) -> Option<Vec<(usize, crate::link::Fan<T>)>> {
+) -> Result<Vec<(usize, crate::link::Fan<T>)>, crate::bound_side::Unreached> {
     use crate::link::Dir;
     let fan = |s: &BoolSector<T>, rays: Vec<Dir<T>>| crate::link::Fan {
         outward: s.tangent().vec(),
@@ -3676,7 +3681,7 @@ pub(crate) fn line_fans<T: Decide>(
             }
         }
     }
-    Some(out)
+    Ok(out)
 }
 
 /// Each corner's first sector, in [`fans`]' order: its face, and that
@@ -5412,7 +5417,9 @@ mod tests {
                 BoundSupport::Bisector {
                     arm,
                     bend: None,
-                    reach: Some(geom_brep::LeverBounds::Exact(arm)),
+                    reach: crate::bound_side::DividerReach::Over(geom_brep::LeverBounds::Exact(
+                        arm,
+                    )),
                 },
                 ball,
             ),
@@ -5472,7 +5479,7 @@ mod tests {
         let section = face.bend.section(d, n.vec()).unwrap();
         let bisector = |rel: f64| BoundSupport::Bisector {
             arm: geom_core::test_support::fixture_lever(1.0),
-            reach: Some(geom_brep::LeverBounds::Exact(
+            reach: crate::bound_side::DividerReach::Over(geom_brep::LeverBounds::Exact(
                 geom_core::test_support::fixture_lever(1.0),
             )),
             bend: Some(n.vec() * (section + rel)),

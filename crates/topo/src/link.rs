@@ -1189,8 +1189,10 @@ pub(crate) struct Cone<T: Real, R = Point3<T>> {
 /// from `apex` in the plane through it of outward unit normal `outward`,
 /// in turn counterclockwise about the normal, each two consecutive under
 /// half a turn apart, each a direction with the extent it is read over
-/// at both bounds ([`Dir`]) — what a [`Sector`] is built from by
-/// [`Cone::gathered`].
+/// at both bounds ([`Dir`]): a bound's own, or for a line cone's
+/// opposite ray the extent of the ray it mirrors
+/// ([`crate::boolean::sectors::line_fans`]) — what a [`Sector`] is built
+/// from by [`Cone::gathered`].
 pub(crate) struct Fan<T: Real> {
     pub(crate) outward: Vec3<T>,
     pub(crate) apex: Point3<T>,
@@ -2282,8 +2284,9 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// (`inside`), its whole plane about `p`, which no ray of a
     /// construction's own choosing bounds or divides ([`Sector::wedges`]).
     /// Each ray is read over its extent at both bounds ([`Dir`]), so every
-    /// reading of the cone is levered at the lesser of the extents of the
-    /// two things it compares, and no reading at the extent of a ray it
+    /// turn the cone reads between two directions is levered at the lesser
+    /// of their extents, a direction's side of a sector's plane at the
+    /// direction's own extent, and no reading at the extent of a ray it
     /// does not compare. Nothing is decided here: a corner on another key
     /// of the point keeps its own apex, which the cone's
     /// [`tie`](Cone::tie) measures. Such a cone closes by construction,
@@ -7139,8 +7142,10 @@ mod tests {
     /// touch analysis (`census.rs`, from its banner to the backstop's
     /// header), and the boolean's side of the gathered cone, which
     /// builds a cone's rays and reads an own edge through it
-    /// (`boolean::sectors::fans`, the line cone's `boolean::sectors::line_fans`, `bound_side::BoundSupport::point`,
-    /// `boolean::vtxfac::cone_classes`), and holds:
+    /// (`boolean::sectors::fans`, the line cone's `boolean::sectors::line_fans`,
+    /// `boolean::vtxfac::cone_classes`, and `bound_side::BoundSupport::point`,
+    /// which places an own edge's far point for a partner's nappe), and
+    /// holds:
     /// - every `Margin` door and every `decide` call lies inside `mod
     ///   metric` (one `Margin::of`);
     /// - no reading of two normals is called (`gradient_alignment(`,

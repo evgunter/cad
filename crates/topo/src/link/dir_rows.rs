@@ -193,3 +193,62 @@ fn a_chords_bound_holds_its_far_vertex() {
     lengths.sort_by(f64::total_cmp);
     assert_eq!(lengths, [1.0, 2.0, 3.0], "the box's three edges");
 }
+
+/// **A curved bound and a divider are handed to the cone over their reach
+/// at both bounds**: a curved edge of extent 20 whose reach from the
+/// vertex is known between 10.05 and 11 is read between those two, not at
+/// its extent nor at one bound; a divider levered at an arm of 5 for the
+/// bound-side reading is read over the reach the walk drew it in, between
+/// 1 and 2.5; a divider with no reach refuses with why.
+#[test]
+fn a_curved_bound_and_a_divider_are_read_over_their_reach_at_both_bounds() {
+    use crate::bound_side::{BoundSupport, DividerReach, Unreached};
+    let reads = |d: Dir<f64>, below: f64, above: f64, what: &str| {
+        let arm = d.arm();
+        assert!(
+            arm.below().length() == below && arm.above().length() == above,
+            "{what}: read over [{below}, {above}], not {arm:?}"
+        );
+    };
+    let conic = BoundSupport::Conic {
+        extent: fixture_lever(20.0),
+        reach: between(10.05, 11.0),
+        bend: geom_brep::ConicBend {
+            curvature: Vec3::new(0.0, 0.0, 0.0),
+            bounds: geom_brep::BendBounds::Unbounded,
+        },
+        arc: None,
+    };
+    reads(
+        Dir::of_bound(Vec3::new(0.0, 1.0, 0.0), conic).unwrap(),
+        10.05,
+        11.0,
+        "a curved edge",
+    );
+    let divider = |reach| BoundSupport::Bisector {
+        arm: fixture_lever(5.0),
+        bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+        reach,
+    };
+    reads(
+        Dir::of_bound(
+            Vec3::new(1.0, 0.0, 0.0),
+            divider(DividerReach::Over(between(1.0, 2.5))),
+        )
+        .unwrap(),
+        1.0,
+        2.5,
+        "a divider",
+    );
+    for why in [Unreached::ApexRuling, Unreached::CutWithoutFarSide] {
+        assert_eq!(
+            Dir::of_bound(
+                Vec3::new(1.0, 0.0, 0.0),
+                divider(DividerReach::Unreached(why))
+            )
+            .map(|_| ()),
+            Err(why),
+            "a divider with no reach refuses with why"
+        );
+    }
+}
