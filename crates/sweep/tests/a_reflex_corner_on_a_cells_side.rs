@@ -575,3 +575,50 @@ fn the_notched_half_donut_is_embedded_at_f64() {
         at_interval(&["T − P"], PLANE_TORUS, mirrored_and_tight),
     );
 }
+
+// ---- REVIEW PROBE rows (review-9577-r1) ----
+mod review_probe {
+    fn set(m: u8) {
+        topo::REVIEW_MUTANT.store(m, core::sync::atomic::Ordering::Relaxed);
+    }
+    #[test]
+    fn m1_bar() {
+        set(1);
+        super::the_bar_on_the_meridian_plane_at_interval();
+    }
+    #[test]
+    fn m1_notched() {
+        set(1);
+        super::the_notched_half_donut_is_embedded_at_f64();
+    }
+    #[test]
+    fn m1_seam() {
+        set(1);
+        super::the_coaxial_seam_at_interval();
+    }
+    #[test]
+    fn m1_seam_off_grid() {
+        set(1);
+        super::the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex();
+    }
+    #[test]
+    fn m4_bar() {
+        set(4);
+        super::the_bar_on_the_meridian_plane_at_interval();
+    }
+    #[test]
+    fn m4_notched() {
+        set(4);
+        super::the_notched_half_donut_is_embedded_at_f64();
+    }
+    #[test]
+    fn m4_seam() {
+        set(4);
+        super::the_coaxial_seam_at_interval();
+    }
+    #[test]
+    fn m4_seam_off_grid() {
+        set(4);
+        super::the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex();
+    }
+}

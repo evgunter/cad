@@ -5770,30 +5770,40 @@ fn reaching_ranges(
     let joints = joints(b, lines, edges, held);
     let run = run_through(&joints, through);
     let periodic = lines.periodic[held.other().index()];
+    // REVIEW PROBE (review-9577-r1): a runtime mutant switch, 0 = the head.
+    let m = crate::REVIEW_MUTANT.load(core::sync::atomic::Ordering::Relaxed);
     let mut out = Vec::new();
     for &ei in &run {
         let ends = line_ends(b.edges.get(ei)?, held);
         for r in edge_ranges(b, &[ei], held)? {
             let (mut lo, mut hi) = (r.lo(), r.hi());
             for &(side, line, oi) in outside.iter().filter(|&&(s, ..)| s.axis() != held) {
+                if m == 1 {
+                    continue;
+                }
                 let (Some([(low, _), (high, _)]), Some(o)) = (ends, b.edges.get(oi)) else {
                     continue;
                 };
                 // The end from which the edge runs onto the line's face
                 // side.
                 let v = if side.low() { low } else { high };
-                if !o.ends.contains(&v) {
+                let shared = match m {
+                    2 => o.ends.contains(&low) || o.ends.contains(&high),
+                    3 => true,
+                    _ => o.ends.contains(&v),
+                };
+                if !shared {
                     continue;
                 }
-                let line = if periodic {
+                let line = if periodic && m != 6 {
                     wrap(line, if side.low() { lo } else { hi })
                 } else {
                     line
                 };
                 if side.low() {
-                    lo = lo.max(line.hi());
+                    lo = lo.max(if m == 4 { line.lo() } else { line.hi() });
                 } else {
-                    hi = hi.min(line.lo());
+                    hi = hi.min(if m == 4 { line.hi() } else { line.lo() });
                 }
             }
             if lo <= hi {
@@ -25085,6 +25095,132 @@ mod presentation_rows {
             );
         }
     }
+
+    // ---- REVIEW PROBE rows (review-9577-r1) ----
+    fn review_set(m: u8) {
+        crate::REVIEW_MUTANT.store(m, core::sync::atomic::Ordering::Relaxed);
+    }
+    #[test]
+    fn review_m1_convex() {
+        review_set(1);
+        a_cell_beside_a_convex_corner_its_other_edge_is_stored_into_is_vacuous();
+    }
+    #[test]
+    fn review_m1_reflex() {
+        review_set(1);
+        an_edge_leaving_a_reflex_corner_into_a_cell_keeps_its_range();
+    }
+    #[test]
+    fn review_m2_convex() {
+        review_set(2);
+        a_cell_beside_a_convex_corner_its_other_edge_is_stored_into_is_vacuous();
+    }
+    #[test]
+    fn review_m2_reflex() {
+        review_set(2);
+        an_edge_leaving_a_reflex_corner_into_a_cell_keeps_its_range();
+    }
+    #[test]
+    fn review_m3_convex() {
+        review_set(3);
+        a_cell_beside_a_convex_corner_its_other_edge_is_stored_into_is_vacuous();
+    }
+    #[test]
+    fn review_m3_reflex() {
+        review_set(3);
+        an_edge_leaving_a_reflex_corner_into_a_cell_keeps_its_range();
+    }
+    #[test]
+    fn review_m4_convex() {
+        review_set(4);
+        a_cell_beside_a_convex_corner_its_other_edge_is_stored_into_is_vacuous();
+    }
+    #[test]
+    fn review_m4_reflex() {
+        review_set(4);
+        an_edge_leaving_a_reflex_corner_into_a_cell_keeps_its_range();
+    }
+    #[test]
+    fn review_m6_convex() {
+        review_set(6);
+        a_cell_beside_a_convex_corner_its_other_edge_is_stored_into_is_vacuous();
+    }
+    #[test]
+    fn review_m6_reflex() {
+        review_set(6);
+        an_edge_leaving_a_reflex_corner_into_a_cell_keeps_its_range();
+    }
+    /// E1: a shared-key bottom edge stored a tenth (and other widths)
+    /// inside the cell: how wide a stretch does the stop drop? Always
+    /// panics, to print.
+    #[test]
+    fn review_e1_shared_key_any_width_prints() {
+        let s = cylinder();
+        let mut got = Vec::new();
+        for short in [1e-12, 1e-9, 1e-6, 1e-3, 0.1, 0.4] {
+            for shared in [true, false] {
+                let read = chart(
+                    &s,
+                    &bottom_short(short, shared),
+                    &[0, 3],
+                    (0.5, 1.0),
+                    (-0.25, 0.5),
+                );
+                got.push(format!("short {short} shared {shared}: {read:?}"));
+            }
+        }
+        panic!("PROBE E1 {got:#?}");
+    }
+    /// E2: a bow-tie vertex: a second edge on `v = 0` running left of the
+    /// corner with the face below it brings the face into the cell; it
+    /// ends at the shared vertex but leaves it into the cell. Must not be
+    /// `Vacuous`.
+    #[test]
+    fn review_e2_an_edge_bringing_the_face_in_at_the_shared_vertex() {
+        let s = cylinder();
+        let mut b = notched_rectangle();
+        b.extent = Some([(0.5, 2.5), (-0.5, 1.5)]);
+        b.edges
+            .push(rim(5, [1, 9], Axis::V, 0.0, (1.0, 0.0), (0.5, 0.0)));
+        let b = b.with_runs();
+        let read = chart(&s, &b, &[0, 3, 4], (0.5, 1.0), (-0.25, 0.5));
+        assert_ne!(read, Read::Vacuous, "E2");
+        panic!("PROBE E2 {read:?}");
+    }
+    /// E3: the convex row with `Boundary::edges` reversed.
+    #[test]
+    fn review_e3_edges_reversed() {
+        let s = cylinder();
+        let rounding = 4.0 * few_ulps(1.0);
+        for turn in [0.0, TURN] {
+            let (u, v) = turned(((0.5, 1.0), (-0.25, 0.5)), turn);
+            let mut b = notched_rectangle();
+            b.extent = Some([(0.5, 2.5), (0.0, 1.5)]);
+            b.edges[0] = rim(1, [1, 2], Axis::V, 0.0, (1.0 - rounding, 0.0), (2.0, 0.0));
+            b.edges.reverse();
+            let b = b.with_runs();
+            assert_eq!(chart(&s, &b, &[3, 0], u, v), Read::Vacuous, "E3 {turn}");
+            assert_eq!(chart(&s, &b, &[0, 3], u, v), Read::Vacuous, "E3' {turn}");
+        }
+    }
+    /// E4: the convex row's cell with the extent reaching below `v = 0`
+    /// (the row's own extent starts at the bottom edge, so the rectangle
+    /// read is only the cell's part above it). Prints.
+    #[test]
+    fn review_e4_extent_below_the_bottom_edge_prints() {
+        let s = cylinder();
+        let rounding = 4.0 * few_ulps(1.0);
+        let mut got = Vec::new();
+        for short in [0.0, rounding] {
+            let mut b = notched_rectangle();
+            b.edges[0] = rim(1, [1, 2], Axis::V, 0.0, (1.0 - short, 0.0), (2.0, 0.0));
+            let b = b.with_runs();
+            let read = chart(&s, &b, &[0, 3], (0.5, 1.0), (-0.25, 0.5));
+            got.push(format!("short {short}: {read:?}"));
+        }
+        panic!("PROBE E4 {got:#?}");
+    }
+    // ---- end REVIEW PROBE rows ----
 
     /// **A touching edge is not run on past a reflex corner**
     /// ([`run_on`]'s direction): the edge `u = 1` ends two [`few_ulps`]
