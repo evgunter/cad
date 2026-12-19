@@ -178,24 +178,34 @@
 //!
 //! # The mint invariant
 //!
-//! **At `f64` every mint stores axes within 32 units of roundoff of a
+//! **At `f64` every mint stores axes within 4 units of roundoff of a
 //! rotation**: each stored column within that distance of the matching
 //! column of the polar factor of the three. Every product and image of a
-//! frame, and every mint by construction through `from_linear`, is
-//! measured by `measured_frame`, which keeps the columns only where each
-//! of the Gram defect's entries is within its charge (`16u` of terms
-//! near 2, so `32u`, and `35u` with the margin's own rounding); a column
-//! of that defect is then under `√3·35u` long, and the distance to the
-//! polar factor, half that to first order, under `30.3u`. A frame past
-//! the charge is squared about its `w`, and a squared seam is posed so it
-//! does not cancel (`square_part`), within a few units at every width.
+//! frame, every mint by construction through `from_linear` (a Rodrigues
+//! turn, a composition, an inverse) and every frame the `f64` door admits
+//! (`check_rigid`) is measured by `measured_frame`, which keeps the
+//! columns only where each of the six Gram margins (`MᵀM − I`'s entries:
+//! three column norms less one, three orthogonalities) reads within one
+//! unit of roundoff ([`KEPT_GRAM_DEFECT`]). Each margin is a sum of three
+//! products of unit-length entries, computed to within `γ₃ < 3u`, so a
+//! kept frame's true Gram entries are within `4u`, a column of the defect
+//! is under `√3·4u` long, and the distance to the polar factor, half that
+//! to first order, is under `3.5u`. A frame past it is squared about its
+//! `w`, and a squared seam is posed so it does not cancel (`square_part`):
+//! the squaring mints measure under `2.7u` at every width (`mint_rows`).
 //! The mints that sign, permute or re-place a frame's axes store a
-//! minted frame's entries. So no chain of products drifts. It is a
-//! property of construction and nothing reads it: a frame is read as the
-//! rotation it holds, its stored axes at `f64` and the enclosure of their
-//! polar factor at `Interval` ([`RigidMotion::map_scalar`]). `mint_rows`
-//! holds each mint to it (`MINT_UNITS`) against the exact distance
-//! (`crate::test_support::polar_distance`).
+//! minted frame's entries. So every stored frame is within `4u` of the
+//! rotation it holds, whatever chain made it, and no chain of products
+//! drifts. It is a property of construction and nothing reads it: a frame
+//! is read as the rotation it holds, its stored axes at `f64` and the
+//! enclosure of their polar factor at `Interval`
+//! ([`RigidMotion::map_scalar`]). `mint_rows` holds each mint to it
+//! (`MINT_UNITS`) against the exact distance
+//! (`crate::test_support::polar_distance`). The `f64` door's admission is
+//! wider and unchanged (`check_rigid`'s charge, the admission floor's
+//! `16u` of terms near 2): a frame it admits past the keep threshold is
+//! stored squared, so the door refuses nothing it refused before and
+//! stores nothing past the invariant.
 //!
 //! # Crossing scalars
 //!
@@ -303,7 +313,15 @@ use crate::tolerance::Tol;
 /// docs](self), "The mint invariant"): a statement of what construction
 /// keeps, held by the suites and read by nothing.
 #[cfg(test)]
-const MINT_UNITS: u32 = 32;
+const MINT_UNITS: u32 = 4;
+
+/// **The keep threshold of `measured_frame`**: one unit of roundoff on
+/// each computed Gram margin ([module docs](self), "The mint invariant",
+/// derives the `4u` it gives). A frame whose six Gram margins all read
+/// within it keeps its bits; past it, it is squared about its `w`. The
+/// determinant's margin, which only tells a rotation from a reflection,
+/// keeps its rounding charge.
+const KEPT_GRAM_DEFECT: f64 = crate::UNIT_ROUNDOFF;
 
 /// **A motion that cannot be non-rigid.** An origin and a right-handed
 /// orthonormal triple; the only spellings are the mints the
@@ -866,8 +884,9 @@ impl<T: Real> RigidMotion<T> {
     /// rounding charge.
     ///
     /// - At a point scalar ([`Witness::Inexact`](crate::Witness::Inexact))
-    ///   a frame within every charge keeps its bits; one past a charge,
-    ///   every margin within `√ε`, is squared about its `w`
+    ///   a frame whose six Gram margins read within [`KEPT_GRAM_DEFECT`]
+    ///   and whose determinant's is within its charge keeps its bits; one
+    ///   past either, every margin within `√ε`, is squared about its `w`
     ///   ([`Self::squared_about`] of `w` squared: Gram–Schmidt from the
     ///   axis), so a chain of rigid images does not drift off rigid; one
     ///   past `√ε`, or not finite, is poison.
@@ -909,7 +928,7 @@ impl<T: Real> RigidMotion<T> {
         };
         let margins = charged_margins(&Affine3::from_parts(Mat3::from_cols(u, v, w), Vec3::zero()));
         let mut squared = false;
-        for (_, m) in margins {
+        for (check, m) in margins {
             let (Some((lo, hi)), Some((charge, _))) =
                 (m.value.told_reading().ends(), m.error.told_reading().ends())
             else {
@@ -929,7 +948,11 @@ impl<T: Real> RigidMotion<T> {
                     if defect > super::unit_vec::SQUARING_REACH {
                         return poisoned();
                     }
-                    squared |= defect > charge;
+                    // The six Gram margins at the keep threshold, the
+                    // determinant's at its charge (module docs, "The mint
+                    // invariant").
+                    let keep = if check == DET_PLUS_ONE { charge } else { KEPT_GRAM_DEFECT };
+                    squared |= defect > keep;
                 }
             }
         }
@@ -5887,3 +5910,4 @@ mod mint_rows {
         }
     }
 }
+
