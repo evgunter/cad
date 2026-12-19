@@ -8697,7 +8697,7 @@ fn present_plane<'a>(
         }
         // Off either frame line on its non-face side, the cell holds none
         // of the face, which lies on the face side of both.
-        if x.hi() <= 0.0 || y.hi() <= 0.0 {
+        if x.lo() <= 0.0 || y.lo() <= 0.0 {
             return Some(Ok(Presentation::Vacuous));
         }
         let (right, top) = (far.0.min(x.hi()), far.1.min(y.hi()));
