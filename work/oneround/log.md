@@ -3483,3 +3483,9 @@ Times in this entry are clock readings where given. The first three items happen
   - **PR 9580's lane:** the door items are back on, since the door now lands. Only the boundary pins and E3 wait for the criterion's ruling.
   - **PR 9607's lane:** its fix pass is still running (ci clean at three ε).
   - **The check-in** is re-armed for 19:45Z.
+- 17:47Z — **Corner round 21: agreed in substance** (`round-21/{A,B}.md`).
+  - **The ulp-short turn is a hole in principle** wherever a window does not start on a line. B withdraws its round-20 "the pin holds".
+  - **The rule:** a window end never lies in a line's enclosure. Where a line holds an end, the window runs from that line's near bound to its copy's near bound (SEAM3). Every other whole-turn window is main's outward one, and INNER applies only inside a seam start.
+  - **The key:** A says land N's key, with A's as its reason; B says A's key if N′ holds. The measurement decides.
+  - **Two cheap, conservative `sheets` parts land here:** a boundary without facts reads Unknown, and a posed or many-hull end reads its plain outward bound. The `extent_of` form is filed.
+  - **The lane runs N1 and N2** (both keys with INNER confined): key legs first, then the full list.
