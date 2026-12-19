@@ -4321,3 +4321,13 @@ Both reviews of PR 9104 (head `48c54bb062`) are in, and one fix list went to the
 - The merge left two public `Encloses` traits in geom-core, and that turned main's roster census row red. The hosted slow set never ran it, because it picks a slow row only by an edited test file and not by the sources the row reads. A GREEN row is asked for that class.
 
 The `without_tangent` blind spot, which the implementer named, is ruled under item 6: fifteen hand views remain, not eight. They are carried by the derive where it fits, and the rest are named with reasons.
+
+## 2026-12-19 18:51 UTC: line-pair's second fix list
+
+Both delta reads of PR 9083 (`c03d65762e`) are APPROVE-WITH-FIXES. Both found the first round's MAJORs fixed, and neither could falsify `LineFrom::Along`, so I've accepted it. The fix list (`probe/briefs/fix-line-pair-2.md` @ `8bdc310d3e`) has ten items:
+- **The pins.** Today's re-cut `sym_9` and bracket-leaf pins absorbed main's own red. Main's merge base already reads 1566 and `[1419, 1623, 0, 4]`, and main's nightly 50448586029 is red on both rows, so the stated cause is false. The re-pin is recorded under main's open `main-red-sym-9-…` row, whose bisect stays owed.
+- **Text** the merge made false.
+- **Coverage** on the frozen head.
+- **Code:** the unheld read-back, a dead `Reached` write, an unreachable typed refusal, and the revolve apex's mixed spelling.
+
+Next: I read the delta myself.
