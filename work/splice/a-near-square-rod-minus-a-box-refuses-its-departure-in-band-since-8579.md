@@ -106,3 +106,16 @@ the row. The row ends on the list of sites refusing in band on
 
 The pin goes red when any site builds or refuses otherwise. Delete it
 when the subtract builds every site.
+
+## 2026-12-17: the same reading on a box turned `20ε` against a cylinder, every op (SECTCONE, PR 9526's review)
+
+A review probe of PR 9526 (`sectcone/judge-7354-moves`, head
+`ba0f63707`, default ε) posed `sweep`'s `section_end_poses` square box
+off its row: the unit cylinder (`0 ≤ z ≤ 1`) against the box
+`[−3, 3]² × [−1, 0.5]` turned `t` about `y` through `(0, 0, 0.5)`. At
+`t = 2e-8` (`r·sin θ = 2·escalate`) ∪, ∩ and ∖, in both orders, refuse
+`Escalated { Coincidence(SectorSide, Moot) }` on `curve_face_departure`,
+margin `-2.448348559895212e-9`. That is this row's `0.12242·r·sin θ` to
+five digits, inside the window above. At `t = 3ε` and `9.5ε` every op
+builds. So the window reaches a union and an intersect too, not only
+the subtract.

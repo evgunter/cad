@@ -1230,14 +1230,16 @@ fn refused_at_the_door<T: geom_core::Decide + topo::AtRestPolicy>(
 /// its empty loop is tier-2 scaffolding.
 fn seed<T: geom_core::Decide + topo::AtRestPolicy>() -> (Body<T>, topo::LoopKey) {
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(Point3::origin(), true).unwrap();
+    let seed = body
+        .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         topo::construction::FaceSurface::New {
             surface: Surface::Plane {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

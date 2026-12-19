@@ -227,7 +227,7 @@ pub(crate) struct RuledFaceRegion<T: geom_core::Real> {
     surface: Ruled<T>,
     /// The face's sense bit: `false` points its outward normal at the
     /// axis.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     /// The face's reach: the cylinder's radius, or the cone face's ball
     /// about the apex. Its scale is the lever of the crossing's sine.
     reach: RuledReach<T>,

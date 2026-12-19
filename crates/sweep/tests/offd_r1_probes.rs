@@ -681,7 +681,7 @@ fn an_offset_as_deep_as_the_walls_collapses_their_seams() {
         );
         let text = e.render(geom_brep::recourse::Reading::Build);
         assert!(
-            text.contains(&format!("{d:?} m")) && !text.contains("kernel defect"),
+            text.contains(&format!("{d} m")) && !text.contains("kernel defect"),
             "{d}: {text}"
         );
     }

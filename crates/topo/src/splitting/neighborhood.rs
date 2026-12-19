@@ -71,7 +71,7 @@ impl StarFault {
         };
         match self {
             Self::Lone => SplitReduceError::LoneVertex { vertex },
-            Self::NullEdge(edge) => SplitReduceError::NullEdgeAtVertex { vertex, edge },
+            Self::NoCarrier(edge) => SplitReduceError::NoCarrierAtVertex { vertex, edge },
             Self::Face(e) => e.split_refusal(vertex),
             Self::NearAxis(face) => SplitReduceError::VertexNearConeAxis { vertex, face, band },
             Self::Shape(face, SectorFault::NonFiniteChord) => {
@@ -217,7 +217,7 @@ pub struct BoundClass {
 /// [`SplitReduceError`] — sliver escalations, the consecutive-ON
 /// invariant, a `vertex` that does not resolve or is a lone vertex, a
 /// far vertex `sides` holds no verdict for, a null edge at `vertex`
-/// ([`SplitReduceError::NullEdgeAtVertex`]), or a vertex near a cone's
+/// ([`SplitReduceError::NoCarrierAtVertex`]), or a vertex near a cone's
 /// axis ([`SplitReduceError::VertexNearConeAxis`]).
 pub fn classify_neighborhood<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -340,7 +340,7 @@ mod tests {
         let alpha: f64 = 0.01;
         let at = |z: f64| Point3::new(z * alpha.tan(), 0.0, z);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(at(1e-5), true).unwrap();
+        let seed = body.mvfs(at(1e-5), geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
@@ -348,7 +348,7 @@ mod tests {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                     half_angle: geom::HalfAngle::fixture(alpha),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -403,7 +403,7 @@ mod tests {
                     ),
                     radius: geom::Radius::fixture(12f64.sqrt(), geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

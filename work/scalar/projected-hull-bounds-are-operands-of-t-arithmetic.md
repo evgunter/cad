@@ -20,3 +20,12 @@ These lift a hull bound into `T` and then compute with it, so neither a decision
 ## What would move them
 
 The arithmetic is certification arithmetic over `f64` brackets: it can run at `Interval` (`Meters<Interval>` already exists for `SpanHull::meters`) with the twin's radii read as brackets, returning `f64` bounds, which the callers decide through `Margin::bound` / `Margin::less`. That reads brackets of the twin's scalars, which is the marker-bound unit's ground (`certification-interiors-are-closed-to-a-dual-by-a-marker-bound`): these interiors are dual-free once it lands, so the lift is wrong only at `Sym`, where it is an unknown and proves nothing it should not.
+
+## The spline-incidence bullet is gone (2026-12-11, `oneround/spline-drift`)
+
+`spline_incidence`'s `Net::floor` no longer lifts a cut bound: under
+`[simple.conditioned]` the cell's cut is well conditioned and its floor is
+the box or slab gap at every scalar, with no read or cut charge and no
+`T::from_computed` (`topo`'s `Patch::floor` likewise). What is left of
+this row is `pcurve_cache/projected.rs`.
+

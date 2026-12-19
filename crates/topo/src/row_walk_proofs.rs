@@ -270,7 +270,7 @@ fn mfkrh_drops_no_row_of_a_loop_its_walk_strays_into() {
                 wall,
                 FaceSurface::New {
                     surface: cylinder,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .map(|_| ())
@@ -293,7 +293,7 @@ fn set_face_surface_drops_no_row_of_a_loop_its_walk_strays_into() {
                 face,
                 FaceSurface::New {
                     surface: cylinder,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .map(|_| ())
@@ -505,7 +505,7 @@ fn the_loop_doors_panic_on_a_walk_that_skips_a_member() {
                 w,
                 FaceSurface::New {
                     surface: cylinder,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .map(|_| ())

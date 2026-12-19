@@ -566,7 +566,7 @@ pub(super) fn octant_chart<T: Decide + Bounds>(
         let score = n_c.cross(n_a.cross(n_b).normalize()).norm().lo().abs();
         // The feet's directions, the one fold; a concave corner's chart
         // also swaps the first two to keep its handedness.
-        let foot = |n: Vec3<T>| sided(ball_side(convexity, true), n);
+        let foot = |n: Vec3<T>| sided(ball_side(convexity, geom_brep::FaceSense::ALONG), n);
         let (first, second) = if convex { (n_a, n_b) } else { (n_b, n_a) };
         let frame = corner_chart(
             center,

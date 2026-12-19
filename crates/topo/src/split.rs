@@ -413,6 +413,9 @@ impl<T: Decide> Body<T> {
         // ---- Mutation (infallible from here on). ----
         // Minting order (documented above): point (none on a held key),
         // curve1, curve2, vertex, edge, he_plus, he_minus.
+        // The record names `edge`, minted before the key it is written
+        // on, so the records only ever point to older keys and never
+        // cycle (`Provenance::SplitEdge`).
         let provenance = Provenance::SplitEdge { edge };
         let point = held.unwrap_or_else(|| self.add_point(p_new));
         let first_curve = self.add_curve(cert1);
@@ -619,7 +622,9 @@ mod tests {
     #[test]
     fn split_arc_edge() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::Scaffold(MappedCurve::whole(
                 MappedSource::PlacedSegment {
@@ -685,13 +690,15 @@ mod tests {
         ));
     }
 
-    /// A full-period self-loop (scaffolding circle, revolved-point
+    /// A full-period self-loop (a stated unit circle, revolved-point
     /// description): splitting at π yields a two-edge digon loop —
     /// the coincidence-heavy splice cases land correctly.
     #[test]
     fn split_self_loop_edge() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -701,21 +708,23 @@ mod tests {
                 Tol::witness(),
             )
             .unwrap();
-        // One-edge circular face at the far vertex (self-loop edge with
-        // the canonical scaffolding circle).
+        // One-edge circular face at the far vertex p: a self-loop edge on
+        // the unit circle about p + x̂ (u_ref = −x̂).
+        let p_far = Point3::new(1.0, 0.0, 0.0);
         let circ = body
-            .mef_chord(
+            .mef(
                 MefSite::Chords {
                     he1: seg.he_minus,
                     he2: seg.he_minus,
                 },
+                crate::test_support_fixtures::unit_circle_from(p_far),
+                crate::euler::FaceSurface::Inherit,
                 Tol::witness(),
             )
             .unwrap();
         let created = body.split_edge(circ.edge, PI, Tol::witness()).unwrap();
         assert_eq!(validate(&body), Ok(()));
-        // The split vertex sits diametrically across the unit
-        // scaffolding circle (center p + x̂, u_ref = −x̂).
+        // The split vertex sits diametrically across that circle.
         let p = body.get_point(created.point).unwrap();
         assert!((p.x - 3.0).abs() < 1e-12 && p.y.abs() < 1e-12);
         // The circular face's loop is now the two-edge digon.
@@ -804,7 +813,7 @@ mod tests {
             )
             .unwrap();
         let err = body.split_edge(null.edge, 0.5, Tol::witness()).unwrap_err();
-        assert_eq!(err, EulerOpError::NullScaffoldCurve { curve: null.curve });
+        assert_eq!(err, EulerOpError::NoCarrierCurve { curve: null.curve });
     }
 
     /// Determinism (D9): identical histories (including the split) are

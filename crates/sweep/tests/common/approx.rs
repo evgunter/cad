@@ -289,7 +289,7 @@ pub fn box_with_spline_cap(chart: topo::SurfaceSlot<f64>) -> (Body<f64>, FaceKey
             face,
             FaceSurface::Slot {
                 slot: chart,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the attach-layer door accepts a live face");
@@ -500,7 +500,7 @@ pub fn try_approx_walls(
                 face,
                 FaceSurface::Slot {
                     slot: fitted(&approx, target),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .expect("the attach-layer door accepts a live face");

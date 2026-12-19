@@ -2,10 +2,13 @@
 id: main-red-a-thin-lemons-lune-refuses-limb-2-at-1e-12-on-60b1bd35595
 kind: issue
 title: Main red at 1e-12: the thin lemon's lune refuses limb 2 of its rung-3 certificate on main at 60b1bd35595
-status: open
+status: closed
 opened: 2026-12-14
 priority: P2
 cost: M
+closed: 2026-12-17
+pr: 9519
+branch: green/sweep-pins-1217
 ---
 
 Found by SCALAR. Two PR heads fail `the_football_revolves::a_thin_lemons_lune_and_half_take_no_row` (`crates/sweep/tests/the_football_revolves.rs:1035`) at ε = 1e-12 in hosted `test (kernel)`. Both are based on main at `60b1bd35595`, neither contains the other, and they fail with byte-identical messages, so the red is main's.
@@ -43,3 +46,12 @@ Related: SPIRICARM's `a-thin-lemon-wedges-cap-edge-is-limb-2s-kernel-limit-at-1e
 ## What to do
 
 Reproduce on a clean main at ε = 1e-12, using `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --test all -E 'test(a_thin_lemons_lune_and_half_take_no_row)'`. Then bisect between 9167 and 9253, and route the row to the owner, or fold it into SPIRICARM's row if the cause is the same limb-2 kernel limit.
+
+## Closed (2026-12-17, PR 9519)
+
+The same test and payload as
+`main-red-a-thin-lemons-lune-refuses-at-1e-12-after-poly-torus`,
+closed into it: the row is pinned at 1e-12 on that payload, which also
+reproduces on a hosted probe of main (run 49999283007), and the fix row
+is CONIC's
+`the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus`.

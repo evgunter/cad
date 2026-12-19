@@ -89,8 +89,8 @@
 //! **`bounds-allowlist.sh` does not watch these reads**: they are SOLE
 //! `T: Bounds` bounds, which is that gate's planted must-not-fire case,
 //! so no site here carries its marker and none can. What watches
-//! the sole form is `geom-core/tests/bounds_census.rs`, whose roster
-//! carries `Aabb::from_points` with its disposition.
+//! the sole form is `scripts/gates/sole-bounds.sh`, and
+//! `Aabb::from_points` carries its `sole-bounds` marker.
 //!
 //! The gate does see the COMPOUND form here, and nothing exempts
 //! `crates/bvh/`, so an unmarked `T: Decide + Bounds` in this crate fires

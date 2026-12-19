@@ -48,7 +48,7 @@ fn quarter(vertex_at_pole: bool) -> Body<f64> {
     let g = great_xz();
     let arc = |from: f64, to: f64| EdgeCurveSpec::arc_of_circle(g.clone(), from, to).unwrap();
     let mut body = Body::<f64>::new();
-    let start = body.mvfs(g.eval(0.0), true).unwrap();
+    let start = body.mvfs(g.eval(0.0), geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         start.face,
         FaceSurface::New {
@@ -60,7 +60,7 @@ fn quarter(vertex_at_pole: bool) -> Body<f64> {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -249,7 +249,9 @@ fn pole_cap() -> Body<f64> {
     let tol = Tol::witness();
     let circle = pole_circle(0.6, 0.0);
     let mut body = Body::<f64>::new();
-    let start = body.mvfs(circle.eval(PI), true).unwrap();
+    let start = body
+        .mvfs(circle.eval(PI), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         start.face,
         FaceSurface::New {
@@ -261,7 +263,7 @@ fn pole_cap() -> Body<f64> {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

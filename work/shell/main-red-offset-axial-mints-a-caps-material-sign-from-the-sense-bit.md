@@ -2,11 +2,13 @@
 id: main-red-offset-axial-mints-a-caps-material-sign-from-the-sense-bit
 kind: issue
 title: Main red (slow set): offset_axial mints a cap's material side as ±T::one() from the sense bit, the one fold face_normal's no_source_file_folds_the_bit_by_hand still names
-status: open
+status: closed
 opened: 2026-12-14
 priority: P1
 cost: M
 refs: [main-red-two-topo-source-gates-name-files-again-after-their-rows-closed]
+closed: 2026-12-17
+pr: 9469
 ---
 
 
@@ -58,3 +60,5 @@ the gate goes green.
 
 Earlier holder: `work/green/main-red-offset-axial-folds-the-face-sense-by-hand.md`
 (closed 2026-12-10, when the census did not count this site).
+
+**2026-12-17, closed by PR 9469.** `offset_axial` takes the cap's material side as `sense.signed(T::one())`, and the census that named it is deleted with the bit.

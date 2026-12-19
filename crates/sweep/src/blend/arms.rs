@@ -1077,7 +1077,7 @@ pub fn plane_plane_blend<T: Decide>(
     let d = n_a.dot(n_b);
     let one = T::one();
     let center = p - (n_a + n_b) * (signed / (one + d));
-    let side = ball_side(convexity, true);
+    let side = ball_side(convexity, geom_brep::FaceSense::ALONG);
     let (a, b) = (
         SupportTrace::Straight { normal: n_a, side },
         SupportTrace::Straight { normal: n_b, side },
@@ -1183,7 +1183,7 @@ pub fn plane_sphere_blend<T: Decide>(
     sphere_c: Point3<T>,
     sphere_r: T,
     size: Size<T>,
-    sphere_convex: bool,
+    sphere_convex: geom_brep::FaceSense,
     convexity: Convexity,
     band: Band,
 ) -> Result<ArmRecord<T>, OrthonormalizeError> {
@@ -1276,7 +1276,7 @@ impl<T: Real> PlaneSphereFold<T> {
         sphere_c: Point3<T>,
         sphere_r: T,
         radius: T,
-        sphere_convex: bool,
+        sphere_convex: geom_brep::FaceSense,
         convexity: Convexity,
     ) -> Self {
         // The one fold (`battery::signed`): the ball is `r` INTO the
@@ -1324,7 +1324,7 @@ pub fn plane_sphere_room<T: Real>(
     sphere_c: Point3<T>,
     sphere_r: T,
     radius: T,
-    sphere_convex: bool,
+    sphere_convex: geom_brep::FaceSense,
     convexity: Convexity,
 ) -> T {
     let fold = PlaneSphereFold::of(
@@ -2129,7 +2129,7 @@ pub fn corner_ball<T: Decide>(
     let c = anchor + num / det;
     // The feet lie along `n_i` from a convex rest and along `−n_i` from
     // a concave one — the same fold as the centre's.
-    let foot = |n: Vec3<T>| sided(ball_side(convexity, true), n);
+    let foot = |n: Vec3<T>| sided(ball_side(convexity, geom_brep::FaceSense::ALONG), n);
     Ok(CornerBall {
         frame: corner_chart(
             c,

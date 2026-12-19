@@ -174,7 +174,7 @@ fn lamina(delta: f64) -> Body<f64> {
     let forward = arc(1.0 + delta, false);
     let (p0, p1) = (forward.eval(0.0), forward.eval(1.0));
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p0, true).unwrap();
+    let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let made = body
         .mev_line(
             topo::construction::MevSite::Lone {
@@ -196,7 +196,7 @@ fn lamina(delta: f64) -> Body<f64> {
         .unwrap();
     let face_surface = |surface| topo::construction::FaceSurface::New {
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let pl = body
         .set_face_surface(seed.face, face_surface(plane()))

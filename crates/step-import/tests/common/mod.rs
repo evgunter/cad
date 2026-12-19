@@ -344,7 +344,9 @@ pub fn shared_surfaces(body: &Body<f64>) -> Vec<Vec<(topo::FaceKey, bool)>> {
     let mut by: std::collections::BTreeMap<_, Vec<(topo::FaceKey, bool)>> =
         std::collections::BTreeMap::new();
     for (k, f) in body.faces() {
-        by.entry(f.surface).or_default().push((k, f.sense));
+        by.entry(f.surface)
+            .or_default()
+            .push((k, f.sense.same_sense()));
     }
     by.into_values().filter(|w| w.len() > 1).collect()
 }
