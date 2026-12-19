@@ -21,17 +21,16 @@
 //! but the sign above is **derived**, and the mirror test pins it both
 //! ways on a coplanar-face split.
 //!
-//! The coplanarity gate itself is the oriented-parallelism trilean
-//! `split_sector_coplanar`: margin `‖n_face × n_SP‖ · extent` (sin of
-//! the normal angle metered at the face's extent from the base vertex —
-//! D4 ¶1's named lever arm), never the book's raw `EPS²` dot test. Over
-//! a face its one door is `parallel_face::face_alignment`, which takes
-//! the face's reach and mints the verdict every act on a whole face
-//! takes (`ParallelFace`); at a cone's apex the row is read along a
-//! bound instead (`apex_reading`, `RulingGraze`). The
-//! face's plane *offset* needs no second test: the sector's base vertex
-//! is already ON the plane, so parallel ⇒ coincident (documented
-//! consciously, as the ch. 14 notes demand).
+//! The coplanarity gate itself is a claim over the face's region
+//! (`parallel_face::face_alignment`, `split_sector_coplanar` its row):
+//! a plane face is in the plane where every point of it is within the
+//! band of the plane, an `AllZero` read off its cover, never the book's
+//! raw `EPS²` dot test and never a tilt at the vertex levered out; it is
+//! clear where a point known on it stands past the band. A curved wall's
+//! tangency at the vertex is the sine between the two normals levered at
+//! the face's reach, a type of its own (`TangentAtVertex`) that no
+//! whole-face act takes; at a cone's apex the row is read along a bound
+//! instead (`apex_reading`, `RulingGraze`).
 //!
 //! # Rule (b) — in-plane edges, derived (F4)
 //!
@@ -54,7 +53,8 @@
 //! | `S`-ON-`S` | smooth edge or duplicate, convex graze | `S` |
 //! | `S`-ON-`S` | smooth edge or duplicate, convex graze, material across from `S` | refused, [`SectorReading::GrazeAgainstNeighbours`] |
 //! | `S`-ON-`S` | smooth edge or duplicate, concave graze | refused by rule (a), [`SplitReduceError::KnifeEdge`] |
-//! | `S`-ON-`S` | smooth edge or duplicate, no graze | opposite `S` (a safety default) |
+//! | `S`-ON-`S` | smooth edge or duplicate, no graze, a known point of each face across from `S` | opposite `S` (a safety default) |
+//! | `S`-ON-`S` | smooth edge or duplicate, no graze, a face with no known point across from `S` | refused, [`SectorReading::ClearOnItsNeighboursSide`] |
 //! | `S`-ON-`S` | smooth edge, one face grazed and the other clear | refused, [`SectorReading::SmoothEdgeDisagrees`] |
 //! | `A`-ON-`B`, `B`-ON-`A` | any | `Below` |
 //! | | in the band | refused, [`SplitReduceError::SliverSector`] |
@@ -142,7 +142,12 @@
 //!
 //! Anywhere else — a plane face, or a curved one not tangent to the
 //! plane — opposite `S` stays a safety default, not a derivation: it
-//! mints the null edge, and the join cuts there. A contact with no
+//! mints the null edge, and the join cuts there. It takes that side only
+//! from a face's claim that holds it: rule (a) read the face clear at a
+//! point known on it past the band, and that point stands across from
+//! `S`. A clear face none of whose known points was read there gives no
+//! such side, and refuses
+//! ([`SectorReading::ClearOnItsNeighboursSide`]). A contact with no
 //! material across it never takes the default: a cusp's zero-width
 //! sector is refused by the neighbourhood classifier before either
 //! rule runs (`SliverSector` on `sector_straight`), and a curved wall
@@ -158,7 +163,10 @@ use geom_brep::{EntersMaterial, NormalAlignment, WallBend};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Real, Sign};
 
-use super::parallel_face::{COPLANAR, FaceAlignment, ParallelFace, SectorReach, face_alignment};
+use super::parallel_face::{
+    COPLANAR, ClearFace, FaceAlignment, ParallelFace, SectorReach, TangentAtVertex, clear_of,
+    face_alignment,
+};
 use super::{
     KnifeEdge, KnifeEdgeSite, PlaneSide, SectorReading, SplitPlane, SplitReduceError,
     TangencyReadings,
@@ -167,7 +175,7 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 use crate::face_reach::UncoveredFace;
 use crate::live::{Proven, proven};
-use crate::sector_face::{ConeApex, SectorCarrier};
+use crate::sector_face::ConeApex;
 use crate::star::{Bound, Star, StarFace};
 use crate::validate::decide;
 
@@ -205,8 +213,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
         .map(|(&c, b)| c == PlaneSide::On && b.real())
         .collect();
     for k in 0..n {
-        let sector = &star.sectors[k];
-        let (face, is_plane) = (sector.face, sector.carrier == SectorCarrier::Plane);
+        let face = star.sectors[k].face;
         let refuse = |reading| SplitReduceError::SliverSector {
             vertex,
             face,
@@ -245,60 +252,60 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
         };
         let reach = match reach {
             SectorReach::Tangent(reach) => reach,
-            SectorReach::Apex { apex, .. } => {
+            SectorReach::Apex { apex, region, .. } => {
                 let bounds = [&star.bounds[k], star.start(k)];
-                let reading = apex_reading(plane, &apex, bounds, band).map_err(sliver)?;
-                if let WallReading::Grazed(_) = reading
-                    && !apex.material_inside()
-                {
-                    return Err(SplitReduceError::KnifeEdge(KnifeEdge {
-                        wall: face,
-                        at: knife_at(),
-                    }));
-                }
+                let reading = match apex_reading(plane, &apex, bounds, band).map_err(sliver)? {
+                    ApexReading::Grazed(_) if !apex.material_inside() => {
+                        return Err(SplitReduceError::KnifeEdge(KnifeEdge {
+                            wall: face,
+                            at: knife_at(),
+                        }));
+                    }
+                    ApexReading::Grazed(graze) => WallReading::Grazed(Graze::Ruling(graze)),
+                    // Clear only where a point known on the face stands past
+                    // the band besides.
+                    ApexReading::Oblique(tilt) => WallReading::Clear(
+                        clear_of(&region, plane, Some(tilt), band)
+                            .map_err(|unclear| sliver(unclear.refusal(tilt, band)))?,
+                    ),
+                };
                 readings.push(reading);
                 continue;
             }
         };
-        // Oriented parallelism, part 1: are the normals parallel at
-        // all? Margin ‖n_face × n_SP‖·extent (≥ 0; sin θ metered at
-        // the face extent). For curved faces `n_face` is the LOCAL
-        // normal at the base vertex (M5 PR 5): a curved face is never
-        // coplanar with the split plane, so a parallel local normal is
-        // a **tangent contact** — C7 territory, refused typed (never
-        // marched into); the arm for that pair moves at M5 PR 9.
+        // A plane face in the plane, a curved wall tangent to it at the
+        // vertex, or a face clear of it (`face_alignment`).
         let n_face = reach.normal();
-        let alignment = face_alignment(&reach, plane.normal, band).map_err(sliver)?;
+        let alignment = face_alignment(&reach, plane, band).map_err(sliver)?;
         let parallel = match alignment {
-            FaceAlignment::Parallel(parallel) => {
-                if !is_plane {
-                    // A plane-parallel LOCAL normal on a curved face
-                    // is a tangent CONTACT, not a coplanar sector.
-                    // The C12.2 descent (M5 PR 9): if the surface
-                    // definitely bends off the shared tangent plane
-                    // (largest tangent-plane normal curvature, metered
-                    // as its displacement at the face extent — D4 ¶1),
-                    // the sector is NOT plane-like — rule (a) stays
-                    // silent and the departure trileans own the edge
-                    // classes (they carry the same second-order
-                    // descent). A second-order tie keeps the typed
-                    // refusal (the surfaces under-determine the
-                    // contact — never guess); in-band escalates (F6:
-                    // an osculating pair is a sliver at this ε).
-                    let surface = body.proven_face(face).expect_described();
-                    let p_base = body.resolve_vertex_point(vertex, Proven);
-                    let kappa = geom_brep::implicit_max_normal_curvature(surface, p_base);
-                    // Ledger row F11: the sagitta is metered at the
-                    // WHOLE-FACE extent, which decides a bend more
-                    // readily than the contact's own arm would —
-                    // arm-policy question, own unit.
-                    let so_margin = Margin::sagitta(kappa, extent);
-                    match decide("tangent_sector_osculation", so_margin, band) {
-                        Ok(Sign::Positive) => {
-                            let bend = geom_brep::bends_into_material(
-                                surface, p_base, n_face, extent, band,
-                            )
-                            .map_err(|e| match e {
+            FaceAlignment::InPlane(parallel) => parallel,
+            FaceAlignment::Tangent(tangent) => {
+                // A plane-parallel LOCAL normal on a curved face
+                // is a tangent CONTACT, not a coplanar sector.
+                // The C12.2 descent (M5 PR 9): if the surface
+                // definitely bends off the shared tangent plane
+                // (largest tangent-plane normal curvature, metered
+                // as its displacement at the face extent — D4 ¶1),
+                // the sector is NOT plane-like — rule (a) stays
+                // silent and the departure trileans own the edge
+                // classes (they carry the same second-order
+                // descent). A second-order tie keeps the typed
+                // refusal (the surfaces under-determine the
+                // contact — never guess); in-band escalates (F6:
+                // an osculating pair is a sliver at this ε).
+                let surface = body.proven_face(face).expect_described();
+                let p_base = body.resolve_vertex_point(vertex, Proven);
+                let kappa = geom_brep::implicit_max_normal_curvature(surface, p_base);
+                // Ledger row F11: the sagitta is metered at the
+                // WHOLE-FACE extent, which decides a bend more
+                // readily than the contact's own arm would —
+                // arm-policy question, own unit.
+                let so_margin = Margin::sagitta(kappa, extent);
+                match decide("tangent_sector_osculation", so_margin, band) {
+                    Ok(Sign::Positive) => {
+                        let bend =
+                            geom_brep::bends_into_material(surface, p_base, n_face, extent, band)
+                                .map_err(|e| match e {
                                 geom_brep::WallBendError::Indefinite(kind) => unreachable!(
                                     "a {kind:?} wall reached rule (a): `sector_face` admits \
                                      only planes, cylinders and cones"
@@ -307,46 +314,41 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                                     sliver(escalation.diag())
                                 }
                             })?;
-                            match bend {
-                                WallBend::IntoMaterial => {
-                                    readings.push(WallReading::Grazed(Graze::Wall(parallel)));
-                                    continue;
-                                }
-                                WallBend::OutOfMaterial => {
-                                    return Err(SplitReduceError::KnifeEdge(KnifeEdge {
-                                        wall: face,
-                                        at: knife_at(),
-                                    }));
-                                }
-                                // A cylinder or cone has one zero principal
-                                // curvature, so this margin is half the
-                                // osculation margin just decided ≥ Kε: it
-                                // reads flat only when K ≤ 2, which
-                                // `CAD_AMBIGUITY_K` admits (any K > 1).
-                                WallBend::Flat => {
-                                    return Err(SplitReduceError::TangencyUnsupported {
-                                        face,
-                                        vertex,
-                                    });
-                                }
+                        match bend {
+                            WallBend::IntoMaterial => {
+                                readings.push(WallReading::Grazed(Graze::Wall(tangent)));
+                                continue;
+                            }
+                            WallBend::OutOfMaterial => {
+                                return Err(SplitReduceError::KnifeEdge(KnifeEdge {
+                                    wall: face,
+                                    at: knife_at(),
+                                }));
+                            }
+                            // A cylinder or cone has one zero principal
+                            // curvature, so this margin is half the
+                            // osculation margin just decided ≥ Kε: it
+                            // reads flat only when K ≤ 2, which
+                            // `CAD_AMBIGUITY_K` admits (any K > 1).
+                            WallBend::Flat => {
+                                return Err(SplitReduceError::TangencyUnsupported { face, vertex });
                             }
                         }
-                        Ok(Sign::Zero | Sign::Negative) => {
-                            return Err(SplitReduceError::TangencyUnsupported { face, vertex });
-                        }
-                        Err(diag) => return Err(sliver(diag)),
                     }
+                    Ok(Sign::Zero | Sign::Negative) => {
+                        return Err(SplitReduceError::TangencyUnsupported { face, vertex });
+                    }
+                    Err(diag) => return Err(sliver(diag)),
                 }
-                parallel
             }
-            // The normals read apart at the face's reach from below:
-            // rule (a) is silent.
-            FaceAlignment::Oblique(sine) => {
-                readings.push(WallReading::Clear(sine));
+            // A point known on the face stands past the band: rule (a)
+            // is silent.
+            FaceAlignment::Clear(clear) => {
+                readings.push(WallReading::Clear(clear));
                 continue;
             }
         };
-        goes_with_its_material(parallel, classes, k).map_err(sliver)?;
+        goes_with_its_material(&parallel, classes, k).map_err(sliver)?;
         readings.push(WallReading::InPlane);
     }
     Ok(readings)
@@ -355,10 +357,12 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
 /// **A plane face lying in the split plane goes with the material it
 /// bounds** (module docs, rule (a)): both entries of its sector `k` take
 /// the side its material lies on, the sense of the face `parallel`
-/// decided in the plane. It takes that verdict, which is decided over the
-/// face, since the face survives whole as a wall of that side.
+/// claimed in the plane. It takes that claim, every point of the face
+/// within the band of the plane, since the face survives whole as a wall
+/// of that side; a curved wall's tangency at a vertex is no such claim,
+/// and no [`ParallelFace`].
 fn goes_with_its_material<T: Decide>(
-    parallel: ParallelFace<T>,
+    parallel: &ParallelFace<T>,
     classes: &mut [PlaneSide],
     k: usize,
 ) -> Result<(), Indeterminate> {
@@ -376,7 +380,10 @@ fn goes_with_its_material<T: Decide>(
 /// plane: the plane grazes the face along a ruling, and every such
 /// ruling is a bound. The sub-sector is grazed where the outward normal
 /// along either bounding ray is parallel to the plane's at that ray's
-/// reach (`split_sector_coplanar`), and otherwise clear.
+/// reach (`split_sector_coplanar`); otherwise both read apart
+/// ([`ApexReading::Oblique`]), and the face is clear only where a point
+/// known on it stands past the band besides (the caller's
+/// [`clear_of`]).
 ///
 /// The graze is a verdict over the ruling, not over the face
 /// ([`RulingGraze`]): it is used along that ruling (the section does not
@@ -392,7 +399,7 @@ fn apex_reading<T: Decide>(
     apex: &ConeApex<T>,
     bounds: [&Bound<T>; 2],
     band: Band,
-) -> Result<WallReading<T>, Indeterminate> {
+) -> Result<ApexReading<T>, Indeterminate> {
     let [first, second] = bounds.map(|bound| {
         geom_brep::normal_alignment(
             COPLANAR,
@@ -404,10 +411,19 @@ fn apex_reading<T: Decide>(
     });
     Ok(match (first?, second?) {
         (NormalAlignment::Parallel(parallel), _) | (_, NormalAlignment::Parallel(parallel)) => {
-            WallReading::Grazed(Graze::Ruling(RulingGraze(parallel)))
+            ApexReading::Grazed(RulingGraze(parallel))
         }
-        (NormalAlignment::Oblique(sine), NormalAlignment::Oblique(_)) => WallReading::Clear(sine),
+        (NormalAlignment::Oblique(sine), NormalAlignment::Oblique(_)) => ApexReading::Oblique(sine),
     })
+}
+
+/// What [`apex_reading`] read along a cone's sub-sector's bounds.
+enum ApexReading<T: Real> {
+    /// Grazed along a bound.
+    Grazed(RulingGraze<T>),
+    /// The normal along each bound read apart from the plane's: the first
+    /// bound's sine margin.
+    Oblique(MarginDiag),
 }
 
 /// **A cone's outward normal along a bound out of its apex, parallel to
@@ -434,20 +450,20 @@ fn apex_reading<T: Decide>(
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RulingGraze<T: Real>(geom_brep::ParallelNormal<T>);
 
-/// A plane's graze of a curved wall, as rule (a) read it: over the
-/// wall's whole face at a vertex where it has a tangent plane, or along
-/// one ruling at a cone's apex.
+/// A plane's graze of a curved wall, as rule (a) read it: its tangent
+/// plane at a vertex where it has one, or along one ruling at a cone's
+/// apex.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Graze<T: Real> {
-    /// The wall is parallel to the plane over its face.
-    Wall(ParallelFace<T>),
+    /// The wall is tangent to the plane at the vertex.
+    Wall(TangentAtVertex<T>),
     /// The cone is parallel to the plane along a ruling out of its apex.
     Ruling(RulingGraze<T>),
 }
 
 impl<T: Decide> Graze<T> {
     /// Which side of the plane the wall's material lies on, with the
-    /// sense margin it was decided on ([`ParallelFace::material_side`]).
+    /// sense margin it was decided on ([`TangentAtVertex::material_side`]).
     fn material_side(self) -> Result<(PlaneSide, MarginDiag), Indeterminate> {
         match self {
             Self::Wall(face) => face.material_side(),
@@ -467,15 +483,14 @@ impl<T: Decide> Graze<T> {
 
 /// What rule (a) read of an entry's face against the split plane, for
 /// rule (b).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) enum WallReading<T: Real> {
     /// A curved wall the plane grazes from outside: parallel to it at the
     /// vertex, and bending into its material.
     Grazed(Graze<T>),
-    /// A face whose normal read apart from the plane's at the lever the
-    /// reading was made at (`FaceAlignment::Oblique`, or both bounds at
-    /// an apex), with the sine margin it was read on.
-    Clear(MarginDiag),
+    /// A face a point known on which stands past the band, on each side
+    /// it was read on ([`ClearFace`]).
+    Clear(ClearFace<T>),
     /// A plane face lying in the plane, both of whose sector's entries this
     /// rule reclassified, so neither reaches rule (b).
     InPlane,
@@ -525,8 +540,8 @@ pub(super) fn apply_rule_b<T: geom_brep::ScalarLanes>(
                             body,
                             vertex,
                             &[
-                                (star.bounds[k_prev].he, readings[k_prev]),
-                                (star.bounds[k].he, readings[k]),
+                                (star.bounds[k_prev].he, &readings[k_prev]),
+                                (star.bounds[k].he, &readings[k]),
                             ],
                             side,
                         )?,
@@ -535,7 +550,7 @@ pub(super) fn apply_rule_b<T: geom_brep::ScalarLanes>(
                     // A divider whose descent read nothing past its tie
                     // has no second-order side: its wall decides, as for a
                     // smooth edge, and refuses where it disagrees.
-                    wall_graze(body, vertex, &[(star.bounds[k].he, readings[k])], side)?
+                    wall_graze(body, vertex, &[(star.bounds[k].he, &readings[k])], side)?
                 } else {
                     // A divider still On after its descent rides the
                     // plane: its face lies on `S` at both of its
@@ -629,7 +644,10 @@ fn edge_wedge<T: geom_brep::ScalarLanes>(
 /// sector (`sectors` holds its orbit half-edge), or a smooth edge (the
 /// orbit half-edges of both its faces' sectors), each with what rule (a)
 /// read of that face. A grazed wall whose material lies across from `S`
-/// refuses ([`SectorReading::GrazeAgainstNeighbours`]). At a smooth edge,
+/// refuses ([`SectorReading::GrazeAgainstNeighbours`]). A clear face sends
+/// the entry across from `S` only where a point known on it stands past
+/// the band on that side; else it refuses
+/// ([`SectorReading::ClearOnItsNeighboursSide`]). At a smooth edge,
 /// each face's parallelism is read over its own face extent (D4 ¶1's
 /// parallelism arm), so one tilt of the plane can read tangent over one
 /// face and clear over the other; the two decided readings then disagree
@@ -637,10 +655,13 @@ fn edge_wedge<T: geom_brep::ScalarLanes>(
 fn wall_graze<T: Decide>(
     body: &Body<T>,
     vertex: VertexKey,
-    sectors: &[(HalfEdgeKey, WallReading<T>)],
+    sectors: &[(HalfEdgeKey, &WallReading<T>)],
     side: PlaneSide,
 ) -> Result<PlaneSide, SplitReduceError> {
-    let mut verdict: Option<(PlaneSide, WallReading<T>)> = None;
+    let mut verdict: Option<(PlaneSide, &WallReading<T>)> = None;
+    // The first clear face no point known on which stands across from
+    // `side`.
+    let mut unlicensed = None;
     for &(he, reading) in sectors {
         let face = crate::sector_face::face_of(body, vertex, he);
         let refuse = |reading| SplitReduceError::SliverSector {
@@ -660,7 +681,12 @@ fn wall_graze<T: Decide>(
                 }
                 side
             }
-            WallReading::Clear(_) => side.opposite(),
+            WallReading::Clear(clear) => {
+                if clear.on(side.opposite()).is_none() {
+                    unlicensed.get_or_insert(face);
+                }
+                side.opposite()
+            }
             WallReading::InPlane => unreachable!(
                 "face {face:?} lies in the plane at vertex {vertex:?}, so rule (a) took both \
                  entries of its sector off the plane and rule (b) does not read it"
@@ -676,6 +702,13 @@ fn wall_graze<T: Decide>(
             None => verdict = Some((this, reading)),
         }
     }
+    if let Some(face) = unlicensed {
+        return Err(SplitReduceError::SliverSector {
+            vertex,
+            face,
+            reading: SectorReading::ClearOnItsNeighboursSide,
+        });
+    }
     Ok(verdict
         .unwrap_or_else(|| unreachable!("rule (b) hands wall_graze at least one sector"))
         .0)
@@ -683,14 +716,14 @@ fn wall_graze<T: Decide>(
 
 /// The readings of a smooth edge's two faces whose verdicts differ: one
 /// grazed, read tangent over its extent, and one clear over its own.
-fn tangency_readings<T: Decide>(a: WallReading<T>, b: WallReading<T>) -> TangencyReadings {
+fn tangency_readings<T: Decide>(a: &WallReading<T>, b: &WallReading<T>) -> TangencyReadings {
     match (a, b) {
         (WallReading::Grazed(wall), WallReading::Clear(clear))
         | (WallReading::Clear(clear), WallReading::Grazed(wall)) => {
             let (tangent, band) = wall.margin_and_band();
             TangencyReadings {
                 tangent,
-                clear,
+                clear: clear.tilt(),
                 band,
             }
         }
@@ -1022,8 +1055,10 @@ mod tests {
     }
 
     /// What rule (a) reads of `face` at its `vertex`, with the outward
-    /// normal the star reads there, against `plane` at `band`, through its
-    /// door: grazed where parallel over the face, clear otherwise.
+    /// normal the star reads there, against `plane` at `band`, read as a
+    /// wall (`parallel_face::wall_alignment`), whatever its carrier:
+    /// grazed where its tangent plane at the vertex is parallel at its
+    /// reach, clear at a known point otherwise.
     fn reading(
         (body, vertex, face): (&Body<f64>, VertexKey, FaceKey),
         plane: &SplitPlane<f64>,
@@ -1044,9 +1079,10 @@ mod tests {
         let SectorReach::Tangent(reach) = SectorReach::of(body, &star, k, band).unwrap() else {
             panic!("a wall has a tangent plane at the vertex")
         };
-        match face_alignment(&reach, plane.normal, band).unwrap() {
-            FaceAlignment::Parallel(p) => WallReading::Grazed(Graze::Wall(p)),
-            FaceAlignment::Oblique(sine) => WallReading::Clear(sine),
+        match super::super::parallel_face::wall_alignment(&reach, plane, band).unwrap() {
+            FaceAlignment::Tangent(t) => WallReading::Grazed(Graze::Wall(t)),
+            FaceAlignment::Clear(clear) => WallReading::Clear(clear),
+            FaceAlignment::InPlane(_) => unreachable!("a wall's reading is never in the plane"),
         }
     }
 
@@ -1102,9 +1138,11 @@ mod tests {
         (0.0, -1.0, -1.0),
     ];
 
-    /// The sense escalation a face decided parallel over an arm too short
-    /// to read it: the nonzero gate's rejection, carrying the margin
-    /// `±√½·√2 = ±1` it decided zero.
+    /// The sense escalation a face claimed in the plane with an arm too
+    /// short to read its sense: the nonzero gate's rejection, carrying the
+    /// margin it decided zero, `±√½·√2 = ±1` for a face at 45° to the
+    /// plane, or 0 for the face square to it, which at this band is within
+    /// it at every point too.
     fn too_short_to_read(label: &str, e: &SplitReduceError) {
         let SplitReduceError::SliverSector {
             reading: SectorReading::Escalated(diag),
@@ -1123,7 +1161,10 @@ mod tests {
         else {
             panic!("{label}: a point margin: {diag:?}");
         };
-        assert!((m.abs() - 1.0).abs() <= 1e-15, "{label}: the margin {m}");
+        assert!(
+            (m.abs() - 1.0).abs() <= 1e-15 || m.abs() <= 1e-15,
+            "{label}: the margin {m}"
+        );
         assert!(
             e.render(geom_brep::recourse::Reading::Build)
                 .contains("within the zero band"),
@@ -1172,7 +1213,10 @@ mod tests {
     /// - two faces of which only one is grazed refuse as
     ///   [`SectorReading::SmoothEdgeDisagrees`] with both sine margins, in
     ///   either order; two grazed faces, each read over its own reach,
-    ///   and two clear ones answer.
+    ///   answer;
+    /// - two clear faces send the entry across from its neighbours only
+    ///   where each holds a known point past the band there, and refuse as
+    ///   [`SectorReading::ClearOnItsNeighboursSide`] where neither does.
     #[test]
     fn a_grazed_walls_reading_refuses_by_how_it_stands() {
         use geom_core::Vec3;
@@ -1198,7 +1242,7 @@ mod tests {
                 );
                 assert!(matches!(gx, WallReading::Grazed(_)), "{label}");
                 assert!(matches!(cy, WallReading::Clear(_)), "{label}");
-                let one = |side| wall_graze(&body, vertex, &[(hx, gx)], side);
+                let one = |side| wall_graze(&body, vertex, &[(hx, &gx)], side);
                 assert_eq!(
                     one(material).ok(),
                     Some(material),
@@ -1216,7 +1260,7 @@ mod tests {
                     }
                     other => panic!("{label}: against its neighbours: {other:?}"),
                 }
-                for sectors in [[(hx, gx), (hy, cy)], [(hy, cy), (hx, gx)]] {
+                for sectors in [[(hx, &gx), (hy, &cy)], [(hy, &cy), (hx, &gx)]] {
                     match wall_graze(&body, vertex, &sectors, material) {
                         Err(
                             e @ SplitReduceError::SliverSector {
@@ -1228,7 +1272,7 @@ mod tests {
                                 readings,
                                 TangencyReadings {
                                     tangent: MarginDiag::value(0.0),
-                                    clear: MarginDiag::value(root2),
+                                    clear: Some(MarginDiag::value(root2)),
                                     band,
                                 },
                                 "{label}"
@@ -1258,16 +1302,26 @@ mod tests {
                         .all(|(_, g)| matches!(g, WallReading::Grazed(_))),
                     "{label}: each wall grazed by its plane"
                 );
+                let grazed = grazed.each_ref().map(|(he, g)| (*he, g));
                 assert_eq!(
                     wall_graze(&brick, corner, &grazed, material).ok(),
                     Some(material),
                     "{label}: both grazed, over two reaches"
                 );
                 let cx = reading((&body, vertex, fx), &corner_plane((0.0, s, 0.0)), band);
+                // Neither grazed: each face's known points stand on
+                // `material`'s side, so neither sends the entry across.
+                match wall_graze(&body, vertex, &[(hx, &cx), (hy, &cy)], material) {
+                    Err(SplitReduceError::SliverSector {
+                        reading: SectorReading::ClearOnItsNeighboursSide,
+                        ..
+                    }) => {}
+                    other => panic!("{label}: neither grazed, no point across: {other:?}"),
+                }
                 assert_eq!(
-                    wall_graze(&body, vertex, &[(hx, cx), (hy, cy)], material).ok(),
-                    Some(material.opposite()),
-                    "{label}: neither grazed"
+                    wall_graze(&body, vertex, &[(hx, &cx), (hy, &cy)], material.opposite()).ok(),
+                    Some(material),
+                    "{label}: neither grazed, each with a point across from its neighbours"
                 );
             }
         }
@@ -1305,7 +1359,7 @@ mod tests {
                 "disagreeing",
                 SectorReading::SmoothEdgeDisagrees(TangencyReadings {
                     tangent: MarginDiag::value(5e-10),
-                    clear: MarginDiag::value(2e-8),
+                    clear: Some(MarginDiag::value(2e-8)),
                     band,
                 }),
                 &lever,

@@ -902,7 +902,7 @@ mod kernel {
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
             UnderflowedSectorChord,
             ConsecutiveOnSectors, StaleVertex, LoneVertex, NoCarrierAtVertex,
-            UnrecordedSide, FaceReachUnread, UncoveredFace, PendingFace, CrossingInsertion, Euler,
+            UnrecordedSide, FaceRegionUnread, UncoveredFace, PendingFace, CrossingInsertion, Euler,
             LineageRow,
         ];
     }
@@ -2485,7 +2485,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 face,
                 reading: topo::SectorReading::SmoothEdgeDisagrees(topo::TangencyReadings {
                     tangent: geom_core::MarginDiag::value(3.0e-10),
-                    clear: geom_core::MarginDiag::value(3.0e-8),
+                    clear: Some(geom_core::MarginDiag::value(3.0e-8)),
                     band: band(),
                 }),
             },
@@ -2584,13 +2584,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("UnrecordedSide", R::UnrecordedSide { vertex }),
-        (
-            "FaceReachUnread",
-            R::FaceReachUnread {
-                face,
-                why: topo::cover::BoundaryReachUnread::LoneVertex,
-            },
-        ),
+        ("FaceRegionUnread", R::FaceRegionUnread { face }),
         (
             "UncoveredFace",
             R::UncoveredFace {

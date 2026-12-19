@@ -1,76 +1,85 @@
-//! **A face decided parallel to the split plane over the whole face**
-//! ([`ParallelFace`]), and the one door that decides it
-//! ([`face_alignment`]).
+//! **A face against the split plane** ([`face_alignment`]), read by the
+//! claims over an extent (`geom_brep::claim`, `crates/geom-core/README.md`,
+//! "Float rounding", the consumed extent), the face's region
+//! (`crate::face_reach::face_region`) held against the plane:
 //!
-//! A verdict that a face lies in the plane, or that the plane grazes a
-//! curved wall, is used over the face: the face goes with its material
-//! as a wall of one side, or the section does not run along the contact.
-//! So it is levered at the face's reach from the vertex it is read at
-//! ([`FaceReach`]), never at the reach of a bound of the corner there.
+//! - **a plane face in the plane** ([`ParallelFace`]): every point of the
+//!   face within the band of the plane, an `AllZero` of its region. The
+//!   face goes with its material as a wall of one side, so the claim is
+//!   about every point of it;
+//! - **a curved wall tangent to the plane at the vertex**
+//!   ([`TangentAtVertex`]): the sine between the plane's normal and the
+//!   wall's outward normal at the vertex, levered at the face's reach,
+//!   decided zero. A claim about the wall's tangent plane there, not
+//!   about the wall, and no plane face's;
+//! - **a face clear of the plane** ([`ClearFace`]): a point known on the
+//!   face's region standing past the band, a `SomeNonzero`, with its side.
+//!   A curved wall is read clear only where its tangent plane at the
+//!   vertex is not parallel to the plane besides.
 //!
-//! The door reads the sine between the two normals at two lengths: the
-//! face's far distance from the vertex from above, where it decides the
-//! Zero, and from below, where it decides the definite sign; a tilt that
-//! is neither straddles the band and refuses. The Zero is sound over the
-//! face: no point of it is displaced by more than the sine times its far
-//! distance. The definite sign is not shown to be: a far distance from
-//! the vertex is no lower bound on how far a turn about an axis through
-//! the vertex displaces the face, so a face long along that axis reads
-//! oblique, or in the band, with every point of it within the band of
-//! the plane
-//! (`work/oneround/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
+//! Neither is in band, and refused under [`COPLANAR`].
 //!
-//! This module holds the verdict, the reach and the door: the verdict's
-//! field is private to it, and the reach is built only from a sector of a
-//! star ([`SectorReach::of`]), with that sector's normal.
+//! This module holds the verdicts, the reach and the door: each verdict's
+//! fields are private to it, and the reach is built only from a sector of
+//! a star ([`SectorReach::of`]), with that sector's normal.
 
-use geom_brep::{NormalAlignment, OutwardNormal, ParallelSense};
-use geom_core::{Band, Decide, Decided, Indeterminate, Lever, MarginDiag, Real, Sign, UnitVec3};
+use std::sync::Arc;
 
-use super::PlaneSide;
+use geom_brep::claim::{All, AllRefused, AllZero, SomeNonzero, SomeRefused};
+use geom_brep::{NormalAlignment, OutwardNormal, ParallelSense, Reach};
+use geom_core::{Band, Decide, Decided, Indeterminate, Lever, MarginDiag, NonzeroSign, Real, Sign};
+
+use super::{PlaneSide, SplitPlane};
 use crate::body::Body;
-use crate::entity::FaceKey;
-use crate::face_reach::{UncoveredFace, face_extent};
-use crate::live::Proven;
+use crate::face_reach::{FaceRegionUnread, UncoveredFace, face_extent, face_region};
+use crate::sector_face::SectorCarrier;
 use crate::star::{Star, StarFace};
 
-/// The row a parallelism to the split plane is decided on: the sine
-/// between the two normals. [`face_alignment`] levers it at a face's
-/// reach; `rules::apex_reading` at a bound's, for a cone's ruling out of
-/// its apex.
+/// The row a face's parallelism to the split plane is decided on: a
+/// plane face's stand-off range's far end, the sine between a curved
+/// wall's normal at the vertex and the plane's, and `rules::apex_reading`'s
+/// sine along a bound out of a cone's apex.
 pub(super) const COPLANAR: &str = "split_sector_coplanar";
 
-/// The row a tilt in the band at the face's reach from below and past it
-/// at the reach from above refuses on.
+/// The row a plane face's stand-off range's floor is decided on.
+const COPLANAR_FLOOR: &str = "split_sector_coplanar_floor";
+
+/// The row a point known on a face is read clear of the plane on.
+const CLEAR: &str = "split_sector_clear";
+
+/// The row a face whose normal reads apart from the plane's, with no
+/// known point of it read past the band, refuses on.
 pub(super) const COPLANAR_STRADDLE: &str = "split_sector_coplanar_straddle";
 
-/// **How far a sector's face reaches from the star's vertex, from both
-/// sides, with its outward normal there**: from above, its cover's far
-/// distance ([`face_extent`]); from below, its boundary's reach
-/// ([`boundary_reach_below_past_scaffolding`](crate::cover::boundary_reach_below_past_scaffolding)).
-/// Built only from a sector of a star ([`SectorReach::of`]), so the
-/// normal and the reach are one sector's.
-#[derive(Clone, Copy, Debug)]
+/// **How a sector's face stands at the star's vertex**: its outward
+/// normal there, its reach from the vertex (its cover's far distance,
+/// [`face_extent`]), its region ([`face_region`]), and whether it is a
+/// plane. Built only from a sector of a star ([`SectorReach::of`]), so
+/// the normal and the face are one sector's.
+#[derive(Clone, Debug)]
 pub(super) struct FaceReach<T: Real> {
-    below: Lever<T>,
     above: Lever<T>,
     normal: OutwardNormal<T>,
+    region: Arc<Reach<T>>,
+    plane: bool,
 }
 
 /// **A sector's reach, as its face stands at the vertex**: a face with a
 /// tangent plane there ([`FaceReach`]), or a cone's apex, which has none
 /// and is read along its rulings (`rules::apex_reading`), with its face's
-/// reach from above.
-#[derive(Clone, Copy, Debug)]
+/// reach and region.
+#[derive(Clone, Debug)]
 pub(super) enum SectorReach<T: Real> {
     /// A tangent plane at the vertex.
     Tangent(FaceReach<T>),
     /// The vertex is the apex of the face's cone.
     Apex {
-        /// The face's reach from above.
+        /// The face's reach from the vertex.
         above: Lever<T>,
         /// The apex.
         apex: crate::sector_face::ConeApex<T>,
+        /// The face's region.
+        region: Arc<Reach<T>>,
     },
 }
 
@@ -80,10 +89,7 @@ impl<T: geom_brep::ScalarLanes> SectorReach<T> {
     /// # Errors
     ///
     /// [`FaceUnreached::Uncovered`], as [`face_extent`];
-    /// [`FaceUnreached::Boundary`], as
-    /// [`boundary_reach_below_past_scaffolding`](crate::cover::boundary_reach_below_past_scaffolding):
-    /// the split reads a face whose boundary holds the null edges it
-    /// minted at earlier vertices.
+    /// [`FaceUnreached::NotAPoint`], as [`face_region`].
     pub(super) fn of(
         body: &Body<T>,
         star: &Star<T>,
@@ -93,22 +99,29 @@ impl<T: geom_brep::ScalarLanes> SectorReach<T> {
         let (vertex, sector) = (star.vertex, &star.sectors[k]);
         let face = sector.face;
         let above = face_extent(body, vertex, face, band).map_err(FaceUnreached::Uncovered)?;
-        let pivot = body.resolve_vertex_point(vertex, Proven);
-        // cover-reader: two-sided — the boundary's reach from the vertex, read from below, is the face's reach from below, which levers the split's coplanarity sine where it reads the two normals apart (a definite sign at that lever, not shown of the face): on a line or circle edge the bound is the cover's own and exact, elsewhere the samples, so a looser cover could only lengthen an exact kind's arm and read a definite sign sooner
-        let below = crate::cover::boundary_reach_below_past_scaffolding(body, face, pivot)
-            .map_err(|why| FaceUnreached::Boundary { face, why })?;
+        let region = face_region(body, face, band).map_err(|why| match why {
+            FaceRegionUnread::Uncovered(uncovered) => FaceUnreached::Uncovered(uncovered),
+            FaceRegionUnread::NotAPoint { face } => FaceUnreached::NotAPoint { face },
+        })?;
         Ok(match sector.at {
             StarFace::Tangent(normal) => Self::Tangent(FaceReach {
-                below,
                 above,
                 normal,
+                region,
+                plane: sector.carrier == SectorCarrier::Plane,
             }),
-            StarFace::Apex(apex) => Self::Apex { above, apex },
+            StarFace::Apex(apex) => Self::Apex {
+                above,
+                apex,
+                region,
+            },
         })
     }
+}
 
-    /// The face's reach from above: the lever of a Zero acted on over the
-    /// face.
+impl<T: Real> SectorReach<T> {
+    /// The face's reach from the vertex: the lever of a Zero acted on
+    /// over the face.
     pub(super) fn above(&self) -> Lever<T> {
         match self {
             Self::Tangent(reach) => reach.above,
@@ -128,14 +141,13 @@ impl<T: Real> FaceReach<T> {
 /// ([`SectorReach::of`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum FaceUnreached {
-    /// The face has no cover, so no reach from above.
+    /// The face has no cover, so no reach and no region.
     Uncovered(UncoveredFace),
-    /// The face's boundary gives no reach from below.
-    Boundary {
+    /// A point of the face's boundary is not a finite number, so no point
+    /// is known on its region.
+    NotAPoint {
         /// The face.
-        face: FaceKey,
-        /// Why.
-        why: crate::cover::BoundaryReachUnread,
+        face: crate::entity::FaceKey,
     },
 }
 
@@ -145,48 +157,57 @@ impl From<FaceUnreached> for super::SplitReduceError {
             FaceUnreached::Uncovered(UncoveredFace { face, why }) => {
                 Self::UncoveredFace { face, why }
             }
-            FaceUnreached::Boundary { face, why } => Self::FaceReachUnread { face, why },
+            FaceUnreached::NotAPoint { face } => Self::FaceRegionUnread { face },
         }
     }
 }
 
-/// How a face's outward normal stands against the split plane's, over
-/// the face ([`face_alignment`]).
-#[derive(Clone, Copy, Debug)]
+/// How a face stands against the split plane ([`face_alignment`]).
+#[derive(Clone, Debug)]
 pub(super) enum FaceAlignment<T: Real> {
-    /// The two normals read apart: the sine between them, levered at the
-    /// face's reach from below, decided past the band. Carries that
-    /// reading. Not shown of the face (module docs): a face long along
-    /// the turn's axis reads so with every point within the band of the
-    /// plane.
-    Oblique(MarginDiag),
-    /// Parallel over the face.
-    Parallel(ParallelFace<T>),
+    /// A point known on the face stands past the band.
+    Clear(ClearFace<T>),
+    /// A plane face in the plane.
+    InPlane(ParallelFace<T>),
+    /// A curved wall tangent to the plane at the vertex.
+    Tangent(TangentAtVertex<T>),
 }
 
-/// **A face whose outward normal is parallel to the split plane's over
-/// the whole face**: the sine between them, levered at the face's reach
-/// from above, decided zero. It carries that verdict with the plane
-/// normal, the arm and the band it was decided against
-/// ([`geom_brep::ParallelNormal`]).
+/// **A plane face in the split plane**: every point of the face's region
+/// within the band of the plane, an [`AllZero`] of it, with the face's
+/// outward normal and its reach from the vertex, which its material side
+/// is read at ([`Self::material_side`]).
 ///
-/// Only [`face_alignment`] makes one, from a reach read off the face,
-/// so a parallelism decided at a corner's arm is not one:
+/// Only [`face_alignment`] makes one, from a plane face's region:
 ///
 /// ```compile_fail,E0451
 /// let _ = topo::splitting::parallel_face::ParallelFace::<f64> {
-///     normal: unimplemented!(),
+///     claim: unimplemented!(),
 /// };
 /// ```
-#[derive(Clone, Copy, Debug)]
+///
+/// and a curved wall's tangency at a vertex is not one:
+///
+/// ```compile_fail,E0308
+/// use topo::splitting::parallel_face::{ParallelFace, TangentAtVertex};
+/// fn in_plane(wall: TangentAtVertex<f64>) -> ParallelFace<f64> {
+///     wall
+/// }
+/// ```
+#[derive(Clone, Debug)]
 pub struct ParallelFace<T: Real> {
-    normal: geom_brep::ParallelNormal<T>,
+    claim: AllZero<T>,
+    normal: OutwardNormal<T>,
+    arm: Lever<T>,
+    plane_normal: geom_core::UnitVec3<T>,
 }
 
 impl<T: Decide> ParallelFace<T> {
     /// Which side of the plane the face's material lies on, with the sense
     /// margin it was decided on: the F3 sense of `dir = +n_SP` against the
-    /// face (`rules`' module docs), `Exits` ⇒ Below.
+    /// face (`rules`' module docs), levered at the face's reach, at the
+    /// band the face was claimed in the plane at. `Exits` ⇒ Below. A sense
+    /// decided zero is a face too short to read it at this ε, and refuses.
     ///
     /// Exactly one of the two vectors carries an orientation (S10), and
     /// the types say which. The face's normal is its outward normal,
@@ -194,66 +215,269 @@ impl<T: Decide> ParallelFace<T> {
     /// verdict inverts on a reversed face. The split plane's normal
     /// DEFINES the Above/Below convention and carries no sense to thread,
     /// so it travels as a bare vector in the `dir` slot.
+    pub(super) fn material_side(&self) -> Result<(PlaneSide, MarginDiag), Indeterminate> {
+        let band = self.claim.band();
+        geom_brep::departure_arm(self.arm, band).map_err(|escalation| escalation.diag())?;
+        let rise = geom_brep::rise(self.plane_normal.get(), self.normal.vec(), self.arm);
+        let (sign, margin) =
+            geom_core::k_stats::decide_nonzero_reported("enters_material", rise, band)?;
+        let side = match sign {
+            NonzeroSign::Positive => PlaneSide::Below,
+            NonzeroSign::Negative => PlaneSide::Above,
+        };
+        Ok((side, margin))
+    }
+}
+
+/// **A curved wall tangent to the split plane at a vertex**: the sine
+/// between the wall's outward normal there and the plane's, levered at
+/// the face's reach, decided zero ([`geom_brep::ParallelNormal`]). A
+/// claim about the wall's tangent plane at the vertex, not about the wall;
+/// what extent the contact is read over is not settled here.
+///
+/// Only [`face_alignment`] makes one.
+#[derive(Clone, Copy, Debug)]
+pub struct TangentAtVertex<T: Real> {
+    normal: geom_brep::ParallelNormal<T>,
+}
+
+impl<T: Decide> TangentAtVertex<T> {
+    /// Which side of the plane the wall's material lies on at the vertex,
+    /// with the sense margin it was decided on ([`material_side`]).
     pub(super) fn material_side(self) -> Result<(PlaneSide, MarginDiag), Indeterminate> {
         material_side(self.normal)
     }
 
-    /// The sine margin the parallel verdict was decided on.
+    /// The sine margin the tangency was decided on.
     pub(super) fn margin(&self) -> MarginDiag {
         self.normal.margin()
     }
 
-    /// The band the parallel verdict was decided against.
+    /// The band the tangency was decided against.
     pub(super) fn band(&self) -> Band {
         self.normal.band()
     }
 }
 
-/// **Whether a face's outward normal is parallel to the split plane's
-/// over the face**: the sine between the face's outward normal at the
-/// vertex and `plane_normal` ([`COPLANAR`]), levered at `reach`, the
-/// face's from that vertex, the normal and the reach one sector's.
-/// Parallel where it decides zero at the reach from above; oblique where
-/// it decides past the band at the reach from below (module docs, on what
-/// the oblique reading does not show).
-///
-/// # Errors
-///
-/// The funnel's [`Indeterminate`] for a sine in the band at either
-/// reach, and the two reaches' straddle of it ([`COPLANAR_STRADDLE`]).
-pub(super) fn face_alignment<T: Decide>(
-    reach: &FaceReach<T>,
-    plane_normal: UnitVec3<T>,
-    band: Band,
-) -> Result<FaceAlignment<T>, Indeterminate> {
-    let outward = reach.normal;
-    let at = |arm| geom_brep::normal_alignment(COPLANAR, plane_normal.get(), outward, arm, band);
-    let upper = match at(reach.above)? {
-        NormalAlignment::Parallel(normal) => {
-            return Ok(FaceAlignment::Parallel(ParallelFace { normal }));
+/// **A face clear of the split plane**: a point known on its region
+/// standing past the band, a [`SomeNonzero`], the first such point on
+/// each side of the plane that has one; with the tilt the clear verdict
+/// read besides, where it read one (a curved wall's normal at the vertex,
+/// or a cone's along a bound out of its apex, apart from the plane's).
+#[derive(Clone, Debug)]
+pub(super) struct ClearFace<T: Real> {
+    below: Option<SomeNonzero<T>>,
+    above: Option<SomeNonzero<T>>,
+    tilt: Option<MarginDiag>,
+}
+
+impl<T: Real> ClearFace<T> {
+    /// The claim of a point known on the face standing past the band on
+    /// `side`; none where no known point was read there.
+    pub(super) fn on(&self, side: PlaneSide) -> Option<&SomeNonzero<T>> {
+        match side {
+            PlaneSide::Below => self.below.as_ref(),
+            PlaneSide::Above => self.above.as_ref(),
+            PlaneSide::On => None,
         }
-        NormalAlignment::Oblique(upper) => upper,
-    };
-    match at(reach.below)? {
-        NormalAlignment::Oblique(sine) => Ok(FaceAlignment::Oblique(sine)),
-        NormalAlignment::Parallel(lower) => Err(geom_core::k_stats::straddle(
-            COPLANAR_STRADDLE,
-            Decided {
-                sign: Sign::Zero,
-                margin: lower.margin(),
-            },
-            Decided {
-                sign: Sign::Positive,
-                margin: upper,
-            },
-            band,
-        )),
+    }
+
+    /// The tilt the clear verdict read besides, where it read one.
+    pub(super) fn tilt(&self) -> Option<MarginDiag> {
+        self.tilt
     }
 }
 
-/// Which side of the split plane the material of a face lies on, its
+/// Why no point known on a face was read clear of the plane
+/// ([`clear_of`]): the first read in the band, and the first decided
+/// Zero.
+#[derive(Clone, Debug)]
+pub(super) struct Unclear {
+    in_band: Option<Indeterminate>,
+    zero: Option<MarginDiag>,
+}
+
+impl Unclear {
+    /// The refusal of a face whose normal read apart from the plane's at
+    /// `tilt` with no known point of it past the band: a known point's
+    /// read in the band, else the tilt and a known point's Zero
+    /// straddling the band ([`COPLANAR_STRADDLE`]).
+    pub(super) fn refusal(self, tilt: MarginDiag, band: Band) -> Indeterminate {
+        match (self.in_band, self.zero) {
+            (Some(diag), _) => diag,
+            (None, Some(zero)) => geom_core::k_stats::straddle(
+                COPLANAR_STRADDLE,
+                Decided {
+                    sign: Sign::Zero,
+                    margin: zero,
+                },
+                Decided {
+                    sign: Sign::Positive,
+                    margin: tilt,
+                },
+                band,
+            ),
+            (None, None) => unreachable!(
+                "a face's region knows at least the vertex the star is read at, and the Some \
+                 door read it"
+            ),
+        }
+    }
+}
+
+/// **The points known on `region` read against `plane`** by the Some
+/// door ([`geom_brep::claim::some_point_as`], [`CLEAR`]): a [`ClearFace`]
+/// holding the first point past the band on each side, or why none was.
+pub(super) fn clear_of<T: Decide>(
+    region: &Reach<T>,
+    plane: &SplitPlane<T>,
+    tilt: Option<MarginDiag>,
+    band: Band,
+) -> Result<ClearFace<T>, Unclear> {
+    let against = plane.surface();
+    let mut clear = ClearFace {
+        below: None,
+        above: None,
+        tilt,
+    };
+    let mut unclear = Unclear {
+        in_band: None,
+        zero: None,
+    };
+    for &point in region.known() {
+        match geom_brep::claim::some_point_as(region, point, &against, CLEAR, band) {
+            Ok(claim) => {
+                let slot = match claim.side() {
+                    Some(NonzeroSign::Negative) => &mut clear.below,
+                    Some(NonzeroSign::Positive) => &mut clear.above,
+                    None => unreachable!(
+                        "a point's stand-off from a plane is signed (`Cover::stand_off_range`)"
+                    ),
+                };
+                slot.get_or_insert(claim);
+            }
+            Err(SomeRefused::InBand(diag)) => {
+                unclear.in_band.get_or_insert(diag);
+            }
+            Err(SomeRefused::Zero(margin)) => {
+                unclear.zero.get_or_insert(margin);
+            }
+            Err(SomeRefused::NotKnown | SomeRefused::NoDistance | SomeRefused::NothingShown(_)) => {
+                unreachable!(
+                    "a point the region lists is known on it, and its stand-off from a plane is \
+                     signed"
+                )
+            }
+        }
+    }
+    if clear.below.is_some() || clear.above.is_some() {
+        Ok(clear)
+    } else {
+        Err(unclear)
+    }
+}
+
+/// **How a face stands against the split plane** (module docs), its
+/// region, normal and reach one sector's.
+///
+/// - A plane face: the All door over its region ([`COPLANAR`] its far
+///   row): [`FaceAlignment::InPlane`] where every point is within the
+///   band; else the Some door at its known points
+///   ([`FaceAlignment::Clear`]).
+/// - A curved wall: the sine between its normal at the vertex and the
+///   plane's, levered at its reach ([`COPLANAR`]):
+///   [`FaceAlignment::Tangent`] where it decides zero; else the Some
+///   door at its known points.
+///
+/// # Errors
+///
+/// The [`Indeterminate`] of a face in band: a plane face's stand-off range
+/// in the band with no known point past it; a curved wall's sine in the
+/// band, or past it with no known point past the band
+/// ([`Unclear::refusal`]).
+pub(super) fn face_alignment<T: Decide>(
+    reach: &FaceReach<T>,
+    plane: &SplitPlane<T>,
+    band: Band,
+) -> Result<FaceAlignment<T>, Indeterminate> {
+    let region = &reach.region;
+    if reach.plane {
+        let against = plane.surface();
+        let in_band = match geom_brep::claim::all_points_as(
+            region,
+            &against,
+            [COPLANAR, COPLANAR_FLOOR],
+            band,
+        ) {
+            Ok(All::Zero(claim)) => {
+                return Ok(FaceAlignment::InPlane(ParallelFace {
+                    claim,
+                    normal: reach.normal,
+                    arm: reach.above,
+                    plane_normal: plane.normal,
+                }));
+            }
+            Ok(All::Nonzero(claim)) => {
+                let mut clear = ClearFace {
+                    below: None,
+                    above: None,
+                    tilt: None,
+                };
+                let slot = match claim.side() {
+                    NonzeroSign::Negative => &mut clear.below,
+                    NonzeroSign::Positive => &mut clear.above,
+                };
+                *slot = region.known().iter().find_map(|&k| claim.at(k));
+                return Ok(FaceAlignment::Clear(clear));
+            }
+            Err(AllRefused::InBand(diag)) => diag,
+            Err(AllRefused::NoRegion | AllRefused::NoBound) => unreachable!(
+                "a face's region holds its cover, and a plane's stand-off has a range over any \
+                 cover"
+            ),
+        };
+        return clear_of(region, plane, None, band)
+            .map(FaceAlignment::Clear)
+            .map_err(|_| in_band);
+    }
+    wall_alignment(reach, plane, band)
+}
+
+/// **How a face stands against the split plane, read as a curved wall**
+/// ([`face_alignment`]'s arm for one): tangent where the sine between its
+/// normal at the vertex and the plane's, levered at its reach
+/// ([`COPLANAR`]), decides zero; else clear at a known point past the
+/// band.
+///
+/// # Errors
+///
+/// As [`face_alignment`]'s for a curved wall.
+pub(super) fn wall_alignment<T: Decide>(
+    reach: &FaceReach<T>,
+    plane: &SplitPlane<T>,
+    band: Band,
+) -> Result<FaceAlignment<T>, Indeterminate> {
+    let at = geom_brep::normal_alignment(
+        COPLANAR,
+        plane.normal.get(),
+        reach.normal,
+        reach.above,
+        band,
+    )?;
+    let tilt = match at {
+        NormalAlignment::Parallel(normal) => {
+            return Ok(FaceAlignment::Tangent(TangentAtVertex { normal }));
+        }
+        NormalAlignment::Oblique(tilt) => tilt,
+    };
+    clear_of(&reach.region, plane, Some(tilt), band)
+        .map(FaceAlignment::Clear)
+        .map_err(|unclear| unclear.refusal(tilt, band))
+}
+
+/// Which side of the split plane a curved wall's material lies on, its
 /// outward normal decided parallel to the plane's (`normal`): the sense
-/// of `dir = +n_SP` against the face, `Exits` ⇒ Below.
+/// of `dir = +n_SP` against the wall, `Exits` ⇒ Below.
 pub(super) fn material_side<T: Decide>(
     normal: geom_brep::ParallelNormal<T>,
 ) -> Result<(PlaneSide, MarginDiag), Indeterminate> {
