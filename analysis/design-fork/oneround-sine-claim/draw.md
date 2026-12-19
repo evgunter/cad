@@ -46,3 +46,7 @@ Split:
     - (3) `meeting_lines_hold`'s sliver: planes within 2ε, not decided `AllZero` (A and B: in band; C: the skip is sound).
     - (4) The final wordings, and C's support for the qualifier B retracted.
   - People moved, so rule 5 runs a third round.
+
+## Round 3
+
+- Dispatched at 00:18Z by message: `briefs/sine-r3-to-{A,B,C}.md` @ `1e6bb5cb510`. Four open points, the same for each but for the letter: `line_pairs` rounding floor; spline budget length; `meeting_lines_hold` sliver; final wordings. Each followed by the other two round-2 replies, whole.
