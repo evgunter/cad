@@ -474,7 +474,7 @@ fn a_move_refuses_an_image_whose_reach_is_not_a_number() {
 }
 
 /// The `⊔` of two finished bricks where they stand, as its scalar's leaf.
-fn leaf_of_two<T: AtRestPolicy + geom_core::Decide>() -> T::Leaf {
+fn leaf_of_two<T: AtRestPolicy + geom_core::Decide>() -> std::sync::Arc<T::Leaf> {
     let tol = Tol::witness();
     let fin = |x0: f64| finished(brick::<T>(x0), tol).expect("the brick finishes");
     let (a, b) = (fin(-0.02), fin(0.03));
@@ -487,7 +487,7 @@ fn leaf_of_two<T: AtRestPolicy + geom_core::Decide>() -> T::Leaf {
     );
     T::leaf_assembled(assembled, tol)
         .expect("the `⊔`'s leaf")
-        .leaf
+        .into_leaf()
 }
 
 /// **The `⊔`'s leaf at plain `Interval`, moved by `iso` and taken, holds
@@ -501,9 +501,9 @@ fn leaf_of_two<T: AtRestPolicy + geom_core::Decide>() -> T::Leaf {
 fn taken_after_a_move_is_derived(iso: topo::Isometry<Interval>, what: &str) {
     let tol = Tol::witness();
     let leaf = leaf_of_two::<Interval>();
-    let unmoved = topo::take::<Interval>(&std::sync::Arc::new(leaf.clone()), tol)
+    let unmoved = topo::take::<Interval>(&leaf, tol)
         .unwrap_or_else(|e| panic!("{what}: the unmoved leaf is taken: {e:?}"));
-    let moved = topo::LeafBody::moved_by(&leaf, &iso, tol)
+    let moved = topo::LeafBody::moved_by(&*leaf, &iso, tol)
         .unwrap_or_else(|e| panic!("{what}: the leaf moves: {e:?}"));
     let taken = topo::take::<Interval>(&std::sync::Arc::new(moved), tol)
         .unwrap_or_else(|e| panic!("{what}: the moved leaf is taken: {e:?}"));
@@ -563,7 +563,7 @@ fn a_moved_gather_leaf_is_taken_with_its_images_tier_3_at_interval() {
 #[test]
 fn an_unmoved_gather_leaf_is_taken_alike_at_f64_and_interval() {
     fn taken<T: AtRestPolicy + geom_core::Decide>() -> Vec<geom_core::k_stats::Verdict> {
-        let leaf = std::sync::Arc::new(leaf_of_two::<T>());
+        let leaf = leaf_of_two::<T>();
         let bracket = geom_core::k_stats::Bracket::open();
         topo::take::<T>(&leaf, Tol::witness()).expect("the taker takes it");
         bracket.finish().verdicts
@@ -579,7 +579,12 @@ fn an_unmoved_gather_leaf_is_taken_alike_at_f64_and_interval() {
 #[test]
 fn no_public_door_carries_over_a_body_no_gate_read() {
     let tol = Tol::witness();
-    let far = common::brick::<f64>((2.0e3, 2.0e3 + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+    // The far solid is built at home and carried 2 km out by
+    // `transform_rigid`, which asks nothing: built there, certification's
+    // ask of the session box would refuse its first edge.
+    let home = common::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+    let out = geom_core::RigidMotion::translation(geom_core::Vec3::new(2.0e3, 0.0, 0.0)).unwrap();
+    let far = topo::transform_rigid(&home, &out).expect("the brick moves");
     let arrival = finished(brick::<f64>(0.03), tol).expect("the brick finishes");
     let mut seeded = topo::Assembled::<f64>::of_solids(far);
     seeded

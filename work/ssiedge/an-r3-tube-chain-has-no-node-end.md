@@ -49,3 +49,16 @@ at a node. `cone-sphere-and-cone-cone-in-general-pose-have-no-rung-three-door`
 (`pair_section/cone_torus.rs`, PR 7395) classifies an apex on the torus
 as a node or a touch and refuses it typed (`ConeTorusPose::unmarched`);
 it becomes a second consumer once a chain can end at a node.
+
+## Note (2026-12-17)
+
+An ℝ³ node end now exists for one node, a cone's apex on the partner
+(PR 9527, `sectcone/r3-node-exit`): `ssi::certify`'s `apex_ends` ends
+the chain in a cube about the carrier's end claimed by
+`enclose::apex_alone`, and `one_arc_r3` links the box beside it
+through a boundary solution the cube holds (`ChainEnd::Node`). "None
+exists" above is the state when this row was filed. Still without one:
+a tangency node of two smooth analytic surfaces, and the cone × torus
+apex (`ConeTorusPose::unmarched`). `a_tube_whose_enclosures_are_refused_answers_no_rung`
+still pins the refusal, on a carrier whose one span into the apex is
+wider than the apex's widest cube.

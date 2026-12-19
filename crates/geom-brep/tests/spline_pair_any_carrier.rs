@@ -190,9 +190,10 @@ fn carrier_foot_sup<T: geom_core::CertifiedBounds + geom_core::SpanLocate>(
     (0..=256)
         .map(|i| {
             let t = t0 + (t1 - t0) * f64::from(i) / 256.0;
-            let foot = wall
-                .project(carrier.eval(T::from_f64(t)))
-                .unwrap_or_else(|e| panic!("the carrier's foot at {t}: {e:?}"));
+            let run = wall.project(carrier.eval(T::from_f64(t)));
+            let foot = run
+                .best
+                .unwrap_or_else(|| panic!("the carrier's foot at {t}: {run:?}"));
             foot.distance.hi()
         })
         .fold(0.0, f64::max)
@@ -883,9 +884,11 @@ fn a_promoted_line_certifies_where_its_spline_did_on_the_same_image() {
     let images: Vec<Vec<(f64, f64)>> = [&spline, &line]
         .into_iter()
         .map(|c| {
-            let image = fitted
-                .general_image(c, (0.0, 1.0), &flat_wall(), band())
-                .unwrap();
+            let chart = geom::Surface::Nurbs(std::sync::Arc::new(flat_wall()));
+            let row = fitted.general_image(c, (0.0, 1.0), &chart, band()).unwrap();
+            let geom_brep::Pcurve::General(image) = row.pcurve() else {
+                panic!("the general lane stores a General row: {:?}", row.pcurve());
+            };
             assert_eq!(
                 image.knots_f64_interim().domain(),
                 (0.0, 1.0),

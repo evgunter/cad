@@ -144,10 +144,12 @@ fn closed_forms<T: Real>() -> Vec<(&'static str, Pcurve<T>, (f64, f64), (bool, b
         Pcurve::FocalSection(FocalImage {
             u0: x(0.3),
             t0: x(0.2),
-            v0: x(1.0),
-            va: x(va),
-            vb: x(vb),
-            vl: x(vl),
+            second: crate::Channel::Free {
+                c: x(1.0),
+                a: x(va),
+                b: x(vb),
+                l: x(vl),
+            },
             beta: x(beta),
             sense: x(sense),
         })
@@ -912,10 +914,12 @@ fn the_rate_box_refuses_by_name() {
     let parabolic = Pcurve::FocalSection(FocalImage {
         u0: 0.0,
         t0: 0.0,
-        v0: 0.0,
-        va: 1.0,
-        vb: 0.0,
-        vl: 0.0,
+        second: crate::Channel::Free {
+            c: 0.0,
+            a: 1.0,
+            b: 0.0,
+            l: 0.0,
+        },
         beta: 1.0,
         sense: 1.0,
     });
@@ -972,4 +976,347 @@ fn the_closed_forms_and_no_others_extend_past_their_span() {
     assert!(
         !projected(ProjectedChart::Cylinder, FramedCarrier::Net(net), d0, d1).extends_past_span()
     );
+}
+
+/// The second-derivative forms the rows sweep, at any scalar: the
+/// harmonic and iso-line forms of [`closed_forms`] (the rim is a harmonic
+/// row, its angle channel's), each with its span.
+fn second_forms<T: Real>() -> Vec<(String, Pcurve<T>, (f64, f64))> {
+    closed_forms::<T>()
+        .into_iter()
+        .filter(|(_, image, ..)| matches!(image, Pcurve::Harmonic { .. } | Pcurve::IsoLine { .. }))
+        .map(|(what, image, span, _)| (what.to_owned(), image, span))
+        .collect()
+}
+
+/// Two arc rims of two sub-arcs, at one end weight and at unequal ones,
+/// each with its span, at any scalar.
+fn arc_rims<T: Real>() -> Vec<(String, Pcurve<T>, (f64, f64))> {
+    let breaks = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+    [vec![], vec![1.0, 2.0, 0.7]]
+        .into_iter()
+        .map(|ends: Vec<f64>| {
+            (
+                format!("arc rim, ends {ends:?}"),
+                Pcurve::IsoArc {
+                    line: crate::ChartLine::row(T::from_f64(0.0)),
+                    g0: T::from_f64(0.2),
+                    gd: T::from_f64(-0.8),
+                    t0: T::from_f64(0.1),
+                    angle: T::from_f64(PI),
+                    breaks: breaks.clone(),
+                    ends: ends.iter().map(|&e| T::from_f64(e)).collect(),
+                },
+                // Short of the arc's end by a hair: at `Interval` a piece
+                // ending on it holds members past it, where the map is
+                // clamped.
+                (0.1, 0.1 + PI - 1e-9),
+            )
+        })
+        .collect()
+}
+
+/// The image's second derivative at `t` by its central second difference.
+fn second_difference(image: &Pcurve<f64>, t: f64) -> [f64; 2] {
+    const H: f64 = 1e-4;
+    let (a, b, c) = (image.eval(t - H), image.eval(t), image.eval(t + H));
+    [
+        (a.x - 2.0 * b.x + c.x) / (H * H),
+        (a.y - 2.0 * b.y + c.y) / (H * H),
+    ]
+}
+
+/// A harmonic image's second derivative at `t` in closed form,
+/// `−pa·cos t − pb·sin t`.
+fn harmonic_second(image: &Pcurve<f64>, t: f64) -> Option<[f64; 2]> {
+    let Pcurve::Harmonic { u, v } = image else {
+        return None;
+    };
+    let (_, pa, pb, _) = harmonic_form_of(*u, *v);
+    let (s, c) = t.sin_cos();
+    Some([-pa.x * c - pb.x * s, -pa.y * c - pb.y * s])
+}
+
+/// **The second-derivative box holds its image at both scalars, and is
+/// tight**: over 64 pieces of each form's span, at `f64` and at
+/// `Interval`, the box holds the image's central second difference at
+/// seven points of each piece (and a harmonic image's closed form), and
+/// a point read holds the second difference there. At 64 pieces no box
+/// is wider than `TIGHT` times the piece's width times the steepest third
+/// derivative over that piece (closed form, read at 33 points of it); on
+/// an axis whose third derivative is zero everywhere (an iso line's, a
+/// rim's) the box is exactly `[0, 0]`. A box that degrades past the factor
+/// is red, not only one that misses.
+#[test]
+fn a_second_rate_box_holds_its_image_at_both_scalars_and_is_tight() {
+    const PIECES: u32 = 64;
+    const TIGHT: f64 = 1.5;
+    let f = second_forms::<f64>();
+    let i = second_forms::<Interval>();
+    for ((what, image, (t0, t1)), (_, wide, _)) in f.iter().zip(&i) {
+        let w = (t1 - t0) / f64::from(PIECES);
+        let mut worst = [0.0f64; 2];
+        for k in 0..PIECES {
+            let (a, b) = (t0 + w * f64::from(k), t0 + w * f64::from(k + 1));
+            let f_box = image.second_rate_box(a, b).unwrap();
+            let i_box = wide
+                .second_rate_box(Interval::from_f64(a), Interval::from_f64(b))
+                .unwrap();
+            let boxes = [
+                (
+                    "f64",
+                    [(f_box.u_min, f_box.u_max), (f_box.v_min, f_box.v_max)],
+                ),
+                (
+                    "Interval",
+                    [
+                        (i_box.u_min.lo(), i_box.u_max.hi()),
+                        (i_box.v_min.lo(), i_box.v_max.hi()),
+                    ],
+                ),
+            ];
+            for j in 1..8 {
+                let x = a + (b - a) * f64::from(j) / 8.0;
+                let d2 = second_difference(image, x);
+                let exact = harmonic_second(image, x);
+                for (scalar, bx) in &boxes {
+                    for axis in 0..2 {
+                        let (lo, hi) = bx[axis];
+                        let tol = 1e-6 * (1.0 + lo.abs().max(hi.abs()));
+                        assert!(
+                            d2[axis] >= lo - tol && d2[axis] <= hi + tol,
+                            "{what}: piece {k} at {x}, {scalar}, axis {axis}: second difference \
+                             {:.17e} outside [{lo:.17e}, {hi:.17e}]",
+                            d2[axis]
+                        );
+                        if let Some(e) = exact {
+                            // At `Interval` the closed form lies inside outright; at
+                            // `f64` each end is a round-to-nearest bound.
+                            let slack = if *scalar == "f64" { 1e-12 } else { 0.0 };
+                            assert!(
+                                e[axis] >= lo - slack && e[axis] <= hi + slack,
+                                "{what}: piece {k} at {x}, {scalar}, axis {axis}: the closed \
+                                 form {:.17e} outside [{lo:.17e}, {hi:.17e}]",
+                                e[axis]
+                            );
+                        }
+                    }
+                }
+                let at = wide
+                    .second_rate_box(Interval::from_f64(x), Interval::from_f64(x))
+                    .unwrap();
+                for (axis, (lo, hi)) in [
+                    (at.u_min.lo(), at.u_max.hi()),
+                    (at.v_min.lo(), at.v_max.hi()),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let tol = 1e-6 * (1.0 + lo.abs().max(hi.abs()));
+                    assert!(
+                        d2[axis] >= lo - tol && d2[axis] <= hi + tol,
+                        "{what}: the point read at {x}, axis {axis}: {:.17e} outside \
+                         [{lo:.17e}, {hi:.17e}]",
+                        d2[axis]
+                    );
+                }
+            }
+            let steepest = third_steepest(image, (a, b));
+            for axis in 0..2 {
+                if steepest[axis] == 0.0 {
+                    for (scalar, bx) in &boxes {
+                        assert_eq!(
+                            bx[axis],
+                            (0.0, 0.0),
+                            "{what}: piece {k}, {scalar}, axis {axis}: a second derivative zero \
+                             everywhere reads exactly zero"
+                        );
+                    }
+                    continue;
+                }
+                let (lo, hi) = boxes[1].1[axis];
+                let r = (hi - lo) / (w * steepest[axis]);
+                worst[axis] = worst[axis].max(r);
+                assert!(
+                    r <= TIGHT,
+                    "{what}: piece {k} axis {axis}: the box is {r} times the piece's width times \
+                     its steepest third derivative, past {TIGHT}"
+                );
+            }
+        }
+        eprintln!(
+            "{what}: widest box over (piece width × its steepest third derivative): {worst:?}"
+        );
+    }
+}
+
+/// The steepest third derivative of a harmonic image (`pa·sin t − pb·cos t`)
+/// or an iso line (zero) on each axis over `[a, b]`, read at 33 points; zero
+/// exactly on an axis whose coefficients are.
+fn third_steepest(image: &Pcurve<f64>, (a, b): (f64, f64)) -> [f64; 2] {
+    let Pcurve::Harmonic { u, v } = image else {
+        return [0.0; 2];
+    };
+    let (_, pa, pb, _) = harmonic_form_of(*u, *v);
+    let at = |t: f64| {
+        let (s, c) = t.sin_cos();
+        [(pa.x * s - pb.x * c).abs(), (pa.y * s - pb.y * c).abs()]
+    };
+    (0..=32).fold([0.0f64; 2], |m, j| {
+        let d = at(a + (b - a) * f64::from(j) / 32.0);
+        [m[0].max(d[0]), m[1].max(d[1])]
+    })
+}
+
+/// **Every other form answers "no bound"**: an arc rim, a spiric, a focal
+/// section, a projected, general or fitted image; and a backward span
+/// is no span.
+#[test]
+fn a_second_rate_box_is_read_for_the_closed_forms_alone() {
+    for (what, image, (t0, t1), _) in closed_forms::<f64>() {
+        let answer = image.second_rate_box(t0, t0 + (t1 - t0) / 8.0);
+        match image {
+            Pcurve::Harmonic { .. } | Pcurve::IsoLine { .. } => {
+                assert!(answer.is_ok(), "{what} has a closed second derivative");
+            }
+            _ => assert_eq!(answer.unwrap_err(), NoSecondRate::NoClosedForm, "{what}"),
+        }
+    }
+    let net = cubic();
+    let (d0, d1) = net.domain();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let flat = Arc::new(
+        geom::NurbsCurve2::new(
+            kv,
+            vec![
+                Point2::new(0.0, 0.0),
+                Point2::new(0.5, 1.0),
+                Point2::new(1.0, 0.0),
+            ],
+            vec![1.0; 3],
+        )
+        .unwrap(),
+    );
+    for (what, image) in [
+        (
+            "projected",
+            projected(ProjectedChart::Plane, FramedCarrier::Net(net), d0, d1),
+        ),
+        ("general", Pcurve::General(Arc::clone(&flat))),
+        ("fitted", Pcurve::Fitted(flat)),
+    ] {
+        assert_eq!(
+            image.second_rate_box(0.2, 0.4).unwrap_err(),
+            NoSecondRate::NoClosedForm,
+            "{what}"
+        );
+    }
+    for (what, image, (t0, _)) in arc_rims::<f64>() {
+        assert_eq!(
+            image.second_rate_box(t0, t0 + 0.1).unwrap_err(),
+            NoSecondRate::NoClosedForm,
+            "{what}"
+        );
+    }
+    assert_eq!(
+        second_forms::<f64>()[0]
+            .1
+            .second_rate_box(1.0, 0.5)
+            .unwrap_err(),
+        NoSecondRate::NotASpan
+    );
+}
+
+/// **Whether the rate box is isotone**: whether a piece's box holds the
+/// box read at a point of the piece (`rate_box(t, t)`), so a reading at a
+/// vertex's own parameter is never wider than one over a piece holding
+/// it. Read at `Interval` outer bounds over 16 pieces and five points of
+/// each (both ends among them) for every closed form and arc rim, a conic
+/// and a line projected on every chart, and a general image. A projected
+/// net is not, by rounding: its box at a piece's end reaches past the
+/// piece's (measured `7e−14` on a polynomial cubic); pinned below `1e−12`
+/// of the box's magnitude, so it is red if that grows.
+#[test]
+fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
+    let mut forms: Vec<(String, Pcurve<Interval>, (f64, f64))> = closed_forms::<Interval>()
+        .into_iter()
+        .map(|(w, i, s, _)| (w.to_owned(), i, s))
+        .collect();
+    forms.extend(arc_rims::<Interval>());
+    let span = (0.3, 4.9);
+    for (name, chart, _) in charts::<Interval>() {
+        forms.push((
+            format!("{name} conic"),
+            projected(chart, conic(span), 0.0, 1.0),
+            span,
+        ));
+        forms.push((
+            format!("{name} line"),
+            projected(chart, line(), 0.0, 1.0),
+            (0.0, 4.0),
+        ));
+    }
+    let net = cubic();
+    let (d0, d1) = net.domain();
+    forms.push((
+        "projected net".to_owned(),
+        projected(
+            ProjectedChart::Plane,
+            FramedCarrier::Net(Arc::new(net.map_scalar(Interval::from_f64))),
+            d0,
+            d1,
+        ),
+        (d0, d1),
+    ));
+    forms.push((
+        "general".to_owned(),
+        Pcurve::General(Arc::new(
+            geom::NurbsCurve2::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                vec![
+                    Point2::new(0.0, 0.0),
+                    Point2::new(0.5, 1.0),
+                    Point2::new(1.0, 0.0),
+                ],
+                vec![1.0; 3],
+            )
+            .unwrap()
+            .map_scalar(Interval::from_f64),
+        )),
+        (0.0, 1.0),
+    ));
+    let i = Interval::from_f64;
+    for (what, image, (t0, t1)) in &forms {
+        for k in 0..16 {
+            let a = t0 + (t1 - t0) * f64::from(k) / 16.0;
+            let b = t0 + (t1 - t0) * f64::from(k + 1) / 16.0;
+            let piece = image.rate_box(i(a), i(b)).unwrap();
+            for j in 0..5 {
+                let x = a + (b - a) * f64::from(j) / 4.0;
+                let at = image.rate_box(i(x), i(x)).unwrap();
+                for (axis, (p, q)) in [
+                    ((piece.u_min, piece.u_max), (at.u_min, at.u_max)),
+                    ((piece.v_min, piece.v_max), (at.v_min, at.v_max)),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let slack = if what == "projected net" {
+                        1e-12 * (1.0 + p.0.lo().abs().max(p.1.hi().abs()))
+                    } else {
+                        0.0
+                    };
+                    assert!(
+                        p.0.lo() - slack <= q.0.lo() && q.1.hi() <= p.1.hi() + slack,
+                        "{what}: piece [{a}, {b}] axis {axis} reads [{}, {}], the point {x} \
+                         [{}, {}]: not isotone",
+                        p.0.lo(),
+                        p.1.hi(),
+                        q.0.lo(),
+                        q.1.hi()
+                    );
+                }
+            }
+        }
+    }
 }

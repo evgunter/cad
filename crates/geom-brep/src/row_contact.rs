@@ -59,11 +59,12 @@ pub enum RowContact {
 /// **The shared row of two analytic walls along `carrier`**, where it is
 /// one: each wall's closed-form image of the carrier over `(t0, t1)`
 /// ([`crate::pcurve_cache::chart_pcurve_over`]) is a row of that wall's
-/// analytic chart and certifies there (`certify::pair_row_certifies`).
-/// `None` otherwise. A construction that knows its edge is a row of both
-/// walls' charts (a blend's section, where two bands meet) states it
-/// here; the certificate then reads its contact class
-/// ([`RowContact`]).
+/// analytic chart (`certify::pair_rows`). `None` otherwise. A
+/// construction that knows its edge is a row of both walls' charts (a
+/// blend's section, where two bands meet) states it here. This is the
+/// pick; the shared row's certificate checks it where the description is
+/// written, certifying each image and reading the row's contact class
+/// ([`RowContact`]), and its refusal is that edge's finding.
 pub fn analytic_shared_row<T: Decide>(
     pair: crate::SurfacePair,
     walls: [(SurfaceKey, &Surface<T>); 2],
@@ -72,17 +73,15 @@ pub fn analytic_shared_row<T: Decide>(
     band: Band,
 ) -> Option<crate::CurveSelector<T>> {
     let image = |wall: &Surface<T>| {
-        let pcurve = crate::pcurve_cache::chart_pcurve_over(carrier, t0, t1, wall, band).ok()?;
-        Some(crate::ChartImage::Image { pcurve, t0, t1 })
+        crate::pcurve_cache::chart_pcurve_over(carrier, t0, t1, wall, band).ok()
     };
     let [(ka, wa), (kb, wb)] = walls;
     let (ia, ib) = (image(wa)?, image(wb)?);
-    let rows =
-        crate::certify::pair_row_certifies([(wa, &ia), (wb, &ib)], (carrier, (t0, t1)), band);
+    let rows = crate::certify::pair_rows([(wa, &ia), (wb, &ib)], (t0, t1), band);
     if rows != Some([WallRow::Analytic, WallRow::Analytic]) {
         return None;
     }
-    let row = crate::SharedRow::new(pair, (ka, ia.into_pcurve()), (kb, ib.into_pcurve()))?;
+    let row = crate::SharedRow::new(pair, (ka, ia), (kb, ib))?;
     Some(crate::CurveSelector::Structural(
         crate::Structural::SharedRow(row),
     ))

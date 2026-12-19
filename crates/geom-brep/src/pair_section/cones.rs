@@ -67,9 +67,13 @@
 //! marched from its witness by [`PairSection::carry`]
 //! (`ssi::march_cone_ruled`), save the points a tangency or a touch
 //! lists and a coaxial cylinder's circles. A crossing tangency is a node
-//! (C5), its arcs ending at it, one node-joined set; the apex on the partner is another. The ℝ³ march
-//! ends no branch at a node, so a section that lists a node is
-//! classified and its carry refuses ([`super::NoCarrier::ConeNode`]).
+//! (C5), its arcs ending at it, one node-joined set; the apex on the
+//! partner is another. The ℝ³ march ends an arc at each node
+//! (C2's node end, `ssi::march::NodeExit`): at the apex's, the apex's
+//! closed form its box; at a crossing's, a cube about the zero of the
+//! pair's tangency system that the Krawczyk operator proves alone
+//! there (`ssi::crossing`), which the certificate reads again about the
+//! carrier's end; and the carry names each end's ray.
 
 use geom::Surface;
 use geom_core::k_stats::{decide_across_reported, decide_reported};
@@ -220,7 +224,7 @@ pub enum ConeRead<T: Real> {
     /// [`super::ClosedDoor::ConeSphereCoaxial`]), or two cones through one
     /// apex or on parallel axes with one aperture, which no reading
     /// classifies ([`CONES_UNCLASSIFIED`]).
-    Elsewhere(super::ClosedDoor<T>),
+    Elsewhere(super::ClosedDoor),
 }
 
 /// Why two cones the section value reads elsewhere are not classified.
@@ -497,6 +501,7 @@ impl<T: Decide> ConeRuledPose<T> {
         // Twice the charge at the larger of the two scales bounds the
         // charge at their sum.
         let at = (c - Point3::origin()).norm() + (cone.apex - Point3::origin()).norm();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let swing = geom_core::rounding_charge(at.max(radius.get())) * T::from_f64(2.0);
         if read_across(ConeDecision::SphereOnAxis, rho, swing, band)?.sign == Sign::Zero {
             return Ok(None);
@@ -597,6 +602,7 @@ impl<T: Decide> ConeRuledPose<T> {
             origin: o + d * d.dot(cone.apex - o),
             dir: frame.axis_unit(),
         };
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let slack =
             geom_core::rounding_charge((o - Point3::origin()).norm() + (cone.apex - o).norm());
         let ruled = ruled(
@@ -735,6 +741,9 @@ impl<T: Decide> ConeRuledPose<T> {
                     .max(T::zero() - T::one())
                     .min(T::one())
                     .acos()
+                    // copysign-mint: owed — the angle ψ takes the sign of s2; the nominal census
+                    // not re-asked since it arrived;
+                    // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
                     .copysign(s2);
                 let open = ((T::zero() - h) / r)
                     .max(T::zero() - T::one())

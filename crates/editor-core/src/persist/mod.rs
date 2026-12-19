@@ -498,7 +498,7 @@ impl PersistError {
         match self {
             Self::NonFinite { site } => say!(f, "non-finite float at ", Said(&site, by)),
             Self::ProfileProgram { node, refusal } => {
-                say!(f, by.mention(node), format_args!("'s program: {refusal}"))
+                say!(f, by.mention(node), "'s program: ", Said(refusal, by))
             }
             Self::Distribution { var, fault } => {
                 say!(f, by.var(var), format_args!(": {fault}"))
@@ -730,6 +730,30 @@ fn parse_id_line(text: &str) -> Result<(DocumentId, &str), PersistError> {
 pub fn header_document_id(text: &str) -> Result<DocumentId, PersistError> {
     let (id, _body) = parse_id_line(text)?;
     Ok(id)
+}
+
+/// **A load refusal, said by the document the file spells**: `error`,
+/// which [`load`] answered for `text`, its nodes and variables named as
+/// the file's own snapshot holds them where the body parses, by their
+/// tags where it does not (a refusal of the header or of the body's
+/// syntax, which names none). The snapshot is read as written, unchecked:
+/// a speaker only looks its ids up, so a snapshot the validator refuses
+/// still names what it holds. Drawn at `labels`, as [`crate::Staged`]
+/// says.
+#[must_use]
+pub fn load_refusal_said(
+    text: &str,
+    error: &PersistError,
+    labels: crate::sentence::Labels,
+) -> crate::Sentence {
+    let spelled = parse_id_line(text)
+        .ok()
+        .and_then(|(_, body)| parse_body(body).ok())
+        .map(|body| body.snapshot.into_unchecked());
+    let by = spelled
+        .as_ref()
+        .map_or(crate::Speaker::TAG, crate::Speaker::of);
+    crate::sentence!(crate::sentence::LabelledBy(error, labels, by))
 }
 
 fn parse_body(body_text: &str) -> Result<FileBody, PersistError> {

@@ -384,9 +384,10 @@ fn a_shared_row_is_symmetric_in_its_pair() {
 }
 
 /// **The span is gated per wall.** The cylinder turns 1.4 rad, the
-/// annulus 1.2: over `(0, 1.3)` the rim runs past the annulus's row. D2's
-/// question finds no shared row, and the annulus's whole row stated over
-/// that span refuses, on the annulus.
+/// annulus 1.2: over `(0, 1.3)` the rim runs past the annulus's row. Both
+/// images are rows on their walls' sides, so D2's question picks the
+/// shared row, and its certificate refuses the span past the annulus's
+/// row, on the annulus: a finding, not a witness put in its place.
 #[test]
 fn a_carrier_past_one_walls_row_refuses_on_that_wall() {
     let carrier = rim(1.0);
@@ -396,11 +397,10 @@ fn a_carrier_past_one_walls_row_refuses_on_that_wall() {
         row(&carrier, past, pair.wall(0)),
         row(&carrier, (0.0, TURN), pair.wall(1)),
     ];
-    assert!(
-        pair.recover(&carrier, past, images.clone()).is_none(),
-        "a rim past the annulus's row reads no shared row"
-    );
-    let got = pair.certify(shared(&pair, images), &carrier, past);
+    let picked = pair
+        .recover(&carrier, past, images)
+        .expect("both images are rows on their walls' sides: the pick reads a shared row");
+    let got = pair.certify(picked, &carrier, past);
     assert!(
         matches!(got, Err(CertifyError::Row { surface, refusal: RowRefusal::Image(_) }) if surface == pair.keys[1]),
         "the annulus refuses the span past its row, definitely: {got:?}"
@@ -458,23 +458,23 @@ fn both_operand_orders_recover_one_description() {
     );
 }
 
-/// **A rim a few bands off the row is no shared row.** Two hundred ε
-/// outside the unit circle, a score of escalation bands, the rim is no row of the cylinder: D2's
-/// question finds no shared row, so the boolean keeps today's witness,
-/// and a shared row stated for it anyway refuses typed on the wall
-/// whose row it is not.
+/// **A rim a few bands off the row is picked as a shared row, and its
+/// certificate refuses it.** Two hundred ε
+/// outside the unit circle, a score of escalation bands, the rim is no
+/// row of the cylinder. Handed the walls' rows, D2's question picks them
+/// (the pick reads the images, not the carrier), and the shared row's
+/// certificate refuses typed on the wall whose row it is not.
 #[test]
-fn a_rim_off_the_row_is_no_shared_row() {
+fn a_rim_off_the_row_is_picked_as_a_shared_row_its_certificate_refuses() {
     let params = (0.0, TURN);
     let pair = Pair::of(cylinder(1, TURN), annulus(1, TURN));
     let on = rim(1.0);
     let images = [0, 1].map(|i| row(&on, params, pair.wall(i)));
     let off = rim(1.0 + 200.0 * eps());
-    assert!(
-        pair.recover(&off, params, images.clone()).is_none(),
-        "a rim off the cylinder's row reads no shared row"
-    );
-    let got = pair.certify(shared(&pair, images), &off, params);
+    let picked = pair
+        .recover(&off, params, images)
+        .expect("both images are rows on their walls' sides: the pick reads a shared row");
+    let got = pair.certify(picked, &off, params);
     assert!(
         matches!(got, Err(CertifyError::Row { surface, refusal: RowRefusal::Image(_) }) if surface == pair.keys[0]),
         "the cylinder refuses the off rim, definitely: {got:?}"
@@ -564,12 +564,14 @@ fn a_line_row_is_shared_only_on_both_walls_sides() {
     }
 }
 
-/// **The sheet: a closed chart.** On rings that close (a whole turn), a
+/// **The sheet: a closed chart, where a picked row's certificate
+/// refuses.** On rings that close (a whole turn), a
 /// rim across the closure line lies on no single arc of a row, and a row
-/// shifted a period along the carrier states another arc: neither is
-/// recovered as a shared row, and a shifted row stated anyway refuses.
+/// shifted a period along the carrier states another arc. Handed as the
+/// walls' images, each is picked as a shared row, and its certificate
+/// refuses it.
 #[test]
-fn a_rim_across_a_closed_charts_closure_is_no_shared_row() {
+fn a_rim_across_a_closed_charts_closure_is_picked_as_a_shared_row_its_certificate_refuses() {
     let tau = std::f64::consts::TAU;
     let carrier = rim(1.0);
     let pair = Pair::of(cylinder(4, tau), annulus(4, tau));
@@ -592,9 +594,13 @@ fn a_rim_across_a_closed_charts_closure_is_no_shared_row() {
     let whole = [0, 1].map(|i| row(&carrier, (0.0, tau), pair.wall(i)));
     pair.certify(shared(&pair, whole.clone()), &carrier, (0.0, tau))
         .expect("the whole turn is the walls' shared row");
+    let picked = pair
+        .recover(&carrier, across, whole)
+        .expect("the whole turn's rows are on their walls' sides: the pick reads a shared row");
+    let got = pair.certify(picked, &carrier, across);
     assert!(
-        pair.recover(&carrier, across, whole).is_none(),
-        "a rim across the closure line reads no shared row"
+        matches!(got, Err(CertifyError::Row { surface, refusal: RowRefusal::Image(_) }) if surface == pair.keys[0]),
+        "a rim across the closure line refuses the whole turn's row: {got:?}"
     );
 
     // A period-shifted row: the image of `(0.2, 1.0)` with its arc moved
@@ -623,11 +629,10 @@ fn a_rim_across_a_closed_charts_closure_is_no_shared_row() {
         },
         other => panic!("an arc row: {other:?}"),
     });
-    assert!(
-        pair.recover(&carrier, inside, shifted.clone()).is_none(),
-        "a period-shifted row reads no shared row"
-    );
-    let got = pair.certify(shared(&pair, shifted), &carrier, inside);
+    let picked = pair
+        .recover(&carrier, inside, shifted)
+        .expect("a shifted row is still on its wall's side: the pick reads a shared row");
+    let got = pair.certify(picked, &carrier, inside);
     assert!(
         matches!(
             got,
@@ -1382,7 +1387,7 @@ fn rr2_a_tangency_a_hair_past_an_end_does_not_certify_clear() {
 }
 
 /// **A certificate passes only over the span it was minted for**
-/// ([`geom_brep::side_row_certifies`]). A chart image handed in with its
+/// ([`geom_brep::certify_side_row`]). A chart image handed in with its
 /// certificate over `(0.3, 0.9)` is taken without a check over exactly
 /// that span: nothing is decided. Asked over a span that runs past the
 /// wall's turn, the same cache is certified again, like an uncertified
@@ -1405,18 +1410,24 @@ fn a_certificate_minted_for_another_span_is_certified_again() {
     .expect("the row certifies over its own span");
     let certified = geom_brep::ChartImage::Certified(cache);
     let (same, read) = geom_core::k_stats::detached(|| {
-        geom_brep::side_row_certifies(&wall, &certified, (&carrier, span), band())
+        geom_brep::certify_side_row(&wall, &certified, (&carrier, span), band())
     });
-    assert!(same, "the certificate passes over its own span");
+    assert!(
+        same.is_ok(),
+        "the certificate passes over its own span: {same:?}"
+    );
     assert_eq!(
         read.recorded().verdicts.len(),
         0,
         "over its own span the certificate is taken, and nothing is decided again"
     );
     let (other, read) = geom_core::k_stats::detached(|| {
-        geom_brep::side_row_certifies(&wall, &certified, (&carrier, (0.3, TURN + 0.5)), band())
+        geom_brep::certify_side_row(&wall, &certified, (&carrier, (0.3, TURN + 0.5)), band())
     });
-    assert!(!other, "past the wall's turn the row does not certify");
+    assert!(
+        other.is_err(),
+        "past the wall's turn the row does not certify"
+    );
     assert!(
         !read.recorded().verdicts.is_empty(),
         "over another span the image is certified again"

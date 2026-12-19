@@ -97,10 +97,12 @@ fn seamless_band(
 ) -> Body<f64> {
     let tol = tol();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(bottom.eval(0.0), true).unwrap();
+    let seed = body
+        .mvfs(bottom.eval(0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let face = FaceSurface::New {
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let wall = body.set_face_surface(seed.face, face).unwrap();
     let lone = MefSite::Lone {
@@ -138,8 +140,8 @@ fn seamless_band(
     let [plane_b, plane_t] = caps;
     body.set_face_surfaces_describing(
         vec![
-            Rechart::new(plane_b, cap_b.face, true),
-            Rechart::new(plane_t, cap_t.face, true),
+            Rechart::new(plane_b, cap_b.face, geom_brep::FaceSense::ALONG),
+            Rechart::new(plane_t, cap_t.face, geom_brep::FaceSense::ALONG),
         ],
         &[],
         tol,

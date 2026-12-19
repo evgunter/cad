@@ -98,7 +98,7 @@ fn masqueraded(
         wall,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(masq.clone())),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

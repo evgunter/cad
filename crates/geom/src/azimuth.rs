@@ -52,6 +52,14 @@ pub(crate) fn basis<T: Real>(frame: &Frame<T>, u: T) -> ((T, T), Vec3<T>) {
     ((u.sin_cos()), frame.v_ref())
 }
 
+/// **The angle of a stored unit pair `(cos θ, sin θ)`**, in `[−π, π]`: a
+/// phase the conic stores, read as the parameter it names (an arc-held
+/// ellipse's major vertex, [`crate::MajorFrame::phase`]). No branch is
+/// decided: the pair is a stored datum, unit to its rounding.
+pub(crate) fn of_unit_pair<T: Real>(cos: T, sin: T) -> T {
+    sin.atan2(cos)
+}
+
 /// The unit vector at an azimuth: `u_ref·c + v_ref·s`. A newtype
 /// rather than a bare `Vec3<T>` so that it and [`Tangential`] cannot be
 /// exchanged (module docs).
@@ -329,6 +337,20 @@ impl Azimuth<geom_core::Interval> {
 }
 
 impl<T: Decide> Azimuth<T> {
+    /// **Whether the direction has no angle to read**, the one rule
+    /// [`Self::near`], [`Self::principal_in`] and their kin read: neither
+    /// component is held apart from zero (`geom_core::structure_nonzero`
+    /// of each). At a point scalar that is both components exactly zero,
+    /// so any other point direction has an angle, however small its
+    /// length; at an enclosure, a box that reaches zero in both, which
+    /// may hold a direction of any angle. No square is formed, so a
+    /// zero-width box agrees with its point at every scale, underflow
+    /// included.
+    #[must_use]
+    pub fn is_undirected(self) -> bool {
+        !geom_core::structure_nonzero(self.y) && !geom_core::structure_nonzero(self.x)
+    }
+
     /// The principal angle in the angle window ([`Window::Angle`],
     /// `principal_in`): `atan2`'s, read on whichever side of the
     /// window's cut line the direction lies (`stable_azimuth_as`): a choice
@@ -400,18 +422,13 @@ impl<T: Decide> Azimuth<T> {
         {
             return T::from_f64(f64::NAN);
         }
-        match (self.y.point_value(), self.x.point_value()) {
-            // A point direction: no length only where it is exactly zero;
-            // any other reads its angle, however small its length.
-            (Some(y), Some(x)) if y == 0.0 && x == 0.0 => return reference,
-            (Some(_), Some(_)) => {}
-            // An enclosure that reaches zero length may hold any angle.
-            _ if !geom_core::structure_nonzero(self.length()) => {
-                let window = (reference - T::pi()).enclosure_hull(reference + T::pi());
-                debug_assert!(!window.is_poison(), "an enclosure's window is no poison");
-                return window;
+        if self.is_undirected() {
+            if self.y.point_value().is_some() && self.x.point_value().is_some() {
+                return reference;
             }
-            _ => {}
+            let window = (reference - T::pi()).enclosure_hull(reference + T::pi());
+            debug_assert!(!window.is_poison(), "an enclosure's window is no poison");
+            return window;
         }
         let read = unlogged("F31", || {
             stable_azimuth_as(
@@ -433,7 +450,7 @@ impl<T: Decide> Azimuth<T> {
         {
             return T::from_f64(f64::NAN);
         }
-        if !geom_core::structure_nonzero(self.length()) {
+        if self.is_undirected() {
             return T::zero();
         }
         match window {

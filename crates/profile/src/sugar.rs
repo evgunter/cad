@@ -30,7 +30,9 @@
 //! sugar never guesses and never panics.
 
 use crate::gate::{Escalation, Gate, decide, decide_passing, prove};
-use geom_core::{Band, BandError, Circles, Decide, Margin, Point2, Real, Sign, Tol, Vec2};
+use geom_core::{
+    Band, BandError, Circles, Decide, Margin, Point2, Real, Sign, Tol, UnitVec2, Vec2,
+};
 
 use crate::validate::{FilletLeg, NoCornerReason, OverrunLegs};
 
@@ -172,12 +174,13 @@ pub fn bulge_from_center<T: Real>(
 /// (`crate::path`): one closed form, one door (LIB-U2 PR-1).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LineFilletTrims<T: Real> {
-    /// The incoming tangent point `corner − setback·v̂₁`. Meaningful only
+    /// The incoming tangent point `corner − setback·d̂₁`, `d̂₁` the
+    /// incoming leg's held unit director. Meaningful only
     /// when `fit_in` is `Positive` (an exact-fit side has `t1` at the
     /// head itself and emits no straight piece; a shorter leg never gets
     /// here — the fit gate refuses first).
     pub t1: Point2<T>,
-    /// The outgoing tangent point `corner + setback·v̂₂` — always the
+    /// The outgoing tangent point `corner + setback·d̂₂` — always the
     /// fillet arc's end.
     pub t2: Point2<T>,
     /// The fillet arc's bulge tan(φ/4), by the quarter-angle identity on
@@ -227,9 +230,17 @@ const RUN_PASSES: geom_core::SizedPass = geom_core::SizedPass::NonNegative;
 /// docs on the fillet constructor), extracted verbatim so the algebra
 /// lowering and the builder door share one code path: with legs
 /// v₁ = corner − head, v₂ = next − corner, computes tan(φ/2), the arc
-/// bulge, the setback, both `fillet_leg_fit` gates (on `band`, the
+/// bulge, the setback `σ·r·tan(φ/2)` (`sgn` the corner's decided turn
+/// as the literal ±1, the sign of tan(φ/2) wherever that decision
+/// holds, so no sign atom enters the setback), both `fillet_leg_fit` gates (on `band`, the
 /// run's linear band: a run validation would call degenerate is a Zero
-/// fit, and none is built), and the tangent points.
+/// fit, and none is built), and the tangent points. The turn and the
+/// tangent points are read off `dirs`, the legs' unit directors as the
+/// verbs hold them (`v̂₁`, `v̂₂` over the reals), not off the chords over
+/// their lengths: each tangent point is the corner moved along its
+/// leg's director, so it lies on that leg's ray by its algebra, and no
+/// root enters the turn, the setback or a tangent point. The chords'
+/// lengths are read by the fit gates alone.
 ///
 /// # Errors
 ///
@@ -238,20 +249,20 @@ pub(crate) fn line_line_fillet_trims<T: Decide>(
     head: Point2<T>,
     corner: Point2<T>,
     next: Point2<T>,
+    dirs: [UnitVec2<T>; 2],
     radius: T,
+    sgn: T,
     band: Band,
 ) -> Result<LineFilletTrims<T>, TrimRefusal<T>> {
     let v1 = corner - head;
     let v2 = next - corner;
-    // powi(2)-discipline squares (interval lane: a straddling-zero
-    // factor must not poison the enclosure — ci.yml's
-    // "interval-square powi(2) allowlist"); norm_squared is powi inside.
-    let m = (v1.norm_squared() * v2.norm_squared()).sqrt();
-    // tan(φ/2) of the corner's turn φ, by the home's select: its first
-    // arm cancels at a hairpin.
-    let half_tan = split_half_tan(v1.perp_dot(v2), v1.dot(v2), m);
+    let [d1, d2] = dirs.map(UnitVec2::get);
+    // tan(φ/2) of the corner's turn φ, by the home's select over the
+    // legs' unit directors (`|d₁||d₂| = 1`): its first arm cancels at a
+    // hairpin.
+    let half_tan = split_half_tan(d1.perp_dot(d2), d1.dot(d2), T::one());
     let bulge = half_tan / (T::one() + (T::one() + half_tan.powi(2)).sqrt());
-    let setback = radius * half_tan.abs();
+    let setback = sgn * radius * half_tan;
     let len1 = v1.norm_squared().sqrt();
     let len2 = v2.norm_squared().sqrt();
     let fit = |len: T| {
@@ -265,12 +276,8 @@ pub(crate) fn line_line_fillet_trims<T: Decide>(
     };
     let fit_in = fit(len1)?;
     let fit_out = fit(len2);
-    // t1's division is guarded by use: the emission consumes it only on
-    // a Positive fit (len1 > setback ≥ 0 ⇒ len1 > 0), and a refusal
-    // carries it as a drawing; on other fits the value may be poison
-    // and is dead — total evaluation code, no branch.
-    let t1 = corner - v1 * (setback / len1);
-    let t2 = corner + v2 * (setback / len2);
+    let t1 = corner - d1 * setback;
+    let t2 = corner + d2 * setback;
     if let Some(overrun) = OverrunLegs::of(
         fit_in == Sign::Negative,
         matches!(fit_out, Ok(Sign::Negative)),
@@ -313,9 +320,9 @@ pub(crate) struct ArcFilletCandidate<T: Real> {
     pub center: Point2<T>,
     /// Whether [`center`](Self::center) lies on both offset carriers by
     /// the intersection's algebra (the crossing branch,
-    /// [`crate::Facts::Registered`]) or only to its decided-tangent
-    /// classification ([`crate::Facts::Decided`]); see [`OffsetCentres`].
-    pub centre_facts: crate::Facts,
+    /// [`crate::Held::ByConstruction`]) or only to its decided-tangent
+    /// classification ([`crate::Held::ByDecision`]); see [`OffsetCentres`].
+    pub centre_held: crate::Held,
     /// The fillet arc's turn sense: the corner's decided turn
     /// (`fillet_corner_turn`), a left turn rounding counter-clockwise.
     pub sense: ArcSweep,
@@ -625,7 +632,9 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     //
     // A Zero classification is r within the band of that leg's carrier
     // radius: the collapsed lever, which `fillet_offset_lever` refuses in
-    // its own currency below, and not this gate's to claim.
+    // its own currency below, and not this gate's to claim. What passes
+    // is "not Negative", and that verdict is the sign
+    // [`Leg::tangent_point`] takes, as a literal: the spoke as it points.
     //
     // BOTH circular legs are classified, always — no early return on the
     // first Negative. The bound the refusal names has to be the TIGHTEST
@@ -652,7 +661,7 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     // (3) the offset carriers' intersection — the candidate centers.
     let OffsetCentres {
         centres: centers,
-        facts: centre_facts,
+        held: centre_held,
     } = match (leg_in.arc, leg_out.arc) {
         (None, None) => return Ok(ArcFilletOutcome::LineLine),
         (Some(arc), None) => leg_out.offset_line_circle(corner, sgn, radius, arc, band)?,
@@ -714,7 +723,7 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
                     split_half_tan_near(across, along, radius)
                 },
                 center,
-                centre_facts,
+                centre_held,
                 sense,
                 fit_in,
                 fit_out,
@@ -1182,8 +1191,10 @@ impl<T: Real> Leg<T> {
                 let radius = to_corner.norm_squared().sqrt();
                 // The tangent at the corner: τ·(C − O)⟂ / R.
                 let dir = left_normal(to_corner) * (turn / radius);
+                // atan2: user — an angle the user states or reads
                 let corner_angle = to_corner.y.atan2(to_corner.x);
                 let to_far = far - center;
+                // atan2: user — an angle the user states or reads
                 let far_angle = to_far.y.atan2(to_far.x);
                 let len = radius
                     * match side {
@@ -1224,23 +1235,25 @@ impl<T: Real> Leg<T> {
     /// bound, and the M8 `review_s2` red (a 2.29e-9 residual) was one
     /// instance of it.
     ///
-    /// So divide by the spoke's **measured** length instead, signed like
-    /// ρ (a negative offset radius puts the tangent point on the far
-    /// side, and that sign is geometry, not roundoff). The returned point
-    /// then lies on the carrier BY CONSTRUCTION, to a relative ulp of R,
-    /// for any `center` whatever.
+    /// So divide by the spoke's **measured** length instead. The
+    /// returned point then lies on the carrier BY CONSTRUCTION, to a
+    /// relative ulp of R, for any `center` whatever.
     ///
-    /// # The ρ < 0 flip is kept, and no door reaches it
+    /// # ρ's sign is the gate's, a literal
     ///
-    /// The antipodal flip is the ENCLOSING tangency's tangent point, and
-    /// that class is refused before a candidate centre is ever computed
-    /// (`arc_fillet_trims`' `fillet_enclosing_carrier` gate, per
-    /// `crates/profile/README.md`), so no shipped door arrives
-    /// here with a negative ρ. The general form stays because the sign
-    /// rule is the closed form's, not a property of which corners the
-    /// gates admit, and a form that silently mirrored the point would be
-    /// wrong rather than merely unreachable. It is pinned directly, at
-    /// `tangent_point_flips_across_the_centre_at_a_negative_offset_radius`.
+    /// The tangent point is the carrier's point along the spoke, signed
+    /// like ρ: a negative offset radius (the ENCLOSING tangency) would put
+    /// it on the far side. That sign is not read off ρ's value here.
+    /// `arc_fillet_trims`' `fillet_enclosing_carrier` gate decides it
+    /// before a candidate centre is computed, refusing the enclosing
+    /// class (`crates/profile/README.md`), so every leg that reaches here
+    /// has ρ decided not Negative, and the spoke is taken as it points.
+    /// A sign read off ρ would put a ρ in band on either side of the
+    /// centre with its rounding, and over a box it is an atom the
+    /// symbolic tier holds no sign for. In band, `|ρ| < ε`, the spoke is
+    /// as short as ρ and the point is placed along it at the same bits
+    /// whichever way ρ rounded
+    /// (`a_tangent_point_is_the_same_at_either_sign_of_an_offset_radius_in_band`).
     ///
     /// # Why this reduces the error rather than hiding it
     ///
@@ -1283,8 +1296,7 @@ impl<T: Real> Leg<T> {
             None => center - left_normal(self.dir) * (sgn * radius),
             Some(arc) => {
                 let spoke = center - arc.center;
-                let rho = offset_radius(&arc, sgn, radius);
-                arc.center + spoke * (arc.radius / spoke.norm().copysign(rho))
+                arc.center + spoke * (arc.radius / spoke.norm())
             }
         }
     }
@@ -1312,6 +1324,7 @@ impl<T: Real> Leg<T> {
             },
             Some(arc) => {
                 let to_tangent = tangent - arc.center;
+                // atan2: user — an angle the user states or reads
                 let angle = to_tangent.y.atan2(to_tangent.x);
                 arc.radius
                     * match self.side {
@@ -1573,6 +1586,7 @@ impl<T: Real> ArcCarrier<T> {
         // (ci.yml's "interval-square powi(2) allowlist"). No sqrt — the
         // law is linear in 1/|ρ₂|, so scale² is wanted as it stands.
         let scale_squared = dist_squared + rho1.powi(2) + rho2.powi(2);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let least_lever = T::from_f64(LEVER_ULPS * f64::EPSILON) * other.radius * scale_squared
             / (dist * band.zero_width().at::<T>());
         // `other` is the OUTGOING leg at the one call site that reaches
@@ -1613,7 +1627,7 @@ impl<T: Real> ArcCarrier<T> {
 /// The candidate centres an offset-carrier intersection hands back (0,
 /// 1 or 2, in fixed order), with what its algebra proves of them.
 ///
-/// **A crossing proves its centres** ([`crate::Facts::Registered`]): on
+/// **A crossing proves its centres** ([`crate::Held::ByConstruction`]): on
 /// the line×circle branch the centre is the foot on the offset line
 /// moved `√(ρ² − h²)` along it, and on the circle×circle branch it is
 /// `along` down the link and `√(ρ₁² − along²)` across it, so it lies on
@@ -1624,7 +1638,7 @@ impl<T: Real> ArcCarrier<T> {
 /// touch at — the foot on the offset line, or the point on the link
 /// midway between the two offset circles — which is on them only to the
 /// `fillet_offset_*` classification that called them tangent
-/// ([`crate::Facts::Decided`]). Its distances from the two offset
+/// ([`crate::Held::ByDecision`]). Its distances from the two offset
 /// carriers sum to their gap `g`, so the fillet's two rims carry `g`
 /// between them: the midpoint puts `g/2` on each rim, the foot puts `g`
 /// on the circle's and nothing on the line's. Where the carriers are
@@ -1636,21 +1650,21 @@ impl<T: Real> ArcCarrier<T> {
 /// a bound on its rims rather than the least they could be.
 struct OffsetCentres<T: Real> {
     centres: Vec<Point2<T>>,
-    facts: crate::Facts,
+    held: crate::Held,
 }
 
 impl<T: Real> OffsetCentres<T> {
     fn crossing(centres: Vec<Point2<T>>) -> Self {
         Self {
             centres,
-            facts: crate::Facts::Registered,
+            held: crate::Held::ByConstruction,
         }
     }
 
     fn tangent(centre: Point2<T>) -> Self {
         Self {
             centres: vec![centre],
-            facts: crate::Facts::Decided,
+            held: crate::Held::ByDecision,
         }
     }
 }
@@ -1798,9 +1812,10 @@ mod tests {
     }
 
     /// **Which half-angle quotient a line×line fillet reads, on each
-    /// side of a quarter turn.** Under a quarter turn the stored bulge is
-    /// the one `across / (|v₁||v₂| + along)` gives, bit for bit; past it,
-    /// the one `(|v₁||v₂| − along) / across` gives, in both senses. Each
+    /// side of a quarter turn.** Over the legs' unit directors, under a
+    /// quarter turn the stored bulge is the one `across / (1 + along)`
+    /// gives, bit for bit; past it, the one `(1 − along) / across` gives,
+    /// in both senses. Each
     /// corner is one where the two spellings round apart, so a switch
     /// moved anywhere in (42°, 141°) is red here. At a hairpin the
     /// setback is `r·tan(φ/2)` of an `atan2` turn to 1e-9.
@@ -1823,17 +1838,29 @@ mod tests {
             ((-6.0, -9.0), true),
         ] {
             let v2 = Vec2::new(v2.0, v2.1);
-            let m = (v1.norm_squared() * v2.norm_squared()).sqrt();
-            let (across, along) = (v1.perp_dot(v2), v1.dot(v2));
-            let first = bulge_of(across / (m + along));
-            let second = bulge_of((m - along) / across);
+            let (d1, d2) = (
+                UnitVec2::normalized(v1).get(),
+                UnitVec2::normalized(v2).get(),
+            );
+            let (across, along) = (d1.perp_dot(d2), d1.dot(d2));
+            let first = bulge_of(across / (1.0 + along));
+            let second = bulge_of((1.0 - along) / across);
             assert_ne!(
                 first.to_bits(),
                 second.to_bits(),
                 "{v2:?}: the two quotients agree to the bit, so this corner pins nothing"
             );
-            let trims = line_line_fillet_trims(head, corner, corner + v2, 0.5, test_band())
-                .unwrap_or_else(|e| panic!("{v2:?}: the fillet refused: {e:?}"));
+            let sgn = v1.perp_dot(v2).signum();
+            let trims = line_line_fillet_trims(
+                head,
+                corner,
+                corner + v2,
+                [UnitVec2::normalized(v1), UnitVec2::normalized(v2)],
+                0.5,
+                sgn,
+                test_band(),
+            )
+            .unwrap_or_else(|e| panic!("{v2:?}: the fillet refused: {e:?}"));
             let want = if past { second } else { first };
             assert_eq!(
                 trims.bulge.to_bits(),
@@ -1846,8 +1873,17 @@ mod tests {
         // A hairpin, about 1.2e-5 rad short of a half turn, where the
         // first quotient alone is off by about 1.5e-6 relative.
         let (v2, radius) = (Vec2::new(-7.0, -2.9999), 1e-6);
-        let trims = line_line_fillet_trims(head, corner, corner + v2, radius, test_band())
-            .unwrap_or_else(|e| panic!("the hairpin refused: {e:?}"));
+        let sgn = v1.perp_dot(v2).signum();
+        let trims = line_line_fillet_trims(
+            head,
+            corner,
+            corner + v2,
+            [UnitVec2::normalized(v1), UnitVec2::normalized(v2)],
+            radius,
+            sgn,
+            test_band(),
+        )
+        .unwrap_or_else(|e| panic!("the hairpin refused: {e:?}"));
         let half_tan = (v1.perp_dot(v2).atan2(v1.dot(v2)) * 0.5).tan().abs();
         let setback = (trims.t2 - corner).norm() / radius;
         assert!(
@@ -1856,18 +1892,17 @@ mod tests {
         );
     }
 
-    /// [`Leg::tangent_point`]'s antipodal flip: the ENCLOSING tangency's
-    /// tangent point, which no door reaches (the
-    /// `fillet_enclosing_carrier` gate refuses the class first — see
-    /// `crates/profile/README.md`), pinned here directly so the
-    /// closed form stays honest about the sign it is defined for.
+    /// **A circular leg's tangent point reads no sign off ρ**
+    /// ([`Leg::tangent_point`]): for one blend centre, the point stored
+    /// at an offset radius a part of ε above zero and the one stored a
+    /// part of ε below are the same bits, the carrier's point along the
+    /// spoke; ρ's sign is the enclosing gate's "not Negative".
     ///
-    /// A radius-2 blend circle centred at the carrier's own centre plus a
-    /// nudge: with ρ = R − r = −1.5 the tangent point sits on the FAR
-    /// side of the carrier from the spoke, at distance R from the centre,
-    /// and the blend circle contains the carrier whole.
+    /// Red with the spoke's length signed like ρ (`copysign(ρ)`): the
+    /// point below zero lands across the carrier's centre.
     #[test]
-    fn tangent_point_flips_across_the_centre_at_a_negative_offset_radius() {
+    fn a_tangent_point_is_the_same_at_either_sign_of_an_offset_radius_in_band() {
+        let eps = test_band().zero();
         let centre = Point2::new(0.3, -0.7);
         let carrier = ArcCarrier {
             center: centre,
@@ -1882,27 +1917,17 @@ mod tests {
             arm: 0.5,
             side: FilletLeg::Incoming,
         };
-        let (sgn, radius) = (1.0, 2.0);
-        assert!(
-            offset_radius(&carrier, sgn, radius) < 0.0,
-            "the row is the enclosing one"
-        );
-        // The blend centre sits |ρ| = 1.5 from the carrier centre, which
-        // is what an enclosing candidate's offset intersection would
-        // deliver.
-        let blend = Point2::new(centre.x + 1.5, centre.y);
-        let t = leg.tangent_point(blend, sgn, radius);
-        // On the carrier, at radius R from its centre...
-        let on_carrier = (t.x - centre.x).hypot(t.y - centre.y);
-        assert!(
-            (on_carrier - carrier.radius).abs() < 1e-15,
-            "off carrier by {on_carrier}"
-        );
-        // ...on the far side of the centre from the blend circle...
-        assert!(t.x < centre.x, "the flip did not cross the centre: {t:?}");
-        // ...and at r from the blend centre, which is the tangency.
-        let spoke = (t.x - blend.x).hypot(t.y - blend.y);
-        assert!((spoke - radius).abs() < 1e-15, "|t - P| = {spoke}, not r");
+        let blend = Point2::new(centre.x + 0.25 * eps, centre.y + 0.1 * eps);
+        let at = |sign: f64| {
+            let radius = carrier.radius - sign * 0.25 * eps;
+            let rho = offset_radius(&carrier, 1.0, radius);
+            assert!(rho * sign > 0.0 && rho.abs() < eps, "ρ = {rho:e}");
+            let t = leg.tangent_point(blend, 1.0, radius);
+            [t.x.to_bits(), t.y.to_bits()]
+        };
+        assert_eq!(at(1.0), at(-1.0), "the stored point moved with ρ's sign");
+        let t = leg.tangent_point(blend, 1.0, carrier.radius);
+        assert!(t.x > centre.x, "the point is along the spoke: {t:?}");
     }
 
     #[test]

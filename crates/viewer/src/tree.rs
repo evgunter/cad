@@ -84,7 +84,7 @@
 //! [`standing_as_drawn`]. So no panel names a different row from the
 //! graph's. Every kernel door under
 //! `crates/viewer/src` that hands back a standing is censused by
-//! `tree_badges::every_standing_door_in_the_viewer_reads_the_trees_answer`.
+//! `scripts/gates/viewer-rosters.sh` (`standing-read`).
 //!
 //! **The blamed node is the row that carries the fault's words.** This
 //! is the one statement of why; [`blamed_mates`] points here. Every arm
@@ -151,17 +151,17 @@ pub const THIS_DOCUMENT: &str = "this document";
 
 /// A node's status, as its row reads it: a glyph on its recipe graph
 /// box, all of it in the node's status section (`crate::pane::status`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum RowStatus {
     /// The node produced a value.
     Ok,
-    /// The node's own operation failed. `message` is the typed
-    /// error's own rendering, and `carried` the refusals it carries.
+    /// The node's own operation failed: the failure as one value, the
+    /// refusals it carries, and where it stands.
     Failed {
-        /// `NodeError::spoken` over the rows' document, its nodes
-        /// mentioned there.
-        message: Sentence,
-        /// **The refusals `message` points at and does not quote**, one
+        /// **The failure as one value** (`NodeError::failure`): what the
+        /// Properties pane and the viewport's callout draw, in parts.
+        failure: Box<pncad::document::Failure>,
+        /// **The refusals the failure points at and does not quote**, one
         /// per level ([`carried_lines`]): another node's refusal, with
         /// its own recourse, said under this node's words exactly as
         /// that node's own document says it. Empty for a failure that carries
@@ -587,9 +587,10 @@ pub fn witness_pair(
 ) -> Option<&pncad::analysis::PairOfPoints> {
     use pncad::analysis::ClearanceOutcome as O;
     match answer {
-        O::Within(pair) | O::Violated(pair) => Some(pair),
+        O::Within(evidence) | O::Violated(evidence) => evidence.pair(),
         O::Holds
         | O::Exceeded
+        | O::Crosses(_)
         | O::Refused { .. }
         | O::OverMembers { .. }
         | O::Unanswered { .. } => None,
@@ -615,7 +616,7 @@ impl Cleared {
             Certified::Answered(answer) => match answer {
                 O::Holds => "Holds",
                 O::Within(_) => "Within",
-                O::Violated(_) => "Violated",
+                O::Violated(_) | O::Crosses(_) => "Violated",
                 O::Exceeded => "Exceeded",
                 O::Refused { .. } | O::OverMembers { .. } => "Refused",
                 O::Unanswered { .. } => "Unevaluated",
@@ -628,6 +629,7 @@ impl Cleared {
     /// 2.1 mm apart lies within it" — or that every pair clears the
     /// upper bound. `None` where the state is the whole answer.
     pub fn detail(&self, notation: Notation) -> Option<String> {
+        use pncad::analysis::ClearanceEvidence as E;
         use pncad::analysis::ClearanceOutcome as O;
         let apart = |distance: f64| {
             Computed {
@@ -637,15 +639,21 @@ impl Cleared {
             .spelled(notation)
         };
         match &self.answer {
-            Certified::Answered(O::Violated(pair)) => {
+            Certified::Answered(O::Violated(E::Pair(pair))) => {
                 Some(format!("a violating pair {} apart", apart(pair.distance)))
             }
-            Certified::Answered(O::Within(pair)) => Some(format!(
+            Certified::Answered(O::Within(E::Pair(pair))) => Some(format!(
                 "a pair {} apart lies within it",
                 apart(pair.distance)
             )),
+            Certified::Answered(O::Violated(E::Buried(_)) | O::Within(E::Buried(_))) => {
+                Some("the two share material, 0 apart".to_owned())
+            }
             Certified::Answered(O::Exceeded) => {
                 Some("every pair is farther apart than the upper bound".to_owned())
+            }
+            Certified::Answered(O::Crosses(_)) => {
+                Some("the body crosses itself: a face passes through another".to_owned())
             }
             Certified::Certifying
             | Certified::Stopped
@@ -670,7 +678,9 @@ impl Cleared {
             Certified::Stopped => Some(CERTIFY_STOPPED.into()),
             Certified::OutOfBudget { sentence } => Some(sentence.clone()),
             Certified::Certifying
-            | Certified::Answered(O::Holds | O::Within(_) | O::Violated(_) | O::Exceeded) => None,
+            | Certified::Answered(
+                O::Holds | O::Within(_) | O::Violated(_) | O::Crosses(_) | O::Exceeded,
+            ) => None,
         }
     }
 
@@ -689,7 +699,7 @@ impl Cleared {
     pub fn tone(&self) -> Tone {
         use pncad::analysis::ClearanceOutcome as O;
         match &self.answer {
-            Certified::Answered(O::Violated(_) | O::Exceeded) => Tone::Actionable,
+            Certified::Answered(O::Violated(_) | O::Crosses(_) | O::Exceeded) => Tone::Actionable,
             Certified::Certifying
             | Certified::Stopped
             | Certified::OutOfBudget { .. }
@@ -725,17 +735,18 @@ fn cleared(
     // A face seat is its face, said; a body seat its read — a copy's
     // as the body it places ([`crate::world::copy_source`]), the
     // part the author picked.
-    let seat = |var: pncad::document::VarId| match doc.selection(var).and_then(|s| s.names.first())
-    {
-        Some(face) => pncad::document::sentence!(by.name(face)).to_string(),
-        None => by
-            .read(
+    let seat = |var: pncad::document::VarId| match doc.selection(var) {
+        Some(selection) if !selection.names.is_empty() => {
+            said(&entities_said(&selection.names, None, by))
+        }
+        _ => crate::tree::said(&pncad::document::sentence!(
+            by.read(
                 doc.defined_by(var)
                     .and_then(|(node, _)| crate::world::copy_source(doc, node, 0))
                     .filter(|source| !source.member)
                     .map_or(var, |source| source.body_var),
             )
-            .to_string(),
+        )),
     };
     Cleared {
         a: seat(a),
@@ -761,14 +772,171 @@ pub fn node_label(doc: &Doc<ProfileProgram>, id: RecipeNodeId, files: &PartFiles
     named(&doc.spoken(id), which.as_deref())
 }
 
-/// **A spoken node as text**, and a variable: the kernel's own
-/// ([`pncad::document::node_text`]), under the names the chrome reads
-/// them by.
-pub use pncad::document::{node_text as spelled, var_text as spelled_var};
+/// **A spoken variable as the viewer names it**: its name, or, with
+/// none, [`UNNAMED_VARIABLE`] — never its id, which its hover gives
+/// ([`var_hover`]) as a node's tag is (G4). Where the document is at
+/// hand, an unnamed variable reads as its reader
+/// ([`crate::props::variable_label`], VR2).
+pub fn spelled_var(var: &pncad::document::SpokenVar) -> String {
+    match var.name() {
+        Some(name) => name.to_string(),
+        None => UNNAMED_VARIABLE.to_owned(),
+    }
+}
+
+/// What a variable with no name is called where no reader says it.
+pub const UNNAMED_VARIABLE: &str = "an unnamed variable";
+
+/// **What a variable's name says on hover**: its id, which tells two
+/// variables apart.
+pub fn var_hover(var: &pncad::document::SpokenVar) -> String {
+    format!("variable {}", var.id())
+}
+
+/// **A node as the viewer names it** (GUI-DESIGN G4): its label alone,
+/// or its kind where it has none; never its tag, which its hover gives
+/// ([`node_hover`]).
+pub fn spelled(node: &SpokenNode) -> String {
+    match node.label() {
+        Some(label) => label.as_str().to_owned(),
+        None => node.kind().unwrap_or(UNKNOWN_KIND).to_owned(),
+    }
+}
+
+/// What a node with no kind is called: one the document no longer
+/// holds, spoken from nothing.
+const UNKNOWN_KIND: &str = "node";
+
+/// **What a node's name says on hover** (G4): its kind and its tag,
+/// which tell two nodes of one name apart.
+pub fn node_hover(node: &SpokenNode) -> String {
+    format!("{} {}", node.kind().unwrap_or(UNKNOWN_KIND), node.id())
+}
+
+/// **The one `Display` of a viewer value that says a sentence**: its
+/// sentence as `by` says it, written as the viewer writes plain text
+/// ([`said`]) — so a node is its label or its kind, never its tag
+/// (GUI-DESIGN G4). The kernel's own `display_said` spells the tag;
+/// every viewer `Display` over a `Say` value is this line instead, and
+/// `plain_text_tests` refuses the kernel's in this crate's source.
+///
+/// # Errors
+///
+/// The formatter's.
+pub fn display_said<T: pncad::document::Say + ?Sized>(
+    value: &T,
+    by: pncad::document::Speaker<'_>,
+    f: &mut core::fmt::Formatter<'_>,
+) -> core::fmt::Result {
+    f.write_str(&said(&pncad::document::Said(value, by).sentence()))
+}
+
+/// **Text the viewer writes as it is** (G4): a value whose `Display`
+/// spells no kernel sentence, so no node's tag. Words are plain; a
+/// viewer type is plain when its `Display` says its sentence through
+/// [`display_said`] or spells nothing of the kernel's. A kernel
+/// [`pncad::document::Sentence`] is not, and neither is a kernel value
+/// whose `Display` is the kernel's: a helper that writes what it is
+/// handed into plain text takes `impl Plain`, so a sentence passed to
+/// one directly does not compile. It is a hint, not a guard:
+/// `fmt::Arguments` is `Plain` by fiat, so `format_args!` and
+/// `format!` take a sentence in, and so do `.to_string()` and
+/// `String::from`. What guards plain text is two doors and a scan. The
+/// painted-run check (`app::drive::tags_in_plain_view`) sees the runs a
+/// tested frame paints: it fails any driven or headless frame that paints
+/// a tag outside a tooltip's layer, and sees nothing no test paints. The
+/// source census (`docless-speaker`, in `scripts/gates/viewer-rosters.sh`)
+/// sees the source: every production `Speaker::TAG` is marked with why
+/// no document says it, so a sentence
+/// that names a held node or a named variable speaks by its document
+/// whether a test paints it or not. The source scan (`plain_text_tests`)
+/// holds the spellings it names.
+pub trait Plain: core::fmt::Display {}
+
+impl Plain for str {}
+impl Plain for String {}
+impl Plain for core::fmt::Arguments<'_> {}
+impl<T: Plain + ?Sized> Plain for &T {}
+
+// The kernel's refusals whose `Display` is words and numbers alone: no
+// node, variable or space of a document is in them to spell.
+impl Plain for pncad::document::DimensionError {}
+impl Plain for pncad::document::RecordedProgramError {}
+impl Plain for pncad::document::LabelFault {}
+
+/// **A sentence as the viewer writes it as plain text**, where it
+/// cannot be drawn ([`crate::widgets::sentence`]): its words, each node
+/// it mentions by [`spelled`], each variable by [`spelled_var`], and
+/// each thing it can say only by its tag in words ([`by_tag_text`]).
+pub fn said(sentence: &pncad::document::Sentence) -> String {
+    use pncad::document::Run;
+    sentence
+        .runs()
+        .iter()
+        .map(|run| match run {
+            Run::Words(words) => words.clone(),
+            Run::Mention(mention) => mention_text(mention),
+            Run::ByTag(tagged) => by_tag_text(tagged),
+            // No reader's notation reaches plain text: a told run is said
+            // as the sentence's own `Display` says it.
+            Run::Told(told) => told.in_notation(pncad::geom_core::Notation::CANONICAL),
+        })
+        .collect()
+}
+
+/// **A thing the kernel can say only by its tag, in words** (G4): a
+/// node the speaking document did not hold is `a <noun> not in this
+/// document` — deleted, or another document's — a space with no name
+/// and no defining node `an unnamed space`, a variable read with no
+/// document to say it [`UNNAMED_VARIABLE`], the read a name's carry came
+/// through `a read`, a profile step or loft section no document places
+/// `a profile step` or `a loft section not in this document`, a variable
+/// called by a noun `an unnamed <noun>`, and an id given as an aside
+/// nothing at all. Its
+/// tag is [`by_tag_hover`]'s.
+pub fn by_tag_text(tagged: &pncad::document::ByTag) -> String {
+    match tagged {
+        pncad::document::ByTag::Absent(noun, _) => {
+            format!("{} {noun} not in this document", article(noun))
+        }
+        pncad::document::ByTag::Space(_) => "an unnamed space".to_owned(),
+        pncad::document::ByTag::Read(_) => UNNAMED_VARIABLE.to_owned(),
+        pncad::document::ByTag::Carry(_) => "a read".to_owned(),
+        pncad::document::ByTag::Aside(_) => String::new(),
+        pncad::document::ByTag::Step(_) => "a profile step not in this document".to_owned(),
+        pncad::document::ByTag::Section(_) => "a loft section not in this document".to_owned(),
+        pncad::document::ByTag::Var(noun, _) => format!("an unnamed {noun}"),
+    }
+}
+
+/// `a` or `an`, as `noun`'s first letter is said.
+fn article(noun: &str) -> &'static str {
+    if noun.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    }
+}
+
+/// **What a thing said only by its tag says on hover**: which one it
+/// is, by its tag (the kernel's spelling of it).
+pub fn by_tag_hover(tagged: &pncad::document::ByTag) -> String {
+    tagged.to_string()
+}
+
+/// **A mention as the viewer writes it**: a node by [`spelled`], a
+/// variable by [`spelled_var`] — the one spelling [`said`] and a drawn
+/// sentence (`widgets::sentence_drawn`) share.
+pub fn mention_text(mention: &pncad::document::Mention) -> String {
+    match mention.mentioned() {
+        pncad::document::Mentioned::Node(node) => spelled(node),
+        pncad::document::Mentioned::Var(var) => spelled_var(var),
+    }
+}
 
 /// A spoken node and which one of its kind it is, as [`node_label`]
-/// draws them: `InstantiatePart 000000000002 — bracket.pncad`, or
-/// `"left" (000000000002) — bracket.pncad` when the node is labelled.
+/// draws them: `InstantiatePart — bracket.pncad`, or `left —
+/// bracket.pncad` when the node is labelled.
 pub fn named(spoken: &SpokenNode, which: Option<&str>) -> String {
     let spoken = spelled(spoken);
     match which {
@@ -789,8 +957,8 @@ pub struct Headline {
 }
 
 /// **What a node's headline says** (DESIGN.md Band 1,
-/// "Node labels"): the node as every sentence spells it ([`spelled`]),
-/// `"base plate" (3fa9c1d2a0b1)` or `Extrude 3fa9c1d2a0b1`, with which
+/// "Node labels"): the node as the viewer names it ([`spelled`]),
+/// `base plate` or `Extrude`, with which
 /// one of its kind it is (an instance's part file) muted beside it, as
 /// [`named`] joins them (`— bracket.pncad`).
 #[must_use]
@@ -876,7 +1044,10 @@ impl Say for DrawnBody {
 /// The sentence where no document is at hand: the node by its tag.
 impl core::fmt::Display for DrawnBody {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -890,13 +1061,31 @@ pub fn feature_of(name: &StableName) -> RecipeNodeId {
     role_leaf(name).node
 }
 
+/// **The entities of a selection, said**: each as a pick of it on `on`
+/// is said ([`PickedName`]) where the body it reads is known, else by its
+/// name alone; several joined with `and`.
+pub fn entities_said(
+    names: &[StableName],
+    on: Option<DrawnBody>,
+    by: Speaker<'_>,
+) -> pncad::document::Sentence {
+    pncad::document::Sentence::joined(
+        names.iter().map(|name| match on {
+            Some(on) => pncad::document::Said(&PickedName::new(name, on), by).sentence(),
+            None => pncad::document::sentence!(by.name(name)),
+        }),
+        " and ",
+    )
+}
+
 /// **A picked entity in a sentence**: its name in the leaf role's words
 /// ([`Speaker::name`]), which say the feature that minted it and each
 /// node a join carried it in at, then the drawn body it was picked on
 /// ([`DrawnBody`]) where the words have not already said that node
 /// ([`pncad::select::LeafRole::nodes`]), or it is not the node's first
-/// body: `the end cap of Extrude e548`, `the end cap of Extrude e548,
-/// on Place 3218`, `…, on body 1 of Split 77c1`.
+/// body: `the end cap of Extrude`, `the end cap of Extrude, on Place`,
+/// `…, on body 1 of Split` — each node by its label or kind, its tag on
+/// hover (G4).
 ///
 /// The one spelling of a face or edge pick wherever the chrome says
 /// one: a held pick's row, a tool's panel line and its drop notice, a
@@ -952,10 +1141,15 @@ impl Say for PickedName<'_> {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for PickedName<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -1085,7 +1279,7 @@ impl<P: PickedEntity> Say for HeldPick<P> {
 /// The sentence where no document is at hand: each node as kept.
 impl<P: PickedEntity> core::fmt::Display for HeldPick<P> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::held(&self.said), f)
+        crate::tree::display_said(self, Speaker::held(&self.said), f)
     }
 }
 
@@ -1146,6 +1340,8 @@ pub(crate) fn row(
 ) -> TreeRow {
     let status = status_of(doc, id, evaluation, files);
     let (repair_at, readout) = match status {
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         RowStatus::Failed { .. } => (
             evaluation.and_then(|ev| repair_of(id, ev).map(|at| doc.spoken(at))),
             None,
@@ -1200,6 +1396,8 @@ fn readout_of(
                 _ => None,
             };
         }
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         NodeResult::Failed(_) | NodeResult::Poisoned { .. } => return None,
     };
     match &value.payload {
@@ -1322,10 +1520,30 @@ pub fn carried_lines(
 /// the read it lies in; one with no name says why it has none and where
 /// it lies, so the reader is told of every entry whether or not the
 /// viewport can light it.
-pub fn site_lines(doc: &Doc<ProfileProgram>, kind: &NodeErrorKind) -> Vec<Sentence> {
+pub fn site_lines(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    kind: &NodeErrorKind,
+) -> Vec<Sentence> {
     kind.site()
         .iter()
-        .map(|entry| pncad::document::spoken_by(&SiteLine(entry), doc))
+        .map(|entry| {
+            // A name says the node that made it; the operand that node's
+            // output is said again only where it is another node's.
+            let said_by_its_name = match (&entry.on, &entry.cited) {
+                (pncad::document::SiteOn::Operand(at), pncad::document::SiteName::Named(name)) => {
+                    doc.operation_of(at.read) == Some(name.node)
+                }
+                _ => false,
+            };
+            // Said within the run's name tables: at the detail that tells
+            // it apart from the minter's other names, not its full address.
+            pncad::document::Said(
+                &SiteLine(entry, said_by_its_name),
+                Speaker::of(doc).within(evaluation),
+            )
+            .sentence()
+        })
         .collect()
 }
 
@@ -1342,8 +1560,9 @@ pub struct SiteSaid {
     pub unlit: Option<&'static str>,
 }
 
-/// One site entry, said ([`site_lines`]).
-struct SiteLine<'e>(&'e pncad::document::SiteEntry);
+/// One site entry, said ([`site_lines`]), and whether its name already
+/// says the operand it is on.
+struct SiteLine<'e>(&'e pncad::document::SiteEntry, bool);
 
 impl Say for SiteLine<'_> {
     fn say(&self, f: &mut pncad::document::Sentence, by: Speaker<'_>) -> core::fmt::Result {
@@ -1364,6 +1583,7 @@ impl Say for SiteLine<'_> {
             }
         }
         match entry.on {
+            SiteOn::Operand(_) if self.1 => {}
             SiteOn::Operand(at) => say!(f, ", on ", by.read(at.read))?,
             SiteOn::Accumulated { before } => say!(
                 f,
@@ -1419,6 +1639,8 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
         None => Standing::Unevaluated,
         // A family evaluated once per member ran, as a value did.
         Some(NodeResult::Ok(_) | NodeResult::Members(_)) => Standing::Ok,
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         Some(NodeResult::Failed(error)) => {
             downstream_of_mate(id, error).unwrap_or(Standing::Failed(error, ev))
         }
@@ -1446,10 +1668,12 @@ fn status_of(
             through,
             message: cause_known.then(|| downstream_wording(&doc.spoken(through))),
         },
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         Standing::Failed(error, evaluation) => RowStatus::Failed {
-            message: error.spoken(doc, evaluation),
+            failure: Box::new(error.failure(doc, Speaker::of(doc).within(evaluation))),
             carried: carried_lines(doc, &error.kind, files),
-            site: site_lines(doc, &error.kind)
+            site: site_lines(doc, evaluation, &error.kind)
                 .into_iter()
                 .map(|line| SiteSaid { line, unlit: None })
                 .collect(),
@@ -1498,6 +1722,8 @@ fn row_nodes<'d>(
 pub fn failed_rows(doc: &Doc<ProfileProgram>, evaluation: &Evaluation<f64>) -> Vec<RecipeNodeId> {
     row_nodes(doc, Some(evaluation))
         .map(|(id, _)| id)
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         .filter(|id| own_error(*id, evaluation).is_some())
         .collect()
 }
@@ -1540,6 +1766,8 @@ pub fn cause_row(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<Recip
 /// its row is drawn from its own error, off the same [`standing`] as
 /// [`status_of`]. A poisoned node answers `None` — its cause is an
 /// ancestor's, and so is the row a reader is sent to.
+// failure-read: admitted — the reading itself: builds the row's status from the run and asks which
+// node a failure is
 pub fn own_error(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<&NodeError> {
     match standing(id, Some(evaluation)) {
         Standing::Failed(error, _) => Some(error),
@@ -1932,6 +2160,8 @@ fn downstream_of_mate(id: RecipeNodeId, error: &NodeError) -> Option<Standing<'s
 /// clean.
 pub fn has_faults(rows: &[TreeRow]) -> bool {
     rows.iter().any(|row| match row.status {
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         RowStatus::Failed { .. } | RowStatus::Poisoned { .. } => true,
         RowStatus::Unevaluated | RowStatus::NoResult => false,
         RowStatus::Ok => false,
@@ -2048,15 +2278,18 @@ mod picked_name {
         let on_copy = PickedName::new(&end, DrawnBody::new(place, 0));
         assert_eq!(
             on_copy.to_string(),
-            Said(&on_copy, Speaker::TAG).sentence().to_string(),
-            "with no document at hand, each node by its tag"
+            crate::tree::said(&Said(&on_copy, Speaker::TAG).sentence()),
+            "with no document at hand, each node in words, its tag on hover"
         );
         assert_eq!(
             [
                 DrawnBody::new(place, 0).to_string(),
                 DrawnBody::new(place, 2).to_string(),
             ],
-            [format!("node {p}"), format!("body 2 of node {p}")],
+            [
+                "a node not in this document",
+                "body 2 of a node not in this document"
+            ],
             "a drawn body names its node, and its index past the first"
         );
     }
@@ -2064,8 +2297,7 @@ mod picked_name {
     /// **The mirror and the mate say a face clicked on a copy alike,
     /// naming that copy**: the boss's end cap clicked on the boss's
     /// placed copy is said on that copy by both lines (`HeldPick`'s one
-    /// rule); and the same cap clicked on a second copy of the boss
-    /// reads apart from the first.
+    /// rule).
     #[test]
     fn a_face_on_a_copy_is_said_alike_by_the_mirror_and_the_placement_editor() {
         let tol = pncad::tolerance::witness();
@@ -2085,14 +2317,9 @@ mod picked_name {
         };
         let evaluation = evaluated(&doc);
         let by = crate::frame::landed_speaker(Some((&doc, &evaluation)));
-        let tag = |id: RecipeNodeId| test_utils::refusal::tag(id.0.digest());
-        let cap = |copy| {
-            format!(
-                "the end cap of Extrude {}, on Place {}",
-                tag(boss),
-                tag(copy)
-            )
-        };
+        // Each node by its kind (GUI-DESIGN G4): the copies read alike
+        // in a line, and their names' hovers tell them apart.
+        let cap = |_copy: RecipeNodeId| "the end cap of Extrude, on Place".to_owned();
         let mut mirror = crate::combine::MirrorTool::new();
         mirror.pick_plane(&doc, cap_on(place));
         let mut editor = crate::placement::PlacementEditor::new();
@@ -2101,15 +2328,15 @@ mod picked_name {
         editor.pick(&doc, cap_on(place));
         editor.pick(&doc, cap_on(place));
         editor.pick(&doc, cap_on(second));
-        let plane = mirror.line(by);
+        let plane = crate::tree::said(&mirror.line(by));
         assert!(
             plane.ends_with(&format!("mirror plane: {}", cap(place))),
             "the mirror says the cap on the copy clicked: {plane}"
         );
         assert_eq!(
-            editor.line(editor.active().expect("the pick started a row"), by),
+            crate::tree::said(&editor.line(editor.active().expect("the pick started a row"), by)),
             format!("on: {}; to: {}", cap(place), cap(second)),
-            "the placement editor says it alike, and the two copies apart"
+            "the placement editor says it alike"
         );
     }
 }
@@ -2178,5 +2405,206 @@ mod written_bounds {
             "gap = t / 10 = 0.002 m",
             "a clearance's bound"
         );
+    }
+}
+
+/// **The viewer writes a sentence as plain text through one door**
+/// ([`said`], [`display_said`]): the kernel's spellings, which say a
+/// node's tag, are refused in this crate's production code outside
+/// this module (GUI-DESIGN G4).
+#[cfg(test)]
+mod plain_text_tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::panic)]
+
+    /// The kernel's doors from a sentence to text: its `display_said`,
+    /// and `to_string` straight off a sentence.
+    const REFUSED: [&str; 3] = [
+        "document::display_said(",
+        ".sentence().to_string()",
+        ".sentence()).to_string()",
+    ];
+
+    /// Each file's production code: comments and literals blanked, and
+    /// every `#[cfg(test)] mod` cut out, wherever in the file it sits.
+    fn production(text: &str) -> String {
+        let mut code = test_utils::source::code_only(text);
+        let mut from = 0;
+        while let Some(found) = code[from..].find("#[cfg(test)]") {
+            let at = from + found;
+            let after = code[at..].trim_start_matches("#[cfg(test)]").trim_start();
+            let Some(open) = after
+                .starts_with("mod ")
+                .then(|| after.find('{'))
+                .flatten()
+                .map(|open| code.len() - after.len() + open)
+            else {
+                from = at + "#[cfg(test)]".len();
+                continue;
+            };
+            let close = braced(&code, open).unwrap_or(code.len() - 1);
+            code.replace_range(at..=close, "");
+            from = at;
+        }
+        code
+    }
+
+    /// The closing brace matching the one at `open`.
+    fn braced(code: &str, open: usize) -> Option<usize> {
+        let mut depth = 0usize;
+        for (i, ch) in code[open..].char_indices() {
+            match ch {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(open + i);
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// The kernel's calls that answer a sentence: `sentence!`, a
+    /// value spoken by a document, and a read said.
+    const SENTENCE_CALLS: [&str; 4] = ["sentence!(", "spoken_by(", "spoken_within(", ".read("];
+
+    /// A sentence-answering call ([`SENTENCE_CALLS`]) immediately
+    /// followed by `.to_string()`, its parentheses matched.
+    fn sentence_to_string(code: &str) -> usize {
+        let mut found = 0;
+        for call in SENTENCE_CALLS {
+            for (at, _) in code.match_indices(call) {
+                let Some(close) = matched(code, at + call.len() - 1) else {
+                    continue;
+                };
+                if code[close + 1..]
+                    .split_whitespace()
+                    .collect::<String>()
+                    .starts_with(".to_string()")
+                {
+                    found += 1;
+                }
+            }
+        }
+        found
+    }
+
+    /// The closing parenthesis matching the one at `open`.
+    fn matched(code: &str, open: usize) -> Option<usize> {
+        let mut depth = 0usize;
+        for (i, ch) in code[open..].char_indices() {
+            match ch {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(open + i);
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// **A sentence handed to a formatting macro as it is** — its
+    /// `Display` is the kernel's — once every `said(&…)` in the call is
+    /// cut out: one per call, over code with its whitespace squeezed
+    /// out. A sentence bound to a name first and formatted by the name
+    /// is not seen.
+    fn formatted_sentences(code: &str) -> usize {
+        let mut found = 0;
+        for name in ["format!(", "format_args!(", "write!(", "writeln!("] {
+            for (at, _) in code.match_indices(name) {
+                let open = at + name.len() - 1;
+                let Some(close) = matched(code, open) else {
+                    continue;
+                };
+                let mut body = code[open..=close].to_owned();
+                while let Some(start) = body.find("said(&") {
+                    let Some(end) = matched(&body, start + "said".len()) else {
+                        break;
+                    };
+                    body.replace_range(start..=end, "");
+                }
+                if body.contains("sentence!(") || body.contains(".sentence()") {
+                    found += 1;
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn no_production_code_spells_a_sentence_by_the_kernels_door() {
+        let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut sites: Vec<String> = Vec::new();
+        for path in test_utils::source::rust_sources(&src) {
+            if path.ends_with("tree.rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("a readable source {}: {e}", path.display()));
+            let code = production(&text);
+            let squeezed: String = code.split_whitespace().collect();
+            for refused in REFUSED {
+                if squeezed.contains(refused) {
+                    sites.push(format!("{}: {refused}", path.display()));
+                }
+            }
+            if sentence_to_string(&code) > 0 {
+                sites.push(format!("{}: sentence!(…).to_string()", path.display()));
+            }
+            if formatted_sentences(&squeezed) > 0 {
+                sites.push(format!("{}: a sentence formatted as it is", path.display()));
+            }
+        }
+        assert!(
+            sites.is_empty(),
+            "write a sentence as text through `tree::said` / `tree::display_said`: {sites:#?}"
+        );
+    }
+
+    /// The scan reads what it refuses: each spelling, planted.
+    #[test]
+    fn the_scan_finds_each_refused_spelling() {
+        let planted = "fn f() { let a = pncad::document::display_said(x, by, f); \
+                       let b = Said(x, by).sentence().to_string(); \
+                       let c = sentence!(by.node(n)) .to_string(); }";
+        let code = production(planted);
+        let squeezed: String = code.split_whitespace().collect();
+        assert!(squeezed.contains(REFUSED[0]) && squeezed.contains(REFUSED[1]));
+        assert_eq!(sentence_to_string(&code), 1);
+        let formatted = production(
+            "fn g() { format!(\"{}\", Said(x, by).sentence()); \
+             format!(\"{}\", crate::tree::said(&sentence!(by.node(n)))); }",
+        );
+        assert_eq!(
+            formatted_sentences(&formatted),
+            1,
+            "the bare one, not the said one"
+        );
+        assert_eq!(
+            sentence_to_string(&production(
+                "fn h() { by.read(var).to_string(); spoken_by(&v, doc).to_string(); }"
+            )),
+            2,
+            "a read said and a value spoken by a document"
+        );
+    }
+
+    /// Production code after a test module is read; the test module is
+    /// not.
+    #[test]
+    fn the_scan_reads_past_every_test_module() {
+        let code = production(
+            "fn a() {}\n#[cfg(test)]\nmod tests { fn t() { by.read(v).to_string(); } }\n\
+             fn b() { by.read(v).to_string(); }\n#[cfg(test)]\nmod more { fn u() {} }\n",
+        );
+        assert_eq!(sentence_to_string(&code), 1, "{code}");
+        assert!(code.contains("fn b()") && !code.contains("fn t()") && !code.contains("fn u()"));
     }
 }

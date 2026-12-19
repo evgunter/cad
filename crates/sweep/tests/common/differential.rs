@@ -1158,7 +1158,7 @@ pub fn assert_outward(label: &str, body: &Body<f64>, mesh: &mesh::Mesh) {
                     continue;
                 }
                 read = true;
-                let out = if face.sense { out } else { -out };
+                let out = face.sense.signed(out);
                 assert!(
                     normal.dot(out) > 0.0,
                     "{label}: face {:?} has a triangle {tri:?} wound against it at {p:?} \

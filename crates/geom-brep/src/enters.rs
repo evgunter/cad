@@ -42,9 +42,9 @@
 //! **The sense correction is carried by the type.** The
 //! `outward_normal` argument is an [`OutwardNormal`], whose only
 //! constructor is [`OutwardNormal::from_chart`] — it cannot be called
-//! without naming the face's `sense` bit, so a raw chart normal cannot
-//! reach this predicate at all. What the mint sites still say at the
-//! call site is WHERE the bit came from, not whether it was applied.
+//! without naming the face's [`crate::FaceSense`], so a raw chart normal
+//! cannot reach this predicate at all. What the mint sites still say at
+//! the call site is WHERE the sense came from, not whether it was applied.
 //!
 //! A normal that **defines** a side convention rather than carrying
 //! one — a splitting plane's, an operation input belonging to no face
@@ -231,21 +231,22 @@ pub struct OutwardNormal<T: Real>(Vec3<T>);
 
 impl<T: Real> OutwardNormal<T> {
     /// Mints a face's outward normal from the surface's chart normal at
-    /// a point and the face's `sense` bit (`Face::sense`: `true` where
-    /// the chart normal already points out of the material, `false`
-    /// where the face reverses its surface).
+    /// a point and the face's sense (`Face::sense`:
+    /// [`crate::FaceSense::ALONG`] where the chart normal already points
+    /// out of the material, [`crate::FaceSense::AGAINST`] where the face
+    /// reverses its surface).
     ///
     /// The ONLY constructor: naming the sense is the whole obligation,
     /// so it is a parameter rather than a caller's remembered multiply.
-    /// It takes the **bit**, not a `T` sign, because S10's flip is
-    /// selected by a boolean and is never a numeric decision (the
-    /// scalar backends order intervals, not signs). A `T` parameter
-    /// would admit `1.0` on a
-    /// reversed face, or a dot product, or an `Interval` that is not
-    /// ±1 at all; the bit admits exactly two words at the call site.
+    /// It takes a [`crate::FaceSense`], not a `T` sign, because S10's
+    /// flip is selected by orientation and is never a numeric decision
+    /// (the scalar backends order intervals, not signs). A `T` parameter
+    /// would admit `1.0` on a reversed face, or a dot product, or an
+    /// `Interval` that is not ±1 at all; the sense admits exactly two
+    /// words at the call site.
     #[must_use]
-    pub fn from_chart(chart_normal: Vec3<T>, sense: bool) -> Self {
-        Self(if sense { chart_normal } else { -chart_normal })
+    pub fn from_chart(chart_normal: Vec3<T>, sense: crate::FaceSense) -> Self {
+        Self(sense.signed(chart_normal))
     }
 
     /// The outward normal as a plain vector, for the sites that consume
@@ -267,6 +268,14 @@ impl<T: Real> OutwardNormal<T> {
     #[must_use]
     pub fn vec(self) -> Vec3<T> {
         self.0
+    }
+
+    /// The same normal on the value channel ([`Real::without_tangent`]
+    /// of each component): a side is decided by it, and its sense is
+    /// the one this normal already carries.
+    #[must_use]
+    pub fn without_tangent(self) -> OutwardNormal<T::Value> {
+        OutwardNormal(self.0.map(Real::without_tangent))
     }
 }
 
@@ -314,6 +323,13 @@ impl<T: Real> ReferenceNormal<T> {
     #[must_use]
     pub fn of_face_outward(normal: OutwardNormal<T>) -> Self {
         Self(normal.vec())
+    }
+
+    /// The same reference on the value channel
+    /// ([`Real::without_tangent`] of each component).
+    #[must_use]
+    pub fn without_tangent(self) -> ReferenceNormal<T::Value> {
+        ReferenceNormal(self.0.map(Real::without_tangent))
     }
 
     /// The reference normal as a plain vector, for the predicates' own
@@ -882,7 +898,7 @@ mod tests {
     fn mirror_check_bottom_face() {
         // Bottom face, material above: chart normal +z on a
         // `sense == false` face — the bit is what makes it outward.
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), false);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::AGAINST);
         let up = Vec3::new(0.0, 0.0, 1.0);
         let e = enters_material(up, n_out, fixture_lever(1.0), band()).unwrap();
         assert_eq!(e, EntersMaterial::Enters);
@@ -894,7 +910,7 @@ mod tests {
     /// its normal component's sign, metered by the arm.
     #[test]
     fn tangent_and_oblique() {
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let t =
             enters_material(Vec3::new(1.0, 2.0, 0.0), n_out, fixture_lever(3.0), band()).unwrap();
         assert_eq!(t, EntersMaterial::Tangent);
@@ -907,7 +923,7 @@ mod tests {
     /// names the arm gate.
     #[test]
     fn collapsed_arm_escalates() {
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let err = enters_material(n_out.vec(), n_out, fixture_lever(0.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
@@ -937,7 +953,7 @@ mod tests {
             crate::dihedral::decide_positive("enters_material_rise", Margin::of(m), band)
                 .unwrap_err()
         };
-        let unit = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let unit = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let unchanged = [
             (
                 "exact zero",
@@ -988,7 +1004,7 @@ mod tests {
     /// definite `Tangent`.
     #[test]
     fn dir_classifies_by_direction_at_every_finite_magnitude() {
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         for k in [1e-310, 1e-170, 1.0, 1e160, 1e200, 1e307] {
             for (dz, want) in [
                 (-1e-3, EntersMaterial::Enters),
@@ -1021,7 +1037,7 @@ mod tests {
     /// through the margin, never classifies.
     #[test]
     fn zero_dir_escalates() {
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let err = enters_material(Vec3::zero(), n_out, fixture_lever(1.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
@@ -1095,7 +1111,7 @@ mod tests {
                 } else {
                     want
                 };
-                let n_out = OutwardNormal::from_chart(g, sense);
+                let n_out = OutwardNormal::from_chart(g, crate::FaceSense::of_same_sense(sense));
                 let got = bends_into_material(
                     surface,
                     p,
@@ -1111,7 +1127,7 @@ mod tests {
             ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let p = Point3::new(2.5, 0.0, 0.0);
-        let n_out = OutwardNormal::from_chart(x, true);
+        let n_out = OutwardNormal::from_chart(x, crate::FaceSense::ALONG);
         assert_eq!(
             bends_into_material(
                 &torus,
@@ -1175,7 +1191,7 @@ mod tests {
                 (true, WallBend::IntoMaterial),
                 (false, WallBend::OutOfMaterial),
             ] {
-                let n_out = OutwardNormal::from_chart(g, sense);
+                let n_out = OutwardNormal::from_chart(g, crate::FaceSense::of_same_sense(sense));
                 let got = bends_into_material(
                     surface,
                     *p,
@@ -1207,7 +1223,7 @@ mod tests {
                 (true, ParallelSense::Exits, 1.0),
                 (false, ParallelSense::Enters, -1.0),
             ] {
-                let n = OutwardNormal::from_chart(up, bit);
+                let n = OutwardNormal::from_chart(up, crate::FaceSense::of_same_sense(bit));
                 let NormalAlignment::Parallel(p) =
                     normal_alignment("t", up, n, fixture_lever(2.0), band).unwrap()
                 else {
@@ -1217,7 +1233,7 @@ mod tests {
                 assert_eq!(p.margin(), MarginDiag::value(0.0));
                 assert_eq!(p.sense().unwrap(), (want, MarginDiag::value(2.0 * cos)));
             }
-            let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), true);
+            let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), crate::FaceSense::ALONG);
             assert!(matches!(
                 normal_alignment("t", up, x, fixture_lever(2.0), band).unwrap(),
                 NormalAlignment::Oblique(m) if m == MarginDiag::value(2.0)
@@ -1226,7 +1242,7 @@ mod tests {
         let short = Band::new(1.1, 1.3).unwrap();
         let s = 0.5f64.sqrt();
         let dir = Vec3::new(s, s, 0.0);
-        let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), true);
+        let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), crate::FaceSense::ALONG);
         let NormalAlignment::Parallel(p) =
             normal_alignment("t", dir, x, fixture_lever(1.4), short).unwrap()
         else {

@@ -310,20 +310,28 @@ fn row(
         got.enclosure.volume,
         got.enclosure.volume_pad
     );
-    // PAD CEILING, pinned separately so a loosening enclosure cannot
-    // absorb the accuracy row: the schedule is fixed, so the pad is
-    // what the schedule achieves. Each face is read about a vertex of
-    // the shell's first quadrature face (`topo::props`'
-    // `shell_reference`), so on these walls, centred on the world
-    // origin, a quadrature face's lever is their diameter where the
-    // origin's was their radius (`m8_3_rational_volume`'s ceiling).
-    // The ceiling is a measured pad with headroom, not a bound the rule
-    // guarantees.
-    let ceiling = 4.0 * QUAD_TARGET_LEN_FACTOR * eps;
-    assert!(
-        got.enclosure.volume_pad < ceiling,
-        "PAD CEILING {name}: volume pad {} vs {ceiling}",
-        got.enclosure.volume_pad
+    // NEAR: the row's window, `4·QUAD_TARGET_LEN_FACTOR·ε` of the oracle,
+    // asked as the comparison (`[tolerance.measure]`) rather than read
+    // off the pinned resolution's pad, which promises only `len·A/2`. So
+    // a loosening enclosure cannot absorb the row above, and a straddle
+    // floor would leave the claim undecided.
+    let within = 4.0 * QUAD_TARGET_LEN_FACTOR * eps;
+    let near = topo::Settle::Contains {
+        lo: want - within,
+        hi: want + within,
+        name: "cert5_blade_volume_near",
+    };
+    let asked = topo::mass_properties(
+        &body,
+        Tol::witness(),
+        near.within(topo::test_support::pinned_budget()),
+    )
+    .unwrap_or_else(|e| panic!("NEAR {name}: the volume's nearness is not decided: {e}"));
+    assert_eq!(
+        asked.stop,
+        Stop::Settled(topo::SettleVerdict::Holds(true)),
+        "NEAR {name}: the volume is not certified within {within:e} of the oracle {want}: \
+         {asked:?}"
     );
 }
 
@@ -337,15 +345,7 @@ fn row(
 /// the seven-round schedule could not close it at any budget.
 #[test]
 fn six_stations_with_offgrid_knots_certify() {
-    // Pinned red at main's pad at the default ε while
-    // `work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps` stays open.
-    test_utils::pinned_red::row(
-        Tol::witness().get().eps,
-        &[DEFAULT_EPS],
-        "blade-6's pad ceiling",
-        &["PAD CEILING blade-6 (deg 2): volume pad 0.000009738189284661896 vs 0.000004096"],
-        || row("blade-6 (deg 2)", 6, 2, 2, Some(2.143e-4), 3.0e-7),
-    );
+    row("blade-6 (deg 2)", 6, 2, 2, Some(2.143e-4), 3.0e-7);
 }
 
 /// The same solid at TEN stations on a cubic skin: six interior v
@@ -378,13 +378,5 @@ fn six_stations_with_offgrid_knots_certify() {
 /// cells are the reason.
 #[test]
 fn a_cubic_skin_with_six_offgrid_knots_certifies() {
-    // Pinned red at main's pad at the default ε while
-    // `work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps` stays open.
-    test_utils::pinned_red::row(
-        Tol::witness().get().eps,
-        &[DEFAULT_EPS],
-        "blade-10's pad ceiling",
-        &["PAD CEILING blade-10 (deg 3): volume pad 0.000004426449727201744 vs 0.000004096"],
-        || row("blade-10 (deg 3)", 10, 3, 6, None, 3.0e-7),
-    );
+    row("blade-10 (deg 3)", 10, 3, 6, None, 3.0e-7);
 }

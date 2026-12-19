@@ -148,6 +148,8 @@ fn a_null_edges_half_has_no_carrier_and_the_mint_leaves_the_body_as_found() {
 fn a_lone_vertex_outer_loop_winds_no_loop() {
     let (mut body, wall) = sheet();
     let chart = body.face_surface(wall).unwrap().clone();
-    let lone = body.mvfs(Point3::new(5.0, 0.0, 0.0), true).unwrap();
+    let lone = body
+        .mvfs(Point3::new(5.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     assert_eq!(loop_windings(&body, lone.face, &chart, band()), Ok(vec![]));
 }

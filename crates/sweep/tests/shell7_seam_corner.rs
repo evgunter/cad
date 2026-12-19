@@ -910,7 +910,7 @@ fn a_partial_frustum_moving_only_its_cone_keeps_its_generators() {
                 .map(|faces| {
                     let face = body.get_face(faces[0]).expect("a live face");
                     let distance = match body.face_surface(faces[0]) {
-                        Ok(Surface::Cone { .. }) if face.sense => d,
+                        Ok(Surface::Cone { .. }) if face.sense.same_sense() => d,
                         Ok(Surface::Cone { .. }) => -d,
                         _ => 0.0,
                     };

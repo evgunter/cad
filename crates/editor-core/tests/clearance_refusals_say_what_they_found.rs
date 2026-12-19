@@ -20,7 +20,7 @@ use editor_core::clearance::{
 };
 use editor_core::{EntityKind, Entry, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName};
 use geom_core::{BandError, Tol};
-use topo::entity::FaceKey;
+use topo::entity::{EdgeKey, FaceKey, VertexKey};
 
 use fixture::{insert, len};
 
@@ -99,6 +99,44 @@ fn a_pair_across_bodies_names_each_face_with_its_side() {
          FaceKey(null) of body 1 of node 3fa9c1d2a0b1 did not evaluate, which is geometry, not \
          a budget",
         "the document door names each side as its selection's body"
+    );
+}
+
+/// **A corner opening within the band names its pair, its vertex and
+/// the edge read there**: the engine's words, its payload and its name,
+/// and the cavity's sentence for it, whose faces the payload names.
+#[test]
+fn a_corner_opening_within_the_band_names_its_vertex_and_edge() {
+    let k = FaceKey::default();
+    let opens = EngineRefusal::OpensWithinBand {
+        a: k,
+        b: k,
+        vertex: VertexKey::default(),
+        edge: EdgeKey::default(),
+    };
+    assert_eq!(
+        opens.to_string(),
+        "face FaceKey(null) of the first side and face FaceKey(null) of the second side share \
+         VertexKey(null) and an edge from it, where edge EdgeKey(null) and the other face's \
+         other edge there part at a chord that, levered, reads within the band, and no reading \
+         at the shared edge's far end parts them in a cell holding it",
+        "the engine's words name the pair, the vertex and the edge"
+    );
+    assert_eq!(
+        opens.payload(),
+        "first=FaceKey(null) second=FaceKey(null) VertexKey(null) EdgeKey(null)",
+        "the goldening form names each face's side, the vertex and the edge"
+    );
+    assert_eq!(opens.name(), "opens_within_band");
+    assert_eq!(
+        topo::ShellError::<f64>::CavityUncertified { refusal: opens }.to_string(),
+        format!(
+            "whether the thin solid's inner walls stay clear of each other could not be \
+             certified: two walls meet at a corner where they open within the ambiguity band of \
+             each other, and the certificate cannot part them there. {}",
+            geom_core::NOT_YET_ENDING
+        ),
+        "the cavity says the corner in the user's words, and that it is not yet read"
     );
 }
 
@@ -216,6 +254,53 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
         declined.payload(),
         "first=FaceKey(null) second=FaceKey(null) the closest station pair is 1 apart"
     );
+}
+
+/// **A bracket of two faces that share nothing names its two faces and
+/// the bracket**: at the band, and undecided at the bracket's own
+/// budget, each said with the sides like every other pair's and with
+/// what the bracket showed.
+#[test]
+fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
+    let k = FaceKey::default();
+    let gap = EngineRefusal::BandGap {
+        predicate: "self_intersection_gap",
+        a: k,
+        b: k,
+        separation: (5e-9, 0.05),
+    };
+    assert_eq!(
+        gap.to_string(),
+        "the least distance between face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, which share nothing, lies in [5e-9, 5e-2] m, its \
+         lower end inside self_intersection_gap's ambiguity band when the bracket was wholly \
+         in it or its refinement stalled, so the band decided nothing of them"
+    );
+    assert_eq!(
+        gap.payload(),
+        "self_intersection_gap first=FaceKey(null) second=FaceKey(null) [0.000000005, 0.05]"
+    );
+    assert_eq!(gap.name(), "band_gap");
+    let budget = EngineRefusal::BracketBudget {
+        predicate: "self_intersection_gap",
+        a: k,
+        b: k,
+        max_bracket_pairs: 4096,
+        separation: (5e-9, 0.05),
+    };
+    assert_eq!(
+        budget.to_string(),
+        "the least distance between face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, which share nothing, lies in [5e-9, 5e-2] m, across \
+         the edge of self_intersection_gap's ambiguity band, still undecided when its bracket \
+         reached 4096 cell pairs"
+    );
+    assert_eq!(
+        budget.payload(),
+        "self_intersection_gap max_bracket_pairs=4096 first=FaceKey(null) \
+         second=FaceKey(null) [0.000000005, 0.05]"
+    );
+    assert_eq!(budget.name(), "bracket_budget");
 }
 
 /// **A refusal about one face names its side too**: two bodies'
@@ -363,7 +448,7 @@ fn a_named_scope_asks_what_a_name_denotes_before_how_many_answer() {
         let editor_core::EntityKey::Face(k) = c.key else {
             panic!("a tied face name's candidates are faces: {c:?}");
         };
-        let listed = format!("face {k:?} of body 0");
+        let listed = format!("face {k} of body 0");
         assert!(
             said.contains(&listed),
             "the tie's words list {listed}: {said}"

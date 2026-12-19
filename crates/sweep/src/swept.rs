@@ -293,6 +293,14 @@ pub(crate) fn sliver_text(
                 "{what} is neither a definite corner nor definitely smooth{at}: {source}"
             );
         }
+        WedgeRung::Normal => format!("whether the spline face at {what} has one normal{at}"),
+        WedgeRung::Image => format!(
+            "where {what} lies on its spline face's chart{at}, which the kernel does not yet read"
+        ),
+        WedgeRung::Span => format!(
+            "whether {what} meets its spline face the same way between the points it is read \
+             at, which its normal bound does not carry there"
+        ),
         WedgeRung::Sign => format!("whether the corner at {what} is convex or concave{at}"),
         WedgeRung::Pairing => {
             format!("whether the material of the smooth faces at {what} lies on one side{at}")
@@ -753,13 +761,9 @@ pub(crate) fn sketch_right_normal<T: Real>(stride: profile::Stride<T>) -> UnitVe
 /// lies along the axis, which the half turn fixes, so both placings
 /// carry it to the same direction.
 ///
-/// **What it touches: nothing.** `Curve3::circle_at` over the spec's
+/// **What it touches: nothing.** `Conic::point_at` over the spec's
 /// own carrier and span is the node the certifier evaluates; the
 /// placed carrier end is built here and thrown away.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn register_placed_carrier_ends<T: Real>(
     carrier: &Curve3<T>,
     param_end: T,
@@ -783,7 +787,7 @@ fn register_placed_carrier_ends<T: Real>(
             "a placed arc's carrier end from its placed sketch carrier end",
         ),
     ] {
-        let built = Curve3::circle_at(&circle.frame(), circle.radius_size(), param);
+        let built = geom::Conic::point_at(circle, param);
         let held = place.point(sketch);
         for (b, h) in [(built.x, held.x), (built.y, held.y), (built.z, held.z)] {
             b.register_equal(h, tol).handle(fact);
@@ -971,6 +975,17 @@ pub(crate) struct FullTurn {
     pub(crate) near_face: FaceKey,
 }
 
+/// Where a sweep's far vertices sit (or a full turn's near one): placed at their own points (a
+/// partial turn), or copies of the near ones on their stored points
+/// (the full turn, whose far end is the near end).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Far {
+    /// Each at its own point.
+    Placed,
+    /// Each a copy of its near vertex.
+    Copies,
+}
+
 /// **Sweeps a one-segment loop** — D1's full turn, one vertex and one
 /// self-loop edge — whose far copy is the lone vertex of the empty loop
 /// `r#loop`, and whose near copy is `near`.
@@ -989,12 +1004,13 @@ pub(crate) struct FullTurn {
 ///
 /// Both rim specs run in the swept traversal's direction, so the far
 /// cap runs its rim forward and the near face backward, as the chain
-/// builders leave them.
+/// builders leave them. Where `near` is [`Far::Copies`] the near
+/// vertex is a copy of the far one, on its stored point.
 #[allow(clippy::too_many_arguments)] // the specs and surfaces each verb supplies
 pub(crate) fn build_full_turn<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     r#loop: topo::LoopKey,
-    near: Point3<T>,
+    (near, copy): (Point3<T>, Far),
     far_spec: EdgeCurveSpec<T>,
     wall: FaceSurface<T>,
     strut_spec: EdgeCurveSpec<T>,
@@ -1003,15 +1019,14 @@ pub(crate) fn build_full_turn<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<FullTurn, EulerOpError> {
     let far = body.mef(MefSite::Lone { r#loop }, far_spec, wall, tol)?;
-    let strut = body.mev(
-        MevSite::Fan {
-            he1: far.he_minus,
-            he2: far.he_minus,
-        },
-        near,
-        strut_spec,
-        tol,
-    )?;
+    let site = MevSite::Fan {
+        he1: far.he_minus,
+        he2: far.he_minus,
+    };
+    let strut = match copy {
+        Far::Placed => body.mev(site, near, strut_spec, tol)?,
+        Far::Copies => body.mev_copy(site, strut_spec, tol)?,
+    };
     let near = body.mef(
         MefSite::Chords {
             he1: strut.he_minus,
@@ -1061,7 +1076,7 @@ pub(crate) fn plant_hole_ring<T: Decide + topo::AtRestPolicy>(
 pub(crate) fn transient_disc<T: Real>(cap: SurfaceKey) -> FaceSurface<T> {
     FaceSurface::Shared {
         key: cap,
-        sense: false,
+        sense: geom_brep::FaceSense::AGAINST,
     }
 }
 
@@ -1664,14 +1679,14 @@ where
     let mut early: Vec<Option<R>> = (0..loops.len()).map(|_| None).collect();
     let outer = loops[0];
     let (seed, start_face, anchor) = if profile::is_full_turn(outer) {
-        let seed = body.mvfs(far(0), true)?;
+        let seed = body.mvfs(far(0), geom_brep::FaceSense::ALONG)?;
         let (turn, swept) = full_turn(body, 0, seed.r#loop, start_cap)?;
         hes.push(vec![turn.near_in_wall]);
         verts.push(vec![start_of(body, turn.near_in_wall)]);
         early[0] = Some(swept);
         (seed, turn.near_face, turn.far_kept)
     } else {
-        let seed = body.mvfs(points[0][0], true)?;
+        let seed = body.mvfs(points[0][0], geom_brep::FaceSense::ALONG)?;
         let chain = build_chain(
             body,
             place,
@@ -1807,12 +1822,14 @@ pub(crate) fn rest_join<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
 /// touching, over the whole row. A construction that knows its edge is
 /// such a row by construction states it here.
 ///
-/// `Ok(false)` where the edge's images in the two charts do not certify
-/// as one row at `band`: nothing is stored then.
+/// `Ok(false)` where the edge's images in the two charts are not read as
+/// one row at `band`: nothing is stored then.
 ///
 /// # Errors
 ///
-/// The restatement's refusal ([`Body::restate_stored_edge`]).
+/// The restatement's refusal ([`Body::restate_stored_edge`]), the shared
+/// row's certificate's among them: a picked row that does not certify is
+/// a finding.
 ///
 /// # Panics
 ///
@@ -1874,7 +1891,8 @@ pub(crate) fn rest_shared_row<T: Decide + topo::AtRestPolicy>(
 /// No dihedral is read here. Its one caller is loft's two caps, whose
 /// every edge is a cap–wall rim between a plane and a `Surface::Nurbs`
 /// wall; D2 exempts NURBS-adjacent edges from the must-carry demand,
-/// and loft's module doc says these rims are never classified.
+/// and the loft door classifies no cap–wall dihedral (loft's module
+/// doc); check 4 reads these rims at rest.
 ///
 /// # Panics
 ///

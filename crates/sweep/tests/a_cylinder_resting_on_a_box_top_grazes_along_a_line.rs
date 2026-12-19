@@ -144,3 +144,73 @@ fn every_op_at_its_closed_form(y: (f64, f64), z: (f64, f64)) {
         assert!(matches!(r, Ok(BooleanResult::Empty)), "{op}: {r:?}");
     }
 }
+
+/// **A fold step handed a tangency off its touch records its row**: the
+/// cylinder resting on the box's top edge, the touch line on that edge,
+/// so the line runs through the wall's interior but not the box face's,
+/// and a third block far from both. The judgement glues the pair tangent
+/// along the line and records its row with no face–face touch; the step
+/// joining the box is handed that tangency and records the row deciding
+/// it records, restating the judgement's. Red where a handed tangency
+/// records a row only beside a touch.
+#[test]
+fn a_fold_step_handed_a_tangency_off_its_touch_records_its_row() {
+    let cyl = cylinder();
+    let edge = finished(
+        "the box on the line",
+        topo::test_support::brick::<f64>((0.0, 1.0), (-0.5, 1.5), (-1.5, -0.5), tol()),
+        tol(),
+    );
+    let far = finished(
+        "the far block",
+        topo::test_support::brick::<f64>((10.0, 11.0), (0.0, 1.0), (0.0, 1.0), tol()),
+        tol(),
+    );
+    let members: Vec<topo::NaryMember<'_, f64>> = [&cyl, &edge, &far]
+        .into_iter()
+        .zip(0..)
+        .map(|(body, rank)| topo::NaryMember { body, rank })
+        .collect();
+    let run = topo::nary_boolean(
+        topo::NaryOp::Union,
+        &members,
+        topo::SweepStrategy::Realized,
+        tol(),
+    );
+    assert!(
+        matches!(run.end, topo::NaryEnd::Built),
+        "the three build: {:?}",
+        run.end
+    );
+    let [judged] = &run.judgements[..] else {
+        panic!("one judgement, the cylinder and the box");
+    };
+    let tangent = judged
+        .body
+        .coincidences
+        .iter()
+        .position(|c| c.relation == topo::Relation::SurfaceTangent)
+        .expect("the judgement records the tangency's row");
+    assert_eq!(
+        judged.body.contacts().face_face().count(),
+        0,
+        "the premise: the line runs through no box face's interior, so no touch"
+    );
+    let step = &run.steps[0];
+    assert_eq!(
+        step.restated,
+        [(
+            0,
+            vec![topo::JudgedRow {
+                judgement: 0,
+                row: tangent
+            }]
+        )],
+        "the step records the handed tangency's row first, restating the judgement's: {:?}",
+        step.body.coincidences
+    );
+    assert_eq!(
+        step.body.coincidences, judged.body.coincidences,
+        "the step joining the box records the rows deciding the pair records"
+    );
+}

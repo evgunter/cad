@@ -63,8 +63,60 @@
 # `closed`: `open`, `dispatched`, and `parked` or `deferred` too (the
 # debt is scheduled, not gone). An item with no status line owns nothing.
 #
+# THE NET ENTRY'S CENSUS. The door `geom_core::solved::admit_net` is
+# generic: it builds a fitted net at `T` with a lift only it constructs
+# (`NetLift`) and hands back the net beside what the caller's check
+# returned, which must be a certificate's result (`NetCertificate`, whose
+# implementors implement `net_certificate_roster::Listed`). The roster
+# module is no seal: the certificates live in the crates that certify
+# nets, so any crate can implement `Listed`, and the types alone close
+# neither roster. This census does, by NAME rather than by call shape:
+# outside `geom-core`'s `solved` module, every production mention of the
+# word `admit_net` is a call (`admit_net(` or `admit_net::<…>(`) in a
+# function NET_ENTRY_CALLERS names by path, and every mention of the
+# word `net_certificate_roster` is an `impl …net_certificate_roster::Listed
+# for <Type>` with the type NET_CERTIFICATES names by path. Any other
+# mention reds: a `use` of either name (a rename with `as`, a re-export,
+# an import of `Listed` by itself), a function pointer, an alias module.
+# So an aliased door (`use …::admit_net as door`) and an aliased roster
+# (`use …::net_certificate_roster as seal`) red at the `use`. A new caller
+# or certificate reds until it is added, in the change that writes it,
+# where review reads it.
+#
+# WHAT THE NET CENSUS CANNOT SEE:
+#   - An item of a listed name in a nested module of a listed file:
+#     `mod zz { fn certify_general(…) { admit_net(…) } }` or
+#     `mod zz { struct RowAdmitted; impl …Listed for RowAdmitted {} }`
+#     inside `pcurve_cache.rs` reads as the listed caller or certificate.
+#     The rosters key on `file:fn` and `file:Type`; the view knows the
+#     last `fn` a file declared and the type an impl names, not the module
+#     path either stands in, so a token scan cannot tell the two apart.
+#   - A name built by a macro (`paste!`, `concat_idents!`): the view reads
+#     source, not expansions.
+#   - A glob that brings a name in unspelled: after
+#     `use geom_core::solved::*;`, a function pointer `let d = admit_net;`
+#     spells the word and reds, but a `Listed` reached through a glob of
+#     the roster's parent and named only as `Listed` is read only where
+#     the glob names the module (`use …::net_certificate_roster::*` reds
+#     at the glob).
+#   - A fit's net lifted WITHOUT the entry, by a spelling no census reads:
+#     `NurbsCurve2::map_scalar` with `geom_core::lift::Embed` (or any
+#     closure over `Lift::of`) enters each number through the one marked
+#     `from_f64` in `geom-core`'s `lift.rs`, and names no `from_` token at
+#     the caller. Whether a receiver is a fit's `f64` net is a type
+#     question a token scan cannot answer, and production holds 278
+#     `map_scalar` calls, almost all of them crossing stated or stored
+#     data, so the gate does not forbid the spelling. PR 9209's sweep
+#     gave each production hit lifting an `f64` value a disposition and
+#     found none lifting a fit; a new one is review's to catch.
+#
 # WHAT REDS, each with its own tag:
 #
+#   ENTRY     outside `solved`, a mention of `admit_net` that is not a
+#             call in a function NET_ENTRY_CALLERS names, a mention of
+#             `net_certificate_roster` that is not an impl for a type
+#             NET_CERTIFICATES names, or an entry of either list that
+#             names nothing;
 #   UNMARKED  a site no marker covers;
 #   STALE     a marker no site's walk meets (its site moved behind a
 #             door: the marker goes in the same change);
@@ -107,10 +159,11 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 FROM_COMPUTED_MARKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/site_markers.py"
 
-FROM_COMPUTED_RULES=(UNMARKED STALE CLASS WHERE)
+FROM_COMPUTED_RULES=(ENTRY UNMARKED STALE CLASS WHERE)
 
 from_computed_rule_message() {
   case "$1" in
+    ENTRY) printf '%s' "the net entry's census (geom_core::solved::admit_net): a call of the entry, or an implementor of its certificate seal, that the gate's NET_ENTRY_CALLERS or NET_CERTIFICATES does not name, or a named entry that matches nothing. A fitted net enters T only where review has read its check: add the caller or the certificate type there, by path, in the change that writes it" ;;
     UNMARKED) printf '%s' "a from_computed site outside the admitting door(s), a scalar's impl and the place step, and not marked. A stored solved value enters through geom_core::solved::decide_admit; a place goes to a place-taking evaluator as an f64; a bound decides at f64 (crates/geom-core/README.md, DL5.2). A re-entry an open work item owns is marked '// from_computed: owed(<work item>) — <reason>', on its line or above it in the same statement" ;;
     STALE) printf '%s' "a '// from_computed:' marker covers no site (the walk up from every site stops before it, or its site is gone): remove it in the change that removed its site, or move it into the statement it is about" ;;
     CLASS) printf '%s' "a '// from_computed:' marker has an unknown class, an empty reason, does not parse as 'CLASS — REASON', or is owed to no work item under work/ that owns it (a status line, not closed)" ;;
@@ -170,12 +223,96 @@ FROM_COMPUTED_DOOR_RE='^crates/geom-core/src/solved([.]rs$|/)'
 FROM_COMPUTED_PLACE_STEPS=(
   crates/geom/src/places.rs:at_place
   crates/geom-brep/src/dihedral_side.rs:at_place
+  crates/geom-brep/src/extent.rs:anchor_step
   crates/geom-brep/src/edge_nurbs.rs:station
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
   crates/topo/src/spline_trim.rs:split
   crates/topo/src/spline_trim.rs:refined
   crates/topo/src/ring_path/spline_wall.rs:at_place
 )
+
+# The net entry's callers, `path:fn`, and its certificates, `path:Type`.
+NET_ENTRY_CALLERS=(
+  crates/geom-brep/src/edge_nurbs.rs:residual_nurbs_limbs
+  crates/geom-brep/src/edge_nurbs.rs:plane_nurbs_incidence
+  crates/geom-brep/src/edge_nurbs.rs:nurbs_pair_limbs
+  crates/geom-brep/src/pcurve_cache.rs:certify_general
+)
+NET_CERTIFICATES=(
+  crates/geom-brep/src/edge_nurbs.rs:PlaneNurbsIncidence
+  crates/geom-brep/src/edge_nurbs.rs:PlaneNurbsLimbs
+  crates/geom-brep/src/ssi/certify.rs:SsiCertificate
+  crates/geom-brep/src/pcurve_cache.rs:RowAdmitted
+  crates/geom-core/src/test_support.rs:TestCertificate
+)
+
+# The self-test's fixture tree holds none of the files above: it reads
+# its own roster, one caller and one certificate it plants.
+if [ "${FROM_COMPUTED_NET_FIXTURE:-}" = 1 ]; then
+  NET_ENTRY_CALLERS=(crates/geom/src/net.rs:admitted)
+  NET_CERTIFICATES=(crates/geom/src/net.rs:Limbs)
+fi
+
+# The net entry's census over the statement view on stdin, outside the
+# entry's home: one `CALL<TAB>file:fn` per call of `admit_net`, one
+# `SEAL<TAB>file:Type` per `impl …net_certificate_roster::Listed for
+# Type`, and one `NAME<TAB>file:line: text` per other mention of either
+# word.
+NET_ENTRY_HOME_RE='^crates/geom-core/src/solved([.]rs$|/)'
+net_entry_sites() {
+  gate_record_awk -v HOME_RE="$NET_ENTRY_HOME_RE" '
+    {
+      if (!gate_record_split($0)) next
+      t = GR_TEXT
+      if (GR_FILE != file) { file = GR_FILE; fn = "-" }
+      if (match(t, /(^|[^A-Za-z0-9_])fn[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
+        decl = substr(t, RSTART, RLENGTH); sub(/^.*fn[ \t]+/, "", decl); fn = decl
+      }
+      if (GR_FILE ~ HOME_RE) next
+      # Each mention of either word, read one at a time: a call or an
+      # impl is placed; anything else is a NAME.
+      rest = t
+      while (match(rest, /(^|[^A-Za-z0-9_])(admit_net|net_certificate_roster)([^A-Za-z0-9_]|$)/)) {
+        word = substr(rest, RSTART, RLENGTH)
+        after = substr(rest, RSTART + RLENGTH - 1)
+        if (word ~ /[^A-Za-z0-9_]$/) { } else { after = "" }
+        rest = substr(rest, RSTART + RLENGTH)
+        if (word ~ /admit_net/) {
+          if (after ~ /^[ \t]*(::<[^(]*>)?[ \t]*\(/ && t !~ /(^|[^A-Za-z0-9_])use[ \t]/) {
+            print "CALL\t" GR_FILE ":" fn
+            continue
+          }
+        } else if (t ~ /(^|[^A-Za-z0-9_])impl([ \t<]|$)/ && match(after, /^::Listed[ \t]+for[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
+          ty = substr(after, RSTART, RLENGTH); sub(/^.*for[ \t]+/, "", ty)
+          print "SEAL\t" GR_FILE ":" ty
+          continue
+        }
+        print "NAME\t" GR_FILE ":" GR_LINE ": " t
+      }
+    }'
+}
+
+# ENTRY verdicts: each site against its list, and each list entry
+# against the sites.
+net_entry_verdicts() {
+  local sites=$1 kind list entry k
+  while IFS=$'\t' read -r k entry; do
+    [ "$k" = NAME ] && printf 'ENTRY NAME %s: a mention of the net entry or its roster that is neither a listed call nor a listed impl\n' "$entry"
+  done <<< "$sites"
+  for kind in CALL SEAL; do
+    if [ "$kind" = CALL ]; then list=("${NET_ENTRY_CALLERS[@]}"); else list=("${NET_CERTIFICATES[@]}"); fi
+    while IFS=$'\t' read -r k entry; do
+      [ "$k" = "$kind" ] || continue
+      local listed=false e
+      for e in "${list[@]}"; do [ "$e" = "$entry" ] && listed=true; done
+      [ "$listed" = true ] || printf 'ENTRY %s %s is on no list\n' "$kind" "$entry"
+    done <<< "$sites"
+    for entry in "${list[@]}"; do
+      printf '%s\n' "$sites" | grep -qxF "$kind"$'\t'"$entry" ||
+        printf 'ENTRY %s %s is listed and matches nothing\n' "$kind" "$entry"
+    done
+  done
+}
 
 gate() {
   gate_require_crate_sources
@@ -202,6 +339,10 @@ gate() {
     <(printf '%s\n' "${files[@]}")) || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
   if [ "${FROM_COMPUTED_DUMP:-}" = 1 ]; then printf '%s\n' "$marked"; exit 0; fi
+  local net
+  status=0
+  net=$(printf '%s\n' "$view" | net_entry_sites) || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the net entry's census" "$status" "What it did not read is unknown."
   local verdicts
   status=0
   verdicts=$(printf '%s\n' "$marked" | awk -F'\t' \
@@ -237,6 +378,7 @@ gate() {
   # file under `work/` with a `status:` line that is not `closed`.
   # `parked` and `deferred` still own it (the debt is scheduled, not
   # gone); an item with no status says nothing, and owns nothing.
+  verdicts=$(printf '%s\n%s' "$verdicts" "$(net_entry_verdicts "$net")")
   local owed row entry item
   owed=$(printf '%s\n' "$verdicts" | sed -n 's/^OWED //p' | sort -u)
   while IFS=$'\t' read -r row entry; do
@@ -267,13 +409,14 @@ gate() {
   local listed owed_n
   read -r listed owed_n < <(printf '%s\n' "$verdicts" | sed -n 's/^COUNT //p')
   GATE_SCAN_FILES=${#files[@]}
-  gate_ok "every from_computed in crates/*/src and demos/*/src production code carries its marker ($listed): the admitting door(s), a scalar's impl, the place step, and $owed_n re-entries still owed to open work items"
+  gate_ok "every from_computed in crates/*/src and demos/*/src production code carries its marker ($listed): the admitting door(s), a scalar's impl, the place step, and $owed_n re-entries still owed to open work items; the net entry's ${#NET_ENTRY_CALLERS[@]} callers and ${#NET_CERTIFICATES[@]} certificates are its roster's"
 }
 
 # --- SELF-TEST ---------------------------------------------------------
 fixture_file=crates/geom/src/lib.rs
 door_file=crates/geom-core/src/solved.rs
 step_file=crates/geom/src/places.rs
+net_file=crates/geom/src/net.rs
 
 gate_plant_clean() {
   gate_plant_clean_sources "$1"
@@ -289,6 +432,7 @@ gate_plant_clean() {
   } > "$1/$fixture_file"
   printf -- '---\nid: owed-row\nstatus: open\n---\n' > "$1/work/geom/owed-row.md"
   printf -- '---\nid: other-row\nstatus: open\n---\n' > "$1/work/geom/other-row.md"
+  printf 'pub struct Limbs;\nimpl net_certificate_roster::Listed for Limbs {}\npub fn admitted<T: Certifies>(c: &N) -> Limbs {\n    let (_, b) = admit_net(c, enter, |n| check(n))?.into_parts();\n    b\n}\n' > "$1/$net_file"
 }
 
 plant_unlisted() { printf 'pub fn h<T: Real>(r: R) -> T {\n    T::from_computed(r.root)\n}\n' >> "$1/$fixture_file"; }
@@ -324,6 +468,16 @@ plant_public_place_step() { sed -i 's/^fn at_place/pub fn at_place/' "$1/$step_f
 plant_stale() { sed -i 's/T::from_computed($/foot_t(/' "$1/$fixture_file"; }
 plant_stale_in_test() { sed -i 's/^    fn t() {/    \/\/ from_computed: owed(owed-row) — a test site needs none\n&/' "$1/$fixture_file"; }
 plant_bad_class() { plant_relabel "$1" fine; }
+plant_unlisted_entry_caller() { printf 'pub fn vacuous<T: Certifies>(c: &N) -> T {\n    geom_core::solved::admit_net(c, enter, |_| Ok(Limbs)).map(|a| a.into_parts().0)\n}\n' >> "$1/$net_file"; }
+plant_unlisted_entry_turbofish() { printf 'pub fn vacuous<T: Certifies>(c: &N) -> T {\n    admit_net::<T, _, _, _, _>(c, enter, check)\n}\n' >> "$1/$net_file"; }
+plant_unlisted_certificate() { printf 'pub struct Nothing;\nimpl geom_core::solved::net_certificate_roster::Listed for Nothing {}\n' >> "$1/$net_file"; }
+plant_entry_caller_gone() { sed -i 's/admit_net(c, enter/admit(c, enter/' "$1/$net_file"; }
+plant_certificate_gone() { sed -i '/Listed for Limbs/d' "$1/$net_file"; }
+plant_aliased_entry() { printf 'use geom_core::solved::admit_net as net_door;\npub fn vacuous<T: Certifies>(c: &N) -> T {\n    net_door(c, enter, check)\n}\n' >> "$1/$net_file"; }
+plant_aliased_roster() { printf 'use geom_core::solved::net_certificate_roster as seal;\npub struct Nothing;\nimpl seal::Listed for Nothing {}\n' >> "$1/$net_file"; }
+plant_imported_listed() { printf 'use geom_core::solved::net_certificate_roster::Listed;\npub struct Nothing;\nimpl Listed for Nothing {}\n' >> "$1/$net_file"; }
+plant_entry_pointer() { printf 'pub fn door() {\n    let d = geom_core::solved::admit_net::<f64, N, M, B, E>;\n}\n' >> "$1/$net_file"; }
+plant_entry_reexport() { printf 'pub use geom_core::solved::admit_net;\n' >> "$1/$net_file"; }
 plant_empty_reason() { sed -i 's/ — a foot, owed$/ —/' "$1/$fixture_file"; }
 plant_no_dash() { sed -i 's/ — a foot, owed$/ a foot, owed/' "$1/$fixture_file"; }
 plant_missing_row() { sed -i 's/owed(owed-row)/owed(no-such-row)/' "$1/$fixture_file"; }
@@ -347,8 +501,19 @@ from_computed_case() {
 }
 
 gate_selftest() {
+  export FROM_COMPUTED_NET_FIXTURE=1
   gate_selftest_clean
   gate_selftest_without_tool awk "could not build the statement view"
+  from_computed_case ENTRY plant_unlisted_entry_caller
+  from_computed_case ENTRY plant_unlisted_entry_turbofish
+  from_computed_case ENTRY plant_unlisted_certificate
+  from_computed_case ENTRY plant_entry_caller_gone
+  from_computed_case ENTRY plant_certificate_gone
+  from_computed_case ENTRY plant_aliased_entry
+  from_computed_case ENTRY plant_aliased_roster
+  from_computed_case ENTRY plant_imported_listed
+  from_computed_case ENTRY plant_entry_pointer
+  from_computed_case ENTRY plant_entry_reexport
   from_computed_case UNMARKED plant_unlisted
   from_computed_case UNMARKED plant_unlisted_qualified
   from_computed_case UNMARKED plant_unlisted_literal
@@ -373,7 +538,7 @@ gate_selftest() {
   gate_selftest_passes "a parked work item still owns its site" plant_parked_row
   gate_selftest_passes "a comment, a doc comment, a marker quoted in prose, a string literal, a longer name and a definition in a marked file" \
     plant_near_misses
-  printf '%s selftest OK: passes a clean fixture (a door, a trailing-marked place step, a scalar impl, a wrapped owed call under a prose comment, a point-free owed use, two sites of one statement each with its own marker, a cfg(test) site) and a parked owner; fires UNMARKED on a computed call, a qualified call, a literal, a value read on a value view and entered again, one more site in a marked fn, a demo site, a site in another crate, a site whose marker heads the statement before and one whose marker trails it; WHERE on a new site marked door, place-step or scalar and on a public place step; STALE on a marker whose site went away and one over test code; CLASS on an unknown class, an empty reason, a marker with no dash, and a missing, closed or statusless work item; passes every near miss; and stays RED when awk cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture (a door, a trailing-marked place step, a scalar impl, a wrapped owed call under a prose comment, a point-free owed use, two sites of one statement each with its own marker, a cfg(test) site) and a parked owner; fires UNMARKED on a computed call, a qualified call, a literal, a value read on a value view and entered again, one more site in a marked fn, a demo site, a site in another crate, a site whose marker heads the statement before and one whose marker trails it; WHERE on a new site marked door, place-step or scalar and on a public place step; STALE on a marker whose site went away and one over test code; CLASS on an unknown class, an empty reason, a marker with no dash, and a missing, closed or statusless work item; passes every near miss; ENTRY on a net entry caller or a certificate off the roster (a turbofish call included), on a rostered caller or certificate that is gone, and on any other mention of either name (an aliased door, an aliased roster module, an imported Listed, a function pointer, a re-export); and stays RED when awk cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

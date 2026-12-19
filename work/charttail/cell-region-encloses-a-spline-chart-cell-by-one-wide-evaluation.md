@@ -2,7 +2,8 @@
 id: cell-region-encloses-a-spline-chart-cell-by-one-wide-evaluation
 kind: issue
 title: cell_region encloses a cell of a spline chart by one interval evaluation over the cell, which is the whole line over a cell spanning a knot span
-status: open
+status: closed
+closed: 2026-12-14
 opened: 2026-11-18
 priority: P3
 cost: E
@@ -37,3 +38,11 @@ spline face.
 spline chart's restricted net and is `eval` at the two intervals for an
 analytic carrier: the reach would not change on any carrier that reaches
 it today.
+
+## Closed (SECTARMS orchestrator, 2026-12-14)
+
+Fixed by `ef6d640f04` ("cell_region: a cell's ball reads the carrier's
+narrowing rect enclosure"). `cell_region_lifted` now reads
+`surface.rect_enclosure(u, v)` (`crates/topo/src/cell_region.rs:156`),
+which is the fix named above. A read-only enclosure audit for PR 9242
+found the row still open.

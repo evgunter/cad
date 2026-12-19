@@ -2,11 +2,12 @@
 id: census-cannot-type-a-nested-pattern-binding
 kind: issue
 title: the prose census types no binding introduced by a nested pattern, a closure parameter or a catch-all arm
-status: open
+status: closed
 opened: 2026-09-12
 refs: [prose-census-undecided-residue]
 priority: P4
 cost: E
+closed: 2026-12-17
 ---
 
 Found while re-deriving `prose-census-undecided-residue`'s classes for
@@ -93,3 +94,7 @@ you except where this note says Ev answered it.
 `error-census-keyed-on-bare-type-name` was dropped from this row's `refs` because the row closed with **FIX**, which left the tracker at sweep 18 — `work/fix/` is deleted and `docs/DOC-LEDGER.md` is its done-state of record. The finding is unchanged and still readable: `git show 6f0e04ce1534:work/fix/error-census-keyed-on-bare-type-name.md`.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed
+
+2026-12-17. `crates/pncad-py/src/prose_census.rs` is deleted (PR 9505 point 2, Ev approved): its type resolver, its `UNDECIDED`, `KNOWN_BRACED` and `KNOWN_DEBUG_RAISES` rosters and its four slow-set rows. The rule it approximated is now held whole by `scripts/gates/prose-no-debug.sh`: no renderer formats with `Debug`, so no type has to be resolved and nothing is undecided.

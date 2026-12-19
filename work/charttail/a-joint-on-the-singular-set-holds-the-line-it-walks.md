@@ -6,16 +6,14 @@ status: open
 opened: 2026-12-07
 priority: P1
 cost: H
-design: true
 ---
 
 
 ## Why
 
 Filed by TESSLANE from its unit 6 (`rectangle-faces-move-to-the-chart-lane`,
-PR 8613). The design question is asked of Ev in `[ev]` PR 8697, which
-edits DESIGN `[one-way.places]`, the row "A loop's
-position in its face's chart"; `design` comes off when Ev answers. Two
+PR 8613). The design question was put to Ev in `[ev]` PR 8697 and is
+answered (below), so nothing is open on it. Two
 designers weighed it and agree on what follows. Everything here was read
 by them or by the orchestrator, not run, unless it says measured.
 
@@ -120,3 +118,21 @@ end (one designer, unsure, read from a fragment).
 
 Letter H. Tier: dual (the stored joint record and every reader of a
 corner change; hard to take back).
+
+## Ev's answer (PR 8697, 2026-12-09)
+
+Both decisions as recommended: "1. sounds good! 2. yeah this is good". So
+a joint that walks a singular line of the chart holds that line, and the
+label is stored with the joint's element and read by `Lift::read` with no
+band, never decided again at a reader's band.
+
+Ev did not want the sentence in DESIGN's table ("the edit to the table row
+is kind of weird though--it's pretty verbose for what is supposed to just
+be a pointer"). The `[one-way.places]` row "A loop's position in its
+face's chart" is now a pointer to `crates/topo/README.md`, "Where in the
+code", whose row for the lift already states what DESIGN's repeated. **This
+unit writes the decided sentence there, in the present tense, with the
+code that makes it true**: a joint that walks a singular line of the chart
+(two, round a net's corner) holds it, recorded with its element, and is a
+side of the loop along it; each image's corner there is on that line, at
+the image's own coordinate along it.

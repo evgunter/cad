@@ -29,7 +29,7 @@ fn split_dome() -> (Body<f64>, EdgeKey) {
     );
     let c = Point3::new(0.0, 0.0, h);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(c + x * r, true).unwrap();
+    let seed = body.mvfs(c + x * r, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -37,7 +37,7 @@ fn split_dome() -> (Body<f64>, EdgeKey) {
                 frame: geom::Frame::new(o, x, z),
                 radius: geom::Radius::fixture(1.0, tol),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -52,7 +52,7 @@ fn split_dome() -> (Body<f64>, EdgeKey) {
                 surface: geom::Surface::Plane {
                     frame: geom::Frame::new(c, -z, x),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )

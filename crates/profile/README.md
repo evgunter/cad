@@ -51,14 +51,15 @@ the typed `PartialPath` value, and applies a step by a match on
 there. Typed method, driver arm, `Step` variant and `Verb` tag are
 projected from one `transition_table!` row, so a transition cannot exist
 in one surface and not the other. The row also carries the word the verb
-is CALLED, which is `Verb`'s `Display` — the authoring spelling, for a
-sentence about the step a person wrote; `Debug` is the variant
-identifier, which the table-coordinate sentence renders.
+is CALLED, which is `Verb`'s `Display` — the authoring spelling (the
+method name), for a sentence an API reader reads about a step they
+wrote; `Debug` is the variant identifier, which the table-coordinate
+sentence renders. A GUI words a verb for a person itself.
 
 The typed surface records as it lowers: a closing verb returns
 `ClosedLoop { loop_, program, structure }`. Replay is the only path from
 steps to geometry: `replay`, `replay_recording`, `replay_guided`,
-`replay_drawn` and `pen` are one driver walk over the steps, and serde
+`replay_drawn`, `replay_drawn_recording` and `pen` are one driver walk over the steps, and serde
 (in `editor-core`) is transport, never a constructor. `replay_drawn`
 also returns, beside the replay's result, one `FilletConstruction` per
 fillet step, every fillet verb's (the bare `fillet(r)` included),
@@ -66,8 +67,9 @@ recorded at the raising site as each thing is bound: the incoming side
 when the step opens it, the arrival side when its binder fixes it (which
 may be a later step), then the fit's answer — the fillet circle, or, on
 an anchor-fit refusal, the overrunning candidate circle and its tangent
-points. A step refused between its two sides still has the first. The
-record is filed against the fillet step, and a refused fit's record is
+points. A step refused between its two sides still has the first.
+`replay_drawn_recording` is the same walk keeping the structure record
+too. The record is filed against the fillet step, and a refused fit's record is
 the last one of that step with no fillet circle. The editor draws the record in its construction
 colour and marks each refused corner (`CornerRefusal::at`); nothing
 decides on it. Two refusal classes

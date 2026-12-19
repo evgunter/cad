@@ -1,11 +1,11 @@
-//! **The strict/first-turn split, stated executably.**
+//! **The strict form and the comparison's branch, split executably.**
 //!
 //! The tree carries two derived shapes over one substrate (a node's
 //! verdict log): `VerdictVector`, ordered and hashed to a
-//! `VerdictVectorKey`, which certification gates on; and `vdiff`'s first
-//! turn, the first choice two runs take differently, which the flip
-//! report names from. These rows assert that neither subsumes the other,
-//! and pin what the first turn reads.
+//! `VerdictVectorKey`, which certification gates on; and the branch of
+//! `vdiff`'s comparison, the first choice two runs take differently,
+//! which the flip report names from. These rows assert that neither
+//! subsumes the other, and pin what the branch reads.
 //!
 //! Every row is the same shape — two runs of one document, one node's
 //! log replaced on each side — because the substrate is the log and

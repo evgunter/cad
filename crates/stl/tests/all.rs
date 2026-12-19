@@ -53,6 +53,8 @@
 // loaded twice any more; if one ever is, the lint is meant to fire.
 mod common;
 
+#[path = "a_mesh_that_bounds_no_region_is_not_written.rs"]
+mod a_mesh_that_bounds_no_region_is_not_written;
 #[path = "boolean_discards.rs"]
 mod boolean_discards;
 #[path = "crosslap_rest.rs"]
