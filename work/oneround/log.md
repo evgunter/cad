@@ -2905,3 +2905,9 @@ Times in this entry are clock readings where given. The first three items happen
   - C moves to claims-only on `line_pairs` (probe) and to recasting the spline row.
   - A and C agree on scoping PR 7948's lever sentence for budgets; any change to that text is Ev's.
   B pending.
+- 00:18Z Sine-claim fork: round 2 complete. Agreed:
+  - a dividing arm is a licence (a budget), read from below, and words no pose;
+  - typed pose refusals are claims or lose their words;
+  - PR 7948's lever sentence is scoped for budgets, with a type as its means;
+  - the spline row is recast as a tube check, not dispatched as written.
+  Open: `line_pairs` (one designer finds a rounding floor |d| > √(4u/K) that `SomeNonzero` does not reach at 1e-12; it bears on U2a); the spline budget length; the `meeting_lines_hold` sliver; the wordings. Round 3 sent (@ 1e6bb5cb510).
