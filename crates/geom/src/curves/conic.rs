@@ -2558,7 +2558,7 @@ mod tests {
     /// with `sin θ₀·sin θ = 0` are exact and charged nothing
     /// ([`super::Turn`]). The second offset's is the sine's ulp alone.
     /// Off a vertex, at `(0.6, 0.8)`, each product and sum is charged its
-    /// rounding. `mul_add` reads the square's rounding exactly, and the
+    /// rounding. `two_product` reads the square's rounding exactly, and the
     /// charge held for it covers that reading. Red where the square's
     /// rounding is uncharged, where either sine's ulp is, where a vertex
     /// phase's exact products are charged, and where a general phase's
@@ -2580,7 +2580,7 @@ mod tests {
                  {sines_share:e} and the square's {squares:e}, its exact products uncharged",
                 first.error
             );
-            let rounding = sh.mul_add(sh, -(sh * sh)).abs();
+            let rounding = geom_core::exact::two_product(sh, sh).1.abs();
             assert!(
                 2.0 * rounding <= squares,
                 "θ {theta}: the square's charge covers its rounding"
