@@ -427,13 +427,10 @@ impl ImplicitForm {
 
 /// **A wall read against an implicit partner before any march**: its
 /// chart speeds, its accounting floor over its knot rectangle and the
-/// settling tolerance of its boundary pass and march, minted once, as
-/// the NURBS × NURBS lane mints its own ([`super::Section`]), with no
-/// plane chart and no ℝ⁴ system: a crossing is settled on the wall
-/// alone. The residual a state settles to is read at the wall's point
-/// written in the partner's frame (about the plane's origin, or a curved
-/// partner's centre or axis), so the tolerance reads
-/// the louder of the wall's coordinates and those.
+/// run's tolerance its boundary pass and march keep states within,
+/// minted once, as the NURBS × NURBS lane mints its own
+/// ([`super::Section`]), with no plane chart and no ℝ⁴ system: a crossing
+/// is settled on the wall alone.
 pub(crate) struct ImplicitWall<'a> {
     charted: super::ChartedNurbs<'a, f64>,
     floor: super::exhaust::SweepFloor<super::exhaust::UvRect>,
@@ -450,8 +447,7 @@ impl<'a> ImplicitWall<'a> {
     /// [`super::SsiError::OperandNotFinite`] for a wall that is not
     /// finite, [`super::SsiError::DomainUnusable`],
     /// [`super::SsiError::ChartSpeed`], the floor's refusal
-    /// ([`super::SsiError::FloorUnresolvable`]) and the boundary pass's
-    /// settling tolerance's.
+    /// ([`super::SsiError::FloorUnresolvable`]).
     pub(crate) fn of(
         wall: &'a geom::NurbsSurface<f64>,
         domain: super::SsiDomain,

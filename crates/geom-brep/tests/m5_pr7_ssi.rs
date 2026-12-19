@@ -3013,31 +3013,16 @@ fn band_at(eps: f64) -> geom_core::Band {
     geom_core::Band::new(eps, eps * band().escalate() / band().zero()).unwrap()
 }
 
-/// OBSERVE
-fn observe(what: &str, r: &Result<geom_brep::SsiOutcome, SsiError>) {
-    use geom_brep::recourse::Reading;
-    match r {
-        Ok(o) => eprintln!("OBS {what}: Ok {} branches", o.branches.len()),
-        Err(e) => eprintln!("OBS {what}: {}", e.render(Reading::Build)),
-    }
-}
-
-/// **A quadric pair far from the origin certifies wherever its
-/// coordinates resolve the march, and refuses by its scale past that.**
-/// The march settles to the larger of `SSI_NEWTON_TOL`·ε and
-/// `SSI_QUADRIC_NOISE_ULPS` of the coordinates' spacing, and refuses
-/// where that passes `SSI_SETTLE_MAX`·ε: at ε = `1e-9`, from reach
-/// `2²¹` m (2.1e6). Measured at the merge base, which settled to
-/// `SSI_NEWTON_TOL`·ε alone: 1e5 and 1.3e5 m certified, and from 3e5 m
-/// the march "lost the branch" (`StepRefinementFailed`).
-///
-/// The pins either side of the boundary: at 2e6 m the states settle to
-/// 0.47ε and both branches certify; at 2.2e6 m they would settle to
-/// 0.93ε, which escalated limb 2 (the hull bound) when let through.
+/// **A quadric pair far from the origin certifies where the march keeps
+/// its states within ε.** The march keeps its least-residual state, read
+/// on the band ([`geom_brep::ssi::march`]), and no reach of the
+/// coordinates refuses before it: at ε = `1e-9` both loops certify from
+/// `1e5` to `2.2e6` m. At the merge base the march refused from `2.2e6` m
+/// by its coordinates' reach (`SettlingUnresolvable`, now gone).
 #[test]
 fn a_far_quadric_pair_certifies_where_its_coordinates_resolve_the_march() {
     let b = band_at(1.0e-9);
-    for x in [1.0e5, 1.3e5, 2.0e6] {
+    for x in [1.0e5, 1.3e5, 2.0e6, 2.2e6] {
         let (c, s, d) = far_cylinder_sphere(x);
         match ssi::cylinder_sphere_ssi(&c, &s, d, b) {
             Ok(o) => assert_eq!(o.branches.len(), 2, "at {x:e} m"),
@@ -3046,24 +3031,25 @@ fn a_far_quadric_pair_certifies_where_its_coordinates_resolve_the_march() {
     }
 }
 
-/// **The same pair past the boundary, and at `1e8` m, refuses by its
-/// scale**, never "lost the branch". At `1e8` m the accounting floor is
-/// stated as `1e-7` m so the floor door passes and the march's own door
-/// is what refuses.
+/// **The same pair at `1e8` m, far outside the session box, refuses**,
+/// and never by a reach of its coordinates: its curvature holds its steps
+/// short against the tolerance, past the step budget. At `1e8` m the
+/// accounting floor is stated as `1e-7` m so the floor door passes and the
+/// march's own door is what refuses.
 #[test]
-fn a_far_quadric_pair_past_what_its_coordinates_resolve_refuses_by_scale() {
+fn a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget() {
     let b = band_at(1.0e-9);
-    for x in [2.2e6, 1.0e8] {
-        let (c, s, d) = far_cylinder_sphere(x);
-        let d = SsiDomain { floor_scale: SsiDomain::floor_scale_for(1.0e-7, b), ..d };
-        observe(&format!("quadric {x:e}"), &ssi::cylinder_sphere_ssi(&c, &s, d, b));
+    let (c, s, d) = far_cylinder_sphere(1.0e8);
+    let d = SsiDomain { floor_scale: SsiDomain::floor_scale_for(1.0e-7, b), ..d };
+    match ssi::cylinder_sphere_ssi(&c, &s, d, b) {
+        Err(SsiError::StepBudget { .. }) => {}
+        other => panic!("expected the step budget's refusal, got {other:?}"),
     }
 }
 
 /// **An oversized domain around geometry at the origin settles where
 /// the geometry is**, not at the domain's far corner: the march's
-/// states lie on the operands, so the readout's reach is the domain cut
-/// down to the bounded operand's box (the sphere's here). Both loops
+/// states lie on the operands, and its settle is read there. Both loops
 /// certified at the merge base with these half-extents.
 #[test]
 fn a_wide_slab_around_a_quadric_pair_at_the_origin_settles_where_the_pair_is() {
@@ -3079,8 +3065,8 @@ fn a_wide_slab_around_a_quadric_pair_at_the_origin_settles_where_the_pair_is() {
     }
 }
 
-/// The spline lane's twin: the readout's reach is the plane window cut
-/// down to the wall's control hull.
+/// The spline lane's twin: a wide window around a wall at the origin
+/// settles on the wall.
 #[test]
 fn a_wide_window_around_a_wall_at_the_origin_settles_where_the_wall_is() {
     let b = band_at(1.0e-12);
@@ -3093,13 +3079,13 @@ fn a_wide_window_around_a_wall_at_the_origin_settles_where_the_wall_is() {
     assert_eq!(out.branches.len(), 1);
 }
 
-/// **Where no operand is bounded, the domain is what reaches, and the
-/// refusal names it.** The threaded cylinder against a plane through
-/// it, both unbounded, traced over a 3e6 m domain at ε = `1e-9`: the
-/// states may lie anywhere in it, so the march settles to the domain's
-/// spacing and refuses naming the domain, with the domain as a lever.
+/// **Where no operand is bounded, the march still keeps its states
+/// within ε.** The threaded cylinder against a plane through it, both
+/// unbounded, traced over a 3e6 m domain at ε = `1e-9`: the states lie on
+/// the operands near the seed, so the trace certifies. At the merge base
+/// it refused naming the domain, by the domain's reach.
 #[test]
-fn a_domain_no_operand_bounds_refuses_naming_the_domain() {
+fn a_domain_no_operand_bounds_traces_where_the_states_lie() {
     let b = band_at(1.0e-9);
     let plane = Surface::Plane {
         frame: geom::Frame::new(
@@ -3110,50 +3096,47 @@ fn a_domain_no_operand_bounds_refuses_naming_the_domain() {
     };
     let d = SsiDomain { half_extent: 3.0e6, ..slab() };
     let r = ssi::idealized_trace_r3(&threaded_cylinder(), &plane, Point3::new(0.11, 0.0, 0.5), d, b);
-    eprintln!("OBS domain {:?}", r.as_ref().map(|_| ()).map_err(|e| e.to_string()));
+    assert!(r.is_ok(), "the trace certifies: {r:?}");
 }
 
-/// **A plane × NURBS wall far from the origin traces and certifies
-/// where its coordinates resolve the march, and refuses by its scale
-/// past that**, never "lost the branch". The spline lane settles to
-/// `SSI_SPLINE_NOISE_ULPS` of the spacing, so at ε = `1e-12` it refuses
-/// from reach `2⁹` m. Measured at the merge base: from 20 m the march
-/// refused `StepRefinementFailed`.
-///
-/// The pins either side of the boundary: at 500 m the states settle to
-/// 0.45ε and the branch certifies; at 520 m they would settle to 0.91ε,
-/// which escalated limb 2 (the hull bound) when let through.
+/// **A plane × NURBS wall far from the origin certifies wherever it sits
+/// in the session box**: its door reads the pair about an anchor of their
+/// own ([`geom_brep::ssi`]'s `pose`), so at ε = `1e-12` the branch
+/// certifies at 20 to 900 m. At the merge base it refused from 520 m by
+/// its coordinates' reach. At `1e8` m, far outside the box, the world
+/// cannot store a carrier within ε (its coordinates are 1.5e-8 m apart),
+/// and the carrier put on the world's grid fails limb 1 until the step
+/// budget stops refinement.
 #[test]
-fn a_far_plane_wall_pair_certifies_or_refuses_by_scale() {
+fn a_far_plane_wall_pair_certifies_wherever_it_sits_in_the_box() {
     let b = band_at(1.0e-12);
-    for x in [20.0, 40.0, 60.0, 500.0] {
+    for x in [20.0, 40.0, 60.0, 500.0, 520.0, 700.0, 900.0] {
         let (p, w) = far_plane_wall(x);
         match ssi::plane_nurbs_ssi(&p, &w, wall_domain(), b) {
             Ok(o) => assert_eq!(o.branches.len(), 1, "at {x} m"),
             Err(e) => panic!("at {x} m: expected the branch certified, got {e:?}"),
         }
     }
-    for x in [520.0, 700.0, 900.0, 1.0e8] {
-        let (p, w) = far_plane_wall(x);
-        observe(&format!("wall {x:e}"), &ssi::plane_nurbs_ssi(&p, &w, wall_domain(), b));
+    let (p, w) = far_plane_wall(1.0e8);
+    match ssi::plane_nurbs_ssi(&p, &w, wall_domain(), b) {
+        Err(SsiError::RefinementExhausted { .. }) => {}
+        other => panic!("at 1e8 m: expected refinement exhausted, got {other:?}"),
     }
 }
 
-/// **A wall too large for its coordinates refuses by its scale.** A wall
-/// near the origin scaled to `ε·1e15` m: its points, which are the 1×2
-/// trace's states, lie where adjacent coordinates are far apart, and a
-/// step of its chart moves it far, so the march's states settle no finer
-/// than the coarser of the two, past ε, and the march refuses by that
-/// scale. Which binds depends on ε: at 1e-9 and 1e-12 the wall's
-/// coordinates (on the ℝ³ lane, bounded by the wall itself), at 1e-6 its
-/// chart, whose speed is then 1.1e9 m per chart unit. (The plane's ℝ⁴
-/// trace read its states on the plane's chart window about the origin,
-/// and refused by the wall's chart at every ε.)
+/// **A wall far larger than the session box refuses at its accounting.**
+/// A wall near the origin scaled to `ε·1e15` m (1e6 m at the default ε):
+/// its exhaustiveness subdivision runs past its cell budget and refuses
+/// rather than truncate. At the merge base the march refused before it,
+/// by its coordinates' reach.
 #[test]
-fn a_wall_too_large_for_its_coordinates_refuses_by_its_scale() {
+fn a_wall_too_large_for_its_coordinates_refuses_at_its_accounting() {
     let m = band().zero() * 1.0e15;
     let wide = wall_from_cols(certifiable_cols().map(|(u, v)| (u * m, v * m)));
-    observe(&format!("wide {m:e}"), &ssi::plane_nurbs_ssi(&cutting_plane(), &wide, wall_domain(), band()));
+    match ssi::plane_nurbs_ssi(&cutting_plane(), &wide, wall_domain(), band()) {
+        Err(SsiError::CellBudget { .. }) => {}
+        other => panic!("wide {m:e}: expected the cell budget's refusal, got {other:?}"),
+    }
 }
 
 /// **A short branch traces at the caller's extent.** The collapsed net
@@ -6336,18 +6319,38 @@ fn moved_plane_wall(d: f64) -> (Surface<f64>, NurbsSurface<f64>) {
     (plane, wall)
 }
 
-/// PROBE: the seven in-box rows near the least ε.
+/// **The seven in-box rows near the least ε certify, read about a point
+/// of their own.** The plane × cubic wall pair moved along `y` and `z`: at
+/// ε = `2e-13` at 300, 520, 700 and 900 m and at `4e-13` at 520, 700 and
+/// 900 m. At the merge base each refused at once by its coordinates'
+/// reach; the march's settle alone would refuse the far ones undecided,
+/// and read in world coordinates the certificate refuses them slowly (the
+/// one-arc ladder at `2e-13`, limb 2 undecided after 47 to 124 s at
+/// `4e-13`). Its door reads the pair about an anchor of their own, so
+/// each certifies, and its carrier is the world one. Red under
+/// `SSI_MARCH_MUTANT=world-coordinates`.
 #[test]
-#[ignore = "probe"]
-fn probe_the_seven_rows() {
-    for (eps, ds) in [(2.0e-13, &[0.0, 100.0, 300.0, 520.0, 700.0, 900.0][..]), (4.0e-13, &[300.0, 520.0, 700.0, 900.0][..])] {
-        for &d in ds {
-            let (p, w) = moved_plane_wall(d);
-            let dom = SsiDomain { center: Point3::new(0.5, d, 0.4 + d), ..wall_domain() };
-            let t = std::time::Instant::now();
-            let r = ssi::plane_nurbs_ssi(&p, &w, dom, band_at(eps));
-            eprint!("PROBE eps {eps:e} d {d} {:.2}s ", t.elapsed().as_secs_f64());
-            observe("", &r);
-        }
+fn the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point() {
+    let rows = [
+        (2.0e-13, 300.0),
+        (2.0e-13, 520.0),
+        (2.0e-13, 700.0),
+        (2.0e-13, 900.0),
+        (4.0e-13, 520.0),
+        (4.0e-13, 700.0),
+        (4.0e-13, 900.0),
+    ];
+    for (eps, d) in rows {
+        let (p, w) = moved_plane_wall(d);
+        let dom = SsiDomain { center: Point3::new(0.5, d, 0.4 + d), ..wall_domain() };
+        let out = ssi::plane_nurbs_ssi(&p, &w, dom, band_at(eps))
+            .unwrap_or_else(|e| panic!("ε {eps:e} at {d} m: expected certified, got {e:?}"));
+        assert_eq!(out.branches.len(), 1, "ε {eps:e} at {d} m");
+        let b = &out.branches[0];
+        let mid = b.carrier.eval(0.5 * (b.params.0 + b.params.1));
+        assert!(
+            (mid.y - d).abs() < 1.0 && (mid.z - d).abs() < 1.0,
+            "ε {eps:e} at {d} m: the carrier is written back where the pair is: {mid:?}"
+        );
     }
 }

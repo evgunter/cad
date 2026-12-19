@@ -1021,11 +1021,8 @@ fn a_ridges_top_and_an_apex_within_the_zero_band_are_no_certified_empty() {
 /// the sphere's equator crosses the plate as a near-straight arc from
 /// its `v = 0` side to its `v = 1` side, and the sweep reads it
 /// loop-free, so the section is `Reaching` those two sides, with no
-/// march. The march's tolerance, read about the sphere's centre a
-/// million metres off, settles no finer than `2·10⁻¹⁰` m, too coarse for
-/// ε = 1e-12, and is minted only where a march runs. Red against the
-/// tolerance minted with the section, before the classification's pass
-/// (it refuses `SettlingUnresolvable` at ε = 1e-12, unaccounted).
+/// march: a pose the sweep decides is answered whatever a march about
+/// the sphere's centre a million metres off would settle to.
 #[test]
 fn a_pose_the_sweep_decides_needs_no_march_tolerance() {
     let r = 1.0e6;

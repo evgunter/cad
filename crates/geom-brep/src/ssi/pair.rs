@@ -564,8 +564,8 @@ impl<'a> PairLane<'a> {
     }
 
     /// **The crossing at a handed-in corner** where a branch starts:
-    /// the corner state itself, which must lie on the section within the
-    /// march's settling tolerance.
+    /// the corner state itself, kept where its residual is within ε and
+    /// otherwise refused on the band's arm for it.
     fn corner_crossing(&self, at: [f64; 4], corner: ChartCorner) -> Result<Crossing, SsiError> {
         let side = ChartSide {
             fixed: ChartAxis::U,

@@ -1426,7 +1426,7 @@ impl core::fmt::Display for SsiError {
                 "ssi: the carrier was marched at {marched:e} m but the run band's \
                  tolerance is {band_zero:e} m — a certified branch may not be \
                  generated at one tolerance and certified at another; build the \
-                 marcher's tolerance with `MarchTol::from_band`"
+                 marcher's tolerance with `MarchTol::of`"
             ),
         }
     }

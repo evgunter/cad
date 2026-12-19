@@ -1043,4 +1043,88 @@ mod tests {
             );
         }
     }
+
+    /// A bicubic wall: a gently bent square of side `side` placed at `at`.
+    fn placed_wall(at: Point3<f64>, side: f64) -> NurbsSurface<f64> {
+        let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let mut control = Vec::new();
+        for i in 0..4 {
+            for j in 0..4 {
+                let (x, y) = (f64::from(i) / 3.0, f64::from(j) / 3.0);
+                let z = 0.1 * (x - 0.5) * (y - 0.3);
+                control.push(at + Vec3::new(x * side, y * side, z * side));
+            }
+        }
+        NurbsSurface::new(k.clone(), k, control, vec![1.0; 16]).unwrap()
+    }
+
+    /// The admission floor at the session box's diagonal: 32 unit
+    /// roundoffs of `D = 2√3·box` (PR 9580's budget, `[ev]`, decided).
+    fn diagonal_floor() -> f64 {
+        32.0 * (f64::EPSILON / 2.0) * 2.0 * 3.0_f64.sqrt() * geom_core::tolerance::SESSION_BOX_EXTENT
+    }
+
+    /// Whether the `f64` value `v` stands within `floor` of both ends of
+    /// the certified enclosure `e`.
+    fn fits(v: f64, e: geom_core::Interval, floor: f64) -> bool {
+        use geom_core::Bounds;
+        use geom_core::interval::certification::Certification;
+        e.is_certified() && (v - e.lo()).abs() <= floor && (v - e.hi()).abs() <= floor
+    }
+
+    /// **The march's residual chains fit the admission floor** (PR 9580's
+    /// interval test, per family). The 1×2 lane's residual, a plane's
+    /// height of the wall's point, and the ℝ⁴ lane's, the difference of
+    /// two walls' points, each read at `f64` as the march reads it and at
+    /// `Interval` by the same generic formula on the world operands, with
+    /// the inputs a diagonal of the session box apart (the plane's origin,
+    /// or the second wall, at one corner, the wall at the other), where no
+    /// anchor re-poses them, and with both near one far corner, where the
+    /// anchor does. Every `f64` value stands within the floor of both ends
+    /// of its enclosure.
+    #[test]
+    fn the_marchs_residual_chains_fit_the_admission_floor() {
+        use geom_core::Interval;
+        use geom_core::interval::certification::Certification;
+        let floor = diagonal_floor();
+        let b = geom_core::tolerance::SESSION_BOX_EXTENT;
+        let lift = |w: &NurbsSurface<f64>| w.map_scalar(Interval::point);
+        let states = [[0.13, 0.71], [0.5, 0.5], [0.97, 0.02], [0.33, 0.66]];
+        let n = Vec3::new(1.0, 2.0, 2.0) / 3.0;
+        let u = Vec3::new(2.0, -1.0, 0.0) / 5.0_f64.sqrt();
+        for (far, near) in [
+            (Point3::new(b - 1.0, b - 1.0, b - 1.0), Point3::new(-b, -b, -b)),
+            (Point3::new(900.0, 700.0, 520.0), Point3::new(900.5, 700.25, 520.75)),
+        ] {
+            let wall = placed_wall(far, 1.0);
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(near, n, u),
+            };
+            let sys = ImplicitChartR2::new(&plane, &wall);
+            let stored = plane.frame().expect("a plane has a frame");
+            let (wi, oi, ni) = (
+                lift(&wall),
+                stored.origin().map(Interval::point),
+                stored.axis().map(Interval::point),
+            );
+            for x in states {
+                let v = sys.residual(&x)[0];
+                let e = geom::plane_offset(oi, ni, wi.eval(Interval::point(x[0]), Interval::point(x[1])));
+                assert!(fits(v, e, floor), "1×2 at {far:?}, {x:?}: {v:e} against {e:?}, floor {floor:e}");
+            }
+            let other = placed_wall(near, 1.3);
+            let pair = ParametricPairR4::new(Chart::Nurbs(&wall), Chart::Nurbs(&other));
+            let oi = lift(&other);
+            for (a, c) in states.iter().zip(states.iter().rev()) {
+                let x = [a[0], a[1], c[0], c[1]];
+                let v = pair.residual(&x);
+                let pa = wi.eval(Interval::point(x[0]), Interval::point(x[1]));
+                let pb = oi.eval(Interval::point(x[2]), Interval::point(x[3]));
+                let e = (pa - pb).to_array();
+                for k in 0..3 {
+                    assert!(fits(v[k], e[k], floor), "ℝ⁴ at {far:?}, {x:?}, axis {k}: {:e} against {:?}", v[k], e[k]);
+                }
+            }
+        }
+    }
 }
