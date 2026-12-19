@@ -545,6 +545,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SELF_INTERSECTION_CORNER_DEPTH"),
     NameCarrier::Const("SELF_INTERSECTION_CORNER_STRAIGHT"),
     NameCarrier::Const("SITE"),
+    // The joint move's point-onto-point decision (`euler.rs`,
+    // `decide_magnitude_reported`), and the refusal fixture that names it.
+    NameCarrier::Const("VERTICES_JOIN"),
 ];
 
 const NOT_FIRST: &str = "a declared carrier's call whose name is not its first argument, named \
