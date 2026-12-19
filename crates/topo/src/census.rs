@@ -22284,15 +22284,14 @@ mod edge_pairs_as_segments {
         }
     }
 
-    /// **An overlap in band is read in band.** The review's pair, at
+    /// **An overlap in band reads the band's Zero.** The review's pair, at
     /// `ε = 10⁻¹²`, spans about 1.2 km long: `b` starts `1.1534·10⁻¹²` m before `a`'s end
-    /// in ℝ (exact, to 80 digits), a real overlap in `(ε, Kε]`. The
-    /// census escalates `pm_census_ee_overlap` on a margin in band. The
-    /// band's own Zero would have been as sound, and the review read
-    /// exactly that where `a`'s length was its projection, before it took
-    /// the span's one spelling.
-    #[test]
-    fn an_overlap_in_band_is_read_in_band() {
+    /// in ℝ (exact, to 80 digits), a real overlap in `(ε, Kε]`. The band
+    /// reads it Zero, a touch with no escalation, which is as sound
+    /// there as escalating: both ends are read from `a`'s start along
+    /// the one line, so `a`'s far end is the same coordinate `t(a1)` the
+    /// gap to `b`'s start is measured in.
+    fn an_overlap_in_band_reads_the_bands_zero() {
         // The review's coordinates, as their `f64` bits.
         let p = |x: [u64; 3]| {
             Point3::new(
@@ -22324,11 +22323,9 @@ mod edge_pairs_as_segments {
         let (sa, sb) = (segment((a0, a1)), segment((b0, b1)));
         let mut errors = Vec::new();
         let read = collinear_overlap(&sa, &sb, band(AT_1E12), &mut errors);
-        assert!(read.is_none(), "{read:?}");
         assert!(
-            matches!(errors.as_slice(), [ValidationError::CensusEscalated { cause }]
-                if cause.predicate == Some("pm_census_ee_overlap")),
-            "{errors:?}"
+            matches!(read, Some(None)) && errors.is_empty(),
+            "{read:?} {errors:?}"
         );
     }
 
@@ -22401,7 +22398,7 @@ mod edge_pairs_as_segments {
     /// as none, and an overlap read is never one whose real length is at
     /// most `ε`: the projections' rounding is under the admission floor,
     /// so no more is owed. An in-band real may read Zero or escalate
-    /// (`an_overlap_in_band_is_read_in_band`), and the oracle's enclosure
+    /// (`an_overlap_in_band_reads_the_bands_zero`), and the oracle's enclosure
     /// is too wide to see that slice in any case.
     #[test]
     fn where_the_census_reads_no_comparison_misreads() {
@@ -22790,8 +22787,12 @@ mod edge_pairs_as_segments {
         (len, b_len): (f64, f64),
         band: Band,
     ) -> Option<(Overlap, Option<core::cmp::Ordering>)> {
-        let d = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0))
-            .normalize();
+        let d = Vec3::new(
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+        )
+        .normalize();
         let total = len + b_len;
         let axis = |c: f64, rng: &mut test_utils::fuzz::Rng| {
             let (lo, hi) = (-1e3 - (c * total).min(0.0), 1e3 - (c * total).max(0.0));
@@ -22808,7 +22809,9 @@ mod edge_pairs_as_segments {
         let mut errors = Vec::new();
         let read = collinear_overlap(&ea, &eb, band, &mut errors);
         let (sa, sb) = (ea.span(), eb.span());
-        let t0 = on_one_line(sa.dir.get(), (sa.p0, sa.ends[1]), (sb.ends[0], sb.ends[1])).b.0;
+        let t0 = on_one_line(sa.dir.get(), (sa.p0, sa.ends[1]), (sb.ends[0], sb.ends[1]))
+            .b
+            .0;
         let end = |at| End { at, key: None };
         let order = span_cmp(end(sa.far), end(t0), band, &mut Vec::new());
         Some((read, order))
@@ -22832,7 +22835,12 @@ mod edge_pairs_as_segments {
         let mut rng = test_utils::fuzz::start("census-touch-at-one-coordinate");
         for eps in [geom_core::tolerance::EPS_MIN, 1e-12] {
             let band = Band::new(eps, 10.0 * eps).unwrap();
-            for (lo, hi) in [(300.0, 512.0), (512.0, 1024.0), (1024.0, 2048.0), (2048.0, 3400.0)] {
+            for (lo, hi) in [
+                (300.0, 512.0),
+                (512.0, 1024.0),
+                (1024.0, 2048.0),
+                (2048.0, 3400.0),
+            ] {
                 let mut drawn = 0;
                 while drawn < test_utils::fuzz::scaled(250) {
                     let len = rng.range(lo, hi);
