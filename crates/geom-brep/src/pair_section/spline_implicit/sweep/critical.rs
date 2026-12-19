@@ -162,7 +162,9 @@ fn width_of(image: crate::ssi::enclose::Box3) -> f64 {
 }
 
 impl PartialEq for NodeFrame {
-    /// Bit for bit.
+    /// Bit for bit, on what the frame reads: its point, normal, lines,
+    /// side and width. Its `image` is the box those were read from and is
+    /// no part of the reading, so it is not compared.
     fn eq(&self, other: &Self) -> bool {
         let bits = |f: &Self| {
             let Self {
@@ -171,7 +173,7 @@ impl PartialEq for NodeFrame {
                 lines: [l0, l1],
                 wall_above,
                 width,
-                image,
+                image: _,
             } = *f;
             (
                 [
@@ -179,7 +181,6 @@ impl PartialEq for NodeFrame {
                     l1.x, l1.y, l1.z, width,
                 ]
                 .map(f64::to_bits),
-                [image.x, image.y, image.z].map(Interval::repr_bits),
                 wall_above,
             )
         };

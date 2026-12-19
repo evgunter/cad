@@ -350,7 +350,7 @@ mod tests {
         assert_eq!(a.offset().to_array(), [0.0, 900.0, 0.0]);
         for p in points {
             let q = a.about(p);
-            assert_eq!((q + a.offset()).to_array(), p.to_array(), "exact: {p:?}");
+            assert!((q + a.offset()).same_bits(p), "exact: {p:?}");
         }
         let neg = Anchor::of([Point3::new(-700.5, 0.0, 0.0), Point3::new(-700.0, 0.0, 0.0)]);
         assert_eq!(neg.offset().x, -700.0, "the coordinate nearest zero");
@@ -370,7 +370,7 @@ mod tests {
         let q = a.snapped(p).expect("within the anchor's reach");
         let w = a.written_back(q);
         assert_eq!(w.to_array(), [0.1, 900.0 + 0.123_456_789_012_345_6, -0.3]);
-        assert_eq!((w - a.offset()).to_array(), q.to_array(), "exact both ways");
+        assert!((w - a.offset()).same_bits(q), "exact both ways");
         assert!(
             a.snapped(Point3::new(0.0, 1e20, 0.0)).is_none(),
             "past its reach"
