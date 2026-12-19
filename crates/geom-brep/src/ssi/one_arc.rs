@@ -2108,7 +2108,8 @@ mod tests {
     /// `(1, −½, ¼)` meets `[0, 1]³` there alone. The walk of each face
     /// at the corner stalls there, the other three resolve, and nothing
     /// is isolated: the refusal is the touch's, not [`distinct`]'s nor a
-    /// stall elsewhere. Red under a fold built whatever its rays' turn.
+    /// stall elsewhere. Red under the depth cut dropping its piece, which
+    /// counts none.
     #[test]
     fn a_touch_at_a_box_corner_resolves_no_count() {
         let at = Point3::new(1.0, 1.0, 1.0);
@@ -2121,22 +2122,23 @@ mod tests {
     }
 
     /// **A touch on a box edge is refused by the walk, its fold never
-    /// built.** The line through `(1, 0.215…, 1)` along
-    /// `(0.75…, −0.053…, −0.87…)` meets `[0, 1]³` only on the edge where
-    /// `x = 1` and `z = 1` meet, from outside to outside: the faces'
-    /// walks stall there and isolate nothing. Built whatever its rays'
-    /// turn, the fold there isolates the touch as a crossing and the walk
-    /// counts one. Red under that.
+    /// built.** A line meets `[0, 1]³` only at `(0.965…, 0, 1)`, on the
+    /// edge where `y = 0` and `z = 1` meet, from outside to outside: the
+    /// two faces' walks stall there and isolate nothing. Built whatever
+    /// its rays' turn, the fold there isolates the touch as a crossing,
+    /// and the walk counts one. Red under that.
     #[test]
     fn a_touch_on_a_box_edge_builds_no_fold() {
-        let at = Point3::new(1.0, 0.215_056_134_239_846_15, 1.0);
-        let d = Vec3::new(0.750_763_932_108_113, -0.053_022_518_618_402_35, -0.870_860_809_582_743);
-        let n1 = d.cross(Vec3::new(0.0, 1.0, 0.0));
-        let (p1, p2) = line(at, n1, d.cross(n1));
+        let at = Point3::new(0.965_319_687_710_463_3, 0.0, 1.0);
+        let (p1, p2) = line(
+            at,
+            Vec3::new(0.946_553_718_310_116_3, 0.0, 0.606_163_589_833_764_5),
+            Vec3::new(-0.059_273_499_840_820_64, -1.263_398_239_286_863_2, 0.092_558_432_430_706_3),
+        );
         let unit = bx((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
         assert_eq!(face_roots(&p1, &p2, unit).map(|v| v.len()), None);
         let (stalled, found) = face_walks(&p1, &p2, unit);
-        assert_eq!(stalled, [(0, true), (2, true)], "the edge's faces stall");
+        assert_eq!(stalled, [(1, false), (2, true)], "the edge's faces stall");
         assert!(found.is_empty(), "nothing is isolated: {:?}", found.len());
     }
 
