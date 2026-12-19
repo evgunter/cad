@@ -3762,7 +3762,7 @@ fn classify_band(e: &BandError) -> &'static str {
 const CARRIER_ENCLOSURE: &str = "the check cannot enclose a curve over part of its range, so it \
      cannot bound how far the curve strays from its faces between samples";
 
-fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Standing) {
+pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Standing) {
     use geom_brep::AnalyticRung3Refusal as A;
     use geom_brep::PlaneNurbsRefusal as P;
     const MISMATCH: &str = "its stored description does not match its geometry";
@@ -4418,6 +4418,51 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             Err(Aborts),
         ),
         M::NoOutline(_) => reading(LONE_LOOP, DEFECT.into(), Err(Aborts)),
+        // A dual reads its volume's sign at its base on the body copied
+        // out; the copy is refused by the base's door for one record, so
+        // the reading is that door's refusal of the record, as the base
+        // reads it. A dual mints its edges without certifying them, so an
+        // edge its base finds ill-conditioned at this ε is the base's
+        // escalation here, not a defect.
+        M::BaseUncopied { source } => {
+            use crate::copy_out::{CopyOutError as C, CopyStop};
+            let (why, recourse, standing) = match (source.stopped_on(), &**source) {
+                (CopyStop::PendingFace(_), _) => (
+                    geom_brep::PENDING_SURFACE,
+                    crate::pcurves::PLACEHOLDER_RECOURSE.into(),
+                    Err(Aborts),
+                ),
+                (CopyStop::NoCarrier(_), _) => {
+                    ("its structure is incomplete", DEFECT.into(), Err(Aborts))
+                }
+                (CopyStop::Other, source) => match source {
+                    C::Edge { error, .. } => classify_certify(error),
+                    C::Row { half_edge, error } => {
+                        classify_pcurve(&crate::pcurves::PcurveMintError::Certify {
+                            half_edge: *half_edge,
+                            error: error.clone(),
+                        })
+                    }
+                    C::RowCarrier { error, .. } => classify_pcurve(error),
+                    C::Approx { error, .. } => classify_offset_fit(error),
+                    C::ApproxUnfitted { .. } => (
+                        "the base scalar fits no offset of an approximating surface",
+                        NOT_YET_ENDING.into(),
+                        Ok(Refusal::Limit),
+                    ),
+                    C::Band(error) => (classify_band(error), TOLERANCE.into(), Err(Aborts)),
+                    C::OrphanCurve { .. } => {
+                        ("its structure is incomplete", DEFECT.into(), Err(Aborts))
+                    }
+                    C::RowOnPendingFace { .. } => (
+                        geom_brep::PENDING_SURFACE,
+                        crate::pcurves::PLACEHOLDER_RECOURSE.into(),
+                        Err(Aborts),
+                    ),
+                },
+            };
+            reading(why, recourse, standing)
+        }
         M::ResolutionFinerThanEps { .. } => reading(
             "a measurement was asked for finer than the tolerance",
             "Recourse: ask for a resolution of at least the tolerance".into(),
@@ -4759,6 +4804,12 @@ pub(crate) fn classify_point_in_solid(
             crate::pcurves::PLACEHOLDER_RECOURSE.into(),
             Err(Aborts),
         ),
+        S::BaseUncopied { source, .. } => {
+            let read = classify_mass_props(&crate::props::MassPropsError::BaseUncopied {
+                source: source.clone(),
+            });
+            (read.why.into(), read.recourse, read.standing)
+        }
         S::Loop(L::LoneLoop { .. }) => (LONE_LOOP.into(), DEFECT.into(), Err(Aborts)),
         S::Loop(L::Uncrossable(u)) | S::EdgeCarrierUnsupported { cause: u, .. } => {
             (uncrossable(u), NOT_YET_ENDING.into(), Ok(Refusal::Limit))
@@ -5469,7 +5520,7 @@ impl ValidationError {
                 )
             ),
             Self::ChartSingularityUndecided { point, reading, .. } => {
-                use geom_brep::chart_singularity::{SideUnread, Undecided};
+                use geom_brep::chart_singularity::{CuspKind, SideUnread, Undecided};
                 let what = singularity_noun(*point);
                 let ending = at.map(|at| reading.recourse(at));
                 match reading {
@@ -5485,21 +5536,37 @@ impl ValidationError {
                             ending
                         )
                     ),
-                    Undecided::Side(SideUnread::Banded(cause)) => write!(
-                        f,
-                        "{}",
-                        undecided_at(
-                            cause,
-                            format_args!(
-                                "which side of a face's boundary on that surface {what} lies on"
-                            ),
-                            ending
+                    Undecided::Side(SideUnread::Banded(cause) | SideUnread::InBand(_, cause)) => {
+                        write!(
+                            f,
+                            "{}",
+                            undecided_at(
+                                cause,
+                                format_args!(
+                                    "which side of a face's boundary on that surface {what} lies on"
+                                ),
+                                ending
+                            )
                         )
-                    ),
+                    }
                     Undecided::Side(SideUnread::Straddle) => write!(
                         f,
                         "which side of a face's boundary on that surface {what} lies on cannot \
                          be read: the reading lies within its own error bound{}",
+                        ended(ending)
+                    ),
+                    Undecided::Side(SideUnread::Cusp(CuspKind::Tangent, _)) => write!(
+                        f,
+                        "which side of a face's boundary on that surface {what} lies on cannot \
+                         be read: two of the boundary's edges leave a vertex along one direction \
+                         within the tolerance{}",
+                        ended(ending)
+                    ),
+                    Undecided::Side(SideUnread::Cusp(CuspKind::Sliver, _)) => write!(
+                        f,
+                        "which side of a face's boundary on that surface {what} lies on cannot \
+                         be read: two of the boundary's edges lie within the tolerance of each \
+                         other past the vertex they share{}",
                         ended(ending)
                     ),
                     Undecided::SplineSide => write!(
@@ -7483,9 +7550,13 @@ construction_facts!(
 /// every door makes it), and **certifies its sign as every door does**:
 /// through the scalar's own interval re-derivation
 /// ([`crate::props::Round::certify`]), so on a body the closed form
-/// computes it reads [`validate_geometric`]'s verdict; at a dual, whose
-/// lane holds no values, the walk's sums against their stated rounding
-/// bound. A face that needed the quadrature is refused typed
+/// computes it reads [`validate_geometric`]'s verdict. At a dual, whose
+/// lane holds no values, the sign is its base's: the body is copied out,
+/// every edge and chart row of it certified at the base, and each solid's
+/// faces walked there through the base's lane
+/// ([`crate::AtRestPolicy::roles_at_base`]); the certificate this door
+/// hands on is still the dual's own round 0. A face the closed form does
+/// not compute is refused typed at the scalar's own round 0
 /// ([`ValidationError::VolumeUncomputable`]) rather than passed
 /// unbounded. **Check 2 is the scalar's**, as at every door: each edge
 /// certified again through [`geom_brep::EdgeCurve::reattach`], every

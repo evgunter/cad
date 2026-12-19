@@ -170,6 +170,10 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // A unit test's lever in `containment`'s own tests
     // (`2f5ace802a`), named without the fixture prefix.
     ("containment_test_gap", &UNIT_TEST),
+    // The joint move's point-onto-point decision (`euler.rs`,
+    // `decide_magnitude_reported`), refused as
+    // `EulerOpError::PointsUndecided`: the Euler operators' door.
+    ("vertices_join", &RECHART),
     // `order_two`'s own tests' site, handed to `depth_within`.
     ("order_two_rows", &UNIT_TEST),
     // The face normal's reads, which the boolean's pierce point takes.
@@ -545,6 +549,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SELF_INTERSECTION_CORNER_DEPTH"),
     NameCarrier::Const("SELF_INTERSECTION_CORNER_STRAIGHT"),
     NameCarrier::Const("SITE"),
+    // The joint move's point-onto-point decision (`euler.rs`), and the
+    // refusal fixture that names it.
+    NameCarrier::Const("VERTICES_JOIN"),
 ];
 
 const NOT_FIRST: &str = "a declared carrier's call whose name is not its first argument, named \
@@ -978,7 +985,7 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     (
-        "props.rs: a_shell_of_no_quadrature_face_reads_about_its_first_faces_start: &faces",
+        "props.rs: a_shell_of_no_quadrature_face_reads_about_its_first_faces_reference_vertex: &faces",
         NOT_A_NAME,
     ),
     ("props.rs: at_round_zero: faces", NOT_A_NAME),
@@ -988,6 +995,8 @@ const INDIRECT: &[(&str, &str)] = &[
     ("props.rs: read_sign: name", CLOSURE_FORWARDS),
     ("props.rs: read_sign: names.high()", ROW_FIELD),
     ("props.rs: read_sign: names.low()", ROW_FIELD),
+    ("props.rs: walked: &faces", NOT_A_NAME),
+    ("props.rs: walked_runs: &faces", NOT_A_NAME),
     ("props.rs: drum_runs: &faces", NOT_A_NAME),
     (
         "props.rs: mass_properties_closed_form_of: faces",
@@ -997,7 +1006,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("props.rs: settle_on: e", NOT_FIRST),
     ("props.rs: slots_as: name", FORWARDS),
     (
-        "props.rs: the_enclosure_holds_the_vertex_polyhedrons_exact_volume: &faces",
+        "props.rs: the_enclosure_holds_the_exact_volume_read_through_the_records: &faces",
         NOT_A_NAME,
     ),
     (

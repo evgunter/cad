@@ -282,14 +282,13 @@ fn lift(c: &Curve3<f64>) -> Curve3<Interval> {
 /// At ε 1e-12 a draw's `Interval` certificate may escalate
 /// `pcurve_envelope` with its margin in `(1.0e-12, 2.0e-12]` (measured
 /// 1.237e-12, a torus spline at seed `0xe36d1e24280147a5`; a ceiling
-/// across seeds). Cause: both jointly: a stored frame read as its polar
-/// enclosure (decision 1, #7131) and frames built at Interval from
-/// bracket inputs, a rigid-motion claim (fork 274); either alone stays
-/// under the band, so mutant A alone and mutant F1X alone each build it
-/// in the companion row. Such a draw is counted, not certified; any
-/// other refusal is a failure.
-/// [`a_carrier_on_its_chart_at_the_frame_cost_seed_certifies_every_draw`]
-/// replays the seed that drew one while the chart was read on its twin.
+/// across seeds), counted, not certified; any other refusal is a
+/// failure. Its cause was the stored frame read as its polar enclosure
+/// with the frame's distance charged on a re-squared twin (decision 1,
+/// #7131; mutant A alone certified every such draw, and the bracket
+/// cause, mutant F1X, no longer reached the sweep, PR 9446). With the
+/// charge gone, the seed that drew it certifies every draw at every ε
+/// row ([`a_carrier_on_its_chart_at_the_frame_cost_seed_certifies_every_draw`]).
 #[test]
 fn a_carrier_on_its_chart_images_exactly_at_f64_and_interval() {
     exactness_sweep(fuzz::start("projected_exactness"));
@@ -297,7 +296,7 @@ fn a_carrier_on_its_chart_images_exactly_at_f64_and_interval() {
 
 /// The seed at which [`a_carrier_on_its_chart_images_exactly_at_f64_and_interval`]
 /// drew a torus spline whose `Interval` certificate escalates at ε 1e-12.
-const EXACTNESS_FRAME_COST_SEED: u64 = 0xe36d_1e24_2801_47a5;
+const EXACTNESS_FRAME_COST_SEED: u64 = 0xbb3d_a7f6_656d_a9e2;
 
 /// **The exactness sweep at the seed that drew the frame cost certifies
 /// every draw**: at ε 1e-12 a torus spline's `Interval` certificate here
@@ -1503,14 +1502,13 @@ fn an_off_chart_spline_refuses_by_incidence() {
 /// At ε 1e-12 a draw's `Interval` certificate may escalate
 /// `pcurve_envelope` with its margin in `(1.0e-12, 2.0e-12]` (measured
 /// 1.070e-12 and 1.514e-12 on two draws, a ceiling across seeds).
-/// Cause: both jointly: a stored frame read as its polar enclosure
-/// (decision 1, #7131) and frames built at Interval from bracket
-/// inputs, a rigid-motion claim (fork 274); either alone stays under
-/// the band, so mutant A alone and mutant F1X alone each build it in
-/// the companion row. Such a draw is counted, not certified; any other
-/// refusal is a failure.
-/// [`a_line_near_a_ruling_at_the_frame_cost_seed_certifies_every_draw`]
-/// replays the seed that drew one while the chart was read on its twin.
+/// Counted, not certified; any other refusal is a failure. Its cause was
+/// the stored frame read as its polar enclosure with the frame's distance
+/// charged on a re-squared twin (decision 1, #7131; mutant A alone
+/// certified the draws, and under mutant F1X alone they still escalated,
+/// PR 9446). With the charge gone, the seed that drew it certifies every
+/// draw at every ε row
+/// ([`a_line_near_a_ruling_at_the_frame_cost_seed_certifies_every_draw`]).
 #[test]
 fn a_line_near_a_ruling_certifies_and_its_envelope_dominates() {
     line_near_a_ruling_sweep(fuzz::start("projected_cylinder_line"));

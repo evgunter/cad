@@ -130,3 +130,5 @@ not the PR.
 split and conic: "the drawn cone bounds no one material (a fixture
 defect)". The PR touches no cone code (plane × torus on the section
 value).
+
+**Another seed** (2026-12-19, the Boolean's cones unit's slow-set run): `CAD_FUZZ_SEED=0xbbac013dff93fc1d CAD_FUZZ_EFFORT=1` fails `boolean::cone_fuzz::the_consumers_paths_never_contradict_the_exact_oracle` with "ε 1e-9, cone 11, split: the drawn cone bounds no one material (a fixture defect)", on that unit's head and the same on its merge base `ce93c607b`.
