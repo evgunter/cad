@@ -50,3 +50,5 @@
 - CR_ROW3FACTS: row 3 probe boundary gets Facts::default() (verdict-shaped).
 - CRNEARLINE print: no line at either window end but a line within 1e-9 inside.
 - min_separation: Bracket::pair never calls injective; sheets is reached only via present_chart/present_chart_in/stuck_in_both on the Bound question's certify arms. Answer: no.
+- R21 results: N1 every key leg + full list green (cone top 30/30, pencil 543 s, lunes hollow 450 s); revolved restated half-turn clause red (mine; red on main too), main's clause green.
+  N2 identical except cone top 28/30 Refused Departure (4v5 vs 10v1, edge 7v1) = S. SEAMA never fires on the cone top: its near lines sit 1 ulp inside the outward end (6.283185307179586 vs ...587) or ~1e-16 inside the start.
