@@ -991,6 +991,17 @@ pub(crate) struct FullTurn {
     pub(crate) near_face: FaceKey,
 }
 
+/// Where a sweep's far vertices sit (or a full turn's near one): placed at their own points (a
+/// partial turn), or copies of the near ones on their stored points
+/// (the full turn, whose far end is the near end).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Far {
+    /// Each at its own point.
+    Placed,
+    /// Each a copy of its near vertex.
+    Copies,
+}
+
 /// **Sweeps a one-segment loop** — D1's full turn, one vertex and one
 /// self-loop edge — whose far copy is the lone vertex of the empty loop
 /// `r#loop`, and whose near copy is `near`.
@@ -1009,12 +1020,13 @@ pub(crate) struct FullTurn {
 ///
 /// Both rim specs run in the swept traversal's direction, so the far
 /// cap runs its rim forward and the near face backward, as the chain
-/// builders leave them.
+/// builders leave them. Where `near` is [`Far::Copies`] the near
+/// vertex is a copy of the far one, on its stored point.
 #[allow(clippy::too_many_arguments)] // the specs and surfaces each verb supplies
 pub(crate) fn build_full_turn<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     r#loop: topo::LoopKey,
-    near: Point3<T>,
+    (near, copy): (Point3<T>, Far),
     far_spec: EdgeCurveSpec<T>,
     wall: FaceSurface<T>,
     strut_spec: EdgeCurveSpec<T>,
@@ -1023,15 +1035,14 @@ pub(crate) fn build_full_turn<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<FullTurn, EulerOpError> {
     let far = body.mef(MefSite::Lone { r#loop }, far_spec, wall, tol)?;
-    let strut = body.mev(
-        MevSite::Fan {
-            he1: far.he_minus,
-            he2: far.he_minus,
-        },
-        near,
-        strut_spec,
-        tol,
-    )?;
+    let site = MevSite::Fan {
+        he1: far.he_minus,
+        he2: far.he_minus,
+    };
+    let strut = match copy {
+        Far::Placed => body.mev(site, near, strut_spec, tol)?,
+        Far::Copies => body.mev_copy(site, strut_spec, tol)?,
+    };
     let near = body.mef(
         MefSite::Chords {
             he1: strut.he_minus,

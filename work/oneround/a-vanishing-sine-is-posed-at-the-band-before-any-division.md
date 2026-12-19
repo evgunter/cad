@@ -2,13 +2,15 @@
 id: a-vanishing-sine-is-posed-at-the-band-before-any-division
 kind: unit
 title: A quotient by a vanishing sine decides its pose at the band first and divides only on the definite arm
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/sine-pose
 refs: [8299]
+closed: 2026-12-15
+pr: 9005
 ---
 
 
@@ -43,3 +45,7 @@ refuses is reported to Ev before the unit lands.
 
 M. A single FULL review on Fable 5.2: a pose decided at the band is a
 new decision at each site, and its lever has to be the consumed extent.
+
+## Closed
+
+Merged as PR 9005 on 2026-12-15. The row was left open on the tracker by an oversight and closed on 2026-12-18 (found by the definite-sign re-scoping).

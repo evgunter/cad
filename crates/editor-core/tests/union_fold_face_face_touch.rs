@@ -381,24 +381,6 @@ fn far_origin_rod(
 /// pair's one record.
 #[test]
 fn a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line() {
-    // Pinned red at back 900: the body's volume escalates in band
-    // (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12`).
-    // Back 300 refuses ahead of it at ε 1e-12 ([`FAR_OFF_FRAME_COST`]).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[1e-12],
-        "the far-off carrier",
-        &[
-            "back 900: plate, rod, block: refused",
-            "VolumeUncomputable",
-            "props_cylinder_circle_off_axis",
-        ],
-        a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line_row,
-    );
-}
-
-/// The row [`a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line`] runs, under its pin.
-fn a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line_row() {
     let eps = Tol::witness().eps();
     let lean = 0.1 * eps;
     // The far row stays in the session box, which admits no coordinate
@@ -416,12 +398,6 @@ fn a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line_row() {
             ("plate, block, rod", [plate, apart, rod]),
         ] {
             let what = format!("back {back}: {order}");
-            if geom_core::test_support::at_the_frame_cost_band(Tol::witness())
-                && FAR_OFF_FRAME_COST.contains(&back)
-            {
-                assert_far_off_refuses_as_the_frame_cost(&doc, &what, &members);
-                continue;
-            }
             touches(
                 &doc,
                 &what,
@@ -433,58 +409,6 @@ fn a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line_row() {
             );
         }
     }
-}
-
-/// The backs at which [`a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line`]'s
-/// union refuses at ε 1e-12, in every order, ahead of the back-900 stop
-/// its pin names: the rod's wall cannot read its volume,
-/// `props_cylinder_circle_off_axis` escalating with its margin in
-/// `(1.0e-12, 1.15e-12]` (measured 1.081e-12). Cause: polar, the rod's
-/// stored frame read as its polar enclosure
-/// (`geom_core::test_support::at_the_frame_cost_band`); mutant A (PR
-/// 7131's body) builds back 300 again, and turns this pin red. It read
-/// 1.536e-12 until the wall's face anchor was read at a place of itself
-/// (`geom_brep::surface_anchored_at`); the anchor read whole puts it
-/// back out of the window.
-const FAR_OFF_FRAME_COST: [f64; 1] = [300.0];
-
-/// Asserts the union of `members` refuses as [`FAR_OFF_FRAME_COST`] pins.
-fn assert_far_off_refuses_as_the_frame_cost(
-    doc: &ProfileDoc,
-    what: &str,
-    members: &[RecipeNodeId],
-) {
-    let (doc, u) = union_over(doc.clone(), members);
-    let ev = run(&doc);
-    let got = failure(&ev, u);
-    let error = match got {
-        Some(editor_core::NodeErrorKind::Boolean { error, .. }) => Some(&**error),
-        _ => None,
-    };
-    let pinned = matches!(
-        error,
-        Some(topo::BooleanError::ResultInvalid { findings })
-            if !findings.as_slice().is_empty()
-                && findings.as_slice().iter().all(|f| matches!(
-                    f,
-                    topo::ValidationError::VolumeUncomputable {
-                        source: topo::MassPropsError::Face {
-                            source: geom_brep::props::PropsError::Escalated { cause, .. },
-                            ..
-                        },
-                        ..
-                    } if geom_core::test_support::escalated(
-                        cause,
-                        "props_cylinder_circle_off_axis",
-                        (1.0e-12, 1.15e-12),
-                    )
-                ))
-    );
-    assert!(
-        pinned,
-        "{what}: pinned to refuse the rod's volume, props_cylinder_circle_off_axis in \
-         (1.0e-12, 1.15e-12], at ε 1e-12: {got:?}"
-    );
 }
 
 /// Two flush plates, x −2..0 and 0..2, whose y = 2 faces merge, and the
@@ -766,14 +690,6 @@ fn tall_rod(doc: ProfileDoc, plate: RecipeNodeId, lean: f64) -> (ProfileDoc, Rec
 #[test]
 fn a_tall_rod_leaning_on_a_plate_is_read_where_both_faces_are() {
     let eps = Tol::witness().eps();
-    if eps < 1e-10 {
-        // The rod turned 300 long does not measure at this ε whether or not
-        // it touches the plate (`props_cylinder_circle_off_axis`, the frame
-        // cost `work/partframes/a-body-records-its-parts-in-their-frames.md`
-        // owns), so its union does not finish here.
-        println!("SKIPPED at ε {eps}: a rod turned 300 long does not measure at this ε");
-        return;
-    }
     let lean = eps / 150.0;
     for (what, xs, plate_volume) in [
         ("a plate 4 wide", (-2.0, 2.0), 16.0),

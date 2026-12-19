@@ -15,8 +15,8 @@ red row this leaves.
 ## Measured
 
 `sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval`
-(`crates/sweep/tests/a_wall_against_itself_at_its_collapsed_side.rs`,
-`refuses_at_its_side`), on main `5e043ae29` by hosted `probe.yml`
+(`crates/sweep/tests/a_wall_against_itself_at_its_collapsed_side.rs:203`;
+the check is `refuses_at_its_side`, `:162`, whose `CollapsedChart` arm is `:171`), on main `5e043ae29` by hosted `probe.yml`
 (slow set), at ε default (run 49999290986), 1e-6 (49999287567) and
 1e-12 (49999283007), the same at each:
 
@@ -34,7 +34,7 @@ are not read. The `f64` sibling passes at all three ε.
 probes (green at `c9785445b4`, run 49616011102; red at the merge
 `be5b39f569`, run 49616024741). PR 8893 makes the departure arm read a
 spline net's collapsed side as the chart's collapsed side
-(`crates/topo/src/injective.rs`, `singular_ends`' spline arm), so the
+(`crates/topo/src/injective.rs:5214`, the spline arm of `singular_ends`, :5156), so the
 pinned corner's two-face pair at the pole is now presented and asked,
 and at `Interval` it refuses before the walk reaches the wall's
 self-pair. The bisect and the reading are on GREEN's row

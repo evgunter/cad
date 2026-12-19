@@ -573,7 +573,13 @@ fn a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew() {
 /// inside its enclosure, and tier 3′ escalates: the census cannot decide
 /// the seam against the caps' carriers (`curve_carrier_piece_clear`,
 /// `curve_carrier_gap`, margins `9.28e-6` to `9.9999e-6` against the
-/// `1e-5` escalation), an honest in-band reading. Off the seam, at
+/// `1e-5` escalation), an honest in-band reading. Since PR 7414 the
+/// census reads two spans' meetings with each end on a shared stored
+/// vertex named that vertex (`topo`'s `census::curved::joined`, over
+/// `geom_brep::curve_pair::Span::joined`), and the seam's end against a
+/// cap reads its side in band too (`curve_pair_span_end_side`, margin
+/// `-9.99999e-6` against the same `1e-5`): the same seam against the same
+/// caps, read at the vertex the two edges share. Off the seam, at
 /// `x = 0.45` or `0.55`, tier 3′ passes. At the other ε every op refuses
 /// (escalated at the default, `CurvedPierceUnsupported` at `1e-12`).
 #[test]
@@ -612,7 +618,8 @@ fn a_tipped_rod_on_the_drums_seam_escalates_its_census_in_band() {
                 let said = format!("{e:?}");
                 matches!(e, topo::ValidationError::CensusEscalated { .. })
                     && (said.contains("curve_carrier_piece_clear")
-                        || said.contains("curve_carrier_gap"))
+                        || said.contains("curve_carrier_gap")
+                        || said.contains("curve_pair_span_end_side"))
             }),
             "{} | {op}: tier 3′ escalates the seam against the caps alone: {escalated:?}",
             pose.label
@@ -682,23 +689,6 @@ fn cut_and_tipped(
 /// admitted ε below it the 1 km pose stands down.
 #[test]
 fn a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings() {
-    // Pinned red: the body's volume escalates in band
-    // (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[1e-12],
-        "the tipped rod",
-        &[
-            "the tipped rod is not a finished body",
-            "VolumeUncomputable",
-            "props_cylinder_circle_off_axis",
-        ],
-        a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings_row,
-    );
-}
-
-/// The row [`a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings`] runs, under its pin.
-fn a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings_row() {
     const R: f64 = 0.5;
     let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
     let (r, c, span) = (0.2, (0.5, 0.0), (-0.5, 0.5));
@@ -734,6 +724,52 @@ fn a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings_row() {
     );
     let bad = unsound(&poses);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// **A rod tipped off the coordinate axes, its wall's origin stored
+/// 1 km off, measures**: [`cut_and_tipped`]'s rod turned 30°. Its rims'
+/// centres are read across the axis from the face-anchored origin,
+/// whose along-axis width a box keeps in every coordinate of an oblique
+/// axis, so the reading does not cancel it as it does for the near-axial
+/// tip of [`a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings`].
+#[test]
+fn a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures() {
+    // Pinned red: the rod's volume escalates in band
+    // (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[1e-12],
+        "the rod tipped 30°",
+        &[
+            "the tipped rod is not a finished body",
+            "VolumeUncomputable",
+            "props_cylinder_circle_off_axis",
+        ],
+        a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures_row,
+    );
+}
+
+/// The row [`a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures`]
+/// runs, under its pin.
+fn a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures_row() {
+    let tol = Tol::witness();
+    let (r, span) = (0.2, (-0.5, 0.5));
+    let rod = cut_and_tipped(
+        r,
+        (0.5, 0.0),
+        span,
+        geom_core::tolerance::SESSION_BOX_EXTENT,
+        PI / 6.0,
+    );
+    let want = PI * r * r * (span.1 - span.0);
+    let m = topo::mass_properties(&rod, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("the rod tipped 30° measures, got {e:?}"));
+    assert!(
+        (m.enclosure.volume - want).abs() <= m.enclosure.volume_pad + 1e-12,
+        "the rod tipped 30°: volume {} ± {} vs {want}",
+        m.enclosure.volume,
+        m.enclosure.volume_pad
+    );
 }
 
 /// **A long rod past the session box is refused by it**: the rod
