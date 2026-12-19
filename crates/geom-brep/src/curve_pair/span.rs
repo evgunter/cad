@@ -1033,6 +1033,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// rule's undecided reading (`curve_pair_span_whole_turn`) where an
     /// undecided side asks whether a closed span leaves a gap; an end's
     /// chord in the band's gap where the root is not that end's.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+    )]
     pub fn place_root(
         &self,
         t: T,

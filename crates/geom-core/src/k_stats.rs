@@ -1541,10 +1541,6 @@ pub enum Pick {
 /// band it is passed (F31's `Period::near` mark walk and
 /// `Azimuth::near`'s cut side) is the compound form: that reader runs
 /// inside [`unlogged`] under its row, at [`Band::least`].
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, home: the funnel's own"
-)]
 pub fn choose<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -1557,6 +1553,10 @@ pub fn choose<T: Decide, A: MarginTerms>(
 /// read on another band than the least (`geom-brep`'s
 /// `chart_singularity` order of two distances, F53, on
 /// [`Band::enclosure_sign`]) keeps it, and reads through the one door.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the funnel's own"
+)]
 pub fn choose_at<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -2392,6 +2392,10 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
 /// decisions are not the node's: one frame for every record a node
 /// carries, so a record added to the node later is framed here, or
 /// missed in one place only.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the funnel's own"
+)]
 pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
     crate::sym::trial(words, || {
         let (out, recorded) = detached(work);

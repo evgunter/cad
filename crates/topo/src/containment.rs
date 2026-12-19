@@ -923,10 +923,6 @@ impl<T: Decide> ConicArc<T> {
     }
 
     /// [`Self::of`] over an interval and its extent.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
-    )]
     fn read(
         carrier: &geom::Curve3<T>,
         span: (T, T),
@@ -941,6 +937,10 @@ impl<T: Decide> ConicArc<T> {
     /// whole turn, a whole turn (over one never builds a `ConicArc`), or
     /// `Err` where it is unsettled with any overlap within the
     /// escalation band.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+    )]
     fn read_turned(
         carrier: &geom::Curve3<T>,
         (t0, t1): (T, T),

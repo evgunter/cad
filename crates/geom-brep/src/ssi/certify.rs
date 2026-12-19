@@ -688,11 +688,11 @@ fn offset_refusal(e: crate::PcurveCertifyError) -> SsiError {
 }
 /// Limb 1 + limb 2 against a **NURBS** operand, using the traced
 /// pcurve as the parameter map (module docs).
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, refusal (ledger row F21): the image-miss tell only names the refusal limb 2 has already made"
 )]
-// bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),

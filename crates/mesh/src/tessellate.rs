@@ -474,6 +474,10 @@ struct Shared<'r> {
 /// **Each face of `faces` that `mesh` names, through its lane** (the
 /// map of [`tessellate_impl`], D9 idiom 1), against `shared`; `None` for
 /// a face it does not name.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+)]
 fn mesh_faces<'m>(
     run: &SharedRun<'_, 'm>,
     shared: &Shared<'_>,
@@ -691,10 +695,6 @@ fn renaming(
 /// that reads over δ is raised together, so a body is read at most
 /// twice; a face over δ on the second reading refuses. A refusal of any
 /// other kind, or a bound that is not a number, refuses at once.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
-)]
 fn tessellate_impl(
     finished: &AtRestBody<f64>,
     chordal: f64,

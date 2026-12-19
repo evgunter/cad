@@ -551,6 +551,10 @@ fn same_answer(a: &TangentVerdict, b: &TangentVerdict) -> bool {
 
 /// [`tangent_table`] at one arm of its second order: its passes, the
 /// witness between samples, and its verdict.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+)]
 fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
     (s1, sense1): (&geom::Surface<T>, bool),
     (s2, sense2): (&geom::Surface<T>, bool),

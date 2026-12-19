@@ -2001,6 +2001,10 @@ pub(crate) fn prepare_profile(
 ///
 /// Every decision here is made aside and dropped: the node's log is
 /// what its refusal decided, and drawing it decides nothing for it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the loops a failed node draws for its refusal's payload are made aside; the refusal decided none of them"
+)]
 pub(crate) fn written_loops<T: crate::mate::SolveScalar>(
     loops: &[crate::program::LoopResolved],
     kind: &NodeErrorKind,

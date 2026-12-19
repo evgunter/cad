@@ -397,6 +397,10 @@ fn residual_at<V: Decide<Value = V>>(reads: &Reads<'_, V>, q: Point3<V>, t: f64)
 /// `curve_foot_bracket`), the candidate then bisected to the root inside
 /// it and re-bracketed where that is narrower. A held end the residual is
 /// proved not to point into is that end (`curve_foot_held_end`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the one foot reading, a run held apart and spliced whole or superseded as its answer falls"
+)]
 fn proved<V: Decide<Value = V>>(
     reads: &Reads<'_, V>,
     q: Point3<V>,
@@ -458,6 +462,10 @@ fn proved<V: Decide<Value = V>>(
 
 /// A held end at a proving scalar: `t` at the end, and the residual there
 /// proved not to point into the interval (`curve_foot_held_end`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the one foot reading, a run held apart and spliced whole or superseded as its answer falls"
+)]
 fn held_end_proved<V: Decide<Value = V>>(
     hold: Option<(f64, f64)>,
     t: f64,
@@ -527,6 +535,10 @@ fn enclosed<V: Real>(
 /// band (`curve_foot_band_end`), positive below and negative above. A
 /// held end is read the same way. Where nothing decides inside the
 /// widening budget, no enclosure is shown.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the one foot reading, a run held apart and spliced whole or superseded as its answer falls"
+)]
 fn posed<V: Decide<Value = V>>(
     reads: &Reads<'_, V>,
     q: Point3<V>,

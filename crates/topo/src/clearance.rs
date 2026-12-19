@@ -2089,12 +2089,12 @@ impl Sweep {
     /// **Its readings are its report's, not the caller's log** (audit
     /// row F41): every decision the walk and `verify` take runs in
     /// [`k_stats::unlogged`]'s scope, so no caller has to keep one.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, dropped (ledger row F41): the engine's undecided reading becomes the pair's sliver refusal"
     )]
-    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
-    // (its own ledger paragraph in real.rs); no bracket of T is branched on
     pub fn run<T, W, F>(
         &self,
         wa: &Windows<'_, T>,
@@ -4009,12 +4009,12 @@ impl MinSeparation {
 /// naming no face, and an enclosure that did not evaluate. Never a
 /// width, and never a budget: a budget is what the bracket's width is
 /// FOR.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F41): the engine's undecided reading becomes the pair's sliver refusal"
 )]
-// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
-// (its own ledger paragraph in real.rs); no bracket of T is branched on
 pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
     a: &Side<'_, T>,
     b: &Side<'_, T>,

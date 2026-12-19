@@ -2001,11 +2001,11 @@ fn window_mid<T: Decide + Bounds>(uv: &FaceUv<T>) -> T {
 /// [`ChartRegionError::Escalated`] when the span sits in the sliver
 /// band — a nearly-full wrap is neither a band nor a general window
 /// and must not be silently classified as either.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
 )]
-// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 pub(crate) fn wrap_band<T: Decide + Bounds>(
     outer: &[Point2<T>],
     radius: T,

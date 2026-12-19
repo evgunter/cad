@@ -5485,6 +5485,7 @@ impl ValidationError {
                             ending
                         )
                     ),
+                    // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
                     Undecided::Side(SideUnread::Banded(cause) | SideUnread::InBand(_, cause)) => {
                         write!(
                             f,

@@ -159,8 +159,23 @@ with open(os.environ["NOW"], encoding="utf-8") as fh:
         path, line, item = p[1], int(p[2]), p[3]
         with open(path, encoding="utf-8") as src:
             lines = src.read().split("\n")
+        # The innermost fn whose body holds the call: a nested item
+        # declared above the call inside the same body is skipped by
+        # counting braces from each candidate to the call.
+        def encloses(k):
+            depth, opened = 0, False
+            for t in lines[k:line]:
+                t = re.sub(r'//.*|"(?:\\.|[^"\\])*"', "", t)
+                for c in t:
+                    if c == "{":
+                        depth, opened = depth + 1, True
+                    elif c == "}":
+                        depth -= 1
+                        if opened and depth == 0:
+                            return False
+            return opened and depth > 0
         k = line - 1
-        while k >= 0 and not FN.match(lines[k]):
+        while k >= 0 and not (FN.match(lines[k]) and encloses(k)):
             k -= 1
         attrs, j = [], k - 1
         while j >= 0:
