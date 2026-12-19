@@ -156,7 +156,7 @@ fn faces(body: &topo::Body<f64>) -> Vec<FaceRead> {
                 kind: surface.kind(),
                 origin: frame.origin(),
                 axis: frame.axis(),
-                sense: face.sense,
+                sense: face.sense.same_sense(),
                 size: match *surface {
                     geom::Surface::Cylinder { radius, .. }
                     | geom::Surface::Sphere { radius, .. } => radius.get(),

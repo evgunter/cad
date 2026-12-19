@@ -380,7 +380,7 @@ fn rounded_square_exercises_tangent_line_arc_joins() {
 /// (`RadiusMint::Offset`) logs `offset_radius_floor`.
 #[test]
 fn an_extruded_arcs_wall_mints_its_radius_under_the_conventions_row() {
-    let log = geom_core::k_stats::Bracket::open();
+    let log = geom_core::scope::Bracket::open();
     let t = extrude(
         &validated(vec![circle_loop(0.0, 0.0, 0.5)]),
         Extrusion::Distance {

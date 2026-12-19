@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Band, Point3, Size, Tol, UnitVec3, Vec3};
 use sweep::blend::BlendKind;
 use sweep::blend::Convexity;
@@ -32,7 +32,7 @@ fn pip(r: f64) -> ArmRecord<f64> {
         Point3::new(0.3, -0.2, -0.05),
         0.09,
         Size::fixture(r),
-        false,
+        geom_brep::FaceSense::AGAINST,
         Convexity::Convex,
         band(),
     )

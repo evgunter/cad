@@ -926,11 +926,61 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    of two edges overlapping along one line or one curve it reads their
    two material wedges as tier 3′ does, and refuses them overlapping or
    unread; a record of two edges crossing at a point is read for the
-   meeting alone. Two edges tier 3 finds leaving a vertex along one
-   line or one curve are a coincidence it hands to the gate, which
-   refuses the pair `UnrecordedContact` where no edge–edge record of it
-   is handed over, and otherwise reads its sides as it confirms the
-   record. A record no census lane
+   meeting alone. Inside one solid a confirmed record and a shared
+   point key are ties, and the gate reads the sides at every one, point
+   keys included: at a tied point the solid's whole link there is read
+   for one material, as the census reads a self-touch, and a point whose
+   sides cross or do not read refuses (`BoundaryCrossesItself`); two
+   edges' wedges are read where their record is confirmed. The gate
+   keeps, beside tier 3's facts, what the embedding question reads at
+   each tie (each face's run from a tied vertex), and the question reads
+   each tie as shared and examines everything else of both faces: two
+   vertices on one point key or tied by a record are one shared vertex,
+   a vertex a record ties inside a line edge between planar faces is one
+   shared vertex with the point it rests on, the edge's rim cut there on
+   each of its faces for the question alone (the body keeps the edge
+   whole, and each face keeps its run from the point), a vertex a record
+   ties inside a planar face is one shared vertex with the point it rests
+   on, a puncture of the face (a vertex of its lifted boundary on no rim,
+   the face keeping its run from the point), two line edges a record
+   ties end to end are one shared edge, and two line edges between
+   planar faces a record ties along part of one line are one shared edge
+   over the span they share: each is cut where the other ends inside it,
+   and the pieces between the span's two ends are tied. Each end of the
+   span is named by a record or a key (a vertex–edge record of an end
+   inside the other edge, or one vertex, point key or vertex–vertex
+   record of an end of each), never by where it lies.
+   A line edge between planar faces that a record ties along part of a
+   planar face's interior is one shared edge with the face there, a slit
+   of it: the edge's piece over the overlap is a rim of the face on no
+   loop, a use each way, its ends vertices the face already names (a
+   puncture, or a vertex of its rim), each named by a record or a key.
+   A slit is one overlap: an edge lying in the face over more than one
+   cell (leaving it and entering it again) refuses typed. The gate reads
+   the edge's wedge against the face's sheets at the slit's cell, as the
+   census reads an edge lying in a face of its own solid.
+   Two line edges between planar faces that a record ties at one point
+   inside both are one shared vertex there, though no vertex is: the
+   record names the tie, backed as every record is (D1 (ii): a decision
+   of its own operation, or a record of an input it carries in), and
+   the gate's own reading of the two edges places it, so a record
+   whose edges no longer meet names no tie. The gate reads the point and each edge's parameter
+   there as the census reads the two meeting; each edge's rim is cut at
+   its parameter on each of its faces, both cuts under one name the
+   question mints, and each face of either edge keeps its run from the
+   point. The gate reads the sides there over both edges' wedges, as at
+   a tied point. A record of such a meeting whose edges the census no
+   longer reads meeting at one point inside both refuses typed.
+   Edges tied pairwise are named as one only where every pair of them is
+   a record of its own; the gate infers no tie from two others. Across a
+   tie no edge's class holds: the faces of two tied edges are not two
+   sides of one wedge, and no separator holds them to a turn. A tie of
+   any other kind refuses typed at the gate, naming its kind, as a record
+   held on its citation does (`SelfContactUnread`). Two edges tier 3
+   finds leaving a vertex along one line or one curve are a coincidence
+   it hands to the gate, which refuses the pair `UnrecordedContact` where
+   no edge–edge record of it is handed over, and otherwise reads its
+   sides as it confirms the record. A record no census lane
    can read (the lane says so where it declines:
    `ContactReach::NoLane`) is held on its citation only where no
    reading decides its two cells apart. The tangent locus reads a face
@@ -1013,7 +1063,16 @@ reparents only within one shell (`EulerOpError::CrossShell`).
      (`crates/geom-core/README.md`, the consumed extent). A touch is
      used only on its locus, so a face–face tangency is read over the
      two faces' meet (the region both can occupy), at the door that
-     records it and at rest alike. A coincidence makes the two cells
+     records it and at rest alike. Its second order is the faces' parting
+     where they run beside each other off the locus, so it is levered at
+     how far both run off it: on each side of the locus, the lesser of
+     the two faces' runs across it in the plane they share there, and
+     the greater of the two sides. That run is a margin like any other:
+     two faces whose run is Zero meet only on the locus, have no second
+     order to read, and hold their tangency on the first-order readings
+     alone; a run in the sliver band refuses; a definite run levers the
+     second order. A run that cannot be read across the locus is not
+     certifiable, and no wider extent stands in for it. A coincidence makes the two cells
      one over all of both, so it is read over their union.
    - Certification runs **both directions and never scans-to-bless in
      either**: a census finding with no backing record is never silently

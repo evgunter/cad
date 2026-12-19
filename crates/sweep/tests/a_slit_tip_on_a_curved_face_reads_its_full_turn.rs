@@ -240,6 +240,7 @@ fn the_keel_at_the_tip_keeps_no_tie_and_refuses_nothing_there() {
             topo::clearance::Budgets {
                 max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 1 << 16,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         )
         .verdict;

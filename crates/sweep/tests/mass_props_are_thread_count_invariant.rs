@@ -49,7 +49,7 @@ use crate::common::{
     arc_section, bulged_extrusion, channels, on_pool, quintic_prism, stacked, strip_section,
     tilted_cut_upper,
 };
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::sym::{SymBudget, SymCounts, with_session};
 use geom_core::{Sym, Tol};
 use sweep::loft_body;

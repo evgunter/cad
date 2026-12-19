@@ -25,7 +25,7 @@ use sweep::test_support::finished;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::construction::Construct;
 use topo::construction::FaceSurface;
-use topo::{Body, FaceKey, LoopKey, ValidationError};
+use topo::{Body, FaceKey, LoopKey};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -69,19 +69,7 @@ fn check_9_words(body: &Body<f64>) -> Vec<String> {
         Ok(()) => Vec::new(),
         Err(errors) => errors
             .iter()
-            .filter(|e| {
-                matches!(
-                    e,
-                    ValidationError::RingMeetsOuter { .. }
-                        | ValidationError::RingContactEscalated { .. }
-                        | ValidationError::RingOutsideOuter { .. }
-                        | ValidationError::RingNestingUndecided { .. }
-                        | ValidationError::RingMeetsRing { .. }
-                        | ValidationError::RingPairContactEscalated { .. }
-                        | ValidationError::PinchCornerCrossed { .. }
-                        | ValidationError::PinchCornerEscalated { .. }
-                )
-            })
+            .filter(|e| topo::test_support::check_9_face(e).is_some())
             .map(|e| format!("{e:?}"))
             .collect(),
     }

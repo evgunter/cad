@@ -383,22 +383,20 @@ impl<T: Decide> Window<'_, T> {
     fn off_span(&self, q: Point3<T>, reach: T, z: T, band: Band) -> SpanRead {
         let row = "curve_pair_window_off_span";
         let span = self.span_b;
-        let walked = span
-            .carrier()
-            .point_walk(q, span.params(), span.speeds().1, |p| {
-                if positive(row, p.gap - p.reach - reach - z) {
-                    return PieceStep::Settled;
-                }
-                if !positive(row, p.reach - band.zero_width().at::<T>()) {
-                    let near = !positive(row, p.gap - p.reach - z);
-                    return PieceStep::Stop(if near {
-                        SpanRead::Near
-                    } else {
-                        SpanRead::Unread
-                    });
-                }
-                PieceStep::Halve
-            });
+        let walked = span.carrier().point_walk(q, span.params(), |p| {
+            if positive(row, p.gap - p.reach - reach - z) {
+                return PieceStep::Settled;
+            }
+            if !positive(row, p.reach - band.zero_width().at::<T>()) {
+                let near = !positive(row, p.gap - p.reach - z);
+                return PieceStep::Stop(if near {
+                    SpanRead::Near
+                } else {
+                    SpanRead::Unread
+                });
+            }
+            PieceStep::Halve
+        });
         match walked {
             Ok(None) => SpanRead::Off,
             Ok(Some(read)) => read,

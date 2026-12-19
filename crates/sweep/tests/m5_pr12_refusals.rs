@@ -496,7 +496,7 @@ fn plane_wedge(na: Vec3<f64>, nb: Vec3<f64>) -> geom_brep::WedgeVerdict {
     let axis = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_z());
     let side = |surface| geom_brep::SideFace {
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let walk = geom_brep::WedgeWalk::along_edge(side(&a), side(&b), &axis, 0.0, 1.0);
     geom_brep::edge_wedge_over(
@@ -523,7 +523,7 @@ fn trio_convexity_sign() {
         meets: sweep::blend::Meet::edges(vec![e]),
         size: geom_core::Size::fixture(0.1),
     };
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     let verdict = run_battery(&req, band()).expect("a cube edge resolves");
     let recorded = bracket.finish();
     let link = verdict.chains[0].first();
@@ -541,11 +541,11 @@ fn trio_convexity_sign() {
             .count()
     };
     assert!(
-        named(geom_core::k_stats::Role::Choice) > 0,
+        named(geom_core::scope::Role::Choice) > 0,
         "the blend's sign is on the verdict log as a choice"
     );
     assert_eq!(
-        named(geom_core::k_stats::Role::Check),
+        named(geom_core::scope::Role::Check),
         0,
         "and not as a check"
     );
@@ -783,7 +783,7 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
         cap,
         FaceSurface::New {
             surface: tilted,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("a plane for a planar cap");

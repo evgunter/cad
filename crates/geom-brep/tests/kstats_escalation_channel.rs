@@ -25,7 +25,7 @@ use geom::Surface;
 use geom_brep::{
     OutwardNormal, ReferenceNormal, classify_dihedral, enters_material, enters_material_order2,
 };
-use geom_core::k_stats::{Bracket, Recorded};
+use geom_core::scope::{Bracket, Recorded};
 use geom_core::test_support::fixture_lever;
 use geom_core::{Band, ErrorTextReading, Point3, Sign, Tol, Vec3};
 
@@ -70,7 +70,7 @@ fn an_indeterminate_minted_after_a_definite_verdict_is_on_the_escalation_log() {
     let bracket = Bracket::open();
     let out = enters_material(
         Vec3::new(1.0f64, 0.0, 0.0),
-        OutwardNormal::from_chart(Vec3::new(0.0f64, 0.0, 1.0), true),
+        OutwardNormal::from_chart(Vec3::new(0.0f64, 0.0, 1.0), geom_brep::FaceSense::ALONG),
         // A collapsed lever arm: the funnel decides Zero DEFINITELY.
         fixture_lever(0.0f64),
         band,
@@ -196,7 +196,7 @@ fn the_dihedral_sign_gate_records_its_escalation() {
     let across = geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_y());
     let side = |surface| geom_brep::SideFace {
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let walk = geom_brep::WedgeWalk::along_edge(side(&s_plus), side(&s_minus), &across, 0.0, 1.0);
     let bracket = Bracket::open();

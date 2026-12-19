@@ -22,7 +22,7 @@
 //! Every verdict says, from where it was taken, whether it is a
 //! **choice** (another sign can change what the node builds or names)
 //! or a **check** (it can only make the node refuse):
-//! [`geom_core::k_stats::Role`]. The branch reads no check. A node's two
+//! [`geom_core::scope::Role`]. The branch reads no check. A node's two
 //! runs are read along their choices in decision order, and the flip is
 //! the FIRST choice they take differently: after an identical stretch of
 //! choices, the same predicate decided with the other sign
@@ -47,14 +47,14 @@
 //! `Positive` disjoint: no slide turns a plane, so those are two pairs,
 //! and read as a turn they would name a flip no decision made. So each
 //! `bvh` query marks the candidates it hands on
-//! ([`geom_core::k_stats::mark_candidates`], [`crate::eval::NodeValue::marks`]),
+//! ([`geom_core::scope::mark_candidates`], [`crate::eval::NodeValue::marks`]),
 //! and the walk reads a choice's candidates beside the choices: two runs
 //! whose queries handed on other candidates part there, before any
 //! turn, and name no flip: the reading names the query and the step
 //! instead ([`Parting::Mark`]).
 //!
 //! Three pruning tests written at their call sites mark their outcome
-//! the same way ([`geom_core::k_stats::mark_outcome`]): the section
+//! the same way ([`geom_core::scope::mark_outcome`]): the section
 //! certificate's face-pair box test (`topo::boolean::ops`' `walk_pairs`),
 //! the n-ary union's hull test (`judged_pairs`), and every `escalate`
 //! threshold the blend branches on, each through one home in
@@ -62,7 +62,7 @@
 //! the box-overlap tests and thresholds still written unmarked at their call sites
 //! (`work/doctail/hand-written-box-filters-steer-the-first-turn-unmarked.md`
 //! lists them), a heuristic's [`geom_core::k_stats::choose`], and an
-//! [`geom_core::k_stats::unlogged`] reading. Where one of those steers
+//! [`geom_core::scope::unlogged`] reading. Where one of those steers
 //! what follows while every logged decision and mark agrees, a first
 //! difference past it can still sit on a different candidate than the
 //! one its twin decided.
@@ -94,7 +94,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom_core::k_stats::{Mark, MarkItem, Role, Site, Verdict};
+use geom_core::scope::{Mark, MarkItem, Role, Site, Verdict};
 use geom_core::{Decide, Sign};
 
 use crate::eval::{Evaluation, KeyHasher, NodeStanding};

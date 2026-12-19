@@ -332,7 +332,7 @@ fn a_knifes_end_is_recorded_as_the_blends_choice() {
             meets: sweep::blend::Meet::edges(vec![edge]),
             size: geom_core::Size::fixture(0.3),
         };
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let verdict = run_battery(&req, band).unwrap_or_else(|e| panic!("{what}: {e}"));
         let recorded = bracket.finish();
         let link = verdict.chains[0].first();
@@ -350,11 +350,11 @@ fn a_knifes_end_is_recorded_as_the_blends_choice() {
                 .count()
         };
         assert!(
-            named(geom_core::k_stats::Role::Choice) > 0,
+            named(geom_core::scope::Role::Choice) > 0,
             "{what}: the end is on the log as a choice"
         );
         assert_eq!(
-            named(geom_core::k_stats::Role::Check),
+            named(geom_core::scope::Role::Check),
             0,
             "{what}: and not as a check"
         );

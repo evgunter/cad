@@ -973,10 +973,10 @@ impl core::fmt::Display for CertifyError {
                 geom_core::tolerance::SESSION_BOX_EXTENT
             ),
             Self::UnresolvedSurface { key } => {
-                write!(f, "surface key {key:?} does not resolve")
+                write!(f, "surface key {key} does not resolve")
             }
             Self::PendingSurface { key } => {
-                write!(f, "surface key {key:?}: {}", crate::PENDING_SURFACE)
+                write!(f, "surface key {key}: {}", crate::PENDING_SURFACE)
             }
             Self::StatedImageMissed { sample, margin } => {
                 CertCheck::StatedImage.write_exceeded(f, *sample)?;
@@ -1062,7 +1062,7 @@ impl core::fmt::Display for CertifyError {
             ),
             Self::IntersectionSameSurface { key } => write!(
                 f,
-                "a two-surface description names surface {key:?} twice (a locus \
+                "a two-surface description names surface {key} twice (a locus \
                  on one surface is an image in its chart)"
             ),
             Self::WrapOnNonPeriodic => write!(
@@ -1115,7 +1115,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::OffSide,
             } => write!(
                 f,
-                "the shared row on surface {surface:?} is not on a side of its spline chart's \
+                "the shared row on surface {surface} is not on a side of its spline chart's \
                  domain: a spline wall's shared row is read on a domain side only"
             ),
             Self::Row {
@@ -1123,7 +1123,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::Singular,
             } => write!(
                 f,
-                "the shared row on surface {surface:?} reaches a singular point of its chart \
+                "the shared row on surface {surface} reaches a singular point of its chart \
                  (a cone's apex, or the axis of a torus that is no ring torus)"
             ),
             Self::Row {
@@ -1131,7 +1131,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::Image(Some(check)),
             } => write!(
                 f,
-                "the shared row's image on surface {surface:?} is not the edge: its \
+                "the shared row's image on surface {surface} is not the edge: its \
                  certificate refused at its {} check",
                 check.words()
             ),
@@ -1140,7 +1140,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::Image(None),
             } => write!(
                 f,
-                "the shared row's image on surface {surface:?} is not the edge: its \
+                "the shared row's image on surface {surface} is not the edge: its \
                  certificate refused"
             ),
             Self::Row {
@@ -1148,8 +1148,9 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::ImageEscalated { check, cause },
             } => write!(
                 f,
-                "the shared row's image on surface {surface:?} could not be certified: its \
-                 {check:?} check was undecided — {cause}"
+                "the shared row's image on surface {surface} could not be certified: its \
+                 {} check was undecided — {cause}",
+                check.words()
             ),
             Self::Row {
                 surface,
@@ -1157,7 +1158,7 @@ impl core::fmt::Display for CertifyError {
             } => write!(
                 f,
                 "the walls' crossing along the shared row could not be read on surface \
-                 {surface:?}: {}",
+                 {surface}: {}",
                 r.what()
             ),
             Self::NotTransverse {
@@ -1211,8 +1212,9 @@ impl core::fmt::Display for CertifyError {
             ),
             Self::TangentDriftUnargued { surface } => write!(
                 f,
-                "the tangent edge's circle is off the axis of its {surface:?} operand, where the \
-                 jet certificate's curvature-drift bound has no soundness argument"
+                "the tangent edge's circle is off the axis of its {} operand, where the \
+                 jet certificate's curvature-drift bound has no soundness argument",
+                surface.word()
             ),
             Self::Escalated {
                 check: CertCheck::TangentPlanes,
@@ -4992,13 +4994,13 @@ fn gap_orientation<T: Decide>(
     const TANGENT_GAP_ORIENTATION: &str = "tangent_gap_orientation";
     // The carriers' own gradients, so the pairing's two sides are σ's:
     // one way `+1`, opposite ways `−1`, and no side refused.
-    let (oriented, orientation) = geom_core::k_stats::detached(|| {
+    let (oriented, orientation) = geom_core::scope::detached(|| {
         let reading = crate::dihedral::gradient_alignment(
             TANGENT_GAP_ORIENTATION,
             surf1,
             surf2,
             p,
-            [true, true],
+            [crate::FaceSense::ALONG; 2],
             extent,
             band,
         )?;
@@ -5012,7 +5014,7 @@ fn gap_orientation<T: Decide>(
     });
     let cause = match oriented {
         Ok(read) => {
-            geom_core::k_stats::splice(orientation);
+            geom_core::scope::splice(orientation);
             return Ok(read);
         }
         Err(cause) => cause,
@@ -5023,14 +5025,14 @@ fn gap_orientation<T: Decide>(
     );
     let arm = crate::folded_lever(surf1, surf2, p, extent);
     if let Some(margin) = named_by_parallelism(crate::tangent::normal_sine(g1, g2), arm, band) {
-        geom_core::k_stats::splice_superseded(orientation);
+        geom_core::scope::splice_superseded(orientation);
         return Err(CertifyError::ResidualExceeded {
             check: CertCheck::TangentParallel,
             sample,
             margin,
         });
     }
-    geom_core::k_stats::splice(orientation);
+    geom_core::scope::splice(orientation);
     Err(CertifyError::Escalated {
         check: CertCheck::TangentGap,
         sample,
@@ -5061,7 +5063,7 @@ fn named_by_parallelism<T: Decide>(
     arm: geom_core::Lever<T>,
     band: Band,
 ) -> Option<MarginDiag> {
-    let (renamed, naming) = geom_core::k_stats::detached(|| {
+    let (renamed, naming) = geom_core::scope::detached(|| {
         match decide_reported(
             "tangent_normal_parallel",
             folded_parallelism(sin_theta, arm),
@@ -5074,7 +5076,7 @@ fn named_by_parallelism<T: Decide>(
             Ok(_) | Err(_) => None,
         }
     });
-    geom_core::k_stats::splice_superseded(naming);
+    geom_core::scope::splice_superseded(naming);
     renamed
 }
 
@@ -6212,7 +6214,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     // The frame's escalation log carries exactly the
                     // escalation the returned error carries, so both
                     // readings run detached and two are spliced without
-                    // theirs (`k_stats::splice_superseded`):
+                    // theirs (`scope::splice_superseded`):
                     // - the naming reading's: it never refuses, it only
                     //   names a refusal already made;
                     // - a renamed refusal's second-order one: no sub-box
@@ -6227,7 +6229,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     //   fails on a fat torus (R < 2r). Where they fail,
                     //   a sub-box could certify, and the drop is still
                     //   safe: a failed node with an empty log bisects.
-                    let (so, second_order) = geom_core::k_stats::detached(|| {
+                    let (so, second_order) = geom_core::scope::detached(|| {
                         crate::tangent_second_order(surf1, surf2, p, tau, reach, band)
                     });
                     let (jet, arm) = (so.jet, so.arm);
@@ -6236,7 +6238,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                         Err(cause) => Some(Err(cause)),
                     };
                     match refused {
-                        None => geom_core::k_stats::splice(second_order),
+                        None => geom_core::scope::splice(second_order),
                         Some(refused) => {
                             // No lever `1/κ_rel` exists, so the
                             // parallelism defect is metered at the folded
@@ -6248,9 +6250,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                             // than the second-order one, which stands.
                             let renamed = named_by_parallelism(jet.sin_theta, arm, band);
                             if renamed.is_some() {
-                                geom_core::k_stats::splice_superseded(second_order);
+                                geom_core::scope::splice_superseded(second_order);
                             } else {
-                                geom_core::k_stats::splice(second_order);
+                                geom_core::scope::splice(second_order);
                             }
                             return Err(match (renamed, refused) {
                                 (Some(margin), _) => CertifyError::ResidualExceeded {
@@ -11347,6 +11349,10 @@ mod tests {
             undecided,
             OneArcRefusal::AlongSide { chart: 0 },
             OneArcRefusal::EndOnSides { sides: 2 },
+            OneArcRefusal::NodeUnclaimed {
+                end: 1,
+                half: 5.06e-5,
+            },
         ] {
             let analytic = CertifyError::AnalyticRung3(AnalyticRung3Refusal::TubeNotOneArc {
                 rungs: 3,

@@ -1391,7 +1391,7 @@ const RIM_PHASES: core::num::NonZeroU32 = match core::num::NonZeroU32::new(geom_
 /// same fold tier 3's check 4 reads an edge by, so a new wedge row cannot
 /// reach one and miss the other. The routing reads the class and never
 /// the side, so the crease's sign and the end are recorded as checks
-/// ([`geom_brep::edge_wedge_over_as`] at [`geom_core::k_stats::Role::Check`]):
+/// ([`geom_brep::edge_wedge_over_as`] at [`geom_core::scope::Role::Check`]):
 /// another sign there can only refuse.
 ///
 /// The fold reads the class at every station before anything material:
@@ -1800,11 +1800,11 @@ mod redfirst {
         let same = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cylinder,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             equator,
             [None, None],
@@ -1816,11 +1816,11 @@ mod redfirst {
         let opposed = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cylinder,
-                sense: false,
+                sense: geom_brep::FaceSense::AGAINST,
             },
             equator,
             [None, None],
@@ -1876,11 +1876,11 @@ mod redfirst {
         let got = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             rim,
             [None, None],
@@ -1896,11 +1896,11 @@ mod redfirst {
         let flipped = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &plane,
-                sense: false,
+                sense: geom_brep::FaceSense::AGAINST,
             },
             rim,
             [None, None],
@@ -1982,11 +1982,11 @@ mod r2_probes {
         let got = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cut_plane(1.0),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             cut_rim(),
             [None, None],
@@ -2018,11 +2018,11 @@ mod r2_probes {
         let up = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cut_plane(1.0),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             cut_rim(),
             [None, None],
@@ -2033,11 +2033,11 @@ mod r2_probes {
         let down = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cut_plane(-1.0),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             cut_rim(),
             [None, None],

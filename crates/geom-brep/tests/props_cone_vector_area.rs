@@ -204,7 +204,13 @@ fn oracle(rects: &[Rect]) -> (f64, f64) {
 
 fn measure(loops: &[Vec<LoopEdge<f64>>], sense: bool) -> Result<(f64, f64), PropsError> {
     let loops: Vec<&[LoopEdge<f64>]> = loops.iter().map(Vec::as_slice).collect();
-    curved_face_loops(&cone(), &loops, sense, band()).map(|fc| (fc.flux, fc.area))
+    curved_face_loops(
+        &cone(),
+        &loops,
+        geom_brep::FaceSense::of_same_sense(sense),
+        band(),
+    )
+    .map(|fc| (fc.flux, fc.area))
 }
 
 fn side(loops: &[Vec<LoopEdge<f64>>]) -> Result<MaterialSign, PropsError> {
@@ -375,7 +381,7 @@ fn a_sector_reaching_the_apex_measures_exactly() {
 
 /// The `(predicate, sign)` verdicts one `curved_face_loops` call records.
 fn verdicts(loops: &[Vec<LoopEdge<f64>>]) -> Vec<(String, Sign)> {
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     let _ = measure(loops, true);
     bracket
         .finish()
@@ -918,9 +924,10 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
         let (v0, v1) = (k, 2.0 * k);
         let area = alpha.sin() * (v1 * v1 - v0 * v0) / 2.0;
         let (surface, edges) = wall_on::<f64>(alpha, a, ax, v0, v1);
-        let got = curved_face_loops(&surface, &[&edges], true, band()).unwrap_or_else(|e| {
-            panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: f64 refused {e:?}")
-        });
+        let got = curved_face_loops(&surface, &[&edges], geom_brep::FaceSense::ALONG, band())
+            .unwrap_or_else(|e| {
+                panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: f64 refused {e:?}")
+            });
         // `axis·A⃗` rounds at the ulps of the points' reach times `k`,
         // and the area divides it by `sin α`.
         let reach = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt() + 2.0 * k;
@@ -937,9 +944,10 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
             continue;
         }
         let (surface, edges) = wall_on::<Interval>(alpha, a, ax, v0, v1);
-        let got = curved_face_loops(&surface, &[&edges], true, band()).unwrap_or_else(|e| {
-            panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval refused {e:?}")
-        });
+        let got = curved_face_loops(&surface, &[&edges], geom_brep::FaceSense::ALONG, band())
+            .unwrap_or_else(|e| {
+                panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval refused {e:?}")
+            });
         assert!(
             got.area.lo() <= area * (1.0 + 1e-12) && area * (1.0 - 1e-12) <= got.area.hi(),
             "alpha {alpha}: interval area {:?} misses {area:e}",

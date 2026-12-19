@@ -970,7 +970,7 @@ fn edge_face_read<T: crate::props::AtRestPolicy>(
 }
 
 /// [`sweep_direction`]'s query.
-const REDUCE_EDGE_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const REDUCE_EDGE_FACES: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "bool_reduce_edge_faces",
     "the faces whose boxes meet an edge's, read for the sweep direction",
 );
@@ -2001,7 +2001,7 @@ fn settle_in_plane<T: geom_brep::ScalarLanes>(
             // a corner read that decides is the outcome, and one that
             // does not hands the piece to the midpoint read, which logs
             // its own.
-            let (at_corners, log) = geom_core::k_stats::detached(|| {
+            let (at_corners, log) = geom_core::scope::detached(|| {
                 if super::one_vertex_at(mid, p0, band).is_ok() {
                     return Ok(None);
                 }
@@ -2010,7 +2010,7 @@ fn settle_in_plane<T: geom_brep::ScalarLanes>(
                 };
                 held_at_corners(y, lie.face, [(c0, p0, p1), (c1, p1, p0)], band)
             });
-            geom_core::k_stats::splice_superseded(log);
+            geom_core::scope::splice_superseded(log);
             let held = [w0, w1]
                 .into_iter()
                 .any(|w| contacts.rests_in(lie.x_is, w, lie.face))
@@ -8351,7 +8351,12 @@ mod declaration_order_rows {
         );
         // The face holds the patch it bounds (`cyl_wall_sheet` leaves the
         // sense `mef` put, which holds the rest of the turn).
-        crate::test_support_fixtures::set_sheet_sense(&mut y, wall, true, tol);
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut y,
+            wall,
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
         let decls = Glue {
             pairs: class
                 .map(|class| vec![GluedPair::new(prism.side_faces[3], wall, class)])
@@ -8534,7 +8539,7 @@ mod declaration_order_rows {
             (0.0, 1.0),
             tol,
         );
-        crate::test_support_fixtures::set_sheet_sense(&mut y, yw, true, tol);
+        crate::test_support_fixtures::set_sheet_sense(&mut y, yw, geom_brep::FaceSense::ALONG, tol);
         let door = class.map(|class| contact_door((&x, xw), (&y, yw), class, None, b));
         // The index holds what the door glued, and nothing it refused.
         let glued = class.filter(|_| door == Some(true));
@@ -9059,7 +9064,12 @@ mod edge_span_tests {
             (-1.0, 1.0),
             Tol::witness(),
         );
-        crate::test_support_fixtures::set_sheet_sense(&mut y, face, true, Tol::witness());
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut y,
+            face,
+            geom_brep::FaceSense::ALONG,
+            Tol::witness(),
+        );
         let wall = y.proven_face(face).expect_described().clone();
         let got = wall_crossing(
             &y,
@@ -9098,7 +9108,12 @@ mod edge_span_tests {
             (0.0, 1.0),
             Tol::witness(),
         );
-        crate::test_support_fixtures::set_sheet_sense(&mut y, face, true, Tol::witness());
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut y,
+            face,
+            geom_brep::FaceSense::ALONG,
+            Tol::witness(),
+        );
         let (sin, cos) = (-0.5_f64).sin_cos();
         let (p, n, t) = (
             Point3::new(cos, sin, 0.5),
@@ -9691,7 +9706,9 @@ mod esc_tests {
         let band = Band::linear(tol).expect("the witness band");
         let at = Point3::new(0.0, 0.0, 0.0);
         let mut y = Body::<f64>::new();
-        let seed = y.mvfs(at, true).expect("the seed state");
+        let seed = y
+            .mvfs(at, geom_brep::FaceSense::ALONG)
+            .expect("the seed state");
         for (x_is, face_is) in [(Operand::A, Operand::B), (Operand::B, Operand::A)] {
             let got = vertex_on_face(
                 x_is,
@@ -9939,7 +9956,11 @@ mod spline_face_rows {
         let surface = Surface::Nurbs(std::sync::Arc::new(patch));
         body.lifting_rechart_refusals_for_tests(|body| {
             body.set_face_surfaces_describing(
-                vec![crate::construction::Rechart::new(surface, face, true)],
+                vec![crate::construction::Rechart::new(
+                    surface,
+                    face,
+                    geom_brep::FaceSense::ALONG,
+                )],
                 &[],
                 tol,
             )
@@ -10108,7 +10129,7 @@ mod spline_face_rows {
         let (mut y, face) = spline_sheet((0.2, 1.4));
         let at = |a: f64, z: f64| Point3::new(a.cos(), a.sin(), z);
         let mut x = Body::<f64>::new();
-        let seed = x.mvfs(at(0.2, 0.0), true).unwrap();
+        let seed = x.mvfs(at(0.2, 0.0), geom_brep::FaceSense::ALONG).unwrap();
         let chord = x
             .mev_line(
                 crate::construction::MevSite::Lone {
@@ -10156,7 +10177,7 @@ mod spline_face_rows {
                 vec![crate::construction::Rechart::new(
                     Surface::Nurbs(std::sync::Arc::new(patch)),
                     face,
-                    true,
+                    geom_brep::FaceSense::ALONG,
                 )],
                 &[],
                 tol,
@@ -10174,7 +10195,9 @@ mod spline_face_rows {
     /// A body holding the one line edge from `a` to `b`, in `z = 0`.
     fn line_in_plane(a: [f64; 2], b: [f64; 2]) -> (Body<f64>, EdgeKey) {
         let mut x = Body::<f64>::new();
-        let seed = x.mvfs(Point3::new(a[0], a[1], 0.0), true).unwrap();
+        let seed = x
+            .mvfs(Point3::new(a[0], a[1], 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let ek = x
             .mev_line(
                 crate::construction::MevSite::Lone {
@@ -10395,7 +10418,7 @@ mod spline_face_rows {
         let chart = twisted(0.6);
         let (y, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
         let mut x = Body::<f64>::new();
-        let seed = x.mvfs(p, true).unwrap();
+        let seed = x.mvfs(p, geom_brep::FaceSense::ALONG).unwrap();
         let edge = x
             .mev_line(
                 crate::construction::MevSite::Lone {
@@ -10430,7 +10453,9 @@ mod spline_face_rows {
         let s = d / (10.0 * b.escalate());
         let dir = Vec3::new(0.0, s, 1.0).normalize();
         let mut x = Body::<f64>::new();
-        let seed = x.mvfs(Point3::origin() - dir * 0.5, true).unwrap();
+        let seed = x
+            .mvfs(Point3::origin() - dir * 0.5, geom_brep::FaceSense::ALONG)
+            .unwrap();
         let edge = x
             .mev_line(
                 crate::construction::MevSite::Lone {
@@ -10629,7 +10654,7 @@ mod spline_face_rows {
         let tol = Tol::witness();
         let (y, face) = sheet(&twisted(0.6), &rect((0.25, 0.75), (0.25, 0.75)));
         let mut x = Body::<f64>::new();
-        let seed = x.mvfs(p, true).unwrap();
+        let seed = x.mvfs(p, geom_brep::FaceSense::ALONG).unwrap();
         let x_hat = Vec3::unit_x();
         let key = x
             .set_face_surface(
@@ -10638,7 +10663,7 @@ mod spline_face_rows {
                     surface: Surface::Plane {
                         frame: geom::Frame::new(p, (q - p).cross(x_hat).normalize(), x_hat),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();

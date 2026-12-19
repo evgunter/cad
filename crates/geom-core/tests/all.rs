@@ -67,8 +67,6 @@ mod ambiguity_k_env;
 mod band_tolerance;
 #[path = "between_exact_fuzz.rs"]
 mod between_exact_fuzz;
-#[path = "bounds_census.rs"]
-mod bounds_census;
 #[path = "cert3r1_poison_detail.rs"]
 mod cert3r1_poison_detail;
 #[path = "cert3r1_probes.rs"]
@@ -111,8 +109,6 @@ mod interval_exact_fuzz;
 mod interval_type_default_build;
 #[path = "k_stats_doors.rs"]
 mod k_stats_doors;
-#[path = "k_stats_roles.rs"]
-mod k_stats_roles;
 #[path = "knot_queries_differential.rs"]
 mod knot_queries_differential;
 #[path = "less_sin_rows.rs"]
@@ -159,6 +155,8 @@ mod review_margin_probe;
 mod ring0_review_probes;
 #[path = "ring2_r2_probes.rs"]
 mod ring2_r2_probes;
+#[path = "scope_roles.rs"]
+mod scope_roles;
 #[path = "span_basis_identity.rs"]
 mod span_basis_identity;
 #[path = "span_hull_window.rs"]

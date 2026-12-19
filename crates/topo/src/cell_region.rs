@@ -23,9 +23,10 @@
 //!    or wholly out of it. A seam is no boundary: the face lies on both
 //!    sides of it. The centre station, placed by the face's
 //!    point-in-face door ([`crate::contfp`] on a plane,
-//!    [`crate::contain::curved_face_placement`] on a curved carrier, whose
-//!    sphere and torus regions read a boundary arc on a spline), says
-//!    which; a
+//!    [`crate::contain::station_placement`] on a curved carrier, whose
+//!    sphere and torus regions read a boundary arc on a spline, and
+//!    whose ring torus region reads the station at its own coordinates,
+//!    off the axis by the ring's decision), says which; a
 //!    station the curved door reads off its own carrier is the kernel's
 //!    defect, and panics.
 //!
@@ -37,7 +38,9 @@
 //!
 //! Both doors read a body at any certifying scalar `T`. The station is
 //! evaluated at `T`, its chart point a place handed over as an `f64`, and
-//! the point-in-face doors place it at `T`. The ball is interval
+//! the point-in-face doors place it at `T`: the place is stepped to `T`
+//! once, and the station's point is evaluated at those coordinates
+//! ([`crate::contain::Station`]). The ball is interval
 //! arithmetic: the carrier, the station and every boundary feature are
 //! lifted through [`Interval::from_certified`], which keeps every bound
 //! at `T = Interval`.
@@ -47,7 +50,7 @@ use geom_core::interval::Interval;
 use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign};
 
 use crate::Body;
-use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_placement};
+use crate::contain::{CurvedPlacement, FaceContainment, Station, contfp, station_placement};
 use crate::containment::arc_distance_floor;
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
@@ -164,8 +167,8 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     {
         return CellRegion::Undecided;
     }
-    let at = stored.eval_at(mu, mv);
-    match place(body, face, stored, at, band) {
+    let station = Station::of(body, face, (mu, mv));
+    match station.and_then(|station| place(body, stored, station, band)) {
         Some(FaceContainment::In) => CellRegion::Inside,
         Some(FaceContainment::Out) => CellRegion::Outside,
         Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => {
@@ -176,7 +179,9 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 
 /// **Where the face's point door places the point `(u, v)` of `face`'s
 /// stored chart**: [`crate::contfp`] on a plane,
-/// [`crate::contain::curved_face_placement`] on a curved carrier. `None`
+/// [`crate::contain::station_placement`] on a curved carrier, which a
+/// ring torus reads at the station's own coordinates
+/// ([`crate::contain::Station`]). `None`
 /// for a face that does not resolve, a door that refuses, and a curved
 /// door's unread remainder.
 ///
@@ -198,48 +203,49 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     band: Band,
 ) -> Option<FaceContainment> {
     let surface = body.face(face)?.surface().ok()?;
-    let station = surface.eval_at(u, v);
-    place(body, face, surface, station, band)
+    place(body, surface, Station::of(body, face, (u, v))?, band)
 }
 
 fn place<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    face: FaceKey,
     surface: &Surface<T>,
-    station: Point3<T>,
+    station: Station<T>,
     band: Band,
 ) -> Option<FaceContainment> {
-    crate::held::Held::constructed(station, "a station of the face's own stored chart")
+    let face = station.face();
+    crate::held::Held::constructed(station.point(), "a station of the face's own stored chart")
         .check(surface, band);
     match *surface {
         Surface::Plane { frame, .. } => {
             let normal = frame.axis();
-            contfp(body, face, normal, station, band).ok()
+            contfp(body, face, normal, station.point(), band).ok()
         }
-        _ => match curved_face_placement(body, face, station, band).ok()? {
-            CurvedPlacement::Trim(at) => at,
-            // A spline chart's station is read by the spline region's own
-            // search (hull cells and feet), and `Held::check` does not
-            // read a spline: that search is the only reading of it, so
-            // its off-carrier answer is a reading the door could not
-            // settle, not a contradiction of a checked premise. The cell
-            // is kept, the direction a subdivision consumer's looseness
-            // runs. An analytic carrier's station is the face's own
-            // chart's (`constructed`), which `Held::check` reads in debug
-            // and the closed form decides here, so its off-carrier reading
-            // is the kernel's defect, as at every held door, never a
-            // reading of `Out`.
-            CurvedPlacement::OffCarrier => {
-                if !geom_brep::is_analytic(surface) {
-                    return None;
-                }
-                unreachable!(
-                    "cell region: face {face:?}: a station of the face's own stored chart reads \
+        _ => {
+            match station_placement(body, station, band).ok()? {
+                CurvedPlacement::Trim(at) => at,
+                // A spline chart's station is read by the spline region's own
+                // search (hull cells and feet), and `Held::check` does not
+                // read a spline: that search is the only reading of it, so
+                // its off-carrier answer is a reading the door could not
+                // settle, not a contradiction of a checked premise. The cell
+                // is kept, the direction a subdivision consumer's looseness
+                // runs. An analytic carrier's station is the face's own
+                // chart's (`constructed`), which `Held::check` reads in debug
+                // and the closed form decides here, so its off-carrier reading
+                // is the kernel's defect, as at every held door, never a
+                // reading of `Out`.
+                CurvedPlacement::OffCarrier => {
+                    if !geom_brep::is_analytic(surface) {
+                        return None;
+                    }
+                    unreachable!(
+                        "cell region: face {face:?}: a station of the face's own stored chart reads \
                      definitely off its carrier. {}",
-                    geom_core::kernel_defect_ending!()
-                )
+                        geom_core::kernel_defect_ending!()
+                    )
+                }
             }
-        },
+        }
     }
 }
 
@@ -406,4 +412,58 @@ fn clear_of_boundary_as(
             .is_some_and(|floor| floor.clears_as(ARC_ROWS, clear_as)),
         BoundaryStop::Unreadable => false,
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use core::f64::consts::{PI, TAU};
+
+    use geom_core::{Band, Point3, Vec3};
+
+    use crate::contain::FaceContainment;
+
+    /// **A station reaches the door at its own coordinates, in order.**
+    /// A torus patch `[0.3, 1.9] × [−0.7, 0.8]` on a frame no axis or seam
+    /// of the world's holds, asked at stations whose `u` is a turn past
+    /// the chart's principal window: `(1 + 2π, 0.2)` inside, and
+    /// `(0.1 + 2π, 1.2)`, whose swapped coordinates are inside, outside,
+    /// with the inner equator `(1 + 2π, π)` outside. Each answers as its
+    /// point does at the point door ([`crate::contain::curved_face_placement`]).
+    /// Red where the coordinates reach the door swapped, wrapped wrong or
+    /// apart from the point they evaluate.
+    #[test]
+    fn a_station_reaches_the_door_at_its_own_coordinates() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let axis = Vec3::new(0.3, -0.5, 0.81).normalize();
+        let w = Vec3::new(1.0, 0.2, -0.1);
+        let u_ref = (w - axis * w.dot(axis)).normalize();
+        let (body, face) = crate::boxes::tests::torus_wall(
+            Point3::new(1.7, -2.3, 0.45),
+            axis,
+            u_ref,
+            2.0,
+            0.5,
+            (0.3, 1.9),
+            (-0.7, 0.8),
+        );
+        let surface = body.face(face).unwrap().surface().unwrap().clone();
+        for ((u, v), want) in [
+            ((1.0 + TAU, 0.2), FaceContainment::In),
+            ((0.1 + TAU, 1.2), FaceContainment::Out),
+            ((1.0 + TAU, PI), FaceContainment::Out),
+        ] {
+            assert_eq!(
+                super::station_region(&body, face, (u, v), band),
+                Some(want),
+                "the station ({u}, {v})"
+            );
+            let by_point =
+                crate::contain::curved_face_placement(&body, face, surface.eval(u, v), band);
+            assert!(
+                matches!(by_point, Ok(crate::contain::CurvedPlacement::Trim(Some(at))) if at == want),
+                "the station ({u}, {v}) at the point door: {by_point:?}"
+            );
+        }
+    }
 }

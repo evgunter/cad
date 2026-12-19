@@ -38,7 +38,7 @@ fn walls_keep_sense(body: &topo::Body<f64>, sense: bool, name: &str) {
     for (fk, _) in body.faces() {
         if let Ok(geom::Surface::Nurbs(_)) = body.face_surface(fk) {
             assert_eq!(
-                body.face(fk).map(|f| f.sense()),
+                body.face(fk).map(|f| f.sense().same_sense()),
                 Some(sense),
                 "{name}: a wall piece keeps the wall's sense"
             );
@@ -264,6 +264,7 @@ fn a_knot_vertex_nothing_else_meets_survives_the_closing_join() {
         topo::clearance::Budgets {
             max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     );
     assert_eq!(
@@ -567,6 +568,7 @@ fn a_trim_crossing_the_knot_line_four_times_imports_in_three_pieces() {
         topo::clearance::Budgets {
             max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     );
     assert_eq!(

@@ -1760,7 +1760,7 @@ fn piece_sector<T: Decide>(
 /// ([`piece_sector`]).
 fn choose_quarters<T: Decide>(image: &mut ProjectedImage<T>, k: usize, t0: T, t1: T, band: Band) {
     let clear = |x: T| {
-        geom_core::k_stats::detached(|| positive_as("pcurve_projected_sector", Margin::of(x), band))
+        geom_core::scope::detached(|| positive_as("pcurve_projected_sector", Margin::of(x), band))
             .0
             .unwrap_or(false)
     };
@@ -2179,11 +2179,9 @@ fn outside<T: Decide>((a, b): (T, T), edge: Option<(T, T)>, band: Band) -> bool 
         return false;
     };
     let clear = |x: T| {
-        geom_core::k_stats::detached(|| {
-            positive_as("pcurve_projected_outside", Margin::of(x), band)
-        })
-        .0
-        .unwrap_or(false)
+        geom_core::scope::detached(|| positive_as("pcurve_projected_outside", Margin::of(x), band))
+            .0
+            .unwrap_or(false)
     };
     clear(t0 - b) || clear(a - t1)
 }
@@ -3417,7 +3415,7 @@ fn met_floors<T: Decide>(
         floors = Some(match floors {
             None => (rho, b.z, k),
             Some((r, (lo, hi), at)) => {
-                let lower = geom_core::k_stats::detached(|| {
+                let lower = geom_core::scope::detached(|| {
                     positive_as("pcurve_projected_floor_pick", Margin::of(r - rho), band)
                 })
                 .0
@@ -3516,7 +3514,7 @@ fn line_off_cone_sup<T: Decide>(
     // reads as spread (a halving only tightens the conversion).
     let spread = |(rho, axial): (T, T), ceiling: T| {
         let floor = rho * cos + axial * sin;
-        geom_core::k_stats::detached(|| {
+        geom_core::scope::detached(|| {
             Ok::<bool, Indeterminate>(
                 !positive_as("pcurve_projected_lever_ceiling", Margin::of(ceiling), band)?
                     || positive_as(
@@ -4173,7 +4171,7 @@ pub(super) fn run_projected_checks<T: Decide>(
     // A curved chart's net, with a fitted door to read it through, is
     // read first with each knot span in the parts its own turn needs
     // (`Parts::ByTurn`), its decisions set aside: the k_stats channels
-    // (`k_stats::detached`) and the `Sym` decision logs (`sym::aside`).
+    // (`scope::detached`) and the `Sym` decision logs (`sym::aside`).
     // Each part's hull bounds `|f|` over the part at any count, so a
     // first reading whose envelope passes is the check's, and its
     // decisions are kept. Anything else (a refusal, an escalation, a
@@ -4185,16 +4183,14 @@ pub(super) fn run_projected_checks<T: Decide>(
     // `work/pcert/limb-2s-set-aside-first-reading-leaves-its-decisions-on-the-trail.md`.
     let first = (matches!(image.carrier, FramedCarrier::Net(_)) && curved && lane.is_some())
         .then(|| {
-            geom_core::sym::aside(|| {
-                geom_core::k_stats::detached(|| envelope(super::Parts::ByTurn))
-            })
+            geom_core::sym::aside(|| geom_core::scope::detached(|| envelope(super::Parts::ByTurn)))
         })
         .and_then(|((read, recording), sym)| {
             let kept = read.is_ok();
             #[cfg(test)]
             let kept = super::mutants::first_reading_kept(kept).unwrap_or(kept);
             if kept {
-                geom_core::k_stats::splice(recording);
+                geom_core::scope::splice(recording);
                 #[cfg(test)]
                 if super::mutants::first_reading_sym_discarded_on_pass() {
                     sym.discard();

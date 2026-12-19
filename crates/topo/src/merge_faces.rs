@@ -1315,7 +1315,7 @@ impl MergeCoplanarError {
             } => {
                 write!(
                     f,
-                    "merge_coplanar_faces: group members {face:?} ({}) and {other:?} ({}) are \
+                    "merge_coplanar_faces: group members {face} ({}) and {other} ({}) are \
                      one group but not one surface kind — the run is neither planar nor \
                      curved; re-check the shared surface key that joined them",
                     kind.name(),
@@ -1370,7 +1370,7 @@ impl MergeCoplanarError {
                 concat!(
                     "merge_coplanar_faces: ",
                     crate::merge_faces::extent_unread!("a face's"),
-                    ", so face {:?}'s carrier is not compared with its neighbour's{}"
+                    ", so face {}'s carrier is not compared with its neighbour's{}"
                 ),
                 face,
                 at.map(|at| format!(
@@ -1382,16 +1382,17 @@ impl MergeCoplanarError {
             Self::MergedFaceRoleAmbiguous { face, verdict } => match verdict {
                 OutlineVerdict::SeveralPositive { loops } => write!(
                     f,
-                    "{} loops of the merged face {face:?} each wind counterclockwise about its \
-                     outward normal ({loops:?}), so each bounds a region of its own and one \
+                    "{} loops of the merged face {face} each wind counterclockwise about its \
+                     outward normal ({}), so each bounds a region of its own and one \
                      face cannot bound them all. Recourse: reshape the merged faces so their \
                      union is one connected region",
-                    loops.len()
+                    loops.len(),
+                    geom_core::prose::List(loops)
                 ),
                 OutlineVerdict::UnsupportedWinding { r#loop } => write!(
                     f,
-                    "no loop of the merged face {face:?} winds counterclockwise about its \
-                     outward normal, and the kernel does not read loop {loop:?}'s winding \
+                    "no loop of the merged face {face} winds counterclockwise about its \
+                     outward normal, and the kernel does not read loop {loop}'s winding \
                      (spiric edges pinched near a torus's inner equator, or a spline edge \
                      whose area it cannot enclose), so \
                      which loop is the outline is not known. Recourse: bound the merged faces \
@@ -1399,7 +1400,7 @@ impl MergeCoplanarError {
                 ),
                 OutlineVerdict::AllNegative => write!(
                     f,
-                    "every loop of the merged face {face:?} winds clockwise about its outward \
+                    "every loop of the merged face {face} winds clockwise about its outward \
                      normal or is a lone vertex, so none bounds the face; its sense disagrees \
                      with its boundary. Recourse: orient the faces being merged so each outline \
                      winds counterclockwise about its outward normal, as tier 3 requires at rest"
@@ -1433,7 +1434,7 @@ impl MergeCoplanarError {
             } => {
                 write!(
                     f,
-                    "merge_coplanar_faces: kept face {face:?}'s boundary edge {edge:?} cannot be \
+                    "merge_coplanar_faces: kept face {face}'s boundary edge {edge} cannot be \
                      re-described against the two faces it now lies between: {}",
                     failure.clause()
                 )?;
@@ -1478,8 +1479,8 @@ impl MergeCoplanarError {
                 };
                 write!(
                     f,
-                    "merge_coplanar_faces: re-describing kept face {face:?}'s boundary edge \
-                     {edge:?}, {}",
+                    "merge_coplanar_faces: re-describing kept face {face}'s boundary edge \
+                     {edge}, {}",
                     geom_brep::recourse::undecided_at(diag, question, ending)
                 )
             }
@@ -2161,7 +2162,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                         Some(crate::one_record::Wearer {
                             record: face.surface,
                             face: f,
-                            facing: face.sense,
+                            facing: face.sense.same_sense(),
                             moves: crate::one_record::moved_closure(self, &[f]),
                         })
                     })
@@ -2681,7 +2682,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             unreachable!("kept_description: the group {group:?} holds a live face")
         };
         let face = proven(&self.faces, face, EntityId::Face);
-        (face.surface, face.sense)
+        (face.surface, face.sense.same_sense())
     }
 
     /// **Re-charts the survivor `rep` onto the group's kept description**
@@ -3880,7 +3881,7 @@ mod tests {
                 f,
                 crate::euler::FaceSurface::New {
                     surface: flat_plane_at(10.0 * (i + 1) as f64),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .expect("a live face takes a surface");
@@ -4835,7 +4836,7 @@ mod tests {
             face,
             crate::euler::FaceSurface::New {
                 surface: poisoned_net(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a live face takes a surface");
@@ -4871,7 +4872,7 @@ mod tests {
             first,
             crate::euler::FaceSurface::New {
                 surface: poisoned_net(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a live face takes a surface");
@@ -4879,7 +4880,7 @@ mod tests {
             second,
             crate::euler::FaceSurface::Shared {
                 key: surface_of(&body, first),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a live face takes a shared key");
@@ -4962,8 +4963,13 @@ mod tests {
             .map(|(k, _)| k)
             .last()
             .expect("a cube has faces");
-        body.set_face_surface(side, crate::euler::FaceSurface::Pending { sense: true })
-            .expect("a live face takes a surface");
+        body.set_face_surface(
+            side,
+            crate::euler::FaceSurface::Pending {
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .expect("a live face takes a surface");
         let outcome = body
             .merge_coplanar_faces(tol)
             .expect("a recorded skip beside a set-aside face is not a refusal");
@@ -4991,7 +4997,7 @@ mod tests {
             face,
             crate::euler::FaceSurface::New {
                 surface: flat_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a live face takes a surface");
@@ -5036,7 +5042,10 @@ mod tests {
     fn pillow_with_a_placeholder_cap(tol: Tol) -> (Body<f64>, FaceKey, FaceKey) {
         let mut body = Body::<f64>::new();
         let seed = body
-            .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .expect("mvfs has no preconditions");
         let seg = body
             .mev_line(
@@ -5060,7 +5069,7 @@ mod tests {
             split.face,
             crate::euler::FaceSurface::New {
                 surface: flat_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a live face takes a surface");
@@ -5121,7 +5130,8 @@ mod tests {
                 .expect("the pair reads")
         };
         for f in faces {
-            body.set_face_sense(f, true).expect("a live face");
+            body.set_face_sense(f, geom_brep::FaceSense::ALONG)
+                .expect("a live face");
         }
         let continued = read(&body).expect("one plane facing one way continues");
         let verdict = continued
@@ -5133,7 +5143,8 @@ mod tests {
             faces.map(|f| BTreeSet::from([f])).each_ref(),
             "the verdict is read over both faces"
         );
-        body.set_face_sense(faces[1], false).expect("a live face");
+        body.set_face_sense(faces[1], geom_brep::FaceSense::AGAINST)
+            .expect("a live face");
         assert!(read(&body).is_none(), "a slit does not continue");
     }
 
@@ -5317,13 +5328,13 @@ pub(crate) mod winding_arm_tests {
         [a, b, d]: [Point3<f64>; 3],
         tol: Tol,
     ) -> (LoopKey, geom_brep::SurfaceKey, crate::entity::EdgeKey) {
-        let seed = body.mvfs(a, true).unwrap();
+        let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
         let surface = body
             .set_face_surface(
                 seed.face,
                 FaceSurface::New {
                     surface: plane(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -5359,7 +5370,7 @@ pub(crate) mod winding_arm_tests {
             new.face,
             FaceSurface::New {
                 surface: plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -5445,13 +5456,13 @@ pub(crate) mod winding_arm_tests {
     fn two_semicircle_disc(tol: Tol) -> (Body<f64>, LoopKey, LoopKey) {
         let (a, b) = (Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(a, true).unwrap();
+        let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
         let surface = body
             .set_face_surface(
                 seed.face,
                 FaceSurface::New {
                     surface: plane(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -5956,7 +5967,7 @@ pub(crate) mod winding_arm_tests {
                 tol,
             );
             let face = t.body.get_loop(t.r#loop).unwrap().face;
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let err = t
                 .body
                 .merged_outline_ring(face, tol)
@@ -6045,8 +6056,8 @@ pub(crate) mod winding_arm_tests {
             .render(geom_brep::recourse::Reading::Build);
         assert_one_story(&text);
         assert!(
-            text.contains(&format!("{first:?}"))
-                && text.contains(&format!("{second:?}"))
+            text.contains(&format!("{first}"))
+                && text.contains(&format!("{second}"))
                 && text.contains(
                     "Recourse: reshape the merged faces so their union is one connected region"
                 ),
@@ -6130,7 +6141,10 @@ pub(crate) mod winding_arm_tests {
         // A zero outline beside an empty ring.
         let mut body = Body::<f64>::new();
         let thin = thin_into(&mut body, 0.0, tol);
-        let lone = body.mvfs(Point3::new(5.0, 5.0, 0.0), true).unwrap().r#loop;
+        let lone = body
+            .mvfs(Point3::new(5.0, 5.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .r#loop;
         let face = body.get_loop(thin).unwrap().face;
         body.faces.get_mut(face).unwrap().rings = vec![lone];
         let err = body
@@ -6154,7 +6168,10 @@ pub(crate) mod winding_arm_tests {
             .find(|(_, f)| f.outer != t.r#loop)
             .map(|(k, _)| k)
             .expect("the triangle's second face");
-        let lone = body.mvfs(Point3::new(5.0, 5.0, 0.0), true).unwrap().r#loop;
+        let lone = body
+            .mvfs(Point3::new(5.0, 5.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .r#loop;
         body.faces.get_mut(face).unwrap().rings = vec![lone];
         let err = body
             .merged_outline_ring(face, tol)
@@ -6593,7 +6610,7 @@ mod declared_reach_rows {
                         line(pa, pc),
                         FaceSurface::New {
                             surface: flat,
-                            sense: true,
+                            sense: geom_brep::FaceSense::ALONG,
                         },
                         tol,
                     )

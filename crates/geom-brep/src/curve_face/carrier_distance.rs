@@ -15,7 +15,8 @@
 //! ([`crate::curve_pair::Span::place_root`]).
 
 use geom_core::bisect::{Budget, Step, bisect_within};
-use geom_core::k_stats::{self, decide};
+use geom_core::k_stats::decide;
+use geom_core::scope;
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
@@ -436,12 +437,12 @@ pub fn run_within<T: Decide>(
         }
     };
     let (walk, record) =
-        k_stats::detached(|| bisect_within([run], &mut Budget::new(RUN_BUDGET), piece));
+        scope::detached(|| bisect_within([run], &mut Budget::new(RUN_BUDGET), piece));
     let on = matches!(walk, Ok(None));
     if on {
-        k_stats::splice(record);
+        scope::splice(record);
     } else {
-        k_stats::splice_superseded(record);
+        scope::splice_superseded(record);
     }
     on
 }

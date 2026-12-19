@@ -579,11 +579,11 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V>(
     band: Band,
     volume: impl FnOnce() -> Result<SolidContainment, V>,
 ) -> Result<Result<SolidContainment, SideUnread<V>>, PointInSolidError> {
-    let read = match geom_core::k_stats::checking(|| cast_aims(body, sel, band))? {
+    let read = match geom_core::scope::checking(|| cast_aims(body, sel, band))? {
         Rays::Side(side) => Ok(side),
         Rays::InBand(pair) => Err(SideUnread::InBand(pair)),
         Rays::Unread { aimed, set_aside } => {
-            geom_core::k_stats::checking(volume).map_err(|volume| SideUnread::Fallback {
+            geom_core::scope::checking(volume).map_err(|volume| SideUnread::Fallback {
                 volume,
                 aimed,
                 set_aside,
@@ -591,14 +591,14 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V>(
         }
     };
     if let Ok(side) = read {
-        geom_core::k_stats::answered(SIDE, side_sign(side));
+        geom_core::scope::answered(SIDE, side_sign(side));
     }
     Ok(read)
 }
 
 /// **The name the reader's answer is recorded under**: which side it
 /// read, once per reading, as its caller's choice
-/// ([`geom_core::k_stats::answered`]).
+/// ([`geom_core::scope::answered`]).
 ///
 /// **Why its rays and its volume are checks, and its answer is not.**
 /// The side a ray reads is the same for every ray from outside the body,
@@ -1204,7 +1204,7 @@ mod pre_filter_tests {
     use super::*;
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
-    use geom_core::k_stats::Bracket;
+    use geom_core::scope::Bracket;
 
     /// A unit brick, and its faces.
     fn brick_and_faces(tol: Tol) -> (Body<f64>, Vec<FaceKey>) {
@@ -1214,7 +1214,7 @@ mod pre_filter_tests {
     }
 
     /// The predicates an aimed ray logs.
-    fn aimed(log: &geom_core::k_stats::Recorded) -> Vec<&'static str> {
+    fn aimed(log: &geom_core::scope::Recorded) -> Vec<&'static str> {
         log.verdicts
             .iter()
             .map(|v| v.predicate)
@@ -1356,8 +1356,8 @@ mod pre_filter_tests {
             u_ref: -Vec3::unit_z(),
         };
         let face = cyl_wall_sheet(&mut body, frame, (-0.5, 0.5), (0.5, 3.5), tol);
-        set_sheet_sense(&mut body, face, true, tol);
-        let senses: Vec<bool> = body.faces().map(|(_, f)| f.sense).collect();
+        set_sheet_sense(&mut body, face, geom_brep::FaceSense::ALONG, tol);
+        let senses: Vec<bool> = body.faces().map(|(_, f)| f.sense.same_sense()).collect();
         assert!(
             senses.len() == 2 && senses[0] != senses[1],
             "a sheet is two faces of opposite senses: {senses:?}"

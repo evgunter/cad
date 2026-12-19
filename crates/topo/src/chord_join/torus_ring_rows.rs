@@ -15,7 +15,7 @@ use crate::ring_path::cone_islands::{Frame, band, frames, plane, scales};
 use crate::ring_path::torus_islands::{
     Island, IslandEdge, crest_islands, islands, meridian, on_torus, parallel, spiric_islands, torus,
 };
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -72,7 +72,11 @@ fn edge_spec(body: &mut Body<f64>, surface: SurfaceKey, e: &IslandEdge) -> EdgeC
 /// down the meridian at `−U`. It spans more than half a turn about the
 /// axis and the tube's outer side, top, bottom and most of its inner
 /// side.
-fn sheet(f: Frame, torus: geom::Surface<f64>, sense: bool) -> (Body<f64>, FaceKey, SurfaceKey) {
+fn sheet(
+    f: Frame,
+    torus: geom::Surface<f64>,
+    sense: geom_brep::FaceSense,
+) -> (Body<f64>, FaceKey, SurfaceKey) {
     // The loop rule ([`super::island_rows`]).
     let u = super::island_rows::loop_start(sense, U);
     let mut body = Body::<f64>::new();
@@ -229,7 +233,7 @@ fn reversed(island: Island) -> Island {
 /// of the run's first edge's midpoint.
 fn oracle_winding(
     torus: &geom::Surface<f64>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     island: &Island,
     r: usize,
     step: f64,
@@ -291,8 +295,18 @@ fn winds_as_the_oracle(
                     for (name, island) in islands(f) {
                         let island = if back { reversed(island) } else { island };
                         for r in 0..island.edges.len() {
-                            let want = oracle_winding(&surface, sense, &island, r, 1e-4 * f.s);
-                            let (mut body, face, key) = sheet(f, surface.clone(), sense);
+                            let want = oracle_winding(
+                                &surface,
+                                geom_brep::FaceSense::of_same_sense(sense),
+                                &island,
+                                r,
+                                1e-4 * f.s,
+                            );
+                            let (mut body, face, key) = sheet(
+                                f,
+                                surface.clone(),
+                                geom_brep::FaceSense::of_same_sense(sense),
+                            );
                             let (run, closing) = run_from(&mut body, (face, key), &island, r);
                             let spec = edge_spec(&mut body, key, &closing);
                             let got = path_island_winding(&body, face, run, Some(&spec), band());
@@ -409,7 +423,15 @@ fn wall_off(
     };
     let spec = edge_spec(body, key, &back);
     let made = body
-        .mef(site, spec, FaceSurface::Shared { key, sense: true }, tol())
+        .mef(
+            site,
+            spec,
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+            tol(),
+        )
         .unwrap();
     let remainder = body.get_half_edge(after).unwrap().parent_loop;
     ChordJoiner::new(band()).rehome_rings(body, face, made.face, remainder, tol())?;
@@ -436,7 +458,8 @@ fn re_homes_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
                 let (p_in, p_out) = bystanders(f, &island);
                 for r in 0..island.edges.len() {
                     let label = format!("{name}, mirror {mirror}, from {r}");
-                    let (mut body, face, key) = sheet(f, surface.clone(), true);
+                    let (mut body, face, key) =
+                        sheet(f, surface.clone(), geom_brep::FaceSense::ALONG);
                     let ring_in = empty_ring(&mut body, face, p_in);
                     let ring_out = empty_ring(&mut body, face, p_out);
                     let made = wall_off(&mut body, (face, key), &island, r)
@@ -488,7 +511,8 @@ fn a_ring_on_the_runs_planes_off_its_arcs_stays() {
             for &p in &across.corners {
                 for r in 0..island.edges.len() {
                     let label = format!("mirror {mirror}, ring at {p:?}, from {r}");
-                    let (mut body, face, key) = sheet(f, surface.clone(), true);
+                    let (mut body, face, key) =
+                        sheet(f, surface.clone(), geom_brep::FaceSense::ALONG);
                     let ring = empty_ring(&mut body, face, p);
                     wall_off(&mut body, (face, key), &island, r)
                         .unwrap_or_else(|e| panic!("{label}: {e:?}"));

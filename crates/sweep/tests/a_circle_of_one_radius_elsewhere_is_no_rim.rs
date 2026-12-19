@@ -82,7 +82,7 @@ fn a_frustum_through_a_plate_with_a_hole_of_its_top_radius_builds() {
         let rod = at_rest(about_y((0.0, 0.3 + delta), (0.4, 0.7), 1.4));
         let plate = topo::subtract(&slab, &rod, tol()).expect("the hole drills");
         let plate = plate.body().expect("a plate").body.clone().into_body();
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let got = answers(frustum, plate);
         let log = bracket.finish();
         assert!(got.iter().all(|r| r == "Ok"), "{why}: {got:?}");

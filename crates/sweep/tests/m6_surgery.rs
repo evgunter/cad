@@ -324,7 +324,7 @@ fn the_pipped_cube_fillets_in_place_with_rings_carried() {
 /// battery measures.
 #[test]
 fn the_composed_die_certifies_and_tessellates_watertight() {
-    use geom_core::k_stats::Bracket;
+    use geom_core::scope::Bracket;
     // The log must be installed BEFORE the build (it records through
     // `decide` as the surgery runs) and taken straight after, so the
     // certification battery below runs unlogged exactly as it did.
@@ -526,7 +526,7 @@ fn the_surgery_front_door_refuses_its_named_gaps() {
 #[test]
 fn the_shrunk_faces_keep_their_rings_and_senses() {
     let (pipped, box_edges) = pipped_and_box_edges();
-    let rings_before: Vec<(topo::FaceKey, usize, bool)> = pipped
+    let rings_before: Vec<(topo::FaceKey, usize, geom_brep::FaceSense)> = pipped
         .faces()
         .filter(|(_, f)| !f.rings.is_empty())
         .map(|(k, f)| (k, f.rings.len(), f.sense))

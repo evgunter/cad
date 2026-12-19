@@ -118,9 +118,9 @@ impl core::fmt::Display for FaceUncovered {
         }
         for unknown in &self.boundary {
             match unknown {
-                BoundaryUnknown::Edge(ek, why) => write!(f, " and its edge {ek:?}: {why}")?,
+                BoundaryUnknown::Edge(ek, why) => write!(f, " and its edge {ek}: {why}")?,
                 BoundaryUnknown::Vertex(v) => {
-                    write!(f, " and its lone vertex {v:?} is not a finite point")?;
+                    write!(f, " and its lone vertex {v} is not a finite point")?;
                 }
             }
         }
@@ -151,14 +151,14 @@ fn and_proven<T: Real>(cover: FaceCovered<T>, constraint: Option<Cover<T>>) -> F
 /// constraint stands, and spliced superseded where it is absent, since
 /// nothing the cover answers rests on them.
 fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
-    let (read, log) = geom_core::k_stats::detached(read);
+    let (read, log) = geom_core::scope::detached(read);
     match read {
         Ok(x) => {
-            geom_core::k_stats::splice(log);
+            geom_core::scope::splice(log);
             Some(x)
         }
         Err(_) => {
-            geom_core::k_stats::splice_superseded(log);
+            geom_core::scope::splice_superseded(log);
             None
         }
     }
@@ -787,6 +787,19 @@ pub enum BoundaryReachUnread {
     NoEdge,
 }
 
+impl core::fmt::Display for BoundaryReachUnread {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::StaleFace => "the face does not resolve",
+            Self::LoneVertex => "a loop of the face is a lone vertex",
+            Self::Uncertified => {
+                "a boundary edge is construction scaffolding, with no certified curve"
+            }
+            Self::NoEdge => "the face's boundary holds no edge",
+        })
+    }
+}
+
 /// **How far `face` reaches from `at` along `axis`**: bounds `(lo, hi)`
 /// on `(x − at)·axis` over the face, its cover's range along `axis`
 /// ([`Cover::range_along`]) read from `at`.
@@ -1121,11 +1134,11 @@ fn sphere_window<T: geom_brep::ScalarLanes>(
     // With no window the face's cover is the sphere's whole cover, true
     // and looser: what the read failed to decide narrowed nothing, and
     // its escalations are not logged as a cause; its verdicts are.
-    let (window, log) = geom_core::k_stats::detached(|| sphere_window_read(body, f, surface, band));
+    let (window, log) = geom_core::scope::detached(|| sphere_window_read(body, f, surface, band));
     if window.is_some() {
-        geom_core::k_stats::splice(log);
+        geom_core::scope::splice(log);
     } else {
-        geom_core::k_stats::splice_superseded(log);
+        geom_core::scope::splice_superseded(log);
     }
     window
 }
@@ -1153,7 +1166,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         Err(LoopEdgesError::NullScaffoldEdge { .. }) => return None,
         Err(refusal @ LoopEdgesError::Corrupt { .. }) => torn_outer_loop(body, f, refusal),
     };
-    let side = if f.sense() {
+    let side = if f.sense().same_sense() {
         Sign::Positive
     } else {
         Sign::Negative
@@ -1862,7 +1875,7 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
         .iter()
         .zip(ends.iter().cycle().skip(1))
         .fold(T::zero(), |acc, (p, q)| acc + (p.x * q.y - q.x * p.y));
-    let along_sense = if body.proven_face(face).sense() {
+    let along_sense = if body.proven_face(face).sense().same_sense() {
         twice
     } else {
         T::zero() - twice
@@ -2026,7 +2039,7 @@ pub const COVER_HOLDS_POINT: &str = "cover_holds_point";
 /// passes ε from about 560 units out, and is about 3ε at the session
 /// box's corner.
 /// That reading decides nothing, so its escalation is not logged
-/// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.
+/// ([`geom_core::scope::splice_superseded`]); its verdicts are.
 ///
 /// For a cover read off a surface alone against a face's stored
 /// vertices, where a vertex off its face's surface is input a body can
@@ -2038,14 +2051,14 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let scale = (p - Point3::origin()).norm() + far;
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let near = geom_core::running::distance_toward_zero(near, scale);
-        let (read, log) = geom_core::k_stats::detached(|| {
+        let (read, log) = geom_core::scope::detached(|| {
             geom_core::k_stats::decide_reported(
                 COVER_HOLDS_POINT,
                 geom_core::Margin::of(near),
                 band,
             )
         });
-        geom_core::k_stats::splice_superseded(log);
+        geom_core::scope::splice_superseded(log);
         !matches!(
             read,
             Ok(geom_core::Decided {
@@ -2688,10 +2701,18 @@ pub(crate) mod face_support_rows {
     /// A face on `surface` whose one loop is a lone vertex at `(1, 0, 0)`.
     pub(crate) fn lone_vertex_face(surface: Surface<f64>) -> (Body<f64>, FaceKey) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();
-        let key = body.add_surface(surface);
-        body.set_face_surface(seed.face, FaceSurface::Shared { key, sense: true })
+        let seed = body
+            .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .unwrap();
+        let key = body.add_surface(surface);
+        body.set_face_surface(
+            seed.face,
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
         (body, seed.face)
     }
 

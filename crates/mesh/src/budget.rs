@@ -88,7 +88,7 @@
 //! `tessellate`'s arena-order fold. An armed meter therefore sees every
 //! face, in face-arena order, at any thread count. The K-funnel is the
 //! same problem and takes the same shape one door over
-//! (`geom_core::k_stats::detached`), which is why the two are wrapped
+//! (`geom_core::scope::detached`), which is why the two are wrapped
 //! together at the one call site.
 
 use topo::FaceKey;
@@ -412,7 +412,7 @@ mod live {
     /// cannot. A worker thread outlives the lane that ran on it, so a
     /// swap left unwound would leave that worker armed with a dead
     /// face's accumulator and every later face on it would record into
-    /// a picture nobody reads. `k_stats::Bracket` is the tree's pattern
+    /// a picture nobody reads. `scope::Bracket` is the tree's pattern
     /// for this and this is the same shape: the guard, not the happy
     /// path, is what puts the state back.
     struct Restore(Option<State>);

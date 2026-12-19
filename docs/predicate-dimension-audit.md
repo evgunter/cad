@@ -831,13 +831,14 @@ which is what actually moves the number.
 | injective.rs (CURVEDEP, `present_curved`; `column_advance`) | self_intersection_column | a curved edge's chart curve's rate along the column axis over one piece of its parameters, or a straight other edge's chart step along it (`line_onward`), read for its sign alone | sign (`Margin::sign_of` under `Band::enclosure_sign`) | OK. A sign that is not a side: one strict sign over every piece of the run reads the curve as a graph over that axis; anything else leaves the cell unpresented and the pair splits |
 | injective.rs (CORNER, `leaves_graph`, `leaves_curve`, `leaves_line`) | self_intersection_corner_departs | a corner's other edge leaving the edge read through the vertex, toward that edge's face side: off a curve read as a graph, the rate of the edge's height over the graph along it, `(d_b·τ_a − d_a·τ_b)·sign τ_a`; off a coordinate line, the other curve's rate on the held axis over one of its pieces; read for its sign alone | sign (`Margin::sign_of` under `Band::enclosure_sign`) | OK. A side: the edge touches the line or graph at the vertex alone and is read at order one; the vertex's gap is conceded within ε at `self_intersection_corner_vertex`. Only a definite `Positive` reads the corner convex; a definite `Negative` at the vertex is a reflex corner (`Structural`); anything else leaves the cell unpresented and the pair splits |
 | injective.rs (CORNER, `on_vertex`) | self_intersection_corner_vertex | the chart distance between a corner's other edge's end and the read edge's point at the vertex, `√((Δu·sup \|S_u\|)² + (Δv·sup \|S_v\|)²)` (`rect_jet`'s enclosure over the rectangle, exact on a plane's or a cylinder's constant-speed chart) | m | OK (new in CORNER). Only a definite `Zero` reads the two as one point — the presentation's vertex ε concession, stated at the site and listed in `injective.rs`'s module docs; anything else leaves the cell unpresented and the pair splits |
-| injective.rs (SELFX, `graph_slope`: `graphs_of`'s `graph_pieces`, `graph_run`) | self_intersection_graph | `t̂·C′` over the graph's edge's piece, and over a run's other edge's reach from the vertex turned by the way its parameter runs from it: the rate the edge advances along the projection's first axis, read for its sign alone | sign (`Margin::sign_of` under `Band::enclosure_sign`) | OK. A premise of the graph's construction from the stored carrier: a strict sign makes the edge monotone over the axis, so the graph is a function. No band is held against it: the advance's magnitude enters each edge's slope `m·C′ / t̂·C′` (the own edge's and the run's other edge's), hulled into the separator's gradient, which divides the departure's rate and weights its banded sum (`graph_slope`'s docs). Where `m·C′` is zero the slope does not carry the magnitude, and needs not: `ψ` is then `m·p`, independent of the graph. A length held at the band (its earlier reading) was undecided over a piece shorter than the band, or a reach that is the vertex alone, at every depth |
+| injective.rs (SELFX, `graph_slope`: `graphs_of`'s `graph_pieces`, `graph_run`; `Psi::corner_value`) | self_intersection_graph | `t̂·C′` over the graph's edge's piece, and over a run's other edge's reach from the vertex turned by the way its parameter runs from it: the rate the edge advances along the projection's first axis, read for its sign alone; and, at a run's junction, `t̂·(p − q)` turned onto the run, for a corner `p` against each of the junction's two roots `q`: which side of both the corner lies on | sign (`Margin::sign_of` under `Band::enclosure_sign`) | OK. A premise of the graph's construction from the stored carrier: a strict sign makes the edge monotone over the axis, so the graph is a function. No band is held against it: the advance's magnitude enters each edge's slope `m·C′ / t̂·C′` (the own edge's and the run's other edge's), hulled into the separator's gradient, which divides the departure's rate and weights its banded sum (`graph_slope`'s docs). Where `m·C′` is zero the slope does not carry the magnitude, and needs not: `ψ` is then `m·p`, independent of the graph. A length held at the band (its earlier reading) was undecided over a piece shorter than the band, or a reach that is the vertex alone, at every depth. The junction's side is a choice between readings, each sound on its side (the corner read off that side's root): an enclosure that holds zero, or does not certify, reads both, by their hull |
 | injective.rs (SELFX, `present_plane`) | self_intersection_span | how far inside a line edge's two ends the cell's extent stays: the fraction's distance from the ends (dimensionless) times the edge's length | m | OK (new in SELFX). Only a definite `Positive` presents the rectangle |
 | injective.rs (SELFX, `present_plane`, `present_vertex_corner`) | self_intersection_corner | a plane corner's sides, read for their signs alone: an edge's far end off the other edge's line, `n·w/\|n\|`; the ray into the face off each edge's line; a line-and-curve corner's second axis off the line. And, at the band in metres, the distances of pieces clear of a separator: the base's points off a cap's line (`capped`), a strip middle's cap height over its base; and `pieces`' `in_quadrant` | sign (`Margin::sign_of` under `Band::enclosure_sign`); m for the distances and `in_quadrant` | OK (new in SELFX). A side reads the corner convex, or the ray strictly inside it, only where definite `Positive`; a distance only where past the band |
 | injective.rs (`departing`, `turn_read`) | self_intersection_departure_side | one face's sine off the separator (as `self_intersection_departure` reads it), or a carrier's gradient against its face's outward normal, read for its sign alone | sign (`Margin::sign_of` under `Band::enclosure_sign`) | OK. The side a face leaves the separator to; no band is held against it, because the band is held against the pair's sum, which no choice of separator moves. An enclosure that holds zero has no side and the arm fails |
 | injective.rs (`crosses_oddly`) | self_intersection_spans | a boundary piece's cover's range, or a piece's end, along the normal of a plane through a closed edge's centre line, or along the in-plane direction off that line, less the line's own height: read for its sign alone | sign (`Margin::sign_of` under `Band::enclosure_sign`) | OK. Counts, mod 2, the crossings of a half-plane by a face's boundary; an undecided side counts nothing and the face is not read as spanning its rim |
 | injective.rs (SELFX, `nappe`) | self_intersection_nappe | a vertex's signed height along the cone's axis from its apex | m | OK (new in SELFX's fix pass, split off `self_intersection_apex`, which decided this and the distance under one name). Every decided sign must agree, and one must be decided; the sign is the face's nappe |
 | injective.rs (SELFX, `cusp`) | self_intersection_cusp | `\|n̂_x + n̂_y\| · reach`: the chord between one face's unit outward normal and the other's reverse, levered by the cell ball's reach | m | OK (new in SELFX). Only a definite `Zero` reads the edge as wedge 0/2π, which splits and then refuses naming the second-order arm; it never certifies **Levered at an extent of the engine's own subdivision, not at the reach of what it governs: `work/embed/five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep.md`.** |
+| injective.rs (EMBEDGATE, `leave_alike`, read by `one_side_across_a_tie`) | self_intersection_cusp_side | across an edge–edge tie, two faces leaving its line: the dot product of each face's chart leaving its side on the line (`Presented::leaving`) less its component along the side (`Presented::side_velocity`), read for its sign alone | sign (`Margin::sign_of` under `Band::enclosure_sign`) | OK (new in EMBEDGATE). A side: only a definite `Positive` reads the two faces leaving the tied line on one side, the cusp's premise across a tie, which splits and then refuses naming the second-order arm; a `Negative` (the corner-to-corner case) or anything else reads no cusp, and the pair goes on to the separators. It never certifies |
 | injective.rs (LENS, `pencil`) | self_intersection_pencil | at a lens's node: the residual `R = Q_sep − λ·Q_other − μ·P_e·P_f` of one quadric carrier against the other's and the product of the two arcs' planes, a quadratic in space about the node enclosed over each one-arc presentation's image, over the separating carrier's radius `r` (no less than that carrier in metres, `Q = ψ·(ρ + r)`) | m | OK (new in LENS). The residual must read a definite `Zero` (the carriers one pencil within the band); anything else refuses `SecondOrder` at the node. The pencil's sagitta, `κ·run²/2` with `κ = 2·\|μ\|·\|n_e·t\|·\|n_f·t\| / 3r` along the arcs' bisector `t` (the relative curvature along `t` from below, `ρ + r ≤ 3r` within a radius of the carrier), is decided at `self_intersection_second_order` (`curves_off`) |
 | injective.rs (`curves_off`, `tied_parted`) | self_intersection_second_order | a relative curvature's sagitta, `κ_rel·run²/2` through `Margin::sagitta`: across a wedge-0/2π edge, `(ψ∘Φ)_ww / (\|∇ψ\|·\|Φ_w\|²)` over a presented rectangle, `ψ` the other face's carrier, its least magnitude (1/m); at a vertex shared alone, the two tied sides' heights along the tie's whole parting as graphs over its ray, their second derivatives' difference, signed toward tier 3's side. `run` is tier 3's: the edge run (`extent_of`) or the tie's arm, never the cell's | m | OK. The curvature's sign is decided by the same reading: an enclosure that holds zero has least magnitude zero (edge), or a lower bound not past the band (vertex), so only a definite `Positive` certifies and anything else leaves the pair to split |
 | injective.rs (SELFX, `monotone`) | self_intersection_monotone | the least eigenvalue of the symmetric part of `L·J`, `L` the orthogonal polar factor of the centre Jacobian and `J`'s columns taken over the rectangle mapped to the unit square, read for its sign alone | sign (`Margin::sign_of` under `Band::enclosure_sign`) | OK. A sign that is not a side: only a definite `Positive` certifies the strongly monotone projection |
@@ -1632,7 +1633,7 @@ Flagged, NOT fixed here (dispositions):
   A naming cut at the ends would move that tie onto the ends, where a
   shared vertex's feet land.
 
-  **Carried as `k_stats::unlogged("F31", ..)`**, and the window end as
+  **Carried as `scope::unlogged("F31", ..)`**, and the window end as
   `k_stats::choose(.., "F31")`, all at `Band::least()`. Their K samples
   still reach the sink under the names above. A
   margin decided at `Band::least()` is not a length against ε, and its
@@ -1727,8 +1728,8 @@ Flagged, NOT fixed here (dispositions):
     where a consumer takes it as a finished body (`topo::take`, logged
     there). Main ran tier 3 nowhere but at that taker.
   - So at the point scalars the finish runs where the body is built,
-    under a `k_stats::Bracket`, and its `Recorded` is kept on the body.
-    The taker relogs it (`k_stats::relog`, whose own contract is "a pass
+    under a `scope::Bracket`, and its `Recorded` is kept on the body.
+    The taker relogs it (`scope::relog`, whose own contract is "a pass
     the caller does not run because it knows what that pass decides").
     Both lanes then log tier 3 at the taker, once, and the `f64`
     witness's verdict vector is the box leaf's. Logged at the building
@@ -1974,13 +1975,13 @@ Flagged, NOT fixed here (dispositions):
     counts (`SymCounts`) still count the in-scope decisions, and they
     reach a drive verdict's `content_key` through its serialized
     receipt. The readings' K samples keep their names. The shell's cavity
-    gate does not ask at `Probe` yet (`CavityGate`), so no K population
-    moves here; once `the-f64-cavity-gate-refuses-thirty-two-valid-shells`
-    switches it on, its samples enter the K population, and a k-lint row
-    that fires on them is a finding to re-derive per the K-REPORT
-    runbook, not a reason to log them.
+    gate asks at every scalar that shells, `Probe` included
+    (`the-f64-cavity-gate-refuses-thirty-two-valid-shells`), so its
+    samples are in the K population, and a k-lint row that fires on them
+    is a finding to re-derive per the K-REPORT runbook, not a reason to
+    log them.
 
-  **Carried as `k_stats::unlogged("F41", ..)`**, at the head of each
+  **Carried as `scope::unlogged("F41", ..)`**, at the head of each
   entry point. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
 
@@ -2020,7 +2021,7 @@ Flagged, NOT fixed here (dispositions):
     is proved zero, the one reading of the other;
   - `f64`, `Interval`, `Dual`, `Probe`: no expression, so the quotient,
     and the reading does not exist there by type.
-  The reading runs under `k_stats::unlogged("F43", ..)`: the
+  The reading runs under `scope::unlogged("F43", ..)`: the
   `f64` witness never takes it, so a logged verdict would be a row the
   witness's vector cannot have. Its escalation therefore reaches the
   subdivision driver on the node's error and not on its log, where the
@@ -2124,7 +2125,7 @@ Flagged, NOT fixed here (dispositions):
   its defect at every scalar and not as "no lane". The margins and
   their dimensions are the logged checks' own (the same function,
   `fitted_defects`, runs both ways). **Carried as
-  `k_stats::unlogged("F47", ..)`**. Not a `decide_flagged` site;
+  `scope::unlogged("F47", ..)`**. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
 - **F48** (added by BOXFINISH's witness-premises unit, PR 7716) every
   `props_*` premise and classification of a closed-form face asked a
@@ -2160,7 +2161,7 @@ Flagged, NOT fixed here (dispositions):
      on* at such a scalar. That decision is logged, by its own door.
 
   **Why no reader loses by it.** The log has two readers
-  (`k_stats::unlogged`'s contract): the verdict-diff engine and the
+  (`scope::unlogged`'s contract): the verdict-diff engine and the
   subdivision driver. Both read LEAVES, and a leaf is replayed only at
   an exact-witness scalar, where this pass is not run at all: nothing
   it would have logged can be on a leaf's log. Of the witness's log the
@@ -2172,7 +2173,7 @@ Flagged, NOT fixed here (dispositions):
   failure, and `positive_volume_exact`).
 
   The margins and their dimensions are the logged checks' own.
-  **Carried as `k_stats::unlogged("F48", ..)`**. Not a `decide_flagged`
+  **Carried as `scope::unlogged("F48", ..)`**. Not a `decide_flagged`
   site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `props::lifted_pass_rows`.
 
@@ -2406,7 +2407,7 @@ Flagged, NOT fixed here (dispositions):
   census decides nothing differently.
 
   **A refusal's escalations stay on the log.** The scope is
-  `k_stats::unlogged_but_escalations`, given `Result::is_err`: it
+  `scope::unlogged_but_escalations`, given `Result::is_err`: it
   drops the route's verdicts and marks, and where the meeting refuses
   it forwards every escalation the meeting raised to the enclosing
   frame. `meet` runs at the `Interval` leaf as well as at the witness,
@@ -2417,7 +2418,7 @@ Flagged, NOT fixed here (dispositions):
   (`curved_overlap`, its typed errors not kept) would read as one that
   decided. Where the meeting decides (`Ok`), the escalations its route
   raised on the way (a piece's clearance read in band, a walk's end)
-  were superseded by that decision, as `k_stats::splice_superseded`
+  were superseded by that decision, as `scope::splice_superseded`
   argues, and go with the verdicts: forwarded, they cue the driver to
   refine a node whose every reading decided (measured under the flip:
   `witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named`
@@ -2451,7 +2452,7 @@ Flagged, NOT fixed here (dispositions):
   general rule is CPAIR's row).
 
   The margins and their dimensions are `curve_pair`'s own rows.
-  **Carried as `k_stats::unlogged_but_escalations("F54", .., Result::is_err)`**. Not
+  **Carried as `scope::unlogged_but_escalations("F54", .., Result::is_err)`**. Not
   a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `census::curved::tests::the_census_reads_a_curved_meeting_off_the_log`
   and `an_undecided_meeting_reaches_the_log_as_an_escalation`;
@@ -2461,7 +2462,7 @@ Flagged, NOT fixed here (dispositions):
 - **F55** (added by HELDRECORDS' one-foot-parity unit, on SCALAR's
   ground) every verdict the one foot's search takes:
   `geom/src/curves/one_foot.rs` `search`, its bracket read under
-  `k_stats::unlogged_but_escalations`. At a scalar whose comparisons
+  `scope::unlogged_but_escalations`. At a scalar whose comparisons
   are proofs the bracket is proved (`proved`: `curve_foot_bracket`,
   `curve_foot_held_end`); at `f64` it is posed (`posed`:
   `curve_foot_held_end`, `curve_foot_band_end`). Its one caller is
@@ -2483,7 +2484,7 @@ Flagged, NOT fixed here (dispositions):
   (`FootSearch::Unproved`, `FootSearch::Farthest`), and forwards there
   any escalation the route left live. **None is left today**: on every
   refusal path the route supersedes its own attempts' records first
-  (`k_stats::splice_superseded`, #9203's, on SCALAR's ground), so the
+  (`scope::splice_superseded`, #9203's, on SCALAR's ground), so the
   refusal clause is a guard for a future route that leaves one live
   (F54's lesson from PR 8751's review). Measured by PR 9322's review: 0
   escalations at the boundary over 476,487 searches, 4,442 of them
@@ -2509,7 +2510,7 @@ Flagged, NOT fixed here (dispositions):
   verdicts' half alone.
 
   The margins and their dimensions are the route's own rows.
-  **Carried as `k_stats::unlogged_but_escalations("F55", .., ..)`**.
+  **Carried as `scope::unlogged_but_escalations("F55", .., ..)`**.
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
   Rows: `geom` `curves::one_foot::rows::the_searchs_route_is_off_the_verdict_log`;
   `editor-core` `witness_premises_rows`.

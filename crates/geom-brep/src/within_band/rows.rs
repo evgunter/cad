@@ -42,7 +42,7 @@ fn villarceau(o: Point3<f64>, big: f64, small: f64) -> Curve3<f64> {
 
 /// What a run decided, in order: each verdict's predicate and sign.
 fn trail<R>(work: impl FnOnce() -> R) -> (R, Vec<(&'static str, Sign)>) {
-    let (out, rec) = geom_core::k_stats::detached(work);
+    let (out, rec) = geom_core::scope::detached(work);
     let verdicts = rec
         .recorded()
         .verdicts

@@ -13,6 +13,7 @@ did not ask it to.
 |---|---|
 | The ring and its instantiations | `src/real.rs`, `src/dual.rs`, `src/interval.rs`, `src/sym.rs`, `src/k_stats.rs` (the `Probe` recorder) |
 | Decisions and tolerance | `src/predicate.rs`, `src/tolerance.rs`, `src/bit_identity.rs` |
+| Where a decision is recorded | `src/scope.rs` (the frame stack the funnel writes each decision to: the verdict and escalation log a `Bracket` reads, the detached runs a parallel walk splices back, the roles, and each frame's decision count) |
 | Refusal text | `src/told.rs` (`Told`, the told quantity a refusal's payload holds and a sentence quotes, and `Compared`, two of them told in their order: "A number told to a person" below), `src/readable.rs` (`Readable`, an `f64` spelled exactly, for text that must read back) |
 | Exact arithmetic | `src/exact.rs` (`two_sum`, the error-free transform a structural door decides a real identity with; `Expansion`), `src/exact/dyadic.rs` (`Dyadic`, an exact `m · 2^e`, and `decompose`, the home of an `f64`'s decode; the readers still on their own bits are listed in `work/tesslane/test-only-f64-decodes-read-their-own-bits.md` and `work/tesslane/quantitys-f64-decode-sits-below-its-home.md`), `src/exact/ring.rs` (`ExactRing`, the ring an exact predicate is evaluated in, and `det3`, the one body of every orientation determinant) |
 | Linear algebra | `src/linalg.rs`, `src/linalg/` |

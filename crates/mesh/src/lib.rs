@@ -59,8 +59,8 @@
 //! about the tree, not a theorem, and weaker than *"ε cannot move an
 //! emitted coordinate"*, which is false. ε arrives once, in
 //! [`fn@tessellate`]; `sizing::SizingTols`'s doc states what its reads may do
-//! and where that claim stops, and `tests/all.rs`'s
-//! `the_eps_inventory_is_pinned` computes where they are (D9).
+//! and where that claim stops, and each read's `// eps-read:` marker,
+//! held by `scripts/gates/mesh-eps-reads.sh`, says where they are (D9).
 //!
 //! # Watertightness and the memo-key contract
 //!
@@ -220,7 +220,7 @@
 //! Both of the tessellation's thread-local recording channels survive
 //! the map: the budget meter ([`budget`]) and the K-funnel's verdicts,
 //! escalations and `probe` samples
-//! (`geom_core::k_stats::detached`/`splice`). Each face's lane records
+//! (`geom_core::scope::detached`/`splice`). Each face's lane records
 //! into a channel of its own and the arena-order fold hands both on, so
 //! a `Bracket` or an armed meter around [`tessellate()`] reads what a
 //! serial walk would have written, element for element

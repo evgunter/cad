@@ -18,8 +18,8 @@ use bvh::test_support::boxed;
 use bvh::{Aabb, Bvh};
 
 /// The query site every call in this file marks under.
-const SITE: geom_core::k_stats::QuerySite =
-    geom_core::k_stats::QuerySite::new("bvh_test", "the test's query");
+const SITE: geom_core::scope::QuerySite =
+    geom_core::scope::QuerySite::new("bvh_test", "the test's query");
 
 /// The exact separation of two axis-aligned boxes, computed in a way
 /// that cannot overflow: the per-axis gaps are scaled down by the

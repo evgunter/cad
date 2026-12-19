@@ -97,6 +97,7 @@ fn budgets(pairs: usize) -> Budgets {
     Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: pairs,
+        max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
     }
 }
 

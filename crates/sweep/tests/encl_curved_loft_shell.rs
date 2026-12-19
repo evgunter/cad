@@ -84,7 +84,7 @@ fn the_shelled_lofts_wall_seams_derive_where_its_fits_certify() {
         .iter()
         .map(|f| {
             let sense = body.get_face(f[0]).expect("a live face").sense;
-            (&f[..], if sense { -THICKNESS } else { THICKNESS })
+            (&f[..], sense.signed(-THICKNESS))
         })
         .collect();
     let walls = nurbs_walls(&body);
@@ -958,6 +958,7 @@ fn a_moved_plane_meets_a_fitted_cap_along_their_certified_section() {
         topo::clearance::Budgets {
             max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     );
     assert_eq!(
@@ -1087,7 +1088,7 @@ fn a_moved_fitted_cap_stands_its_corners_on_the_held_sides() {
             cap,
             topo::construction::FaceSurface::New {
                 surface: geom::Surface::Nurbs(Arc::new(patch.clone())),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the cap takes a NURBS surface");
@@ -1237,7 +1238,7 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
             cap,
             topo::construction::FaceSurface::New {
                 surface: geom::Surface::Nurbs(Arc::new(patch.clone())),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the cap takes a NURBS surface");
@@ -1507,7 +1508,7 @@ fn a_spline_caps_row_beside_a_tilted_side_is_their_section() {
                     Vec3::new(0.0, 1.0, 0.0),
                 ),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the attach-layer door accepts a live face");

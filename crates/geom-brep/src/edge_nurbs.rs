@@ -2005,6 +2005,9 @@ pub(crate) enum FeetRefusal<T> {
     Poisoned(Indeterminate),
 }
 
+// sole-bounds: payload — `lane` folds a spline pair's transversality refusal into the lane's: the
+// lever's reach is read at its low end into the refusal's `PointLever` and stops there; the verdict
+// it travels with was decided before
 impl<T: Bounds> FeetRefusal<T> {
     /// The lane's refusal, its lever named by the reach's bracket.
     pub(crate) fn lane(self) -> PlaneNurbsRefusal {
@@ -2639,7 +2642,7 @@ fn measured_ends(
             // again only to name the refusal the identity made, so the
             // reading is detached and its recording dropped: the log stays
             // the identity's own, an end it never reached unread on it.
-            let (margin, _unrecorded) = geom_core::k_stats::detached(|| {
+            let (margin, _unrecorded) = geom_core::scope::detached(|| {
                 ends.into_iter()
                     .filter_map(|end| off(&decide(end).1))
                     .fold(margin, geom_core::MarginDiag::larger)
@@ -2652,7 +2655,7 @@ fn measured_ends(
         // detached as the miss above is.
         Climb::Passed => {
             let (margins, _unrecorded) =
-                geom_core::k_stats::detached(|| ends.map(|end| decide(end).1));
+                geom_core::scope::detached(|| ends.map(|end| decide(end).1));
             let [a, b] = margins.map(|decided| match decided {
                 Ok(Decided { margin, .. }) => margin,
                 Err(_) => unreachable!("an end the identity passed was decided"),
@@ -3665,6 +3668,10 @@ type KnotLine = (usize, f64);
 /// at a run of multiplicity `m` in a degree-`p` direction, is below
 /// `C^degree`: the lines a degree-`degree` interpolant cannot follow the
 /// path across. Read off the held runs, at their midpoints.
+// sole-bounds: payload — each interior knot run's bracket midpoint becomes the f64 line at which
+// `general_chart_image`'s climb breaks its f64 path; the breaks are nodes of an image lifted back
+// through `from_computed`, evidence its certificate decides. Which runs are lines is read off the
+// held structure's multiplicities, never off the bracket
 fn knot_lines<T: Bounds>(wall: &NurbsSurface<T>, degree: usize) -> Vec<KnotLine> {
     [wall.knot_values_u(), wall.knot_values_v()]
         .into_iter()
@@ -4211,6 +4218,10 @@ mod tests {
             OneArcRefusal::Undecided(undecided),
             OneArcRefusal::AlongSide { chart: 1 },
             OneArcRefusal::EndOnSides { sides: 4 },
+            OneArcRefusal::NodeUnclaimed {
+                end: 1,
+                half: 5.06e-5,
+            },
         ] {
             let refusal = PlaneNurbsRefusal::TubeNotOneArc { rungs: 20, cause };
             for reading in [Reading::Build, Reading::AtRest] {
@@ -4772,7 +4783,7 @@ mod tests {
     #[test]
     fn two_ends_off_a_plane_report_the_worse_miss_in_either_order() {
         use geom::{Curve3, Surface};
-        use geom_core::k_stats::Bracket;
+        use geom_core::scope::Bracket;
         use geom_core::{Interval, Point3, Vec3};
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let lift = Interval::from_f64;

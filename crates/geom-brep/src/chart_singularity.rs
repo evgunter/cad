@@ -573,7 +573,7 @@ pub fn locate<T: Decide>(
     surface: &Surface<T>,
     loops: &[FaceLoop<'_, T>],
     images: &[&[LoopEdge<T>]],
-    sense: bool,
+    sense: crate::FaceSense,
     band: Band,
 ) -> Vec<Located<T>> {
     let points = singular_points(surface);
@@ -604,7 +604,7 @@ pub fn locate<T: Decide>(
 
 fn locate_one<T: Decide>(
     loops: &[FaceLoop<'_, T>],
-    sense: bool,
+    sense: crate::FaceSense,
     singularity: Singularity,
     x: Point3<T>,
     band: Band,
@@ -978,7 +978,7 @@ impl<'a, T: Decide> Sides<'a, T> {
         &mut self,
         singularity: Singularity,
         x: Point3<T>,
-        sense: bool,
+        sense: crate::FaceSense,
     ) -> Result<bool, Unread<T>> {
         // The ladder ([`climb`]) whose answer is a loop that leaves `x`
         // outside: any one does, alike ([`Answering::Any`]).
@@ -1639,7 +1639,7 @@ pub fn nappe<T: Decide>(walk: &LoopWalk<T>) -> Result<NonzeroSign, SideUnread> {
 pub fn holds<T: Decide>(
     surface: &Surface<T>,
     loops: &[&[LoopEdge<T>]],
-    sense: bool,
+    sense: crate::FaceSense,
     singularity: Singularity,
     band: Band,
 ) -> Result<bool, Unread<T>> {
@@ -1827,7 +1827,7 @@ mod order_rows {
     #[test]
     fn the_order_that_chooses_what_to_read_logs_nothing() {
         let logged = |work: &dyn Fn() -> bool| {
-            let (out, record) = geom_core::k_stats::detached(work);
+            let (out, record) = geom_core::scope::detached(work);
             (out, record.recorded().verdicts.len())
         };
         let tie = Interval::from_bounds(0.25, 0.25 + 1e-16);
@@ -1902,7 +1902,7 @@ mod axis_rows {
 
     /// The reading's name and its record.
     fn read<T: Decide>(e: &LoopEdge<T>, x: Point3<T>) -> (&'static str, Vec<(&'static str, Sign)>) {
-        let (near, rec) = geom_core::k_stats::detached(|| nearest_on_edge(e, x, band()));
+        let (near, rec) = geom_core::scope::detached(|| nearest_on_edge(e, x, band()));
         let name = match near {
             Near::Off => "off",
             Near::On { .. } => "on",

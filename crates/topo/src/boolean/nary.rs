@@ -553,8 +553,8 @@ impl NaryRefusal {
                 joining,
             } => write!(
                 f,
-                "two judgements glue accumulation face {face:?} to member {member}'s face \
-                 {joining:?} under two relations"
+                "two judgements glue accumulation face {face} to member {member}'s face \
+                 {joining} under two relations"
             ),
             Self::ClassRelationsDisagree {
                 a,
@@ -563,8 +563,8 @@ impl NaryRefusal {
                 face_b,
             } => write!(
                 f,
-                "the judgements glue member {a}'s face {face_a:?} and member {b}'s face \
-                 {face_b:?} into one class under two relations"
+                "the judgements glue member {a}'s face {face_a} and member {b}'s face \
+                 {face_b} into one class under two relations"
             ),
         }
     }
@@ -1069,14 +1069,20 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
             // The verdicts and the fold's lineage name the member's faces
             // by key: the re-chart and the finish keep every one.
             let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
-            let finished =
-                T::finish(crate::Built::of(body).recording(records), tol).map_err(|findings| {
-                    NaryRefusal::Class {
-                        kept: moving[0].kept_member(),
-                        member: m,
-                        error: Box::new(BooleanError::result_refused(findings)),
-                    }
-                })?;
+            // The member re-charted is its operand's body with a face
+            // re-described: the finish carries every pair the re-chart
+            // left unchanged (`crate::FinishedOperand`).
+            let finished = T::finish(
+                crate::Built::of(body)
+                    .recording(records)
+                    .built_from([members[m].body]),
+                tol,
+            )
+            .map_err(|findings| NaryRefusal::Class {
+                kept: moving[0].kept_member(),
+                member: m,
+                error: Box::new(BooleanError::result_refused(findings)),
+            })?;
             debug_assert!(
                 faces.iter().all(|&f| finished.get_face(f).is_some())
                     && finished.faces().count() == faces.len(),
@@ -1276,8 +1282,8 @@ fn lift<T: Decide + crate::AtRestPolicy>(
 }
 
 /// [`judged_pairs`]' hull test.
-const HULLS_MEET: geom_core::k_stats::TestSite =
-    geom_core::k_stats::TestSite::new("nary_hulls_meet", "two members' hulls meet");
+const HULLS_MEET: geom_core::scope::TestSite =
+    geom_core::scope::TestSite::new("nary_hulls_meet", "two members' hulls meet");
 
 /// **The member pairs judged, as (operand A, operand B), in the order
 /// judged**: each pair whose boxes `hulls` meet, in list order, its
@@ -1295,7 +1301,7 @@ fn judged_pairs<'h>(
             // pruning differs part there rather than at a pair's
             // decisions about another pair.
             .filter(move |&q| {
-                geom_core::k_stats::mark_outcome(HULLS_MEET, hulls[p].overlaps(&hulls[q]))
+                geom_core::scope::mark_outcome(HULLS_MEET, hulls[p].overlaps(&hulls[q]))
             })
             .map(move |q| if ranks[q] < ranks[p] { (q, p) } else { (p, q) })
     })
@@ -1621,7 +1627,11 @@ fn tool_parts<T: Decide + AtRestPolicy>(
         };
         let body = crate::carve::solids_alone(tool, &[keep]).map_err(|_| unread())?;
         let held = within.records(&body, 0).map_err(|_| unread())?;
-        T::finish(crate::Built::of(body).recording(held), tol).map_err(BooleanError::result_refused)
+        T::finish(
+            crate::Built::of(body).recording(held).built_from([tool]),
+            tol,
+        )
+        .map_err(BooleanError::result_refused)
     };
     let mut parts = Vec::with_capacity(groups.len());
     for (g, own) in groups.iter().zip(own) {

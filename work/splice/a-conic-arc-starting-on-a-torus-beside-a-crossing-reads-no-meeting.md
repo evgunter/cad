@@ -2,10 +2,12 @@
 id: a-conic-arc-starting-on-a-torus-beside-a-crossing-reads-no-meeting
 kind: issue
 title: a conic arc that starts on a torus, just past a shallow crossing, reads no meeting
-status: open
+status: closed
 opened: 2026-12-12
 priority: P0
 cost: M
+closed: 2026-12-17
+pr: 9508
 ---
 
 
@@ -36,3 +38,11 @@ The conic-walk lane traced the 24 rows where the recommended state's answer diff
 ## What the conic-walk unit does to it
 
 The unit's recommended state (PR 9001) answers the end meeting on 22 of the 98, refuses 2, and leaves 74 as main has them: the defect is in the reading of a span's ends, not in the walk's root step, and that unit neither fixes nor worsens the 74.
+
+## 2026-12-17: closed by PR 9508 (SPLICE lane I)
+
+All 98 rows, and the 17 gap-band rows, follow one mechanism: a `circle_torus_sub_root_slack` window wholly before the start, which `on_span` drops. No row has a settled root there.
+
+`cross::place_past` now reads such a located root by the end rule, at the root and at both ends of its slack: on the battery, 85 of the 98 answer the start's meeting.
+
+The rest is not closed. 13 of the 98 still answer "no meeting", and so do the reviewers' further instances (at ε 1e-9 as well as 1e-12). In each, the run certificate runs out of its budget and reads the root past. They are the same C5 violation, carried at P0 by `an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out`. The 17 gap-band rows are unchanged, and their question rides on that row too.

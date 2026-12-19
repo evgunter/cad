@@ -158,12 +158,12 @@ use crate::props::AtRestPolicy;
 use crate::solid_contain::{SolidContainment, SolidFaces, point_in_solid_faces};
 
 /// [`Separation`]'s query, a placed instance's faces against another's.
-const PLACED_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const PLACED_FACES: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "separation_placed_faces",
     "the prototype faces whose boxes meet another placement's face box",
 );
 /// [`SolidSeparation::certify`]'s query.
-const SOLID_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const SOLID_FACES: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "separation_solid_faces",
     "the other solid's faces whose boxes meet a face's",
 );
@@ -235,6 +235,9 @@ fn all_out<T: Decide + AtRestPolicy>(
 }
 
 /// Whether `p`'s box misses `hull`.
+// sole-bounds: payload — a point's bracket becomes an f64 `Aabb` through `Aabb::from_points` and is
+// tested against the f64 hull of the prototype's padded face boxes; the endpoints stop in that box,
+// as the `bvh` constructor's do
 fn misses<T: Bounds>(hull: &Aabb, p: Point3<T>) -> bool {
     Aabb::from_points([p]).is_some_and(|at| !hull.overlaps(&at))
 }
@@ -817,9 +820,13 @@ mod owner_index {
         let mut body = quad_prism(&UNIT_SQUARE, 1.0, tol);
         let brick = body.solids().next().expect("the box's solid").0;
 
-        let bare = body.mvfs(Point3::new(5.0, 0.0, 0.0), true).unwrap();
+        let bare = body
+            .mvfs(Point3::new(5.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
 
-        let grown = body.mvfs(Point3::new(9.0, 0.0, 0.0), true).unwrap();
+        let grown = body
+            .mvfs(Point3::new(9.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {

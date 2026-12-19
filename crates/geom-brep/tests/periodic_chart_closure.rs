@@ -130,15 +130,25 @@ fn torus_rectangle(gap: f64) -> Vec<LoopEdge<f64>> {
 #[test]
 fn a_legal_face_with_a_junction_on_the_seam_measures() {
     let gap = 2.0 * eps();
-    let cyl = curved_face(&cylinder(), &cylinder_rectangle(gap), true, band())
-        .unwrap_or_else(|e| panic!("cylinder: {e:?}"));
+    let cyl = curved_face(
+        &cylinder(),
+        &cylinder_rectangle(gap),
+        geom_brep::FaceSense::ALONG,
+        band(),
+    )
+    .unwrap_or_else(|e| panic!("cylinder: {e:?}"));
     assert!(
         (cyl.area - 1.0).abs() < 1e-6,
         "cylinder: area {} vs 1",
         cyl.area
     );
-    let tor = curved_face(&torus(), &torus_rectangle(gap), true, band())
-        .unwrap_or_else(|e| panic!("torus: {e:?}"));
+    let tor = curved_face(
+        &torus(),
+        &torus_rectangle(gap),
+        geom_brep::FaceSense::ALONG,
+        band(),
+    )
+    .unwrap_or_else(|e| panic!("torus: {e:?}"));
     let want = R0 * (RR * 0.5 + R0 * (0.7_f64.sin() - 0.2_f64.sin()));
     assert!(
         (tor.area - want).abs() < 1e-6 * want,
@@ -153,12 +163,24 @@ fn a_legal_face_with_a_junction_on_the_seam_measures() {
 #[test]
 fn an_open_loop_is_chart_loop_open_on_every_closed_form() {
     assert_eq!(
-        curved_face(&cylinder(), &cylinder_rectangle(0.1), true, band()).map(|_| ()),
+        curved_face(
+            &cylinder(),
+            &cylinder_rectangle(0.1),
+            geom_brep::FaceSense::ALONG,
+            band()
+        )
+        .map(|_| ()),
         Err(PropsError::ChartLoopOpen),
         "cylinder"
     );
     assert_eq!(
-        curved_face(&torus(), &torus_rectangle(0.1 * R0), true, band()).map(|_| ()),
+        curved_face(
+            &torus(),
+            &torus_rectangle(0.1 * R0),
+            geom_brep::FaceSense::ALONG,
+            band()
+        )
+        .map(|_| ()),
         Err(PropsError::ChartLoopOpen),
         "torus"
     );
@@ -177,13 +199,25 @@ fn a_two_turn_pair_winds_as_no_boundary_on_every_closed_form() {
     };
     let (lower, upper) = (twice(crim, 0.0, true), twice(crim, 1.0, false));
     assert_eq!(
-        curved_face_loops(&cylinder(), &[&lower, &upper], true, band()).map(|_| ()),
+        curved_face_loops(
+            &cylinder(),
+            &[&lower, &upper],
+            geom_brep::FaceSense::ALONG,
+            band()
+        )
+        .map(|_| ()),
         Err(PropsError::LoopsWindChart),
         "cylinder"
     );
     let (lower, upper) = (twice(trim, 0.2, true), twice(trim, 0.7, false));
     assert_eq!(
-        curved_face_loops(&torus(), &[&lower, &upper], true, band()).map(|_| ()),
+        curved_face_loops(
+            &torus(),
+            &[&lower, &upper],
+            geom_brep::FaceSense::ALONG,
+            band()
+        )
+        .map(|_| ()),
         Err(PropsError::LoopsWindChart),
         "torus"
     );
@@ -225,7 +259,7 @@ fn four_winding_rims_bound_no_single_face() {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
             radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
         };
-        curved_face_loops(&s, &refs, true, band()).map(|_| ())
+        curved_face_loops(&s, &refs, geom_brep::FaceSense::ALONG, band()).map(|_| ())
     }
     for senses in [[true, true, false, false], [true, false, false, true]] {
         assert_eq!(
@@ -315,7 +349,7 @@ fn a_loop_of_many_rulings_turns_by_their_own_turns() {
         } else {
             vec![&zig]
         };
-        curved_face_loops(&s, &loops, true, band()).map(|_| ())
+        curved_face_loops(&s, &loops, geom_brep::FaceSense::ALONG, band()).map(|_| ())
     }
     for up in [true, false] {
         assert_eq!(
@@ -436,7 +470,13 @@ fn rims_in_many_arcs_off_the_axis_measure() {
     ) -> Result<(), PropsError> {
         let lower = arc_chain::<T>(radius, n, TAU / n as f64, 0.0, (gap, off, 1.0), true);
         let upper = vec![off_arc::<T>(radius, [0.0, 0.0], 0.0, 1.0, (TAU, 0.0))];
-        curved_face_loops(&cylinder_of::<T>(radius), &[&lower, &upper], true, band()).map(|_| ())
+        curved_face_loops(
+            &cylinder_of::<T>(radius),
+            &[&lower, &upper],
+            geom_brep::FaceSense::ALONG,
+            band(),
+        )
+        .map(|_| ())
     }
     fn rect_face<T: geom_core::Decide>(
         radius: f64,
@@ -450,7 +490,13 @@ fn rims_in_many_arcs_off_the_axis_measure() {
         l.push(segment::<T>(at(span, 0.0), at(span, 1.0)));
         l.push(off_arc::<T>(radius, [0.0, 0.0], 0.0, 1.0, (span, 0.0)));
         l.push(segment::<T>(at(0.0, 1.0), at(0.0, 0.0)));
-        curved_face_loops(&cylinder_of::<T>(radius), &[&l], true, band()).map(|_| ())
+        curved_face_loops(
+            &cylinder_of::<T>(radius),
+            &[&l],
+            geom_brep::FaceSense::ALONG,
+            band(),
+        )
+        .map(|_| ())
     }
     let e = eps();
     for radius in [1.0, 0.01] {
@@ -521,7 +567,13 @@ fn a_seam_cut_wall_with_arcs_off_the_axis_measures() {
         l.push(segment::<T>(at(0.0, 0.0), at(0.0, 1.0)));
         l.extend((0..n).rev().map(|i| arc(i, 1.0, -1.0, false)));
         l.push(segment::<T>(at(0.0, 1.0), at(0.0, 0.0)));
-        curved_face_loops(&cylinder_of::<T>(radius), &[&l], true, band()).map(|_| ())
+        curved_face_loops(
+            &cylinder_of::<T>(radius),
+            &[&l],
+            geom_brep::FaceSense::ALONG,
+            band(),
+        )
+        .map(|_| ())
     }
     let e = eps();
     for n in [2usize, 4, 8, 50] {
@@ -637,7 +689,7 @@ fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
         } else {
             vec![&zig]
         };
-        curved_face_loops(&s, &loops, true, band()).map(|_| ())
+        curved_face_loops(&s, &loops, geom_brep::FaceSense::ALONG, band()).map(|_| ())
     }
     for up in [true, false] {
         assert_eq!(
@@ -778,7 +830,7 @@ fn a_torus_loop_of_many_parallels_turns_by_their_own_turns() {
         } else {
             vec![&zig]
         };
-        curved_face_loops(&s, &loops, true, band()).map(|_| ())
+        curved_face_loops(&s, &loops, geom_brep::FaceSense::ALONG, band()).map(|_| ())
     }
     let run = |scalar: &str, f: &dyn Fn(Option<bool>) -> Result<(), PropsError>| {
         for up in [true, false] {
@@ -866,7 +918,7 @@ fn torus_chains_of_arcs_off_centre_measure() {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
             ring: geom::RingTorus::fixture_at(big, r, geom_core::Tol::witness()),
         };
-        curved_face_loops(&s, &[&l], true, band()).map(|_| ())
+        curved_face_loops(&s, &[&l], geom_brep::FaceSense::ALONG, band()).map(|_| ())
     }
     let e = eps();
     for radii in [(0.02, 0.005), (0.01, 0.008)] {
@@ -941,9 +993,12 @@ fn circles_just_past_the_axis_class_threshold_measure() {
         );
         let s = cylinder_of::<T>(radius);
         [
-            area_is(curved_face_loops(&s, &[&rect], true, band()), 2.0 * radius),
             area_is(
-                curved_face_loops(&s, &[&lower, &upper], true, band()),
+                curved_face_loops(&s, &[&rect], geom_brep::FaceSense::ALONG, band()),
+                2.0 * radius,
+            ),
+            area_is(
+                curved_face_loops(&s, &[&lower, &upper], geom_brep::FaceSense::ALONG, band()),
                 TAU * radius,
             ),
         ]
@@ -1006,7 +1061,10 @@ fn circles_just_past_the_axis_class_threshold_measure() {
         };
         // `∫∫ r·(R + r·cos v) du dv` over `u ∈ [0, 1]`.
         let want = (r * (big * (v1 - v0) + r * (v1.sin() - v0.sin()))).abs();
-        area_is(curved_face_loops(&s, &[&l], true, band()), want)
+        area_is(
+            curved_face_loops(&s, &[&l], geom_brep::FaceSense::ALONG, band()),
+            want,
+        )
     }
     fn faces<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
         rho: f64,
@@ -1100,7 +1158,7 @@ fn the_cone_decides_closure_as_the_periodic_charts_do() {
         loops: &[Vec<LoopEdge<T>>],
     ) -> Result<f64, PropsError> {
         let refs: Vec<&[LoopEdge<T>]> = loops.iter().map(Vec::as_slice).collect();
-        curved_face_loops(&cone::<T>(), &refs, true, band()).map(|fc| {
+        curved_face_loops(&cone::<T>(), &refs, geom_brep::FaceSense::ALONG, band()).map(|fc| {
             let (lo, hi) = fc.area.certified_bracket().expect("a certified area");
             assert!(hi - lo <= 1e-9 * hi.abs(), "area bracket [{lo}, {hi}]");
             0.5 * (lo + hi)
@@ -1170,7 +1228,13 @@ fn a_cone_rim_in_many_arcs_off_the_axis_measures() {
         let (s, c) = 0.5_f64.sin_cos();
         let lower = arc_chain::<T>(s, n, TAU / n as f64, c, (gap, off, 1.0), true);
         let upper = vec![kim::<T>(2.0, TAU, 0.0)];
-        curved_face_loops(&cone::<T>(), &[&lower, &upper], true, band()).map(|_| ())
+        curved_face_loops(
+            &cone::<T>(),
+            &[&lower, &upper],
+            geom_brep::FaceSense::ALONG,
+            band(),
+        )
+        .map(|_| ())
     }
     let e = eps();
     for n in [4usize, 50, 200] {
@@ -1302,7 +1366,13 @@ fn face_on<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
     loops: &[Vec<LoopEdge<T>>],
 ) -> Result<(f64, f64), PropsError> {
     let refs: Vec<&[LoopEdge<T>]> = loops.iter().map(Vec::as_slice).collect();
-    curved_face_loops(&c.surface::<T>(), &refs, true, band()).map(|fc| {
+    curved_face_loops(
+        &c.surface::<T>(),
+        &refs,
+        geom_brep::FaceSense::ALONG,
+        band(),
+    )
+    .map(|fc| {
         let mid = |x: T| {
             let (lo, hi) = x.certified_bracket().expect("a certified enclosure");
             assert!(
@@ -1642,7 +1712,7 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
                 geom_core::Tol::witness(),
             ),
         };
-        curved_face_loops(&s, &[&l], true, band()).map(|fc| {
+        curved_face_loops(&s, &[&l], geom_brep::FaceSense::ALONG, band()).map(|fc| {
             let (lo, hi) = fc.area.certified_bracket().expect("a certified area");
             assert!(hi - lo <= 1e-9 * hi, "bracket [{lo}, {hi}]");
             0.5 * (lo + hi)

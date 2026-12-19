@@ -294,8 +294,8 @@ impl<T: Real> HalfAngle<T> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{HalfAngle, HalfAngleRefusal as R, RIGHT};
-    use geom_core::k_stats::Bracket;
     use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated, StatedTry};
+    use geom_core::scope::Bracket;
     use geom_core::{Bounds, Dual64, Interval, Real, SizeRole};
 
     fn below(x: f64) -> f64 {

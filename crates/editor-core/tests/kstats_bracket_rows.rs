@@ -33,7 +33,7 @@ use fixture::resolver::{PartStore, with_resolver};
 use fixture::{insert, len, on_frame, run, square, step};
 use geom_core::Band;
 use geom_core::Tol;
-use geom_core::k_stats::{Bracket, Verdict};
+use geom_core::scope::{Bracket, Verdict};
 
 /// A one-solid part: a `side`-wide square extruded 1 tall, placed in
 /// its world.

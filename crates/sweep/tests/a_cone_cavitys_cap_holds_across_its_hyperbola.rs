@@ -217,6 +217,7 @@ fn embedding<T: Scalar>(body: &topo::AtRestBody<T>, faces: Vec<FaceKey>) -> Embe
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: BUDGET,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     )
     .verdict

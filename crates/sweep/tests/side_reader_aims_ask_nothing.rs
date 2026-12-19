@@ -15,7 +15,7 @@
 
 #![allow(clippy::expect_used)]
 
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Band, Point2, Tol, Vec3};
 use sweep::test_support::{ball_poled_y, brick, finished, prism_at};
 use topo::{AtRestBody, ContactRecords};

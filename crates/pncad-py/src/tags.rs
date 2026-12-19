@@ -1839,6 +1839,7 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
         LoftError::FarStackingEscalated { .. } => "far_stacking_escalated",
         LoftError::StackingEscalated { .. } => "stacking_escalated",
         LoftError::NotFinished { .. } => "not_finished",
+        LoftError::SelfIntersecting { .. } => "self_intersecting",
         LoftError::PinnedCorner { .. } => "pinned_corner",
         LoftError::CornerEscalated { .. } => "corner_escalated",
         LoftError::JointEscalated { .. } => "joint_escalated",
@@ -3437,6 +3438,8 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::RingOutsideOuter { .. } => "ring_outside_outer",
         ValidationError::RingMeetsRing { .. } => "ring_meets_ring",
         ValidationError::RingPairContactEscalated { .. } => "ring_pair_contact_escalated",
+        ValidationError::RingInsideRing { .. } => "ring_inside_ring",
+        ValidationError::RingPairNestingUndecided { .. } => "ring_pair_nesting_undecided",
         ValidationError::PinchCornerCrossed { .. } => "pinch_corner_crossed",
         ValidationError::PinchCornerEscalated { .. } => "pinch_corner_escalated",
         ValidationError::TiedVertexUnread { .. } => "tied_vertex_unread",
@@ -3468,6 +3471,9 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::BoundaryCrossesItselfUndecided { .. } => {
             "boundary_crosses_itself_undecided"
         }
+        ValidationError::BoundaryMeetsItself { .. } => "boundary_meets_itself",
+        ValidationError::EmbeddingUncertified { .. } => "embedding_uncertified",
+        ValidationError::SelfContactUnread { .. } => "self_contact_unread",
         ValidationError::ArcEndOffCorner { .. } => "arc_end_off_corner",
         ValidationError::InstanceInterference { .. } => "instance_interference",
         ValidationError::SameSideInterference { .. } => "same_side_interference",

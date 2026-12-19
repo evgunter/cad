@@ -617,7 +617,7 @@ pub(super) fn meet_unlogged<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    geom_core::k_stats::unlogged_but_escalations(
+    geom_core::scope::unlogged_but_escalations(
         "F54",
         || geom_brep::curve_pair::meet(a, b, band),
         Result::is_err,
@@ -985,7 +985,7 @@ mod tests {
         let mut body = Body::<f64>::new();
         let edges = spans.map(|(t0, t1)| {
             let (t0, t1) = (t0.to_radians(), t1.to_radians());
-            let born = body.mvfs(c.eval(t0), true).unwrap();
+            let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
             body.mev(
                 MevSite::Lone {
                     r#loop: born.r#loop,
@@ -1047,7 +1047,7 @@ mod tests {
         let (quarter, turn) = (core::f64::consts::FRAC_PI_2, 1.8 * tol.eps());
         let v = Point3::new(1.0, 0.9 * tol.eps(), 0.0);
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(v, true).unwrap();
+        let born = body.mvfs(v, geom_brep::FaceSense::ALONG).unwrap();
         let a = body
             .mev(
                 MevSite::Lone {
@@ -1113,7 +1113,7 @@ mod tests {
         let quarter = core::f64::consts::FRAC_PI_2;
         let mut body = Body::<f64>::new();
         let mut arc = |c: &Curve3<f64>, (t0, t1): (f64, f64)| {
-            let born = body.mvfs(c.eval(t0), true).unwrap();
+            let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
             body.mev(
                 MevSite::Lone {
                     r#loop: born.r#loop,
@@ -1541,7 +1541,7 @@ mod tests {
                     Vec3::unit_x(),
                 );
                 let (t0, t1) = (t0.to_radians(), t1.to_radians());
-                let born = body.mvfs(c.eval(t0), true).unwrap();
+                let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
                 body.mev(
                     MevSite::Lone {
                         r#loop: born.r#loop,
@@ -1710,7 +1710,9 @@ mod tests {
         );
         let quarter = T::from_f64(core::f64::consts::FRAC_PI_2);
         let mut body = crate::body::Body::<T>::new();
-        let born = body.mvfs(circle.eval(T::zero()), true).unwrap();
+        let born = body
+            .mvfs(circle.eval(T::zero()), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let a = body
             .mev(
                 MevSite::Lone {
@@ -1750,14 +1752,14 @@ mod tests {
     /// take one route, so a logged route would not part them here.
     #[test]
     fn the_census_reads_a_curved_meeting_off_the_log() {
-        fn curve_pair(log: &geom_core::k_stats::Detached) -> Vec<&'static str> {
+        fn curve_pair(log: &geom_core::scope::Detached) -> Vec<&'static str> {
             let verdicts = log.recorded().verdicts.iter().map(|v| v.predicate);
             verdicts.filter(|p| p.starts_with("curve_pair")).collect()
         }
         fn read<T: geom_core::Decide + crate::props::AtRestPolicy>(tol: Tol) -> Option<bool> {
             let (body, a, b) = two_quarters::<T>(tol);
             let mut errors = Vec::new();
-            let (met, log) = geom_core::k_stats::detached(|| {
+            let (met, log) = geom_core::scope::detached(|| {
                 super::interiors_meeting(&body, a, b, band(), &mut errors)
             });
             assert!(errors.is_empty(), "no reading escalates: {errors:?}");
@@ -1770,7 +1772,7 @@ mod tests {
                 super::read(&body, a, band(), &mut errors).unwrap(),
                 super::read(&body, b, band(), &mut errors).unwrap(),
             );
-            let (_, raw) = geom_core::k_stats::detached(|| {
+            let (_, raw) = geom_core::scope::detached(|| {
                 geom_brep::curve_pair::meet(
                     &super::span(&body, &ra),
                     &super::span(&body, &rb),
@@ -1800,7 +1802,7 @@ mod tests {
     /// stand on the enclosing log though the route's verdicts do not.
     ///
     /// Red where [`super::meet_unlogged`] drops its escalations with its
-    /// verdicts (`k_stats::unlogged`).
+    /// verdicts (`scope::unlogged`).
     #[test]
     fn an_undecided_meeting_reaches_the_log_as_an_escalation() {
         use core::f64::consts::{FRAC_PI_4, PI};
@@ -1831,7 +1833,7 @@ mod tests {
         };
         let ellipse_arc = held(e, (theta, theta + 1.75 * PI), 2);
         let circle_arc = held(osculating, (0.0, 1.9 * PI), 3);
-        let (met, log) = geom_core::k_stats::detached(|| {
+        let (met, log) = geom_core::scope::detached(|| {
             interior_meeting(
                 &Body::new(),
                 &ellipse_arc,

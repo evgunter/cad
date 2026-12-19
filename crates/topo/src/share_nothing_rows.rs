@@ -85,6 +85,7 @@ macro_rules! asked {
             Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: PAIRS,
+                max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
             },
         );
         (report.verdict, report.receipt, caps)
@@ -249,6 +250,7 @@ macro_rules! stacked_at {
                 Budgets {
                     max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                     max_cell_pairs: PAIRS,
+                    max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
                 },
             );
             assert!(
@@ -320,6 +322,7 @@ macro_rules! pierced_at {
                 Budgets {
                     max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                     max_cell_pairs: PAIRS,
+                    max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
                 },
             );
             assert!(

@@ -94,7 +94,7 @@ geom-core = { path = "../geom-core", features = ["sym-revalue-testing", "test-su
 num-bigint = { workspace = true }
 # The explicit-width pools the face walks' thread-count rows run under
 # (`props.rs`'s tests). The walks themselves map through
-# `geom_core::k_stats::map_detached`, so production takes no rayon edge
+# `geom_core::scope::map_detached`, so production takes no rayon edge
 # of its own here.
 rayon = { workspace = true }
 # Shared fuzz harness for this crate's randomized sweeps (one RNG, the

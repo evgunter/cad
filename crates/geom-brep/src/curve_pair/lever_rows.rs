@@ -8,7 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::Curve3;
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Point3, Sign};
 
 use super::meet_rows::{band, circle, ellipse, line, over_an_arcs_far_side};

@@ -83,9 +83,8 @@ use topo::{Body, FaceKey, LoopBoundary, VertexKey};
 use crate::common::{arc_spine_places, bulge, normal_start_place, quad};
 use crate::revolve_common::donut_profile;
 
-/// The default whole-query budget the document door runs at
-/// (`editor_core::clearance::DEFAULT_MAX_CELL_PAIRS`).
-const BUDGET: usize = 65_536;
+/// The at-rest gate's whole-query budget.
+const BUDGET: usize = topo::clearance::GATE_MAX_CELL_PAIRS;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -269,6 +268,7 @@ fn injective_on<T: Scalar>(
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: budget,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let report = sweep.run(
@@ -543,12 +543,19 @@ fn a_370_degree_flat_ribbon_reads_violated() {
 /// to concave along their length and tier 3 refuses the body
 /// (`MixedDihedral`). It is asked on [`carved`]'s fixture facts.
 fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
+    let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
+    sweep::test_support::loft_body_construction::<T>(&carvetail_sections(), &places, 1, tol())
+        .expect("the carvetail lofts")
+}
+
+/// [`carvetail`]'s two pentagons.
+fn carvetail_sections<T: Scalar>() -> [Vec<ProfileLoop<T>>; 2] {
     let pent = |pts: [(f64, f64); 5]| {
         lifted(&[ProfileLoop::polygon(
             pts.iter().map(|&(x, y)| Point2::new(x, y)),
         )])
     };
-    let sections = [
+    [
         pent([
             (0.0, 0.0),
             (2.0, 0.0),
@@ -563,10 +570,7 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
             (3.0, -3.0),
             (3.0, 3.0),
         ]),
-    ];
-    let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
-    sweep::test_support::loft_body_construction::<T>(&sections, &places, 1, tol())
-        .expect("the carvetail lofts")
+    ]
 }
 
 /// The [`carvetail`] body's fixture facts ([`sheet`]): tier 3 refuses
@@ -921,6 +925,7 @@ fn clearance_between_scopes_sharing_an_edge_is_violated_at_zero() {
             budgets: Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: BUDGET,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         let mut met = None;
@@ -1082,7 +1087,8 @@ fn bodies_on_a_spindle_sheet_hold_by_kind_at_both_scalars() {
 /// under any row classifies a watched margin.
 #[test]
 fn a_revolved_sheet_is_decided_once_at_its_wall() {
-    use geom_core::k_stats::{Bracket, margin_watch};
+    use geom_core::k_stats::margin_watch;
+    use geom_core::scope::Bracket;
     let ends = [
         "spindle_tube_positive",
         "spindle_far_end",
@@ -1172,6 +1178,7 @@ fn crosses_at_both(what: &str, crosses: bool, float: &Body<f64>, interval: &Body
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 1024,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     for (scalar, report) in [
         ("f64", embedding_within(float, budgets)),
@@ -1362,6 +1369,7 @@ fn embedding<T: Scalar + geom_core::Certifies>(body: &Body<T>) -> topo::clearanc
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: BUDGET,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     )
 }
@@ -1495,6 +1503,7 @@ fn embedding_of_finished<T: Scalar + geom_core::Certifies>(
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: BUDGET,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     )
 }
@@ -2337,6 +2346,7 @@ fn a_sphere_faces_poses_are_built_once_per_ask() {
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: BUDGET,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let report = sweep.run(
@@ -2412,6 +2422,7 @@ fn a_lens_of_two_spheres_holds_at_both_scalars_read_in_its_poses() {
             budgets: Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: BUDGET,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         let _ = sweep.run(
@@ -3290,6 +3301,100 @@ fn the_carvetail_loft_reads_violated_over_every_face() {
     assert_eq!(walls, ["wall 0", "wall 3"], "{w:?}");
 }
 
+/// **The four crossing lofts refuse at their door at `f64`**, the at-rest
+/// gate naming the two faces by role (`[topology.tiers]`): each 9 and 13
+/// rad arc spine a wall against itself, the closed spine its top cap
+/// against its bottom cap, and the swung notch wall 0 against the wall it
+/// passes through.
+#[test]
+fn the_crossing_lofts_refuse_at_their_door_naming_their_faces() {
+    use sweep::{LoftError, LoftedFace};
+    fn met(what: &str, built: Result<sweep::Lofted<f64>, LoftError>) -> [LoftedFace; 2] {
+        match built {
+            Err(LoftError::SelfIntersecting { meeting, .. }) => {
+                let mut faces = [meeting[0].face, meeting[1].face];
+                faces.sort_by_key(|f| format!("{f:?}"));
+                faces
+            }
+            other => panic!("{what} refuses as self-intersecting: {other:?}"),
+        }
+    }
+    let wall = |segment| LoftedFace::Wall {
+        loop_index: 0,
+        segment,
+        sub_arc: 0,
+        slab: 0,
+    };
+    let square = quad([(-0.05, -0.05), (0.05, -0.05), (0.05, 0.05), (-0.05, 0.05)]);
+    for curl in [9.0, 13.0] {
+        let what = format!("the {curl} rad arc spine");
+        let sections: Vec<_> = (0..17).map(|_| lifted::<f64>(&square)).collect();
+        let places: Vec<_> = arc_spine_places(curl, 17).iter().map(plane_at).collect();
+        let [a, b] = met(&what, sweep::loft_body(&sections, &places, 3, tol()));
+        assert!(
+            a == b && matches!(a, LoftedFace::Wall { .. }),
+            "{what}: one wall against itself: {a:?}, {b:?}"
+        );
+    }
+    let pts: Vec<Point3<f64>> = (0..=32)
+        .map(|k| {
+            let a = TAU * f64::from(k % 32) / 32.0;
+            Point3::new(3.0 * a.cos(), 3.0 * a.sin(), 0.0)
+        })
+        .collect();
+    let path = NurbsCurve3::<f64>::interpolate(&pts, 3).unwrap();
+    let ring = lifted::<f64>(&quad([
+        (-0.25, -0.25),
+        (0.25, -0.25),
+        (0.25, 0.25),
+        (-0.25, 0.25),
+    ]));
+    let closed = sweep::sweep_body(
+        &ring,
+        plane_at(&normal_start_place(&path)),
+        &path,
+        9,
+        3,
+        tol(),
+    );
+    assert_eq!(
+        met("the closed spine", closed),
+        [LoftedFace::Bottom, LoftedFace::Top],
+        "the closed spine: its caps"
+    );
+    // The swung notch: a notched pentagon lofted to a swung one, both
+    // simple and wound alike, each corner turning the same way at every
+    // height, so tiers 1 and 2 pass where the carvetail's fold through a
+    // corner is refused by main's dihedral checks first. Wall 0 passes
+    // through walls 2 and 3 between heights 0.27 and 0.96, and the door
+    // names wall 2.
+    let pent = |pts: [(f64, f64); 5]| {
+        lifted::<f64>(&[ProfileLoop::polygon(
+            pts.iter().map(|&(x, y)| Point2::new(x, y)),
+        )])
+    };
+    let swung = sweep::loft_body(
+        &[
+            pent([(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (2.0, 1.0), (0.0, 3.0)]),
+            pent([
+                (-0.5, 3.5),
+                (0.25, -3.5),
+                (6.0, 2.5),
+                (0.25, -3.0),
+                (3.5, 2.0),
+            ]),
+        ],
+        &[0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z)))),
+        1,
+        tol(),
+    );
+    assert_eq!(
+        met("the swung notch", swung),
+        [wall(0), wall(2)],
+        "the swung notch: wall 0 against wall 2"
+    );
+}
+
 /// Each interior `v` knot of `wall`'s surface that lies within four ulps
 /// of the dyadic `m/2^d` (`d ≤ 6`) nearest it without being on it: the
 /// bisection lands on `m/2^d`, and a cell ending there meets the next
@@ -3613,7 +3718,7 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
             tol(),
         );
         topo::mint_pcurves(&mut body, tol()).unwrap();
-        set_sheet_sense(&mut body, wall, true, tol());
+        set_sheet_sense(&mut body, wall, geom_brep::FaceSense::ALONG, tol());
 
         // The `α` strut, and its half-edge on the wall's twin across it.
         let at = |u: f64, v: f64| frame.at::<T>(u, v);
@@ -3682,7 +3787,7 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, q0, q1, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -4095,7 +4200,7 @@ fn flapped<T: Scalar>(
             EdgeCurveSpec::line_between(a0, a1),
             FaceSurface::New {
                 surface: plane(&[a0, v_at, a1], tol()),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol(),
         )
@@ -4768,7 +4873,7 @@ fn a_flap_through_the_mirrored_rings_wall_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, v_at, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -4943,7 +5048,7 @@ fn a_flap_through_a_wall_at_its_rulings_vertex_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, v_at, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -5542,7 +5647,7 @@ fn a_flap_through_a_pinched_cap_at_its_vertex_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, p, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -5984,6 +6089,7 @@ fn embedding_of_split<T: Scalar + geom_core::Certifies>(
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: BUDGET,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     )
 }
@@ -6797,6 +6903,7 @@ fn pair_report<T: Scalar>(
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: budget,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     sweep.run(&window(a), &window(b), true, |_| {
@@ -7121,6 +7228,7 @@ fn wall_against_wall<T: Scalar>(
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: BUDGET,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let report = sweep.run(
@@ -7247,6 +7355,7 @@ fn wall_against_wall_unwitnessed<T: Scalar>(
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: budget,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let report = sweep.run(
@@ -7373,6 +7482,7 @@ fn the_walk_reads_its_charts_and_edges_through_their_memos() {
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 64,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let _ = sweep.run(
@@ -7487,6 +7597,7 @@ fn door_on<T: Scalar + geom_core::Certifies>(
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: BUDGET,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     );
     match report.verdict {
@@ -7717,6 +7828,7 @@ fn a_four_arc_barrel_holds_at_both_scalars_in_every_pose() {
                 let budgets = Budgets {
                     max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                     max_cell_pairs: BUDGET,
+                    max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
                 };
                 let verdict = embedded(&of, vec![a, b], band(), budgets).verdict;
                 if !matches!(verdict, Embedding::Embedded) {
@@ -7952,6 +8064,7 @@ fn a_support_face_c1_through_a_vertex_at_interval() {
                 Budgets {
                     max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                     max_cell_pairs: BUDGET,
+                    max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
                 },
             )
             .verdict;
@@ -8575,6 +8688,7 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
                     Budgets {
                         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                         max_cell_pairs: BUDGET,
+                        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
                     },
                 );
                 let what = format!("the {alpha}° cone, {op}, {pose}");
@@ -8734,6 +8848,7 @@ fn door<T: Scalar + geom_core::Certifies>(
         Budgets {
             max_cell_depth,
             max_cell_pairs,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     );
     assert!(
@@ -8773,6 +8888,7 @@ fn a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_t
             Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: BUDGET,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         );
         match report.verdict {
@@ -8990,6 +9106,7 @@ fn a_metric_bound_reads_a_violation_past_a_refusal() {
             budgets: Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: BUDGET,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         let report = sweep.run(
@@ -9111,6 +9228,7 @@ fn embedding_of<T: Scalar + geom_core::Certifies>(body: &Body<T>) -> topo::clear
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: BUDGET,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     topo::clearance::embedded(
         &geometric(body),
@@ -10435,6 +10553,7 @@ fn embedded_verdict<T: Scalar + geom_core::Certifies>(
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: BUDGET,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     topo::clearance::embedded(
         &geometric(body),
@@ -11026,7 +11145,7 @@ fn a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, p, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -12239,7 +12358,7 @@ fn a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, p, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )

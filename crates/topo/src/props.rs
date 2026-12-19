@@ -46,7 +46,7 @@ use geom_brep::props::{
 };
 use geom_brep::recourse::{Classified, RefusedArm, RefusedSide, SizedDecision, SizedPass};
 use geom_core::interval::{self, Interval};
-use geom_core::k_stats::Detached;
+use geom_core::scope::Detached;
 use geom_core::{
     Band, BandError, Bounds, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Tol,
 };
@@ -373,7 +373,7 @@ impl MassPropsError {
             ),
             Self::PendingFace { face } => write!(
                 f,
-                "face {face:?} has no surface yet, which a body at rest never carries. {}",
+                "face {face} has no surface yet, which a body at rest never carries. {}",
                 crate::pcurves::PLACEHOLDER_RECOURSE
             ),
             Self::ResolutionFinerThanEps { resolution, eps } => write!(
@@ -728,7 +728,7 @@ fn round_hook<T: AtRestPolicy>(
 ) -> impl for<'r> Fn(
     &Body<T>,
     &Surface<T>,
-    bool,
+    geom_brep::FaceSense,
     &[FlatLoop<T>],
     Band,
     Tol,
@@ -1956,7 +1956,7 @@ type ClosedFormAt<T> = fn(
     &Surface<T>,
     &[Vec<LoopEdge<T>>],
     &[Point3<T>],
-    bool,
+    geom_brep::FaceSense,
     Band,
     Point3<Interval>,
     Option<((Interval, Interval), Point3<Interval>)>,
@@ -1976,7 +1976,7 @@ fn closed_form_or_carried<T: Decide>(
         &Surface<T>,
         &[Vec<LoopEdge<T>>],
         &[Point3<T>],
-        bool,
+        geom_brep::FaceSense,
         Band,
         Point3<Interval>,
         Option<((Interval, Interval), Point3<Interval>)>,
@@ -1984,7 +1984,7 @@ fn closed_form_or_carried<T: Decide>(
     surface: &Surface<T>,
     loops: &[Vec<LoopEdge<T>>],
     held: &[Point3<T>],
-    sense: bool,
+    sense: geom_brep::FaceSense,
     band: Band,
     from: Point3<Interval>,
 ) -> Result<(FaceContribution<Interval>, bool), PropsError> {
@@ -2222,7 +2222,7 @@ fn lifted_closed_form<T: geom_core::Certifies>(
     lane: QuadLane<T>,
     run: &FaceRun<T>,
 ) -> Result<((Interval, Interval), bool), MassPropsError> {
-    geom_core::k_stats::unlogged("F48", || {
+    geom_core::scope::unlogged("F48", || {
         let face = body.proven_face(run.face);
         let (c, moved) = closed_form_or_carried(
             |surface, loops, points, same_sense, band, about, cap| {
@@ -2625,7 +2625,7 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     /// **Its refusal is the door's too** — [`SignCertificate`]'s refusal
     /// rule: each batch is resumed by an indexed parallel map into one
     /// slot per face in arena order (D9's addendum idiom 1, through
-    /// [`geom_core::k_stats::map_detached`], each resumption under a
+    /// [`geom_core::scope::map_detached`], each resumption under a
     /// K-funnel frame of its own) and the walk over those slots is
     /// sequential in that order (idiom 2), so the verdict log, the
     /// escalation log and the `probe` sample population are the serial
@@ -2849,7 +2849,7 @@ pub(crate) fn mass_properties_closed_form_of<T: AtRestPolicy>(
 type QuadHook<'h, T> = dyn for<'r> Fn(
         &Body<T>,
         &Surface<T>,
-        bool,
+        geom_brep::FaceSense,
         &[FlatLoop<T>],
         Band,
         Tol,
@@ -2893,7 +2893,7 @@ enum LaneReading {
 /// The recording rides WITH the answer because the funnel is
 /// thread-local: a face decided on a rayon worker records into that
 /// worker's frame and sink, and only a value handed back to the fold
-/// can reach the caller's (`geom_core::k_stats::detached`). The serial
+/// can reach the caller's (`geom_core::scope::detached`). The serial
 /// arm of [`decide_faces`] never builds one — its decisions land in the
 /// caller's own frame and sink, because they are taken there.
 type FaceDecision<T> = (Result<FaceRun<T>, MassPropsError>, Detached);
@@ -2923,7 +2923,7 @@ fn decide_faces<I: Sync, T: Decide>(
     run: impl Fn(&I) -> Result<FaceRun<T>, MassPropsError> + Send + Sync,
 ) -> Result<Vec<FaceRun<T>>, MassPropsError> {
     if geom_core::sym::decisions_are_thread_portable() {
-        splice_in_arena_order(geom_core::k_stats::map_detached(items, run))
+        splice_in_arena_order(geom_core::scope::map_detached(items, run))
     } else {
         decide_faces_serially(items, run)
     }
@@ -2971,10 +2971,10 @@ fn decide_faces_serially<I, T: Decide>(
 /// [`decide_faces_serially`]'s reason.
 fn decide_each<I: Sync, R: Send>(items: &[I], run: impl Fn(&I) -> R + Send + Sync) -> Vec<R> {
     if geom_core::sym::decisions_are_thread_portable() {
-        geom_core::k_stats::map_detached(items, run)
+        geom_core::scope::map_detached(items, run)
             .into_iter()
             .map(|(run, recording)| {
-                geom_core::k_stats::splice(recording);
+                geom_core::scope::splice(recording);
                 run
             })
             .collect()
@@ -3006,7 +3006,7 @@ fn splice_in_arena_order<T: Decide>(
 ) -> Result<Vec<FaceRun<T>>, MassPropsError> {
     let mut runs = Vec::with_capacity(decided.len());
     for (run, recording) in decided {
-        geom_core::k_stats::splice(recording);
+        geom_core::scope::splice(recording);
         runs.push(run?);
     }
     Ok(runs)
@@ -3028,7 +3028,7 @@ mod face_walk_composition_tests {
     #![allow(clippy::expect_used, clippy::panic)]
 
     use super::*;
-    use geom_core::k_stats::{Bracket, detached};
+    use geom_core::scope::{Bracket, detached};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the witness band builds")
@@ -3678,7 +3678,7 @@ mod continuation_refusal_order_tests {
     fn refusal_at(threads: usize) -> MassPropsError {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let early = FaceKey::null();
@@ -3742,7 +3742,7 @@ mod continuation_refusal_order_tests {
         };
         let mut body = Body::<f64>::new();
         let face = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("a face key")
             .face;
         let mut runs = vec![run_of(face, LaneStop::Refinable)];
@@ -3797,7 +3797,7 @@ mod continuation_refusal_order_tests {
     fn a_later_rounds_outright_refusal_keeps_the_held_enclosure() {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let held = run_of(skeletal, LaneStop::Refinable);
@@ -3878,7 +3878,7 @@ mod continuation_refusal_order_tests {
     fn a_face_that_cannot_refine_answers_its_bracket_without_resuming() {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let resolution = Settle::Resolution(Length::from_meters(crate::test_support::pinned_len(
@@ -5168,7 +5168,7 @@ fn closed_form_of<U: Decide>(
     surface: &Surface<U>,
     loops: &[Vec<LoopEdge<U>>],
     held: &[Point3<U>],
-    sense: bool,
+    sense: geom_brep::FaceSense,
     band: Band,
     place: Option<geom_brep::AnchorPlace<U>>,
 ) -> Result<FaceContribution<U>, PropsError> {
@@ -5203,7 +5203,7 @@ fn closed_form_about<U: Decide>(
     surface: &Surface<U>,
     loops: &[Vec<LoopEdge<U>>],
     held: &[Point3<U>],
-    sense: bool,
+    sense: geom_brep::FaceSense,
     band: Band,
     about: Point3<U>,
     place: Option<geom_brep::AnchorPlace<U>>,
@@ -6007,7 +6007,7 @@ pub(crate) fn seam_region<T: Decide>(
             loops.push(edges);
             half_edges.extend(hes);
         }
-        claims.push((view.sense(), first..loops.len()));
+        claims.push((view.sense().same_sense(), first..loops.len()));
         i += 1;
     }
     let mut inside_of = Vec::with_capacity(half_edges.len());
@@ -7567,7 +7567,7 @@ pub struct QuadLane<T: geom_core::Certifies> {
     cut_face_rounds: fn(
         &Body<T>,
         &Surface<T>,
-        bool,
+        geom_brep::FaceSense,
         &[FlatLoop<T>],
         Band,
         Tol,
@@ -7580,7 +7580,7 @@ pub struct QuadLane<T: geom_core::Certifies> {
     cut_face_cells: fn(
         &Body<T>,
         &Surface<T>,
-        bool,
+        geom_brep::FaceSense,
         &[FlatLoop<T>],
         Band,
         Tol,
@@ -7670,7 +7670,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7686,7 +7686,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7744,7 +7744,7 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7761,7 +7761,7 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7824,7 +7824,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         self,
         _body: &Body<T>,
         _surface: &Surface<T>,
-        _same_sense: bool,
+        _same_sense: geom_brep::FaceSense,
         _loops: &[FlatLoop<T>],
         _band: Band,
         _tol: Tol,
@@ -7839,7 +7839,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         self,
         _body: &Body<T>,
         _surface: &Surface<T>,
-        _same_sense: bool,
+        _same_sense: geom_brep::FaceSense,
         _loops: &[FlatLoop<T>],
         _band: Band,
         _tol: Tol,
@@ -8507,8 +8507,8 @@ pub trait AtRestPolicy:
     /// [`crate::NotFinished`]: every finding, none folded into another;
     /// completion's refusal as [`ValidationError::Pcurve`].
     fn finish(built: crate::Built<Self>, tol: Tol) -> Result<Self::Finished, crate::NotFinished> {
-        let (body, records) = built.into_parts();
-        let mut completed = crate::finish::complete(body, tol)?;
+        let (body, records, operands) = built.into_parts();
+        let mut completed = crate::finish::complete(body, tol)?.handed(operands);
         let refused = completed.take_refused();
         crate::finish::with_refusals(Self::finish_completed(completed, records, tol), refused)
     }
@@ -8631,8 +8631,8 @@ pub trait AtRestPolicy:
     /// [`crate::NotFinished`]: the finish's findings, or tier 2's at
     /// the box scalars; completion's refusal as [`ValidationError::Pcurve`].
     fn leaf(built: crate::Built<Self>, tol: Tol) -> Result<Self::Leaf, crate::NotFinished> {
-        let (body, records) = built.into_parts();
-        let mut completed = crate::finish::complete(body, tol)?;
+        let (body, records, operands) = built.into_parts();
+        let mut completed = crate::finish::complete(body, tol)?.handed(operands);
         let refused = completed.take_refused();
         crate::finish::with_refusals(Self::leaf_completed(completed, records, tol), refused)
     }
@@ -8872,13 +8872,13 @@ impl AtRestPolicy for f64 {
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         let finished = Self::finish_completed(body, records, tol);
         let record = scope.finish();
         match finished {
             Ok(body) => Ok(body.holding(record)),
             Err(refused) => {
-                geom_core::k_stats::relog(&record);
+                geom_core::scope::relog(&record);
                 Err(refused)
             }
         }
@@ -8888,7 +8888,7 @@ impl AtRestPolicy for f64 {
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         let finished = Self::finish_assembled_completed(assembled, tol);
         let record = scope.finish();
         match finished {
@@ -8902,7 +8902,7 @@ impl AtRestPolicy for f64 {
                 })
             }
             Err(refused) => {
-                geom_core::k_stats::relog(&record);
+                geom_core::scope::relog(&record);
                 Err(refused)
             }
         }
@@ -9064,13 +9064,13 @@ impl AtRestPolicy for geom_core::Probe {
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         let finished = Self::finish_completed(body, records, tol);
         let record = scope.finish();
         match finished {
             Ok(body) => Ok(body.holding(record)),
             Err(refused) => {
-                geom_core::k_stats::relog(&record);
+                geom_core::scope::relog(&record);
                 Err(refused)
             }
         }
@@ -9080,7 +9080,7 @@ impl AtRestPolicy for geom_core::Probe {
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         let finished = Self::finish_assembled_completed(assembled, tol);
         let record = scope.finish();
         match finished {
@@ -9094,7 +9094,7 @@ impl AtRestPolicy for geom_core::Probe {
                 })
             }
             Err(refused) => {
-                geom_core::k_stats::relog(&record);
+                geom_core::scope::relog(&record);
                 Err(refused)
             }
         }
@@ -9886,8 +9886,11 @@ mod at_rest_policy_tests {
     /// scalar-generic refusing subject.
     fn refusing_body<T: Decide>() -> Body<T> {
         let mut b = Body::new();
-        b.mvfs(Point3::new(T::zero(), T::zero(), T::zero()), true)
-            .expect("mvfs has no preconditions");
+        b.mvfs(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            geom_brep::FaceSense::ALONG,
+        )
+        .expect("mvfs has no preconditions");
         b
     }
 
@@ -10935,7 +10938,7 @@ mod shell_reference_rows {
         surface: &Surface<f64>,
         loops: &[Vec<LoopEdge<f64>>],
         held: &[Point3<f64>],
-        sense: bool,
+        sense: geom_brep::FaceSense,
         band: Band,
         centre: Point3<Interval>,
         measured: Option<((Interval, Interval), Point3<Interval>)>,
@@ -11131,7 +11134,7 @@ mod lifted_pass_rows {
         let tol = Tol::witness();
         let (body, band, lane, runs) = drum_runs(tol);
         let (read, log) =
-            geom_core::k_stats::detached(|| rederive(&body, band, tol, lane, &runs, true));
+            geom_core::scope::detached(|| rederive(&body, band, tol, lane, &runs, true));
         let recorded = log.recorded();
         assert!(
             recorded.verdicts.is_empty() && recorded.escalations.is_empty(),
@@ -11147,7 +11150,7 @@ mod lifted_pass_rows {
         surface: &Surface<f64>,
         loops: &[Vec<LoopEdge<f64>>],
         held: &[Point3<f64>],
-        sense: bool,
+        sense: geom_brep::FaceSense,
         band: Band,
         centre: Point3<Interval>,
         measured: Option<((Interval, Interval), Point3<Interval>)>,

@@ -38,8 +38,8 @@ use viewer::session::{DocSession, SessionOp};
 use crate::corpus;
 use editor_core::test_support::{AXES, aimed};
 
-const TEST_RAY: geom_core::k_stats::QuerySite =
-    geom_core::k_stats::QuerySite::new("viewer_test_ray", "the triangles a test ray may hit");
+const TEST_RAY: geom_core::scope::QuerySite =
+    geom_core::scope::QuerySite::new("viewer_test_ray", "the triangles a test ray may hit");
 
 // ---------------------------------------------------------------
 // The single-level reference.

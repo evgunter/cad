@@ -21,7 +21,9 @@
 //! second: `1/(ρ − |dist(m)| − ℓ)` for the carrier's level sets (ρ
 //! below), plus the curve's own curvature
 //! ([`geom::carrier_speed::curvature_hi`]). `ℓ` is metered at the curve's
-//! speed bound ([`geom::carrier_speed::speed_range`]) on every kind. The
+//! speed bound over the piece alone
+//! ([`geom::carrier_speed::speed_between`]) on every kind, never the whole
+//! carrier's, so a piece on a slow stretch is not charged for a fast one. The
 //! second bound needs the curve `C¹` across the piece, and a curvature
 //! bound is finite only where it is: a spline with a crease, or whose
 //! speed floor certifies nothing, bounds none, and the first bound
@@ -70,7 +72,7 @@
 //! A carrier with no closed-form distance and foot (a cone, a spline)
 //! localizes nothing, and the door stays.
 
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Sign, SupSpeed};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Sign};
 
 use super::BooleanError;
 use super::face_reading::{MedialDistance, ball_off_face, cluster_off_face, distance, reach};
@@ -116,7 +118,6 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
         return Ok(false);
     };
     let carrier = span.carrier();
-    let speed = geom::carrier_speed::speed_range(carrier).1;
     let half = T::from_f64(0.5);
     let escalate = band.escalate_width().at::<T>();
     // A piece's ball: about its middle's foot on the carrier, holding
@@ -126,12 +127,15 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     // reach ρ (`ℓ·|dist|/(ρ − |dist|)`), and a touch in band moves its
     // foot by its own distance, at most `escalate`. `|dist|` and
     // `escalate` keep the bound exact there; no row resolves either from
-    // `ℓ`, the sup-speed reach overstating a piece's own.
+    // `ℓ`, which is the piece's own reach: its speed bound over the piece
+    // alone (`geom::carrier_speed::speed_between`), not the carrier's.
     let ball = |(a, b): (T, T)| {
         let (dist, foot, _) = distance(surface, carrier.eval((a + b) * half))?;
         Some((
             foot,
-            geom_core::bisect::reach(speed, (a, b)) + dist.abs() + escalate,
+            geom_core::bisect::reach(geom::carrier_speed::speed_between(carrier, a, b).1, (a, b))
+                + dist.abs()
+                + escalate,
         ))
     };
     // A piece certified off the face by its ball as it is read. A refusal
@@ -229,12 +233,11 @@ pub(super) enum Visit<R> {
 pub(super) struct Unwalked;
 
 /// **The one walk** (module docs): the span's carrier, the face's, the
-/// curve's speed and curvature bounds, the carrier's reach, the piece
-/// floor, and the span's end points.
+/// curve's curvature bound, the carrier's reach, the piece floor, and the
+/// span's end points. A piece's speed bound is read per piece.
 pub(super) struct Walk<'a, T: geom_core::Real> {
     carrier: &'a geom::Curve3<T>,
     surface: &'a geom::Surface<T>,
-    speed: SupSpeed<T>,
     bend: T,
     rho: MedialDistance<T>,
     floor: f64,
@@ -257,7 +260,6 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         Walk {
             carrier,
             surface,
-            speed: geom::carrier_speed::speed_range(carrier).1,
             bend,
             rho,
             floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate_width())
@@ -283,7 +285,9 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         let half = T::from_f64(0.5);
         let walk = geom_core::bisect::bisect(roots, |(a, b)| {
             let mid = (a + b) * half;
-            let ell = geom_core::bisect::reach(self.speed, (a, b));
+            // The piece's own reach, at its speed over the piece alone.
+            let speed = geom::carrier_speed::speed_between(carrier, a, b).1;
+            let ell = geom_core::bisect::reach(speed, (a, b));
             let Some((dist, _, normal)) = distance(self.surface, carrier.eval(mid)) else {
                 return Step::Stop(Err(Unwalked));
             };

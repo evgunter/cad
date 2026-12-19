@@ -49,6 +49,7 @@ fn generic_corner_bodies_asked() {
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: MAX_CELL_PAIRS,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     let (block, tool) = tool_on_a_block_corner(1e-7, 0.0, tol);
     let [a, b]: [AtRestBody<f64>; 2] = [finished("block", block, tol), finished("tool", tool, tol)];

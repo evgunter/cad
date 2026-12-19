@@ -1048,35 +1048,35 @@ impl SplitReduceError {
             ),
             Self::ConsecutiveOnSectors { vertex } => write!(
                 f,
-                "consecutive on-plane sectors survived at vertex {vertex:?}, which the \
+                "consecutive on-plane sectors survived at vertex {vertex}, which the \
                  coplanar gate rules out (kernel bug)"
             ),
             Self::StaleVertex { vertex } => {
-                write!(f, "vertex {vertex:?} does not resolve in this body")
+                write!(f, "vertex {vertex} does not resolve in this body")
             }
             Self::LoneVertex { vertex } => write!(
                 f,
-                "vertex {vertex:?} is a lone vertex, with no neighborhood to classify"
+                "vertex {vertex} is a lone vertex, with no neighborhood to classify"
             ),
             Self::NullEdgeAtVertex { vertex, edge } => write!(
                 f,
-                "null edge {edge:?} leaves vertex {vertex:?}, and a neighborhood is read off \
+                "null edge {edge} leaves vertex {vertex}, and a neighborhood is read off \
                  carriers a null edge does not have"
             ),
             Self::UnrecordedSide { vertex } => write!(
                 f,
-                "the side map holds no verdict for vertex {vertex:?}, which the neighborhood \
+                "the side map holds no verdict for vertex {vertex}, which the neighborhood \
                  reaches"
             ),
             Self::FaceReachUnread { face, why } => write!(
                 f,
-                "face {face:?}'s boundary gives no reach from below ({why:?}), so no extent to \
+                "face {face}'s boundary gives no reach from below ({why}), so no extent to \
                  meter a definite tilt of the split plane across. {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
             Self::UncoveredFace { face, why } => write!(
                 f,
-                "face {face:?} has no cover ({why}), so no extent to meter a predicate across"
+                "face {face} has no cover ({why}), so no extent to meter a predicate across"
             ),
             Self::PendingFace { .. } => write!(
                 f,
@@ -1091,7 +1091,7 @@ impl SplitReduceError {
                 source,
             } => write!(
                 f,
-                "inserting the plane crossing on edge {edge:?} (endpoints {u:?}/{v:?}) \
+                "inserting the plane crossing on edge {edge} (endpoints {u}/{v}) \
                  refused: {}",
                 geom_brep::recourse::read_at(source.as_ref(), at)
             ),
@@ -1452,6 +1452,7 @@ where
 {
     let band = geom_core::Band::linear(tol).map_err(SplitReduceError::from)?;
     let records = crate::FinishedBody::records(operand);
+    let source = crate::FinishedBody::operand(operand);
     let flat;
     let operand: &Body<F::Scalar> = if operand.solids().nth(1).is_some() {
         let mut body = Body::clone(operand);
@@ -1521,7 +1522,10 @@ where
     drop(sides);
     let at_rest = |side, part: Option<Body<F::Scalar>>, records, minted| match part {
         Some(body) => <F::Scalar as crate::props::AtRestPolicy>::finish(
-            crate::Built::of(body).recording(records).recording(minted),
+            crate::Built::of(body)
+                .recording(records)
+                .recording(minted)
+                .handed(source.clone()),
             tol,
         )
         .map(finish::SplitPart::Body)
