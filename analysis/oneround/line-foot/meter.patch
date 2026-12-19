@@ -1,0 +1,47 @@
+diff --git a/crates/geom-core/src/k_stats.rs b/crates/geom-core/src/k_stats.rs
+index e89482424c..25b6a3ab4e 100644
+--- a/crates/geom-core/src/k_stats.rs
++++ b/crates/geom-core/src/k_stats.rs
+@@ -503,6 +503,7 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
+     let prev = CURRENT.with(|c| c.replace(name));
+     let outcome = margin.sign_within(band).map_err(|e| e.with_predicate(name));
+     CURRENT.with(|c| c.set(prev));
++    u4_meter(name, &outcome);
+     // THE STAGED-CEILING DIAL, and it exists only under the test-only
+     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
+     // feature off there is no branch here at all, which is the whole
+@@ -3310,3 +3311,34 @@ mod tests {
+         }
+     }
+ }
++
++/// The line-foot unit's decision meter: every decision of the rows it
++/// re-poses, appended as `row\tsign` to the file `U4_METER` names.
++fn u4_meter(name: &'static str, outcome: &Result<Decided, Indeterminate>) {
++    use std::io::Write as _;
++    const ROWS: [&str; 6] = [
++        "curve_face_pose_disc",
++        "curve_face_pose_cone_",
++        "curve_pair_pose_",
++        "line_quadric_",
++        "bool_point_in_solid",
++        "bool_ray_",
++    ];
++    if !ROWS.iter().any(|r| name.starts_with(r)) {
++        return;
++    }
++    let Some(path) = std::env::var_os("U4_METER") else {
++        return;
++    };
++    let sign = match outcome {
++        Ok(d) => match d.sign {
++            Sign::Positive => "P",
++            Sign::Negative => "N",
++            Sign::Zero => "Z",
++        },
++        Err(_) => "I",
++    };
++    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++        let _ = writeln!(f, "{name}\t{sign}");
++    }
++}

@@ -2,13 +2,15 @@
 id: the-squaring-mints-form-the-seam-as-a-cross-product
 kind: unit
 title: The squaring mints form a frame's seam as a x (u x a), which does not cancel when the reference is near the axis
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/squaring-cross-form
 refs: [8299]
+closed: 2026-12-15
+pr: 9006
 ---
 
 
@@ -45,3 +47,7 @@ stacks on this one.
 
 M. A single FULL review on Fable 5.2: one formula, but every squared
 frame in the workspace passes through it.
+
+## Closed
+
+Merged as PR 9006 on 2026-12-15. The row was left open on the tracker by an oversight and closed on 2026-12-18 (found by the definite-sign re-scoping).

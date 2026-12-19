@@ -2411,10 +2411,10 @@ fn inner_arm_tags_are_stable() {
         ("extrude", Some("oblique_extrusion"))
     );
     assert_eq!(
-        pair(&NodeErrorKind::Transform(TransformError::NullScaffold {
+        pair(&NodeErrorKind::Transform(TransformError::NoCarrier {
             edge: pncad::prelude::EdgeKey::default()
         })),
-        ("transform", Some("null_scaffold"))
+        ("transform", Some("no_carrier"))
     );
     assert_eq!(
         pair(&NodeErrorKind::Shell(Box::new(ShellError::Thickness {

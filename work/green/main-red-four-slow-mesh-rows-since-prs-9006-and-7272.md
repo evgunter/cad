@@ -127,3 +127,9 @@ only): filed apart,
 ## Closed
 
 The three digest rows by PR 9404, the reach probe by PR 9407.
+
+**The funnel ×1e3 builds again (ONEROUND, PR 9413, 2026-12-15).** With
+the seam placeholder retired, the full revolve's joints have no carrier
+and the box is asked of nothing past the funnel; PR 9413 takes the pin
+out of `reach_probes::a_cone_face_through_its_apex_meshes_at_every_scale_and_pose`
+and the case meshes as the others do.

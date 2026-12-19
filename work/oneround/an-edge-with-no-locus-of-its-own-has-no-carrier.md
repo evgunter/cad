@@ -2,11 +2,13 @@
 id: an-edge-with-no-locus-of-its-own-has-no-carrier
 kind: unit
 title: An edge with no locus of its own is the carrier-less entry: null joints and unwritten self-loops leave the placeholder circle, which is retired
-status: dispatched
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: H
 refs: [8277, 7272, 7140]
+closed: 2026-12-18
+pr: 9413
 ---
 
 
@@ -45,3 +47,12 @@ box's refusal of the placeholder is pinned at every ε by `sweep`'s
 `session_box_reach::a_full_revolves_seam_placeholder_past_the_box_refuses_a_cone_inside_it`
 (the cone `(0, 0)`, `(1000, 0)`, `(0, 1000)` revolved whole, refused 2 m
 past the box); this unit turns that row into the cone's build.
+
+## Closed
+
+Merged as PR 9413 on 2026-12-18 at 21:37:14Z (merge `69ded2eee4`, head
+`af65c92d02`). It had one FULL review on Fable 5.2 (APPROVE-WITH-FIXES, no
+MAJOR) and one fix pass, and it carried PR 8277's approved text; GitHub records PR 8277 as merged with
+it, since its head is in 9413's history. `gate ok` was red only on main's slow-set row
+`every_withdrawn_tolerance_stays_withdrawn` (GREEN's open row), as noted on
+the PR.
