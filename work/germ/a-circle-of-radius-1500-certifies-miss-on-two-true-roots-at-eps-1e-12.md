@@ -128,3 +128,9 @@ PR 9054's hosted CI on `a7969ae01c` (`test (kernel)`, the ε 1e-12 step): `CAD_F
 Another seed, red on clean `origin/main` (2026-12-14, SCALAR PR 9245's CI run 49262186614): `CAD_FUZZ_SEED=0x7d6cccf9e7067c18 CAD_FUZZ_EFFORT=1` fails with "1 wrong answers" on a worktree at main's `60b1bd355`, the same as on the PR's head. That diff touches nothing under `geom-brep/src/curve_face`.
 
 Another seed (2026-12-14, a reviewer's local `--profile ci -p mesh -p geom-brep` run on PR 8777's head `f4a4370abf`, which touches nothing under `curve_face`): `CAD_FUZZ_SEED=0x904a08fed16366a8 CAD_FUZZ_EFFORT=1`, 1 wrong answer: `ε 1e-12, depth -8.74758417952279e-4, g 5.678803372497672, b 4.712763206567: 2 certified, 4 true`. It reproduced on every replay there and passed on three fresh seeds; not replayed on main alone.
+
+- 2026-12-19 — Seen again on PR 9570's CI (job 155458803149), seed
+  `0x46487a4f73f7286f` at ε 1e-12, "Miss on 2 true roots" at depth 1.10e-6.
+  NEARPOINT's cylinder lane replayed it (`CAD_TOLERANCE_EPS=1e-12
+  CAD_FUZZ_SEED=0x46487a4f73f7286f CAD_FUZZ_EFFORT=1`) on main `59a5012296`
+  and on that PR's head, failing identically on both.

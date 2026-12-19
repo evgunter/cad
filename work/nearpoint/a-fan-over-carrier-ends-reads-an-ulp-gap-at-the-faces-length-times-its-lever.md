@@ -2,13 +2,12 @@
 id: a-fan-over-carrier-ends-reads-an-ulp-gap-at-the-faces-length-times-its-lever
 kind: issue
 title: In any walk with a face that is not a line-bounded plane, the role read fans every face, line-bounded planes included, over its edges' carrier ends, so a gap between consecutive ends reads at the face's length times its lever
-status: dispatched
+status: closed
 opened: 2026-10-09
 priority: P2
 cost: M
 refs: [the-role-reads-certified-volume-enclosure-straddles-zero-on-a-sliver-shell]
-rides_with: a-face-is-read-closed-through-its-carriers-and-stored-vertex-points
-branch: nearpoint/closed-loops
+closed: 2026-12-19
 ---
 
 Found by ENCL on
@@ -76,3 +75,10 @@ carrier's ends on the other opens a gap of the same order.
 The polygon route's own width on a long face in a general orientation
 is a separate question, with no gap involved:
 `work/tally/the-polygon-routes-width-on-a-long-face-in-a-general-orientation-is-l-cubed-ulps`.
+
+## Closed (NEARPOINT, PR 9529, 2026-12-19)
+
+Cured with its class by PR 9529 (`361a5282`): each carrier end is joined to
+its vertex's stored point by a segment levered at that vertex, so a gap no
+longer reads at the face's length times a lever, in the closed form, the
+quadrature lanes (spiric and rational edges included) and the exact route.
