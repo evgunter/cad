@@ -34,7 +34,7 @@
 use geom_core::{Band, Interval, Point2, Point3, Real as _, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::{Extrusion, extrude};
-use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+use topo::clearance::{Budgets, Embedding, embedded};
 use topo::{AtRestBody, FinishedBody as _, Reflection};
 
 /// The pair budget the embedding question is asked at: the cavity door's
@@ -157,8 +157,8 @@ macro_rules! verdicts {
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the witness band");
         let budgets = Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: MAX_CELL_PAIRS,
+            ..Budgets::MIN_SEPARATION
         };
         let c = $c;
         let ask = |body: Result<AtRestBody<$t>, String>| match body {
