@@ -5353,6 +5353,29 @@ where
     ev
 }
 
+/// **A dual evaluation bound to no record**: [`evaluate_recorded`]'s run
+/// with nothing refused before it runs, so every node's refusal is its own
+/// build's. A test door only (`crate::test_support::evaluate_unbound`):
+/// the comparison of a dual build's own gate with its record's.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn evaluate_unbound<T: BoundToRecord>(
+    doc: &Doc<ProfileProgram>,
+    cancel: &CancelToken,
+    opts: &EvalOptions,
+    tol: Tol,
+) -> Evaluation<T> {
+    evaluate_at_descent(
+        doc,
+        Prior::run(None),
+        cancel,
+        opts,
+        None,
+        None,
+        PassTwo::SkippedAtF64,
+        tol,
+    )
+}
+
 /// **Whether `record` is a build of the input a dual run of `doc` at
 /// `opts` reads** ([`evaluate_recorded`]'s pairing, the one spelling of
 /// it): `stackup`'s driver asks before it builds a pass, so a handed
