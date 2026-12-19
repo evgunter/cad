@@ -13,7 +13,7 @@ Filed by GREEN (lane C, `green/lens-and-crown`, 2026-12-19) from nightly run 504
 
 ## What
 
-`sweep::all a_lens_cell_wide_past_its_ball::a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_interval` stops at ε 1e-12 before any pose is asked: the witness's own boolean refuses (`witness`, the `B ∖ A builds` panic):
+`sweep::all a_lens_cell_wide_past_its_ball::a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_interval` stops at ε 1e-12 before any pose is asked: the witness's own boolean refuses (`crates/sweep/tests/a_lens_cell_wide_past_its_ball.rs:118`, `witness`, the `B ∖ A builds` panic):
 
     CrossingInsertion { operand: A, edge: EdgeKey(3v1), source: DescriptionUncertified { edge: Minted, error: Incidence(IncidenceRefusal(Undecided { sample: 4294967295, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0085265955705096e-12, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-12, escalate: 1e-11 }, predicate: Some("pcurve_line_chart_incident") } })) } }
 
@@ -25,7 +25,7 @@ Born red. Hosted probes (`probe.yml`, sweep, ε 1e-12, slow set) read the same r
 
 ## What it asks
 
-Either the witness builds at Interval at 1e-12, so the row asks its five poses there, or the row states why that ε cannot build this body. The refusing predicate is PCERT's (`crates/geom-brep/src/pcurve_cache.rs`, `pcurve_line_chart_incident`), so a fix in the enclosure is PCERT's ground, while a re-posed witness is EMBEDCHART's. Until then the row is pinned at this refusal at ε 1e-12 (GREEN), and goes red the day the witness builds there or refuses otherwise.
+Either the witness builds at Interval at 1e-12, so the row asks its five poses there, or the row states why that ε cannot build this body. The refusing predicate is PCERT's (`crates/geom-brep/src/pcurve_cache.rs:15600`, `line_incidence`, the `pcurve_line_chart_incident` predicate), so a fix in the enclosure is PCERT's ground, while a re-posed witness is EMBEDCHART's. Until then the row is pinned at this refusal at ε 1e-12 (GREEN), and goes red the day the witness builds there or refuses otherwise.
 
 Reproduce:
 
