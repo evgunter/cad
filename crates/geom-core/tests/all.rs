@@ -77,6 +77,8 @@ mod certification_door_differential;
 mod certified_door;
 #[path = "certified_endpoint_census.rs"]
 mod certified_endpoint_census;
+#[path = "review_two_doors_2.rs"]
+mod review_two_doors_2;
 #[path = "coeffs_bit_identity.rs"]
 mod coeffs_bit_identity;
 #[path = "coeffs_bit_identity_ext.rs"]
