@@ -858,3 +858,69 @@ fn a_wall_ringed_by_ellipse_arcs_measures() {
 fn a_ringed_wall_off_the_origin_counts_its_rings_position() {
     assert_turned_bar_through_the_pipe(0.7, (3.0, -2.0), &["∪", "pipe ∖ bar"]);
 }
+
+/// MEASUREMENT ONLY (reviewer probe r2): the witness's union on main's
+/// own fixtures, the embedding question asked of the whole body and of
+/// every pair of faces alone, as built and turned far out. Always panics
+/// with its table.
+#[test]
+fn r2_probe_the_witness_pairs_asked_alone() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH};
+    let tol = Tol::witness();
+    let budgets = || Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 1 << 16,
+    };
+    let band = geom_core::Band::linear(tol).unwrap();
+    let pose = Affine3::translation(Vec3::new(100.0, -100.0, 100.0))
+        * Affine3::rotation_about_axis(geom_core::Point3::origin(), Vec3::unit_x(), 0.37)
+        * Affine3::rotation_about_axis(geom_core::Point3::origin(), Vec3::unit_z(), 0.61);
+    let posed = |what: &str, b: &AtRestBody<f64>| {
+        finished(
+            what,
+            topo::transform_rigid(b, &geom_core::test_support::rigid(&pose, tol)).unwrap(),
+            tol,
+        )
+    };
+    let mut table = String::new();
+    for (what, pipe, bar) in [
+        ("as built", pipe(), bar_on_the_wall(0.0)),
+        (
+            "turned far out",
+            posed("the pipe posed", &pipe()),
+            posed("the bar posed", &bar_on_the_wall(0.0)),
+        ),
+    ] {
+        let Ok(topo::BooleanResult::Body(out)) = topo::union(&pipe, &bar, tol) else {
+            table.push_str(&format!("{what}: NO BODY\n"));
+            continue;
+        };
+        let of = match topo::geometric(&out.body, tol) {
+            Ok(of) => of,
+            Err(e) => {
+                table.push_str(&format!("{what}: tier 3 {e:?}\n"));
+                continue;
+            }
+        };
+        let faces: Vec<topo::FaceKey> = out.body.faces().map(|(k, _)| k).collect();
+        let whole = topo::clearance::embedded(&of, faces.clone(), band, budgets());
+        table.push_str(&format!("{what}: WHOLE {:?}\n", whole.verdict));
+        let kind = |k: topo::FaceKey| match out.body.face_surface(k) {
+            Ok(geom::Surface::Plane { .. }) => "plane",
+            Ok(geom::Surface::Cylinder { .. }) => "cyl",
+            _ => "other",
+        };
+        for (i, &a) in faces.iter().enumerate() {
+            for &b in &faces[i + 1..] {
+                let got = topo::clearance::embedded(&of, vec![a, b], band, budgets());
+                table.push_str(&format!(
+                    "{what}: PAIR {a:?} {} x {b:?} {}: {:?}\n",
+                    kind(a),
+                    kind(b),
+                    got.verdict
+                ));
+            }
+        }
+    }
+    panic!("R2 BODY\n{table}");
+}
