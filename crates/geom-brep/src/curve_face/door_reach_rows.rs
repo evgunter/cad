@@ -101,7 +101,13 @@ fn proposed<T: crate::ScalarLanes>(
 /// Where the placement puts a parameter read for itself, with no reach.
 fn alone(carrier: &Curve3<f64>, span: (f64, f64), t: f64) -> Option<OnSpan<f64>> {
     let span = Span::new(carrier, span);
-    let placed = place(&span, &[t], &[], &|_| super::carrier_distance::RunReading::Off, band());
+    let placed = place(
+        &span,
+        &[t],
+        &[],
+        &|_| super::carrier_distance::RunReading::Off,
+        band(),
+    );
     assert!(placed.refused.is_empty(), "{t} is placed");
     placed.meetings.first().map(|m| m.1)
 }

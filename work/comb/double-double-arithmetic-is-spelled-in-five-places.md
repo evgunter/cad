@@ -111,8 +111,12 @@ decided in (the remainder it feeds, at each cell's width, near the
 decision's threshold) that is at most 3.8e-4 of the old admission floor
 `16·u·box` and 5.5e-5 of `32·u·D`; no clear, monotone or bisection
 verdict and no answer changes with the true sum in its place. The
-near-gap families are walls, whose walk reads no sum.
+near-gap families are walls, whose walk reads no sum. A review's 672
+further poses, read in a coarser measure (the remainder at the walk's
+widest cell over its least ceiling, whatever the margin), found the
+worst at 2.79e-2 of `32·u·D` (an arc-held ellipse against R 0.05 /
+r 0.01 at (800, −600, 450)), still under the floor.
 `conic_distance`'s `the_sixteen_value_sum_fits_under_the_admission_floor`
-pins the worst poses. The sum stays a use of this row's type, not a
+pins the worst poses of both, at a tenth of the floor. The sum stays a use of this row's type, not a
 need: a shared double-double type would make it exact, and nothing
 measured asks for that.

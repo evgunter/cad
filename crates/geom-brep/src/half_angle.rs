@@ -451,7 +451,7 @@ fn ladder_roots<T: Decide>(
 
 /// The pieces the whole turn is cut into before [`certified_subdivision`]
 /// starts.
-const SUBDIVISION_START: u32 = 16;
+pub(crate) const SUBDIVISION_START: u32 = 16;
 
 /// Where a piece may be split, as shares of its width, tried in order
 /// until the residual's sign there is definite. The same shares, of one

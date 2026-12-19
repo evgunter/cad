@@ -16,8 +16,8 @@
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
-use super::pose::{Formed, Pose, PoseRefusal, Touch};
 use super::carrier_distance::RunReading;
+use super::pose::{Formed, Pose, PoseRefusal, Touch};
 use super::{Door, Undecided, route};
 use crate::curve_pair::{MeetFault, Place as Standing, RootPlace, Span, SpanEnd};
 use crate::roots::{RootRefusal, Unsettled};
@@ -2061,9 +2061,7 @@ pub(super) fn place_past<T: Decide>(
     let mut joined: [Option<JoinedRun<T>>; 2] = [None, None];
     // A candidate's parameter on the copy of the root's naming `at`.
     let on_copy = |x: T, at: T| period.map_or(x, |p| p.near(x, at));
-    let read = |x: T| {
-        span.place_root(on_copy(x, mid), |_, run| on(run) == RunReading::On, band)
-    };
+    let read = |x: T| span.place_root(on_copy(x, mid), |_, run| on(run) == RunReading::On, band);
     let mut located = Vec::new();
     // Each located root's refusal, by the end it reaches.
     let mut beside: Vec<(SpanEnd, (T, T), MeetFault)> = Vec::new();
@@ -2097,9 +2095,9 @@ pub(super) fn place_past<T: Decide>(
                 }
             }
             None => place_by_runs(span, t, on, band).and_then(|at| match stated {
-                    Some(along) => every_candidates(span, (t, at), along, band),
-                    None => Ok(at),
-                }),
+                Some(along) => every_candidates(span, (t, at), along, band),
+                None => Ok(at),
+            }),
         };
         // The parameters every candidate of the root lies in.
         let (lo, hi) = stated.map_or((t, t), Along::over);
@@ -2317,7 +2315,11 @@ fn place_by_runs<T: Decide>(
     let says = |place: &Result<RootPlace<T>, Indeterminate>| match place {
         Ok(RootPlace::Joined(joins)) => {
             let ends: Vec<SpanEnd> = joins.ends().map(|(end, _)| end).collect();
-            Some((1_u8, ends.contains(&SpanEnd::Start), ends.contains(&SpanEnd::Stop)))
+            Some((
+                1_u8,
+                ends.contains(&SpanEnd::Start),
+                ends.contains(&SpanEnd::Stop),
+            ))
         }
         Ok(RootPlace::Inside) => Some((2, false, false)),
         Ok(RootPlace::Past) => Some((3, false, false)),

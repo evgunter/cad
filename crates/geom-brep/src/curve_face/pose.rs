@@ -2030,7 +2030,7 @@ pub(crate) fn quadric_harmonics<T: Decide>(
             }
         }
         _ => {
-            let ladder = door::quadric_ladder(conic, surface, span.params())?;
+            let ladder = door::quadric_ladder(conic, surface)?;
             QuadricHarmonics::Lane {
                 h: ladder.h,
                 cone: None,
@@ -2098,7 +2098,7 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
             Some(lane_noise(&h))
         }
         (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {
-            let ladder = door::quadric_ladder(&conic, surface, span.params())?;
+            let ladder = door::quadric_ladder(&conic, surface)?;
             Some(lane_noise(&ladder.h))
         }
         _ => None,

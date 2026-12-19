@@ -508,7 +508,7 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
         error: 1e-6,
     };
     let meter = crate::half_angle::RootSlack {
-        row: "conic_quadric_sub_root_slack",
+        row: "half_angle_guard_root_slack",
         residual: &rounded,
         f_per_metre_hi: 1.0,
     };

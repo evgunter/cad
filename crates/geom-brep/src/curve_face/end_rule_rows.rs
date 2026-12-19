@@ -491,7 +491,13 @@ fn a_spiric_root_stated_a_turn_off_its_span_is_placed_in_it() {
     )
     .unwrap();
     let span = Span::new(&c, (5.0, 7.0));
-    let placed = place(&span, &[6.5 - TAU, 5.5], &[], &|_| super::carrier_distance::RunReading::Off, band());
+    let placed = place(
+        &span,
+        &[6.5 - TAU, 5.5],
+        &[],
+        &|_| super::carrier_distance::RunReading::Off,
+        band(),
+    );
     assert_eq!(
         placed.meetings.len(),
         2,

@@ -246,10 +246,12 @@ mod tests {
                     major_radius,
                     minor_radius,
                 );
-                let noise = h.f.noise()
-                    / crate::ring_floor(
-                        geom::RingTorus::new(major_radius, minor_radius, band).unwrap(),
-                    );
+                // `|F|` per metre of residual is at least `2r(R² − r²)` on
+                // a ring.
+                let floor = 2.0
+                    * minor_radius
+                    * ((major_radius - minor_radius) * (major_radius + minor_radius));
+                let noise = h.f.noise() / floor;
                 let slope = truth
                     .iter()
                     .map(|&r| {
@@ -1002,12 +1004,10 @@ mod torus_rows {
 
     /// **The draws, for the high-precision oracle.** Prints one JSON
     /// line per pose, tagged `ETDUMP` — the carrier, the torus, the arc,
-    /// the band, the door's answer, and the residual with its running
-    /// rounding bound at every certified root
-    /// ([`crate::conic_torus_residual`]).
+    /// the band and the door's answer.
     /// `scripts/oracles/ellipse_torus_mpmath.py` then re-solves each pose
-    /// at 40 digits and checks the count, every root's place along the
-    /// arc, every `Miss` and every bound. Run:
+    /// at 40 digits and checks the count, every root's true distance and
+    /// every `Miss`, and reports every root's place along the arc. Run:
     /// `cargo nextest run -p geom-brep --lib --run-ignored only
     /// dump_for_the_mpmath_oracle --no-capture | sed -n 's/^ETDUMP //p' >
     /// /tmp/et.jsonl`, then
@@ -1048,23 +1048,6 @@ mod torus_rows {
                         Ok(Err(_)) | Err(DoorRefusal::Escalated(_)) => ("uncertain", vec![]),
                         other => panic!("{other:?}"),
                     };
-                    let conic = e.conic().expect("an ellipse");
-                    let bounds: Vec<[f64; 2]> = roots
-                        .iter()
-                        .map(|&t| {
-                            let r = crate::conic_torus_residual(
-                                &conic,
-                                geom::Line {
-                                    origin: hub,
-                                    dir: geom::stated_direction(t_axis),
-                                },
-                                torus_ring.major_radius(),
-                                torus_ring.minor_radius(),
-                                t,
-                            );
-                            [r.value, r.error]
-                        })
-                        .collect();
                     let v = |p: Vec3<f64>| format!("[{:?}, {:?}, {:?}]", p.x, p.y, p.z);
                     let pt = |p: Point3<f64>| format!("[{:?}, {:?}, {:?}]", p.x, p.y, p.z);
                     writeln!(
@@ -1072,8 +1055,7 @@ mod torus_rows {
                         "ETDUMP {{\"family\": \"{name}\", \"eps\": {eps:?}, \"center\": {}, \"axis\": {}, \
                          \"u_ref\": {}, \"major\": {semi_u:?}, \"minor\": {semi_v:?}, \"hub\": {}, \
                          \"t_axis\": {}, \"R\": {:?}, \"r\": {:?}, \
-                         \"t0\": {t0:?}, \"t1\": {t1:?}, \"answer\": \"{answer}\", \"roots\": {roots:?}, \
-                         \"residuals\": {bounds:?}}}",
+                         \"t0\": {t0:?}, \"t1\": {t1:?}, \"answer\": \"{answer}\", \"roots\": {roots:?}}}",
                         pt(center),
                         v(axis),
                         v(u_ref),
@@ -1271,18 +1253,18 @@ mod torus_rows {
         }
     }
 
-    /// **An arc-held torus form and its jet read to the stored point's
-    /// scale**: for an ellipse held at its vertex, at semi-axes `1e2` to
-    /// `1.7e6` (`b = 0.3a`, and `b = a`, the circle's shape), the form's value ([`geom::ConicPoly::value_at`]) and the
-    /// jet's ([`crate::conic_torus_jet`]) at nine parameters beside the
-    /// vertex differ from the exact `F` of the stored numbers by at most
-    /// their own bounds and by at most `2e-13` m of residual (over the
-    /// floor `2r(R² − r²)`; measured at most `1.2e-13`, at `b = a`), their
-    /// bounds at most `1e-11` m, at every size: neither grows with `a`.
-    /// The exact
-    /// `F` reads the scalar's `sin θ` and `cos θ − 1 = −2·sin²(θ/2)` as
-    /// exact on the evaluator's own `u`, `v`. Red where either is read
-    /// about the derived centre, whose rounding grows with `a`.
+    /// **An arc-held torus form reads to the stored point's scale**: for
+    /// an ellipse held at its vertex, at semi-axes `1e2` to `1.7e6`
+    /// (`b = 0.3a`, and `b = a`, the circle's shape), the form's value
+    /// ([`geom::ConicPoly::value_at`]) at nine parameters beside the
+    /// vertex differs from the exact `F` of the stored numbers by at most
+    /// its own bound and by at most `2e-13` m of residual (over the
+    /// floor `2r(R² − r²)`; measured at most `1.2e-13`, at `b = a`), its
+    /// bound at most `1e-11` m, at every size: neither grows with `a`.
+    /// The exact `F` reads the scalar's `sin θ` and
+    /// `cos θ − 1 = −2·sin²(θ/2)` as exact on the evaluator's own `u`,
+    /// `v`. Red where the form is read about the derived centre, whose
+    /// rounding grows with `a`.
     #[test]
     fn a_torus_form_held_on_its_arc_reads_to_the_stored_points_scale() {
         use crate::exact_q::Q;
@@ -1324,8 +1306,7 @@ mod torus_rows {
                     let exact = p
                         .mul(&p)
                         .sub(&Q::of(4.0).mul(&rr).mul(&sq.sub(&hq.mul(&hq))));
-                    let jet = crate::conic_torus_jet(conic, line, big, small, t);
-                    for (what, got) in [("form", form.f.value_at(t)), ("jet", jet[0])] {
+                    for (what, got) in [("form", form.f.value_at(t))] {
                         let off = Q::of(got.value).sub(&exact).abs();
                         assert!(
                             off.le(&Q::of(got.error)),

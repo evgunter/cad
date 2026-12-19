@@ -439,7 +439,6 @@ pub(super) struct QuadricLadder<T: Decide> {
 pub(super) fn quadric_ladder<T: Decide>(
     conic: &dyn geom::Conic<T>,
     surface: &geom::Surface<T>,
-    _span: (T, T),
 ) -> Option<QuadricLadder<T>> {
     let h = match *surface {
         geom::Surface::Sphere { frame, radius, .. } => {
