@@ -16575,7 +16575,7 @@ fn graph_read(
                     && th.corner.on != OnShared::Run
                     && !th.stops
                     && th.far.is_none()
-                    && horn_graph(piece, th, p.chart, column, onward, &l, vertex, (x, y), band);
+                    && false;
                 if th.corner.on == OnShared::Run || th.stops || !(l.leaves == Leaves::Face || horn)
                 {
                     // The other edge is not decided onto the face's side
