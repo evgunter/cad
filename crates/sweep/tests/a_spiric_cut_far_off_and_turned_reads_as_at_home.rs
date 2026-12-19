@@ -1108,24 +1108,26 @@ fn each_shell_is_read_about_the_first_face_its_walk_measures_by_quadrature() {
                     .copied()
                     .find(|f| quadrature.contains(f))
                     .unwrap_or(faces[0]);
-                let start = match b
+                let point = |v| b.vertex_points().find(|&(k, _)| k == v).unwrap().1;
+                let want = match b
                     .get_loop(b.get_face(first).unwrap().outer)
                     .unwrap()
                     .boundary
                 {
-                    topo::LoopBoundary::Empty { vertex } => vertex,
-                    // The lesser-keyed end of the outer loop's first
-                    // half-edge: the vertex `revert` leaves in place.
+                    topo::LoopBoundary::Empty { vertex } => point(vertex),
+                    // The least corner of the outer loop's first
+                    // half-edge's two ends: neither `revert` nor a
+                    // re-keying moves it.
                     topo::LoopBoundary::Cycle { first } => {
-                        let start = b.get_half_edge(first).unwrap().start;
-                        start.min(b.half_edge_end(first).unwrap())
+                        let p = point(b.get_half_edge(first).unwrap().start);
+                        let q = point(b.half_edge_end(first).unwrap());
+                        Point3::new(p.x.min(q.x), p.y.min(q.y), p.z.min(q.z))
                     }
                 };
-                let want = b.vertex_points().find(|(v, _)| *v == start).unwrap().1;
                 assert_eq!(
                     [got.x, got.y, got.z].map(f64::to_bits),
                     [want.x, want.y, want.z].map(f64::to_bits),
-                    "{name}, rotation {k}: the shell is read about its first quadrature face's reference vertex"
+                    "{name}, rotation {k}: the shell is read about its first quadrature face's reference point"
                 );
             }
         }

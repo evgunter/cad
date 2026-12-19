@@ -84,8 +84,8 @@ fn split_donut(i: usize, fracs: &[f64]) -> Body<f64> {
 /// **The matrix, re-measured.** Every edge of the tour donut at both
 /// of the issue-653 sweep's patterns: the door, the flux lane, the
 /// side and `mass_properties`' area, each compared BITWISE against the
-/// unsplit donut, and its volume within ε of the unsplit donut's
-/// relative, about an ulp. Independent of the unit's own row.
+/// unsplit donut, and its volume within `f64::EPSILON` of the unsplit
+/// donut's relative, about an ulp. Independent of the unit's own row.
 ///
 /// The volume is not held bitwise because each face is read closed
 /// through its carriers and its vertices' stored points
@@ -95,7 +95,7 @@ fn split_donut(i: usize, fracs: &[f64]) -> Body<f64> {
 /// differently, so edge 3 split twice reads one ulp off
 /// (`a-split-donut-seam-moves-the-volume-an-ulp-through-its-closure-segments`).
 #[test]
-fn r1_every_donut_split_is_the_donut_bitwise() {
+fn r1_every_donut_split_is_the_donut() {
     let tol = Tol::witness();
     let base = donut();
     let r0 = receipts(&base);

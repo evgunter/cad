@@ -32,7 +32,8 @@
 //!   their vertices — each edge's carrier over its span, each end joined
 //!   to its vertex's stored point by a straight segment — with exact
 //!   per-carrier closed forms ([line and circular-arc][mod@self#boundary-closed-forms]),
-//!   summed about the least corner of the vertices' box. It is
+//!   summed about a point near the face: a plane's about the least corner
+//!   of its vertices' box, a curved kind's about its surface's datum. It is
 //!   automatically signed by the stored loop orientation (outward CCW,
 //!   D1), so no orientation data is needed for this term.
 //! - `∮_f (p − a)·n dA` is the **shape term**. A plane's is minus the
@@ -160,7 +161,8 @@ pub use curved::{
 pub(crate) use curved::{PoleLeft, sphere_pole_left};
 pub use loop_area::{
     NoTermAt, SegmentKind, SegmentQ, SegmentTerm, arc_segment_term, chord_bulge,
-    closed_segment_term, is_rational, loop_vector_area, segment_kind, vector_area_reads,
+    closed_segment_term, closure_vector_area, is_rational, loop_vector_area, segment_kind,
+    vector_area_reads,
 };
 
 /// One traversed boundary edge of a face loop: a key-free view of
@@ -236,11 +238,6 @@ impl<T: Real> VertexPoints<T> {
         self.0.get(tag as usize).copied()
     }
 
-    /// Every vertex's point, once, in tag order.
-    pub fn points(&self) -> impl Iterator<Item = Point3<T>> + '_ {
-        self.0.iter().copied()
-    }
-
     /// The same table with every point carried by `f` (a lift to another
     /// scalar, a translation).
     #[must_use]
@@ -251,28 +248,29 @@ impl<T: Real> VertexPoints<T> {
 
 /// **States a loop's vertex points**: `points[tag]` is the stored point
 /// of the vertex `tag` names, and every edge of `edges` is given the one
-/// table. `None`, and `edges` unchanged, where a tag has no point.
-#[must_use]
+/// table.
+///
+/// # Errors
+///
+/// `edges`, unchanged, where a tag has no point.
 pub fn state_vertex_points<T: Real>(
     edges: Vec<LoopEdge<T>>,
     points: Vec<Point3<T>>,
-) -> Option<Vec<LoopEdge<T>>> {
+) -> Result<Vec<LoopEdge<T>>, Vec<LoopEdge<T>>> {
     let table = VertexPoints(points.into());
     if edges
         .iter()
         .any(|e| table.of(e.start).is_none() || table.of(e.end).is_none())
     {
-        return None;
+        return Err(edges);
     }
-    Some(
-        edges
-            .into_iter()
-            .map(|e| LoopEdge {
-                vertices: Some(table.clone()),
-                ..e
-            })
-            .collect(),
-    )
+    Ok(edges
+        .into_iter()
+        .map(|e| LoopEdge {
+            vertices: Some(table.clone()),
+            ..e
+        })
+        .collect())
 }
 
 impl<T: Real> LoopEdge<T> {
@@ -336,6 +334,41 @@ impl<T: SpanLocate> LoopEdge<T> {
     pub fn vertex_points(&self) -> Option<(Point3<T>, Point3<T>)> {
         let table = self.vertices.as_ref()?;
         Some((table.of(self.start)?, table.of(self.end)?))
+    }
+
+    /// **The edge's closure path** (`[geom-brep.face-anchored.closed]`),
+    /// in traversal order: its start vertex's stored point, its carrier's
+    /// traversal start and end, and its end vertex's stored point. The
+    /// one spelling of the closure: the vector area's segments
+    /// ([`loop_vector_area`]) and a polygon reading's rings take it here.
+    /// `None` where the loop states no vertex points.
+    #[must_use]
+    pub fn closure_path(&self) -> Option<[Point3<T>; 4]> {
+        let (v_start, v_end) = self.vertex_points()?;
+        let (c_start, c_end) = self.traversal_ends();
+        Some([v_start, c_start, c_end, v_end])
+    }
+}
+
+impl<T: Real> LoopEdge<T> {
+    /// The edge carried to another scalar: `carrier`, already carried,
+    /// and every scalar the edge states, its interval and its loop's
+    /// vertex points, through `f`.
+    #[must_use]
+    pub fn lifted<U: Real>(&self, carrier: Curve3<U>, f: impl Fn(T) -> U) -> LoopEdge<U> {
+        LoopEdge {
+            carrier,
+            carrier_id: self.carrier_id,
+            t0: f(self.t0),
+            t1: f(self.t1),
+            forward: self.forward,
+            start: self.start,
+            end: self.end,
+            vertices: self
+                .vertices
+                .as_ref()
+                .map(|v| v.map(|p| Point3::new(f(p.x), f(p.y), f(p.z)))),
+        }
     }
 }
 
@@ -1018,16 +1051,17 @@ impl<T: Real> FaceAnchor<T> {
 }
 
 /// **Where a face's measure is read from**, out of its boundary's
-/// `vertices`: the start point of each edge in traversal
-/// ([`LoopEdge::traversal_start`]) or each point of a vertex polygon's
-/// rings, every loop's ([`FaceAnchor`]). Both are functions of the vertex
-/// set alone: no loop order, no traversal start and no carrier direction
-/// moves them, so a face reads the same however an operation happened to
-/// write its loops. Both lie within the box of its vertices, so the lever
-/// of every term its reading sums is the face's own extent; a face whose
-/// vertices share a coordinate reads that coordinate exactly at both. It
-/// reads only the stored boundary, so both scalars take it before either
-/// reads the face. `None` where there is no vertex.
+/// `vertices`: the stored point of each of the face's vertices, one per
+/// vertex ([`anchor_points`]), or each point of a vertex polygon's
+/// rings ([`FaceAnchor`]). In ℝ it is a function of the vertex set
+/// alone: no loop order, no traversal start and no carrier direction
+/// moves it, so a face reads the same however an operation happened to
+/// write its loops; its bits follow the order the points are summed in.
+/// It lies within the box of its vertices, so the lever of every term
+/// its reading sums is the face's own extent; a face whose vertices
+/// share a coordinate reads that coordinate exactly. It reads only the
+/// stored boundary, so both scalars take it before either reads the
+/// face. `None` where there is no vertex.
 pub fn face_anchor<T: Real>(
     vertices: impl IntoIterator<Item = Point3<T>>,
 ) -> Option<FaceAnchor<T>> {
@@ -1048,25 +1082,30 @@ pub fn face_anchor<T: Real>(
     })
 }
 
-/// [`face_anchor`] of a face's loops: the point each edge starts at,
-/// read from its loop's stored vertex points ([`VertexPoints`]), or, for
-/// a loop stated without them, from its carrier's traversal start.
+/// [`face_anchor`] of a face's loops: each loop's vertices' stored points
+/// ([`anchor_points`]), or, for a loop stated without them, its
+/// carriers' traversal starts.
 pub fn loops_anchor<T: SpanLocate>(loops: &[Vec<LoopEdge<T>>]) -> Option<FaceAnchor<T>> {
     face_anchor(loops.iter().flat_map(|lp| anchor_points(lp)))
 }
 
-/// **The points a loop's anchor is taken over**: one per edge, the
-/// stored point of the vertex it starts at, or, where the loop states no
-/// vertex points, its carrier's traversal start ([`loops_anchor`]). A
-/// vertex two edges leave (a seam's) counts twice, as the traversal
-/// passes it twice.
+/// **The points a loop's anchor is taken over**: one per vertex, the
+/// stored point of each vertex an edge starts at, taken once however many
+/// edges leave it (a seam's vertex, which the traversal passes twice,
+/// counts once), in traversal order (`[geom-brep.face-anchored.anchor]`).
+/// Where the loop states no vertex points, its carriers' traversal starts,
+/// one per edge: a hand-built loop's tags name no vertex.
 #[must_use]
 pub fn anchor_points<T: SpanLocate>(edges: &[LoopEdge<T>]) -> Vec<Point3<T>> {
+    let mut seen: Vec<u32> = Vec::with_capacity(edges.len());
     edges
         .iter()
-        .map(|e| {
-            e.vertex_points()
-                .map_or_else(|| e.traversal_start(), |(start, _)| start)
+        .filter_map(|e| match e.vertex_points() {
+            Some((start, _)) => (!seen.contains(&e.start)).then(|| {
+                seen.push(e.start);
+                start
+            }),
+            None => Some(e.traversal_start()),
         })
         .collect()
 }
@@ -1091,7 +1130,11 @@ pub fn anchor_points<T: SpanLocate>(edges: &[LoopEdge<T>]) -> Vec<Point3<T>> {
 /// the record origin's distance, and it is read without rounding at that
 /// distance ([`Real::difference_dot`] from the vertex corner `l`, plus
 /// the anchor's offset from `l` along `N`), so the term's lever is the
-/// face's own extent wherever the origin stands. `area = ‖A⃗‖` (rings
+/// face's own extent wherever the stored origin stands. A caller that
+/// reads the face about another point carries the loops and reads the
+/// offset from the record as stored ([`planar_face_at_offset`]), never
+/// from an origin carried there, which would round at its own distance.
+/// `area = ‖A⃗‖` (rings
 /// subtract via their stored opposite winding; the loop orientation
 /// convention points `A⃗` along the face's outward normal). Over a closed
 /// shell the fans meet at their shared segments, so the sum is the
@@ -1123,11 +1166,25 @@ pub fn planar_face<T: SpanLocate>(
     loops: &[Vec<LoopEdge<T>>],
 ) -> Result<FaceContribution<T>, PropsError> {
     let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
+    planar_face_at_offset(plane_offset(&anchor, origin, normal), normal, loops)
+}
+
+/// [`planar_face`] given its anchor's offset from the record along
+/// `normal` ([`plane_offset`]) rather than the record's origin. The
+/// offset does not move with the point the face is read about, so a
+/// caller that carries the face's loops to another point reads it from
+/// the record as stored, before the carry, and the origin is never
+/// rounded at its own distance from that point.
+pub fn planar_face_at_offset<T: SpanLocate>(
+    offset: T,
+    normal: Vec3<T>,
+    loops: &[Vec<LoopEdge<T>>],
+) -> Result<FaceContribution<T>, PropsError> {
+    let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
     let mut va = Vec3::zero();
     for lp in loops {
         va = va + loop_vector_area(lp, anchor.lever)?;
     }
-    let offset = plane_offset(&anchor, origin, normal);
     Ok(FaceContribution {
         flux: anchor.from(Point3::origin()).dot(va) - offset * va.dot(normal) / normal.dot(normal),
         area: va.norm(),
@@ -1280,6 +1337,77 @@ mod tests {
                 whole.area
             );
         }
+    }
+
+    /// **A plane face reads its record at the mean of its vertices, closed
+    /// through its carriers, the offset from a far origin without
+    /// rounding**, bit for bit against the formula worked by hand
+    /// (`[geom-brep.face-anchored.plane]`, `.closed`, `.anchor`): a square
+    /// on `z = 0` whose first edge's carrier starts `1/8` along it from
+    /// its vertex, whose second runs `1/16` outside it and whose last
+    /// starts `1/8` short of its vertex, so the closure polygon spans
+    /// `17/16` and the carriers' starts have another mean than the
+    /// vertices; its record leans `45°`, normal `(0, 1, 1)`,
+    /// through the origin `(0, 2⁶⁰, −2⁶⁰)`, which stands `2⁶⁰` along the
+    /// record from the face. Every quantity is a short dyadic, so the
+    /// formula's value `a·A⃗ − ((a − o)·N)(A⃗·N)/(N·N) = −17/64` is exact.
+    /// Dropping the record term reads `0`; taking the anchor over the
+    /// carriers' starts moves `a` and the offset with it; reading the
+    /// offset as `(a − o)·N` rounds `a`'s coordinates at `2⁶⁰` and reads
+    /// `0` for it.
+    #[test]
+    fn a_leaning_far_record_reads_at_the_vertex_mean_through_the_closure() {
+        let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+        let corners = [p(0.0, 0.0), p(1.0, 0.0), p(1.0, 1.0), p(0.0, 1.0)];
+        let tagged = |e: LoopEdge<f64>, start: u32, end: u32| LoopEdge { start, end, ..e };
+        let edges = state_vertex_points(
+            vec![
+                tagged(line_edge(p(0.125, 0.0), p(1.0, 0.0)), 0, 1),
+                tagged(line_edge(p(1.0625, 0.0), p(1.0625, 1.0)), 1, 2),
+                tagged(line_edge(p(1.0, 1.0), p(0.0, 1.0)), 2, 3),
+                tagged(line_edge(p(0.0, 0.875), p(0.0, 0.25)), 3, 0),
+            ],
+            corners.to_vec(),
+        )
+        .unwrap();
+        let far = 2f64.powi(60);
+        let origin = Point3::new(0.0, far, -far);
+        let normal = Vec3::new(0.0, 1.0, 1.0);
+        let got = planar_face(origin, normal, &[edges]).unwrap();
+        // The closure polygon, by hand: the square and the strip the
+        // second carrier stands out by.
+        let ring = [
+            (0.0, 0.0),
+            (0.125, 0.0),
+            (1.0, 0.0),
+            (1.0625, 0.0),
+            (1.0625, 1.0),
+            (1.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 0.875),
+            (0.0, 0.25),
+        ];
+        let area: f64 = 0.5
+            * (0..ring.len())
+                .map(|i| {
+                    let ((x0, y0), (x1, y1)) = (ring[i], ring[(i + 1) % ring.len()]);
+                    x0 * y1 - x1 * y0
+                })
+                .sum::<f64>();
+        assert_eq!(area, 1.0625, "the closure spans 17/16");
+        // `a` = the corners' mean (1/2, 1/2, 0); `A⃗ = (0, 0, area)`;
+        // `(a − o)·N = 1/2 + 0 − (2⁶⁰ − 2⁶⁰) = 1/2`; `A⃗·N = area`,
+        // `N·N = 2`.
+        let (a, offset) = ([0.5, 0.5, 0.0], 0.5);
+        let want = a[2] * area - offset * area / 2.0;
+        assert_eq!(want, -17.0 / 64.0);
+        assert_eq!(
+            (got.flux.to_bits(), got.area.to_bits()),
+            (want.to_bits(), area.to_bits()),
+            "flux {} and area {} against the formula's {want} and {area}",
+            got.flux,
+            got.area
+        );
     }
 
     /// S6 (two-tolerance, D4 ¶1 addendum): the face-extent pair —

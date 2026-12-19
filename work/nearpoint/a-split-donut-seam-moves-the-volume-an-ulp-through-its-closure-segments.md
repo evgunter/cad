@@ -14,7 +14,7 @@ loops closed through their carriers and their vertices' stored points
 (`[geom-brep.face-anchored.closed]`).
 
 `crates/mesh/tests/mesh10r1_probes.rs:89`,
-`r1_every_donut_split_is_the_donut_bitwise`, splits each of the tour
+`r1_every_donut_split_is_the_donut`, splits each of the tour
 donut's 4 edges at 0.5 and at (0.3129, then 0.15645) and compares the
 result with the unsplit donut. 7 of the 8 read the unsplit volume bit for
 bit. Edge 3 split twice reads 9.86960440108936 against

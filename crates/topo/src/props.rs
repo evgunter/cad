@@ -1854,9 +1854,11 @@ pub(crate) fn certify_role<T: Decide>(
 /// **The stated bound on a dual's walk's rounding** ([`certify_role`]'s
 /// `b`): `ROUNDING_TERMS · u · Σ_f (n_f + 1) · R_f · D_f²` over the walk's
 /// faces, `u` the unit roundoff and `n_f` a face's edge count. A face's
-/// closed form is taken about its surface's anchor (a plane's or a
-/// cylinder's origin re-anchored at the face's mean vertex; a
-/// cone's apex; a sphere's or a torus's centre), on
+/// closed form is taken about its surface's anchor (a plane's anchor,
+/// the mean of its loops' vertices, through which its record is read,
+/// its record's offset taken before the move; a cylinder's origin
+/// re-anchored at that mean; a cone's apex; a sphere's or a torus's
+/// centre), on
 /// its geometry moved by `−c`, `c` its shell's reference
 /// ([`shell_reference`]): `R_f` is the larger 1-norm of the anchor and of
 /// the face's loop points about `c` (their distance from the point the
@@ -2289,12 +2291,8 @@ fn shell_polygons<T: geom_core::Certifies>(
         let face = body.proven_face(run.face);
         let surface = face.expect_described();
         let loops = flat_loops(face)?;
-        let anchor = loops
-            .iter()
-            .flat_map(|(edges, _)| geom_brep::props::anchor_points(edges))
-            .map(|p| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z)))
-            .collect();
-        match (vertex_rings(body, surface, &loops, lane)?, surface) {
+        let anchor = lifted_anchor_points(&loops, lane);
+        match (vertex_rings(surface, &loops, lane)?, surface) {
             (
                 Some(rings),
                 &Surface::Plane {
@@ -2315,6 +2313,20 @@ fn shell_polygons<T: geom_core::Certifies>(
     Ok(Some(polygons))
 }
 
+/// A face's loops' anchor points ([`geom_brep::props::anchor_points`]),
+/// the points every reading of the face takes its anchor over, lifted
+/// through `lane`.
+pub(crate) fn lifted_anchor_points<T: geom_core::Certifies>(
+    loops: &[FlatLoop<T>],
+    lane: QuadLane<T>,
+) -> Vec<Point3<Interval>> {
+    loops
+        .iter()
+        .flat_map(|(edges, _)| geom_brep::props::anchor_points(edges))
+        .map(|p| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z)))
+        .collect()
+}
+
 /// [`rederive`] over [`shell_polygons`]: the exact volume the faces'
 /// closure rings bound read through their records
 /// ([`quad_lane::exact_record_volume`]) wherever every point is exact;
@@ -2329,15 +2341,14 @@ fn rederive_polygons<T: geom_core::Certifies>(
     runs: &[FaceRun<T>],
 ) -> Result<Rederived, MassPropsError> {
     let (mut flux, mut area) = (Interval::zero(), Interval::zero());
-    for ((rings, _, origin, normal), run) in polygons.iter().zip(runs) {
+    for ((rings, anchor, origin, normal), run) in polygons.iter().zip(runs) {
         let centre = corner_of(lane, run);
-        let c =
-            quad_lane::polygon_face_about(rings, *origin, *normal, centre).map_err(|source| {
-                MassPropsError::Face {
-                    face: run.face,
-                    source,
-                }
-            })?;
+        let c = quad_lane::polygon_face_about(rings, anchor, *origin, *normal, centre).map_err(
+            |source| MassPropsError::Face {
+                face: run.face,
+                source,
+            },
+        )?;
         flux = flux + c.flux;
         area = area + c.area;
     }
@@ -2357,7 +2368,6 @@ fn rederive_polygons<T: geom_core::Certifies>(
 /// face. Its polygons are the segments and carriers the fan route sums,
 /// so the two routes read one boundary.
 fn vertex_rings<T: geom_core::Certifies>(
-    body: &Body<T>,
     surface: &Surface<T>,
     loops: &[FlatLoop<T>],
     lane: QuadLane<T>,
@@ -2377,18 +2387,16 @@ fn vertex_rings<T: geom_core::Certifies>(
     };
     loops
         .iter()
-        .map(|(edges, hes)| {
+        .map(|(edges, _)| {
             let mut ring: Vec<Point3<Interval>> = Vec::with_capacity(3 * edges.len());
-            for (e, &he) in edges.iter().zip(hes) {
-                let vertex = match e.vertex_points() {
-                    Some((start, _)) => start,
-                    None => body
-                        .half_edge_start_point(he)
-                        .ok_or(MassPropsError::Corrupt {
-                            what: "a loop's half-edge has no start point",
-                        })?,
-                };
-                let (c_start, c_end) = e.traversal_ends();
+            for e in edges {
+                // The closure path's first three points: the start
+                // vertex, then the carrier's traversal ends; its end
+                // vertex is the next edge's start.
+                let [vertex, c_start, c_end, _] =
+                    e.closure_path().ok_or(MassPropsError::Corrupt {
+                        what: "a loop's edges state no vertex points",
+                    })?;
                 for p in [vertex, c_start, c_end].map(lift) {
                     if ring.last().is_none_or(|&q| !same(p, q)) {
                         ring.push(p);
@@ -5222,11 +5230,12 @@ fn closed_form_of<U: Decide>(
         }
         _ => {
             // The face's measure reads no datum its kind forgets at a lever
-            // beyond the face (`[tolerance.epsilon]`): a plane's origin or a
-            // cylinder's axis point re-anchored at the face's mean vertex.
+            // beyond the face (`[tolerance.epsilon]`): a cylinder's axis
+            // point re-anchored at the face's mean vertex. A plane takes the
+            // arm above, read through its record at its anchor.
             #[expect(
                 clippy::disallowed_methods,
-                reason = "anchor_place: a plane's origin or an axis point slid along the orbit its kind forgets is the same carrier at every place, and the closed form reads the carrier"
+                reason = "anchor_place: an axis point slid along the orbit its kind forgets is the same carrier at every place, and the closed form reads the carrier"
             )]
             let surface = match geom_brep::props::loops_anchor(loops) {
                 Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
@@ -5255,6 +5264,18 @@ fn closed_form_about<U: Decide>(
     let unmoved = || PropsError::QuadratureUnsupported {
         what: "a closed-form face whose carrier has no datum to carry to its shell's reference",
     };
+    // A plane's record term is read from the record as stored, before
+    // the carry: its offset does not move with the point, and the carried
+    // origin would round at its own distance from `about`, which a
+    // record's origin slid far along its plane makes unbounded.
+    if let Surface::Plane { frame } = *surface
+        && !loops.is_empty()
+    {
+        let anchor = geom_brep::props::loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
+        let offset = geom_brep::props::plane_offset(&anchor, frame.origin(), frame.axis());
+        let (_, loops) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
+        return geom_brep::props::planar_face_at_offset(offset, frame.axis(), &loops);
+    }
     let (moved, loops) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
     let held: Vec<Point3<U>> = held
         .iter()
@@ -5263,45 +5284,24 @@ fn closed_form_about<U: Decide>(
     closed_form_of(&moved, &loops, &held, sense, band, place)
 }
 
-/// The stored start vertex of the outer loop of the face `face`, a face
-/// the walk read out of the arena or a solid's record: a boundary point
-/// of the face, which a lone outer loop's vertex is too. Every hop past
-/// the face is a link, and a miss panics naming its holder; only the
-/// first hop of the walk is read, so a raw door's torn body panics here
-/// only where the face's first corner is torn.
-#[cfg(test)]
-fn face_start<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
-    use crate::entity::EntityId;
-    let (outer, l) = body.proven_face(face).outer();
-    let (vertex, holder, field) = match l.boundary {
-        LoopBoundary::Empty { vertex } => (vertex, EntityId::Loop(outer), "boundary"),
-        LoopBoundary::Cycle { first } => {
-            let half = crate::live::linked(
-                &body.half_edges,
-                first,
-                EntityId::HalfEdge,
-                EntityId::Loop(outer),
-                "boundary",
-            );
-            (half.start, EntityId::HalfEdge(first), "start")
-        }
-    };
-    body.linked_vertex_point(vertex, holder, field)
-}
-
-/// **The vertex a shell or region is read about**, on the face `face`:
-/// of the two ends of its outer loop's first half-edge, the one with the
-/// lesser key (a lone outer loop's vertex where the loop has no edge). A
-/// boundary point of the face, as the first half-edge's start is, and one `revert`
-/// leaves in place: revert keeps every loop's `first` and swaps that
-/// half-edge's ends, so a body and its reverse are read about one point
-/// and their volumes negate bit for bit where each face's term does. The
-/// choice reads keys alone, no scalar.
+/// **The point a shell or region is read about**, on the face `face`:
+/// the least corner of the box of its outer loop's first half-edge's two
+/// ends, each coordinate the lesser of theirs (a lone outer loop's vertex
+/// where the loop has no edge). Each coordinate is a stored one, so moving
+/// geometry by it rounds no more than the body's own coordinates do. It
+/// depends on neither end's order nor on any key: `revert` keeps every
+/// loop's `first` and swaps that half-edge's ends, so a body and its
+/// reverse are read about one point and their volumes negate bit for bit
+/// where each face's term does; a body written out and read back keeps
+/// its loops and its points but not its keys, and is read about the same
+/// point.
 fn face_reference<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
     use crate::entity::EntityId;
     let (outer, l) = body.proven_face(face).outer();
-    let (vertex, holder, field) = match l.boundary {
-        LoopBoundary::Empty { vertex } => (vertex, EntityId::Loop(outer), "boundary"),
+    match l.boundary {
+        LoopBoundary::Empty { vertex } => {
+            body.linked_vertex_point(vertex, EntityId::Loop(outer), "boundary")
+        }
         LoopBoundary::Cycle { first } => {
             let half = crate::live::linked(
                 &body.half_edges,
@@ -5310,15 +5310,12 @@ fn face_reference<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
                 EntityId::Loop(outer),
                 "boundary",
             );
+            let p = body.linked_vertex_point(half.start, EntityId::HalfEdge(first), "start");
             let end = body.proven_half_edge_end(first);
-            if end < half.start {
-                (end, EntityId::HalfEdge(half.next), "start")
-            } else {
-                (half.start, EntityId::HalfEdge(first), "start")
-            }
+            let q = body.linked_vertex_point(end, EntityId::HalfEdge(half.next), "start");
+            Point3::new(p.x.min(q.x), p.y.min(q.y), p.z.min(q.z))
         }
-    };
-    body.linked_vertex_point(vertex, holder, field)
+    }
 }
 
 /// **Whether a face of a shell takes the quadrature**, as the shell's
@@ -5659,16 +5656,7 @@ fn region_carries<T: geom_core::Certifies>(
     lane: QuadLane<T>,
 ) -> Vec<RegionCarry<T>> {
     let lift = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
-    let lift_edge = |e: &LoopEdge<T>| LoopEdge {
-        carrier: lane.lift_carrier(&e.carrier),
-        carrier_id: e.carrier_id,
-        t0: lane.lift(e.t0),
-        t1: lane.lift(e.t1),
-        forward: e.forward,
-        start: e.start,
-        end: e.end,
-        vertices: e.vertices.as_ref().map(|v| v.map(lift)),
-    };
+    let lift_edge = |e: &LoopEdge<T>| e.lifted(lane.lift_carrier(&e.carrier), |x| lane.lift(x));
     let mut out = Vec::new();
     for faces in quadrature.into_iter().skip(1) {
         if !faces.iter().all(|f| held.contains(f)) {
@@ -6731,7 +6719,7 @@ pub(crate) fn run_edges<T: Decide>(
         .collect::<Option<Vec<_>>>()
         .ok_or(corrupt("vertex or point key does not resolve"))?;
     geom_brep::props::state_vertex_points(edges, points)
-        .ok_or(corrupt("a loop's vertex tag names no vertex"))
+        .map_err(|_| corrupt("a loop's vertex tag names no vertex"))
 }
 
 /// The derived outer/void designation of one shell. The shell list
@@ -10255,19 +10243,117 @@ mod face_list_door_tests {
         (body, face)
     }
 
+    /// The walk's runs over every face of `body`, read through the
+    /// scalar's own lane (none at a dual) as the role walk reads them.
+    fn walked_runs<T: AtRestPolicy>(body: &Body<T>, tol: Tol) -> Vec<FaceRun<T>> {
+        let band = Band::linear(tol).unwrap();
+        let faces = crate::query::all_faces(body);
+        let lane = T::quad_lane();
+        let hook = round_hook(lane);
+        let refs = References::of(body, faces.iter().copied(), band, lane);
+        decide_faces_serially(&faces, |&f| {
+            face_flux(
+                body,
+                f,
+                band,
+                &hook,
+                tol,
+                FaceRead::Window(RoundWindow::schedule(
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                )),
+                &refs,
+                Some(crate::test_support::pinned_len(tol)),
+            )
+        })
+        .unwrap()
+    }
+
+    /// Every plane record of `body` slid `slide` along its own `u_ref`.
+    fn slide_plane_records<T: AtRestPolicy>(body: &mut Body<T>, slide: f64) {
+        for (_, slot) in body.surfaces.iter_mut() {
+            if let Some(Surface::Plane { frame, .. }) = slot.plain_mut_for_tests() {
+                *frame = frame.translated(frame.u_ref() * T::from_f64(slide));
+            }
+        }
+    }
+
+    /// **A plane record's origin slid far along its plane moves the walk
+    /// by no more than its stated rounding**: a brick turned off the axes,
+    /// every plane record's origin slid `1e3` to `1e12` along its own
+    /// plane, read by the walk at `f64` and at a dual, against the exact
+    /// reading of the same stored records
+    /// ([`quad_lane::exact_record_volume`]). The miss stays inside
+    /// [`rounding_bound`], which counts no origin, because each record's
+    /// offset is read from the record as stored, before the face is
+    /// carried to its shell's reference: carried first, the origin rounds
+    /// at its own distance, `1e8` along its plane missed by 110 times the
+    /// bound and `1e12` by `1.3e-5`. A dual's value channel is the `f64`
+    /// computation bit for bit, its walk and its bound with it.
+    #[test]
+    fn a_plane_records_origin_slid_far_along_its_plane_moves_the_walk_within_its_bound() {
+        let tol = Tol::witness();
+        use geom_core::Bounds;
+        let lane = QuadLane::<f64>::certified();
+        for slide in [1e3, 1e6, 1e8, 1e10, 1e12] {
+            let mut body = crate::test_support_fixtures::turned_brick::<f64>(
+                [0.7, 0.4, 0.9],
+                [0.3, -0.2, 0.5],
+                tol,
+            );
+            slide_plane_records(&mut body, slide);
+            let runs = walked_runs(&body, tol);
+            let volume = fold_runs(&runs).volume;
+            let bound =
+                rounding_bound(&body, &runs, <f64 as AtRestPolicy>::anchor_place()).unwrap();
+            let polygons = shell_polygons(&body, lane, &runs).unwrap().unwrap();
+            let exact = quad_lane::exact_record_volume(&polygons).unwrap();
+            let miss = (volume - exact.lo()).max(exact.hi() - volume).max(0.0);
+            assert!(
+                miss <= bound,
+                "slide {slide:e}: the walk reads {volume} against the exact [{}, {}], a miss of \
+                 {miss:e} past its bound {bound:e}",
+                exact.lo(),
+                exact.hi()
+            );
+
+            type D = geom_core::Dual64;
+            let mut dual = crate::test_support_fixtures::turned_brick::<D>(
+                [0.7, 0.4, 0.9],
+                [0.3, -0.2, 0.5],
+                tol,
+            );
+            slide_plane_records(&mut dual, slide);
+            let runs = walked_runs(&dual, tol);
+            let dual_volume = fold_runs(&runs).volume.value;
+            let dual_bound = rounding_bound(&dual, &runs, <D as AtRestPolicy>::anchor_place())
+                .unwrap()
+                .value;
+            assert_eq!(
+                (dual_volume.to_bits(), dual_bound.to_bits()),
+                (volume.to_bits(), bound.to_bits()),
+                "slide {slide:e}: the dual walk reads the f64 walk's volume and bound"
+            );
+        }
+    }
+
     /// **A reading of a face takes no datum its record's kind forgets**
     /// (`[tolerance.epsilon]`): sliding every plane record's origin far
     /// along its plane, and every cylinder record's far along its axis,
     /// changes no closed-form volume beyond rounding. Each plane record
-    /// is first turned `1e-9` about a corner of its face, which is not
-    /// the point the face is read about, so its loops stand off it as a
-    /// face moved onto a record in band of its own does: a reading that
-    /// took the stored origin would move by the face's area times that
-    /// lean times the slide. A cylinder's term reads its datum on the
-    /// axis at the lever its rounding is taken at: unanchored, the slide
-    /// rounds the term at its length squared.
+    /// is first turned `1e-9` about a vertex of its face, so its loops
+    /// stand off it as a face moved onto a record in band of its own
+    /// does, and the record term `(a − o)·N` is not zero. A cylinder's
+    /// term reads its datum on the axis at the lever its rounding is taken
+    /// at: unanchored, the slide rounds the term at its length squared.
+    /// The plane-only bodies are also slid `1e4` to `1e12` and read by
+    /// the walk against the exact reading of the records they then hold,
+    /// inside the walk's stated rounding ([`rounding_bound`]): a slide that
+    /// far moves each stored origin off its plane by its own rounding, so
+    /// only an exact reading of the stored records can say what the walk
+    /// should read.
     #[test]
     fn sliding_every_record_along_its_symmetry_moves_no_reading() {
+        use geom_core::Bounds;
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let lean = 1e-9;
@@ -10278,7 +10364,7 @@ mod face_list_door_tests {
         for (name, mut body) in bodies {
             let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
             for &f in &faces {
-                let at = face_start(&body, f);
+                let at = face_reference(&body, f);
                 let k = body.proven_face(f).record().surface;
                 let Some(Surface::Plane {
                     frame: carrier_frame,
@@ -10308,6 +10394,29 @@ mod face_list_door_tests {
                     .volume
             };
             let before = read(&body);
+            // The plane-only bodies, also slid far, against the exact
+            // reading of the records they then hold: a reading that took
+            // the origin after carrying the face to its shell's reference
+            // would round it at its own distance.
+            if name != "tilted wall" {
+                for far in [1e4, 1e8, 1e12] {
+                    let mut slid = body.clone();
+                    slide_plane_records(&mut slid, far);
+                    let runs = walked_runs(&slid, tol);
+                    let volume = fold_runs(&runs).volume;
+                    let bound = rounding_bound(&slid, &runs, <f64 as AtRestPolicy>::anchor_place())
+                        .unwrap();
+                    let lane = QuadLane::<f64>::certified();
+                    let polygons = shell_polygons(&slid, lane, &runs).unwrap().unwrap();
+                    let exact = quad_lane::exact_record_volume(&polygons).unwrap();
+                    let miss = (volume - exact.lo()).max(exact.hi() - volume).max(0.0);
+                    assert!(
+                        miss <= bound,
+                        "{name}: every record slid {far:e} along its plane reads {volume}, a miss \
+                         of {miss:e} past its bound {bound:e}"
+                    );
+                }
+            }
             for (_, slot) in body.surfaces.iter_mut() {
                 match slot.plain_mut_for_tests() {
                     Some(Surface::Plane { frame, .. }) => {
@@ -10704,6 +10813,110 @@ mod exact_enclosure_rows {
         sum
     }
 
+    /// A plane face as the oracle reads it, straight from the stored
+    /// boundary and none of the lane's own readers: each loop's closure
+    /// polygon, every edge's start vertex's stored point and then its
+    /// carrier evaluated at its traversal ends, a point equal to the one
+    /// before it kept once; the stored point of each of the face's
+    /// vertices, once; and its record's origin and normal.
+    fn raw_face(body: &Body<f64>, key: FaceKey) -> Face {
+        let face = body.proven_face(key);
+        let &Surface::Plane { frame, .. } = face.surface().unwrap() else {
+            panic!("a planar face");
+        };
+        let xyz = |p: Point3<f64>| [p.x, p.y, p.z];
+        let (mut rings, mut anchor) = (Vec::new(), Vec::new());
+        for (edges, hes) in flat_loops(face).unwrap() {
+            let (mut ring, mut seen) = (Vec::<[f64; 3]>::new(), Vec::new());
+            for (e, &he) in edges.iter().zip(&hes) {
+                let key = body.get_half_edge(he).unwrap().start;
+                let vertex = xyz(body.half_edge_start_point(he).unwrap());
+                if !seen.contains(&key) {
+                    seen.push(key);
+                    anchor.push(vertex);
+                }
+                let (from, to) = if e.forward {
+                    (e.t0, e.t1)
+                } else {
+                    (e.t1, e.t0)
+                };
+                for p in [vertex, xyz(e.carrier.eval(from)), xyz(e.carrier.eval(to))] {
+                    if ring.last() != Some(&p) {
+                        ring.push(p);
+                    }
+                }
+            }
+            while ring.len() > 1 && ring.first() == ring.last() {
+                ring.pop();
+            }
+            rings.push(ring);
+        }
+        let (o, n) = (frame.origin(), frame.axis());
+        (rings, anchor, xyz(o), [n.x, n.y, n.z])
+    }
+
+    /// The role walk's runs over every face of `body` at `f64`.
+    fn walked(body: &Body<f64>, band: Band, tol: Tol) -> Vec<FaceRun<f64>> {
+        let lane = QuadLane::<f64>::certified();
+        let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+        let hook = round_hook(Some(lane));
+        let refs = References::of(body, faces.iter().copied(), band, Some(lane));
+        decide_faces_serially(&faces, |&f| {
+            face_flux(
+                body,
+                f,
+                band,
+                &hook,
+                tol,
+                FaceRead::Window(RoundWindow::schedule(
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                )),
+                &refs,
+                Some(crate::test_support::pinned_len(tol)),
+            )
+        })
+        .unwrap()
+    }
+
+    /// **The re-derivation reads every face through its record, at the
+    /// mean of its vertices, closed through its carriers**, held against
+    /// an oracle that reads the stored boundary itself ([`raw_face`]): a
+    /// skew prism whose every vertex point is moved a few `2⁻¹²` off its
+    /// edges' carriers and off its faces' records, so each face's carrier
+    /// ends stand off its vertices, its loops stand off its record, and
+    /// its record's origin stands off the face. Each of these readings
+    /// moves the exact volume well past the enclosure's width: dropping
+    /// the record term, taking the anchor over the carrier ends, or
+    /// reading a face's polygon through its vertices alone.
+    #[test]
+    fn the_enclosure_holds_a_prism_whose_vertices_stand_off_its_carriers() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let lane = QuadLane::<f64>::certified();
+        let mut body = crate::test_support_fixtures::quad_prism(
+            &[(0.0, 0.0), (2.0, 0.3), (1.7, 1.9), (-0.4, 1.2)],
+            0.7,
+            tol,
+        );
+        let step = 2f64.powi(-12);
+        for (i, (_, p)) in body.points.iter_mut().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
+            let k = (i % 5) as f64 - 2.0;
+            *p = Point3::new(p.x + k * step, p.y - 0.5 * k * step, p.z + 0.25 * k * step);
+        }
+        let runs = walked(&body, band, tol);
+        let got = rederive(&body, band, tol, lane, &runs, true).unwrap();
+        let polygons: Vec<Face> = runs.iter().map(|run| raw_face(&body, run.face)).collect();
+        let (exact, den) = six_volume(&polygons);
+        let (lo, hi) = (got.volume.lo(), got.volume.hi());
+        let six = d(6.0);
+        assert!(
+            d(lo).times(&six).times(&den).le(&exact) && exact.le(&d(hi).times(&six).times(&den)),
+            "[{lo:e}, {hi:e}] holds the exact volume read off the stored boundary"
+        );
+        assert!(hi - lo < 1e-12, "a narrow enclosure: [{lo:e}, {hi:e}]");
+    }
+
     fn rot(axis: [f64; 3], ang: f64) -> [[f64; 3]; 3] {
         let n = (axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]).sqrt();
         let (x, y, z) = (axis[0] / n, axis[1] / n, axis[2] / n);
@@ -10798,35 +11011,8 @@ mod exact_enclosure_rows {
                         })
                         .unwrap();
                         let got = rederive(&body, band, tol, lane, &runs, true).unwrap();
-                        let polygons: Vec<Face> = runs
-                            .iter()
-                            .map(|run| {
-                                let face = body.proven_face(run.face);
-                                let surface = face.surface().unwrap();
-                                let &Surface::Plane { frame, .. } = surface else {
-                                    panic!("a planar face");
-                                };
-                                let rings =
-                                    vertex_rings(&body, surface, &flat_loops(face).unwrap(), lane)
-                                        .unwrap()
-                                        .expect("line-bounded")
-                                        .iter()
-                                        .map(|ring| {
-                                            ring.iter()
-                                                .map(|p| [p.x.lo(), p.y.lo(), p.z.lo()])
-                                                .collect()
-                                        })
-                                        .collect();
-                                let anchor = flat_loops(face)
-                                    .unwrap()
-                                    .iter()
-                                    .flat_map(|(edges, _)| geom_brep::props::anchor_points(edges))
-                                    .map(|p| [p.x, p.y, p.z])
-                                    .collect();
-                                let (o, n) = (frame.origin(), frame.axis());
-                                (rings, anchor, [o.x, o.y, o.z], [n.x, n.y, n.z])
-                            })
-                            .collect();
+                        let polygons: Vec<Face> =
+                            runs.iter().map(|run| raw_face(&body, run.face)).collect();
                         let (exact, den) = six_volume(&polygons);
                         let what =
                             format!("needle {m}ε, axis {axis:?}, at {c:?}, inverted {inverted}");
@@ -10961,45 +11147,46 @@ mod shell_reference_rows {
         }
     }
 
+    /// The least corner of the box of the face `face`'s outer loop's
+    /// first half-edge's two ends, read off the stored points here (a lone
+    /// outer loop's vertex where the loop has no edge).
+    fn corner_of_first_half_edge(body: &Body<f64>, face: FaceKey) -> Point3<f64> {
+        let point = |v| body.vertex_points().find(|&(k, _)| k == v).unwrap().1;
+        match body
+            .get_loop(body.get_face(face).unwrap().outer)
+            .unwrap()
+            .boundary
+        {
+            LoopBoundary::Empty { vertex } => point(vertex),
+            LoopBoundary::Cycle { first } => {
+                let p = point(body.get_half_edge(first).unwrap().start);
+                let q = point(body.half_edge_end(first).unwrap());
+                Point3::new(p.x.min(q.x), p.y.min(q.y), p.z.min(q.z))
+            }
+        }
+    }
+
     /// **A shell with no quadrature face is read about its first face's
-    /// reference vertex** ([`face_reference`]), the point every face was
-    /// read about before the reference moved to the first quadrature
-    /// face: the reference is that vertex, and the volume and area read
-    /// the same bits as a walk about it.
+    /// reference point** ([`face_reference`]), the least corner of its
+    /// outer loop's first half-edge's two ends: the reference is that
+    /// point, and the volume and area read the same bits as a walk about
+    /// it.
     #[test]
-    fn a_shell_of_no_quadrature_face_reads_about_its_first_faces_reference_vertex() {
+    fn a_shell_of_no_quadrature_face_reads_about_its_first_faces_reference_point() {
         let tol = Tol::witness();
         for (name, body) in &closed_form_corpus(tol) {
             for (key, shell) in body.shells() {
-                let first = body.get_face(shell.faces[0]).unwrap();
-                let start = match body.get_loop(first.outer).unwrap().boundary {
-                    LoopBoundary::Empty { vertex } => vertex,
-                    LoopBoundary::Cycle { first } => {
-                        let start = body.get_half_edge(first).unwrap().start;
-                        start.min(body.half_edge_end(first).unwrap())
-                    }
-                };
-                let want = body.vertex_points().find(|(v, _)| *v == start).unwrap().1;
+                let want = corner_of_first_half_edge(body, shell.faces[0]);
                 let got = shell_reference(body, key);
                 assert_eq!(
                     [got.x, got.y, got.z].map(f64::to_bits),
                     [want.x, want.y, want.z].map(f64::to_bits),
-                    "{name}: the reference is the first face's reference vertex"
+                    "{name}: the reference is the first face's reference point"
                 );
             }
             let first_start = |f: FaceKey| {
                 let shell = body.get_face(f).unwrap().shell;
-                let first = body
-                    .get_face(body.get_shell(shell).unwrap().faces[0])
-                    .unwrap();
-                let start = match body.get_loop(first.outer).unwrap().boundary {
-                    LoopBoundary::Empty { vertex } => vertex,
-                    LoopBoundary::Cycle { first } => {
-                        let start = body.get_half_edge(first).unwrap().start;
-                        start.min(body.half_edge_end(first).unwrap())
-                    }
-                };
-                body.vertex_points().find(|(v, _)| *v == start).unwrap().1
+                corner_of_first_half_edge(body, body.get_shell(shell).unwrap().faces[0])
             };
             let band = Band::linear(tol).unwrap();
             let faces = crate::query::all_faces(body);

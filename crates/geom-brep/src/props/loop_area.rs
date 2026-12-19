@@ -17,9 +17,10 @@ use super::{LoopEdge, PropsError};
 /// A loop whose edges carry their vertices' stored points
 /// ([`LoopEdge::vertices`]) is read closed through them: each edge adds
 /// its carrier over its span, and each carrier end is joined to its
-/// vertex's stored point by a straight segment, levered at the point it
-/// leaves, so a segment of zero length adds exactly zero at every
-/// scalar. A loop with no stored points reads its carriers alone.
+/// vertex's stored point by a straight segment, levered at that vertex
+/// ([`closing_segments`]), so a segment of zero length adds exactly zero
+/// at a point scalar; at the interval scalar it adds an enclosure of
+/// zero. A loop with no stored points reads its carriers alone.
 ///
 /// Per-edge closed forms (fixed association order, D9):
 ///
@@ -112,18 +113,28 @@ pub fn loop_vector_area<T: SpanLocate>(
 /// to its vertices** (`[geom-brep.face-anchored.closed]`): from the
 /// start vertex's stored point to the carrier's traversal start, and
 /// from its traversal end to the end vertex's point, each levered at its
-/// vertex, so a segment of no length adds an exact zero. The face across
+/// vertex, so a segment of no length adds an exact zero at a point scalar.
+/// The face across
 /// the edge reads the same two segments in the opposite sense, and,
 /// levered at the same vertex and differenced the other way round, its
 /// terms are these negated bit for bit: about one reference point, the
 /// two faces' segments cancel exactly. Zero where the loop states no
 /// vertex points.
 fn closing_segments<T: SpanLocate>(e: &LoopEdge<T>, ref_point: Point3<T>) -> Vec3<T> {
-    let Some((v_start, v_end)) = e.vertex_points() else {
+    let Some([v_start, c_start, c_end, v_end]) = e.closure_path() else {
         return Vec3::zero();
     };
-    let (c_start, c_end) = e.traversal_ends();
     (v_start - ref_point).cross(c_start - v_start) + (v_end - ref_point).cross(v_end - c_end)
+}
+
+/// **The vector area of the segments that join an edge's carrier to its
+/// vertices** about `ref_point` ([`closing_segments`], halved): what a
+/// lane that reads an edge's carrier through a rule of its own (a spiric,
+/// a rational spline) adds so the face is read closed through its
+/// vertices as every other edge is. Zero where the loop states no vertex
+/// points.
+pub fn closure_vector_area<T: SpanLocate>(e: &LoopEdge<T>, ref_point: Point3<T>) -> Vec3<T> {
+    closing_segments(e, ref_point) * T::from_f64(0.5)
 }
 
 /// Twice an arc's vector area about `ref_point`, its areal rate

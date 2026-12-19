@@ -121,29 +121,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
 ) -> Result<(FaceContribution<Interval>, bool), PropsError> {
     let loops: Vec<Vec<LoopEdge<Interval>>> = loops
         .iter()
-        .map(|edges| {
-            edges
-                .iter()
-                .map(|e| LoopEdge {
-                    carrier: e.carrier.map_scalar(geom_core::lift::Certified),
-                    carrier_id: e.carrier_id,
-                    t0: Interval::from_certified(e.t0),
-                    t1: Interval::from_certified(e.t1),
-                    forward: e.forward,
-                    start: e.start,
-                    end: e.end,
-                    vertices: e.vertices.as_ref().map(|v| {
-                        v.map(|p| {
-                            Point3::new(
-                                Interval::from_certified(p.x),
-                                Interval::from_certified(p.y),
-                                Interval::from_certified(p.z),
-                            )
-                        })
-                    }),
-                })
-                .collect()
-        })
+        .map(|edges| edges.iter().map(certified_edge).collect())
         .collect();
     let held: Vec<Point3<Interval>> = held
         .iter()
@@ -240,6 +218,16 @@ fn loops_vector_area(
         va = va + loop_vector_area(edges, anchor.lever)?;
     }
     Ok(va)
+}
+
+/// A loop edge lifted to the interval scalar through the certified lift
+/// ([`geom_core::lift::Certified`]): its carrier, interval and vertex
+/// points, each a point interval.
+fn certified_edge<T: Decide + geom_core::CertifiedBounds>(e: &LoopEdge<T>) -> LoopEdge<Interval> {
+    e.lifted(
+        e.carrier.map_scalar(geom_core::lift::Certified),
+        Interval::from_certified,
+    )
 }
 
 /// A point carried by `−by`, as [`moved_by`] carries a face's geometry.
@@ -412,8 +400,10 @@ fn plane_flux(
 /// (`rings`, in traversal order: each edge's vertex point and its
 /// carrier's ends) on the record through `origin` normal to `normal`:
 /// its flux about `centre` and its area, at the interval scalar, read as
-/// [`planar_face_about`] reads a face, with `A⃗` the rings fanned from
-/// their points' anchor ([`geom_brep::props::face_anchor`]).
+/// [`planar_face_about`] reads a face, at the face's anchor over `anchor`,
+/// its loops' anchor points ([`geom_brep::props::anchor_points`]), the
+/// point every reading of the face takes, with `A⃗` the rings fanned from
+/// that anchor's lever.
 ///
 /// Over a shell every face of which is read this way, neighbouring
 /// faces' rings meet at the same points. A stored point is a point
@@ -421,11 +411,12 @@ fn plane_flux(
 /// difference's own magnitude.
 pub(super) fn polygon_face_about(
     rings: &[Vec<Point3<Interval>>],
+    anchor: &[Point3<Interval>],
     origin: Point3<Interval>,
     normal: geom_core::Vec3<Interval>,
     centre: Point3<Interval>,
 ) -> Result<FaceContribution<Interval>, PropsError> {
-    let (anchor, va) = rings_vector_area(rings)?;
+    let (anchor, va) = rings_vector_area(rings, anchor)?;
     let lever = anchor.from(centre);
     let offset = geom_brep::props::plane_offset(&anchor, origin, normal);
     Ok(FaceContribution {
@@ -434,10 +425,11 @@ pub(super) fn polygon_face_about(
     })
 }
 
-/// Rings' anchor ([`geom_brep::props::face_anchor`]) and their vector
-/// area summed about its lever point.
+/// The anchor over `anchor` ([`geom_brep::props::face_anchor`]) and the
+/// rings' vector area summed about its lever point.
 fn rings_vector_area(
     rings: &[Vec<Point3<Interval>>],
+    anchor: &[Point3<Interval>],
 ) -> Result<
     (
         geom_brep::props::FaceAnchor<Interval>,
@@ -445,7 +437,7 @@ fn rings_vector_area(
     ),
     PropsError,
 > {
-    let Some(anchor) = geom_brep::props::face_anchor(rings.iter().flatten().copied()) else {
+    let Some(anchor) = geom_brep::props::face_anchor(anchor.iter().copied()) else {
         return Err(PropsError::DegenerateFace);
     };
     let l = anchor.lever;
@@ -468,9 +460,15 @@ fn rings_vector_area(
 /// `2n` that is `Σⱼ pⱼ·2A⃗ − (Σⱼ (pⱼ − o)·N)(2A⃗·N)/(N·N)`, whose parts
 /// are summed without rounding (`geom_core::exact`): `pⱼ·2A⃗` as
 /// `Σ det(pⱼ, rᵢ, rᵢ₊₁)` over every ring, `2A⃗·N` as
-/// `Σ det(N, rᵢ, rᵢ₊₁)`, and the offsets and `N·N` from exact products;
-/// only the quotient and the division by `n` round, so the interval is a
-/// few ulps of each face's term wide.
+/// `Σ det(N, rᵢ, rᵢ₊₁)`, and the offsets and `N·N` from exact products.
+/// Each lever is taken from one point `c`, the least corner of the box of
+/// every face's anchor points (each coordinate a stored one), `pⱼ − c`,
+/// summed exactly as `det(pⱼ, ·) − det(c, ·)`: over closed shells the
+/// faces' vector areas sum to zero, so the volume does not depend on
+/// `c`, and each face's term is its size times its lever from `c`
+/// rather than from the world origin. Each face's term then rounds at its
+/// quotient and its division by `n`, and the terms' sum once per face,
+/// so the interval is a few ulps of the faces' terms about `c` wide.
 ///
 /// The reading is taken at the anchor because a face's record term
 /// moves with the point it is read at by that point's lever against the
@@ -499,6 +497,20 @@ pub(super) fn exact_record_volume(faces: &[super::PlanePolygon]) -> Option<Inter
                 .fold(Interval::zero(), |acc, &c| acc + Interval::point(c))
         })
     };
+    // The point every face's lever is taken from: the least corner of
+    // the box of every face's anchor points, each coordinate a stored
+    // one, exact, and the same however the faces are ordered. The faces' vector areas sum to zero over closed
+    // shells whose rings meet at the same points, so `c·Σ 2A⃗` is an
+    // exact zero and the sum does not depend on it; a face's term about
+    // it is its lever from `c`, not from the world origin.
+    let c = faces
+        .iter()
+        .flat_map(|(_, anchor, _, _)| anchor)
+        .map(exact)
+        .try_fold(None::<[f64; 3]>, |lo, p| {
+            let p = p?;
+            Some(Some(lo.map_or(p, |lo| [0, 1, 2].map(|k| lo[k].min(p[k])))))
+        })??;
     let mut six_volume = Interval::zero();
     for (rings, anchor, origin, normal) in faces {
         let rings: Vec<Vec<[f64; 3]>> = rings
@@ -518,6 +530,8 @@ pub(super) fn exact_record_volume(faces: &[super::PlanePolygon]) -> Option<Inter
                 let r = ring[(i + 1) % ring.len()];
                 for &p in &anchor {
                     levers.add_expansion(&triple_product(p, q, r));
+                    // `− det(c, q, r)` for each anchor point: `(p − c)·2A⃗`.
+                    levers.add_expansion(&triple_product(c, r, q));
                 }
                 along.add_expansion(&triple_product(n, q, r));
             }
@@ -716,16 +730,6 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
         }
     };
     let lift = |p: Point3<T>| Point3::new(iv(p.x), iv(p.y), iv(p.z));
-    let lifted_edge = |e: &LoopEdge<T>| LoopEdge {
-        carrier: e.carrier.map_scalar(geom_core::lift::Certified),
-        carrier_id: e.carrier_id,
-        t0: iv(e.t0),
-        t1: iv(e.t1),
-        forward: e.forward,
-        start: e.start,
-        end: e.end,
-        vertices: e.vertices.as_ref().map(|v| v.map(lift)),
-    };
     // The chart term `o·A⃗`: each closed-form edge's vector area about the
     // chart's own origin at the caller's scalar, and each rational or
     // spiric carrier's through its rule, read per round.
@@ -743,13 +747,17 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                         e.forward,
                         lift(origin),
                     )?);
+                    // Read closed through its vertices, as every other
+                    // edge is (`[geom-brep.face-anchored.closed]`).
+                    va = va + geom_brep::props::closure_vector_area(e, origin);
                 }
                 Curve3::Spiric { .. } => {
-                    spirics.push(spiric_edge_q(&lifted_edge(e), lift(origin)).ok_or(
+                    spirics.push(spiric_edge_q(&certified_edge(e), lift(origin)).ok_or(
                         PropsError::QuadratureUnsupported {
                             what: "a spiric carrier that is no spiric",
                         },
-                    )?)
+                    )?);
+                    va = va + geom_brep::props::closure_vector_area(e, origin);
                 }
                 _ => va = va + loop_vector_area(core::slice::from_ref(e), origin)?,
             }
@@ -787,7 +795,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             };
             let (t0, t1) = cache.params();
             let env = iv(cache.certificate().envelope);
-            let le = lifted_edge(le);
+            let le = certified_edge(le);
             let carrier_length = length_bound(&le)?;
             ribbon = ribbon + Interval::point(env.mag()) * Interval::point(carrier_length);
             // The lane reads a harmonic image channel by channel, and a
@@ -1019,32 +1027,21 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
     let centre = centre.unwrap_or_else(Point3::origin);
-    let lift = |e: &LoopEdge<T>| LoopEdge {
-        carrier: e.carrier.map_scalar(geom_core::lift::Certified),
-        carrier_id: e.carrier_id,
-        t0: Interval::from_certified(e.t0),
-        t1: Interval::from_certified(e.t1),
-        forward: e.forward,
-        start: e.start,
-        end: e.end,
-        vertices: e.vertices.as_ref().map(|v| {
-            v.map(|p| {
-                Point3::new(
-                    Interval::from_certified(p.x),
-                    Interval::from_certified(p.y),
-                    Interval::from_certified(p.z),
-                )
-            })
-        }),
-    };
+    let lift = certified_edge::<T>;
     let iv = Interval::from_certified;
     let face = match surface {
-        Surface::Plane { .. } => {
+        Surface::Plane { frame } => {
             let loops: Vec<Vec<LoopEdge<Interval>>> = loops
                 .iter()
                 .map(|(edges, _)| edges.iter().map(lift).collect())
                 .collect();
-            plane_cap(&loops, centre)?
+            let (origin, normal) = (frame.origin(), frame.axis());
+            plane_cap(
+                &loops,
+                Point3::new(iv(origin.x), iv(origin.y), iv(origin.z)),
+                geom_core::Vec3::new(iv(normal.x), iv(normal.y), iv(normal.z)),
+                centre,
+            )?
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -1085,17 +1082,24 @@ fn loops_anchor(
     geom_brep::props::loops_anchor(loops).ok_or(PropsError::DegenerateFace)
 }
 
-/// A plane cap bounded by a spiric or a rational spline rim: every loop
-/// through its carriers, as the closed-form plane reads it — the
+/// A plane cap bounded by a spiric or a rational spline rim, read as the
+/// closed-form plane reads a face (`[geom-brep.face-anchored.plane]`):
+/// every loop through its carriers and closed through its vertices, the
 /// closed-form edges' vector-area terms about the anchor, each spiric's
-/// and each rational rim's through the lane ([`rational_rim`]), the flux
-/// the anchor less `centre` dotted with `A⃗`.
+/// and each rational rim's through the lane ([`rational_rim`]), and the
+/// flux read at the anchor `a` through the record through `origin` normal
+/// to `normal`, `(a − centre)·A⃗ − ((a − o)·N)(A⃗·N)/(N·N)`: the lever
+/// `a − centre − N·(a − o)·N/(N·N)` dotted with `A⃗`.
 fn plane_cap(
     loops: &[Vec<LoopEdge<Interval>>],
+    origin: Point3<Interval>,
+    normal: geom_core::Vec3<Interval>,
     centre: Point3<Interval>,
 ) -> Result<spiric::RimFaceQ, PropsError> {
     let anchor = loops_anchor(loops)?;
-    cap_about(loops, anchor.lever, anchor.from(centre))
+    let offset = geom_brep::props::plane_offset(&anchor, origin, normal);
+    let lever = anchor.from(centre) - normal * (offset / normal.dot(normal));
+    cap_about(loops, anchor.lever, lever)
 }
 
 /// A cap's loops read about `anchor`, their vector area summed about it
@@ -1112,10 +1116,17 @@ fn cap_about(
     let mut spirics = Vec::new();
     let mut rationals = Vec::new();
     let mut perimeter = 0.0;
+    // A carrier read through its own rule is still read closed through
+    // its vertices (`[geom-brep.face-anchored.closed]`).
+    let add_closure = |va: &mut [Interval; 3], e: &LoopEdge<Interval>| {
+        let c = rv(geom_brep::props::closure_vector_area(e, anchor));
+        *va = [0, 1, 2].map(|k| va[k] + c[k]);
+    };
     for e in loops.iter().flatten() {
         perimeter += length_bound(e)?;
         if let Some(q) = spiric_edge_q(e, anchor) {
             spirics.push(q);
+            add_closure(&mut closed_va, e);
         } else if let Curve3::Nurbs(c) = &e.carrier {
             // Every spline, a polynomial one too: at this scalar the
             // closed form's Gauss rule is rounded, not an enclosure
@@ -1123,6 +1134,7 @@ fn cap_about(
             rationals.push(rational_rim::rational_edge_q(
                 c, e.t0, e.t1, e.forward, anchor,
             )?);
+            add_closure(&mut closed_va, e);
         } else {
             let va = rv(loop_vector_area(core::slice::from_ref(e), anchor)?);
             closed_va = [0, 1, 2].map(|k| closed_va[k] + va[k]);
@@ -2339,7 +2351,8 @@ mod tests {
                 2,
             );
             let loops = vec![vec![line(o, a, (0, 1)), arc, line(b, o, (2, 0))]];
-            let face = plane_cap(&loops, Point3::origin()).unwrap();
+            let up = Vec3::new(iv(0.0), iv(0.0), iv(1.0));
+            let face = plane_cap(&loops, Point3::origin(), up, Point3::origin()).unwrap();
             assert!(
                 face.spirics.is_empty() && face.rationals.len() == 1,
                 "two closed-form lines and one rational rim"
@@ -2392,7 +2405,8 @@ mod tests {
             let span = (p1 - p0).norm().hi();
             let bound = length_bound(&chord).expect("a spline edge's length is bounded");
             assert!(bound >= span, "{bound} under the chord's {span}");
-            let face = plane_cap(&[vec![arc, chord]], Point3::origin())
+            let up = Vec3::new(iv(0.0), iv(0.0), iv(1.0));
+            let face = plane_cap(&[vec![arc, chord]], p0, up, Point3::origin())
                 .expect("a spiric cap a spline closes forms");
             assert!(
                 face.spirics.len() == 1 && face.rationals.len() == 1 && face.perimeter >= span,
@@ -2688,7 +2702,7 @@ mod tests {
                 let face = body.proven_face(key);
                 let surface = face.surface().unwrap();
                 let loops = flat_loops(face).unwrap();
-                let rings = vertex_rings(body, surface, &loops, lane)
+                let rings = vertex_rings(surface, &loops, lane)
                     .unwrap()
                     .expect("a planar face bounded by lines");
                 let &geom::Surface::Plane { frame, .. } = surface else {
@@ -2706,7 +2720,9 @@ mod tests {
                     Interval::from_f64(origin.y),
                     Interval::from_f64(origin.z),
                 );
-                let f = super::super::polygon_face_about(&rings, origin, lifted, centre).unwrap();
+                let anchor = crate::props::lifted_anchor_points(&loops, lane);
+                let f = super::super::polygon_face_about(&rings, &anchor, origin, lifted, centre)
+                    .unwrap();
                 flux = flux + f.flux;
                 let rings: Vec<Vec<Point3<f64>>> = rings
                     .iter()
@@ -2829,9 +2845,10 @@ mod tests {
         /// its top has planes bounded by lines and planes bounded by a
         /// circle, so no face takes the polygon route: its re-derivation
         /// is each face's own closed form about the corner, summed in walk
-        /// order, bit for bit. The prism's slanted edges end off their
-        /// vertex points, so a line-bounded plane read as its polygon
-        /// would not match. The prism alone takes the polygon route.
+        /// order, bit for bit. A line-bounded plane read as its polygon
+        /// reads the same closure (`[geom-brep.face-anchored.closed]`)
+        /// rounded another way, so its bits would not match, which the
+        /// row's premise checks. The prism alone takes the polygon route.
         #[test]
         fn a_shell_with_a_curved_edge_keeps_the_fan_route_bit_for_bit() {
             let tol = Tol::witness();
@@ -2882,8 +2899,7 @@ mod tests {
                 flux = flux + c.flux;
                 area = area + c.area;
                 polygon = polygon
-                    + match vertex_rings(&body, surface, &flat_loops(face).unwrap(), lane).unwrap()
-                    {
+                    + match vertex_rings(surface, &flat_loops(face).unwrap(), lane).unwrap() {
                         Some(rings) => {
                             let &geom::Surface::Plane { frame, .. } = surface else {
                                 panic!("a polygon face is a plane");
@@ -2900,9 +2916,15 @@ mod tests {
                                 Interval::from_f64(origin.y),
                                 Interval::from_f64(origin.z),
                             );
-                            super::super::polygon_face_about(&rings, origin, normal, centre)
-                                .unwrap()
-                                .flux
+                            let anchor = crate::props::lifted_anchor_points(
+                                &flat_loops(face).unwrap(),
+                                lane,
+                            );
+                            super::super::polygon_face_about(
+                                &rings, &anchor, origin, normal, centre,
+                            )
+                            .unwrap()
+                            .flux
                         }
                         None => c.flux,
                     };
