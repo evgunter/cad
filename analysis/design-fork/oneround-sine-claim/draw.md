@@ -50,3 +50,4 @@ Split:
 ## Round 3
 
 - Dispatched at 00:18Z by message: `briefs/sine-r3-to-{A,B,C}.md` @ `1e6bb5cb510`. Four open points, the same for each but for the letter: `line_pairs` rounding floor; spline budget length; `meeting_lines_hold` sliver; final wordings. Each followed by the other two round-2 replies, whole.
+- Round 3, A delivered (message queued 00:19:49Z) (`round-3/A.md`, verbatim). A moves to B on the `line_pairs` floor: the crossings are stored vertices up to ε off the plane, and admission does not reach the floor. A says the site owes the pole clause's `R`, levered at the crossings' measured width across the line. A moves to C on points 2 and 3, takes B's lever sentence verbatim, gives a merged re-posing clause, and wants no qualifier on PR 7948's sentence. B and C pending.
