@@ -781,15 +781,14 @@ fn reach_below<T: Decide>(
     over: Boundary,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
     let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
-    let mut reaches = view.boundary().filter_map(|member| match member {
+    let mut reaches = view.boundary().map(|member| match member {
         BoundaryMember::Isolated { point, .. } if over == Boundary::EdgesAndLoneVertices => {
-            Some(Ok(point_reach(point, pivot)))
+            Ok(point_reach(point, pivot))
         }
-        BoundaryMember::Isolated { .. } => Some(Err(BoundaryReachUnread::LoneVertex)),
-        BoundaryMember::Edge { edge, .. } => match edge_reach_bounds(body, edge, pivot) {
-            Some(reach) => Some(Ok(reach.below())),
-            None => Some(Err(BoundaryReachUnread::Uncertified)),
-        },
+        BoundaryMember::Isolated { .. } => Err(BoundaryReachUnread::LoneVertex),
+        BoundaryMember::Edge { edge, .. } => edge_reach_bounds(body, edge, pivot)
+            .map(|reach| reach.below())
+            .ok_or(BoundaryReachUnread::Uncertified),
     });
     let first = reaches.next().ok_or(BoundaryReachUnread::NoEdge)??;
     reaches.try_fold(first, |far, reach| Ok(far.max(reach?)))
