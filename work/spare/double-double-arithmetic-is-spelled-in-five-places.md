@@ -2,12 +2,14 @@
 id: double-double-arithmetic-is-spelled-in-five-places
 kind: issue
 title: Double-double arithmetic (two_sum, two_prod, a Dd type) is spelled privately in five places beside geom_core::exact::two_sum
-status: dispatched
+status: closed
 opened: 2026-10-14
 priority: P1
 cost: M
 refs: [ssi-enclose-carries-a-private-two-sum-beside-geom-core-exact]
 branch: spare/double-double
+closed: 2026-12-19
+pr: 9494
 ---
 
 
@@ -133,3 +135,20 @@ r 0.01 at (800, −600, 450)), still under the floor.
 pins the worst poses of both, at a tenth of the floor. The sum stays a use of this row's type, not a
 need: a shared double-double type would make it exact, and nothing
 measured asks for that.
+
+## Closed (2026-12-19, PR 9494)
+
+`geom_core::exact::Dd` (`crates/geom-core/src/exact/dd.rs`) is the one
+double-double type: addition by Joldes–Muller–Popescu Alg. 6,
+multiplication by Alg. 12, division by Alg. 17, `times_f64` by Alg. 7
+and the square root by Lefèvre et al. Alg. 8, each doc citing its
+proven bound, checked against `Dyadic` by a fuzz and by a fixed witness
+that tells Alg. 12 from the weaker Alg. 11. Every private copy the
+sweeps found is routed onto it or disposed of with a reason in the PR
+body (the Dot2 sums `Real::difference_dot` and `apex_ruling_miss` stay
+off `Dd`: neither carries a double-word value). `cone_cut` and the
+clamped `root`/`sign` now live in `geom-brep`'s `conic_oracle` test
+support. Reviewed FULL on Opus 5.5 (no correctness finding), one fix
+pass. The two follow-ups the review asked for are filed:
+`an-interval-with-double-double-ends` (SCALAR) and
+`a-double-double-sin-cos-and-dot` (COMB).

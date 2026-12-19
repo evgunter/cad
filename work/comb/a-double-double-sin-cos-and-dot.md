@@ -45,3 +45,5 @@ its value moved.
 
 The priority is P4: each copy is a test oracle, and none is known to be
 wrong.
+
+Moved from SPARE to COMB on 2026-12-19 by `git mv`: filed on SPARE by PR 9494's fix pass, whose program holds no charter of its own. Id and body unchanged.

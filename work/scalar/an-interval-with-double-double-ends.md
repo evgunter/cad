@@ -45,3 +45,5 @@ Re-open PR 9001's 17 carriers against it.
 
 The priority is P2, because no natural geometry is blocked: the
 carriers are refused, not mis-answered.
+
+Moved from SPARE to SCALAR on 2026-12-19 by `git mv`: filed on SPARE by PR 9494's fix pass, whose program holds no charter of its own. Id and body unchanged.
