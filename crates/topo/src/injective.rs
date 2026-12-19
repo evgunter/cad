@@ -16556,6 +16556,7 @@ fn graph_read(
                 let horn = l.leaves == Leaves::Undecided
                     && th.corner.on != OnShared::Run
                     && !th.stops
+                    && false
                     && horn_graph(piece, th, p.chart, column, onward, &l, vertex, (x, y), band);
                 if th.corner.on == OnShared::Run || th.stops || !(l.leaves == Leaves::Face || horn)
                 {
