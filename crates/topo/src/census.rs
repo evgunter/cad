@@ -5205,7 +5205,7 @@ enum Meeting<T> {
 /// they meet, `Some(None)` where they do not, `None` where a decision
 /// escalated (pushed). An in-band screen is [`settle_in_band`]'s.
 fn ee_meeting<T: Decide>(
-    ea: &impl Closest<T>,
+    ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
@@ -5746,18 +5746,6 @@ fn ee_lines_closest<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> LinesClosest<T
     }
 }
 
-/// What a crossing is read on ([`crossing_reading`]): a straight span
-/// whose line's closest approach to an edge's is enclosed.
-trait Closest<T: Real>: Spans<T> {
-    fn closest(&self, other: &EdgeGeo<T>) -> LinesClosest<T>;
-}
-
-impl<T: Real> Closest<T> for EdgeGeo<T> {
-    fn closest(&self, other: &EdgeGeo<T>) -> LinesClosest<T> {
-        ee_lines_closest(self, other)
-    }
-}
-
 /// Two edge lines' frame: `n = da × db`, `|n|²` and `s = |n|`.
 fn lines_frame<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> (Vec3<T>, T, T) {
     let n = ea.dir.get().cross(eb.dir.get());
@@ -5823,12 +5811,12 @@ fn ee_overlap_midpoint<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Point3<T> {
 /// none did. The crossing lane and the confirm pass of an edge-edge
 /// record ask this one question.
 fn crossing_reading<T: Decide>(
-    ea: &impl Closest<T>,
+    ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Option<MarginDiag>> {
-    let closest = ea.closest(eb);
+    let closest = ee_lines_closest(ea, eb);
     let mut held = Vec::new();
     for reach in closest.reach.into_iter().flatten() {
         match span_reading(reach, band) {
@@ -11620,7 +11608,7 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
 /// Whether two line edges' interiors meet, crossing or overlapping
 /// ([`ee_meeting`]). `None` where a decision escalated (pushed).
 fn interiors_meet<T: Decide>(
-    ea: &impl Closest<T>,
+    ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
@@ -22360,9 +22348,9 @@ mod edge_pairs_as_segments {
         let read = collinear_overlap(&sa, &sb, band(AT_1E12), &mut errors)?;
         let misread = match read {
             None if over.lo() > k => Some(format!("a real overlap past Kε read as none: {over:?}")),
-            Some(_) if over.hi() <= z => {
-                Some(format!("a real overlap of at most ε read as an overlap: {over:?}"))
-            }
+            Some(_) if over.hi() <= z => Some(format!(
+                "a real overlap of at most ε read as an overlap: {over:?}"
+            )),
             _ => None,
         };
         Some(([a0, a1, b0, b1], misread))
@@ -22381,7 +22369,9 @@ mod edge_pairs_as_segments {
     /// Whether every point lies in the session box.
     fn in_box(points: &[Point3<f64>]) -> bool {
         let extent = geom_core::tolerance::SESSION_BOX_EXTENT;
-        points.iter().all(|p| [p.x, p.y, p.z].iter().all(|c| c.abs() <= extent))
+        points
+            .iter()
+            .all(|p| [p.x, p.y, p.z].iter().all(|c| c.abs() <= extent))
     }
 
     /// **Where the census reads, no verdict flips past the band, across
@@ -22415,9 +22405,11 @@ mod edge_pairs_as_segments {
                 let (lo, hi) = (-1e3 - (c * total).min(0.0), 1e3 - (c * total).max(0.0));
                 (lo < hi).then(|| rng.range(lo, hi))
             };
-            let (Some(x), Some(y), Some(z)) =
-                (axis(d.x, &mut rng), axis(d.y, &mut rng), axis(d.z, &mut rng))
-            else {
+            let (Some(x), Some(y), Some(z)) = (
+                axis(d.x, &mut rng),
+                axis(d.y, &mut rng),
+                axis(d.z, &mut rng),
+            ) else {
                 continue;
             };
             let Some((points, misread)) = overlap_misread(&mut rng, (pt([x, y, z]), d, len), b_len)
@@ -22777,9 +22769,17 @@ mod edge_pairs_as_segments {
         Option<core::cmp::Ordering>,
     )> {
         let in_box = |p: Point3<f64>| [p.x, p.y, p.z].iter().all(|c| c.abs() <= 1e3);
-        let a0 = Point3::new(rng.range(-1e3, 1e3), rng.range(-1e3, 1e3), rng.range(-1e3, 1e3));
-        let d = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0))
-            .normalize();
+        let a0 = Point3::new(
+            rng.range(-1e3, 1e3),
+            rng.range(-1e3, 1e3),
+            rng.range(-1e3, 1e3),
+        );
+        let d = Vec3::new(
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+        )
+        .normalize();
         let a1 = a0 + d * len;
         let b1 = a1 + d * (len * rng.range(0.1, 1.0));
         if !(in_box(a1) && in_box(b1)) {
@@ -22789,7 +22789,9 @@ mod edge_pairs_as_segments {
         let mut errors = Vec::new();
         let read = collinear_overlap(&ea, &eb, band, &mut errors);
         let (sa, sb) = (ea.span(), eb.span());
-        let t0 = on_one_line(sa.dir.get(), (sa.p0, sa.ends[1]), (sb.ends[0], sb.ends[1])).b.0;
+        let t0 = on_one_line(sa.dir.get(), (sa.p0, sa.ends[1]), (sb.ends[0], sb.ends[1]))
+            .b
+            .0;
         let end = |at| End { at, key: None };
         let order = span_cmp(end(sa.at.1), end(t0), band, &mut Vec::new());
         Some((read, order))
@@ -22829,7 +22831,6 @@ mod edge_pairs_as_segments {
             );
         }
     }
-
 }
 
 #[cfg(test)]

@@ -64,7 +64,9 @@ fn unit(rng: &mut test_utils::fuzz::Rng) -> geom_core::Vec3<f64> {
 /// Whether every point lies in the session box.
 fn in_box(points: &[Point3<f64>]) -> bool {
     let extent = geom_core::tolerance::SESSION_BOX_EXTENT;
-    points.iter().all(|p| [p.x, p.y, p.z].iter().all(|c| c.abs() <= extent))
+    points
+        .iter()
+        .all(|p| [p.x, p.y, p.z].iter().all(|c| c.abs() <= extent))
 }
 
 /// **A gap read apart is a real gap, across the session box** (the
@@ -92,8 +94,11 @@ fn a_gap_read_apart_is_a_real_gap_across_the_box() {
             let (lo, hi) = (-1e3 - (c * len).min(0.0), 1e3 - (c * len).max(0.0));
             (lo < hi).then(|| rng.range(lo, hi))
         };
-        let (Some(x), Some(y), Some(z)) = (axis(d.x, &mut rng), axis(d.y, &mut rng), axis(d.z, &mut rng))
-        else {
+        let (Some(x), Some(y), Some(z)) = (
+            axis(d.x, &mut rng),
+            axis(d.y, &mut rng),
+            axis(d.z, &mut rng),
+        ) else {
             continue;
         };
         let b_len = len * rng.range(0.01, 0.33);

@@ -44,12 +44,16 @@ re-posing that empties a file lowers or drops its row in the same change.
   `pair_section::gap` and `solid_contain`'s `charged`. Each re-posing
   deletes one helper's site. `ruling`'s `before` is band-derived, not a
   rounding charge.
-- `topo::census`, `pierce_span` / `span_reach` / the curve-clear
-  charges: the pierce parameter `r0 / (r0 − r1)` and its reach, charged
-  through the division by the lever. `span_reach` also charges
-  `rounding_charge(|p₀| + len·|t|)`, a world-origin term that grows with
-  the edge's distance from the origin rather than with what it sums
-  (PR 6638's review).
+- `topo::census`, `gap_from_ends` / `reach_from_end`: a quotient by a
+  decided sine, charged as it reads; the pierce and the span readings
+  beside them are re-posed and charge nothing. These two are not
+  re-posable by reading them plainly
+  (`a-quotient-by-a-decided-sine-rounds-past-the-floor-on-the-definite-arm`).
+- `profile::seg`'s `on_one_line_charged`: the one-line reading of
+  `gaps_apart` and the collinear arm, charged at the spans' lengths,
+  because `profile` bounds no coordinate by the session box
+  (`crates/profile/src/lib.rs`), so the admission floor does not hold its
+  readings.
 - `topo::solid_contain`: the ray–plane crossing's `slack`, over
   `denom` (a near-grazing ray), the wall roots' `over_root_slope`, and the
   torus roots' slack.
@@ -274,8 +278,10 @@ band. Three have the shape, all precision-headroom gates this row
 already holds: `profile::seg::resolution_headroom`,
 `profile::sugar::offset_circles`' least lever, and
 `topo::census::span_charge` (`pm_census_span_precision`, of the span
-family above, not named there before). Four are near it and are
-scheduled: `census::span_reach` and `pcurve_cache::incidence_at`'s
+family above, not named there before; removed since with the span
+family's re-posing). Four are near it and are
+scheduled: `census::span_reach` (removed since, with `span_charge`) and
+`pcurve_cache::incidence_at`'s
 charge fraction (here), `pair_section::torus_arms::parallel_torus_arm`'s
 neck (here, with `torus_arms`), and `curve_pair::pose::route`'s arm
 `length + 2Kε`, a pinned `Lever::unsourced` of the sibling units. One

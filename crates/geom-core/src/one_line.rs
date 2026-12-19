@@ -170,11 +170,15 @@ mod rows {
     /// the real quantities the `f64` reading stands for.
     fn exact_reading(unit: Vec3<f64>, [a0, a1, b0, b1]: [Point3<f64>; 4]) -> [Dyadic; 4] {
         let along = |p: Point3<f64>| {
-            [(p.x, a0.x, unit.x), (p.y, a0.y, unit.y), (p.z, a0.z, unit.z)]
-                .into_iter()
-                .fold(Dyadic::zero(), |sum, (p, o, u)| {
-                    sum.plus(&exact(p).minus(&exact(o)).times(&exact(u)))
-                })
+            [
+                (p.x, a0.x, unit.x),
+                (p.y, a0.y, unit.y),
+                (p.z, a0.z, unit.z),
+            ]
+            .into_iter()
+            .fold(Dyadic::zero(), |sum, (p, o, u)| {
+                sum.plus(&exact(p).minus(&exact(o)).times(&exact(u)))
+            })
         };
         let a = (Dyadic::zero(), along(a1));
         let b = (along(b0), along(b1));

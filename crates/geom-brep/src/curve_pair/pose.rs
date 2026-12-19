@@ -25,8 +25,9 @@
 //!   **The parallel argument runs first, whatever the tilt reads**: where
 //!   `offset − rate·(L/2 + ρ + 2e)` decides positive
 //!   (`curve_pair_pose_parallel`), the pair is [`Pose::Parallel`], `ρ` the
-//!   overlap ends' rounding charge (the router's `noise`), which by its
-//!   accounting outgrows the pad's spare `rate·(2e − z)` only beyond about
+//!   overlap ends' rounding charge (the router's `noise`, the charge this
+//!   file keeps for the ends' evaluation and their projections), which
+//!   outgrows the pad's spare `rate·(2e − z)` only beyond about
 //!   270 m of coordinates at the admission floor, so no row at a fixture's
 //!   coordinates can catch its removal. A meeting is two points
 //!   within the zero band `z` of each other, so its point on the first
@@ -1555,9 +1556,10 @@ fn line_line<T: Decide>(
     };
     let (a0, a1) = ends_a;
     let at = on_one_line(u1.get(), ends_a, ends_b);
-    let spans = (a1 - a0).norm() + (ends_b.0 - a0).norm() + (ends_b.1 - a0).norm();
+    let made = produced(la, a) + produced(lb, b);
+    let terms = made + (a1 - a0).norm() + (ends_b.0 - a0).norm() + (ends_b.1 - a0).norm();
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let noise = geom_core::rounding_charge(produced(la, a) + produced(lb, b) + spans);
+    let noise = geom_core::rounding_charge(terms);
     let (unit1, unit2) = (
         geom::Line {
             origin: o1,

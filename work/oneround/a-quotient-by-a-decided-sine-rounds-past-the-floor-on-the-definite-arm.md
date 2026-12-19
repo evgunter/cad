@@ -43,6 +43,11 @@ For 1 m edges (`|e|`, `L_min` ≈ 1 m) at ε = 1e-12, K = 10, that is about
 `1.1e-16/1e-11` ≈ 1e-5 m. Main's admission floor `16·u·box` is about
 1.8e-12 m, and PR 9580's `32·u·D` is about 1.2e-11 m. Neither holds it.
 
+The bound is analytic, a first-order worst case, and unmeasured: no
+row draws crossings at the definite arm's edge and reads the quotient
+against an exact or an `Interval` value, so how close real draws come
+to it is not known.
+
 ## Why "past the pose, read exact" is unsound here
 
 The re-posing rule reads a value decided on its definite arm as exact
@@ -78,3 +83,8 @@ where the pole clause's rounding reach R would have to answer.
   against the reach R above and read crossings shallower than it as
   undecided. That refuses shallow crossings of ordinary edges, which
   people write naturally.
+- **(d) Read end-to-line distances instead of the quotient**: each
+  edge's ends against the other's line, a distance with no division by
+  `s`, which a short chain reads under the floor. Where they bound the
+  crossing gap and the reaches well enough for the census's question is
+  not weighed here.

@@ -203,7 +203,11 @@ fn the_crossing_is_placed_only_on_the_levers_definite_arm() {
         "a definite lever: {t:?} {rows:?}"
     );
     let rising = |h: f64| through((-h, 3.0 * h));
-    assert_eq!(rising(2.5e-14), (None, vec![]), "a negative lever at most ε");
+    assert_eq!(
+        rising(2.5e-14),
+        (None, vec![]),
+        "a negative lever at most ε"
+    );
     assert_eq!(
         rising(1.25e-12),
         (None, vec!["pm_census_ef_pierce_lever"]),

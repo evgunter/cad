@@ -19606,7 +19606,12 @@ mod tests {
     ) -> ([Point3<f64>; 4], bool) {
         let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
         let at = |px: f64, py: f64| Point3::new(px * scale, py * scale, 0.0);
-        let points = [at(x - k * t, y - k * s), at(x, y), at(x + s, y - t), at(x - s, y + t)];
+        let points = [
+            at(x - k * t, y - k * s),
+            at(x, y),
+            at(x + s, y - t),
+            at(x - s, y + t),
+        ];
         let a = MeetSegment::Line {
             a: points[0],
             b: points[1],
@@ -19648,7 +19653,9 @@ mod tests {
             let widest = [x - k * t, y - k * s, x + s, y + t, x, y]
                 .iter()
                 .fold(0.0_f64, |w, c| w.max(c.abs()));
-            let fit = (widest / geom_core::tolerance::SESSION_BOX_EXTENT).log2().ceil();
+            let fit = (widest / geom_core::tolerance::SESSION_BOX_EXTENT)
+                .log2()
+                .ceil();
             let scale = 2f64.powi(-(fit as i32) - (rng.range(0.0, 30.0) as i32));
             let (points, apart) = t_junction((x, y), (t, s, k), scale, band);
             long += usize::from((points[1] - points[0]).norm() > 1500.0);
@@ -19659,7 +19666,10 @@ mod tests {
                 test_utils::fuzz::replay()
             );
         }
-        assert!(long > 0, "no span past 1.5 km: the sweep does not reach the diagonal");
+        assert!(
+            long > 0,
+            "no span past 1.5 km: the sweep does not reach the diagonal"
+        );
     }
 
     /// **Past the session box a touching pair can read apart, and check 9
@@ -19692,7 +19702,9 @@ mod tests {
             }
             misread += 1;
             assert!(
-                points.iter().any(|p| p.x.abs() > extent || p.y.abs() > extent),
+                points
+                    .iter()
+                    .any(|p| p.x.abs() > extent || p.y.abs() > extent),
                 "a touching pair read apart with every point in the box: {points:?} — {}",
                 test_utils::fuzz::replay()
             );

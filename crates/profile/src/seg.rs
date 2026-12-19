@@ -3027,12 +3027,7 @@ mod pair_contact_tests {
                 Ok(PairOutcome::Contacts(_)) => Ok(Sign::Zero),
                 Err(_) => Err(()),
             };
-            assert_eq!(
-                new,
-                old,
-                "margin {margin}, noise {noise} — {}",
-                replay()
-            );
+            assert_eq!(new, old, "margin {margin}, noise {noise} — {}", replay());
         }
     }
 
