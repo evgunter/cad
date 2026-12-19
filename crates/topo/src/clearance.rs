@@ -5091,9 +5091,11 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     let Ok(stored) = f.surface() else {
         return unsupported("the pending face");
     };
+    HELD_ENDS.with(|h| *h.borrow_mut() = [[None; 2]; 2]);
     let Some((cover, boundary)) = boundary_of(body, face) else {
         return unsupported("a face whose boundary carries no sound enclosure");
     };
+    let held_ends = HELD_ENDS.with(|h| *h.borrow());
     // The boundary's range of `(x − origin)·dir`: the hull of each
     // piece's support along `dir`, which holds the boundary and is tight
     // in any frame.
@@ -5216,6 +5218,36 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     if !(u.0.is_finite() && u.1.is_finite() && v.0.is_finite() && v.1.is_finite()) {
         return unsupported("a face whose carrier window is not a finite rectangle");
     }
+    let (u, v) = if true && !matches!(region, Region::Whole) {
+        let stop = |w: (f64, f64), k: usize| -> (f64, f64) {
+            let turn = injective::TURN;
+            let periodic = injective::periodic(&charted, if k == 0 { Axis::U } else { Axis::V });
+            let mut w = w;
+            if let Some((lo, _)) = held_ends[k][0] {
+                // The copy of the line below the window's high end, nearest it.
+                let k = if periodic { ((w.1 - lo) / turn).ceil() - 1.0 } else { 0.0 };
+                let x = if k == 0.0 { lo } else { lo + k * turn };
+                if x < w.1 {
+                    w.0 = x;
+                }
+            }
+            if let Some((_, hi)) = held_ends[k][1] {
+                // The copy of the line above the window's low end, nearest it.
+                let k = if periodic { 1.0 - ((hi - w.0) / turn).ceil() } else { 0.0 };
+                let x = if k == 0.0 { hi } else { hi + k * turn };
+                if x > w.0 {
+                    w.1 = x;
+                }
+            }
+            if std::env::var_os("CR_WIN").is_some() {
+                eprintln!("CRWIN face {face:?} axis {k} window ({:e}, {:e}) held {:?}", w.0, w.1, held_ends[k]);
+            }
+            w
+        };
+        (stop(u, 0), stop(v, 1))
+    } else {
+        (u, v)
+    };
     // Read through a motion, the window's carrier is the stored one
     // mapped into the question's frame, then lifted; its rectangle is the
     // stored one's, a rigid motion keeping every chart parameter.
@@ -6048,6 +6080,11 @@ struct ChartHull {
 /// A row whose box or end does not certify
 /// (`None` as an item) is `None`, and no reader may take the face's
 /// extent as known.
+thread_local! {
+    /// Probe 3a: the last extent's ends that are a held line's stored value.
+    static HELD_ENDS: std::cell::RefCell<[[Option<(f64, f64)>; 2]; 2]> = const { std::cell::RefCell::new([[None; 2]; 2]) };
+}
+
 fn extent_of(
     periodic: [bool; 2],
     meet: Meet,
@@ -6057,7 +6094,45 @@ fn extent_of(
     let mut rows = unmet.clone();
     let mut corners = Vec::new();
     let n = rows.len();
+    let probe3a = true;
+    if probe3a && meet != Meet::Not {
+        // Probe 3a: at a met corner, the end along an axis a row of the
+        // corner holds is that row's stored value, for both rows.
+        for i in 0..n {
+            let j = (i + 1) % n;
+            if !unmet[j].meets {
+                continue;
+            }
+            let mut moved = false;
+            for k in 0..2 {
+                let axis = if k == 0 { Axis::U } else { Axis::V };
+                let held = if unmet[i].held == Some(axis) {
+                    Some(unmet[i].ends[1][k])
+                } else if unmet[j].held == Some(axis) {
+                    Some(unmet[j].ends[0][k])
+                } else {
+                    None
+                };
+                let Some(h) = held else { continue };
+                for (r, e) in [(i, 1), (j, 0)] {
+                    if matches!(unmet[r].axes[k], AxisRead::Ends) {
+                        let was = unmet[r].ends[e][k];
+                        if (was.lo(), was.hi()) != (h.lo(), h.hi()) {
+                            rows[r].ends[e][k] = h;
+                            moved = true;
+                        }
+                    }
+                }
+            }
+            if moved && meet == Meet::Recorded {
+                corners.push(unmet[j].joint);
+            }
+        }
+    }
     for i in 0..n {
+        if probe3a {
+            break;
+        }
         let j = (i + 1) % n;
         let Some(joints) = unmet[i].joints else {
             continue;
@@ -6125,6 +6200,25 @@ fn extent_of(
             .is_some_and(|h| injective::wraps(periodic, injective::Span::outer_pair(h)))
     });
     let (met, unmet) = (hull(&rows)?, hull(&unmet)?);
+    if probe3a {
+        let mut ends = [[None; 2]; 2];
+        for k in 0..2 {
+            let axis = if k == 0 { Axis::U } else { Axis::V };
+            let (lo, hi) = (met[k].lo.bounds(), met[k].hi.bounds());
+            for r in rows.iter().filter(|r| r.held == Some(axis)) {
+                for e in r.ends {
+                    let x = e[k];
+                    if (x.lo(), x.hi()) == (lo.lo(), lo.hi()) {
+                        ends[k][0] = Some((x.lo(), x.hi()));
+                    }
+                    if (x.lo(), x.hi()) == (hi.lo(), hi.hi()) {
+                        ends[k][1] = Some((x.lo(), x.hi()));
+                    }
+                }
+            }
+        }
+        HELD_ENDS.with(|h| *h.borrow_mut() = ends);
+    }
     let wraps =
         |h: [injective::Span; 2]| injective::wraps(periodic, injective::Span::outer_pair(h));
     if may_wind && (wraps(unmet) || wraps(met)) {
