@@ -975,6 +975,9 @@ failure-output = "immediate-final"
 # The one-line reading over the whole box, 20 000 draws per reach bin, each
 # value read against its exact dyadic value (local debug, alone):
 #    4.3 s  geom-core one_line::rows::the_readings_fit_under_the_admission_floor_to_the_box_diagonal
+# A line carrier's far end against another body's stored corner, 300 turned
+# prisms built and read at the least band (local debug, alone):
+#    4.0 s  topo census::two_carrier_records::end_coordinate_rows::a_line_carriers_span_ends_at_its_arc_length
 # A crossing touch outranking an escalation read before it, in a file PR
 # 8687 edited (its helper reads a census row's cells as the body's); timed
 # alone by that PR's gate, scaled to the median runner (0.279 s alone on a
@@ -1813,6 +1816,7 @@ not (
   (binary_id(viewer::all) & (test(=review_6302::review_6302_every_corpus_profile_round_trips_unmoved_unit_for_unit) | test(=review_6302::review_6302_a_moved_corner_keeps_every_neighbour_as_written))) |
   (binary_id(mesh) & (test(=nurbs_cert::tests::a_lofted_circle_straddler_reads_its_true_deviation))) |
   (binary_id(geom-core) & (test(=spline::derivative::tests::the_measure_quotients_hold_the_sampled_area_and_flux_over_a_cut) | test(=one_line::rows::the_readings_fit_under_the_admission_floor_to_the_box_diagonal))) |
+  (binary_id(topo) & test(=census::two_carrier_records::end_coordinate_rows::a_line_carriers_span_ends_at_its_arc_length)) |
   (binary_id(geom-brep) & (test(=props::quad::rational::tests::the_statements_hulls_and_pads_hold_the_sampled_integrand_on_every_rational_carrier))) |
   (binary_id(geom-brep::all) & (test(=cert5_r1_patch_probes::knots_one_ulp_apart_at_an_odd_mantissa_stay_sound))) |
   (binary_id(geom-brep::all) & (test(=cert5_r1_patch_probes::integral_composite_midpoints_far_from_the_origin_stay_sound))) |

@@ -369,9 +369,12 @@ struct EdgeGeo<T: Real> {
 
 impl<T: Real> EdgeGeo<T> {
     /// The far end's coordinate along the edge, read from its start as
-    /// every other point's is, `t(p1) = (p1 − p0)·dir`: one stored point
-    /// reads one coordinate whichever edge's reading it enters. `len` is
-    /// the edge's length, where a length is meant.
+    /// every other point's is, `t(p1) = (p1 − p0)·dir`: the far end of the
+    /// readings that compare coordinates along the edge (the projection
+    /// family). `len` is the edge's length where a length is meant, and the
+    /// far end of a span of the edge's line carrier (the carrier family,
+    /// [`Span::arc`]); the two families part on the rounded axis
+    /// (`work/oneround/a-line-carriers-parameter-and-its-projection-coordinate-part-on-the-rounded-axis.md`).
     fn far(&self) -> T {
         (self.p1 - self.p0).dot(self.dir.get())
     }
@@ -381,13 +384,17 @@ impl<T: Real> EdgeGeo<T> {
 /// `dir` a unit direction — what [`collinear_overlap`] reads of an edge.
 /// Every end's coordinate along it is read by one formula from its
 /// start, `t(p) = (p − p0)·dir`, so one stored point reads one
-/// coordinate whichever span it ends.
+/// coordinate whichever span's ends it is compared among.
 #[derive(Clone, Copy)]
 struct Span<T: Real> {
     p0: Point3<T>,
     dir: UnitVec3<T>,
-    /// The far end's coordinate, `t(p1)`.
+    /// The far end's coordinate, `t(p1)`: where the projection family
+    /// reads it.
     far: T,
+    /// The span's arc length: the far end's parameter on its line
+    /// carrier, which evaluates `s` at `p0 + dir·s` (the carrier family).
+    arc: T,
     /// The span's two end points: an edge's stored vertices, as given.
     ends: [Point3<T>; 2],
     /// The point keys `ends` are read from, where they are a body's
@@ -436,6 +443,7 @@ impl<T: Real> Spans<T> for EdgeGeo<T> {
             p0: self.p0,
             dir: self.dir,
             far: self.far(),
+            arc: self.len,
             ends: [self.p0, self.p1],
             points: self.points,
         }
@@ -3574,7 +3582,7 @@ fn on_edge_interior_reading<T: geom::StoresFoot>(
 ) -> Option<Option<(T, MarginDiag)>> {
     let e = e.span();
     let line = geom::Curve3::line(e.p0, e.dir);
-    match CarrierSpan::new(&line, e.at()).contact(q, T::zero(), band) {
+    match CarrierSpan::new(&line, (T::zero(), e.arc)).contact(q, T::zero(), band) {
         Ok(Some(Hit::On { t, margin })) => Some(Some((t, margin))),
         Ok(Some(Hit::End(_)) | None) => Some(None),
         Err(refusal) => match refusal.escalation() {
@@ -3870,10 +3878,14 @@ fn tri_cmp<T: Decide>(
 
 /// The edge's vertex at span position `s` along it, if `s` is one of
 /// its ends within ε (`None`: the position is interior — the bound
-/// then has no carrying vertex on this edge).
+/// then has no carrying vertex on this edge). `far` is the far end in
+/// the family `s` is read in: `e.far()`, `t(p1)`, for a projection
+/// coordinate, and `e.len` for a parameter of the edge's line carrier
+/// (the [`Span`] fields' two readings). Neither caller is read against
+/// the other's end.
 fn edge_vertex_at<T: Decide>(
     e: &EdgeGeo<T>,
-    s: T,
+    (s, far): (T, T),
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<VertexKey> {
@@ -3882,7 +3894,7 @@ fn edge_vertex_at<T: Decide>(
         Some(false) => {}
         None => return None,
     }
-    match signed_is_zero_as("pm_census_bound_end", Margin::of(e.far() - s), band, errors) {
+    match signed_is_zero_as("pm_census_bound_end", Margin::of(far - s), band, errors) {
         Some(true) => Some(e.v1),
         _ => None,
     }
@@ -4005,7 +4017,7 @@ fn ef_bound_backed<T: geom_brep::ScalarLanes>(
             &mut refused,
         ) == Some(true)
     };
-    let Some(ve) = edge_vertex_at(e, cut.s, band, errors) else {
+    let Some(ve) = edge_vertex_at(e, (cut.s, e.len), band, errors) else {
         let backed = any_boundary_vertex_at(f, geo, q, band, errors, |w| {
             declared.ve_recorded(w, e.key)
                 || confined(w, EntityId::Edge(e.key), &[e.f_plus, e.f_minus])
@@ -4617,7 +4629,7 @@ fn curved_overlap_cells<T: geom_brep::ScalarLanes>(
             return Vec::new();
         }
     }
-    let mut cuts: Vec<T> = vec![T::zero(), e.far()];
+    let mut cuts: Vec<T> = vec![T::zero(), e.len];
     for (&w, faces) in &geo.vertex_faces {
         if !faces.contains(&f) {
             continue;
@@ -4805,7 +4817,7 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
         s,
         at: CutAt::Vertex,
     };
-    let mut cuts: Vec<Cut<T>> = vec![end(T::zero()), end(e.far())];
+    let mut cuts: Vec<Cut<T>> = vec![end(T::zero()), end(e.len)];
     for &w in &f.boundary {
         let Some(&pw) = geo.vmap.get(&w) else {
             continue;
@@ -5075,7 +5087,7 @@ fn meetings<T: geom::StoresFoot>(
     // the chord's rounding, with no carrier's band between them; a
     // straight edge sharing an end with it returned above
     // ([`shares_an_end`]). A segment no body holds has no point keys.
-    let segment = CarrierSpan::new(&along, (T::zero(), e.far()));
+    let segment = CarrierSpan::new(&along, (T::zero(), e.len));
     let (segment, boundary) = match stored {
         Some(_) => {
             let ends = match e.points {
@@ -6280,6 +6292,29 @@ fn curved_edge_at<T: Decide>(
     })
 }
 
+/// The bound `s` of a collinear overlap, a coordinate on `ea`'s axis, as
+/// each edge's vertex where it is one of that edge's ends
+/// ([`edge_vertex_at`], projection family), and the point it is read at.
+/// `a`'s side reads `s` against `a`'s own far coordinate. `b`'s side reads
+/// a point rebuilt on `a`'s axis, so where the bound is `b`'s stored end
+/// that end is read a second time, and the two readings can part past `ε`
+/// at the least band from a few hundred metres: the pair escalates
+/// (`pm_census_bound_end`), never reads apart. The bound owes the stored
+/// point it was read from
+/// (`work/oneround/an-overlaps-bound-carries-the-stored-point-it-was-read-from.md`).
+fn bound_vertices<T: Decide>(
+    (ea, eb): (&EdgeGeo<T>, &EdgeGeo<T>),
+    s: T,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> (Option<VertexKey>, Option<VertexKey>, Point3<T>) {
+    let va = edge_vertex_at(ea, (s, ea.far()), band, errors);
+    let q = ea.p0 + ea.dir.get() * s;
+    let sb = eb.span().line().param(q);
+    let vb = edge_vertex_at(eb, (sb, eb.far()), band, errors);
+    (va, vb, q)
+}
+
 /// D3 backing for one bound of a collinear overlap: both edges hold a
 /// vertex at the bound and the pair is declared (or is one vertex, or
 /// two on one point — structural), or — where only ONE edge has a vertex there,
@@ -6305,10 +6340,7 @@ fn ee_bound_backed<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> bool {
-    let va = edge_vertex_at(ea, s, band, errors);
-    let q = ea.p0 + ea.dir.get() * s;
-    let sb = eb.span().line().param(q);
-    let vb = edge_vertex_at(eb, sb, band, errors);
+    let (va, vb, q) = bound_vertices((ea, eb), s, band, errors);
     let mut holds = |cells, x: &[FaceKey], y: &[FaceKey]| {
         declared.holds(body, geo, cells, (x, y), q, band, errors) == Some(true)
     };
@@ -20581,28 +20613,28 @@ mod two_carrier_records {
         );
     }
 
-    /// **One stored point reads one coordinate at each end site.** A
-    /// square prism of side 1.6–2.3 km turned at random and placed where
-    /// it fits in the session box, its top face at `z = 0` of the turned
-    /// frame, and a line edge in that face from near one corner to the
-    /// opposite corner's stored point, 1.3–3.2 km long, at the least band.
-    /// Each row asks one site to read the edge's far end as `t(p1)`, the
-    /// coordinate every reading of a point on the edge uses; a site that
-    /// read the far end as the edge's length would part from it by up to
-    /// two ulps, which passes `ε` at the least band past 512 m.
+    /// **Each end site reads the far end in its own family.** A reading
+    /// that compares coordinates along an edge reads its far end as
+    /// `t(p1) = (p1 − p0)·dir`, as every point's coordinate is read (the
+    /// projection family). A line carrier's span, whose readings place its
+    /// end against the stored point, ends at the edge's arc length (the
+    /// carrier family). The rows pin one site of each.
     mod end_coordinate_rows {
         use super::*;
 
         /// The least band, `ε_min` and `10·ε_min`.
         fn least() -> Band {
-            let eps = std::env::var("D3_EPS").ok().and_then(|v| v.parse().ok()).unwrap_or(geom_core::tolerance::EPS_MIN);
+            let eps = geom_core::tolerance::EPS_MIN;
             Band::new(eps, 10.0 * eps).unwrap()
         }
 
-        /// One draw: the body, its top face, the corner point the edge
-        /// ends on, and the edge (keyed on the body's first edge, with no
-        /// point keys). `None` where the prism does not fit the box.
-        fn turned_square(
+        /// One draw: a square prism of side 1.6–2.3 km turned at random and
+        /// placed where it fits in the session box, its top face, and a
+        /// line edge in that face 400 m to 850 m long ending on the
+        /// face's corner's stored point (keyed on the body's first edge,
+        /// with no point keys, as another body's edge would be). `None`
+        /// where the prism does not fit.
+        fn edge_to_a_corner(
             rng: &mut test_utils::fuzz::Rng,
         ) -> Option<(Body<f64>, FaceKey, EdgeGeo<f64>)> {
             let unit = |rng: &mut test_utils::fuzz::Rng| {
@@ -20655,11 +20687,15 @@ mod two_carrier_records {
                 .iter()
                 .find(|f| {
                     f.loops[0].iter().any(|k| geo.vmap[k].same_bits(corner))
-                        && f.loops[0].iter().all(|k| !geo.vmap[k].same_bits(map(h, h, -1.0)))
+                        && f.loops[0]
+                            .iter()
+                            .all(|k| !geo.vmap[k].same_bits(map(h, h, -1.0)))
                 })
                 .expect("the top face")
                 .key;
-            let start = map(-h * rng.range(0.1, 0.9), -h * rng.range(0.1, 0.9), 0.0);
+            let reach = rng.range(400.0, 850.0);
+            let (sin, cos) = geom_core::Real::sin_cos(rng.range(0.35, 1.2));
+            let start = map(h - reach * sin, h - reach * cos, 0.0);
             let any = &geo.edges[0];
             let e = EdgeGeo {
                 p0: start,
@@ -20672,26 +20708,55 @@ mod two_carrier_records {
             Some((body, top, e))
         }
 
-        /// Each draw's `(body, top face, edge)`, `n` of them.
-        fn draws(name: &str, n: usize) -> Vec<(Body<f64>, FaceKey, EdgeGeo<f64>)> {
-            let mut rng = test_utils::fuzz::start(name);
-            let mut out = Vec::new();
-            while out.len() < test_utils::fuzz::scaled(n) {
-                out.extend(turned_square(&mut rng));
+        /// **A line carrier's span ends at its edge's arc length.** 300
+        /// [`edge_to_a_corner`] draws on a pinned seed, at the least band:
+        /// [`ef_overlap_cells`] reads each edge as one cell in the face,
+        /// with nothing pushed, on all but at most five. Its vertex reading
+        /// ([`on_edge_interior_reading`]) and its boundary meetings
+        /// ([`meetings`]) read the edge as a span of its line carrier, and
+        /// the readings at its far end place it against the corner's
+        /// stored point. Ending the span at the arc length leaves about one
+        /// pair in 300 escalating at that end, the carrier's own parting
+        /// from the stored point; ending it at `t(p1)`, at either reading,
+        /// leaves 2 to 12 in 100 (10 seeds), and the row reads red. The
+        /// readings would agree at the end only on one line carrier whose
+        /// parameter is its projection coordinate
+        /// (`work/oneround/a-line-carriers-parameter-and-its-projection-coordinate-part-on-the-rounded-axis.md`).
+        #[test]
+        fn a_line_carriers_span_ends_at_its_arc_length() {
+            let mut rng = test_utils::fuzz::pinned_sweep("census-carrier-far-end", 0x1);
+            let (mut drawn, mut pushed, mut first) = (0, 0, None);
+            while drawn < 300 {
+                let Some((body, top, e)) = edge_to_a_corner(&mut rng) else {
+                    continue;
+                };
+                drawn += 1;
+                let geo = snapshot(&body);
+                let f = planar_face(&geo, top).unwrap();
+                let mut errors = Vec::new();
+                let cells = ef_overlap_cells(&body, &e, f, &geo, least(), &mut errors);
+                if !errors.is_empty() || cells.len() != 1 {
+                    pushed += 1;
+                    first.get_or_insert((e.len, cells.len(), errors));
+                }
             }
-            out
+            assert!(
+                pushed <= 5,
+                "{pushed} of 300 pairs pushed or read no cell; the first {first:?} — {}",
+                test_utils::fuzz::replay()
+            );
         }
 
-        /// `n` line edges, each from `a0` anywhere in the box to `a1`
-        /// 600 m to 3.4 km off along a drawn direction, both in the box,
-        /// keyed on one small body's first edge with no point keys.
-        fn long_edges(name: &str, n: usize) -> Vec<EdgeGeo<f64>> {
-            let body = crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness());
-            let geo = snapshot(&body);
-            let any = &geo.edges[0];
-            let mut rng = test_utils::fuzz::start(name);
-            let mut out = Vec::new();
-            while out.len() < test_utils::fuzz::scaled(n) {
+        /// **The midpoint of a span's overlap with itself is read from its
+        /// own far coordinate.** Line edges 600 m to 3.4 km long, both ends
+        /// anywhere in the session box, each against its own reverse:
+        /// [`ee_overlap_midpoint`] is `p0 + dir·(t(p1)/2)` to the bit. Red
+        /// where the overlap's clip reads `a`'s far end as its length.
+        #[test]
+        fn the_midpoint_of_a_spans_overlap_with_itself_is_its_own() {
+            let mut rng = test_utils::fuzz::start("census-overlap-midpoint");
+            let mut drawn = 0;
+            while drawn < test_utils::fuzz::scaled(2000) {
                 let d = Vec3::new(
                     rng.range(-1.0, 1.0),
                     rng.range(-1.0, 1.0),
@@ -20707,63 +20772,16 @@ mod two_carrier_records {
                 if [a1.x, a1.y, a1.z].iter().any(|c| c.abs() > 1e3) {
                     continue;
                 }
-                out.push(EdgeGeo {
-                    p0: a0,
-                    p1: a1,
-                    points: [None; 2],
-                    dir: geom_core::UnitVec3::squared(a1 - a0),
-                    len: (a1 - a0).norm(),
-                    ..*any
-                });
+                drawn += 1;
+                let (e, back) = (segment((a0, a1)), segment((a1, a0)));
+                let got = ee_overlap_midpoint(&e, &back);
+                let own = e.p0 + e.dir.get() * geom::mid_param(0.0, e.far());
+                assert!(
+                    got.same_bits(own),
+                    "{a0:?} → {a1:?}: {got:?}, not {own:?} — {}",
+                    test_utils::fuzz::replay()
+                );
             }
-            out
-        }
-
-        #[test]
-        fn d3_probe_vertex_at() {
-            let mut bad = 0;
-            for e in long_edges("d3-vertex", 2000) {
-                let mut errors = Vec::new();
-                let v = edge_vertex_at(&e, e.span().far, least(), &mut errors);
-                if v != Some(e.v1) || !errors.is_empty() {
-                    bad += 1;
-                }
-            }
-            assert_eq!(bad, 0);
-        }
-
-        #[test]
-        fn d3_probe_midpoint() {
-            let mut bad = 0;
-            for e in long_edges("d3-mid", 2000) {
-                let back = EdgeGeo { p0: e.p1, p1: e.p0, dir: geom_core::UnitVec3::squared(e.p0 - e.p1), ..e };
-                let m = ee_overlap_midpoint(&e, &back);
-                let want = e.p0 + e.dir.get() * geom::mid_param(0.0, e.far());
-                if !m.same_bits(want) {
-                    bad += 1;
-                }
-            }
-            assert_eq!(bad, 0);
-        }
-
-        #[test]
-        fn d3_probe_cells() {
-            let mut tally = std::collections::BTreeMap::<String, usize>::new();
-            for (body, top, e) in draws("d3-cells", 100) {
-                let geo = snapshot(&body);
-                let f = planar_face(&geo, top).unwrap();
-                let mut errors = Vec::new();
-                let cells = ef_overlap_cells(&body, &e, f, &geo, least(), &mut errors);
-                *tally.entry(format!("cells={}", cells.len())).or_default() += 1;
-                for er in &errors {
-                    let k = match er {
-                        ValidationError::CensusEscalated { cause } => format!("{:?}", cause.predicate),
-                        other => format!("{other:?}").chars().take(40).collect(),
-                    };
-                    *tally.entry(k).or_default() += 1;
-                }
-            }
-            eprintln!("TALLY {tally:?}");
         }
     }
 
@@ -23032,7 +23050,10 @@ mod edge_pairs_as_segments {
             .iter()
             .map(|&bin| (geom_core::tolerance::EPS_MIN, bin, 250))
             .chain(bins.iter().map(|&bin| (1e-12, bin, 250)))
-            .chain([(1e-12, (2048.0, 2600.0), 10_000), (1e-12, (2600.0, 3400.0), 10_000)]);
+            .chain([
+                (1e-12, (2048.0, 2600.0), 10_000),
+                (1e-12, (2600.0, 3400.0), 10_000),
+            ]);
         for (eps, (lo, hi), draws) in legs {
             let band = Band::new(eps, 10.0 * eps).unwrap();
             {
@@ -23053,6 +23074,107 @@ mod edge_pairs_as_segments {
                     assert!(
                         order == Some(core::cmp::Ordering::Equal),
                         "{len} m at ε {eps:e}: a's end and b's start read {order:?} — {}",
+                        test_utils::fuzz::replay()
+                    );
+                }
+            }
+        }
+    }
+
+    /// One collinear pair along a drawn direction: `a` `len` long, placed
+    /// anywhere it fits in the session box, and `b` on `a`'s line from
+    /// `a`'s fraction `from` to `to` (past 1 runs beyond `a`'s end), all
+    /// stored, non-exact points. `None` where `a` does not fit, or `b`
+    /// leaves the box.
+    fn on_as_line(
+        rng: &mut test_utils::fuzz::Rng,
+        len: f64,
+        (from, to): (f64, f64),
+    ) -> Option<(EdgeGeo<f64>, EdgeGeo<f64>)> {
+        let d = direction(rng);
+        let axis = |c: f64, rng: &mut test_utils::fuzz::Rng| {
+            let (l, h) = (-1e3 - (c * len).min(0.0), 1e3 - (c * len).max(0.0));
+            (l < h).then(|| rng.range(l, h))
+        };
+        let a0 = Point3::new(axis(d.x, rng)?, axis(d.y, rng)?, axis(d.z, rng)?);
+        let a1 = a0 + d * len;
+        let (b0, b1) = (a0 + d * (len * from), a0 + d * (len * to));
+        in_box(&[a1, b0, b1]).then(|| (segment((a0, a1)), segment((b0, b1))))
+    }
+
+    /// **A bound at `b`'s stored end reads `b`'s vertex or escalates,
+    /// never reads apart.** `a` from 100 m to 3.4 km in four bins, `b` on
+    /// `a`'s line from 5–40 % to 50–95 % of it, at
+    /// [`geom_core::tolerance::EPS_MIN`] and `10⁻¹²`, the bound being `b`'s
+    /// far end as the overlap reads it on `a`'s axis: [`bound_vertices`]
+    /// reads `b`'s vertex there, or pushes the escalation, and never finds
+    /// no vertex silently. Its `b` side reads a point rebuilt on `a`'s
+    /// axis, so the stored end is read twice and the readings can part
+    /// past `ε`; the escalation is that known refusal, owed the bound's
+    /// stored point
+    /// (`work/oneround/an-overlaps-bound-carries-the-stored-point-it-was-read-from.md`).
+    #[test]
+    fn a_bound_at_bs_stored_end_reads_its_vertex_or_escalates() {
+        let mut rng = test_utils::fuzz::start("census-bound-at-bs-end");
+        for eps in [geom_core::tolerance::EPS_MIN, 1e-12] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            for (lo, hi) in [
+                (100.0, 300.0),
+                (300.0, 1000.0),
+                (1000.0, 2048.0),
+                (2048.0, 3400.0),
+            ] {
+                let mut drawn = 0;
+                while drawn < test_utils::fuzz::scaled(500) {
+                    let len = rng.range(lo, hi);
+                    let span = (rng.range(0.05, 0.4), rng.range(0.5, 0.95));
+                    let Some((ea, eb)) = on_as_line(&mut rng, len, span) else {
+                        continue;
+                    };
+                    drawn += 1;
+                    let (sa, sb) = (ea.span(), eb.span());
+                    let s =
+                        on_one_line(sa.dir.get(), (sa.p0, sa.ends[1]), (sb.ends[0], sb.ends[1]))
+                            .b
+                            .1;
+                    let mut errors = Vec::new();
+                    let (_, vb, _) = bound_vertices((&ea, &eb), s, band, &mut errors);
+                    assert!(
+                        vb.is_some() || !errors.is_empty(),
+                        "{len} m at ε {eps:e}: no vertex at b's end, nothing pushed — {}",
+                        test_utils::fuzz::replay()
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A bound at `a`'s far end reads `a`'s vertex.** `a` from 600 m to
+    /// 3.4 km in three bins, `b` on `a`'s line from 30–70 % of it to
+    /// 10–50 % past its end, at [`geom_core::tolerance::EPS_MIN`] and
+    /// `10⁻¹²`, the bound being `a`'s far end as the overlap reads it,
+    /// `t(a1)`: [`bound_vertices`] reads `a`'s vertex with nothing pushed.
+    /// Red where `a`'s side reads the bound against `a`'s length: the two
+    /// part by up to two ulps, past `ε` at the least band.
+    #[test]
+    fn a_bound_at_as_far_end_reads_its_vertex() {
+        let mut rng = test_utils::fuzz::start("census-bound-at-as-end");
+        for eps in [geom_core::tolerance::EPS_MIN, 1e-12] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            for (lo, hi) in [(600.0, 1024.0), (1024.0, 2048.0), (2048.0, 3000.0)] {
+                let mut drawn = 0;
+                while drawn < test_utils::fuzz::scaled(500) {
+                    let len = rng.range(lo, hi);
+                    let span = (rng.range(0.3, 0.7), rng.range(1.1, 1.5));
+                    let Some((ea, eb)) = on_as_line(&mut rng, len, span) else {
+                        continue;
+                    };
+                    drawn += 1;
+                    let mut errors = Vec::new();
+                    let (va, _, _) = bound_vertices((&ea, &eb), ea.span().far, band, &mut errors);
+                    assert!(
+                        va.is_some() && errors.is_empty(),
+                        "{len} m at ε {eps:e}: {va:?}, {errors:?} — {}",
                         test_utils::fuzz::replay()
                     );
                 }
@@ -24619,6 +24741,7 @@ mod parallel_reading_rows {
             p0,
             dir,
             far: (p1 - p0).dot(dir.get()),
+            arc: len,
             ends: [p0, p1],
             points: [None; 2],
         }
