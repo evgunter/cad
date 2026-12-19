@@ -333,6 +333,7 @@ pub fn settled(
     // A root reported off the arc: some true root of the turn accounts
     // for it, its nearest by angle, the carrier within `eps` between.
     let stands_for = |t: f64, x: f64| {
+        // period: fixture — a test oracle or fixture compiled for test support
         let x = t + (x - t + core::f64::consts::PI).rem_euclid(TAU) - core::f64::consts::PI;
         (0..=16).all(|k| truth.distance_at(t + (x - t) * f64::from(k) / 16.0).abs() <= eps)
     };
