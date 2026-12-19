@@ -450,15 +450,18 @@ pub fn run_within<T: Decide>(
     run_within_reading(dist, rho, carrier, run, band) == RunReading::On
 }
 
-/// **[`run_within`], three ways** ([`RunReading`]): a run one of whose
-/// two ends, or a piece's middle, is decided off the surface is
-/// [`RunReading::Off`] (the ends read first, an end in the band's gap
-/// read as off, as before: the open half of the issue named at that
-/// arm); a piece whose middle
-/// reads in the band's gap, or a point with no distance, is
-/// [`RunReading::Uncertified`] with that reading's diagnosis; and a run
-/// whose every middle read within the band's zero but whose pieces the
-/// budget did not certify is [`RunReading::Uncertified`] with none.
+/// **[`run_within`], three ways** ([`RunReading`]):
+/// - a run one of whose two ends is decided off the surface is
+///   [`RunReading::Off`], read first; an end within the zero or in the
+///   band's gap decides nothing, and the run is read on its pieces;
+/// - a run a piece's middle of which is decided off is [`RunReading::Off`];
+/// - one a piece's middle of which reads in the band's gap is
+///   [`RunReading::Uncertified`] with that reading's diagnosis, and one
+///   with a point that has no distance is [`RunReading::Uncertified`]
+///   with none;
+/// - a run whose every middle read within the band's zero but whose
+///   pieces the budget did not certify is [`RunReading::Uncertified`]
+///   with none.
 pub fn run_within_reading<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
     rho: MedialDistance<T>,
@@ -469,16 +472,17 @@ pub fn run_within_reading<T: Decide>(
     let run = super::ascending(run);
     // A run whose own end is decided off the surface is off it, whatever
     // its middles read: read first, so a middle in the gap does not stand
-    // for a run one of whose points is decided off. An end read in the
-    // band's gap is read as off too, as a two-valued reading always read
-    // it: what an end in the gap is owed is the open half of
+    // for a run one of whose points is decided off. An end the band does
+    // not decide off (within the zero, or in the gap) decides nothing
+    // here: the run is read on its pieces, as main read it. What an end in
+    // the gap is owed is the open half of
     // `work/splice/an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out.md`,
     // and this reading does not decide it.
     for end in [run.0, run.1] {
         if let Some((dist, _)) = dist(carrier.eval(end))
-            && !matches!(
+            && matches!(
                 decide("curve_face_end_run_at", Margin::of(dist), band),
-                Ok(Sign::Zero)
+                Ok(Sign::Positive | Sign::Negative)
             )
         {
             return RunReading::Off;

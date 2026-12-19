@@ -1844,8 +1844,10 @@ pub(super) enum PlaceWhy<T> {
     /// certified on the surface nor decided off it
     /// ([`RunReading::Uncertified`], [`place_by_runs`]): the run's reading
     /// in the band's gap, or, with none, its certificate's budget spent.
-    /// The window reaches from the root over the run (its parameters, on
-    /// the copy of the turn the root was read on) to that end.
+    /// The window reaches from the root over the run (its parameters,
+    /// ascending whichever side of its end the root lies on, on the copy
+    /// of the turn the root was read on) to that end; over every such run
+    /// where there are two.
     Unjoined(Option<Indeterminate>, (T, T)),
 }
 
@@ -2138,7 +2140,10 @@ pub(super) fn place_past<T: Decide>(
                 let a = span.on_turn(t);
                 let (lo, hi) = (on_copy(lo, a) - reach, on_copy(hi, a) + reach);
                 let (lo, hi) = match why {
-                    PlaceWhy::Unjoined(_, (r0, r1)) => {
+                    PlaceWhy::Unjoined(_, run) => {
+                        // Ascending by `Unjoined`'s contract; read so again
+                        // here, the window being wrong otherwise.
+                        let (r0, r1) = super::ascending(run);
                         let by = on_copy(r0, a) - r0;
                         (lo.min(r0 + by - reach), hi.max(r1 + by + reach))
                     }
@@ -2291,6 +2296,8 @@ pub(super) fn place_by_runs<T: Decide>(
     on: &dyn Fn((T, T)) -> RunReading,
     band: Band,
 ) -> Result<RootPlace<T>, PlaceWhy<T>> {
+    // The runs read neither on nor off, by the end each reaches: the
+    // first pass reads them as not joined and records them.
     let uncertain = core::cell::RefCell::new(Vec::new());
     let first = span.place_root(
         t,
@@ -2305,32 +2312,79 @@ pub(super) fn place_by_runs<T: Decide>(
         band,
     );
     let uncertain = uncertain.into_inner();
-    let Some(&(_, run, diag)) = uncertain.first() else {
+    if uncertain.is_empty() {
         return first.map_err(PlaceWhy::End);
+    }
+    // Every way the uncertified runs could read: each end's joined or not,
+    // one end at a time and both together. A run to an end not in `joins`
+    // reads as not joined; a run on or off reads as it is.
+    let place_joining = |joins: &[SpanEnd]| {
+        span.place_root(
+            t,
+            |end, run| match on(run) {
+                RunReading::On => true,
+                RunReading::Uncertified(_) => joins.contains(&end),
+                RunReading::Off | RunReading::Unread => false,
+            },
+            band,
+        )
     };
-    let joined_too = span.place_root(
-        t,
-        |_, run| matches!(on(run), RunReading::On | RunReading::Uncertified(_)),
-        band,
-    );
-    let says = |place: &Result<RootPlace<T>, Indeterminate>| match place {
-        Ok(RootPlace::Joined(joins)) => {
-            let ends: Vec<SpanEnd> = joins.ends().map(|(end, _)| end).collect();
-            Some((
-                1_u8,
-                ends.contains(&SpanEnd::Start),
-                ends.contains(&SpanEnd::Stop),
-            ))
+    let ends: Vec<SpanEnd> = [SpanEnd::Start, SpanEnd::Stop]
+        .into_iter()
+        .filter(|end| uncertain.iter().any(|&(e, ..)| e == *end))
+        .collect();
+    let mut readings = vec![place_joining(&ends)];
+    if ends.len() > 1 {
+        readings.extend(ends.iter().map(|&end| place_joining(&[end])));
+    }
+    let first_shape = PlaceShape::of(&first);
+    let agree = readings
+        .iter()
+        .all(|place| PlaceShape::of(place) == first_shape);
+    if first_shape.is_none() || agree {
+        return first.map_err(PlaceWhy::End);
+    }
+    // Refused over every uncertified run, each ascending whichever side of
+    // its end the root lies on ([`PlaceWhy::Unjoined`]'s contract).
+    let diag = uncertain.iter().find_map(|&(_, _, diag)| diag);
+    let run = uncertain
+        .iter()
+        .map(|&(_, run, _)| super::ascending(run))
+        .reduce(|(a0, a1), (b0, b1)| (a0.min(b0), a1.max(b1)))
+        .unwrap_or_else(|| super::ascending((t, t)));
+    Err(PlaceWhy::Unjoined(diag, run))
+}
+
+/// **What a root's place says**, compared between readings of its runs
+/// ([`place_by_runs`]): joined to which ends, inside, past, or at an end
+/// by its chord; `None` where the place is undecided.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PlaceShape {
+    /// Joined by a run to the start, the stop, or both.
+    Joined { start: bool, stop: bool },
+    /// Inside the span.
+    Inside,
+    /// Past the span.
+    Past,
+    /// At an end by its chord.
+    End(SpanEnd),
+}
+
+impl PlaceShape {
+    fn of<T: Real>(place: &Result<RootPlace<T>, Indeterminate>) -> Option<Self> {
+        match place {
+            Ok(RootPlace::Joined(joins)) => {
+                let has = |end| joins.ends().any(|(e, _)| e == end);
+                Some(Self::Joined {
+                    start: has(SpanEnd::Start),
+                    stop: has(SpanEnd::Stop),
+                })
+            }
+            Ok(RootPlace::Inside) => Some(Self::Inside),
+            Ok(RootPlace::Past) => Some(Self::Past),
+            Ok(RootPlace::End(end)) => Some(Self::End(*end)),
+            Err(_) => None,
         }
-        Ok(RootPlace::Inside) => Some((2, false, false)),
-        Ok(RootPlace::Past) => Some((3, false, false)),
-        Ok(RootPlace::End(end)) => Some((4, *end == SpanEnd::Start, *end == SpanEnd::Stop)),
-        Err(_) => None,
-    };
-    match (says(&first), says(&joined_too)) {
-        (Some(a), Some(b)) if a == b => first.map_err(PlaceWhy::End),
-        (None, _) => first.map_err(PlaceWhy::End),
-        _ => Err(PlaceWhy::Unjoined(diag, run)),
     }
 }
 
