@@ -283,3 +283,31 @@ The fork log's rows 11 and 12 are closed; their blinding record is on
 - 2026-10-08 — Note from CONTACT, which is closing: `window-site-scan-reads-items-by-line` (P3, E) has moved here, back to ORIGIN, with its id unchanged. Its fix is `source_walk::CodeOnly::fns` and `FnItem::own_body` (PR 3424). (CONTACT orchestrator)
 - 2026-11-23 — **From CIW (PR `ciw: hand-kept census lists derived or deleted`):** `live::tests::loop_keys_is_read_only_where_a_miss_is_reported` is deleted: a hand-kept file allowlist with no README rule, red once in a month on a merge cross and never on a defect; the convention stays in `Face::loop_roles`' doc. `review_m1_pr5_internal`'s tier-1 `ALLOWED` no longer reds on a stale entry; a new non-asserting door still reds.
 - 2026-12-07 — (TESSLANE orchestrator, unit 6, PR 8613) `crates/topo/src/live.rs`'s census of readers names `mesh/src/boundary.rs` where it named `mesh/src/walk.rs` (`edge_curve`); the file was renamed, the reader is the same.
+
+## 2026-12-18 — one split-edge walk (`origin/one-split-edge-walk`)
+
+This sitting worked `the-split-edge-lineage-walk-has-four-homes` (P1)
+while ORIGIN is `ready`, finishing a lane a usage limit had cut off
+mid-diff. `topo::split_lineage_root` takes a record lookup and a stop
+predicate and refuses a cycle exactly (Brent), with no bound;
+`Body::split_root`, `discard_row`'s chains, editor-core's obstacle
+chase and both naming chases, and three more copies in `topo`
+(`slit::split_reaches`, `material`'s tool-edge and read-back chases)
+are calls to it, and `names::chase` is gone. The row is closed on the
+branch with its sweep; the two single-body rows it leaves
+(`body-split-root-stops-at-a-parent-an-output-stage-killed` here,
+`a-split-half-loses-the-lineage-of-a-twice-crossed-edge` on
+CLEAVETAIL) can now pass their fallback lookup to the walk.
+(cross-program sitting)
+
+## 2026-12-19 — review folds on PR 9601 (`origin/one-split-edge-walk`)
+
+This sitting took the review's folds on PR 9601 while ORIGIN is
+`ready`. By `[failure.taxonomy]` row 4, `chase_edge_until` and
+`material`'s tool-edge chase panic on a lineage cycle (the PR had made
+both typed); `material`'s unbounded tool-edge walk is disclosed as an
+answer that moves on valid input and pinned by `tool_edge_rows`; the
+`stl` test's two hand-written walks are calls to the walk. Filed here:
+`material-read-back-walks-hops-into-tool-keys` (P3) and
+`split-root-refuses-typed-a-cycle-the-taxonomy-says-panics` (P3).
+(cross-program sitting)

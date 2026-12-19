@@ -100,7 +100,7 @@ use geom_core::spline::SpanLocate;
 use geom_core::{CertifiedBounds, Point2, Point3, Real, Vec2, Vec3};
 
 use crate::curves::{Curve3, CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
-use crate::surfaces::{NurbsSurface, Surface, SurfaceProjection, SurfaceProjectionInconclusive};
+use crate::surfaces::{NurbsSurface, Surface, SurfaceProjectionRun};
 
 /// **The step from a place to the scalar**, at a scalar that carries no
 /// tangent. Private, and called only in this file
@@ -255,14 +255,8 @@ impl<T: SpanLocate<Value = T>> Surface<T> {
 impl<T: CertifiedBounds> NurbsSurface<T> {
     /// [`Self::project`] of the place `p`, a point in space the caller
     /// chose to project from.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::project`].
-    pub fn project_at(
-        &self,
-        p: Point3<f64>,
-    ) -> Result<SurfaceProjection<T>, SurfaceProjectionInconclusive> {
+    #[must_use]
+    pub fn project_at(&self, p: Point3<f64>) -> SurfaceProjectionRun<T> {
         self.project(p.map(at_place))
     }
 }

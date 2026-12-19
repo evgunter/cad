@@ -132,11 +132,17 @@ impl<T: Real> Departure<T> {
     /// unit gives them this record
     /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`):
     /// a line's chord, a curved edge's extent from below with its bend
-    /// and its arc, as they read it before the record.
+    /// and its arc, as they read it before the record, and its reach at
+    /// both bounds, which the Boolean's gathered cone reads.
     pub(crate) fn support(&self) -> BoundSupport<T> {
         match self.behind {
             Behind::LineEdge { base, far } => BoundSupport::Chord { base, far },
-            Behind::CurvedEdge { bend, arc, extent } => BoundSupport::Conic { extent, bend, arc },
+            Behind::CurvedEdge { bend, arc, extent } => BoundSupport::Conic {
+                extent,
+                reach: self.reach.outside_the_arm(),
+                bend,
+                arc,
+            },
         }
     }
 }
@@ -180,13 +186,24 @@ mod tests {
             let b = d.reach().outside_the_arm();
             let far = 101_f64.sqrt();
             assert!(
-                (b.below().length() - far).abs() < 1e-9
+                b.below().length() <= far
+                    && far - b.below().length() < 1e-9
                     && (far..11.5).contains(&b.above().length()),
                 "the reach from the minor axis's end is √101: {b:?}"
             );
             assert!(
                 (d.support().lever().length() - 20.0).abs() < 1e-9,
                 "the seam still reads the diameter, 20"
+            );
+            let BoundSupport::Conic { reach, .. } = d.support() else {
+                panic!("a curved edge stands on its conic: {:?}", d.support())
+            };
+            assert!(
+                reach.below().length() <= far
+                    && far - reach.below().length() < 1e-9
+                    && (far..11.5).contains(&reach.above().length()),
+                "the gathered cone reads the reach from the vertex at both bounds, \
+                 not the seam's diameter: {reach:?}"
             );
         }
         let arm = CornerArm::of(own.reach(), next.reach());

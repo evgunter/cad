@@ -138,6 +138,13 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("ON_PARTNER"),
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
+    // `stopped_foot`'s readers of a projection at the band, each handed
+    // its caller's name.
+    NameCarrier::Call("stopped_within"),
+    NameCarrier::Call("foot"),
+    NameCarrier::Call("foot_on"),
+    NameCarrier::Call("reads"),
+    NameCarrier::Call("stationary"),
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("posed"),
     NameCarrier::Call("unread"),
@@ -243,7 +250,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("PLANE_APART"),
     NameCarrier::Const("RADIAL_MOVING"),
     NameCarrier::Const("ROOT_GAP"),
-    NameCarrier::Const("ROOT_SLACK"),
     NameCarrier::Const("ROW"),
     NameCarrier::Const("SECTOR_ARM"),
     NameCarrier::Const("SECTOR_REFLEX"),
@@ -262,7 +268,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SWING"),
     NameCarrier::Const("TILT"),
     NameCarrier::Const("TOUCH_SPREAD"),
-    NameCarrier::Const("TORUS_ROOT_SLACK"),
     NameCarrier::Const("TT_COINCIDENT"),
     NameCarrier::Const("WALL_ROUND_AXIS"),
     NameCarrier::Const("NET"),
@@ -283,6 +288,10 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("PLANE_INCIDENT"),
     NameCarrier::Const("CYLINDER_RADIUS"),
     NameCarrier::Const("SPHERE_RADIUS"),
+    NameCarrier::Const("OFF_SPINE"),
+    NameCarrier::Const("NODE_RAY_SENSE"),
+    NameCarrier::Const("ON_PARTNER"),
+    NameCarrier::Const("OFF_PARTNER"),
     NameCarrier::Call("HalfAngleRows"),
     NameCarrier::Call("QuarticRows"),
     NameCarrier::Call("SubdivisionRows"),

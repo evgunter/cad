@@ -56,7 +56,9 @@ holds for every anchored-born section (the pcert row is its instance).
 The other two moved verdicts, for the unit that re-baselines them:
 `ellipse_torus::the_slack_meter_charges_every_term` ("the top speed":
 two true roots now certify, 0.000 and 0.013 zero bands from the exact
-ones; the pose was tuned to the centre chain's running-error term) and
+ones; the pose was tuned to the centre chain's running-error term; the
+walk on the conic's distance retires the meter, and the row is now
+`the_grazes_a_slack_meter_refused_are_answered_truly`) and
 `touch_spread_rows::the_subdivisions_touch_whose_spread_exceeds_the_band_escalates`
 (twice the spread 1.20e-13 against the band's 2e-13, was 5.13e-13; the
 fixture needs a lower bend). `section_end_poses::a_torus_section_read_square_refuses…`

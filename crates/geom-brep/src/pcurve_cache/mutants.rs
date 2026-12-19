@@ -24,7 +24,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 55] = [
+pub(super) const SITES: [&str; 57] = [
     "class-circle",
     "zero-winding",
     "torus-parallel",
@@ -80,6 +80,8 @@ pub(super) const SITES: [&str; 55] = [
     "net-entry-unchecked",
     "pair-enters-one-image",
     "exact-tube-unrefused",
+    "crossing-unheld",
+    "sector-nearest-edge-only",
 ];
 
 fn on(site: &str) -> bool {
@@ -491,4 +493,19 @@ pub(crate) fn pair_enters_one_image() -> bool {
 /// `a_tube_about_an_exact_charts_polyline_is_refused_by_name`).
 pub(crate) fn exact_tube_unrefused() -> bool {
     on("exact-tube-unrefused")
+}
+
+/// A knot crossing's node keeps the far foot the halving found, a float
+/// off the knot line, in place of the line's own coordinate
+/// (`edge_nurbs::crossings`; its row is `edge_nurbs`'s
+/// `a_crossing_node_stands_on_its_knot_line`).
+pub(crate) fn crossing_unheld() -> bool {
+    on("crossing-unheld")
+}
+
+/// A spline end's sector is read on the domain edge nearest its foot
+/// alone (`curve_face::spline_face`'s `Pair::sector`; its row is
+/// `sector_rows::an_end_at_a_corner_of_the_chart_is_cleared_on_its_rim_edge`).
+pub(crate) fn sector_nearest_edge_only() -> bool {
+    on("sector-nearest-edge-only")
 }

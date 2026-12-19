@@ -25,6 +25,16 @@ From the state three designers agreed in ten rounds on where an iteration stops 
 
 The foot row `work/sectarms/a-chart-limb-1-foot-refuses-a-pose-far-from-the-origin.md` closes by the projector's stop, not by a count of spacings: the lane says in its PR what that row's pose does on the head and updates the row.
 
+## The state after the review's design round (2026-12-18)
+
+The review of PR 9446 found a repeat accepted as a foot (Newton's 2-cycle, a clamp-closed cycle through a domain end) and points slightly off a surface 100 to 400 m out stopping at the budget. Two designers agreed in four rounds (`analysis/design-fork/oneround-loop-stops`, `draw.md`) on the state this unit now builds:
+
+- **The residual is formed locally**: both projectors form `S − P` from the control net with `P` subtracted first (the fix PR 9181 made for a crossing's root). It answers the far-surface refusals.
+- **The projector holds no ε.** A run stops on its own progress: a zero step, a repeat, the budget, a degenerate step (`ProjectionStop`). A repeat is a stop, never a settle. The cosine test and `PROJECT_EPS_COSINE` go.
+- **A run hands back its best iterate** (the least along-curve residual) with two residuals at the caller's scalar: the distance, and the residual along the curve, per free coordinate on a surface (`geom::Along`).
+- **One reading door** in `geom_brep::stopped_foot`: a `Foot` where the along-residuals read zero at the caller's band (an end: zero or the distance rising inward), or where the distance reads zero; a `FootOn` that also reads the distance zero, for a caller that cuts at the parameter. Anything else is the run, its own refusal.
+- **Ends and edges**: a curve end or surface edge is a foot only where the distance does not fall into the domain; a surface edge takes the active-set step.
+
 ## Shared ground
 
 `crates/geom-brep/src/ssi/refine.rs` and `ssi.rs` are SSIARITH's and SSIEDGE's; SSIARITH has a row in review on the tube ladder (`an-r3-tube-no-rung-makes-a-graph-is-never-refined`). The lane reads that row's PR before touching the ladder and says in its own PR how the two meet.
