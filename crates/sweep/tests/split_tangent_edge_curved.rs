@@ -960,11 +960,14 @@ fn a_concave_wall_beside_a_convex_one_refuses_its_knife_edge() {
 /// meeting along a smooth edge, cut by a plane through that edge tilted
 /// by `sin θ ∈ {0.1, 0.3, 0.6}·ε` off the flat, at either smooth edge,
 /// under either normal. Over the wall's own extent (√2) the tilt reads
-/// tangent and the wall grazed; over the flat's (past `20K`) it reads
-/// clear. Rule (b) meets the edge between them with both neighbours on
-/// the wall's material side, and the two decided readings disagree
-/// ([`topo::SectorReading::SmoothEdgeDisagrees`]), carrying both sine
-/// margins and ending in the split's lever. At every ε row.
+/// tangent and the wall grazed; the flat's far end stands past `2Kε` off
+/// the plane, so the flat reads clear at a point known on it. Rule (b)
+/// meets the edge between them with both neighbours on the wall's
+/// material side, and the two decided readings disagree
+/// ([`topo::SectorReading::SmoothEdgeDisagrees`]), carrying the wall's
+/// sine margin and no tilt for the flat (a plane face is read clear by
+/// its known point alone), and ending in the split's lever. At every ε
+/// row.
 #[test]
 fn a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_refuses_its_disagreement() {
     let tol = Tol::witness();
@@ -995,11 +998,12 @@ fn a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_refuses_its_disagreement
                                 geom_core::ErrorTextReading::Value(v) => v,
                                 other => panic!("{label}: a point margin: {other:?}"),
                             };
-                        let (tangent, clear) = (value(readings.tangent), value(readings.clear));
+                        let tangent = value(readings.tangent);
                         assert!(
-                            tangent.abs() <= eps && clear >= k * eps,
-                            "{label}: tangent {tangent:e} over the wall, clear {clear:e} over \
-                             the flat"
+                            tangent.abs() <= eps && readings.clear.is_none(),
+                            "{label}: tangent {tangent:e} over the wall, the flat clear at a \
+                             known point: {:?}",
+                            readings.clear
                         );
                         let text = e.render(geom_brep::recourse::Reading::Build);
                         assert!(

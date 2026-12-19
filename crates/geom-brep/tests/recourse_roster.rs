@@ -138,6 +138,13 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("ON_PARTNER"),
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
+    // `stopped_foot`'s readers of a projection at the band, each handed
+    // its caller's name.
+    NameCarrier::Call("stopped_within"),
+    NameCarrier::Call("foot"),
+    NameCarrier::Call("foot_on"),
+    NameCarrier::Call("reads"),
+    NameCarrier::Call("stationary"),
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("posed"),
     NameCarrier::Call("unread"),

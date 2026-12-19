@@ -5469,7 +5469,7 @@ impl ValidationError {
                 )
             ),
             Self::ChartSingularityUndecided { point, reading, .. } => {
-                use geom_brep::chart_singularity::{SideUnread, Undecided};
+                use geom_brep::chart_singularity::{CuspKind, SideUnread, Undecided};
                 let what = singularity_noun(*point);
                 let ending = at.map(|at| reading.recourse(at));
                 match reading {
@@ -5485,21 +5485,37 @@ impl ValidationError {
                             ending
                         )
                     ),
-                    Undecided::Side(SideUnread::Banded(cause)) => write!(
-                        f,
-                        "{}",
-                        undecided_at(
-                            cause,
-                            format_args!(
-                                "which side of a face's boundary on that surface {what} lies on"
-                            ),
-                            ending
+                    Undecided::Side(SideUnread::Banded(cause) | SideUnread::InBand(_, cause)) => {
+                        write!(
+                            f,
+                            "{}",
+                            undecided_at(
+                                cause,
+                                format_args!(
+                                    "which side of a face's boundary on that surface {what} lies on"
+                                ),
+                                ending
+                            )
                         )
-                    ),
+                    }
                     Undecided::Side(SideUnread::Straddle) => write!(
                         f,
                         "which side of a face's boundary on that surface {what} lies on cannot \
                          be read: the reading lies within its own error bound{}",
+                        ended(ending)
+                    ),
+                    Undecided::Side(SideUnread::Cusp(CuspKind::Tangent, _)) => write!(
+                        f,
+                        "which side of a face's boundary on that surface {what} lies on cannot \
+                         be read: two of the boundary's edges leave a vertex along one direction \
+                         within the tolerance{}",
+                        ended(ending)
+                    ),
+                    Undecided::Side(SideUnread::Cusp(CuspKind::Sliver, _)) => write!(
+                        f,
+                        "which side of a face's boundary on that surface {what} lies on cannot \
+                         be read: two of the boundary's edges lie within the tolerance of each \
+                         other past the vertex they share{}",
                         ended(ending)
                     ),
                     Undecided::SplineSide => write!(

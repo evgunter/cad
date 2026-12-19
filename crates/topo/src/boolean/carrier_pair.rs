@@ -532,9 +532,7 @@ mod lever_rows {
     /// Whether `two`'s point is a point known on `face` of `body`'s own
     /// region ([`crate::face_reach::face_region`]).
     fn known_on(two: &geom_brep::claim::SomeNonzero<f64>, body: &Body<f64>, face: FaceKey) -> bool {
-        crate::face_reach::face_region(body, face, band())
-            .unwrap()
-            .is_some_and(|reach| two.over(&reach))
+        two.over(&crate::face_reach::face_region(body, face, band()).unwrap())
     }
 
     /// **Two torus faces apart are a point of one inside or outside the

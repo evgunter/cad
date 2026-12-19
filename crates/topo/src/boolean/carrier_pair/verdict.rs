@@ -603,9 +603,7 @@ fn held<T: ScalarLanes>(
                 .map_err(|_| PairUnread::Extent(blame))?
                 .clone();
             let reach = crate::face_reach::face_region(seat.body(), f, band)
-                .ok()
-                .flatten()
-                .ok_or(PairUnread::Extent(blame))?;
+                .map_err(|_| PairUnread::Extent(blame))?;
             Ok((on, reach))
         })
         .collect::<Result<_, _>>()?;

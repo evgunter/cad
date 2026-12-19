@@ -609,12 +609,33 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// The state of the span's end at the parameter `end`: `end` and the
     /// foot on `chart` of the carrier's point there, with an enclosure of
     /// `F` at that state. The point's enclosure only seeds the foot, so its
-    /// middle is taken. `None` where the foot is not found.
-    fn end_state(&self, end: f64, chart: &NurbsSurface<T>) -> Option<End> {
+    /// middle is taken. `None` where the run's best iterate does not read
+    /// as a foot at `band` ([`crate::stopped_foot::foot`]).
+    fn end_state(&self, end: f64, chart: &NurbsSurface<T>, band: Band) -> Option<End> {
         let c = self.path.at(exact(end));
         let [x, y, z] = midpoint(&c);
-        let foot = chart.project_at(Point3::new(x, y, z)).ok()?;
-        let at = [end, foot.u, foot.v];
+        // The run is read at its brackets' middles, as the point is: a
+        // seed is structure.
+        let run = chart.project_at(Point3::new(x, y, z));
+        let mid = |v: T| geom_core::bracket_mid((v.lo(), v.hi()));
+        let middle = |a: geom::Along<T>| match a {
+            geom::Along::Free(r) => geom::Along::Free(mid(r)),
+            geom::Along::Edge(r) => geom::Along::Edge(mid(r)),
+        };
+        let run = geom::SurfaceProjectionRun {
+            stop: run.stop,
+            iterations: run.iterations,
+            best: run.best.map(|b| geom::SurfaceProjection {
+                u: b.u,
+                v: b.v,
+                foot: b.foot.map(mid),
+                distance: mid(b.distance),
+                along: b.along.map(middle),
+            }),
+        };
+        let foot = crate::stopped_foot::foot(run, band, "spline_face_end_foot").ok()?;
+        let (u, v) = (foot.iterate().u, foot.iterate().v);
+        let at = [end, u, v];
         Some(End {
             at: Cell(at.map(|c| (c, c))),
             f: self.at(at),
@@ -913,7 +934,7 @@ pub fn isolate<T: CertifiedBounds>(
     // The span's ends, each at its foot on the chart (module docs), and
     // the sector at each: where it holds, the end's solutions are
     // accounted for on the span's side and the walk does not read past it.
-    let feet = [a, b].map(|end| pair.end_state(end, chart));
+    let feet = [a, b].map(|end| pair.end_state(end, chart, band));
     let whole = Cell([(a, b), du, dv]);
     let sectors = [(0, 1.0), (1, -1.0)].map(|(i, into)| {
         feet[i]

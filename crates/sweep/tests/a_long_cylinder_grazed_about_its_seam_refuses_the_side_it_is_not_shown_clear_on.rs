@@ -1,6 +1,6 @@
-//! **A long cylinder grazed by a plane turned about its seam ends on the
-//! join's invariant arm** — today's outcome, pinned, not its merit
-//! (`work/oneround/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
+//! **A long cylinder grazed by a plane turned about its seam refuses the
+//! side it is not shown clear on** — today's outcome, pinned, not its
+//! merit (`work/oneround/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
 //!
 //! A cylinder of radius 1 and length 100, split through an end of its
 //! seam ruling by a plane that holds the ruling and is turned `c·ε`
@@ -8,23 +8,24 @@
 //! more than about `2·c·ε` off the plane's tangent position: the pose is
 //! a graze to within the band for `c` under a half.
 //!
-//! Rule (a) levers the turn at the wall's reach from the vertex, about
-//! 100, where `c·ε·100` is past the band: it reads the wall's normal
-//! apart from the plane's, a definite sign at a lever that is no arm of
-//! a turn about the ruling. Rule (b) acts on that reading (it sends the
-//! On entry across), the null edge is minted, and the join finds the
-//! tangent section's chord ends coinciding along the ruling
-//! (`JoinError::SectionInvariant`): an invariant arm reached by a valid
-//! pose, where a typed refusal or the graze's answer is owed.
+//! Rule (a) reads the wall's normal apart from the plane's at the wall's
+//! reach from the vertex, about 100, and then asks the face's region for
+//! a known point clear of the plane: the far side of the cylinder,
+//! about 2 off, is clear on the material's side, and nothing is shown
+//! clear on the other. Rule (b) needs the wall clear on the side away
+//! from its neighbour's material to send the On entry across, so it
+//! refuses (`SectorReading::ClearOnItsNeighboursSide`), at every ε.
+//! Before it read the side off the claim, it sent the entry across on
+//! the bare reading and the join met the tangent section's chord ends
+//! coinciding along the ruling (`JoinError::SectionInvariant`).
 //!
-//! A repair of the definite sign's lever turns these rows red.
+//! The graze's answer turns these rows red.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use topo::JoinError;
-use topo::splitting::{SplitError, split};
+use topo::splitting::{SectorReading, SplitError, SplitReduceError, split};
 
 /// The cylinder of radius 1 about `y`, from `y = 0` to `y = 100`, its
 /// seam ruling at `x = 1, z = 0`.
@@ -49,7 +50,7 @@ fn long_cylinder(tol: Tol) -> topo::AtRestBody<f64> {
 }
 
 #[test]
-fn a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant() {
+fn a_long_cylinder_grazed_about_its_seam_refuses_the_side_it_is_not_shown_clear_on() {
     let tol = Tol::witness();
     let eps = Band::linear(tol).unwrap().zero();
     let cylinder = long_cylinder(tol);
@@ -66,7 +67,10 @@ fn a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant() {
                 assert!(
                     matches!(
                         got,
-                        Err(SplitError::Join(JoinError::SectionInvariant { .. }))
+                        Err(SplitError::Reduce(SplitReduceError::SliverSector {
+                            reading: SectorReading::ClearOnItsNeighboursSide,
+                            ..
+                        }))
                     ),
                     "{label}: {:?}",
                     got.map(|_| ())

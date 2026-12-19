@@ -245,9 +245,7 @@ fn two_lunes_are_two_carriers_by_a_point_inside_a_face() {
             let boundary: Vec<_> = [fa, fb]
                 .iter()
                 .flat_map(|&f| {
-                    let region = crate::face_reach::face_region(&done, f, band)
-                        .unwrap()
-                        .unwrap();
+                    let region = crate::face_reach::face_region(&done, f, band).unwrap();
                     region.known().iter().map(|k| k.point()).collect::<Vec<_>>()
                 })
                 .collect();

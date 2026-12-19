@@ -482,7 +482,7 @@ pub struct ParallelNormal<T: Real> {
     margin: MarginDiag,
 }
 
-/// The verdict of [`ParallelNormal::sense`]: [`EntersMaterial`] for a
+/// The verdict of [`parallel_sense`]: [`EntersMaterial`] for a
 /// direction parallel to the face's normal, which is never `Tangent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ParallelSense {
@@ -548,22 +548,41 @@ impl<T: Decide> ParallelNormal<T> {
     /// `"enters_material_arm"`, or [`LeverRung::Reading`], predicate
     /// `"enters_material"`, which also carries the gate's rejection.
     pub fn sense(self) -> Result<(ParallelSense, MarginDiag), LeverEscalation> {
-        let margin = sense_margin(self.dir, self.outward_normal.vec(), self.arm, self.band)?;
-        let (sign, read) =
-            crate::dihedral::decide_nonzero_reported("enters_material", margin, self.band)
-                .map_err(LeverEscalation::reading)?;
-        Ok((
-            match sign {
-                NonzeroSign::Negative => ParallelSense::Enters,
-                NonzeroSign::Positive => ParallelSense::Exits,
-            },
-            read,
-        ))
+        parallel_sense(self.dir, self.outward_normal, self.arm, self.band)
     }
 }
 
+/// **Which way along `dir`'s line a face's material lies**, the face held
+/// parallel to that line by its caller's claim (a [`ParallelNormal`]'s
+/// tangency, or a plane face read in the plane over its whole region):
+/// [`enters_material`] of `dir` against the face's `outward_normal`,
+/// levered at `arm`, read through the nonzero gate. A margin decided zero
+/// is an arm too short to read the sense at this ε, and the gate's
+/// rejection carries it.
+///
+/// # Errors
+///
+/// As [`ParallelNormal::sense`].
+pub fn parallel_sense<T: Decide>(
+    dir: Vec3<T>,
+    outward_normal: OutwardNormal<T>,
+    arm: Lever<T>,
+    band: Band,
+) -> Result<(ParallelSense, MarginDiag), LeverEscalation> {
+    let margin = sense_margin(dir, outward_normal.vec(), arm, band)?;
+    let (sign, read) = crate::dihedral::decide_nonzero_reported("enters_material", margin, band)
+        .map_err(LeverEscalation::reading)?;
+    Ok((
+        match sign {
+            NonzeroSign::Negative => ParallelSense::Enters,
+            NonzeroSign::Positive => ParallelSense::Exits,
+        },
+        read,
+    ))
+}
+
 /// **The F3 sense margin**, the core [`enters_material`] and
-/// [`ParallelNormal::sense`] share: `dir`'s unit component along the
+/// [`parallel_sense`] share: `dir`'s unit component along the
 /// outward normal, levered at `arm` once the arm is decided positive
 /// (`"enters_material_arm"`).
 fn sense_margin<T: Decide>(

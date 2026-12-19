@@ -3,9 +3,7 @@
 
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::parallel_face::{
-    COPLANAR_STRADDLE, FaceAlignment, FaceUnreached, SectorReach, face_alignment,
-};
+use super::parallel_face::{FaceAlignment, SectorReach, face_alignment};
 use super::rules::{Graze, WallReading, apply_rule_a};
 use super::{PlaneSide, SplitPlane};
 use crate::body::Body;
@@ -15,28 +13,34 @@ use crate::star::{Star, StarFace};
 
 /// How far the slab's side is bent in at its middle vertex. The same
 /// bent slab stands in three files, each a row on a different door:
-/// `splitting/parallel_face_rows.rs` (the split's mint),
+/// this one (the split's mint, and `join::line_claim_rows`, the face's
+/// line, through [`bent_slab`]),
 /// `tests/a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs`
 /// (the face-pair door) and
 /// `tests/a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs`
 /// (the split through its door).
-const BEND: f64 = 0.01;
+pub(super) const BEND: f64 = 0.01;
 
-/// A slab whose top face (`z = 1`, outward `+z`) is 2 wide and 100 deep,
-/// with a vertex in the middle of its side `y = 0`, the two edges of that
-/// side each 1 long. The side is bent in by [`BEND`] there, so that the
-/// two walls under it are two faces and the slab a finished body: the
-/// top face's corner at the vertex is wider than a half-turn, and cut at
-/// a divider. The body, that vertex and the face.
-fn deep_slab(tol: Tol) -> (Body<f64>, VertexKey, FaceKey) {
+/// A slab whose top face (`z = 1`, outward `+z`) is `len` along its side
+/// `y = 0` and `deep` deep, with a vertex in the middle of that side, bent
+/// in by [`BEND`] there, so that the two walls under it are two faces and
+/// the slab a finished body: the top face's corner at the vertex is wider
+/// than a half-turn, and cut at a divider.
+pub(super) fn bent_slab(len: f64, deep: f64, tol: Tol) -> crate::test_support_fixtures::Prism<f64> {
     let profile = [
         (0.0, 0.0),
-        (1.0, BEND),
-        (2.0, 0.0),
-        (2.0, 100.0),
-        (0.0, 100.0),
+        (len / 2.0, BEND),
+        (len, 0.0),
+        (len, deep),
+        (0.0, deep),
     ];
-    let fx = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol);
+    crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol)
+}
+
+/// [`bent_slab`] 2 along its side and 100 deep: the body, the side's
+/// middle vertex and the top face.
+fn deep_slab(tol: Tol) -> (Body<f64>, VertexKey, FaceKey) {
+    let fx = bent_slab(2.0, 100.0, tol);
     (fx.body, fx.top[1], fx.top_face)
 }
 
@@ -50,17 +54,17 @@ fn hinged_plane(theta: f64, tol: Tol) -> SplitPlane<f64> {
     )
 }
 
-/// **A face a hundred deep is not read parallel to a plane that its
-/// mid-side corner reads flat.** The slab's top face against a plane along
-/// its side through the middle vertex, tilted `0.5ε` per unit, either way:
+/// **A face a hundred deep is not read in a plane that its mid-side
+/// corner reads flat.** The slab's top face against a plane along its
+/// side through the middle vertex, tilted `0.5ε` per unit, either way:
 ///
 /// at the corner's arm (the side's two edges, each 1 long) the tilt is
 /// `0.5ε`, nothing parting from the plane near the vertex, but through the
-/// door, at the face's reach, it reads oblique: the face stands `50ε` off
-/// the plane at depth 100.
+/// door it reads clear: the face's far corners stand `50ε` off the plane
+/// at depth 100.
 ///
-/// Red where the door levers the verdict at the corner's arm: the face
-/// then reads parallel.
+/// Red where the door reads the face near the vertex only: the face then
+/// reads in the plane.
 #[test]
 fn a_face_a_hundred_deep_is_not_read_parallel_where_its_mid_side_corner_reads_flat() {
     let tol = Tol::witness();
@@ -83,37 +87,30 @@ fn a_face_a_hundred_deep_is_not_read_parallel_where_its_mid_side_corner_reads_fl
         let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
             panic!("a plane face has a tangent plane")
         };
-        let over = face_alignment(&reach, plane.normal, band);
+        let over = face_alignment(&reach, &plane, band);
         assert!(
-            matches!(over, Ok(FaceAlignment::Oblique(_))),
-            "{label}: at the face's reach it is not parallel: {over:?}"
+            matches!(over, Ok(FaceAlignment::Clear(_))),
+            "{label}: a far corner of the face stands past the band: {over:?}"
         );
     }
 }
 
-/// **The face's two reaches are read each for its own sign.** A cone cap
-/// 100 tall and 1 in radius, read from a vertex of its rim: its boundary
-/// reaches 2 from there (the rim's diameter) and its cover about 100 (the
-/// apex). A plane's normal turned off the cap's outward normal there by a
-/// sine `s`:
+/// **A curved wall reads tangent at its reach, and clear at a known point
+/// past the band.** A cone cap 100 tall and 1 in radius, read from a
+/// vertex of its rim; a plane through the apex and that vertex whose
+/// normal is turned off the cap's outward normal there by a sine `s`,
+/// about the ruling through them:
 ///
-/// - `s·100` within the band: parallel, read at the reach from above;
-/// - `s·2` past the band: oblique, read at the reach from below;
-/// - `s·2` within the band and `s·100` past it: neither, and the two
-///   reaches' straddle of the band refuses on its own row.
+/// - `s·100` within the band: tangent at the vertex, read at the face's
+///   reach (its cover's far distance, about 100);
+/// - `s·100` past the band: clear, at the rim's far vertex, which stands
+///   about 2 off the plane, whether `s` times the rim's reach from the
+///   vertex (2) is past the band or within it.
 ///
-/// Red where the reaches are swapped, where the straddle is served as its
-/// Zero, and where the definite sign is read at the reach from above.
-///
-/// The cap is a fixture no door finishes: its apex is a chart singularity
-/// inside the face (`ChartSingularityNotAVertex`), which is what puts its
-/// boundary's reach a fiftieth of its cover's. A finished face holds its
-/// apex as a vertex, and the least ratio measured on one is 0.906 (an
-/// oblique cone's elliptic cap), against the 1/K = 0.1 the straddle
-/// needs: the refusal is pinned here on the door, and no finished body
-/// found reaches it.
+/// Red where the definite sign is read at the boundary's reach from below
+/// (`0.2ε` then straddles), and where it is read off the tilt alone.
 #[test]
-fn a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses() {
+fn a_curved_wall_reads_tangent_at_its_reach_and_clear_at_a_known_point() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let (body, cap) = crate::test_support_fixtures::cone_cap(0.01f64.atan(), 100.0, tol);
@@ -138,39 +135,47 @@ fn a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses() {
             outward.vec() + across * sine,
             tol,
         );
-        face_alignment(&reach, plane.normal, band)
+        face_alignment(&reach, &plane, band)
     };
     let eps = band.zero();
     let flat = read(0.004 * eps);
     assert!(
-        matches!(flat, Ok(FaceAlignment::Parallel(_))),
-        "0.4ε at the reach from above is parallel: {flat:?}"
+        matches!(flat, Ok(FaceAlignment::Tangent(_))),
+        "0.4ε at the reach is tangent: {flat:?}"
     );
-    let steep = read(12.0 * eps);
-    assert!(
-        matches!(steep, Ok(FaceAlignment::Oblique(_))),
-        "24ε at the reach from below is oblique: {steep:?}"
-    );
-    let between = read(0.2 * eps);
-    assert!(
-        matches!(&between, Err(diag) if diag.predicate == Some(COPLANAR_STRADDLE)),
-        "0.4ε at the reach from below and 20ε at the reach from above straddle the band: \
-         {between:?}"
-    );
+    for sine in [12.0 * eps, 0.2 * eps] {
+        let got = read(sine);
+        let Ok(FaceAlignment::Clear(clear)) = &got else {
+            panic!(
+                "{:e}ε a unit: the rim's far vertex stands past the band: {got:?}",
+                sine / eps
+            )
+        };
+        let far = clear
+            .on(PlaneSide::Below)
+            .or_else(|| clear.on(PlaneSide::Above))
+            .expect("a clear face holds a claim");
+        assert!(
+            far.floor() > 1.0,
+            "{:e}ε a unit: the claim is the far rim's, about 2 off: {}",
+            sine / eps,
+            far.floor()
+        );
+    }
 }
 
-/// **A face whose boundary holds a lone vertex has no reach from below,
-/// through either boundary door.** A box whose top face holds a ring that
-/// is one vertex, read from a corner of that face: the lone vertex is a
-/// point of the face no edge reaches, so the fold over the edges is not
-/// shown to be the boundary's reach, and both doors refuse typed.
+/// **A face holding a lone vertex has no reach from below, and knows the
+/// vertex on its region.** A box whose top face holds a ring that is one
+/// vertex, read from a corner of that face: the lone vertex is a point of
+/// the face no edge reaches, so the fold over the edges is not shown to be
+/// the boundary's reach, and the boundary door refuses typed; the face's
+/// region lists it as a point known on the face.
 ///
-/// Red where the fold passes a lone-vertex loop over.
+/// Red where the fold passes a lone-vertex loop over, and where the region
+/// leaves the lone vertex out.
 #[test]
-fn a_face_holding_a_lone_vertex_has_no_reach_from_below() {
-    use crate::cover::{
-        BoundaryReachUnread, boundary_reach_below, boundary_reach_below_past_scaffolding,
-    };
+fn a_face_holding_a_lone_vertex_has_no_reach_from_below_and_knows_it() {
+    use crate::cover::{BoundaryReachUnread, boundary_reach_below};
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let (body, top, lone) = crate::test_support_fixtures::box_with_a_lone_ring(tol);
@@ -186,61 +191,58 @@ fn a_face_holding_a_lone_vertex_has_no_reach_from_below() {
         boundary_reach_below(&body, top, pivot).map(|_| ()),
         Err(BoundaryReachUnread::LoneVertex)
     );
-    assert_eq!(
-        boundary_reach_below_past_scaffolding(&body, top, pivot).map(|_| ()),
-        Err(BoundaryReachUnread::LoneVertex)
-    );
-    let star = Star::walk(&body, corner, &SlitTips::default(), band).unwrap();
-    let k = star
-        .sectors
-        .iter()
-        .position(|s| s.face == top)
-        .expect("the corner's star holds the top face");
-    let reach = SectorReach::of(&body, &star, k, band).map(|_| ());
-    assert_eq!(
-        reach,
-        Err(FaceUnreached::Boundary {
-            face: top,
-            why: BoundaryReachUnread::LoneVertex
-        }),
-        "the split's reach refuses as the door does"
+    let at = body.resolve_vertex_point(lone, crate::live::Proven);
+    let region = crate::face_reach::face_region(&body, top, band).unwrap();
+    assert!(
+        region.known().iter().any(|k| k.point().equals_exactly(at)),
+        "the region knows the lone vertex {at:?}"
     );
 }
 
-/// **Null scaffolding on a face's boundary refuses the plain boundary
-/// door, and is passed over by the door for a face read mid-operation.**
-/// A brick's face with a null edge fanned out of a corner: the plain door
-/// ([`crate::cover::boundary_reach_below`]) refuses it as uncertified;
-/// the split's ([`crate::cover::boundary_reach_below_past_scaffolding`])
-/// reads the reach the face had before the null edge, since a null edge
-/// holds no point of the face.
+/// **Null scaffolding on a face's boundary refuses the boundary door, and
+/// places no point off the face on its region.** A brick's face with a
+/// null edge fanned out of a corner: the boundary door
+/// ([`crate::cover::boundary_reach_below`]) refuses it as uncertified; the
+/// face's region ([`crate::face_reach::face_region`]) is read, and every
+/// point it knows is one it knew before the null edge, the null edge's
+/// vertex standing on the corner it left.
 ///
-/// Red where the plain door passes scaffolding over, and where the
-/// split's door refuses it.
+/// Red where the boundary door passes scaffolding over, and where the
+/// region refuses it or places a point of it elsewhere.
 #[test]
-fn null_scaffolding_refuses_the_plain_boundary_door_and_not_the_splits() {
-    use crate::cover::{
-        BoundaryReachUnread, boundary_reach_below, boundary_reach_below_past_scaffolding,
-    };
+fn null_scaffolding_refuses_the_boundary_door_and_places_no_point_on_the_region() {
+    use crate::cover::{BoundaryReachUnread, boundary_reach_below};
     let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
     let mut body =
         crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 2.0), (0.0, 3.0), tol);
     let face = body.faces().next().map(|(k, _)| k).unwrap();
     let corner = body.face(face).unwrap().boundary().next().unwrap().vertex();
     let pivot = body.resolve_vertex_point(corner, crate::live::Proven);
-    let whole = boundary_reach_below(&body, face, pivot).unwrap();
+    let before = crate::face_reach::face_region(&body, face, band).unwrap();
     crate::region::with_null_edge(&mut body, face);
     assert_eq!(
         boundary_reach_below(&body, face, pivot).map(|_| ()),
         Err(BoundaryReachUnread::Uncertified),
-        "the plain door refuses a boundary holding null scaffolding"
+        "the boundary door refuses a boundary holding null scaffolding"
     );
-    let past = boundary_reach_below_past_scaffolding(&body, face, pivot).unwrap();
-    assert_eq!(
-        format!("{past:?}"),
-        format!("{whole:?}"),
-        "the split's door reads the reach of the edges that hold a curve"
+    let after = crate::face_reach::face_region(&body, face, band).unwrap();
+    assert!(
+        after.known().len() > before.known().len(),
+        "the null edge's vertex is known: {} points before, {} after",
+        before.known().len(),
+        after.known().len()
     );
+    for k in after.known() {
+        assert!(
+            before
+                .known()
+                .iter()
+                .any(|b| b.point().equals_exactly(k.point())),
+            "{:?} is a point the face knew before the null edge",
+            k.point()
+        );
+    }
 }
 
 /// A stepped sector of the cone of half-angle π/4 about `+z` from the
@@ -370,5 +372,183 @@ fn a_graze_at_a_cones_apex_is_read_along_its_ruling() {
             on_the_ruling,
             "sector {k} of {n} (on the short ruling: {on_the_ruling}): {reading:?}"
         );
+    }
+}
+
+/// **A plane face is in the plane only where its arcs are, as well as
+/// its vertices.** The cone cap's lid, a disk of radius 1 bounded by two
+/// half circles through its two vertices, against a plane through both
+/// vertices turned about that diameter by `θ`: the vertices lie in the
+/// plane at every `θ`, and the arcs' crests stand `θ` off it.
+///
+/// - `θ = 0.5ε`: every point of the disk within the band, in the plane;
+/// - `θ = 0.7Kε`: the crests in the band, and no point of the disk past
+///   it: refused under `split_sector_coplanar`, though the tilt times the
+///   disk's reach from the vertex (2) is past the band;
+/// - `θ = 3Kε`: clear, at a crest, the arcs' points known on the face.
+///
+/// Red where the range is read off the vertices alone, not the edges'
+/// covers (the disk then reads in the plane at `0.7Kε` and `3Kε`), and
+/// where the face is read clear off its tilt at its reach.
+#[test]
+fn a_plane_face_is_in_the_plane_only_where_its_arcs_are() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let (body, cap) = crate::test_support_fixtures::cone_cap(0.01f64.atan(), 100.0, tol);
+    let vertex = body.vertices().next().map(|(k, _)| k).unwrap();
+    let star = Star::walk(&body, vertex, &SlitTips::default(), band).unwrap();
+    let k = star
+        .sectors
+        .iter()
+        .position(|s| s.face != cap)
+        .expect("the rim vertex's star holds the lid");
+    let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
+        panic!("the lid has a tangent plane at its rim")
+    };
+    let at = body.resolve_vertex_point(vertex, crate::live::Proven);
+    let read = |theta: f64| {
+        let plane = crate::test_support_fixtures::split_plane(
+            Point3::new(0.0, 0.0, at.z),
+            Vec3::new(0.0, -theta, 1.0),
+            tol,
+        );
+        face_alignment(&reach, &plane, band)
+    };
+    let (eps, kk) = (band.zero(), band.escalate() / band.zero());
+    let flat = read(0.5 * eps);
+    assert!(
+        matches!(flat, Ok(FaceAlignment::InPlane(_))),
+        "0.5ε: in the plane: {flat:?}"
+    );
+    let banded = read(0.7 * kk * eps);
+    assert!(
+        matches!(&banded, Err(diag) if diag.predicate == Some("split_sector_coplanar")),
+        "0.7Kε: in the band: {banded:?}"
+    );
+    let bulged = read(3.0 * kk * eps);
+    assert!(
+        matches!(&bulged, Ok(FaceAlignment::Clear(clear))
+            if clear.on(PlaneSide::Below).is_some() && clear.on(PlaneSide::Above).is_some()),
+        "3Kε: clear at both crests: {bulged:?}"
+    );
+}
+
+/// **A plane face is in the plane only where its arcs are, between the
+/// points known on them.** The lid against a plane through its centre
+/// turned by `θ` about an axis a half quarter-turn off the diameter
+/// through its two vertices: every point known on the lid (its vertices,
+/// its arcs' ends and middles) stands `θ/√2` off the plane, and the
+/// arcs' crests, between them, stand `θ` off.
+///
+/// - `θ = 1.3ε`: the known points within the band, the crests past it:
+///   not in the plane, refused under `split_sector_coplanar` (the range
+///   over the face's cover reaches past `ε`, not past `Kε`);
+/// - `θ = 1.3Kε`: the known points in the band, the crests past it: not
+///   in the plane, and not clear (no known point is past the band), so
+///   refused under `split_sector_coplanar_floor` (the range reaches past
+///   `Kε` either way, and its floor is in the band).
+///
+/// Red where the range is read off the points known on the face rather
+/// than its edges' covers (the lid then reads in the plane at both).
+#[test]
+fn a_plane_face_is_in_the_plane_only_where_its_arcs_are_between_its_known_points() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let (body, cap) = crate::test_support_fixtures::cone_cap(0.01f64.atan(), 100.0, tol);
+    let vertex = body.vertices().next().map(|(k, _)| k).unwrap();
+    let star = Star::walk(&body, vertex, &SlitTips::default(), band).unwrap();
+    let k = star
+        .sectors
+        .iter()
+        .position(|s| s.face != cap)
+        .expect("the rim vertex's star holds the lid");
+    let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
+        panic!("the lid has a tangent plane at its rim")
+    };
+    let at = body.resolve_vertex_point(vertex, crate::live::Proven);
+    let (eps, kk) = (band.zero(), band.escalate() / band.zero());
+    let phi = std::f64::consts::FRAC_PI_4;
+    for (theta, predicate) in [
+        (1.3 * eps, "split_sector_coplanar"),
+        (1.3 * kk * eps, "split_sector_coplanar_floor"),
+    ] {
+        let plane = crate::test_support_fixtures::split_plane(
+            Point3::new(0.0, 0.0, at.z),
+            Vec3::new(theta * phi.sin(), -theta * phi.cos(), 1.0),
+            tol,
+        );
+        let got = face_alignment(&reach, &plane, band);
+        assert!(
+            matches!(&got, Err(diag) if diag.predicate == Some(predicate)),
+            "crests {:e}ε off, known points {:e}ε off: refused under {predicate}: {got:?}",
+            theta / eps,
+            theta / eps * phi.cos()
+        );
+    }
+}
+
+/// **A curved wall oblique at its reach, but known nowhere past the
+/// band, refuses.** A unit-cylinder wall 100 tall over an azimuth of
+/// `w = 0.3·√ε`, so that its arcs bow `w²/2 ≈ 0.045·ε` off their
+/// chords; a plane through the corner at `(u, v) = (0, 0)` holding the
+/// ruling there, turned `0.2·ε` about it off the wall's tangent plane.
+/// The wall's normal at the corner, levered at its reach (about 100), is
+/// apart from the plane's by `20·ε`, but every point known on the wall
+/// (its corners, and its edges' ends and middles) stands within about
+/// `0.05·ε` of the plane: nothing shows the wall clear on either side,
+/// and the door refuses where a clear reading would be a side read off
+/// the tilt alone.
+///
+/// Red where an oblique normal at the reach reads clear with no point
+/// known past the band.
+#[test]
+fn a_curved_wall_oblique_at_its_reach_but_known_only_in_band_refuses() {
+    use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = band.zero();
+    let w = 0.3 * eps.sqrt();
+    let mut body = Body::new();
+    let face = cyl_wall_sheet(
+        &mut body,
+        CylFrame::canonical(1.0),
+        (0.0, w),
+        (0.0, 100.0),
+        tol,
+    );
+    let vertex = body
+        .vertices()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            let p = body.resolve_vertex_point(k, crate::live::Proven);
+            (p - Point3::new(1.0, 0.0, 0.0)).norm() < 1e-12
+        })
+        .expect("the wall has a corner at (u, v) = (0, 0)");
+    let star = Star::walk(&body, vertex, &SlitTips::default(), band).unwrap();
+    let k = star
+        .sectors
+        .iter()
+        .position(|s| s.face == face)
+        .expect("the corner's star holds the wall");
+    let StarFace::Tangent(outward) = star.sectors[k].at else {
+        panic!("a cylinder wall has a tangent plane at its corner")
+    };
+    let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
+        panic!("a cylinder wall has a tangent plane at its corner")
+    };
+    let across = outward.vec().cross(Vec3::unit_z()).normalize();
+    for c in [0.2, -0.2] {
+        for s in [1.0, -1.0] {
+            let plane = crate::test_support_fixtures::split_plane(
+                Point3::new(1.0, 0.0, 0.0),
+                (outward.vec() + across * (c * eps)) * s,
+                tol,
+            );
+            let got = face_alignment(&reach, &plane, band);
+            assert!(
+                got.is_err(),
+                "turned {c}·ε, normal {s}: no point of the wall is known past the band: {got:?}"
+            );
+        }
     }
 }

@@ -3,9 +3,9 @@
 //! its cover's far distance ([`crate::cover::face_reach_from`]). The
 //! reaches along an axis and against a cone's axis are the cover's too
 //! ([`crate::cover::face_axial_range`], [`crate::cover::cone_face_reach`]).
-//! A face as the region a claim over it is read on is [`face_region`],
-//! and the points of its carrier decided to lie in it, known on that
-//! region where a pair's boundaries leave it in band, are
+//! A face as its region, with the points known on it, is
+//! [`face_region`]; the points of its carrier decided to lie in it,
+//! known on that region where a pair's boundaries leave it in band, are
 //! [`face_inside`].
 
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use geom_core::{Band, Lever, Point3};
 
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
-use crate::live::Proven;
+use crate::live::{BoundaryMember, Proven};
 
 /// The face-extent lever arm for the coplanarity/sense predicates: the
 /// farthest any point of the face stands from the base vertex, its
@@ -43,53 +43,6 @@ pub(crate) fn face_extent<T: geom_brep::ScalarLanes>(
     // cover-reader: two-sided — a face's reach from a vertex levers the split's coplanarity and sense residuals: Zero grants parallel to the split plane and nonzero a side, so an under-claim decides Zero wrongly (the docs' named risk) and an over-claim decides a side for a face the true extent holds in band
     crate::cover::face_reach_from(body, face, body.resolve_vertex_point(vertex, Proven), band)
         .map_err(|why| UncoveredFace { face, why })
-}
-
-/// **A face as its region** ([`Reach::Region`]): its cover
-/// ([`crate::cover::face_cover`]) with every point its boundary places
-/// on it, each boundary vertex and each boundary edge's carrier at its
-/// span's ends and middle, in its body's frame. The region the claims
-/// over the face read ([`geom_brep::claim`]).
-///
-/// # Errors
-///
-/// [`UncoveredFace`] where the face has no cover; `None` inside it where
-/// a point the boundary places is not a finite number, so no point of it
-/// is known.
-///
-/// # Panics
-///
-/// Where `face` or a link of its boundary does not resolve: the face's
-/// cover reads them first ([`crate::cover::face_cover`]).
-pub(crate) fn face_region<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    face: FaceKey,
-    band: Band,
-) -> Result<Option<Arc<Reach<T>>>, UncoveredFace> {
-    use crate::live::BoundaryMember;
-    // cover-reader: two-sided — a face's cover is the region the claims over the face are proved on: the All door decides every point's stand-off Zero or past the band off the cover's range, so a looser cover leaves Zero sooner and a floor nearer zero, refusing more, and never proves a claim the face does not hold
-    let cover =
-        crate::cover::face_cover(body, face, band).map_err(|why| UncoveredFace { face, why })?;
-    let vertices = crate::boolean::carrier_pair::face_witnesses(body, face)
-        .unwrap_or_else(|| unreachable!("{face:?}'s cover read, so it resolves"));
-    let f = body
-        .face(face)
-        .unwrap_or_else(|| unreachable!("{face:?}'s cover read, so it resolves"));
-    let edges: Vec<_> = f
-        .boundary()
-        .filter_map(|member| match member {
-            BoundaryMember::Edge { edge, .. } => {
-                edge.certified().map(|c| (c.carrier(), c.params()))
-            }
-            BoundaryMember::Isolated { .. } => None,
-        })
-        .collect();
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "known-point: the face's own boundary vertices and its boundary edges' certified carriers over their own spans, the geometry the face's region is bounded by"
-    )]
-    let region = Reach::of_face_region(cover, &vertices, &edges);
-    Ok(region.ok().map(Arc::new))
 }
 
 /// **The points of `face`'s carrier decided to lie in the face**
@@ -133,7 +86,6 @@ fn inside_candidates<T: geom_brep::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Vec<Point3<T>> {
-    use crate::live::BoundaryMember;
     let f = body.proven_face(face);
     let edges: Vec<_> = f
         .boundary()
@@ -220,6 +172,61 @@ fn inside_candidates<T: geom_brep::ScalarLanes>(
 pub(crate) struct UncoveredFace {
     pub(crate) face: FaceKey,
     pub(crate) why: crate::cover::FaceUncovered,
+}
+
+/// **A face as its region** ([`geom_brep::Reach::of_face_region`]): its
+/// cover ([`crate::cover::face_cover`]) with the points known on it,
+/// each vertex of its boundary and each boundary edge's carrier at its
+/// span's ends and middle. Null scaffolding holds no carrier and places
+/// no edge point; its vertices are points of the face.
+///
+/// # Errors
+///
+/// [`FaceRegionUnread::Uncovered`] as [`face_extent`];
+/// [`FaceRegionUnread::NotAPoint`] where a point it would place is not
+/// a finite number.
+pub(crate) fn face_region<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Result<Arc<Reach<T>>, FaceRegionUnread> {
+    // cover-reader: refuses — the cover bounds the All door's range of
+    // the stand-off over the face: a looser cover widens the range, which
+    // can only turn an every-point claim into an in-band refusal; the
+    // Some door reads the points known on the face, not the cover
+    let cover = crate::cover::face_cover(body, face, band)
+        .map_err(|why| FaceRegionUnread::Uncovered(UncoveredFace { face, why }))?;
+    let view = body.proven_face(face);
+    let mut vertices = Vec::new();
+    let mut edges = Vec::new();
+    for member in view.boundary() {
+        vertices.push(body.resolve_vertex_point(member.vertex(), Proven));
+        if let BoundaryMember::Edge { edge, .. } = member
+            && let Some(curve) = edge.certified()
+        {
+            edges.push((curve.carrier(), curve.params()));
+        }
+    }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "known-point: the face's own boundary vertices and its edges' certified carriers over their own spans"
+    )]
+    let region = Reach::of_face_region(cover, &vertices, &edges);
+    region
+        .map(Arc::new)
+        .map_err(|_| FaceRegionUnread::NotAPoint { face })
+}
+
+/// [`face_region`]'s refusal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FaceRegionUnread {
+    /// The face has no cover.
+    Uncovered(UncoveredFace),
+    /// A point of the face's boundary is not a finite number.
+    NotAPoint {
+        /// The face.
+        face: FaceKey,
+    },
 }
 
 #[cfg(test)]

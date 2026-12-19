@@ -2,13 +2,15 @@
 id: the-three-claims-are-types-in-geom-brep-made-by-two-doors
 kind: unit
 title: The three claims over an extent are types in geom_brep made by two doors: AllZero, AllNonzero, SomeNonzero, with no site converted
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: H
 parent: a-definite-sign-over-a-face-is-levered-past-its-displacement-arm
 branch: oneround/claim-types
 refs: [7948, 8214, 8239]
+closed: 2026-12-18
+pr: 9004
 ---
 
 
@@ -67,3 +69,7 @@ wedge on a line hinge; corners; step-import and the offset doors; the
 spline lanes. Each converts a class of sites and counts what moves; a
 class of valid bodies that newly refuses goes to Ev before it lands
 (Ev's condition on PR 7140).
+
+## Closed
+
+Merged as PR 9004 into `oneround/ev-definite-sign` on 2026-12-18 (merge `95afc48fca`, head `29134ba35b`; its last commit is the second-reviewer row). Two fix passes: the first took the tilt half out of the unit (filed with the face-pair door), made each claim hold what it is against and its band, and gave the known-point gate the census rule's form; the second took the eight items both delta reads raised. It lands on main with PR 7948's text.
