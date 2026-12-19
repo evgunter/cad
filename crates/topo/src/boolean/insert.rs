@@ -604,7 +604,8 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
         .zip(&dirs)
         .map(|((r, &l), dir)| {
             let pair = ((a_body, a_sectors[r.a].face), (b_body, b_sectors[r.b].face));
-            if super::vtxfac::apex_line_pair(&declared.sections, pair)
+            if false
+                && super::vtxfac::apex_line_pair(&declared.sections, pair)
                 && let Some(node) = super::node::apex_node(&declared.sections, pair, site, band)?
             {
                 let arm = a_sectors[r.a].arm.min(b_sectors[r.b].arm);
