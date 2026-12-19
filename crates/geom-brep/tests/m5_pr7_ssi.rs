@@ -6322,3 +6322,32 @@ fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
         "limbs 1 and 2 pass the returned triple and limb 3's tube straddles: {again:?}"
     );
 }
+
+/// The plane × cubic wall pair moved by `d` along `y` and `z`.
+fn moved_plane_wall(d: f64) -> (Surface<f64>, NurbsSurface<f64>) {
+    let wall = wall_from_cols(certifiable_cols()).map_points(|p| Point3::new(p.x, p.y + d, p.z + d));
+    let Surface::Plane { frame } = cutting_plane() else {
+        unreachable!("the cutting plane is a plane")
+    };
+    let o = frame.origin();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(Point3::new(o.x, o.y + d, o.z + d), frame.axis(), frame.u_ref()),
+    };
+    (plane, wall)
+}
+
+/// PROBE: the seven in-box rows near the least ε.
+#[test]
+#[ignore = "probe"]
+fn probe_the_seven_rows() {
+    for (eps, ds) in [(2.0e-13, &[0.0, 100.0, 300.0, 520.0, 700.0, 900.0][..]), (4.0e-13, &[300.0, 520.0, 700.0, 900.0][..])] {
+        for &d in ds {
+            let (p, w) = moved_plane_wall(d);
+            let dom = SsiDomain { center: Point3::new(0.5, d, 0.4 + d), ..wall_domain() };
+            let t = std::time::Instant::now();
+            let r = ssi::plane_nurbs_ssi(&p, &w, dom, band_at(eps));
+            eprint!("PROBE eps {eps:e} d {d} {:.2}s ", t.elapsed().as_secs_f64());
+            observe("", &r);
+        }
+    }
+}

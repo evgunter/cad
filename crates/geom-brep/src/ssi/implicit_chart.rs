@@ -283,7 +283,7 @@ impl<'a> ImplicitSection<'a> {
                 form,
                 wall: read,
                 wall_op,
-                sys: ImplicitChartR2 { partner, wall },
+                sys: ImplicitChartR2::new(partner, wall),
                 ctx,
                 seed_floor,
                 nodes: Vec::new(),
@@ -322,6 +322,20 @@ impl<'a> ImplicitSection<'a> {
             pass,
             banked,
         }
+    }
+
+    /// **The section read about `anchor` by its door**
+    /// ([`super::pose::Anchor`]): its operands are the world's re-posed
+    /// about it, and every carrier it fits is put on the world's grid
+    /// about it before it is certified ([`SectionSystem::grid`]).
+    pub(crate) fn on_grid(self, anchor: super::pose::Anchor) -> Self {
+        let Self {
+            mut lane,
+            pass,
+            banked,
+        } = self;
+        lane.sys.grid = anchor;
+        Self { lane, pass, banked }
     }
 
     /// What this section's boundary pass is run over ([`PassKey`]).

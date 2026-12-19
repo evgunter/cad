@@ -1192,10 +1192,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         };
-        let sys = crate::ssi::system::ImplicitChartR2 {
-            partner: &plane,
-            wall: &ramp,
-        };
+        let sys = crate::ssi::system::ImplicitChartR2::new(&plane, &ramp);
         let ctx = MarchContext::<2> {
             domain: [[0.0, 1.0]; 2],
             extent: 1.0,

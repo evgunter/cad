@@ -381,10 +381,7 @@ impl<'a> Section<'a> {
             max_steps: SSI_MAX_STEPS,
             spent: Default::default(),
         };
-        let sys = ParametricPairR4 {
-            a: Chart::Nurbs(s1),
-            b: Chart::Nurbs(s2),
-        };
+        let sys = ParametricPairR4::new(Chart::Nurbs(s1), Chart::Nurbs(s2));
         Ok(Self {
             lane: PairLane {
                 a,

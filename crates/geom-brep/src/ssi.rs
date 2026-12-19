@@ -117,6 +117,7 @@ pub mod march;
 pub(crate) mod node;
 pub(crate) mod one_arc;
 pub(crate) mod pair;
+mod pose;
 mod refine;
 pub(crate) mod residual;
 pub mod section;
@@ -4418,7 +4419,63 @@ fn plane_nurbs_ssi_within(
             expected: PLANE_AND_WALL,
         });
     }
-    ImplicitSection::within(plane, (wall, ChartedNurbs::mint), domain, band, max_steps)?.all()
+    // The pair read about an anchor of their own (`pose`): the section
+    // reads the re-posed operands throughout, its carriers put on the
+    // world's grid about the anchor, and the outcome written back.
+    let anchor = pose::Anchor::of_net(&[wall], plane.frame().map(|f| f.origin()));
+    if anchor.is_world() {
+        return ImplicitSection::within(plane, (wall, ChartedNurbs::mint), domain, band, max_steps)?
+            .all();
+    }
+    let (plane, wall) = (anchor.partner(plane), anchor.wall(wall));
+    let domain = SsiDomain {
+        center: anchor.about(domain.center),
+        ..domain
+    };
+    let outcome = ImplicitSection::within(&plane, (&wall, ChartedNurbs::mint), domain, band, max_steps)?
+        .on_grid(anchor)
+        .all()?;
+    written_back(outcome, anchor)
+}
+
+/// **An outcome read about `anchor`, written back to the world**: each
+/// carrier, fitted on the world's grid about the anchor
+/// ([`system::SectionSystem::grid`]), moved back exactly, and its witness
+/// read on it. Everything else an outcome holds is a chart's, a count or
+/// a distance, which a translation leaves alone.
+fn written_back(outcome: SsiOutcome, anchor: pose::Anchor) -> Result<SsiOutcome, SsiError> {
+    let branches = outcome
+        .branches
+        .into_iter()
+        .map(|b| {
+            let Curve3::Nurbs(net) = &b.carrier else {
+                unreachable!("a chart lane's carrier is a clamped spline")
+            };
+            let off = core::cell::Cell::new(false);
+            let world = net.map_points(|c| {
+                anchor.on_grid(c).map_or_else(
+                    || {
+                        off.set(true);
+                        c
+                    },
+                    |(_, w)| w,
+                )
+            });
+            if off.get() {
+                return Err(SsiError::UnsupportedCertificate {
+                    what: ends::CARRIER_OFF_GRID,
+                });
+            }
+            let carrier = Curve3::Nurbs(std::sync::Arc::new(world));
+            let witness = carrier.mid_point(b.params.0, b.params.1);
+            Ok(SsiBranch {
+                carrier,
+                witness,
+                ..b
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(SsiOutcome { branches, ..outcome })
 }
 
 /// What the plane × NURBS doors take.
@@ -4539,10 +4596,7 @@ fn trace_plane_nurbs_within(
     let read = residual::ImplicitWall::of(wall, domain, band)?;
     let (ud, vd) = (wall.knot_values_u().domain(), wall.knot_values_v().domain());
     let tol = MarchTol::decoupled(march_tol, band)?;
-    let sys = system::ImplicitChartR2 {
-        partner: plane,
-        wall,
-    };
+    let sys = system::ImplicitChartR2::new(plane, wall);
     let ctx = MarchContext::<2> {
         domain: [[ud.0, ud.1], [vd.0, vd.1]],
         extent: domain.extent,

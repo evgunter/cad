@@ -14,7 +14,7 @@
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::ssi::BranchEnd;
 use geom_brep::{
-    ChartAxis, ImplicitSection, SectionReading, SsiDomain, SsiError, SsiOutcome,
+    ChartAxis, ImplicitSection, SectionReading, SsiDomain, SsiOutcome,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};

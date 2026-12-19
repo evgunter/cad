@@ -3192,10 +3192,7 @@ pub(crate) mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         };
-        let sys = ImplicitChartR2 {
-            partner: &level,
-            wall: &wall,
-        };
+        let sys = ImplicitChartR2::new(&level, &wall);
         let eps = 1.0e-9;
         let band = Band::new(eps, 10.0 * eps).unwrap();
         let ctx = MarchContext::<2> {

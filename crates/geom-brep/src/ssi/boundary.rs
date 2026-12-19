@@ -60,6 +60,7 @@ use geom_core::{Band, Bounds, CertifiedBounds, Interval, Margin, Point3, Sign};
 use super::enclose::{ChartSpeeds, NurbsBoxes, UvWindow};
 use super::exhaust::UvRect;
 use super::march::{MarchTol, SSI_NEWTON_TOL, Settle, Unsettled};
+use super::pose::Anchor;
 use super::residual::ImplicitForm;
 use super::section::{
     BandVerdict, BoundarySection, SIDE_SIGN_HALVINGS, SectionRoot, band_verdict, implicit_roots,
@@ -447,12 +448,18 @@ impl Partner for &ImplicitForm {
         uv: impl Fn(f64) -> (f64, f64),
         tol: MarchTol,
     ) -> Result<Result<(f64, [f64; 2]), Unsettled>, SsiError> {
-        let root = settle_implicit_root(curve, self, bracket, SSI_NEWTON_TOL * tol.meters())
+        // The side, the wall and the partner read about their anchor: the
+        // root's residual and the state's are read on the same stored
+        // numbers, re-posed exactly.
+        let anchor = Anchor::of_net(&[wall], self.surface().frame().map(|f| f.origin()));
+        let partner = anchor.partner(self.surface());
+        let side = curve.map_points(|p| anchor.about(p));
+        let root = settle_implicit_root(&side, &partner, bracket, SSI_NEWTON_TOL * tol.meters())
             .ok_or(SsiError::UnsupportedCertificate {
                 what: super::exhaust::SIDE_ENCLOSURE_REFUSED,
             })?;
         let (u, v) = uv(root.t);
-        let residual = self.residual(wall.eval(u, v)).abs();
+        let residual = crate::implicit_residual(&partner, anchor.wall(wall).eval(u, v)).abs();
         Ok(tol
             .keep(Settle {
                 state: [u, v],

@@ -859,19 +859,21 @@ pub(crate) fn decide_crossing(root: SectionRoot, arm: f64, band: Band) -> Result
     })
 }
 
-/// A root of the partner's `φ` along `curve`, settled: the iterate of
+/// A root of `partner`'s `φ` along `curve`, settled: the iterate of
 /// least `|φ|`, the partner's residual in metres along the curve
-/// ([`ImplicitForm::residual`]), stopped on its own progress below
-/// `target`. `None` where the curve does not evaluate finitely.
+/// ([`crate::implicit_residual`], the kernel's linearized form), stopped
+/// on its own progress below `target`. `None` where the curve does not
+/// evaluate finitely. The caller hands the pair read about an anchor of
+/// their own ([`super::pose::Anchor`]).
 pub(crate) fn settle_implicit_root(
     curve: &NurbsCurve3<f64>,
-    form: &ImplicitForm,
+    partner: &geom::Surface<f64>,
     bracket: (f64, f64),
     target: f64,
 ) -> Option<RootSettle> {
     settle_by(
-        |t| form.residual(curve.eval(t)),
-        |t| form.residual_rate(curve.eval(t), curve.deriv(t)),
+        |t| crate::implicit_residual(partner, curve.eval(t)),
+        |t| crate::implicit_gradient(partner, curve.eval(t)).dot(curve.deriv(t)),
         bracket,
         target,
     )

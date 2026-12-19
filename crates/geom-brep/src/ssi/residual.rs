@@ -419,16 +419,9 @@ impl ImplicitForm {
         }
     }
 
-    /// The partner's residual at `p` in metres
-    /// ([`crate::implicit_residual`], the kernel's linearized form), the
-    /// value a settled point is held to.
-    pub(crate) fn residual(&self, p: Point3<f64>) -> f64 {
-        crate::implicit_residual(&self.surface, p)
-    }
-
-    /// The residual's rate along `d` at `p`.
-    pub(crate) fn residual_rate(&self, p: Point3<f64>, d: Vec3<f64>) -> f64 {
-        crate::implicit_gradient(&self.surface, p).dot(d)
+    /// The stored partner surface.
+    pub(crate) fn surface(&self) -> &Surface<f64> {
+        &self.surface
     }
 }
 

@@ -191,8 +191,37 @@ pub(crate) fn fit_states<const M: usize, const N: usize, S: SectionSystem<M, N>>
     let chart =
         |k: usize| -> Option<Vec<Point2<f64>>> { states.iter().map(|s| sys.feet(s)[k]).collect() };
     let (chart_a, chart_b) = (chart(0), chart(1));
-    fit_branch(&points, [chart_a.as_deref(), chart_b.as_deref()])
+    let (carrier, pa, pb) = fit_branch(&points, [chart_a.as_deref(), chart_b.as_deref()])?;
+    let grid = sys.grid();
+    if grid.is_world() {
+        return Ok((carrier, pa, pb));
+    }
+    // Each control point moved to the one about the anchor whose world
+    // point is stored exactly: the carrier certified is the world one,
+    // read about the anchor.
+    let off = core::cell::Cell::new(false);
+    let carrier = carrier.map_points(|c| {
+        grid.on_grid(c).map_or_else(
+            || {
+                off.set(true);
+                c
+            },
+            |(here, _)| here,
+        )
+    });
+    if off.get() {
+        return Err(SsiError::UnsupportedCertificate {
+            what: CARRIER_OFF_GRID,
+        });
+    }
+    Ok((carrier, pa, pb))
 }
+
+/// The refusal of a carrier with a control point outside its anchor's
+/// reach ([`super::pose::Anchor::on_grid`]).
+pub(crate) const CARRIER_OFF_GRID: &str =
+    "a fitted carrier whose control point lies outside the reach of the anchor its door \
+     read the pair about, so the world carrier would not be the one certified";
 
 /// Ends a marched half-branch `states` (its last state the last one
 /// inside the wall) at the crossing `end`. A last state nearer `end` than
