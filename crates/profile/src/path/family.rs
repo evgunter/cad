@@ -274,9 +274,9 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
         let chord = (anchor - head).norm_squared().sqrt();
         leg_end_tip(anchor, dir, radius.min(chord))
     } else {
-        // Exact fit: the fillet arc IS the whole arrival side — the
-        // authored anchor is absorbed into the tangent point the fit
-        // gate classified as coincident with it. The tip's DIRECTION
+        // Exact fit: the fillet arc IS the whole arrival side and ends
+        // at the authored anchor (`sugar::arc_fillet_trims` lands a Zero
+        // fit there). The tip's DIRECTION
         // comes from the ARRIVAL carrier's tangent at the arc's end
         // (the authored spec's own bits), while its lever arm is the
         // fillet arc's — the segment actually behind the tip. The two
@@ -369,10 +369,8 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
         )?;
     } else {
         // Exact fit: the FILLET ARC is the whole arrival side and
-        // closes the loop; the authored anchor is absorbed into the
-        // tangent point the fit gate classified as coincident with it,
-        // so the arc ends on the entry vertex, which is `t2` only to
-        // that decision. It goes through the shared door like every
+        // closes the loop, ending on the entry vertex, the authored
+        // anchor a Zero fit lands it on. It goes through the shared door like every
         // other fillet arc, so the close re-reads its STORED form too —
         // the seam junction check below reads the resolver's computed
         // carrier and says nothing about what was stored.

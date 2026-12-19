@@ -635,34 +635,8 @@ impl<'a> ImplicitWall<'a> {
 /// over that plane. Independent of the `Interval` arithmetic it judges.
 #[cfg(test)]
 pub(crate) mod polar_truth {
+    use geom_core::exact::Dd;
     use geom_core::{Interval, Point3};
-
-    /// A double-double `hi + lo`.
-    #[derive(Clone, Copy)]
-    pub(crate) struct Dd(f64, f64);
-
-    fn two_sum(a: f64, b: f64) -> Dd {
-        let s = a + b;
-        let v = s - a;
-        Dd(s, (a - (s - v)) + (b - v))
-    }
-
-    fn add(a: Dd, b: Dd) -> Dd {
-        let Dd(s, e) = two_sum(a.0, b.0);
-        let Dd(h, l) = two_sum(s, e + a.1 + b.1);
-        Dd(h, l)
-    }
-
-    fn mul(a: Dd, b: Dd) -> Dd {
-        let p = a.0 * b.0;
-        let e = a.0.mul_add(b.0, -p) + (a.0 * b.1 + a.1 * b.0);
-        let Dd(h, l) = two_sum(p, e);
-        Dd(h, l)
-    }
-
-    fn of(x: f64) -> Dd {
-        Dd(x, 0.0)
-    }
 
     /// The stored motion's columns `u`, `v`, `w`.
     fn columns(frame: &geom::Frame<f64>) -> [[f64; 3]; 3] {
@@ -674,16 +648,16 @@ pub(crate) mod polar_truth {
     pub(crate) fn column(frame: &geom::Frame<f64>, j: usize) -> [Dd; 3] {
         let c = columns(frame);
         let dot = |a: usize, b: usize| {
-            (0..3).fold(of(0.0), |acc, k| add(acc, mul(of(c[a][k]), of(c[b][k]))))
+            (0..3).fold(Dd::ZERO, |acc, k| acc + Dd::of(c[a][k]) * Dd::of(c[b][k]))
         };
         let g = |a: usize, b: usize| {
             let d = dot(a, b);
-            if a == b { add(d, of(-1.0)) } else { d }
+            if a == b { d + Dd::of(-1.0) } else { d }
         };
-        let half = of(-0.5);
+        let half = Dd::of(-0.5);
         std::array::from_fn(|k| {
-            (0..3).fold(of(c[j][k]), |acc, i| {
-                add(acc, mul(half, mul(of(c[i][k]), g(i, j))))
+            (0..3).fold(Dd::of(c[j][k]), |acc, i| {
+                acc + half * (Dd::of(c[i][k]) * g(i, j))
             })
         })
     }
@@ -693,8 +667,12 @@ pub(crate) mod polar_truth {
     pub(crate) fn coordinate(frame: &geom::Frame<f64>, p: Point3<f64>, j: usize) -> Dd {
         let c = column(frame, j);
         let o = frame.origin();
-        let d = [two_sum(p.x, -o.x), two_sum(p.y, -o.y), two_sum(p.z, -o.z)];
-        (0..3).fold(of(0.0), |acc, k| add(acc, mul(d[k], c[k])))
+        let d = [
+            Dd::difference(p.x, o.x),
+            Dd::difference(p.y, o.y),
+            Dd::difference(p.z, o.z),
+        ];
+        (0..3).fold(Dd::ZERO, |acc, k| acc + d[k] * c[k])
     }
 
     /// `p`'s height over the polar plane through the stored origin.
@@ -702,19 +680,12 @@ pub(crate) mod polar_truth {
         coordinate(frame, p, 2)
     }
 
-    /// Whether the enclosure holds the double-double, decided exactly
-    /// on its two parts.
+    /// Whether the enclosure holds the double-double, decided exactly:
+    /// a double-double difference errs by less than itself, so its sign
+    /// is the exact difference's.
     pub(crate) fn holds(i: Interval, x: Dd) -> bool {
         use geom_core::Bounds;
-        let above = |e: f64| {
-            let Dd(s, r) = two_sum(x.0, -e);
-            s + (r + x.1) >= 0.0
-        };
-        let below = |e: f64| {
-            let Dd(s, r) = two_sum(x.0, -e);
-            s + (r + x.1) <= 0.0
-        };
-        above(i.lo()) && below(i.hi())
+        (x - Dd::of(i.lo())).hi() >= 0.0 && (x - Dd::of(i.hi())).hi() <= 0.0
     }
 
     /// `n` tilted frames placed out to `reach` metres and a point on
