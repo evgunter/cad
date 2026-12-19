@@ -13,7 +13,7 @@ Found by GREEN lane B on 2026-12-19, sorting nightly run 50448586029 (main 819bd
 
 ## What
 
-`a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64` (`crates/sweep/tests/a_shallow_dome_holds_at_its_circle.rs`) asserts that the nearly domed vessel and its hollow (`topo::shell` at `t = 0.05`) are `Embedded` at `f64`, in five poses and at three gaps. At ε 1e-6 the hollow at gap 1e-9 (`1e-3·ε`), as built, now refuses:
+`a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64` (`crates/sweep/tests/a_shallow_dome_holds_at_its_circle.rs:224`, its pin at :227, the row in `a_shallow_dome_holds_along_its_circle_at_f64_row` at :241, the failing assertion in `assert_embedded` at :196) asserts that the nearly domed vessel and its hollow (`topo::shell` at `t = 0.05`) are `Embedded` at `f64`, in five poses and at three gaps. At ε 1e-6 the hollow at gap 1e-9 (`1e-3·ε`), as built, now refuses:
 
 ```
 Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(5v5), separation: (1.6227768081522598e-6, 0.4664854095225935) })
@@ -25,7 +25,7 @@ Bisected locally (sweep's `all` at opt-level 1, as CI) over main's first-parent 
 
 ## Why (as far as read)
 
-PR 9445 gives two faces that share nothing one bracket of their least distance (`clearance::least_distance`) and refuses `BandGap` when the bracket's lower end is in the band at a stall (`geom_brep::descent`'s two levels that do not narrow it). Here the lower end is `1.62e-6`, inside the band at 1e-6, and the upper end `0.466`, far past it: the stall the PR names as weak evidence ("a `BandGap` whose upper end is past the band may hold a pair a deeper bracket would part"). Whether faces 2v1 and 5v5 are truly a band apart is not traced. Before PR 9445 the walk certified the hollow `Embedded` at this ε.
+PR 9445 gives two faces that share nothing one bracket of their least distance (`clearance::least_distance`, `crates/topo/src/clearance.rs:4513`) and refuses `BandGap` when the bracket's lower end is in the band at a stall (`geom_brep::descent`'s two levels that do not narrow it). Here the lower end is `1.62e-6`, inside the band at 1e-6, and the upper end `0.466`, far past it: the stall the PR names as weak evidence ("a `BandGap` whose upper end is past the band may hold a pair a deeper bracket would part"). Whether faces 2v1 and 5v5 are truly a band apart is not traced. Before PR 9445 the walk certified the hollow `Embedded` at this ε.
 
 ## Fix
 

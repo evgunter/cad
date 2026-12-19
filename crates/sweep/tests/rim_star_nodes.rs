@@ -1085,11 +1085,12 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
                         topo::BooleanDecision::VertexOnVertex
                     };
                     let said = format!("{diag:?}");
-                    // Since PR 9336 (C5's end rule), at 1e-12 a cell with
-                    // its seams off the nodes may read the rod's end chord
-                    // in the band first, and escalate on it.
+                    // Since PR 9336 (C5's end rule), at 1e-12 the cell as
+                    // built `y ∪ x`, with its seams off the nodes, reads the
+                    // rod's end chord in the band first and escalates on it.
                     let end_chord = !seams
                         && tol.eps() == 1e-12
+                        && cell == "as built, y ∪ x"
                         && *decision == on_edge
                         && said.contains("curve_pair_span_end_chord");
                     (*decision == want || end_chord) && !said.contains("Invalid")
