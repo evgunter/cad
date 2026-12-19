@@ -13,3 +13,21 @@
   - C = `claude-opus-5-5`, `session_01EdpJs8U7YSjKk5ktMKZzmq`.
 - Round 1, B delivered (message queued 00:07:07Z on 2026-12-19) (`round-1/B.md`, verbatim). A and C pending.
 - Round 1, C delivered (message queued 00:10:02Z) (`round-1/C.md`, verbatim). A pending.
+- Round 1, A delivered (message queued 00:11:54Z) (`round-1/A.md`, verbatim). All three are in.
+
+## First reports (recorded before any reconciliation)
+
+| | answer | one line of argument | confidence | rejected the framing | proposed changing ratified text |
+|---|---|---|---|---|---|
+| A | A pose is a verdict about two carriers over the extent the quotient's result is used over. Its degenerate arm is `AllZero` (from above over the cover); its definite arm is `SomeNonzero` at a known point, never sine × lever from below. Exempt: a selection, whose result is re-decided with none of that sine in it. | The degenerate arm has no meaning without a length, so it is an extent claim at every site, and the definite arm must be its refutation. Otherwise both arms are provable on one extent: PR 7948's strip reads `AllZero` by its range (0.5ε) and definite in `line_pairs` (`|d|·spread` = 50ε). A `SomeNonzero` at p, with c on the other carrier, proves sine ≥ Kε/|p − c|, so one decision serves both. | likely | y (two questions through one `decide` call) | y (clarify the re-posing bullet, and widen its selection sentence; PR 7948's text unchanged) |
+| B | Three roles, by what each arm's consumer reads. A licence to divide is the band's verdict on one number, held against the length the quotient is consumed over, read from below; its failure is in band, never a pose claim. A claim over an extent is decided from the stand-off doors. A fact at one point is the band's Zero or sign there. | A divisor is a datum of two carriers with no point in it; a licence bounds the quotient's rounding, not the body. `meeting_lines_hold`'s Zero under-proves today (sine·reach bounds the stand-off's variation, not its value). `line_pairs`: the claims (as in U2a); the licence is incidental. Spline samples are point verdicts. | likely | y (the question is per arm) | y (one clause in the re-posing bullet; optionally qualify PR 7948's "where none of the claims" sentence) |
+| C | Two decisions under one name. Conditioning: the definite arm is the band's verdict on one number, held at its *budget* (the length the quotient's result must stay within), read from below. Pose as geometry: an arm read as where geometry stands owes the claim it acts on. | `SomeNonzero` does not discharge a division: in `line_pairs` a far known vertex proves `|d|` > Kε/dist(v, line) while `d̂` is used over a much shorter spread. A budget and a swing are the same product with opposite monotonicity. Spline lanes: a budget (`point_arm`), which unblocks the parked row as PR 7661 wrote it. | likely | y (the claims' reach, not the sine) | y (add the principle to the re-posing bullet; scope PR 7948's "a lever is never shorter than the region" to exclude budgets; an optional `Budget` type) |
+
+Agree: partly. All three say neither reading as posed, classify by what each arm is acted on as, take the degenerate (Zero) arm read as geometry to be an extent claim, and refuse reading 2 literally on Ev's test. B and C agree that the definite arm, where it only licenses a division, is a verdict on one number read from below. A holds that it is `SomeNonzero`, with a selection exemption.
+Split:
+- (1) the definite arm: licence/budget (B, C) or `SomeNonzero` (A). C's premise 2 and A's strip argue against each other directly.
+- (2) `line_pairs`: claims only (A), claims with an incidental licence (B, unsure), or claims plus a kept budget read (C).
+- (3) the spline lanes: a lever that belongs to README Open item 1, with the parked row's remedy not to be dispatched (A); a point verdict whose whole-span transversality is the tube's (B); a budget that unblocks the parked row (C).
+- (4) `meeting_lines_hold`: under-proves today (B), or already conforms (A, C; C unchecked on `reach_from`).
+- (5) Ratified text: whether PR 7948's lever bullet must be scoped for budgets (C), or nothing in PR 7948 changes (A); B would optionally qualify one sentence.
+- (6) `cap_pair_corner` on a meridian arc: A says today's reading overstates by up to 2. B and C find no outcome change.
