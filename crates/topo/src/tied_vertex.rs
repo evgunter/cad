@@ -805,6 +805,39 @@ mod rows {
         );
     }
 
+    /// **A tie keeps each side's end in that side's slot**
+    /// ([`crate::TiedVertex::from_start`] beside
+    /// [`crate::TiedVertex::edges`]): a line leaving the vertex from its
+    /// edge's start and an arc leaving it from its edge's end, read in
+    /// either order, with a horn and without, keep the line's end with
+    /// the line and the arc's with the arc. A reader asking a tie by an
+    /// edge's end ([`crate::injective`]'s lens and horn readings) finds
+    /// no tie, or the other end's, where the slots are swapped. Red if
+    /// either construction writes the ends out of the sides' order.
+    #[test]
+    fn a_tie_keeps_each_sides_end_in_its_slot() {
+        let n = Vec3::new(0.0, 0.0, 1.0);
+        let line = side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+        let arc = Leaving {
+            plus: false,
+            ..side::<f64>(2, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0)
+        };
+        for horn in [Some((face(), n)), None] {
+            let tie = read_tie(&line, &arc, horn, band()).unwrap();
+            assert_eq!(
+                (tie.edges(), tie.from_start()),
+                ([line.edge, arc.edge], [true, false]),
+                "the line first, horn {horn:?}"
+            );
+            let tie = read_tie(&arc, &line, horn, band()).unwrap();
+            assert_eq!(
+                (tie.edges(), tie.from_start()),
+                ([arc.edge, line.edge], [false, true]),
+                "the arc first, horn {horn:?}"
+            );
+        }
+    }
+
     /// **Curvatures alike within the band refuse in band, at the shorter
     /// arm.** A line a metre long and an arc a kilometre long, tangent,
     /// their curvatures apart by twice the band's midpoint: the sagitta
