@@ -300,3 +300,65 @@ fn an_arc_starting_off_the_surface_past_a_crossing_meets_nothing_there() {
         }
     }
 }
+
+/// **An arc starting in the band's gap past a shallow crossing reads its
+/// start as off the surface, as main reads it** (`carrier_distance::
+/// run_within_reading`, the arm that names the open half of
+/// `work/splice/an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out.md`).
+/// The near-Villarceau circle on R 1 / r 0.25 and the ellipse on
+/// R 100 / r 0.01, every crossing, the arc starting 1e-2 to 0.3 m past
+/// it, where the exact oracle stands the start in the gap (ε 1e-9 to
+/// 1e-8): no meeting at the start, and no refusal over it. Main answers
+/// the circle's arcs so, with no meeting; an answer here holds the
+/// settled standard on the arc.
+#[test]
+fn an_arc_starting_in_the_bands_gap_reads_its_start_as_main_does() {
+    let cases = [
+        (
+            "the circle on R 1 / r 0.25",
+            near_villarceau(1.0, 0.25, -1e-7),
+            torus(1.0, 0.25),
+        ),
+        (
+            "the ellipse on R 100 / r 0.01",
+            near_villarceau_ellipse(100.0, 0.01),
+            torus(100.0, 0.01),
+        ),
+    ];
+    let mut read_in_gap = 0;
+    for (name, carrier, surface) in &cases {
+        let exact = truth(carrier, surface);
+        for &root in &exact.roots {
+            for k in 0..30 {
+                let past = 1e-2 * 10f64.powf(f64::from(k) / 20.0);
+                let params = arc_beside(carrier, root, SpanEnd::Start, past);
+                let off = exact.distance_at(params.0).abs();
+                if off <= band().zero() || off > band().escalate() {
+                    continue;
+                }
+                read_in_gap += 1;
+                let what = format!("{name} at {root}, {past:e} past, the start {off:e} off");
+                let found = match cross(&Span::new(carrier, params), surface, band()) {
+                    Ok(found) => found.meetings,
+                    Err(refusal) => panic!("{what}: refused, {:?}", refusal.windows),
+                };
+                assert!(
+                    found
+                        .iter()
+                        .all(|m| m.on_span.end() != Some(SpanEnd::Start)),
+                    "{what}: no meeting at the start, got {found:?}"
+                );
+                let at: Vec<f64> = found
+                    .iter()
+                    .map(|m| match m.place {
+                        Place::Solved { t, .. } => t,
+                        Place::Proposed(p) => p.candidate(),
+                    })
+                    .collect();
+                super::conic_oracle::settled(&at, &exact, params, band().zero())
+                    .unwrap_or_else(|why| panic!("{what}: {why}"));
+            }
+        }
+    }
+    assert!(read_in_gap >= 40, "{read_in_gap} starts in the gap");
+}
