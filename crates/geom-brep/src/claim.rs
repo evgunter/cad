@@ -471,7 +471,8 @@ fn readable<T: Real>(x: T) -> T {
     if geom_core::is_finite_length(x) {
         x
     } else {
-        x - x
+        let residual = x;
+        x - residual
     }
 }
 
