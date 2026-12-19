@@ -352,18 +352,6 @@ impl<T: Real> MapScalar<T> for Frame<T> {
     }
 }
 
-impl NurbsCurve3<geom_core::Interval> {
-    /// **This net with every number read as its bracket**
-    /// ([`geom_core::Interval::from_certified`]): the same ends at
-    /// `Interval`, each decoration capped at what its bracket certifies.
-    /// A carry at one scalar, for a reader whose input is exactly the
-    /// brackets it reads.
-    #[must_use]
-    pub fn bracketed(&self) -> Self {
-        self.walk_by(geom_core::Interval::from_certified::<geom_core::Interval>)
-    }
-}
-
 // sole-bounds: payload — a carrier's lower ends as f64, compared bit for bit by `topo`'s stated
 // rims, read only at a point scalar (`Witness::Inexact`, refused in the read itself), and `None`
 // where a size straddles zero
@@ -484,11 +472,10 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use geom_core::scalar_map::{Included, MapScalar};
-    use geom_core::{Bounds, Interval, KnotVector, Point3, Vec3};
+    use geom_core::scalar_map::MapScalar;
+    use geom_core::{Point3, Vec3};
 
     use crate::Frame;
-    use crate::curves::NurbsCurve3;
 
     /// The frame's stored entries, as bits.
     fn bits(frame: &Frame<f64>) -> Vec<u64> {
@@ -536,29 +523,5 @@ mod tests {
             before,
             "the projection at f64 is a copy, its -0 kept"
         );
-    }
-
-    /// **A net read as its brackets is a carry at `Interval`**: its ends
-    /// bit for bit, the type unchanged. Red with an end moved.
-    #[test]
-    fn a_bracketed_net_keeps_its_ends() {
-        let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-        let net = NurbsCurve3::new(
-            knots,
-            vec![Point3::new(0.1, -0.0, 3.0), Point3::new(1.0, 2.5, -7.25)],
-            vec![1.0, 1.0],
-        )
-        .unwrap();
-        let enclosed: NurbsCurve3<Interval> = net.included();
-        let bracketed: NurbsCurve3<Interval> = enclosed.bracketed();
-        for (a, b) in enclosed.control().iter().zip(bracketed.control()) {
-            for (x, y) in [(a.x, b.x), (a.y, b.y), (a.z, b.z)] {
-                assert_eq!(
-                    (x.lo().to_bits(), x.hi().to_bits()),
-                    (y.lo().to_bits(), y.hi().to_bits()),
-                    "a control coordinate's ends"
-                );
-            }
-        }
     }
 }

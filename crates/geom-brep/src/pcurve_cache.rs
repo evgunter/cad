@@ -4217,12 +4217,14 @@ fn twin_span_hulls<T: geom_core::CertifiedBounds>(
     };
     // The parts read the controls through their brackets, as the
     // composite does (`certified_coords`), and the knots and weights on
-    // their value channel: crossing the net first and reading the
-    // channel here makes the memo's input all that they read.
-    let twin_net = twin_net.bracketed();
+    // their value channel. The net is at `Interval`, where the bracket
+    // read is the value itself
+    // ([`geom_core::scalar_map::Reads::read_brackets`]), and the memo's key
+    // reads each control by its certified bracket, so the net as stored is
+    // all that they read.
     let (knots, weights) = (twin_net.knots_f64_interim(), twin_net.weights_f64_interim());
     let input = span_memo::Input {
-        twin_net: &twin_net,
+        twin_net,
         form: &form,
         meters,
         parts,

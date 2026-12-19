@@ -1348,6 +1348,56 @@ mod tests {
         }
     }
 
+    /// **A wide carrier's net holds every carrier its brackets hold**
+    /// (PR 9104's review): a circle at `Interval` whose radius is a
+    /// bracket 0.2 wide. Its net ([`super::carrier_net`], through the
+    /// conic's bracket read) holds, inside the hull of its controls, the
+    /// points of the circles at both ends of the radius. Red under a
+    /// bracket read that answers each bracket's middle: the net is then
+    /// the middle circle's alone, and the wider circle's points leave it.
+    #[test]
+    fn a_wide_carriers_net_holds_every_carrier_its_brackets_hold() {
+        let stated = Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(0.75),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        // Every number its point, the radius its bracket.
+        let wide: Curve3<Interval> = stated.fixture_at(geom_core::lift::Stated(|x: f64| {
+            if x == 0.75 {
+                Interval::from_bounds(0.65, 0.85)
+            } else {
+                Interval::from_f64(x)
+            }
+        }));
+        let net = super::carrier_net(&wide, (0.0, 1.0), &[]).unwrap();
+        let (_, _, coords) = net.operand();
+        let hull: Vec<(f64, f64)> = coords
+            .iter()
+            .map(|c| {
+                c.iter()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+                        (lo.min(x.lo()), hi.max(x.hi()))
+                    })
+            })
+            .collect();
+        for radius in [0.65, 0.85] {
+            for j in 0..=20 {
+                let t = f64::from(j) / 20.0;
+                let p = [radius * t.cos(), radius * t.sin(), 0.0];
+                for (d, (lo, hi)) in hull.iter().enumerate() {
+                    let slack = 8.0 * f64::EPSILON;
+                    assert!(
+                        lo - slack <= p[d] && p[d] <= hi + slack,
+                        "radius {radius} at t = {t}, channel {d}: {} outside [{lo}, {hi}]",
+                        p[d]
+                    );
+                }
+            }
+        }
+    }
+
     /// On uneven spans the joint control must hold both neighbours' end:
     /// a two-radian span's end control is wide by its remainder, a
     /// thousandth-wide span's start is tight, and either one alone
