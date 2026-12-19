@@ -22291,6 +22291,7 @@ mod edge_pairs_as_segments {
     /// there as escalating: both ends are read from `a`'s start along
     /// the one line, so `a`'s far end is the same coordinate `t(a1)` the
     /// gap to `b`'s start is measured in.
+    #[test]
     fn an_overlap_in_band_reads_the_bands_zero() {
         // The review's coordinates, as their `f64` bits.
         let p = |x: [u64; 3]| {
