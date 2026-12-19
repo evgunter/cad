@@ -14573,7 +14573,7 @@ fn present_plane_corner<'a>(
             span,
             [false; 2],
             (x, y),
-            if vertex_first { Side::XLo } else { Side::XHi },
+            if vertex_first { Side::XHi } else { Side::XLo },
             at(vx),
         )
     };
