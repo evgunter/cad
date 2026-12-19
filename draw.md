@@ -59,3 +59,15 @@ The unit building the agreed state (`oneround/corner-readings-wip` @ `069093baf`
 - The lane built the agreed final state and **the extension did not hold** (full table at 03:40Z; `lane/` holds its four messages since 01:50Z, verbatim). Variant D embeds every body the fork was about, but newly refuses the cone wedge −4.72 moved (f64, every ε) and vertex-on-face mirrored at 1e-12 and 2e-13. Form B plus the extension still loses the cut rod: a corner at 10v5 whose ruling lies on the cell's side, in a sliver that round 5's window creates past the held line v = 0. Round 5 widens windows past held lines (the bore wall's extent, the seam's u-end at 3.01e-15).
 - Dispatched 03:41Z by message: `briefs/corner-r9-to-{A,B}.md` @ `ad936775ac1`, identical but for the label, each carrying the lane's four messages whole. Questions: what to land now; whether the window and extent stop at a held line's stored value; one deciding measurement each. The lane is measuring meanwhile: the slow-set bisection, D's two refusals traced, a probe of the window stopped at the held line, and D through the slow set.
 - A's round-9 report in at 03:42:26Z: `round-9/A.md` (verbatim). Its measurement requests forwarded to the lane without its recommendation.
+- B's round-9 report in at 03:43:07Z: `round-9/B.md` (verbatim). Its measurement requests were forwarded to the lane without its recommendation.
+- **After round 9.**
+  - **Agreed:**
+    - No measured variant lands as it is. D refuses the cone wedge, moved, at the default ε, which is natural geometry. Form B loses the cut rod. Round 5 alone and (c) alone miss bodies.
+    - Round 5's end along a held line is the line's stored value, not the joint's outer bound, and the window starts there.
+    - The two slow-set rows must embed again before the unit lands.
+    - D's two refusals are probably faults it exposes. Neither has been traced.
+  - **Split:**
+    - B keeps a seam exception: a seam line's end is the hull of its stored values across the turn.
+    - B lands the corrected round 5 with main's two slacks kept and named. A lands it with no slack, falling back to round 5 alone with known refusals.
+    - A calls the change round 5's principle read correctly. B calls it a change to round 5's wording, worded in three cases.
+  - Both wait on the lane's build of the correction.
