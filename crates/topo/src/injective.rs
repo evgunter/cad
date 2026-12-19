@@ -16646,8 +16646,7 @@ fn graph_read(
                 // A plane's horn: the line runs back along the curve's own
                 // ray, so no order of contact decides it, and tier 3's tie
                 // puts it on the curve's face side ([`horn_graph`]).
-                let horn = l.leaves == Leaves::Undecided
-                    && th.corner.on != OnShared::Run
+                let horn = th.corner.on != OnShared::Run
                     && !th.stops
                     && horn_graph(piece, th, p.chart, column, onward, &l, vertex, (x, y), band);
                 if th.corner.on == OnShared::Run || th.stops || !(l.leaves == Leaves::Face || horn)
