@@ -371,3 +371,61 @@ fn a_graze_at_a_cones_apex_is_read_along_its_ruling() {
         );
     }
 }
+
+/// **A plane face is in the plane only where its arcs are, as well as
+/// its vertices.** The cone cap's lid, a disk of radius 1 bounded by two
+/// half circles through its two vertices, against a plane through both
+/// vertices turned about that diameter by `θ`: the vertices lie in the
+/// plane at every `θ`, and the arcs' crests stand `θ` off it.
+///
+/// - `θ = 0.5ε`: every point of the disk within the band, in the plane;
+/// - `θ = 0.7Kε`: the crests in the band, and no point of the disk past
+///   it: refused under `split_sector_coplanar`, though the tilt times the
+///   disk's reach from the vertex (2) is past the band;
+/// - `θ = 3Kε`: clear, at a crest, the arcs' points known on the face.
+///
+/// Red where the range is read off the vertices alone, not the edges'
+/// covers (the disk then reads in the plane at `0.7Kε` and `3Kε`), and
+/// where the face is read clear off its tilt at its reach.
+#[test]
+fn a_plane_face_is_in_the_plane_only_where_its_arcs_are() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let (body, cap) = crate::test_support_fixtures::cone_cap(0.01f64.atan(), 100.0, tol);
+    let vertex = body.vertices().next().map(|(k, _)| k).unwrap();
+    let star = Star::walk(&body, vertex, &SlitTips::default(), band).unwrap();
+    let k = star
+        .sectors
+        .iter()
+        .position(|s| s.face != cap)
+        .expect("the rim vertex's star holds the lid");
+    let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
+        panic!("the lid has a tangent plane at its rim")
+    };
+    let at = body.resolve_vertex_point(vertex, crate::live::Proven);
+    let read = |theta: f64| {
+        let plane = crate::test_support_fixtures::split_plane(
+            Point3::new(0.0, 0.0, at.z),
+            Vec3::new(0.0, -theta, 1.0),
+            tol,
+        );
+        face_alignment(&reach, &plane, band)
+    };
+    let (eps, kk) = (band.zero(), band.escalate() / band.zero());
+    let flat = read(0.5 * eps);
+    assert!(
+        matches!(flat, Ok(FaceAlignment::InPlane(_))),
+        "0.5ε: in the plane: {flat:?}"
+    );
+    let banded = read(0.7 * kk * eps);
+    assert!(
+        matches!(&banded, Err(diag) if diag.predicate == Some("split_sector_coplanar")),
+        "0.7Kε: in the band: {banded:?}"
+    );
+    let bulged = read(3.0 * kk * eps);
+    assert!(
+        matches!(&bulged, Ok(FaceAlignment::Clear(clear))
+            if clear.on(PlaneSide::Below).is_some() && clear.on(PlaneSide::Above).is_some()),
+        "3Kε: clear at both crests: {bulged:?}"
+    );
+}

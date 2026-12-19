@@ -2300,3 +2300,103 @@ mod face_line_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod line_claim_rows {
+    use super::*;
+    use geom_core::{Tol, Vec3};
+
+    /// How far the slab's side is bent in at its middle vertex, as the
+    /// split's rows bend it (`tests/a_definite_sign_over_a_face_…`).
+    const BEND: f64 = 0.01;
+
+    /// The top face's crossings paired along its line by [`line_pairs`],
+    /// for a slab `len` along its bent side and `deep` deep, against the
+    /// plane hinged on that side through its middle vertex and turned
+    /// `theta` per unit of depth: four crossings on the hinge line, at
+    /// tenths of the side's length, in and out by turns.
+    fn top_pairs(len: f64, deep: f64, theta: f64) -> Result<usize, JoinError> {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let profile = [
+            (0.0, 0.0),
+            (len / 2.0, BEND),
+            (len, 0.0),
+            (len, deep),
+            (0.0, deep),
+        ];
+        let fx = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol);
+        let top = fx.top_face;
+        let plane = crate::test_support_fixtures::split_plane(
+            Point3::new(len / 2.0, BEND, 1.0),
+            Vec3::new(0.0, -theta, 1.0),
+            tol,
+        );
+        let body = crate::test_support::finished("the slab", fx.body, tol);
+        let body = Body::clone(&body);
+        let halves: Vec<HalfEdgeKey> = body.half_edges.keys().take(4).collect();
+        let crossings: Vec<Crossing<f64>> = [0.1, 0.4, 0.6, 0.9]
+            .into_iter()
+            .zip(halves)
+            .enumerate()
+            .map(|(i, (at, half))| Crossing {
+                half,
+                point: Point3::new(at * len, BEND, 1.0),
+                down: i % 2 == 0,
+                leave: Vec3::unit_x(),
+                germ: None,
+            })
+            .collect();
+        let red = SplitReduction {
+            body,
+            plane,
+            sides: SecondaryMap::new(),
+            on_vertices: Vec::new(),
+            null_edges: Vec::new(),
+            apex_germs: SecondaryMap::new(),
+            coincidences: crate::splitting::ReducedRows {
+                rows: Vec::new(),
+                on_margins: SecondaryMap::new(),
+                lies: std::collections::BTreeMap::new(),
+                one_run: Vec::new(),
+            },
+            edge_pieces: crate::lineage::SplitEdgeDivisions::new(
+                crate::lineage::LineageRows::EdgeDivisions(None),
+            ),
+        };
+        line_pairs(&red, top, Vec3::unit_z(), &crossings, band).map(|pairs| pairs.len())
+    }
+
+    /// **A plane face's line is read off its region, not off its
+    /// crossings' spread.** The plane hinged on a slab's side turned
+    /// `0.5ε` per unit of depth:
+    ///
+    /// - the strip 100 along its side and 1 deep lies within `0.5ε` of the
+    ///   plane at every point: the crossings are the plane's contact with
+    ///   it, and keep the book's rule (no pair), though `|d|` times their
+    ///   spread (`0.5ε × 80`) is past the band;
+    /// - the slab 2 along its side and 100 deep stands `50ε` off at its
+    ///   far corners: it crosses the plane along a line, and its crossings
+    ///   pair along it, though `|d|` times their spread (`0.5ε × 1.6`) is
+    ///   within the band.
+    ///
+    /// Red where the line is read off `|d|` levered at the crossings'
+    /// spread.
+    #[test]
+    fn a_plane_faces_line_is_read_off_its_region_not_its_crossings_spread() {
+        let eps = Band::linear(Tol::witness()).unwrap().zero();
+        for k in [0.5, -0.5] {
+            assert_eq!(
+                top_pairs(100.0, 1.0, k * eps).ok(),
+                Some(0),
+                "the strip, {k}·ε per unit: in the plane, the book's rule"
+            );
+            assert_eq!(
+                top_pairs(2.0, 100.0, k * eps).ok(),
+                Some(2),
+                "the slab, {k}·ε per unit: clear, paired along its line"
+            );
+        }
+    }
+}
