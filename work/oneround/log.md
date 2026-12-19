@@ -3655,3 +3655,18 @@ Times in this entry are clock readings where given. The first three items happen
   - The floor lane and U1b each ran out of their session's disk and freed it (28 GB and 24 GB), and are re-running: the floor lane its ε chain, U1b the workspace suite.
   - **9607's run 50545158255:** its one slow-set red so far is main's cone-section fuzz row, filed in green/ (`main-red-a-cone-sections-form-leaves-its-bound-at-a-wide-cones-far-level-section`).
   - Re-armed for 00:30Z.
+- 22:36Z — **PR 9031, delta read 5 (fix pass 4): NOT MERGEABLE AS IS** (`070c11f430`, `review/PR-9031/delta-5.md`). Everything pass 4 changed stands.
+  - **M1 (MAJOR, demonstrated):** the public `frame::point_at` mints through `from_aim`, which stores a raw cross product with no keep. Its roll is square to the aim only to a part in the roll's width.
+    - Stored frames reach 66u on random pairs and 5.4e7u at width 1e-8, and check_rigid refuses their own `to_affine()`.
+    - Main has the same code, but there the readers charged for it; here it is read as a rotation, uncharged. No kernel reader gets a `point_at` frame today; its one caller (the editor's placement) leaves through `to_affine`.
+  - **M2 (MINOR):** `renormalized` has no keep (max 10.07u).
+  - **M3 (MINOR):** the set of crossing mints is a doc sentence, not a roster a mint is held to.
+  - **The class** (logged as a class): a frame stored past the keep. The fix is structural: one private constructor that applies the keep, the only path to a stored Frame.
+  - **Fix pass 5 sent,** folded into the NIT commit:
+    - the structural keep;
+    - `point_at` squared at Interval or exactly, with rows at widths 1e-1 to 1e-8;
+    - `renormalized` through the keep;
+    - the module doc as principle;
+    - both reads' NITs;
+    - the worst Gram re-measured over every mint path.
+  - Delta read 6 follows. The miss was mine (a pass read by me alone); it is why pass 4 went to the reviewer.
