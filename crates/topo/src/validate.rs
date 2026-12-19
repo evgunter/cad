@@ -3525,34 +3525,19 @@ impl UncoveredCause {
 /// The subject of [`ValidationError::CensusEscalated`] on a pose.
 pub(crate) const BODY_TOUCH_SUBJECT: &str = "whether two parts of the body touch";
 
-/// The subject of [`ValidationError::CensusEscalated`] on a
-/// span-precision predicate ([`crate::census::is_span_precision`]).
-pub(crate) const SPAN_OVERLAP_SUBJECT: &str = "whether two long straight edges on one line overlap";
-
 /// The subject of a contact certifier's escalation
 /// ([`ContactRefusal::Escalated`]).
 pub(crate) const FACES_TOUCH_SUBJECT: &str = "whether the faces touch";
 
-/// [`ValidationError::CensusEscalated`]'s subject and recourse: two long
-/// edges' ends read past their rounding are the precision limit, whose
-/// recourse is no move apart; any other pose's is [`too_close`].
+/// [`ValidationError::CensusEscalated`]'s subject and recourse: a pose
+/// too close to read, [`too_close`].
 ///
 /// The recourse is one [`geom_brep::recourse::End`], which the finding's
 /// standing reads too ([`ValidationError::refusal`]).
 fn census_escalated_words(
     cause: &Indeterminate,
 ) -> (&'static str, geom_brep::recourse::End<'static>) {
-    if crate::census::is_span_precision(cause.predicate) {
-        (
-            SPAN_OVERLAP_SUBJECT,
-            geom_brep::recourse::End::Text(
-                format!("Recourse: {}", crate::census::SPAN_PRECISION_RECOURSE).into(),
-                Ok(Refusal::InBand),
-            ),
-        )
-    } else {
-        (BODY_TOUCH_SUBJECT, too_close(&cause.margin))
-    }
+    (BODY_TOUCH_SUBJECT, too_close(&cause.margin))
 }
 
 /// **The recourse the census ends an in-band reading with**, its
@@ -3564,7 +3549,7 @@ pub(crate) fn census_escalation_recourse(
     use crate::CensusDecision as D;
     let diag = escalation.cause;
     match escalation.decision {
-        D::Touch | D::SpanOverlap => at_rest(census_escalated_words(&diag).1).into(),
+        D::Touch => at_rest(census_escalated_words(&diag).1).into(),
         D::FacesTouch => classify_contact_lane(&ContactRefusal::Escalated { diag })
             .1
             .into(),
@@ -11451,7 +11436,7 @@ fn gaps_apart<T: Decide>(
     band: Band,
 ) -> bool {
     let apart = |unit, first, second| {
-        let along = on_one_line(unit, first, second, T::zero());
+        let along = on_one_line(unit, first, second);
         decide("ring_outer_meet_gap", Margin::of(along.apart()), band) == Ok(Sign::Positive)
     };
     apart(ea, a, b) || apart(eb, b, a)
@@ -11511,23 +11496,16 @@ fn lines_meet<T: Decide>(
         |pair: &[Result<Sign, Indeterminate>; 2]| matches!(pair, [Ok(Sign::Zero), Ok(Sign::Zero)]);
     // How far `[p0, p1]` reaches into `[o0, o1]` along `e`, a point of
     // overlap being a meeting: the one reading's overlap
-    // ([`geom_core::one_line`]), decided past its charge both ways — a
-    // meeting where even its lower bound reaches the band's zero, apart
-    // where even its upper bound is definitely negative, and the bounds'
-    // straddle otherwise.
+    // ([`geom_core::one_line`]), a meeting where it reads the band's zero
+    // or more, apart where it is definitely negative.
     let overlap = |row: &'static str,
                    (o0, o1): (geom_core::Point3<T>, geom_core::Point3<T>),
                    e: geom_core::Vec3<T>,
                    (p0, p1): (geom_core::Point3<T>, geom_core::Point3<T>)| {
-        let along = on_one_line(e, (o0, o1), (p0, p1), T::zero());
-        let lower = match decide_reported(row, Margin::of(along.overlap().lower_end()), band) {
-            Ok(d) if matches!(d.sign, Sign::Positive | Sign::Zero) => return EdgePair::Meet,
-            Ok(d) => d,
-            Err(source) => return EdgePair::Unsure(source),
-        };
-        match decide_reported(row, Margin::of(along.overlap().upper_end()), band) {
-            Ok(d) if d.sign == Sign::Negative => EdgePair::Apart,
-            Ok(upper) => EdgePair::Unsure(geom_core::k_stats::straddle(row, lower, upper, band)),
+        let along = on_one_line(e, (o0, o1), (p0, p1));
+        match decide(row, Margin::of(along.extent()), band) {
+            Ok(Sign::Positive | Sign::Zero) => EdgePair::Meet,
+            Ok(Sign::Negative) => EdgePair::Apart,
             Err(source) => EdgePair::Unsure(source),
         }
     };
@@ -13714,40 +13692,26 @@ mod tests {
     use crate::seqgen;
     use crate::test_support_fixtures::{declined_cube, plane_every_face, plant_ring_face};
 
-    /// **Collinear spans a rounding apart do not meet.** Two collinear
-    /// spans 3 km long at ε = 10⁻¹², the second starting past the first's
-    /// end by half their overlap's charge (`10⁻¹¹`, past the band's
-    /// escalation): their gap is within its rounding of zero, so the
-    /// overlap's lower end is definitely negative and its upper end is
-    /// not, a straddle. Read at the upper end for both,
-    /// the overlap reaches zero and the pair is read as meeting.
+    /// **Collinear spans read their gap as it is, across the box.** Two
+    /// collinear spans 900 m long on `x̂` at ε = 10⁻¹², the second starting
+    /// past the first's end by `gap`, every point exact: the overlap
+    /// reads `−gap`. A gap past the band's escalation is apart, one in
+    /// band unsure, none a meeting. Red where the overlap is widened by a
+    /// charge of the spans' lengths: `1.2·10⁻¹¹` then reads in band.
     #[test]
-    fn collinear_spans_a_rounding_apart_do_not_meet() {
+    fn collinear_spans_read_their_gap_as_it_is_across_the_box() {
         let band = Band::new(1e-12, 1e-11).unwrap();
-        let x = geom_core::Vec3::new(1.0, 0.0, 0.0);
-        let len = 3000.0;
-        let at = |t: f64| Point3::new(t, 0.0, 0.0);
-        let noise =
-            geom_core::one_line::on_one_line(x, (at(0.0), at(len)), (at(len), at(2.0 * len)), 0.0)
-                .noise;
-        let gap = noise / 2.0;
-        let got = lines_meet(
-            at(0.0),
-            at(len),
-            at(len + gap),
-            at(2.0 * len),
-            geom_core::Vec3::new(0.0, 0.0, 1.0),
-            band,
-        );
-        assert!(
-            matches!(got, EdgePair::Unsure(_)),
-            "a gap of {gap:e} within its charge reads {:?}",
-            match got {
+        let at = |t: f64| Point3::new(t - 900.0, 450.0, 0.0);
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        for (gap, want) in [(1.2e-11, "apart"), (5e-12, "unsure"), (0.0, "meeting")] {
+            let got = lines_meet(at(0.0), at(900.0), at(900.0 + gap), at(1800.0), n, band);
+            let read = match got {
                 EdgePair::Apart => "apart",
                 EdgePair::Meet => "meeting",
                 EdgePair::Unsure(_) => "unsure",
-            }
-        );
+            };
+            assert_eq!(read, want, "a gap of {gap:e}");
+        }
     }
 
     /// **Two ends each on the other's line but off its span do not
@@ -19627,22 +19591,117 @@ mod tests {
         }
     }
 
+    /// The T-junction of the two rows below: in Q `a` ends at `a1 = (x,
+    /// y)`, and `b` runs from `a1 + (s, −t)` to `a1 − (s, −t)`, square to
+    /// `a1 − a0 = k·(t, s)`, every coordinate an integer times `scale`, a
+    /// power of two, so the stored points are the real ones. `b`'s
+    /// projection on `a`'s axis starts exactly where `a`'s ends: the gap
+    /// is zero. The pair's points, and whether either order reads it
+    /// apart.
+    fn t_junction(
+        (x, y): (f64, f64),
+        (t, s, k): (f64, f64, f64),
+        scale: f64,
+        band: Band,
+    ) -> ([Point3<f64>; 4], bool) {
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let at = |px: f64, py: f64| Point3::new(px * scale, py * scale, 0.0);
+        let points = [
+            at(x - k * t, y - k * s),
+            at(x, y),
+            at(x + s, y - t),
+            at(x - s, y + t),
+        ];
+        let a = MeetSegment::Line {
+            a: points[0],
+            b: points[1],
+        };
+        let b = MeetSegment::Line {
+            a: points[2],
+            b: points[3],
+        };
+        let apart = [segments_meet(a, b, n, band), segments_meet(b, a, n, band)]
+            .iter()
+            .any(|got| matches!(got, EdgePair::Apart));
+        (points, apart)
+    }
+
     /// **A segment whose end touches the middle of another, square to it,
-    /// is never read apart by the gap**, at every length and scale. In Q
-    /// `a` ends at `a1`, and `b` runs from `a1 + (s, −t)` to `a1 − (s, −t)`,
-    /// square to `a1 − a0 = k·(t, s)`; every coordinate is an integer
-    /// times a power of two, so the stored points are the real ones. So
-    /// `b`'s projection on `a`'s axis starts exactly where `a`'s ends:
-    /// the gap is zero, and only the rounding of the projections, about
-    /// `u` of `a`'s length, can read it open. Red where the gap's charge
-    /// is dropped: a long `a` then reads apart past the band.
+    /// is never read apart by the gap**, at every length and scale in the
+    /// session box. [`t_junction`]'s pairs, `t`, `s`, `k` up to `2¹⁰`,
+    /// scaled down by a power of two until every point is in the box:
+    /// half with `a` centred on the origin, so it runs up to the box's
+    /// face diagonal, half with `a1` an integer point up to `2¹` … `2⁴⁰`
+    /// and scaled on by up to `2³⁰` more, down to a fraction of a
+    /// nanometre.
+    /// Only the rounding of the projections, a few `u` of `a`'s length,
+    /// can read the gap open, and in the box that rounding is under the
+    /// admission floor, so it never reads the gap past the band.
     #[test]
     fn an_end_touching_the_middle_of_a_square_segment_is_never_read_apart_by_the_gap() {
         let band = Band::new(1e-12, 1e-11).unwrap();
-        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
         let mut rng = test_utils::fuzz::start("check-9-gap-touch");
         let int =
             |rng: &mut test_utils::fuzz::Rng, bits: f64| rng.range(1.0, 2f64.powf(bits)).floor();
+        let mut long = 0usize;
+        for _ in 0..test_utils::fuzz::scaled(4000) {
+            let (t, s, k) = (
+                int(&mut rng, 10.0),
+                int(&mut rng, 10.0),
+                int(&mut rng, 10.0),
+            );
+            // Half the draws centre `a` on the origin, so scaled to the box
+            // it runs corner to corner; half put `a1` anywhere.
+            let across = rng.range(0.0, 1.0) < 0.5;
+            let (x, y) = if across {
+                ((k * t / 2.0).round(), (k * s / 2.0).round())
+            } else {
+                let bits = rng.range(1.0, 40.0);
+                (int(&mut rng, bits), int(&mut rng, bits))
+            };
+            let widest = [x - k * t, y - k * s, x + s, y + t, x, y]
+                .iter()
+                .fold(0.0_f64, |w, c| w.max(c.abs()));
+            let fit = (widest / geom_core::tolerance::SESSION_BOX_EXTENT)
+                .log2()
+                .ceil();
+            let shift = if across {
+                0
+            } else {
+                rng.range(0.0, 30.0) as i32
+            };
+            let scale = 2f64.powi(-(fit as i32) - shift);
+            let (points, apart) = t_junction((x, y), (t, s, k), scale, band);
+            long += usize::from((points[1] - points[0]).norm() > 1500.0);
+            assert!(
+                !apart,
+                "a touching pair read apart: a1 ({x}, {y}), (t, s) ({t}, {s}), k {k}, \
+                 scale {scale:e} — {}",
+                test_utils::fuzz::replay()
+            );
+        }
+        assert!(
+            long > 0,
+            "no span past 1.5 km: the sweep does not reach the diagonal"
+        );
+    }
+
+    /// **Past the session box a touching pair can read apart, and check 9
+    /// never reads one there.** [`t_junction`]'s pairs with `a1` up to
+    /// `2⁴⁰` grid steps of `2⁰` … `2⁻³⁰` m, so up to `2⁴⁰` m out: there a
+    /// projection's rounding passes the band, and the plain gap reads some
+    /// touching pairs apart. Every such pair has a point past the box, and
+    /// a body holding one is refused at the finished-body gate, alone,
+    /// before check 9 runs
+    /// (`session_box::tests::a_body_past_the_session_box_is_refused_at_the_finished_body_gate`).
+    #[test]
+    fn past_the_box_a_touching_pair_can_read_apart() {
+        let band = Band::new(1e-12, 1e-11).unwrap();
+        let extent = geom_core::tolerance::SESSION_BOX_EXTENT;
+        let mut rng = test_utils::fuzz::start("check-9-gap-touch-past-the-box");
+        let int =
+            |rng: &mut test_utils::fuzz::Rng, bits: f64| rng.range(1.0, 2f64.powf(bits)).floor();
+        let mut misread = 0usize;
         for _ in 0..test_utils::fuzz::scaled(4000) {
             let scale = 2f64.powi(-(rng.range(0.0, 30.0) as i32));
             let (x, y) = (int(&mut rng, 40.0), int(&mut rng, 40.0));
@@ -19651,27 +19710,24 @@ mod tests {
                 int(&mut rng, 10.0),
                 int(&mut rng, 10.0),
             );
-            let at = |px: f64, py: f64| Point3::new(px * scale, py * scale, 0.0);
-            let a = MeetSegment::Line {
-                a: at(x - k * t, y - k * s),
-                b: at(x, y),
-            };
-            let b = MeetSegment::Line {
-                a: at(x + s, y - t),
-                b: at(x - s, y + t),
-            };
-            for (order, got) in [
-                ("a first", segments_meet(a, b, n, band)),
-                ("b first", segments_meet(b, a, n, band)),
-            ] {
-                assert!(
-                    !matches!(got, EdgePair::Apart),
-                    "[{order}] a touching pair read apart: a1 ({x}, {y}), (t, s) ({t}, {s}), \
-                     k {k}, scale {scale:e} — {}",
-                    test_utils::fuzz::replay()
-                );
+            let (points, apart) = t_junction((x, y), (t, s, k), scale, band);
+            if !apart {
+                continue;
             }
+            misread += 1;
+            assert!(
+                points
+                    .iter()
+                    .any(|p| p.x.abs() > extent || p.y.abs() > extent),
+                "a touching pair read apart with every point in the box: {points:?} — {}",
+                test_utils::fuzz::replay()
+            );
         }
+        assert!(
+            misread > 0,
+            "no touching pair read apart past the box: the plain gap holds there too, \
+             and this row's claim is stale"
+        );
     }
 
     /// **Two arcs that cross are read meeting, at radii orders of
