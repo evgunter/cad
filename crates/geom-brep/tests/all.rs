@@ -334,6 +334,8 @@ mod spline_pair_any_carrier;
 mod spline_pair_arc_rim;
 #[path = "ssi_limb3_one_arc.rs"]
 mod ssi_limb3_one_arc;
+#[path = "stopped_foot_rows.rs"]
+mod stopped_foot_rows;
 #[path = "stored_span_winding_bound.rs"]
 mod stored_span_winding_bound;
 

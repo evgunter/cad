@@ -288,10 +288,11 @@ fn adoption_payload(a: &pncad::step_import::AdoptionAttempt) {
 }
 
 // The mesh validator's error lives below its crate root, and the
-// surfaces crate does define an error type.
+// surfaces crate's projection run (its stop and best iterate) is a
+// payload a refusal carries.
 fn mesh_validate_and_surface_projection_are_nameable() {
     named::<Option<&pncad::mesh::validate::MeshError>>(None);
-    named::<Option<&pncad::geom::SurfaceProjectionInconclusive>>(None);
+    named::<Option<&pncad::geom::SurfaceProjectionRun<f64>>>(None);
 }
 
 // ---------------------------------------------------------------
