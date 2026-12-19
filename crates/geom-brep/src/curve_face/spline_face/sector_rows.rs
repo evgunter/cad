@@ -180,7 +180,7 @@ fn a_crossing_within_the_sectors_reach_is_found() {
 /// where the foot landed a float inside the rim. Every edge is tried,
 /// nearest first, and the span is cleared. (The klein bottle's rim
 /// circles end at such a corner:
-/// `work/oneround/the-tours-partial-revolve-fillet-refuses-since-the-loop-stops-landed.md`.)
+/// `work/oneround/the-tours-loop-to-bulb-union-refuses-since-the-loop-stops-landed.md`.)
 #[test]
 fn an_end_at_a_corner_of_the_chart_is_cleared_on_its_rim_edge() {
     let chart = hook();
