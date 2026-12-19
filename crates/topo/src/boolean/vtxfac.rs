@@ -899,7 +899,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             if curved_apex {
                 let node = super::node::apex_node(&declared.sections, pair_of(s.face), p, band)?;
                 apex_nodes[t] = Some(node.ok_or_else(unbuilt)?);
-            } else if apex_line_pair(&declared.sections, pair_of(s.face)) {
+            } else if false && apex_line_pair(&declared.sections, pair_of(s.face)) {
                 apex_nodes[t] =
                     super::node::apex_node(&declared.sections, pair_of(s.face), p, band)?;
             }
