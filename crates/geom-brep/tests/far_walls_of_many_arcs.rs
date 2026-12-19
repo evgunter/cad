@@ -210,7 +210,7 @@ const PINS: &[(&str, &str, Pin)] = &[
     (
         "torus patch major 600, 200 arcs",
         "f64",
-        Pin::Winds(ROUNDING),
+        Pin::Escalates("props_chart_loop_whole", ROUNDING),
     ),
     (
         "torus patch major 990, 200 arcs",
@@ -305,17 +305,17 @@ const PINS: &[(&str, &str, Pin)] = &[
     (
         "torus patch major 300, 40 arcs",
         "interval",
-        Pin::Escalates("props_chart_junction_closed", BESIDE),
+        Pin::Escalates("props_chart_loop_whole", CARRIED),
     ),
     (
         "torus patch major 300, 200 arcs",
         "interval",
-        Pin::Escalates("props_chart_junction_closed", BESIDE),
+        Pin::Escalates("props_chart_loop_whole", CARRIED),
     ),
     (
         "torus patch major 600, 1 arcs",
         "interval",
-        Pin::Escalates("props_chart_junction_closed", BESIDE),
+        Pin::Escalates("props_chart_loop_whole", CARRIED),
     ),
     (
         "torus patch major 600, 6 arcs",

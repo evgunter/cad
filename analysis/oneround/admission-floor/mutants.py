@@ -42,8 +42,8 @@ MUTANTS = {
     ),
     "reach-no-refusal": (
         BOX,
-        "    let reach = geom_core::Tol::witness().rounding_reach();\n    lengths.iter()",
-        "    let reach = geom_core::Tol::witness().rounding_reach();\n    if reach > 0.0 {\n        return None;\n    }\n    lengths.iter()",
+        "    let reach = geom_core::Tol::witness().rounding_reach();\n    lengths\n        .iter()",
+        "    let reach = geom_core::Tol::witness().rounding_reach();\n    if reach > 0.0 {\n        return None;\n    }\n    lengths\n        .iter()",
         KINDS_TEST,
         "the reach door: no length is ever past the reach",
     ),
