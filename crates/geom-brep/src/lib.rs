@@ -88,6 +88,7 @@ mod exact_q;
 pub mod extent;
 pub mod fitted_lane;
 pub mod reach;
+pub mod stopped_foot;
 
 /// The seal of the lane traits (`NurbsLaneOf`, `SplineFootOf`,
 /// `FittedLaneOf`, `OffsetFitLaneOf`, `SsiLaneOf`): each is implemented
