@@ -16571,8 +16571,7 @@ fn graph_read(
                 // the tie still holds within its conceded terms, and the
                 // decided sign stands against the concession. Not read
                 // from both ends ([`horn_graph`], step 1).
-                let horn = l.leaves == Leaves::Undecided
-                    && th.corner.on != OnShared::Run
+                let horn = th.corner.on != OnShared::Run
                     && !th.stops
                     && th.far.is_none()
                     && horn_graph(piece, th, p.chart, column, onward, &l, vertex, (x, y), band);
