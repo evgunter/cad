@@ -1,0 +1,349 @@
+//! Reviewer's delta-3 probe (PR 9031): the keep test at 9u, the mints,
+//! idempotence, and the round trip at the keep threshold's edge.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(clippy::many_single_char_names, clippy::too_many_lines)]
+
+use geom_core::exact::Expansion;
+use geom_core::test_support::polar_distances;
+use geom_core::{Affine3, Band, Mat3, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+
+const U: f64 = geom_core::UNIT_ROUNDOFF;
+
+struct Rng(u64);
+impl Rng {
+    fn bits(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn next(&mut self) -> f64 {
+        #[allow(clippy::cast_precision_loss)]
+        let x = (self.bits() >> 11) as f64 / (1u64 << 53) as f64;
+        x
+    }
+    fn sym(&mut self) -> f64 {
+        2.0 * self.next() - 1.0
+    }
+    fn vec(&mut self) -> Vec3<f64> {
+        loop {
+            let v = Vec3::new(self.sym(), self.sym(), self.sym());
+            if v.norm() > 0.1 {
+                return v;
+            }
+        }
+    }
+}
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
+
+fn cols(m: &RigidMotion<f64>) -> [Vec3<f64>; 3] {
+    [m.u().get(), m.v().get(), m.w().get()]
+}
+
+fn bits(m: &RigidMotion<f64>) -> [u64; 9] {
+    let c = cols(m);
+    [
+        c[0].x, c[0].y, c[0].z, c[1].x, c[1].y, c[1].z, c[2].x, c[2].y, c[2].z,
+    ]
+    .map(f64::to_bits)
+}
+
+/// The largest exact Gram entry, in units of roundoff.
+fn gram_units(c: [Vec3<f64>; 3]) -> f64 {
+    let mut worst = 0.0_f64;
+    for i in 0..3 {
+        for j in i..3 {
+            let (x, y) = (c[i], c[j]);
+            let mut e = Expansion::product(x.x, y.x);
+            e.add_expansion(&Expansion::product(x.y, y.y));
+            e.add_expansion(&Expansion::product(x.z, y.z));
+            if i == j {
+                e.add(-1.0);
+            }
+            worst = worst.max(e.components().iter().sum::<f64>().abs());
+        }
+    }
+    worst / U
+}
+
+fn units(m: &RigidMotion<f64>) -> f64 {
+    let [a, b, c] = polar_distances(m);
+    a.max(b).max(c) / U
+}
+
+fn affine(c: [Vec3<f64>; 3]) -> Affine3<f64> {
+    Affine3::from_parts(Mat3::from_cols(c[0], c[1], c[2]), Vec3::zero())
+}
+
+/// The row's round trip, the worst of the two chord directions, in units
+/// of roundoff of the lever.
+fn round_trip(m: &RigidMotion<f64>, seed: Vec3<f64>) -> f64 {
+    let exact_gap = |a: Point3<f64>, b: Point3<f64>| {
+        let d = |p: f64, q: f64| {
+            let mut e = Expansion::product(p, 1.0);
+            e.add(-q);
+            e.components().iter().sum::<f64>()
+        };
+        Vec3::new(d(a.x, b.x), d(a.y, b.y), d(a.z, b.z)).norm()
+    };
+    let [u, v, w] = cols(m);
+    let defect = |x: Vec3<f64>| u * u.dot(x) + v * v.dot(x) + w * w.dot(x) - x;
+    let mut dir = seed;
+    for _ in 0..30 {
+        let y = defect(dir);
+        if y.norm() > 0.0 {
+            dir = y.normalize();
+        }
+    }
+    let mut worst = 0.0_f64;
+    for dir in [dir, -dir] {
+        let half = geom_core::tolerance::SESSION_BOX_EXTENT
+            / dir.x.abs().max(dir.y.abs()).max(dir.z.abs());
+        let (origin, x) = (Point3::origin() - dir * half, Point3::origin() + dir * half);
+        let rel = x - origin;
+        let back = origin + (u * u.dot(rel) + v * v.dot(rel) + w * w.dot(rel));
+        let lever = exact_gap(x, origin);
+        worst = worst.max(exact_gap(back, x) / (U * lever));
+    }
+    worst
+}
+
+fn nudge(x: f64, up: bool) -> f64 {
+    if up { x.next_up() } else { x.next_down() }
+}
+
+/// Frames at the keep threshold's edge, climbed one ulp at a time toward
+/// the largest round trip among frames the door stores as given.
+#[test]
+fn d3_probe_round_trip_at_the_keep_edge() {
+    let effort: usize = std::env::var("D3_EFFORT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(40);
+    let mut rng = Rng(0x9031_d3d3_0000_0001);
+    let mut best = (0.0_f64, [Vec3::zero(); 3], 0.0, 0.0);
+    for start in 0..effort {
+        let base = RigidMotion::squared(Point3::origin(), rng.vec(), rng.vec());
+        let [u, v, w] = cols(&base);
+        // G = s·t·u·(d dᵀ)·3 with d a sign pattern over √3: M = R(I + G/2).
+        let sign = |k: usize| if (start >> k) & 1 == 0 { 1.0 } else { -1.0 };
+        let d = [sign(0), sign(1), sign(2)];
+        let s = if (start >> 3) & 1 == 0 { 1.0 } else { -1.0 };
+        let t = 8.8 * U * s / 2.0;
+        let mix = |j: usize| (u * d[0] + v * d[1] + w * d[2]) * (t * d[j]);
+        let mut c = [u + mix(0), v + mix(1), w + mix(2)];
+        let kept = |c: [Vec3<f64>; 3]| {
+            RigidMotion::check_rigid(&affine(c))
+                .ok()
+                .filter(|m| bits(m) == c.map(|x| [x.x, x.y, x.z]).concat_bits())
+        };
+        let seed = rng.vec();
+        let mut score = kept(c).map_or(-1.0, |m| round_trip(&m, seed));
+        for _ in 0..400_000 {
+            let (k, e, up) = (
+                (rng.bits() % 3) as usize,
+                (rng.bits() % 3) as usize,
+                rng.bits() & 1 == 0,
+            );
+            let mut trial = c;
+            match e {
+                0 => trial[k].x = nudge(trial[k].x, up),
+                1 => trial[k].y = nudge(trial[k].y, up),
+                _ => trial[k].z = nudge(trial[k].z, up),
+            }
+            let got = kept(trial).map_or(-1.0, |m| round_trip(&m, seed));
+            if got >= score || (score < 0.0 && gram_units(trial) < gram_units(c)) {
+                (c, score) = (trial, got);
+            }
+        }
+        if score > best.0 {
+            let m = RigidMotion::check_rigid(&affine(c)).unwrap();
+            best = (score, c, gram_units(c), units(&m));
+        }
+        println!("D3RT start {start}: round trip {score:.2} u·lever, gram {:.2}u", gram_units(c));
+    }
+    let (score, c, g, pu) = best;
+    println!(
+        "D3RT BEST round trip {score:.3} u·lever; gram {g:.3}u; polar {pu:.3}u; cols {:?}",
+        c.map(|x| [x.x, x.y, x.z])
+    );
+}
+
+trait ConcatBits {
+    fn concat_bits(self) -> [u64; 9];
+}
+impl ConcatBits for [[f64; 3]; 3] {
+    fn concat_bits(self) -> [u64; 9] {
+        let [a, b, c] = self;
+        [a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]].map(f64::to_bits)
+    }
+}
+
+/// Every mint reached from outside the crate: the worst stored column's
+/// distance, the worst exact Gram entry, and whether measuring the
+/// stored frame again keeps its bits.
+#[test]
+fn d3_probe_mints_and_idempotence() {
+    let n: usize = std::env::var("D3_DRAWS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(200_000);
+    let mut rng = Rng(0x9031_d3d3_0000_0002);
+    let mut tally: std::collections::BTreeMap<&'static str, (usize, f64, f64, usize, String)> =
+        std::collections::BTreeMap::new();
+    let mut note = |name: &'static str, m: RigidMotion<f64>| {
+        let e = tally.entry(name).or_insert((0, 0.0, 0.0, 0, String::new()));
+        e.0 += 1;
+        if cols(&m).iter().any(|c| !(c.x.is_finite() && c.y.is_finite() && c.z.is_finite())) {
+            e.0 -= 1;
+            return;
+        }
+        let g = gram_units(cols(&m));
+        if !(g < 1e6) {
+            e.3 += 1;
+            if e.4.is_empty() {
+                e.4 = format!("FAR OFF RIGID gram {g:e}u cols {:?}", cols(&m).map(|x| [x.x, x.y, x.z]));
+            }
+            e.2 = f64::INFINITY;
+            return;
+        }
+        let pu = units(&m);
+        e.1 = e.1.max(pu);
+        e.2 = e.2.max(g);
+        let b = bits(&m);
+        let id = RigidMotion::<f64>::world();
+        let again = [
+            m.compose(id).map(|x| bits(&x)).ok(),
+            id.compose(m).map(|x| bits(&x)).ok(),
+            RigidMotion::check_rigid(&m.to_affine()).map(|x| bits(&x)).ok(),
+        ];
+        if again.iter().any(|x| *x != Some(b)) {
+            e.3 += 1;
+            if e.4.is_empty() {
+                e.4 = format!("gram {g:.3}u polar {pu:.3}u cols {:?}", cols(&m).map(|x| [x.x, x.y, x.z]));
+            }
+        }
+    };
+    let o = Point3::origin();
+    let mut chain = RigidMotion::<f64>::world();
+    for i in 0..n {
+        let (a, b) = (rng.vec(), rng.vec());
+        let width = 10f64.powf(-15.0 * rng.next());
+        // A reference a width off the axis, and scaled inputs.
+        let near = a + b * width;
+        let scale = 10f64.powf(8.0 * rng.sym());
+        note("squared", RigidMotion::squared(o, a, b));
+        note("squared, near-axis seam", RigidMotion::squared(o, a * scale, near));
+        let wa = UnitVec3::squared(a);
+        note("squared_about", RigidMotion::squared_about(o, wa, b));
+        note("squared_about, near-axis seam", RigidMotion::squared_about(o, wa, near));
+        if let Ok(m) = RigidMotion::from_axis_and_reference(o, a, b, "d3_probe", band()) {
+            note("from_axis_and_reference", m);
+        }
+        if let Ok(m) = RigidMotion::from_axis_and_reference(o, a * scale, near, "d3_probe", band()) {
+            note("from_axis_and_reference, near-axis seam", m);
+        }
+        if let Ok(m) = RigidMotion::gram_schmidt(o, a, b, "d3_probe", band()) {
+            note("gram_schmidt", m);
+        }
+        if let Ok(m) = RigidMotion::gram_schmidt(o, a * scale, near, "d3_probe", band()) {
+            note("gram_schmidt, near-parallel", m);
+        }
+        if let Ok(m) = RigidMotion::aimed(o, wa) {
+            note("aimed", m);
+        }
+        let turn = RigidMotion::rotation(wa, 7.0 * rng.sym()).unwrap();
+        note("rotation", turn);
+        if let Ok(inv) = turn.inverse() {
+            note("inverse", inv);
+        }
+        let other = RigidMotion::rotation(UnitVec3::squared(b), 7.0 * rng.sym()).unwrap();
+        if let Ok(m) = turn.compose(other) {
+            note("compose of two turns", m);
+            note("carried_by", RigidMotion::squared(o, b, a).carried_by(m));
+        }
+        chain = turn.compose(chain).unwrap();
+        note("chain of compositions", chain);
+        if i % 4096 == 0 {
+            chain = RigidMotion::world();
+        }
+        // The door, on entries jogged up to 36u.
+        let amp = 36.0 * rng.next();
+        let base = cols(&RigidMotion::squared(o, a, b));
+        let mut jog = |c: Vec3<f64>| c + Vec3::new(rng.sym(), rng.sym(), rng.sym()) * (amp * U);
+        let raw = [jog(base[0]), jog(base[1]), jog(base[2])];
+        if let Ok(m) = RigidMotion::check_rigid(&affine(raw)) {
+            note("check_rigid, jogged", m);
+            if let Ok(inv) = m.inverse() {
+                note("inverse of a door frame", inv);
+            }
+            if let Ok(p) = m.compose(turn) {
+                note("door frame composed", p);
+            }
+        }
+    }
+    for (name, (count, pu, g, moved, first)) in &tally {
+        println!("D3MINT {name}: {count} frames, worst polar {pu:.3}u, worst gram {g:.3}u, re-measure moved {moved} {first}");
+    }
+}
+
+/// `gram_schmidt` alone, hammered: a stored frame whose exact Gram
+/// passes the keep threshold is squared again when measured.
+#[test]
+fn d3_probe_gram_schmidt_past_the_keep() {
+    let n: usize = std::env::var("D3_DRAWS").ok().and_then(|s| s.parse().ok()).unwrap_or(1_000_000);
+    let mut rng = Rng(0x9031_d3d3_0000_0003);
+    let (mut worst, mut past, mut moved, mut worst_polar) = (0.0_f64, 0usize, 0usize, 0.0_f64);
+    let mut first = String::new();
+    for _ in 0..n {
+        let (a, b) = (rng.vec(), rng.vec());
+        let Ok(m) = RigidMotion::gram_schmidt(Point3::origin(), a, b, "d3_probe", band()) else { continue };
+        let g = gram_units(cols(&m));
+        worst = worst.max(g);
+        if g > 9.0 {
+            past += 1;
+            worst_polar = worst_polar.max(units(&m));
+            let b0 = bits(&m);
+            let again = RigidMotion::check_rigid(&m.to_affine()).map(|x| bits(&x)).ok();
+            let comp = m.compose(RigidMotion::world()).map(|x| bits(&x)).ok();
+            if again != Some(b0) || comp != Some(b0) {
+                moved += 1;
+                if first.is_empty() {
+                    first = format!("gram {g:.3}u, inputs {:?} {:?}", [a.x, a.y, a.z], [b.x, b.y, b.z]);
+                }
+            }
+        }
+    }
+    println!("D3GS {n} draws: worst gram {worst:.3}u; past 9u: {past}; of those re-measure moved bits: {moved}; worst polar among them {worst_polar:.3}u; first {first}");
+}
+
+/// `quarter_turned_renormalized`, hammered the same way.
+#[test]
+fn d3_probe_quarter_turn_past_the_keep() {
+    let n: usize = std::env::var("D3_DRAWS").ok().and_then(|s| s.parse().ok()).unwrap_or(1_000_000);
+    let mut rng = Rng(0x9031_d3d3_0000_0004);
+    let (mut worst, mut past, mut moved) = (0.0_f64, 0usize, 0usize);
+    let mut first = String::new();
+    for _ in 0..n {
+        let base = RigidMotion::squared(Point3::origin(), rng.vec(), rng.vec());
+        let m = base.quarter_turned_renormalized();
+        let g = gram_units(cols(&m));
+        worst = worst.max(g);
+        if g > 9.0 {
+            past += 1;
+            let b0 = bits(&m);
+            let again = RigidMotion::check_rigid(&m.to_affine()).map(|x| bits(&x)).ok();
+            if again != Some(b0) {
+                moved += 1;
+                if first.is_empty() {
+                    first = format!("gram {g:.3}u cols {:?}", cols(&base).map(|x| [x.x, x.y, x.z]));
+                }
+            }
+        }
+    }
+    println!("D3QT {n} draws: worst gram {worst:.3}u; past 9u: {past}; re-measure moved bits: {moved}; first {first}");
+}
