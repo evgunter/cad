@@ -526,6 +526,15 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
             Err(source) => source.margin,
         },
     );
+    ct_meter::note(
+        name,
+        match &outcome {
+            Ok(d) if d.sign == Sign::Zero => "Zero",
+            Ok(d) if d.sign == Sign::Positive => "Positive",
+            Ok(_) => "Negative",
+            Err(_) => "Refused",
+        },
+    );
     // Both channels of the innermost open bracket: a definite sign as
     // a verdict, an indeterminate outcome as an escalation.
     match outcome {
@@ -640,7 +649,7 @@ pub mod margin_watch {
     }
 
     /// The funnel's note of one classified margin.
-    pub(super) fn note(name: &'static str, margin: MarginDiag) {
+    pub fn note(name: &'static str, margin: MarginDiag) {
         let Some((lo, hi)) = margin.bounds() else {
             return;
         };
@@ -3510,6 +3519,40 @@ mod tests {
             };
             let said = cause.downcast::<String>().map(|s| *s).unwrap_or_default();
             assert!(said.contains("a rejection is of a verdict"), "{said}");
+        }
+    }
+}
+
+/// METER (not product code): per (predicate, outcome) counts, written at exit.
+pub mod ct_meter {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, Once, OnceLock};
+    type Map = HashMap<(&'static str, &'static str), u64>;
+    static MAP: Mutex<Option<Map>> = Mutex::new(None);
+    static INIT: Once = Once::new();
+    static ON: OnceLock<Option<std::ffi::OsString>> = OnceLock::new();
+    extern "C" fn dump() {
+        let Some(Some(dir)) = ON.get() else { return };
+        let map = MAP.lock().ok().and_then(|m| m.clone()).unwrap_or_default();
+        let path = std::path::Path::new(dir).join(format!("{}.tsv", std::process::id()));
+        let mut s = format!("#\t{}\n", std::env::args().skip(1).filter(|a| !a.starts_with("--")).collect::<Vec<_>>().join(" "));
+        for ((n, o), c) in map {
+            s.push_str(&format!("{n}\t{o}\t{c}\n"));
+        }
+        let _ = std::fs::write(path, s);
+    }
+    unsafe extern "C" {
+        fn atexit(cb: extern "C" fn()) -> i32;
+    }
+    pub fn note(name: &'static str, outcome: &'static str) {
+        if ON.get_or_init(|| std::env::var_os("CT_METER")).is_none() {
+            return;
+        }
+        INIT.call_once(|| unsafe {
+            atexit(dump);
+        });
+        if let Ok(mut m) = MAP.lock() {
+            *m.get_or_insert_with(HashMap::new).entry((name, outcome)).or_insert(0) += 1;
         }
     }
 }

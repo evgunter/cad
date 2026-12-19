@@ -417,7 +417,7 @@ struct Held<T: ScalarLanes> {
 /// Where a face's cover range and its tilt bound miss by more than a
 /// band ([`AllRefused::Disjoint`]): each bounds every point of the face,
 /// so one of the two is wrong.
-pub(super) fn read<T: ScalarLanes>(
+fn read_inner<T: ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
     over: &Over<'_>,
@@ -512,6 +512,15 @@ pub(super) fn read<T: ScalarLanes>(
     let diag = in_band.unwrap_or_else(|| {
         unreachable!("a face decided past the band at every point has a point known past it")
     });
+    // PROBE: in band by the boundary's points, so a point inside each
+    // face is asked for, and one past the band is two carriers.
+    let inside = [
+        held_as((a, PairSide::First, &sides[0].faces), (b, fb), band, true)?,
+        held_as((b, PairSide::Second, &sides[1].faces), (a, fa), band, true)?,
+    ];
+    if let Some(two) = first_known(&inside, band) {
+        return Ok(Ok(PairVerdict::Two(two)));
+    }
     Ok(match orientation() {
         Ok(relation) => Err(CarrierEqError::Undecided {
             coincidence: CoincidenceMeasure::not_zero(diag),
@@ -531,9 +540,18 @@ pub(super) fn read<T: ScalarLanes>(
 /// [`PairUnread::Extent`] blaming this seat where a face has no region,
 /// and blaming the other where its carrier does not read into this frame.
 fn held<T: ScalarLanes>(
+    seat: (Seat<'_, T>, PairSide, &BTreeSet<FaceKey>),
+    other: (Seat<'_, T>, FaceKey),
+    band: Band,
+) -> Result<Held<T>, PairUnread> {
+    held_as(seat, other, band, false)
+}
+
+fn held_as<T: ScalarLanes>(
     (seat, blame, faces): (Seat<'_, T>, PairSide, &BTreeSet<FaceKey>),
     (other, fo): (Seat<'_, T>, FaceKey),
     band: Band,
+    inside: bool,
 ) -> Result<Held<T>, PairUnread> {
     let other_blame = match blame {
         PairSide::First => PairSide::Second,
@@ -559,7 +577,12 @@ fn held<T: ScalarLanes>(
                 .surface()
                 .map_err(|_| PairUnread::Extent(blame))?
                 .clone();
-            let reach = crate::face_reach::face_region(seat.body(), f, band)
+            let region = if inside {
+                crate::face_reach::face_region_inside
+            } else {
+                crate::face_reach::face_region
+            };
+            let reach = region(seat.body(), f, band)
                 .ok()
                 .flatten()
                 .ok_or(PairUnread::Extent(blame))?;
@@ -592,3 +615,26 @@ fn first_known<T: ScalarLanes>(held: &[Held<T>; 2], band: Band) -> Option<SomeNo
 #[cfg(test)]
 #[path = "verdict_rows.rs"]
 mod rows;
+
+/// METER (not product code): the door's outcome per call.
+pub(super) fn read<T: ScalarLanes>(
+    a: (Seat<'_, T>, FaceKey),
+    b: (Seat<'_, T>, FaceKey),
+    over: &Over<'_>,
+    band: Band,
+) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
+    let out = read_inner(a, b, over, band);
+    geom_core::k_stats::ct_meter::note(
+        "face_pair_door",
+        match &out {
+            Ok(Ok(PairVerdict::One(_))) => "One",
+            Ok(Ok(PairVerdict::Two(_))) => "Two",
+            Ok(Ok(PairVerdict::TwoKinds)) => "TwoKinds",
+            Ok(Err(CarrierEqError::Undecided { .. })) => "InBand",
+            Ok(Err(CarrierEqError::Escalated { .. })) => "Escalated",
+            Err(PairUnread::OutsideInventory) => "Outside",
+            Err(PairUnread::Extent(_)) => "Unread",
+        },
+    );
+    out
+}

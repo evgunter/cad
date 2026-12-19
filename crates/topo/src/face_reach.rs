@@ -63,6 +63,29 @@ pub(crate) fn face_region<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     band: Band,
 ) -> Result<Option<Arc<Reach<T>>>, UncoveredFace> {
+    face_region_as(body, face, band, false)
+}
+
+/// PROBE: [`face_region`] with the points inside the face that
+/// `face_placement` decides in, among [`interior_candidates`], added to
+/// its known points. Asked only where the claims leave a pair in band.
+pub(crate) fn face_region_inside<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Result<Option<Arc<Reach<T>>>, UncoveredFace> {
+    face_region_as(body, face, band, true)
+}
+
+/// PROBE: the predicate a candidate's on-plane reading is decided under.
+pub(crate) const CARRIER_PAIR_INSIDE_POINT: &str = "carrier_pair_inside_point";
+
+fn face_region_as<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+    inside: bool,
+) -> Result<Option<Arc<Reach<T>>>, UncoveredFace> {
     use crate::live::BoundaryMember;
     // cover-reader: two-sided — a face's cover is the region the claims over the face are proved on: the All door decides every point's stand-off Zero or past the band off the cover's range, so a looser cover leaves Zero sooner and a floor nearer zero, refusing more, and never proves a claim the face does not hold
     let cover =
@@ -85,12 +108,12 @@ pub(crate) fn face_region<T: geom_brep::ScalarLanes>(
     // points of the face's carrier `face_placement` decides inside the
     // face, among the candidates `interior_candidates` names.
     let mut vertices = vertices;
-    if std::env::var_os("FPD_NO_INTERIOR").is_none() {
+    if inside {
         let surface = body.proven_face(face).surface().ok().cloned();
         if let Some(surface) = surface {
             for q in interior_candidates(&surface, &vertices, &edges) {
                 if matches!(
-                    crate::contain::face_placement(body, face, q, band, "fpd_probe_on_plane"),
+                    crate::contain::face_placement(body, face, q, band, CARRIER_PAIR_INSIDE_POINT),
                     Ok(crate::contain::CurvedPlacement::Trim(Some(
                         crate::contain::FaceContainment::In
                     )))

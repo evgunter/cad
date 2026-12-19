@@ -332,6 +332,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "carrier_pair_every_floor" => {
             "whether every point of a face stands clear of another face's carrier"
         }
+        crate::face_reach::CARRIER_PAIR_INSIDE_POINT => {
+            "whether a point a face's carrier holds lies on the face's plane"
+        }
         "carrier_pair_some_point" => {
             "whether a point known on a face stands clear of another face's carrier"
         }
