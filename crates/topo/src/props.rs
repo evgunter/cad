@@ -5692,7 +5692,7 @@ fn region_carries<T: geom_core::Certifies>(
     lane: QuadLane<T>,
 ) -> Vec<RegionCarry<T>> {
     let lift = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
-    let lift_edge = |e: &LoopEdge<T>| e.lifted(lane.lift_carrier(&e.carrier), |x| lane.lift(x));
+    let lift_edge = |e: &LoopEdge<T>| lane.lift_edge(e);
     let mut out = Vec::new();
     for faces in quadrature.into_iter().skip(1) {
         if !faces.iter().all(|f| held.contains(f)) {
@@ -7713,11 +7713,16 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// A value of the walk's scalar as the interval holding it —
     /// `Interval::from_certified` (`wiring_rows` pins the pointer).
     lift: fn(T) -> Interval,
-    /// A carrier at the walk's scalar read as each number's bracket
+    /// A loop edge at the walk's scalar read as each number's bracket, by
+    /// one read of the whole record
     /// ([`geom_core::scalar_map::Reads::read_brackets`]), a spiric's ring
-    /// read with it — `quad_lane::lift_carrier` (`wiring_rows` pins the
+    /// read with it — `quad_lane::certified_edge` (`wiring_rows` pins the
     /// pointer).
-    lift_carrier: fn(&geom::Curve3<T>) -> geom::Curve3<Interval>,
+    lift_edge: fn(&LoopEdge<T>) -> LoopEdge<Interval>,
+    /// A traversed carrier and its span read the same way, by one read of
+    /// the pair — `quad_lane::certified_traversed` (`wiring_rows` pins the
+    /// pointer).
+    lift_traversed: fn(&geom::Curve3<T>, (T, T)) -> (geom::Curve3<Interval>, (Interval, Interval)),
     /// The side a cylinder or sphere face's loops encode where no
     /// closed form reads them — `quad_lane::material_sign`
     /// (`wiring_rows` pins the pointer).
@@ -7747,7 +7752,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
             cut_face_cells: quad_lane::cut_face_cells::<T>,
             closed_form: quad_lane::closed_form::<T>,
             lift: Interval::from_certified::<T>,
-            lift_carrier: quad_lane::lift_carrier::<T>,
+            lift_edge: quad_lane::certified_edge::<T>,
+            lift_traversed: quad_lane::certified_traversed::<T>,
             material_sign: quad_lane::material_sign::<T>,
         }
     }
@@ -7759,9 +7765,19 @@ impl<T: geom_core::Certifies> QuadLane<T> {
         (self.lift)(x)
     }
 
-    /// A carrier of the walk's scalar as the interval carrier holding it.
-    pub(crate) fn lift_carrier(self, c: &geom::Curve3<T>) -> geom::Curve3<Interval> {
-        (self.lift_carrier)(c)
+    /// A loop edge of the walk's scalar as the interval edge holding it.
+    pub(crate) fn lift_edge(self, e: &LoopEdge<T>) -> LoopEdge<Interval> {
+        (self.lift_edge)(e)
+    }
+
+    /// A traversed carrier and its span of the walk's scalar as the
+    /// interval pair holding them.
+    pub(crate) fn lift_traversed(
+        self,
+        carrier: &geom::Curve3<T>,
+        span: (T, T),
+    ) -> (geom::Curve3<Interval>, (Interval, Interval)) {
+        (self.lift_traversed)(carrier, span)
     }
 }
 
@@ -8175,10 +8191,16 @@ mod wiring_rows {
             return Err("lift is not `Interval::from_certified`");
         }
         if !std::ptr::fn_addr_eq(
-            QuadLane::<T>::certified().lift_carrier,
-            quad_lane::lift_carrier::<T> as fn(_) -> _,
+            QuadLane::<T>::certified().lift_edge,
+            quad_lane::certified_edge::<T> as fn(_) -> _,
         ) {
-            return Err("lift_carrier is not `quad_lane::lift_carrier`");
+            return Err("lift_edge is not `quad_lane::certified_edge`");
+        }
+        if !std::ptr::fn_addr_eq(
+            QuadLane::<T>::certified().lift_traversed,
+            quad_lane::certified_traversed::<T> as fn(_, _) -> _,
+        ) {
+            return Err("lift_traversed is not `quad_lane::certified_traversed`");
         }
         if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().material_sign,

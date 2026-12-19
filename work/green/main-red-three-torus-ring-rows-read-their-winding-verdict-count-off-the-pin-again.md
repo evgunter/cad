@@ -1,0 +1,24 @@
+---
+id: main-red-three-torus-ring-rows-read-their-winding-verdict-count-off-the-pin-again
+kind: issue
+title: Main red (slow set): three chord_join::torus_ring_rows read their winding's verdict count off its pin again (11,441,280 against 10,333,440 and two like it)
+status: open
+opened: 2026-12-19
+priority: P2
+---
+
+
+Filed by BOXFINISH's two-doors lane (PR 9104's fix pass), which met it running the rows its diff moves.
+
+Three slow-set rows of `crates/topo/src/chord_join/torus_ring_rows.rs` read their winding's verdict count off the pin (`:373`, "twenty times the verdicts the winding records, per run"). They fail alike on main `4cf0f2d763` and on the PR's head:
+
+| row | reads | pin |
+|---|---|---|
+| `a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does` | 11,441,280 | 10,333,440 |
+| `a_torus_ring_run_winds_its_island_as_the_oracle_does` | 14,362,560 | 13,007,040 |
+| `a_run_on_a_spiric_oval_winds_its_island_as_the_oracle_does` | 14,691,840 | 13,323,840 |
+
+- **Reproduced** on main `4cf0f2d763` in a clean worktree: `cargo nextest run --all-features -p topo --lib -E 'test(/^chord_join::torus_ring_rows::/)'`, 2 of 5 passing.
+- The two earlier rows for this pin (`main-red-three-torus-ring-rows-read-their-winding-verdict-count-off-its-pin`, `…-off-its-new-pin`) are closed, so this is a third move.
+
+**Owed.** Bisect the move on main, then either re-take the pin with the move's cause named or fix the cause. The row's message says a change here moves the K record.

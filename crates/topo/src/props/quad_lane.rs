@@ -194,7 +194,7 @@ pub(super) fn moved_by<U: Decide>(
                 .map(|e| {
                     translated_curve(&e.carrier, by).map(|carrier| LoopEdge {
                         carrier,
-                        vertices: e.vertices.as_ref().map(|v| v.map(|p| moved_point(p, by))),
+                        vertices: e.vertices.as_ref().map(|v| v.moved(|p| moved_point(p, by))),
                         ..e.clone()
                     })
                 })
@@ -220,14 +220,20 @@ fn loops_vector_area(
     Ok(va)
 }
 
-/// A loop edge read at `Interval` by its brackets: its carrier
-/// ([`geom_core::scalar_map::Reads::read_brackets`]), its interval and its
-/// vertex points, each a point interval.
-fn certified_edge<T: geom_core::CertifiedBounds>(e: &LoopEdge<T>) -> LoopEdge<Interval> {
-    e.lifted(
-        geom_core::scalar_map::Reads::read_brackets(&e.carrier),
-        Interval::from_certified,
-    )
+/// A loop edge read at `Interval` by its brackets, one read of the whole
+/// record ([`geom_core::scalar_map::Reads::read_brackets`]): its carrier,
+/// its interval and its vertex points.
+pub(super) fn certified_edge<T: geom_core::CertifiedBounds>(e: &LoopEdge<T>) -> LoopEdge<Interval> {
+    geom_core::scalar_map::Reads::read_brackets(e)
+}
+
+/// A traversed carrier and its span read at `Interval` by their brackets,
+/// one read of the pair ([`geom_core::scalar_map::Reads::read_brackets`]).
+pub(super) fn certified_traversed<T: geom_core::CertifiedBounds>(
+    carrier: &Curve3<T>,
+    span: (T, T),
+) -> (Curve3<Interval>, (Interval, Interval)) {
+    geom_core::scalar_map::Reads::read_brackets(&(carrier.clone(), span))
 }
 
 /// A point carried by `−by`, as [`moved_by`] carries a face's geometry.
@@ -2148,13 +2154,6 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
     };
     let face = rotational_face(body, surface, geom_brep::FaceSense::ALONG, loops, None)?;
     quad::rotational_material_sign::<T>(&face, poles, band)
-}
-
-/// **A carrier read as each number's bracket**
-/// ([`geom_core::scalar_map::Reads::read_brackets`]), a spiric's ring
-/// read with it.
-pub(super) fn lift_carrier<T: geom_core::CertifiedBounds>(c: &Curve3<T>) -> Curve3<Interval> {
-    geom_core::scalar_map::Reads::read_brackets(c)
 }
 
 #[cfg(test)]
