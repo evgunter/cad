@@ -143,6 +143,22 @@ mod lane_seal {
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ShellDoor<T> {}
 }
 
+/// Measurement only (reviewer probe): the mutant in force. Zero is none.
+pub static LOV_MUT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Measurement only: whether mutant `n` is in force, by [`LOV_MUT`] or the
+/// environment's `LOV_MUT`.
+pub(crate) fn lov_mut(n: usize) -> bool {
+    static ENV: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let env = *ENV.get_or_init(|| {
+        std::env::var("LOV_MUT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    });
+    n != 0 && (LOV_MUT.load(core::sync::atomic::Ordering::Relaxed) == n || env == n)
+}
+
 pub mod attach;
 pub mod body;
 pub mod boolean;

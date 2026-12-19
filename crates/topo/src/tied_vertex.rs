@@ -372,7 +372,7 @@ pub(crate) fn read_tie<T: Decide>(
         return Ok(TiedVertex {
             sides: [x.he, y.he],
             edges: [x.edge, y.edge],
-            from_start: [x.plus, y.plus],
+            from_start: if crate::lov_mut(15) { [y.plus, x.plus] } else { [x.plus, y.plus] },
             ray: x.dir,
             kappa_rel: size,
             parting: square,
@@ -390,7 +390,7 @@ pub(crate) fn read_tie<T: Decide>(
     Ok(TiedVertex {
         sides: [x.he, y.he],
         edges: [x.edge, y.edge],
-        from_start: [x.plus, y.plus],
+        from_start: if crate::lov_mut(15) { [y.plus, x.plus] } else { [x.plus, y.plus] },
         ray: x.dir,
         kappa_rel: square.dot(across),
         parting: square,

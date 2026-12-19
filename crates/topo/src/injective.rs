@@ -633,7 +633,7 @@ impl End {
     /// The end a side of an edge leaving a vertex is: its start where
     /// the side leaves from it.
     fn leaving(from_start: bool) -> Self {
-        if from_start {
+        if (from_start != crate::lov_mut(14)) || crate::lov_mut(16) {
             Self::Start
         } else {
             Self::Finish
@@ -9825,7 +9825,8 @@ fn through_of(
         // Its own continuation is the conic; a lens's other edge is read
         // at both ends by [`lens_graph`].
         let join = c.on == OnShared::Alone && !c.lens && c.read == c.other;
-        let lens = c.lens && c.on == OnShared::Read && c.read != c.other;
+        let lens =
+            c.lens && c.on == OnShared::Read && c.read != c.other && !crate::lov_mut(6);
         if !((join || lens) && !stops && whole_turn(t0, t1)) {
             return Err(Unpresented::Local(None));
         }
@@ -9835,7 +9836,7 @@ fn through_of(
             end: End::Start,
             t: t0,
             span: (t0 - half, t0 + half),
-            conic: join,
+            conic: join || crate::lov_mut(11),
             stops: false,
             notch: false,
             far: None,
@@ -12108,7 +12109,10 @@ fn closed_lens(
 ) -> Option<Corner> {
     let (re, rf) = (b.edges.get(e)?, b.edges.get(f)?);
     let vertex = re.ends[0];
-    if rf.ends[0] != vertex || !at.contains(&vertex) {
+    if crate::lov_mut(1) {
+        return None;
+    }
+    if (rf.ends[0] != vertex && !crate::lov_mut(7)) || (!at.contains(&vertex) && !crate::lov_mut(13)) {
         return None;
     }
     let (read, other) = match (near_edges.contains(&e), near_edges.contains(&f)) {
@@ -12144,7 +12148,10 @@ fn closed_beside(
     if !rl.ends.contains(&vertex) || !at.contains(&vertex) {
         return None;
     }
-    if near_edges.contains(&c) || !near_edges.contains(&l) {
+    if crate::lov_mut(2) {
+        return None;
+    }
+    if (near_edges.contains(&c) && !crate::lov_mut(12)) || !near_edges.contains(&l) {
         return None;
     }
     Some(Corner {
@@ -14022,8 +14029,14 @@ fn present_line_corner<'a>(
         // The line's two ends are the lens's two: at a lens closed at
         // one vertex both are `V`, each tied to its own end of `O`.
         let end = |vertex, point, at: End| {
-            LensVertex::tied(b, vertex, point, (e.key, o.key), [Some(at), None])
-                .ok_or(Unpresented::Local(None))
+            LensVertex::tied(
+                b,
+                vertex,
+                point,
+                (e.key, o.key),
+                [Some(at).filter(|_| !crate::lov_mut(18)), None],
+            )
+            .ok_or(Unpresented::Local(None))
         };
         lens_leaves(
             o,
@@ -14032,7 +14045,15 @@ fn present_line_corner<'a>(
             (n, sigma),
             &[
                 end(c.vertex, point(vm), at_vertex)?,
-                end(far, point(vm_far), at_vertex.flip())?,
+                end(
+                    far,
+                    point(vm_far),
+                    if crate::lov_mut(9) {
+                        at_vertex
+                    } else {
+                        at_vertex.flip()
+                    },
+                )?,
             ],
             band,
         )?;
@@ -14374,6 +14395,9 @@ fn chord_on(
     // `O` closed at `V` is a lens closed at one vertex: `F` is `V`, and `W`
     // the one edge there but `E` and `O`.
     let f = far_end(o, c.vertex)?;
+    if crate::lov_mut(5) && f == c.vertex {
+        return None;
+    }
     let (pv, pf) = (*b.vertices.get(&c.vertex)?, *b.vertices.get(&f)?);
     let one = |x: Interval| {
         matches!(
@@ -15695,7 +15719,7 @@ impl LensVertex {
         at: [Option<End>; 2],
     ) -> Option<Self> {
         let is = |k: EdgeKey, end: End, (want, at): (EdgeKey, Option<End>)| {
-            k == want && at.is_none_or(|a| a == end)
+            k == want && (crate::lov_mut(3) || at.is_none_or(|a| a == end))
         };
         b.facts
             .as_ref()?
@@ -15788,6 +15812,7 @@ fn lens_leaves(
     let legs = ends
         .iter()
         .map(|&LensVertex { point, end, .. }| {
+            let end = if crate::lov_mut(4) { End::Start } else { end };
             let start = h.at(at(end.pick(span)));
             let k = turns_to(periodic, start, point);
             on_vertex(shifted(start, k), point, speed, band).then_some((end, k))
@@ -15880,7 +15905,11 @@ fn lens_graph(
     // The curve's far end is its other end from the one read through the
     // vertex: at a lens closed at one vertex, `V` again, a turn on.
     let far = far_end(e, th.corner.vertex)?;
-    let far_at = th.end.flip();
+    let far_at = if crate::lov_mut(8) {
+        End::of(e, far)?
+    } else {
+        th.end.flip()
+    };
     let image = h.at(at(far_at.pick((span.0.lo(), span.1.hi()))));
     let periodic = periodic_axes(piece.surface);
     let point = shifted(image, turns_to(periodic, image, vertex));
@@ -15898,7 +15927,13 @@ fn lens_graph(
     // The roles swap here: the read edge `e` is the curve, the corner's
     // other edge `o` the parallel it is tied to at both ends.
     let end = |vertex, point, at: End| {
-        LensVertex::tied(b, vertex, point, (o.key, e.key), [None, Some(at)])
+        LensVertex::tied(
+            b,
+            vertex,
+            point,
+            (o.key, e.key),
+            [None, Some(at).filter(|_| !crate::lov_mut(17))],
+        )
     };
     lens_leaves(
         e,
