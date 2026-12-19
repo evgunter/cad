@@ -1454,14 +1454,12 @@ impl BooleanDecision {
                 DeclarationRead::Spent(GlueClass::Rest | GlueClass::Continuation),
             ) => Ending::Sized(CORNER_SENSE),
             Self::Coincidence(which, _) => which.ending(),
-            // The margin is the normals' sine over the shared edge's
-            // extent, and a definitely positive one (a clear angle)
-            // passes.
-            Self::Neighbours(PlaneRung::Parallel) => sized(
-                NEIGHBOUR_LEVER,
-                "bend across their shared edge",
-                SizedPass::Positive,
-            ),
+            // The ladder's angle rung, which the gate no longer asks: it
+            // reads a bend by the claims over each face's region, which
+            // answer one plane, two, or in band, and in band is
+            // `CoplanarNeighbours`, offered on the claims' own margin. So
+            // no tolerance is offered on this arm.
+            Self::Neighbours(PlaneRung::Parallel) => Ending::Lever(NEIGHBOUR_LEVER),
             // Asked only once the angle read flat over the extent; either
             // definite orientation then leaves the faces coplanar, which
             // the gate refuses, so no sign of this margin passes and no
@@ -2478,11 +2476,7 @@ pub(in crate::boolean) mod tests {
                 "whether a point lies on a curved face, so the face's normal can be read there",
                 Ending::Defect,
             ),
-            BooleanDecision::Neighbours(PlaneRung::Parallel) => (
-                NEIGHBOURS,
-                Ending::Sized(NEIGHBOUR_ENDING, SizedPass::Positive),
-            ),
-            BooleanDecision::Neighbours(PlaneRung::Orientation) => {
+            BooleanDecision::Neighbours(PlaneRung::Parallel | PlaneRung::Orientation) => {
                 (NEIGHBOURS, Ending::Lever(NEIGHBOUR_ENDING))
             }
             BooleanDecision::Neighbours(PlaneRung::Norm) => (NEIGHBOURS, Ending::Defect),
@@ -3772,8 +3766,7 @@ pub(in crate::boolean) mod tests {
                     && !text.contains("declare"),
                 "{rung:?}: {text}"
             );
-            let offer = (rung == PlaneRung::Parallel).then(|| point_margin(&diag));
-            assert_eq!(offered_below(&text), offer_at(offer), "{rung:?}: {text}");
+            assert_eq!(offered_below(&text), None, "{rung:?}: {text}");
         }
     }
 
