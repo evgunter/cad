@@ -83,8 +83,9 @@ described loosely: the refusal is `pn_axis_normal`, whose margin
 `s·arm` has `s = 1` there; it refuses because `c = axis·normal` encloses
 zero and the would-be circle's reach `|δ/c|` is unbounded, not because
 that decision sits on its zero. It is not new: on main the Interval lane
-already refuses 696 of 768 such planes off the apex at ε 1e-9 where
-`f64` decides all but the 384 both refuse; head refuses 716. This PR
+already refuses 1,088 of the probe's 1,152 such planes past the band
+from the apex at ε 1e-9 (`f64` refuses 384 of them and decides the
+rest); head refuses 1,108. This PR
 only moves which few decide (+52 −32). A cone cut by a plane along its
 axis is a natural body, and its near-total Interval refusal is main's; I
 found no row in `work/` naming it (searched for the configuration's
@@ -102,8 +103,8 @@ here; the branch's own seed is replayed by no row.
 
 ## Claims
 
-- **C1** bound: stands (300,000 draws on each of 14 mint and re-measure
-  paths; worst 7.616u). Idempotence: false, M1.
+- **C1** bound: stands (300,000 draws on each mint and re-measure path
+  the probe names; worst 7.616u). Idempotence: false, M1.
 - **C2** stands, by inspection plus the green hosted kernel job: the
   `Exact` arm is unchanged, and the Interval lift encloses the polar
   factor of whichever `f64` columns are stored, so the lanes cannot
@@ -139,8 +140,8 @@ or a run (no: M3, N1); does each "every" name its domain (no: M1's
 "every path", M4's "nothing else"); does a doc cite what its code reads
 (no: N3; N2's "decision's own zero"); is each new mechanism held by a
 row that reds without it (no: M2). The new module doc states the
-invariant before its means and marks 9u and 8u as measured-and-derived
-respectively; the three new rows' names say what they assert.
+invariant before its means; the three new rows' names say what they
+assert.
 
 ## Executed and read
 
