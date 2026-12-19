@@ -9,6 +9,7 @@ cost: M
 parent: a-definite-sign-over-a-face-is-levered-past-its-displacement-arm
 branch: oneround/split-plane-claims
 pr: 9598
+closed: 2026-12-19
 ---
 
 
