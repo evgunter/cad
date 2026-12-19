@@ -3058,3 +3058,10 @@ Times in this entry are clock readings where given. The first three items happen
   - The decisive reader is the reach on edge 4. Read on its exact range, the edge ends at the strip's low side and does not clip the cell, so the notch above it keeps the pair together. Main's `inward` reach read it as reached, and the pair certified.
   - This is B's far-end case. No start-side reader shows on this leg.
   - Step 2 is running: the seam-start window, behind an env gate.
+- 10:14Z **U9 fix pass 1 is in:** PR 9599 head `2b3ac4a87`, main merged in, body PATCHed.
+  - M3 (b) is in. Span holds `far`; every end reads t(a1); `len` is kept only as a length.
+  - The pin row `spans_touching_at_one_coordinate_read_a_touch` reads Touch from 300 m to 3400 m at ε_min and 1e-12.
+  - One verdict moved, as ruled: `an_overlap_in_band_reads_the_bands_zero`.
+  - Hosted run 50472346527: only main's reds (`enclosure_mints`, `offer_rows`).
+  - A 1e-6 seed red, `composite::window_rows::random_near_passes_…`, also fails on main `0f447bee6`. The lane filed it under sectarms.
+  - **Delta read dispatched** to `session_01EdpJs6UGuo8S43xPJVhDga`, brief `span-projection-delta-1.md` @ `43b0760538`. It covers M3's re-ruling and a mutant that puts `len` back for a's far end. 9599 still merges after 9580.
