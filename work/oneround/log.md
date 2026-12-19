@@ -3332,3 +3332,15 @@ Times in this entry are clock readings where given. The first three items happen
   - The pole-cornered red is WINLINE's rounding case, and round 18 drops WINLINE.
   - The `sheets` fix is not yet in, so these results are provisional.
   - I re-sent the order: r17 (fix `sheets`, row 3 gate), then the r18 build (P plain, Q equality CR_NEAR, no WINLINE). I asked whether the vertex-at-f64 and both-poles-window reds are on r12 and on main's walk.
+- 2026-12-19 15:09Z — PR 9607: both reviews are in, and both read APPROVE-WITH-FIXES.
+  - Pre-note, the A/B byte (151 → A = R2) and A.md/B.md are recorded (SR record 859df89bdfa). The blind coder is running.
+  - Fix pass 1 went to the lane (briefs march-state-fix-1.md, e4f760a5636):
+    - the doc links;
+    - the rewritten row red at 1e-12;
+    - rows pinning the keep, the arm, both slab arms and the partner in the anchor;
+    - one settle;
+    - the classes disclosed (the two-round stall, class 1's extent, the meter, the slab refusal);
+    - deviations 1 and 5 corrected;
+    - the seven rows at admitted ε;
+    - the far rows tightened to 2ε;
+    - issues to file.
