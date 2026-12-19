@@ -4340,3 +4340,12 @@ PR 8459 merged main twice today (head `674df77ea3`) and re-measured the three op
 - **C1:** the point refuter's rows build 4 to 10 forms.
 
 The delta read (`probe/briefs/review-read-door-delta.md` @ `3def7ac19c`) went to both reviewers as one identical message. It asks what closed A2's gap, for a bound on A3, and for an input on C1. I'll rule on the three with their reports.
+
+## 2026-12-19 20:25 UTC: read door, A2/A3/C1 ruled
+
+Both delta reads of PR 8459 (`674df77ea3`) are APPROVE-WITH-FIXES. I ruled on the three questions held since 12-13, and the fix list is `probe/briefs/fix-read-door-2.md` @ `fd9b49a83e`.
+- **A2:** the tilted cut's parting is masked by an undecided volume check over the box, not closed. The merge criterion (no certified mass lost against main) is met, so the unit merges with the parting stated as latent, and the foots-gap row's acceptance is un-logged.
+- **A3:** no count cap; the door stays open at a zero budget, since shutting it would only hide the cost at the shipped budget. About 50× on the all-refused zero-budget document at CI's profile, which is 34 ms a refused leaf against about 300 ms a certified one. A reviewer's drive policy (refuse a leaf without bisecting where its margin cannot settle within the leaf budget) goes to a `design: true` row.
+- **C1:** keep the normal form on refuted margins.
+
+The must-fix is `read::meet` answering `Zero` from a stale value across a moved bracket.
