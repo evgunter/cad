@@ -3247,3 +3247,9 @@ Times in this entry are clock readings where given. The first three items happen
     - round 13 certifies the pair at the root with no cell presented;
     - so the mutant is invisible.
   - The lane is bisecting the gates on the stuck leg and tracing it. Round 14, the pin's property only, went to both designers (`briefs/corner-r14-pin.md` @ `5914425f515`).
+- 2026-12-19 13:16Z — Corner fork round 14: B's reply is filed (round-14/B.md, 74913e2576d). B says round 13's pin should be about the extent, not the window, and that the whole-turn mutant is an equivalent mutant. A says the same. I combined the two into one pin and sent it to the lane, to run after the gate trace:
+  - print the root certificate's arm and inputs, and the lunes' `face_extent` on main and on round 13;
+  - the end-to-end row: the verdict, plus each lune's mid-meridian in its own extent on some turn copy and in the other's on none, dropping `splits > 0`;
+  - A's unit row on `sheets`;
+  - mutants, each on main and on round 13: a half-turn shift (the verdict must go red too, which tests whether the root certificate reads extents across copies), an empty extent, and dropping the turn-copy search;
+  - one line on whether the wedge's inverted pieces are the same issue as the cone-top spin.
