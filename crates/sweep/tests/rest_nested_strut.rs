@@ -342,6 +342,15 @@ impl Pinned {
 /// overlaps.
 #[test]
 fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
+    // R2 PROBE (measurement only): every cell on the gate, then red.
+    for pose in Pose::ALL {
+        let got = cell::<f64>(pose);
+        eprintln!("R2G f64 {pose:?}: {:?} <- {got:?}", Pinned::of(&got));
+        let got = cell::<Interval>(pose);
+        eprintln!("R2G Interval {pose:?}: {:?} <- {got:?}", Pinned::of(&got));
+    }
+    panic!("R2G the cells are above");
+    #[allow(unreachable_code)]
     let fine = tol().eps() < 1e-9;
     for pose in Pose::ALL {
         let got = cell::<f64>(pose);
