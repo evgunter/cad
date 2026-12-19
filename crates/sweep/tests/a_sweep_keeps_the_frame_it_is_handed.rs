@@ -520,16 +520,18 @@ fn rect<T: geom_core::Decide>(w: T) -> ProfileLoop<T> {
     ])
 }
 
-/// **A slab whose width carries a box**: the caps and the wall at
-/// `x = 0`, whose ends the box does not move, store exact unit normals,
-/// from the frame. The other three walls each have an end that carries
-/// the box, and take their sketch directions from their ends, so they
-/// store the box's width in the sketch plane and none across it; the
-/// enclosure holds every member's normal. The profile records each
-/// side's director, minted as the axis here, and a door that read it
-/// would store these walls exact; the doors do not yet
-/// (`work/boxfinish/a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners.md`).
-/// The box is a leaf's, as for every profile-vertex box here.
+/// **A slab whose width carries a box stores every face's frame
+/// exact**: the caps, and all four walls' normals and `u_ref`s, exact
+/// unit vectors, in an eager session; the enclosure holds every
+/// member's normal. The fixture is a table (`bulge_loop`), so every
+/// side's stride is the one validation mints: the axis wherever the
+/// tier proves the other component zero (`0 − 0` and `1 − 1` as
+/// literals, and the moving side `(W, 0) → (W, 1)`'s `W − W` as an
+/// identity), and the walls read it through the frame. Red when the
+/// line wall reads its chord again (`extrude::side_surface` turned onto
+/// `b − a` over its own length): the three walls the box moves then
+/// store the box's width in the sketch plane. The box is a leaf's, as
+/// for every profile-vertex box here.
 #[test]
 fn a_slab_over_a_width_box_stores_its_fixed_faces_exact_and_holds_the_moving_walls() {
     let (lo, hi) = (1.0 - vertex_box(), 1.0 + vertex_box());
@@ -545,12 +547,10 @@ fn a_slab_over_a_width_box_stores_its_fixed_faces_exact_and_holds_the_moving_wal
         let walls = &boxed_slab.walls[0];
         let (_, fixed, _) = plane(body, walls[3].face);
         assert_exact_unit("width box wall x = 0 normal", fixed);
-        for wall in &walls[..3] {
-            let (_, moving, _) = plane(body, wall.face);
-            assert!(
-                width(moving.z) <= ROUNDING,
-                "a wall the box moves takes no width across the sketch plane: {moving:?}"
-            );
+        for (k, wall) in walls[..3].iter().enumerate() {
+            let (_, moving, u_ref) = plane(body, wall.face);
+            assert_exact_unit(&format!("width box moving wall {k} normal"), moving);
+            assert_exact_unit(&format!("width box moving wall {k} u_ref"), u_ref);
         }
         assert_holds_its_members("a width box", &boxed_slab, members, None);
     });
