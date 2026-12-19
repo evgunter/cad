@@ -102,12 +102,11 @@ impl core::fmt::Display for PastReach {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "its carrier stores a length ({}) past the run's rounding reach of {:.3e} m, the \
-             longest length a reading at this tolerance holds within its headroom: the length \
-             less the reach is {} m",
+            "its carrier stores a length ({}) longer by {} m than the run's rounding reach of \
+             {:.3e} m, the longest length this tolerance reads within its headroom",
             self.what,
-            self.reach,
-            self.margin.readable_below_zero()
+            self.margin.readable_below_zero(),
+            self.reach
         )
     }
 }

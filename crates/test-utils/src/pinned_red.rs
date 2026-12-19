@@ -10,7 +10,7 @@
 #![allow(clippy::panic)]
 
 /// Every ε row CI draws from: the default (`geom_core::DEFAULT_EPS`),
-/// 1e-6 and the least ε ([`crate::least_eps`]), as the nightly's
+/// 1e-6 and the least ε ([`crate::least_eps()`]), as the nightly's
 /// full-suite loop spells them (`.github/workflows/nightly.yml`).
 /// This crate depends on no crate of the tree, so it cannot read the
 /// default from there.
