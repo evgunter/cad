@@ -3478,3 +3478,8 @@ Times in this entry are clock readings where given. The first three items happen
   - **The face-keyed guard mutants** never read embedded.
   - **The full list runs on N**, then N′ on the key legs.
   - **Round 21 to the designers** (`briefs/corner-r21.md` @ `a63c6bf6c`): the ulp-short turn, N or N′, whether the `sheets` real form lands here, and the landing state.
+- 17:46Z — **Check-in.** Ev has made no new comment on the watched PRs.
+  - **PR 9031:** main merged at `164193d64e` (run 50517036575 in flight). Delta read 3 dispatched to its reviewer (`session_01EdpJs6MDkVHcWvzqZrYFoj`, `frame-rotation-delta-3.md` @ `84d4ba299`), with C1–C6 on the keep test, the normalized v, the round trip, the re-pins, the d3 reading and the merge.
+  - **PR 9580's lane:** the door items are back on, since the door now lands. Only the boundary pins and E3 wait for the criterion's ruling.
+  - **PR 9607's lane:** its fix pass is still running (ci clean at three ε).
+  - **The check-in** is re-armed for 19:45Z.
