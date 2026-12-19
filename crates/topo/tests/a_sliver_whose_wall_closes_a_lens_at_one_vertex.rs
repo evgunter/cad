@@ -160,6 +160,7 @@ fn verdict<T: AtRestPolicy + CertifiedBounds>(body: &Body<T>, faces: [FaceKey; 2
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 1 << 16,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     )
     .verdict
