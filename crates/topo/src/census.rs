@@ -5225,7 +5225,13 @@ mod edge_in_face_agreement {
             .filter(|f| f.normal.z.abs() > 1.0 - 1e-12 && (f.origin.z - 1.0).abs() < 1e-12)
             .filter(|f| {
                 matches!(
-                    placed(body, f.key, crate::held::Held::in_band(p), band, &mut Vec::new()),
+                    placed(
+                        body,
+                        f.key,
+                        crate::held::Held::in_band(p),
+                        band,
+                        &mut Vec::new()
+                    ),
                     Some(Some(FaceContainment::In))
                 )
             })
