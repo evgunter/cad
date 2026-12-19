@@ -193,7 +193,7 @@ pub fn tangent_locus_of_faces<T: Decide>(
 /// then no cross-section is read.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the closed-form locus, then the section's face clearance read only behind its escalation: a clearance that refuses the tangency supersedes the escalation"
 )]
 fn locus_of<T: Decide>(
     a: &geom::Surface<T>,

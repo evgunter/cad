@@ -641,11 +641,7 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: VolumeRefusal>(
             }
             // A pair in band is the answer where no ray decides: the
             // volume is read only where no earlier ray ended on one.
-            Attempt::Volume(_)
-                if earlier
-                    .iter()
-                    .any(|(_, kept)| matches!(kept, Kept::Pair(_))) =>
-            {
+            Attempt::Volume(_) if earlier.any(|_, kept| matches!(kept, Kept::Pair(_))) => {
                 ended(AttemptEnd::Unread, Kept::NoVolume)
             }
             Attempt::Volume(volume) => match volume() {

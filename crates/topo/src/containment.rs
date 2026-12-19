@@ -939,7 +939,7 @@ impl<T: Decide> ConicArc<T> {
     /// escalation band.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: an arc's turn: superseded where the arc is kept on an unsettled turn not over at its sup, spliced otherwise"
     )]
     fn read_turned(
         carrier: &geom::Curve3<T>,
@@ -1046,7 +1046,7 @@ impl<T: Decide> ConicArc<T> {
     /// [`AtFoot::Undecided`]: geom_brep::curve_pair::AtFoot::Undecided
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a conic's carrier read for whether the point is on it: spliced where on, superseded where the hit is read off it"
     )]
     pub(crate) fn hit(&self, q: Point3<T>, band: Band) -> Result<ConicHit, ReadEscalation>
     where

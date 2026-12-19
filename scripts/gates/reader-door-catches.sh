@@ -23,13 +23,18 @@
 #    `disallowed-methods`: each production call is allowed where it
 #    stands, `#[expect(clippy::disallowed_methods, reason = "reader
 #    door, <class>: <why>")]` on its `fn`, whatever form its outcome is
-#    caught in (`clippy.toml` names the classes). Clippy resolves the
-#    path and reds a stale expectation. CI's clippy force-warns the lint
-#    (the conic census reads every use), so a new call is no error
-#    there: this gate holds that each call's `fn` carries the reason
-#    (`UNREASONED`), reading the attributes above the nearest `fn`
-#    before the call; `profile`'s crate-local `gate::check_unlogged` is
-#    held the same way.
+#    caught in (`clippy.toml` names the classes). A plain clippy run
+#    resolves the path, aliases included, and reds a stale expectation;
+#    CI's clippy force-warns the lint (another census reads every use),
+#    so there a new call is no error and only THIS gate reds: it holds
+#    that each call's innermost enclosing `fn` carries the reason
+#    (`UNREASONED`), reading the attributes above it. It sees a call by
+#    the item's own name, the item taken as a value, and an alias's
+#    `use … as` (red where written: call the item by its name); a call
+#    through an alias it does not see. A reason is per `fn`: a later
+#    call added to a reasoned `fn` rides the old reason, which is the
+#    reviewer's to read. `profile`'s crate-local `gate::check_unlogged`
+#    is held the same way.
 #
 # 2. HAZARD SITES, this gate's: a pattern naming `RayFault::InBand`
 #    (`cast`), or `Unanswered::`, `SideUnread::InBand` or
@@ -73,7 +78,13 @@
 #     (`Result::ok(decide(…))` is read);
 #   * an `Err` arm guarded by a test of the error
 #     (`Err(e) if e.in_band() => …`) is read as any `Err` arm is: by
-#     whether its body propagates, not by its guard;
+#     whether its body propagates, not by its guard; on a ray's fault a
+#     guard that tests for in-band (`Err(e) if e.in_band()`) names no
+#     `RayFault::InBand` and is not a cast site;
+#   * an outcome handed out of a closure and caught there
+#     (`(|| decide(..))().ok()`);
+#   * an `Unanswered` or `SideUnread` carried on by a combinator over its
+#     `Result` (`.unwrap_or(..)`, `.ok()`): the type is not in the text;
 #   * a route taken on a DECIDED reading that differs between a box and
 #     its members (a pruning query handing on other candidates, the
 #     Boolean's pair walk): no undecided outcome is caught there;
@@ -280,6 +291,16 @@ plant_detached_reasoned() {
   printf '#[expect(\n    clippy::disallowed_methods,\n    reason = "reader door, dropped: a planted reading"\n)]\npub fn quiet() -> u8 {\n    let (v, _) = k_stats::detached(|| 1);\n    v\n}\n' > "$1/crates/planted/src/lib.rs"
 }
 
+plant_detached_aliased() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'use geom_core::k_stats::detached as held_run;\npub fn quiet() -> u8 { 1 }\n' > "$1/crates/planted/src/lib.rs"
+}
+
+plant_detached_as_a_value() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn quiet() -> u8 {\n    let f = k_stats::unlogged::<u8>;\n    1\n}\n' > "$1/crates/planted/src/lib.rs"
+}
+
 plant_in_a_test_module() {
   mkdir -p "$1/crates/planted/src"
   printf '#[cfg(test)]\nmod rows {\n    fn rays(r: Result<u8, RayFault<E>>) -> Option<u8> {\n        match r {\n            Ok(v) => Some(v),\n            Err(RayFault::InBand(_)) => None,\n            Err(_) => None,\n        }\n    }\n}\n' > "$1/crates/planted/src/lib.rs"
@@ -310,6 +331,9 @@ scanner_passes() {
 }
 
 gate_selftest() {
+  # The planted trees have no history: a caller's GATE_BASE (run-gates.sh
+  # sets it locally) names no commit there.
+  unset GATE_BASE
   local want="marker is missing, stale, malformed or of an unknown class"
   gate_selftest_clean
   gate_selftest_without_tool python3 "the catch scanner failed"
@@ -319,6 +343,8 @@ gate_selftest() {
   gate_selftest_case "$want" plant_unanswered_carried_on
   gate_selftest_case "$want" plant_attempts_read
   gate_selftest_case "$want" plant_detached_unreasoned
+  gate_selftest_case "$want" plant_detached_aliased
+  gate_selftest_case "$want" plant_detached_as_a_value
   gate_selftest_passes "a held run whose fn carries its reason" plant_detached_reasoned
   gate_selftest_passes "a marked cast" plant_cast_marked
   gate_selftest_passes "a logged catch, marked" plant_logged_marked
@@ -333,10 +359,12 @@ gate_selftest() {
   scanner_counts 'decide("n", m, b).and_then(|s| other(s)).is_ok()'
   scanner_counts 'Result::ok(decide("n", m, b))'
   scanner_counts 'match decide("n", m, b) { Ok(s) => 1, other => 0 }'
+  scanner_counts 'decide("n", m, b).as_ref().ok()'
+  scanner_counts 'decide("n", m, b).into_iter().next()'
   scanner_counts 'match decide("n", m, b) { Ok(s) => 1, Err(e) if e.terminal_sliver => 0, Err(e) => return 2 }'
   scanner_passes 'match decide("n", m, b) { Ok(s) => Ok(1), Err(e) => Err(e.into()) }'
   scanner_passes 'decide("n", m, b).map(|s| 1).map_err(E::from)'
-  printf '%s selftest OK: passes a clean tree, a marked cast, a logged catch marked or not, and a cast in a test module; fires on an unmarked cast, an unknown class, a stale marker, an unanswered question carried on and its attempts read, an unreasoned held run, and stays RED when python3 cannot run; passes a reasoned one; the scanner counts ten forms of a logged catch and none of a propagated outcome\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean tree, a marked cast, a logged catch marked or not, and a cast in a test module; fires on an unmarked cast, an unknown class, a stale marker, an unanswered question carried on and its attempts read, an unreasoned held run, an alias of one and one taken as a value, and stays RED when python3 cannot run; passes a reasoned one; the scanner counts twelve forms of a logged catch and none of a propagated outcome\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

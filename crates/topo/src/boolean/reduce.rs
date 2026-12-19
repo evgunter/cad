@@ -1950,7 +1950,7 @@ struct InPlane {
 /// face no longer resolves ([`held_at_corners`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the corners' settle, handed to the midpoint read where it does not decide; that read logs its own"
 )]
 fn settle_in_plane<T: geom_brep::ScalarLanes>(
     [a, b]: [&Body<T>; 2],

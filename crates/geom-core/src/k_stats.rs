@@ -1204,7 +1204,13 @@ pub enum Unanswered<R> {
     /// the node, which it bisects as it bisects any failure it does not
     /// prove definite over the box (`editor_core::drive`'s
     /// `Unsettled::Failed`), so no escalation is needed for the leaf to
-    /// be refined.
+    /// be refined. Before this door the side reader's volume ran on the
+    /// node's own frame: a volume that straddled left its two decided
+    /// end checks there, and where the witness's side came from the
+    /// volume too, one of them turned against the witness's and the
+    /// drive refused the leaf as a flip (`FlipCrossing`), though a
+    /// straddle is no flip. Here those checks leave with the attempt,
+    /// nothing turns, and the leaf bisects.
     Unrecorded {
         /// Each attempt's ending and report, in the question's order.
         attempts: Vec<(AttemptEnd, R)>,
@@ -1293,7 +1299,8 @@ impl<R> Unanswered<R> {
 /// escalation to that scope's bracket, the innermost, which the scope
 /// drops: the attempt does not see it, and an answer may stand past it.
 /// Such a nesting is a reading taken inside a choice, which the door
-/// cannot tell from a choice's own decision.
+/// cannot tell from a choice's own decision
+/// (`work/boxfinish/a-check-unlogged-nested-in-a-choice-scope-inside-an-attempt-is-dropped-with-that-scope.md`).
 ///
 /// An attempt that returns `Err(fault)` stops the door with that fault:
 /// a refusal of the question itself (a corrupt input), not a reading.
@@ -1311,25 +1318,59 @@ pub fn read_in_turn<I, R, F>(
     read_in_turn_after(name, attempts, |item, _| attempt(item))
 }
 
-/// **[`read_in_turn`], each attempt shown how the earlier ones ended**:
-/// the one door, for a reader whose later attempt depends on why the
-/// earlier ones did not answer (`topo`'s side reader reads the volume
-/// only where no ray kept a pair). An attempt is handed each earlier
-/// attempt's ending and report, in the question's order: what the door
-/// would hand the caller were no attempt to answer, and nothing an
-/// earlier attempt decided. Everything else is [`read_in_turn`]'s.
+/// **The earlier attempts of a [`read_in_turn_after`] question, as a
+/// later attempt may read them**: yes-or-no questions, never a value
+/// (the door's doc says why, and what the view cannot hold).
+#[derive(Clone, Copy)]
+pub struct Earlier<'a, R>(&'a [(AttemptEnd, R)]);
+
+impl<R> Earlier<'_, R> {
+    /// How many attempts ended before this one.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Whether no attempt ended before this one.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Whether some earlier attempt's ending and report answer `yes`.
+    pub fn any(&self, mut yes: impl FnMut(&AttemptEnd, &R) -> bool) -> bool {
+        self.0.iter().any(|(ending, report)| yes(ending, report))
+    }
+}
+
+/// **[`read_in_turn`], each attempt able to route on how the earlier
+/// ones ended**: the one door, for a reader whose later attempt depends
+/// on why the earlier ones did not answer (`topo`'s side reader reads
+/// the volume only where no ray kept a pair). An attempt is handed
+/// [`Earlier`], a view that answers yes-or-no questions about the
+/// earlier attempts' endings and reports and hands out no value of
+/// either. A later attempt may ROUTE on it (whether to read at all,
+/// which way to read), never answer from it: an answer read off an
+/// abandoned attempt's report rests on that attempt's readings, which
+/// the record does not hold, and condition 1 fails. The view narrows
+/// the hand-off to bits; it cannot stop an attempt from turning a bit
+/// into its answer, so that is the caller's to keep, as a capture is.
+/// The ending's kind alone does not route the side reader: a ray that
+/// kept a pair and one set aside on an unordered crossing both end
+/// undecided, and only the first skips the volume. Everything else is
+/// [`read_in_turn`]'s.
 ///
 /// # Errors
 ///
 /// The fault an attempt stopped the door with.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: the funnel's own"
+    reason = "reader door, home: the reader door's own attempts, each run under a frame of its own"
 )]
 pub fn read_in_turn_after<I, R, F>(
     name: &'static str,
     attempts: impl IntoIterator<Item = I>,
-    mut attempt: impl FnMut(I, &[(AttemptEnd, R)]) -> Result<Result<Sign, Ended<R>>, F>,
+    mut attempt: impl FnMut(I, Earlier<'_, R>) -> Result<Result<Sign, Ended<R>>, F>,
 ) -> Result<Result<Sign, Unanswered<R>>, F> {
     let mut ended: Vec<(AttemptEnd, R)> = Vec::new();
     // Whether every ending so far is terminal: an undecided one on its
@@ -1338,7 +1379,7 @@ pub fn read_in_turn_after<I, R, F>(
     let mut terminal = true;
     for item in attempts {
         let depth = ATTEMPTS.with(Cell::get) + 1;
-        let (read, run) = detached(|| with_attempts(depth, || attempt(item, &ended)));
+        let (read, run) = detached(|| with_attempts(depth, || attempt(item, Earlier(&ended))));
         let Detached {
             recorded,
             #[cfg(feature = "probe")]
@@ -1555,7 +1596,7 @@ pub fn choose<T: Decide, A: MarginTerms>(
 /// [`Band::enclosure_sign`]) keeps it, and reads through the one door.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: the funnel's own"
+    reason = "reader door, home: a choice's classification, which no reader rests on (its ledger row), outside the log"
 )]
 pub fn choose_at<T: Decide, A: MarginTerms>(
     name: impl Names,
@@ -2394,7 +2435,7 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
 /// missed in one place only.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: the funnel's own"
+    reason = "reader door, home: a symbolic trial's run, kept or dropped as the trial decides"
 )]
 pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
     crate::sym::trial(words, || {
@@ -2489,7 +2530,7 @@ pub struct Replayable {
 /// for a certificate to keep and [`relog`] in place of deriving again.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: the funnel's own"
+    reason = "reader door, home: a derivation's record, spliced and kept for a certificate to replay"
 )]
 pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
     let taken_as = current_role();
@@ -2573,7 +2614,7 @@ fn splice_channels(recording: Detached, escalations: bool) {
 /// panics here rather than recording a schedule-shaped answer.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: the funnel's own"
+    reason = "reader door, home: each parallel job's run, handed back for its caller to splice in order"
 )]
 pub fn map_detached<I: Sync, R: Send>(
     items: &[I],

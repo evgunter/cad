@@ -262,7 +262,7 @@ pub(crate) enum Lane {
 /// lane's own read would).
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a curved face's domain, read for its route and handed to the lane that splices it"
 )]
 pub(crate) fn route_of(
     body: &Body<f64>,
@@ -476,7 +476,7 @@ struct Shared<'r> {
 /// a face it does not name.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: each face's lane run under its own frame, spliced in face order by the map's caller"
 )]
 fn mesh_faces<'m>(
     run: &SharedRun<'_, 'm>,

@@ -324,7 +324,7 @@ impl Walk {
     /// The walk over `span` from `q`, run on the first ask.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the span's clearance of a point, read once and kept for every foot read against it; held so each read splices or supersedes it as its answer falls"
     )]
     fn of<T: Decide>(
         &mut self,
@@ -901,7 +901,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// clearance comes first, and so for [`Self::past_by`]'s windows.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the foot's gap, then its carrier, each read in turn: the gap's run is superseded where the carrier answers past it"
     )]
     fn far_inside(&self, foot: &Foot<'_, T>, near: T, band: Band, walk: &mut Walk) -> bool
     where
@@ -958,7 +958,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// order's record is superseded.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: whether a held end is the foot: an order read in turn with the walk's own end, spliced where it decides and superseded where the walk answers"
     )]
     fn held_end(&self, t: T) -> Option<SpanEnd> {
         if !self.ended {
@@ -1035,7 +1035,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// chord in the band's gap where the root is not that end's.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: each midpoint's side read in turn against its chord: a side the chord answers past leaves its run superseded"
     )]
     pub fn place_root(
         &self,
@@ -1415,7 +1415,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// it is clear of, and is not walked.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a carrier cleared by a radius: spliced where it clears, superseded where the span's next reading answers instead"
     )]
     pub fn clear_by(&self, q: Point3<T>, radius: T, band: Band) -> bool {
         if !self.ended {
@@ -1526,7 +1526,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// which ([`SpanRefusal`]).
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the foot read on its carrier, then off it: spliced where the carrier says off, the answer otherwise the foot's"
     )]
     pub fn read(&self, q: Point3<T>, near: T, band: Band) -> Result<Reading<T>, SpanRefusal>
     where

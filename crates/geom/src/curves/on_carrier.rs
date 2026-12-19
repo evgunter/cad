@@ -334,7 +334,7 @@ impl<T: Decide> Foot<'_, T> {
     /// reading is superseded, since the walk's decides.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a foot settled from a midpoint, then its gap: both spliced where the gap answers on the carrier, superseded where a later restart answers"
     )]
     fn restart(&self, mid: T, band: Band) -> Option<OnCarrier<T>>
     where

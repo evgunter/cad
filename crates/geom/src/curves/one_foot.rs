@@ -399,7 +399,7 @@ fn residual_at<V: Decide<Value = V>>(reads: &Reads<'_, V>, q: Point3<V>, t: f64)
 /// proved not to point into is that end (`curve_foot_held_end`).
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the one foot reading, a run held apart and spliced whole or superseded as its answer falls"
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a foot proved over a widening window: each window that does not prove it is superseded by the next"
 )]
 fn proved<V: Decide<Value = V>>(
     reads: &Reads<'_, V>,
@@ -464,7 +464,7 @@ fn proved<V: Decide<Value = V>>(
 /// proved not to point into the interval (`curve_foot_held_end`).
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the one foot reading, a run held apart and spliced whole or superseded as its answer falls"
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a held end proved by its residual's sign: spliced where it proves the end, superseded where the search goes on"
 )]
 fn held_end_proved<V: Decide<Value = V>>(
     hold: Option<(f64, f64)>,
@@ -537,7 +537,7 @@ fn enclosed<V: Real>(
 /// widening budget, no enclosure is shown.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the one foot reading, a run held apart and spliced whole or superseded as its answer falls"
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: an end's pose read on the row it is asked under, held for the search that answers from it or passes"
 )]
 fn posed<V: Decide<Value = V>>(
     reads: &Reads<'_, V>,

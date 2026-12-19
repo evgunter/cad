@@ -9738,7 +9738,7 @@ pub(in crate::boolean) struct GluedJunction<T: Real> {
 /// Escalations carry `read`, what the caller holds of the pair.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the tangency table along the witness, then the rim's overlap arm read only where the table is in band: one is superseded where the other answers"
 )]
 pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy>(
     a: &Body<T>,

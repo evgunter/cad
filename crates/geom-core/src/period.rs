@@ -677,7 +677,7 @@ impl<T: Decide> Period<T> {
     /// Any other [`TurnUndecided`].
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether a turn is not over: an undecided turn not over at its sup supersedes the reading, else the turn's run is spliced"
     )]
     pub fn not_over<R: TurnRate<T>>(
         self,

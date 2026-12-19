@@ -620,7 +620,7 @@ pub fn climb_evidence<I, A, E>(
 /// and spliced (superseded or live) as that rung is.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: the ladder's own"
+    reason = "reader door, home: the ladder's rung, held until the climb knows whether it answers or is kept"
 )]
 fn next_rung<I, A, E>(
     rungs: &mut impl Iterator<Item = I>,
@@ -1351,7 +1351,7 @@ pub enum Unpicked<C, E> {
 /// [`Unpicked`].
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: the ladder's own"
+    reason = "reader door, home: each pair's comparison, held until the argmin knows whether it is the answer or an in-band reading kept beside it"
 )]
 pub fn argmin_decided<C, E>(
     candidates: impl IntoIterator<Item = C>,

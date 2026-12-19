@@ -57,11 +57,11 @@ HOMES = ("crates/geom-core/src/k_stats.rs", "crates/geom-core/src/ladder.rs")
 
 COMBINATOR = re.compile(
     r"\s*\.\s*(ok|is_ok|is_err|is_ok_and|is_err_and|unwrap_or|unwrap_or_else|"
-    r"unwrap_or_default|map_or|map_or_else|err|or|or_else)\b"
+    r"unwrap_or_default|map_or|map_or_else|err|or|or_else|into_iter|iter|flatten)\b"
 )
 # Combinators that keep the outcome a `Result`, read past to the catch
 # chained after them.
-CARRIED = re.compile(r"\s*\.\s*(map|map_err|and_then|inspect|inspect_err)\s*(?:::<[^()]*>)?\s*\(")
+CARRIED = re.compile(r"\s*\.\s*(map|map_err|and_then|inspect|inspect_err|as_ref|as_mut)\s*(?:::<[^()]*>)?\s*\(")
 # The outcome handed straight to a function of the `Result` that drops
 # its `Err` (`Result::ok(decide(…))`).
 HANDED = re.compile(r"\b(?:Result::)?(ok|is_ok|is_err|err|is_ok_and|is_err_and)\s*\(\s*$")
@@ -247,6 +247,14 @@ def main(argv):
     named = re.compile(
         r"(?<![\w.])(?:[\w:]+::)?(check_unlogged|unlogged|detached|map_detached)\s*(?:::<[^()]*>)?\s*\("
     )
+    aliased = re.compile(r"\b(check_unlogged|unlogged|detached|map_detached)\s+as\s+\w+")
+    # As a value: after `=`, `(` or `,` and before `;`, `)` or `,`, not a
+    # call (an import list is `{a, b}` and is not matched: no `=`/`(`
+    # stands before it on a `use` line's name).
+    valued = re.compile(
+        r"(?:=|\(|,)\s*(?:[\w:]+::)?(check_unlogged|unlogged|detached|map_detached)"
+        r"\s*(?:::<[^()]*>)?\s*(?=[;),])"
+    )
     for path, numbered in files.items():
         starts, at = [], 0
         for n, line in numbered:
@@ -255,6 +263,18 @@ def main(argv):
         text = "\n".join(line for _, line in numbered)
         for m in named.finditer(text):
             if re.search(r"fn\s+$", text[max(0, m.start() - 8) : m.start()]):
+                continue
+            print(f"NAMED {path} {line_at(starts, m.start())} {m.group(1)}")
+        # An alias of a named item (`use … detached as held_run`) is a
+        # call clippy resolves and this gate would not: red where it is
+        # written (it stands in no fn, so it carries no reason). A named
+        # item taken as a value (`let f = unlogged::<u8>;`, `.map(detached)`)
+        # is a call site of its own: its fn carries the reason.
+        for m in aliased.finditer(text):
+            print(f"NAMED {path} {line_at(starts, m.start())} {m.group(1)}-alias")
+        uses = [u.span() for u in re.finditer(r"\buse\s[^;]*;", text)]
+        for m in valued.finditer(text):
+            if any(a <= m.start() < b for a, b in uses):
                 continue
             print(f"NAMED {path} {line_at(starts, m.start())} {m.group(1)}")
         if path in HOMES:

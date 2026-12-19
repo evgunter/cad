@@ -197,7 +197,7 @@ impl<T: Decide> ReachBounds<'_, T> {
     #[must_use]
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a bound from above decides nothing: its escalation is not a cause, its verdicts are kept"
     )]
     pub fn above(self, band: Band) -> Option<Lever<T>> {
         let cover = |above| match above {
