@@ -157,8 +157,8 @@ pub enum ReadbackError {
         /// The carrier kind that has none.
         carrier: &'static str,
     },
-    /// The edge carries M3 null-edge scaffolding rather than a
-    /// certified carrier — a transient state tier 2 refuses at rest,
+    /// The edge has no carrier ([`crate::NoCarrier`]) rather than a
+    /// certified one — a transient state tier 2 refuses at rest,
     /// surfaced rather than guessed around.
     NoCarrier,
     /// The face has no surface yet ([`crate::SurfaceMiss::Pending`]) — a

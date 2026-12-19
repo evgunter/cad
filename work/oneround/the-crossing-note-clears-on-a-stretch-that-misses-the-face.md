@@ -2,11 +2,10 @@
 id: the-crossing-note-clears-on-a-stretch-that-misses-the-face
 kind: issue
 title: rest::crosses clears its in-band note on a point extrapolated through two unread offsets; clear it where the whole stretch that can meet the plane misses the face
-status: parked
+status: open
 opened: 2026-12-11
 priority: P2
 cost: M
-blocked_on: [the-links-cone-takes-the-departure-record]
 refs: [8333, 8972]
 ---
 

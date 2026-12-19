@@ -484,7 +484,7 @@ pub fn certified_carrier(body: &Body<f64>, edge: topo::EdgeKey) -> &geom::Curve3
     let edge = body.get_edge(edge).expect("edge key resolves");
     match body.get_curve_geom(edge.curve).expect("curve key resolves") {
         topo::CurveGeom::Certified(curve) => curve.carrier(),
-        topo::CurveGeom::NullScaffold(_) => panic!("a finished body has no null scaffolding"),
+        topo::CurveGeom::NoCarrier(_) => panic!("a finished body has no null scaffolding"),
     }
 }
 

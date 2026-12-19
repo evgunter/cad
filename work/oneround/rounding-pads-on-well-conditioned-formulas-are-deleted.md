@@ -2,13 +2,15 @@
 id: rounding-pads-on-well-conditioned-formulas-are-deleted
 kind: unit
 title: Rounding pads on formulas that are already well conditioned are deleted: sixty sites in pair_section, curve_pair, implicit, props, geom, solid_contain and profile
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/pads-deleted
 refs: [8299]
+closed: 2026-12-15
+pr: 9010
 ---
 
 
@@ -73,3 +75,7 @@ hair, `level_on`'s centre charge, the `up` lifts and `up` itself,
 `circle_roots`' angle charge, `CEILING_PAD`, `end_slack`'s factor,
 `seg::end_clear_of_circle`'s charge, and the bracket's floor (now a seed
 from the window).
+
+## Closed
+
+Merged as PR 9010 on 2026-12-15. The row was left open on the tracker by an oversight and closed on 2026-12-18 (found by the definite-sign re-scoping).

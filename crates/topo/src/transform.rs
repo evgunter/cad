@@ -78,14 +78,14 @@ use crate::null::CurveGeom;
 /// Typed failure of [`transform_rigid`] (closed enum, D4 ¶3).
 #[derive(Debug, Clone)]
 pub enum TransformError {
-    /// The body carries a null-scaffold edge: what an unfinished edit
+    /// The body carries an edge with no carrier: what an unfinished edit
     /// leaves behind (a lone `mev_null` on a fresh face, say). At a
     /// build, a caller reaches it by moving a body in the middle of its
     /// own edit, so it ends in that edit's lever
     /// ([`crate::SCAFFOLDING_RECOURSE`]). Tier 2 refuses it
     /// at rest, and the import door mints none, so read there it is a
     /// stored contradiction and ends in the door's defect ending.
-    NullScaffold {
+    NoCarrier {
         /// The offending edge.
         edge: EdgeKey,
     },
@@ -122,13 +122,13 @@ impl TransformError {
         let defect = at.map(geom_brep::recourse::defect_ending);
         let ended = |defect: Option<&str>| defect.map(|d| format!(". {d}")).unwrap_or_default();
         match self {
-            Self::NullScaffold { .. } if at.is_some_and(ReadAt::is_build) => write!(
+            Self::NoCarrier { .. } if at.is_some_and(ReadAt::is_build) => write!(
                 f,
                 "the body still carries what an edit left behind, which the map cannot \
                  move. Recourse: {}",
                 crate::SCAFFOLDING_RECOURSE
             ),
-            Self::NullScaffold { edge } => match defect {
+            Self::NoCarrier { edge } => match defect {
                 Some(defect) => write!(
                     f,
                     "edge {edge} carries a transient null-scaffold curve, which a body at \
@@ -737,8 +737,8 @@ pub(crate) fn map_isometry<T: Decide>(
         let curve_key = edge.curve;
         let old = match body.curves.get(curve_key) {
             Some(CurveGeom::Certified(ec)) => ec,
-            Some(CurveGeom::NullScaffold(_)) => {
-                return Err(TransformError::NullScaffold { edge: ek });
+            Some(CurveGeom::NoCarrier(_)) => {
+                return Err(TransformError::NoCarrier { edge: ek });
             }
             None => {
                 return Err(TransformError::Corrupt {

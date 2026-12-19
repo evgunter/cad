@@ -283,11 +283,10 @@ pub enum StepExportError {
         /// The carrier variant's name.
         kind: &'static str,
     },
-    /// An edge is M3 null-edge scaffolding (no carrier by type): the
-    /// body is mid-surgery — tier 2 refuses such bodies at rest, and
-    /// so does export.
-    NullScaffoldEdge {
-        /// The scaffolding edge.
+    /// An edge has no carrier (by type): the body is mid-surgery —
+    /// tier 2 refuses such bodies at rest, and so does export.
+    NoCarrierEdge {
+        /// The carrier-less edge.
         edge: EdgeKey,
     },
     /// A loop is the empty-loop degenerate state (a lone vertex, no
@@ -360,10 +359,10 @@ impl StepExportError {
                 "step export: edge {edge}'s carrier ({kind}) cannot be printed in the \
                  analytic subset"
             ),
-            Self::NullScaffoldEdge { edge } => write!(
+            Self::NoCarrierEdge { edge } => write!(
                 f,
-                "step export: edge {edge} is null-edge scaffolding — the body is \
-                 mid-surgery (tier 2 refuses null entities at rest)"
+                "step export: edge {edge} has no carrier — the body is \
+                 mid-surgery (tier 2 refuses carrier-less edges at rest)"
             ),
             Self::EmptyLoop { loop_ } => write!(
                 f,
