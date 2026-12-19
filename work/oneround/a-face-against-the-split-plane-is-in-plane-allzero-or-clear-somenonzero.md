@@ -2,12 +2,13 @@
 id: a-face-against-the-split-plane-is-in-plane-allzero-or-clear-somenonzero
 kind: unit
 title: A face against the split plane is in-plane by an AllZero or clear by a SomeNonzero
-status: dispatched
+status: review
 opened: 2026-12-18
 priority: P1
 cost: M
 parent: a-definite-sign-over-a-face-is-levered-past-its-displacement-arm
 branch: oneround/split-plane-claims
+pr: 9598
 ---
 
 
@@ -60,7 +61,7 @@ Cut by the definite-sign re-scoping of 2026-12-18 (`oneround/dsu-rescope` @ `9ea
 **Not this unit.** U2b (the curved wall's contact at a vertex: the
 osculation's `Margin::sagitta`, which bounds the sagitta from below, rule
 (a)'s `Graze::Wall`, `apex_reading`'s `RulingGraze` holding its reach, and
-`sweep/tests/a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs`'s
+`sweep/tests/a_long_cylinder_grazed_about_its_seam_refuses_the_side_it_is_not_shown_clear_on.rs`'s (renamed by PR 9598, which re-pins them as a typed refusal)
 eight poses); `join::ruling_pairs` (PR 9031 edits it).
 
 
