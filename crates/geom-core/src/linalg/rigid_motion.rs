@@ -5952,7 +5952,7 @@ mod mint_rows {
     /// roundoff per entry, as raw numbers the `f64` door reads: a file's
     /// frame, or an editor's placement, rounded at its source.
     fn jogged(d: &mut fuzz::Rng, amp: f64) -> Affine3<f64> {
-        let mut unit = |d: &mut fuzz::Rng| loop {
+        let unit = |d: &mut fuzz::Rng| loop {
             let v = Vec3::new(d.range(-1.0, 1.0), d.range(-1.0, 1.0), d.range(-1.0, 1.0));
             if v.norm() > 0.1 {
                 break v;
