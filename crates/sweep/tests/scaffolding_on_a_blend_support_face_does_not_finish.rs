@@ -87,7 +87,7 @@ fn a_null_strut_on_a_support_face_does_not_finish() {
             ValidationError::ScaffoldingStrutVertex {
                 vertex: strut.vertex,
             },
-            ValidationError::NullEdgeAtRest { edge: strut.edge },
+            ValidationError::NoCarrierAtRest { edge: strut.edge },
         ],
         "tier 2 names the strut's tip and its null edge"
     );

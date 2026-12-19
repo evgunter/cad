@@ -73,7 +73,7 @@ use crate::body::Body;
 use crate::chord_join::{
     ChordJoiner, ConicCrossingsCase, CutOutcome, Datum, FragmentRows, JoinError, JoinLane, Leave,
     SectionCase, SectionConic, SectionCtx, SegmentEdge, WallSection, corrupt_edge, corrupt_face,
-    corrupt_he, corrupt_loop, he_face, lone_site_placeholder, wall_section,
+    corrupt_he, corrupt_loop, he_face, wall_section,
 };
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::null::{CurveGeom, NullFacePair};
@@ -168,7 +168,6 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
             origin: red.plane.origin,
             normal: red.plane.normal,
             plane_key: None,
-            branch: None,
         },
     };
 
@@ -454,7 +453,7 @@ fn leave_on<T: Decide>(
     plane_normal: geom_core::UnitVec3<T>,
     above_set: &SecondaryMap<VertexKey, ()>,
     half: HalfEdgeKey,
-    (wall, sense): (&geom::Surface<T>, bool),
+    (wall, sense): (&geom::Surface<T>, geom_brep::FaceSense),
 ) -> Result<geom_core::Vec3<T>, JoinError> {
     let start = body
         .get_half_edge(half)
@@ -1155,16 +1154,13 @@ impl<T: Decide> Sweep<T> {
         for &he in &hes {
             let he_data = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
             let edge = body.linked_edge(he_data.edge, EntityId::HalfEdge(he), "edge");
+            // An edge with no carrier bounds nothing; a loop of such
+            // edges alone is a point.
             let CurveGeom::Certified(curve) = edge.curve() else {
+                placeholders += 1;
                 continue;
             };
             let end = body.half_edge_end(he).ok_or_else(|| corrupt_he(he))?;
-            // A placeholder bounds nothing, whatever plane its circle
-            // lies in; a loop of placeholders alone is a point.
-            if lone_site_placeholder(he_data.start, end, curve) {
-                placeholders += 1;
-                continue;
-            }
             let conic: &dyn geom::Conic<T> = match curve.carrier() {
                 // A chord: the shoelace is exact.
                 geom::Curve3::Line(_) => continue,
@@ -1701,7 +1697,6 @@ mod torn_hop_rows {
                 origin: red.plane.origin,
                 normal: red.plane.normal,
                 plane_key: None,
-                branch: None,
             },
         };
         let certify =
@@ -1734,17 +1729,18 @@ mod placeholder_rows {
     use super::*;
     use geom_core::Vec3;
 
-    /// **A loop of lone-site placeholders bounds nothing in any plane.**
-    /// `mef`'s lone site certifies its edge as the unit circle about
-    /// `p + x̂` in the plane `z = 0`, so a section plane of normal `±ẑ`
-    /// would read it as `π` of area. The area check refuses the loop as
+    /// **A loop of lone-site self-loops bounds nothing in any plane.**
+    /// The chord sugar at a lone site mints a self-loop with no carrier,
+    /// so whatever the section plane, the area check refuses the loop as
     /// the point it is.
     #[test]
-    fn a_loop_of_placeholders_is_a_degenerate_section_in_every_plane() {
+    fn a_loop_of_carrierless_self_loops_is_a_degenerate_section_in_every_plane() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let lone = body
             .mef_chord(
                 crate::euler::MefSite::Lone {
@@ -1768,7 +1764,6 @@ mod placeholder_rows {
                     origin: plane.origin,
                     normal: plane.normal,
                     plane_key: None,
-                    branch: None,
                 },
             };
             for (face, lp) in [(seed.face, seed.r#loop), (lone.face, lone.r#loop)] {
@@ -1863,7 +1858,6 @@ mod curved_section_rows {
                 origin: red.plane.origin,
                 normal: red.plane.normal,
                 plane_key: None,
-                branch: None,
             },
         };
         let certify =
@@ -1903,7 +1897,7 @@ mod curved_section_rows {
         use geom_brep::EdgeCurveSpec;
         let (p0, p1) = (carrier.eval(span.0), carrier.eval(span.1));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p0, true).unwrap();
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
         let arc = body
             .mev(
                 crate::euler::MevSite::Lone {
@@ -1943,7 +1937,6 @@ mod curved_section_rows {
                 origin: plane.origin,
                 normal: plane.normal,
                 plane_key: None,
-                branch: None,
             },
         }
     }

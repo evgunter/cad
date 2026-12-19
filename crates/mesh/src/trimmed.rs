@@ -991,7 +991,7 @@ struct TrimmedFace<'a> {
     clearance: f64,
     /// The face's orientation sense: its outward normal is the
     /// surface's when true ([`Self::folded`]).
-    sense: bool,
+    sense: geom_brep::FaceSense,
     /// The trim polygon's orientation in the chart
     /// ([`trim_orientation`]), which the emitted triangles take. It is
     /// the polygon's and not `sense` restated: on the spline arm
@@ -1741,6 +1741,8 @@ impl TrimmedFace<'_> {
                             // and on a flat wall certifying at ~5e-17 a
                             // bare `d / cert` would read pure rounding
                             // dust as a violation.
+                            // eps-read: measure — widens the published
+                            // `worst_ratio`'s divisor; no mesh coordinate moves
                             let r = d / tol.eps.pad(bound);
                             // A first sample replaces the NaN seed; after
                             // that, max — sticky-NaN, the same rule the
@@ -3268,7 +3270,7 @@ fn sort_nodes(nodes: &mut [Node]) {
 /// oriented with its outer loop.
 fn trim_orientation(
     fk: FaceKey,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     spline: bool,
     trim: &TrimPolygon,
 ) -> Result<Option<PolygonOrientation>, TessellateError> {
@@ -5418,7 +5420,7 @@ pub(super) mod tests {
         use geom_core::Tol;
         let body = tilted_sphere_pair();
         let lat = 1.178_272_400_451_276_8f64;
-        let faces: Vec<(FaceKey, &Surface<f64>, bool)> = body
+        let faces: Vec<(FaceKey, &Surface<f64>, geom_brep::FaceSense)> = body
             .faces()
             .filter_map(|(fk, face)| {
                 let surface = body.face_surface(fk).ok()?;
@@ -6102,7 +6104,7 @@ pub(super) mod tests {
         let ccw = poly(&square);
         let cw = poly(&square.iter().rev().copied().collect::<Vec<_>>());
         for (polygon, has) in [(&ccw, CounterClockwise), (&cw, Clockwise)] {
-            let promised = has == CounterClockwise;
+            let promised = geom_brep::FaceSense::of_same_sense(has == CounterClockwise);
             for nurbs_chart in [false, true] {
                 assert_eq!(
                     super::trim_orientation(fk, promised, nurbs_chart, polygon).ok(),
@@ -6135,7 +6137,7 @@ pub(super) mod tests {
             assert_eq!(
                 super::trim_orientation(
                     fk,
-                    true,
+                    geom_brep::FaceSense::ALONG,
                     nurbs_chart,
                     &super::TrimPolygon::of_loops(&outer, &[&hole])
                 )
@@ -6147,7 +6149,7 @@ pub(super) mod tests {
                 matches!(
                     super::trim_orientation(
                         fk,
-                        true,
+                        geom_brep::FaceSense::ALONG,
                         nurbs_chart,
                         &super::TrimPolygon::of_loops(&outer, &[&hole, &with])
                     ),
@@ -6158,7 +6160,7 @@ pub(super) mod tests {
             assert_eq!(
                 super::trim_orientation(
                     fk,
-                    true,
+                    geom_brep::FaceSense::ALONG,
                     nurbs_chart,
                     &super::TrimPolygon::of_loops(&outer, &[&flat])
                 ),
@@ -6170,7 +6172,12 @@ pub(super) mod tests {
             for (sense, nurbs_chart) in [(true, false), (false, false), (true, true), (false, true)]
             {
                 assert_eq!(
-                    super::trim_orientation(fk, sense, nurbs_chart, polygon),
+                    super::trim_orientation(
+                        fk,
+                        geom_brep::FaceSense::of_same_sense(sense),
+                        nurbs_chart,
+                        polygon
+                    ),
                     Ok(None),
                     "{name}, sense {sense}, spline arm {nurbs_chart}: no area, no orientation"
                 );
@@ -6208,7 +6215,12 @@ pub(super) mod tests {
         let outer = [(0.5, 0.2, 0), (1.5, 0.2, 1), (1.5, 0.8, 2), (0.5, 0.8, 3)];
         let retraced = [(0.8, 0.4, 4), (1.2, 0.4, 5), (1.2, 0.6, 6), (1.2, 0.4, 5)];
         let polygon = super::TrimPolygon::of_loops(&outer, &[&retraced]);
-        let orientation = super::trim_orientation(FaceKey::default(), true, false, &polygon);
+        let orientation = super::trim_orientation(
+            FaceKey::default(),
+            geom_brep::FaceSense::ALONG,
+            false,
+            &polygon,
+        );
         assert_eq!(
             orientation,
             Ok(None),
@@ -6216,7 +6228,7 @@ pub(super) mod tests {
         );
         let face = super::TrimmedFace {
             fk: FaceKey::default(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             orientation: orientation.unwrap(),
             metric: 1.0,
             surface: &sphere,
@@ -7406,8 +7418,8 @@ pub(super) mod tests {
         for k in [4.0, 0.25] {
             let face = super::TrimmedFace {
                 fk: FaceKey::default(),
-                sense: true,
-                orientation: Some(PolygonOrientation::of_face(true)),
+                sense: geom_brep::FaceSense::ALONG,
+                orientation: Some(PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)),
                 metric: k,
                 surface: &sphere,
                 row: &row,
@@ -7529,8 +7541,8 @@ pub(super) mod tests {
             let singular: HashSet<u32> = [1].into_iter().collect();
             let face = |polygon| TrimmedFace {
                 fk: FaceKey::default(),
-                sense: true,
-                orientation: Some(PolygonOrientation::of_face(true)),
+                sense: geom_brep::FaceSense::ALONG,
+                orientation: Some(PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)),
                 metric: 1.0,
                 surface: &surface,
                 row: &row,

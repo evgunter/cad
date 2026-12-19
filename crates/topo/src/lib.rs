@@ -84,7 +84,7 @@
 //! let mut body = Body::<f64>::new();
 //!
 //! // The seed: solid + shell + one face holding lone vertex A.
-//! let seed = body.mvfs(pt(0.0, 0.0, 0.0), true)?;
+//! let seed = body.mvfs(pt(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)?;
 //! // The bottom rim A → B → C → D, grown by three mev …
 //! let e_ab = body.mev_line(MevSite::Lone { r#loop: seed.r#loop }, pt(1.0, 0.0, 0.0), tol)?;
 //! let strut = |he| MevSite::Fan { he1: he, he2: he };
@@ -476,7 +476,7 @@ pub mod test_support {
             crate::one_record::Wearer {
                 record: face.surface,
                 face: f,
-                facing: face.sense,
+                facing: face.sense.same_sense(),
                 moves: crate::one_record::moved_closure(body, &[f]),
             }
         };
@@ -701,9 +701,9 @@ pub mod test_support {
         cyl_wall_sheet, cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube,
         describe_as_intersections, drill_hole, every_chord_stated_as_its_pair, face_facing,
         fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
-        mapped_cube, plane, plane_every_face, plant_disc_face, plant_ring_face, prism, prism_ops,
-        prism_z, set_sheet_sense, split_plane, straddle_seat, tool_on_a_block_corner, turned_brick,
-        wedge_on_a_block_top,
+        mapped_cube, mef_unit_circle, plane, plane_every_face, plant_disc_face, plant_ring_face,
+        prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
+        tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top,
     };
     pub use crate::test_support_fixtures::{Stored, seamless_drum};
     pub use crate::test_support_impl::ArenaCounts;
@@ -719,6 +719,28 @@ pub mod test_support {
         e: &crate::ValidationError,
     ) -> bool {
         crate::census_interference_solids(body, e).is_some()
+    }
+
+    /// **The face a finding of tier 3's check 9 names**, `None` for a
+    /// finding of any other check: the one list of check 9's words the
+    /// rows that collect them filter by, so a new word reaches all of
+    /// them.
+    #[must_use]
+    pub fn check_9_face(e: &crate::ValidationError) -> Option<crate::FaceKey> {
+        use crate::ValidationError as V;
+        match e {
+            V::RingMeetsOuter { face, .. }
+            | V::RingContactEscalated { face, .. }
+            | V::RingOutsideOuter { face, .. }
+            | V::RingNestingUndecided { face, .. }
+            | V::RingMeetsRing { face, .. }
+            | V::RingPairContactEscalated { face, .. }
+            | V::RingInsideRing { face, .. }
+            | V::RingPairNestingUndecided { face, .. }
+            | V::PinchCornerCrossed { face, .. }
+            | V::PinchCornerEscalated { face, .. } => Some(*face),
+            _ => None,
+        }
     }
 
     /// **The census's verdicts on where two solids sit**: each decided
@@ -1648,6 +1670,7 @@ pub use clearance::{ClearanceLane, ClearanceLaneOf};
 pub use coincidence::{
     Backing, Cited, Cites, Coincidence, DecisionSite, Discharge, OwnRow, Relation, RowCell,
 };
+pub use fuse::{Fused, Joint};
 pub use geom::Curve3;
 pub use geom::Surface;
 pub use geom_brep::{
@@ -1666,7 +1689,7 @@ pub use merge_faces::{
     EdgeDescribeFailure, MergeCoplanarError, MergeCoplanarOutcome, MergeDecision, MergeKind,
     MergedGroup, OutlineVerdict, SkippedMerge,
 };
-pub use null::CurveGeom;
+pub use null::{CurveGeom, NoCarrier};
 pub use offset_axial::{is_axial, offset_charts_together};
 pub use offset_derive::{
     CornerVerdict, LevelRow, SectionLane, SectionLaneOf, SectionVerdict, ValueAnswer,
@@ -1726,7 +1749,7 @@ pub use props::{
     SignLimit, SignNames, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
     classify_shells_structural, mass_properties, mass_properties_structural,
 };
-pub use provenance::{Provenance, SplitLineageCycle};
+pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
 // the query DOORS (materializers, predicates) keep their module
 // identity, like `readback`'s.

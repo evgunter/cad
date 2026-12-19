@@ -133,12 +133,14 @@ fn a_ruled_face_on_a_lone_vertex_has_no_cover() {
         },
     ] {
         let mut body = crate::Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         body.set_face_surface(
             seed.face,
             crate::construction::FaceSurface::New {
                 surface: surface.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

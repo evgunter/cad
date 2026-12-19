@@ -26,3 +26,5 @@ one. The 1e-12 rows run at the nightly, so this is a main red there. Owed:
 which merge turned it red, and whether the 78° node at scale 100 is a
 pose the tube's transversality should carry at 1e-12 or one the row
 should not ask.
+
+- 2026-12-18 — (ONEROUND, PR 9012) Seen by that PR's review on its merge base `1f9a978fd8` and its head `18c112b21f` alike at `CAD_TOLERANCE_EPS=1e-12`: the same panic at `node_rows.rs:985` and the same enclosure `[-348.35, 260.30]`. PR 9012 touches neither the row nor what it reads; it names this row as an inherited red.

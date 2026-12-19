@@ -270,6 +270,16 @@ impl Ball {
         self.reach
     }
 
+    /// **The ball about the same centre, `k` reaches and `by` metres
+    /// wide**: a feature decided clear of it is decided clear of a ball
+    /// that lies inside it with room for a rounding to spare.
+    pub(crate) fn widened(self, k: f64, by: f64) -> Self {
+        Self {
+            centre: self.centre,
+            reach: self.reach * Interval::from_bounds(k, k) + Interval::from_bounds(by, by),
+        }
+    }
+
     fn clear_as(self, row: &'static str, distance: Interval, band: Band) -> bool {
         matches!(
             decide(row, Margin::of(distance - self.reach), band),

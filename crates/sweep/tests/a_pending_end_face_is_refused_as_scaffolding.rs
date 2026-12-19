@@ -49,7 +49,7 @@ fn a_pending_end_face_is_refused_as_scaffolding() {
             f,
             FaceSurface::New {
                 surface: s,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

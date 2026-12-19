@@ -1355,7 +1355,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         vertex_map = fused_through(&vertex_map, &rep.vertex_merges);
     }
     let views = [&KeyView::Direct, &KeyView::Graft(&fin.graft)];
-    super::zip::share_points(&mut body, &points, &PointOwners::of(views))?;
+    super::zip::share_points(&mut body, &points, &PointOwners::of(views), tol)?;
     // A pinch keeps one vertex per cone, so lumps that met only there
     // share no edge: each connected piece of a shell becomes a shell.
     let shells: Vec<crate::entity::ShellKey> = body
@@ -1407,7 +1407,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     )?;
     let mut read_back = ReadBack::new(|c| output_input_end(c, &ledger, views, &desc, [a, b]));
     coincidences.extend(join_rows(&class_zeros, &read_back));
-    share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
+    share_recorded_points(&mut body, (&contacts, &coincidences), views, tol)?;
     let (parted, contacts) = super::slit::part_riders(
         &mut body,
         &contacts,
@@ -5630,14 +5630,15 @@ fn carried_vertices<T: Real>(
 /// # Errors
 ///
 /// As [`record_classes`] and `zip::share_points`.
-fn share_recorded_points<T: Decide>(
+fn share_recorded_points<T: Decide + AtRestPolicy>(
     body: &mut Body<T>,
     (contacts, coincidences): (&ContactRecords, &[crate::Coincidence]),
     views: [&KeyView<'_>; 2],
-    band: Band,
+    tol: Tol,
 ) -> Result<(), BooleanError> {
+    let band = Band::linear(tol)?;
     let classes = record_classes(body, contacts, coincidences, band)?;
-    super::zip::share_points(body, &classes, &PointOwners::of(views))
+    super::zip::share_points(body, &classes, &PointOwners::of(views), tol)
 }
 
 /// **Which operand's point each of the result's point keys holds**:
@@ -7148,7 +7149,7 @@ impl GluedClasses {
             let sense = result
                 .faces()
                 .find(|(_, g)| g.surface == first)
-                .is_none_or(|(f, _)| result.proven_face(f).record().sense);
+                .is_none_or(|(f, _)| result.proven_face(f).record().sense.same_sense());
             facing.insert(first, sense);
             let mut members = vec![first];
             let mut pending = vec![first];
@@ -9249,7 +9250,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 output_input_end(c, &ledger, views, &desc, [a_pristine, b_pristine])
             });
             coincidences.extend(join_rows(&class_zeros, &read_back));
-            share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
+            share_recorded_points(&mut body, (&contacts, &coincidences), views, tol)?;
             let (parted, contacts) = super::slit::part_riders(
                 &mut body,
                 &contacts,
@@ -9639,7 +9640,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         &mut body,
         (&contacts, &coincidences),
         [&a_view, &b_view],
-        band,
+        tol,
     )?;
     let body = gate(
         body,
@@ -11585,7 +11586,7 @@ mod tests {
         let undescribed = |payload: &str, ending: &str| {
             (
                 format!(
-                    "merge_coplanar_faces: kept face {face:?}'s boundary edge {edge:?} cannot \
+                    "merge_coplanar_faces: kept face {face}'s boundary edge {edge} cannot \
                      be re-described against the two faces it now lies between: its two faces' \
                      intersection does not certify on its curve ({payload}). The body is \
                      untouched. {ending}"
@@ -11701,7 +11702,7 @@ mod tests {
                         ),
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -12002,7 +12003,9 @@ mod found_on_a_divided_face {
 
     /// A lone vertex at `(x, y, z)`.
     fn lone(body: &mut Body<f64>, x: f64, y: f64, z: f64) -> VertexKey {
-        body.mvfs(Point3::new(x, y, z), true).unwrap().vertex
+        body.mvfs(Point3::new(x, y, z), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .vertex
     }
 
     /// `vertex` recorded resting on `top`, carried with `top`'s division
@@ -12174,7 +12177,9 @@ mod found_on_a_divided_face {
                     || (at(ends[1], 1.2, 0.2) && at(ends[0], 1.8, 0.2))
             })
             .expect("the stand's edge along y = 0.2 on the top's plane");
-        let taken = body.mvfs(Point3::new(1.5, 0.2, 1.0), true).unwrap();
+        let taken = body
+            .mvfs(Point3::new(1.5, 0.2, 1.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         body.kvfs(taken.solid).unwrap();
         let records: ContactRecords = [crate::Cited::new(
             Contact::of(Cell::Vertex(taken.vertex), Cell::Face(top)).unwrap(),
@@ -12321,7 +12326,7 @@ mod spline_seam_rows {
                 face,
                 crate::euler::FaceSurface::New {
                     surface,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -12431,7 +12436,9 @@ mod spline_seam_rows {
             let (body, faces, edge) = two_spline_faces(top);
             let reverted = body.revert().unwrap();
             assert!(
-                faces.iter().all(|&f| !reverted.get_face(f).unwrap().sense),
+                faces
+                    .iter()
+                    .all(|&f| (!reverted.get_face(f).unwrap().sense).same_sense()),
                 "both reverted faces are sense-false"
             );
             assert_eq!(reading(&body, edge), Ok(want), "as built");

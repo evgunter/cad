@@ -88,7 +88,7 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
                     }
                 }
             },
-            CurveGeom::NullScaffold(_) => unreachable!(
+            CurveGeom::NoCarrier(_) => unreachable!(
                 "{edge_key:?} is a null edge, and every door reaching here holds its body tier-2 \
                  clean, which refuses a null edge at rest"
             ),
@@ -438,7 +438,7 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
         // is a link, and a miss panics (`live::OPERATORS_KEEP_LINKS`).
         let curve = match body.proven_edge(edge_key).curve() {
             CurveGeom::Certified(c) => c.clone(),
-            CurveGeom::NullScaffold(_) => unreachable!(
+            CurveGeom::NoCarrier(_) => unreachable!(
                 "{edge_key:?} is a null edge, and every door reaching here holds its body tier-2 \
                  clean, which refuses a null edge at rest"
             ),
@@ -895,7 +895,7 @@ mod tests {
                 None,
                 (u0, u0 + 0.2),
                 (0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
                 tol,
             );
             if moved {
@@ -1098,7 +1098,7 @@ mod thin_ellipse_rows {
         let span = (half, 3.0 * half);
         let (p0, p1) = (carrier.eval(span.0), carrier.eval(span.1));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p0, true).unwrap();
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
         let wall = body.add_surface(Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -1132,7 +1132,7 @@ mod thin_ellipse_rows {
             EdgeCurveSpec::line_between(p1, p0),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )

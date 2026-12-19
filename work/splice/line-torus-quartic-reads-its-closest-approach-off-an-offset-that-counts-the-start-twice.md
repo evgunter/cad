@@ -4,6 +4,8 @@ kind: issue
 title: LineTorusQuartic::of reads the ray's closest approach to the torus centre off w0 − d·(w0·d), which over a box counts the start twice
 status: open
 opened: 2026-11-28
+priority: P2
+cost: E
 ---
 
 

@@ -45,70 +45,7 @@ pub(crate) fn as_the_viewer_shows_it(kind: NodeErrorKind) -> String {
 /// The rows that may name an arena key: each reports a corrupt body, a
 /// kernel invariant or a kernel finding, where the key is what the bug
 /// report needs. Every other row names what it is about in words.
-const KERNEL_KEYED: &[&str] = &[
-    "Revolve/VoidInsertion",
-    "Split/Reduce/ConsecutiveOnSectors",
-    "Split/Reduce/StaleVertex",
-    "Split/Reduce/LoneVertex",
-    "Split/Reduce/NullEdgeAtVertex",
-    "Split/Reduce/UnrecordedSide",
-    "Split/Reduce/UncoveredFace",
-    "Split/Reduce/FaceReachUnread",
-    "Split/Reduce/CrossingInsertion",
-    "Split/Reduce/LineageRow",
-    "Split/Join/LineageRow",
-    "Boolean/Join/LineageRow",
-    "Split/Join/SectionLoopMixed",
-    "Split/Join/CutInvariant",
-    "Split/Join/Corrupt",
-    "Split/Join/SectionInvariant",
-    "Boolean/Join/SectionLoopMixed",
-    "Boolean/Join/CutInvariant",
-    "Boolean/Join/Corrupt",
-    "Boolean/Join/SectionInvariant",
-    "Split/Finish/Desync(Unresolved)",
-    "Split/Finish/Desync(NullEdgeUncopied)",
-    "Split/Finish/Desync(SectionLoops)",
-    "Split/Finish/Desync(LoopNotACycle)",
-    "Split/Finish/Desync(NoShell)",
-    "Split/Finish/Desync(CellUnstated)",
-    "Split/Finish/Desync(CoincidentMerged)",
-    "Split/Finish/Desync(CoincidentOneCell)",
-    "Split/Finish/Carve",
-    "Split/Finish/LineageRow",
-    "Split/Finish/TornComponent",
-    "Split/Finish/UnclassifiableComponent",
-    "Split/Finish/NestingContradiction",
-    "Split/Finish/SlitUnplaced",
-    "Split/Finish/ResultInvalid",
-    "Split/Finish/CellOffItsSide(Verdict)",
-    "Split/Finish/CellOffItsSide(Point)",
-    "NotFinished/ScaffoldingEmptyLoop",
-    "NotFinished/ScaffoldingStrutVertex",
-    "Blend/BodyNotIntact/Unresolved",
-    "Blend/BodyNotIntact/Unwalked",
-    "Blend/BodyNotIntact/Disagrees",
-    "Blend/BodyNotIntact/Scaffolding",
-    "Blend/SurgeryInvariant",
-    "Naming/SplitLineage",
-    "Naming/UnsupportedSeamVertex",
-    "Naming/SeamVertexPartners",
-    "Naming/SharedRim",
-    "Naming/ChordOffRim",
-    "Naming/ClosedCarrierUnread",
-    "Naming/CarrierUnplaced",
-    "Naming/PartnerUnread",
-    "Naming/UnsupportedCrossingSenses",
-    "Naming/UnsupportedSeamSides",
-    "Naming/UnsupportedJoin",
-    "Naming/WayInZeroBand",
-    "Naming/JoinedPieceOffRoot",
-    "Naming/BandVerdictsDisagree",
-    "Shell/NotValid",
-    "Shell/Partition",
-    "Shell/Insert",
-    "Shell/Rim",
-];
+const KERNEL_KEYED: &[&str] = &[];
 
 /// The rows admitted over the word budget, each at a ceiling and filed
 /// with its owner: a row over its ceiling is red. A row that shortens
@@ -151,7 +88,7 @@ pub(crate) const FILED: &[(&str, &str)] = &[
     // work/hone/reach-refusals-short-of-the-shape-guard.md
     (
         "Split/Reduce/CrossingInsertion",
-        "inserting the plane crossing on edge EdgeKey    refused",
+        "inserting the plane crossing on edge 4294967295v1   refused",
     ),
     // work/lathe/carve-refusals-short-of-the-shape-guard.md
     (
@@ -175,18 +112,18 @@ pub(crate) const FILED: &[(&str, &str)] = &[
     // work/hone/reach-refusals-short-of-the-shape-guard.md
     (
         "Split/Join/SectionInvariant",
-        "curved-section invariant at face FaceKey",
+        "curved-section invariant at face 4294967295v1",
     ),
     (
         "Boolean/Join/SectionInvariant",
-        "curved-section invariant at face FaceKey",
+        "curved-section invariant at face 4294967295v1",
     ),
     // work/lathe/carve-refusals-short-of-the-shape-guard.md
-    ("Blend/SurgeryInvariant", "at face FaceKey"),
+    ("Blend/SurgeryInvariant", "at face 4294967295v1"),
     // work/chrome/unowned-viewer-refusals-short-of-the-shape-guard.md
     (
         "Naming/SplitLineage",
-        "split lineage of edge EdgeKey  cycles",
+        "split lineage of edge 4294967295v1 cycles",
     ),
 ];
 
@@ -204,17 +141,6 @@ pub(crate) const FILED_DECLARE: &[&str] = &[];
 /// The rows that render a key or a hex id, by exact row id and the
 /// exact span, each filed with its owner.
 pub(crate) const ADMISSIONS: &[Admission<'static>] = &[
-    // A smooth-join refusal names its edge by key.
-    Admission {
-        row: "Extrude/SmoothJoinRefuted",
-        span: "EdgeKey(null)",
-        filed: "work/lathe/sweep-arms-the-weld-renders-fall-short-of-the-shape-guard.md",
-    },
-    Admission {
-        row: "Revolve/SmoothJoinRefuted",
-        span: "EdgeKey(null)",
-        filed: "work/lathe/sweep-arms-the-weld-renders-fall-short-of-the-shape-guard.md",
-    },
     // A document named by its hex id: the reference loop.
     Admission {
         row: "Part/ReferenceCycle",
@@ -296,7 +222,7 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Split/Reduce/ConsecutiveOnSectors",
     "Split/Reduce/StaleVertex",
     "Split/Reduce/LoneVertex",
-    "Split/Reduce/NullEdgeAtVertex",
+    "Split/Reduce/NoCarrierAtVertex",
     "Split/Reduce/UnrecordedSide",
     "Split/Reduce/UncoveredFace",
     // work/germ/a-swept-arcs-radius-is-decided-at-the-profile-and-again-at-its-walls-witness.md
@@ -975,7 +901,7 @@ mod kernel {
             SectionGermsEscalated,
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
             UnderflowedSectorChord,
-            ConsecutiveOnSectors, StaleVertex, LoneVertex, NullEdgeAtVertex,
+            ConsecutiveOnSectors, StaleVertex, LoneVertex, NoCarrierAtVertex,
             UnrecordedSide, FaceReachUnread, UncoveredFace, PendingFace, CrossingInsertion, Euler,
             LineageRow,
         ];
@@ -2651,8 +2577,8 @@ fn split() -> Vec<(String, NodeErrorKind)> {
         ("StaleVertex", R::StaleVertex { vertex }),
         ("LoneVertex", R::LoneVertex { vertex }),
         (
-            "NullEdgeAtVertex",
-            R::NullEdgeAtVertex {
+            "NoCarrierAtVertex",
+            R::NoCarrierAtVertex {
                 vertex,
                 edge: topo::EdgeKey::default(),
             },
@@ -3292,8 +3218,8 @@ fn transform() -> Vec<(String, NodeErrorKind)> {
     use topo::TransformError as E;
     [
         (
-            "NullScaffold",
-            E::NullScaffold {
+            "NoCarrier",
+            E::NoCarrier {
                 edge: topo::EdgeKey::default(),
             },
         ),
@@ -3307,8 +3233,8 @@ fn transform() -> Vec<(String, NodeErrorKind)> {
     .into_iter()
     .map(|(n, e)| row(&format!("Transform/{n}"), NodeErrorKind::Transform(e)))
     .chain([row(
-        "Mirror/NullScaffold",
-        NodeErrorKind::Mirror(E::NullScaffold {
+        "Mirror/NoCarrier",
+        NodeErrorKind::Mirror(E::NoCarrier {
             edge: topo::EdgeKey::default(),
         }),
     )])
@@ -5243,7 +5169,10 @@ fn uncovered_face() -> topo::FaceUncovered {
     use topo::construction::Construct;
     let mut body = topo::Body::<f64>::new();
     let made = body
-        .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(
+            geom_core::Point3::new(0.0, 0.0, 0.0),
+            geom_brep::FaceSense::ALONG,
+        )
         .expect("the seed vertex-face-shell");
     let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band");
     topo::face_cover(&body, made.face, band).expect_err("the placeholder has no cover")

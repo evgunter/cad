@@ -137,7 +137,7 @@ pub(crate) struct ConeApex<T: geom_core::Real> {
     /// The half-angle between a ruling and the axis.
     pub half_angle: geom::HalfAngle<T>,
     /// The face's `sense` bit.
-    pub sense: bool,
+    pub sense: geom_brep::FaceSense,
 }
 
 impl<T: geom_core::Real> ConeApex<T> {
@@ -161,7 +161,7 @@ impl<T: geom_core::Real> ConeApex<T> {
         axis: UnitVec3<T>,
         half_angle: T,
         u_ref: geom_core::Vec3<T>,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> Self {
         Self {
             frame: geom::Frame::new(apex, axis.get(), u_ref),
@@ -271,7 +271,7 @@ impl<T: Decide> ConeApex<T> {
     /// face's sense keeps the chart normal. Inside, the cone bends into
     /// its material along every ruling.
     pub(crate) const fn material_inside(&self) -> bool {
-        self.sense
+        self.sense.same_sense()
     }
 }
 
@@ -501,7 +501,7 @@ fn spline_normal<T: Decide>(
     body: &Body<T>,
     at: geom_core::Point3<T>,
     into: HalfEdgeKey,
-    (face, sense): (FaceKey, bool),
+    (face, sense): (FaceKey, geom_brep::FaceSense),
     (chart, kind): (&geom::NurbsSurface<T>, SurfaceKind),
     band: Band,
 ) -> Result<OutwardNormal<T>, SectorFaceError> {
@@ -591,7 +591,7 @@ pub(crate) mod tests {
                     ),
                     radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -710,7 +710,7 @@ pub(crate) mod tests {
                         ),
                         half_angle: geom::HalfAngle::fixture(alpha),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -762,7 +762,7 @@ pub(crate) mod tests {
                     frame: geom::Frame::new(center, z, x),
                     ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -801,7 +801,7 @@ pub(crate) mod tests {
     /// its pcurves minted, and the top face.
     pub(crate) fn spline_topped_cube(
         chart: geom::NurbsSurface<f64>,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> (Body<f64>, FaceKey) {
         let cube = crate::test_support_fixtures::prism::<f64>(
             &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
@@ -833,7 +833,7 @@ pub(crate) mod tests {
         chart: geom::NurbsSurface<f64>,
         x: f64,
     ) -> (Body<f64>, FaceKey, VertexKey) {
-        let (mut body, top) = spline_topped_cube(chart, true);
+        let (mut body, top) = spline_topped_cube(chart, geom_brep::FaceSense::ALONG);
         let edge = body
             .edges()
             .map(|(e, _)| e)
@@ -905,7 +905,7 @@ pub(crate) mod tests {
             roof,
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(chart)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1003,7 +1003,7 @@ pub(crate) mod tests {
     fn a_spline_face_reads_its_outward_chart_normal_at_each_corner() {
         let chart = planar_chart(vec![0.0, 0.0, 1.0, 1.0], 1, &[0.0, 1.0]);
         for (chart, sense) in [(chart.clone(), true), (chart.transposed(), false)] {
-            let (body, top) = spline_topped_cube(chart, sense);
+            let (body, top) = spline_topped_cube(chart, geom_brep::FaceSense::of_same_sense(sense));
             let vertices = corners(&body, top);
             assert_eq!(vertices.len(), 4, "the top face has four corners");
             for v in vertices {
@@ -1033,10 +1033,10 @@ pub(crate) mod tests {
     #[test]
     fn a_reverted_spline_face_reads_its_inward_chart_normal_at_each_corner() {
         let chart = planar_chart(vec![0.0, 0.0, 1.0, 1.0], 1, &[0.0, 1.0]);
-        let (body, top) = spline_topped_cube(chart, true);
+        let (body, top) = spline_topped_cube(chart, geom_brep::FaceSense::ALONG);
         let reverted = body.revert().unwrap();
         assert!(
-            !reverted.get_face(top).unwrap().sense,
+            reverted.get_face(top).unwrap().sense == geom_brep::FaceSense::AGAINST,
             "the reverted top is the sense-false one"
         );
         for (b, z, what) in [(&body, 1.0, "as built"), (&reverted, -1.0, "reverted")] {
@@ -1124,7 +1124,7 @@ pub(crate) mod tests {
             top,
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(chart)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1180,7 +1180,7 @@ mod review_5802 {
         geom::NurbsSurface::new(ku, kv, control, vec![1.0; n]).unwrap()
     }
 
-    fn topped(chart: geom::NurbsSurface<f64>, sense: bool) -> (Body<f64>, FaceKey) {
+    fn topped(chart: geom::NurbsSurface<f64>, sense: geom_brep::FaceSense) -> (Body<f64>, FaceKey) {
         let cube = crate::test_support_fixtures::prism::<f64>(
             &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
             1.0,
@@ -1240,7 +1240,7 @@ mod review_5802 {
         );
         let want = Vec3::new(0.0, -h, 1.0).normalize();
         for (chart, sense) in [(bump.clone(), true), (bump.transposed(), false)] {
-            let (mut body, top) = topped(chart, sense);
+            let (mut body, top) = topped(chart, geom_brep::FaceSense::of_same_sense(sense));
             let mid = split_top(&mut body, |p| p.y == 0.0);
             let n = resolve(&body, mid, sector_of(&body, mid, top), band())
                 .unwrap_or_else(|e| panic!("sense {sense}: {e:?}"))
@@ -1283,7 +1283,8 @@ mod review_5802 {
         ];
         for (chart, sense) in [(bump.clone(), true), (bump.transposed(), false)] {
             for (on, want) in rows {
-                let (mut body, top) = topped(chart.clone(), sense);
+                let (mut body, top) =
+                    topped(chart.clone(), geom_brep::FaceSense::of_same_sense(sense));
                 let mid = split_top(&mut body, on);
                 let n = resolve(&body, mid, sector_of(&body, mid, top), band())
                     .unwrap_or_else(|e| panic!("{e:?}"))
@@ -1317,7 +1318,14 @@ mod review_5802 {
         for uv in [(0.5, 0.0), (0.5, 0.5)] {
             let read = geom_brep::regular_jet(&kinked, uv, 1.0, band()).and_then(|jet| {
                 let reach = geom_core::test_support::fixture_lever(1.0);
-                geom_brep::chart_normal_at(&kinked, true, &jet, uv, reach, band())
+                geom_brep::chart_normal_at(
+                    &kinked,
+                    geom_brep::FaceSense::ALONG,
+                    &jet,
+                    uv,
+                    reach,
+                    band(),
+                )
             });
             assert!(read.is_err(), "{uv:?}: {:?}", read.map(|(n, _)| n.vec()));
         }
@@ -1336,7 +1344,7 @@ mod review_5802 {
             |_, _| 1.0,
         );
         for (chart, sense) in [(creased.clone(), true), (creased.transposed(), false)] {
-            let (mut body, top) = topped(chart, sense);
+            let (mut body, top) = topped(chart, geom_brep::FaceSense::of_same_sense(sense));
             let mid = split_top(&mut body, |p| p.x == 0.0);
             let got = resolve(&body, mid, sector_of(&body, mid, top), band());
             let n = got
