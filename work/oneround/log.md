@@ -3121,7 +3121,7 @@ Times in this entry are clock readings where given. The first three items happen
   - So the cone top and the wedge–collar are the whole of what is left against main. The round-12 measurement (inner far end) is next.
 - 11:31Z U9 fix pass 2 stopped on a second point, separate from D1: ruling (b) worsened escalations at two `CarrierSpan` sites.
   - **The probe:** km line edges ending on a turned prism's stored corner, at ε_min. 55 and 52 of 100 escalate on head, against 7 and 2 with main's `len` at both sites.
-  - **The cause:** a carrier span's bound is evaluated at `p0 + û·s` on the rounded axis, so t(p1) lands 2δ·len past the stored point, where `len` lands δ·len past it.
+  - **The cause, as the lane first read it:** a carrier span's bound is evaluated at `p0 + û·s` on the rounded axis, so t(p1) lands 2δ·len past the stored point, where `len` lands δ·len past it. The lane withdrew this at 13:24Z: `param(p1)` does worse still, so the cause is open. See the 13:25Z entry.
   - **Ruled:** main's `len` goes back at census.rs:5078 and 3577, listed as kept uses (an evaluation parameter is an arc length). It is pinned with the probe, red with t(p1). A P3 issue is filed on the projection/evaluation split.
   - D1 (ii) was restated, since the lane had not seen it.
 - 11:31Z **PR 9604 merged to main** (`b0abcb38a7`; `gate ok` and closure green). The tour's wall-3 red that PR 9446 caused is fixed, and the tour issue is closed. The loop-stops lane is released. The least-ε tour walk still stops at lily wall 8, which predates 9446 (SPLICE's ground).
@@ -3304,3 +3304,8 @@ Times in this entry are clock readings where given. The first three items happen
   - Run Q tests CR_NEAR in B's equality form (on the side iff p.min(q)==0); the unbounded form is dropped.
   - The lane's build is briefs/corner-r18-build.md (3bebc1274c1): the `sheets` fix gated on row 3, then r13 + CR_SEAM3, runs P and Q, with the diff print first on any stall.
   - The pole-cornered pin question falls away.
+- 2026-12-19 13:48Z — PR 9599: delta read 2 at 7f1724af4 (review/PR-9599/delta2-report.md, 4b05ead13d) is APPROVE-WITH-FIXES, no MAJOR.
+  - The threshold of 5 is a real pin: 0–4 per 300 with `len` against 11–21 with t(p1), on five seeds.
+  - Taken: E1, `len` back at `distance` (census.rs:1588), and `Span::extent` at 413 either justified or moved. E2, a row for `edge_vertex_at(cut.s, e.len)` at 4020 or a named survivor.
+  - Fix pass 3 went to the lane. I read the delta myself, and the PR merges after 9580.
+  - Corrected my 11:31Z entry, which stated the lane's withdrawn mechanism as the cause.
