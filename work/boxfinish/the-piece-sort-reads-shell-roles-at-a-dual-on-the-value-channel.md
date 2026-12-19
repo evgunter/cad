@@ -2,13 +2,15 @@
 id: the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel
 kind: unit
 title: The piece sort reads shell roles at a dual on the value channel, so a dual build's copied-out base holds the shells a plain build moves
-status: dispatched
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 parent: a-replay-finish-admits-a-body-the-builds-own-finish-refuses
 blocked_on: [a-bodys-stored-numbers-map-to-the-base-scalar-by-one-total-map]
 branch: boxfinish/piece-sort
+closed: 2026-12-19
+pr: 9127
 ---
 
 
@@ -36,3 +38,9 @@ What it leaves:
 - A dual's census places a refused copy as an uncertified volume: `a-duals-census-places-a-refused-copy-as-an-uncertified-volume`.
 - A volume predicate at a dual settles lane-free: `work/oneround/a-volume-predicate-at-a-dual-settles-on-the-walks-own-enclosure.md`.
 - The stated rounding bound no role read reaches at a dual: ONEROUND's `a-duals-role-is-its-bases-read-and-the-stated-rounding-bound-goes`.
+
+## Closed (2026-12-19, PR 9127)
+
+A dual's shell role is its base's read on the body copied out, in the one role reader: at a dual, `shell_volume_role` and `at_infinity_side` ask `role_at_base` first, and `role_walk_set` goes through `members_at_base`, so the dual always answers. `copy_out::copied_out` has one caller in production (`props.rs` `base_roles`). ONEROUND's PR 9016, which this unit was stacked on, landed in the form it built on.
+
+Not here: deleting `topo::props::rounding_bound`. No production read reaches it (its only caller is the `None`-lane arm, which a dual never takes and every certifying scalar skips), but the deletion takes the vacuity probe's second half, `SignLimit::Scalar` and the README clause `[geom-brep.face-anchored.bound]`, which needs Ev's sign-off. It is ONEROUND's row's listed work.

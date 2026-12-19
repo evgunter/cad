@@ -2,11 +2,10 @@
 id: a-replay-finish-admits-a-body-the-builds-own-finish-refuses
 kind: issue
 title: a Dual (Replay) finish runs tier 2 only, so it admits a body the f64 finish of the same structure refuses, and a consumer can be asked to build on it
-status: parked
+status: open
 opened: 2026-11-30
 priority: P1
 cost: H
-blocked_on: [the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel]
 ---
 
 
