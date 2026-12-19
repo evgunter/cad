@@ -3,7 +3,10 @@
 The probes behind
 `work/oneround/a-valid-solid-with-an-exactly-tangent-junction-on-a-sphere-is-neither-built-nor-imported.md`,
 run on PR 9032's merge base `71ff35a37c` and head `130d7e84d1`
-(2026-12-18). Neither is built by any target; each was run by copying it
+(2026-12-18), and again on the PR's third fix pass (2026-12-19) with the
+same results: the Boolean's three refusals and margins, the controls'
+volumes and triangle counts, and all 36 import files refused on the
+tangent junction, now ending on reshaping the corner. Neither is built by any target; each was run by copying it
 into place.
 
 - `rv0_import.rs`: copy to `crates/pncad/examples/`, then

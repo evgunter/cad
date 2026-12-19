@@ -5485,17 +5485,19 @@ impl ValidationError {
                             ending
                         )
                     ),
-                    Undecided::Side(SideUnread::Banded(cause)) => write!(
-                        f,
-                        "{}",
-                        undecided_at(
-                            cause,
-                            format_args!(
-                                "which side of a face's boundary on that surface {what} lies on"
-                            ),
-                            ending
+                    Undecided::Side(SideUnread::Banded(cause) | SideUnread::InBand(_, cause)) => {
+                        write!(
+                            f,
+                            "{}",
+                            undecided_at(
+                                cause,
+                                format_args!(
+                                    "which side of a face's boundary on that surface {what} lies on"
+                                ),
+                                ending
+                            )
                         )
-                    ),
+                    }
                     Undecided::Side(SideUnread::Straddle) => write!(
                         f,
                         "which side of a face's boundary on that surface {what} lies on cannot \

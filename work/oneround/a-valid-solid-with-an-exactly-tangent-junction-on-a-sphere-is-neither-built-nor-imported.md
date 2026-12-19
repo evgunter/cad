@@ -23,8 +23,8 @@ draws on purpose (tangent trims are drawn, Ev, PR 8299).
 ## What the kernel does with it, base and head of PR 9032
 
 Measured on the merge base `71ff35a37c` and on PR 9032's head
-`130d7e84d1` (2026-12-18), with identical results at every door that
-produces a body:
+`130d7e84d1` (2026-12-18), and re-run on the PR's third fix pass
+(2026-12-19), with identical results at every door that produces a body:
 
 - **The Boolean** (editor-core: the unit ball revolved about y, less
   two bricks whose near faces are the two planes; cap pairs of 0.5 and

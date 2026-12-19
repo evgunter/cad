@@ -483,7 +483,9 @@ mod sampled_and_fuzzed {
     use core::f64::consts::{FRAC_PI_2, TAU};
 
     use geom::{Curve3, Surface};
-    use geom_brep::chart_singularity::{CuspKind, Lies, Located, SideUnread, Singularity, Unread};
+    use geom_brep::chart_singularity::{
+        CuspKind, InBand, Lies, Located, SideUnread, Singularity, Unread,
+    };
     use geom_brep::props::LoopEdge;
     use geom_core::{Band, Point3, Vec3};
 
@@ -696,7 +698,8 @@ mod sampled_and_fuzzed {
                             matches!(
                                 l.lies,
                                 Err(Unread::Side {
-                                    why: SideUnread::Banded(_) | SideUnread::Cusp(..),
+                                    why: SideUnread::InBand(InBand::Junction(_), _)
+                                        | SideUnread::Cusp(..),
                                     ..
                                 })
                             )
@@ -808,7 +811,7 @@ mod sampled_and_fuzzed {
                     matches!(
                         l.lies,
                         Err(Unread::Side {
-                            why: SideUnread::Banded(_) | SideUnread::Cusp(..),
+                            why: SideUnread::InBand(InBand::Junction(_), _) | SideUnread::Cusp(..),
                             ..
                         })
                     )
@@ -933,15 +936,18 @@ mod sampled_and_fuzzed {
     /// **C1/C2 fuzz: convex spherical polygons, against the exact
     /// inside-every-edge-plane test**, both traversals and both senses, at
     /// two bands; polygons of every size, placed anywhere, many near a pole.
-    /// A polygon with an edge shorter than the band's escalation holds an
-    /// arc whose span is in band (`props_sphere_arc_span_forward`), a
-    /// premise of the closed form the band holds: its poles' side is read
-    /// or refused on that premise, never walked past it.
+    /// A polygon whose shortest edge is in band holds an arc whose span the
+    /// band holds (`props_sphere_arc_span_forward`), a premise of the
+    /// closed form: its poles' side is refused on that premise, never
+    /// walked past it. One whose shortest edge is under the band's zero
+    /// has that premise decided, leaves the closed form, and is walked and
+    /// read.
     #[test]
     fn convex_spherical_polygons_against_the_edge_planes() {
         let mut rng = Lcg(0x6054);
         let mut bad = Vec::new();
         let mut counts = [0usize; 4];
+        let mut owed_count = 0usize;
         for case in 0..5000 {
             let (zero, esc) = if case % 2 == 0 {
                 (1e-9, 1e-8)
@@ -1036,19 +1042,44 @@ mod sampled_and_fuzzed {
                         if !clear {
                             continue;
                         }
-                        let short_edge =
-                            (0..k).any(|i| (verts[i] - verts[(i + 1) % k]).norm() < esc);
-                        let ok = match &l.lies {
+                        // The span premise's margin is the arc's length,
+                        // its chord to within rounding at these sizes: an
+                        // edge in band of it owes the refusal, one under
+                        // the band's zero is walked and read. With both,
+                        // the edge read first decides which.
+                        let edges_len: Vec<f64> = (0..k)
+                            .map(|i| (verts[i] - verts[(i + 1) % k]).norm())
+                            .collect();
+                        let in_band = edges_len.iter().any(|&e| e > 1.01 * zero && e < 0.99 * esc);
+                        let near_edge = edges_len.iter().any(|&e| {
+                            (0.99 * zero..=1.01 * zero).contains(&e)
+                                || (0.99 * esc..=1.01 * esc).contains(&e)
+                        });
+                        let under_zero = edges_len.iter().any(|&e| e < 0.99 * zero);
+                        let owed = in_band && !under_zero && !near_edge;
+                        let either = near_edge || (in_band && under_zero);
+                        let read_right = match &l.lies {
                             Ok(Lies::Interior) => want_in,
                             Ok(Lies::Outside) => !want_in,
-                            Err(Unread::Side {
-                                why: SideUnread::Banded(cause),
-                                ..
-                            }) if short_edge => {
-                                cause.predicate == Some("props_sphere_arc_span_forward")
-                            }
                             _ => false,
                         };
+                        let refused_owed = matches!(
+                            &l.lies,
+                            Err(Unread::Side {
+                                why: SideUnread::InBand(InBand::Loop, cause),
+                                ..
+                            }) if cause.predicate == Some("props_sphere_arc_span_forward")
+                        );
+                        let ok = if owed {
+                            refused_owed
+                        } else if either {
+                            read_right || refused_owed
+                        } else {
+                            read_right
+                        };
+                        if owed {
+                            owed_count += 1;
+                        }
                         if !ok {
                             bad.push(format!(
                                 "case {case} band {esc:e} rho {rho:e} k {k} theta {theta:e} ccw {ccw_dir} sense {sense} {:?}: want_in {want_in}, got {:?}",
@@ -1059,7 +1090,9 @@ mod sampled_and_fuzzed {
                 }
             }
         }
-        eprintln!("counts interior/outside/unread/other {counts:?}");
+        eprintln!(
+            "counts interior/outside/unread/other {counts:?}, span refusals owed {owed_count}"
+        );
         assert!(
             bad.is_empty(),
             "{} bad: {:#?}",

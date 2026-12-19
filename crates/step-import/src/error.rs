@@ -826,7 +826,7 @@ impl StepImportError {
                 use geom_brep::chart_singularity::{CuspKind, SideUnread, Undecided};
                 let ending = door(file).map(|at| Undecided::Side(*side).recourse(at));
                 match side {
-                    SideUnread::Banded(cause) => write!(
+                    SideUnread::Banded(cause) | SideUnread::InBand(_, cause) => write!(
                         f,
                         "step import: face #{id}: {}",
                         geom_brep::recourse::undecided_at(cause, SINGULARITY_SIDE_SUBJECT, ending)

@@ -16,7 +16,7 @@
 use core::f64::consts::{PI, TAU};
 use geom::{Curve3, Surface};
 use geom_brep::chart_singularity::{
-    CuspKind, FaceLoop, Located, SideUnread, Undecided, Unread, locate, traversal_corners,
+    CuspKind, FaceLoop, InBand, Located, SideUnread, Undecided, Unread, locate, traversal_corners,
 };
 use geom_brep::props::{LoopEdge, MaterialSign, PropsError, boundary_material_sign};
 use geom_core::{Band, Point3, Vec3};
@@ -138,21 +138,49 @@ fn props_refusal(edges: &[LoopEdge<f64>]) -> Option<&'static str> {
     }
 }
 
-/// Every pole's side unread by the closed form's own refusal: in band, or
-/// a cusp premise read zero.
+/// Every pole's side unread by the closed form's own refusal: a premise in
+/// band, or a cusp premise read zero.
 fn no_side_read(name: &str, edges: &[LoopEdge<f64>]) {
     for l in &located(edges) {
         assert!(
             matches!(
                 l.lies,
                 Err(Unread::Side {
-                    why: SideUnread::Banded(_) | SideUnread::Cusp(..),
+                    why: SideUnread::InBand(..) | SideUnread::Cusp(..),
                     ..
                 })
             ),
             "{name}: {:?} reads {:?}",
             l.singularity,
             l.lies
+        );
+    }
+}
+
+/// Every pole's side unread on the premise `at` holds in band, ending on
+/// that premise's lever (`lever`), never on the pole's.
+fn held_in_band_ending_on(name: &str, edges: &[LoopEdge<f64>], at: InBand, lever: &str) {
+    for l in &located(edges) {
+        let Err(
+            why @ Unread::Side {
+                why: SideUnread::InBand(got, _),
+                ..
+            },
+        ) = &l.lies
+        else {
+            panic!("{name}: {:?}: in band, {:?}", l.singularity, l.lies);
+        };
+        assert_eq!(*got, at, "{name}: {:?}", l.singularity);
+        let text = Undecided::of(why)
+            .expect("a side is no exempt reading")
+            .recourse(geom_brep::recourse::Reading::AtRest);
+        assert!(
+            text.contains(lever)
+                && text.contains("tighten the tolerance below")
+                && !text.contains("clear of that point")
+                && !text.contains("widen the face"),
+            "{name}: {:?}: {text}",
+            l.singularity
         );
     }
 }
@@ -231,7 +259,8 @@ fn a_lens_inside_the_escalation_of_its_own_ends_refuses_however_narrow() {
 /// great arc. The spur's reading against the long arc is in band; the
 /// long arc's against the spur, past its far end, is not. Read as the
 /// first of the two, or the greater, the face's side was read
-/// (`Encoded(Positive)`, poles `Outside`).
+/// (`Encoded(Positive)`, poles `Outside`). The poles' refusal ends on
+/// widening the sliver, not on moving the boundary clear of a pole.
 #[test]
 fn a_spur_along_a_long_arc_is_refused_on_the_lesser_reading() {
     let esc = band().escalate();
@@ -258,7 +287,12 @@ fn a_spur_along_a_long_arc_is_refused_on_the_lesser_reading() {
             edge(normal(x, v, 0.0), x, v, false, (3, 0), &mut rng),
         ];
         assert_eq!(props_refusal(&lp), Some("props_sphere_loop_cusp"), "{name}");
-        no_side_read(name, &lp);
+        held_in_band_ending_on(
+            name,
+            &lp,
+            InBand::Junction(CuspKind::Sliver),
+            "widen the sliver the two edges bound there",
+        );
     }
 }
 
@@ -270,7 +304,8 @@ fn a_spur_along_a_long_arc_is_refused_on_the_lesser_reading() {
 /// either order round the loop, it refuses (`props_sphere_loop_turn`);
 /// with no turn premise, or the turn levered at the arriving arc's reach
 /// with the long arc arriving, the face's side was read
-/// (`Encoded(Negative)`, poles `Interior`).
+/// (`Encoded(Negative)`, poles `Interior`). The poles' refusal ends on
+/// reshaping the corner, not on moving the boundary clear of a pole.
 #[test]
 fn a_near_tangent_horn_is_refused_on_its_turn_at_the_shorter_reach() {
     let esc = band().escalate();
@@ -299,7 +334,12 @@ fn a_near_tangent_horn_is_refused_on_its_turn_at_the_shorter_reach() {
         };
         let name = format!("the long arc arriving: {long_arriving}");
         assert_eq!(props_refusal(&lp), Some("props_sphere_loop_turn"), "{name}");
-        no_side_read(&name, &lp);
+        held_in_band_ending_on(
+            &name,
+            &lp,
+            InBand::Junction(CuspKind::Tangent),
+            "reshape the corner so its edges are clearly not in line",
+        );
     }
 }
 
@@ -307,8 +347,8 @@ fn a_near_tangent_horn_is_refused_on_its_turn_at_the_shorter_reach() {
 /// (the review's m1): a horn at a tangent vertex closed by an arc 0.3 or
 /// 0.9 of the escalation long, whose span is in band
 /// (`props_sphere_arc_span_forward`). The closed form's premise in band
-/// is its answer; handed to the chart walk, the poles were read
-/// `Outside`.
+/// is its answer, ending on the loop's edges; handed to the chart walk,
+/// the poles were read `Outside`.
 #[test]
 fn a_horn_whose_closing_edge_the_band_holds_is_refused_not_walked() {
     let esc = band().escalate();
@@ -347,7 +387,7 @@ fn a_horn_whose_closing_edge_the_band_holds_is_refused_not_walked() {
             assert!(
                 matches!(
                     &l.lies,
-                    Err(Unread::Side { why: SideUnread::Banded(cause), .. })
+                    Err(Unread::Side { why: SideUnread::InBand(InBand::Loop, cause), .. })
                         if cause.predicate == Some("props_sphere_arc_span_forward")
                 ),
                 "{name}: {:?} reads {:?}",
@@ -355,6 +395,12 @@ fn a_horn_whose_closing_edge_the_band_holds_is_refused_not_walked() {
                 l.lies
             );
         }
+        held_in_band_ending_on(
+            &name,
+            &lp,
+            InBand::Loop,
+            "state each edge of the loop as a circle on the sphere",
+        );
     }
 }
 

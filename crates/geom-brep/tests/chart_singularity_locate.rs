@@ -8,7 +8,7 @@ use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2, TAU};
 
 use geom::{Curve3, Surface};
 use geom_brep::chart_singularity::{
-    FaceLoop, Lies, Located, SideUnread, Singularity, Unread, locate, traversal_corners,
+    FaceLoop, InBand, Lies, Located, SideUnread, Singularity, Unread, locate, traversal_corners,
 };
 use geom_brep::props::LoopEdge;
 use geom_core::{Band, Point3, Vec3};
@@ -422,7 +422,7 @@ fn a_small_face_far_from_the_poles_reads_them_outside_where_the_band_clears_it()
             assert!(
                 matches!(
                     &l.lies,
-                    Err(Unread::Side { why: SideUnread::Banded(cause), .. })
+                    Err(Unread::Side { why: SideUnread::InBand(InBand::Loop, cause), .. })
                         if cause.predicate == Some("props_sphere_arc_span_forward")
                 ),
                 "forward {forward}: {:?} {:?}",

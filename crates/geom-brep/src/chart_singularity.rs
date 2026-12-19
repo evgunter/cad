@@ -54,7 +54,10 @@
 //!   face's side on): a whole turn, its sign the side. A premise of the
 //!   loop in band, a junction whose cusp premise is Zero or in band, or a
 //!   pole in band of an arc, leaves the side unread ([`SideUnread::Cusp`],
-//!   [`SideUnread::Banded`]); it is not walked.
+//!   [`SideUnread::InBand`], [`SideUnread::Banded`]); it is not walked.
+//!   A premise of the loop decided past the band, Zero among them (an
+//!   edge shorter than the band's zero), leaves the closed form, and the
+//!   loop is walked.
 //! - **Any other loop** is walked through the chart ([`walk_loop`]):
 //!   its winding about the surface axis, and the signed metric area of
 //!   its chart image with a certified bound on the walk's error, from
@@ -115,8 +118,9 @@ pub const WRAP_TIP: SizedDecision = SizedDecision {
 /// does not clear its own error bound ([`SideUnread::Straddle`], no
 /// tolerance decides it) or a band decision of it is in band
 /// ([`SideUnread::Banded`]). The one ending of those refusals, at import
-/// and at rest; a cusp premise read zero ends as its kind does
-/// ([`SLIVER_JUNCTION`], [`TANGENT_JUNCTION`]).
+/// and at rest; a premise of the loop or of a junction, in band or read
+/// zero, ends on its own lever ([`SLIVER_JUNCTION`], [`TANGENT_JUNCTION`],
+/// [`LOOP_PREMISE`]).
 pub const LOOP_SIDE: SizedDecision = SizedDecision {
     lever: "move the face's boundary clear of that point, or widen the face where its \
             boundary passes it",
@@ -145,6 +149,19 @@ pub const SLIVER_JUNCTION: SizedDecision = SizedDecision {
 pub const TANGENT_JUNCTION: SizedDecision = SizedDecision {
     lever: "reshape the corner so its edges are clearly not in line, or move a face off the \
             line they are tangent along",
+    size: "distance",
+    passes: SizedPass::NonZero,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// **A premise of a face's loop the band holds**: an arc's span, the
+/// loop's closure or a circle's fit to its sphere, in band
+/// ([`InBand::Loop`]). Its lever is the loop's edges, which the point
+/// whose side is asked is not near.
+pub const LOOP_PREMISE: SizedDecision = SizedDecision {
+    lever: "state each edge of the loop as a circle on the sphere, clearly longer than the \
+            tolerance, meeting the next clearly end to end",
     size: "distance",
     passes: SizedPass::NonZero,
     side: RefusedSide::Lever,
@@ -356,11 +373,10 @@ pub enum SideUnread {
     /// sphere loop's closed-form turning that is no whole turn past its
     /// rounding. No single margin states it, and no tolerance decides it.
     Straddle,
-    /// A band decision of the reading is in band: by the closed form, a
-    /// junction's cusp premise, the point's distance to an arc's circle
-    /// over the arc, or an arc's span within the band of a whole turn;
-    /// or, at tier 3, any reading of the face's point-in-face door in
-    /// band. Carried with its escalation.
+    /// A band decision of the reading is in band: by the closed form, the
+    /// point's distance to an arc's circle over the arc; or, at tier 3,
+    /// any reading of the face's point-in-face door in band. Carried with
+    /// its escalation; it ends on the point's lever ([`LOOP_SIDE`]).
     Banded(Indeterminate),
     /// The closed form's cusp premise decided zero at a junction of the
     /// loop, so the turning that reads the side has no sign there: which
@@ -368,6 +384,22 @@ pub enum SideUnread {
     /// reads it, where one is admitted; an exact tangency's margin is its
     /// tangents' rounding, which none is.
     Cusp(CuspKind, Classified),
+    /// A premise of the closed form other than the point's own place is in
+    /// band: a junction's cusp premise, or one of the loop's own
+    /// ([`InBand`]). Carried with its escalation; it ends on that premise's
+    /// lever, not the point's.
+    InBand(InBand, Indeterminate),
+}
+
+/// Which premise of the closed form is in band ([`SideUnread::InBand`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InBand {
+    /// A junction's cusp premise: a sliver ([`SLIVER_JUNCTION`]) or a
+    /// tangent junction ([`TANGENT_JUNCTION`]).
+    Junction(CuspKind),
+    /// A premise of the loop: an arc's span, the loop's closure or a
+    /// circle's fit to its sphere ([`LOOP_PREMISE`]).
+    Loop,
 }
 
 /// Which cusp premise of a loop's junction decided zero
@@ -458,7 +490,7 @@ impl<T> Unread<T> {
         match self {
             Self::Boundary { cause, .. }
             | Self::Side {
-                why: SideUnread::Banded(cause),
+                why: SideUnread::Banded(cause) | SideUnread::InBand(_, cause),
                 ..
             } => Refusal::Margin(*cause),
             Self::Side {
@@ -522,7 +554,8 @@ impl Undecided {
     #[must_use]
     pub fn cause(&self) -> Option<&Indeterminate> {
         match self {
-            Self::Boundary(cause) | Self::Side(SideUnread::Banded(cause)) => Some(cause),
+            Self::Boundary(cause)
+            | Self::Side(SideUnread::Banded(cause) | SideUnread::InBand(_, cause)) => Some(cause),
             Self::Side(SideUnread::Straddle | SideUnread::Cusp(..))
             | Self::SplineSide
             | Self::EveryPoint => None,
@@ -551,6 +584,14 @@ impl Undecided {
                 End::Sized(LOOP_SIDE, RefusedArm::Undecided(cause))
             }
             Self::Side(SideUnread::Straddle) => End::Sized(LOOP_SIDE, RefusedArm::Straddle),
+            Self::Side(SideUnread::InBand(at, cause)) => End::Sized(
+                match at {
+                    InBand::Junction(CuspKind::Sliver) => SLIVER_JUNCTION,
+                    InBand::Junction(CuspKind::Tangent) => TANGENT_JUNCTION,
+                    InBand::Loop => LOOP_PREMISE,
+                },
+                RefusedArm::Undecided(cause),
+            ),
             Self::Side(SideUnread::Cusp(CuspKind::Sliver, zero)) => {
                 End::Sized(SLIVER_JUNCTION, RefusedArm::Zero(*zero))
             }
@@ -1014,6 +1055,7 @@ impl<'a, T: Decide> Sides<'a, T> {
                 PoleLeft::Read(left) => return Ok(left),
                 PoleLeft::Straddle => return Err(side(SideUnread::Straddle)),
                 PoleLeft::Banded(cause) => return Err(side(SideUnread::Banded(cause))),
+                PoleLeft::Held(at, cause) => return Err(side(SideUnread::InBand(at, cause))),
                 PoleLeft::Cusp(kind, zero) => return Err(side(SideUnread::Cusp(kind, zero))),
                 PoleLeft::NoClosedForm => {}
             }
