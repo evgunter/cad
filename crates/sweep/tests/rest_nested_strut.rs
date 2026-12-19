@@ -376,9 +376,9 @@ impl Pinned {
 /// read only in its face's root cell, which holds its line whole, its
 /// line's far corner in reach; the edge leaving that corner lies past the
 /// joint's line across the horn's, so the cut is made there too. At ε
-/// 1e-12, at `Interval`, two cells are pinned, neither this pair's:
-/// turned, the horn and a face across one of its edges refuse
-/// `Uncertified` across that edge
+/// 1e-12, at `Interval`, three cells are pinned, none this pair's: turned
+/// and a hundred units out, the horn and a face across one of its edges
+/// refuse `Uncertified` across that edge
 /// (`work/embedcorner/a-turned-horn-and-a-face-across-its-edge-refuse-across-it-at-interval-at-1e-12.md`);
 /// mirrored, the union itself refuses `Escalated`, a containment
 /// predicate in band at that ε
@@ -390,13 +390,13 @@ impl Pinned {
 /// reach keeps the horn's reach past the joint.
 #[test]
 fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
-    // At ε 1e-12 two cells refuse, neither by this pair.
+    // At ε 1e-12 three cells refuse, none by this pair.
     let fine = tol().eps() < 1e-9;
     for pose in Pose::ALL {
         let (got, what) = cell::<f64>(pose);
         assert_eq!(got, Some(Pinned::Embedded), "f64, {pose:?}: {what}");
         let want = match pose {
-            Pose::Turned if fine => Pinned::AcrossEdge,
+            Pose::Turned | Pose::Out if fine => Pinned::AcrossEdge,
             Pose::Mirrored if fine => Pinned::Escalated,
             _ => Pinned::Embedded,
         };
