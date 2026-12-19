@@ -272,3 +272,80 @@ fn the_cut_certifies_whole_where_the_door_carries_it_to_the_subtract() {
         members_agree(&v, half);
     }
 }
+
+/// Reviewer probe (prints; run with `--ignored --nocapture`): what the
+/// cut's root leaf and its first children do when the drive may not
+/// bisect past them, the door open and shut.
+#[test]
+#[ignore = "a reviewer's print, not a pin"]
+fn review_what_the_cuts_first_leaves_are_refused_for() {
+    for half in [0.05, 0.2] {
+        for max_leaves in [1usize, 2, 3] {
+            for door in [true, false] {
+                let doc = tilted_cut(0.5, half);
+                let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+                let mut config = DriveConfig {
+                    max_leaves,
+                    ..DriveConfig::default()
+                };
+                config.symbolic.rules.read_door = door;
+                let v = drive(
+                    &doc,
+                    &analyzed,
+                    &config,
+                    &editor_core::Stop::default(),
+                    Tol::witness(),
+                )
+                .expect("the cut's nominal builds");
+                eprintln!(
+                    "± {half} max_leaves {max_leaves} door {door}: certified {:?}",
+                    v.certified().iter().map(|l| span(&l.box_)).collect::<Vec<_>>()
+                );
+                for l in v.refused() {
+                    let r = format!("{:?}", l.reason);
+                    eprintln!("    refused {:?}: {}", span(&l.box_), &r[..r.len().min(700)]);
+                }
+            }
+        }
+    }
+}
+
+/// Reviewer probe (prints): the cut over boxes off the pinned ones, the
+/// door open: does any leaf part?
+#[test]
+#[ignore = "a reviewer's print, not a pin"]
+fn review_does_the_cut_part_off_the_pinned_boxes() {
+    for centre in [0.5, 0.47, 0.53, 0.56, 0.44, 0.6] {
+        for half in [0.03, 0.05, 0.07, 0.1] {
+            let doc = tilted_cut(centre, half);
+            let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+            let v = drive(
+                &doc,
+                &analyzed,
+                &DriveConfig {
+                    max_leaves: 48,
+                    ..DriveConfig::default()
+                },
+                &editor_core::Stop::default(),
+                Tol::witness(),
+            );
+            let Ok(v) = v else {
+                eprintln!("centre {centre} ± {half}: the nominal does not build");
+                continue;
+            };
+            let mut kinds = std::collections::BTreeMap::<String, usize>::new();
+            for l in v.refused() {
+                let r = format!("{:?}", l.reason);
+                let k = r.split(['(', ' ', '{']).next().unwrap_or("").to_string();
+                if k == "Parted" {
+                    eprintln!("    PARTED {:?}: {}", span(&l.box_), &r[..r.len().min(300)]);
+                }
+                *kinds.entry(k).or_default() += 1;
+            }
+            eprintln!(
+                "centre {centre} ± {half}: certified {}, refused {kinds:?}",
+                v.certified().len()
+            );
+        }
+    }
+}
