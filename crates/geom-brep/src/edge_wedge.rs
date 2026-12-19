@@ -827,10 +827,9 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// its stations'; `Ok(None)` the stations' class proved over the walk
     /// with nothing more to compare (a touch, or a crease the bound
     /// carried). A crease whose sine closes at an end of the walk is read
-    /// one order down there ([`crate::contact::Contact::Closes`]): closing
-    /// flat, it is the edge's crease; closing folded, the faces' outward
-    /// normals opposed at that end, it is the vertex's tie, which no
-    /// reading of the edge reads.
+    /// one order down there ([`crate::contact::decide_cover`]) and is the
+    /// edge's crease: whether its faces close flat or folded at that
+    /// vertex is the vertex's to read.
     ///
     /// # Errors
     ///
@@ -838,8 +837,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// inside the walk ([`MixedStations::Turn`]);
     /// [`ContactRefusal::Contrary`] where it decides the other class over
     /// the whole walk; [`WedgeRefusal::InBand`] at [`WedgeRung::Span`]
-    /// where it decides nothing, or a crease that closes folded: a
-    /// tangency no identity reaches is unread.
+    /// where it decides nothing: a tangency no identity reaches is unread.
     pub(crate) fn contact_class(
         &self,
         tangency: bool,
@@ -866,9 +864,6 @@ impl<T: Decide> WedgeWalk<'_, T> {
             arms,
             band,
         );
-        // The cosine's sign in the faces' outward normals.
-        let outward = self.plus.sense == self.minus.sense;
-        let folded = |cosine: NonzeroSign| (cosine == NonzeroSign::Positive) != outward;
         match read {
             None if tangency => Err(span(crate::dihedral_side::unread("wedge_chart_span", band))),
             None => self
@@ -881,25 +876,13 @@ impl<T: Decide> WedgeWalk<'_, T> {
             )),
             Some(Ok(Contact::Touching)) if tangency => Ok(None),
             Some(Ok(Contact::Crossing(raw))) if !tangency => Ok(Some(raw)),
-            Some(Ok(Contact::Closes { sign, cosines })) if !tangency => {
-                if cosines.into_iter().flatten().any(folded) {
-                    Err(span(crate::dihedral_side::unread(
-                        crate::contact::CONTACT_END_FOLDED,
-                        band,
-                    )))
-                } else {
-                    Ok(Some(sign))
-                }
-            }
             // A crease whose sign jumps at a knot of a face's chart is no
             // one convexity, and no turn the stations' words name.
             Some(Ok(Contact::Crossings { .. })) => Err(span(crate::dihedral_side::unread(
                 crate::contact::CONTACT_CROSSING,
                 band,
             ))),
-            Some(Ok(Contact::Touching | Contact::Crossing(_) | Contact::Closes { .. })) => {
-                Err(ContactRefusal::Contrary)
-            }
+            Some(Ok(Contact::Touching | Contact::Crossing(_))) => Err(ContactRefusal::Contrary),
         }
     }
 
@@ -3225,8 +3208,9 @@ mod tests {
     /// in the angle. Its value there is conceded within the band and its
     /// first order decided with the crease's sign, so check 4 reads the
     /// crease: the faces close flat, their outward normals one there. With
-    /// one face turned, the faces close folded at that corner, the
-    /// vertex's tie, and the edge refuses as unread, never as a turn.
+    /// one face turned they close folded at that corner, the vertex's tie,
+    /// and the edge still reads its crease, never a turn: the vertex reads
+    /// the tie.
     #[test]
     fn a_fillet_mitre_closes_flat_at_its_corner() {
         let (a, b, ellipse) = mitre();
@@ -3245,15 +3229,7 @@ mod tests {
         let flat = read(true);
         assert!(matches!(flat, WedgeVerdict::Crease { .. }), "{flat:?}");
         let folded = read(false);
-        assert!(
-            matches!(
-                folded,
-                WedgeVerdict::InBand(e)
-                    if e.rung() == WedgeRung::Span
-                        && e.diag().predicate == Some(crate::contact::CONTACT_END_FOLDED)
-            ),
-            "{folded:?}"
-        );
+        assert!(matches!(folded, WedgeVerdict::Crease { .. }), "{folded:?}");
         let class = crate::dihedral::pair_contact_class(
             &a,
             &b,

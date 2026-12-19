@@ -954,19 +954,18 @@ fn swapping_at(ys: f64, s: f64) -> (Pair, Curve3<f64>, [Pcurve<f64>; 2]) {
 #[test]
 fn rr_a_tangency_the_ulp_nudge_skips_refuses() {
     let s = 2f64.powi(52 + (1000.0 * eps()).log2().ceil() as i32);
-    for ys in [0.1875] {
-        let at_zero = {
-            let (pair, line, images) = swapping_at(ys, 0.0);
-            pair.certify(shared(&pair, images), &line, (0.0, 1.0))
-        };
-        assert!(at_zero.is_err(), "y* = {ys}, s = 0: refuses");
-        let (pair, line, images) = swapping_at(ys, s);
-        let got = pair.certify(shared(&pair, images), &line, (s, s + 1.0));
-        assert!(
-            got.is_err(),
-            "y* = {ys}, s = {s}: walls tangent on the row certify as transverse"
-        );
-    }
+    let ys = 0.1875;
+    let at_zero = {
+        let (pair, line, images) = swapping_at(ys, 0.0);
+        pair.certify(shared(&pair, images), &line, (0.0, 1.0))
+    };
+    assert!(at_zero.is_err(), "y* = {ys}, s = 0: refuses");
+    let (pair, line, images) = swapping_at(ys, s);
+    let got = pair.certify(shared(&pair, images), &line, (s, s + 1.0));
+    assert!(
+        got.is_err(),
+        "y* = {ys}, s = {s}: walls tangent on the row certify as transverse"
+    );
 }
 
 /// **The cover reads the same verdict wherever the charts sit.** The

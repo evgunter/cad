@@ -2984,6 +2984,14 @@ pub(crate) mod standing_tests {
             "TangentOrientationFlips",
             "an edge described as one tangency that is not one",
         ),
+        (
+            "ContactTurns",
+            "an edge described as one contact whose faces turn along it",
+        ),
+        (
+            "ContactContrary",
+            "an edge described as the class its faces are decided not to meet in",
+        ),
         ("WrongLane", "a door handed a pair its lane does not take"),
         (
             "FittedGradeAtClosedFormDoor",

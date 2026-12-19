@@ -33,8 +33,10 @@ C7 (`crates/geom-brep/README.md`, the open-cell paragraph) reads an
 edge as an open cell: where the sine reaches the band at an end, that
 end is read one order down. `contact::end_read` concedes the end's
 lower orders within the band and decides the first order not zero (one
-or two) on the end piece's Bernstein coefficients, and the cosine's
-sign there says how the faces close. A flat closing is the edge's
-crease; a folded one is the vertex's tie, filed as
-`a-crease-closing-folded-at-an-end-vertex-has-no-vertex-reading`.
-Pinned by `edge_wedge::tests::a_fillet_mitre_closes_flat_at_its_corner`.
+or two) on the end piece's Bernstein coefficients, with the crease's
+sign. The edge then reads its crease whether its faces close flat or
+folded at that vertex: a folded closing is the vertex's tie, which the
+vertex's link reads one order down (`crates/topo/README.md`, the lens
+paragraph; the node lens's pencil rows in `topo::clearance`). Pinned by
+`edge_wedge::tests::a_fillet_mitre_closes_flat_at_its_corner`, both
+ways round.
