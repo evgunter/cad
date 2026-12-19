@@ -4985,6 +4985,7 @@ fn face_extent(
             let lo0: f64 = std::env::var("CR_MUT14_LO").ok().and_then(|x| x.parse().ok()).unwrap_or(0.0);
             if let Some((lo, hi)) = e[0] {
                 if (lo - lo0).abs() < 1e-6 {
+                    if cr13::on("CR_MUTPRINT") { eprintln!("CRMUT14 {m} fired on u extent ({lo:e}, {hi:e}) face {}", cr13::FACE.with(|c| c.borrow().clone())); }
                     e[0] = Some(if m == "half" { (lo + core::f64::consts::PI, hi + core::f64::consts::PI) } else { (lo, lo) });
                 }
             }
@@ -5006,6 +5007,7 @@ fn face_extent(
     r
 }
 thread_local! {
+    static CR_SIDE_SEEN: core::cell::RefCell<std::collections::HashSet<String>> = core::cell::RefCell::new(std::collections::HashSet::new());
     static CR_EXT_SEEN: core::cell::RefCell<std::collections::HashSet<String>> = core::cell::RefCell::new(std::collections::HashSet::new());
 }
 /// Probe (round 14): a face's extent and a cell's sheet reading.
@@ -5545,6 +5547,19 @@ fn sheets(
                 if corner_mode() != 2 {
                     return true;
                 }
+                if cr13::on("CR_ENCLPRINT") && k == k0 {
+                    eprintln!("CRENCLSRC axis={axis:?} extent=({lo:e},{hi:e}) inner={} facts={}", inner_turn(), b.facts.is_some());
+                    for e in &b.edges {
+                        for u in &e.uses {
+                            let line = u.iso.filter(|i| i.held == axis).map(|i| (i.at.lo(), i.at.hi()));
+                            let ends: Vec<String> = u.image.into_iter().flatten().enumerate().map(|(k, p)| {
+                                let c = match axis { Axis::U => p.x, Axis::V => p.y };
+                                format!("end{k} v={:?} [{:e},{:e}] singular={}", e.ends[k], c.lo(), c.hi(), b.facts.as_ref().is_some_and(|f| f.singular.contains(&e.ends[k])))
+                            }).collect();
+                            eprintln!("CRENCLSRC   edge {:?} line {line:?} {ends:?}", e.key);
+                        }
+                    }
+                }
                 let encl = |bound: f64, high: bool| -> Interval {
                     b.edges
                         .iter()
@@ -5557,6 +5572,20 @@ fn sheets(
                                 .flatten()
                                 .enumerate()
                                 .filter(move |(k, _)| {
+                                    if cr13::on("CR_SHEETFIX") && !cr13::on("CR_MUT18D") {
+                                        // Round 18: a joint on the singular set (a pole, an
+                                        // apex) is a hull of many, never an end enclosure,
+                                        // whether or not facts are attached.
+                                        let on_singular = b.vertices.get(&e.ends[*k]).is_some_and(|&p| {
+                                            singular_ends(surface, b, p, band).is_some_and(|v| !v.is_empty())
+                                        });
+                                        if on_singular {
+                                            return false;
+                                        }
+                                    }
+                                    if cr13::on("CR_MUT18D") {
+                                        return true;
+                                    }
                                     !b.facts
                                         .as_ref()
                                         .is_some_and(|f| f.singular.contains(&e.ends[*k]))
@@ -5569,6 +5598,7 @@ fn sheets(
                         })
                         .filter(|c| c.is_certified())
                         .filter(|c| if high { c.hi() == bound } else { c.lo() == bound })
+                        .inspect(|c| if cr13::on("CR_ENCLPRINT") { eprintln!("CRENCL bound={bound:e} high={high} folds [{:e},{:e}] singular_facts={:?}", c.lo(), c.hi(), b.facts.as_ref().map(|f| f.singular.clone())); })
                         .fold(at(bound), |a, c| {
                             Interval::from_bounds(a.lo().min(c.lo()), a.hi().max(c.hi()))
                         })
@@ -6089,10 +6119,32 @@ fn on_cell_side(c: &Clip, cell: ChartRect) -> bool {
 fn line_on_side(line: Interval, side: Side, cell: ChartRect) -> bool {
     let (lo, hi) = side.axis().of(cell);
     let at = if side.low() { lo } else { hi };
+    if cr13::on("CR_SIDEPRINT") && (at.abs() < 1e-9 || (at + 0.225).abs() < 1e-9) {
+        let face = cr13::FACE.with(|c| c.borrow().clone());
+        let hold = line.lo() <= at && at <= line.hi();
+        let near = within_touch(line, at, -side.into(), (0.0, f64::INFINITY));
+        let k = format!("{face} side={side:?} at={at:e} line=[{:e},{:e}] holding={hold} near={near} posed={}", line.lo(), line.hi(), cr13::POSED.with(|c| c.get()));
+        if CR_SIDE_SEEN.with(|m| m.borrow_mut().insert(k.clone())) {
+            eprintln!("CRSIDE {k}");
+        }
+    }
     if corner_mode() == 2 && cr13::on("CR_NEAR") && !cr13::POSED.with(|c| c.get()) {
         // Round 13: on the side only where the line's near end is at the
         // side or beyond it.
-        return within_touch(line, at, -side.into(), (0.0, f64::INFINITY));
+        let nr = if cr13::on("CR_NEAREQ") {
+            // Round 18: the equality form: on the side iff p.min(q) == 0.
+            let out: f64 = -side.into();
+            let (p, q) = ((line.lo() - at) * out, (line.hi() - at) * out);
+            p.min(q) == 0.0
+        } else {
+            within_touch(line, at, -side.into(), (0.0, f64::INFINITY))
+        };
+        let r12 = line.lo() <= at && at <= line.hi();
+        if nr != r12 && cr13::on("CR_DIFFPRINT") {
+            let k = format!("on_side face={} side={side:?} line=[{:e},{:e}] at={at:e} near={nr} r12={r12}", cr13::FACE.with(|c| c.borrow().clone()), line.lo(), line.hi());
+            if CR_SIDE_SEEN.with(|m| m.borrow_mut().insert(k.clone())) { eprintln!("CRDIFF {k} cell={cell:?}"); }
+        }
+        return nr;
     }
     if corner_mode() == 2 {
         let new = line.lo() <= at && at <= line.hi();
@@ -6447,7 +6499,19 @@ fn present_chart_in<'a>(
             let (far, out) = if sigma > 0.0 { (hi, 1.0) } else { (lo, -1.0) };
             let past = if corner_mode() == 2 && cr13::on("CR_NEAR") && !posed {
                 // Round 13: every value at or past the far side.
-                within_touch(line, far, out, (0.0, f64::INFINITY))
+                let nr = if cr13::on("CR_NEAREQ") {
+                    // Round 18: the equality form: past iff p.min(q) >= 0.
+                    let (p, q) = ((line.lo() - far) * out, (line.hi() - far) * out);
+                    p.min(q) >= 0.0
+                } else {
+                    within_touch(line, far, out, (0.0, f64::INFINITY))
+                };
+                let r12 = ((line.lo() - far) * out).max((line.hi() - far) * out) >= 0.0;
+                if nr != r12 && cr13::on("CR_DIFFPRINT") {
+                    let k = format!("past face={:?} held={:?} line=[{:e},{:e}] far={far:e} out={out} near={nr} r12={r12}", piece.face, iso.held, line.lo(), line.hi());
+                    if CR_SIDE_SEEN.with(|m| m.borrow_mut().insert(k.clone())) { eprintln!("CRDIFF {k} cell u=({:e},{:e}) v=({:e},{:e})", piece.u.0, piece.u.1, piece.v.0, piece.v.1); }
+                }
+                nr
             } else if corner_mode() == 2 {
                 let new = ((line.lo() - far) * out).max((line.hi() - far) * out) >= 0.0;
                 let old = within_touch(line, far, out, (few_ulps(far), f64::INFINITY));

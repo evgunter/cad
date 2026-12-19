@@ -5175,6 +5175,9 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             // which would wind once. So a boundary winding nowhere
             // leaves the apex off the face, or `0` inside `slant`.
             let slant = offset(apex, axis) / half_angle.cos();
+            if std::env::var_os("CR_WINPRINT").is_some() {
+                eprintln!("CRWIN face {face:?} cone slant [{:e}, {:e}] winds_nowhere={}", slant.lo(), slant.hi(), winds_nowhere(body, f));
+            }
             let v = if winds_nowhere(body, f) {
                 (slant.lo(), slant.hi())
             } else {
@@ -5263,6 +5266,18 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             }
             // A seam (an edge the face uses twice on the axis) first.
             lines.sort_by(|a, b| b.0.cmp(&a.0));
+            if std::env::var_os("CR_SEAM3").is_some() {
+                // Round 16: a seam [a, b] runs the window from b to (a + τ).lo().
+                let Some((_, _, ats)) = lines.iter().find(|l| l.0 == 2).cloned() else {
+                    return full_turn();
+                };
+                let (a, b) = (ats[0].lo(), ats[0].hi());
+                let t = (b, injective::turn_moved(Interval::from_bounds(a, a), 1.0).lo());
+                if std::env::var_os("CR_SEAMWIN").is_some() {
+                    eprintln!("CRSEAM3 face {face:?} axis {axis:?} was ({:e}, {:e}) now ({:e}, {:e})", w.0, w.1, t.0, t.1);
+                }
+                return t;
+            }
             if std::env::var_os("CR_SEAM2").is_some() {
                 // Round 13: only a seam; its bound nearest the face.
                 let Some((_, _, ats)) = lines.iter().find(|l| l.0 == 2).cloned() else {
@@ -5305,6 +5320,64 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     } else {
         (u, v)
     };
+    // Probe (round 16, CR_WINLINE): on a non-periodic axis, a window end
+    // at a line of the face (a held line, or the singular latitude at an
+    // apex or pole) goes at that line's near bound, the face's side.
+    let (u, v) = if std::env::var_os("CR_WINLINE").is_some() && !matches!(region, Region::Whole) {
+        let sing = singular_lines(stored, &charted, (u, v));
+        let fix = |w: (f64, f64), axis: Axis| -> (f64, f64) {
+            if injective::periodic(&charted, axis) {
+                return w;
+            }
+            let k = axis.index();
+            let coord = |p: &Point2<Interval>| if k == 0 { p.x } else { p.y };
+            let mut lines: Vec<Interval> = sing.iter().filter(|(a, _)| *a == axis).map(|(_, (lo, hi))| Interval::from_bounds(*lo, *hi)).collect();
+            let mut pts: Vec<Interval> = Vec::new();
+            let mut blind = false;
+            for e in &boundary.edges {
+                for us in &e.uses {
+                    if let Some(i) = us.iso.filter(|i| i.held == axis && i.at.is_certified()) {
+                        lines.push(i.at);
+                    }
+                    match us.image {
+                        Some(ends) => pts.extend(ends.iter().map(coord)),
+                        None => blind = true,
+                    }
+                    // A use whose image is no coordinate line may bulge past
+                    // its ends: the extreme is then not read from them.
+                    if us.iso.is_none() {
+                        blind = true;
+                    }
+                }
+            }
+            if blind || lines.is_empty() || pts.iter().any(|p| !p.is_certified()) {
+                if std::env::var_os("CR_WINPRINT").is_some() {
+                    eprintln!("CRWINLINE face {face:?} axis {axis:?} kept ({:e}, {:e}) blind={blind}", w.0, w.1);
+                }
+                return w;
+            }
+            let top = lines.iter().copied().max_by(|a, b| a.hi().total_cmp(&b.hi()));
+            let bot = lines.iter().copied().min_by(|a, b| a.lo().total_cmp(&b.lo()));
+            let mut out = w;
+            if let Some(l) = top {
+                if pts.iter().all(|p| p.hi() <= l.hi()) && lines.iter().all(|m| m.hi() <= l.hi()) && l.lo() <= w.1 {
+                    out.1 = l.lo();
+                }
+            }
+            if let Some(l) = bot {
+                if pts.iter().all(|p| p.lo() >= l.lo()) && lines.iter().all(|m| m.lo() >= l.lo()) && l.hi() >= w.0 {
+                    out.0 = l.hi();
+                }
+            }
+            if std::env::var_os("CR_WINPRINT").is_some() {
+                eprintln!("CRWINLINE face {face:?} axis {axis:?} was ({:e}, {:e}) now ({:e}, {:e})", w.0, w.1, out.0, out.1);
+            }
+            out
+        };
+        (fix(u, Axis::U), fix(v, Axis::V))
+    } else {
+        (u, v)
+    };
     // Read through a motion, the window's carrier is the stored one
     // mapped into the question's frame, then lifted; its rectangle is the
     // stored one's, a rigid motion keeping every chart parameter.
@@ -5337,6 +5410,16 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         );
     }
     let singular = singular_lines(stored, &surface, (u, v));
+    if std::env::var_os("CR_WINPRINT").is_some() {
+        eprintln!("CRWIN face {face:?} window u=({:e}, {:e}) v=({:e}, {:e}) singular={singular:?}", u.0, u.1, v.0, v.1);
+        for e in &boundary.edges {
+            for us in &e.uses {
+                let iso = us.iso.map(|i| format!("{:?} at [{:e}, {:e}] full={}", i.held, i.at.lo(), i.at.hi(), i.full));
+                let ends: Vec<String> = us.image.into_iter().flatten().map(|p| format!("([{:e},{:e}],[{:e},{:e}])", p.x.lo(), p.x.hi(), p.y.lo(), p.y.hi())).collect();
+                eprintln!("CRWIN   edge {:?} iso {iso:?} ends {ends:?}", e.key);
+            }
+        }
+    }
     Ok(Window {
         face,
         cap,
@@ -5690,14 +5773,14 @@ pub(crate) fn posed_extents_holding(
 }
 
 /// Probe (round 14): a face's extent and a cell's sheet reading.
-pub fn cr14_lune(
-    body: &crate::Body<f64>,
+pub fn cr14_lune<T: Decide + CertifiedBounds>(
+    body: &crate::Body<T>,
     face: FaceKey,
     cell: Option<((f64, f64), (f64, f64))>,
 ) -> Option<(Option<[Option<(f64, f64)>; 2]>, Option<String>)> {
     let stored = body.face(face)?.surface().ok()?;
     let (_, boundary) = boundary_of(body, face)?;
-    let surface = certified_lift(|lift: Lift<'_, f64>| stored.map_scalar(lift.sealed()))?;
+    let surface = certified_lift(|lift: Lift<'_, T>| stored.map_scalar(lift.sealed()))?;
     let band = Band::linear(geom_core::Tol::witness()).ok()?;
     injective::cr13::FACE.with(|c| *c.borrow_mut() = format!("{face:?}"));
     Some(injective::cr14_probe(&surface, &boundary, band, cell))
