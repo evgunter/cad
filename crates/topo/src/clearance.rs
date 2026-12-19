@@ -5223,6 +5223,10 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             let turn = injective::TURN;
             let periodic = injective::periodic(&charted, if k == 0 { Axis::U } else { Axis::V });
             let mut w = w;
+            if periodic && w.1 - w.0 >= turn {
+                // A window the walk takes a whole turn wide is kept.
+                return w;
+            }
             if let Some((lo, _)) = held_ends[k][0] {
                 // The copy of the line below the window's high end, nearest it.
                 let k = if periodic { ((w.1 - lo) / turn).ceil() - 1.0 } else { 0.0 };
