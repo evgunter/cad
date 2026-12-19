@@ -31,7 +31,7 @@ use geom_core::{Bounds, CertifiedBounds, Interval};
 
 use super::super::enclose::{Box3, implicit_enclosure, implicit_gradient_enclosure};
 use super::super::section::sign;
-use super::{pt, side, with_side};
+use super::{inside, meet_sides, misses, narrow, pt, same_sides, side, with_side};
 
 /// How far a fold's box reaches past the piece it is built about, on
 /// each side, as a fraction of its width: a solution on the piece's own
@@ -330,31 +330,17 @@ impl Fold {
             return None;
         }
         let k = self.krawczyk(s, w, &parts)?;
-        let inside = |k: Interval, s: Interval| k.lo() > s.lo() && k.hi() < s.hi();
-        let misses = |k: Interval, s: Interval| k.hi() < s.lo() || k.lo() > s.hi();
         if misses(k[0], w[0]) || misses(k[1], w[1]) {
             return Some(Read::None);
         }
         if !(inside(k[0], w[0]) && inside(k[1], w[1])) {
             return None;
         }
-        let mut held = k;
-        for _ in 0..super::NARROWINGS {
-            let Some(parts) = self.sectors(held) else {
-                break;
-            };
-            let Some(next) = self.krawczyk(s, held, &parts) else {
-                break;
-            };
-            let meet = |a: Interval, b: Interval| {
-                let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
-                (lo <= hi).then(|| Interval::from_bounds(lo, hi))
-            };
-            match (meet(held[0], next[0]), meet(held[1], next[1])) {
-                (Some(a), Some(b)) => held = [a, b],
-                _ => break,
-            }
-        }
+        let held = narrow(
+            k,
+            |q| meet_sides(q, self.krawczyk(s, q, &self.sectors(q)?)?),
+            same_sides,
+        );
         Some(Read::One(self.image(held)?))
     }
 
