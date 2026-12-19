@@ -3592,3 +3592,9 @@ Times in this entry are clock readings where given. The first three items happen
   - **Filed:** the line cut, the near-end reader, the strip key, `sheets` through `extent_of`, the turn as a count, one value per line, and removing the slacks.
   - **Then** the eight bodies at four ε and the hosted slow set on `oneround/corner-readings-land`, and PR 9588's body and fork-log half.
 - 20:15Z — **PR 9017 (fillet-centre) MERGED** to main as `7e5ad060d1`, on `dba095a39e` (main with 9013, the yes state, and the unit row closed); every check green. The lane is told to stop.
+- 20:21Z — **PR 9607: R1's delta read is in** (`oneround/review-march-state-fbbc23f7` @ `d37497391e`). APPROVE-WITH-FIXES, no MAJOR. R1's three first-read MAJORs are fixed, each checked by a run.
+  - **MINOR 1 (demonstrated):** item 8's disclosure is false, shown with a second fixture (plane z = 0.35 across the folded strip, moved by (300.1, −520.7, 700.3)).
+  - **MINOR 2:** the partner is pinned on `Anchor::of_net` only.
+  - Nothing newly refuses (a 144-row battery), and nothing at f64 holds a rounding bound.
+- 20:22Z — **PR 9607: fix pass 2 sent** (`briefs/march-state-fix-2.md` @ `b788105099`): both fixtures lifted as rows that kill `world-coordinates` at the admitted ε, item 8 corrected, the slab cliff off the midpoint, the partner pinned at the doors, and the notes (keep at about 1.05ε, node width, row ε, timings, the wall doc).
+  - Both reviewers hold for a confirming read. SR record `3c01440aaa`.
