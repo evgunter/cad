@@ -14905,9 +14905,6 @@ fn present_vertex_corner<'a>(
     let (Some(e), Some(o)) = (b.edges.get(line), b.edges.get(other)) else {
         return Err(Unpresented::Local(None));
     };
-    if tie_between(b, v, |k| k == e.key, |k| k == o.key).is_some() {
-        return Err(Unpresented::Local(None));
-    }
     let ([ue], Some((end, tv, span))) = (e.uses.as_slice(), end_param(o, v)) else {
         return Err(Unpresented::Local(None));
     };
