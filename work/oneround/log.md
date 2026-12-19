@@ -3684,3 +3684,8 @@ Times in this entry are clock readings where given. The first three items happen
 - 23:37Z — **PR 9031: delta-4's NITs are pushed** (`23ac579ef3`). The exact read compares by the expansion's sign, with a row at 9u ± 2⁻¹¹⁰ that is red under the old f64 sum; the agreement row asserts both branches are reached; `keeps_its_bits` checks finiteness.
   - **Kernel, app and lint are green.** The lane is asked to confirm it has fix pass 5 (22:36Z), which goes on top.
   - **The slow-set job's build stalled at 60 minutes again,** two attempts in four on this PR. Filed as friction under ciw (`the-slow-set-jobs-build-step-stalls-to-its-sixty-minute-timeout-on-a-geom-core-diff`).
+- 23:48Z — **PR 9607: fix pass 3 is pushed** (`52274bd133`; CI run 50555466055).
+  - **MAJOR 1:** `Anchor::partner`'s assert skips any axis the anchor reads about zero, where nothing is subtracted, so a non-finite coordinate reaches the door's own check and refuses `OperandNotFinite`. This was preferred over five per-door checks, so no future door can bring the panic back.
+  - **New row:** one NaN or inf coordinate on x or y, refused typed at every door. It panics under the old assert.
+  - **NITs:** `ADMITTED_EPS` is now the one home of the ε pair, and the run's K is read at each row. Lane runs: geom-brep and topo 8,570/8,570.
+  - **R1 confirms** on `52274bd133`, on four claims: every non-finite variant is refused typed; the assert still catches an inexact finite origin; no anchored axis is skipped; the NITs.
