@@ -84,6 +84,7 @@ jobs:
       slow_scope: ${{ steps.classify.outputs.SLOW_SCOPE }}
       slow_targets: ${{ steps.classify.outputs.SLOW_TARGETS }}
       base: ${{ steps.base.outputs.sha }}
+      carried: ${{ steps.base.outputs.carried }}
     steps:
       # A dispatch naming a PR gates that PR's test merge with its base, as
       # the PR's own pull_request run would, pinned by sha so every job reads
@@ -161,8 +162,13 @@ jobs:
             echo "$BASE" > base.txt
             git diff --name-only --no-renames "$BASE"...HEAD | tee changed.txt
             # The tokens the test job's 0.25 s bar reads, for the slow job's
-            # selection (SLOW_*).
-            scripts/check-fast-set-times.py --new-since "$BASE" > new-tests.txt
+            # selection (SLOW_*), less what a merge of main carries in:
+            # main's tip and HEAD's merge bases with it
+            # (check-fast-set-times.py, "WHAT A MERGE CARRIES IN").
+            main="origin/$DEFAULT_BRANCH"
+            { git rev-parse "$main"; git merge-base --all HEAD "$main" || true; } | sort -u | tr '\n' ' ' > carried.txt
+            # shellcheck disable=SC2046 # a list of shas
+            scripts/check-fast-set-times.py --new-since "$BASE" --carried-from $(cat carried.txt) > new-tests.txt
             FILTER+=(--slow-tokens new-tests.txt)
           fi
           scripts/ci-filter.py "${FILTER[@]}" > filter.out
@@ -173,9 +179,11 @@ jobs:
           tee -a "$GITHUB_OUTPUT" < filter.out
       # The test job's new-test bar diffs against this; an unscoped run has
       # no base, and every test it runs meets the backstop.
-      - name: the base the diff is read against
+      - name: the base the diff is read against, and what it carries in from main
         id: base
-        run: if [ -f base.txt ]; then echo "sha=$(git rev-parse "$(cat base.txt)")" | tee -a "$GITHUB_OUTPUT"; fi
+        run: |
+          if [ -f base.txt ]; then echo "sha=$(git rev-parse "$(cat base.txt)")" | tee -a "$GITHUB_OUTPUT"; fi
+          if [ -f carried.txt ]; then echo "carried=$(cat carried.txt)" | tee -a "$GITHUB_OUTPUT"; fi
       - name: direct-path rows (the diff, not the closure)
         id: paths
         env:
@@ -464,11 +472,14 @@ jobs:
       - name: the tests this diff adds or edits (the default-eps step holds them to the 0.25 s bar)
         env:
           BASE: ${{ needs.filter.outputs.base }}
+          CARRIED: ${{ needs.filter.outputs.carried }}
         run: |
           touch "$RUNNER_TEMP/new-tests.txt"
           if [ -n "$BASE" ]; then
-            git fetch -q --no-tags --depth=1 origin "$BASE"
-            scripts/check-fast-set-times.py --new-since "$BASE" > "$RUNNER_TEMP/new-tests.txt"
+            # shellcheck disable=SC2086 # CARRIED is a list of shas
+            git fetch -q --no-tags --depth=1 origin "$BASE" $CARRIED
+            # shellcheck disable=SC2086
+            scripts/check-fast-set-times.py --new-since "$BASE" --carried-from $CARRIED > "$RUNNER_TEMP/new-tests.txt"
           fi
           echo "$(wc -w < "$RUNNER_TEMP/new-tests.txt") tokens: the diff's added Rust identifiers, and the fns and modules of the files it edits"
       # A resolve, no compile (crates/gate-features/Cargo.toml).
@@ -707,11 +718,14 @@ jobs:
         if: '!cancelled()'
         env:
           BASE: ${{ needs.filter.outputs.base }}
+          CARRIED: ${{ needs.filter.outputs.carried }}
         run: |
           touch "$RUNNER_TEMP/new-tests.txt"
           if [ -n "$BASE" ]; then
-            git fetch -q --no-tags --depth=1 origin "$BASE"
-            scripts/check-fast-set-times.py --new-since "$BASE" > "$RUNNER_TEMP/new-tests.txt"
+            # shellcheck disable=SC2086 # CARRIED is a list of shas
+            git fetch -q --no-tags --depth=1 origin "$BASE" $CARRIED
+            # shellcheck disable=SC2086
+            scripts/check-fast-set-times.py --new-since "$BASE" --carried-from $CARRIED > "$RUNNER_TEMP/new-tests.txt"
           fi
           slow="$(python3 scripts/slow_set.py --new-expr "$RUNNER_TEMP/new-tests.txt")"
           echo "slow set over viewer (app): $slow"

@@ -27,6 +27,8 @@ pub(super) struct TurnEnds<T: geom_core::Real> {
     /// The sketch placement, turned through `theta` when the far end
     /// is not the near one.
     pub(super) place_far: Placing<T>,
+    /// Whether the near vertex is a copy of the far one (the full turn).
+    pub(super) copy: swept::Far,
 }
 
 /// Sweeps the one-segment loop `seg` (loop `loop_index`, whose classes
@@ -88,7 +90,7 @@ pub(super) fn sweep_turn<T: Decide + topo::AtRestPolicy>(
     let turn = swept::build_full_turn(
         body,
         r#loop,
-        ends.near,
+        (ends.near, ends.copy),
         placed_segment_spec(seg, ends.place_far, ends.far, tol),
         wall,
         strut,

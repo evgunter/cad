@@ -635,9 +635,13 @@ jobs:
       # the same build used up to 6.4 GB of swap. That the kills which land
       # in this window are this exhaustion is a correlation, not a caught
       # kill. The swap goes on the free disk so the peak can page out.
-      - name: add 12 GB of swap
+      # Capped in its cgroup (the build step), the build pages more of
+      # itself out: 13.7 GB of swap in use at its peak on dispatched nightly
+      # 50394791717 (2026-12-18), against the 15 GB that 12 GB here gave. So
+      # it is 20 GB.
+      - name: add 20 GB of swap
         run: |
-          sudo fallocate -l 12G /nightly.swap
+          sudo fallocate -l 20G /nightly.swap
           sudo chmod 600 /nightly.swap
           sudo mkswap /nightly.swap
           sudo swapon /nightly.swap
@@ -670,19 +674,49 @@ jobs:
       # a starved runner agent loses its server ("starves it for CPU/Memory"):
       # so the build runs niced, and the agent's processes are the OOM
       # killer's last choice, so a kill lands on a rustc, with a log.
+      # Neither keeps the agent's memory: at the build's peak (2026-12-16:
+      # 500 MB available, 8-12 GB of swap in use, with editor-core/all at
+      # 8.7 GB, sweep/all at 4-7 GB and editor-core's own harness at 4-5 GB)
+      # the whole runner is short, and reclaim pages the agent out with the
+      # rustcs. The build therefore runs in a cgroup of its own whose
+      # memory.high (BUILD_MEMORY_HIGH) sits under the runner's 16 GB: the
+      # build reclaims its own pages to swap, and the runner keeps memory
+      # free for the agent. memory.max (BUILD_MEMORY_MAX) keeps it loud: if
+      # swap fills and the build cannot get back under the cap, the kernel
+      # kills a rustc in the cgroup, with a log, rather than letting the
+      # build crawl to the job's timeout. The step prints the cgroup's
+      # memory.events: `high` counts the times the build was held at the
+      # cap, `oom_kill` any kill. On dispatched nightly 50394791717
+      # (2026-12-18) the cgroup peaked at 12290 MB, was held 49837 times,
+      # the runner kept at least 2.8 GB available throughout, and the build
+      # took 103 min, inside the 95-133 min of the scheduled nights from
+      # 12-11 to 12-16.
       - name: build and archive every test binary
         id: build
+        env:
+          BUILD_MEMORY_HIGH: 12G
+          BUILD_MEMORY_MAX: 14G
         run: |
           set -o pipefail
           for pid in $(pgrep -f 'Runner\.(Listener|Worker)'); do
             echo -1000 | sudo tee "/proc/$pid/oom_score_adj" >/dev/null || true
           done
+          cg=/sys/fs/cgroup/nightly-build
+          grep -qw memory /sys/fs/cgroup/cgroup.subtree_control \
+            || echo +memory | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null
+          sudo mkdir -p "$cg"
+          echo "$BUILD_MEMORY_HIGH" | sudo tee "$cg/memory.high" >/dev/null
+          echo "$BUILD_MEMORY_MAX" | sudo tee "$cg/memory.max" >/dev/null
+          echo $$ | sudo tee "$cg/cgroup.procs" >/dev/null
+          echo "the build runs in $cg (memory.high $(cat "$cg/memory.high"), memory.max $(cat "$cg/memory.max") bytes)"
           scripts/ci-resource-sampler.sh 60 &
           sampler=$!
           rc=0
           nice -n 10 cargo nextest archive --workspace --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst" 2>&1 \
             | tee "$RUNNER_TEMP/build.log" || rc=$?
           kill "$sampler" || true
+          echo "the build cgroup's memory.events: $(tr '\n' ' ' < "$cg/memory.events")"
+          echo "its peak: $(( $(cat "$cg/memory.peak" 2>/dev/null || echo 0) / 1048576 )) MB"
           if grep -F 'did not match any packages' "$RUNNER_TEMP/build.log"; then
             echo "::error::a [profile.*.package] override matched no package, so its crates built at opt-2"
             rc=1

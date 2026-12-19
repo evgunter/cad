@@ -4168,11 +4168,11 @@ MEMBERS_BOUND_AS = {
     "ValidationError::ScaffoldingEmptyLoop": "ValidationFinding.variant",
     "ValidationError::ScaffoldingStrutVertex": "ValidationFinding.variant",
     "ValidationError::ShellDisconnected": "ValidationFinding.variant",
-    "ValidationError::NullScaffoldShared": "ValidationFinding.variant",
+    "ValidationError::NoCarrierShared": "ValidationFinding.variant",
     "ValidationError::LeakedNullFaceRecord": "ValidationFinding.variant",
     "ValidationError::StaleNullFaceLoop": "ValidationFinding.variant",
     "ValidationError::StaleNullFaceOwnership": "ValidationFinding.variant",
-    "ValidationError::NullEdgeAtRest": "ValidationFinding.variant",
+    "ValidationError::NoCarrierAtRest": "ValidationFinding.variant",
     "ValidationError::NullFaceAtRest": "ValidationFinding.variant",
     # --- an arm or a field that crosses as a DOOR ------------------
     # An analyzed axis's DIMENSION, which is the parameter's own — the

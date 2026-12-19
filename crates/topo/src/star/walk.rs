@@ -185,8 +185,8 @@ pub(crate) enum Datum<T: Real> {
 pub(crate) enum StarFault {
     /// The vertex has no edges.
     Lone,
-    /// An orbit edge is a null edge: no curve, no direction.
-    NullEdge(EdgeKey),
+    /// An orbit edge has no carrier: no curve, no direction.
+    NoCarrier(EdgeKey),
     /// The shared walk did not resolve a sector's face.
     Face(SectorFaceError),
     /// The vertex lies within the band of a cone face's axis but off its
@@ -232,7 +232,7 @@ impl<T: Decide> Orbit<T> {
     ///
     /// # Errors
     ///
-    /// [`StarFault::Lone`], [`StarFault::NullEdge`].
+    /// [`StarFault::Lone`], [`StarFault::NoCarrier`].
     pub(crate) fn of(body: &Body<T>, vertex: VertexKey) -> Result<Self, StarFault> {
         let orbit = body.vertex_orbit_linked(vertex);
         if orbit.is_empty() {

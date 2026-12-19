@@ -118,3 +118,12 @@ and the row returns to its original P2 (the build is CPU-bound on one
 runner). On 12-17 (run 49983283351) the build lost its runner at 92
 minutes, so no eps leg ran that night; that is recorded on
 `the-nightly-build-job-holds-over-five-scheduled-main-nights`.
+
+## 2026-12-18
+
+The build step took 99, 95, 110, 133, 105 and 122 min on the scheduled
+nightlies of 12-11 to 12-16 (and 137 on the 12-16 dispatch), against the
+200-minute limit. The losses on 12-17 and 12-18 were memory, not time:
+PR 9593 caps the build in its own cgroup (`memory.high` 12 GiB), and on
+dispatched nightly 50394791717 the capped build took 103 min, so the cap
+does not visibly slow it.
