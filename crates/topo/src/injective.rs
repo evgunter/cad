@@ -14965,10 +14965,10 @@ fn vertex_corner_in(
 /// A curve leaving into the edge's other side is a reflex corner, which
 /// this reads at no depth: `Structural`.
 ///
-/// **A corner tier 3 tied is no quadrant's** ([`Tie`]): its two edges
-/// leave `V` along one ray, to the band, so the side `B` is read on is a
-/// rounding's, and a `Structural` typed off it would stand over the
-/// reading that reads the corner from its tie ([`after_quadrant`],
+/// **A corner tier 3 tied is reflex by no rounding** ([`Tie`]): its two
+/// edges leave `V` along one ray, to the band, so a side `B` read
+/// across the line is a rounding's, and a `Structural` typed off it
+/// would stand over the line's reading from the tie ([`after_quadrant`],
 /// [`present_plane_corner`]). It is `Local`, which leaves the corner to
 /// that reading.
 fn present_vertex_corner<'a>(
@@ -14984,9 +14984,6 @@ fn present_vertex_corner<'a>(
     let (Some(e), Some(o)) = (b.edges.get(line), b.edges.get(other)) else {
         return Err(Unpresented::Local(None));
     };
-    if tie_between(b, v, |k| k == e.key, |k| k == o.key).is_some() {
-        return Err(Unpresented::Local(None));
-    }
     let ([ue], Some((end, tv, span))) = (e.uses.as_slice(), end_param(o, v)) else {
         return Err(Unpresented::Local(None));
     };
@@ -15037,7 +15034,9 @@ fn present_vertex_corner<'a>(
     let side = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
     match enclosure_sign_as(side, SELF_INTERSECTION_CORNER) {
         Some(Sign::Positive) => {}
-        Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
+        Some(Sign::Negative) if tie_between(b, v, |k| k == e.key, |k| k == o.key).is_none() => {
+            return Err(Unpresented::Structural(Stuck::at(v)));
+        }
         _ => return Err(Unpresented::Local(None)),
     }
     present_quadrant(
@@ -67474,8 +67473,9 @@ mod lens_reading_rows {
 
     /// [`horn_along`] with its circle leaving `V` turned by `dip` (in
     /// radians, to first order) off the line's ray toward `−y`, the
-    /// line's side away from the face: a tangent tier 3 still ties, its
-    /// dip far inside the band, but whose quadrant at `V` reads reflex.
+    /// line's side away from the face (toward it where `dip` is
+    /// negative): a tangent tier 3 still ties, its turn far inside the
+    /// band, but whose quadrant at `V` reads a side.
     fn horn_dipping(ray: f64, keys: [u64; 2], dip: f64) -> Piece<'static> {
         let [line, curve] = keys;
         let circle = Curve3::Circle(geom::Circle::new(
@@ -67568,20 +67568,25 @@ mod lens_reading_rows {
     /// **A horn whose arc leaves its tip a rounding off its line is read
     /// from its tie**: the two horns of
     /// [`two_coplanar_horns_tip_to_tip_at_a_vertex_alone_are_parted`],
-    /// each circle turned at `V` by `10⁻¹⁵` off its line away from the
-    /// face, as a rounding of `cos(−π/2)` turns it on a body built off
-    /// axis. The quadrant at `V` would read the corner reflex; tier 3 tied
-    /// its two edges, so the quadrant leaves it to the wedge, and the two
-    /// are parted as before. Red if the quadrant's `Structural` stands
-    /// over the tie ([`present_vertex_corner`]).
+    /// each circle turned at `V` by `10⁻¹⁵` off its line, away from the
+    /// face and toward it, as a rounding of `cos(−π/2)` turns it on a body
+    /// built off axis. Turned away, the quadrant at `V` reads the corner
+    /// reflex; tier 3 tied its two edges, so it leaves the corner to the
+    /// wedge. Either way the two are parted as before. Red if the
+    /// quadrant's `Structural` stands over the tie
+    /// ([`present_vertex_corner`]).
     #[test]
     fn a_horn_whose_arc_leaves_a_rounding_off_its_line_is_read_from_its_tie() {
-        let dip = 1e-15;
-        let (horn, mirror) = (
-            horn_dipping(1.0, [1, 2], dip),
-            horn_dipping(-1.0, [3, 4], dip),
-        );
-        assert!(coplanar_at_v(&horn, &mirror), "tip to tip, dipping: parted");
+        for dip in [1e-15, -1e-15] {
+            let (horn, mirror) = (
+                horn_dipping(1.0, [1, 2], dip),
+                horn_dipping(-1.0, [3, 4], dip),
+            );
+            assert!(
+                coplanar_at_v(&horn, &mirror),
+                "tip to tip, turned {dip:e} off the line: parted"
+            );
+        }
     }
 
     /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`
