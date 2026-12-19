@@ -3681,3 +3681,6 @@ Times in this entry are clock readings where given. The first three items happen
     - a non-finite operand refuses typed before any pose, with rows for one NaN and one inf coordinate through each door;
     - both reads' NITs (R2's: take the run's K).
   - R1 confirms the MAJOR on the new head; then the SR row.
+- 23:37Z — **PR 9031: delta-4's NITs are pushed** (`23ac579ef3`). The exact read compares by the expansion's sign, with a row at 9u ± 2⁻¹¹⁰ that is red under the old f64 sum; the agreement row asserts both branches are reached; `keeps_its_bits` checks finiteness.
+  - **Kernel, app and lint are green.** The lane is asked to confirm it has fix pass 5 (22:36Z), which goes on top.
+  - **The slow-set job's build stalled at 60 minutes again,** two attempts in four on this PR. Filed as friction under ciw (`the-slow-set-jobs-build-step-stalls-to-its-sixty-minute-timeout-on-a-geom-core-diff`).
