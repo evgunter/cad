@@ -5261,17 +5261,20 @@ mod tests {
 
     /// A line edge from the origin to `v`.
     fn chord_to(v: Vec3<f64>) -> (Vec3<f64>, super::super::sectors::BoundSupport<f64>) {
-        (v, super::super::sectors::bound_rows::chord(v))
+        (v, super::super::sectors::bound_rows::chord_bound(v))
     }
 
     /// The oblique rim leaving the origin along `u`
-    /// ([`super::super::sectors::bound_rows::rim`]).
+    /// ([`super::super::sectors::bound_rows::rim_bound`]).
     fn curved(
         u: Vec3<f64>,
         below: f64,
         above: f64,
     ) -> (Vec3<f64>, super::super::sectors::BoundSupport<f64>) {
-        (u, super::super::sectors::bound_rows::rim(below, above))
+        (
+            u,
+            super::super::sectors::bound_rows::rim_bound(below, above),
+        )
     }
 
     /// **An arc past half a turn is read over its reach, past its

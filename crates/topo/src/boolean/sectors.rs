@@ -3701,12 +3701,12 @@ fn corners<T: geom_core::Real>(
 
 #[cfg(test)]
 /// Bounds the Boolean's site rows hand-build, each leaving the origin.
-pub(crate) mod bound_rows {
+pub(super) mod bound_rows {
     use super::BoundSupport;
     use geom_core::{Point3, Vec3};
 
     /// A line edge from the origin to `v`, of length `|v|`.
-    pub(crate) fn chord(v: Vec3<f64>) -> BoundSupport<f64> {
+    pub(in crate::boolean) fn chord_bound(v: Vec3<f64>) -> BoundSupport<f64> {
         let o = Point3::new(0.0, 0.0, 0.0);
         BoundSupport::Chord {
             base: o,
@@ -3716,7 +3716,10 @@ pub(crate) mod bound_rows {
 
     /// A curved edge's support at its extent from below `extent` and its
     /// reach from the vertex `reach`, flat at the vertex.
-    pub(crate) fn conic(extent: f64, reach: geom_brep::LeverBounds<f64>) -> BoundSupport<f64> {
+    pub(in crate::boolean) fn conic_bound(
+        extent: f64,
+        reach: geom_brep::LeverBounds<f64>,
+    ) -> BoundSupport<f64> {
         BoundSupport::Conic {
             extent: geom_core::test_support::fixture_lever(extent),
             reach,
@@ -3732,9 +3735,9 @@ pub(crate) mod bound_rows {
     /// (`star::departure::tests::a_curved_bound_is_levered_at_its_reach_from_the_vertex`):
     /// its extent from below 20, its reach from the vertex between `below`
     /// and `above` (√101 and its cover's 11), under the extent.
-    pub(crate) fn rim(below: f64, above: f64) -> BoundSupport<f64> {
+    pub(in crate::boolean) fn rim_bound(below: f64, above: f64) -> BoundSupport<f64> {
         let lever = geom_core::test_support::fixture_lever::<f64>;
-        conic(
+        conic_bound(
             20.0,
             geom_brep::LeverBounds::Between {
                 below: lever(below),
@@ -3747,8 +3750,8 @@ pub(crate) mod bound_rows {
     /// start: its extent from below 1.6 (`geom_brep::edge_extent_inf`,
     /// `max(chord, r(1 − cos(Δt/2)))`), its reach from the vertex the
     /// diameter, 2, exact: over the extent.
-    pub(crate) fn major_arc() -> BoundSupport<f64> {
-        conic(
+    pub(in crate::boolean) fn major_arc() -> BoundSupport<f64> {
+        conic_bound(
             1.6,
             geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(2.0)),
         )

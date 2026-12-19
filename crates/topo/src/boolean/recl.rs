@@ -2385,7 +2385,7 @@ mod tests {
     /// of its own length, its arm the lesser.
     fn chord_sector(start: Vec3<f64>, end: Vec3<f64>) -> BoolSector<f64> {
         use geom_brep::OutwardNormal;
-        let chord = super::super::sectors::bound_rows::chord;
+        let chord = super::super::sectors::bound_rows::chord_bound;
         BoolSector {
             carried: None,
             he: crate::entity::HalfEdgeKey::default(),
@@ -2736,7 +2736,7 @@ mod tests {
             let flank = Vec3::new(t.cos(), 0.0, -t.sin());
             let a = [
                 BoolSector {
-                    end_reach: super::super::sectors::bound_rows::rim(101_f64.sqrt(), above),
+                    end_reach: super::super::sectors::bound_rows::rim_bound(101_f64.sqrt(), above),
                     ..chord_sector(z * 40.0, flank * 40.0)
                 },
                 chord_sector(Vec3::new(0.0, -40.0, 0.0), z * 40.0),
@@ -2791,7 +2791,10 @@ mod tests {
             let flank = Vec3::new(t.sin(), 0.0, -t.cos());
             let a = [
                 BoolSector {
-                    start_reach: super::super::sectors::bound_rows::rim(101_f64.sqrt(), above),
+                    start_reach: super::super::sectors::bound_rows::rim_bound(
+                        101_f64.sqrt(),
+                        above,
+                    ),
                     ..chord_sector(z * 40.0, flank * 40.0)
                 },
                 chord_sector(Vec3::new(0.0, -40.0, 0.0), z * 40.0),
