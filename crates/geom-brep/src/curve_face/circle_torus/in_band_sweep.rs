@@ -130,11 +130,11 @@ fn a_circle_grazing_a_torus_is_answered_truly_or_not_at_all() {
 /// `Miss`**, at ε `1e-12`: a torus `R = 1`, `r = 0.25` about the origin,
 /// the circle tangent to its tube at a point of latitude `0.3` along the
 /// ring, `15ε` outside it, curving away. The exact oracle has no crossing
-/// and its least `|d|` is past the band's escalation. The walk reads `F`
-/// at the point ([`crate::conic_torus_jet`]); a jet whose coordinates are
-/// charged a flat short chain at the circle's size reads every piece
-/// beside the graze unclear and refuses `Unsettled::Tangency`. Red while
-/// the position's first degrees carry that flat charge
+/// and its least `|d|` is past the band's escalation. The walk reads the
+/// torus's step at the conic's point (`crate::conic_distance`) and
+/// charges it nothing; a jet whose coordinates were charged a flat short
+/// chain at the circle's size read every piece beside the graze unclear
+/// and refused `Unsettled::Tangency`
 /// (`work/conic/the-torus-jets-centre-held-bound-carries-the-heights-flat-charge.md`).
 #[test]
 fn a_hundred_metre_circle_fifteen_bands_clear_of_a_torus_is_a_miss() {

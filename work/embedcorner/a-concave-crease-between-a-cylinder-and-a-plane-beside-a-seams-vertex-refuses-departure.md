@@ -2,12 +2,13 @@
 id: a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure
 kind: issue
 title: A plane face's cell beside a horn's vertex (a line tangent to an arc there, doubling back), holding both walls with the vertex out of reach, is read through the vertex by line_onward and is Local, so the pair against the cylinder splits Departure to the depth floor
-status: dispatched
-branch: embedchart/concave-crease
+status: review
+branch: embedcorner/horn-beside-vertex
 opened: 2026-12-10
 priority: P0
 cost: M
 refs: [no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth, the-departure-arm-refuses-valid-bodies-at-the-merged-gate, a-lens-closed-at-one-named-vertex-is-read-by-no-corner]
+pr: 9516
 ---
 
 ## Finding

@@ -70,7 +70,7 @@ const HELD_MINTS: &[(&str, &str)] = &[
     ),
     (
         "Located",
-        "a conic's location to its slack, held only where the root and both slack ends are one span end's meeting",
+        "a conic's walk, on a root it located but did not settle within the band, held only where the root and its slack are one span end's meeting",
     ),
 ];
 
