@@ -3203,3 +3203,12 @@ Times in this entry are clock readings where given. The first three items happen
     - whether N1 at the default ε is natural (A: float32 or 7-digit profiles), which decides whether Ev answers before landing;
     - the ratified-text changes.
   - Round 2 out at 12:29Z (`briefs/reach-lengths-r2.md` @ `28d62597784`).
+- 12:33Z **Reach-lengths fork, round 2.**
+  - **Agreed:**
+    - N3 is held about the arc (a circle is a conic, under Re-posing's held-arc sentence);
+    - N2 and N1 are re-formed after the floor;
+    - cut B loses;
+    - the refusal names the admitting ε.
+  - **Crossed:** the anchor (point of the piece, or nearest the box's centre), naturalness at the default ε (float32 or computed profiles), and the principle-first bullet.
+  - **The order differs:** the door with the floor, or the door last.
+  - Round 3 out (`briefs/reach-lengths-r3.md` @ `15835a13e3c`), asking for a decision on the final state.
