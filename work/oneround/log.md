@@ -3280,3 +3280,10 @@ Times in this entry are clock readings where given. The first three items happen
 - 2026-12-19 13:44Z — Corner fork round 16 agreed (round-16/{A,B}.md, e87a8f67560). A withdraws CR_NEARCUT, calling it the line cut under another name, and accepts B's seam correction, `[a,b]` → b to (a+τ).lo().
   - Both designers say the pole-cornered pin samples the rounding, not the face: restate it if it goes red within the enclosures, and stop and bring it to Ev only if it lies outside them.
   - The lane's build spec is briefs/corner-r16-build.md (ea2103dca04): CR_WINLINE plus CR_SEAM3 on r13, run with and without CR_NEAR, no cut, over the union of the legs. The prints come first.
+- 2026-12-19 13:50Z — Corner fork: the lane's round-14 pin results are filed (lane/round14-pin-1334.md, 17c48b9af95).
+  - `face_extent` is a half turn on both lunes. The r13 root certificate is `one_sphere`, which reads no extents.
+  - Row 2 is green on both. Row 3 (`sheets`) is green on main and RED on r13: CR_INNER lets a pole-wide end into the end fold, so the own-half cell reads Missed. This is invisible today.
+  - Under the half-turn and empty-extent mutants the verdict still holds, on main as well as r13. The turn-copy mutant needs row 3's ±turn clauses to be killed.
+  - The wedge's inverted pieces are not the spin.
+  - Round 17 went to both designers (briefs/corner-r17.md, d4f3e94efef): is the verdict under the mutants a soundness finding (main's, to be filed) or correct; what fixes the INNER sheets defect; and the final form of rows 2 and 3.
+  - The lane proceeds with the prints and the round-16 build, with row 3 added to the legs.
